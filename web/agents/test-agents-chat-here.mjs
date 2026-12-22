@@ -14,19 +14,16 @@
 //   - a leg lost, and a refused hello in the runner's words;
 //   - after Disconnect and a reload, nothing of the runner's pairing in localStorage, sessionStorage or IndexedDB.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-chat-here.mjs
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, existsSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, existsSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { TestTimeout, waitFor } from "../test-deadline.mjs";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, devtoolsTargets, launchChrome } from "../test-port.mjs";
 import { BAR_CLEAR } from "../workspace/agent-bar-check.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const dist = join(here, "..", "dist");
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!existsSync(join(dist, "agents", "agents.js"))) { console.error("no web/dist/agents: SAGEBRUSH_AGENTS=1 bun web/build.ts first"); process.exit(1); }
 
 // ---- the site's headers, as web/serve.py applies them
@@ -135,13 +132,10 @@ async function received(leg, from, step, ready) {
 }
 
 // ---- Chromium
-const profile = mkdtempSync(join(tmpdir(), "sb-chat-here-"));
-let cdp = Number(process.env.CDP_PORT || 0);
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", `--remote-debugging-port=${cdp}`, `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const cdp = Number(process.env.CDP_PORT || 0);
+const { chrome, profile, close } = launchChrome("sb-chat-here-", ["--headless", "--no-sandbox", `--remote-debugging-port=${cdp}`, "about:blank"]);
 try {
-  if (!cdp) cdp = await devtoolsPort(profile);
-  let targets;
-  for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); break; } catch { await sleep(100); } }
+  const targets = await devtoolsTargets(cdp || await devtoolsPort(profile, undefined, { child: chrome }));
   const sock = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (sock.onopen = r));
   let n = 0, loads = 0;
@@ -420,9 +414,8 @@ try {
   ok(await until(`([...document.querySelectorAll('.sbag-dlg')].at(-1)?.textContent ?? '').includes("Your computers: this site can't list your computers (HTTP 500)")`), "another failure: its reason");
   ok(await ev(`!([...document.querySelectorAll('.sbag-dlg')].at(-1)?.querySelector('a.sign-in'))`), "…and no sign-in link");
 } finally {
-  chrome.kill();
   server.stop(true);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  await close();
 }
 console.log(failures ? `test-agents-chat-here: ${failures} failed` : "test-agents-chat-here: all passed");
 process.exit(failures ? 1 : 0);
