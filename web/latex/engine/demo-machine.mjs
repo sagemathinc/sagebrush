@@ -646,9 +646,10 @@ export class Machine extends CoreMachine {
     // \usepackage and \RequirePackage: natbib's options marked (how its citations look: numbers, sort, compress), then
     //  the core's
     // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself)
-    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"];
+    // (\Citet and the others with a capital are those without, their first author's capital; \citefullauthor is \citeauthor*)
+    const NAT_CAP = ["Citet", "Citep", "Citealt", "Citealp", "Citeauthor"], NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar", "citenum", "citefullauthor", "citetalias", "citepalias", ...NAT_CAP];
     const NAT_SET = { setcitestyle: 1, bibpunct: 6, citestyle: 1 };
-    const natAlts = (m) => { for (const nm of [...NAT_ALT, ...Object.keys(NAT_SET)]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    const natAlts = (m) => { for (const nm of [...NAT_ALT, "citetext", "defcitealias", ...Object.keys(NAT_SET)]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     // (natbib's \setcitestyle, \bibpunct and \citestyle: those in force, [name, 1 in the document, its arguments], kept with
     //  the group as LaTeX keeps them, and each citation and list marked with its own (ns; natbib.mjs natSet reads them). One given
     //  again counts where it is last, so the list never outgrows the source; an argument past 1,000 characters is cut)
@@ -763,8 +764,17 @@ export class Machine extends CoreMachine {
       if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
       const key = this.readArgString(), ns = CITES.has(nm) && this.getS("sb:nst");
       // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
+      const full = nm === "citefullauthor", cap = NAT_CAP.includes(nm), as = /alias$/.test(nm) ? key.split(",").map((k) => this.getS("sb:cal:" + k.trim()) ?? null) : undefined;
+      this.mark({ k: "ref", cmd: full ? "citeauthor" : cap ? nm.toLowerCase() : nm, key, ...(cap ? { cap: true } : {}), ...(as !== undefined ? { as } : {}), opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(full || (star && CITES.has(nm)) ? { all: true } : {}) });
     });
+    // (\defcitealias{key}{Paper~I}: what \citetalias and \citepalias print for it, cut as a style's argument is)
+    P.prim("sb@defcitealias", function () { const key = this.readArgString(); this.setS("sb:cal:" + key, this.toks2str(this.readArgRaw()).slice(0, 1000)); });
+    // (natbib's \citetext{see \citealp{k}}: its text between the citations' brackets, each a citation without a key)
+    P.prim("sb@citetext", function () {
+      const a = this.readArgRaw(); this.citeBracket(0); this.pushList([mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125), this.csTok("sb@citetextend")]);
+    });
+    P.prim("sb@citetextend", function () { this.citeBracket(1); });
+    P.citeBracket = function (end) { const ns = this.getS("sb:nst"); this.mark({ k: "ref", cmd: "citetext", key: "", opt: null, end, ...(ns ? { ns } : {}) }); };
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
     const coreNew = core("newcommand");

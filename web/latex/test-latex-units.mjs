@@ -2169,6 +2169,27 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const sc = nt("numbers,sort&compress"), nu = nt("numbers");
   check("natbib-sort-compress", sc.includes("A [1, 3]. B [1, 2]. C [1–3]. D [1–4]. E [1, Thm. 2]. F [1, 3]. G Ann [1].") && /\[1\] ?A\. ?\[2\] ?B\./.test(sc), sc.slice(0, 200));
   check("natbib-numbers", nu.includes("A [3, 1]. B [1, 2]. C [1, 2, 3]. D [4, 1, 2, 3]. E [1, Thm. 2]. F [1, 3]. G Ann [1]."), nu.slice(0, 200));
+  // (natbib's \citenum, \citetext, \citefullauthor, the capital forms, and its aliases: each line pdflatex's for this source,
+  //  but "Élan", where natbib makes the letter after the accent the capital, "éLan")
+  {
+    const LINES = ["\\citenum{m,k}", "\\citenum{n,k,m}", "\\Citet{k}", "\\Citet*{k}", "\\Citep{k,n}", "\\Citep*[see][p.~5]{k,n}", "\\Citealt*[p.~2]{k}", "\\Citealp{k}", "\\Citeauthor{k}", "\\citefullauthor{k,n}", "\\citetext{see \\citealp{n}, or \\emph{better} \\citealp{k}}", "{\\defcitealias{n}{Local}}\\citetalias{n}", "\\defcitealias{n}{\\emph{Paper}~I}\\citetalias[p.~5]{n}", "\\citepalias[see][p.~5]{n}", "\\citepalias{n,k}", "\\citet[p.~5]{n,k}", "\\Citeauthor{m}", "\\citepalias{zz}"];
+    const BIB = "\\begin{thebibliography}{9}\n\\bibitem[de~la~Cruz et~al.(2001)de~la~Cruz, Abe, and Li]{k} J.\n\\bibitem[{\\'e}lan(2002)]{m} S.\n\\bibitem[Smith(2003)]{n} S3.\n\\end{thebibliography}\n";
+    const L = "de la Cruz, Abe, and Li", D = "de la Cruz et al.", U = "De la Cruz, Abe, and Li", C = "De la Cruz et al.";
+    for (const [opts, want] of [
+      ["numbers", ["2, 1", "3, 1, 2", D + " [1]", L + " [1]", "[1, 3]", "[see 1, 3, p. 5]", L + " 1, p. 2", "1", D, L + ", Smith", "[see 3, or better 1]", "(alias?)", "Paper I", "[see Paper I, p. 5]", "[Paper I, (alias?)]", "Smith [3], " + D + " [1, p. 5]", "élan", "[?]"]],
+      ["numbers,sort&compress", ["1, 2", "1–3", D + " [1]", L + " [1]", "[1, 3]", "[see 1, 3, p. 5]", L + " 1, p. 2", "1", D, L + ", Smith", "[see 3, or better 1]", "(alias?)", "Paper I", "[see Paper I, p. 5]", "[Paper I, (alias?)]", D + " [1], Smith [3, p. 5]", "élan", "[?]"]],
+      ["authoryear", ["2; 1", "3; 1; 2", C + " (2001)", U + " (2001)", "(" + C + ", 2001; Smith, 2003)", "(see " + U + ", 2001; Smith, 2003, p. 5)", U + " 2001, p. 2", C + ", 2001", C, L + "; Smith", "(see Smith, 2003, or better " + D + ", 2001)", "(alias?)", "Paper I, p. 5", "(see Paper I, p. 5)", "(Paper I; (alias?))", "Smith (2003); " + D + " (2001, p. 5)", "Élan", "(?)"]],
+      ["super", ["2;1", "3;1;2", D + "^{1}", L + "^{1}", "^{1;3}", "see ^{1;3} p. 5", L + "^{1}, p. 2", "^{1}", D, L + "; Smith", "see ^{3}, or better ^{1}", "(alias?)", "Paper I", "see ^{Paper I} p. 5", "^{Paper I;(alias?)}", "Smith^{3}; " + D + "^{1}, p. 5", "élan", "^{?}"]],
+      ["super,square", { 10: "[see ^{3}, or better ^{1}]", 14: "^{[Paper I;(alias?)]}" }],
+    ]) {
+      const h = new Engine().update("\\documentclass{article}\n\\usepackage[" + opts + "]{natbib}\n\\begin{document}\n" + LINES.map((l, i) => "L" + i + ": " + l + " ;;").join("\n\n") + "\n" + BIB + "\\end{document}\n", { cold: true }).chunks.join("");
+      const got = [...h.replace(/<sup>/g, "^{").replace(/<\/sup>/g, "}").replace(/<[^>]+>/g, "").replace(/[\s\u00a0]+/g, " ").matchAll(/L\d+: (.*?) ;;/g)].map((m) => m[1]);
+      for (const [i, w] of Object.entries(want)) check("natbib-more-" + opts + "-" + i, got[i] === w, [LINES[i], got[i], w]);
+    }
+    const N = (b) => new Engine().update("\\documentclass{article}\n" + b, { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    check("natbib-more-own-citenum", N("\\newcommand{\\citenum}[1]{own #1}\n\\begin{document}\nA \\citenum{k}.\n\\end{document}\n") === "A own k.", null);
+    check("natbib-more-cited", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]).keys.join() === "a,b,c", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]));
+  }
   // (without natbib's numbers, a \bibitem's own label, as before)
   check("natbib-labels-kept", /\[Ann\(2001\)\]/.test(plain(new Engine().update(NAT("sort").replace("\\usepackage[sort]{natbib}", ""), { cold: true }).chunks.join(""))), null);
 }

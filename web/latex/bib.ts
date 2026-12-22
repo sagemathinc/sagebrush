@@ -124,7 +124,7 @@ const uncomment = (s: string) => s.replace(/(^|[^\\])%.*$/gm, "$1");
  * has \nocite{*}. */
 export function citedKeys(texts: string[]): Cited {
   const keys: string[] = []; let all = false, allAt: number | undefined;
-  for (const t of texts) for (const m of uncomment(t).matchAll(/\\(?:no)?cite[a-zA-Z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]*)\}/g))
+  for (const t of texts) for (const m of uncomment(t).matchAll(/\\(?:no)?[cC]ite(?!text)[a-zA-Z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]*)\}/g))
     for (const k of m[1].split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") { all = true; allAt ??= keys.length; } else keys.push(k); }
   return allAt !== undefined ? { all, keys, allAt } : { all, keys };
 }
