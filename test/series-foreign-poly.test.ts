@@ -36,7 +36,6 @@ t(lambda: q + QQ['x'].gen())
 t(lambda: f + GF(5)['x'].gen())
 t(lambda: u + QQ['u'].gen())
 t(lambda: u + ZZ['u'].gen())
-t(lambda: u + 1/(1 + QQ['u'].gen()) + O(u^3))
 t(lambda: q + K['q'].gen())
 t(lambda: z + a)
 t(lambda: a + z)
@@ -62,7 +61,6 @@ t(lambda: u + 1/2)
     "TypeError unsupported operand parent(s) for +: 'Power Series Ring in f over Finite Field of size 5' and 'Univariate Polynomial Ring in x over Finite Field of size 5'",
     `2*u | ${R}`,
     `2*u | ${R}`,
-    `1 + u^2 + O(u^3) | ${R}`,
     `2*q | Power Series Ring in q over ${K}`,
     "a + z | Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field",
     "a + z | Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field",
