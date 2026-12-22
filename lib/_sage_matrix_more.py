@@ -2,6 +2,7 @@
 refusals of the generalized eigenproblem A v = lambda B v, exact LLL, and the
 solves over another ring or over ZZ itself."""
 from fractions import Fraction
+from operator import mul as _mul
 
 
 def refuse_generalized(m):
@@ -98,6 +99,62 @@ def _reduced(d, lam, delta, eta):
         if dd * (d[k + 1] * d[k - 1] + lam[k][k - 1] ** 2) < dn * d[k] ** 2:
             return False
     return True
+
+
+def _size_reduced(rows, delta, eta):
+    """The independent rows, (delta, eta')-LLL-reduced for some eta' <= 1,
+    size-reduced further where a |mu(k, j)| > eta, 1/2 < eta <= 1: a basis
+    proved (delta, eta)-reduced, or None when that isn't proved (_reduce then).
+
+    By the Cholesky recurrence r(k, j) = G(k, j) - sum_{i<j} mu(j, i) r(k, i),
+    mu(k, j) = r(k, j)/r(j, j), in fixed point with proved error bounds: much
+    cheaper than the exact determinants of _gso.  r and mu are integers in
+    units of 2^-p.  er[i] and em[i] bound the errors of every r(k, i) and
+    mu(k, i).  With |mu| <= eta, proved for each mu before it is used,
+    |mu r - mu~ r~| <= eta er[i] + em[i] (eta r(i, i) + er[i]), the same bound
+    for every k."""
+    n, en, ed = len(rows), eta.numerator, eta.denominator
+    p = 3 * n + 64
+    rows = [list(r) for r in rows]
+    mu, rr, er, em = [], [], [], []
+    for k in range(n):
+        changed = False
+        for attempt in range(4):
+            b = rows[k]
+            m, r, small = [], [], True
+            for j in range(k):
+                t = (sum(map(_mul, b, rows[j])) << p) - (sum(map(_mul, mu[j], r)) >> p)
+                q = (t << p) // rr[j]
+                small = small and ed * (abs(q) + em[j]) <= en << p
+                m.append(q)
+                r.append(t)
+            if small:
+                break
+            # (subtract the nearest multiples of the earlier rows, and look again)
+            changed = True
+            for j in range(k - 1, -1, -1):
+                q = _round_div(m[j], 1 << p)
+                if q:
+                    b = [x - q * y for x, y in zip(b, rows[j])]
+                    for i, x in enumerate(mu[j]):
+                        m[i] -= q * x
+            rows[k] = b
+        else:
+            return None
+        t = (sum(map(_mul, b, b)) << p) - (sum(map(_mul, m, r)) >> p)
+        e = 2 + sum(-(-(en * er[i] + ((em[i] * (en * (rr[i] + er[i]) + ed * er[i])) >> p) + 1) // ed) + 1 for i in range(k))
+        if t <= e:
+            return None
+        if changed:
+            # (mu(k, k - 1) is smaller now: Lovasz's condition again)
+            low = Fraction(max(abs(m[-1]) - em[-1], 0), 1 << p)
+            if t - e < (delta - low * low) * (rr[-1] + er[-1]):
+                return None
+        rr.append(t)
+        er.append(e)
+        em.append(2 * (e << p) // (t - e) + 2)
+        mu.append(m)
+    return rows
 
 
 def _reduce(d, lam, vecs, delta, eta):
@@ -200,15 +257,18 @@ def lll(M, delta=None, eta=None, algorithm=None, transformation=False, options=(
     rows, den = _scaled_rows(M)
     n = M.ncols()
     L = nf.lll(rows) if rows and n else [list(r) for r in rows]
-    # (the engine's basis is (99/100, 51/100)-reduced: enough unless one of the
-    # caller's own parameters is sharper)
-    if d > Fraction(99, 100) or eta is not None and e < Fraction(51, 100):
+    # (the engine's basis is proved (99/100, 51/100)-reduced: anything sharper,
+    # the default eta = 501/1000 too, is proved here, or reduced further)
+    if d > Fraction(99, 100) or e < Fraction(51, 100):
         z = next((i for i, r in enumerate(L) if any(r)), len(L))
         B = L[z:]
-        g = _gso(_gram(B))
-        if not _reduced(g[0], g[1], d, e):
-            _reduce(g[0], g[1], B, d, e)
-            L = L[:z] + B
+        C = _size_reduced(B, Fraction(99, 100), e) if d <= Fraction(99, 100) and e > Fraction(1, 2) else None
+        if C is None:
+            g = _gso(_gram(B))
+            if not _reduced(g[0], g[1], d, e):
+                _reduce(g[0], g[1], B, d, e)
+            C = B
+        L = L[:z] + C
     out = Matrix(base, L if den == 1 else [[QQ(x) / den for x in r] for r in L], n)
     if not transformation:
         return out

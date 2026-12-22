@@ -51,3 +51,14 @@ for label, f in [("GF(7)", lambda: (A.solve_right(vector(GF(7), [1, 2])), A.solv
                  ("no right-hand sides", lambda: [M.dimensions() for M in (identity_matrix(QQ, 2).solve_right(matrix(QQ, 2, 0)), identity_matrix(QQ, 2).solve_left(matrix(QQ, 0, 2)), matrix(QQ, 2, 0).solve_right(matrix(QQ, 2, 3)))]),
                  ("charpoly algorithm", lambda: (A.charpoly(algorithm="flint"), A.charpoly(algorithm="bogus")))]:
     show(label, f)
+# LLL's own output is reduced for is_LLL_reduced's defaults (0.99, 0.501): 20 x 20 with entries of 100 bits, dependent rows, and over QQ.
+import random
+def basis(seed, n, bits):
+    r = random.Random(int(seed))
+    return matrix(ZZ, [[r.getrandbits(int(bits)) for _ in range(n)] for _ in range(n)])
+def own(A):
+    L, U = A.LLL(transformation=True)
+    return A.LLL().is_LLL_reduced() and L.is_LLL_reduced() and U*A == L and abs(U.det()) == 1
+show("own output", lambda: [own(basis(s, 20, 100)) for s in range(4, 16)])
+show("own output, dependent", lambda: own(basis(4, 20, 100).stack(basis(4, 20, 100)[:3])))
+show("own output, QQ", lambda: (basis(5, 20, 100)/7).LLL().is_LLL_reduced())

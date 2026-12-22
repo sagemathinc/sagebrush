@@ -2891,7 +2891,7 @@ class Matrix:
         """An LLL-reduced basis of the lattice spanned by the rows, over the
         ring of self (ZZ or QQ), zero rows first when they are dependent:
         (delta, eta)-reduced, |mu| <= eta and Lovasz's condition with delta,
-        checked in exact arithmetic.  By default it is (0.99, 0.51)-reduced;
+        checked in exact arithmetic.  By default it is (0.99, 0.501)-reduced;
         1/4 < delta <= 1 and 1/2 <= eta < sqrt(delta).
 
         With transformation=True, (L, U) with U unimodular and U self = L.

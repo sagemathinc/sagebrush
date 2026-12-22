@@ -88,3 +88,6 @@ extend=False dependent | (1, 2)
 check=False | (-4, 3)
 no right-hand sides | [(2, 0), (0, 2), (0, 3)]
 charpoly algorithm | ERR ValueError | no algorithm 'bogus'
+own output | [True, True, True, True, True, True, True, True, True, True, True, True]
+own output, dependent | True
+own output, QQ | True
