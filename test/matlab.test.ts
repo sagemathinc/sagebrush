@@ -1383,7 +1383,8 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
     "try, eig([1 1i; 2 3]), catch e, disp(e.message), end",
     "try, eig(eye(2), 'bogus'), catch e, disp(e.message), end",
     "try, eig(eye(2), 'chol'), catch e, disp(e.message), end",
-    "try, eig([1 NaN; 0 1]), catch e, disp(e.message), end",
+    // (one output: NaN for each eigenvalue, the page's result for an Inf or NaN since R2021b; eigenvectors are refused)
+    "disp(mat2str(eig([1 NaN; 0 1]))); disp(mat2str(eig([Inf 0; 0 1])));", "try, [V, D] = eig([1 NaN; 0 1]); catch e, disp(e.message), end",
     "try, eig([1 2;3 4],[1 1;1 1+1e-12]), catch e, disp(e.message), end",
     // (single inputs give single outputs; a symmetric but indefinite pencil's W is not V)
     "disp(class(eig(single([1 2;3 4])))); disp(class(eig(single([1 0;0 2]), single(eye(2)))));",
@@ -1399,7 +1400,7 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
     "eig: the QZ algorithm is not supported in Sagebrush.",
     "eig: complex matrices are not supported in Sagebrush.",
     "eig: invalid option 'bogus'.", "eig: invalid option 'chol'.",
-    "eig: the input must not contain Inf or NaN.",
+    "[NaN;NaN]", "[NaN;NaN]", "eig: the input must not contain Inf or NaN.",
     "eig: B is badly conditioned (cond(B)*eps > 1e-8, Sagebrush's limit for solving through B \\ A), and the QZ algorithm it needs is not supported in Sagebrush.",
     "single", "single", "single single single", "0", "1",
     ...Array(2).fill("eig: the \"chol\" algorithm needs a symmetric A and a symmetric positive definite B; Sagebrush does not fall back to another algorithm when it is asked for."),
