@@ -279,7 +279,7 @@ class FractionFieldElement:
             raise TypeError("self must be an integral domain")
         if not den:
             if type(num).__name__ == "Polynomial_ff":
-                raise ZeroDivisionError("fraction has denominator 0")
+                raise num._zero_denominator()
             raise ZeroDivisionError("fraction field element division by zero")
         if reduce and _over_zz(num.parent()):
             # as Sage over ZZ: the gcd (its content included, its leading

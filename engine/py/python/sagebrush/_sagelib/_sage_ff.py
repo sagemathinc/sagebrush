@@ -5259,12 +5259,33 @@ class Polynomial_ff:
     def __mod__(self, b):
         return self.quo_rem(b)[1]
 
+    def _zero_denominator(self):
+        """The error for a zero denominator below this polynomial. Sage words
+        it by the fraction's class: its own for the default dense ring over a
+        prime field of odd order, else the generic one.
+
+        EXAMPLES::
+
+            sage: def message(R):
+            ....:     try: R.gen()/R(0)
+            ....:     except ZeroDivisionError as e: print(e)
+            sage: message(GF(5)['x'])
+            fraction has denominator 0
+            sage: message(PolynomialRing(GF(5), 'x', sparse=True))
+            fraction field element division by zero
+            sage: message(GF(4, 'a')['x']); message(GF(2)['x'])
+            fraction field element division by zero
+            fraction field element division by zero
+        """
+        R = self._ring
+        own = isinstance(R._base, IntegerModRing_) and R._base._n != 2 and not R._sparse and R._implementation is None
+        return ZeroDivisionError("fraction has denominator 0" if own else "fraction field element division by zero")
+
     def _fraction(self, den):
         if not self._ring.is_integral_domain():
             raise TypeError("self must be an integral domain")
-        B = self._ring._base
-        if not den and isinstance(B, IntegerModRing_) and B._n != 2:
-            raise ZeroDivisionError("fraction has denominator 0")
+        if not den:
+            raise self._zero_denominator()
         import _sage_frac
         return _sage_frac.FractionFieldElement(self, den)
 
