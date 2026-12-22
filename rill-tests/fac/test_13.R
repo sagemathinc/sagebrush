@@ -1,0 +1,40 @@
+# factor() where NA is among the levels while they are formed, levels = NULL, exclude = NULL, and duplicated levels
+# of any kind: NA drops out by default, and a label or an error can take its place (R 4.5.3).
+#-- fac-na-among-levels
+q <- function(e) tryCatch({ r <- e; cat("codes", as.integer(r), "levels", sprintf("<%s>", levels(r)), is.ordered(r), names(r), "\n") }, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+q(factor(c(0:2, NA), levels = c(NA, 0, 1)))
+q(factor(c(0:2, NA), levels = c(NA, 0, 1), labels = c("x", "y")))
+q(factor(c(0:2, NA), levels = c(NA, 0, 1), exclude = NULL, labels = c("none", "x", "y")))
+q(factor(c("a", "b", NA), levels = c("a", NA, "b", NA), labels = c("x", "y")))
+q(factor(c("a", "b", NA), levels = c("a", NA, "b", NA), exclude = NULL))
+q(factor(c("a", "b", NA), levels = c("a", NA, "b", NA), exclude = NULL, labels = "z"))
+q(factor(c(TRUE, NA), levels = c(NA, TRUE), exclude = TRUE, labels = "none"))
+q(factor(c(2, NaN, NA), levels = c(NaN, NA, 2)))
+q(factor(c(2, NaN, NA), levels = c(NaN, NA, 2), exclude = NaN, labels = c("none", "two")))
+#-- fac-na-own-level-labelled
+q <- function(e) tryCatch({ r <- e; cat("codes", as.integer(r), "levels", sprintf("<%s>", levels(r)), is.ordered(r), names(r), "\n") }, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+q(factor(c(p = 1L, q = NA), exclude = NULL, labels = c("one", "none")))
+q(factor(c("b", NA, "a"), exclude = "a", labels = c("b", "missing")))
+q(factor(c(1.5, NaN, NA), exclude = NULL, labels = "L"))
+q(factor(c(NA, NaN, 5), exclude = NULL, labels = "B")); q(factor(c(5, NaN, NA, 1), exclude = NULL, labels = "B"))
+q(factor(c(TRUE, NA), exclude = FALSE, labels = c("yes", "unknown")))
+q(factor(factor(c("b", NA, "a")), exclude = NULL, labels = c("A", "B", "none")))
+q(ordered(c(3L, NA), exclude = 3, labels = "none"))
+q(factor(c(1L, NA), exclude = NULL, labels = letters[1:3]))
+#-- fac-exclude-null
+q <- function(e) tryCatch({ r <- e; cat("codes", as.integer(r), "levels", sprintf("<%s>", levels(r)), is.ordered(r), names(r), "\n") }, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+q(factor(c("b", "a"), exclude = NULL)); q(factor(2:1, exclude = NULL)); q(factor(factor(c("b", "a"))[1], exclude = NULL))
+q(factor(c(1, 2), levels = c(2, 2, 1), exclude = NULL)); q(factor(character(0), exclude = NULL))
+#-- fac-levels-null
+q <- function(e) tryCatch({ r <- e; cat("codes", as.integer(r), "levels", sprintf("<%s>", levels(r)), is.ordered(r), names(r), "\n") }, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+q(factor(c(p = 1, q = 2), levels = NULL)); q(factor(c("a", NA), levels = NULL, labels = "z"))
+r <- factor(1:2, levels = NULL, labels = NA); is.na(levels(r)); levels(r); is.na(r)
+q(factor(1:2, levels = NULL, labels = c("x", "y"))); q(ordered(1:2, levels = NULL)); factor(1:2, levels = NULL)
+#-- fac-duplicated-levels-any-kind
+q <- function(e) tryCatch({ r <- e; cat("codes", as.integer(r), "levels", sprintf("<%s>", levels(r)), is.ordered(r), names(r), "\n") }, error = function(err) cat("ERR:", conditionMessage(err), "\n"))
+q(factor(0:1, levels = c(u = 0, v = 0, w = 1))); q(factor(0:1, levels = c(u = 0, v = 0, w = 1), labels = c("x", "y", "z")))
+q(factor(c("a", "b"), levels = factor(c("b", "a", "b"))))
+q(factor(c("a", "b"), levels = factor(c("b", "a", "b")), labels = c("x", "y", "x")))
+f <- factor(c("b", "a", "b"))
+q(factor(f, levels = c("b", "a", "a"))); q(factor(f, levels = c("b", "a", "a"), labels = 1:3))
+q(factor(f, levels = c("b", "a", "a"), exclude = "a", labels = "only")); q(factor(f, levels = c("a", "a", "b"), labels = "L"))

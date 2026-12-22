@@ -13,7 +13,7 @@ _NUMERIC = ("integer", "double", "logical")
 
 def _value_key(v):
     """A number's or logical's key for matching by value, the value itself (Python's 1, 1.0 and True are one key, and
-    -0.0 is 0), but NaN, which matches NaN in R's match."""
+    -0.0 is 0), but NaN, which matches NaN in R's match (NA is None, and matches NA)."""
     return "NaN" if v != v else v
 
 
@@ -88,10 +88,13 @@ def factor(sess, call, args, force_ordered=False):
                 # (the sorted values' text, each text once: distinct doubles whose 15-digit text coincides share a
                 # level, R 4.5.3, factor(c(1/3, 1/3 + 1e-16)) has one level "0.333333333333333" and codes 1 1)
                 levels = list(dict.fromkeys(_sorted_unique(x, skey)))
+            # (NA follows the values' own levels, but NaN, last too, when it comes first in x: R 4.5.3, factor(c(NA,
+            # NaN, 5), exclude = NULL, labels = "B") is codes 2 3 1; the default exclude = drops NA)
+            if None in values:
+                nan_later = x.type == "double" and "NaN" in values and values.index(None) < values.index("NaN")
+                levels.insert(len(levels) - nan_later, None)
         else:
-            levels = _strings(lv, "factor(levels =)")
-            if any(l is None for l in levels):
-                raise NotSupported("factor() with NA among the levels")
+            levels = [] if lv is NULL else _strings(lv, "factor(levels =)")
         # (integers and logicals meet numeric and logical levels by value, not by their text: R 4.5.3,
         # factor(100000L, levels = 100000) is code 1 though the level's text is "1e+05", factor(1L, levels =
         # c(1 + 1e-15, 2)) is NA though both read "1", and FALSE is 0; doubles, strings and mixed kinds meet by
@@ -99,24 +102,20 @@ def factor(sess, call, args, force_ordered=False):
         x_whole = x.type in ("integer", "logical") and not was_factor
         lv_numeric = isinstance(lv, RVector) and lv.type in _NUMERIC and not is_factor(lv)
         values_of_levels = lv.data if lv_numeric else None
-        if ex is not MISSING and not (isinstance(ex, RVector) and ex.type == "logical" and (
-                len(ex.data) == 1 and list(ex.data) == [None])):
-            excluded = _strings(ex, "factor(exclude =)")
-            if lv is MISSING and None not in excluded and any(s is None for s in values):
-                # (R: an exclude without NA makes NA a level of its own, sorted last, which Rill doesn't model yet;
-                # refused, never a level lost)
-                raise NotSupported("factor() whose exclude = keeps NA as a level")
+        # (the default is NA, and NULL excludes nothing; nothing is built when only NA is excluded and there is none)
+        excluded = [] if ex is NULL else [None] if ex is MISSING else _strings(ex, "factor(exclude =)")
+        if excluded and (excluded != [None] or None in levels):
             ex_numeric = isinstance(ex, RVector) and ex.type in _NUMERIC and not is_factor(ex)
             if ex_numeric and (lv_numeric or (lv is MISSING and x_whole)):
                 # (numeric or logical levels are excluded by value, whatever the values: R 4.5.3, factor(c(0, 1, 2),
                 # levels = 0:2, exclude = FALSE) and factor(0:2, exclude = FALSE) drop the level 0, factor(1:2,
                 # levels = 1:2, exclude = 1 + 1e-15) drops nothing; a double's own levels keep the text,
                 # factor(c(1e5, 2), exclude = 100000L) keeps 1e+05)
-                drop = dict.fromkeys(_value_key(v) for v in ex.data if v is not None)
+                drop = dict.fromkeys(map(_value_key, ex.data))
                 keys = map(_value_key, values_of_levels) if lv_numeric else (
-                    1 if l == "TRUE" else 0 if l == "FALSE" else int(l) for l in levels)
+                    None if l is None else 1 if l == "TRUE" else 0 if l == "FALSE" else int(l) for l in levels)
             else:
-                drop = dict.fromkeys(s for s in excluded if s is not None)
+                drop = dict.fromkeys(excluded)
                 keys = levels
             keep = [k not in drop for k in keys]
             levels = [l for l, kept in zip(levels, keep) if kept]
@@ -130,24 +129,20 @@ def factor(sess, call, args, force_ordered=False):
                 where = _first_places(levels)
                 raise RError("factor level [%d] is duplicated"
                              % next(k for k, l in enumerate(levels, 1) if where[l] != k), call)
-            if was_factor or not isinstance(lv, RVector) or lv.attrs:
-                raise NotSupported("factor() with duplicated levels of this kind")
         # (a value takes its level's first place; a level given again matches nothing, R 4.5.3:
         # factor(1:3, levels = c(1, 2, 2), labels = c("a", "b", "c")) has levels "a" "b" "c" and codes 1 2 NA, and
         # factor(1L, levels = c(1 + 1e-15, 1 + 1e-15, 1), labels = c("a", "b", "c")) is "c", by value; one index is
         # built, of the values or of the texts)
         if x_whole and lv_numeric:
             where = _first_places(map(_value_key, values_of_levels))
-            codes = [None if v is None else where.get(_value_key(v)) for v in x.data]
+            codes = [where.get(_value_key(v)) for v in x.data]
         else:
             where = _first_places(levels)
-            codes = [None if s is None else where.get(s) for s in values]
+            codes = [where.get(s) for s in values]
         if lab is not MISSING:
             labels = _strings(lab, "factor(labels =)")
             k = len(levels)
             if len(labels) == k:
-                if any(l is None for l in labels):
-                    raise NotSupported("factor() with NA labels")
                 # (a label given twice merges its levels into one, at the first's place, R 4.5.3:
                 # factor(1:3, labels = c("a", "b", "a")) has levels "a" "b" and codes 1 2 1)
                 merged = list(dict.fromkeys(labels))
@@ -156,10 +151,8 @@ def factor(sess, call, args, force_ordered=False):
                     codes = [None if c is None else at[labels[c - 1]] for c in codes]
                 levels = merged
             elif len(labels) == 1 and k == 0:
-                # (one label and no levels: that label is the factor's one level, R 4.5.3)
-                if labels[0] is None:
-                    raise NotSupported("factor() with an NA label")
-                levels = labels
+                # (one label and no levels: that label is the factor's one level, an NA one the text "NA", R 4.5.3)
+                levels = ["NA" if labels[0] is None else labels[0]]
             elif len(labels) == 1:
                 # (one prefix, pasted to each level's position: an NA prefix is "NA", R 4.5.3)
                 # (a long prefix is written k times: reserved now that k is known, and held while they are built)
@@ -168,6 +161,9 @@ def factor(sess, call, args, force_ordered=False):
                     levels = ["%s%d" % (prefix, i + 1) for i in range(k)]
             else:
                 raise RError("invalid 'labels'; length %d should be 1 or %d" % (len(labels), k), call)
+        if None in levels:
+            # (NA as a level of its own, which Rill doesn't model yet; refused, never a level lost)
+            raise NotSupported("factor() with NA as a level")
         return make(codes, levels, ordered, RVector("character", list(names.data)) if names is not None else None)
 
 

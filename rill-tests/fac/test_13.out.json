@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "fac-na-among-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "codes 1 2 NA NA levels <0> <1> FALSE \ncodes 1 2 NA NA levels <x> <y> FALSE \ncodes 2 3 NA 1 levels <none> <x> <y> FALSE \ncodes 1 2 NA levels <x> <y> FALSE \nERR: factor level [4] is duplicated \ncodes 1 3 2 levels <z1> <z2> <z3> <z4> FALSE \ncodes NA 1 levels <none> FALSE \ncodes 2 1 NA levels <NaN> <2> FALSE \ncodes 2 NA 1 levels <none> <two> FALSE \n"
+  },
+  {
+   "id": "fac-na-own-level-labelled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "codes 1 2 levels <one> <none> FALSE p q \ncodes 1 2 NA levels <b> <missing> FALSE \ncodes 1 2 3 levels <L1> <L2> <L3> FALSE \ncodes 2 3 1 levels <B1> <B2> <B3> FALSE \ncodes 2 3 4 1 levels <B1> <B2> <B3> <B4> FALSE \ncodes 1 2 levels <yes> <unknown> FALSE \ncodes 2 3 1 levels <A> <B> <none> FALSE \ncodes NA 1 levels <none> TRUE \nERR: invalid 'labels'; length 3 should be 1 or 2 \n"
+  },
+  {
+   "id": "fac-exclude-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "codes 2 1 levels <a> <b> FALSE \ncodes 2 1 levels <1> <2> FALSE \ncodes 1 levels <b> FALSE \nERR: factor level [2] is duplicated \ncodes  levels  FALSE \n"
+  },
+  {
+   "id": "fac-levels-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "codes NA NA levels  FALSE p q \ncodes NA NA levels <z> FALSE \n[1] FALSE\n[1] \"NA\"\n[1] TRUE TRUE\nERR: invalid 'labels'; length 2 should be 1 or 0 \ncodes NA NA levels  TRUE \n[1] <NA> <NA>\nLevels: \n"
+  },
+  {
+   "id": "fac-duplicated-levels-any-kind",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR: factor level [2] is duplicated \ncodes 1 3 levels <x> <y> <z> FALSE \nERR: factor level [3] is duplicated \ncodes 2 1 levels <x> <y> FALSE \nERR: factor level [3] is duplicated \ncodes 1 2 1 levels <1> <2> <3> FALSE \ncodes 1 NA 1 levels <only> FALSE \ncodes 3 1 3 levels <L1> <L2> <L3> FALSE \n"
+  }
+ ],
+ "file": "rill-tests/fac/test_13.R",
+ "format": "rill-out",
+ "v": 1
+}
