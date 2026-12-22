@@ -1206,6 +1206,7 @@ class IntegerMod:
         x, y = self._cmp_values(b)
         return x >= y
 
+    # ---- arithmetic functions
     def additive_order(self):
         """The order in the additive group.
 
@@ -3528,8 +3529,9 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         ...
         ValueError: the degree of the modulus does not equal the degree of the field
     """
-    if set(kwds) - {"prefix", "check_irreducible", "check_prime", "elem_cache", "repr"}:
-        raise TypeError("GF() got an unexpected keyword argument %r" % sorted(set(kwds) - {"prefix"})[0])
+    unknown = set(kwds) - {"prefix", "check_irreducible", "check_prime", "elem_cache", "repr"}
+    if unknown:
+        raise TypeError("GF() got an unexpected keyword argument %r" % min(unknown))
     if isinstance(order, tuple):
         # (GF((p, n)), as Sage)
         if len(order) != 2:

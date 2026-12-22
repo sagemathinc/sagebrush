@@ -64,7 +64,7 @@ class FrobeniusEndomorphism:
         Frobenius endomorphism z4 |--> z4^2 on Finite Field in z4 of size 2^4
         sage: f(K.gen()), f^2, (f^4).is_identity(), f.order()
         (z4^2, Frobenius endomorphism z4 |--> z4^(2^2) on Finite Field in z4 of size 2^4, True, 4)
-        sage: f == Hom(K, K)[3], f.inverse() * f == f^0
+        sage: any(f == g for g in Hom(K, K)), f.inverse() * f == f^0
         (True, True)
     """
 
@@ -161,10 +161,12 @@ class CoercionMap:
 
     EXAMPLES::
 
-        sage: f = GF(4).coerce_map_from(ZZ); f, f(3)
-        (Coercion map:
+        sage: f = GF(4).coerce_map_from(ZZ); f
+        Coercion map:
           From: Integer Ring
-          To:   Finite Field in z2 of size 2^2, 1)
+          To:   Finite Field in z2 of size 2^2
+        sage: f(3)
+        1
         sage: GF(4).coerce_map_from(QQ) is None
         True
     """

@@ -158,6 +158,13 @@ ValueError q must be a 2-power
 ValueError variable name '1a' does not start with a letter
 ValueError variable name must be nonempty
 ValueError variable name 'a b' is not alphanumeric
+True
+([2], True, [2], [2])
+((3), (2))
+(2*x, 2*x, True, False)
+(x + 1) * (x + 4)
+(3, 9, True, True)
+(True, a + 1, Finite Field in b of size 5^2)
 (True, x^2 + 1)
 (True, 4)
 (True, w4^3)
