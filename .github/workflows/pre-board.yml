@@ -1,7 +1,7 @@
 # The pre-board run (the coordinator, Dec 22 2026).  In 20 of the 34 merge trains lost on Dec 21 and 22, one pull
 # request had its own defect in a job its light CI skips, and the train was the first to run that job.  So before a pull
 # request to master boards a train, the jobs that found those 20 run once on it, merged with master as it is then:
-# node-tests (2) to (5), examples, engine-wasm and web-runner.
+# node-tests, examples, engine-wasm and web-runner.
 #
 # The queue starts a run by pushing a branch pre-board/<number>-<head> whose commit is that merge: its first parent is
 # master's head and its second the pull request's head.  No other workflow runs for such a branch.  (Not a label: any
@@ -54,12 +54,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .node-version
-      # (the merge of a pull request into master, and not of a stale master: its first parent is on master)
+      # (the merge of the pull request's head that the branch names into master, as master is now or was a few merges ago:
+      #  it moves while a run waits)
       - name: the commit is a merge onto master
         run: |
           [ "$(git rev-list --parents -n 1 HEAD | wc -w)" = 3 ] || { echo "::error::not a merge of two parents"; exit 1; }
-          git merge-base --is-ancestor HEAD^1 origin/master || { echo "::error::the first parent isn't on master"; exit 1; }
-          echo "master $(git rev-parse HEAD^1), pull request head $(git rev-parse HEAD^2)" | tee -a "$GITHUB_STEP_SUMMARY"
+          base=$(git rev-parse HEAD^1) head=$(git rev-parse HEAD^2)
+          [[ "$GITHUB_REF_NAME" =~ ^pre-board/[0-9]+-([0-9a-f]{12})$ && "$head" == "${BASH_REMATCH[1]}"* ]] || { echo "::error::the second parent, $head, isn't the head that $GITHUB_REF_NAME names"; exit 1; }
+          git rev-list --first-parent -n 20 origin/master | grep -qx "$base" || { echo "::error::the first parent, $base, isn't one of master's last 20"; exit 1; }
+          echo "master $base, pull request head $head" | tee -a "$GITHUB_STEP_SUMMARY"
       # (the selection of a train's pull request: a head branch batch/*, which has neither the light nor the fast tier.
       #  Assigned in the script: a workflow's env can't set GITHUB_*)
       - id: paths
@@ -108,6 +111,14 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      # (a push reads the pushed tree's quarantine list; a train reads its base's, so a pull request can't skip its own
+      #  failing test: here, the list of the merge's first parent)
+      - name: master's quarantine list
+        run: |
+          git show HEAD^1:test/quarantine.json > "$RUNNER_TEMP/quarantine-master.json"
+          echo "SB_QUARANTINE_LIST=$RUNNER_TEMP/quarantine-master.json" >> "$GITHUB_ENV"
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -166,17 +177,23 @@ jobs:
   node-tests:
     needs: [changes, wasm-modules, engine-wasm]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && needs.changes.outputs.node_tests == 'true' }}
-    # (shard 1 of 5 runs on every pull request already)
+    # (shard 1 too, though the pull request's own CI ran it: a test file added on master since moves others between shards)
     strategy:
       fail-fast: false
       matrix:
-        shard: [2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
+      # (a push reads the pushed tree's quarantine list; a train reads its base's, so a pull request can't skip its own
+      #  failing test: here, the list of the merge's first parent)
+      - name: master's quarantine list
+        run: |
+          git show HEAD^1:test/quarantine.json > "$RUNNER_TEMP/quarantine-master.json"
+          echo "SB_QUARANTINE_LIST=$RUNNER_TEMP/quarantine-master.json" >> "$GITHUB_ENV"
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - name: census parity scope (the PR's changed files)
@@ -291,6 +308,14 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      # (a push reads the pushed tree's quarantine list; a train reads its base's, so a pull request can't skip its own
+      #  failing test: here, the list of the merge's first parent)
+      - name: master's quarantine list
+        run: |
+          git show HEAD^1:test/quarantine.json > "$RUNNER_TEMP/quarantine-master.json"
+          echo "SB_QUARANTINE_LIST=$RUNNER_TEMP/quarantine-master.json" >> "$GITHUB_ENV"
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0

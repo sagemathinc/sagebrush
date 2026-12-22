@@ -3,13 +3,14 @@
 // - it starts only by a push to pre-board/**, and no other workflow starts on such a push;
 // - it can only read: contents: read at the top, no job asks for more, no secret, no variable, no environment, and
 //   every job is on GitHub's own runner by its literal label (the branch may hold any pull request's code);
-// - its jobs' steps are ci.yml's, but for the few differences listed here, so a change to a job in ci.yml that isn't
+// - its jobs' conditions and steps are ci.yml's, but for the few differences listed here, so a change to a job in ci.yml that isn't
 //   made here fails;
+// - it tests the head its branch names, on a recent master, and reads master's quarantine list, not the pull request's;
 // - it asks scripts/ci-paths.mjs as a train's pull request does, and gets that answer from a pushed merge commit;
 // - its one result is a failure when any job failed, was cancelled or timed out.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,13 +58,29 @@ const meant = (name) => bare(structuredClone(ci.jobs[name].steps)).map((s) => {
   if (name === "node-tests" && s.if === "github.event_name == 'pull_request'") delete s.if;
   return s;
 });
+/** the jobs that read the quarantine list, which first take it from the merge's first parent */
+const QUARANTINE = "master's quarantine list", READS_LIST = /quarantine\.mjs run|web-tests\.mjs run/;
+const readsList = JOBS.filter((name) => ci.jobs[name].steps.some((s) => READS_LIST.test(s.run ?? "")));
+assert.deepEqual(readsList, ["engine-wasm", "node-tests", "web-runner"]);
+/** a job's condition as its clauses, without what only ci.yml has: other repositories, and a plan's skips */
+const clauses = (x) => x.replace(/^\$\{\{|\}\}$/g, "").replace("(github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '')", "true").replace(/!contains\(needs\.changes\.outputs\.plan_skip, '[^']*'\)/, "true")
+  .split("&&").map((c) => c.trim()).map((c) => { while (c.startsWith("(")) c = c.slice(1); while ((c.match(/\)/g) ?? []).length > (c.match(/\(/g) ?? []).length) c = c.slice(0, -1); return c; }).filter((c) => c !== "true").sort();
 for (const name of JOBS) {
-  assert.deepEqual(bare(w.jobs[name].steps), meant(name), `${name}: its steps are ci.yml's; make the same change in pre-board.yml`);
+  const steps = bare(w.jobs[name].steps), want = meant(name);
+  if (readsList.includes(name)) {
+    assert.deepEqual([steps[0].uses, steps[0].with?.["fetch-depth"], steps[1].name], [want[0].uses, 2, QUARANTINE], `${name}: master's list is read first, from a checkout that has the first parent`);
+    steps.splice(1, 1);
+    want[0].with = { ...want[0].with, "fetch-depth": 2 };
+  }
+  // (wasm-modules needs changes alone and has the usual condition of a job that does)
+  const extra = name === "wasm-modules" ? ["!cancelled()", "needs.changes.result == 'success'"] : [];
+  assert.deepEqual(clauses(w.jobs[name].if), [...clauses(ci.jobs[name].if), ...extra].sort(), `${name}: it runs when ci.yml's does`);
+  assert.deepEqual(steps, want, `${name}: its steps are ci.yml's; make the same change in pre-board.yml`);
   assert.equal(w.jobs[name]["timeout-minutes"], ci.jobs[name]["timeout-minutes"], `${name}: ci.yml's time limit`);
   assert.deepEqual([w.jobs[name].needs].flat(), [ci.jobs[name].needs].flat(), `${name}: ci.yml's needs`);
   for (const m of JSON.stringify(w.jobs[name]).matchAll(/needs\.changes\.outputs\.(\w+)/g)) assert.ok(m[1] in w.jobs.changes.outputs, `${name} reads changes' output ${m[1]}`);
 }
-assert.deepEqual(w.jobs["node-tests"].strategy.matrix.shard, [2, 3, 4, 5], "shard 1 runs on every pull request already");
+assert.deepEqual(w.jobs["node-tests"].strategy.matrix.shard, [1, 2, 3, 4, 5]);
 assert.ok(JSON.stringify(ci.jobs["node-tests"].steps).includes("matrix.shard }}/5"), "ci.yml still has five shards");
 for (const [k, v] of Object.entries(w.jobs.changes.outputs)) assert.equal(v, `\${{ steps.paths.outputs.${k} }}`);
 
@@ -74,7 +91,9 @@ const check = w.jobs.changes.steps.find((s) => s.name === "the commit is a merge
 const tmp = mkdtempSync(join(tmpdir(), "pre-board-"));
 try {
   const git = (...a) => execFileSync("git", ["-C", tmp, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { encoding: "utf8" }).trim();
-  const verify = (at) => { git("checkout", "-q", "--detach", at); return spawnSync("bash", ["-e", "-c", check], { cwd: tmp, env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: "/dev/null" }, encoding: "utf8" }); };
+  const run = (script, at, env) => { git("checkout", "-q", "--detach", at); return spawnSync("bash", ["-e", "-c", script], { cwd: tmp, env: { PATH: process.env.PATH, ...env }, encoding: "utf8" }); };
+  const named = (rev) => `pre-board/12-${git("rev-parse", rev).slice(0, 12)}`;
+  const verify = (at, branch = named("pr")) => run(check, at, { GITHUB_STEP_SUMMARY: "/dev/null", GITHUB_REF_NAME: branch });
   git("init", "-q", "-b", "master");
   git("commit", "-q", "--allow-empty", "-m", "a");
   git("branch", "pr");
@@ -90,6 +109,25 @@ try {
   assert.ok(r.stdout.includes(git("rev-parse", "master")) && r.stdout.includes(git("rev-parse", "pr")), "it says which two commits it tests");
   assert.notEqual(verify(swapped).status, 0, "a merge of master into the pull request is refused");
   assert.notEqual(verify("pr").status, 0, "a commit that is no merge is refused");
+  for (const other of [named("master"), "pre-board/12", `pre-board/x-${git("rev-parse", "pr").slice(0, 12)}`, `${named("pr")}0`]) assert.notEqual(verify(good, other).status, 0, `a branch named ${other}, which isn't this head, is refused`);
+  // (master moves on: still taken a few merges later, not after 20)
+  const on = (n) => { for (let i = 0, at = git("rev-parse", "origin/master"); i < n; i++) { at = git("commit-tree", tree, "-p", at, "-m", "later"); git("update-ref", "refs/remotes/origin/master", at); } };
+  on(19);
+  assert.equal(verify(good).status, 0, "a master 19 merges old");
+  on(1);
+  assert.notEqual(verify(good).status, 0, "a master 20 merges old is refused");
+
+  // (the quarantine list a job reads is the first parent's, whatever the pull request's says)
+  const list = (rev, text) => { git("checkout", "-q", "--detach", rev); mkdirSync(join(tmp, "test"), { recursive: true }); writeFileSync(join(tmp, "test", "quarantine.json"), text); git("add", "-A"); git("commit", "-q", "-m", "list"); return git("rev-parse", "HEAD"); };
+  const base = list("master", "[]\n"), own = list("pr", '["mine"]\n'), env = join(tmp, "env");
+  const merge = git("commit-tree", `${own}^{tree}`, "-p", base, "-p", own, "-m", "merge");
+  for (const name of readsList) {
+    writeFileSync(env, "");
+    const q = run(w.jobs[name].steps[1].run, merge, { RUNNER_TEMP: tmp, GITHUB_ENV: env });
+    assert.equal(q.status, 0, q.stderr);
+    const [, file] = /^SB_QUARANTINE_LIST=(.+)$/m.exec(readFileSync(env, "utf8"));
+    assert.equal(readFileSync(file, "utf8"), "[]\n", `${name}: master's list`);
+  }
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
