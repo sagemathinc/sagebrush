@@ -1319,6 +1319,10 @@ class Series(object):
         self._pd_set_positions(positions, value)
 
     def _pd_set_labels(self, key, value, align=False):
+        if isinstance(key, (int, float, np.integer, np.floating)) and key in (0, 1) and \
+                not isinstance(self._pd_index, RangeIndex) and self._pd_index.dtype == "bool":
+            # (set by 1, a bool index's True is found)
+            key = bool(key)
         try:
             positions, scalar = X.loc_positions(self._pd_index, key)
         except KeyError:
@@ -1512,11 +1516,11 @@ class Series(object):
         else:
             col = RS.fill_column(self._pd_col, value)
         if inplace:
+            RS.check_filled([self._pd_col], [col], value)
             self._pd_col = col
             return self
         return Series._pd_new(col, self._pd_index.copy(), self._pd_name)
 
-            RS.check_filled([self._pd_col], [col], value)
     def rename(self, index=None, *, axis=None, copy=None, inplace=_INPLACE, level=None, errors="ignore"):
         """A scalar (or None) as the new name; a dict or a function maps the
         index's labels."""
@@ -2490,11 +2494,12 @@ class _SeriesLoc(object):
 
     def __getitem__(self, key):
         s = self._pd_obj
-        return s._pd_select(*X.loc_positions(s._pd_index, key))
+        return s._pd_select(*X.loc_positions(s._pd_index, key, True))
 
     def __setitem__(self, key, value):
         s = self._pd_obj
         if X.is_scalar_key(key):
+            X.refuse_bool_setter(s._pd_index, key)
             s._pd_set_labels(key, value, align=True)
             return
         positions, scalar = X.loc_positions(s._pd_index, key)

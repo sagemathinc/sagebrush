@@ -157,6 +157,14 @@ class Index(object):
             return self._pd_column().value(i % n if i < 0 else i)
         raise NotImplementedError("pandas: Index[%s] is not in Sagebrush's pandas 0.x subset" % type(i).__name__)
 
+    def _pd_scalar_positions(self, label):
+        """The positions of one label looked up alone, as pandas' get_loc:
+        True isn't a number index's 1, nor 1 a bool index's True."""
+        d = self.dtype
+        if d == "bool" if not isinstance(label, (bool, np.bool_)) else d in INTS or d in FLOATS:
+            raise KeyError(label)
+        return self._pd_positions(label)
+
     def _pd_positions(self, label):
         """The positions of label: an int (unique), a list, or KeyError."""
         if self._pd_map is None:
@@ -205,14 +213,14 @@ class Index(object):
         return hit
 
     def get_loc(self, key):
-        p = self._pd_positions(key)
+        p = self._pd_scalar_positions(key)
         if isinstance(p, list):
             raise NotImplementedError("pandas: Index.get_loc of a repeated label is not in Sagebrush's pandas 0.x subset")
         return p
 
     def __contains__(self, key):
         try:
-            self._pd_positions(key)
+            self._pd_scalar_positions(key)
             return True
         except (KeyError, TypeError):
             return False
@@ -1037,6 +1045,14 @@ class RangeIndex(Index):
             return r.index(key)
         except ValueError:
             raise KeyError(label) from None
+
+    _pd_scalar_positions = _pd_positions
+
+    def __getitem__(self, i):
+        # (a label of the range is Python's int)
+        if isinstance(i, int) and -len(self) <= i < len(self):
+            return range(self._pd_start, self._pd_stop, self._pd_step)[i]
+        return Index.__getitem__(self, i)
 
     @property
     def is_unique(self):

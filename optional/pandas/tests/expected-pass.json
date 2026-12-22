@@ -19,6 +19,7 @@
   "test_astype.py",
   "test_attrs.py",
   "test_big_int_object.py",
+  "test_bool_labels.py",
   "test_budget.py",
   "test_budget_map.py",
   "test_budget_order.py",

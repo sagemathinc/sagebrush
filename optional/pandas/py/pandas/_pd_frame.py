@@ -1517,7 +1517,7 @@ class DataFrame(object):
             return X.loc_positions(self._pd_columns, key)
         if isinstance(key, tuple):
             raise _unsupported("DataFrame[tuple]")
-        p = self._pd_columns._pd_positions(key)
+        p = X.label_position(self._pd_columns, key)
         return ([p], True) if not isinstance(p, list) else (p, False)
 
     def __getitem__(self, key):
@@ -2753,8 +2753,10 @@ class _FrameLoc(object):
     def __getitem__(self, key):
         f = self._pd_obj
         rk, ck = _split(key)
-        rows, rs = X.loc_positions(f._pd_index, rk)
-        cols, cs = X.loc_positions(f._pd_columns, ck)
+        # (one cell, df.loc[row, column], is looked up as it is)
+        loc = not (isinstance(key, tuple) and X.is_scalar_key(rk) and X.is_scalar_key(ck))
+        rows, rs = X.loc_positions(f._pd_index, rk, loc)
+        cols, cs = X.loc_positions(f._pd_columns, ck, loc)
         out = f._pd_select(rows, rs, cols, cs, isinstance(rk, slice))
         if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
             # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
@@ -2773,6 +2775,8 @@ class _FrameLoc(object):
         if X.is_scalar_key(rk) and rk not in f._pd_index:
             if not isinstance(key, tuple):
                 f._pd_enlarge_row(rk, value)
+        X.refuse_bool_setter(f._pd_index, rk)
+        X.refuse_bool_setter(f._pd_columns, ck)
                 return
             # (df.loc[new_label, columns] = value, ":" too: pandas adds a missing row first, then sets the cells;
             # a list-like value at one column label goes into one cell of an object column as one object, and
