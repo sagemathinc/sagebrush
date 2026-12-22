@@ -13635,9 +13635,20 @@ def _set_key1(x):
     return (0, x)
 
 
-def _set_keys(items, base=None):
+def _set_plain(items):
+    """whether each item is a number other than NaN, or an ASCII text: equal and in order as its key is"""
+    if not items:
+        return True
+    if type(items[0]) is float:
+        return not any(x != x for x in items)
+    return type(items[0]) is str and all(x is not None and x.isascii() for x in items)
+
+
+def _set_keys(items, base=None, plain=False):
     """(the items' keys, whether each has a missing element); with base, an item with a missing element gets its own
-    key, base + its position: missing values are distinct"""
+    key, base + its position: missing values are distinct. plain: every item, the other input's too, is its own key"""
+    if plain:
+        return items, [False] * len(items)
     if items and type(items[0]) is not tuple and type(items[0]) is not str and items[0] is not None:
         keys = [(0, x) if type(x) is not complex and x == x else _set_key1(x) for x in items]
         lost = [k == (1,) for k in keys]
@@ -13740,8 +13751,9 @@ def _setfn(nargout, op, a, b, opts):
     if rows and b is not None and _dims(a)[1] != _dims(b)[1] and (_numel(a) and _numel(b)):
         raise _err("%s: with 'rows', the inputs must have the same number of columns." % op)
     A, B = _set_complex(A, B)
-    KA, ma = _set_keys(A, 0 if distinct else None)
-    KB, mb = _set_keys(B, len(A))
+    plain = _set_plain(A) and _set_plain(B)
+    KA, ma = _set_keys(A, 0 if distinct else None, plain)
+    KB, mb = _set_keys(B, len(A), plain)
     # (the first occurrence, as since R2013a; 'legacy' and unique's 'last': the last)
     first_a, last_a, first_b, last_b = {}, {}, {}, {}
     for K, first, last in ((KA, first_a, last_a), (KB, first_b, last_b)):
@@ -13850,8 +13862,9 @@ def ismember_s(nargout, a, s, *opts):
         if A and S and len(A[0]) != len(S[0]):
             raise _err("ismember: with 'rows', the inputs must have the same number of columns.")
     A, S = _set_complex(A, S)
-    KA, ma = _set_keys(A)
-    KS, ms = _set_keys(S)
+    plain = _set_plain(A) and _set_plain(S)
+    KA, ma = _set_keys(A, None, plain)
+    KS, ms = _set_keys(S, None, plain)
     # (Locb: the lowest index, or with "legacy" the highest, as R2012b gave; a missing value is a member of nothing)
     pos = {}
     for i, k in enumerate(KS):
