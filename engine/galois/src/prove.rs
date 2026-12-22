@@ -71,8 +71,45 @@ pub fn force_orbit_steps(on: bool) {
     FORCE_ORBIT.with(|f| f.set(on));
 }
 
+/// log2 of a bound for |T(r)| when |r| <= 2^lr.
+fn tsch_log2(t: &[BigInt], lr: f64) -> f64 {
+    let lr = lr.max(0.0) + 1e-6;
+    let terms = t.iter().filter(|c| !c.is_zero()).count().max(1) as f64;
+    t.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(jj, c)| log2_bound(c) + jj as f64 * lr).fold(f64::NEG_INFINITY, f64::max) + terms.log2()
+}
+
+/// ... when their integral value is checked at a precision of at most this
+/// many bits times D^2 (else the factorization certificate, if there is
+/// one, is cheaper).
+const VALUE_WORK: f64 = 400_000.0;
+
 /// Steps of at most this index are proven by their integral value.
 const VALUE_INDEX: u128 = 64;
+
+/// The roots of f (no Tschirnhausen transformation) lifted to the highest
+/// precision asked so far, reduced for lower ones.
+struct Lifts<'a> {
+    roots: &'a Roots,
+    best: std::cell::RefCell<Option<(Zq, Vec<Elt>)>>,
+}
+
+impl<'a> Lifts<'a> {
+    fn new(roots: &'a Roots) -> Lifts<'a> {
+        Lifts { roots, best: std::cell::RefCell::new(None) }
+    }
+    fn at(&self, k: u32) -> (Zq, Vec<Elt>) {
+        if let Some((z, r)) = self.best.borrow().as_ref() {
+            if z.k >= k {
+                let zk = Zq::new(&self.roots.fq, k);
+                let rk = r.iter().map(|x| x.iter().map(|c| c.mod_floor(&zk.pk)).collect()).collect();
+                return (zk, rk);
+            }
+        }
+        let (z, r) = self.roots.lifted_with(k, None);
+        *self.best.borrow_mut() = Some((z.clone(), r.clone()));
+        (z, r)
+    }
+}
 
 fn identity_t() -> Vec<BigInt> {
     vec![BigInt::zero(), BigInt::one()]
@@ -123,6 +160,7 @@ pub(crate) fn chain(inp: &ChainInput, roots: &Roots) -> Result<cert::Certificate
     let groups = transitive_groups(n);
     let mut c = Perm::identity(n);
     let mut steps = vec![];
+    let lifts = Lifts::new(roots);
     for rec in inp.steps {
         let h = &groups[rec.cur];
         let (j, y) = &h.maximal[rec.mi];
@@ -130,10 +168,15 @@ pub(crate) fn chain(inp: &ChainInput, roots: &Roots) -> Result<cert::Certificate
         let ggens: Vec<Perm> = h.gens.iter().map(|x| conjf(x, &c)).collect();
         let kgens: Vec<Perm> = groups[j - 1].gens.iter().map(|x| conjf(x, &kc)).collect();
         let value = || cert::StepProof::Value(cert::ValueProof { invariant: cert_invariant(&rec.inv), tschirnhausen: rec.tsch.clone().unwrap_or_else(identity_t), value: checker_value(&rec.inv, &rec.value) });
-        let proof = if rec.index <= VALUE_INDEX && !FORCE_ORBIT.with(|f| f.get()) {
+        // (the integral value needs about index * log2|F| bits: cheap when small)
+        let lt = tsch_log2(rec.tsch.as_deref().unwrap_or(&identity_t()), roots.log2_root);
+        let value_bits = rec.index as f64 * (rec.inv.log2_bound(lt) + 1.0);
+        // (its check lifts the roots to that precision in a ring of degree D)
+        let dd = roots.fq.degree() as f64;
+        let proof = if rec.index <= VALUE_INDEX && value_bits * dd * dd <= VALUE_WORK && !FORCE_ORBIT.with(|f| f.get()) {
             value()
         } else {
-            match orbit_proof(inp.g, roots, rec, &ggens, &kgens, &c) {
+            match orbit_proof(inp.g, &lifts, rec, &ggens, &kgens, &c) {
                 Ok(o) => cert::StepProof::Orbit(o),
                 Err(e) => {
                     trace(|| format!("cert: {} > {}: {}; by the integral value", h.label(), groups[j - 1].label(), e));
@@ -538,7 +581,8 @@ fn cofactor(zq: &Zq, f: &[BigInt], g: &[Elt]) -> Vec<Elt> {
 }
 
 /// The factorization certificate of the step G > K.
-fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kgens: &[Perm], c: &Perm) -> Result<cert::OrbitProof, String> {
+fn orbit_proof(g: &[BigInt], lifts: &Lifts, rec: &StepRecord, ggens: &[Perm], kgens: &[Perm], c: &Perm) -> Result<cert::OrbitProof, String> {
+    let roots = lifts.roots;
     let n = g.len() - 1;
     let s0 = structure(n, rec.cur, rec.mi, c, ggens, kgens).ok_or("no orbit of sets separates the groups")?;
     let k0 = s0.count_ones() as u128;
@@ -553,10 +597,7 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
     let (t, j) = choose_t(roots, &b)?;
     // a bound for the coefficients of h, G and Q (with |r_i| <= 2^lr)
     let lr = roots.log2_root.max(0.0) + 1e-6;
-    let lt = {
-        let terms = t.iter().filter(|c| !c.is_zero()).count().max(1) as f64;
-        t.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(jj, c)| log2_bound(c) + jj as f64 * lr).fold(f64::NEG_INFINITY, f64::max) + terms.log2()
-    };
+    let lt = tsch_log2(&t, roots.log2_root);
     let ltheta = (k as f64).log2() + lt;
     let per = (1.0 + ltheta.exp2()).log2();
     let lcoef = (m as f64).log2() + n as f64 * (1.0 + lr) + (m as f64) * per;
@@ -565,24 +606,27 @@ fn orbit_proof(g: &[BigInt], roots: &Roots, rec: &StepRecord, ggens: &[Perm], kg
     // of it, kept if they are small enough to be trusted (the checker
     // decides anyway)
     // (G and Q exceed h by about the elementary symmetric functions of the roots)
-    let extra = (k.max(n - k) as f64 * (lr + 1.0)).ceil() as u64 + 64 - (m as u64).leading_zeros() as u64 + 16;
+    // (|e_t| of j roots is at most 2^j max(1, prod |r|) <= 2^j ||f||_2, Landau)
+    let norm2 = g.iter().map(|c| c * c).fold(BigInt::zero(), |a, b| a + b).bits() / 2 + 1;
+    let et = (k.max(n - k) as f64 * (lr + 1.0)).min((n as u64 + norm2) as f64);
+    let extra = et.ceil() as u64 + 64 - (m as u64).leading_zeros() as u64 + 16;
     let mut kbits = (full * 45 / 100).max(256).min(full);
     loop {
-        let (h, mut nums) = match orbit_data(g, roots, &b, &t, k, kbits, if kbits < full { Some(extra) } else { None })? {
+        let (h, mut nums) = match orbit_data(g, lifts, &b, &t, k, kbits, if kbits < full { Some(extra) } else { None })? {
             Data::Done(h, nums) => (h, nums),
             Data::Need(bits) if bits > kbits && bits < full => {
                 kbits = bits;
                 continue;
             }
             _ if kbits < full => {
-                kbits = (full * 3 / 4).max(kbits + 64).min(full);
+                kbits = (full * 62 / 100).max(kbits * 5 / 4).max(kbits + 64).min(full);
                 continue;
             }
             _ => return Err("internal: the factorization certificate does not fit its bound".into()),
         };
         let top = h.iter().chain(nums.iter().flatten()).map(|x| x.bits()).max().unwrap_or(0);
         if kbits < full && top + 48 > kbits {
-            kbits = (full * 3 / 4).max(top + 112).min(full);
+            kbits = (top + 112).max(kbits + 64).min(full);
             continue;
         }
         trace(|| format!("cert: m {} k {} D {} J {}: coefficient bits {} (precision {}, bound {})", m, k, roots.fq.degree(), j, top, kbits, full));
@@ -604,7 +648,8 @@ enum Data {
 /// precision; on a trial (Some(extra): G and Q exceed h by about extra
 /// bits), first h alone, and nothing more if h or that estimate for G and Q
 /// come too close to the precision.
-fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kbits: u64, trial: Option<u64>) -> Result<Data, String> {
+fn orbit_data(g: &[BigInt], lifts: &Lifts, b: &[u64], t: &[BigInt], k: usize, kbits: u64, trial: Option<u64>) -> Result<Data, String> {
+    let roots = lifts.roots;
     let n = g.len() - 1;
     let m = b.len();
     let p = roots.fq.p;
@@ -620,7 +665,7 @@ fn orbit_data(g: &[BigInt], roots: &Roots, b: &[u64], t: &[BigInt], k: usize, kb
     let bytes = (n as u64 + 2) * (m as u64 + 1) * 8 * word * 3 + (n as u64) * dd as u64 * 8 * word * 4;
     let _r = sagebrush_ledger::reserve("a Galois certificate", bytes).map_err(|e| e.to_string())?;
     let t0 = clock();
-    let (zq, rts) = roots.lifted_with(kk, None);
+    let (zq, rts) = lifts.at(kk);
     trace(|| format!("cert: roots at p^{} in {:.3}s", kk, clock() - t0));
     let mut tsplit = [0f64; 2];
     let pk = zq.pk.clone();

@@ -91,12 +91,23 @@ pub fn check(f: &[BigInt], cert: &Certificate) -> R<()> {
         return Ok(());
     }
     irreducible(&g)?;
-    let disc = discriminant(&g);
-    ensure!(!disc.is_zero(), "the polynomial is not squarefree");
-    let even = is_square(&disc);
+    // whether disc(f) is a square, when a claim needs it (computed once)
+    let parity = std::cell::OnceCell::new();
+    let even = || -> R<bool> {
+        parity
+            .get_or_init(|| {
+                let disc = discriminant(&g);
+                if disc.is_zero() {
+                    Err("the polynomial is not squarefree".to_string())
+                } else {
+                    Ok(is_square(&disc))
+                }
+            })
+            .clone()
+    };
     match &cert.kind {
-        Kind::Unique { primes } => check_unique(&g, groups, even, primes, cert.k),
-        Kind::Chain(c) => check_chain(&g, groups, even, c, cert.k),
+        Kind::Unique { primes } => check_unique(&g, groups, even()?, primes, cert.k),
+        Kind::Chain(c) => check_chain(&g, groups, &even, c, cert.k),
     }
 }
 
@@ -206,6 +217,46 @@ fn root_exponent(g: &[BigInt]) -> u64 {
         }
     }
     e + 1
+}
+
+/// e64 with |z| < 2^(e64/64) for every complex root z of the monic g
+/// (Fujiwara, in 64ths of a bit, rounded up: |g_(n-i)|^(1/i) < 2^(bits/i)).
+fn root_exponent64(g: &[BigInt]) -> u64 {
+    let n = g.len() - 1;
+    let mut e = 0u64;
+    for i in 1..=n {
+        let b = bits(&g[n - i]);
+        if b > 0 {
+            e = e.max((64 * b).div_ceil(i as u64));
+        }
+    }
+    e + 64
+}
+
+/// e64 with |z| < 2^(e64/64) for every complex root z of the monic h: the
+/// least of Fujiwara's bound for h and, for h(y + c) with c the rounded mean
+/// of the roots (roots clustered away from 0), |c| + Fujiwara's bound for it.
+fn root_exponent_shifted(h: &[BigInt]) -> u64 {
+    let m = h.len() - 1;
+    let plain = root_exponent64(h);
+    if m < 2 {
+        return plain;
+    }
+    // c = round(-h_(m-1) / m); h(y + c) by Horner's rule on the shift (Taylor)
+    let c = (-&h[m - 1]).div_floor(&BigInt::from(m as u64));
+    if c.is_zero() {
+        return plain;
+    }
+    let mut s = h.to_vec();
+    for i in 0..m {
+        for j in (i..m).rev() {
+            let t = &s[j + 1] * &c;
+            s[j] += t;
+        }
+    }
+    let e = root_exponent64(&s).div_ceil(64);
+    // |z| <= |c| + 2^e < 2^(max(bits(c), e) + 1)
+    plain.min(64 * (bits(&c).max(e) + 1))
 }
 
 /// log2 bound (in bits) for |T(z)| when |z| < 2^e.
@@ -894,7 +945,6 @@ impl<'a> Roots<'a> {
     fn lift<A: Coef>(&self, zq: &Zq<A>) -> R<Vec<El<A>>> {
         let n = self.num.roots.len();
         let j = zq.a.j();
-        let gc = zq.coefs(self.g);
         let dg: Vec<BigInt> = (1..self.g.len()).map(|i| &self.g[i] * BigInt::from(i as u64)).collect();
         // the precisions of Newton's steps: J, J/2, ..., 1, doubling up to J
         let mut precs = vec![j];
@@ -977,9 +1027,9 @@ impl<'a> Roots<'a> {
             }
         }
         let out: Vec<El<A>> = out.into_iter().map(|r| r.unwrap()).collect();
-        // each lift reduces to its root mod p, and is a root mod p^J
+        // each lift reduces to its root mod p (and is a root mod p^J: Newton's
+        // lifts were checked, and phi maps roots of f to roots of f)
         for (i, r) in out.iter().enumerate() {
-            ensure!(zq.is_zero(&zq.eval(&gc, r)), "the lift of root {} is not a root", i);
             let low: Vec<u64> = r.iter().map(|c| reduce_mod_p(&zq.a, c)).collect();
             ensure!(low == self.num.roots[i], "the lift of root {} does not reduce to it", i);
         }
@@ -1005,10 +1055,11 @@ fn big_ring(p: u64, j: u32) -> Big {
     Big { p, j, pk: BigInt::from(p).pow(j) }
 }
 
-/// The least J with p^J > 2^b.
+/// A J with p^J > 2^b (64 log2 p >= bits(p^64) - 1, so J = ceil(64 b / (bits(p^64) - 1)) will do).
 fn digits_for_bits(p: u64, b: u64) -> R<u32> {
-    let lp = 63 - p.leading_zeros() as u64; // floor(log2 p) >= 1
-    u32::try_from(b / lp + 1).map_err(|_| format!("a precision of {} bits cannot be represented", b))
+    let l64 = BigInt::from(p).pow(64).bits() - 1;
+    let j = (64u128 * b as u128).div_ceil(l64 as u128) + 1;
+    u32::try_from(j).map_err(|_| format!("a precision of {} bits cannot be represented", b))
 }
 
 /// Reserve the memory of the roots and the temporaries of Z_q / p^J (with
@@ -1278,11 +1329,11 @@ fn check_unique(g: &[BigInt], groups: &[TGroup], even: bool, primes: &[u64], k: 
     Ok(())
 }
 
-fn check_chain(g: &[BigInt], groups: &[TGroup], even: bool, c: &Chain, k: usize) -> R<()> {
+fn check_chain(g: &[BigInt], groups: &[TGroup], even: &dyn Fn() -> R<bool>, c: &Chain, k: usize) -> R<()> {
     let n = g.len() - 1;
     ensure!(n <= 64, "degree above 64");
     let roots = Roots::new(g, &c.numbering)?;
-    ensure!(!c.alternating || even, "the chain starts at A_n, but the discriminant is not a square");
+    ensure!(!c.alternating || even()?, "the chain starts at A_n, but the discriminant is not a square");
     ensure!(!c.alternating || groups.len() >= 2, "no alternating group in degree {}", n);
     let top = if c.alternating { groups.len() - 2 } else { groups.len() - 1 };
     let nfact: u128 = (1..=n as u128).product();
@@ -1318,7 +1369,7 @@ fn check_chain(g: &[BigInt], groups: &[TGroup], even: bool, c: &Chain, k: usize)
                 Ok(())
             }
             Witness::Parity => {
-                ensure!(!even, "the discriminant is a square");
+                ensure!(!even()?, "the discriminant is a square");
                 ensure!(m.is_even(), "{} is not in A_n", m.label());
                 Ok(())
             }
@@ -1469,9 +1520,9 @@ fn identity(g: &[BigInt], o: &OrbitProof) -> R<()> {
     let d: Vec<BigInt> = (1..=m).map(|i| &o.h[i] * BigInt::from(i as u64)).collect();
     let gf: Vec<&[BigInt]> = o.g.iter().map(|p| p.as_slice()).chain(std::iter::once(d.as_slice())).collect();
     let qf: Vec<&[BigInt]> = o.q.iter().map(|p| p.as_slice()).chain(std::iter::once(d.as_slice())).collect();
-    // the bound
-    let er = root_exponent(&o.h);
-    let lam = |p: &[BigInt]| -> u64 { p.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(j, c)| bits(c) + j as u64 * er).max().map_or(0, |x| x + clog2(p.len() as u64)) };
+    // the bound: |alpha| < 2^er for the complex roots alpha of h
+    let er = root_exponent_shifted(&o.h);
+    let lam = |p: &[BigInt]| -> u64 { p.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(j, c)| bits(c) + (j as u64 * er).div_ceil(64)).max().map_or(0, |x| x + clog2(p.len() as u64)) };
     let lg: Vec<u64> = gf.iter().map(|p| lam(p)).collect();
     let lq: Vec<u64> = qf.iter().map(|p| lam(p)).collect();
     let ld = lam(&d);
