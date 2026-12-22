@@ -141,7 +141,7 @@ class Natbib {
     const { sup, ay, lnf, br } = this.nat, first = new Set(lnf ? r.first || [] : []), txt = (h) => (plain ? htmlPlain(h) : h);
     const parts = this.natFound(r).map(({ k, b }) => {
       if (!b) return this.citeMiss(k, plain);
-      if (r.cmd !== "citeauthor") { const y = txt(b.ay ? b.ay.year : "(year?)"); return plain ? y : '<a href="#' + b.id + '">' + y + "</a>"; }
+      if (r.cmd !== "citeauthor") { const y = txt(b.ay && (ay || b.ay.y) ? b.ay.year : "(year?)"); return plain ? y : '<a href="#' + b.id + '">' + y + "</a>"; }
       const long = r.all || first.delete(k);
       return txt((long ? b.ay?.long : b.ay?.short) || "(author?)");
     }).join(sup ? this.nat.supSep + " " : this.nat.sep);
