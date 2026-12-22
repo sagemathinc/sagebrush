@@ -227,6 +227,8 @@ pub fn primes_above(f: &[BigInt], p: u64) -> Result<Vec<PrimeData>, crate::nf::f
 pub struct LocalClassesData {
     pub primes: Vec<(u32, u32, usize)>,
     pub coords: Vec<Vec<Vec<u64>>>,
+    /// the exact valuation of each element at each prime
+    pub vals: Vec<Vec<i64>>,
     pub assumed_primes: Vec<BigInt>,
 }
 
@@ -256,16 +258,20 @@ pub fn nf_local_classes(f: &[BigInt], p: u64, m: u64, elems: &[(Vec<BigInt>, Big
     }
     let primes = ps.iter().zip(&lcs).map(|(q, l)| (q.e, q.f, l.dim())).collect();
     let mut coords = vec![];
+    let mut vals = vec![];
     for (num, den) in elems {
         let v: Vec<sagebrush_bigint::BigRational> = num.iter().map(|c| sagebrush_bigint::BigRational::new(c.clone(), den.clone())).collect();
         let x = o.from_power(&v);
         let mut per = vec![];
+        let mut pv = vec![];
         for l in &lcs {
             per.push(l.coords(&x).map_err(|e| crate::nf::factor::FactorError::from(e))?);
+            pv.push(l.valuation_of(&x).map_err(|e| crate::nf::factor::FactorError::from(e))?);
         }
         coords.push(per);
+        vals.push(pv);
     }
-    Ok(LocalClassesData { primes, coords, assumed_primes })
+    Ok(LocalClassesData { primes, coords, vals, assumed_primes })
 }
 
 /// Class group, regulator and roots of unity (GRH).

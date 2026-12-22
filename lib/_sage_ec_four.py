@@ -1,0 +1,646 @@
+"""4-descent on an elliptic curve over Q, from a 2-covering C: Y^2 = g(X).
+
+The theory is that of Merriman, Siksek and Smart, Womack, and Fisher; this
+follows T. Fisher, "Some improvements to 4-descent on an elliptic curve"
+(ANTS VIII, LNCS 5011, 2008), sections 3 to 5.
+
+Let a be the leading coefficient of g and F = Q[theta] = Q[X]/(g) its flex
+algebra (here a field: g irreducible).  For xi in F* with
+N(xi) = a mod squares, expanding
+
+    X - theta = xi (x1 + x2 theta + x3 theta^2 + x4 theta^3)^2
+
+in powers of theta and taking the coefficients of theta^2 and theta^3
+gives a pair of quadrics in P^3: a 2-covering D of C, so a 4-covering of
+the Jacobian E.  D depends only on the class of xi in F*/Q* F*^2.  It is
+everywhere locally soluble exactly when, at every prime p (and at the real
+place), xi lies in the image of C(Q_p) under x -> x - theta.  The xi that
+can occur lie in F(S,2), S the primes dividing 2 a disc(g).
+
+So the 4-Selmer elements above C are found by linear algebra over F_2:
+F(S,2) from the class group computation (engine op bnf_relations, every
+prime above S in its factor base: GRH, which project policy counts as
+proven), the norm condition, and at each place the exact local image,
+computed by a tree of p-adic discs on which the class of x - theta is
+constant (the classes from engine op nf_local_classes).  Every local
+image is checked to be a coset, as the theory says it is.
+
+Everything is over the monic model h(T) = a^3 g(T/a), theta' = a theta:
+x - theta = (a x - theta')/a, and the factor a is rational, so it does not
+change classes modulo Q*.
+"""
+
+from fractions import Fraction as _F
+
+_DEPTH = 200            # p-adic discs: a deeper tree is an error, never an answer
+_EXTRA_CHARS = 48
+
+
+def _v(n, p):
+    v = 0
+    while n % p == 0:
+        n //= p
+        v += 1
+    return v
+
+
+def _vq(x, p):
+    x = _F(x)
+    return _v(x.numerator, p) - _v(x.denominator, p)
+
+
+def _legendre(u, p):
+    r = pow(u % p, (p - 1) // 2, p)
+    return -1 if r == p - 1 else r
+
+
+def _is_square_qp(x, p):
+    """Is the nonzero rational x a square in Q_p?"""
+    x = _F(x)
+    v = _vq(x, p)
+    if v & 1:
+        return False
+    n = x.numerator // p ** max(v, 0)
+    d = x.denominator // p ** max(-v, 0)
+    if p == 2:
+        return (n * d) % 8 == 1
+    return _legendre(n * d, p) == 1
+
+
+def _factor_small(n):
+    n = abs(n)
+    out = []
+    q = 2
+    while q * q <= n:
+        if n % q == 0:
+            out.append(q)
+            while n % q == 0:
+                n //= q
+        q += 1 if q == 2 else 2
+    if n > 1:
+        out.append(n)
+    return out
+
+
+# ------------------------------------------------------------ F_2 algebra
+
+def _reduce(m, basis):
+    for b, piv in basis:
+        if m >> piv & 1:
+            m ^= b
+    return m
+
+
+def _add_basis(basis, m):
+    m = _reduce(m, basis)
+    if m:
+        basis.append((m, m.bit_length() - 1))
+        basis.sort(key=lambda t: -t[1])
+        return True
+    return False
+
+
+def _span(vectors):
+    basis = []
+    for m in vectors:
+        _add_basis(basis, m)
+    return basis
+
+
+def _combine(vecs, e):
+    m, i = 0, 0
+    while e:
+        if e & 1:
+            m ^= vecs[i]
+        e >>= 1
+        i += 1
+    return m
+
+
+def _nullspace(rows):
+    """A basis of {e : sum e_i rows_i = 0} (rows: bit masks), as masks over the rows."""
+    pivots, out = [], []
+    for i, m in enumerate(rows):
+        e = 1 << i
+        for pm, pe, pb in pivots:
+            if m >> pb & 1:
+                m ^= pm
+                e ^= pe
+        if m:
+            pivots.append((m, e, m.bit_length() - 1))
+        else:
+            out.append(e)
+    return out
+
+
+def _solve_affine(rows, target):
+    """Some e with sum e_i rows_i = target, or None."""
+    pivots = []
+    for i, m in enumerate(rows):
+        e = 1 << i
+        for pm, pe, pb in pivots:
+            if m >> pb & 1:
+                m ^= pm
+                e ^= pe
+        if m:
+            pivots.append((m, e, m.bit_length() - 1))
+    t, e = target, 0
+    for pm, pe, pb in sorted(pivots, key=lambda x: -x[2]):
+        if t >> pb & 1:
+            t ^= pm
+            e ^= pe
+    return e if t == 0 else None
+
+
+# ------------------------------------------------------ the flex algebra
+
+class _Algebra:
+    """F = Q[t]/(h), h monic of degree 4 (constant term first); elements
+    are lists of 4 Fractions over 1, t, t^2, t^3."""
+
+    def __init__(self, h):
+        self.h = [_F(c) for c in h]
+        self.n = len(h) - 1
+
+    def mul(self, x, y):
+        n = self.n
+        r = [_F(0)] * (2 * n - 1)
+        for i, xi in enumerate(x):
+            if xi:
+                for j, yj in enumerate(y):
+                    if yj:
+                        r[i + j] += xi * yj
+        for k in range(2 * n - 2, n - 1, -1):
+            c = r[k]
+            if c:
+                r[k] = _F(0)
+                for i in range(n):
+                    r[k - n + i] -= c * self.h[i]
+        return r[:n]
+
+    def inverse(self, x):
+        """x^-1 by solving x y = 1 (exact)."""
+        n = self.n
+        cols = []
+        for j in range(n):
+            e = [_F(int(i == j)) for i in range(n)]
+            cols.append(self.mul(x, e))
+        # solve sum y_j cols_j = 1
+        M = [[cols[j][i] for j in range(n)] + [_F(int(i == 0))] for i in range(n)]
+        for c in range(n):
+            piv = next(r for r in range(c, n) if M[r][c] != 0)
+            M[c], M[piv] = M[piv], M[c]
+            inv = 1 / M[c][c]
+            M[c] = [v * inv for v in M[c]]
+            for r in range(n):
+                if r != c and M[r][c] != 0:
+                    f = M[r][c]
+                    M[r] = [a - f * b for a, b in zip(M[r], M[c])]
+        return [M[i][n] for i in range(n)]
+
+    def norm(self, x):
+        n = self.n
+        rows = []
+        for j in range(n):
+            e = [_F(int(i == j)) for i in range(n)]
+            rows.append(self.mul(x, e))
+        return _det(rows)
+
+
+def _det(M):
+    M = [row[:] for row in M]
+    n = len(M)
+    d = _F(1)
+    for c in range(n):
+        piv = next((r for r in range(c, n) if M[r][c] != 0), None)
+        if piv is None:
+            return _F(0)
+        if piv != c:
+            M[c], M[piv] = M[piv], M[c]
+            d = -d
+        d *= M[c][c]
+        for r in range(c + 1, n):
+            if M[r][c] != 0:
+                f = M[r][c] / M[c][c]
+                M[r] = [a - f * b for a, b in zip(M[r], M[c])]
+    return d
+
+
+def _elem_arg(x):
+    """An element as [numerators, common denominator] for the engine."""
+    den = 1
+    for c in x:
+        den = den * c.denominator // _gcd(den, c.denominator)
+    return [[str(int(c * den)) for c in x], str(den)]
+
+
+def _gcd(a, b):
+    while b:
+        a, b = b, a % b
+    return abs(a)
+
+
+# ------------------------------------------------------- local classes
+
+class _LocalAt:
+    """The local classes of F at the primes above p, modulo Q_p*: a
+    coordinate map to bit masks, with the image of Q_p* divided out."""
+
+    def __init__(self, h, p):
+        self.h, self.p = h, p
+        rat = [-1, p]
+        if p == 2:
+            rat.append(5)
+        else:
+            u = 2
+            while _legendre(u, p) != -1:
+                u += 1
+            rat.append(u)
+        d = self._call([[_F(r), 0, 0, 0] for r in rat])
+        self.primes = d["primes"]
+        self.dims = [q["dim"] for q in self.primes]
+        self.dim = sum(self.dims)
+        self.modq = _span([self._mask(c) for c in d["coords"]])
+
+    def _call(self, elems):
+        from _sagebrush_lib._engine import call
+        return call("nf_local_classes", f=[str(int(c)) for c in self.h], p=self.p, m=2,
+                    elems=[_elem_arg([_F(c) for c in x]) for x in elems])
+
+    def _mask(self, per):
+        m, s = 0, 0
+        for v, dim in zip(per, self.dims):
+            for i, b in enumerate(v):
+                if b:
+                    m |= 1 << (s + i)
+            s += dim
+        return m
+
+    def classes(self, elems):
+        """(masks modulo Q_p*, exact valuations per prime) of the elements."""
+        if not elems:
+            return [], []
+        d = self._call(elems)
+        return [_reduce(self._mask(c), self.modq) for c in d["coords"]], d["vals"]
+
+    def raw(self, elems):
+        d = self._call(elems)
+        return d["coords"], d["vals"]
+
+    def replace(self, mask, i, comp):
+        """mask with the coordinates of prime i replaced by comp (a list)."""
+        s = sum(self.dims[:i])
+        for j in range(self.dims[i]):
+            mask &= ~(1 << (s + j))
+            if comp[j]:
+                mask |= 1 << (s + j)
+        return mask
+
+
+def _local_image(alg, a, g, p, loc):
+    """The exact set {class(x - theta) : (x, y) in C(Q_p)} modulo Q_p*, as
+    bit masks (a coset of a subgroup, checked by the caller).
+
+    Two charts: x in Z_p (element a x - theta'), and x = 1/t with t in p Z_p
+    (element a - t theta'; t = 0 is the point at infinity).  On a disc
+    z0 + p^k Z_p the class is constant once, at every prime P above p,
+    k e_P - v_P(E(z0)/beta) >= 2 e_P v_p(2) + 1, where E(z) = alpha + z beta
+    is the chart's element.  A disc around a p-adic root r of the chart's
+    quartic G, at a degree-1 prime P where only P fails the test, has one
+    class: G(z) = (z - r) H(z) square forces the P-component to be the
+    class of beta G'(r)."""
+    h = alg.h
+    one = [_F(1), _F(0), _F(0), _F(0)]
+    th = [_F(0), _F(1), _F(0), _F(0)]
+    _, vth = loc.raw([th])
+    vth = vth[0]
+    e2 = [q["e"] * (1 if p == 2 else 0) for q in loc.primes]
+    out = set()
+    gx = lambda x: sum(c * x ** i for i, c in enumerate(g))          # g constant term first
+    gs = list(reversed(g))                                             # g*(t) = t^4 g(1/t)
+    gt = lambda t: sum(c * t ** i for i, c in enumerate(gs))
+    # E(z) = alpha + z beta in each chart, with root r of the component:
+    # chart x: E = a x - theta', beta = a, r = theta'/a, G = g;
+    # chart t: E = a - t theta', beta = -theta', r = a/theta', G = g*.
+    # Near r, G(z) = (z - r) H(z) is a square exactly when z - r has the
+    # class of H(r) = G'(r), so E = beta (z - r) has the class of beta G'(r).
+    def g_prime_at(poly, z):
+        acc = [_F(0)] * 4
+        for i in range(1, len(poly)):
+            term = one
+            for _ in range(i - 1):
+                term = alg.mul(term, z)
+            acc = [u + i * poly[i] * w for u, w in zip(acc, term)]
+        return acc
+    th_over_a = [c / a for c in th]
+    a_over_th = [c * a for c in alg.inverse(th)]
+    forced_x = alg.mul([_F(a), 0, 0, 0], g_prime_at(g, th_over_a))
+    forced_t = alg.mul([-c for c in th], g_prime_at(gs, a_over_th))
+    fx, _ = loc.raw([forced_x])
+    ft, _ = loc.raw([forced_t])
+    charts = [
+        ("x", lambda z: [_F(a) * z, _F(-1), _F(0), _F(0)], gx, [q["e"] * _vq(a, p) for q in loc.primes], fx[0],
+         [(_F(r), 1) for r in range(p)]),
+        ("t", lambda z: [_F(a), -z, _F(0), _F(0)], gt, vth, ft[0], [(_F(0), 1)]),
+    ]
+    for name, elem, G, vbeta, forced, start in charts:
+        stack = list(start)
+        while stack:
+            batch, stack = stack[:64], stack[64:]
+            masks, vals = loc.classes([elem(z0) for z0, k in batch])
+            raws, _ = loc.raw([elem(z0) for z0, k in batch])
+            for (z0, k), m, vv, raw in zip(batch, masks, vals, raws):
+                if k > _DEPTH:
+                    raise ArithmeticError("4-descent: the p-adic disc tree passed depth %d at p = %d" % (_DEPTH, p))
+                fails = []
+                for i, q in enumerate(loc.primes):
+                    if k * q["e"] - (vv[i] - vbeta[i]) < 2 * e2[i] + 1:
+                        fails.append(i)
+                if not fails:
+                    if G(z0) != 0 and _is_square_qp(G(z0), p):
+                        out.add(m)
+                    continue
+                if len(fails) == 1:
+                    i = fails[0]
+                    q = loc.primes[i]
+                    # a degree-1 prime whose root lies in the disc
+                    if q["e"] == 1 and q["f"] == 1 and vv[i] - vbeta[i] >= k:
+                        mm = loc.replace(loc._mask(raw), i, forced[i])
+                        out.add(_reduce(mm, loc.modq))
+                        continue
+                for r in range(p):
+                    stack.append((z0 + r * _F(p) ** k, k + 1))
+    return out
+
+
+def _real_image(alg, a, g, gens):
+    """The real place: (sign vectors of the generators at the real roots,
+    the image of C(R)), modulo the all-ones vector (R* = +-1)."""
+    import mpmath
+    mp = mpmath.mp.clone() if hasattr(mpmath.mp, "clone") else mpmath.mp
+    mp.dps = 120
+    h = alg.h
+    coeffs = [float(c) for c in reversed(h)]
+    roots = [r for r in mpmath.polyroots([mpmath.mpf(c.numerator) / c.denominator for c in reversed(h)], maxsteps=400, extraprec=400)]
+    real = sorted([mpmath.re(r) for r in roots if abs(mpmath.im(r)) < mpmath.mpf(10) ** -60])
+    nr = len(real)
+    allones = (1 << nr) - 1
+    def sign_vec(x):
+        m = 0
+        for i, r in enumerate(real):
+            val = sum(mpmath.mpf(c.numerator) / c.denominator * r ** j for j, c in enumerate(x))
+            if abs(val) < mpmath.mpf(10) ** -80:
+                raise ArithmeticError("4-descent: a real sign too close to zero")
+            if val < 0:
+                m |= 1 << i
+        return m
+    def modq(m):
+        return min(m, m ^ allones) if nr else 0
+    gsig = [modq(sign_vec(x)) for x in gens]
+    img = set()
+    # points: x between consecutive real roots of g (theta = theta'/a), and x = oo
+    xr = sorted([r / a for r in real])
+    cands = []
+    if xr:
+        cands.append(xr[0] - 1)
+        cands.append(xr[-1] + 1)
+        for u, w in zip(xr, xr[1:]):
+            cands.append((u + w) / 2)
+    else:
+        cands.append(mpmath.mpf(0))
+    for x in cands:
+        gv = sum(mpmath.mpf(c.numerator) / c.denominator * x ** i for i, c in enumerate(g))
+        if gv > 0:
+            m = 0
+            for i, r in enumerate(real):
+                if a * x - r < 0:
+                    m |= 1 << i
+            img.add(modq(m))
+    if a > 0:
+        img.add(0)
+    return nr, gsig, img, modq
+
+
+def _coset(img):
+    """img (a set of masks) as (base, subgroup basis), checked to be a coset."""
+    img = sorted(img)
+    if not img:
+        return None
+    base = img[0]
+    W = _span([m ^ base for m in img])
+    size = 1 << len(W)
+    if size != len(img):
+        raise ArithmeticError("4-descent: a local image of %d classes is not a coset (span %d)" % (len(img), size))
+    return base, W
+
+
+def four_descent(g, verbose=False):
+    """The 4-coverings above the 2-covering Y^2 = g(X) (g: integer
+    coefficients, constant term first, irreducible of degree 4):
+    a dict with 'coverings' (pairs of quadrics, as 4 x 4 symmetric
+    matrices of Fractions, one per class of F*/Q* F*^2 that is everywhere
+    locally soluble), 'xi' (the classes), 'dim' (of the fiber's subgroup,
+    or None when the fiber is empty) and 'assumes'."""
+    from _sagebrush_lib._engine import call
+    from _erh import unproven
+    g = [int(c) for c in g]
+    if len(g) != 5 or g[4] == 0:
+        raise ValueError("4-descent needs a quartic")
+    e_, d_, c_, b_, a = g
+    h = [a ** 3 * e_, a ** 2 * d_, a * c_, b_, 1]
+    alg = _Algebra(h)
+    disc = _disc_quartic(g)
+    S = sorted(set([2] + _factor_small(a) + _factor_small(disc)))
+    try:
+        d = call("bnf_relations", f=[str(x) for x in h], extra=S)
+    except (ValueError, RuntimeError) as err:
+        raise NotImplementedError("4-descent: the class group of the flex field: %s" % err)
+    if d.get("degree", 4) != 4:
+        raise NotImplementedError("4-descent: a reducible flex algebra")
+    fb = [tuple(q) for q in d["fb"]]
+    rels = d["rels"]
+    gam = [[_F(int(x), int(den)) for x in num] for num, den in d["elems"]]
+    gens = [[_F(-1), _F(0), _F(0), _F(0)]] + gam
+    inS = [q[0] in S for q in fb]
+    nonS = [j for j in range(len(fb)) if not inS[j]]
+    col = {j: i for i, j in enumerate(nonS)}
+    rows = [0]
+    for rel in rels:
+        m = 0
+        for j, ex in rel:
+            if j in col and ex & 1:
+                m ^= 1 << col[j]
+        rows.append(m)
+    ker = _nullspace(rows)
+    rank_off = len(_span(rows))
+    dim_F = (d["r1"] + d["r2"] - 1) + 1 + len(fb) - rank_off
+    # quadratic characters at degree-1 primes outside the factor base: a
+    # basis of F(S,2) among the kernel vectors
+    fbp = {q[0] for q in fb}
+    chars = []
+    q = 101
+    while len(chars) < dim_F + _EXTRA_CHARS:
+        q += 2
+        if any(q % s == 0 for s in range(3, int(q ** 0.5) + 1, 2)) or q in fbp or disc % q == 0:
+            continue
+        if any(x.denominator % q == 0 for y in gam for x in y):
+            continue
+        for t0 in range(q):
+            if sum(c * pow(t0, i, q) for i, c in enumerate(h)) % q == 0:
+                chars.append((q, t0))
+    def char_vec(y):
+        m = 0
+        for i, (q, t0) in enumerate(chars):
+            v = sum((x.numerator * pow(x.denominator, -1, q)) * pow(t0, j, q) for j, x in enumerate(y)) % q
+            if v == 0:
+                raise ArithmeticError("4-descent: a character at a factor-base prime")
+            if _legendre(v, q) == -1:
+                m |= 1 << i
+        return m
+    cv = [char_vec(y) for y in gens]
+    chosen, cbasis = [], []
+    for e in ker:
+        if _add_basis(cbasis, _combine(cv, e)):
+            chosen.append(e)
+    if len(chosen) != dim_F:
+        raise ArithmeticError("4-descent: F(S,2) has dimension %d by the characters, %d by the relations" % (len(chosen), dim_F))
+    # Q(S,2) inside F(S,2): the rational elements -1 and p in S, as
+    # combinations of the chosen basis (through the characters)
+    def express(y):
+        target = char_vec(y)
+        e = _solve_affine([_combine(cv, c) for c in chosen], target)
+        if e is None:
+            raise ArithmeticError("4-descent: a rational element outside F(S,2)")
+        return e
+    modq = _span([express([_F(r), 0, 0, 0]) for r in [-1] + S])
+    # the norm condition: N(xi) = a mod squares, on the classes of the norms in Q(S,2)
+    def qvec(r):
+        r = _F(r)
+        m = int(r < 0)
+        for i, p in enumerate(S):
+            if _vq(r, p) & 1:
+                m |= 1 << (i + 1)
+        return m
+    norms = [qvec(alg.norm(y)) for y in gens]
+    nrows = [_combine(norms, c) for c in chosen]
+    nker = _nullspace(nrows)
+    e0 = _solve_affine(nrows, qvec(a))
+    assumes = unproven(d.get("assumes", ["GRH"]))
+    if e0 is None:
+        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "no element of norm a"}
+    # local conditions, as affine conditions on the coefficient vector over chosen
+    places = []
+    nr, gsig, rimg, rmod = _real_image(alg, a, g, gens)
+    rco = _coset(rimg)
+    if rco is None:
+        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "C(R) is empty"}
+    places.append(("oo", [rmod(_combine(gsig, c)) for c in chosen], rco, lambda m: rmod(m)))
+    for p in S:
+        loc = _LocalAt(h, p)
+        gm, _ = loc.classes(gens)
+        img = _local_image(alg, a, g, p, loc)
+        co = _coset(img)
+        if co is None:
+            return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "C(Q_%d) is empty" % p}
+        places.append((p, [_reduce(_combine(gm, c), loc.modq) for c in chosen], co, lambda m, loc=loc: _reduce(m, loc.modq)))
+        if verbose:
+            print("p = %d: primes %s, image %d classes" % (p, [(q["e"], q["f"]) for q in loc.primes], len(img)))
+    # xi = e0 + sum t_j nker_j (over chosen); condition at each place:
+    # loc(xi) - base in W, i.e. its reduction by W vanishes
+    def loc_of(place, e):
+        return place[3](_combine(place[1], e))
+    nk = len(nker)
+    cond_rows = [0] * nk
+    target = 0
+    shift = 0
+    for pl in places:
+        base, W = pl[2]
+        width = 64 * 8
+        t0 = _reduce(loc_of(pl, e0) ^ base, W)
+        target |= t0 << shift
+        for j, kv in enumerate(nker):
+            cond_rows[j] |= _reduce(loc_of(pl, kv), W) << shift
+        shift += width
+    # also modulo Q(S,2): directions in modq are free (they do not change the class)
+    t = _solve_affine(cond_rows, target)
+    if t is None:
+        return {"coverings": [], "xi": [], "dim": None, "assumes": assumes, "S": S, "reason": "no everywhere locally soluble lift"}
+    sol0 = e0 ^ _combine(nker, t)
+    sub = [_combine(nker, s) for s in _nullspace(cond_rows)]
+    # classes modulo Q(S,2)
+    qb = list(modq)
+    sub_mod = []
+    for s in sub:
+        if _add_basis(qb, s):
+            sub_mod.append(s)
+    classes = []
+    for k in range(1 << len(sub_mod)):
+        classes.append(sol0 ^ _combine(sub_mod, k))
+    def element(e):
+        x = [_F(1), _F(0), _F(0), _F(0)]
+        for i, c in enumerate(chosen):
+            if e >> i & 1:
+                x = alg.mul(x, _element_of(c, gens, alg))
+        return x
+    xis = [element(e) for e in classes]
+    covs = [quadrics(alg, a, xi) for xi in xis]
+    for A, B in covs:
+        _check_pencil(A, B, g)
+    return {"coverings": covs, "xi": xis, "dim": len(sub_mod), "assumes": assumes, "S": S,
+            "class_group": d["cyc"], "certified": bool(d.get("certified", False))}
+
+
+def _element_of(e, gens, alg):
+    x = [_F(1), _F(0), _F(0), _F(0)]
+    i = 0
+    while e:
+        if e & 1:
+            x = alg.mul(x, gens[i])
+        e >>= 1
+        i += 1
+    return x
+
+
+def _disc_quartic(g):
+    e, d, c, b, a = g
+    I = 12 * a * e - 3 * b * d + c * c
+    J = 72 * a * c * e + 9 * b * c * d - 27 * a * d * d - 27 * e * b * b - 2 * c ** 3
+    return 4 * I ** 3 - J * J      # 27 disc(g)
+
+
+def quadrics(alg, a, xi):
+    """The pair (A, B) of symmetric 4 x 4 matrices (Fractions) of the
+    quadrics, normalised as in Fisher section 3: det(A X + B) is a constant
+    times g(X).  With Q2, Q3 the coefficients of theta'^2 and theta'^3 in
+    xi (x1 + x2 theta' + x3 theta'^2 + x4 theta'^3)^2 and b the coefficient
+    of T^3 in h(T) = a^3 g(T/a), det(Q3 T + b Q3 - Q2) is a constant times
+    h(T), so (A, B) = (a Q3, b Q3 - Q2) (checked by _check_pencil)."""
+    basis = [[_F(int(i == j)) for i in range(4)] for j in range(4)]
+    # products xi w_i w_j
+    P = [[alg.mul(xi, alg.mul(basis[i], basis[j])) for j in range(4)] for i in range(4)]
+    Q2 = [[P[i][j][2] for j in range(4)] for i in range(4)]
+    Q3 = [[P[i][j][3] for j in range(4)] for i in range(4)]
+    b = alg.h[3]
+    return ([[a * x for x in r] for r in Q3],
+            [[b * x - y for x, y in zip(r3, r2)] for r3, r2 in zip(Q3, Q2)])
+
+
+def _check_pencil(A, B, g):
+    """det(A X + B) is a nonzero constant times g(X) (Fisher section 3):
+    checked exactly at five points, which determine a quartic."""
+    ratio = None
+    for x in range(5):
+        M = [[A[i][j] * x + B[i][j] for j in range(4)] for i in range(4)]
+        d = _det(M)
+        gv = sum(c * x ** i for i, c in enumerate(g))
+        if gv == 0:
+            if d != 0:
+                raise ArithmeticError("4-descent: det(A X + B) is not a multiple of g")
+            continue
+        r = d / gv
+        if ratio is None:
+            ratio = r
+        elif r != ratio:
+            raise ArithmeticError("4-descent: det(A X + B) is not a multiple of g")
+    if not ratio:
+        raise ArithmeticError("4-descent: a degenerate quadric pair")

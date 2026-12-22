@@ -2150,7 +2150,7 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             }
             let d = typed(sagebrush_classgroup::api::nf_local_classes(&bigs(v.get("f"))?, u(v, "p")?, u(v, "m")?, &elems))?;
             let mut o = json!({ "primes": d.primes.iter().map(|(e, f, dim)| json!({ "e": e, "f": f, "dim": dim })).collect::<Vec<_>>(),
-                                "coords": d.coords });
+                                "coords": d.coords, "vals": d.vals });
             if !d.assumed_primes.is_empty() {
                 o["assumes"] = json!(d.assumed_primes.iter().map(|p| format!("{} is prime (Baillie-PSW)", p)).collect::<Vec<_>>());
             }

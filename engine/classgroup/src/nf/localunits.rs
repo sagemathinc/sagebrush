@@ -456,6 +456,25 @@ impl<'a> LocalPowerClasses<'a> {
         Ok(out)
     }
 
+    /// v_P(x) for a nonzero element given in order coordinates (exact).
+    pub fn valuation_of(&self, x: &[BigRational]) -> Result<i64, String> {
+        let den = x.iter().fold(BigInt::one(), |a, c| a.lcm(c.denom()));
+        let num: Vec<BigInt> = x.iter().map(|c| (c * BigRational::from_integer(den.clone())).to_integer()).collect();
+        if num.iter().all(|c| c.is_zero()) {
+            return Err("local classes: zero element".into());
+        }
+        let vn = super::prime::valuation(self.o, self.pr, &num) as i64;
+        // v_P(den) = e v_p(den) for den in Z
+        let bp = BigInt::from(self.pr.p);
+        let mut d = den;
+        let mut vd = 0i64;
+        while (&d % &bp).is_zero() {
+            d /= &bp;
+            vd += 1;
+        }
+        Ok(vn - vd * self.pr.e as i64)
+    }
+
     /// The coordinates of a rational element given in order coordinates.
     pub fn coords(&self, x: &[BigRational]) -> Result<Vec<u64>, String> {
         let den = x.iter().fold(BigInt::one(), |a, c| a.lcm(c.denom()));
