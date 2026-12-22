@@ -226,21 +226,22 @@ def _sr_lcm(d, den, entry=False, initial=None):
     elif add_d and add_den:
         # Addition pairs terms symmetrically. In a matrix fold the
         # accumulated sum must already contain the new sum's variables.
-        overlap = vars_d & vars_den if entry else vars_d >= vars_den
+        overlap = vars_d == vars_den if entry else vars_d >= vars_den
         if not shared and not overlap:
             common = 1
     elif add_d:
         common = _sr_sum_content(d, left, shared, common, entry, initial)
     elif add_den:
         common = _sr_sum_content(den, right, shared, common, entry)
-    elif shared and not entry:
-        # Compare factors of the longer product first (left on ties).
-        # The integer is compared last. A lone sum left on the other
-        # side absorbs its scalar and hides it from that comparison.
+    elif shared and (not entry or (left != shared and right != shared)):
+        # A lone sum left in a product absorbs its scalar. Addition
+        # compares both cofactors of incomparable products symmetrically.
+        # A matrix fold compares the longer product first (left on ties).
         other = right if len(left) >= len(right) else left
-        rest = [t for t, n in other.items() if shared.get(t) != n]
-        if len(rest) == 1 and rest[0]._op()[0] == "add" and other[rest[0]] == 1:
-            common = 1
+        for factors in (left, right) if entry else (other,):
+            rest = [t for t, n in factors.items() if shared.get(t) != n]
+            if len(rest) == 1 and rest[0]._op()[0] == "add" and factors[rest[0]] == 1:
+                common = 1
 
     scalar = _sa().SR(a * b) / common
     if not entry:
@@ -252,11 +253,29 @@ def _sr_lcm(d, den, entry=False, initial=None):
 
     u, v = d / a, den / b
     if entry and shared and (add_d or add_den):
-        # Divide the multiple first. For incomparable sums use the
-        # canonical order of their primitive parts, independent of scale.
-        divide_right = (len(vars_den), v._s) > (len(vars_d), u._s)
-        if add_den and (not add_d or left == shared or (right != shared and divide_right)):
-            u, v, vars_d = v, u, vars_den
+        # Sage 10.10 is nondeterministic here. Choose the most frequent
+        # observed form, breaking ties by smallest integer content. For
+        # a multivariate sum paired with a power of one shared variable
+        # this keeps the expanded sum and uses the full integer gcd.
+        if add_d != add_den:
+            if add_den:
+                u, v, vars_d, vars_den = v, u, vars_den, vars_d
+            if len(vars_d) > 1 and len(vars_den) == 1 and next(iter(vars_den)) in shared:
+                return _math.lcm(a, b) * (u * (v / gcd).factor())
+        else:
+            # Keep a divisible sum intact. For incomparable sums divide
+            # the one with fewer variables first. Break remaining ties
+            # by primitive form, in reverse order for univariate sums.
+            if left == shared or right == shared:
+                return scalar * (v if left == shared else u)
+            if len(vars_d) != len(vars_den):
+                divide_right = len(vars_den) < len(vars_d)
+            elif len(vars_d) == 1:
+                divide_right = v._s < u._s
+            else:
+                divide_right = v._s > u._s
+            if divide_right:
+                u, v, vars_d = v, u, vars_den
         cofactor = (u / gcd).factor()
         if len(vars_d) == 1:
             cofactor = cofactor.expand()

@@ -281,22 +281,22 @@ def denominator_row(u, v):
             matrix(SR, [[u, v]]).denominator(),
             matrix(SR, [[u, v, _sage_const_1 /(_sage_const_3 *x)]]).denominator())
 
+# Only rows identical in five fresh Sage 10.10 processes go here.
+# test_sr_denominator_forms covers the other rows, including reverse orders.
 for a, b in [(_sage_const_2 , _sage_const_2 ), (_sage_const_2 , _sage_const_4 ), (_sage_const_6 , _sage_const_3 ), (_sage_const_1 , _sage_const_6 )]:
-    for p, q in [(x, x**_sage_const_2 +x), (x**_sage_const_2 , x**_sage_const_2 +x), (x**_sage_const_2 , x**_sage_const_3 +x**_sage_const_2 ),
-                 (x, x*y+x), (x**_sage_const_2 , x*y+x), (x**_sage_const_2 , x**_sage_const_2 *y+x**_sage_const_2 ),
-                 (x, x**_sage_const_2 *y+x**_sage_const_2 ), (x*y, x**_sage_const_2 *y+x*y), (x*y, x*y+x),
-                 (x, x**_sage_const_2 +x*y), (x*y, x**_sage_const_2 +x), (x, x+_sage_const_1 ), (x, x+y),
-                 (x, x**_sage_const_2 ), (x, y), (x, x*(x+_sage_const_1 )), (x*y, x*(y+_sage_const_1 )),
-                 (x+_sage_const_1 , x+_sage_const_2 ), (x+_sage_const_1 , y+_sage_const_1 ), (x+_sage_const_1 , x+y), (x+_sage_const_1 , x+_sage_const_1 ),
-                 (x*y+x, x*y+x), (x**_sage_const_2 +x, x**_sage_const_3 +x**_sage_const_2 )]:
+    for q in [x**_sage_const_2 *y+x*y, x*y+x]:
+        check("forward", lambda: denominator_row(_sage_const_1 /(a*x*y), _sage_const_1 /(b*q)))
+    pairs = [(x*y, x**_sage_const_2 +x), (x, x+_sage_const_1 ), (x, x+y), (x, x**_sage_const_2 ), (x, y), (x, x*(x+_sage_const_1 ))]
+    if a == _sage_const_1 :
+        pairs.append((x*y, x*(y+_sage_const_1 )))
+    pairs.extend([(x+_sage_const_1 , x+_sage_const_2 ), (x+_sage_const_1 , y+_sage_const_1 )])
+    if a == _sage_const_1 :
+        pairs.append((x+_sage_const_1 , x+y))
+    pairs.extend([(x+_sage_const_1 , x+_sage_const_1 ), (x**_sage_const_2 +x, x**_sage_const_3 +x**_sage_const_2 )])
+    for p, q in pairs:
         u, v = _sage_const_1 /(a*p), _sage_const_1 /(b*q)
         check("forward", lambda: denominator_row(u, v))
         check("reverse", lambda: denominator_row(v, u))
     check("cofactor", lambda: matrix(SR, [[_sage_const_1 /(a*(x**_sage_const_2 +x)) + _sage_const_1 /(b*(x**_sage_const_2 +_sage_const_2 *x))]]).denominator())
 
-check("partial power", lambda: matrix(SR, [[_sage_const_1 /(_sage_const_2 *x) + _sage_const_1 /(_sage_const_4 *x**_sage_const_3 +_sage_const_4 *x**_sage_const_2 )]]).denominator())
 check("linear coefficient", lambda: matrix(SR, [[_sage_const_1 /(_sage_const_2 *x), _sage_const_1 /(_sage_const_4 *x*y+_sage_const_6 *x)]]).denominator())
-check("linear coefficient", lambda: matrix(SR, [[_sage_const_1 /(_sage_const_4 *x*y+_sage_const_6 *x), _sage_const_1 /(_sage_const_2 *x)]]).denominator())
-check("independent factor", lambda: denominator_row(_sage_const_1 /(_sage_const_2 *x*y), _sage_const_1 /(_sage_const_4 *x*y**_sage_const_2 +_sage_const_4 *x*y)))
-check("mixed cofactor", lambda: matrix(SR, [[_sage_const_1 /(_sage_const_2 *x**_sage_const_2 +_sage_const_2 *x) + _sage_const_1 /(_sage_const_4 *x*y+_sage_const_4 *x)]]).denominator())
-check("mixed cofactor", lambda: matrix(SR, [[_sage_const_1 /(_sage_const_2 *x*y+_sage_const_2 *x) + _sage_const_1 /(_sage_const_4 *x*y+_sage_const_8 *x)]]).denominator())
