@@ -1,0 +1,28 @@
+# Where Sage 10.10 is wrong or gives up and Sagebrush does not (audits B69, B85, B259): every line that differs has its proof in
+# test_audit_d_deviations.deviations.md.
+def show(label, f):
+    try:
+        print(label, "|", f())
+    except Exception as e:
+        print(label, "| ERR", type(e).__name__)
+
+var('x y a')
+A = matrix(ZZ, [[4, 1, 7], [2, 9, 5], [3, 3, 8]])
+def reduced_one():
+    B, T = A.LLL(delta=1, transformation=True)
+    return T*A == B and abs(T.det()) == 1 and B.is_LLL_reduced(delta=1)
+show("LLL, delta = 1", reduced_one)
+show("polylog on the cut", lambda: abs(CC(polylog(1, RR(3))) + CC(log(-2.0))) < 1e-12)
+show("dilog on the cut", lambda: abs(CC(dilog(RDF(2))) - CC(pi^2/4, -pi*log(2))) < 1e-12)
+def assumed(facts, f):
+    forget()
+    for q in facts:
+        assume(*q) if isinstance(q, tuple) else assume(q)
+    show(facts, f)
+    forget()
+assumed([a == y], lambda: limit((a - y)*x + 1, x=oo))
+assumed([(x, 'integer')], lambda: list(solve(x == 1/2, x)))
+assumed([(x, 'integer')], lambda: list(solve(x == 5, x)))
+assumed([(x, 'even')], lambda: list(solve(x == 3, x)))
+show("0^x at 0", lambda: limit(SR(0)^x, x=0))
+show("0^x at -1", lambda: limit(SR(0)^x, x=-1))

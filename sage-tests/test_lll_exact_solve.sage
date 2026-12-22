@@ -1,0 +1,53 @@
+# LLL over ZZ and QQ with its parameters and transformation, is_LLL_reduced, LLL_gram, and solves of exact systems over
+# the ring where matrix and right-hand side meet (audits B80, B81), as Sage 10.10.  A lattice has many reduced bases, so
+# the bases are checked, not printed, where they are not unique.
+def show(label, f):
+    try:
+        print(label, "|", repr(f()).replace("\n", " / "))
+    except Exception as e:
+        print(label, "| ERR", type(e).__name__, "|", e)
+
+mats = [matrix(ZZ, [[1]]), matrix(ZZ, [[1, 2, 3], [4, 5, 6], [7, 8, 10]]), matrix(ZZ, [[1, 2], [2, 4], [3, 7]]), matrix(ZZ, 2, 2),
+        matrix(ZZ, [[101, 0], [51, 101]]), matrix(ZZ, 4, 4, lambda i, j: (i + 2)^(j + 3) % 101), matrix(ZZ, 3, 5, lambda i, j: (7*i - 3*j)^3 + i*j),
+        matrix(ZZ, 5, 3, lambda i, j: (7*i - 3*j)^2 + i), matrix(ZZ, [[10^20, 1], [3, 10^19]]),
+        matrix(QQ, [[1/2]]), matrix(QQ, [[1/2, 1/3], [1/5, 3]]), matrix(QQ, [[1, 2], [1/2, 1]])]
+for A in mats:
+    for kw in ({}, dict(delta=0.75), dict(eta=0.501), dict(delta=0.99, eta=0.6), dict(delta=0.995)):
+        L, U = A.LLL(transformation=True, **kw)
+        r = A.rank()
+        print(A.dimensions(), A.base_ring(), sorted(kw.items()), "|", L.base_ring(), U*A == L, U.det() in (1, -1), L.rank() == r,
+              L[:A.nrows() - r].is_zero(), L.is_LLL_reduced(delta=kw.get("delta", 0.98), eta=max(kw.get("eta", 0.52), 0.502)))
+show("parents", lambda: (matrix(QQ, [[1]]).LLL().base_ring(), matrix(QQ, [[1/2]]).LLL(), matrix(QQ, [[1/2, 1/3], [1/5, 3]]).LLL()))
+show("eta", lambda: block_diagonal_matrix(matrix(ZZ, [[101, 0], [51, 101]]), 2^885*identity_matrix(ZZ, 2)).LLL(eta=0.501)[:2, :2])
+A = matrix(ZZ, [[10, 1], [0, 10]])
+show("algorithm", lambda: A.LLL(algorithm="bogus"))
+show("delta 1/4", lambda: A.LLL(delta=0.25))
+show("delta 1.2", lambda: A.LLL(delta=1.2))
+show("eta 0.4", lambda: A.LLL(eta=0.4))
+show("over GF(5)", lambda: hasattr(matrix(GF(5), [[1]]), "LLL"))
+show("is_LLL_reduced", lambda: [M.is_LLL_reduced() for M in (matrix(ZZ, [[0, 0], [1, 0]]), matrix(ZZ, [[1, 0], [0, 0]]), matrix(ZZ, [[1, 0], [2, 0]]), matrix(ZZ, 0, 0), matrix(ZZ, 2, 2), matrix(ZZ, [[10, 0], [5, 10]]), matrix(ZZ, [[1000, 0], [502, 1000]]), matrix(QQ, [[1/2, 0], [0, 1]]))])
+show("is_LLL_reduced(eta)", lambda: matrix(ZZ, [[1000, 0], [502, 1000]]).is_LLL_reduced(eta=0.6))
+for G in (matrix(ZZ, [[1]]), matrix(ZZ, [[5, 3], [3, 2]]), matrix(ZZ, [[2, 1, 0], [1, 6, 3], [0, 3, 9]]), matrix(ZZ, [[1, 0], [0, 1]])):
+    U = G.LLL_gram(); H = U.transpose()*G*U
+    print("LLL_gram", G.list(), "|", U.det() in (1, -1), H[0, 0], H.det() == G.det())
+show("LLL_gram, not square", lambda: matrix(ZZ, 1, 2, [1, 2]).LLL_gram())
+
+# solves
+A = matrix(ZZ, [[2, 3], [5, 7]]); Q = matrix(QQ, [[2, 3], [5, 7]])
+for label, f in [("GF(7)", lambda: (A.solve_right(vector(GF(7), [1, 2])), A.solve_left(vector(GF(7), [1, 2])))),
+                 ("GF(7) matrix", lambda: (A.solve_right(matrix(GF(7), [[1], [2]])), A.solve_left(matrix(GF(7), [[1, 2]])))),
+                 ("GF(4)", lambda: A.solve_right(vector(GF(4), [1, GF(4).gen()]))),
+                 ("QQ and GF(7)", lambda: Q.solve_right(vector(GF(7), [1, 2]))),
+                 ("singular mod 7", lambda: matrix(ZZ, [[7]]).solve_right(vector(GF(7), [1]))),
+                 ("wrong size", lambda: A.solve_right(vector(GF(7), [1]))),
+                 ("extend=False", lambda: (A.solve_right(vector(ZZ, [4, 2]), extend=False), A.solve_right(vector(ZZ, [4, 2]), extend=False).base_ring())),
+                 ("extend=False matrix", lambda: A.solve_right(matrix(ZZ, [[4, 1], [2, 0]]), extend=False)),
+                 ("extend=False left", lambda: A.solve_left(vector(ZZ, [1, 1]), extend=False)),
+                 ("extend=False none", lambda: matrix(ZZ, [[2]]).solve_right(vector(ZZ, [1]), extend=False)),
+                 ("extend=False none, wide", lambda: matrix(ZZ, [[2, 4]]).solve_right(vector(ZZ, [1]), extend=False)),
+                 ("extend=False QQ", lambda: matrix(ZZ, [[2]]).solve_right(vector(QQ, [1/2]), extend=False)),
+                 ("extend=False dependent", lambda: matrix(ZZ, [[2, 3], [4, 6]])*matrix(ZZ, [[2, 3], [4, 6]]).solve_right(vector(ZZ, [1, 2]), extend=False)),
+                 ("check=False", lambda: Q.solve_right(vector(QQ, [1, 1]), check=False)),
+                 ("no right-hand sides", lambda: [M.dimensions() for M in (identity_matrix(QQ, 2).solve_right(matrix(QQ, 2, 0)), identity_matrix(QQ, 2).solve_left(matrix(QQ, 0, 2)), matrix(QQ, 2, 0).solve_right(matrix(QQ, 2, 3)))]),
+                 ("charpoly algorithm", lambda: (A.charpoly(algorithm="flint"), A.charpoly(algorithm="bogus")))]:
+    show(label, f)

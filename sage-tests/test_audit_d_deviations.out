@@ -1,0 +1,9 @@
+LLL, delta = 1 | True
+polylog on the cut | True
+dilog on the cut | True
+[a == y] | 1
+[(x, 'integer')] | []
+[(x, 'integer')] | [x == 5]
+[(x, 'even')] | []
+0^x at 0 | ERR NotImplementedError
+0^x at -1 | ERR NotImplementedError
