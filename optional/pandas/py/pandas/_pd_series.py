@@ -1803,7 +1803,7 @@ class Series(object):
     def to_string(self, *args, **kwargs):
         if args or kwargs:
             raise _unsupported("Series.to_string arguments")
-        return _pd_repr.series_repr(self)
+        return _pd_repr.series_repr(self, whole=True)
 
 
 def _check_name(name, cls):

@@ -2666,7 +2666,7 @@ class DataFrame(object):
     def to_string(self, *args, **kwargs):
         if args or kwargs:
             raise _unsupported("DataFrame.to_string arguments")
-        return _pd_repr.frame_repr(self)
+        return _pd_repr.frame_text(self)
 
     __hash__ = None
 
