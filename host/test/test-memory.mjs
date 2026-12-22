@@ -197,6 +197,18 @@ const ft = (M, c, q, sc, opts) => { const r = M.forTurn(c, q, sc, opts); M.start
   ok(!M.change(toA.note.id, { archived: true }, { by: "agent", conversation: "bbbbbbbbbbbbbbbb", handle: "beta" }).ok, "…never one for another agent");
 }
 
+// ================= a gardener's undone list from a newer host is left as it is
+{
+  const d = join(home, "m10");
+  mkdirSync(d, { recursive: true });
+  const newer = JSON.stringify({ v: 9, data: { future: true } });
+  writeFileSync(join(d, "undone.json"), newer);
+  const M = open(d);
+  const n = M.write({ kind: "fact", description: "Something to tidy" }, A).note;
+  const g = M.garden("archived it", [{ id: n.id, before: n, after: { ...n, archived: true, version: n.version + 1 } }], "k1");
+  ok(g.ok && M.undo(g.entry.id).ok && readFileSync(join(d, "undone.json"), "utf8") === newer && !M.garden("again", [{ id: n.id, before: M.get(n.id), after: { ...M.get(n.id), archived: true, version: M.get(n.id).version + 1 } }], "k1").ok, "an undone list this host can't read is never written over (what's undone is still kept, in memory)");
+}
+
 // ================= the rate limits
 {
   const alerts = [];

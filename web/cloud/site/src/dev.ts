@@ -25,6 +25,8 @@ export { SyncVolume } from "../../sync/volume.ts";
 // (the remotes' two object classes (b4a), for the dev config's bindings; production exports neither)
 export { RemoteRelay } from "../../remote/relay.ts";
 export { RemoteAccount } from "../../remote/account.ts";
+// (the hosted relay for Sagebrush hosts, web/cloud/hostrelay: its object class, for the dev config's binding once added)
+export { HostRelay } from "../../hostrelay/relay.ts";
 // (the signer origin's entrypoint, which only the keys Worker's service binding reaches: ./index.ts)
 export { SignerGate } from "./index.ts";
 

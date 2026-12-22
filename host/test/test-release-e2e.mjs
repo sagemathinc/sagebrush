@@ -5,7 +5,7 @@
 //   bun host/test/test-release-e2e.mjs
 // ci: checks.1 order=70 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildHost } from "../build.ts";
 import { FORMAT, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
@@ -130,5 +130,23 @@ if (process.platform === "linux") {
   ok(r.code !== 0 && /already installed as the service sagebrush-host/.test(r.out) && !existsSync(unitPath("second", home)) && cfgOf(dirI).data?.service?.name === "sagebrush-host", "install of the same folder under a second name: refused, the first service and its record kept", r.out);
   r = await exec(v1, ["uninstall", "--dir", dirI], { PATH: `${stubs}:${process.env.PATH}` });
   ok(r.code === 0 && !existsSync(unit) && cfgOf(dirI).v === 1 && !cfgOf(dirI).data.service, "uninstall once it stops: the unit and the service's record removed", r.out);
+  // (the same folder under another spelling is still the same folder: installed as work through a directory symlink,
+  //  then again from inside it (--dir .) or through a relative path with .., under a second name: refused, work's
+  //  record kept; work reinstalled and uninstalled through another spelling)
+  const realL = join(home, "real", "hostL"), linkL = join(home, "hostL-link"), unitW = unitPath("work", home), PATH = `${stubs}:${process.env.PATH}`;
+  mkdirSync(realL, { recursive: true });
+  symlinkSync(realL, linkL);
+  r = await exec(v1, ["install", "--no-start", "--dir", linkL, "--name", "work"], { PATH });
+  ok(r.code === 0 && serviceOwner(readFileSync(unitW, "utf8")) === linkL && cfgOf(realL).data?.service?.name === "work", "install as work through a directory symlink", r.out);
+  r = await exec(v1, ["install", "--no-start", "--dir", ".", "--name", "second"], { PATH }, linkL);
+  ok(r.code !== 0 && /already installed as the service work/.test(r.out) && !existsSync(unitPath("second", home)) && cfgOf(realL).data?.service?.name === "work", "install again from inside it (--dir ., the real path) under a second name: refused, work's record kept", r.out);
+  r = await exec(v1, ["install", "--no-start", "--dir", "../real/hostL", "--name", "second"], { PATH }, caller);
+  ok(r.code !== 0 && /already installed as the service work/.test(r.out) && !existsSync(unitPath("second", home)) && cfgOf(realL).data?.service?.name === "work", "install again through a relative path with .. under a second name: refused, work's record kept", r.out);
+  r = await exec(v1, ["uninstall", "--dir", realL, "--name", "second"], { PATH });
+  ok(r.code !== 0 && existsSync(unitW) && cfgOf(realL).data?.service?.name === "work", "uninstall of the second name: refused, work's unit and record kept", r.out);
+  r = await exec(v1, ["install", "--no-start", "--dir", realL, "--name", "work"], { PATH });
+  ok(r.code === 0 && cfgOf(realL).data?.service?.name === "work" && existsSync(unitW), "install as work again through the real path: the same folder's own service, replaced", r.out);
+  r = await exec(v1, ["uninstall", "--dir", "../hostL-link", "--name", "work"], { PATH }, caller);
+  ok(r.code === 0 && !existsSync(unitW) && !cfgOf(realL).data.service, "uninstall of work through the symlink, by a relative path with ..: the unit and its record removed", r.out);
 }
 done();

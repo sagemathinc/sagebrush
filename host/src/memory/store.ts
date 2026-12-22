@@ -192,6 +192,9 @@ export type MemoryOptions = {
   handleExists?: (handle: string) => boolean;
   /** whether an agent's conversation may hand off to a handle (it has a handle and they share a tag: messages.ts) */
   mayHandOff?: (conversation: string, to: string) => boolean;
+  /** the tags of an agent (by handle), and of a conversation's agent: a handoff in a group both must be in */
+  tagsOfHandle?: (handle: string) => readonly string[];
+  tagsOf?: (conversation: string) => readonly string[];
   /** an agent's writes stopped at the backstop: the person is told, in its conversation */
   alert?: (conversation: string, text: string) => void;
   now?: () => number;
@@ -231,7 +234,9 @@ export function openMemory(o: MemoryOptions) {
   // (what the person undid of the gardener's, kept apart from the log so it outlives the log's rotation)
   const undonePath = join(o.dir, "undone.json");
   let undoneKeys = new Set<string>();
-  try { undoneKeys = new Set(readState(undonePath, UNDONE_FORMAT)); } catch (e) { log(`[memory] the undone list can't be read (${(e as Error).message})`); }
+  // (a file this host can't read (a newer version, damage) is left as it is, never written over)
+  let undoneWritable = true;
+  try { undoneKeys = new Set(readState(undonePath, UNDONE_FORMAT)); } catch (e) { undoneWritable = false; log(`[memory] the undone list can't be read (${(e as Error).message}): left as it is`); }
   try { history = readState(logPath, LOG_FORMAT); } catch (e) { log(`[memory] the change log can't be read (${(e as Error).message}): edits work, earlier ones can't be undone`); }
   const listeners: ((n: Note) => void)[] = [];
   const writesBy = new Map<string, number[]>(), alerted = new Map<string, number>();
@@ -310,6 +315,12 @@ export function openMemory(o: MemoryOptions) {
       to = typeof input.to === "string" ? input.to.trim().replace(/^@/, "").toLowerCase() : "";
       if (!HANDLE_RE.test(to)) return { ok: false, why: "a handoff needs to: the handle of the agent it's for" };
       if (o.handleExists && !o.handleExists(to)) return { ok: false, why: `no agent @${to} here (list_agents shows them)` };
+      // (in a group: its recipient must be in it, and an agent writing it too, or one of them could never read it)
+      if (scope.startsWith("group:")) {
+        const g = scope.slice(6);
+        if (o.tagsOfHandle && !o.tagsOfHandle(to).includes(g)) return { ok: false, why: `@${to} isn't in group ${g} (its tags), so it could never read a handoff there; use scope host, or a group it's in` };
+        if (who.by === "agent" && o.tagsOf && !o.tagsOf(who.conversation).includes(g)) return { ok: false, why: `you aren't in group ${g} (your tags), so you could never read that handoff; use scope host, or a group you're in` };
+      }
       if (who.by === "agent" && (!who.handle || !(o.mayHandOff?.(who.conversation, to) ?? false))) return { ok: false, why: who.handle ? `you and @${to} share no tag, so you can't hand off to it` : "you have no handle, so you can't hand off; the person gives a conversation its handle" };
     } else if (input.to !== undefined) return { ok: false, why: "to is for a handoff (kind handoff)" };
     if (replaces !== undefined && (!ID_RE.test(replaces) || !notes.has(replaces))) return { ok: false, why: `no note ${String(replaces).slice(0, 40)} to replace` };
@@ -436,7 +447,7 @@ export function openMemory(o: MemoryOptions) {
     if (!r.ok) return r;
     // (the undone mark: kept in the log; if it can't be written, the undo stands and the entry stays undoable-looking,
     //  but its notes no longer match, so a second undo is refused)
-    if (e.key) { const next = new Set(undoneKeys); next.add(e.key); try { writeState(undonePath, UNDONE_FORMAT, [...next].slice(-50_000)); undoneKeys = next; } catch (err) { log(`[memory] an undone key wasn't written: ${(err as Error).message}`); } }
+    if (e.key) { const next = new Set(undoneKeys); next.add(e.key); if (!undoneWritable) undoneKeys = next; else try { writeState(undonePath, UNDONE_FORMAT, [...next].slice(-50_000)); undoneKeys = next; } catch (err) { log(`[memory] an undone key wasn't written: ${(err as Error).message}`); } }
     const marked = trimLog(history.map((x) => (x.id === e.id ? { ...x, undone: now() } : x)));
     try { writeState(logPath, LOG_FORMAT, marked); history = marked; } catch (err) { log(`[memory] an undo's mark wasn't written: ${(err as Error).message}`); }
     return r;

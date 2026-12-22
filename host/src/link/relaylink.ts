@@ -4,11 +4,10 @@
 // no good at another; its sign-in token goes with the registration (the relay's admission), and only over TLS or to
 // this machine (tokenGoesSafely).
 import { DEFAULTS } from "../defaults.ts";
+import { relayBase, relayUrl } from "../relay/address.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
 import type { RawSock } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
-
-const wsUrl = (relay: string, path: string) => relay.replace(/^http/, "ws").replace(/\/$/, "") + path;
 
 /** May a sign-in token go to this relay? Only over TLS (wss:, https:) or to this machine (localhost, 127.0.0.0/8, ::1):
  *  anywhere else it would cross the network unencrypted. */
@@ -33,7 +32,8 @@ export type RelayLinkOptions = {
 
 export function relayLink(o: RelayLinkOptions) {
   const { keys } = o;
-  const origin = relayOrigin(o.relay);
+  // (the relay's base URL, its path kept: the hosted relay answers under /relay on its site; signatures name the origin)
+  const base = relayBase(o.relay), origin = relayOrigin(o.relay);
   if (o.token && !tokenGoesSafely(o.relay))
     throw new Error(`not sending the sign-in token to ${origin}: it would cross the network unencrypted. Use a wss: or https: relay (plain ws: is only for this machine)`);
   const pipes = new Set<WebSocket>();
@@ -42,7 +42,7 @@ export function relayLink(o: RelayLinkOptions) {
 
   function pipe(id: string) {
     if (pipes.size >= (o.maxPipes ?? DEFAULTS.linkPipes)) return;
-    const ws = new WebSocket(wsUrl(o.relay, `/v1/accept?pipe=${id}`));
+    const ws = new WebSocket(relayUrl(base, `/v1/accept?pipe=${id}&host=${keys.id}`));
     ws.binaryType = "arraybuffer";
     pipes.add(ws);
     const raw: RawSock = {
@@ -58,7 +58,7 @@ export function relayLink(o: RelayLinkOptions) {
 
   async function run() {
     for (let backoff = 1000; !stopped; backoff = Math.min(backoff * 2, 60_000)) {
-      const ws = new WebSocket(wsUrl(o.relay, "/v1/host"));
+      const ws = new WebSocket(relayUrl(base, `/v1/host?host=${keys.id}`));
       control = ws;
       const closed = new Promise<{ code: number; reason: string }>((resolve) => { ws.onclose = (e) => resolve({ code: e.code, reason: e.reason }); ws.onerror = () => {}; });
       ws.onmessage = (e) => {
