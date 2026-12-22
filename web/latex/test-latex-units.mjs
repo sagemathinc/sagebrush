@@ -2104,6 +2104,31 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("caret-control-space-math-after-newline", /a ?\\ b/.test(nl) && !nl.includes("^^"), nl);
 }
 
+// ---- IEEEtran's author blocks (issue #17903): each a line of its own in the modes that set the authors as a table, as
+//      pdflatex prints them ("|" between lines, "||" between columns, "//" between rows); in a journal the class itself
+//      runs them together. Each expected text is pdflatex's
+{
+  const R = String.raw, N = (n, a) => R`\IEEEauthorblockN{${n}}` + (a ? R`\IEEEauthorblockA{${a}}` : ""), one = N("Alice Ames", "North"), two = N("Alice Ames", R`North\\Oslo`) + R`\and` + N("Bob Bond", "South");
+  const NL = R`\newcommand{\linebreakand}{\end{@IEEEauthorhalign}\hfill\mbox{}\par\mbox{}\hfill\begin{@IEEEauthorhalign}}` + "\n";
+  const run = (opts, author, cls = "IEEEtran") => new Engine().update(R`\documentclass[${opts}]{${cls}}` + "\n" + NL + R`\begin{document}\title{T}\author{${author}}\maketitle` + "\nBody.\n" + R`\end{document}`);
+  const text = (r) => { const h = /<div class="author">([\s\S]*?)<\/div>/.exec(r.chunks.join(""))?.[1] ?? ""; return h.replace(/<br><br><span class="auth">/g, "//").replace(/<\/span><span class="auth">/g, "||").replace(/<span style="display:block[^>]*>/g, "|").replace(/<br>/g, "|").replace(/<[^>]*>/g, "").replace(/^\|/, "").replace(/(\|\||\/\/)\|/g, "$1"); };
+  const mark = R`\IEEEauthorrefmark`, marks = N(R`A${mark}{1} B${mark}{2}${mark}{10}`, R`${mark}{1}North`) + R`\IEEEauthorblockA{${mark}{2}South}`, member = R`Alice, \IEEEmembership{Member}`;
+  for (const [n, o, a, want] of [
+    ["one", "conference", one, "Alice Ames|North"], ["two", "conference", two, "Alice Ames|North|Oslo||Bob Bond|South"],
+    ["four", "conference", [1, 2, 3, 4].map((k) => N("A" + k, R`D${k}\\C${k}`)).join(R`\and `), "A1|D1|C1||A2|D2|C2||A3|D3|C3||A4|D4|C4"],
+    ["linebreakand", "conference", N("Al", "One") + R`\and` + N("Bo", "Two") + R`\linebreakand` + N("Cy", "Three") + R`\and` + N("Di", "Four"), "Al|One||Bo|Two//Cy|Three||Di|Four"],
+    ["linebreakand-vspace", "conference", N("Al", "One") + R`\end{@IEEEauthorhalign}\hfill\mbox{}\\\vspace{2mm}\hspace{1cm}\begin{@IEEEauthorhalign}` + N("Bo", "Two"), "Al|One//Bo|Two"],
+    ["options", "10pt, conference, a4paper", two, "Alice Ames|North|Oslo||Bob Bond|South"], ["compsoc", "conference,compsoc", one, "Alice Ames|North"], ["transmag", "journal,transmag", N(R`Al${mark}{2}`, "One"), "Al2|One"], ["peerreviewca", "peerreviewca", one, "Alice Ames|North"],
+    ["marks", "conference", marks, "A\u2217 B\u2020x|\u2217North|\u2020South"], ["member-conference", "conference", member, "Alice,"], ["member-peerreviewca", "conference,peerreviewca", N(R`Al\IEEEmembership{MM}`), "AlMM"], ["member-journal", "journal", member, "Alice, Member"],
+    ["journal", "journal", one, "Alice AmesNorth"], ["no-option", "", one, "Alice AmesNorth"], ["peerreview", "conference,peerreview", one, "Alice AmesNorth"], ["technote", "conference,technote", one, "Alice AmesNorth"],
+  ]) { const r = run(o, a), got = text(r), said = r.problems.filter((p) => p.kind === "command" || p.kind === "environment"); check("ieee-authors-" + n, got === want && !said.length, [got, said.map((p) => p.name)]); }
+  // (the affiliation is smaller, the marks raised, a membership italic; \thanks's notes have no marks in this class)
+  { const h = run("journal", R`Al${mark}{1}, \IEEEmembership{MM}\thanks{Note.}`).chunks.join(""), c = run("conference", one).chunks.join("");
+    check("ieee-authors-style", /font-size:\.9em">North</.test(c) && h.includes("Al<sup>\u2217</sup>, <span class=\"it\">MM</span></span></div>") && h.includes('<div class="thanks"><div>Note.</div></div>'), [h, c]);
+  }
+  // (another class doesn't have them: undefined there, said as before)
+  { const said = run("", one, "article").problems.filter((p) => p.kind === "command").map((p) => p.name).join(); check("ieee-authors-article-unknown", said === "IEEEauthorblockN,IEEEauthorblockA", said); }
+}
 // ---- a group's end closes an environment begun in it and not ended (IEEEtran's \linebreakand in \author): the rest of
 //      the document stays the document's
 {

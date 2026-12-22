@@ -1008,8 +1008,8 @@ class Renderer {
     if (n.cmd === "footnote") return this.footnote(n, ctx, flow);
     if (n.cmd === "caption") return this.caption(n, ctx, flow);
     // (\thanks: its note with the first page's notes (titleNotes), marked (TK, thanksOrder) in the order \maketitle prints
-    //  them; unmarked in the AMS classes, as their output has it)
-    if (n.cmd === "thanks") { const [h, ks] = this.captured(() => this.inline(n.kids, ctx)); this.meta.thanks.push(h); this.metaSage.thanks.push(...ks); if (!this.ams()) flow.html("<sup>\u0001TK" + (this.meta.thanks.length - 1) + "\u0002</sup>", ctx.st); return; }
+    //  them; unmarked in the AMS classes and IEEEtran, as their output has it)
+    if (n.cmd === "thanks") { const [h, ks] = this.captured(() => this.inline(n.kids, ctx)); this.meta.thanks.push(h); this.metaSage.thanks.push(...ks); if (!this.ams() && this.cls !== "IEEEtran") flow.html("<sup>\u0001TK" + (this.meta.thanks.length - 1) + "\u0002</sup>", ctx.st); return; }
     const level = SEC_LEVEL[n.cmd], ams = this.ams() && n.runin === undefined;
     const names = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
     let num = "";
@@ -1844,7 +1844,7 @@ class Renderer {
     const dot = (h) => (/[.,;:?!]$/.test(h.replace(/<[^>]*>/g, "").trim()) ? h : h + "."), end = (h) => (art ? dot(h) : h);
     const notes = (this.cls === "amsart" && m.date ? "<div><i>Date</i>: " + end(m.date) + "</div>" : "") +
       (m.subjclass ? "<div><i>" + m.subjclass.year + " Mathematics Subject Classification.</i> " + end(m.subjclass.h) + "</div>" : "") + (m.keywords ? "<div><i>Key words and phrases.</i> " + end(m.keywords) + "</div>" : "") +
-      this.thanksOrder().map((k, n) => "<div>" + (ams ? "" : (tp ? n + 1 : fnsym(n + 1)) + " ") + (ams ? dot(m.thanks[k]) : m.thanks[k]) + "</div>").join("");
+      this.thanksOrder().map((k, n) => "<div>" + (ams || this.cls === "IEEEtran" ? "" : (tp ? n + 1 : fnsym(n + 1)) + " ") + (ams ? dot(m.thanks[k]) : m.thanks[k]) + "</div>").join("");
     return notes ? '<div class="thanks">' + notes + "</div>" : "";
   }
   // (a \thanks's mark: its place in \maketitle's order, a symbol, or a number on a title page of its own)
@@ -1917,6 +1917,16 @@ const st1 = (fn) => function (nodes, i, ctx, flow) {   // a style command with o
 };
 const decl = (fn) => function (nodes, i, ctx) { fn(ctx.st); return i; };
 const box = (render) => function (nodes, i, ctx, flow) { return render.call(this, nodes, i, ctx, flow); };
+// (IEEEtran's own commands, unknown in another class; opt: is this one of the class's options?)
+const ieee = (fn) => function (nodes, i, ctx, flow) {
+  if (this.cls !== "IEEEtran") { this.unk(this.csName(nodes[i]), flow, ctx.st); return i; }
+  const os = String(this.clsOpt || "").split(",").map((o) => o.trim()); return fn.call(this, nodes, i, ctx, flow, (o) => os.includes(o));
+};
+const ieeeConf = (opt) => opt("conference") && !opt("peerreview") && !opt("peerreviewca") && !opt("technote");
+const ieeeBlock = (css) => ieee(function (nodes, i, ctx, flow, opt) {
+  if (!ieeeConf(opt) && !opt("peerreviewca") && !opt("transmag")) return i;
+  const [a, j] = this.arg(nodes, i); flow.html('<span style="display:block' + css + '">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j;
+});
 const CMDS = {
   textbf: st1((s) => { s.b = true; }), textit: st1((s) => { s.i = true; }), textsl: st1((s) => { s.sl = true; }), textsc: st1((s) => { s.sc = true; }),
   texttt: st1((s) => { s.f = "tt"; }), textsf: st1((s) => { s.f = "sf"; }), textrm: st1((s) => { s.f = ""; }), textup: st1((s) => { s.i = false; s.sl = false; }),
@@ -1947,9 +1957,20 @@ const CMDS = {
   author: function (nodes, i, ctx) {
     const [, j0] = this.amsShort(nodes, i);
     const [a, j] = this.arg(nodes, j0);
-    const parts = [[]]; for (const x of a) { if (this.csName(x) === "and") parts.push([]); else parts[parts.length - 1].push(x); }
+    const parts = [[]], rows = new Set();
+    // (IEEEtran's \linebreakand, as its users write it, ends the author table and begins another below: an unended
+    //  @IEEEauthorhalign holding the rest, after an \hfill, an empty \mbox, a \par or \\, a \vspace, which only end the row)
+    const split = (ns) => { for (const x of ns) {
+      if (this.csName(x) === "and") parts.push([]);
+      else if (x.t === "e" && x.env === "@IEEEauthorhalign") {
+        const p = parts[parts.length - 1], cs = (k) => this.csName(p[p.length - k]) ?? "", end = () => p[p.length - 1];
+        while (p.length && (this.isSp(end()) || /^(hfill|mbox|par|\\)$/.test(cs(1)) || (end().t === "g" && (!end().kids.length || /^[hv]space$/.test(cs(2)) && p.pop())))) p.pop();
+        if (p.length) parts.push([]); if (parts.length > 1) rows.add(parts.length - 1); split(x.kids);
+      } else parts[parts.length - 1].push(x);
+    } };
+    split(a);
     let hs, keys;
-    this.fieldThanks("author", () => { [hs, keys] = this.captured(() => parts.map((p) => '<span class="auth">' + this.inline(p, ctx) + "</span>")); }, this.ams() && !!this.meta.author);
+    this.fieldThanks("author", () => { [hs, keys] = this.captured(() => parts.map((p, k) => (rows.has(k) ? "<br><br>" : "") + '<span class="auth">' + this.inline(p, ctx) + "</span>")); }, this.ams() && !!this.meta.author);
     const h = hs.join("");
     // (in the AMS classes each \author adds one, as amsart's do, and each \and's part is one too; in the article class the
     //  last one is the author, as TeX's is)
@@ -1958,6 +1979,13 @@ const CMDS = {
     this.meta.authN = (this.ams() ? this.meta.authN ?? 0 : 0) + 1;
     return j;
   },
+  // (IEEEtran's author blocks: a line of their own each, the names' then the smaller affiliation's, but only in the modes
+  //  that set the authors as a table; in the others, a journal's, the class prints them in the line, "AliceNorth")
+  IEEEauthorblockN: ieeeBlock(""), IEEEauthorblockA: ieeeBlock(";font-size:.9em"),
+  // (\IEEEauthorrefmark{n}: \fnsymbol's marks, roman numerals after the ninth; transmag's are the numbers)
+  IEEEauthorrefmark: ieee(function (nodes, i, ctx, flow, opt) { const [a, j] = this.arg(nodes, i), n = parseInt(this.str(a), 10); if (!(n <= 0)) flow.html("<sup>" + (n > 0 ? (opt("transmag") ? n : FNSYM[n - 1] ?? roman(n)) : this.inline(a, this.innerCtx(ctx))) + "</sup>", ctx.st); return j; }),
+  // (a conference's author line has no memberships)
+  IEEEmembership: ieee(function (nodes, i, ctx, flow, opt) { const [a, j] = this.arg(nodes, i); if (!ieeeConf(opt)) this.walk(a, Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { i: true }) }), flow); return j; }),
   // (amsart's author data: printed at the article's end, by the author it follows; \keywords and \subjclass, the
   //  first page's notes)
   address: function (nodes, i, ctx) { return this.authorInfo(nodes, i, ctx, "address"); },
