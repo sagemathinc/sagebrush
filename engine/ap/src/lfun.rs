@@ -581,7 +581,7 @@ mod tests {
         }
         let a = lambda_jet(&c37, 37, 1, &s, 0, &t1, wp).unwrap().unwrap();
         let b = lambda_jet(&c37, 37, 1, &s, 0, &t2, wp).unwrap().unwrap();
-        assert!(!a[0].overlaps(&b[0]), "a wrong root number must fail the check");
+        assert!(!a[0].overlaps(&b[0]), "a wrong root number must fail the check: {} {}", a[0], b[0]);
         eprintln!("L(37a1, 0.75 + 6i) Lambda {:?}", approx(&a[0]));
     }
 }
