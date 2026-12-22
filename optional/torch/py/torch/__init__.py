@@ -1,7 +1,11 @@
 """A small subset of PyTorch for teaching notebooks: CPU tensors held as numpy arrays, with PyTorch's dtypes, its
 default float32, its printing and its errors where they differ from numpy's.  No autograd, torch.nn, torch.optim or
 devices other than the CPU: those are refused by name.  Every tensor operation goes through the numpy array in
-`_torch_a`, so another backend could hold the data instead."""
+`_torch_a`, so another backend could hold the data instead.
+
+A NumPy scalar used as a number counts by its kind, not its dtype, as in PyTorch: torch.where(c, ints, np.float64(0.1))
+has the default float dtype.  One difference: PyTorch keeps only the real part of an np.complex64 there, with a
+warning; here it is the whole complex number."""
 import math as _torch_math
 
 import numpy as np
