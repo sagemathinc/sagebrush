@@ -57,6 +57,7 @@
   "test_getitem.py",
   "test_groupby.py",
   "test_groupby_blocks.py",
+  "test_groupby_groups.py",
   "test_groupby_keys.py",
   "test_groupby_stats.py",
   "test_info.py",

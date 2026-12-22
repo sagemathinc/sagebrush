@@ -1119,3 +1119,14 @@ def _decimal_eq(cls, Decimal):
     not invoked here, only by the comparison itself."""
     from inspect import getattr_static
     return getattr_static(cls, "__eq__", None) is getattr_static(Decimal, "__eq__")
+
+
+def object_order(labels):
+    """The positions that sort distinct object labels, one of them maybe a
+    NaN, as pandas' safe_sort does: numpy's argsort, or where they don't
+    compare safe_sorted's order."""
+    try:
+        return _object_argsort(labels)
+    except TypeError:
+        at = dict((_hash_key(v), i) for i, v in enumerate(labels))
+        return [at[_hash_key(v)] for v in safe_sorted(labels)]

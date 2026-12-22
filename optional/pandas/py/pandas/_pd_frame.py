@@ -1379,7 +1379,10 @@ class DataFrame(object):
     # --- selection ---------------------------------------------------------
 
     def _pd_column_series(self, j):
-        return Series._pd_new(self._pd_cols[j].copy(), self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
+        src = self._pd_cols[j]
+        col = src.copy()
+        col._pd_source = (src, src._pd_writes)
+        return Series._pd_new(col, self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
 
     def _pd_take_rows(self, positions):
         out = DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
@@ -1486,7 +1489,7 @@ class DataFrame(object):
             return self._pd_cols[cols[0]].value(rows[0])
         if cscalar:
             s = self._pd_column_series(cols[0])
-            return s._pd_take(rows)
+            return s if rows == list(range(len(self))) else s._pd_take(rows)
         if rscalar:
             return self._pd_row_series(rows[0], cols)
         out = DataFrame._pd_new([self._pd_cols[j].take(rows) for j in cols], self._pd_columns._pd_take(cols), self._pd_index._pd_take(rows))
