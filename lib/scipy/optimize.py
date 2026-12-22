@@ -807,7 +807,8 @@ class _LineSearchError(RuntimeError):
 
 def _line_search_wolfe12(f, fprime, xk, pk, gfk, old_fval, old_old_fval, **kwargs):
     extra_condition = kwargs.pop('extra_condition', None)
-    ret = line_search_wolfe1(f, fprime, xk, pk, gfk, old_fval, old_old_fval, **kwargs)
+    dot = kwargs.pop('_dot', np.dot)
+    ret = line_search_wolfe1(f, fprime, xk, pk, gfk, old_fval, old_old_fval, _dot=dot, **kwargs)
     if ret[0] is not None and extra_condition is not None:
         xp1 = xk + ret[0] * pk
         if not extra_condition(ret[0], xp1, ret[3], ret[5]):
@@ -819,7 +820,8 @@ def _line_search_wolfe12(f, fprime, xk, pk, gfk, old_fval, old_old_fval, **kwarg
             for key in ('c1', 'c2', 'amax'):
                 if key in kwargs:
                     kwargs2[key] = kwargs[key]
-            ret = line_search_wolfe2(f, fprime, xk, pk, gfk, old_fval, old_old_fval, extra_condition=extra_condition, **kwargs2)
+            ret = line_search_wolfe2(f, fprime, xk, pk, gfk, old_fval, old_old_fval, extra_condition=extra_condition, _dot=dot,
+                                     **kwargs2)
     if ret[0] is None:
         raise _LineSearchError()
     return ret
@@ -1037,13 +1039,27 @@ def _opt_fma(a, b, c):
         return np.inf if num > 0 else -np.inf
 
 
+def _shape_text(a):
+    return "(%s)" % (",".join(map(str, a.shape)) + ("," if a.ndim == 1 else ""))
+
+
 def _opt_dot(a, b):
     # Newton/Steihaug iterations and Wolfe directional derivatives. NumPy
     # 2.5.1's Haswell ddot reduces 16 contiguous doubles at a time, then
     # adds the scalar tail. Sagebrush's vector dot uses the scalar loop.
     a, b = np.asarray(a), np.asarray(b)
-    if a.ndim != 1 or b.shape != a.shape or a.dtype != np.float64 or b.dtype != np.float64:
+    if a.ndim and b.ndim:
+        k = max(b.ndim - 2, 0)
+        if a.shape[-1] != b.shape[k]:
+            raise ValueError("shapes %s and %s not aligned: %d (dim %d) != %d (dim %d)" % (
+                _shape_text(a), _shape_text(b), a.shape[-1], a.ndim - 1, b.shape[k], k))
+    if a.ndim != 1 or b.ndim != 1 or np.result_type(a, b) != np.float64:
         return np.dot(a, b)
+    # NumPy copies an operand of another dtype to contiguous doubles first.
+    if a.dtype != np.float64:
+        a = a.astype(np.float64)
+    if b.dtype != np.float64:
+        b = b.astype(np.float64)
     if a.strides[0] > 8 or b.strides[0] > 8:
         # A positive non-unit stride selects the two-accumulator loop.
         products = (a * b).tolist()
@@ -1057,12 +1073,26 @@ def _opt_dot(a, b):
         return np.float64(even + odd)
     if a.size < 16:
         return np.dot(a, b)
-    x, y = a.tolist(), b.tolist()
-    end = len(x) // 16 * 16
-    sums = [0.0] * 16
-    for i in range(end):
-        j = i % 16
-        sums[j] = _opt_fma(x[i], y[i], sums[j])
+    end = a.size // 16 * 16
+    p = np.abs(a * b)
+    if np.all((p >= 2.0**-900) & (p <= 2.0**900) & (np.abs(a) <= 2.0**995) & (np.abs(b) <= 2.0**995)):
+        # Each product with its exact error (Dekker), then fsum rounds the
+        # sum with the lane once, as the fused multiply-add does.
+        hi, lo = _lb_two_prod(a[:end], b[:end])
+        hi, lo = hi.tolist(), lo.tolist()
+        sums = []
+        for j in range(16):
+            total = 0.0
+            for u, v in zip(hi[j::16], lo[j::16]):
+                total = fsum((u, v, total))
+            sums.append(total)
+        x, y = [0.0] * end + a[end:].tolist(), [0.0] * end + b[end:].tolist()
+    else:
+        x, y = a.tolist(), b.tolist()
+        sums = [0.0] * 16
+        for i in range(end):
+            j = i % 16
+            sums[j] = _opt_fma(x[i], y[i], sums[j])
     for stride in (2, 4, 8, 1):
         for j in range(16):
             if (j & stride) == 0:
@@ -1088,8 +1118,11 @@ def _minimize_newtoncg(fun, x0, args=(), jac=None, hess=None, hessp=None,
         fun, x0, jac, args=args, epsilon=eps, hess=hess, workers=workers
     )
     f = sf.fun
-    fprime = sf.grad
-    if isinstance(sf.hess(x0), LinearOperator):
+
+    def fprime(x):
+        return _check_gradient(sf.grad(x), 'Newton-CG')
+
+    if isinstance(_check_hessian(sf.hess(x0), 'Newton-CG'), LinearOperator):
         fhess = None
 
         def _hessp(x, p, *args):
@@ -1141,7 +1174,7 @@ def _minimize_newtoncg(fun, x0, args=(), jac=None, hess=None, hessp=None,
         psupi = -ri
         dri0 = _opt_dot(ri, ri)
         if fhess is not None:
-            A = sf.hess(xk)
+            A = _check_hessian(sf.hess(xk), 'Newton-CG', True)
             hcalls += 1
         for k2 in range(cg_maxiter):
             if np.sum(np.abs(ri)) <= termcond:
@@ -1154,7 +1187,7 @@ def _minimize_newtoncg(fun, x0, args=(), jac=None, hess=None, hessp=None,
                     Ap = fhess_p(xk, psupi, *args)
                     hcalls += 1
             else:
-                Ap = A.dot(psupi)
+                Ap = A.dot(psupi) if A.shape[-1:] == psupi.shape[:1] else _opt_dot(A, psupi)
             Ap = asarray(Ap).squeeze()
             curv = _opt_dot(psupi, Ap)
             if 0 <= curv <= 3 * float64eps:
@@ -1180,7 +1213,7 @@ def _minimize_newtoncg(fun, x0, args=(), jac=None, hess=None, hessp=None,
         try:
             alphak, fc, gc, old_fval, old_old_fval, gfkp1 = \
                      _line_search_wolfe12(f, fprime, xk, pk, gfk,
-                                          old_fval, old_old_fval, c1=c1, c2=c2)
+                                          old_fval, old_old_fval, c1=c1, c2=c2, _dot=_opt_dot)
         except _LineSearchError:
             msg = "Warning: " + _status_message['pr_loss']
             return terminate(2, msg)
@@ -1206,7 +1239,69 @@ def _trust_norm(v):
     # scipy.linalg.norm on a double vector uses BLAS dnrm2.
     if not np.all(np.isfinite(v)):
         raise ValueError("array must not contain infs or NaNs")
-    return _lb_dnrm2(len(v), v.tolist())
+    if v.ndim != 1:  # only on the way to the shape errors of the products
+        return float(np.linalg.norm(v))
+    return _x87_dnrm2(v.tolist())
+
+
+def _x87_round(n):
+    # The integer n to 64 significant bits, ties to even.
+    b = n.bit_length() - 64
+    if b <= 0:
+        return n
+    q = n >> b
+    rest = n - (q << b)
+    half = 1 << (b - 1)
+    if rest > half or (rest == half and q & 1):
+        q += 1
+    return q << b
+
+
+def _x87_dnrm2(x):
+    # OpenBLAS's x86-64 dnrm2 (kernel/x86_64/nrm2.S, BSD 3-Clause) keeps
+    # four sums in 80-bit registers and rounds the root twice, to 64 and
+    # then 53 bits. About one norm in a thousand is then one ulp off the
+    # correctly rounded root. Do the same on integers in a common unit.
+    pairs = [float(a).as_integer_ratio() for a in x]
+    unit = max([d for _, d in pairs], default=1)
+    s = [0, 0, 0, 0]
+    whole = len(x) // 8 * 8
+    for i, (p, d) in enumerate(pairs):
+        p *= unit // d
+        j = i % 4 if i < whole else 0
+        s[j] = _x87_round(s[j] + _x87_round(p * p))
+    total = _x87_round(s[2] + s[0])
+    total = _x87_round(total + s[1])
+    total = _x87_round(total + s[3])
+    if not total:
+        return 0.0
+    shift = max(0, 140 - total.bit_length()) // 2 + 1
+    total <<= 2 * shift
+    root = isqrt(total)
+    root = _x87_round(2 * root + (root * root != total))
+    try:
+        return root / (unit << (shift + 1))
+    except OverflowError:
+        return np.inf
+
+
+class error(Exception):
+    """f2py's name for an argument that LAPACK's wrapper refuses."""
+
+
+def _check_hessian(H, method, used=False):
+    if used and H is None:
+        _unsupported('%s with hess returning None' % method)
+    if isinstance(H, np.ndarray) and H.dtype.kind not in 'biuf':
+        _unsupported('%s with hess dtype %s' % (method, H.dtype))
+    return H
+
+
+def _check_gradient(g, method):
+    # BLAS rounds single-precision products and norms on its own path.
+    if g.dtype.kind not in 'biuf' or (g.dtype.kind == 'f' and g.dtype != np.float64):
+        _unsupported('%s with jac dtype %s' % (method, g.dtype))
+    return g
 
 
 def _wrap_hessp(function, args):
@@ -1258,7 +1353,8 @@ class _BaseQuadraticSubproblem:
         if self._hessp is not None:
             return self._hessp(self._x, p)
         else:
-            return np.dot(self.hess, p)
+            H = self.hess
+            return np.dot(H, p) if H.shape[-1:] == p.shape[:1] else _opt_dot(H, p)
 
     @property
     def jac_mag(self):
@@ -1351,9 +1447,13 @@ def _minimize_trust_region(fun, x0, args=(), jac=None, hess=None, hessp=None,
         fun, x0, jac=jac, hess=hess, args=args, workers=workers
     )
     fun = sf.fun
-    jac = sf.grad
+
+    def jac(x):
+        return _check_gradient(sf.grad(x), method)
+
     if callable(hess):
-        hess = sf.hess
+        def hess(x):
+            return _check_hessian(sf.hess(x), method, True)
     elif not callable(hessp):
         raise ValueError('Either the Hessian or the Hessian-vector product '
                          'is currently required for trust-region methods')
@@ -1453,17 +1553,46 @@ def _minimize_trustregion_exact(fun, x0, args=(), jac=None, hess=None,
 # Keep the partial factor on failure for the next damping shift.
 def _trust_factor(H):
     n = len(H)
+    if H.ndim != 2 or H.shape[1] != n:
+        raise error("(shape(a,0)==shape(a,1)) failed for 1st argument a")
     a = H.T.flatten().tolist()
+    info = 0
+    if np.any(np.isnan(np.diag(H))):
+        # OpenBLAS stops at a pivot <= 0, which NaN is not. The factor then
+        # holds NaN, and the solves raise.
+        return np.full((n, n), np.nan), info
     info = _lb_dpotrf(a, 0, n, n)
     return np.triu(np.array(a).reshape(n, n).T), info
 
 
-def _trust_solve(U, b, trans=False, both=False):
+def _trust_solve(U, b, trans=False, both=False, fused=True):
     # cho_solve uses both passes and multiplies by the reciprocals;
     # solve_triangular takes one pass and divides by each pivot.
+    # Both refuse a factor or right side that is not finite. fused is for a
+    # whole (column-major) factor. solve_triangular copies a slice of one by
+    # rows, and then the back substitution takes inner products instead.
+    if not (np.all(np.isfinite(U)) and np.all(np.isfinite(b))):
+        raise ValueError("array must not contain infs or NaNs")
+    if both and len(U) != len(b):
+        raise ValueError("incompatible dimensions (%r and %r)" % (U.shape, b.shape))
+    if b.ndim != 1:
+        return np.stack([_trust_solve(U, col, trans, both) for col in b.T], axis=1)
     n = len(b)
     a = U.T.flatten().tolist()
     x = b.tolist()
+    if fused and not (both or trans) and np.all(np.diag(U)):
+        # dtrsv works in blocks of 64 columns from the end. Within one, daxpy
+        # rounds once in each complete group of 16 rows above the diagonal,
+        # and only the row just above it has a nonzero in this factor.
+        for k in range(n - 1, -1, -1):
+            c = n * k
+            x[k] /= a[c + k]
+            if x[k] != 0.0:
+                p = k - max(0, n - 64 * ((n - 1 - k) // 64 + 1))
+                for i in range(k):
+                    x[i] = (_opt_fma(-x[k], a[c + i], x[i]) if i == k - 1 and p and p % 16 == 0
+                            else x[i] - x[k] * a[c + i])
+        return np.array(x)
     for t in ((True, False) if both else (trans,)):
         if _lb_dtrtrs(t, n, 1, a, n, x, 0, n, reciprocal=both):
             raise LinAlgError("singular matrix")
@@ -1511,7 +1640,7 @@ def _singular_leading_submatrix(A, U, k):
     v = np.zeros(n)
     v[k-1] = 1
     if k != 1:
-        v[:k-1] = _trust_solve(U[:k-1, :k-1], -U[:k-1, k-1])
+        v[:k-1] = _trust_solve(U[:k-1, :k-1], -U[:k-1, k-1], fused=False)
     return delta, v
 
 
@@ -1536,13 +1665,25 @@ class _IterativeSubproblem(_BaseQuadraticSubproblem):
             _unsupported('trust-exact with hess dtype %s' % self.hess.dtype)
         if not np.all(np.isfinite(self.hess)):
             raise ValueError("array must not contain infs or NaNs")
-        if np.any(np.triu(self.hess, 2)) or np.any(np.tril(self.hess, -2)):
+        square = self.hess.shape[0] == self.hess.shape[1]
+        if square and (np.any(np.triu(self.hess, 2)) or np.any(np.tril(self.hess, -2))):
             _unsupported('trust-exact with a non-tridiagonal hess')
         self.dimension = len(self.hess)
         self.hess_gershgorin_lb,\
             self.hess_gershgorin_ub = _gershgorin_bounds(self.hess)
-        self.hess_inf = float(np.linalg.norm(self.hess, np.inf))
-        flat = self.hess.astype(float).ravel()
+        if square and self.hess.dtype == np.float64 and (self.hess.flags.c_contiguous or self.hess.flags.f_contiguous):
+            # LAPACK's dlange adds each row from left to right, where
+            # NumPy's reduction pairs the terms of 8 or more columns.
+            rows = np.abs(np.diag(self.hess))
+            if self.dimension > 1:
+                rows[1:] = np.abs(np.diag(self.hess, -1)) + rows[1:]
+                rows[:-1] = rows[:-1] + np.abs(np.diag(self.hess, 1))
+            self.hess_inf = float(np.max(rows)) if rows.size else 0.0
+        else:
+            self.hess_inf = float(np.linalg.norm(self.hess, np.inf))
+        # (norm's ravel(order='K'))
+        flat = self.hess.T if self.hess.flags.f_contiguous and not self.hess.flags.c_contiguous else self.hess
+        flat = flat.astype(float).ravel()
         self.hess_fro = np.sqrt(_opt_dot(flat, flat))
         self.CLOSE_TO_ZERO = self.dimension * self.EPS * self.hess_inf
 
@@ -2251,7 +2392,8 @@ def _check_c1_c2(c1, c2):
 
 
 
-def line_search_wolfe1(f, fprime, xk, pk, gfk=None, old_fval=None, old_old_fval=None, args=(), c1=0.0001, c2=0.9, amax=50, amin=1e-08, xtol=1e-14):
+def line_search_wolfe1(f, fprime, xk, pk, gfk=None, old_fval=None, old_old_fval=None, args=(), c1=0.0001, c2=0.9, amax=50, amin=1e-08, xtol=1e-14, *, _dot=np.dot):
+    # (_dot: Newton-CG's exact kernel, _opt_dot; BFGS and CG keep the fast np.dot)
     if gfk is None:
         gfk = fprime(xk, *args)
     gval = [gfk]
@@ -2265,8 +2407,8 @@ def line_search_wolfe1(f, fprime, xk, pk, gfk=None, old_fval=None, old_old_fval=
     def derphi(s):
         gval[0] = fprime(xk + s * pk, *args)
         gc[0] += 1
-        return _opt_dot(gval[0], pk)
-    derphi0 = _opt_dot(gfk, pk)
+        return _dot(gval[0], pk)
+    derphi0 = _dot(gfk, pk)
     stp, fval, old_fval = scalar_search_wolfe1(phi, derphi, old_fval, old_old_fval, derphi0, c1=c1, c2=c2, amax=amax, amin=amin, xtol=xtol)
     return (stp, fc[0], gc[0], fval, old_fval, gval[0])
 
@@ -2293,7 +2435,7 @@ def scalar_search_wolfe1(phi, derphi, phi0=None, old_phi0=None, derphi0=None, c1
 
 
 
-def line_search_wolfe2(f, myfprime, xk, pk, gfk=None, old_fval=None, old_old_fval=None, args=(), c1=0.0001, c2=0.9, amax=None, extra_condition=None, maxiter=10):
+def line_search_wolfe2(f, myfprime, xk, pk, gfk=None, old_fval=None, old_old_fval=None, args=(), c1=0.0001, c2=0.9, amax=None, extra_condition=None, maxiter=10, *, _dot=np.dot):
     fc = [0]
     gc = [0]
     gval = [None]
@@ -2308,10 +2450,10 @@ def line_search_wolfe2(f, myfprime, xk, pk, gfk=None, old_fval=None, old_old_fva
         gc[0] += 1
         gval[0] = fprime(xk + alpha * pk, *args)
         gval_alpha[0] = alpha
-        return _opt_dot(gval[0], pk)
+        return _dot(gval[0], pk)
     if gfk is None:
         gfk = fprime(xk, *args)
-    derphi0 = _opt_dot(gfk, pk)
+    derphi0 = _dot(gfk, pk)
     if extra_condition is not None:
 
         def extra_condition2(alpha, phi):

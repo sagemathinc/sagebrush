@@ -248,3 +248,99 @@ for method in methods[:2]:
     except Exception as exc:
         print(type(exc).__name__, str(exc))
         raise
+
+
+# Tridiagonal problems past one BLAS block. dnrm2 keeps 80-bit sums, dtrsv
+# fuses complete groups of 16 rows, and dlange adds each row in order.
+def tridiagonal(seed):
+    rng = np.random.default_rng(seed)
+    n = 17 + seed % 30
+    d = rng.uniform(-1.5, 4, n)
+    o = rng.uniform(-1, 1, n - 1)
+    center = rng.uniform(-2, 2, n)
+
+    def g(x):
+        z = x - center
+        r = d * z + 0.3 * z**3
+        r[:-1] = r[:-1] + o * z[1:]
+        r[1:] = r[1:] + o * z[:-1]
+        return r
+
+    def f(x):
+        z = x - center
+        return float(np.sum(0.5 * d * z * z + 0.075 * z**4) + np.sum(o * z[1:] * z[:-1]))
+
+    def h(x):
+        return np.diag(d + 0.9 * (x - center)**2) + np.diag(o, 1) + np.diag(o, -1)
+
+    return f, rng.uniform(-3, 3, n), g, h
+
+
+# Seeds that notice each of the three: 80-bit norms, fused rows, dlange's order.
+for seed in [70, 956, 1861, 1912, 42, 71, 74, 85, 97, 162, 21, 144, 176, 190, 218]:
+    f, x, g, h = tridiagonal(seed)
+    for radius in (0.05 + seed % 40 / 16, 1.0):
+        r = minimize(f, x, method='trust-exact', jac=g, hess=h,
+                     options={'initial_trust_radius': radius, 'gtol': 1e-7, 'maxiter': 25})
+        print('tridiagonal', seed, radius, r.nit, r.nfev, r.njev, r.nhev, r.fun, r.x.tolist())
+
+
+# Bad shapes and values are errors, never an answer.
+def bowl(x):
+    return float(((x - 1)**2).sum())
+
+
+def attempt(name, method, jac=lambda x: 2 * (x - 1), hess=lambda x: 2 * np.eye(2), **options):
+    try:
+        r = minimize(bowl, [0.3, -0.4], method=method, jac=jac, hess=hess, options=options)
+        print(name, method, r.nit, r.nfev, r.x.tolist(), None if r.jac is None else r.jac.dtype)
+    except (ValueError, TypeError) as exc:
+        print(name, method, type(exc).__name__, exc)
+    except Exception as exc:
+        # f2py's own error class for the wrapper's shape check
+        print(name, method, type(exc).__name__, exc)
+        if type(exc).__name__ != 'error':
+            raise
+
+
+for method in methods:
+    attempt('hess 3x3', method, hess=lambda x: np.eye(3))
+    attempt('hess 2x3', method, hess=lambda x: np.ones((2, 3)))
+    attempt('hess scalar', method, hess=lambda x: 2.0)
+    attempt('hess nan', method, hess=lambda x: np.full((2, 2), np.nan))
+    attempt('hess int', method, hess=lambda x: 2 * np.eye(2, dtype=int))
+    attempt('hess list', method, hess=lambda x: [[2, 0], [0, 2]])
+    attempt('hess fortran', method, hess=lambda x: np.asfortranarray([[2., .5], [.25, 2.]]))
+    attempt('jac row', method, jac=lambda x: 2 * (x - 1)[None])
+    attempt('jac column', method, jac=lambda x: 2 * (x - 1)[:, None])
+    attempt('jac short', method, jac=lambda x: np.ones(1))
+    attempt('jac tuple', method, jac=lambda x: tuple(2 * (x - 1)))
+    attempt('maxiter 2.5', method, maxiter=2.5)
+    attempt('-0 start', method, jac=lambda x: -np.zeros(2))
+attempt('hess 1-d', 'trust-exact', hess=lambda x: np.ones(2))
+for method in methods[1:]:
+    for radius in (float('nan'), 0.0, 2, 1000):
+        attempt('radius %r' % radius, method, initial_trust_radius=radius)
+    for eta in (0.25, -1e-3):
+        try:
+            minimize(bowl, [0., 0.], method=method, jac=lambda x: x, hess=lambda x: np.eye(2), options={'eta': eta})
+        except Exception as exc:
+            print(type(exc).__name__, exc)
+            if type(exc) is not Exception:
+                raise
+for limit in (-1, 1, 1.5, float('inf')):
+    attempt('subproblem %r' % limit, 'trust-exact', subproblem_maxiter=limit, initial_trust_radius=0.01)
+
+
+# Products of another dtype are cast to contiguous doubles before the dot;
+# reversed and broadcast gradients are copied.
+x, A, center = problem(911, 21)
+for method in methods[:2]:
+    for name, convert in [('f4', lambda v: v.astype(np.float32)), ('int', lambda v: np.round(8 * v).astype(int)),
+                          ('reversed', lambda v: np.array(v[::-1])[::-1]), ('repeat', lambda v: np.repeat(v, 2)[::2])]:
+        r = minimize(lambda x, A, c: float(np.sum(0.5 * (x - c) * A.dot(x - c))), x, args=(A, center), method=method, jac=grad,
+                     hessp=lambda x, p, A, center: convert(product(x, p, A, center)), options={'maxiter': 5})
+        print(name, method, r.nit, r.fun, r.x.tolist())
+    r = minimize(lambda x: float(np.sum(x)), x, method=method, jac=lambda x: np.broadcast_to(1 / 3, 21),
+                 hessp=lambda x, p: p / 7, options={'maxiter': 3})
+    print('broadcast', method, r.nit, r.fun, r.x.tolist())
