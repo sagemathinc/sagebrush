@@ -4,6 +4,11 @@
   "owner": "series rings",
   "reason": "multivariate power series rings (PowerSeriesRing(QQ, 'x,y'), (QQ, n, 'x')): Sage builds one, not here yet (L32); not a cap"
  },
+ "lib/_sage_series.py :: Series.__eq__ :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "== of series without a common coefficient ring here: compared when rational, else the NotImplementedError is raised again; not a cap"
+ },
  "lib/_sage_series.py :: Series._admit_terms :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -33,6 +38,11 @@
   },
   "owner": "power series",
   "reason": "the memory guard of exp and log of a power series: the estimated bytes of p coefficients against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/_sage_series.py :: Series._common_target :: raise TypeError(\"unsupported operand parent(s): '%r' and 'Rational Field'\" % (self._R,)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a series and an operand whose coefficient rings have no common parent (Sage's coercion refusal); refuses nothing for size"
  },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
