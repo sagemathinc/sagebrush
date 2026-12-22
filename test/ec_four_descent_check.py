@@ -8,8 +8,10 @@
 # - never below the rank (an upper bound under r is a bug);
 # - with |Sha| = n^2 and v_2(n) = 1, Sha[2] = (Z/2)^2 has no element of
 #   order 4 and the Cassels pairing on it is nondegenerate, so no
-#   nontrivial Sha class lifts: when the 2-descent was proved, the upper
-#   bound after 4-descent must equal the rank.
+#   nontrivial Sha class lifts: when the 2-descent was proved and found its
+#   quartics, the upper bound after 4-descent must equal the rank.  (Curves
+#   whose 2-descent took the cubic field, with no quartics to descend from,
+#   are counted apart: 4-descent is not tried there yet.)
 import sys, time, math, json
 try:
     from sagebrush.sage import EllipticCurve  # CPython
@@ -18,7 +20,7 @@ except ImportError:
 
 path, lo, hi = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 step = int(sys.argv[4]) if len(sys.argv) > 4 else 1
-n = bad = tight = loose = skipped = 0
+n = bad = tight = loose = skipped = cubic = 0
 t0 = time.time()
 for i, line in enumerate(open(path).read().split("\n")):
     f = line.split()
@@ -50,6 +52,9 @@ for i, line in enumerate(open(path).read().split("\n")):
     if b[1] < r or b[0] > r:
         bad += 1
         row["BAD"] = True
+    elif v2 == 1 and row["proved"] and d.get("algorithm") == "cubic":
+        cubic += 1
+        row["cubic"] = True
     elif v2 == 1 and row["proved"]:
         if b[1] == r:
             tight += 1
@@ -57,6 +62,6 @@ for i, line in enumerate(open(path).read().split("\n")):
             loose += 1
             row["LOOSE"] = True
     print(json.dumps(row))
-print("curves %d, wrong %d, tight (v2 = 1) %d, loose (v2 = 1) %d, skipped %d, %.1f s"
-      % (n, bad, tight, loose, skipped, time.time() - t0))
+print("curves %d, wrong %d, tight (v2 = 1) %d, loose (v2 = 1) %d, cubic route (v2 = 1, not tried) %d, skipped %d, %.1f s"
+      % (n, bad, tight, loose, cubic, skipped, time.time() - t0))
 sys.exit(1 if bad or loose else 0)
