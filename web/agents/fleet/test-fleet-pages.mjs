@@ -477,9 +477,9 @@ try {
     r = await paste(P, line(l1));
     const lid = JSON.parse(dec(l1)).body.lease_key.id;
     ok(r.entry && /Pin a lease key/.test(r.entry) && r.entry.includes(lid) && r.entry.includes(core.b64(LEA.raw)) && /Entry\s+1/.test(r.entry) && /desktop app \(native\)/.test(r.entry), "U-7: a lease key: its id and whole key shown for comparing, entry 1, signed by the native device", r);
-    await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
+    await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "fresh_auth_required" } }, true)`);
     m = await send(P);
-    ok(/more than 15 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
+    ok(/more than 15 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's fresh_auth_required is said as such, and Submit can be tried again", m);
     await P.ev(`(window.__fleetPostAnswer = { status: 409, body: { error: "session_changed" } }, true)`);
     m = await send(P);
     ok(/refused the entry/.test(m) && /login changed/.test(m) && /didn't change/.test(m) && !/Nothing was sent/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8b: the service's session_changed (409) is said as the service refusing it (the fleet didn't change), and Submit can be tried again", m);

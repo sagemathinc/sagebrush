@@ -97,10 +97,11 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
       if (S.strictAuth && core.parseCanonical(body)?.body?.auth_time_ms !== reauthMs()) {
         // (and, to test the race, the cookie switches account right after this answer)
         if (S.switchAfterPost) { S.account = S.switchAfterPost; S.switchAfterPost = undefined; }
-        return json(401, { error: "stale_auth" });
+        return json(401, { error: "fresh_auth_required" });
       }
       if (S.mode === "fail" || (S.mode === "fail-once" && !S.failed)) { S.failed = true; return json(503, {}); }
       // (the sign-in ran out between the page's check and the POST: refused, nothing applied)
+      // (an older service's name for it, which the page still reads)
       if (S.mode === "stale-once" && !S.failed) { S.failed = true; return json(403, { error: "stale_auth" }); }
       // (an identical genesis again: the server's answer, applied)
       if (S.chain.length && S.chain[0] === td.decode(body)) { S.dupAnswers.push(S.dup409 ? 409 : 200); return S.dup409 ? json(409, { error: "chain_fork" }) : json(200, { seq: 0 }); }
@@ -168,9 +169,9 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
     const row = S.hostRows.get(gm[1]);
     if (!row) return json(404, { error: "not_found" });
     // (production's postGrant rule, web/cloud/fleet/person.ts reauthCovers: the grant's auth_time_ms is exactly the
-    //  session's reauth_ms, else 401 stale_auth; never only "recent", Codex train #11418 on #10358)
+    //  session's reauth_ms, else 401 fresh_auth_required; never only "recent", Codex train #11418 on #10358)
     const at = core.parseCanonical(body)?.body?.auth_time_ms, ra = reauthMs();
-    if (!(Date.now() - ra <= 900_000 && ra <= Date.now() + 300_000) || at !== ra) return json(401, { error: "stale_auth" });
+    if (!(Date.now() - ra <= 900_000 && ra <= Date.now() + 300_000) || at !== ra) return json(401, { error: "fresh_auth_required" });
     const cenv = core.parseCanonical(core.enc(row.cert));
     const hash = await core.sha256b64(core.signedBytes("sb.host-cert.v1", cenv.signer, cenv.body));
     try {
@@ -706,7 +707,7 @@ try {
     ok((await Q.ev(`!!document.querySelector(".recovery")`)) && k.keys === 1 && S.chain.length === 1, "P-13/final: a genesis applied whose answer was lost: the server's chain shows it as ours, the code shows and the key is kept", k);
   }
   // ---- the final review's HOLD: the answer lost and the chain unreadable at first; the sign-in renewed (another tab)
-  // before "Try again", so the same entry's auth_time_ms no longer is the session's: stale_auth (checked before the
+  // before "Try again", so the same entry's auth_time_ms no longer is the session's: fresh_auth_required (checked before the
   // genesis compare). The chain then says it's ours: the code shows; the entry is never dropped
   for (const [reads, what] of [[1, "then readable"], [2, "unreadable once more, then readable"]]) {
     fresh("lost-once"); S.strictAuth = true; S.chainReadFail = 1;
@@ -725,8 +726,8 @@ try {
       await Q.until(`!!document.querySelector(".recovery")`);
     }
     const k = await kept(Q);
-    ok((await Q.ev(`!!document.querySelector(".recovery")`)) && k.keys === 1 && k.pins === 1 && S.chain.length === 1 && (reads === 1 || (/stale_auth/.test(mid.status) && mid.kept.keys === 0 && mid.link?.target === "_blank" && mid.link.href === "/auth/login?return=%2Ffleet%2F&reauth=1")),
-      `P-27/final: a lost answer, a renewed sign-in, a retry refused stale_auth, the chain ${what}: the code shows and the key is kept${reads === 2 ? "; in between, Try again stays with a sign-in in a new tab, nothing kept" : ""}`, { mid, k });
+    ok((await Q.ev(`!!document.querySelector(".recovery")`)) && k.keys === 1 && k.pins === 1 && S.chain.length === 1 && (reads === 1 || (/fresh_auth_required/.test(mid.status) && mid.kept.keys === 0 && mid.link?.target === "_blank" && mid.link.href === "/auth/login?return=%2Ffleet%2F&reauth=1")),
+      `P-27/final: a lost answer, a renewed sign-in, a retry refused fresh_auth_required, the chain ${what}: the code shows and the key is kept${reads === 2 ? "; in between, Try again stays with a sign-in in a new tab, nothing kept" : ""}`, { mid, k });
   }
   // ---- the security review on the final fix: the cookie switches to another account B that has a fleet of its own,
   // after this fleet's genesis landed under A with its answer lost. Whether the page sees B at its session read or only
@@ -750,7 +751,7 @@ try {
     ok(mid.again && mid.link && mid.kept.keys === 0 && /Not created yet/.test(mid.status) && mid.posted === (sessionFails ? 1 : 0) && k.keys === 1 && S.chain.length === 1,
       `P-28/security: signed in as another account that has a fleet, seen ${how}: Try again stays with a sign-in link, nothing dropped or kept; back as the first account, the code shows and the key is kept`, { mid, k });
   }
-  // ---- the Codex review's final round: a retry refused stale_auth, and the cookie switched to account B (no fleet)
+  // ---- the Codex review's final round: a retry refused fresh_auth_required, and the cookie switched to account B (no fleet)
   // before the chain read: B's "no fleet" says nothing of A's, so Try again stays; back as A, the code shows
   {
     fresh("lost-once"); S.strictAuth = true; S.chainReadFail = 1;
@@ -767,7 +768,7 @@ try {
     await Q.click("Try again");
     await Q.until(`!!document.querySelector(".recovery")`);
     const k = await kept(Q);
-    ok(mid.again && mid.kept.keys === 0 && /signed in differently/.test(mid.status) && k.keys === 1 && S.chain.length === 1, "P-29/final: a retry refused stale_auth, then the account switched before the chain read: Try again stays, nothing dropped; back as the first account, the code shows and the key is kept", { mid, k });
+    ok(mid.again && mid.kept.keys === 0 && /signed in differently/.test(mid.status) && k.keys === 1 && S.chain.length === 1, "P-29/final: a retry refused fresh_auth_required, then the account switched before the chain read: Try again stays, nothing dropped; back as the first account, the code shows and the key is kept", { mid, k });
   }
   // ---- the Codex review's final round: storage full when the key is kept (the server already holds the genesis):
   // the fleet stays pending, with "Save this browser's key"; once storage works, the key is kept and the code shown
@@ -785,7 +786,7 @@ try {
     const k = await kept(Q);
     ok(/couldn't save its key/.test(mid.status) && mid.kept.keys === 0 && mid.code === false && mid.asks === true && k.keys === 1 && k.pins === 1 && S.chain.length === 1, "P-30/final: storage full when keeping the key: the fleet stays pending (leaving asks first) with Save this browser's key; then the key and pin are kept and the code shows", { mid, k });
   }
-  // ---- a stale_auth refusal when the server holds nothing: the answer stands (P-18 covers the new create after it)
+  // ---- a fresh_auth_required refusal when the server holds nothing: the answer stands (P-18 covers the new create after it)
   // ---- H1: a failed POST, then "Try again" with the same entry; a lost answer; a reload after a failed create
   for (const [mode, what] of [["fail-once", "a genesis POST that fails"]]) {
     fresh(mode);
@@ -815,7 +816,7 @@ try {
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
     ok(before.keys === 0 && before.pins === 0 && JSON.stringify(await Q.buttons()) === JSON.stringify(["Create my fleet"]), "P-14/H1+#6730: a create the server never took keeps nothing: a reload offers Create my fleet again, no reset", { before, buttons: await Q.buttons() });
   }
-  // ---- #6730 (the Codex review's final round): the sign-in ran out between the check and the POST (stale_auth):
+  // ---- #6730 (the Codex review's final round): the sign-in ran out between the check and the POST (fresh_auth_required):
   // nothing kept, and a new create (after signing in again) goes ahead
   {
     fresh("stale-once");

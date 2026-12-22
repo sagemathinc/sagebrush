@@ -11,12 +11,12 @@
 // Without LTI_ADMIN bound, the section says so and does nothing (inert).  The tool validates every field itself and
 // writes its own audit rows, with the admin's account id as the actor.  Plain HTML, no script, every value escaped.
 import { sha256Hex, type D1 } from "../../../share/server.ts";
+import { FRESH_DEFAULT_MS } from "../../../auth/fresh-grant.ts";
+import { requireFresh, type FreshSession } from "../../../auth/sensitive.ts";
 import { SQL } from "./queries.ts";
 import { esc } from "./render.ts";
 
 export const LTI_PATH = "/admin/lti";
-/** a write needs a re-authentication this recent (ms; as grants.ts's ADMIN_REAUTH_MS) */
-export const LTI_REAUTH_MS = 300_000;
 /** a form token lasts this long (seconds) */
 export const FORM_TOKEN_S = 600;
 /** An account holds at most this many unexpired form tokens (the newest kept).  The largest page is an owner's
@@ -42,7 +42,7 @@ export interface LtiAdminService {
 /** What the gate (server.ts) hands this section: the admitted admin, the clock, the database and the responders. */
 export interface LtiGate {
   db: D1;
-  who: { id: string; session: string; reauthMs: number | null; created: number; kind: string };
+  who: { id: string; session: string; reauthMs: number | null; freshUntil: number | null; created: number; kind: string };
   now: () => number;
   sameOrigin: boolean;
   respond: (status: number, body: string | null, extra?: Record<string, string>) => Response;
@@ -157,8 +157,9 @@ const result = (op: string, a: LtiAnswer) => `<p>${esc(op)}: the tool answered $
 // AUTH_PROVIDER "local", the deployment's own password sign-in (web/cloud/portable/auth/http.ts /auth/login), which makes
 // a new session each time and records no reauth_ms: its session's creation is its sign-in
 
-/** When this session's person last signed in afresh (ms), or null */
-const reauthAt = (who: LtiGate["who"]) => (who.kind === "local" ? who.created * 1000 : who.reauthMs);
+/** This session's last fresh sign-in, and until when it counts */
+const freshOf = (who: LtiGate["who"]): FreshSession =>
+  who.kind === "local" ? { reauthMs: who.created * 1000, freshUntil: who.created * 1000 + FRESH_DEFAULT_MS } : who;
 /** Where to sign in afresh, back to this section: WorkOS's re-authentication, or local sign-in's own page */
 export const reauthLink = (kind: string) => (kind === "local" ? `/auth/login?return=${encodeURIComponent(LTI_PATH)}` : `/auth/login?reauth=1&return=${encodeURIComponent(LTI_PATH)}`);
 
@@ -216,10 +217,11 @@ export async function handleLti(req: Request, url: URL, env: { LTI_ADMIN?: LtiAd
   const op = rest.startsWith("/") ? rest.slice(1) : "";
   const bundle = op === BUNDLE_FORM;
   if (!bundle && !Object.hasOwn(OPS, op)) return g.refuse(404, "not found");
-  // (a write: from this page itself, by a session re-authenticated within LTI_REAUTH_MS, before its body is read)
+  // (a write: from this page itself, by a session re-authenticated within 5 minutes (auth/sensitive.ts, admin.lti), before its body is read)
   if (!g.sameOrigin) return g.refuse(403, "only from this page");
-  const fresh = reauthAt(g.who);
-  if (fresh === null || !(g.now() * 1000 - fresh <= LTI_REAUTH_MS)) return g.refuse(403, `sign in again first (within 5 minutes): ${reauthLink(g.who.kind)}`, { "x-reauth": reauthLink(g.who.kind) });
+  // (a page's form, so the refusal is a page: the gate's status, and where to sign in again)
+  const stale = requireFresh(req.method, url.pathname, freshOf(g.who), g.now() * 1000);
+  if (stale) return g.refuse(stale.status, `sign in again first (within 5 minutes): ${reauthLink(g.who.kind)}`);
   const ctype = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   const len = req.headers.get("content-length");
   if (bundle ? ctype !== "multipart/form-data" : ctype !== "application/x-www-form-urlencoded") return g.refuse(415, "unsupported form");

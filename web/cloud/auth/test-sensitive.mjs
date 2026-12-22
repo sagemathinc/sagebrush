@@ -1,0 +1,142 @@
+// ci: checks.3 order=136 runner=bun
+// The sensitive actions' registry and gate (sensitive.ts; design: fresh-auth r1.2 §4), and the census that keeps the
+// registry whole: a route path in web/cloud that looks sensitive is in SENSITIVE or, with what it touches, in
+// NOT_SENSITIVE below. Read with TypeScript's parser: every string, template head and regular expression that starts a
+// path, in every source but tests, generated files and the browser pages. (Its limit: a path put together at run time
+// from parts that don't look sensitive themselves isn't seen.)
+//
+//   bun web/cloud/auth/test-sensitive.mjs
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript-api";
+import { AUTH_SKEW_MS } from "../fleet/writers.ts";
+import { FRESH_DEFAULT_MS, FRESH_MAX_MS } from "./fresh-grant.ts";
+import { ADMIN_MAX_AGE_MS, FRESH_SKEW_MS, freshCovers, requireFresh, SENSITIVE, sensitiveAction } from "./sensitive.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+let failures = 0, count = 0;
+const ok = (cond, what, more) => { count++; if (!cond) { failures++; console.log("FAIL", what, more === undefined ? "" : JSON.stringify(more)); } };
+
+/** Paths that look sensitive and aren't gated, each with what it touches. A new line here is reviewed like code. */
+const NOT_SENSITIVE = {
+  // the fleet: a host signs these with its own key; no person's session is read
+  "/api/fleet/v1/host/pair": "a new host's own signed request to be paired; it certifies nothing until a person approves it",
+  "/api/fleet/v1/host/pair/result": "the host's own signed poll for its pairing's answer",
+  "/api/fleet/v1/host/chain": "the host's own signed read of its fleet's device chain",
+  "/api/fleet/v1/host/grant": "the host's own signed read of its grant",
+  "/api/fleet/v1/host/revoke": "the host's own signed stop: it only ends its own pairing",
+  "/api/fleet/v1/pairings/lookup": "shows the pending pairing a typed code names; approving it is fleet.pair_approve",
+  "/api/remote/v1/revoke": "ends the account's own remote access: it only takes access away",
+  "/api/relay/token": "mints the signed-in account's own short-lived relay token",
+  // the backup store: requests signed with its own keys, no person's session
+  "/v1/owner-key": "gives a volume's owner key again to a request signed with the store's admin key",
+  "/v1/tokens": "mints a volume's storage credentials for a request signed with its owner key",
+  // sync
+  "/api/sync/v1/e2e/chain": "appends an entry an enrolled device signed; the session alone can't make one",
+  "/api/sync/v1/e2e/keyring/(\\d{1,15})$": "reads the account's own keyring, sealed to its devices",
+  "/api/sync/v1/grants": "makes and lists the account's own agents' grants: its dialog has no sign-in step yet",
+  "/api/sync/v1/grants/": "the prefix of the account's own agents' grants",
+  "/api/sync/v1/grants/log": "reads the account's own agents' log",
+  "/api/sync/v1/grants/([a-z2-7]{12})/(revoke|rotate)$": "ends or renews the secret of one of the account's own agents' grants",
+  "/api/sync/v1/delete": "deletes the account's own synced copy: its dialog has no sign-in step yet",
+  "/api/admin/client-floor": "always answers 503",
+  // sharing
+  "/api/share/delete-everything": "deletes the account's own shared pages: its dialog has no sign-in step yet",
+  "/api/admin/": "the prefix the router answers 404 under, past the grant and class routes",
+  // the staff pages
+  "/admin": "the staff pages' prefix: reads only, behind their own sign-in age (site/src/admin/server.ts FRESH_SECONDS)",
+  "/admin/log?": "a link to the staff pages' own log, a read",
+  "/admin/log?account=": "a link to the staff pages' own log, a read",
+  "/api/fund-dev/admin/": "the funding ledger's DEV operations, each signed with a key made for it; not in production",
+};
+
+const LOOKS = /key|token|grant|billing|member|delete|purge|pair|chain|admin|revoke|erase/i;
+const PATH = /^\/(api|admin|auth|lti|remote|store|support|v1)\b\S*$/;
+/** Not a server's routes: tests, generated files, types, and the pages a browser runs. */
+const SKIP = /(^|\/)test[-.\/]|\.gen\.ts$|\.d\.ts$|^web\/cloud\/keys\/page\//;
+
+/** The sensitive-looking paths a source names. */
+export function pathsIn(path, text) {
+  const out = [];
+  const visit = (n) => {
+    let s = null;
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) s = n.text;
+    else if (ts.isTemplateExpression(n)) s = n.head.text;
+    else if (n.kind === ts.SyntaxKind.RegularExpressionLiteral) s = n.text.slice(1, n.text.lastIndexOf("/")).replace(/^\^/, "").replaceAll("\\/", "/");
+    if (s !== null && PATH.test(s) && LOOKS.test(s)) out.push(s);
+    ts.forEachChild(n, visit);
+  };
+  visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true));
+  return out;
+}
+/** A route's pattern as one path it takes: its groups, innermost first, left out if optional, else "x". */
+function plain(pattern) {
+  let s = pattern.replace(/\$$/, "");
+  for (let was = ""; was !== s; ) (was = s, s = s.replace(/\((?:\?:)?[^()]*\)(\?)?(?:\{[^}]*\})?/, (_, optional) => (optional ? "" : "x")));
+  return s;
+}
+/** Whether a path a source names (a path, a prefix, or a route's pattern) is one a sensitive action covers. */
+const covered = (s) => SENSITIVE.some((a) => a.path.test(s) || a.path.test(plain(s)) || (/\/$/.test(s) && a.example.startsWith(s) && s.length > "/api/admin/".length));
+
+const files = execFileSync("git", ["-C", root, "ls-files", "-co", "--exclude-standard", "web/cloud"], { encoding: "utf8" }).split("\n").filter((f) => /\.ts$/.test(f) && !SKIP.test(f));
+const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(join(root, f), "utf8") }]; } catch { return []; } });
+
+// ---- the census
+{
+  ok(sources.length > 100, "the census reads web/cloud's sources", sources.length);
+  const named = new Set();
+  for (const { f, text } of sources) for (const s of pathsIn(f, text)) {
+    named.add(s);
+    if (f === "web/cloud/auth/sensitive.ts" || Object.hasOwn(NOT_SENSITIVE, s)) continue;
+    ok(covered(s), `${f}: the route ${s} looks sensitive: list it in web/cloud/auth/sensitive.ts SENSITIVE, or here in NOT_SENSITIVE with what it touches`);
+  }
+  for (const s of Object.keys(NOT_SENSITIVE)) {
+    ok(named.has(s), `NOT_SENSITIVE lists ${s}, which no source names any more: remove it`);
+    ok(!SENSITIVE.some((a) => a.path.test(s)), `${s} is in both lists`);
+  }
+  // (the gate is called by exactly the routers that serve the actions, once each; the grant is judged nowhere else but
+  //  in the fleet's own check at the write)
+  const calls = (re) => sources.filter(({ f }) => f !== "web/cloud/auth/sensitive.ts").flatMap(({ f, text }) => { const n = [...text.matchAll(re)].length; return n ? [`${f} ${n}`] : []; }).sort();
+  const gates = calls(/\brequireFresh\(/g), judges = calls(/\bfreshCovers\(/g);
+  ok(JSON.stringify(gates) === JSON.stringify(["web/cloud/fleet/pairing.ts 1", "web/cloud/fleet/person.ts 1", "web/cloud/share/grants.ts 1", "web/cloud/site/src/admin/lti.ts 1", "web/cloud/sync/server.ts 1"]), "requireFresh is called once in each router that serves a sensitive action", gates);
+  ok(JSON.stringify(judges) === JSON.stringify(["web/cloud/fleet/person.ts 1"]), "freshCovers is called only by the gate and the fleet's check at the write (reauthCovers)", judges);
+  // (the census on fixtures: each way of naming a new route is seen, and what isn't a route isn't)
+  for (const src of ['if (p === "/api/x/v1/keys") {}', "if (p === `/api/x/v1/tokens`) {}", "p.startsWith(`/api/billing/${id}`)", String.raw`/^\/api\/x\/([a-z]+)\/purge$/.exec(p)`, 'const P = "/admin/members";'])
+    ok(pathsIn("x.ts", src).length === 1 && !covered(pathsIn("x.ts", src)[0]), `the census sees a new route: ${src}`, pathsIn("x.ts", src));
+  for (const src of ['// "/api/x/keys"', 'say("/api/keys is a path")', 'if (p === "/api/x/v1/status") {}'])
+    ok(pathsIn("x.ts", src).length === 0, `the census passes over: ${src}`, pathsIn("x.ts", src));
+}
+
+// ---- the gate, for every action in turn (a new one needs no new row)
+{
+  const now = 1_800_000_000_000, H = 3600_000;
+  ok(new Set(SENSITIVE.map((a) => a.id)).size === SENSITIVE.length, "every action has its own id");
+  for (const a of SENSITIVE) {
+    const m = a.methods === "*" ? "GET" : a.methods[0], window = a.max_age_ms ?? FRESH_DEFAULT_MS;
+    const gate = (reauthMs, freshUntil, method = m, path = a.example) => requireFresh(method, path, { reauthMs, freshUntil }, now);
+    ok(sensitiveAction(m, a.example) === a && SENSITIVE.filter((b) => b.path.test(a.example)).length === 1, `${a.id}: its example is its own path, and no other action's`);
+    ok(gate(now - window, now - window + FRESH_DEFAULT_MS) === null, `${a.id}: a sign-in exactly ${window} ms old, inside its grant, passes`);
+    const stale = [
+      ["never confirmed", null, null], ["confirmed, and no grant (End now)", now - 1000, null], ["no grant given at all", now - 1000, undefined],
+      ["its grant ended a millisecond ago", now - FRESH_DEFAULT_MS - 1, now - 1], ["a grant past 72 hours", now - 1000, now - 1000 + FRESH_MAX_MS + 1],
+      ["a sign-in past the skew ahead", now + FRESH_SKEW_MS + 1, now + FRESH_SKEW_MS + 1 + FRESH_DEFAULT_MS], ["a sign-in time that isn't a number", NaN, now + 1000],
+    ];
+    for (const [why, r, f] of stale) {
+      const res = gate(r, f);
+      const body = res && (await res.json());
+      ok(res?.status === 401 && res.headers.get("cache-control") === "no-store" && JSON.stringify(body) === JSON.stringify({ error: "fresh_auth_required", action: a.id, max_age_ms: window, reauth: "/auth/login?reauth=1" }), `${a.id}: ${why}: 401 fresh_auth_required, exactly`, body);
+    }
+    // (a long grant: 2 hours in, a fleet or key write passes, and an admin's action needs a new sign-in)
+    ok((gate(now - 2 * H, now + 22 * H) === null) === (a.max_age_ms === undefined), `${a.id}: 2 hours into a 24-hour grant ${a.max_age_ms === undefined ? "passes" : "is refused"}`);
+    if (a.max_age_ms !== undefined) ok(gate(now - window - 1, now + H)?.status === 401, `${a.id}: a sign-in ${window + 1} ms old is refused, whatever its grant`);
+    if (a.methods !== "*") ok(gate(null, null, "GET") === null, `${a.id}: a read of the same path isn't the action`);
+  }
+  ok(requireFresh("POST", "/api/fleet/v1/pairings/lookup", { reauthMs: null, freshUntil: null }, now) === null, "a path that isn't an action passes with no confirmed sign-in");
+  ok(ADMIN_MAX_AGE_MS === 300_000 && SENSITIVE.filter((a) => a.id.startsWith("admin.")).every((a) => a.max_age_ms === ADMIN_MAX_AGE_MS), "every admin action needs a sign-in at most 5 minutes old");
+  ok(FRESH_SKEW_MS === AUTH_SKEW_MS, "the skew is the fleet's");
+  ok(freshCovers({ reauthMs: now, freshUntil: now }, now) && !freshCovers({ reauthMs: now, freshUntil: now }, now + 1), "a grant covers its last millisecond and no more");
+}
+console.log(failures ? `${failures} of ${count} failed` : `every check passed (${count})`);
+process.exit(failures ? 1 : 0);

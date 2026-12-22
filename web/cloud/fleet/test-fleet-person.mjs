@@ -137,7 +137,7 @@ const agentEntry = (agent, extra = {}) => ({ agent, name: "worker", client: "cla
   spend_cap_cents: 0, config_schema: 1, config: {}, ...extra });
 const grantOf = (f, h, gen, agents, { by = f.by, ...extra } = {}) => core.seal("sb.host-grant.v1", by.s, { fleet: f.fleet, aud: AUD, host: h.host, gen, cert: h.cert, chain_seq: f.seq - 1,
   at_ms: NOW - 1000, not_before_ms: NOW - 1000, not_after_ms: NOW + 3_600_000, auth_time_ms: NOW, agents, tags: [], subscriptions: [], offline: { revocation_check_s: 900, horizon_s: 3600 }, ...extra }, by.k);
-const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, grant: bytes, transfers: [], now: NOW, serviceKeys: [] });
+const grant = (f, bytes, now = NOW) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, grant: bytes, transfers: [], now, serviceKeys: [] });
 
 // ---- P-0: the write gate (signer-session-gate-d1.md §3): on the public path an append is 403 signer_required before the
 // session, the rate or the body is read, so nothing is written, whatever the request carries
@@ -333,7 +333,7 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   ok((await bad.post(core.enc(core.canonText(g)))).status !== 200 && (await snapshot()) === before, "P-3: a genesis with a bad signature: refused, no binding");
   const stale = await fleetOf(C).init();
   r = await stale.post(await core.seal("sb.device-chain.v1", stale.sN, { ...stale.body("genesis", { device: { id: stale.nId, alg: "ed25519", key: core.b64(stale.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(stale.R.raw) } }), auth_time_ms: NOW - 300_001 }, stale.N));
-  ok(errorOf(r) === "stale_auth" && (await snapshot()) === before, "P-3: a genesis with a stale sign-in: stale_auth, no binding", r.json);
+  ok(errorOf(r) === "fresh_auth_required" && (await snapshot()) === before, "P-3: a genesis with a stale sign-in: fresh_auth_required, no binding", r.json);
   ok(errorOf(await as(C, "/api/fleet/v1/chain", { method: "POST", body: "not json", reauth: NOW })) === "bad_form", "P-3: a body that isn't canonical JSON: bad_form");
   // a failure at each statement of the genesis batch writes neither the binding nor the entry
   const failing = (i) => ({ prepare: (s) => db.prepare(s), batch: (stmts) => { const b = [...stmts]; b[i] = db.prepare("SELECT json_extract('broken', '$')"); return db.batch(b); } });
@@ -602,7 +602,7 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   ok((await as(a, "/api/fleet/v1/session", { reauth: 0 })).json?.reauth_ms === 0, "P-11: reauth_ms 0 is 0, not null");
   for (const v of ["-1", "1.5", "abc"]) ok((await as(a, "/api/fleet/v1/session", { reauth: v })).status === 500, `P-11: a session store giving reauth_ms ${v}: 500, never served`);
   // (fresh_ms is the core's own freshness: an entry signed in exactly fresh_ms ago is accepted by the core's chain rule,
-  // one signed in a millisecond earlier is stale_auth)
+  // one signed in a millisecond earlier is fresh_auth_required)
   const fresh = r.json?.fresh_ms;
   ok(fresh === 900_000, "P-11: fresh_ms 900000 (15 minutes)", fresh);
   const f = await fleetOf().init();
@@ -613,7 +613,7 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
 }
 
 // ---- R: an append's signed sign-in is the session's own re-authentication (person.ts reauthCovers): the session has a
-// reauth_ms, it is fresh, and the entry's auth_time_ms is no later than it. Each refusal is stale_auth with nothing written.
+// reauth_ms, it is fresh, and the entry's auth_time_ms is no later than it. Each refusal is fresh_auth_required with nothing written.
 {
   const f = await fleetOf().init();
   const now = Date.now();
@@ -624,16 +624,16 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
     return { r, unchanged: (await snapshot()) === before };
   };
   let t = await tryAt(now, undefined);
-  ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R1: a session never re-authenticated (reauth_ms null): stale_auth, nothing written", t.r.json);
+  ok(t.r.status === 401 && errorOf(t.r) === "fresh_auth_required" && t.unchanged, "R1: a session never re-authenticated (reauth_ms null): fresh_auth_required, nothing written", t.r.json);
   t = await tryAt(now, "null");
-  ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R1: reauth_ms given as null: the same", t.r.json);
+  ok(t.r.status === 401 && errorOf(t.r) === "fresh_auth_required" && t.unchanged, "R1: reauth_ms given as null: the same", t.r.json);
   const old = now - W.AUTH_MAX_AGE_MS - 60_000;
   t = await tryAt(old, old);
-  ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R2: a re-authentication older than AUTH_MAX_AGE_MS, the entry signed at it: stale_auth", t.r.json);
+  ok(t.r.status === 401 && errorOf(t.r) === "fresh_auth_required" && t.unchanged, "R2: a re-authentication older than AUTH_MAX_AGE_MS, the entry signed at it: fresh_auth_required", t.r.json);
   t = await tryAt(now, old);
-  ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R2: a stale re-authentication under an entry claiming a fresh sign-in now: stale_auth (the core's check of the signed value alone would pass it)", t.r.json);
+  ok(t.r.status === 401 && errorOf(t.r) === "fresh_auth_required" && t.unchanged, "R2: a stale re-authentication under an entry claiming a fresh sign-in now: fresh_auth_required (the core's check of the signed value alone would pass it)", t.r.json);
   t = await tryAt(now - 1000, now - 999);
-  ok(t.r.status === 401 && errorOf(t.r) === "stale_auth" && t.unchanged, "R3: auth_time_ms 1 ms before the session's re-authentication (an entry made for an earlier sign-in, the session signed in again since): stale_auth, nothing written", t.r.json);
+  ok(t.r.status === 401 && errorOf(t.r) === "fresh_auth_required" && t.unchanged, "R3: auth_time_ms 1 ms before the session's re-authentication (an entry made for an earlier sign-in, the session signed in again since): fresh_auth_required, nothing written", t.r.json);
   // (R10: the page names the session it signed for, and it must be this request's own: a wrong account, a reauth_ms
   // other than the session's (the session signed in again since the page read it), or no names at all, is
   // session_changed before anything is read or written)
@@ -654,7 +654,7 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
     const a9 = await fleetOf().init(), b9 = core.newId();
     const before9 = await snapshot();
     const r9 = await as(b9, "/api/fleet/v1/chain", { method: "POST", body: await core.seal("sb.device-chain.v1", a9.sN, { ...a9.body("genesis", { device: { id: a9.nId, alg: "ed25519", key: core.b64(a9.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(a9.R.raw) } }), auth_time_ms: now - 2000 }, a9.N), reauth: now - 1500 });
-    ok(r9.status === 401 && errorOf(r9) === "stale_auth" && (await snapshot()) === before9 && (await all("SELECT account FROM fleet_accounts WHERE fleet = ?1", a9.fleet)).length === 0, "R9: a genesis made for account A's sign-in, posted under account B's session with a later re-authentication: stale_auth, no fleet bound to B", r9.json);
+    ok(r9.status === 401 && errorOf(r9) === "fresh_auth_required" && (await snapshot()) === before9 && (await all("SELECT account FROM fleet_accounts WHERE fleet = ?1", a9.fleet)).length === 0, "R9: a genesis made for account A's sign-in, posted under account B's session with a later re-authentication: fresh_auth_required, no fleet bound to B", r9.json);
   }
   const g = await fleetOf().init();
   const atBoundary = await as(g.account, "/api/fleet/v1/chain", { method: "POST", body: await core.seal("sb.device-chain.v1", g.sN, { ...g.body("genesis", { device: { id: g.nId, alg: "ed25519", key: core.b64(g.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(g.R.raw) } }), auth_time_ms: now - 500 }, g.N), reauth: now - 500 });
@@ -668,16 +668,16 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
     const H = 3600_000, re = now - 2 * H;
     const cases = [
       ["an 8-hour grant, the sign-in 2 hours old", re, re + 8 * H, 200, null],
-      ["the grant ended a second ago", re, now - 1000, 401, "stale_auth"],
-      ["the grant ended by End now (fresh_until NULL)", re, "null", 401, "stale_auth"],
-      ["a grant past 72 hours", re, re + 72 * H + 1, 401, "stale_auth"],
-      ["an 8-hour grant, the entry signed for another sign-in time", re + 1, re + 8 * H, 401, "stale_auth"],
+      ["the grant ended a second ago", re, now - 1000, 401, "fresh_auth_required"],
+      ["the grant ended by End now (fresh_until NULL)", re, "null", 401, "fresh_auth_required"],
+      ["a grant past 72 hours", re, re + 72 * H + 1, 401, "fresh_auth_required"],
+      ["an 8-hour grant, the entry signed for another sign-in time", re + 1, re + 8 * H, 401, "fresh_auth_required"],
     ];
     for (const [why, at, fresh, status, err] of cases) {
       const x = await fleetOf().init();
       const before = await snapshot();
       const r = await as(x.account, "/api/fleet/v1/chain", { method: "POST", body: await genesisOf(x, at), reauth: re, fresh });
-      ok(r.status === status && errorOf(r) === err && (status === 200 || (await snapshot()) === before), `FA: ${why}: ${status === 200 ? "appended" : "stale_auth, nothing written"}`, r.json);
+      ok(r.status === status && errorOf(r) === err && (status === 200 || (await snapshot()) === before), `FA: ${why}: ${status === 200 ? "appended" : "fresh_auth_required, nothing written"}`, r.json);
     }
     const sess = await as(core.newId(), "/api/fleet/v1/session", { reauth: re, fresh: re + 8 * H });
     ok(sess.json?.fresh_ms === 8 * H && sess.json?.fresh_until === re + 8 * H, "FA: /session serves the session's own grant: fresh_ms 8 hours, its fresh_until", sess.json);
@@ -687,7 +687,7 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const h = await fleetOf().init();
   const before = await snapshot();
   const plusOne = await as(h.account, "/api/fleet/v1/chain", { method: "POST", body: await core.seal("sb.device-chain.v1", h.sN, { ...h.body("genesis", { device: { id: h.nId, alg: "ed25519", key: core.b64(h.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(h.R.raw) } }), auth_time_ms: now - 499 }, h.N), reauth: now - 500 });
-  ok(plusOne.status === 401 && errorOf(plusOne) === "stale_auth" && (await snapshot()) === before, "R4: auth_time_ms = reauth_ms + 1: stale_auth, nothing written", plusOne.json);
+  ok(plusOne.status === 401 && errorOf(plusOne) === "fresh_auth_required" && (await snapshot()) === before, "R4: auth_time_ms = reauth_ms + 1: fresh_auth_required, nothing written", plusOne.json);
   // (R6: not only a genesis: an append to an initialized fleet, under a session never re-authenticated or a stale one)
   const k = await fleetOf().init();
   ok((await k.post(await k.genesisBytes())).status === 200, "R6 setup: a fleet with its genesis");
@@ -695,10 +695,10 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   for (const [why, reauth] of [["never re-authenticated", "null"], ["re-authenticated more than AUTH_MAX_AGE_MS ago", now - W.AUTH_MAX_AGE_MS - 60_000]]) {
     const b6 = await snapshot();
     const r6 = await k.post(await policy(), k.account, reauth);
-    ok(r6.status === 401 && errorOf(r6) === "stale_auth" && (await snapshot()) === b6, `R6: a policy entry appended to an initialized fleet by a session ${why}: stale_auth, nothing written`, r6.json);
+    ok(r6.status === 401 && errorOf(r6) === "fresh_auth_required" && (await snapshot()) === b6, `R6: a policy entry appended to an initialized fleet by a session ${why}: fresh_auth_required, nothing written`, r6.json);
   }
   ok((await k.post(await policy())).status === 200, "R6: the same policy entry under a fresh re-authentication: appended");
-  // (R7: an entry with no auth_time_ms is bad_form, not a stale_auth from comparing undefined)
+  // (R7: an entry with no auth_time_ms is bad_form, not a fresh_auth_required from comparing undefined)
   const m = await fleetOf().init();
   const noTime = { ...m.body("genesis", { device: { id: m.nId, alg: "ed25519", key: core.b64(m.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(m.R.raw) } }) };
   delete noTime.auth_time_ms;
@@ -732,14 +732,14 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   let r = await postG(g1, { publicPath: true });
   ok(r.status === 403 && errorOf(r) === "signer_required" && (await grantsOf(f, h.host)).length === 0, "G1: the public path: signer_required, nothing written", r.json);
   r = await postG(g1, { reauth: undefined });
-  ok(r.status === 401 && errorOf(r) === "stale_auth" && (await grantsOf(f, h.host)).length === 0, "G2: a session never re-authenticated: stale_auth", r.json);
+  ok(r.status === 401 && errorOf(r) === "fresh_auth_required" && (await grantsOf(f, h.host)).length === 0, "G2: a session never re-authenticated: fresh_auth_required", r.json);
   r = await postG(g1, { expect: { reauth: t - 1 } });
   ok(r.status === 409 && errorOf(r) === "session_changed", "G2: the page names another sign-in than this session's: session_changed", r.json);
   r = await postG(g1, { reauth: t + 1, expect: { reauth: t + 1 } });
-  ok(r.status === 401 && errorOf(r) === "stale_auth" && (await grantsOf(f, h.host)).length === 0, "G2: auth_time_ms not exactly the session's re-authentication: stale_auth", r.json);
+  ok(r.status === 401 && errorOf(r) === "fresh_auth_required" && (await grantsOf(f, h.host)).length === 0, "G2: auth_time_ms not exactly the session's re-authentication: fresh_auth_required", r.json);
   const old = t - W.AUTH_MAX_AGE_MS - 60_000;
   r = await postG(await sealed(body(1, { auth_time_ms: old })), { reauth: old });
-  ok(r.status === 401 && errorOf(r) === "stale_auth" && (await grantsOf(f, h.host)).length === 0, "G2: a stale re-authentication: stale_auth", r.json);
+  ok(r.status === 401 && errorOf(r) === "fresh_auth_required" && (await grantsOf(f, h.host)).length === 0, "G2: a stale re-authentication: fresh_auth_required", r.json);
 
   // (the narrowing: host_engine only)
   r = await postG(await sealed(body(1, { agents: [agentEntry(core.newId())] })));
@@ -786,7 +786,8 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const ha = await pairOf(f);
   const appGrant = await core.seal("sb.host-grant.v1", f.by.s, { ...body(1), host: ha.host, cert: ha.cert, agents: [agentEntry(core.newId())], host_engine: undefined }, f.by.k).catch(() => null)
     ?? await core.seal("sb.host-grant.v1", f.by.s, (() => { const b = { ...body(1), host: ha.host, cert: ha.cert, agents: [agentEntry(core.newId())] }; delete b.host_engine; return b; })(), f.by.k);
-  ok((await grant(f, appGrant)).ok, "G10: (an app grant listing one agent, gen 1, applied as the app's own route applies it)");
+  // (applied at t, the time it was made for: NOW, the suite's start, is before its not_before_ms on a slow host)
+  ok((await grant(f, appGrant, t)).ok, "G10: (an app grant listing one agent, gen 1, applied as the app's own route applies it)");
   const engineOnly = await core.seal("sb.host-grant.v1", f.by.s, { ...body(2), host: ha.host, cert: ha.cert }, f.by.k);
   r = await postG(engineOnly, { path: `/api/fleet/v1/hosts/${ha.host}/grants` });
   ok(r.status === 403 && errorOf(r) === "not_granted" && JSON.stringify(await grantsOf(f, ha.host)) === "[1]", "G10: an engine-only grant over a grant that lists agents: refused, the agents' grant kept (nothing retired)", r.json);

@@ -106,9 +106,9 @@ const bound = async (fleet) => (await all("SELECT account FROM fleet_accounts WH
   // an entry signed with this session's time; this one can't claim a later time)
   const other = await signerRow(shareDb, { account: s.account, reauthMs: null });
   const viaOther = await signerPost("/api/fleet/v1/chain", { ...other, reauthMs: null }, g.bytes, { expect: { account: s.account, reauthMs } });
-  ok(viaOther.status === 401 && (await jsonOf(viaOther))?.error === "stale_auth" && (await bound(g.fleet)).length === 0, "R5: another signer session of the account, never re-authenticated: stale_auth, nothing bound", viaOther.status);
+  ok(viaOther.status === 401 && (await jsonOf(viaOther))?.error === "fresh_auth_required" && (await bound(g.fleet)).length === 0, "R5: another signer session of the account, never re-authenticated: fresh_auth_required, nothing bound", viaOther.status);
   const later = await genesisOf(reauthMs + 1);
-  ok((await jsonOf(await signerPost("/api/fleet/v1/chain", s, later.bytes)))?.error === "stale_auth" && (await bound(later.fleet)).length === 0, "R5: an entry claiming a sign-in 1 ms after the session's re-authentication: stale_auth");
+  ok((await jsonOf(await signerPost("/api/fleet/v1/chain", s, later.bytes)))?.error === "fresh_auth_required" && (await bound(later.fleet)).length === 0, "R5: an entry claiming a sign-in 1 ms after the session's re-authentication: fresh_auth_required");
   // (the body bound: an append over its route's bound is limit, as on the public path)
   ok((await jsonOf(await signerPost("/api/fleet/v1/chain", s, "x".repeat(70_000))))?.error === "limit", "G1: the append's own body bound holds (limit)");
   // the append itself: a fresh signer session, the expect headers, auth_time_ms === reauth_ms
@@ -133,21 +133,21 @@ const bound = async (fleet) => (await all("SELECT account FROM fleet_accounts WH
   ok(rr.status === 429 && (await jsonOf(rr))?.error === "rate", "G1: the account's rate holds through SignerGate (429)", rr.status);
 }
 
-// ---- a signer session past 15 minutes since its sign-in: stale_auth, whatever the entry claims
+// ---- a signer session past 15 minutes since its sign-in: fresh_auth_required, whatever the entry claims
 {
   const reauthMs = Date.now() - 900_001;
   const s = await signerRow(shareDb, { reauthMs, at: nowS() - 400 });
   s.reauthMs = reauthMs;
   const g = await genesisOf(reauthMs);
   const r = await signerPost("/api/fleet/v1/chain", s, g.bytes);
-  ok(r.status === 401 && (await jsonOf(r))?.error === "stale_auth" && (await bound(g.fleet)).length === 0, "W3: a signer session re-authenticated 15 minutes and 1 ms ago: stale_auth, nothing bound", r.status);
+  ok(r.status === 401 && (await jsonOf(r))?.error === "fresh_auth_required" && (await bound(g.fleet)).length === 0, "W3: a signer session re-authenticated 15 minutes and 1 ms ago: fresh_auth_required, nothing bound", r.status);
   const s2 = await signerRow(shareDb, { reauthMs: Date.now() - 299_000, at: nowS() - 300 });
   const g2 = await genesisOf(s2.row.reauth_ms);
   ok((await signerPost("/api/fleet/v1/chain", { ...s2, reauthMs: s2.row.reauth_ms }, g2.bytes)).status === 200, "W3 (control): one re-authenticated 4 min 59 s ago: appended");
   // (a signer row without its re-authentication: a session, but no signed write)
   const none = await signerRow(shareDb, { reauthMs: null });
   const n = await jsonOf(await gate("/api/fleet/v1/session", { headers: { cookie: none.cookie } }));
-  ok(n?.reauth_ms === null && (await jsonOf(await signerPost("/api/fleet/v1/chain", { ...none, reauthMs: null }, (await genesisOf(Date.now())).bytes, { expect: { account: none.account, reauthMs: "null" } })))?.error === "stale_auth", "W3: a signer session with no re-authentication reads, but can't sign (stale_auth)");
+  ok(n?.reauth_ms === null && (await jsonOf(await signerPost("/api/fleet/v1/chain", { ...none, reauthMs: null }, (await genesisOf(Date.now())).bytes, { expect: { account: none.account, reauthMs: "null" } })))?.error === "fresh_auth_required", "W3: a signer session with no re-authentication reads, but can't sign (fresh_auth_required)");
 }
 
 // ---- the signer cookie is the only one SignerGate reads, and the fleet's routes outside the table are 404 there

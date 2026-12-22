@@ -5,7 +5,7 @@
 // own, whose four copies its test/fleet-auth-window.test.mjs keeps equal) and the service's writers.ts (served to the
 // signer page as fresh_ms; person.ts and pairing.ts import it). The signer page (web/cloud/keys/page/fleet.ts) has no
 // number of its own: it reads fresh_ms and stops 30 s short of it. The agents page (web/agents/fleet/page.ts) checks an
-// entry through fleet-verify.ts: the sign-in window (stale_auth) and the entry's own 5-minute time (entry_time) both.
+// entry through fleet-verify.ts: the sign-in window (the core's stale_auth) and the entry's own 5-minute time (entry_time) both.
 //
 //   node web/cloud/fleet/test-fleet-auth-window.mjs
 import { readFileSync } from "node:fs";
@@ -43,7 +43,9 @@ for (const file of ["workspace/fleet/core/chain.mjs", "workspace/fleet/core/veri
   ok(!/\bAUTH_MS\b|\bAUTH_FRESH_MS\b/.test(src), `A-1: ${file}: no AUTH_MS or AUTH_FRESH_MS`);
   ok(!/\+ AUTH_MAX_AGE_MS\b/.test(src), `A-1: ${file}: AUTH_MAX_AGE_MS never bounds the future side`);
 }
-ok(/import \{[^}]*\bAUTH_MAX_AGE_MS, AUTH_SKEW_MS\b[^}]*\} from "\.\/writers\.ts";/.test(read("cloud/fleet/person.ts")), "A-1: cloud/fleet/person.ts takes both from writers.ts");
+// (fresh-auth 1b: the gate (cloud/auth/sensitive.ts) and person.ts's check at the write judge a grant by one function)
+ok(value("cloud/auth/sensitive.ts", def("export const ", "FRESH_SKEW_MS")) === SKEW_MS, "A-1: cloud/auth/sensitive.ts: FRESH_SKEW_MS is 5 minutes");
+ok(/import \{[^}]*\bAUTH_MAX_AGE_MS\b[^}]*\} from "\.\/writers\.ts";/.test(read("cloud/fleet/person.ts")) && /return freshCovers\(\{ reauthMs, freshUntil \}, now\) && authTimeMs === reauthMs;/.test(read("cloud/fleet/person.ts")), "A-1: cloud/fleet/person.ts serves writers.ts's window, and checks a write by freshCovers and the exact sign-in");
 // (fresh-auth 1a: the pairing claim checks the approving session's own grant through person.ts reauthCovers, and an
 //  approval's own claim window, never a window of its own for the sign-in)
 const pairing = read("cloud/fleet/pairing.ts");

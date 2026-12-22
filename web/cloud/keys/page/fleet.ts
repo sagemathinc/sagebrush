@@ -150,7 +150,7 @@ function createScreen(s: Session, aud: string | null) {
  * in this function's hands, so a failed POST (network, 5xx, a lost answer) offers "Try again" with the SAME entry (the
  * server takes an identical genesis as applied). Nothing is kept in this browser until the server has the fleet: then
  * commit() runs at once, before anything else is awaited or shown (the security review's note on #6730), and only then
- * is the code shown. A refused POST (a sign-in that ran out, stale_auth) leaves nothing here. */
+ * is the code shown. A refused POST (a sign-in that ran out, fresh_auth_required) leaves nothing here. */
 /** The server has the fleet: keep this browser's key (commit), then show the code. A commit that fails (storage full,
  * the database closed) kept nothing and may run again: the entry stays pending, with a button to save again, since
  * the server already holds this genesis and this key is its only device (the Codex review's final round). */
@@ -220,9 +220,13 @@ async function serverGenesis(entry: Uint8Array): Promise<"ours" | "other" | "non
   } catch { return "unknown"; }
 }
 
+/** Whether a refusal says the sign-in ran out. (stale_auth: the service's name for it before fresh_auth_required; this
+ * page and the service are deployed apart, so either may be the older one.) */
+const ranOut = (error: string | null) => error === "fresh_auth_required" || error === "stale_auth";
+
 /** POST the genesis: "ok" once the server has it; "refused" when it never will; "retry" when it may yet. Any answer
  * but 200 is checked against the server's chain first: an earlier send may have been applied with its answer lost, and
- * a later send of the same entry can then be refused for other reasons (a 409, or stale_auth once the sign-in it names
+ * a later send of the same entry can then be refused for other reasons (a 409, or fresh_auth_required once the sign-in it names
  * has run out or been renewed: the service checks the sign-in before it compares the genesis). So the server's genesis
  * byte for byte this page's entry is "ok", whatever the answer (the security review's (1b); the final review). Only a
  * chain that is readably absent or another fleet's lets the answer stand; an unreadable one keeps "Try again", and the
@@ -231,7 +235,7 @@ async function sendGenesis(s: Session, entry: Uint8Array): Promise<{ outcome: "o
   let r: { status: number; error: string | null };
   try { r = await post("/api/fleet/v1/chain", s, new Uint8Array(entry)); } catch (e) { say(`Not created yet: Sagebrush didn't answer (${msg(e)}).`); return { outcome: "retry", reauth: false }; }
   if (r.status === 200) return { outcome: "ok", reauth: false };
-  const reauth = r.error === "stale_auth" || r.error === "session_changed";
+  const reauth = ranOut(r.error) || r.error === "session_changed";
   let held = await serverGenesis(entry);
   // (a chain read is the account the cookie holds at that moment: an answer of no fleet or another fleet counts only if
   //  the session read after it is still this account (the Codex review's final round); else nothing is concluded)
@@ -248,7 +252,7 @@ async function sendGenesis(s: Session, entry: Uint8Array): Promise<{ outcome: "o
   if (held === "unknown") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}, and your fleet's chain couldn't be read to check it.`); return { outcome: "retry", reauth }; }
   // (the server holds no chain for this account: the answer stands, and nothing of this fleet is anywhere)
   if (r.status >= 500 || r.status === 408 || r.status === 429 || r.status === 409 || r.error === "session_changed") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}.`); return { outcome: "retry", reauth }; }
-  if (r.error === "stale_auth") { say("Not created: the sign-in this fleet was made with has run out. Sign in again, then create your fleet."); return { outcome: "refused", reauth: true }; }
+  if (ranOut(r.error)) { say("Not created: the sign-in this fleet was made with has run out. Sign in again, then create your fleet."); return { outcome: "refused", reauth: true }; }
   say(`Not created: the server refused the fleet (${r.error ?? r.status}).`);
   return { outcome: "refused", reauth: false };
 }

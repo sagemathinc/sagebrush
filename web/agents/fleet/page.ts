@@ -438,7 +438,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         out.replaceChildren(); box.value = ""; check.disabled = false;
         say(T.done(r.seq));
       } catch (e) {
-        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : whyText(codeOf(e)), "warn");
+        say(e instanceof ServiceError ? (e.code === "fresh_auth_required" || e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : whyText(codeOf(e)), "warn");
         send.disabled = check.disabled = false;
       }
     };

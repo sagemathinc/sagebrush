@@ -55,7 +55,7 @@ const cookieOf = (r) => (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";
 async function sessionFor(account, ago = 1000) {
   const r = await fetchAt("/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: account }) });
   const c = cookieOf(r);
-  await db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(sha(c.slice(c.indexOf("=") + 1)), ago === null ? null : Date.now() - ago).run();
+  await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(sha(c.slice(c.indexOf("=") + 1)), ago === null ? null : Date.now() - ago).run();
   return c;
 }
 const post = (path, cookie, body, headers = {}) => fetchAt(path, { method: "POST", headers: { "content-type": "application/json", origin: SITE, ...(cookie ? { cookie } : {}), ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
@@ -121,7 +121,7 @@ let cls;
   const path = `/api/admin/classes/${cls.id}/emails`, edit = { add: ["x@uni.test"] };
   ok((await post(path, null, edit)).status === 401, "A1 no session: 401");
   ok((await post(path, await sessionFor(S1), edit)).status === 403, "A1 not an admin: 403");
-  ok((await post(path, await sessionFor(ADMIN2, 10 * 60_000), edit)).status === 403, "A1 an admin whose re-authentication is stale: 403");
+  ok((await post(path, await sessionFor(ADMIN2, 10 * 60_000), edit)).status === 401, "A1 an admin whose re-authentication is stale: 401");
   ok((await post(path, admin, edit, { origin: "https://evil.test" })).status === 403, "A1 another origin: 403");
   ok((await get(`/api/admin/classes/${cls.id}`, await sessionFor(S2))).status === 403, "A1 a read, not an admin: 403");
   ok((await rows("SELECT 1 FROM grant_emails WHERE grant_id = ?1", cls.id)).length === 0, "A1 nothing was listed");
@@ -278,7 +278,7 @@ let cls;
   const ADMINX = ADMIN2;
   const live = await sessionFor(ADMINX);
   const h = sha(live.slice(live.indexOf("=") + 1));
-  const deps = (beforeWrite) => ({ session: async () => ({ kind: "ok", id: ADMINX, session: h, reauthMs: Date.now() }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true, beforeWrite });
+  const deps = (beforeWrite) => ({ session: async () => ({ kind: "ok", id: ADMINX, session: h, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true, beforeWrite });
   const call = (path, b, before) => K.handleClassesAdmin(new Request(SITE + path, { method: "POST", headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(JSON.stringify(b))) }, body: JSON.stringify(b) }), new URL(SITE + path), db, ADMINX, deps(before));
   const make = async (over = {}) => (await body(await call("/api/admin/classes", { request_id: reqId(), holder: PROF, title: "X", seats: 2, term_ends_at: term, ...over }))).class;
   const listOf = async (id) => (await rows("SELECT email FROM grant_emails WHERE grant_id = ?1 AND removed_at IS NULL ORDER BY email", id)).map((x) => x.email).join();
@@ -371,7 +371,7 @@ let cls;
   {
   const live4 = await sessionFor(ADMIN4);
   const h4 = sha(live4.slice(live4.indexOf("=") + 1));
-  const deps4 = (beforeWrite) => ({ session: async () => ({ kind: "ok", id: ADMIN4, session: h4, reauthMs: Date.now() }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true, beforeWrite });
+  const deps4 = (beforeWrite) => ({ session: async () => ({ kind: "ok", id: ADMIN4, session: h4, reauthMs: Date.now(), freshUntil: Date.now() + 900_000 }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true, beforeWrite });
   const call = (path, b, before) => K.handleClassesAdmin(new Request(SITE + path, { method: "POST", headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(JSON.stringify(b))) }, body: JSON.stringify(b) }), new URL(SITE + path), db, ADMIN4, deps4(before));
   const make = async (over = {}) => (await body(await call("/api/admin/classes", { request_id: reqId(), holder: PROF, title: "F", seats: 2, term_ends_at: term, ...over }))).class;
   let c, r;
