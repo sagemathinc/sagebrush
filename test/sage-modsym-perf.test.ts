@@ -345,3 +345,24 @@ test("subspaces are split and decomposed by engine elimination, not row by row",
     "[2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 8, 8, 8, 8] True",
   ]);
 });
+
+test("a Hecke matrix of large weight charges its table of monomial images", () => {
+  // Units of the allowance (a quarter of the heap limit). T_6 at level 23,
+  // weight 12 needs about 657,000; without the table's charge, 477,000.
+  const code = [
+    "import sys",
+    "def attempt(units):",
+    "    M = ModularSymbols(23, 12, 1, use_cache=False)",
+    "    sys._sagebrush_heap_limit = int(4 * units)",
+    "    try:",
+    "        return M.hecke_matrix(6).trace()",
+    "    except MemoryError:",
+    "        return 'refused'",
+    "    finally:",
+    "        sys._sagebrush_heap_limit = int(2)**34",
+    "print(attempt(560000), attempt(900000))",
+    "print(ModularSymbols(23, 12, 1).hecke_matrix(6).trace())",
+  ].join("\n");
+  const [limited, free] = cli("--sage", "-c", code).trim().split("\n");
+  assert.equal(limited, `refused ${free}`);
+});
