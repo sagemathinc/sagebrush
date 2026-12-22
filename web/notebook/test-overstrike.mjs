@@ -8,7 +8,8 @@
 //   bun web/notebook/test-overstrike.mjs
 import { readFileSync } from "node:fs";
 import { hasOverstrike, newLine, take } from "./overstrike.js";
-import { latexParts } from "./latex-parts.js";
+import { LATEX_MAX, frameOutputs, latexParts } from "./latex-parts.js";
+import { LIMITS, encode } from "../output-shell/protocol.js";
 
 const J = JSON.stringify;
 let checks = 0;
@@ -38,7 +39,7 @@ for (const [messages, want] of cases) {
 check(cases.length >= 290, `${cases.length} observed streams`);
 
 // ---- linear work
-const ops = { n: 0 };
+const ops = { n: 0, max: Infinity };
 const counted = (a) => new Proxy(a, {
   get(t, k, r) { ops.n++; return Reflect.get(t, k, r); },
   set(t, k, v, r) { ops.n++; return Reflect.set(t, k, v, r); },
@@ -86,24 +87,97 @@ for (const [src, want] of [
   const got = latexParts(src).map((p) => (typeof p === "string" ? p : [p.tex, p.display]));
   check(J(got) === J(want), `${J(src)}: ${J(got)}, want ${J(want)}`);
 }
-// (nothing lost, however malformed: the parts as written are the source (one with "\$", shown as "$", apart); and equations
-//  never closed don't make it read to the end each time)
+// (in the text, "\\" is a backslash; a "\]" or "\)" after one closes nothing; a longer text than is read is its text)
+for (const [src, want] of [
+  ["a \\\\ b $x$", ["a \\ b ", ["x", false]]], ["\\[x \\\\]", ["\\[x \\]"]], ["\\[x \\\\] z \\]", [["x \\\\] z ", true]]], ["\\(\\) \\(y\\)", [["", false], " ", ["y", false]]],
+  ["\\[\\] \\[y\\]", [["", true], " ", ["y", true]]], ["$x\\\\$", [["x\\\\", false]]], ["$a\n\nb$", [["a\n\nb", false]]], ["$x\\$", ["$x$"]],
+  ["\\begin{a}\\begin{a}x\\end{a}\\end{a}", [["\\begin{a}\\begin{a}x\\end{a}\\end{a}", true]]], ["\\\\begin{align}x\\end{align}", ["\\begin{align}x\\end{align}"]],
+  ["\\begin{a}\\begin{b}\\end{a}", [["\\begin{a}\\begin{b}\\end{a}", true]]],
+  ["$x$" + " ".repeat(LATEX_MAX), ["$x$" + " ".repeat(LATEX_MAX)]], ["$x$" + " ".repeat(LATEX_MAX - 3), [["x", false], " ".repeat(LATEX_MAX - 3)]],
+]) {
+  const got = latexParts(src).map((p) => (typeof p === "string" ? p : [p.tex, p.display]));
+  check(J(got) === J(want), `${J(src.slice(0, 60))}: ${J(got).slice(0, 200)}, want ${J(want).slice(0, 200)}`);
+}
+// (nothing lost, however malformed: the parts as written are the source, one with "\$" or "\\" in it apart)
+let seed = 9176;
+const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
 {
-  let seed = 9176;
-  const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
-  const bits = ["$", "$$", "\\(", "\\)", "\\[", "\\]", "{", "}", "\\", "\\\\", "a", " ", "\n", "\\begin{b}", "\\end{b}"];
+  const bits = ["$", "$$", "\\(", "\\)", "\\[", "\\]", "{", "}", "\\", "a", " ", "\n", "\\begin{b}", "\\end{b}"];
   let bad = null;
   for (let i = 0; i < 20000 && !bad; i++) {
     const src = Array.from({ length: rnd(12) }, () => bits[rnd(bits.length)]).join("");
-    if (src.includes("\\$")) continue;
+    if (/\\[$\\]/.test(src)) continue;
     if (latexParts(src).map((p) => (typeof p === "string" ? p : p.raw)).join("") !== src) bad = src;
   }
   check(!bad, `parts lose text of ${J(bad)}`);
-  let reads = 0;
-  const src = "\\( ".repeat(20000), starts = String.prototype.startsWith;
-  String.prototype.startsWith = function (...a) { reads++; return starts.apply(this, a); };
-  try { latexParts(src); } finally { String.prototype.startsWith = starts; }
-  check(reads <= 60 * src.length, `20,000 equations never closed: ${reads} reads for ${src.length} characters`);
+}
+
+// ---- a remote kernel's: the parts as its isolated frame's outputs, or null where a message can't take them
+{
+  const out = (src, max) => frameOutputs(latexParts(src, max), LIMITS);
+  check(J(out("$a$ and $$b$$ ")) === J([{ id: "o1", kind: "math", body: "a" }, { id: "o2", kind: "text", body: "and" }, { id: "o3", kind: "math", body: "b" }]), "the frame's outputs, blank text left out");
+  check(out("text") === null, "no equation: its text");
+  check(out("$x$".repeat(LIMITS.outputsPerRender))?.length === LIMITS.outputsPerRender && out("$x$".repeat(LIMITS.outputsPerRender + 1)) === null, "at most a render's outputs");
+  const big = "x".repeat(LIMITS.mathChars);
+  check(out(`$${big}$`, Infinity)?.length === 1 && out(`$${big}x$`, Infinity) === null, "at most an equation's length each");
+  // (whatever is sent, the frame's own encoder takes; just past it, not sent: the length of its JSON, escapes included)
+  for (const [what, src] of [["over 4 MiB of prose", "$x$" + "word ".repeat(900000)], ["64 large equations", `$${big}$`.repeat(64)], ["characters JSON escapes", "$x$" + "\u0001".repeat(800000) + "."]])
+    check(out(src, Infinity) === null, `${what}: not sent, shown as text`);
+  for (const room of [900, 1000, 1023, 1024, 1100, 4000]) {
+    const outputs = out("$x$" + "\n\u0001\"".repeat(10) + "w".repeat(LIMITS.messageChars - room - 200), Infinity);
+    let sent = true;
+    if (outputs) try { encode("to-frame", "render", { generation: Number.MAX_SAFE_INTEGER, area: "a".repeat(LIMITS.idChars), outputs }); } catch { sent = false; }
+    check(sent, `within ${room} characters of the limit: what is sent fits a message`);
+  }
+}
+
+// ---- work linear in the text, counted: each character read of it (by indexOf, slice, or a regular expression, which
+// must make a string of all of it) and each access to a table
+// (too much is stopped at once: the test ends, whatever a parser would do)
+const TOO_MUCH = "too much work";
+const tick = (n) => { ops.n += n; if (ops.n > ops.max) throw new Error(TOO_MUCH); };
+class Counted {
+  constructor(s) { this.s = s; }
+  get length() { return this.s.length; }
+  charCodeAt(i) { tick(1); return this.s.charCodeAt(i); }
+  indexOf(q, from = 0) { const at = this.s.indexOf(q, from); tick((at < 0 ? this.s.length : at) - from + q.length); return at; }
+  slice(a, b) { const r = this.s.slice(a, b); tick(r.length); return r; }
+  toString() { tick(this.s.length); return this.s; }
+}
+function withTables(f) {
+  const names = ["Int32Array", "Uint16Array", "Uint8Array"], was = names.map((n) => globalThis[n]);
+  names.forEach((n, i) => { globalThis[n] = new Proxy(was[i], { construct: (A, args) => new Proxy(new A(...args), {
+    get(t, k, r) { if (k === "fill") return (v) => { tick(t.length); t.fill(v); return r; }; tick(1); return Reflect.get(t, k); },
+    set(t, k, v) { tick(1); t[k] = v; return true; },
+  }) }); });
+  try { return f(); } finally { names.forEach((n, i) => { globalThis[n] = was[i]; }); }
+}
+{
+  const repeat = (u, n) => u.repeat(Math.ceil(n / u.length));
+  const delimiters = ["$", "$$", "\\(", "\\)", "\\[", "\\]", "\\$", "\\\\", "{", "}", "\\{", "\\( ", "\\[\\\\] ", "$ {", "$} ", "$a$ ", "$$a$$ ", "\\(a\\) ", "\\[a\\]", "\\begin{a}", "\\end{a}", "\\begin{a}\\end{a}", "\\begin{a} \\begin{b} ",
+    "\\begin{", "\\begin{a", "\\begin", "\\end{", "{$", "a", "\r", "\b", "a\r", "a\b", "\r\n", "ab\r\b"];
+  const nested = [["\\begin{a}", "\\end{a}"], ["{", "}"], ["\\[", "\\]"], ["\\(", "\\)"], ["${", "}$"], ["\\begin{a}{", "}\\end{a}"], ["\\begin{a}\\begin{b}", "\\end{a}\\end{b}"]].map(([a, b]) => (n) => a.repeat(n / a.length / 2) + b.repeat(n / a.length / 2));
+  const LIMIT = 60;
+  const parsers = [["latexParts", (s) => latexParts(new Counted(s), Infinity)], ["a stream", (s) => take(countedLine(), s)]];
+  const run = (what, s, tables) => {
+    for (const [name, f] of parsers) {
+      // (to a stream, whatever isn't a return, a backspace or a newline is an "a")
+      if (name === "a stream" && s.length > 100000 && !/^a*$|[\r\b]/.test(s)) continue;
+      ops.n = 0;
+      ops.max = LIMIT * s.length;
+      try { tables ? withTables(() => f(s)) : f(s); } catch (e) { if (e.message !== TOO_MUCH) throw e; }
+      check(ops.n <= ops.max, `${name}, ${what} to ${s.length} characters: over ${LIMIT} operations a character`);
+      ops.max = Infinity;
+    }
+  };
+  for (const u of delimiters) { run(J(u), repeat(u, 10000), true); run(J(u), repeat(u, 1_000_000), false); }
+  for (const [i, f] of nested.entries()) { run(`nested ${i}`, f(10000), true); run(`nested ${i}`, f(1_000_000), false); }
+  run("one long name", "\\begin{" + "a".repeat(1_000_000) + "}", false);
+  // (every pair of these, and random longer units)
+  const atoms = ["$", "\\", "(", ")", "[", "]", "{", "}", "a", " ", "\n", "\r", "\b", "\\begin{a}", "\\end{a}", "\\begin{b}", "\\end{b}", "\\begin{"];
+  const units = atoms.flatMap((a) => atoms.map((b) => a + b));
+  for (let i = 0; i < 150; i++) units.push(Array.from({ length: 3 + rnd(3) }, () => atoms[rnd(atoms.length)]).join(""));
+  for (const u of units) run(J(u), repeat(u, 1500), true);
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.slice(0, 40).join("\n  ") : `ok: ${checks} checks`);

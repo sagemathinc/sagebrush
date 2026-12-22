@@ -163,6 +163,22 @@ window.run = async () => {
   r.savedCtl = snap2.cells[3].outputs;
   nb.destroy();
   await st.release();
+  // (a remote kernel's that a frame's message can't take: over 4 MiB, 64 of the largest equations, more than 64; and a
+  //  text no page should read for equations. In a notebook each: together they are more than one draws at once)
+  const big = "x".repeat(65536);
+  r.hostText = [];
+  for (const [i, tex] of ["$x$ " + "prose ".repeat(750000), `$${big}$`.repeat(64), "$x$".repeat(65), "$x$" + "\\begin{a}".repeat(80000), "no equation"].entries()) {
+    const outputs = [{ output_type: "display_data", data: { "text/latex": tex, "text/plain": "<IPython.core.display.Latex object>" }, metadata: {} }];
+    const st2 = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name: `host${i}`, mode: "python", cells: [{ id: "h", code: "h", metadata: { sagebrush: { hostOutputs: true } }, outputs }] }, H);
+    const root2 = document.body.appendChild(document.createElement("div")), nb2 = createNotebook(root2, { kernel: k, reactive: false });
+    await nb2.attach(st2);
+    const box = nb2.cells()[0].out;
+    for (let n = 0; n < 100 && !box.textContent; n++) await sleep(50);
+    r.hostText.push({ frame: !!box.querySelector("sb-host-output"), same: box.textContent === tex, shown: box.textContent.slice(0, 80), length: box.textContent.length, saved: nb2.snapshot().cells[0].outputs?.[0]?.data?.["text/latex"] === tex });
+    nb2.destroy();
+    await st2.release();
+    root2.remove();
+  }
   k.close();
   root.remove();
   w.close();

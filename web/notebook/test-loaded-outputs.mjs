@@ -89,6 +89,7 @@ try {
   check(J(r.lateReturn) === J([{ output_type: "stream", name: "stdout", text: "AB\bC\n\r" }]), "…a carriage return too, which changes nothing shown", r.lateReturn);
   check(J(r.host.sent) === J([{ id: "o1", kind: "math", body: "\\alpha" }, { id: "o2", kind: "text", body: "and" }, { id: "o3", kind: "math", body: "\\beta" }]) && !r.host.here && /alpha.* and .*beta/.test(r.host.text),
     "a remote kernel's LaTeX goes to the isolated frame, part by part, never typeset on the page; its whole text until then", r.host);
+  check(r.hostText.length === 5 && r.hostText.every((t) => !t.frame && t.same && t.saved), "a remote kernel's LaTeX that a frame can't take, or without an equation, is shown as its text, and kept", r.hostText);
   check(J(r.liveSaved) === J([{ output_type: "stream", name: "stdout", text: "step 1/3\rstep 2/3\rstep 3/3\nok\n" }]), "…saved as written", r.liveSaved);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {

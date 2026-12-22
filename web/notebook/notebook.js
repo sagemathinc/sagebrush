@@ -109,7 +109,7 @@ import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
 import { highlightR } from "./highlight-r.js";
 import { hasOverstrike, newLine, take } from "./overstrike.js";
-import { latexParts } from "./latex-parts.js";
+import { frameOutputs, latexParts } from "./latex-parts.js";
 import { armStop, disarmStop, stopIgnored, requestRemoteRun } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
 
@@ -477,16 +477,14 @@ export function createNotebook(root, opts = {}) {
   function appendLatexText(box, b) {
     const parts = latexParts(b["text/latex"]), math = parts.filter((p) => typeof p !== "string");
     // (a remote kernel's: in its isolated frame, as appendLatex's, each part a block of its own there; one with no
-    //  equation, or that a frame can't take, as its text)
+    //  equation, or that a frame can't take, as its text: not text/plain, which for IPython's Latex names the object)
     if (drawingHost) {
-      const sent = parts.filter((p) => typeof p !== "string" || p.trim());
-      if (PACKAGED_SHELL && OUTPUT_MATH && math.length && sent.length <= FRAME_PROTOCOL.outputsPerRender && math.every((p) => p.tex.length <= FRAME_PROTOCOL.mathChars)) {
-        return drawHostOutputs(box, b, sent.map((p, i) => (typeof p === "string" ? { id: `o${i + 1}`, kind: "text", body: p.trim() } : { id: `o${i + 1}`, kind: "math", body: p.tex })));
-      }
+      const outputs = PACKAGED_SHELL && OUTPUT_MATH ? frameOutputs(parts, FRAME_PROTOCOL) : null;
+      if (outputs) return drawHostOutputs(box, b, outputs);
     }
     const el = h("div", "latex-out");
     el.sbBundle = { ...b };
-    if (drawingHost) el.append(h("div", "math", { textContent: b["text/plain"] ?? b["text/latex"] }));
+    if (drawingHost) el.append(h("div", "math", { textContent: parts.map((p) => (typeof p === "string" ? p : p.raw)).join("") }));
     else for (const p of parts) {
       if (typeof p === "string") { el.append(p); continue; }
       const m = h("span", p.display ? "math display" : "math", { textContent: p.raw });
