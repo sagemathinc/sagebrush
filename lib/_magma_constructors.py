@@ -3,8 +3,8 @@
 import _magma as _m
 from _magma import (Degree, GF, Generator, Integers, IsSubfield, MMap, MRange, MSeq, MagmaError,
                     MinimalPolynomial, Zero, _CYCLE_CTX, _MExtMap, _MFFVec, _MFFVecSpace,
-                    _MFinField, _MInclusion, _MPolyRingZQ, _MSubspace, _QQ, _ZZ, _bad_types, _coerce,
-                    _collect_refusal, _eq, _ff_refuse, _ffm_elim, _ffm_new, _ffsub, _fun_poly_meta, _groups,
+                    _MFinField, _MPolyRingZQ, _MSubspace, _QQ, _ZZ, _bad_types, _coerce,
+                    _collect_refusal, _eq, _ff_refuse, _ffm_new, _ffsub, _fun_poly_meta, _groups,
                     _heap_admit, _int, _is_ff, _is_perm_group, _math, _mul, _multi, _num, _sa, _sfrac, _smat, _sp,
                     _vspace_admit)
 
@@ -292,28 +292,8 @@ def _ideal_or_quotient(kind, R, gens, pos):
     return _multi([Q, MMap(R, Q, rule=Q._magma_coerce)], show=1)
 
 
-def _vector_constructor(kind, V, gens, pos):
-    if len(gens) == 1 and isinstance(gens[0], _MFFVecSpace) and V._magma_eq(gens[0], "eq"):
-        if kind == "sub":
-            return _multi([V, _MInclusion(V, V)], show=1)
-        Q = _MFFVecSpace(V.F, 0)
-        return _multi([Q, MMap(V, Q, rule=lambda x: Zero(Q))], show=1)
-    if len(gens) == 1 and isinstance(gens[0], _MSubspace):
-        W = gens[0]
-        if not W.ff or W.base is not V.F or W.n != V.n:
-            return _m._unsupported(kind, pos)
-    else:
-        if len(gens) == 1 and isinstance(gens[0], MSeq) and (not gens[0] or isinstance(gens[0][0], (_MFFVec, MSeq))):
-            gens = gens[0]
-        _vspace_admit(V, len(gens), kind)
-        rows = [V._magma_coerce(x).v for x in gens]
-        if rows and V.n:
-            A = _ffm_new(V.F, rows)
-            _ffm_elim(A, kind)
-            rows = [r for r in A.M.echelon_form()._rows if any(r)]
-        W = _MSubspace(V, rows if V.n else [])
-    if kind == "sub":
-        return _multi([W, _MInclusion(W, V)], show=1)
+def _vector_quotient(V, gens, pos):
+    W = _m._subspace_of(V, gens, "quo< ... >", pos)
     # In reduced echelon form, eliminating the pivot columns gives a
     # unique representative of each coset in the remaining coordinates.
     pivots = [next(i for i, c in enumerate(r) if c != 0) for r in W.rows]
@@ -328,7 +308,7 @@ def _vector_constructor(kind, V, gens, pos):
                 v = [a - v[i] * b for a, b in zip(v, row)]
         return _MFFVec(V.F, [v[i] for i in free])
 
-    return _multi([Q, MMap(V, Q, rule=project)], show=1)
+    return _multi([Q, _m._MNaturalMap(V, Q, rule=project)])
 
 
 def _hom_images(A, B, images, pos):
@@ -373,9 +353,19 @@ def _hom_images(A, B, images, pos):
     return _m._unsupported("hom", pos)
 
 
-def _group_built(kind, first, gens, pos):
+def _group_built(kind, first, gens, pos, params):
     if kind == "PermutationGroup":
         return _groups().construct(first, gens, pos)
+    vectors = isinstance(_m._vector_universe_base(first), _MFinField)
+    if params:
+        if vectors:
+            raise MagmaError("No parameters are possible", None, True, pos)
+        name = params[0][0]
+        # Optimize is a field option. Other parameters (e.g. Order)
+        # can change the reported group order and cannot be ignored.
+        if name == "Optimize" and _is_perm_group(first):
+            raise MagmaError("Parameter 'Optimize' is not defined for this function", None, True, pos)
+        raise MagmaError("sub< ... > with the parameter %s is not supported yet" % name, "sub< ... >", True, pos)
     if kind == "elt":
         if _is_perm_group(first) and len(gens) == 1 and not _int(gens[0]):
             return _coerce(first, gens[0], pos)
@@ -387,8 +377,10 @@ def _group_built(kind, first, gens, pos):
         return _m._unsupported(kind, pos)
     if kind == "ideal" or kind == "quo" and (first is _ZZ or _qq_polynomials(first)):
         return _ideal_or_quotient(kind, first, gens, pos)
-    if isinstance(first, _MFFVecSpace) and first.F.n == 1:
-        return _vector_constructor(kind, first, gens, pos)
+    if kind == "sub" and vectors:
+        return _m._vector_subspace(first, gens, pos)
+    if kind == "quo" and isinstance(first, _MFFVecSpace) and first.F.n == 1:
+        return _vector_quotient(first, gens, pos)
     if isinstance(first, _AbGroup) and 0 not in first.invs:
         return _abelian_constructor(kind, first, gens, pos)
     if kind == "sub" and isinstance(first, _MFinField):

@@ -45,10 +45,11 @@ test("tsc 7 agrees with every kind on this tree, except the reviewed sites it ca
   // scoped check (test/arraybuffer-sites-parity-scoped.test.ts); the whole tree is a different program, so it is ignored
   // here, flagged or not)
   const alone = new Set(Object.entries(table.parity ?? {}).filter(([, v]: [string, any]) => v.scope === "alone").map(([k]) => k));
-  const want = Object.entries(table.parity ?? {}).filter(([k]) => !alone.has(k)).map(([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`).sort();
+  // (a file on the too-slow list is left unwrapped, so its entries are not expected: WALK_TOO_SLOW)
+  const want = Object.entries(table.parity ?? {}).filter(([k]) => !alone.has(k) && !Object.hasOwn(P.WALK_TOO_SLOW, k.split(" :: ")[0])).map(([k, v]: [string, any]) => `${k} ${v.kind59} ${v.tsc7}`).sort();
   const got = r.unresolved.filter((u: any) => !alone.has(u.key)).map((u: any) => `${u.key} ${u.kind59} ${u.tsc7}`).sort();
   assert.deepEqual(got, want, "the sites tsc 7 can't finish are exactly the reviewed parity entries");
-  for (const [k, v] of Object.entries(table.parity ?? {}) as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.PARITY_REASONS[v.tsc7], k);
+  for (const [k, v] of Object.entries(table.parity ?? {}) as [string, any][]) assert.ok(P.PARITY_REASONS[v.tsc7] && v.reason === P.parityReason(k, v.tsc7), k);
   // the skips are counted, never silent
   assert.ok(r.p1.wrapped > 20000);
   for (const k of Object.keys(r.p1.skipped)) assert.ok(P.SKIPS.includes(k), k);

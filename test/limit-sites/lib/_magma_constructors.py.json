@@ -73,10 +73,5 @@
   "class": "coverage",
   "owner": "Magma compatibility",
   "reason": "Only integer and rational polynomial ideals with a modelled quotient are supported."
- },
- "lib/_magma_constructors.py :: _vector_constructor :: return _m._unsupported(kind, pos) #0": {
-  "class": "coverage",
-  "owner": "Magma compatibility",
-  "reason": "A subspace must have the given field and ambient degree."
  }
 }

@@ -110,16 +110,6 @@ def is_group(x):
     return isinstance(x, GROUP_TYPES) or isinstance(x, MPermGroup)
 
 
-def generator(G, gens, i):
-    k = len(gens)
-    if isinstance(i, bool) or not isinstance(i, int) or not -k <= i <= k:
-        raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
-    if i == 0:
-        return G._identity()
-    g = _MPerm(G, gens[abs(i) - 1])
-    return g if i > 0 else g._inverse()
-
-
 def gens_of(G):
     """G's generators as image tuples: Magma's own for Sym(n) ((1, ..., n),
     (1, 2)) and DihedralGroup(n)."""
@@ -133,6 +123,26 @@ def gens_of(G):
     if n == 2:
         return [(2, 1)]
     return [tuple(list(range(2, n + 1)) + [1]), tuple([2, 1] + list(range(3, n + 1)))]
+
+
+def generator(G, gens, i):
+    """G.i for a symmetric group or one given by generators."""
+    k = len(gens)
+    if not _m._int(i) or not -k <= i <= k:
+        raise MagmaError("Argument 2 (%s) should be in the range [%d .. %d]" % (i, -k, k), "'.'", True)
+    if i == 0:
+        return G._identity()
+    g = _MPerm(G, gens[abs(i) - 1])
+    return g if i > 0 else g._inverse()
+
+
+def generator_lines(G, gens):
+    for g in gens:
+        t = repr(_MPerm(G, g))
+        if len(t) + 4 > _m.WIDTH - 1:
+            # (Magma wraps a long generator, in a layout not modelled)
+            raise MagmaError("printing a permutation group whose generators are longer than a line is not supported yet")
+        yield "    " + t
 
 
 def order(G):
@@ -180,12 +190,7 @@ class MPermGroup:
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
-        for g in self.gens:
-            t = repr(_MPerm(self, g))
-            if len(t) + 4 > _m.WIDTH - 1:
-                # (Magma wraps a long generator, in a layout not modelled)
-                raise MagmaError("printing a permutation group whose generators are longer than a line is not supported yet")
-            lines.append("    " + t)
+        lines.extend(generator_lines(self, self.gens))
         return "\n".join(lines)
 
     def __hash__(self):
@@ -319,7 +324,7 @@ def sub(G, gens, pos=None):
             # (an element not in G: Magma's words)
             raise MagmaError("Can not build a generator from the arguments given", "sub< ... >", True, pos)
     H = MPermGroup(G.n, ims)
-    return _m._multi([H, _m.MMap(H, G, rule=lambda x: _MPerm(G, x.images))])
+    return _m._multi([H, _m._MNaturalMap(H, G, rule=lambda x: _MPerm(G, x.images))])
 
 
 def _product(x, y):

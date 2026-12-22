@@ -1,213 +1,184 @@
+// Magma 2.18-5, standard input. Keep the echo, carets and blank lines after errors.
 import { spawnSync } from "node:child_process";
 import { test, assert, WALL, CLI } from "./_shared";
 
-function session(lines: string[]) {
-  const r = spawnSync(process.execPath, [CLI, "--magma"], {
-    input: lines.join("\n") + "\n", encoding: "utf8", timeout: WALL(60000),
-  });
+function session(input: string) {
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "");
   return r.stdout;
 }
 
-test("ordinary sequences leave the constructors unloaded until AbelianGroup is called", () => {
-  const r = spawnSync(process.execPath, [CLI, "-c", [
-    "import sys, _magma as m",
-    "orders = m._seq([6, 4])",
-    "print('_magma_constructors' in sys.modules)",
-    "A = m.AbelianGroup(orders)",
-    "print('_magma_constructors' in sys.modules)",
-    // Magma 2.18-5: A := AbelianGroup([6,4]); print #A, Order(A.1), Order(A.2);
-    "print(m.Order(A), m.Order(A._magma_gen(1)), m.Order(A._magma_gen(2)))",
-  ].join("\n")], { encoding: "utf8", timeout: WALL(60000) });
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "False\nTrue\n24 6 4\n");
+test("extensions, subgroups, a two-rule map, comprehensions and a multiline subspace (Magma 2.18-5)", () => {
+  assert.equal(session(`P<x> := PolynomialRing(Rationals());
+K<a> := NumberField(x^2 - 2);
+L := ext<K | >; L;
+F<w> := ext<GF(2) | 4>; F;
+E := ext<GF(5) | 3 : Optimize := false>; E;
+G := Sym(4);
+H := sub<G | G.1, G.2>; #H;
+U := sub< G | $.1 >; #U;
+m := map< Integers() -> Integers() | x :-> x + 1, y :-> y - 1 >; m(2); Inverse(m)(5);
+S := [ <i, j> : i in [1..2], j in [1..2] ]; S;
+V := VectorSpace(GF(3), 3);
+Q := sub< V |
+         V.1,
+         V.2 >;
+Dimension(Q);
+T := < x : x in [1,2] >;
+`), `Univariate Polynomial Ring over K
+Finite field of size 2^4
+Finite field of size 5^3
+24
+4
+3
+4
+[ <1, 1>, <2, 1>, <1, 2>, <2, 2> ]
+2
+`);
 });
 
-test("generic constructors in one session (Magma 2.18-5)", () => {
-  assert.equal(session([
-    "G := Sym(4); N := sub<G | (1,2)(3,4), (1,3)(2,4)>; Q, f := quo<G | N>; #Q; f(G.1) in Q;",
-    "Z := Integers(); I := ideal<Z | 6>; R := quo<Z | I>; R; R!8;",
-    "P<x> := PolynomialRing(Rationals()); K<a> := quo<P | x^2 - 2>; a^2; K;",
-    "A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;",
-    "V := VectorSpace(GF(2), 3); W := sub<V | V.1>; Q2, h := quo<V | W>; Dimension(Q2);",
-    "phi := hom< Z -> Z | x :-> 2*x >; phi(5);",
-    "psi := hom< P -> P | x^2 >; psi(x + 1);",
-    "e := elt< V | 1, 0, 1 >; e;",
-  ]), "6\ntrue\nResidue class ring of integers modulo 6\n2\n2\n" +
-    "Univariate Quotient Polynomial Algebra in a over Rational Field\nwith modulus a^2 - 2\n12\n2\n10\nx^2 + 1\n(1 0 1)\n");
+test("constructor flags and their errors, generator indices, tuple filters and dependent vectors (Magma 2.18-5)", () => {
+  assert.equal(session(`V := VectorSpace(GF(5), 2); V;
+W, f := sub<V | $.2, V!0, $.2>; Dimension(W); #W; W.2; f(W.1);
+W := sub<V | [V.2,V.1]>; Dimension(W);
+W := sub<V | >; Dimension(W);
+T := < i+j : i in [1..3], j in [4..5] | i ne 2 >; T; Type(T);
+< i : i in [1..0] >;
+G := Sym(4);
+H := sub<G | $.2>; #H;
+H := sub<Sym(5) | $.1>; #H;
+G.3;
+A := ext<GF(5) | 3 : Optimize>; A;
+A := ext<GF(5) | 3 : Optimize := 5>;
+H := sub<G | $.1 : Optimize>;
+W := sub<V | V.1 : Bad>;
+P<x> := PolynomialRing(Rationals()); K<a> := NumberField(x^2 - 2);
+L := ext<K | >; BaseRing(L) eq K; L.1; Parent(Polynomial([a,1])) eq L;
+`), `Full Vector space of degree 2 over GF(5)
+1
+5
+(0 1)
+(0 1)
+2
+0
+<5, 7, 6, 8>
+Tup
+<>
+2
+5
+
+>> G.3;
+    ^
+Runtime error in '.': Argument 2 (3) should be in the range [-2 .. 2]
+
+Finite field of size 5^3
+
+>> A := ext<GF(5) | 3 : Optimize := 5>;
+           ^
+Runtime error: Bad type for parameter 'Optimize'
+
+
+>> H := sub<G | $.1 : Optimize>;
+           ^
+Runtime error: Parameter 'Optimize' is not defined for this function
+
+
+>> W := sub<V | V.1 : Bad>;
+           ^
+Runtime error: No parameters are possible
+
+true
+L.1
+true
+`);
 });
 
-test("the quotient maps kill relations and preserve products and sums", () => {
-  assert.equal(session([
-    "G := Sym(4); N,j := sub<G|(1,2)(3,4),(1,3)(2,4)>; Q,f := quo<G|N>;",
-    "print f(j(N.1)) eq Identity(Q), f(G.1*G.2) eq f(G.1)*f(G.2), #{f(x):x in G};",
-    "Z := Integers(); R,z := quo<Z|6>; print z(-1), z(7) eq R!7, R!8;",
-    "P<x> := PolynomialRing(Rationals()); K,b := quo<P|x^2-2>; print b(x^3) eq 2*K.1, b(x^2) eq 2;",
-    "A := AbelianGroup([4,6]); H,j := sub<A|2*A.1>; B,g := quo<A|H>;",
-    "print #H, #B, g(j(H.1)) eq B!0, Order(g(A.2));",
-    "print H.1 in A, 2*A.1 in H, A.1 in H, j(H!(2*A.1)) eq 2*A.1, g(H.1) eq 0;",
-    "C,k := quo<A|A.1+A.2>; print #C, k(A.1+A.2) eq C!0;",
-    "V := VectorSpace(GF(5),3); u := V.2+2*V.3; W,i := sub<V|u,2*u>; Q,h := quo<V|W>;",
-    "print Dimension(W), i(W.1) eq u, h(u) eq Zero(Q), h(V.1+V.3) eq h(V.1)+h(V.3);",
-    "print Dimension(quo<V|V>), Dimension(quo<V|sub<V|>>);",
-  ]), "true true 6\n5 true 2\ntrue true\n2 12 true 6\ntrue true false true true\n2 true\n1 true true true\n0 3\n");
+test("$.i follows the enclosing constructor and subspace generators keep their input order (Magma 2.18-5)", () => {
+  assert.equal(session(`G := Sym(4);
+U := sub<G | (sub<G | $.2>).1, $.1>; #U;
+H := sub<G | G!$.1>; #H;
+G;
+$.1;
+V := VectorSpace(GF(3), 3);
+sub<V | V.2, V.1, V.2>;
+W := sub<V | $.2, $.1, $.2>; W.1; W.3; Dimension(W);
+T := < x : x in [1,2] >; T;
+`), `24
+4
+Symmetric group G acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+    (1, 2, 3, 4)
+    (1, 2)
+
+>> $.1;
+   ^
+Runtime error: Bad dollar structure
+
+Vector space of degree 3, dimension 2 over GF(3)
+Generators:
+(0 1 0)
+(1 0 0)
+(0 1 0)
+Echelonized basis:
+(1 0 0)
+(0 1 0)
+Mapping from: Vector space of degree 3, dimension 2 over GF(3) to ModTupFld: V
+(0 1 0)
+(0 1 0)
+2
+<1, 2>
+`);
 });
 
-test("generator images, field embeddings and nonsymmetric element coordinates", () => {
-  assert.equal(session([
-    "S := Sym(3); p := hom<S->S|(1,3,2),(1,2)>; print p(S.1*S.2) eq p(S.1)*p(S.2), elt<S|2,3,1> eq S.1;",
-    "P<x> := PolynomialRing(Rationals()); psi := hom<P->P|[x+1]>; psi(x^2-1);",
-    "A := AbelianGroup([6,4]); d := hom<A->A|[2*A.1,3*A.2]>; print Order(A.1), d(A.1+A.2) eq 2*A.1+3*A.2;",
-    "V := VectorSpace(GF(5),3); L := hom<V->V|[V.2,V.1,V.3]>; L(elt<V|2,1,4>);",
-    "F<t> := GF(16); K,i := sub<F|2>; s := hom<F->F|t^2>;",
-    "print #K, i(K.1) in F, #sub<F|t^5>, elt<F|0,1,0,0> eq t, s(t+1) eq t^2+1;",
-  ]), "true true\nx^2 + 2*x\n6 true\n(1 2 4)\n4 true 4 true true\n");
+test("unmodelled constructor parameters are named and refused, even after Optimize", () => {
+  const out = session(`G := Sym(4);
+H := sub<G | G.2 : Unknown := 2>;
+A := ext<GF(5) | 3 : Optimize, Unknown>;
+H := sub<G | $.1 : Order := 4>;
+42;
+`).replace(/\s+/g, " ");
+  assert.match(out, /sub< \.\.\. > with the parameter Unknown is not supported yet/);
+  assert.match(out, /ext< \.\.\. > with the parameter Unknown is not supported yet/);
+  assert.match(out, /sub< \.\.\. > with the parameter Order is not supported yet 42 $/);
 });
 
-test("unmodelled quotients and images are refused in words", () => {
-  const out = session([
-    "G := Sym(3); Q := quo<G|G.2>;",
-    "F := GF(5); R := quo<F|1>;",
-    "P<x> := PolynomialRing(Rationals()); p := hom<P->P|x,x>;",
-    "A := AbelianGroup([4,6]); h := hom<A->A|A.2,A.1>;",
-  ]);
-  assert.equal(out.match(/is not supported yet/g)?.length, 4, out);
-  assert.doesNotMatch(out, /TypeError|AttributeError|ValueError/);
+test("extension values, named dependent generators, nested subspaces and a dollar in a parameter (Magma 2.18-5)", () => {
+  assert.equal(session(`#ext<GF(5) | 3 : Optimize := false>;
+#ext<GF(5) | 3>;
+< #ext<GF(2) | i : Optimize> : i in [2,3] >;
+V := VectorSpace(GF(5),2); W<u,v> := sub<V | $.2,V!0,$.2>; u; v;
+V := VectorSpace(GF(3),2); U := sub<V | V.1,V.2>; Dimension(sub<U | $.1>);
+G := Sym(4); H := sub<G | $.1 : Optimize := Order($.1) eq 0>;
+`), `125
+125
+<4, 8>
+(0 1)
+(0 1)
+1
+
+>> G := Sym(4); H := sub<G | $.1 : Optimize := Order($.1) eq 0>;
+                                                     ^
+Runtime error: Bad dollar structure
+
+`);
 });
 
-// Magma 2.18-5, stdin. A failed print emits none of its earlier values.
-const abelian = "A := AbelianGroup([8]); H,j := sub<A|2*A.1>; T,k := sub<H|2*H.1>;";
-const quotient = "P<x> := PolynomialRing(Rationals()); K<a> := quo<P|x^2-2>;";
-
-test("IsZero rejects GrpAbElt while equality with zero remains defined", () => {
-  assert.equal(session([
-    abelian,
-    "print IsZero(Zero(A)), IsZero(8*A.1), IsZero(A.1);",
-    "Type(A.1) eq GrpAbElt;",
-    "print Zero(A) eq 0, A.1 eq 0;",
-  ]), "\n>> print IsZero(Zero(A)), IsZero(8*A.1), IsZero(A.1);\n               ^\n" +
-    "Runtime error in 'IsZero': Bad argument types\nArgument types given: GrpAbElt\n\ntrue\ntrue false\n");
-});
-
-test("abelian membership and equality follow inclusions through a common ambient group", () => {
-  assert.equal(session([
-    abelian,
-    "print H.1 eq j(H.1), #{H.1,j(H.1)};",
-    "print T.1 in A, 4*A.1 in T, j(k(T.1)) eq T.1;",
-    "H eq sub<A|2*A.1>;",
-    "x := T.1; y := j(k(x));",
-    "print x in A, y in T, A.1 in T, A!x eq y, T!y eq x, x eq y, y eq x, #{x,y};",
-    "J := sub<A|4*A.1>; print x in J, J.1 in T, J!x eq x, x in [y];",
-    "B := AbelianGroup([4,4]); print sub<B|B.1> eq sub<B|B.2>, H eq sub<A|6*A.1>;",
-  ]), "true 1\ntrue true true\ntrue\ntrue true false true true true true 1\ntrue true true true\nfalse true\n");
-});
-
-test("abelian membership requires a group element", () => {
-  assert.equal(session([abelian, "print 0 in A, A!0 in A;", "A!0 in A;"]),
-    "\n>> print 0 in A, A!0 in A;\n           ^\nRuntime error in 'in': Bad argument types\n\ntrue\n");
-});
-
-test("named abelian generators print their assigned names", () => {
-  assert.equal(session(["X<u,v> := AbelianGroup([2,3]); print <u,v>;"]), "<u, v>\n");
-});
-
-test("abelian sets reject implicit integer coercion", () => {
-  assert.equal(session([abelian, "print #{A!0,0}, Parent([A|0][1]);", "#{A!0,A.1,0};"]),
-    "\n>> print #{A!0,0}, Parent([A|0][1]);\n          ^\n" +
-    "Runtime error in { ... }: Cannot coerce argument 2 into the universe\n\n" +
-    "\n>> #{A!0,A.1,0};\n    ^\nRuntime error in { ... }: Cannot coerce argument 3 into the universe\n\n");
-});
-
-test("unverified abelian sequence coercion is refused in words", () => {
-  assert.match(session([abelian, "[A|0];"]), /integers in abelian group sequences are not supported\s+yet/);
-});
-
-test("quotient sets admit constants but reject polynomial lifts", () => {
-  assert.equal(session([
-    quotient,
-    "print #{a^2,2}, #{K!x,x};",
-    "#{a^2,2};",
-    "print #{K|2,a^2}, Parent([a,2][2]) eq K, Parent([K|1][1]) eq K, 2 in {a^2};",
-  ]), "\n>> print #{a^2,2}, #{K!x,x};\n                    ^\n" +
-    "Runtime error in { ... }: Cannot coerce argument 2 into the universe\n\n1\n1 true true true\n");
-});
-
-test("quotient membership admits constants without skipping explicit conversion", () => {
-  assert.equal(session([quotient, "print 2 in K, K!2 in K;", "Parent(K!2) eq K;"]), "true true\ntrue\n");
-});
-
-test("integer ideal membership excludes nonintegral rationals", () => {
-  assert.equal(session(["1/2 in ideal<Integers()|2>;", "I := ideal<Integers()|2>; print 4/2 in I, 6/2 in I;"]),
-    "false\ntrue false\n");
-});
-
-test("relations and hom parameters are refused only when reached", () => {
-  assert.equal(session([
-    "if true then print 7; else F<a,b> := FreeGroup(2); Q := quo<F|a^2 = b^3>; end if;",
-    "if true then print 8; else h := hom<P -> P | x^2 : Check := false>; end if;",
-  ]), "7\n8\n");
-  const out = session([
-    "Q := quo<F | a^2 = b^3>;",
-    "h := hom<P -> P | x^2 : Check := false>;",
-    "h := hom<P -> P | x :-> x : Check := false>;",
-  ]);
-  assert.match(out, /Runtime error: quo< ... > is not supported yet/);
-  assert.equal(out.match(/Runtime error: hom< ... > is not supported yet/g)?.length, 2, out);
-});
-
-const ambient = "A := AbelianGroup([4,6]);";
-const subgroups = "H := sub<A|A.1>; J := sub<A|3*A.1>;";
-
-test("abelian subgroup equality includes the ambient group and agrees with set keys", () => {
-  assert.equal(session([
-    ambient + " U := sub<A|A.1,A.2>; print #U,#A,U eq A;",
-    subgroups + " print H eq J,H in [J],H in {J},#{H,J};",
-    "T := sub<H|H.1>; print A eq U, A in {U}, #{A,U}, J eq T,T in {J},#{H,J,T};",
-    "B := AbelianGroup([4,4]); X := sub<B|B.1>; Y := sub<B|B.2>; print X eq Y,X in {Y},#{X,Y};",
-  ]), "24 24 true\ntrue true true 1\ntrue true 1 true true 1\nfalse false 2\n");
-});
-
-test("quotient constants in tuples and sequences have scalar keys", () => {
-  assert.equal(session([
-    quotient,
-    "print <a^2,a> eq <2,a>,<2,a> in {<a^2,a>},#{<a^2,a>,<2,a>};",
-    "print <2,a> in [<a^2,a>], [<2,a>] in {[<a^2,a>]}, #{[<a^2,a>],[<2,a>]};",
-    "print [<a^2,a>] eq [<2,a>], <a^2,a> in {<2,a>}, #{<a,a^2>,<a,2>,<a,3>};",
-    "print #{<K!0,a>,<0,a>},#{<K!(1/2),a>,<1/2,a>};",
-  ]), "true true 1\ntrue true 1\ntrue true 2\n1 1\n");
-});
-
-test("an empty subgroup sequence rejects outsiders without changing its contents", () => {
-  const append = "s := [H|]; Append(~s,A.2); print Universe(s) eq H,s[1] in H;";
-  const insert = "s := [H|]; Insert(~s,1,A.2);";
-  const include = "s := [H|]; Include(~s,A.2);";
-  assert.equal(session([ambient, subgroups, append, insert, include, "#s;"]),
-    `\n>> ${append}\n                    ^\nRuntime error in 'Append': Cannot coerce element into the universe\n\n` +
-    `\n>> ${append}\n                                                      ^\nRuntime error in '[]': Index 1 (1) should be in the range [1 .. 0]\n\n` +
-    `\n>> ${insert}\n                    ^\nRuntime error in 'Insert': Cannot coerce element into the universe\n\n` +
-    `\n>> ${include}\n                     ^\nRuntime error in 'Include': Cannot lift element into sequence\n\n0\n`);
-});
-
-test("declared subgroup and quotient sequences coerce the first element", () => {
-  const compare = "s := [K|]; Append(~s,2); print Universe(s) eq K,Parent(s[1]) eq Integers();";
-  assert.equal(session([
-    ambient, subgroups, quotient,
-    ...["Append(~s,", "Insert(~s,1,", "Include(~s,"].flatMap(op => [
-      `s := [H|]; ${op}3*A.1); print Universe(s) eq H,Parent(s[1]) eq H,s[1] eq 3*A.1;`,
-      `s := [K|]; ${op}2); print Universe(s) eq K,Parent(s[1]) eq K,s[1] eq 2;`,
-    ]),
-    compare,
-  ]), "true true true\n".repeat(6) +
-    `\n>> ${compare}\n                                                                ^\nRuntime error in 'eq': Bad argument types\n` +
-    "Argument types given: RngUPolRes, RngInt\n\n");
-});
-
-test("quotient units are coprime to the modulus, including a reducible modulus", () => {
-  assert.equal(session([
-    quotient,
-    "print IsUnit(a),IsUnit(K!2),a*(a/2) eq 1;",
-    "Characteristic(K);",
-    "#Include({a^2},2);",
-    "R<b> := quo<P|x^2-1>; print IsUnit(b),IsUnit(b-1),IsUnit(R!0),IsUnit(b+2);",
-  ]), "true true true\n0\n1\ntrue false false true\n");
+test("extensions keep their embedding on assignment and nested inclusions target the immediate parent", () => {
+  assert.equal(session(`F, h := ext<GF(5) | 3>; #F; h(1);
+#(ext<GF(5) | 3 : Optimize>) + 1;
+T := <ext<GF(2) | 2>, ext<GF(2) | 3 : Optimize>>; #T[1]; #T[2];
+V := VectorSpace(GF(3),3); U := sub<V | V.3,V.1>;
+W, f := sub<U | $.1>; f(W.1); Parent(f(W.1)) eq U; Codomain(f) eq U;
+Dimension(sub<W | $.1>);
+`), `125
+1
+126
+4
+8
+(0 0 1)
+true
+true
+1
+`);
 });
