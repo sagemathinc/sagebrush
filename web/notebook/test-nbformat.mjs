@@ -209,7 +209,15 @@ check(J(back.cells.map((c) => [c.id, c.type ?? "code", c.code])) === J(got.cells
   //  cell with only `code` too: its code is never dropped)
   const own = { cells: [{ id: "a", code: "x", outputs: [], n: 2 }, { id: "b", type: "markdown", code: "# t" }] };
   check(J(fromNbformat(own)) === J(own) && J(fromNbformat({ cells: [] })) === J({ cells: [] }), "Sagebrush's own cells, and no cells, with no version: as they are");
+  // (a key nbformat 1 doesn't have: Sagebrush's cell, given a cell_type too, its count kept)
+  const almost = { cells: [{ cell_type: "code", code: "x", id: "a", n: 2 }] };
+  check(J(fromNbformat(almost)) === J(almost), "no version, a code cell with keys nbformat 1 doesn't have: as it is", fromNbformat(almost));
   const err = { output_type: "stream", name: "stderr", text: "E" };
+  // (nbformat 4 said, but 3's worksheets: read as 3's, its outputs too)
+  const said4 = fromFile("a.ipynb", J({ nbformat: 4, metadata: {}, worksheets: [{ cells: [{ cell_type: "code", input: "x", prompt_number: 2, outputs: [{ output_type: "pyout", prompt_number: 2, metadata: {}, text: ["5"] }] }] }] })).cells;
+  check(said4[0].code === "x" && J(said4[0].outputs) === J([{ output_type: "execute_result", metadata: {}, execution_count: 2, data: { "text/plain": "5" } }]), "nbformat 4 with worksheets: read as nbformat 3's", said4);
+  const both = fromFile("a.ipynb", J({ nbformat: 4, metadata: {}, worksheets: [], cells: [{ cell_type: "code", metadata: {}, source: "x", outputs: [err] }] })).cells;
+  check(J(both[0].outputs) === J([err]), "nbformat 4 with cells and worksheets: its cells, read as 4's", both);
   const mixed = fromFile("a.ipynb", J({ cells: [{ cell_type: "code", code: "x", metadata: {}, outputs: [err] }, { cell_type: "markdown", metadata: {}, source: ["a", "b"] }] })).cells;
   check(mixed[0].code === "x" && J(mixed[0].outputs) === J([err]) && mixed[1].code === "ab", "no version, nbformat 4's cells: read as 4's, a cell's `code` kept", mixed);
   for (const [n, d] of [[2, { nbformat: 2, metadata: {}, worksheets: [{ cells: [{ cell_type: "html", source: "<b>x</b>" }] }] }], [3, v3({ cell_type: "html", metadata: {}, source: "<b>x</b>" })]])

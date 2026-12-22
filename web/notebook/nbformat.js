@@ -125,11 +125,13 @@ export function checkVersion(v) {
   if (v !== undefined && v !== null && ![1, 2, 3, 4].includes(v)) throw new Error(`Unsupported nbformat version ${String(JSON.stringify(v)).slice(0, 40)}`);
 }
 const V1_KEYS = ["cell_type", "code", "text", "prompt_number"];
-/** The major version a notebook's cells are read as: the one it gives; with none, 3 for one with worksheets, and 1 for one
- * whose cells are nbformat 1's, which its writer never named (code and text cells, of its keys only); else undefined. */
+/** The major version a notebook's cells are read as: the one it gives, but 3 for one whose cells are only in worksheets
+ * (nbformat 4 has none); with none given, 3 for one with worksheets, and 1 for one whose cells are nbformat 1's, which its writer never named (code and text cells, of its keys only); else undefined. */
 export function versionOf(doc) {
-  if (doc.nbformat !== undefined && doc.nbformat !== null) return doc.nbformat;
-  if (!Array.isArray(doc.cells) || Array.isArray(doc.worksheets)) return 3;
+  const v = doc.nbformat ?? undefined;
+  if (v < 4) return v;
+  if (Array.isArray(doc.worksheets) && (v === undefined || !Array.isArray(doc.cells))) return 3;
+  if (v !== undefined) return v;
   const v1 = (c) => !!c && typeof c === "object" && (c.cell_type === "code" || c.cell_type === "text") && Object.keys(c).every((k) => V1_KEYS.includes(k));
   return doc.cells.length && doc.cells.every(v1) ? 1 : undefined;
 }
