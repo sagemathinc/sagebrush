@@ -111,7 +111,7 @@ def _sr_denominator(x):
     if fraction._op()[0] == "add":
         raw = _sa().SR(1)
         for term in fraction.operands():
-            raw = _sr_lcm(raw, term.denominator())
+            raw = _sr_lcm(raw, term.denominator(), entry=True)
         scale = _sr_rational((raw / den).factor())
         if isinstance(scale, (int, _F)):
             if scale == 1:
@@ -122,12 +122,15 @@ def _sr_denominator(x):
                 if isinstance(scale, int):
                     # An integer in a product does not cancel against a sum.
                     numerator = (fraction * raw).factor().expand()
-                    if (numerator._op()[0] == "add") != (raw._op()[0] == "add"):
+                    if numerator._op()[0] == "add" and raw._op()[0] != "add":
                         den = raw
     else:
         raw = fraction.denominator()
-        if raw._s != den._s and raw._op()[0] == "add" and raw._s == den.expand()._s:
-            den = raw
+        if raw._s != den._s and raw._op()[0] == "add":
+            # A numeric cancellation can change the content of a sum.
+            scale = _sr_rational((raw / den).factor())
+            if isinstance(scale, int):
+                den = raw / scale
         elif raw._op()[0] == den._op()[0] == "mul" and raw.factor()._s == den._s:
             # Preserve products of sums unless factoring extracted content.
             if not isinstance(_sr_rational(den.operands()[0]), int):
@@ -156,8 +159,44 @@ def _sr_den_factors(d):
     return content, powers, {restore.get(v, v) for v in form.variables()}
 
 
-def _sr_lcm(d, den):
-    """Extend the symbolic LCM, preserving the form of each denominator."""
+def _sr_sum_content(d, factors, shared, common, entry, initial=None):
+    """Content visible when taking a product's factors out of a sum."""
+    # In Sage 10.10 probes the first shared variable in descending order
+    # determines the coefficient comparison. Dividing a univariate sum
+    # leaves a sum, whose scalar is invisible to the integer gcd.
+    symbols = [v for v in d.variables() if v in shared]
+    if not symbols:
+        return common if shared else 1
+    v = symbols[-1]
+    if not any(t._op()[0] == "add" and set(t.variables()) - {v} for t in factors):
+        # Preserve the product content of a previously accumulated
+        # independent factor when the remaining sum is univariate.
+        return common if initial is not None and len(symbols) > 1 else 1
+
+    # An unexhausted power leaves a product with an exposed integer.
+    # Exhausting a higher power leaves a sum. A linear factor instead
+    # extracts the coefficient of the lowest power of the other variables.
+    if factors[v] > shared[v]:
+        return common
+    if factors[v] != 1:
+        return 1
+    if entry:
+        return common
+    if initial is not None and any(t._op()[0] == "symbol" and t not in shared for t in factors):
+        # An independent monomial in the leading entry carries its
+        # product content through rescaling. A later expanded sum has
+        # already absorbed that scalar.
+        return common if isinstance(_sr_rational((d / initial).factor()), (int, _F)) else 1
+    coeff = d.coefficient(v)
+    for u in coeff.variables():
+        terms = coeff.operands() if coeff._op()[0] == "add" else [coeff]
+        coeff = coeff.coefficient(u, min(t.degree(u) for t in terms))
+    c = _sr_rational(coeff)
+    return abs(c) if isinstance(c, int) and c else common
+
+
+def _sr_lcm(d, den, entry=False, initial=None):
+    """Combine denominators, using polynomial cofactors within a sum."""
     one = _sa().SR(1)
     if d._s == one._s:
         return den
@@ -178,18 +217,51 @@ def _sr_lcm(d, den):
         power = 1 if m == 1 or n == 1 else min(m, n)
         shared[base] = power
         gcd *= base ** power
-    # Integer content is common only with a shared symbolic factor:
-    # lcm(2, 2*x + 2) is 4*x + 4, but lcm(2*x, 2*x*y + 2*x) is 2*x*y + 2*x.
     common = _math.gcd(a, b)
-    if (add_d or add_den) and not (add_d and add_den and vars_d == vars_den) and not shared:
-        common = 1
-    # When a sum divides the other expression, keep the original multiple.
-    # For a product against a sum, its factors are compared individually.
-    if add_d and left == shared and (add_den or right != shared):
-        return den
-    if add_den and right == shared:
-        return d if add_d else _math.lcm(a, b) * (d / a)
-    return (a * b // common) * ((d / a) * (den / b) / gcd)
+    if any(t._op()[0] != "symbol" for t in vars_d | vars_den):
+        # The polynomial coefficient comparison does not apply to
+        # restored roots or function calls. Keep their formal factors.
+        if (add_d or add_den) and not shared and not (add_d and add_den and vars_d == vars_den):
+            common = 1
+    elif add_d and add_den:
+        # Addition pairs terms symmetrically. In a matrix fold the
+        # accumulated sum must already contain the new sum's variables.
+        overlap = vars_d & vars_den if entry else vars_d >= vars_den
+        if not shared and not overlap:
+            common = 1
+    elif add_d:
+        common = _sr_sum_content(d, left, shared, common, entry, initial)
+    elif add_den:
+        common = _sr_sum_content(den, right, shared, common, entry)
+    elif shared and not entry:
+        # Compare factors of the longer product first (left on ties).
+        # The integer is compared last. A lone sum left on the other
+        # side absorbs its scalar and hides it from that comparison.
+        other = right if len(left) >= len(right) else left
+        rest = [t for t, n in other.items() if shared.get(t) != n]
+        if len(rest) == 1 and rest[0]._op()[0] == "add" and other[rest[0]] == 1:
+            common = 1
+
+    scalar = _sa().SR(a * b) / common
+    if not entry:
+        # When a sum divides the other expression, keep the original multiple.
+        if add_d and left == shared and (add_den or right != shared):
+            return den
+        if add_den and right == shared:
+            return d if add_d else _math.lcm(a, b) * (d / a)
+
+    u, v = d / a, den / b
+    if entry and shared and (add_d or add_den):
+        # Divide the multiple first. For incomparable sums use the
+        # canonical order of their primitive parts, independent of scale.
+        divide_right = (len(vars_den), v._s) > (len(vars_d), u._s)
+        if add_den and (not add_d or left == shared or (right != shared and divide_right)):
+            u, v, vars_d = v, u, vars_den
+        cofactor = (u / gcd).factor()
+        if len(vars_d) == 1:
+            cofactor = cofactor.expand()
+        return scalar * (cofactor * v)
+    return scalar * (u * v / gcd)
 
 
 def _is_sr_scalar(x):
@@ -2538,12 +2610,16 @@ class Matrix:
         if self._base is _sa().ZZ:
             return _sa().Integer(1)
         if self._base is _sa().SR:
-            d = _sa().SR(1)
+            one = d = _sa().SR(1)
+            initial = None
             for row in self._rows:
                 for x in row:
                     if isinstance(x, int):
                         continue
-                    d = _sr_lcm(d, _sr_denominator(_sa().SR(x)))
+                    den = _sr_denominator(_sa().SR(x))
+                    d = _sr_lcm(d, den, initial=initial)
+                    if initial is None and d._s != one._s:
+                        initial = d
             return d
         if self._base is not _sa().QQ:
             raise NotImplementedError("matrix denominator requires ZZ, QQ or SR")

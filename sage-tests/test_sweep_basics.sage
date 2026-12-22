@@ -272,3 +272,30 @@ x, y = var('x y')
 print(matrix(SR, [[1/(2*x), 1/(2*x*y + 2*x)]]).denominator())
 print(matrix(SR, [[1/(6*x), 1/(4*x^2)]]).denominator(), matrix(SR, [[1/(x + 1), 1/(2*x + 2)]]).denominator())
 print(matrix(SR, [[1/2, 1/(2*x + 2)]]).denominator())
+
+# The first column combines two terms inside one entry. The next two
+# fold their denominators across a row, then extend the row by 1/(3*x).
+def denominator_row(u, v):
+    return (matrix(SR, [[u + v]]).denominator(),
+            matrix(SR, [[u, v]]).denominator(),
+            matrix(SR, [[u, v, 1/(3*x)]]).denominator())
+
+for a, b in [(2, 2), (2, 4), (6, 3), (1, 6)]:
+    for p, q in [(x, x^2+x), (x^2, x^2+x), (x^2, x^3+x^2),
+                 (x, x*y+x), (x^2, x*y+x), (x^2, x^2*y+x^2),
+                 (x, x^2*y+x^2), (x*y, x^2*y+x*y), (x*y, x*y+x),
+                 (x, x^2+x*y), (x*y, x^2+x), (x, x+1), (x, x+y),
+                 (x, x^2), (x, y), (x, x*(x+1)), (x*y, x*(y+1)),
+                 (x+1, x+2), (x+1, y+1), (x+1, x+y), (x+1, x+1),
+                 (x*y+x, x*y+x), (x^2+x, x^3+x^2)]:
+        u, v = 1/(a*p), 1/(b*q)
+        check("forward", lambda: denominator_row(u, v))
+        check("reverse", lambda: denominator_row(v, u))
+    check("cofactor", lambda: matrix(SR, [[1/(a*(x^2+x)) + 1/(b*(x^2+2*x))]]).denominator())
+
+check("partial power", lambda: matrix(SR, [[1/(2*x) + 1/(4*x^3+4*x^2)]]).denominator())
+check("linear coefficient", lambda: matrix(SR, [[1/(2*x), 1/(4*x*y+6*x)]]).denominator())
+check("linear coefficient", lambda: matrix(SR, [[1/(4*x*y+6*x), 1/(2*x)]]).denominator())
+check("independent factor", lambda: denominator_row(1/(2*x*y), 1/(4*x*y^2+4*x*y)))
+check("mixed cofactor", lambda: matrix(SR, [[1/(2*x^2+2*x) + 1/(4*x*y+4*x)]]).denominator())
+check("mixed cofactor", lambda: matrix(SR, [[1/(2*x*y+2*x) + 1/(4*x*y+8*x)]]).denominator())
