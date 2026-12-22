@@ -1902,6 +1902,11 @@ class _Decomposition(list):
 
 def _factor_key(D):
     # Smaller factors first. Within a level and sign compare Hecke traces.
+    # Sage 10.10 orders blocks of equal dimension by its own computation:
+    # its sweep rows fit no key of dimension, level, sign and Hecke
+    # eigenvalues (at level 20, weight 6 the T_3 roots of its dimension
+    # two blocks come in the order -26, 24, -12, 6). The blocks agree; only
+    # their positions can differ.
     return D.dimension(), -D.level(), D.sign(), -D.hecke_polynomial(2).list()[-2]
 
 
@@ -1912,53 +1917,215 @@ def _ambient_basis(sp):
         return [[_Fr(int(i == j)) for j in range(d)] for i in range(d)]
 
 
-def _decompose(M, bound):
-    """Simultaneous primary splitting away from the level. T_p there
-    is semisimple, so one copy of each irreducible suffices for its kernel."""
+def _solve_left(O, w):
+    """The x with x O = w, for rows O of full rank, or None."""
+    r, d = len(O), len(w)
+    _charge().take(d * (r + 1) * (_SLOT + _FRAC))
+    rows = [[O[i][j] for i in range(r)] + [w[j]] for j in range(d)]
+    for c in range(r):
+        pr = next((i for i in range(c, d) if rows[i][c]), None)
+        if pr is None:
+            return None
+        rows[c], rows[pr] = rows[pr], rows[c]
+        inv = 1 / rows[c][c]
+        rows[c] = [a * inv for a in rows[c]]
+        for i in range(d):
+            if i != c and rows[i][c]:
+                f = rows[i][c]
+                rows[i] = [a - f * b for a, b in zip(rows[i], rows[c])]
+    if any(rows[i][r] for i in range(r, d)):
+        return None
+    return [rows[i][r] for i in range(r)]
+
+
+class _Prim:
+    """A primitive element t of the algebra generated so far on a block:
+    a matrix in block coordinates whose minimal polynomial is irreducible
+    of degree r, with Q[t] equal to that algebra (a field K). The block
+    is a K-vector space of dimension len(t) / r."""
+
+    def __init__(self, t, r):
+        self.t, self.r = t, r
+        self._orbits = None
+
+    def orbits(self):
+        # K-module generators v_j with their orbits v_j, v_j t, ...,
+        # v_j t^(r-1). K v is simple, so a vector outside the span so far
+        # adds r dimensions.
+        if self._orbits is None:
+            d, span, orbits = len(self.t), [], []
+            ch = _charge()
+            for i in range(d):
+                if len(span) == d:
+                    break
+                orb = [[_Fr(int(j == i)) for j in range(d)]]
+                for _ in range(self.r - 1):
+                    orb.append(_mat_mul([orb[-1]], self.t)[0])
+                ch.take(sum(_row_bytes(x) for x in orb))
+                grown = _echelon(span + orb, d)[0]
+                if len(grown) > len(span):
+                    span = grown
+                    orbits.append(orb)
+            if len(span) != d:
+                raise ArithmeticError("internal error: the Hecke algebra is not a field on a block")
+            self._orbits = orbits
+        return self._orbits
+
+    def contains(self, H):
+        """Whether H, which commutes with t, lies in Q[t]. Write v_1 H in
+        the basis v_1 t^i, giving the only candidate P with H = P(t), and
+        check v_j H = v_j P(t) on the other generators: H - P(t) commutes
+        with t, so vanishing on generators means vanishing on the block."""
+        orbits = self.orbits()
+        x = _solve_left(orbits[0], _mat_mul([orbits[0][0]], H)[0])
+        if x is None:
+            return False
+        for orb in orbits[1:]:
+            w = _mat_mul([orb[0]], H)[0]
+            if any(sum((c * o[j] for c, o in zip(x, orb)), _Fr(0)) != w[j] for j in range(len(w))):
+                return False
+        return True
+
+
+def _primary_parts(X):
+    """The primary components of a semisimple X (block coordinates): a list
+    of (K, degree of the irreducible factor), K an echelon basis of the
+    kernel of g(X), or the degree alone when X is primary."""
+    factors = list(_qq_matrix(X).charpoly().factor())
+    if len(factors) == 1:
+        return None, factors[0][0].degree()
+    parts = []
+    for g, e in factors:
+        K = _kernel(_poly_at([_Fr(str(x)) for x in g.list()], X), len(X))
+        if len(K) != g.degree() * e:
+            raise ArithmeticError("incomplete Hecke eigenspace")
+        parts.append((K, g.degree()))
+    return parts, None
+
+
+def _refine(B, prim, H, d):
+    """Refine a block (rows B, in ambient coordinates of dimension d) with
+    a primitive element prim for the operators applied so far (or None)
+    by one more operator H in block coordinates. Returns blocks with
+    primitive elements of the enlarged algebra.
+
+    If H is in Q[t] nothing changes. Otherwise Q[t, H] is a product of
+    fields, and t + c H is a primitive element of it for all but finitely
+    many c. Its primary parts are the blocks of the enlarged algebra.
+    A single part is a field when both t and H lie in Q[t + c H].
+    """
+    out, todo = [], [(B, prim, H)]
+    while todo:
+        B, prim, H = todo.pop()
+        if len(B) == 1:
+            out.append((B, _Prim(H, 1)))
+            continue
+        if prim is not None and prim.contains(H):
+            out.append((B, prim))
+            continue
+        c = 0 if prim is None else 1
+        while True:
+            X = H if prim is None else [[a + c * b for a, b in zip(r1, r2)] for r1, r2 in zip(prim.t, H)]
+            parts, r = _primary_parts(X)
+            if parts is None:
+                P = _Prim(X, r)
+                if prim is None or (P.contains(prim.t) and P.contains(H)):
+                    out.append((B, P))
+                    break
+                c += 1
+                continue
+            for K, r in parts:
+                # Both bases are echelon, so their product is too.
+                child = K if len(B) == d else _mat_mul(K, B)
+                if prim is None:
+                    out.append((child, _Prim(_restrict(K, X), r)))
+                else:
+                    todo.append((child, _Prim(_restrict(K, prim.t), prim.r), _restrict(K, H)))
+            break
+    return out
+
+
+def _unfinished(block):
+    B, prim, _ = block
+    return len(B) > 1 and (prim is None or prim.r < len(B))
+
+
+def _split_blocks(A, blocks, p, stop):
+    """Apply T_q for the primes q from p to stop not dividing the level to
+    the unfinished blocks [B, prim, last prime applied]. A finished block
+    has an irreducible primitive element of full degree: every further
+    operator commutes with it, so lies in Q[t], and cannot split it."""
     from sage_all import is_prime
-    A = M.ambient()
     sp = A._exact()
     d = sp.dimension()
+    q = p
+    # (as Sage 10.10: each q <= stop applies the first prime >= q prime
+    # to the level, even past stop)
+    while q <= stop and any(_unfinished(b) for b in blocks):
+        while A.level() % q == 0 or not is_prime(q):
+            q += 1
+        T = sp.hecke_matrix(q)
+        refined = []
+        with sp.work("Hecke decomposition", pin=(q,),
+                     live=[sum(_row_bytes(r) for B, _, _ in blocks for r in B)]):
+            for blk in blocks:
+                if not _unfinished(blk):
+                    refined.append(blk)
+                    continue
+                B, prim, _ = blk
+                H = T if len(B) == d else _restrict(B, T)
+                refined.extend([B2, P2, q] for B2, P2 in _refine(B, prim, H, d))
+        blocks = refined
+        q += 1
+    return blocks
+
+
+def _block_space(A, blk):
+    B, prim, last = blk
+    D = _ModularSymbolsSubspace(A, B, "factor")
+    D._prim, D._last_p = prim, last
+    return D
+
+
+def _decompose(M, bound):
+    """The primary components of M under the algebra of the T_p with p
+    not dividing the level and p <= bound (the Sturm bound plus one by
+    default, as Sage). Each block is isotypic for that algebra; that
+    distinct newforms are separated is proved only in simple_factors."""
+    A = M.ambient()
+    sp = A._exact()
     if not M.dimension():
         return _Decomposition()
     B = _ambient_basis(sp) if A is M else M._B
-    blocks = [(B, False)]
     if bound is None:
         A.boundary_space()._discover()
         bound = int(A.sturm_bound()) + 1
-    p = 2
-    while p <= bound and any(len(B) > 1 and not done for B, done in blocks):
-        while A.level() % p == 0 or not is_prime(p):
-            p += 1
-        T = sp.hecke_matrix(p)
-        refined = []
-        with sp.work("Hecke decomposition", pin=(p,),
-                     live=[sum(_row_bytes(r) for B, _ in blocks for r in B)]):
-            for B, done in blocks:
-                if done or len(B) == 1:
-                    refined.append((B, True))
-                    continue
-                H = T if len(B) == d else _restrict(B, T)
-                factors = list(_qq_matrix(H).charpoly().factor())
-                if len(factors) == 1:
-                    refined.append((B, factors[0][1] == 1))
-                    continue
-                for g, e in factors:
-                    P = _poly_at([_Fr(str(x)) for x in g.list()], H)
-                    K = _kernel(P, len(B))
-                    if len(K) != g.degree() * e:
-                        raise ArithmeticError("incomplete Hecke eigenspace")
-                    # Both bases are echelon, so their product is too.
-                    refined.append((K if len(B) == d else _mat_mul(K, B), e == 1))
-        blocks = refined
-        p += 1
-    result = _Decomposition(_ModularSymbolsSubspace(A, B, "factor") for B, _ in blocks)
+    blocks = _split_blocks(A, [[B, None, 1]], 2, bound)
+    result = _Decomposition(_block_space(A, blk) for blk in blocks)
     if len(result) > 1:
         result.sort(key=_factor_key)
         # Ordering equal-dimensional blocks also tests cuspidality.
         if any(x.dimension() == y.dimension() for x, y in zip(result, result[1:])):
             A.boundary_space()._discover()
     return result
+
+
+def _proof_bound(A):
+    """A bound past which the T_p, p prime to N, separate any two distinct
+    eigensystems of level N. Removing the coefficients a_n with n not
+    prime to N from a newform (or Eisenstein eigenform) of level M | N
+    gives a form of level dividing N' = N * prod(p : p || N): level M p^2
+    if p does not divide M, M p if p || M, and M itself if p^2 | M, where
+    a_p = 0. Two such forms with equal a_p for p <= the Sturm bound of N',
+    p prime to N, have equal coefficients up to that bound, so are equal
+    (Sturm), and the eigensystems agree at every p prime to N: by strong
+    multiplicity one they are equal."""
+    N, k = A.level(), A.weight()
+    Np = N
+    for p, e in _factor(N):
+        if e == 1:
+            Np *= p
+    return int(Gamma0(Np).sturm_bound(k)) + 1
 
 
 def _minimal_level(D):
@@ -1994,6 +2161,105 @@ def _discover_levels(A):
         parent.boundary_space()._discover()
 
 
+def _primes_generate(N, last):
+    """Whether the primes up to last prime to N generate (Z/R)^*, where
+    R = prod p^floor(v_p(N)/2): the moduli of the characters chi with
+    cond(chi)^2 | N of the Eisenstein eigensystems
+    a_p = chi(p) + chi(p)^-1 p^(k-1) of Gamma0(N)."""
+    from sage_all import prime_range
+    R = 1
+    for p, e in _factor(N):
+        R *= p ** (e // 2)
+    if R <= 2:
+        return True
+    group = {1}
+    for p in prime_range(last + 1):
+        if N % p:
+            frontier = list(group)
+            while frontier:
+                y = frontier.pop() * p % R
+                if y not in group:
+                    group.add(y)
+                    frontier.append(y)
+    phi = R
+    for p, _ in _factor(R):
+        phi = phi // p * (p - 1)
+    return len(group) == phi
+
+
+def _next_block_prime(D):
+    """Refine an uncertified block by the next prime prime to the level,
+    or return None when every such prime up to the bound of _proof_bound
+    has been applied: the block is then one Galois orbit."""
+    from sage_all import next_prime
+    A = D.ambient()
+    q = next_prime(D._last_p)
+    while A.level() % q == 0:
+        q = next_prime(q)
+    if q > _proof_bound(A):
+        return None
+    return [_block_space(A, blk) for blk in _split_blocks(A, [[D._B, D._prim, D._last_p]], q, q)]
+
+
+def _prim_degree(D):
+    if D._prim is not None:
+        return D._prim.r
+    return 1 if D.dimension() == 1 else None
+
+
+def _certified_eisenstein(A):
+    """The Eisenstein blocks, each one Galois orbit of eigensystems. The
+    algebra on a block is a field. Once the primes applied generate
+    (Z/R)^*, an orbit of its eigensystems determines chi up to Galois
+    conjugacy (chi(p) + conj(chi(p)) p^(k-1) determines chi(p)), so the
+    block is a single orbit."""
+    out, todo = [], list(A.eisenstein_subspace().decomposition())
+    while todo:
+        E = todo.pop()
+        r = _prim_degree(E)
+        if r is not None and (r == E.dimension() or _primes_generate(A.level(), E._last_p)):
+            out.append(E)
+            continue
+        finer = _next_block_prime(E)
+        if finer is None:
+            out.append(E)
+        else:
+            todo.extend(finer)
+    return sorted(out, key=_factor_key)
+
+
+def _certified_cuspidal(A):
+    """Pairs (D, D at its minimal level) for the cuspidal blocks of A, each
+    one Galois orbit of newforms. An eigensystem of level M has
+    multiplicity c sigma_0(N/M) in the cuspidal symbols of level N, c = 1
+    with a sign and 2 without. A block D whose algebra is a field K of
+    degree r descends to D' in the new symbols of level L. If dim D' = c r
+    then each embedding of K carries exactly one eigensystem of D', so D'
+    is one orbit; and if dim D = sigma_0(N/L) dim D', D contains nothing
+    else. Otherwise the block is refined by further primes: past the bound
+    of _proof_bound the blocks are orbits, and the test must succeed."""
+    N, c = A.level(), (1 if A.sign() else 2)
+    out, todo = [], list(A.cuspidal_subspace().decomposition())
+    while todo:
+        D = todo.pop()
+        r = _prim_degree(D)
+        low = _minimal_level(D) if r is not None else None
+        if low is not None and low.dimension() == c * r and \
+                D.dimension() == len(_divisors(N // low.level())) * low.dimension():
+            out.append((D, low))
+            continue
+        finer = _next_block_prime(D)
+        if finer is None:
+            # One orbit by the proof bound: its multiplicity must agree.
+            low = low or _minimal_level(D)
+            if D.dimension() != len(_divisors(N // low.level())) * low.dimension():
+                raise ArithmeticError("internal error: inconsistent multiplicity of a cuspidal Hecke block")
+            out.append((D, low))
+        else:
+            todo.extend(finer)
+    return out
+
+
 def _simple_factors(M):
     A = M.ambient()
     A.boundary_space()._discover()
@@ -2002,7 +2268,7 @@ def _simple_factors(M):
     factors = []
     # The Eisenstein blocks are kept at this level, including repeated
     # copies with identical eigenvalues away from the level.
-    for E in A.eisenstein_subspace().decomposition():
+    for E in _certified_eisenstein(A):
         if M is not A:
             n = M._meet(E._B, "eisenstein").dimension()
             if not n:
@@ -2012,8 +2278,16 @@ def _simple_factors(M):
                 raise AssertionError("partial Eisenstein block in the subspace")
         factors.append(E)
     descend = bool(factors)
-    for D in M.cuspidal_subspace().decomposition():
-        D = _minimal_level(D)
+    whole = M is A or (M._kind == "cuspidal" and M.dimension() == A.cuspidal_submodule().dimension())
+    for X, D in _certified_cuspidal(A):
+        if not whole:
+            # M is Hecke stable, so its cuspidal part is the sum of its
+            # intersections with the isotypic blocks.
+            part = M._meet(X._B, "cuspidal")
+            if not part.dimension():
+                continue
+            if part.dimension() < X.dimension():
+                D = _minimal_level(part)
         descend = descend or D.level() != M.level()
         if D.sign():
             D._orbit = True
@@ -2375,7 +2649,32 @@ class _ModularSymbolsSubspace:
         return self.hecke_matrix(n).charpoly(var)
 
     def decomposition(self, bound=None):
-        """Decompose under Hecke operators away from the level."""
+        """Decompose under Hecke operators away from the level.
+
+        The blocks agree with Sage 10.10's, but blocks of equal dimension
+        can come in a different order.
+
+        EXAMPLES::
+
+            sage: [D.dimension() for D in ModularSymbols(37).decomposition()]
+            [1, 2, 2]
+
+        Blocks are primary for the algebra generated by the operators,
+        not for each operator alone. Two orbits with eigenvalues
+        (sqrt2, sqrt2) and (sqrt2, -sqrt2) for two operators have
+        characteristic polynomial (x^2 - 2)^2 for each operator, and
+        together they split::
+
+            sage: import _sage_modsym as ms  # sagebrush only
+            sage: from fractions import Fraction as Fr  # sagebrush only
+            sage: z = [Fr(0)] * 2  # sagebrush only
+            sage: diag = lambda a, b: [r + z for r in a] + [z + r for r in b]  # sagebrush only
+            sage: r = [[Fr(0), Fr(2)], [Fr(1), Fr(0)]]  # sagebrush only
+            sage: m = [[-x for x in row] for row in r]  # sagebrush only
+            sage: one = [[Fr(int(i == j)) for j in range(4)] for i in range(4)]  # sagebrush only
+            sage: sorted((len(B), P.r) for B, P in ms._refine(one, ms._Prim(diag(r, r), 2), diag(r, m), 4))  # sagebrush only
+            [(2, 2), (2, 2)]
+        """
         return _decompose(self, bound)
 
     def simple_factors(self):

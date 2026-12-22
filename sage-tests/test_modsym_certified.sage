@@ -61,3 +61,8 @@ for N, s in [(37, 0), (23, 1), (63, -1), (85, 1)]:
                                                          for D in ModularSymbols(N, 2, s).cuspidal_submodule().simple_factors()])
 show("factor q-expansions weight 4", lambda: sorted(str(list(D.q_expansion_basis(8)))
                                                     for D in ModularSymbols(23, 4, 1).cuspidal_submodule().simple_factors()))
+
+# Simple factors are certified, including spaces with only Eisenstein series.
+for N, k, s in [(4, 2, 0), (8, 2, 1), (25, 2, 0), (49, 2, 1), (64, 2, 1), (81, 2, -1), (45, 4, 1), (90, 2, 1)]:
+    show("factors %d %d %d" % (N, k, s), lambda: sorted((D.level(), D.sign(), D.dimension(), str(D.hecke_polynomial(7)))
+                                                        for D in ModularSymbols(N, k, s).simple_factors()))
