@@ -61,3 +61,135 @@ for f in (bytes, bytearray):
     for x in (object(), 1.5, None):
         try: f(x)
         except TypeError as e: print(f.__name__, type(x).__name__, e)
+
+# a subclass's constructor copies what __bytes__ returned; bytes.__bytes__; a metaclass's __bytes__; bytearray's count,
+# buffer and iteration order; bytearray.extend never a count; "cannot convert" for any TypeError from iter()
+x = b'abc'
+
+
+class Wrapper:
+    def __init__(self, v):
+        self.v = v
+
+    def __bytes__(self):
+        return self.v
+
+
+class Sup(bytes):
+    def __bytes__(self):
+        return super().__bytes__()
+
+
+class M(type):
+    def __bytes__(cls):
+        return b'm'
+
+
+class WithMeta(metaclass=M):
+    pass
+
+
+class BufAndBytes:
+    def __bytes__(self):
+        return b'a'
+
+    def __buffer__(self, flags):
+        return memoryview(b'a')
+
+
+class BufBytesIter(BufAndBytes):
+    def __iter__(self):
+        yield 66
+
+
+class BadIndexIter:
+    def __index__(self):
+        raise TypeError
+
+    def __iter__(self):
+        yield 65
+
+    def __bytes__(self):
+        return b'A'
+
+
+class IndexIter:
+    def __index__(self):
+        return 2
+
+    def __iter__(self):
+        yield 65
+
+    def __bytes__(self):
+        return b'A'
+
+
+class NoneIter:
+    __iter__ = None
+
+
+class IterRaises:
+    def __iter__(self):
+        raise TypeError('iter raised this')
+
+
+class IndexNone:
+    def __index__(self):
+        return None
+
+
+class OnlyBuffer:
+    def __buffer__(self, flags):
+        return memoryview(b'buffer')
+
+
+def ext(v):
+    b = bytearray(b'*')
+    b.extend(v)
+    return b
+
+
+def sub_wrapper():
+    y = Sub(Wrapper(x))
+    return type(x).__name__, type(y).__name__, x is y, y
+
+
+def shared_sub():
+    s = Sub(b'q')
+    s.attr = 1
+    y = Plain(Wrapper(s))
+    return type(s).__name__, type(y).__name__, y is s, hasattr(y, 'attr'), y
+
+
+cases2 = [
+    ("Sub(Wrapper(x))", sub_wrapper),
+    ("Plain(Wrapper(Sub))", shared_sub),
+    ("bytes(x) is x", lambda: bytes(x) is x),
+    ("x.__bytes__() is x", lambda: x.__bytes__() is x),
+    ("Sub(b'q').__bytes__()", lambda: (type(Sub(b'q').__bytes__()).__name__, Sub(b'q').__bytes__())),
+    ("bytes(Sup(b'a'))", lambda: bytes(Sup(b'a'))),
+    ("Sup(Sup(b'a'))", lambda: Sup(Sup(b'a'))),
+    ("bytes(WithMeta)", lambda: bytes(WithMeta)),
+    ("bytes(WithMeta())", lambda: bytes(WithMeta())),
+    ("bytearray(BufAndBytes())", lambda: bytearray(BufAndBytes())),
+    ("extend BufBytesIter", lambda: ext(BufBytesIter())),
+    ("bytearray(BadIndexIter())", lambda: bytearray(BadIndexIter())),
+    ("bytes(BadIndexIter())", lambda: bytes(BadIndexIter())),
+    ("extend IndexIter", lambda: ext(IndexIter())),
+    ("bytes(NoneIter())", lambda: bytes(NoneIter())),
+    ("bytearray(NoneIter())", lambda: bytearray(NoneIter())),
+    ("bytes(IterRaises())", lambda: bytes(IterRaises())),
+    ("bytearray(IterRaises())", lambda: bytearray(IterRaises())),
+    ("bytearray(IndexNone())", lambda: bytearray(IndexNone())),
+    ("bytes(OnlyBuffer())", lambda: bytes(OnlyBuffer())),
+    ("bytearray(OnlyBuffer())", lambda: bytearray(OnlyBuffer())),
+    ("extend 1.5", lambda: ext(1.5)),
+    ("extend 5", lambda: ext(5)),
+    ("extend NoneIter", lambda: ext(NoneIter())),
+]
+for label, f in cases2:
+    try:
+        r = f()
+    except Exception as e:
+        r = f"{type(e).__name__}: {e}"
+    print(label, r)
