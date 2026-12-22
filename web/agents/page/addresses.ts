@@ -17,15 +17,21 @@ import { paneOf } from "./home";
 import { hooks } from "./hooks";
 import { openLocationFile } from "./location-file";
 import { md } from "./render";
+import { closedOf } from "./pane";
 import { openFromSide } from "./side";
 import { workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** The locations an address's place names, reachable by address. */
 const locsOf = (place: string): FileLocation[] => addressable(locations()).ok.filter((x) => x.loc.place!.name === place).map((x) => x.loc);
+/** The places two locations claim: neither is reachable by address until one is renamed. */
+const clashes = () => addressable(locations()).clashes;
+/** Whether an address opens here (or would, its place back online): not one two locations claim. */
+const opens = (a: Address) => { try { resolve(a); return true; } catch { return false; } };
 export const chipPlaces: ChipPlaces = {
   known: (p) => placeNames().includes(p),
-  state: (p) => (p === CLOUD_PLACE ? "cloud" : p === BROWSER_PLACE ? "local" : locsOf(p).some((l) => l.status() === "online") ? "live" : "offline"),
+  state: (a) => (!opens(a) && clashes().some((c) => c.name === a.place) ? "ambiguous"
+    : a.place === CLOUD_PLACE || a.place === BROWSER_PLACE ? null : locsOf(a.place).some((l) => l.status() === "online") ? "live" : "offline"),
   // (a machine's home isn't told to the page by its location: its ~/… addresses are shown as they're written)
   home: () => null,
   label: (p) => (p === CLOUD_PLACE ? "Cloud" : p === BROWSER_PLACE ? "This browser" : locsOf(p)[0]?.label ?? p),
@@ -46,6 +52,8 @@ export async function openAddress(text: string): Promise<void> {
   try { r = resolve(a); } catch (e) { toast(`Can't open ${text}: ${(e as Error).message}`, 5000); return; }
   const { loc, path, shown } = r;
   if (loc.status() !== "online") { toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  // (a place's own root, or a home folder: no folder lists it)
+  if (path === "/" || path === "~") { toast(`${shown} is a folder`, 3000); return; }
   if (loc.kind === "browser") {
     const ws = workspace;
     if (!ws) { toast("This browser's workspace isn't open yet", 4000); return; }
@@ -66,17 +74,18 @@ export async function openAddress(text: string): Promise<void> {
   openLocationFile(loc, entry ?? { path, kind: "file", size: 0, mtime_ms: 0, version: "" });
 }
 
-/** A file's address and its parsed form, if it has one here. */
+/** A file's address and its parsed form, if it has one here that opens it. */
 function atFile(loc: FileLocation | undefined, path: string, dir: boolean, why?: AtFile["why"]): AtFile | null {
   if (!loc) return null;
   const text = addressOf(loc, path), addr = text ? tryParse(text) : null;
-  return text && addr ? { addr, text, dir, ...(why ? { why } : {}) } : null;
+  return text && addr && opens(addr) ? { addr, text, dir, ...(why ? { why } : {}) } : null;
 }
 const locById = (id: string) => locations().find((l) => l.id === id);
 
 function start() {
   // (a chip in chat: its file opened; not in the composer, where a click is to write)
-  const chipOf = (e: Event) => { const c = (e.target as Element | null)?.closest?.<HTMLElement>(".sb-chip"); return c && !c.closest("#editor") ? c : null; };
+  // (by the event's path: the composer's own click handler has put its field in the chip's place by now)
+  const chipOf = (e: Event) => { const c = (e.target as Element | null)?.closest?.<HTMLElement>(".sb-chip"); return c && !e.composedPath().some((x) => x instanceof Element && x.id === "editor") ? c : null; };
   document.addEventListener("click", (e) => { const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(c.dataset.addr ?? ""); });
   document.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(c.dataset.addr ?? ""); });
   installChipCopy();
@@ -88,7 +97,7 @@ function start() {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const now = JSON.stringify(placeNames().map((p) => [p, chipPlaces.state(p)]));
+      const now = JSON.stringify([placeNames().map((p) => [p, locsOf(p).map((l) => l.status())]), clashes()]);
       if (now === was) return;
       was = now;
       const log = document.getElementById("log");
@@ -110,14 +119,15 @@ function start() {
     first: () => {
       const out: AtFile[] = [];
       // (what's open beside the chat (or in Home's tabs), in the tabs' order, as the prototype lists them)
-      for (const x of paneOf().artifacts) {
-        if (!x.path) continue;
+      const pane = paneOf(), closed = closedOf(pane);
+      for (const x of pane.artifacts) {
+        if (!x.path || closed.has(x.id)) continue;
         const f = atFile(x.location ? locById(x.location) : locById("browser"), x.path, false, "open");
         if (f) out.push(f);
       }
       for (const t of recentFiles()) {
         const addr = tryParse(t);
-        if (addr && chipPlaces.known(addr.place)) out.push({ addr, text: t, dir: false, why: "recent" });
+        if (addr && opens(addr)) out.push({ addr, text: t, dir: false, why: "recent" });
       }
       return out;
     },

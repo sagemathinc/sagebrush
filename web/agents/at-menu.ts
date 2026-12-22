@@ -3,9 +3,10 @@
 // lately first, then the files whose path matches what's typed (fuzzy: its letters in order, the file's name first),
 // across every live place. ↑↓ move, Enter or Tab chooses, Escape closes the menu (and only the menu: never the turn
 // running); a click chooses too. A file chosen is its canonical address (place:/path) in the text, which the composer
-// and the chat show as a chip; the message sent has that plain text. Never "@name". The list is made of DOM nodes and
-// textContent; nothing in it is markup.
-import type { Address } from "../workspace/address";
+// and the chat show as a chip; the message sent has that plain text (in `backticks` where it needs them). Never
+// "@name". The list is made of DOM nodes and textContent; nothing in it is markup.
+import { CLOUD_PLACE, type Address } from "../workspace/address";
+import { written } from "../workspace/address-text";
 
 /** A file the menu may offer: its address (parsed, and its text as shown and inserted) and whether it's a folder. */
 export type AtFile = { addr: Address; text: string; dir: boolean; why?: "open" | "recent" };
@@ -45,13 +46,13 @@ export function fuzzyScore(q: string, text: string): number | null {
     }
     return score;
   };
-  // (the whole of it in the name: best; anywhere as one run: next; else in order)
-  const inName = t.indexOf(ql, nameAt), whole = t.indexOf(ql);
-  let s = inName >= 0 ? 1000 + (inName === nameAt ? 200 : 0) : whole >= 0 ? 500 : 0;
-  const f = scoreFrom(inName >= 0 ? inName : whole >= 0 ? whole : 0);
+  // (the whole of it in the name: best; its letters in order in the name: next; anywhere as one run; else in order. Each
+  //  further from the next than the rest of a score, and an open or recent file's place (rankFiles), can make up)
+  const inName = t.indexOf(ql, nameAt), whole = t.indexOf(ql), name = scoreFrom(inName >= 0 ? inName : nameAt);
+  const s = inName >= 0 ? 1500 + (inName === nameAt ? 200 : 0) : name !== null ? 1000 : whole >= 0 ? 500 : 0;
+  const f = name ?? scoreFrom(whole >= 0 ? whole : 0);
   if (f === null) return null;
-  s += f;
-  return s - Math.min(100, text.length / 4);
+  return s + Math.min(300, f) - Math.min(100, text.length / 4);
 }
 
 /** The menu's files for what's typed: the first ones (open, recent) in their order when nothing's typed; else every
@@ -76,26 +77,32 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   let menu: HTMLDivElement | null = null, items: AtFile[] = [], on = 0, ta: HTMLTextAreaElement | null = null;
   // (the places' files, kept a little; asked again after)
   let index: { at: number; list: AtFile[] } | null = null, asking: Promise<void> | null = null;
-  const shut = () => { menu?.remove(); menu = null; items = []; };
+  // (the @word it's open for: where it starts, how much of the field comes after it, and the field and its caret as the
+  //  list was drawn for them)
+  let at: { start: number; after: number; text: string; caret: number } | null = null;
+  const shut = () => { menu?.remove(); menu = null; items = []; at = null; };
   const word = () => {
     if (!ta || ta.selectionStart !== ta.selectionEnd) return null;
     const before = ta.value.slice(0, ta.selectionStart ?? 0);
     const m = /(^|[\s(])@([^\s@`]{0,120})$/.exec(before);
     return m ? { start: before.length - m[2].length - 1, q: m[2] } : null;
   };
-  const put = (text: string) => {
-    const w = word();
-    if (!ta || !w) return shut();
-    const end = ta.selectionStart ?? w.start;
-    ta.value = ta.value.slice(0, w.start) + text + ta.value.slice(end);
-    const at = w.start + text.length;
-    ta.setSelectionRange(at, at);
-    shut();
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
-    ta.focus();
+  /** The caret (or the text) moved since the list was drawn: drawn again for what's before the caret now, or closed. */
+  const follow = () => {
+    if (menu && ta && at && (ta.value !== at.text || ta.selectionStart !== at.caret || ta.selectionEnd !== at.caret)) { on = 0; draw(); }
   };
-  // (a path with a space in it: in backticks, so the whole of it is the address)
-  const pick = (f: AtFile) => put(`${/\s/.test(f.text) ? "`" + f.text + "`" : f.text} `);
+  /** The file in the @word's place, the whole word's, wherever in it the caret is. */
+  const pick = (f: AtFile) => {
+    if (!ta || !at) return shut();
+    const { start, after } = at, end = ta.value.length - after, text = `${written(f.text)} `;
+    shut();
+    ta.focus();
+    ta.setSelectionRange(start, end);
+    // (as typing does, so Ctrl+Z gives the draft back; else set directly, and the editor told)
+    let done = false;
+    try { done = document.execCommand("insertText", false, text) && ta.value.startsWith(text, start); } catch {}
+    if (!done) { ta.setRangeText(text, start, end, "end"); ta.dispatchEvent(new Event("input", { bubbles: true })); }
+  };
   const div = (cls: string, text: string) => Object.assign(document.createElement("div"), { className: cls, textContent: text });
   const fetchAll = () => {
     if (asking || (index && Date.now() - index.at < 15_000)) return;
@@ -104,10 +111,14 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   const draw = () => {
     const w = word();
     if (!w || !ta) return shut();
+    // (the caret moved back in the word: the rest of it is still the word's)
+    const caret = ta.selectionStart, text = ta.value, end = at?.start === w.start ? text.length - at.after : caret;
+    at = { start: w.start, after: text.length - (/^[^\s`]+$/.test(text.slice(caret, end)) ? end : caret), text, caret };
     fetchAll();
     items = rankFiles(w.q, h.first(), index?.list ?? []);
     on = Math.min(on, Math.max(0, items.length - 1));
-    menu ??= Object.assign(document.createElement("div"), { className: "at-menu" });
+    // (a press on the menu leaves the field its focus)
+    menu ??= Object.assign(document.createElement("div"), { className: "at-menu", onmousedown: (ev: Event) => ev.preventDefault() });
     menu.setAttribute("role", "listbox");
     menu.setAttribute("aria-label", "Files");
     const rows: HTMLElement[] = [div("at-sec", "Files")];
@@ -118,11 +129,11 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
       b.dataset.addr = f.text;
       const name = f.addr.path.split("/").pop() || "/";
       b.append(
-        Object.assign(document.createElement("b"), { textContent: `${f.dir ? "📁" : f.addr.place === "cloud" ? "☁" : "📄"} ${name}` }),
+        Object.assign(document.createElement("b"), { textContent: `${f.dir ? "📁" : f.addr.place === CLOUD_PLACE ? "☁" : "📄"} ${name}` }),
         Object.assign(document.createElement("span"), { textContent: `${h.label(f.addr.place)} · ${h.folder(f.addr)}${f.why ? ` · ${f.why}` : ""}` }),
       );
-      // (chosen as it's pressed, the field keeping its focus)
-      b.onpointerdown = (ev) => { ev.preventDefault(); pick(f); };
+      // (by a click: a swipe that scrolls the list, or a right click, chooses nothing)
+      b.onclick = () => { follow(); if (items.includes(f)) pick(f); };
       rows.push(b);
     });
     if (!items.length) {
@@ -141,12 +152,14 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   //  Escape here closes the menu and goes no further, so it never stops a running turn)
   box.addEventListener("keydown", (e) => {
     if (!menu || !(e.target instanceof HTMLTextAreaElement) || e.isComposing) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return shut(); }
+    follow();
+    if (!menu) return;
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) { e.preventDefault(); e.stopPropagation(); on = (on + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length; draw(); }
     else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && items.length) { e.preventDefault(); e.stopPropagation(); pick(items[on]); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(); }
   }, true);
-  // (the caret moved elsewhere by a click: the menu follows what's before it now)
-  box.addEventListener("pointerup", () => setTimeout(() => { if (menu) draw(); }, 0));
+  // (the caret moved elsewhere by a click or a key: the menu follows what's before it now)
+  for (const type of ["pointerup", "keyup"]) box.addEventListener(type, () => setTimeout(follow, 0));
   box.addEventListener("focusout", () => setTimeout(() => { if (!box.contains(document.activeElement)) shut(); }, 150));
   return { shut, isOpen: () => !!menu };
 }

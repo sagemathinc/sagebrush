@@ -10,15 +10,17 @@ import { CLOUD, findAddresses, parseKnown } from "../workspace/address-text";
 
 export type ChipPlaces = {
   known(place: string): boolean;
-  /** a machine's: live or offline; Cloud's: cloud; this browser's: local */
-  state(place: string): "live" | "offline" | "cloud" | "local";
+  /** a machine's: live or offline; ambiguous: two locations claim it, so it can't be opened; null: always there (Cloud,
+   *  this browser) */
+  state(a: Address): "live" | "offline" | "ambiguous" | null;
   /** a machine's home folder, to show its paths with ~ (null: not known here) */
   home(place: string): string | null;
   /** the place as a person reads it: "Cloud", "This browser", a machine's name */
   label(place: string): string;
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
-const SKIP = "pre, a, .sb-chip, textarea, script, style, .katex, .math, .copy-msg, button";
+// (a message's inline code is code, unless its whole text is an address; a tool row's line, in its summary, may hold one)
+const SKIP = "pre, :not(summary) > code, a, .sb-chip, textarea, script, style, .katex, .math, .copy-msg, button";
 /** Whether a text may hold an address at all (a quick test before the walk). */
 const MAYBE = /:\/|:~/;
 /** A place without a live/offline badge: Cloud and this browser. */
@@ -33,10 +35,12 @@ export function folderText(a: Address, p: ChipPlaces): string {
 export function shownAddress(a: Address, p: ChipPlaces): string {
   try { return format(a, unbadged(a.place) ? null : p.home(a.place)); } catch { return format(a); }
 }
-export function chipFor(a: Address, p: ChipPlaces): HTMLElement {
+/** `written`: the address as the message has it, where that isn't its canonical text: what Find looks in. */
+export function chipFor(a: Address, p: ChipPlaces, written?: string): HTMLElement {
   const c = el("span", "sb-chip");
   const text = shownAddress(a, p);
   c.dataset.addr = text;
+  if (written && written !== text) c.dataset.written = written;
   c.setAttribute("role", "link");
   c.tabIndex = 0;
   const name = a.path.split("/").pop() || "/";
@@ -50,11 +54,11 @@ export function chipFor(a: Address, p: ChipPlaces): HTMLElement {
 function paintChip(c: HTMLElement, p: ChipPlaces) {
   const a = parseKnown(c.dataset.addr ?? "", () => true);
   if (!a) return;
-  const st = p.state(a.place);
-  c.classList.toggle("offline", st === "offline");
+  const st = p.state(a), off = st === "offline" || st === "ambiguous";
+  c.classList.toggle("offline", off);
   const b = c.querySelector(".chip-badge");
-  if (b) { b.className = `chip-badge ${st === "live" ? "live" : "off"}`; b.textContent = st === "live" ? "" : "offline"; }
-  c.title = `${c.dataset.addr}${st === "offline" ? ` (${p.label(a.place)} is offline)` : ""}: click to open`;
+  if (b) { b.className = `chip-badge ${st === "live" ? "live" : "off"}`; b.textContent = off ? st : ""; }
+  c.title = `${c.dataset.addr}${st === "offline" ? ` (${p.label(a.place)} is offline)` : st === "ambiguous" ? " (two places here have this name: rename one)" : ""}: click to open`;
 }
 /** Every chip under `root` repainted (a place came or went). */
 export function paintChips(root: ParentNode, p: ChipPlaces) { for (const c of root.querySelectorAll<HTMLElement>(".sb-chip")) paintChip(c, p); }
@@ -64,8 +68,8 @@ export function paintChips(root: ParentNode, p: ChipPlaces) { for (const c of ro
 export function chipify(root: ParentNode, p: ChipPlaces) {
   for (const code of [...root.querySelectorAll("code")]) {
     if (code.closest("pre, a, .sb-chip")) continue;
-    const a = parseKnown(code.textContent ?? "", p.known);
-    if (a) code.replaceWith(chipFor(a, p));
+    const s = code.textContent ?? "", a = parseKnown(s, p.known);
+    if (a) code.replaceWith(chipFor(a, p, s));
   }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest(SKIP) || !MAYBE.test(n.nodeValue ?? "") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
   const texts: Text[] = [];
@@ -75,7 +79,7 @@ export function chipify(root: ParentNode, p: ChipPlaces) {
     if (!hits.length) continue;
     const frag = document.createDocumentFragment();
     let at = 0;
-    for (const h of hits) { frag.append(s.slice(at, h.start), chipFor(h.addr, p)); at = h.end; }
+    for (const h of hits) { frag.append(s.slice(at, h.start), chipFor(h.addr, p, s.slice(h.start, h.end))); at = h.end; }
     frag.append(s.slice(at));
     t.replaceWith(frag);
   }
@@ -88,6 +92,16 @@ export function chipHtml(html: string, p: ChipPlaces): string {
   t.innerHTML = html;
   chipify(t.content, p);
   return t.innerHTML;
+}
+/** Whether a text of the highlighter's is an inline code's: between its two runs of backticks. */
+function inlineCode(t: Text): boolean {
+  const e = t.parentElement, a = e?.previousSibling?.textContent ?? "";
+  return !!e?.matches(".hs") && /^`+$/.test(a) && e.nextSibling?.textContent === a;
+}
+/** An inline code's text as one address, the whole of it (its spaces at the ends aside), as chipify reads it. */
+function wholeAddress(s: string, p: ChipPlaces): { start: number; end: number }[] {
+  const start = s.length - s.trimStart().length;
+  return parseKnown(s, p.known) ? [{ start, end: start + s.trim().length }] : [];
 }
 /** The composer's text being written (its highlighting: escaped HTML of the text): each whole address in a run of plain
  *  text marked, so it shows as one as it's typed. As DOM: the highlighter's HTML read in an inert template, its text
@@ -102,7 +116,7 @@ export function markAddresses(escaped: string, p: ChipPlaces): string {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) if (MAYBE.test(n.nodeValue ?? "")) texts.push(n as Text);
   let marked = false;
   for (const node of texts) {
-    const s = node.nodeValue ?? "", hits = findAddresses(s, p.known);
+    const s = node.nodeValue ?? "", hits = inlineCode(node) ? wholeAddress(s, p) : findAddresses(s, p.known);
     if (!hits.length) continue;
     marked = true;
     const frag = document.createDocumentFragment();

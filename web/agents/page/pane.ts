@@ -183,7 +183,7 @@ async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
 // artifacts, or the agent's writing it again bring the tab back.
 /** The thread's latest artifact whose tab the person hasn't closed (null: none). */
 export const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
-const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
+export const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
 function reopenTab(t: Thread, id: string) {
   const c = closedOf(t);
   if (!c.delete(id)) return;

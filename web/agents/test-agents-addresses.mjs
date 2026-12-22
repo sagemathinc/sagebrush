@@ -35,6 +35,19 @@ const ok = (id, cond, msg, detail) => {
   const all = [f("browser:/a/open.md"), f("browser:/z/plan.md"), f("browser:/z/other.txt")];
   ok("FZ-empty", rankFiles("", first, all).map((x) => x.text).join() === "browser:/a/open.md,browser:/r/recent.md", "nothing typed: the open file, then the recent one; each once");
   ok("FZ-typed", rankFiles("pla", first, all).map((x) => x.text).join() === "browser:/z/plan.md", "typed: only what matches", rankFiles("pla", first, all).map((x) => x.text));
+  const pln = rankFiles("pln", [f("browser:/plans/x.md", "open")], [f("browser:/plan-old/y.md"), f("browser:/notes/plan.md")]).map((x) => x.text);
+  ok("FZ-name", pln[0] === "browser:/notes/plan.md", "letters in order in a file's name over the same ones in a folder, that file open or not", pln);
+}
+
+// ---- addresses in text, apart from the page (address-text.ts)
+{
+  const { findAddresses, parseKnown, written } = await import("../workspace/address-text.ts");
+  const known = (p) => ["browser", "testbox"].includes(p), found = (s) => findAddresses(s, known).map((h) => s.slice(h.start, h.end));
+  ok("AD-linelike", !parseKnown("sb://browser/plan.md%3A10", known) && parseKnown("sb://browser/plan.md#L10", known)?.lines?.[0] === 10 && !found("sb://browser/plan.md%3A10").length, "a file named plan.md:10 is no address (written out, it's a line of plan.md); a line reference is one");
+  ok("AD-url", !parseKnown("browser://foo/bar", known) && !found("see browser://foo/bar").length && found("see browser:/foo/bar.").join() === "browser:/foo/bar", "browser://… is a URL, never an address");
+  const as = (t) => written?.(t);
+  ok("WR-plain", ["browser:/notes/plan.md", "browser:/a_b/fit_2 (1).py".replace(" ", "-"), "testbox:/home/u/été.py"].every((t) => as(t) === t), "an ordinary address is written as it is");
+  ok("WR-code", ["browser:/my notes.md", "browser:/note.md'bak", "browser:/__init__.py", "browser:/a*b*.md", "browser:/end.", "browser:/$x$.md", "browser:/a&amp;b.md", "testbox:~/x.py"].every((t) => as(t) === "`" + t + "`") && as("browser:/a`b.md") === "`` browser:/a`b.md ``", "one that wouldn't be read back whole, or that Markdown would draw as something else, as inline code");
 }
 
 let server;
@@ -69,9 +82,11 @@ try {
   /** A fresh page: chats and this browser's files cleared, then `threads` (a chats' record) if given. */
   const fresh = async ({ query = "&ui=next&chat", speed = 20, threads = null } = {}) => {
     const url = `${origin}/agents/?speed=${speed}${query}`;
-    await send("Page.navigate", { url });
-    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    // (cleared, its workspace's marks too, from a page of this origin with no app in it to write them again)
+    await send("Page.navigate", { url: `${origin}/agents/no-such-page` });
+    await until(`location.pathname === '/agents/no-such-page' && document.readyState === 'complete'`);
+    await send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+    await ev(`(() => { sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -226,7 +241,7 @@ try {
   await maybe(`document.querySelectorAll('#log .user').length === 2 && !!document.querySelectorAll('#log .user')[1].querySelector('.sb-chip')`, 10000);
   const sent = await ev(`(() => { const u = document.querySelectorAll('#log .user')[1]; return { chips: [...u.querySelectorAll('.sb-chip')].map((c) => c.dataset.addr), text: u.querySelector('.bubble').textContent }; })()`);
   ok("SENT-chip", sent.chips.join() === "browser:/notes/plan.md" && /^see /.test(sent.text), "the message sent: its address a chip", sent);
-  ok("SENT-tabs", (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) >= tabsBefore, "…and the composer's chip opened nothing on the way");
+  ok("SENT-tabs", (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) === tabsBefore, "…and the composer's chip opened nothing on the way");
   const stored = await ev(`(async () => { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return r.threads.find((t) => t.id === 'c1').entries.filter((e) => e.kind === 'user').map((e) => e.text); })()`);
   ok("SENT-text", stored.includes("see browser:/notes/plan.md"), "…and its text is the plain address", stored);
 
@@ -244,6 +259,143 @@ try {
   await field();
   await clearField();
   ok("NO-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  // ==== code, URLs and odd names in a message; Find over chips; a root folder's chip
+  const tick = "`";
+  const odd = { current: "c2", threads: [{ id: "c2", title: "Odd names", applied_seq: 4, artifacts: [], entries: [
+    { kind: "user", id: "u1", text: "First browser:/note.md and then browser:/plan.md please", mode: "sent", time: 1 },
+    turn("T1", `Run ${tick}cat browser:/plan.md${tick}, not ${tick}browser://foo/bar${tick}. See sb://browser/plan.md%3A10 and sb://browser/note.md#L2 in browser:/ there.`),
+  ] }] };
+  await fresh({ threads: odd });
+  await browserFiles({ "/note.md": "# Note\n", "/note.md'bak": "old\n", "/plan.md": "# Plan\n", "/my notes.md": "# Mine\n", "/__init__.py": "x = 1\n" });
+  await machine();
+  await maybe(`!!document.querySelector('#log .turn .msg .sb-chip')`, 10000);
+  const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab)`);
+  const recents = () => ev(`JSON.parse(localStorage.getItem('sb-files-recent-v1') ?? '[]')`);
+  const said = await ev(`(() => { const m = document.querySelector('#log .turn .msg'); return { chips: [...m.querySelectorAll('.sb-chip')].map((c) => c.dataset.addr), code: [...m.querySelectorAll('code')].map((c) => c.textContent + (c.querySelector('.sb-chip') ? ' (chip)' : '')), text: m.textContent }; })()`);
+  ok("CH-code", said.code.join("|") === "cat browser:/plan.md|browser://foo/bar", "inline code with an address in it, or a URL, stays the code it is", said);
+  ok("CH-linelike", said.chips.join() === "browser:/note.md:2,browser:/" && said.text.includes("sb://browser/plan.md%3A10"), "a file whose name reads as a line of another stays text; a line reference is a chip", said);
+  await click(`(document.querySelector('#log .turn .msg .sb-chip[data-addr="browser:/"]'))`);
+  ok("OPEN-root", await maybe(`document.querySelector('#toast').textContent === 'browser:/ is a folder'`, 3000), "a click on a place's root: said to be a folder, not missing", await ev(`document.querySelector('#toast').textContent`));
+  // (Find: the address's chip highlighted, by its text or as it was written)
+  const find = async (q) => {
+    if (await ev(`document.querySelector('.sb-find').hidden`)) await click(".sb-find-btn");
+    await ev(`(() => { const i = document.querySelector('.sb-find input'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await until(`window.__sbFind.state().query === ${JSON.stringify(q)}`, 3000);
+    return ev(`(() => { const h = CSS.highlights.get('sb-find-cur'), r = h && [...h][0]; const c = r && (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement).closest('.sb-chip'); return { n: window.__sbFind.state().count, chip: c?.dataset.addr ?? null, text: r?.toString() ?? null, flash: !!document.querySelector('.sb-find-flash') }; })()`);
+  };
+  const f1 = await find("browser:/note.md"), f2 = await find("sb://browser/note"), f3 = await find("and then browser:/plan"), f4 = await find("and then");
+  ok("FIND-chip", f1.n === 1 && f1.chip === "browser:/note.md" && !f1.flash && f2.n === 1 && f2.chip === "browser:/note.md:2" && !f2.flash, "Find by an address: its chip highlighted, that one of the message's two; by the link as it was written too", { f1, f2 });
+  ok("FIND-across", f3.n === 1 && f3.text?.startsWith("and then ") && f3.text.includes("plan.md") && !f3.flash && f4.text === "and then", "…and a match from the words into a chip; words alone as before", { f3, f4 });
+  await ESC();
+
+  // ---- the @ menu: chosen by a click alone, an odd name whole, the caret moved, Undo, the closed tab
+  const say = async (text) => { await field(); await clearField(); await type(text); };
+  const row = (addr) => `([...document.querySelectorAll('.at-menu button.at-file')].find((b) => b.dataset.addr === ${JSON.stringify(addr)}))`;
+  const middle = (sel) => ev(`(() => { const r = ${sel}.getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()`);
+  const choose = async (text, addr) => { await say(text); if (!(await maybe(`!!${row(addr)}`, 8000))) return null; await click(row(addr)); await sleep(100); return fieldText(); };
+  const marks = () => ev(`[...document.querySelectorAll('#editor .addr-hl')].map((x) => x.textContent).join('|')`);
+  const bak = "browser:/note.md'bak";
+  await say("see @bak");
+  await maybe(`!!${row(bak)}`, 8000);
+  const p = await middle(row(bak));
+  await mouse(p[0], p[1], "mousePressed", { button: "right" });
+  await mouse(p[0], p[1], "mouseReleased", { button: "right" });
+  const afterRight = await fieldText();
+  if (await ev(`!!${row(bak)}`)) {
+    await mouse(p[0], p[1], "mousePressed");
+    await mouse(p[0], p[1] - 300, "mouseMoved");
+    await mouse(p[0], p[1] - 300, "mouseReleased");
+  }
+  const afterDrag = await fieldText();
+  ok("AT-gesture", afterRight === "see @bak" && afterDrag === "see @bak", "a right click on a file, or a press that moves off it, chooses nothing", { afterRight, afterDrag });
+  const bakText = await choose("see @bak", bak), bakMarks = await marks();
+  ok("AT-click", bakText === "see `" + bak + "` " && bakMarks === bak, "a click chooses: a name with a quote in inline code, the whole of it marked", { bakText, bakMarks });
+  await click("#log");
+  await maybe(`!document.querySelector('#editor textarea') && !!document.querySelector('#editor .sb-chip')`, 3000);
+  const bakChip = await ev(`document.querySelector('#editor .sb-chip')?.dataset.addr ?? null`);
+  await field();
+  await key("Enter", 8, "Enter", 13);
+  await maybe(`document.querySelectorAll('#log .user').length === 2 && !!document.querySelectorAll('#log .user')[1].querySelector('.sb-chip')`, 10000);
+  await click(`(document.querySelectorAll('#log .user')[1].querySelector('.sb-chip'))`);
+  await sleep(600);
+  ok("AT-odd-opens", bakChip === bak && (await recents())[0] === bak && !(await tabs()).includes("/note.md"), "…and sent, its chip opens that file, never the one its name starts with", { bakChip, recents: await recents(), tabs: await tabs() });
+  await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
+  const spaced = await choose("see @my", "browser:/my notes.md"), spacedMarks = await marks();
+  ok("AT-spaces", spaced === "see `browser:/my notes.md` " && spacedMarks === "browser:/my notes.md", "a name with a space: the whole address marked", { spaced, spacedMarks });
+  const init = await choose("see @init", "browser:/__init__.py");
+  await click("#log");
+  await maybe(`!document.querySelector('#editor textarea')`, 3000);
+  ok("AT-markdown", init === "see `browser:/__init__.py` " && (await ev(`document.querySelector('#editor .sb-chip')?.dataset.addr ?? null`)) === "browser:/__init__.py", "a name Markdown would draw bold: its own chip", { init, html: await ev(`document.querySelector('#editor').innerHTML.slice(0, 400)`) });
+  await say("run `cat browser:/plan.md`");
+  ok("AT-code-unmarked", (await marks()) === "", "inline code with an address in it isn't marked as one", await marks());
+  const plan = `document.querySelector('.at-menu button.at-file')?.dataset.addr === 'browser:/plan.md'`;
+  await say("see @plan");
+  await maybe(plan, 8000);
+  await key("ArrowLeft", 0, "ArrowLeft", 37);
+  await sleep(100);
+  await maybe(plan, 3000);
+  await key("Enter", 0, "Enter", 13);
+  await sleep(100);
+  const moved = await fieldText();
+  await say("see @plan");
+  await maybe(plan, 8000);
+  await key("Home", 0, "Home", 36);
+  const gone = await maybe(`!document.querySelector('.at-menu')`, 1000);
+  ok("AT-caret", moved === "see browser:/plan.md " && gone && (await fieldText()) === "see @plan", "the caret moved back in the word: the whole word is what's replaced; out of it: the menu closes", { moved, gone, text: await fieldText() });
+  await say("see @plan");
+  await maybe(plan, 8000);
+  await key("Tab", 0, "Tab", 9);
+  await sleep(100);
+  const tabbed = await fieldText();
+  await ev(`document.execCommand('undo')`);
+  await sleep(100);
+  ok("AT-undo", tabbed === "see browser:/plan.md " && (await fieldText()) === "see @plan", "Undo after a file is chosen: the draft as it was", { tabbed, undone: await fieldText() });
+  // (a click on the chip itself in the composer writes there: nothing opened, nothing recent)
+  await say("see browser:/plan.md now");
+  await click("#log");
+  await maybe(`!document.querySelector('#editor textarea') && !!document.querySelector('#editor .sb-chip')`, 3000);
+  const before = JSON.stringify([await tabs(), await recents()]);
+  await click("#editor .sb-chip");
+  const writing = await maybe(`!!document.querySelector('#editor textarea')`, 3000);
+  await sleep(600);
+  ok("COMP-chip", writing && JSON.stringify([await tabs(), await recents()]) === before, "a click on a chip in the composer: writing goes on there, no file opened", { before, now: [await tabs(), await recents()] });
+  // (a tab closed is no longer open: the open file first, the closed one a recent one)
+  const open = async (addr, tab) => { await click(`(document.querySelector('#log .user .sb-chip[data-addr="${addr}"]'))`); await maybe(`!!document.querySelector('#artifacts .tab.on[data-tab="${tab}"]')`, 8000); };
+  await open("browser:/plan.md", "/plan.md");
+  await open("browser:/note.md", "/note.md");
+  await click(`#artifacts [data-close="/note.md"]`);
+  await maybe(`!document.querySelector('#artifacts [data-tab="/note.md"]')`, 5000);
+  await say("@");
+  await maybe(`!!document.querySelector('.at-menu button.at-file')`, 3000);
+  const kinds = (await menuRows()).map((r) => `${r.addr} ${/ · (\w+)$/.exec(r.text)?.[1]}`);
+  ok("AT-closed", kinds[0] === "browser:/plan.md open" && kinds.includes("browser:/note.md recent") && !kinds.includes("browser:/note.md open"), "a tab closed: its file is a recent one, the open one first", kinds);
+  await clearField();
+
+  // ---- two places of one name: neither's files offered, and their chips say why
+  await say("ask testbox:/home/u/fit.py");
+  await key("Enter", 8, "Enter", 13);
+  const box = `document.querySelector('#log .user:last-of-type .sb-chip[data-addr="testbox:/home/u/fit.py"], #log .sb-chip[data-addr="testbox:/home/u/fit.py"]')`;
+  await maybe(`!!${box}`, 10000);
+  await click(`(${box})`);
+  await maybe(`!!document.querySelector('#artifacts [data-tab="loc:machine:test:/home/u/fit.py"]')`, 8000);
+  await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
+  await say("@fit");
+  const offered = await maybe(`!!${row("testbox:/home/u/fit.py")}`, 8000);
+  await clearField();
+  await ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], one = R.registered.get("machine:test"); R.registered.set("machine:two", { ...one, id: "machine:two", label: "another" }); for (const f of [...R.watchers]) f(); return true; })()`);
+  const badge = await maybe(`${box}?.querySelector('.chip-badge')?.textContent === 'ambiguous'`, 5000);
+  await say("@");
+  await sleep(300);
+  const bare = (await menuRows()).map((r) => r.addr);
+  await sleep(15500);
+  await say("@fit");
+  await sleep(1500);
+  const typedFit = (await menuRows()).map((r) => r.addr);
+  ok("AT-ambiguous", offered && ![...bare, ...typedFit].some((a) => a.startsWith("testbox:")), "two places of one name: neither's files are in the menu, open, recent or found", { offered, bare, typedFit });
+  ok("CH-ambiguous", badge, "…and a chip of theirs says ambiguous, not offline", await ev(`${box}?.outerHTML`));
+  await clearField();
+  ok("ODD-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ==== Escape in the @ menu while a turn runs: the menu closes, the turn goes on; a second Escape (the menu closed)
   //      stops it, as before
