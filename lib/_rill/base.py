@@ -113,6 +113,9 @@ def _recycled_attrs(recycle1, n, x, y, rtype=None, call=None):
         return {"names": x.attrs["names"]} if x.attrs and "names" in x.attrs else None
     if recycle1:
         return None
+    if any(v.attrs and "names" in v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1 for v in (x, y)):
+        # (R 4.5.3 keeps such an array's names attribute here, though not in a comparison: (!a) * 2)
+        raise NotSupported("arithmetic with an array of one dimension that has names of its own")
     return _result_attrs(n, x, y)
 
 
@@ -672,12 +675,19 @@ def logic(sess, call, args):
         _check_attrs(x)
         if x.type not in ("logical", "integer", "double", "complex"):
             raise RError("invalid argument type", call)
-        if x.type != "logical" and x.attrs and "dimnames" in x.attrs and len(x.attrs["dim"].data) == 1:
-            # (R 4.5.3 drops the dim of a number's array and prints its names as an attribute; a logical one's stays)
-            raise NotSupported("! of a numeric array of one dimension with dimnames")
+        attrs = _result_attrs(len(x.data), x)
+        if x.type != "logical" and attrs and "dimnames" in attrs and len(attrs["dim"].data) == 1:
+            # (R 4.5.3: a number's array of one extent keeps its dim and dimnames and has its names as an attribute
+            # too, which prints after it; an empty dimnames is NULL; a logical array has no such attribute)
+            names = attrs["dimnames"].data[0]
+            if attrs["dimnames"].attrs:
+                raise NotSupported("! of a numeric array of one dimension with named dimnames")
+            if names is NULL or not names.data:
+                attrs = {**attrs, "dimnames": RList([NULL])}
+            else:
+                attrs = {"names": names, **attrs}
         with mem.reserve(len(x.data), "logical", (len(x.data), "logical")):
-            return RVector("logical", [None if e is None else not e for e in _logical_data(x)],
-                           _result_attrs(len(x.data), x))
+            return RVector("logical", [None if e is None else not e for e in _logical_data(x)], attrs)
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
     for v in (x, y):

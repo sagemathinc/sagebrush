@@ -229,3 +229,8 @@ f <- function() data.frame(1:2, 1:3); f()
 f <- function(g) g(1:3, labels = 1:2); f(factor)
 #-- error-frames-of-closures-in-r-3
 lapply(list(1:2), matrix, nrow = -1)
+#-- not-of-a-numeric-array
+x <- !array(c(0, 2.5, NA), 3, list(c("a", "b", "c"))); x; dim(x); names(x); length(x); sum(x, na.rm = TRUE); x & TRUE; !x; as.vector(x); paste(x); x == FALSE; ifelse(x, 1, 2)
+!array(0:1, 2, list(NULL)); !array(integer(), 0, list(character())); dim(!array(0:1, 2, list(NULL))); !array(c(0i, 1), 2, list(c("a", "b"))); !matrix(0:3, 2, dimnames = list(c("a", "b"), NULL))
+#-- not-of-a-numeric-array-times-two
+y <- !array(c(0L, 3L), 2, list(c("p", "q"))); y * 2

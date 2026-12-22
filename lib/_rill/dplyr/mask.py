@@ -230,6 +230,13 @@ def _walk(e, f):
 def _injected(sess, expr):
     """expr with each .data[[i]]'s i replaced by its value, evaluated now in sess.frame, the caller's environment."""
     def f(e):
+        inner = e.args[0][1] if len(e.args) == 1 else None
+        if isinstance(e.fn, Sym) and isinstance(inner, Lang) and isinstance(inner.fn, Sym):
+            if e.fn.name == "!" and inner.fn.name == "!":
+                # (rlang's injection operator here, never two negations)
+                raise NotSupported("!! in a dplyr verb's argument")
+            if e.fn.name == "{" and inner.fn.name == "{" and len(inner.args) == 1 and isinstance(inner.args[0][1], Sym):
+                raise NotSupported("{{ }} in a dplyr verb's argument")
         i = _pronoun_index(e)
         if i is None or e.fn.name != "[[" or isinstance(i, RVector):
             return None

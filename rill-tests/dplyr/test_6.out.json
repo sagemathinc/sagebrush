@@ -515,6 +515,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "ERR ℹ In argument: `z = +...`.\nCaused by error in `\"a\" + 1111111111 * (1111111111 + 1111111111 + 1111111111 + 1111111111 +\n    1111111111)`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "injection-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w\n1 1 2\n2 2 2\n"
+  },
+  {
+   "id": "embrace-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z\n1 1 2\n2 2 4\n"
   }
  ],
  "file": "rill-tests/dplyr/test_6.R",

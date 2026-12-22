@@ -80,11 +80,6 @@
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
    "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
   },
-  "rill-tests/apply/test_2.R#not-of-a-numeric-array-with-dimnames": {
-   "class": "not-implemented",
-   "reason": "! of a numeric array of one dimension: R drops the dim and prints the names as an attribute; refused, not guessed (A1.1's evaluator)",
-   "sha256": "20809f44c771adcd4cc255570c48ee26416cd29d83e7e86161f524684b06b138"
-  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
@@ -984,6 +979,21 @@
    "class": "not-implemented",
    "reason": "R finds lapply()'s own i there; an expression naming one of its variables is refused (A1.4)",
    "sha256": "363bcc39401eae732829f00566be12fc9abbebcedf71680f768daf194c24117e"
+  },
+  "rill-tests/apply/test_2.R#not-of-a-numeric-array-times-two": {
+   "class": "not-implemented",
+   "reason": "R keeps the names attribute of ! of a numeric array in arithmetic; refused (A1.4)",
+   "sha256": "74d8278dc68578c1fa2ca31467673dd62135127a2580bbe8bc433041f832ec61"
+  },
+  "rill-tests/dplyr/test_6.R#injection-refused": {
+   "class": "not-implemented",
+   "reason": "rlang's injection operator !! is refused, never read as two negations (A2)",
+   "sha256": "986468436bd7f888da781f72ca94317a873b52ccdf2d23d03de44234cf06c997"
+  },
+  "rill-tests/dplyr/test_6.R#embrace-refused": {
+   "class": "not-implemented",
+   "reason": "rlang's {{ }} is refused, never read as a block in a block (A2)",
+   "sha256": "f0f76484d1c41a2301308cef2c5b119159f0b978ae1b4fb46a3bcd7892de9f9e"
   }
  },
  "format": 1

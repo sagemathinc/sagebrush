@@ -281,3 +281,9 @@ show(mutate(d, z = "a" & TRUE))
 #-- error-call-18
 library(dplyr, warn.conflicts = FALSE); d <- data.frame(v=1:2); show <- function(e) tryCatch(e, error=function(e) cat("ERR", conditionMessage(e), "\n"))
 show(mutate(d, z = "a" + 1111111111 * (1111111111 + 1111111111 + 1111111111 + 1111111111 + 1111111111)))
+#-- injection-refused
+library(dplyr, warn.conflicts = FALSE)
+k <- 2; mutate(data.frame(v = 1:2), w = !!k)
+#-- embrace-refused
+library(dplyr, warn.conflicts = FALSE)
+f <- function(x) mutate(data.frame(v = 1:2), z = {{ x }}); f(v * 2)
