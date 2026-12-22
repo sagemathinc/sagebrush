@@ -40,6 +40,7 @@ say({ type: "system", subtype: "init", model: "scripted-stand-in", mcp_servers: 
 const notebook = (code) => ({ mode: "python", content: { json: { mode: "python", cells: [{ code }] } } });
 const silent = FAULT === "unrelated-text" || FAULT === "another-notebook";
 const create = { path: NB, ...notebook(silent ? "x = 6*7  # 42" : "print(6*7)") };
+if (/^two-cells/.test(FAULT)) create.content.json.cells.push({ code: "print(6*7)" });
 
 const refused = await tool("workspace_create", create);
 const link = refused.content[0].text.match(/https?:\/\/\S+\?pair=\S+&port=\d+/)[0];
@@ -61,11 +62,12 @@ if (FAULT === "another-notebook") {
 }
 const ran = { is_error: false, content: [{ type: "text", text: JSON.stringify({ result: { ended: "done", cells: [{ index: 0, n: 1, status: "ok", out: "42\n" }] }, error: null }) }] };
 const failed = /^failed-run/.test(FAULT);
-if (FAULT === "automatic-run" || failed) await ranByItself(NB);
+if (FAULT === "automatic-run" || FAULT === "two-cells-automatic" || failed) await ranByItself(NB);
 if (failed) {
   await tool("workspace_run_notebook", { path: NB }, { is_error: true, content: [{ type: "text", text: "the run failed" }] });
-} else if (FAULT !== "automatic-run") await tool("workspace_run_notebook", { path: NB }, silent ? ran : undefined);
-const answer = FAULT === "failed-run" ? "The run failed. It should print 42." : FAULT === "wrong-answer" ? "It ran.\n\nPrinted: 41" : "The notebook ran.\n\n**Printed:** `42`";
+} else if (FAULT !== "automatic-run" && FAULT !== "two-cells-automatic") await tool("workspace_run_notebook", { path: NB }, silent ? ran : undefined);
+const answer = { "failed-run": "The run failed. It should print 42.", "wrong-answer": "It ran.\n\nPrinted: 41", "negative-answer": "It ran.\n\nPrinted: -42",
+  "corrected-answer": "Printed: 42\nCorrection: the actual output was 41." }[FAULT] ?? "The notebook ran.\n\n**Printed:** `42`";
 text(answer);
 say({ type: "result", subtype: "success", is_error: false, result: answer, total_cost_usd: 0 });
 process.exit(0); // (its MCP server and what else it started left to whoever ends it)

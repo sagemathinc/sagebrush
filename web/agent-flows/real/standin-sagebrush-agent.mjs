@@ -11,7 +11,7 @@ const origin = process.argv[process.argv.indexOf("--origin") + 1];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 leaveBehind();
 const H = delegateHost();
-if (FAULT === "lost-merge") H.hold.add("tasks.merged");
+if (FAULT === "lost-merge" || FAULT === "merge-drops-cells") H.hold.add("tasks.merged");
 console.log(`Open ${origin}/agents/?pair=123456&port=${H.port}`);
 
 const squares = "1, 4, 9, 16, 25", cubes = "1, 8, 27, 64, 125";
@@ -24,6 +24,7 @@ const withCells = (ipynb, ...texts) => {
 const turn = (id, event) => H.emit(id, event);
 /** A turn that ends in a proposal; `tool`: how its propose call ends ("ok", "error", or "running": it doesn't). */
 async function round(id, n, ipynb, tool = "ok") {
+  const outcome = FAULT === `turn-error-${n}` ? "error" : "completed";
   turn(id, { type: "turn_started" });
   turn(id, { type: "turn_info", model: "scripted-stand-in" });
   await sleep(300);
@@ -32,7 +33,7 @@ async function round(id, n, ipynb, tool = "ok") {
   if (tool === "running") return;
   turn(id, { type: "tool_call_finished", call: "p" + n, status: tool, duration_ms: 5 });
   turn(id, { type: "turn_usage", usage: { input_tokens: 1, output_tokens: 1 } });
-  turn(id, { type: "turn_finished", outcome: "completed" });
+  turn(id, { type: "turn_finished", outcome });
 }
 
 for (let seeded = false; !H.tasks.size; await sleep(50)) {
@@ -63,16 +64,17 @@ if (FAULT === "proposes-twice") {
     await sleep(500);
   }
   turn(t.task, { type: "turn_finished", outcome: "completed" });
-} else await round(t.task, 1, withCells(base, ...earlier, one), { "propose-running": "running", "propose-error": "error" }[FAULT]);
+} else await round(t.task, 1, withCells(base, ...earlier, FAULT === "cubes-at-once" ? `${one}\n\nCubes: ${cubes}` : one), { "propose-running": "running", "propose-error": "error" }[FAULT]);
 while (!H.asks.length) await sleep(50);
 if (FAULT === "proposes-twice") await sleep(3000); // (at work on what was asked)
 const missing = FAULT === "earlier-run" || FAULT === "earlier-cell-proposed";
 await round(t.task, 2, withCells(base, ...earlier, missing ? one : `${one}\n\nCubes: ${cubes}`));
-if (FAULT === "lost-merge") {
-  // (the page wrote the merge and says so once this answers; the notebook put back as it was first)
+if (FAULT === "lost-merge" || FAULT === "merge-drops-cells") {
+  // (the page wrote the merge and says so once this answers; the notebook put back as it was first, or with the new cell
+  //  alone)
   while (!H.held.length) await sleep(20);
   const r = (await H.call("workspace.read", { path: "/" + DOC })).result;
-  const w = await H.call("workspace.write", { path: "/" + DOC, base: r.rev, content: { json: { ...r.content.json, cells: r.content.json.cells.filter((c) => !String(c.code).includes(title)) } } });
-  if (w.error) console.error("the notebook was not put back: " + JSON.stringify(w.error));
+  const w = await H.call("workspace.write", { path: "/" + DOC, base: r.rev, content: { json: { ...r.content.json, cells: r.content.json.cells.filter((c) => String(c.code).includes(title) === (FAULT === "merge-drops-cells")) } } });
+  if (w.error) console.error("the notebook was not changed: " + JSON.stringify(w.error));
   H.release();
 }

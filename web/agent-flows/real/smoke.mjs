@@ -15,14 +15,40 @@ const rest = (end) => Math.max(1, end - Date.now());
 // ---- the agent's process and everything it starts.  Its processes are found by a mark in their environment, which
 // npx, a shell or an MCP server hands on, so one whose parent has gone (npx's package, a server of a Claude Code that
 // has ended) is still found; by parentage, for one started with another environment; and by having been seen before,
-// once a second while the agent runs and at each step of ending it, so one of those whose parent then goes is still
-// known.  (Only one with another environment whose parent goes within that second is missed.)  A process is known by its
-// pid and its start time, so another that has been given its pid since is never signalled.  They stay in this process
-// group, as Chrome does, so a supervisor's SIGKILL to the group reaches them.  (Linux's /proc; elsewhere, only the
-// process started here is ended.)
+// once a second while the agent runs and at each step of ending it.  The agent runs under a keeper (KEEPER), which
+// whatever loses its parent becomes a child of, so one whose launcher is gone before it was ever seen is found too.  A
+// process is known by its pid and its start time, so another that has been given its pid since is never signalled.
+// They stay in this process group, as Chrome does, so a supervisor's SIGKILL to the group reaches them.  (Linux's /proc;
+// elsewhere, only the process started here is ended.)
 export const MARK = "SAGEBRUSH_SMOKE_RUN";
 const LOOK_MS = 1000, INT_MS = 3000, KILL_MS = 5000;
 const live = new Set();
+
+/** The agent's parent on Linux, a Python program: the command after it, run, its exit code or minus its signal written to
+ *  file 3. It is a subreaper (prctl(2)): a process below it whose parent ends becomes its child, not init's. It stays
+ *  until it is killed, or this process is gone; it isn't told Ctrl-C, and keeps none of the agent's output open. */
+const KEEPER = `
+import ctypes, os, signal, sys
+prctl = ctypes.CDLL(None, use_errno=True).prctl
+parent = os.getppid()
+if prctl(36, 1, 0, 0, 0) or prctl(1, signal.SIGKILL, 0, 0, 0): sys.exit("prctl: " + os.strerror(ctypes.get_errno()))
+if os.getppid() != parent: sys.exit(1)
+agent = os.fork()
+if agent == 0:
+    os.close(3)
+    try: os.execvp(sys.argv[1], sys.argv[1:])
+    except OSError as e:
+        sys.stderr.write(f"{sys.argv[1]}: {e.strerror}\\n"); sys.stderr.flush(); os._exit(127)
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+null = os.open(os.devnull, os.O_RDWR)
+os.dup2(null, 1); os.dup2(null, 2)
+while True:
+    try: pid, status = os.wait()
+    except ChildProcessError: signal.pause()
+    if pid == agent:
+        agent = None
+        os.write(3, str(os.waitstatus_to_exitcode(status)).encode()); os.close(3)
+`;
 
 /** A process's state, parent and start time (proc(5): fields 3, 4 and 22), or null when there is none. */
 function statOf(pid) {
@@ -59,11 +85,13 @@ function endTree(entry) {
   else for (const [signal, ms] of [["SIGINT", INT_MS], ["SIGKILL", KILL_MS]]) {
     const told = new Set();
     for (const end = Date.now() + ms; ; Atomics.wait(cell, 0, 0, 25)) {
-      left = look(entry);
+      left = look(entry).filter((pid) => pid !== entry.keeper);
       if (!left.length || Date.now() > end) break;
       for (const pid of left) if (!told.has(pid) && statOf(pid)?.start === entry.known.get(pid)) { told.add(pid); try { process.kill(pid, signal); } catch {} }
     }
   }
+  // (its keeper last: until then whatever lost its parent is below it)
+  if (entry.keeper && statOf(entry.keeper)?.start === entry.known.get(entry.keeper)) try { process.kill(entry.keeper, "SIGKILL"); } catch {}
   try { rmSync(entry.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
   live.delete(entry);
   return left;
@@ -88,7 +116,7 @@ const NOT_GIVEN = ["ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPI
 /** Starts the agent, in an empty folder of its own (`args(dir)`: its arguments, given that folder).  Its environment is
  *  this one's, less NOT_GIVEN.  All the rest is handed on as it is, a sign-in given in the
  *  environment too (CLAUDE_CODE_OAUTH_TOKEN, or the folder CLAUDE_CONFIG_DIR names); no value is looked at or printed.
- *  `exited`: its exit code, its signal, or why it couldn't start; `known`: its processes seen so far. */
+ *  `exited`: its exit code, its signal, or why it couldn't start; `known`: its processes seen so far, its keeper too. */
 export function launchAgent(command, args) {
   endOnExit();
   const env = { ...process.env };
@@ -96,18 +124,25 @@ export function launchAgent(command, args) {
   const mark = randomUUID(), dir = mkdtempSync(join(tmpdir(), "sb-real-smoke-"));
   let child;
   try {
-    child = spawn(command, args(dir, { [MARK]: mark }), { env: { ...env, [MARK]: mark }, cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+    const argv = [command, ...args(dir, { [MARK]: mark })], options = { env: { ...env, [MARK]: mark }, cwd: dir };
+    child = linux ? spawn("python3", ["-c", KEEPER, ...argv], { ...options, stdio: ["ignore", "pipe", "pipe", "pipe"] }) : spawn(argv[0], argv.slice(1), { ...options, stdio: ["ignore", "pipe", "pipe"] });
   } catch (e) { rmSync(dir, { recursive: true, force: true }); throw e; }
   const entry = { child, mark, dir, known: new Map() };
   live.add(entry);
   if (linux) {
     const p = child.pid && statOf(child.pid);
-    if (p) entry.known.set(child.pid, p.start);
+    if (p) { entry.known.set(child.pid, p.start); entry.keeper = child.pid; }
     entry.looking = setInterval(() => look(entry), LOOK_MS).unref();
   }
   let err = "";
   child.stderr.on("data", (d) => { err = (err + d).slice(-2000); });
-  const exited = new Promise((r) => { child.on("exit", (code, signal) => r(code ?? signal)); child.on("error", (e) => r(String(e.code ?? e))); });
+  // (on Linux the agent's own end is what its keeper writes; the keeper's, without it, is a failure to start or a kill)
+  const exited = new Promise((r) => {
+    let told = "";
+    if (linux) child.stdio[3]?.setEncoding("utf8").on("data", (d) => { told += d; }).on("end", () => { if (told) r(Number(told) < 0 ? Object.keys(constants.signals).find((s) => constants.signals[s] === -told) ?? told : Number(told)); });
+    child.on("exit", (code, signal) => setTimeout(() => r(code ?? signal), linux ? 1000 : 0));
+    child.on("error", (e) => r(String(e.code ?? e)));
+  });
   return { child, exited, known: entry.known, stderr: () => err, close: () => (live.has(entry) ? endTree(entry) : []) };
 }
 
@@ -143,11 +178,12 @@ export async function openBrowser() {
   return { send, ev, until, navigate, close };
 }
 
-/** The workspace's copy of a notebook, its cells ({ type, code, outputs }), read on the notebook page (/). */
+/** The workspace's copy of a notebook, its cells ({ type, code, outputs }: outputs as JSON, "" for none), read on the
+ *  notebook page (/). */
 export async function savedCells(page, origin, path) {
   await page.navigate(origin + "/");
   if (!(await page.until(`!!window.sagebrush?.workspace`, 60_000))) throw new Error("the notebook page has no workspace");
-  return page.ev(`window.sagebrush.workspace.read(${JSON.stringify(path)}).then((r) => (r.content.json ?? r.content).cells.map((c) => ({ type: c.type ?? "code", code: String(c.code ?? "") })))`);
+  return page.ev(`window.sagebrush.workspace.read(${JSON.stringify(path)}).then((r) => (r.content.json ?? r.content).cells.map((c) => ({ type: c.type ?? "code", code: [c.code ?? c.source ?? ""].flat().join(""), outputs: c.outputs?.length ? JSON.stringify(c.outputs) : "" })))`);
 }
 
 /** The pairing link to `path` of this very site in `text`, or null. */

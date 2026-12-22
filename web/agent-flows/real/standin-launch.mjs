@@ -3,6 +3,8 @@
 //   throws              an error nothing catches, on SIGUSR2, with a process left behind
 //   unmarked            a child with an environment of its own, its parent ended first (by the Ctrl-C the child ignores)
 //   unmarked-orphan     the same, its parent gone before the end
+//   unmarked-at-once    the same, its parent gone at once, before anything could see the child
+//   signalled           the agent ended by a signal of its own: that is what its end is said to be
 //   reused-pid          the agent gone, and its pid, and one seen before, another process's now
 //   environment         which variables the agent is given
 import { spawn } from "node:child_process";
@@ -26,10 +28,20 @@ if (MODE === "throws") {
   const agent = start(`import { existsSync } from "node:fs"; import { startUnmarked } from ${PACKAGE}; startUnmarked(); setInterval(() => { if (existsSync("go")) process.exit(0); }, 50);`);
   await told;
   if (MODE === "unmarked-orphan") {
-    while (agent.known.size < 2) await sleep(50);
+    while (agent.known.size < 3) await sleep(50);
     writeFileSync(join(dir, "go"), "");
     await agent.exited;
   }
+  say(agent);
+} else if (MODE === "unmarked-at-once") {
+  const agent = start(`import { startUnmarked } from ${PACKAGE}; startUnmarked().unref(); process.exit(7);`);
+  const code = await agent.exited;
+  await told;
+  if (code !== 7) { console.log("FAIL its exit code: " + code); process.exit(1); }
+  say(agent);
+} else if (MODE === "signalled") {
+  const agent = start(`process.kill(process.pid, "SIGTERM"); setInterval(() => {}, 1000);`), how = await agent.exited, gone = await launchAgent("no-such-program", () => []).exited;
+  console.log("its end: " + how + ", " + gone);
   say(agent);
 } else if (MODE === "reused-pid") {
   const agent = start("");

@@ -33,6 +33,8 @@ async function body({ ok, must, mark, ending }) {
   // (the person has used the site: its Welcome notebook is in their workspace)
   await page.navigate(ORIGIN + "/");
   must(await page.until(`window.sagebrush.workspace.read("/${DOC}").then(() => true)`, 60_000), `the person's workspace has ${DOC}`);
+  const earlier = await savedCells(page, ORIGIN, "/" + DOC);
+  must(earlier.length > 0, `${DOC} has cells to keep`);
 
   // ---- the agent
   const agent = launchAgent("bash", () => ["-c", `${process.env.AGENT ?? "sagebrush-agent"} --origin ${ORIGIN} --port 0`]);
@@ -110,7 +112,8 @@ async function body({ ok, must, mark, ending }) {
   const firstTurns = await finished(1, 0);
   await page.ev(`(${VIEW}.querySelector(".proposal-card").click(), true)`);
   const first = await cellShown();
-  must(first.length === 1 && lists(first[0], SQUARES), "the proposal's diff has the new cell, with the squares", first);
+  // (not the cubes yet: the second round is to show what was asked for only then)
+  must(first.length === 1 && lists(first[0], SQUARES) && !lists(first[0], CUBES), "the proposal's diff has the new cell, with the squares and nothing not asked for yet", first);
 
   // ---- Ask for changes, round 2 (its own heading's number, not the "working on round 2" note the send leaves)
   const number = `Number(${DIALOG}?.querySelector(".sbpv h3")?.textContent.match(/\\d+$/)?.[0] ?? 1)`;
@@ -131,7 +134,10 @@ async function body({ ok, must, mark, ending }) {
   await page.ev(`(${act("merge")}.click(), true)`);
   must(await page.until(`${chip}?.classList.contains("merged")`, 60_000), "the page says it is merged", await page.ev(`${DIALOG}?.querySelector("[role=status]")?.textContent`));
   mark("merged");
-  const saved = (await savedCells(page, ORIGIN, "/" + DOC)).filter((c) => c.code.includes(TITLE));
+  const all = await savedCells(page, ORIGIN, "/" + DOC), saved = all.filter((c) => c.code.includes(TITLE));
+  // (every cell there was, in its order, its text and saved outputs as they were, then the new one: "change nothing else")
+  const kept = all.length === earlier.length + 1 && all.at(-1).code.includes(TITLE) && earlier.every((c, i) => c.type === all[i].type && c.code === all[i].code && (!c.outputs || c.outputs === all[i].outputs));
+  ok(kept, "the saved notebook has every earlier cell as it was, and the new one at the end", { before: earlier.map((c) => c.code.slice(0, 30)), after: all.map((c) => c.code.slice(0, 30)) });
   ok(saved.length === 1 && saved[0].type === "markdown" && lists(saved[0].code, SQUARES) && lists(saved[0].code, CUBES), "the saved notebook has the new cell once, with the squares and the cubes", saved);
 }
 

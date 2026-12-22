@@ -64,23 +64,28 @@ function whyNotRun(all) {
   const run = all.filter((c) => on(c, /^workspace_run_notebook$/)).at(-1);
   if (run) {
     const d = run.result?.data, cells = d?.cells ?? [];
-    return good(run) && d?.ended === "done" && cells.length && cells.every((c) => c.status === "ok") && cells.some((c) => String(c.out ?? "").trim() === "42") ? null : "its run did not succeed with 42";
+    return good(run) && d?.ended === "done" && cells.length && cells.every((c) => c.status === "ok") && cells.filter((c) => String(c.out ?? "").trim() === "42").length === 1 ? null : "its run did not succeed with 42, printed by one cell";
   }
   const read = all.slice(made).filter((c) => on(c, /^workspace_read$/) && good(c)).at(-1)?.result.data;
   const cells = (read?.content?.json ?? read)?.cells ?? [];
-  const outs = cells.filter((c) => PRODUCT.test([c.code ?? c.source].flat().join(""))).flatMap((c) => c.outputs ?? []);
+  const asked = cells.filter((c) => PRODUCT.test([c.code ?? c.source].flat().join(""))), outs = asked.flatMap((c) => c.outputs ?? []);
+  if (asked.length > 1) return "more than the one cell asked for";
   if (outs.some((o) => o.output_type === "error")) return "the notebook read back has an error";
   return outs.map((o) => [o.text ?? ""].flat().join("")).join("").trim() === "42" ? null : "no run, and no output read back";
 }
-/** The outputs the answer reports, one for each "Printed:" line. */
-const reported = (text) => [...text.matchAll(/^\W*printed\W+(.*?)\W*$/gim)].map((m) => m[1]);
+/** Whether the answer ends with the line it was asked for, `Printed: 42` (Markdown's marks apart), and no other line of it
+ *  that says what was printed says otherwise. */
+const reports42 = (text) => {
+  const lines = text.replace(/[*_`]/g, "").split("\n").map((l) => l.trim()).filter(Boolean), said = lines.filter((l) => /^printed\s*:/i.test(l));
+  return said.length > 0 && said.at(-1) === lines.at(-1) && said.every((l) => /^printed\s*:\s*42$/i.test(l));
+};
 
-/** Whether the person sees it: this very notebook shown, and under its cell with 6*7 an output that is 42. */
+/** Whether the person sees it: this very notebook shown, and under its one cell with 6*7 an output that is 42. */
 const SEEN = `(async () => {
   const id = localStorage.getItem("sagebrush-current");
   if (!id || (await window.sagebrush.workspace.list("/", { recursive: true })).find((e) => e.ref === id)?.path !== ${JSON.stringify(NB)}) return false;
-  return [...document.querySelectorAll(".cells > .cell")].some((c) => ${PRODUCT}.test(c.querySelector("textarea")?.value ?? "") &&
-    [...c.querySelectorAll(".out pre.txt")].filter((p) => p.offsetParent).map((p) => p.innerText).join("\\n").trim() === "42");
+  const asked = [...document.querySelectorAll(".cells > .cell")].filter((c) => ${PRODUCT}.test(c.querySelector("textarea")?.value ?? ""));
+  return asked.length === 1 && asked.every((c) => [...c.querySelectorAll(".out pre.txt")].filter((p) => p.offsetParent).map((p) => p.innerText).join("\\n").trim() === "42");
 })()`;
 
 async function body({ ok, must, mark, ending }) {
@@ -127,8 +132,8 @@ async function body({ ok, must, mark, ending }) {
   ok(code === 0, "Claude Code ended normally", { code, err: cc.stderr().slice(-300) });
   const why = whyNotRun([...calls.values()]);
   ok(!why, "the notebook was made and ran, by the tools' results", why);
-  const answer = said.result?.result ?? "", outputs = reported(answer);
-  ok(said.result && !said.result.is_error && outputs.length > 0 && outputs.every((o) => o === "42"), "the agent's answer reports the output, 42", answer.slice(-300));
+  const answer = said.result?.result ?? "";
+  ok(said.result && !said.result.is_error && reports42(answer), "the agent's answer reports the output, 42", answer.slice(-300));
 }
 
 await scenario({ ms: BUDGET_MS, body, summary: () => ({ model: said.model, origin: ORIGIN, notebook: NB, tools: [...calls.values()].map((c) => c.name), cost_usd: said.result?.total_cost_usd ?? null }) });
