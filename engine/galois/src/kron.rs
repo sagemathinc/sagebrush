@@ -17,6 +17,8 @@ pub fn mul_raw(a: &[BigInt], b: &[BigInt], bits: u64) -> Vec<BigInt> {
     }
     let out = a.len() + b.len() - 1;
     if a.len().min(b.len()) <= 6 {
+        let w = crate::meter::limbs_of(bits);
+        crate::meter::products(a.len() as u64 * b.len() as u64, w, w);
         let mut c = vec![BigInt::zero(); out];
         for (i, x) in a.iter().enumerate() {
             if x.is_zero() {
@@ -38,6 +40,7 @@ pub fn mul_raw(a: &[BigInt], b: &[BigInt], bits: u64) -> Vec<BigInt> {
         }
         BigUint::from_slice_u64(&limbs)
     };
+    crate::meter::products(1, (a.len() * slot) as u64, (b.len() * slot) as u64);
     let prod = pack(a) * pack(b);
     let d = prod.to_u64_digits();
     (0..out)
@@ -51,6 +54,9 @@ pub fn mul_raw(a: &[BigInt], b: &[BigInt], bits: u64) -> Vec<BigInt> {
 
 /// a * b mod pk, coefficients of a and b in [0, pk).
 pub fn mul_mod(a: &[BigInt], b: &[BigInt], pk: &BigInt) -> Vec<BigInt> {
+    // (the reductions: a division of 2w limbs by w each)
+    let w = crate::meter::limbs_of(pk.bits());
+    crate::meter::products((a.len() + b.len()) as u64, w, w);
     mul_raw(a, b, pk.bits()).into_iter().map(|c| c.mod_floor(pk)).collect()
 }
 

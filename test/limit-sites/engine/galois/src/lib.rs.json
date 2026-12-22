@@ -8,5 +8,40 @@
   "class": "none",
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
   "reason": "an invariant's degree and exponent, and an example's printout of the largest number of blocks: computations, not limits (re-spelled for the fallible group API)"
+ },
+ "engine/galois/src/lib.rs :: galois_group_with :: let (checked, over) = meter::with_budget(budget, || { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/lib.rs :: galois_group_with :: let budget = (proof == Proof::WhenCheap && WHEN_CHEAP_BUDGET.with(|b| b.get())).then(|| descent.saturating_mul(WHEN_CHEAP_FACTOR).max(WHEN_CHEAP_FLOOR)); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/lib.rs :: galois_group_with :: r.log.push(format!(\"{} ({} units: {} times the descent's {}, at least {})\", meter::OVER, budget.unwrap_or(0), WHEN_CHEAP_FACTOR, descent, WHEN_CHEAP_FLOOR)); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/lib.rs :: galois_group_with :: trace(|| format!(\"units: descent {} in {:.3}s, certificate {} in {:.3}s, budget {:?}\", descent, t_descent, meter::total().wrapping_sub(u_cert), clock() - t_cert, budget)); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/lib.rs :: poly_string :: static WHEN_CHEAP_BUDGET: std::cell::Cell<bool> = const { std::cell::Cell::new(true) }; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/lib.rs :: when_cheap_budget :: WHEN_CHEAP_BUDGET.with(|b| b.set(on)); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/lib.rs :: when_cheap_budget :: pub fn when_cheap_budget(on: bool) { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
  }
 }

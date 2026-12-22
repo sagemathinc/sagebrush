@@ -300,15 +300,40 @@ fn forced_orbit_certificates() {
     assert!(high, "no certificate needed a precision above 1");
 }
 
-/// Proof::WhenCheap proves the huge-index step by the certificate too.
+/// Proof::WhenCheap proves a huge-index step by the certificate too, when
+/// the certificate fits its budget: A17 > PSL(2,16):4 (index 1.1e10), whose
+/// certificate costs less than the descent.
 #[test]
 fn when_cheap_certifies_unproven_steps() {
-    let f = m23(0);
+    let f = z(&[-1, -3, 0, -4, -12, 24, -12, -28, 90, -74, 0, 116, -132, 72, -28, 12, -5, 1]);
     let g = galois_group_with(&f, Proof::WhenCheap).unwrap();
+    assert_eq!(g.label(), "17T6");
     assert!(g.proven && g.certificate.is_some(), "{:?}", g.log);
     // and Proof::Never stays unproven, without a certificate
     let g = galois_group_with(&f, Proof::Never).unwrap();
     assert!(!g.proven && g.certificate.is_none());
+}
+
+/// Over its budget (4 times the descent's work, in meter units), Proof::
+/// WhenCheap skips the certificate: M23's costs about 12 times its descent.
+/// The same group, unproven, and the log says why; Proof::Always proves it.
+/// Without the budget (the test switch: the mutant), WhenCheap proves it.
+#[test]
+fn when_cheap_skips_a_certificate_over_its_budget() {
+    let f = m23(0);
+    let g = galois_group_with(&f, Proof::WhenCheap).unwrap();
+    assert_eq!(g.label(), "23T5");
+    assert!(!g.proven && g.certificate.is_none(), "{:?}", g.log);
+    assert!(g.log.iter().any(|l| l.starts_with("certificate skipped: over the WhenCheap budget")), "{:?}", g.log);
+    let a = galois_group_with(&f, Proof::Always).unwrap();
+    assert_eq!(a.label(), "23T5");
+    assert!(a.proven && a.certificate.is_some(), "{:?}", a.log);
+    sagebrush_galois::when_cheap_budget(false);
+    let u = galois_group_with(&f, Proof::WhenCheap);
+    sagebrush_galois::when_cheap_budget(true);
+    let u = u.unwrap();
+    assert_eq!(u.label(), "23T5");
+    assert!(u.proven && u.certificate.is_some(), "{:?}", u.log);
 }
 
 // ------------------------------------------------------------------ mutants
@@ -526,6 +551,12 @@ fn the_checker_does_not_use_the_solver() {
             assert!(ok, "check.rs imports {}", path);
         }
         assert!(!line.contains("super::") && !line.contains("crate::fq") && !line.contains("crate::zq") && !line.contains("crate::prove") && !line.contains("crate::kron"), "check.rs refers to the solver: {}", line);
+        // (inline paths into the crate: the certificate, the tables and the work meter, which
+        // counts and polls the WhenCheap budget: it can stop a check, never pass one)
+        for (i, _) in line.match_indices("crate::") {
+            let name: String = line[i + 7..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            assert!(["cert", "tables", "meter"].contains(&name.as_str()), "check.rs refers to crate::{}", name);
+        }
     }
     // and its paths into other crates
     for (i, _) in src.match_indices("sagebrush_") {

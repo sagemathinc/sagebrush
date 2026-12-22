@@ -7,7 +7,7 @@ import { join } from "node:path";
 // sb_call, sb_free): galois_group with proof=true builds the certificate of
 // a Galois group and runs the independent checker inside the engine, so a
 // clock, a thread or anything else wasm32-unknown-unknown lacks would trap
-// here.  M23 (Huang, Jackson, Lee, Poonen, Pries, Zhang, arXiv:2608.08538,
+// here; the default's budget counts meter units, no clock either.  M23 (Huang, Jackson, Lee, Poonen, Pries, Zhang, arXiv:2608.08538,
 // Example 1.1): the step A23 > M23 of index 1.3e15, by the 253 heptads.
 function instance() {
   const bytes = readFileSync(join(__dirname, "..", "..", "wasm", "sagebrush-engine.wasm"));
@@ -33,6 +33,8 @@ test("galois_group in wasm: proof=true certifies M23 and a small group", (t) => 
   if (!small.ok || !("certificate" in small.ok)) return t.skip("this engine build predates the certificates (rebuilt at merge)");
   assert.equal(small.ok.proven, true);
   assert.match(small.ok.certificate, /^8T\d+: /);
+  // (and by default: a small certificate is within the budget)
+  assert.equal(JSON.parse(call(e, '{"fn":"galois_group","f":"-2,0,0,0,0,0,0,0,1"}')).ok.proven, true);
   const t0 = performance.now();
   const r = JSON.parse(call(e, `{"fn":"galois_group","f":"${M23}","proof":true}`));
   const ms = performance.now() - t0;
@@ -41,9 +43,15 @@ test("galois_group in wasm: proof=true certifies M23 and a small group", (t) => 
   assert.equal(r.ok.proven, true);
   assert.match(r.ok.certificate, /orbit of 253 7-sets/);
   console.log(`galois_group M23 proof=true in wasm: ${ms.toFixed(0)} ms`);
-  // the default proves it by the certificate too; proof=false leaves it unproven
+  // the default skips it: over its budget (4 times the descent's work, in
+  // meter units, the same here as natively); proof=false leaves it unproven
   const d = JSON.parse(call(e, `{"fn":"galois_group","f":"${M23}"}`));
-  assert.equal(d.ok.proven, true);
+  assert.equal(`${d.ok.n}T${d.ok.k}`, "23T5");
+  assert.equal(d.ok.proven, false);
+  assert.equal(d.ok.certificate, null);
+  const skipped = d.ok.log.find((l: string) => l.startsWith("certificate skipped: over the WhenCheap budget"));
+  assert.ok(skipped, d.ok.log.join("\n"));
+  console.log(`galois_group M23 by default in wasm: ${skipped}`);
   const n = JSON.parse(call(e, `{"fn":"galois_group","f":"${M23}","proof":false}`));
   assert.equal(n.ok.proven, false);
   assert.equal(n.ok.certificate, null);

@@ -159,6 +159,9 @@ fn determinant(mut a: Vec<Vec<BigInt>>) -> BigInt {
                 None => return BigInt::zero(),
             }
         }
+        // (each entry: two products and a division, at about the pivot's size)
+        let w = crate::meter::limbs_of(a[k][k].bits());
+        crate::meter::products(3 * ((n - k - 1) * (n - k - 1)) as u64, w, w);
         for i in k + 1..n {
             for j in k + 1..n {
                 let v = &a[i][j] * &a[k][k] - &a[i][k] * &a[k][j];
@@ -329,6 +332,7 @@ impl Fl {
         if a.is_empty() || b.is_empty() {
             return vec![];
         }
+        crate::meter::words((a.len() * b.len()) as u64);
         let mut c = vec![0u64; a.len() + b.len() - 1];
         for (i, &x) in a.iter().enumerate() {
             if x == 0 {
@@ -575,6 +579,12 @@ trait Coef {
     fn val(&self, a: &Self::C) -> u32;
     /// the residue in (-p^J/2, p^J/2]
     fn sym(&self, a: &Self::C) -> BigInt;
+    /// Charges n products of coefficients to the engine's meter.
+    fn charge(&self, n: u64);
+    /// Charges a product in Z_q of degree d (with its reduction).
+    fn charge_mul(&self, d: usize) {
+        self.charge((d * d + d) as u64);
+    }
     /// The same ring at precision p^j (residues mod p^i, i <= j, are elements).
     fn at(&self, j: u32) -> Self
     where
@@ -661,6 +671,9 @@ impl Coef for Word {
             BigInt::from(*a)
         }
     }
+    fn charge(&self, n: u64) {
+        crate::meter::words(n);
+    }
     fn at(&self, j: u32) -> Word {
         word_ring(self.p, j).expect("a smaller precision fits in a word")
     }
@@ -734,6 +747,25 @@ impl Coef for Big {
             a - &self.pk
         } else {
             a.clone()
+        }
+    }
+    fn charge(&self, n: u64) {
+        let w = crate::meter::limbs_of(self.pk.bits());
+        crate::meter::products(n, w, w);
+    }
+    fn charge_mul(&self, d: usize) {
+        let bits = self.pk.bits();
+        let w = crate::meter::limbs_of(bits);
+        if d >= 6 && bits >= 256 {
+            // (mul_q: one packed product, then the reduction by mu)
+            let l = (d * (2 * w as usize + 1)) as u64;
+            crate::meter::products(1, l, l);
+            crate::meter::products((d * d) as u64, 2 * w, 1);
+            crate::meter::products(d as u64, w, w);
+        } else {
+            crate::meter::products((d * d) as u64, w, w);
+            crate::meter::products((d * d) as u64, 2 * w, 1);
+            crate::meter::products(d as u64, w, w);
         }
     }
     fn at(&self, j: u32) -> Big {
@@ -832,6 +864,7 @@ impl<A: Coef> Zq<A> {
         x.iter().zip(y).map(|(u, v)| self.a.sub(u, v)).collect()
     }
     fn mul(&self, x: &El<A>, y: &El<A>) -> El<A> {
+        self.a.charge_mul(self.d);
         if self.d == 1 {
             return vec![self.a.mul(&x[0], &y[0])];
         }
@@ -853,6 +886,7 @@ impl<A: Coef> Zq<A> {
     }
     /// P(x) given the powers x^0, x^1, .. (at least as many as P's coefficients).
     fn eval_pows(&self, p: &[A::C], pw: &[El<A>]) -> El<A> {
+        self.a.charge((p.len() * self.d) as u64);
         let mut r = self.zero();
         for (c, x) in p.iter().zip(pw) {
             if self.a.is_zero(c) {
@@ -1025,6 +1059,7 @@ impl<'a> Roots<'a> {
                 continue;
             }
             sagebrush_interrupt::check();
+            crate::meter::poll()?;
             let dgq = self.fq.eval(&dg, &self.num.roots[i]);
             let mut r = newton(&self.num.roots[i], self.g, &dg, dgq)?;
             let mut k = i;
@@ -1141,6 +1176,8 @@ fn set_orbit(s: u64, gens: &[Perm], most: u128) -> R<Vec<u64>> {
     while i < out.len() {
         if i % 1024 == 0 {
             sagebrush_interrupt::check();
+            crate::meter::poll()?;
+            crate::meter::words(1024 * gens.len() as u64);
         }
         for g in gens {
             let t = set_image(out[i], g);
@@ -1176,6 +1213,8 @@ fn cosets(n: usize, gens: &[Perm], k: &Group, index: u128) -> R<Vec<Perm>> {
     let mut i = 0;
     while i < reps.len() {
         sagebrush_interrupt::check();
+        crate::meter::poll()?;
+        crate::meter::words((gens.len() * n * k.chain.levels.len().max(1)) as u64);
         for x in gens {
             let c = canonical(&comp(x, &reps[i]), k);
             if seen.insert(c.clone()) {
@@ -1550,6 +1589,7 @@ fn identify_in<A: Coef>(roots: &Roots, zq: &Zq<A>, b: &[u64], o: &OrbitProof) ->
             continue;
         }
         sagebrush_interrupt::check();
+        crate::meter::poll()?;
         let th = &thetas[bi];
         // theta^0 .. theta^m, shared by h, h' and the G_t
         let mut pw = vec![zq.scalar(zq.a.of_u64(1))];
@@ -1589,7 +1629,9 @@ fn identify_in<A: Coef>(roots: &Roots, zq: &Zq<A>, b: &[u64], o: &OrbitProof) ->
     for x in 0..b.len() {
         if x % 64 == 0 {
             sagebrush_interrupt::check();
+            crate::meter::poll()?;
         }
+        zq.a.charge((b.len() * zq.d) as u64);
         for y in x + 1..b.len() {
             let v = zq.val(&zq.sub(&thetas[x], &thetas[y]));
             let ex = e[x].unwrap().max(e[y].unwrap());
@@ -1641,6 +1683,8 @@ fn identity(g: &[BigInt], o: &OrbitProof) -> R<()> {
     let gl: Vec<_> = o.g.iter().map(|p| limbs(p)).collect();
     let ql: Vec<_> = o.q.iter().map(|p| limbs(p)).collect();
     let fl = limbs(g);
+    let count = |v: &[(bool, Vec<u64>)]| v.iter().map(|(_, d)| d.len() as u64).sum::<u64>();
+    let limbs_total = count(&hl) + count(&dl) + count(&fl) + gl.iter().map(|v| count(v)).sum::<u64>() + ql.iter().map(|v| count(v)).sum::<u64>();
     let len = (2 * m).saturating_sub(1).max(1);
     let size = len.next_power_of_two();
     let mut covered = 0u64;
@@ -1649,8 +1693,11 @@ fn identity(g: &[BigInt], o: &OrbitProof) -> R<()> {
             break;
         }
         sagebrush_interrupt::check();
+        crate::meter::poll()?;
         let md = Modulus::new(l);
         covered += 63 - l.leading_zeros() as u64;
+        // (the residues of the coefficients, and the pointwise products)
+        crate::meter::words(limbs_total + ((n + 1) * (k + 2) * size) as u64);
         let red = |v: &[(bool, Vec<u64>)]| -> Vec<u64> {
             v.iter()
                 .map(|(neg, d)| {
@@ -1734,6 +1781,7 @@ impl Ntt {
         Ntt { md, size, w, wi, wp, wip, rev, inv_size: md.inv(size as u64 % l).unwrap() }
     }
     fn run(&self, a: &mut [u64], w: &[u64], wp: &[u64]) {
+        crate::meter::transforms((self.size as u64) * self.size.trailing_zeros() as u64 / 2);
         let l = self.md.n;
         let n = self.size;
         for i in 0..n {
@@ -1916,6 +1964,7 @@ fn value_in<A: Coef>(roots: &Roots, zq: &Zq<A>, f: &Poly, reps: &[Perm], v: &Val
     let Some(low) = word_ring(zq.a.p(), 1) else {
         for t in reps.iter().skip(1) {
             sagebrush_interrupt::check();
+            crate::meter::poll()?;
             ensure!(eval_poly(zq, f, &x, t) != want, "the value at another coset equals it");
         }
         return Ok(());
@@ -1925,6 +1974,7 @@ fn value_in<A: Coef>(roots: &Roots, zq: &Zq<A>, f: &Poly, reps: &[Perm], v: &Val
     let wl = zl.scalar(zl.a.of_big(&v.value));
     for t in reps.iter().skip(1) {
         sagebrush_interrupt::check();
+        crate::meter::poll()?;
         if eval_poly(&zl, f, &xl, t) != wl {
             continue;
         }
@@ -1958,6 +2008,7 @@ fn values_in<A: Coef>(roots: &Roots, zq: &Zq<A>, f: &Poly, fixed: &[&Perm], tsch
     let x: Vec<El<A>> = r.iter().map(|y| zq.eval(&tc, y)).collect();
     for t in fixed {
         sagebrush_interrupt::check();
+        crate::meter::poll()?;
         let v = eval_poly(zq, f, &x, t);
         let integral = v[1..].iter().all(|c| zq.a.is_zero(c)) && zq.a.sym(&v[0]).abs() < *bound;
         ensure!(!integral, "a conjugate fixed by the Frobenius has an integral value");

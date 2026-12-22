@@ -180,6 +180,8 @@ pub(crate) fn chain(inp: &ChainInput, roots: &Roots) -> Result<cert::Certificate
         } else {
             match orbit_proof(inp.g, &lifts, rec, &ggens, &kgens, &c) {
                 Ok(o) => cert::StepProof::Orbit(o),
+                // (over the budget: no fallback)
+                Err(e) if crate::meter::over() => return Err(e),
                 Err(e) => {
                     trace(|| format!("cert: {} > {}: {}; by the integral value", h.label(), groups[j - 1].label(), e));
                     value()
@@ -212,6 +214,8 @@ fn witness(inp: &ChainInput, mi: usize, m: &TGroup) -> Result<cert::Witness, Str
     let last = inp.frob.last().map_or(2, |x| x.0);
     for p in primes_from(last).take(2000) {
         sagebrush_interrupt::check();
+        crate::meter::poll()?;
+        crate::meter::words((inp.g.len() * inp.g.len()) as u64);
         if (inp.disc % BigInt::from(p)).is_zero() {
             continue;
         }
@@ -246,6 +250,7 @@ fn set_orbit(s: u64, gens: &[Perm]) -> Vec<u64> {
     while i < out.len() {
         if i % 1024 == 0 {
             sagebrush_interrupt::check();
+            crate::meter::words(1024 * gens.len() as u64);
         }
         for g in gens {
             let t = set_image(out[i], g);
@@ -383,6 +388,10 @@ fn choose_t(roots: &Roots, b: &[u64]) -> Result<(Vec<BigInt>, u32), String> {
         candidates.push(t);
     }
     for t in &candidates {
+        sagebrush_interrupt::check();
+        crate::meter::poll()?;
+        // (the sums over the sets in F_q: a vector of D words for each point of each set)
+        crate::meter::products((b.len() * n) as u64, fq.degree() as u64, 1);
         let tu: Vec<u64> = t.iter().map(|c| c.mod_floor(&BigInt::from(fq.p)).to_u64().unwrap()).collect();
         let tv: Vec<El> = roots
             .r0
@@ -430,8 +439,12 @@ fn choose_t(roots: &Roots, b: &[u64]) -> Result<(Vec<BigInt>, u32), String> {
                 .collect();
             let mut e = vec![0u32; b.len()];
             let mut ok = true;
+            let w = crate::meter::limbs_of(zq.pk.bits());
             'pairs: for x in 0..b.len() {
                 sagebrush_interrupt::check();
+                crate::meter::poll()?;
+                // (each pair: a difference, its reduction and its valuation, coefficient by coefficient)
+                crate::meter::products((4 * (b.len() - x) * zq.degree()) as u64, w, 1);
                 for y in x + 1..b.len() {
                     let v = val(&zq, &zq.sub(&th[x], &th[y]));
                     if v >= k0 {
@@ -537,9 +550,10 @@ fn padd(a: &[BigInt], b: &[BigInt], pk: &BigInt) -> Vec<BigInt> {
 
 /// (prod P, sum_O N_O prod_(O' != O) P_O') over the leaves (P_O, N_O), by a
 /// balanced product tree.
-fn combine(mut leaves: Vec<(Vec<BigInt>, Vec<Vec<BigInt>>)>, pk: &BigInt) -> (Vec<BigInt>, Vec<Vec<BigInt>>) {
+fn combine(mut leaves: Vec<(Vec<BigInt>, Vec<Vec<BigInt>>)>, pk: &BigInt) -> Result<(Vec<BigInt>, Vec<Vec<BigInt>>), String> {
     while leaves.len() > 1 {
         sagebrush_interrupt::check();
+        crate::meter::poll()?;
         let mut next = vec![];
         let mut it = leaves.into_iter();
         while let Some((p1, n1)) = it.next() {
@@ -554,7 +568,7 @@ fn combine(mut leaves: Vec<(Vec<BigInt>, Vec<Vec<BigInt>>)>, pk: &BigInt) -> (Ve
         }
         leaves = next;
     }
-    leaves.pop().unwrap()
+    Ok(leaves.pop().unwrap())
 }
 
 fn sym(x: &BigInt, pk: &BigInt) -> BigInt {
@@ -613,6 +627,9 @@ fn orbit_proof(g: &[BigInt], lifts: &Lifts, rec: &StepRecord, ggens: &[Perm], kg
     let et = (k.max(n - k) as f64 * (lr + 1.0)).min((n as u64 + norm2) as f64);
     let extra = et.ceil() as u64 + 64 - (m as u64).leading_zeros() as u64 + 16;
     let mut kbits = (full * 45 / 100).max(256).min(full);
+    // (the memory of the first trial, before lifting the roots for it: a
+    // certificate that cannot fit is refused before that work)
+    drop(sagebrush_ledger::reserve("a Galois certificate", orbit_bytes(roots, m, digits(roots, kbits).1)).map_err(|e| e.to_string())?);
     // (the roots once, to 55% of the bound: enough for most retries)
     lifts.at(digits(roots, (full * 55 / 100).max(kbits)).1);
     loop {
@@ -654,6 +671,16 @@ fn digits(roots: &Roots, kbits: u64) -> (u32, u32) {
     (kdig, kdig + 2 * vp(dd as u64, p) + fact_v + 1)
 }
 
+/// The memory of orbit_data for an orbit of m sets with the roots at p^kk:
+/// the roots and the leaves at that precision, then the output.
+fn orbit_bytes(roots: &Roots, m: usize, kk: u32) -> u64 {
+    let n = roots.r0.len() as u64;
+    let dd = roots.fq.degree() as u64;
+    let word = (kk as f64 * (roots.fq.p as f64).log2() / 64.0).ceil() as u64 + 2;
+    let m = m as u64;
+    (n + 2).saturating_mul(m + 1).saturating_mul(8 * 3).saturating_mul(word).saturating_add(n.saturating_mul(dd).saturating_mul(8 * 4).saturating_mul(word))
+}
+
 enum Data {
     Done(Vec<BigInt>, Vec<Vec<BigInt>>),
     /// h fits, and G and Q need about this precision
@@ -672,12 +699,8 @@ fn orbit_data(g: &[BigInt], lifts: &Lifts, b: &[u64], t: &[BigInt], k: usize, kb
     let m = b.len();
     let p = roots.fq.p;
     let dd = roots.fq.degree();
-    let lp = (p as f64).log2();
     let (kdig, kk) = digits(roots, kbits);
-    // memory: the roots and the leaves at this precision, then the output
-    let word = (kk as f64 * lp / 64.0).ceil() as u64 + 2;
-    let bytes = (n as u64 + 2) * (m as u64 + 1) * 8 * word * 3 + (n as u64) * dd as u64 * 8 * word * 4;
-    let _r = sagebrush_ledger::reserve("a Galois certificate", bytes).map_err(|e| e.to_string())?;
+    let _r = sagebrush_ledger::reserve("a Galois certificate", orbit_bytes(roots, m, kk)).map_err(|e| e.to_string())?;
     let t0 = clock();
     let (zq, rts) = lifts.at(kk);
     trace(|| format!("cert: roots at p^{} in {:.3}s", kk, clock() - t0));
@@ -703,6 +726,7 @@ fn orbit_data(g: &[BigInt], lifts: &Lifts, b: &[u64], t: &[BigInt], k: usize, kb
             continue;
         }
         sagebrush_interrupt::check();
+        crate::meter::poll()?;
         let mut d = 0usize;
         let mut x = s;
         loop {
@@ -754,7 +778,7 @@ fn orbit_data(g: &[BigInt], lifts: &Lifts, b: &[u64], t: &[BigInt], k: usize, kb
         orbits.push((s, ratio, theta, ho));
     }
     if let Some(extra) = trial {
-        let (h, _) = combine(orbits.iter().map(|o| (o.3.clone(), vec![])).collect(), &pk);
+        let (h, _) = combine(orbits.iter().map(|o| (o.3.clone(), vec![])).collect(), &pk)?;
         let top = h.iter().map(|x| sym(x, &pkk).bits()).max().unwrap_or(0);
         trace(|| format!("cert: h has {} bits at precision {}", top, kbits));
         if top + 48 > kbits {
@@ -769,6 +793,7 @@ fn orbit_data(g: &[BigInt], lifts: &Lifts, b: &[u64], t: &[BigInt], k: usize, kb
     let mut leaves: Vec<(Vec<BigInt>, Vec<Vec<BigInt>>)> = vec![];
     for (s, ratio, theta, ho) in orbits {
         sagebrush_interrupt::check();
+        crate::meter::poll()?;
         let d = ho.len() - 1;
         let ins: Vec<&Elt> = (0..n).filter(|&i| s >> i & 1 == 1).map(|i| &rts[i]).collect();
         let ta = clock();
@@ -802,11 +827,13 @@ fn orbit_data(g: &[BigInt], lifts: &Lifts, b: &[u64], t: &[BigInt], k: usize, kb
             })
             .collect();
         let a: Vec<Vec<BigInt>> = cs.iter().map(|ct| us.iter().map(|u| div_small(&trace_dot(ct, u), ratio, p, &pk)).collect()).collect();
+        // (the traces' products: D^2 per beta_l, D per (t, l))
+        crate::meter::products((d * dd * dd + cs.len() * d * dd) as u64, crate::meter::limbs_of(pk.bits()), crate::meter::limbs_of(pk.bits()));
         tsplit[1] += clock() - ta;
         leaves.push((ho, a));
     }
     let ta = clock();
-    let (h, nums) = combine(leaves, &pk);
+    let (h, nums) = combine(leaves, &pk)?;
     trace(|| format!("cert: factors {:.3}s, orbit data {:.3}s, tree {:.3}s", tsplit[0], tsplit[1], clock() - ta));
     // to the precision that survived the divisions, symmetric
     let h: Vec<BigInt> = h.iter().map(|x| sym(x, &pkk)).collect();

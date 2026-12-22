@@ -56,6 +56,8 @@ impl Zq {
         let mut c = if d >= 6 && self.pk.bits() >= 256 {
             crate::kron::mul_raw(a, b, self.pk.bits())
         } else {
+            let w = crate::meter::limbs_of(self.pk.bits());
+            crate::meter::products((d * d) as u64, w, w);
             let mut c = vec![BigInt::zero(); 2 * d - 1];
             for (i, x) in a.iter().enumerate() {
                 if x.is_zero() {
@@ -67,6 +69,8 @@ impl Zq {
             }
             c
         };
+        // (the reduction mod m, its coefficients below p, then mod p^k)
+        crate::meter::products((d * d + d) as u64, crate::meter::limbs_of(self.pk.bits()), 1);
         for i in (d..2 * d - 1).rev() {
             let q = std::mem::take(&mut c[i]);
             if q.is_zero() {
@@ -181,6 +185,8 @@ impl Small {
     }
     pub fn mul(&self, a: &SElt, b: &SElt) -> SElt {
         let d = self.m.len() - 1;
+        // (2 d^2 products, each reduced by a division of u128: three word products' time)
+        crate::meter::words((6 * d * d) as u64);
         let pk = self.pk as u128;
         if d == 1 {
             return vec![((a[0] as u128 * b[0] as u128) % pk) as u64];

@@ -23,5 +23,25 @@
   "class": "none",
   "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
   "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/tests/certificate.rs :: when_cheap_skips_a_certificate_over_its_budget :: assert!(g.log.iter().any(|l| l.starts_with(\"certificate skipped: over the WhenCheap budget\")), \"{:?}\", g.log); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/tests/certificate.rs :: when_cheap_skips_a_certificate_over_its_budget :: fn when_cheap_skips_a_certificate_over_its_budget() { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/tests/certificate.rs :: when_cheap_skips_a_certificate_over_its_budget :: sagebrush_galois::when_cheap_budget(false); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/tests/certificate.rs :: when_cheap_skips_a_certificate_over_its_budget :: sagebrush_galois::when_cheap_budget(true); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
  }
 }

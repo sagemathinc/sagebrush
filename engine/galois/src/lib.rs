@@ -51,8 +51,9 @@
 //! The lower bound rules out each maximal subgroup of the result by a
 //! Frobenius cycle type, the discriminant, or non-integral invariant values.
 //! With Proof::WhenCheap a certificate is built when the descent took a
-//! step (unproven if it is refused); Proof::Always always builds and checks
-//! one, or returns an error; Proof::Never gives the descent's answer, unproven beyond the
+//! step, within a work budget of WHEN_CHEAP_FACTOR times the descent's own
+//! (meter.rs; unproven if it is refused or over the budget); Proof::Always
+//! always builds and checks one, or returns an error; Proof::Never gives the descent's answer, unproven beyond the
 //! cycle types (48 bits of p-adic precision beyond the bound for each step;
 //! no probability bound is claimed), like Magma's GaloisGroup before
 //! GaloisProof.
@@ -61,6 +62,7 @@ pub mod cert;
 pub mod check;
 pub mod fq;
 mod kron;
+mod meter;
 mod prove;
 pub mod tables;
 pub mod zq;
@@ -88,8 +90,8 @@ pub struct GaloisGroup {
     pub log: Vec<String>,
     /// the certificate that proves the result (cert.rs), when one was built:
     /// with `Proof::Always`, and with `Proof::WhenCheap` when a step of the
-    /// descent was not proven otherwise; it has been accepted by the
-    /// independent checker (check.rs)
+    /// descent was not proven otherwise and the certificate was within its
+    /// budget; it has been accepted by the independent checker (check.rs)
     pub certificate: Option<cert::Certificate>,
 }
 
@@ -155,6 +157,9 @@ fn det(mut a: Vec<Vec<BigInt>>) -> BigInt {
                 None => return BigInt::zero(),
             }
         }
+        // (each entry: two products and a division, at about the pivot's size)
+        let w = meter::limbs_of(a[k][k].bits());
+        meter::products(3 * ((n - k - 1) * (n - k - 1)) as u64, w, w);
         for i in k + 1..n {
             for j in k + 1..n {
                 // (the minor in one buffer, divided exactly by the last pivot into it)
@@ -913,6 +918,8 @@ impl Roots {
         };
         let apply_phi = |a: &Elt| -> Elt {
             let v = phi_pows.as_ref().unwrap();
+            let w = meter::limbs_of(zq.pk.bits());
+            meter::products((d * d + d) as u64, w, w);
             let mut out = vec![BigInt::zero(); d];
             for (j, c) in a.iter().enumerate() {
                 if c.is_zero() {
@@ -1109,11 +1116,33 @@ fn poly_string(t: &[BigInt]) -> String {
     s
 }
 
+/// Proof::WhenCheap's certificate may take this many times the descent's
+/// own work, both in the engine's meter units (meter.rs; no clock, so the
+/// same on every target) ...
+const WHEN_CHEAP_FACTOR: u64 = 4;
+/// ... and at least this many (about 0.1 s on a 2026 x86-64 core): after a
+/// descent of a few milliseconds, a certificate's fixed costs (its prime
+/// searches, the tables' subgroups) would otherwise decide.
+const WHEN_CHEAP_FLOOR: u64 = 100_000_000;
+
+thread_local! {
+    static WHEN_CHEAP_BUDGET: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Tests only: give Proof::WhenCheap's certificate no budget (on this thread).
+#[doc(hidden)]
+pub fn when_cheap_budget(on: bool) {
+    WHEN_CHEAP_BUDGET.with(|b| b.set(on));
+}
+
 /// How hard to work on proofs of the descent steps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Proof {
-    /// certify the result when the descent took a step; unproven if the
-    /// certificate cannot be built or is refused (the default)
+    /// certify the result when the descent took a step, if the certificate
+    /// fits in WHEN_CHEAP_FACTOR times the descent's work (in meter units,
+    /// at least WHEN_CHEAP_FLOOR); unproven if it does not ("certificate
+    /// skipped: over the WhenCheap budget" in the log), cannot be built or
+    /// is refused (the default)
     WhenCheap,
     /// build and check a certificate (cert.rs), however long it takes, or
     /// return an error
@@ -1130,6 +1159,9 @@ pub fn galois_group(f: &[BigInt]) -> Result<GaloisGroup, String> {
 
 /// The same, choosing how much to prove.
 pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, String> {
+    // (the descent's own work, in meter units: WhenCheap's certificate gets a multiple)
+    let units_at_start = meter::total();
+    let t_start = clock();
     let mut f: Vec<BigInt> = f.to_vec();
     while f.last().map_or(false, |c| c.is_zero()) {
         f.pop();
@@ -1396,14 +1428,25 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
     }
     let mut r = result(&groups[cur], proven, log);
     if proof == Proof::Always || (proof == Proof::WhenCheap && !proven) {
-        // the certificate, and the independent checker's verdict on it
+        // the certificate, and the independent checker's verdict on it: with
+        // Proof::WhenCheap within WHEN_CHEAP_FACTOR times the descent's units
+        // (at least WHEN_CHEAP_FLOOR), else skipped
+        let descent = meter::total().wrapping_sub(units_at_start);
+        let t_descent = clock() - t_start;
+        let budget = (proof == Proof::WhenCheap && WHEN_CHEAP_BUDGET.with(|b| b.get())).then(|| descent.saturating_mul(WHEN_CHEAP_FACTOR).max(WHEN_CHEAP_FLOOR));
         let t_cert = clock();
-        let inp = prove::ChainInput { g: &g, disc: &disc, even, frob: &frob_types, steps: &steps_rec, fin: cur, rejected: &rejected };
-        let built = prove::chain(&inp, &roots);
-        trace(|| format!("certificate built in {:.3}s", clock() - t_cert));
-        let t_check = clock();
-        let checked = built.and_then(|c| check::check(&f, &c).map(|_| c).map_err(|e| format!("the certificate was refused: {}", e)));
-        trace(|| format!("certificate checked in {:.3}s", clock() - t_check));
+        let u_cert = meter::total();
+        let (checked, over) = meter::with_budget(budget, || {
+            let inp = prove::ChainInput { g: &g, disc: &disc, even, frob: &frob_types, steps: &steps_rec, fin: cur, rejected: &rejected };
+            let built = prove::chain(&inp, &roots);
+            let u_built = meter::total();
+            trace(|| format!("certificate built in {:.3}s, {} units", clock() - t_cert, u_built.wrapping_sub(u_cert)));
+            let t_check = clock();
+            let checked = built.and_then(|c| check::check(&f, &c).map(|_| c).map_err(|e| format!("the certificate was refused: {}", e)));
+            trace(|| format!("certificate checked in {:.3}s, {} units", clock() - t_check, meter::total().wrapping_sub(u_built)));
+            checked
+        });
+        trace(|| format!("units: descent {} in {:.3}s, certificate {} in {:.3}s, budget {:?}", descent, t_descent, meter::total().wrapping_sub(u_cert), clock() - t_cert, budget));
         match checked {
             Ok(c) => {
                 r.proven = true;
@@ -1411,6 +1454,10 @@ pub fn galois_group_with(f: &[BigInt], proof: Proof) -> Result<GaloisGroup, Stri
                 r.certificate = Some(c);
             }
             Err(e) if proof == Proof::Always => return Err(format!("proof=True: {}", e)),
+            Err(_) if over => {
+                r.proven = false;
+                r.log.push(format!("{} ({} units: {} times the descent's {}, at least {})", meter::OVER, budget.unwrap_or(0), WHEN_CHEAP_FACTOR, descent, WHEN_CHEAP_FLOOR));
+            }
             Err(e) => {
                 r.proven = false;
                 r.log.push(format!("not proven: {}", e));

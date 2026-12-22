@@ -16,7 +16,8 @@ M23 polynomial did not finish within its 1200 s cap (nor within an hour on a sha
 The target was at most 10x the unproven time on the degree-23 rows, and under 60 s for M23:
 the M23 rows take 1.25-1.28 s, 8.9-9.1x; every degree-23 row is within 9.1x.  Harder M23
 inputs exceed 10x: Tschirnhausen transforms of the M23 polynomials took 11-48x and f(x + 5)
-12-13x, all well under 60 s (an independent verification's single runs on a loaded machine).
+12-13x, all well under 60 s (an independent verification's single runs on a loaded machine;
+on this machine f(x + 5) 12.1x and two Tschirnhausen transforms 18.6-18.7x, below).
 
 | row | group | master: unproven (s) | master: proof=True | this branch: proven (s) | proven / unproven | Magma 2.18 GaloisGroup, unproven (s) | how |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -63,3 +64,43 @@ the factor and cofactor of f over Z_q 0.27 s and the orbit's traces 0.13 s; the 
 of h, G and Q 0.25 s); the checker 0.4 s (identification of the roots of h at precision p^1:
 0.06 s; the identity h | h'^2 f_i - sum G_a Q_b modulo 68 word primes, 4114 bits: 0.33 s).
 In WebAssembly (the engine module, node 24) M23 with proof=true takes about 3.1 s.
+
+## The default: Proof::WhenCheap and its budget
+
+By default (`galois_group(f)`, `Proof::WhenCheap`) the certificate is built and checked within
+a work budget: 4 times the descent's own work in the engine's meter units, and at least 100M
+units (about 0.1 s here). The units are counted, not timed, so WebAssembly meets the same
+budget: by default the first M23 polynomial stops at 243332988 units of a 60833247-unit
+descent, natively and in the engine module alike. Over the budget the same group is returned,
+unproven, its log saying "certificate skipped: over the WhenCheap budget (...)"; `proof=True`
+has no budget. Of the 1118 test rows of `engine/galois/tests/data`, 1102 are proven by default;
+the other 16 are over the budget, with the same groups: M23 (2 rows), 23T1 (3), 23T2 (2), 19T2
+(2), 12T13 (2), 12T39 (2), 12T37, 12T38 and 12T79. A skipped certificate still costs its work
+up to the budget: the default takes 2.4-4.3 times the unproven time on these rows (the units
+run ahead of the time, relative to the descent's, by up to 2.9 times: see
+notes/galois-certificates.md).
+
+The same machine and method with `--when-cheap 1`, Dec 22 2026: the M23 rows, three transforms of
+the first (f(x + 5) and the Tschirnhausen transforms by y^2 + y and y^2 - 3y + 1), and the rows
+of `prime-degree-magma.txt` that the default leaves unproven, with its 17T2 rows. The other 42
+rows there are proven by default in the time of `proof=True` (up to 2.1 times unproven). The 17T2
+rows' `proof=True` fell from 17.7 s and 24.4 s to 9.6 s and 8.2 s with this change: the orbit
+certificate of their step 17T7 > 17T6 would need 2 GB, and is now refused before its roots are
+lifted (17 s), not after; the step is proven by its integral value instead.
+
+| row | group | unproven (s) | proof=True (s) | ratio | default (s) | default / unproven | proven by default |
+|---|---|---:|---:|---:|---:|---:|---|
+| M(23) paper-ex1.1 | 23T5 | 0.136 | 1.231 | 9.0 | 0.468 | 3.4 | no (over the budget) |
+| M(23) paper-ex3.4 | 23T5 | 0.134 | 1.181 | 8.8 | 0.477 | 3.6 | no (over the budget) |
+| M(23) f(x + 5) | 23T5 | 0.138 | 1.676 | 12.1 | 0.442 | 3.2 | no (over the budget) |
+| M(23) Tschirnhausen y^2 + y | 23T5 | 0.138 | 2.579 | 18.7 | 0.541 | 3.9 | no (over the budget) |
+| M(23) Tschirnhausen y^2 - 3y + 1 | 23T5 | 0.142 | 2.649 | 18.6 | 0.548 | 3.8 | no (over the budget) |
+| 17T2 magma | 17T2 | 4.906 | 9.575 | 2.0 | 9.565 | 1.9 | yes |
+| 17T2 magma | 17T2 | 2.894 | 8.189 | 2.8 | 8.213 | 2.8 | yes |
+| 19T2 magma | 19T2 | 0.077 | 0.646 | 8.4 | 0.328 | 4.3 | no (over the budget) |
+| 19T2 magma | 19T2 | 0.078 | 0.531 | 6.8 | 0.224 | 2.9 | no (over the budget) |
+| 23T1 magma | 23T1 | 0.324 | 1.295 | 4.0 | 0.808 | 2.5 | no (over the budget) |
+| 23T1 magma | 23T1 | 0.342 | 1.406 | 4.1 | 0.850 | 2.5 | no (over the budget) |
+| 23T1 magma | 23T1 | 0.341 | 1.468 | 4.3 | 0.812 | 2.4 | no (over the budget) |
+| 23T2 magma | 23T2 | 0.226 | 1.555 | 6.9 | 0.626 | 2.8 | no (over the budget) |
+| 23T2 magma | 23T2 | 0.283 | 1.822 | 6.4 | 0.772 | 2.7 | no (over the budget) |
