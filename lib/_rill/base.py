@@ -14,6 +14,7 @@ import math
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .gl import gl
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
@@ -1678,6 +1679,10 @@ def _lazy(module, name):
             from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
+        elif module == "setnames":
+            from .setnames import ENTRIES
+        elif module == "subset":
+            from .subset import ENTRIES
         elif module == "rowcol":
             from .rowcol import ENTRIES
         elif module == "messages":
@@ -1694,6 +1699,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "specfn":
+            from .specfn import ENTRIES
         elif module == "library":
             from .library import ENTRIES
         elif module == "sysenv":
@@ -1755,6 +1762,10 @@ transform_ = _lazy("withdata", "transform")
 message_ = _lazy("messages", "message")
 # (tries.py, loaded at the first call: try)
 try_ = _lazy("tries", "try")
+# (setNames(): setnames.py, loaded at the first call)
+set_names_ = _lazy("setnames", "setNames")
+# (subset(): subset.py, loaded at the first call)
+subset_ = _lazy("subset", "subset")
 # (assertions.py, loaded at the first call: stopifnot)
 stopifnot_ = _lazy("assertions", "stopifnot")
 # (rowcol.py, loaded at the first call: colSums and the rest, colnames and rownames)
@@ -2058,6 +2069,7 @@ FORMALS = {
     "is.factor": Closure("x", required=("x",)),
     "is.ordered": Closure("x", required=("x",)),
     "droplevels": Closure("x", DOTS, required=("x",)),
+    "gl": Closure("n", "k", "length", "labels", "ordered", required=("n", "k")),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
                    required=("x",)),
@@ -2107,6 +2119,8 @@ FORMALS = {
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
     "transform": Closure("_data", DOTS, required=("_data",)),
+    "setNames": Closure("object", "nm", required=("nm",)),
+    "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
     "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
@@ -2262,6 +2276,16 @@ BUILTINS["is.integer"] = is_integer
 BUILTINS["is.double"] = is_double
 BUILTINS["is.complex"] = is_complex
 BUILTINS["Re"] = Re_
+# (plan80 family 2: Mod, Arg and Conj, cplx.py)
+Mod_ = _lazy("cplx", "Mod")
+Arg_ = _lazy("cplx", "Arg")
+Conj_ = _lazy("cplx", "Conj")
+BUILTINS["Mod"] = Mod_
+BUILTINS["Arg"] = Arg_
+BUILTINS["Conj"] = Conj_
+FORMALS["Mod"] = Primitive("z")
+FORMALS["Arg"] = Primitive("z")
+FORMALS["Conj"] = Primitive("z")
 BUILTINS["isTRUE"] = isTRUE_
 BUILTINS["isFALSE"] = isFALSE_
 BUILTINS["all.equal"] = all_equal_
@@ -2293,8 +2317,8 @@ BUILTINS["eapply"] = eapply_
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
 suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
-BUILTINS["library"] = library_
 data_ = _lazy("datasets", "data")
+BUILTINS["library"] = library_
 BUILTINS["data"] = data_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
@@ -2335,6 +2359,8 @@ BUILTINS["with"] = with_
 BUILTINS["transform"] = transform_
 BUILTINS["message"] = message_
 BUILTINS["try"] = try_
+BUILTINS["setNames"] = set_names_
+BUILTINS["subset"] = subset_
 BUILTINS["stopifnot"] = stopifnot_
 BUILTINS["colSums"] = col_sums_
 BUILTINS["colMeans"] = col_means_
@@ -2370,6 +2396,37 @@ BUILTINS["ceiling"] = ceiling_
 BUILTINS["trunc"] = trunc_
 BUILTINS["round"] = round_
 BUILTINS["signif"] = signif_
+# (plan80 family 2, the elementary functions: mathfn.py)
+sin_ = _lazy("mathfn", "sin")
+cos_ = _lazy("mathfn", "cos")
+tan_ = _lazy("mathfn", "tan")
+asin_ = _lazy("mathfn", "asin")
+acos_ = _lazy("mathfn", "acos")
+atan_ = _lazy("mathfn", "atan")
+sinpi_ = _lazy("mathfn", "sinpi")
+cospi_ = _lazy("mathfn", "cospi")
+tanpi_ = _lazy("mathfn", "tanpi")
+sign_ = _lazy("mathfn", "sign")
+BUILTINS["sin"] = sin_
+BUILTINS["cos"] = cos_
+BUILTINS["tan"] = tan_
+BUILTINS["asin"] = asin_
+BUILTINS["acos"] = acos_
+BUILTINS["atan"] = atan_
+BUILTINS["sinpi"] = sinpi_
+BUILTINS["cospi"] = cospi_
+BUILTINS["tanpi"] = tanpi_
+BUILTINS["sign"] = sign_
+FORMALS["sin"] = Primitive("x")
+FORMALS["cos"] = Primitive("x")
+FORMALS["tan"] = Primitive("x")
+FORMALS["asin"] = Primitive("x")
+FORMALS["acos"] = Primitive("x")
+FORMALS["atan"] = Primitive("x")
+FORMALS["sinpi"] = Primitive("x")
+FORMALS["cospi"] = Primitive("x")
+FORMALS["tanpi"] = Primitive("x")
+FORMALS["sign"] = Primitive("x")
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["lm"] = lm_
@@ -2410,6 +2467,7 @@ BUILTINS["is.ordered"] = is_ordered
 BUILTINS["droplevels"] = droplevels
 BUILTINS["as.vector"] = as_vector
 BUILTINS["cut"] = cut
+BUILTINS["gl"] = gl
 # A3: lists (lists.py)
 BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
@@ -2582,6 +2640,19 @@ def is_function(sess, call, args):
 
 
 FORMALS["is.function"] = Primitive("x")
+# (plan80 family 2, gamma, factorial, choose and zapsmall: specfn.py, loaded at the first call)
+gamma_ = _lazy("specfn", "gamma")
+factorial_ = _lazy("specfn", "factorial")
+choose_ = _lazy("specfn", "choose")
+zapsmall_ = _lazy("specfn", "zapsmall")
+BUILTINS["gamma"] = gamma_
+BUILTINS["factorial"] = factorial_
+BUILTINS["choose"] = choose_
+BUILTINS["zapsmall"] = zapsmall_
+FORMALS["gamma"] = Primitive("x")
+FORMALS["factorial"] = Closure("x", required=("x",))
+FORMALS["choose"] = Closure("n", "k", required=("n", "k"))
+FORMALS["zapsmall"] = Closure("x", "digits", "mFUN", "min.d", required=("x",))
 BUILTINS["is.function"] = is_function
 FORMALS["sqrt"] = Primitive("x")
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
@@ -2661,7 +2732,8 @@ TABLE_BUILTINS = frozenset((
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
-    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)
