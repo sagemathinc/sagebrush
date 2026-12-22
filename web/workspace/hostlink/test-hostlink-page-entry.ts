@@ -10,7 +10,7 @@ import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
-import { FORGET_CHANNEL, forgetHosts, linkEpoch } from "./sign-out";
+import { FORGET_MARK, forgetHosts, linkEpoch } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -95,8 +95,8 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     // (a turn later: how each link ended is a promise's answer)
     window.fetch = (async (u: RequestInfo, i?: RequestInit) => { await new Promise((r) => setTimeout(r)); if (String(u) === "/auth/logout") sessionStorage.setItem("asked", JSON.stringify({ records: hostRecords().length, ended: links.map((l) => l.ended?.reason) })); return real(u, i); }) as typeof fetch;
   },
-  /** the word of another tab's sign-out, alone */
-  hear: () => { const c = new BroadcastChannel(FORGET_CHANNEL); c.postMessage("forget"); c.close(); },
+  /** the word of another tab's sign-out, alone, heard by this tab only */
+  hear: () => { window.dispatchEvent(new StorageEvent("storage", { key: FORGET_MARK, newValue: "1" })); },
 };
 const slot = document.getElementById("acct");
 if (slot) mountAccount(slot);

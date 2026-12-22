@@ -15,7 +15,7 @@
 //   this browser a new device to every host: each must pair it again. So does signing out (sign-out.ts), and a key
 //   being made when that comes isn't kept.
 
-import { deleteDb, DEVICE_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
+import { DEVICE_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
 const DB = DEVICE_DB;
 const STORE = "keys";
@@ -50,13 +50,22 @@ const NO_KEY = "this browser can't hold a Sagebrush device key (it needs WebCryp
 
 const SIGNED_OUT = "signed out";
 
-/** Another tab's sign-out was heard after this tab made a key: the key goes, unless a host is remembered (paired since,
- *  and it knows this browser by the key that's here) or this tab has made another since. */
-let lastMade: CryptoKeyPair | undefined;
-function unmake(k: CryptoKeyPair) {
-  if (lastMade !== k) return;
-  try { if (JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length) return; } catch {}
-  void deleteDb(DB);
+/** Another tab's sign-out was heard after this tab made the key kept as `made`: that key goes, and no other (this tab may
+ *  hear it late, when this browser has paired anew), unless a host is remembered, which knows this browser by the key
+ *  that's here. Read and deleted in one transaction, so a key kept meanwhile stays; the database isn't made for it. */
+function unmake(made: string) {
+  const r = indexedDB.open(DB, 1);
+  r.onupgradeneeded = () => { r.transaction!.abort(); };
+  r.onerror = (e) => { e.preventDefault(); };
+  r.onsuccess = () => {
+    const db = r.result, t = db.transaction(STORE, "readwrite"), s = t.objectStore(STORE), g = s.get(ID);
+    t.oncomplete = t.onabort = () => db.close();
+    g.onsuccess = () => {
+      if (g.result?.made !== made) return;
+      try { if (JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length) return; } catch {}
+      s.delete(ID);
+    };
+  };
 }
 
 function idbStore(epoch = linkEpoch()): KeyStore {
@@ -80,9 +89,9 @@ function idbStore(epoch = linkEpoch()): KeyStore {
         if (await req(s.get(ID))) return "exists";
         // (signed out since: not written. A write already begun is deleted by the sign-out, which waits its turn)
         if (linkEpoch() !== epoch) throw new Error(SIGNED_OUT);
-        await req(s.put(k, ID));
-        lastMade = k;
-        undoOnForget(() => unmake(k));
+        const made = crypto.randomUUID();
+        await req(s.put({ publicKey: k.publicKey, privateKey: k.privateKey, made }, ID));
+        undoOnForget(() => unmake(made));
         return "put";
       } finally { db.close(); }
     },

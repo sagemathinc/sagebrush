@@ -203,8 +203,19 @@ try {
     await T.ev(`o.pair("three", ${JSON.stringify(pairingUrl(site, H2.pairing().query))}, false)`);
     ok(await seen(T, `o.result("three")?.ok === true`, 10_000) && (await T.ev(`h.hasDeviceDb()`)) === true, "T-3: a first pairing makes a device key", await T.ev(`o.result("three")`));
     await T.ev(`o.hear()`);
-    ok(await seen(T, `h.hasDeviceDb().then((x) => !x && h.records().length === 0)`, 5000), "T-3: …which goes with its record when a sign-out is heard late");
-    ok(A.errors.length === 0 && T.errors.length === 0, "T-3: no exceptions in either tab", [A.errors, T.errors]);
+    ok(await seen(T, `t.kept().then((k) => k === null && h.records().length === 0)`, 5000), "T-3: …which goes with its record when a sign-out is heard late");
+    // (a tab that made a key, asleep through another tab's sign-out and awake again as a new host is being paired there)
+    await A.ev(`h.forget()`);
+    await T.ev(`o.pair("old", ${JSON.stringify(pairingUrl(site, H2.pairing().query))}, false)`);
+    ok(await seen(T, `o.result("old")?.ok === true`, 10_000), "T-5: a tab makes the device key", await T.ev(`o.result("old")`));
+    const eT = await T.ev(`h.epoch()`);
+    await A.ev(`h.forget()`);
+    await A.ev(`o.pair("new", ${JSON.stringify(pairingUrl(site, H.pairing().query))}, true)`);
+    ok(await seen(T, `h.epoch() > ${eT}`, 5000) && await seen(A, `t.kept().then((k) => k !== null)`, 900), "T-5: signed out in another, where a new pairing has its key and waits for its relay");
+    await new Promise((r) => setTimeout(r, 1500)); // (past the moment the first tab takes back what it wrote)
+    await A.ev(`o.free()`);
+    ok(await seen(A, `o.result("new")?.ok === true && h.records().length === 1`, 10_000) && (await A.ev(`h.open()`))?.open >= 1, "T-5: the new pairing keeps its key, and the host is reached with it", await A.ev(`h.open()`));
+    ok(A.errors.length === 0 && T.errors.length === 0, "T-3, T-5: no exceptions in either tab", [A.errors, T.errors]);
   }
   // ---- a tab that has no BroadcastChannel hears a sign-out too, with nothing paired to see removed
   {
@@ -271,14 +282,15 @@ try {
     ok(await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 5000), `${say}: the untouched dialog is gone, its link with it`);
     ok(await seen(U, `!document.querySelector("dialog.sb-hosts-dlg")`, 5000), `${say}: …and the one under way`);
     ok(/Sign out was chosen/.test(await U.ev(`document.getElementById("toast").textContent`)), `${say}: …saying why`, await U.ev(`document.getElementById("toast").textContent`));
-    await U.ev(`o.free()`); await new Promise((r) => setTimeout(r, 500));
-    const left = await U.ev(`(async () => ({ dialogs: document.querySelectorAll("dialog").length, records: h.records().length, db: await h.hasDeviceDb() }))()`);
-    ok(left.dialogs === 0 && left.records === 0 && left.db === false && H.sessions.list().devices.length === n0, `${say}: …with nothing to try again, no record, no key, and the host never given the code`, left);
+    // (a key whose write fell just after the sign-out is taken back a second later; a database left behind empty holds nothing)
+    await U.ev(`o.free()`); await new Promise((r) => setTimeout(r, 1500));
+    const left = await U.ev(`(async () => ({ dialogs: document.querySelectorAll("dialog").length, records: h.records().length, key: await t.kept() }))()`);
+    ok(left.dialogs === 0 && left.records === 0 && left.key === null && H.sessions.list().devices.length === n0, `${say}: …with nothing to try again, no record, no key, and the host never given the code`, left);
     // (what the first tab shows after its reload is what is so: the account as the server has it, and no hosts)
     const who = fails ? ".sbacct-btn" : ".sbacct-in";
     ok(await seen(A, `!!document.querySelector("${who}")`, 5000), `${say}: the page shows the account ${fails ? "still signed in" : "signed out"}`);
     await A.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
-    ok(await seen(A, `/isn't paired with any host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`localStorage.getItem("sb-hosts-v1")`)) === null && (await A.ev(`h.hasDeviceDb()`)) === false, `${say}: …and no hosts, every record and the key gone`);
+    ok(await seen(A, `/isn't paired with any host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`localStorage.getItem("sb-hosts-v1")`)) === null && (await A.ev(`t.kept()`)) === null, `${say}: …and no hosts, every record and the key gone`);
     ok([A, T, U].every((x) => x.errors.length === 0), `${say}: no exceptions in any tab`, [A.errors, T.errors, U.errors]);
   }
 } finally {
