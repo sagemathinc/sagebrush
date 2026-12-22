@@ -6095,8 +6095,8 @@ class Newform:
 
 def Newforms(group, weight=2, base_ring=None, names=None):
     """The newforms of weight k, naming the eigenvalue fields with names.
-    Non-rational fields require trivial character and a generating a_2.
-    For other orbits use newform_orbits for traces.
+    Non-rational fields require trivial character. Their generator is a_2
+    if that generates the field; else it need not be Sage's.
 
     EXAMPLES::
 

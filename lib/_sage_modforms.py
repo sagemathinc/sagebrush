@@ -332,16 +332,80 @@ def _eisenstein_series(self):
     return _FormBasis(ModularFormElement(self, v) for v in _solve_rows(self._qrows(s), rows))
 
 
-def _eigenbasis(o, name):
-    """Recover the eigenform in the power basis of a_2 from its trace form.
+def _generators(o, s):
+    """Integer combinations [(n, r)] of Hecke operators T_n, to be tried in
+    order as generators of the orbit's eigenvalue field."""
+    # At a prime p | N an eigenvalue of a newform with trivial character is
+    # 0 or +-p^(k/2-1), so it cannot generate a field of degree > 1.
+    from itertools import islice
+    primes = list(islice((p for p in range(2, s) if o._N % p and all(p % d for d in range(2, p))), 6))
+    for p in primes:
+        yield [(p, 1)]
+    yield [(int(q), int(r)) for q, r in o._T]
+    small = primes[:4]
+    for c in range(1, 4):
+        for i, p in enumerate(small):
+            for q in small[i + 1:]:
+                yield [(p, 1), (q, c)]
+                yield [(p, 1), (q, -c)]
 
-    Write V_i = T_2^i Tr(f) in the echelon basis of the new space. Its
-    q^n coefficient is Tr(a_2^i a_n). Thus the first dependence of the
-    V_i gives the minimal polynomial, and inverting the trace pairing
-    recovers all coordinates of f at once. Require full orbit degree:
-    otherwise a_2 alone does not identify a conjugate.
-    """
+
+def _generator_trace_rows(o, B, V, s):
+    """Rows T^i Tr(f), 0 <= i < 2d - 1, and the first relation between them,
+    for the first T whose eigenvalue generates the field.
+
+    b -> Tr(b f) is injective on the field, because the trace form is
+    nondegenerate and the a_n span it. So the rows for i < d are independent
+    exactly when the eigenvalue of T has degree d."""
     from _sagebrush_lib.linalg import matmul_qq
+    N, k, d = o._N, o._k, o.dimension()
+    matrices = {}
+
+    def apply(ts, v):
+        out = [_Fr(0)] * len(v)
+        for n, r in ts:
+            if n not in matrices:
+                matrices[n] = _cusp_hecke(N, k, n, s, True)
+            T, den = matrices[n]
+            for i, x in enumerate(matmul_qq([v], T)[0]):
+                out[i] += _Fr(x) * r / den
+        return out
+
+    for ts in _generators(o, s):
+        rows = [V]
+        rows.append(apply(ts, V))
+        if _is_multiple(rows[1], V):
+            continue  # a rational eigenvalue
+        while len(rows) <= d:
+            rows.append(apply(ts, rows[-1]))
+        try:
+            rel = _solve_rows(rows[:d], [rows[d]])[0]
+        except ValueError:
+            continue
+        while len(rows) < 2 * d - 1:
+            rows.append(apply(ts, rows[-1]))
+        return rows, rel
+    raise RuntimeError("internal error: no Hecke operator generates the eigenvalue field of %s" % o.label())
+
+
+def _is_multiple(v, w):
+    i = next(i for i, x in enumerate(w) if x)
+    return all(x * w[i] == y * v[i] for x, y in zip(v, w))
+
+
+def _eigenbasis(o, name):
+    """Recover the eigenform in the power basis of an eigenvalue from its trace form.
+
+    Let t be the eigenvalue of the first operator T of _generators that
+    generates the field: T_2 when a_2 does, as in Sage. Otherwise Sage 10.10
+    picks a generator by no evident rule (and not the one of Sage 10.9), so
+    the generator here is a choice of its own.
+
+    Write V_i = T^i Tr(f) in the echelon basis of the new space. Its
+    q^n coefficient is Tr(t^i a_n). Thus the first dependence of the
+    V_i gives the minimal polynomial, and inverting the trace pairing
+    recovers all coordinates of f at once.
+    """
     from sage_all import NumberField, PolynomialRing, QQ
     from _sage_series import _check_generated
     if "," in name:
@@ -352,18 +416,11 @@ def _eigenbasis(o, name):
     m = _part_dim(N, k, "cusp_new")
     _series_space("Newform trace pairing", 6 * m * (s + m), 2 * k * d * (d + s).bit_length())
     B = _qbasis(N, k, "cusp_new", s)
-    V = _solve_rows(B, [[0] + o.traces(s - 1)])
-    T, den = _cusp_hecke(N, k, 2, s, True)
-    for i in range(1, 2 * d - 1):
-        V.append([_Fr(x) / den for x in matmul_qq([V[-1]], T)[0]])
+    V, rel = _generator_trace_rows(o, B, _solve_rows(B, [[0] + o.traces(s - 1)])[0], s)
     # The q coefficient gives the power traces, since a_1 = 1.
     traces = [sum(x * b[1] for x, b in zip(v, B)) for v in V]
     H = [traces[i:i + d] for i in range(d)]
-    try:
-        rel = _solve_rows(V[:d], [V[d]])[0]
-        coords = _solve_rows(H, list(zip(*V[:d])))
-    except ValueError:
-        raise NotImplementedError("the eigenvalue at 2 does not generate this orbit's field") from None
+    coords = _solve_rows(H, list(zip(*V[:d])))
     polynomial = PolynomialRing(QQ, "x")([-x for x in rel] + [1])
     return NumberField(polynomial, name), [list(r) for r in zip(*coords)]
 

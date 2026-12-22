@@ -198,9 +198,6 @@ def check_eigenfields():
     raises(ValueError, lambda: Newforms(23, names=""))
     raises(TypeError, lambda: Newforms(11, names=["a"]))
     raises(TypeError, lambda: Newforms(23, names=3))
-    # Sage 10.10 gives [1, 1, -1/2*a1 + 1/2] for the first three coefficients
-    # of the second orbit at 98. Its rational a_2 cannot generate that field.
-    raises(NotImplementedError, lambda: Newforms(98, names="a"))
 
 
 
@@ -310,7 +307,37 @@ def check_eta_relations():
     assert eta_poly_relations([EtaProduct(9, {1: -12, 3: 12}), EtaProduct(9, {1: 24, 9: -24})], 3) is None
 
 
+def check_other_generators():
+    """Orbits whose a_2 does not generate the field: facts that do not
+    depend on the generator, from Sage 10.10 (fixtures/modular_forms_orbits_sage.json:
+    minimal polynomials, traces and norms of a_1..a_13, and tr(a_i a_j) for
+    2 <= i, j < 8)."""
+    from sagebrush.sage import Newforms
+    with open(os.path.join(HERE, "fixtures", "modular_forms_orbits_sage.json")) as stream:
+        rows = json.load(stream)
+    for n, k, i, sage_polynomial, minpolys, traces, norms, pairing in rows:
+        f = Newforms(n, k, names="a")[i]
+        K, a, where = f.hecke_eigenvalue_field(), f.coefficients(13), (n, k, i)
+        assert K.degree() == sage_polynomial_degree(sage_polynomial), where
+        assert [str(x.minpoly()) for x in a] == minpolys, where
+        assert [str(x.trace()) for x in a] == traces, where
+        assert [str(x.norm()) for x in a] == norms, where
+        assert [[str((a[u] * a[v]).trace()) for v in range(2, 8)] for u in range(2, 8)] == pairing, where
+        assert K.gen().minpoly().degree() == K.degree(), where
+        # multiplicativity, exactly in the field
+        assert a[5] == a[1] * a[2] and a[9] == a[1] * a[4] and a[11] == a[2] * a[3], where
+    # One such orbit no longer blocks the rational forms of its space.
+    fs = Newforms(98, names="a")
+    assert fs[0].coefficients(5) == [1, -1, 2, 1, 0]
+    assert str(fs[1].coefficients(5)) == "[1, 1, a1, 1, -2*a1]"
+
+
+def sage_polynomial_degree(text):
+    return int(text.split("x^")[1].split()[0])
+
+
 def main():
+    check_other_generators()
     check_eta_relations()
     check_truncated_cusp_basis()
     check_iterators()

@@ -1,9 +1,4 @@
 {
- "lib/_sage_modforms.py :: _eigenbasis :: raise NotImplementedError(\"the eigenvalue at 2 does not generate this orbit's field\") from None #0": {
-  "class": "coverage",
-  "owner": "modular forms",
-  "reason": "the trace pairing in powers of a_2 must have full orbit rank"
- },
  "lib/_sage_modforms.py :: _eisenstein_series :: raise NotImplementedError(\"individual series require the Eisenstein subspace\") #0": {
   "class": "coverage",
   "owner": "modular forms",
