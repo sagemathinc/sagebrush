@@ -20,7 +20,9 @@ const offset = (ta) => ta.selectionDirection === "backward" ? ta.selectionStart 
 //   (sbError.evalue) taken out, then traceback frames and IPython cell headers (indented as IPython prints them).
 //   A Python or Sage cell's own lines count from its first line that isn't blank, as IPython's do: its leading blank
 //   lines are added, so the line is the editor's (#15968): counted in `typed`, the cell as the person wrote it, since
-//   page-order scoping can put a line of its own above them in the source sent.
+//   page-order scoping can put a line of its own above them in the source sent. A frame of a function an earlier cell
+//   defined says "<cell>" too, and its line is that cell's, so it is left as it is: a function's frame is this cell's
+//   only when the source line it shows is this cell's there (a top-level frame always is).
 // - A MATLAB or Magma run's own error shapes, raised or on stderr, only in a run of that language: prose on stderr in
 //   another language's cell never counts (#18305). The run's language and source are the ones it was sent with, so an
 //   edit or a language switch while it runs changes nothing.
@@ -30,7 +32,9 @@ const offset = (ta) => ta.selectionDirection === "backward" ? ta.selectionStart 
 //     not one;
 //   - a Magma syntax error (src/notebook-session.ts: the ">>" line, the caret line, then "User error: bad syntax: ...
 //     (line N)").
-const FRAMES = /^\s*File "([^"\n]+)", line (\d+)\b|^\s*Cell In\[\d*\], line (\d+)\s*$/gm;
+const FRAMES = /^\s*File "([^"\n]+)", line (\d+)\b(?:, in ([^\n]*))?(?=(?:\n([^\n]*))?)|^\s*Cell In\[\d*\], line (\d+)\s*$/gm;
+// (a source line to compare: page-order scoping's xʹ2 as the x it was written as)
+const plain = (line) => String(line ?? "").replace(/ʹ\d+/g, "").trim();
 const MATLAB = /\n\nError in [^\n]*? \(line (\d+)\)(?=\n|$)/g;
 const MATLAB_SYNTAX = /^line (\d+)\n[^\n]+\n\n([^\n]*)\n *\^$/gm;
 const MAGMA = /^>> [^\n]*\n *\^\nUser error: bad syntax: [^\n]* \(line (\d+)\)$/gm;
@@ -44,7 +48,11 @@ export function errorLines(el, { mode = null, source = "", typed = source } = {}
       if (at >= 0) text = text.slice(0, at) + text.slice(at + message.length);
     }
     const above = mode === "python" || mode === "sage" ? leadingLines(String(typed)) : 0;
-    for (const m of text.matchAll(FRAMES)) found.push(Number(m[2] ?? m[3]) + (m[1] === undefined || m[1] === "<cell>" ? above : 0));
+    const lines = above ? String(typed).split(/\r\n?|\n/) : [];
+    for (const [, file, at, name, shown, header] of text.matchAll(FRAMES)) {
+      const here = file === undefined || (file === "<cell>" && (name === undefined || name === "<module>" || (plain(shown) !== "" && plain(lines[at - 1 + above]) === plain(shown))));
+      found.push(Number(at ?? header) + (here ? above : 0));
+    }
   }
   if (mode === "matlab") {
     for (const m of text.matchAll(MATLAB)) found.push(m[1]);

@@ -55,6 +55,15 @@ test("notebook: a cell's syntax error is IPython's, Cell In[N] with the count th
   assert.equal((await run("x = 1\ny = (1 2)", { count: 4, sage: true })).text, ["  Cell In[4], line 2", "    y = (1 2)", "         ^", "SyntaxError: invalid syntax. Perhaps you forgot a comma?", ""].join("\n"));
 });
 
+test("notebook: a traceback through a function of an earlier cell: each frame's line in its own cell, its source shown (#15968)", async () => {
+  // (IPython 9.15.0: lines 1 and 2; web/cocalc/input-journal.js tells the frames apart by the source lines)
+  const run = await session();
+  for (const sage of [false, true]) {
+    await run("\n\n\ndef fail():\n    raise ValueError", { sage });
+    assert.equal((await run("\n\nfail()", { sage })).text, 'Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\n    fail()\n  File "<cell>", line 2, in fail\n    raise ValueError\nValueError\n');
+  }
+});
+
 test("notebook: a cell's leading blank lines aren't counted in its errors' lines, as IPython drops them (#15968)", async () => {
   const run = await session();
   // (IPython 9.15.0: leading_empty_lines, lines of only whitespace too)

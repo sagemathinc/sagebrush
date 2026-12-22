@@ -232,6 +232,12 @@ await row("#16225 run error lines come from the error's own locations, never fro
     [raised("  Cell In[9], line 1\n    1 +\n       ^\nSyntaxError: invalid syntax\n", "invalid syntax"), [3], "python", "\n  \n1 +"],
     [raised('Traceback (most recent call last):\n  File "<cell>", line 2, in <module>\n  File "/x.py", line 7, in f\nValueError\n', ""), [4, 7], "sage", "\n\nx = 1\nf()"],
     [raised('Traceback (most recent call last):\n  File "<cell>", line 3, in <module>\nValueError\n', ""), [3], "cpython", "\n\nf()"],
+    // (a frame of a function an earlier cell defined: that cell's line, never moved by this cell's blank lines; one of
+    //  this cell's own function: moved with them, its name as page-order scoping renamed it too; a frame showing no source
+    //  isn't known to be this cell's)
+    [raised('Traceback (most recent call last):\n  File "<cell>", line 1, in <module>\n    fail()\n  File "<cell>", line 2, in fail\n    raise ValueError\nValueError\n', ""), [3, 2], "python", "\n\nfail()"],
+    [raised('Traceback (most recent call last):\n  File "<cell>", line 3, in <module>\n    g()\n  File "<cell>", line 2, in g\n    return fail(x\u02b92)\n  File "<cell>", line 1, in fail\n    def fail(x): raise ValueError\nValueError\n', ""), [5, 4, 1], "sage", "\n\ndef g():\n    return fail(x)\ng()"],
+    [raised('Traceback (most recent call last):\n  File "<cell>", line 2, in fail', ""), [2], "python", "\n\nfail()\n\n"],
     // (page-order scoping's line above the blank ones in the source sent: counted in the cell as typed)
     [raised('Traceback (most recent call last):\n  File "<cell>", line 3, in <module>\nValueError: 5\n', "5"), [5], "python",
       "if 'x' in (lambda: 0).__globals__ or 'x' in (lambda: 0).__builtins__: x\u02b92 = (lambda: x)()  # page-order scoping\n\n\nif 0:\n    x\u02b92 = 2\nraise ValueError(x\u02b92)", "\n\nif 0:\n    x = 2\nraise ValueError(x)"],
