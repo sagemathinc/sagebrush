@@ -1,0 +1,62 @@
+array of rationals :: array([0.5       , 0.33333333]) float64
+asarray of rationals :: array([0.5       , 0.33333333]) float64
+nested rationals :: array([[0.5       ],
+       [0.66666667]]) float64
+rational and integer :: array([0.5, 3. ]) float64
+rationals as objects :: array([1/2, 1/3], dtype=object) object
+arange + 1/2 :: array([0.5, 1.5, 2.5]) float64
+1/2 + arange :: array([0.5, 1.5, 2.5]) float64
+arange - 1/2 :: array([-0.5,  0.5,  1.5]) float64
+arange * 2/3 :: array([0.        , 0.66666667, 1.33333333]) float64
+arange / (1/2) :: array([0., 2., 4.]) float64
+arange ** (1/2) :: array([0.        , 1.        , 1.41421356]) float64
+float arange + 1/3 :: array([0.33333333, 1.33333333, 2.33333333]) float64
+arange < 1/2 :: array([ True, False, False]) bool
+arange >= 1/2 :: array([False,  True,  True]) bool
+arange == 1/2 :: array([False, False, False]) bool
+array of integers :: array([1, 2]) int64
+arange + Integer :: array([5, 6, 7]) int64
+arange < Integer :: array([ True, False, False]) bool
+integer past uint64 :: array([1180591620717411303424], dtype=object) object
+array of RR :: array([1.5, 2. ]) float64
+arange + RR :: array([0.5, 1.5, 2.5]) float64
+array of Fraction :: array([Fraction(1, 2)], dtype=object) object
+arange + Fraction :: array([Fraction(1, 2), Fraction(3, 2), Fraction(5, 2)], dtype=object) object
+arange < Fraction :: array([ True, False, False]) bool
+array of Decimal :: array([Decimal('1.5')], dtype=object) object
+arange + Decimal :: array([Decimal('1.5'), Decimal('2.5'), Decimal('3.5')], dtype=object) object
+float32 arange + 1/2 :: array([0.5, 1.5, 2.5]) float64
+int8 arange + 3/1 :: array([3, 4, 5]) int64
+int8 arange < 1/2 :: array([ True, False, False]) bool
+arange // (1/2) :: array([0., 2., 4.]) float64
+arange + (-1/2) :: array([-0.5,  0.5,  1.5]) float64
+arange & (3/1) :: array([0, 1, 2]) int64
+rational arrays added :: array([0.83333333]) float64
+rational and None :: array([1/2, None], dtype=object) object
+rational past int64 :: array([1/2, 1180591620717411303424], dtype=object) object
+arange + rational past int64 :: array([1180591620717411303424, 1180591620717411303425,
+       1180591620717411303426], dtype=object) object
+integral rationals :: array([1, 2, 3]) int64
+integral rational and half :: array([0.5, 3. ]) float64
+0-d rational :: array(0.5) float64
+0-d integral rational :: array(3) int64
+int8 scalar and integral rational :: array([1, 3]) int64
+float32 arange + 3/1 :: array([3., 4., 5.]) float64
+ufunc add :: array([0.5, 1.5, 2.5]) float64
+sin of a rational :: np.float64(0.479425538604203) float64
+float32 arange < 1/2 :: array([ True, False, False]) bool
+rational then list :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+rational then list as a float :: same
+rational then empty list :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+rational then empty list as a float :: same
+list then rational :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+list then rational as a float :: same
+nested rational then rational :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+nested rational then rational as a float :: same
+rational beside a deeper list :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (1, 2) + inhomogeneous part.
+rational beside a deeper list as a float :: same
+integral rational then list :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+integral rational then list as a float :: same
+rational with a dtype :: ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+rational with a dtype as a float :: same
+rational then list as objects :: array([1/2, list([3, 4])], dtype=object) object

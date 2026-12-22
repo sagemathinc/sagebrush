@@ -58,7 +58,7 @@ for (const line of headersText.split("\n")) {
   else if (rules.length && /^\s+! /.test(line)) rules.at(-1)[1].push(["!", line.trim().slice(2).trim()]);
   else if (rules.length) { const i = line.indexOf(":"); rules.at(-1)[1].push([line.slice(0, i).trim(), line.slice(i + 1).trim()]); }
 }
-// (the two rules this fix adds are just those: each CORP alone, and the rule before them, /s/og.png's, unchanged (astra,
+// (the two rules this fix adds are just those: each CORP alone, and the rule before them, /s/og.png's, unchanged (the correctness review,
 // #777: inserted inside it, they took its Cache-Control))
 {
   const block = (pat) => rules.filter(([q]) => q === pat).flatMap(([, h]) => h.map(([k, v]) => `${k}: ${v}`));
