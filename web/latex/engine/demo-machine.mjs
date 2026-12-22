@@ -44,6 +44,8 @@ class RunawayArg extends Error { constructor(text) { super("runaway argument"); 
 const L = true, S = false;
 // (secnumdepth and tocdepth by class, as TeX Live 2025's classes set them)
 export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 2 : cls === "memoir" ? 1 : 3);
+// (the classes with chapters: amsbook's secnumdepth is 3 all the same)
+export const hasChapters = (cls) => depthOf(cls) < 3 || cls === "amsbook";
 // (TeX Live's document classes, the ones papers and notes use, by name (from its file lists, not their code): a
 //  \documentclass naming none of them is looked for beside the .tex as \input looks, and, not there, latex check warns,
 //  as pdfLaTeX stops at "File `x.cls' not found" (#5850). A class missing from this list is only a warning, never more;
@@ -137,6 +139,8 @@ const INPUT_NEST = 16;
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
+const LEVELS = [...SECTIONS];   // (part, level -1, first)
+export const KOMA = /^scr(book|reprt|artcl)$/;
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
@@ -246,6 +250,8 @@ export class Machine extends CoreMachine {
     for (const p of RENDER_OWNED) if (!SECTIONS.has(p) && (this.getS("cl:" + p)?.data ?? []).includes(name)) return true;
     return false;
   }
+  defThe(c, body) { this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true); }
+  setDepth(d) { this.pushList(this.tokenizeString("\\setcounter{secnumdepth}{" + d + "}")); }
   theText(name) {
     const val = (c) => { const r = this.counterReg(c); return r >= 0 ? this.regGet(r) : 0; };
     let t = "\\the" + name + " ";
@@ -590,7 +596,10 @@ export class Machine extends CoreMachine {
         const pass = cls === "elsarticle" ? ["sort", "compress", "sort&compress"].filter((o) => lastClassOpt(co, o) !== null) : [];
         if (!off) { this.setS("sb:natbib", "1", true); if (cls === "elsarticle" && lastClassOpt(co, "authoryear") === null) this.mark({ k: "natbib", opt: ["numbers", ...pass].join(",") }); }
       }
-      if (cls === "book") for (const nm of ["frontmatter", "mainmatter", "backmatter"]) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
+      // (the class's own commands that number: the matter switches, and memoir's secnumdepth by name)
+      const own = /^(book|amsbook|memoir|scrbook)$/.test(cls) ? ["frontmatter", "mainmatter", "backmatter"] : [];
+      if (cls === "memoir") own.push("setsecnumdepth", "maxsecnumdepth");
+      for (const nm of own) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
       //  host found no such file (absent), never when it couldn't look (outside the folder, too many files, not read yet).
@@ -614,18 +623,20 @@ export class Machine extends CoreMachine {
       this.pushArg(cls);
       coreClass.call(this, t);
       // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
-      //  chapters, and each counter reset by its parent's step, so \the<counter> reads as the class prints it)
-      const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
-      const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
-      for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
+      //  chapters (amsbook's reset by them, not prefixed), and each counter reset by its parent's step, so \the<counter>
+      //  reads as the class prints it; \thepart roman, the AMS classes' arabic)
+      const def = (c, body) => this.defThe(c, body);
+      const book = hasChapters(cls), lv = LEVELS.slice(1);
+      if (!/^ams/.test(cls)) def("part", "\\Roman{part}");
+      for (let k = depthOf(cls) < 3 ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
     });
     // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
     // the document's \the was; then on to the renderer
     P.prim("appendix", function (t) {
-      const c = depthOf(this.getS("sb:cls") ?? "") < 3 ? "chapter" : "section", r = this.counterReg(c);
+      const c = hasChapters(this.getS("sb:cls") ?? "") ? "chapter" : "section", r = this.counterReg(c);
       if (r >= 0) this.regSet(r, 0, true);
-      this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\Alph{" + c + "}"), long: false, prot: false }), true);
+      this.defThe(c, "\\Alph{" + c + "}");
       this.emit(t);
     });
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
@@ -792,20 +803,41 @@ export class Machine extends CoreMachine {
       P.prim(nm, function () {
         const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
-        // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
-        //  \ref follow), still in the contents)
-        const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
-        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (\frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and \ref
+        //  follow), still in the contents; amsbook's are numbered; scrbook's reset the counters below them all the same)
+        const cls = this.getS("sb:cls") ?? "", lvl = LEVELS.indexOf(nm) - 1, dr = this.counterReg("secnumdepth");
+        const nonum = nm === "chapter" && !star && cls !== "amsbook" && !!this.getS("sb:matter");
+        // (past secnumdepth, not stepped either, as the renderer has it (beamer's sections are))
+        const deep = lvl > -2 && dr >= 0 && lvl > this.regGet(dr) && cls !== "beamer", cr = ctr ? this.counterReg(ctr) : -1;
+        if (cr >= 0 && !star && !nonum && !deep) this.stepCounterRef(ctr);
+        else if (cr >= 0 && nonum && KOMA.test(cls)) { const v = this.regGet(cr); this.stepCounter(ctr); this.regSet(cr, v, true); }
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
-        this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
+        this.mark({ k: "sec", cmd: nm, star: star || (deep && lvl < 0), short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
         this.pushList(arg.concat([this.csTok("sb@eot")]));
       });
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
-    // (book's matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the book class only
-    //  (documentclass), so a document's own \frontmatter elsewhere is its own; amsbook, memoir and scrbook number their
-    //  matter their own ways: as before)
-    for (const [nm, v] of [["frontmatter", "front"], ["mainmatter", "main"], ["backmatter", "back"]]) P.prim("sb@" + nm, function () { this.setS("sb:matter", v, true); });
+    // (the matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the classes that have them
+    //  only (documentclass), so a document's own \frontmatter elsewhere is its own. scrbook's sections have no chapter's
+    //  number outside the main matter; memoir's front and back matter number no heading (secnumdepth -10), its main matter
+    //  to \maxsecnumdepth, and its \backmatter counts figures and tables from 1)
+    ["mainmatter", "frontmatter", "backmatter"].forEach((nm, v) => P.prim("sb@" + nm, function () {
+      const cls = this.getS("sb:cls");
+      this.setS("sb:matter", v, true); this.mark({ k: "ctr", name: "sb@matter", v });
+      if (cls === "scrbook") this.defThe("section", (v ? "" : "\\thechapter.") + "\\arabic{section}");
+      if (cls === "memoir") {
+        if (v < 2) { const s = this.skipSpacesRaw(); if (s !== mkChar(CAT.OTHER, 42) && s !== null) this.back(s); }
+        this.setDepth(v ? -10 : this.getS("sb:maxnum") ?? 1);
+        if (v > 1) this.pushList(this.tokenizeString("\\setcounter{figure}{0}\\setcounter{table}{0}"));
+      }
+    }));
+    // memoir's \setsecnumdepth{subsection} and \maxsecnumdepth: secnumdepth now, and (the first in the preamble only) what
+    //  \mainmatter sets it to
+    for (const nm of ["setsecnumdepth", "maxsecnumdepth"]) P.prim("sb@" + nm, function () {
+      const a = this.readArgString().trim(), d = a === "all" ? 5 : LEVELS.indexOf(a) - 1;
+      if (nm[0] === "m" || !this.getS("sb:indoc")) this.setS("sb:maxnum", d, true);
+      this.setDepth(d);
+    });
     // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
     // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): a heading at its level, a
     // standard name's the renderer's own (its numbering), another's numbered by its own counter (\newcounter{hsec}), its
@@ -818,8 +850,7 @@ export class Machine extends CoreMachine {
       const afterToks = this.readArgRaw(), style = this.readArgRaw();
       this.pushList([mkChar(CAT.BGROUP, 123)].concat(afterToks, [mkChar(CAT.EGROUP, 125)]));
       const after = this.toks2str(this.readGroupExpanded()).replace(/\s+/g, "");
-      const LEVELS = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
-      const own = LEVELS.includes(name), nm = own ? name : LEVELS[level] ?? "paragraph";
+      const own = LEVELS.indexOf(name) > 0, nm = own ? name : LEVELS[level < 0 ? 5 : level + 1] ?? "paragraph";
       const lead = /^[+]*(\d*[.,]?\d*)/.exec(after)[1];
       const runin = after.startsWith("-") || (after.startsWith("\\") ? false : !/[1-9]/.test(lead));
       const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);

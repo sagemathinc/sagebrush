@@ -601,8 +601,9 @@ export class Machine {
     const n = this.counterReg(name);
     if (n < 0) { this.d("E-NO-COUNTER"); return; }
     this.regSet(n, this.regGet(n) + 1, true);
-    const cl = this.getS("cl:" + name);
-    if (cl) for (const sub of cl.data) { const r = this.counterReg(sub); if (r >= 0) this.regSet(r, 0, true); }
+    // (and the counters it resets, each resetting its own: a chapter's step the sections' and so the subsections')
+    const all = new Set([name]);
+    for (const c of all) for (const sub of this.getS("cl:" + c)?.data ?? []) { const r = this.counterReg(sub); if (r >= 0 && !all.has(sub)) this.regSet(r, 0, true); all.add(sub); }
   }
 
   // ---------------- the stomach (main loop)
