@@ -1675,7 +1675,11 @@ try {
     const open = `document.querySelector('${HEAD} a.open-full')`;
     await until(`document.querySelector('${PANE} .file-path')?.firstChild?.textContent.trim() === ${JSON.stringify(path)}`);
     if (LATEX) await until(`!!${frame}?.contentDocument?.querySelector('.tex-page') && ${open}?.hidden === false`);
-    else await until(`!!${code}`);
+    else {
+      await until(`!!${code}`);
+      // The head's file lookup is separate from the source view, and nothing marks its end: watch for a link that shows late.
+      await until(`${open}?.hidden === false`, 3000).catch(() => {});
+    }
     const got = await ev(`(() => {
       const f = ${frame}, c = ${code}, a = ${open};
       return { editor: !!document.querySelector('${PANE} .tex-embed') || !!f?.contentDocument?.querySelector('.tex-page'),
