@@ -59,6 +59,8 @@ interface Held {
   ask: "line" | "asked" | "refused";
   items: Live[];
   timer?: ReturnType<typeof setTimeout>;
+  /** its ask has gone: the time runs from then, and a later ask for the rest doesn't start it again */
+  gone?: true;
   due: boolean;
 }
 /** One of the agent's log numbers: a positive safe integer. */
@@ -69,6 +71,9 @@ const rejection = (params: unknown) => {
   const q = (params && typeof params === "object" ? params : {}) as { reason?: { code?: unknown } };
   return { ...q, state: "rejected", reason: q.reason?.code === "busy" ? "busy" : "cancelled" };
 };
+/** What an artifact's or a card's event is about, as a key (a card is its turn's); undefined for any other event. */
+const itemOf = (turn: unknown, ev: { type?: unknown; id?: unknown } | undefined) =>
+  typeof ev?.id !== "string" ? undefined : ev.type === "artifact" ? JSON.stringify([ev.id]) : ev.type === "attention" ? JSON.stringify([ev.id, turn]) : undefined;
 const receiptOk = (v: unknown): v is NonNullable<UserEntry["receipt"]> => v === "steering" || v === "delivered" || v === "queued";
 
 export class ChatSession {
@@ -165,6 +170,9 @@ export class ChatSession {
       }
       asked++;
       h.ask = "asked";
+      // (its time from the first ask that went, not from joining the line: so a message kept back in line and then for
+      //  the answer waits less than twice HELD_MS)
+      if (!h.gone) { clearTimeout(h.timer); h.timer = undefined; h.gone = true; }
       h.timer ??= setTimeout(() => this.late(t), HELD_MS);
     }
   }
@@ -200,7 +208,7 @@ export class ChatSession {
     this.held.delete(t.id);
     return h;
   }
-  /** HELD_MS on: an answer that hasn't come is no longer waited for; an ask that couldn't go yet still is, by the queue. */
+  /** HELD_MS on (in line, or since the ask went): an answer that hasn't come is no longer waited for; an ask that couldn't go yet still is, by the queue. */
   private late(t: Thread) {
     const h = this.held.get(t.id);
     if (h?.ask === "asked") this.release(t);
@@ -227,16 +235,29 @@ export class ChatSession {
       if (turn) turn.last = x.seq;
       else gap.turns.push({ id: id as string, last: x.seq, ...(had ? {} : { from: x.seq }) });
     }
+    // (only what it did change: a card settled here though never shown isn't in yet)
+    const ev = (x.params as { event?: { type?: unknown; id?: unknown; state?: unknown; body?: unknown } }).event, key = itemOf(id, ev);
+    const turn = t.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === id);
+    if (key !== undefined && (ev!.type === "artifact" ? t.artifacts.some((a) => a.id === ev!.id && a.body === ev!.body) : turn && Object.hasOwn(turn.attention, ev!.id as string) && turn.attention[ev!.id as string].state === ev!.state)) {
+      const items = (gap.items ??= []), item = items.find((i) => i.key === key);
+      if (item) item.last = x.seq;
+      else items.push({ key, last: x.seq });
+    }
     this.save();
   }
-  /** The log isn't coming (not as it should be, or not in time): what waited is applied as it came. */
+  /** The log isn't coming (not as it should be, or not in time): what waited is applied as it came. What it would have
+   *  said of the queue isn't known either: a message waiting since before this page is left to the person. */
   private release(t: Thread) {
     const h = this.heldOf(t);
     this.endHold(t);
     if (!h) return;
+    // (first: a turn's end among what waited moves the queue on)
+    this.unsure(t);
     for (const x of h.items) this.onLive(x.method, x.params);
     delete t.agent_gap;
     if (h.due) this.goOn(t);
+    this.save();
+    this.host.changed(true);
     this.askNext();
   }
   /** The pairing the logs were asked over is gone: so is what came over it (the next one's log has it). */
@@ -421,7 +442,7 @@ export class ChatSession {
     this.goOn(thread);
     this.host.changed(true);
   }
-  /** The agent's log no longer reaches back to what this page last had: whether a message that was waiting since before
+  /** The agent's log doesn't say what came after this page's last number (it no longer reaches back, or didn't come): whether a message that was waiting since before
    *  this page has gone can't be known, so it is left to the person. */
   private unsure(thread: Thread) {
     const queue = this.waiting(thread);
@@ -647,7 +668,7 @@ export class ChatSession {
       if (h.items[0]?.seq === e.seq) liveBefore(e.seq + 1);
       if (e.seq <= (thread.agent_seq ?? 0)) continue;
       const before = thread.entries.length;
-      if (gap && this.outOfPlace(thread, gap, e)) { /* (in already, or it has no place now) */ }
+      if (gap && this.outOfPlace(gap, e)) { /* (in already, or it has no place now) */ }
       else if (e.method === "turn.event") this.agentEvent(thread, { ...e.params, seq: e.seq }, true);
       else if (e.method === "chat.receipt") this.onReceipt({ ...e.params, seq: e.seq }, true);
       else if (e.method === "chat.rejected") this.onReceipt({ ...rejection(e.params), seq: e.seq }, true);
@@ -700,15 +721,13 @@ export class ChatSession {
     this.host.changed(true);
   }
 
-  /** Whether a late entry of the log is in already, or has no place left: one of a turn that went on here without it. The page keeps a
-   *  turn's text joined, not by number, so what is missing inside it can't be put back; a card or an artifact of its own
-   *  can go after the rest. */
-  private outOfPlace(thread: Thread, gap: Gap, e: { seq: number; method: string; params: Record<string, unknown> }): boolean {
-    const g = e.method === "turn.event" ? gap.turns.find((x) => x.id === e.params.turn_id) : undefined;
-    if (!g || e.seq > g.last) return false;
-    const ev = e.params.event as { type?: unknown; id?: unknown } | undefined, turn = thread.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === g.id);
-    if (ev?.type === "attention") return typeof ev.id !== "string" || !turn || Object.hasOwn(turn.attention, ev.id);
-    return ev?.type !== "artifact" || thread.artifacts.some((a) => a.id === ev.id);
+  /** Whether a late entry of the log is in already, or has no place left. The page keeps a turn's text joined, not by
+   *  number, so what is missing inside a turn that went on here can't be put back. An artifact or a card is one thing
+   *  with a newest state: its event goes in unless a later one of the same is in. */
+  private outOfPlace(gap: Gap, e: { seq: number; method: string; params: Record<string, unknown> }): boolean {
+    if (e.method !== "turn.event") return false;
+    const key = itemOf(e.params.turn_id, e.params.event as { type?: unknown; id?: unknown } | undefined);
+    return ((key !== undefined ? gap.items?.find((i) => i.key === key) : gap.turns.find((g) => g.id === e.params.turn_id))?.last ?? 0) >= e.seq;
   }
   /** What a late entry of the log added goes before the first turn that began here after it. */
   private place(thread: Thread, gap: Gap, seq: number, before: number) {

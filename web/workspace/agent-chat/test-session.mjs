@@ -1179,6 +1179,80 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
     } finally { c.real(); }
   }
 
+  {
+    // (70 chats, asks answered late or never: each has its whole time from its own ask)
+    const c = clock();
+    try {
+      const { h, host: hs } = host();
+      h.kept = { threads: Array.from({ length: 70 }, (_, i) => ({ id: "c" + i, title: "", entries: [], artifacts: [], applied_seq: 0, agent: true, agent_instance: RUN, agent_seq: 1 })), current: "c0" };
+      const s = new ChatSession(hs), asked = [];
+      h.pairing = { ...resumable(), link: {}, notifyWhy(m, p) { asked.push(p.conversation); return "ok"; } };
+      s.resume();
+      const of = (i) => s.state.threads[i], start = (i) => s.onAgent(...ev(of(i), 5, "T1", { type: "turn_started" })), reply = (i) => s.onAgent("chat.replay", { conversation: "c" + i, instance: RUN, last: 5, done: true, running: ["T1"], events: [entry(of(i), 3, "T0", { type: "turn_started" }), entry(of(i), 4, "T0", { type: "turn_finished", outcome: "completed" }), entry(of(i), 5, "T1", { type: "turn_started" })] });
+      c.by(HELD_MS - 1000);
+      for (let i = 1; i < ASKS; i++) reply(i);
+      const late = asked.at(-1), n = Number(late.slice(1));
+      start(n);
+      c.by(HELD_MS - 1000);
+      const waits = !turnOf(of(n), "T1");
+      reply(n);
+      check(waits && turnOf(of(n), "T0")?.outcome === "completed" && !!turnOf(of(n), "T1"), "a chat asked for late in its time in line still waits a whole HELD_MS for the answer", { late, waits, entries: of(n).entries });
+      const k = n - 1;
+      start(k);
+      c.by(1000);
+      check(!!turnOf(of(k), "T1"), "and no longer", { k, entries: of(k).entries });
+    } finally { c.real(); }
+  }
+  // what the page missed while an ask was refused, for an artifact or a card changed more than once: the newest stays
+  // (`part`: only what was missed has come yet, the rest is still to come)
+  const late = (live, log, last, { part = false, sent = [] } = {}) => {
+    const c = clock();
+    try {
+      const p = { ...busyAsks(sent), link: null }, { h } = setup(), { s, t } = reload(h, p);
+      s.resume();
+      for (const [seq, turn, event] of live) s.onAgent(...ev(t, seq, turn, event));
+      p.full = false;
+      c.by(AGAIN_MS);
+      s.onAgent(...replay(t, last, [...log, ...(part ? [] : live)].sort((a, b) => a[0] - b[0]).map((x) => entry(t, ...x)), { running: ["T2"], ...(part ? { done: false } : {}) }));
+      return t;
+    } finally { c.real(); }
+  };
+  {
+    const write = (body) => ({ type: "artifact", id: "a", kind: "markdown", title: "S", body });
+    for (const part of [false, true]) {
+      const old = late([[19, "T2", { type: "turn_started" }], [20, "T2", write("newest")]], [[8, "T1", write("older")]], 20, { part });
+      check(old.artifacts.length === 1 && old.artifacts[0].body === "newest", `an older write that was missed doesn't replace a newer one${part ? ", nor while the rest of the log is to come" : ""}`, old.artifacts);
+    }
+    const two = late([[20, "T2", { type: "turn_started" }]], [[8, "T1", write("first")], [9, "T1", write("second")]], 20);
+    check(two.artifacts[0]?.body === "second", "of two missed writes the later stays", two.artifacts);
+    const inside = late([[20, "T1", { type: "turn_state", state: "running" }]], [[8, "T1", write("first")], [9, "T1", write("second")]], 20);
+    check(inside.artifacts[0]?.body === "second", "also inside a turn that went on", inside.artifacts);
+  }
+  {
+    const card = (state) => ({ type: "attention", id: "q", kind: "approval", state, title: "Allow WebFetch?", summary: "https://example.com", detail: "{}" });
+    const state = (t) => turnOf(t, "T1").attention.q?.state;
+    const missed = late([[20, "T1", { type: "turn_state", state: "running" }]], [[8, "T1", card("open")], [9, "T1", card("approved")]], 20);
+    check(state(missed) === "approved", "a card asked and settled while missed is shown settled", state(missed));
+    const settled = late([[20, "T1", card("approved")]], [[8, "T1", card("open")]], 20);
+    check(state(settled) === "approved", "a card settled live, its asking missed, is shown settled", state(settled));
+    const sent = [], both = late([[19, "T1", card("open")], [20, "T1", card("denied")]], [], 20, { sent });
+    check(state(both) === "denied" && !sent.some((x) => x[0] === "chat.permission"), "a card settled live isn't asked again by the log, nor answered again", { state: state(both), sent });
+  }
+  {
+    // (an ask that was taken and never answered: what waited since before the page is left to the person, as after a
+    //  reset; what was queued on this page still goes)
+    const c = clock();
+    try {
+      const { h } = setup({ queued: ["before"] }), sent = [], { s, t } = reload(h, resumable(RUN, sent));
+      s.resume();
+      s.submit("here", "queued");
+      s.onAgent(...ev(t, 5, "T1", { type: "turn_finished", outcome: "completed" }));
+      c.by(HELD_MS);
+      const e = t.entries.find((e) => e.text === "before");
+      check(messages(sent) === "here" && e.unsent === true && e.mode === "queued", "an ask never answered: a restored message isn't sent, and stays, marked; one queued here goes", { sent, e });
+    } finally { c.real(); }
+  }
+
   // the agent's log no longer reaches back: a message that waited since before this page may have gone already
   for (const [what, instance, events] of [["entries gone", RUN, (t) => [entry(t, 50, "T8", { type: "turn_started" }), entry(t, 51, "T8", { type: "turn_finished", outcome: "completed" })]], ["the agent started again", "bbbbbbbbbbbbbbbb", () => []]]) {
     const { h } = setup({ queued: ["after it"] });

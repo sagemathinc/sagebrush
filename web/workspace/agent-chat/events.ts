@@ -143,10 +143,12 @@ export interface Turn {
 }
 
 /** Live messages applied while the log before them was still to come (its ask was refused): the last number from before
- *  them, and their turns, each with its last number here and, if it began here, its first. */
+ *  them, and their turns, each with its last number here and, if it began here, its first; and the artifacts and cards
+ *  they changed, each with the number that did last (a card's key names its turn too). */
 export interface Gap {
   after: number;
   turns: { id: string; from?: number; last: number }[];
+  items?: { key: string; last: number }[];
 }
 
 export interface Thread {
