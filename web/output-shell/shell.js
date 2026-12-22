@@ -20,6 +20,7 @@
 //   one is cancelled; forms can't submit (no allow-forms, form-action 'none').  A host action for links is separately
 //   reviewed later; until then a link here goes nowhere, not even within the frame.
 import { LIMITS, decode, encode } from "./protocol.js";
+import { sharedMacros } from "../math-macros.js";
 import { safeHtml } from "../safe-html.ts";
 import { safeSvg } from "../safe-svg.js";
 
@@ -55,23 +56,24 @@ function receive(m) {
 // (math, issue #3601: KaTeX, which only a math frame's srcdoc has (self.katex), renders the TeX into a node, never
 //  through an HTML string (its styles go through the CSSOM, which the hash-only style-src allows), with its options
 //  pinned (auth's ruling): no trust (\href, \url, \htmlClass, \includegraphics are text), errors drawn not thrown,
-//  bounded macro expansion and sizes. Without KaTeX, or if it throws anyway, the TeX as text)
+//  bounded macro expansion and sizes. Without KaTeX, or if it throws anyway, the TeX as text. `macros`: one render's
+//  own, so what one of its equations defines at its top level (\newcommand) the later ones know, as in one output)
 export const MATH_OPTIONS = Object.freeze({ displayMode: true, trust: false, throwOnError: false, strict: "ignore", maxExpand: 1000, maxSize: 50 });
-function math(tex) {
+function math(tex, macros) {
   const el = document.createElement("div");
   el.className = "math";
   try {
     if (typeof self.katex?.render !== "function") throw new Error("no KaTeX here");
-    self.katex.render(tex, el, { ...MATH_OPTIONS });
+    self.katex.render(tex, el, { ...sharedMacros(tex, macros), ...MATH_OPTIONS });
     return el;
   } catch {
     return Object.assign(document.createElement("pre"), { textContent: tex });
   }
 }
 
-function draw(o) {
+function draw(o, macros) {
   if (o.kind === "text") return Object.assign(document.createElement("pre"), { textContent: o.body });
-  if (o.kind === "math") return math(o.body);
+  if (o.kind === "math") return math(o.body, macros);
   if (o.kind === "svg") return safeSvg(o.body) ?? Object.assign(document.createElement("pre"), { textContent: "(a picture that couldn't be shown)" });
   const d = document.createElement("div");
   d.innerHTML = safeHtml(o.body);
@@ -117,11 +119,12 @@ async function render(m) {
   area = m.area;
   committed = false;
   try {
+    const macros = {};
     root.replaceChildren(...m.outputs.map((o) => {
       const s = document.createElement("section");
       s.className = "out";
       s.dataset.id = o.id;
-      s.append(inert(draw(o)));
+      s.append(inert(draw(o, macros)));
       return s;
     }));
   } catch {

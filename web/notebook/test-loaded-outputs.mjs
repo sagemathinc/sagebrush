@@ -25,6 +25,7 @@ try {
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
     `export * as IP from ${J(join(web, "notebook/ipynb.js"))};`,
     `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export * as O from ${J(join(web, "notebook/overstrike.js"))};`,
     `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm",
@@ -75,13 +76,15 @@ try {
   check(r.live === "step 3/3\nok\n", "live, across messages: each carriage return overwrites the line, a newline keeps it", r.live);
   check(r.bar && r.bar.text === "99%\n" && r.bar.work <= 3 * r.bar.chars, "a progress bar of 20,000 returns: shown as its last line, the characters written to the page bounded by its text", r.bar);
   check(r.back && r.back.text === "" && r.back.work <= 4 * r.back.chars, "80,000 backspaces over a line of 80,000: shown as JupyterLab does, in linear work", r.back);
+  check(r.over.ok && r.over.copied <= 5000, "20,000 saved outputs, each a return and a digit over a line of 20,000: opened, each copying a few thousand units of the page's text at most", r.over);
+  check(!r.pieces.bad && r.pieces.longest <= r.pieces.max && r.pieces.most > 3, "random writes: the line shown in nodes of a bounded length is the line, no character in two of them", r.pieces);
   for (const [i, s] of r.streams.entries()) {
     check(J(s.loaded) === J(s.want), `stream ${i}, loaded: the blocks JupyterLab shows`, s);
     check(J(s.live) === J(s.want), `stream ${i}, live: the same`, s);
     check(s.kept && J(s.saved) === J(s.wantSaved), `stream ${i}: saved as written`, s);
   }
   for (const l of r.latex) {
-    check(J(l.got) === J(l.want) && l.typeset, `text/latex ${l.tex}: its equations typeset, its text around them`, l);
+    check(J(l.got) === J(l.want) && l.typeset && l.shows, `text/latex ${l.tex}: its equations typeset, its text around them`, l);
     check(J(l.saved) === J(l.savedWant), `text/latex ${l.tex}: saved as it came`, l.saved);
   }
   check(r.liveLatex.typed && J(r.liveLatex.saved) === J([{ output_type: "display_data", data: { "text/latex": "$x^2$" }, metadata: {} }]), "a live LaTeX-only display is typeset, and saved with the types it came with", r.liveLatex);

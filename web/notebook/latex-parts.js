@@ -11,9 +11,19 @@
 export const LATEX_MAX = 64 * 1024;
 
 const DOLLAR = 36, SLASH = 92, LEFT = 123, RIGHT = 125, STAR = 42;
+const blank = (c) => c === 32 || c === 9 || c === 10 || c === 13;
 const letter = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
 
-/** The parts in order: a string (text), or {tex, raw, display} (an equation, `raw` as written). `src` is a string (or,
+// What JupyterLab's MathJax takes and KaTeX doesn't, or draws otherwise: no equation is numbered by itself (KaTeX numbers
+// align, equation, gather and alignat, not their starred forms), a \label isn't shown, eqnarray is three columns, and
+// multline, which KaTeX hasn't, its lines centred.
+const AS = { align: "align*", equation: "equation*", gather: "gather*", alignat: "alignat*", eqnarray: "darray", "eqnarray*": "darray", multline: "gather*", "multline*": "gather*" };
+const katexTex = (tex) => (!/\\(?:begin|label)/.test(tex) ? tex : tex.replace(/\\(?:(begin|end)\s*\{([a-z]+\*?)\}|label\s*\{[^{}]*\}|[^])/g, (all, which, name) => {
+  if (!which) return all.startsWith("\\label") && all.length > 2 ? "" : all;
+  return Object.hasOwn(AS, name) ? `\\${which}{${AS[name]}}${which === "begin" && AS[name] === "darray" ? "{rcl}" : ""}` : all;
+}));
+
+/** The parts in order: a string (text), or {tex, raw, display} (an equation, `raw` as written, `tex` as KaTeX is given it). `src` is a string (or,
  * in the tests, one whose reads are counted). */
 export function latexParts(src, max = LATEX_MAX) {
   const n = src.length;
@@ -30,8 +40,12 @@ export function latexParts(src, max = LATEX_MAX) {
     else if (code[i] === RIGHT) { if (braces.length) partner[braces.pop()] = i; }
     else if (code[i] === SLASH) {
       escaped[i + 1] = 1;
-      const begins = word(i + 1, "begin{"), from = i + (begins ? 7 : 5);
-      if (!begins && !word(i + 1, "end{")) continue;
+      const begins = word(i + 1, "begin");
+      if (!begins && !word(i + 1, "end")) continue;
+      // (TeX allows spaces before the brace: \begin {align})
+      let from = i + (begins ? 6 : 4);
+      while (blank(code[from])) from++;
+      if (code[from++] !== LEFT) continue;
       let to = from;
       while (letter(code[to])) to++;
       if (to === from) continue;
@@ -59,7 +73,7 @@ export function latexParts(src, max = LATEX_MAX) {
     text += src.slice(from, i);
     if (text) parts.push(text);
     text = "";
-    parts.push({ tex: src.slice(texFrom, texTo), raw: src.slice(i, end), display });
+    parts.push({ tex: katexTex(src.slice(texFrom, texTo)), raw: src.slice(i, end), display });
     from = i = end;
   };
   while (i < n) {

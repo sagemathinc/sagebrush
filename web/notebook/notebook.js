@@ -108,7 +108,7 @@ import { esc, highlight, highlightMarkdown } from "./highlight.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
 import { highlightR } from "./highlight-r.js";
-import { hasOverstrike, newLine, take } from "./overstrike.js";
+import { hasOverstrike, newLine, rewrite, take } from "./overstrike.js";
 import { frameOutputs, latexParts } from "./latex-parts.js";
 import { armStop, disarmStop, stopIgnored, requestRemoteRun } from "./stop-guard.js";
 export { esc, highlight, highlightMarkdown };
@@ -396,7 +396,7 @@ export function createNotebook(root, opts = {}) {
   }
   const textNode = (text, err) => (err ? h("span", "e", { textContent: text }) : document.createTextNode(text));
   // (a stream with carriage returns or backspaces in it (overstrike.js): from the first one on, its last node is the
-  //  line being written, sbLine its state, only what a write changes of it replaced; each write's finished lines go in
+  //  line being written (an element), sbLine its state, only what a write changes of it replaced; each write's finished lines go in
   //  a node before it. What the stream wrote, for saving, is kept on that last node (sbRaw), and "" on the others)
   function overstrike(pre, text, err) {
     let run = pre.lastChild?.sbLine ? pre.lastChild : null;
@@ -409,20 +409,19 @@ export function createNotebook(root, opts = {}) {
         if (j) { n.textContent = t.slice(0, j); break; }
         n.remove();
       }
-      run = pre.appendChild(err ? h("span", "e") : document.createTextNode(""));
-      run.sbShown = err ? run.appendChild(document.createTextNode("")) : run;
+      run = pre.appendChild(h("span", err ? "e" : ""));
       run.sbLine = newLine();
       run.sbRaw = line;
-      run.sbShown.data = take(run.sbLine, line).mid;
+      run.sbLength = rewrite(run, 0, 0, 0, take(run.sbLine, line).mid);
     }
     run.sbRaw += text;
-    const { done, keep, tail, mid } = take(run.sbLine, text), shown = run.sbShown;
+    const { done, keep, tail, mid } = take(run.sbLine, text);
     if (done) {
       const lines = textNode(done, err);
       lines.sbRaw = "";
       run.before(lines);
     }
-    shown.replaceData(keep, shown.length - keep - tail, mid);
+    run.sbLength = rewrite(run, run.sbLength, keep, tail, mid);
   }
   // 3D graphics: an interactive WebGL view (web/viewer3d.js, loaded on first
   // use) over the SVG, which stays for saving, agents and when WebGL fails.
@@ -454,10 +453,11 @@ export function createNotebook(root, opts = {}) {
   let mathModule = null, mathNow = null;
   const loadMath = () => (mathModule ??= import(asset("sagebrush-math.js")).then(async (m) => { await m.ready?.(); return (mathNow = m); }));
   // (math in `el` typeset now if KaTeX is in, else hidden until it is: never its source first)
-  function typesetMath(el) {
-    if (mathNow) { try { mathNow.typeset(el); } catch {} return; }
+  // (`together`: its equations are one display's, and what one defines (\newcommand) the later ones know)
+  function typesetMath(el, together = false) {
+    if (mathNow) { try { mathNow.typeset(el, together); } catch {} return; }
     el.classList.add("mathwait");
-    loadMath().then((m) => m.typeset(el), () => {}).finally(() => el.classList.remove("mathwait"));
+    loadMath().then((m) => m.typeset(el, together), () => {}).finally(() => el.classList.remove("mathwait"));
   }
   // A Jupytext MyST notebook (a copy of a MyST .md: web/notebook/myst.js): its Markdown's directives and roles
   // drawn by sagebrush-myst.js (web/myst), fetched only for such a notebook, once; until it has come, plain Markdown.
@@ -492,7 +492,7 @@ export function createNotebook(root, opts = {}) {
       el.append(m);
     }
     box.appendChild(el);
-    if (!drawingHost && math.length) typesetMath(el);
+    if (!drawingHost && math.length) typesetMath(el, true);
   }
   // Typeset math (show(expr), integrate_steps): text/latex through KaTeX,
   // with the text form until KaTeX has loaded (and if it cannot).

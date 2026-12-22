@@ -80,8 +80,14 @@ for (const [src, want] of [
   ["cost \\$5 and $x$", ["cost $5 and ", ["x", false]]], ["$x$ costs 5$", [["x", false], " costs 5$"]], ["$x\\$y$", [["x\\$y", false]]],
   ["\\$x\\$", ["$x$"]], ["$a\nb$", [["a\nb", false]]], ["$ x $", [[" x ", false]]], ["$$a$$ $$b$$", [["a", true], " ", ["b", true]]],
   ["$\\text{$a$}$", [["\\text{$a$}", false]]], ["$$$$ x", [["", true], " x"]],
-  ["\\begin{equation}a=b\\end{equation}", [["\\begin{equation}a=b\\end{equation}", true]]],
-  ["\\begin{align}a&=b\\\\c&=d\\end{align} so", [["\\begin{align}a&=b\\\\c&=d\\end{align}", true], " so"]],
+  ["\\begin{equation}a=b\\end{equation}", [["\\begin{equation*}a=b\\end{equation*}", true]]],
+  ["\\begin{align}a&=b\\\\c&=d\\end{align} so", [["\\begin{align*}a&=b\\\\c&=d\\end{align*}", true], " so"]],
+  // (spaces before the brace; no number, no label shown; environments KaTeX hasn't)
+  ["\\begin {align}a&=b\\end {align}", [["\\begin{align*}a&=b\\end{align*}", true]]], ["\\begin{align}a\\end\n\t{align} b", [["\\begin{align*}a\\end{align*}", true], " b"]],
+  ["\\begin {matrix}a\\end {matrix}", [["\\begin {matrix}a\\end {matrix}", true]]], ["\\begin  x{a} $y$", ["\\begin  x{a} ", ["y", false]]], ["\\begins {a}x\\end{a}", ["\\begins {a}x\\end{a}"]],
+  ["\\begin{equation}\\label{eq:x}x=1\\end{equation}", [["\\begin{equation*}x=1\\end{equation*}", true]]], ["$$\\label {a}x\\labelsep\\\\label{b}$$", [["x\\labelsep\\\\label{b}", true]]],
+  ["\\begin{eqnarray}a&=&b\\end{eqnarray}", [["\\begin{darray}{rcl}a&=&b\\end{darray}", true]]], ["\\begin{multline}a\\\\b\\end{multline}", [["\\begin{gather*}a\\\\b\\end{gather*}", true]]],
+  ["$$\\begin{alignat}{2}a&=b\\end{alignat}$$", [["\\begin{alignat*}{2}a&=b\\end{alignat*}", true]]],
   ["$\\begin{matrix}a\\\\b\\end{matrix}$", [["\\begin{matrix}a\\\\b\\end{matrix}", false]]],
 ]) {
   const got = latexParts(src).map((p) => (typeof p === "string" ? p : [p.tex, p.display]));
@@ -100,7 +106,13 @@ for (const [src, want] of [
 }
 // (nothing lost, however malformed: the parts as written are the source, one with "\$" or "\\" in it apart)
 let seed = 9176;
-const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+// (mulberry32: the low bits of a linear congruential generator repeat after a few hundred texts)
+const rnd = (n) => {
+  let t = (seed = (seed + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) % n;
+};
 {
   const bits = ["$", "$$", "\\(", "\\)", "\\[", "\\]", "{", "}", "\\", "a", " ", "\n", "\\begin{b}", "\\end{b}"];
   let bad = null;
@@ -155,7 +167,7 @@ function withTables(f) {
 {
   const repeat = (u, n) => u.repeat(Math.ceil(n / u.length));
   const delimiters = ["$", "$$", "\\(", "\\)", "\\[", "\\]", "\\$", "\\\\", "{", "}", "\\{", "\\( ", "\\[\\\\] ", "$ {", "$} ", "$a$ ", "$$a$$ ", "\\(a\\) ", "\\[a\\]", "\\begin{a}", "\\end{a}", "\\begin{a}\\end{a}", "\\begin{a} \\begin{b} ",
-    "\\begin{", "\\begin{a", "\\begin", "\\end{", "{$", "a", "\r", "\b", "a\r", "a\b", "\r\n", "ab\r\b"];
+    "\\begin{", "\\begin{a", "\\begin", "\\begin ", "\\end \n", "\\end{", "{$", "a", "\r", "\b", "a\r", "a\b", "\r\n", "ab\r\b"];
   const nested = [["\\begin{a}", "\\end{a}"], ["{", "}"], ["\\[", "\\]"], ["\\(", "\\)"], ["${", "}$"], ["\\begin{a}{", "}\\end{a}"], ["\\begin{a}\\begin{b}", "\\end{a}\\end{b}"]].map(([a, b]) => (n) => a.repeat(n / a.length / 2) + b.repeat(n / a.length / 2));
   const LIMIT = 60;
   const parsers = [["latexParts", (s) => latexParts(new Counted(s), Infinity)], ["a stream", (s) => take(countedLine(), s)]];
