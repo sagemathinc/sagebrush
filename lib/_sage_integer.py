@@ -32,7 +32,7 @@ def factor(n, proof=None, **kwds):
         sage: list(ZZ(360).factor())
         [(2, 3), (3, 2), (5, 1)]
     """
-    return _sa().factor(n, proof=proof)
+    return _sa().factor(n, proof=proof, **kwds)
 
 
 def is_prime(n, proof=None):

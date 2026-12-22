@@ -36,14 +36,76 @@ def _norm(c):
 
 
 def _exact_entry(base, x):
-    """x as an entry of a matrix or vector over base (ZZ or QQ), for the
-    entries a constructor converts itself: a string as QQ(s) or ZZ(s) read
-    it (their TypeError if not), None as 0, anything else as it is."""
+    """x as an entry of a matrix or vector over base (ZZ or QQ): its
+    conversion QQ(x) or ZZ(x).  A real number goes to the simplest rational
+    that rounds to it (0.1 is 1/10, not the double's binary value
+    3602879701896397/36028797018963968), and to ZZ only when integral; a
+    residue to its lift; None to 0; a string as QQ(s) or ZZ(s) read it; NaN,
+    an infinity and a complex number are refused.  (An int or a rational is
+    returned as it is: the caller checks a ZZ entry's denominator.)"""
+    if isinstance(x, (int, _F)):
+        return x
     if x is None:
         return 0
-    if isinstance(x, str):
+    sa = _sa()
+    if type(x).__name__ == "Expression" and hasattr(x, "pyobject"):
+        try:
+            x = x.pyobject()
+        except (TypeError, ValueError):
+            pass
+        if isinstance(x, (int, _F)):
+            return x
+    if any(c.__name__ == "IntegerMod" for c in type(x).__mro__):
+        return int(x.lift())
+    if base is sa.ZZ:
+        return sa._integral_real(x) if sa._real_kind(x) is not None else base(x)
+    try:
         return base(x)
-    return x
+    except TypeError as e:
+        if "as_integer_ratio" not in str(e):
+            raise
+    # (a complex number, an interval, an element of GF(4): Sage's words, not
+    # those of Python's Fraction)
+    raise TypeError("unable to convert %s to a rational" % (x,))
+
+
+def _exact_entries(base, xs):
+    """The entries xs of a vector over base (ZZ or QQ), converted
+    (_exact_entry), with Sage's TypeError for one that does not convert."""
+    out = []
+    for x in xs:
+        if type(x) is not int:
+            try:
+                y = _exact_entry(base, x)
+            except TypeError:
+                y = None
+            if y is None or base is _sa().ZZ and not isinstance(y, int) and _F(y).denominator != 1:
+                raise TypeError("unable to convert %s to an element of %r"
+                                % (_sa()._str_preview(x, quote=False) if isinstance(x, str) else x, base))
+            x = _norm(y)
+        out.append(x)
+    return out
+
+
+def _entry_kind(x):
+    """0, 1 or 2 as the entry x lies in ZZ, QQ or only SR, for the ring of a
+    matrix or vector given none: by x's parent, so that 4/2 is in QQ."""
+    if isinstance(x, _F):
+        return 1
+    try:
+        return 0 if _F(x).denominator == 1 else 1
+    except (TypeError, ValueError):
+        return 2
+
+
+def _in_common_ring(R, S):
+    """The ring where a matrix over R and a matrix or vector over S meet
+    (_sage_ffmat._vector_pushout), or Sage's TypeError where there is none."""
+    ff = _ffmat()
+    P = ff._extension_pushout(R, S)
+    if P is None:
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (R, S))
+    return P
 
 
 def _sr_rational(x):
@@ -1167,7 +1229,7 @@ class Matrix:
             # (a string entry converts as QQ(s) or ZZ(s) do, '1/2' in QQ, and
             # an unconvertible one is Sage's TypeError; it was kept as a
             # string entry.  None is 0, as in Sage)
-            rows = [[_exact_entry(base, x) for x in r] for r in rows]
+            rows = [[x if type(x) is int else _exact_entry(base, x) for x in r] for r in rows]
         self._rows = [[_norm(x) for x in r] for r in rows]
         if base is _sa().QQ or base is _sa().ZZ:
             # (entries in QQ: SR(2) is 2 there, as Sage converts it; kept
@@ -1636,8 +1698,16 @@ class Matrix:
 
     get_subdivisions = subdivisions
 
+    def _converted(self, rows):
+        """rows converted into this matrix's ring for augment, with Sage's
+        TypeError for rationals that are not integers over ZZ."""
+        if self._base is _sa().ZZ and any(isinstance(x, _F) and x.denominator != 1 for r in rows for x in r):
+            raise TypeError("matrix has denominators so can't change to ZZ")
+        return rows
+
     def augment(self, right, subdivide=False):
-        """[self | right] (right a matrix or a vector, as a column).
+        """[self | right] (right a matrix or a vector, as a column), over the
+        ring of self.
 
         EXAMPLES::
 
@@ -1648,16 +1718,26 @@ class Matrix:
             sage: F1.augment(vector([7, 8]))
             [0 1 7]
             [1 0 8]
+            sage: matrix(ZZ, [[1]]).augment(vector([1/2]))
+            Traceback (most recent call last):
+            ...
+            TypeError: matrix has denominators so can't change to ZZ
         """
-        if not isinstance(right, Matrix):
+        if type(right) in (list, tuple, range, int):
+            raise TypeError("a matrix must be augmented with another matrix, or a vector")
+        if not isinstance(right, (Matrix, _ffmat().FFMatrix)):
             try:
                 # (one column, also of no rows: a vector of length 0 adds one)
-                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())], 1)
+                right = _bounded_list(right, self.nrows())
             except ValueError:
                 raise TypeError("the vector has more entries than the matrix has rows (%d)" % self.nrows())
+            right = Matrix(self._base, self._converted([[x] for x in right]), 1)
         if right.nrows() != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), right.nrows()))
-        base = self._base if self._base is right._base else _sa().QQ
+        base = self._base
+        if right._base is not base:
+            # (the right matrix's entries converted into this one's ring, as Sage)
+            right = Matrix(base, self._converted(right._rows), right.ncols())
         _shape(self.nrows(), self.ncols() + right.ncols())
         m = Matrix(base, [list(r) + list(t) for r, t in zip(self._rows, right._rows)], self.ncols() + right.ncols())
         if subdivide:
@@ -1665,7 +1745,8 @@ class Matrix:
         return m
 
     def stack(self, bottom, subdivide=False):
-        """self above bottom (a matrix or a vector, as a row).
+        """self above bottom (a matrix or a vector, as a row), over the
+        common ring of the two.
 
         EXAMPLES::
 
@@ -1673,17 +1754,29 @@ class Matrix:
             [0 1]
             [1 0]
             [3 1]
+            sage: matrix(ZZ, [[1]]).stack(vector([1/2]))
+            [  1]
+            [1/2]
         """
-        if not isinstance(bottom, Matrix):
-            try:
-                bottom = Matrix(self._base, [_bounded_list(bottom, self.ncols())])
-            except ValueError:
-                raise TypeError("number of columns must be the same: more than %d entries" % self.ncols())
+        ff = _ffmat()
+        if type(bottom) in (list, tuple, range, int):
+            raise TypeError("a matrix must be stacked with another matrix or a vector")
+        base = self._base
+        if base is not _sa().SR:
+            S = bottom.base_ring()
+            base = _in_common_ring(base, S) if S is not base else base
+        if not isinstance(bottom, (Matrix, ff.FFMatrix)):
+            if not isinstance(bottom, ff.FFVector):
+                try:
+                    bottom = _bounded_list(bottom, self.ncols())
+                except ValueError:
+                    raise TypeError("number of columns must be the same: more than %d entries" % self.ncols())
+            bottom = matrix(base, 1, len(bottom), [list(bottom)])
         if bottom.ncols() != self.ncols():
             raise TypeError("number of columns must be the same, %d != %d" % (self.ncols(), bottom.ncols()))
-        base = self._base if self._base is bottom._base else _sa().QQ
         _shape(self.nrows() + bottom.nrows(), self.ncols())
-        m = Matrix(base, [list(r) for r in self._rows] + [list(r) for r in bottom._rows], self.ncols())
+        rows = [list(r) for r in self._rows] + [list(r) for r in bottom._rows]
+        m = Matrix(base, rows, self.ncols()) if _plain_base(base) else ff.FFMatrix(base, rows, self.ncols())
         if subdivide:
             m._subdiv = ([self.nrows()], [])
         return m
@@ -2307,19 +2400,32 @@ class Matrix:
             return _sage_matrix_sr.right_kernel(self)
         return _kernel(self, self._base)
 
-    def right_kernel_matrix(self):
+    def right_kernel_matrix(self, basis=None):
         """A matrix whose rows are a basis of the right kernel: over QQ the
-        echelon basis, as Sage's default.
+        echelon basis, as Sage's default; basis='pivot' for the one with an
+        identity in the columns without a pivot.
 
         EXAMPLES::
 
             sage: matrix(QQ, 2, 4, [1, 0, 2, -1, 0, 1, 1, 1]).right_kernel_matrix()
             [   1    0 -1/3  1/3]
             [   0    1 -1/3 -2/3]
+            sage: matrix(QQ, [[1, 2]]).right_kernel_matrix(basis='pivot')
+            [-2  1]
         """
+        if basis not in (None, "default", "echelon", "pivot", "computed"):
+            if basis != "LLL":
+                raise ValueError("matrix kernel basis format '%s' not recognized" % (basis,))
+            raise NotImplementedError("right_kernel_matrix(basis='LLL') is not available in sagebrush yet")
         if self._base is not _sa().QQ:
             # (Sage's default basis over ZZ is not the Hermite one the kernel prints)
             raise NotImplementedError("right_kernel_matrix over %s is not available in sagebrush yet" % (self._base,))
+        if basis in ("pivot", "computed"):
+            m, piv = self._rref()
+            n, at = self.ncols(), {p: i for i, p in enumerate(piv)}
+            _shape(n - len(at), n)
+            return Matrix(self._base, [[-m[at[j]][f] if j in at else int(j == f) for j in range(n)]
+                                       for f in range(n) if f not in at], n)
         return Matrix(self._base, [list(v) for v in _kernel(self, self._base).basis_matrix()._rows], self.ncols())
 
     def is_invertible(self):
@@ -2361,16 +2467,29 @@ class Matrix:
         """
         return all(x == 0 for r in self._rows for x in r)
 
-    def solve_right(self, B):
+    def solve_right(self, B, check=True):
         """X with self X = B (B a matrix or a vector); a particular solution
-        (free variables zero) when there are many.
+        (free variables zero) when there are many.  A right-hand side over
+        another ring is solved over the common ring of the two.  With
+        check=False a system without a solution is not reported: the X
+        returned solves the equations of the pivot rows only.
 
         EXAMPLES::
 
             sage: A = matrix(QQ, [[1, 2], [3, 4]])
             sage: A.solve_right(vector([5, 6]))
             (-4, 9/2)
+            sage: matrix(ZZ, [[2]]).solve_right(vector(GF(7), [1])).parent()
+            Vector space of dimension 1 over Finite Field of size 7
+            sage: A.solve_right(vector(GF(7), [5, 6]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 7'
         """
+        ff = _ffmat()
+        if isinstance(B, (ff.FFMatrix, ff.FFVector)) and self._base is not _sa().SR:
+            P = _in_common_ring(self._base, B.base_ring())
+            return self.change_ring(P).solve_right(B, check=check) if P is not self._base else self.solve_right(B.change_ring(P), check)
         if not isinstance(B, (Matrix, Vector)):
             # (as Sage: a list, tuple or generator is refused, not read)
             raise TypeError("the second argument must be a vector or a matrix")
@@ -2389,12 +2508,23 @@ class Matrix:
         from _sagebrush_lib import linalg
         n = self.ncols()
         _shape(n, Bm.ncols())  # (the solution is n x k)
+        if not Bm.ncols() or not self.nrows():
+            # (no right-hand sides, or no equations: zero)
+            X = Matrix(_sa().QQ, [[0] * Bm.ncols() for _ in range(n)], Bm.ncols())
+            if not is_vec:
+                return X
+            w = Vector([0] * n)
+            w._ring = _sa().QQ
+            return w
         if self.is_square() and n and self.rank() == n:
             X = linalg.solve(self._rows, Bm._rows)
         else:
             R, piv = linalg.rref([list(r) + list(b) for r, b in zip(self._rows, Bm._rows)])
             if any(p >= n for p in piv):
-                raise ValueError("matrix equation has no solutions")
+                if check:
+                    raise ValueError("matrix equation has no solutions")
+                R, piv = linalg.rref(self._rows)
+                R = [list(r) + list(b) for r, b in zip(*self._pivot_solution(Bm, piv))]
             X = [[0] * Bm.ncols() for _ in range(n)]
             for i, p in enumerate(piv):
                 X[p] = R[i][n:]
@@ -2405,7 +2535,16 @@ class Matrix:
             return w
         return Matrix(_sa().QQ, X, Bm.ncols())
 
-    def solve_left(self, B):
+    def _pivot_solution(self, Bm, piv):
+        """(rref, right-hand sides) of the equations of a maximal set of
+        independent rows of self."""
+        from _sagebrush_lib import linalg
+        _, rows = linalg.rref(self._raw_columns()) if self.ncols() else ([], [])
+        k, n = len(piv), self.ncols()
+        R, _ = linalg.rref([list(self._rows[i]) + list(Bm._rows[i]) for i in rows]) if rows else ([], [])
+        return [r[:n] for r in R[:k]], [r[n:] for r in R[:k]]
+
+    def solve_left(self, B, check=True):
         """X with X self = B.
 
         EXAMPLES::
@@ -2414,11 +2553,11 @@ class Matrix:
             sage: A.solve_left(vector([5, 6]))
             (-1, 2)
         """
-        if isinstance(B, Matrix):
+        if isinstance(B, (Matrix, _ffmat().FFMatrix)):
             if B.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
-            return self.transpose().solve_right(B.transpose()).transpose()
-        return self.transpose().solve_right(B)
+            return self.transpose().solve_right(B.transpose(), check).transpose()
+        return self.transpose().solve_right(B, check)
 
     def echelon_form(self):
         """Over ZZ the Hermite form; over QQ the reduced row echelon form
@@ -3416,7 +3555,11 @@ class FreeModule_:
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()
             [(1, 0, -1/3), (0, 1, -2/3)]
         """
-        return [Vector(_norm(x) for x in r) for r in self._basis]
+        out = [Vector(_norm(x) for x in r) for r in self._basis]
+        if self._base is not _sa().SR:
+            for v in out:
+                v._ring = self._base
+        return out
 
     gens = basis
 
@@ -3470,7 +3613,8 @@ class FreeModule_:
             raise ArithmeticError("vector is not in free module")
 
     def subspace(self, gens):
-        """The subspace spanned by gens (over QQ).
+        """The subspace spanned by gens (over QQ), which must lie in this
+        one (span does not ask that).
 
         EXAMPLES::
 
@@ -3479,20 +3623,85 @@ class FreeModule_:
             Basis matrix:
             [1 2 0]
             [0 0 1]
+            sage: VectorSpace(QQ, 2).subspace([[1, 0]]).subspace([[0, 1]])
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: argument gens (= [[0, 1]]) does not generate a submodule of self
+        """
+        gens = _bounded_list(gens)
+        S = self.span(gens)
+        if not isinstance(self, VectorSpace_QQ) and self._base is _sa().QQ and len(S._basis) and not all(v in self for v in S.basis()):
+            raise ArithmeticError("argument gens (= %s) does not generate a submodule of self" % (gens,))
+        return S
+
+    def span(self, gens):
+        """The subspace of QQ^n spanned by gens.
+
+        EXAMPLES::
+
+            sage: VectorSpace(QQ, 2).subspace([[1, 0]]).span([[0, 1/2]])
+            Vector space of degree 2 and dimension 1 over Rational Field
+            Basis matrix:
+            [0 1]
         """
         from _sagebrush_lib import linalg
-        rows = [[_F(x) for x in g] for g in _bounded_rows(gens)]
+        rows = _bounded_rows(gens)
+        if any(len(g) != self._degree for g in rows):
+            raise TypeError("each element of basis must be in the ambient vector space")
+        rows = [[_F(_exact_entry(_sa().QQ, x)) for x in g] for g in rows]
         if not rows:
             return FreeModule_(self._base, self._degree, [])
         R, _ = linalg.rref(rows)
         return FreeModule_(self._base, self._degree, [r for r in R if any(x != 0 for x in r)])
 
-    span = subspace
+    def _is_full(self):
+        """Whether this is all of QQ^n."""
+        return self._base is _sa().QQ and (isinstance(self, VectorSpace_QQ) or len(self._basis) == self._degree)
 
     def __eq__(self, other):
-        return isinstance(other, FreeModule_) and (self._base, self._degree, self._basis) == (other._base, other._degree, other._basis)
+        if not isinstance(other, FreeModule_) or self._base is not other._base or self._degree != other._degree:
+            return False
+        if self._base is _sa().QQ and (self._is_full() or other._is_full()):
+            return self._is_full() and other._is_full()
+        return self._basis == other._basis
+
+    def __hash__(self):
+        if self._is_full():
+            return hash(("QQ^n", self._degree))
+        return hash((repr(self._base), self._degree, tuple(tuple(r) for r in self._basis)))
+
+    def _member(self, v):
+        """The entries of v as rationals when v is 0 or a vector of this
+        degree whose entries are, by value, rational (a list or a tuple is
+        not a vector, and a vector over GF(p) not a rational one); else
+        None."""
+        if isinstance(v, int):
+            return [0] * self._degree if v == 0 else None
+        if isinstance(v, (list, tuple)) and not isinstance(v, Vector) or not callable(getattr(v, "base_ring", None)) \
+                or not hasattr(v, "__len__") or hasattr(v, "nrows") or len(v) != self._degree:
+            return None
+        R = v.base_ring()
+        sa = _sa()
+        if R is sa.ZZ or R is sa.QQ:
+            return _raw_entries(v) if isinstance(v, Vector) else [_norm(x) for x in v]
+        if _ffmat()._ring_class(R) in (None, "mod"):
+            return None
+        out = []
+        for x in v:
+            try:
+                q = _norm(sa.QQ(x))
+                if R(q) != x:
+                    return None
+            except (TypeError, ValueError, ArithmeticError):
+                return None
+            out.append(q)
+        return out
 
     def __contains__(self, v):
+        if self._base is not _sa().SR:
+            v = self._member(v)
+            if v is None:
+                return False
         try:
             v = _bounded_list(v, self._degree)
         except ValueError:
@@ -3636,7 +3845,7 @@ class VectorSpace_QQ(FreeModule_):
         v = _bounded_list(x, self._degree)
         if len(v) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
-        w = Vector(_norm(_F(t)) for t in v)
+        w = Vector(_exact_entries(_sa().QQ, v))
         w._ring = _sa().QQ
         return w
 
@@ -3719,17 +3928,7 @@ class VectorSpace_QQ(FreeModule_):
         return Vector(_norm(_F(_r.randint(-2, 2), _r.randint(1, 2))) for _ in range(self._degree))
 
     def __contains__(self, v):
-        try:
-            v = _bounded_list(v, min(self._degree, _allocation_allowance() // _SLOT_BYTES))
-            return len(v) == self._degree and all(_F(x) is not None for x in v)
-        except (TypeError, ValueError):
-            return False
-
-    def __eq__(self, o):
-        return isinstance(o, VectorSpace_QQ) and o._degree == self._degree
-
-    def __hash__(self):
-        return hash(("QQ^n", self._degree))
+        return isinstance(v, int) and v == 0 or self._member(v) is not None
 
 
 class _AmbientZZ(FreeModule_):
@@ -3998,8 +4197,54 @@ def _matrix_data(entries, m, n, admit):
 
 
 
+def _vector_data(args):
+    """(ring or None, list of entries) of vector(D), vector(entries, R),
+    vector(R, n), vector(R, entries) and vector(R, n, entries), entries a
+    list or a dict {index: value}."""
+    if not 1 <= len(args) <= 3:
+        raise TypeError("vector() takes from 1 to 3 positional arguments but %d were given" % len(args))
+    ring, rest = (None, args) if len(args) == 1 else (args[0], args[1:])
+    if len(rest) == 1 and isinstance(ring, (list, tuple, range, dict)) and _is_parent(rest[0]):
+        ring, rest = rest[0], (ring,)
+    data = rest[-1]
+    if isinstance(ring, int) or ring is None and isinstance(data, int):
+        raise TypeError("'sage.rings.integer.Integer' object is not iterable")
+    is_degree = lambda n: isinstance(n, int) and not isinstance(n, bool) or isinstance(n, _F) and n.denominator == 1
+    n = None
+    if is_degree(rest[0]):
+        n = int(rest[0])
+        if n < 0:
+            raise ValueError("rank (=%d) must be nonnegative" % n)
+        _admit_plain_vector(n)
+        if len(rest) == 1:
+            return ring, [0] * n
+        if isinstance(data, (int, _F)):
+            raise TypeError("object of type 'sage.rings.integer.Integer' has no len()")
+    elif len(rest) == 2:
+        # (Sage reads no degree after the entries)
+        data = rest[0]
+    if isinstance(data, dict):
+        at = [(_dict_index(k), x) for k, x in dict.items(data)]
+        if n is None:
+            n = max([k for k, _ in at] or [-1]) + 1
+        if any(k >= n for k, _ in at):
+            raise ValueError("dictionary of entries has a key (index) exceeding the requested degree")
+        if any(k < 0 for k, _ in at):
+            raise ValueError("dictionary of entries has a negative key (index)")
+        _admit_plain_vector(n)
+        entries = [0] * n
+        for k, x in at:
+            entries[k] = x
+        return ring, entries
+    entries = _bounded_list(data)
+    if n is not None and len(entries) != n:
+        raise ValueError("incompatible degrees in vector constructor")
+    return ring, entries
+
+
 def vector(*args):
-    """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
+    """vector([1, 2, 3]), vector(QQ, [1/2, 1]), vector(QQ, 3) (zero),
+    vector(QQ, 3, entries); entries may be a dict {index: value}.
 
     EXAMPLES::
 
@@ -4015,17 +4260,32 @@ def vector(*args):
         Traceback (most recent call last):
         ...
         TypeError: unable to find a common ring for all elements
+
+    The entries are converted as QQ(x) and ZZ(x) do::
+
+        sage: vector(QQ, [0.1, float(0.3)]), vector(QQ, 3, [1, 2, 3]), vector(GF(7), 2)
+        ((1/10, 3/10), (1, 2, 3), (0, 0))
+        sage: vector(QQ, {2: 1/2}), vector([4/2, 1]).base_ring()
+        ((0, 0, 1/2), Rational Field)
+        sage: vector(ZZ, [2.5])
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to convert 2.50000000000000 to an element of Integer Ring
     """
     import _sage_ffmat
-    if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
+    if len(args) == 2 and _sage_ffmat._is_ff(args[0]) and not isinstance(args[1], (int, dict)):
         return _sage_ffmat.vector(args[0], args[1])
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
         return _sage_ffmat.vector(args[0].base_ring(), args[0])
     if args and _is_padic(args[0]):
         raise NotImplementedError("vectors over %r are not available in sagebrush yet" % (args[0],))
-    ring = None
-    if len(args) == 2:
-        ring, args = args[0], args[1:]
+    if len(args) != 1 or isinstance(args[0], (dict, int)):
+        ring, entries = _vector_data(args)
+        if ring is not None and _sage_ffmat._is_ff(ring):
+            return _sage_ffmat.vector(ring, entries)
+        args = (entries,)
+    else:
+        ring = None
     # read once, boundedly (a generator was read twice: by the finite-field
     # test, then empty)
     entries = _bounded_list(args[0])
@@ -4033,25 +4293,15 @@ def vector(*args):
     if ring is sa.ZZ or ring is sa.QQ:
         # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's
         # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
-        import _sage_ff
-        entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else x for x in entries]
+        v = Vector(_exact_entries(ring, entries))
+        v._ring = ring
+        return v
     if type(ring).__name__ == "SeriesRing_" and not ring._laurent:
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic
         return SeriesVector(ring, entries)
     if any(isinstance(x, str) or x is None for x in entries):
-        if ring is sa.QQ or ring is sa.ZZ:
-            # (converted as QQ(s) and ZZ(s) do, None as 0, else Sage's
-            # TypeError; a string or None was kept as an entry)
-            conv = []
-            for x in entries:
-                try:
-                    conv.append(_exact_entry(ring, x) if isinstance(x, str) or x is None else x)
-                except TypeError:
-                    raise TypeError("unable to convert %s to an element of %r"
-                                    % (_sa()._str_preview(x, quote=False) if isinstance(x, str) else x, ring))
-            entries = conv
-        elif ring is None:
+        if ring is None:
             raise TypeError("unable to find a common ring for all elements")
     if ring is None:
         ring = _inferred_field([entries])
@@ -4063,14 +4313,11 @@ def vector(*args):
             return v
     v = Vector(_norm(x) for x in entries)
     sa = _sa()
-    if ring is None and v.base_ring() is sa.QQ:
-        # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ)
+    if ring is None and (v.base_ring() is sa.QQ or v.base_ring() is sa.ZZ and any(isinstance(x, _F) for x in entries)):
+        # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ; and
+        # vector([4/2, 1]) by its 4/2)
         v._ring = sa.QQ
-    if ring is sa.QQ or ring is sa.ZZ:
-        if ring is sa.ZZ and any(not isinstance(x, int) for x in v):
-            raise TypeError("no conversion of this rational to integer")
-        v._ring = ring
-    elif ring is sa.SR:
+    if ring is sa.SR:
         # (vector(SR, [1, 2]) is over SR, not ZZ by its entries)
         v._ring = ring
     return v
@@ -4520,9 +4767,11 @@ def _is_parent(R):
 
 
 def _int_dims(args):
-    """args with each integral Rational among the first three (a ring and
-    two dimensions) as an int; a scalar entry there keeps its value."""
-    return tuple(int(a) if k < 3 and type(a).__name__ == "Rational" and a.denominator == 1 else a for k, a in enumerate(args))
+    """args with each integral Rational among the dimensions (the first two
+    arguments, or the two after a ring) as an int; a scalar entry keeps its
+    ring (matrix(2, 2, 4/2) is over QQ)."""
+    start = 0 if args and isinstance(args[0], (int, _F)) else 1
+    return tuple(int(a) if start <= k < start + 2 and type(a).__name__ == "Rational" and a.denominator == 1 else a for k, a in enumerate(args))
 
 
 def _dict_index(v):
@@ -4611,13 +4860,7 @@ def _dict_base(vals):
     pb = _padic_base_of([vals]) if vals else None
     if pb is not None:
         return pb
-
-    def kind(x):
-        try:
-            return 0 if _F(x).denominator == 1 else 1
-        except (TypeError, ValueError):
-            return 2
-    return (sa.ZZ, sa.QQ, sa.SR)[max([kind(x) for x in vals] or [0])]
+    return (sa.ZZ, sa.QQ, sa.SR)[max([_entry_kind(x) for x in vals] or [0])]
 
 
 def matrix(*args, **kwds):
@@ -4640,6 +4883,19 @@ def matrix(*args, **kwds):
         Traceback (most recent call last):
         ...
         TypeError: too many arguments in matrix constructor
+
+    A real entry is converted as QQ(x) does, and the ring found from the
+    entries is that of their parents::
+
+        sage: matrix(QQ, [[0.1, float(0.3)], [1, 3]]).det(), matrix(QQ, 2, 2, lambda i, j: 0.1*i + j)
+        (
+           [    0     1]
+        0, [ 1/10 11/10]
+        )
+        sage: matrix([[4/2, 1]]).base_ring(), matrix(QQ, [[float('nan')]])
+        Traceback (most recent call last):
+        ...
+        ValueError: cannot convert NaN or infinity to rational number
     """
     ncols = None  # (kept for a matrix with no rows)
     sa = _sa()
@@ -4741,6 +4997,9 @@ def matrix(*args, **kwds):
             inferred = _inferred_field([[ent]])
             if _sage_ffmat._is_ff(inferred):
                 return _sage_ffmat.matrix(inferred, r, c, ent)
+        if (base is sa.QQ or base is sa.ZZ) and (ent is None or _inexact_parent(ent) is not None or _is_sr_scalar(ent)):
+            # (matrix(QQ, 2, 2, 0.1) is 1/10 times the identity)
+            ent = _norm(_exact_entry(base, ent))
         if isinstance(ent, (int, _F)) or type(ent).__name__ == "Rational":
             if ent != 0 and r != c:
                 # (matrix(QQ, 2, 3, 1) was a 2 x 3 "diagonal" matrix)
@@ -4773,12 +5032,12 @@ def matrix(*args, **kwds):
                 for j in range(c):
                     v = ent(i, j)
                     if base is sa.ZZ or base is sa.QQ:
-                        q = _F(v)
+                        q = _F(_exact_entry(base, v))
                         if base is sa.ZZ and q.denominator != 1:
                             raise TypeError("no conversion of this rational to integer")
                         x = _norm(q)
                     else:
-                        x = _norm(v)
+                        x = v if isinstance(v, _F) else _norm(v)
                     row.append(x)
                 rows.append(row)
         else:
@@ -4833,12 +5092,7 @@ def matrix(*args, **kwds):
                     others = [y for rr in rows for y in rr if not isinstance(y, str)]
                     raise TypeError("no common canonical parent for objects with parents: '%s' and '<class 'str'>'"
                                     % (_sa().parent(others[0]) if others else "<class 'str'>"))
-        def kind(x):
-            try:
-                return 0 if _F(x).denominator == 1 else 1
-            except (TypeError, ValueError):
-                return 2
-        k = max([kind(x) for r in rows for x in r] or [0])
+        k = max([_entry_kind(x) for r in rows for x in r] or [0])
         base = (sa.ZZ, sa.QQ, sa.SR)[k]
     return Matrix(base, rows, ncols)
 

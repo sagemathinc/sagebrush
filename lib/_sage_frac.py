@@ -543,22 +543,40 @@ def _inverse_mod(a, m):
 # ------------------------------------------------------------------ univariate ring extras
 
 def _cyclotomic_coeffs(n):
-    """The coefficients (constant first) of the n-th cyclotomic polynomial:
-    x^n - 1 divided by the cyclotomic polynomials of the proper divisors."""
-    n = int(n)
-    num = [-1] + [0] * (n - 1) + [1]
-    for d in range(1, n):
-        if n % d == 0:
-            c = _cyclotomic_coeffs(d)
-            # exact division of num by c (both monic, integer)
-            q = [0] * (len(num) - len(c) + 1)
-            r = list(num)
-            for i in range(len(q) - 1, -1, -1):
-                q[i] = r[i + len(c) - 1]
-                for j, a in enumerate(c):
-                    r[i + j] -= q[i] * a
-            num = q
-    return num
+    """The coefficients (constant first) of the n-th cyclotomic polynomial.
+
+    With r the product of the primes dividing n, Phi_n(x) = Phi_r(x^(n/r)):
+    the roots of the right side are the y with y^(n/r) of order r, which are
+    the elements of order n as every prime of n divides r, and both sides
+    are monic of degree phi(n).  For r > 1, Phi_r is the product over d | r
+    of (1 - x^d)^mu(r/d) (the signs cancel, as mu sums to 0 over the
+    divisors), here multiplied out modulo x^(phi(r) + 1).
+    """
+    n = _sa()._int_value(n)
+    if n < 1:
+        raise ArithmeticError("n=%d must be positive" % n)
+    primes = [int(p) for p, _ in _sa().factor(n)]
+    r, phi, divs = 1, 1, [(1, 1)]
+    for p in primes:
+        r, phi = r * p, phi * (p - 1)
+        divs = [(d, -s) for d, s in divs] + [(d * p, s) for d, s in divs]
+    if r == 1:
+        return [-1, 1]
+    c = [1] + [0] * phi
+    for d, s in divs:
+        # (every step a product or an exact quotient of power series)
+        if s == 1:
+            for i in range(phi, d - 1, -1):
+                c[i] -= c[i - d]
+        else:
+            for i in range(d, phi + 1):
+                c[i] += c[i - d]
+    k = n // r
+    if k == 1:
+        return c
+    out = [0] * (phi * k + 1)
+    out[::k] = c
+    return out
 
 
 class PrincipalIdeal:
@@ -994,6 +1012,12 @@ def _cyclotomic_polynomial(self, n):
 
         sage: R.<t> = QQ[]; R.cyclotomic_polynomial(7)
         t^6 + t^5 + t^4 + t^3 + t^2 + t + 1
+        sage: R.cyclotomic_polynomial(1), R.cyclotomic_polynomial(12), R.cyclotomic_polynomial(2^16)
+        (t - 1, t^4 - t^2 + 1, t^32768 + 1)
+        sage: R.cyclotomic_polynomial(0)
+        Traceback (most recent call last):
+        ...
+        ArithmeticError: n=0 must be positive
     """
     return self(_cyclotomic_coeffs(n))
 

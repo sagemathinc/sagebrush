@@ -797,6 +797,38 @@ def _vector_pushout(R, S):
     return qb.QQbar  # (AA and QQbar)
 
 
+def _extension_pushout(R, S):
+    """_vector_pushout, and for two extension fields the one where their
+    elements meet (GF(4) and GF(16) in GF(16), GF(4) and GF(8) in GF(64)),
+    None when they do not; for solve_right and stack.  (R itself for a ring
+    whose coercions sagebrush does not model: the right operand is converted.)
+
+    EXAMPLES::
+
+        sage: matrix(GF(4), [[1]]).stack(matrix(GF(8), [[1]])).base_ring()
+        Finite Field in z6 of size 2^6
+    """
+    if isinstance(R, _ff.FiniteField_ext) and isinstance(S, _ff.FiniteField_ext) and R is not S:
+        try:
+            return _ff._ff_pair(R.gen(), S.gen(), "+")[0].parent()
+        except TypeError:
+            return None
+    try:
+        return _vector_pushout(R, S)
+    except NotImplementedError:
+        if _ring_class(R) is None or _ring_class(S) is None:
+            return R
+        raise
+
+
+def _in_common_ring(R, S):
+    """_extension_pushout, or Sage's TypeError where there is none."""
+    P = _extension_pushout(R, S)
+    if P is None:
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (R, S))
+    return P
+
+
 def _matrix_divide(A, B):
     """A / B for a matrix B (A a matrix or a vector): X with X*B = A, as
     Sage's B.solve_left(A), over the ring where A and B meet (Sage's
@@ -2803,14 +2835,27 @@ class FFMatrix:
         return FFSubspace(self._base, self._ncols, self._kernel_basis())
 
     def right_kernel_matrix(self, basis="echelon"):
-        """A matrix whose rows are an (echelon) basis of the right kernel.
+        """A matrix whose rows are an (echelon) basis of the right kernel;
+        basis='pivot' for the one with an identity in the columns without a
+        pivot.
 
         EXAMPLES::
 
             sage: matrix(GF(7), [[1, 2, 3], [2, 4, 6]]).right_kernel_matrix()
             [1 0 2]
             [0 1 4]
+            sage: matrix(GF(7), [[1, 2]]).right_kernel_matrix(basis="pivot")
+            [5 1]
         """
+        if basis not in (None, "default", "echelon", "pivot", "computed"):
+            raise ValueError("matrix kernel basis format not recognized")
+        if basis in ("pivot", "computed"):
+            m, piv, _ = _echelon(self._rows, self._base, self._ncols)
+            n, at = self._ncols, {p: i for i, p in enumerate(piv)}
+            _admit_size(self._base, n - len(at), n)
+            one, zero = self._base.one(), self._base.zero()
+            return FFMatrix(self._base, [[-m[at[j]][f] if j in at else one if j == f else zero for j in range(n)]
+                                         for f in range(n) if f not in at], n)
         B = self._kernel_basis()
         return FFMatrix(self._base, B, self._ncols)
 
@@ -2852,15 +2897,31 @@ class FFMatrix:
         """
         return self.transpose().row_space()
 
-    def solve_right(self, b):
-        """x with self x = b (a vector, or a matrix of right-hand sides).
+    def solve_right(self, b, check=True):
+        """x with self x = b (a vector, or a matrix of right-hand sides),
+        over the common ring of the two.  With check=False a system without
+        a solution is not reported: x solves the equations of the pivot rows
+        only.
 
         EXAMPLES::
 
             sage: A = matrix(GF(7), [[1, 2, 3], [2, 4, 6]]); A.solve_right(vector(GF(7), [1, 2]))
             (1, 0, 0)
+            sage: matrix(GF(2), [[1, 1], [0, 1]]).solve_right(vector(GF(4), [GF(4).gen(), 1]))
+            (z2 + 1, 1)
+            sage: matrix(GF(7), [[1]]).solve_right(vector(GF(5), [1]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
         """
-        from _sage_matrix import Matrix
+        from _sage_matrix import Matrix, Vector
+        S = b.base_ring() if isinstance(b, (FFMatrix, FFVector, Matrix, Vector)) else self._base
+        if S is not self._base and not _numerical_pair(self._base, S):
+            P = _in_common_ring(self._base, S)
+            if P is not self._base:
+                return self.change_ring(P).solve_right(b, check)
+        if not check:
+            return self._solve_unchecked(b)
         if isinstance(b, (FFMatrix, FFVector)) and b._base is not self._base and _num_kind(self._base) \
                 and _num_kind(b._base):
             # (two numerical fields: solved over their pushout, as Sage's
@@ -2992,7 +3053,23 @@ class FFMatrix:
         im = A.solve_right(FFVector(Rr, [Rr(x.imag()) for x in b]))
         return FFVector(P, [P(u, v) for u, v in zip(re, im)])
 
-    def solve_left(self, b):
+    def _solve_unchecked(self, b):
+        """solve_right without the check of consistency: the solution of the
+        equations of a maximal set of independent rows."""
+        try:
+            return self.solve_right(b)
+        except ValueError as e:
+            if str(e) != "matrix equation has no solutions":
+                raise
+        from _sage_matrix import Matrix
+        rows = _echelon([list(c) for c in zip(*self._rows)], self._base, self.nrows(), want_rows=False)[1]
+        A = FFMatrix(self._base, [self._rows[i] for i in rows], self._ncols)
+        if isinstance(b, (Matrix, FFMatrix)):
+            return A.solve_right(FFMatrix(self._base, [b._rows[i] for i in rows], b.ncols()))
+        b = list(b)
+        return A.solve_right(FFVector(self._base, [b[i] for i in rows]))
+
+    def solve_left(self, b, check=True):
         """x with x self = b.
 
         EXAMPLES::
@@ -3000,7 +3077,9 @@ class FFMatrix:
             sage: A = matrix(GF(7), [[1, 2], [3, 4]]); A.solve_left(vector(GF(7), [1, 0])) * A
             (1, 0)
         """
-        from _sage_matrix import Matrix
+        from _sage_matrix import Matrix, Vector
+        if isinstance(b, (Matrix, Vector)) and b.base_ring() is not self._base and _in_common_ring(self._base, b.base_ring()) is not self._base:
+            return self.change_ring(_in_common_ring(self._base, b.base_ring())).solve_left(b, check)
         if isinstance(b, Matrix) and not isinstance(b, FFMatrix):
             # (over ZZ or QQ: as solve_right's, its columns checked, then
             # converted; a 0 x 1 one is RDF's [[1]]'s 0 x 1 solution, where
@@ -3011,10 +3090,10 @@ class FFMatrix:
         if isinstance(b, FFMatrix):
             if b.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
-            return self.transpose().solve_right(b.transpose()).transpose()
+            return self.transpose().solve_right(b.transpose(), check).transpose()
         e = _rhs_entries(b, self.ncols(), "columns")
         # (a vector keeps its field, for solve_right's pushout)
-        return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e)
+        return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e, check)
 
     def __truediv__(self, o):
         from _sage_matrix import Matrix
@@ -3189,40 +3268,52 @@ class FFMatrix:
         return not any(any(r) for r in self._rows)
 
     def augment(self, other):
-        """[self | other].
+        """[self | other], over the ring of self.
 
         EXAMPLES::
 
             sage: matrix(GF(2), [[1, 0]]).augment(matrix(GF(2), [[1]]))
             [1 0 1]
+            sage: matrix(GF(7), [[1]]).augment(matrix(QQ, [[1/2]]))
+            [1 4]
         """
-        if isinstance(other, FFVector):
+        from _sage_matrix import Vector
+        if type(other) in (list, tuple, range, int):
+            raise TypeError("a matrix must be augmented with another matrix, or a vector")
+        if isinstance(other, (FFVector, Vector)):
             # (one column, also of no rows: a vector of length 0 adds one)
             other = FFMatrix(self._base, [[x] for x in other], 1)
         if other.nrows() != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), other.nrows()))
-        if isinstance(other, FFMatrix):
-            if _numerical_pair(self._base, other._base):
-                # (two numerical fields: over this matrix's field, as Sage's
-                # augment; the right one's entries converted into it)
-                _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
-                other = FFMatrix(self._base, [[self._base(x) for x in r] for r in other._rows], other.ncols())
-            else:
+        if other._base is not self._base:
+            # (over this matrix's ring, as Sage's augment: the right one's
+            # entries converted into it, or the conversion's error; but a
+            # matrix over GF(5) has no image over GF(7), where Sage 10.9
+            # takes the residues' lifts)
+            if isinstance(other, FFMatrix) and _extension_pushout(self._base, other._base) is None:
                 self._join_field(other, "augmenting")
+            _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
+            other = FFMatrix(self._base, other._rows, other.ncols())
         _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
         return FFMatrix(self._base, [r + s for r, s in zip(self._rows, other._rows)], self._ncols + other.ncols())
 
     def stack(self, other):
-        """self on top of other.
+        """self on top of other, over the common ring of the two.
 
         EXAMPLES::
 
             sage: matrix(GF(2), [[1, 0]]).stack(matrix(GF(2), [[0, 1]]))
             [1 0]
             [0 1]
+            sage: matrix(GF(2), [[1]]).stack(vector(GF(4), [GF(4).gen()]))
+            [ 1]
+            [z2]
         """
-        if isinstance(other, FFVector):
-            other = FFMatrix(self._base, [other._e])
+        from _sage_matrix import Vector, _plain_base
+        if type(other) in (list, tuple, range, int):
+            raise TypeError("a matrix must be stacked with another matrix or a vector")
+        if isinstance(other, (FFVector, Vector)):
+            other = _sa().matrix(other.base_ring(), 1, len(other), [list(other)])
         if other.ncols() != self._ncols:
             raise TypeError("number of columns must be the same, %d != %d" % (self._ncols, other.ncols()))
         if isinstance(other, FFMatrix):
@@ -3232,7 +3323,14 @@ class FFMatrix:
                 _admit_size(F, self.nrows() + other.nrows(), self._ncols)
                 rows = [[F(x) for x in r] for M in (self, other) for r in M._rows]
                 return FFMatrix(F, rows, self._ncols)
-            self._join_field(other, "stacking")
+        if other._base is not self._base:
+            F = _in_common_ring(self._base, other._base)
+            if F is not self._base or _plain_base(other._base):
+                if _plain_base(F):
+                    return self.change_ring(F).stack(other)
+                _admit_size(F, self.nrows() + other.nrows(), self._ncols)
+                return FFMatrix(F, [list(r) for M in (self, other) for r in M._rows], self._ncols)
+            other = FFMatrix(F, other._rows, self._ncols)
         _admit_size(self._base, self.nrows() + other.nrows(), self._ncols)
         return FFMatrix(self._base, self._rows + other._rows, self._ncols)
 
@@ -3776,8 +3874,14 @@ def matrix(base, *args, **kwds):
         sage: matrix(GF(5), 2, 3, range(6))
         [0 1 2]
         [3 4 0]
+        sage: matrix(GF(5), [1, 2, 3]), matrix(GF(5), 2, [1, 2])
+        (
+                 [1]
+        [1 2 3], [2]
+        )
     """
-    from _sage_matrix import _dimensions, _dim, _matrix_data
+    from _sage_matrix import _dimensions, _dim, _matrix_data, _is_matrix_row
+    flat = lambda e: _is_matrix_row(e) and hasattr(e, "__len__") and not hasattr(e, "nrows") and not isinstance(e, dict)
     if not args:
         return FFMatrix(base, [], 0)
     if len(args) == 1 and isinstance(args[0], int):
@@ -3786,6 +3890,9 @@ def matrix(base, *args, **kwds):
         rows = args[0]
         if isinstance(rows, FFMatrix):
             return FFMatrix(base, rows._rows, rows.ncols())
+        if flat(rows) and len(rows) and not any(_is_matrix_row(r) for r in rows):
+            # (a flat list, tuple, range or vector: one row, as over QQ)
+            rows = [rows]
         rows = _admitted_rows(base, rows, loose=True)
         return FFMatrix(base, rows, len(rows[0]) if rows else 0)
     if len(args) == 2 and isinstance(args[1], (list, tuple)) and args[1] and isinstance(args[1][0], (list, tuple)):
@@ -3796,6 +3903,12 @@ def matrix(base, *args, **kwds):
         if len(rows) != m:
             raise ValueError("entries do not fill a matrix with %d rows" % m)
         return FFMatrix(base, rows, len(rows[0]))
+    if len(args) == 2 and flat(args[1]) and _dim(args[0]):
+        # (matrix(F, m, entries): the number of columns from the entries)
+        m = _dim(args[0])
+        if len(args[1]) % m:
+            raise ValueError("entries do not fill a matrix with %d rows" % m)
+        args = (m, len(args[1]) // m, args[1])
     m = _dim(args[0])
     n = _dim(args[1], "columns") if len(args) > 1 and not isinstance(args[1], (list, tuple, range)) else m
     m, n = _dimensions(m, n)
@@ -3962,7 +4075,8 @@ class FFVectorSpace:
         return FFVector(self._base, [0] * self._n)
 
     def subspace(self, gens):
-        """The subspace spanned by gens (echelonized basis).
+        """The subspace spanned by gens (echelonized basis), which must lie
+        in this one (span does not ask that).
 
         EXAMPLES::
 
@@ -3972,10 +4086,31 @@ class FFVectorSpace:
             Basis matrix:
             [1 0 0 0 0 1 1 0]
             [0 1 0 0 0 1 1 0]
+            sage: S.subspace([[1, 0, 0, 0, 0, 0, 0, 0]])
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: argument gens (= [[1, 0, 0, 0, 0, 0, 0, 0]]) does not generate a submodule of self
         """
-        return FFSubspace(self._base, self._n, _admitted_rows(self._base, gens, loose=True, structural=False))
+        gens = _admitted_rows(self._base, gens, loose=True, structural=False)
+        S = self.span(gens)
+        if isinstance(self, FFSubspace) and S._basis:
+            # (one elimination of both bases: the rank must stay)
+            if len(_echelon(self._basis + S._basis, self._base, self._n, want_rows=False)[1]) != len(self._basis):
+                raise ArithmeticError("argument gens (= %s) does not generate a submodule of self" % ([list(g) for g in gens],))
+        return S
 
-    span = subspace
+    def span(self, gens):
+        """The subspace of F^n spanned by gens.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(3), 2); V.subspace([[1, 0]]).span([[0, 1]]).basis()
+            [(0, 1)]
+        """
+        gens = _admitted_rows(self._base, gens, loose=True, structural=False)
+        if any(len(g) != self._n for g in gens):
+            raise TypeError("each element of basis must be in the ambient vector space")
+        return FFSubspace(self._base, self._n, gens)
 
     def random_element(self):
         """A random vector.
@@ -3991,6 +4126,8 @@ class FFVectorSpace:
     def __contains__(self, v):
         # (a vector of this degree whose ring coerces into the field, as Sage's: a GF(2) vector is in
         # GF(4)^n and a ZZ vector in GF(5)^n, a QQ or GF(3) one is not; audit B1407)
+        if isinstance(v, int):
+            return v == 0
         if isinstance(v, FFVector):
             if len(v) != self._n:
                 return False
@@ -4052,7 +4189,8 @@ class FFVectorSpace:
             yield FFVector(self._base, c)
 
     def __eq__(self, o):
-        return isinstance(o, FFVectorSpace) and not isinstance(o, FFSubspace) and o._base is self._base and o._n == self._n
+        return (isinstance(o, FFVectorSpace) and o._base is self._base and o._n == self._n
+                and (not isinstance(o, FFSubspace) or len(o._basis) == o._n))
 
     def __hash__(self):
         return hash((repr(self._base), self._n))
@@ -4181,7 +4319,11 @@ class FFSubspace(FFVectorSpace):
         return VectorSpace(self._base, self._n)
 
     def __contains__(self, v):
-        if not isinstance(v, (FFVector, list, tuple)) or len(v) != self._n:
+        # (0, and the vectors of F^n in the subspace: a list or tuple is not
+        # a vector, and a vector over QQ not one over GF(p))
+        if isinstance(v, int):
+            return v == 0
+        if not FFVectorSpace.__contains__(self, v):
             return False
         rows = self._basis + [[self._base(x) for x in v]]
         return len(_echelon(rows, self._base, self._n, want_rows=False)[1]) == len(self._basis)
@@ -4256,9 +4398,14 @@ class FFSubspace(FFVectorSpace):
         return _sa().Integer(int(self._base.order()) ** len(self._basis))
 
     def __eq__(self, o):
-        return isinstance(o, FFSubspace) and o._base is self._base and o._n == self._n and o._basis == self._basis
+        if not isinstance(o, FFSubspace):
+            return FFVectorSpace.__eq__(o, self) if isinstance(o, FFVectorSpace) else False
+        return o._base is self._base and o._n == self._n and o._basis == self._basis
 
     def __hash__(self):
+        if len(self._basis) == self._n:
+            # (the whole space, equal to F^n)
+            return FFVectorSpace.__hash__(self)
         return hash((repr(self._base), self._n, tuple(tuple(r) for r in self._basis)))
 
 

@@ -1,0 +1,274 @@
+matrix(QQ,2,2,lambda i,j: 0.1*i+j) -> [    0     1]
+[ 1/10 11/10]
+[QQ(0.1+0),QQ(0.1*1),QQ(-(0.1+0)),QQ(sum([0.25]))] -> [1/10, 1/10, -1/10, 1/4]
+vector(QQ,3) -> (0, 0, 0)
+vector([1,2],QQ).parent() -> Vector space of dimension 2 over Rational Field
+vector(3) -> TypeError: 'sage.rings.integer.Integer' object is not iterable
+vector(QQ,3,0) -> TypeError: object of type 'sage.rings.integer.Integer' has no len()
+vector(QQ,2,[1,2,3]) -> ValueError: incompatible degrees in vector constructor
+vector(QQ,3,{1:5}) -> (0, 5, 0)
+vector({2:5}) -> (0, 0, 5)
+vector(QQ,-1) -> ValueError: rank (=-1) must be nonnegative
+vector(GF(7),3).parent() -> Vector space of dimension 3 over Finite Field of size 7
+vector(GF(7),3,[8,9,1]) -> (1, 2, 1)
+vector(GF(7),2,{1:9}) -> (0, 2)
+vector(SR,2) -> (0, 0)
+vector(RDF,2,[1,2]) -> (1.0, 2.0)
+vector(3,[1,2,3]) -> TypeError: 'sage.rings.integer.Integer' object is not iterable
+vector(QQ,2,{5:1}) -> ValueError: dictionary of entries has a key (index) exceeding the requested degree
+vector(ZZ['x'],2) -> (0, 0)
+vector({}) -> ()
+vector(QQ,{}) -> ()
+vector(QQ,0) -> ()
+vector(5,GF(7)) -> TypeError: 'sage.rings.integer.Integer' object is not iterable
+matrix(2,2,lambda i,j:QQ(i)).base_ring() -> Rational Field
+matrix(2,2,lambda i,j:i).base_ring() -> Integer Ring
+matrix(SR,[[1]]).stack(matrix(QQ,[[1/2]])).base_ring() -> Symbolic Ring
+matrix(SR,[[1]]).augment(matrix(QQ,[[1/2]])).base_ring() -> Symbolic Ring
+matrix(QQ,[[1,2],[2,4]]).solve_right(vector(QQ,[1,3]),check=False) -> (1, 0)
+matrix(GF(7),[[1,2],[2,4]]).solve_right(vector(GF(7),[1,3]),check=False) -> (1, 0)
+matrix(QQ,[[1,2],[2,4],[0,1]]).solve_right(matrix(QQ,[[1],[3],[5]]),check=False) -> [-9]
+[ 5]
+matrix(RR,[[1.5]]).augment(matrix(QQ,[[1/3]])) -> [ 1.50000000000000 0.333333333333333]
+matrix(ZZ,[[1,2],[3,4]])/matrix(GF(7),[[1,2],[3,4]]) -> [1 0]
+[0 1]
+matrix(QQ,[[1.5,2]]).rows() -> [(3/2, 2)]
+vector(QQ,[1,2,3],2) -> (1, 2, 3)
+vector([1/2,0.5]).parent() -> Vector space of dimension 2 over Real Field with 53 bits of precision
+matrix(QQ,1,2,["1/2",None]) -> [1/2   0]
+VectorSpace(QQ,2)([1,"1/2"]) -> (1, 1/2)
+matrix(QQ,[[1e400]]) -> [9999999999999999691550493561944537575641946652687549855580411903768046411383593100799525310689809461184425066994361449609908592443972525594106031327349935793098204530004254988546345018724518718930376359868727193322283409018700059618780809084403207752232427328950404759314493288107743195272314733078980589968399848874202467633974208190486062579991087844231044363473908519828604816881191888905335472128]
+matrix(QQ,[[RR(2)^0.5]]) -> [131836323/93222358]
+vector(QQ,2,[1]) -> ValueError: incompatible degrees in vector constructor
+matrix(QQ,[[0.1,float("0.3"),RDF(0.7)],[RealField(100)("0.1"),1e-3,-0.25]]) -> [  1/10   3/10   7/10]
+[  1/10 1/1000   -1/4]
+matrix(QQ,[[pi.n(),sqrt(2.0),1e20]]) -> [   245850922/78256779    131836323/93222358 100000000000000000000]
+matrix(QQ,2,2,lambda i,j: 0.1*i+j) -> [    0     1]
+[ 1/10 11/10]
+matrix(QQ,2,2,lambda i,j: None) -> [0 0]
+[0 0]
+matrix(QQ,2,2,0.1) -> [1/10    0]
+[   0 1/10]
+matrix(QQ,2,2,{(0,0):0.1}) -> [1/10    0]
+[   0    0]
+vector(QQ,{1:0.1}) -> (0, 1/10)
+vector(QQ,3,[0.1,0.2,0.3]) -> (1/10, 1/5, 3/10)
+VectorSpace(QQ,2)([0.1,0.2]) -> (1/10, 1/5)
+(QQ^2).subspace([[0.1,0.3],[1,3]]) -> Vector space of degree 2 and dimension 1 over Rational Field
+Basis matrix:
+[1 3]
+matrix(QQ,[[float("nan")]]) -> ValueError: cannot convert NaN or infinity to rational number
+matrix(QQ,[[float("-inf")]]) -> ValueError: cannot convert NaN or infinity to rational number
+matrix(QQ,[[CC(1,0)]]) -> TypeError: unable to convert 1.00000000000000 to a rational
+matrix(QQ,[[CC(1,1)]]) -> TypeError: unable to convert 1.00000000000000 + 1.00000000000000*I to a rational
+matrix(QQ,[[CDF(0.5,0)]]) -> TypeError: unable to convert 0.5 to a rational
+matrix(QQ,[[SR(1)/3,AA(2)]]) -> [1/3   2]
+matrix(QQ,[[sqrt(2)]]) -> TypeError: unable to convert sqrt(2) to a rational
+matrix(ZZ,[[2.0]]) -> [2]
+matrix(ZZ,[[2.5]]) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+matrix(ZZ,[[float(2.5)]]) -> TypeError: cannot convert non-integral float to integer
+matrix(ZZ,2,2,lambda i,j:2.0) -> [2 2]
+[2 2]
+matrix(ZZ,2,2,lambda i,j:2.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+vector(ZZ,[2.0,3]) -> (2, 3)
+vector(ZZ,[2.5]) -> TypeError: unable to convert 2.50000000000000 to an element of Integer Ring
+matrix(ZZ,[[GF(5)(2),Mod(3,7)]]) -> [2 3]
+matrix(QQ,[[GF(5)(2),Mod(3,7)]]) -> [2 3]
+matrix(ZZ,1,1,float(2)) -> [2]
+matrix(ZZ,2,2,2.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+matrix(ZZ,1,1,0.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+vector(QQ,[float("nan")]) -> ValueError: cannot convert NaN or infinity to rational number
+vector(QQ,[CC(1,1)]) -> TypeError: unable to convert 1.00000000000000 + 1.00000000000000*I to an element of Rational Field
+matrix(QQ,[[GF(4,'a').gen()]]) -> TypeError: unable to convert a to a rational
+matrix(QQ,[[GF(4,'a')(1)]]) -> TypeError: unable to convert 1 to a rational
+A=matrix(QQ,1,2,[0.1,0.2]); A[0,0]=0.3; A -> [3/10  1/5]
+matrix(QQ,[vector(RR,[0.1,0.2])]) -> [1/10  1/5]
+matrix(QQ,[[1,2]])*0.1 -> [0.100000000000000 0.200000000000000]
+matrix(QQ,matrix(RR,[[0.1]])) -> [1/10]
+matrix(ZZ,matrix(RR,[[2.0]])) -> [2]
+MatrixSpace(QQ,1,2)([0.1,0.2]) -> [1/10  1/5]
+matrix(QQ,[[numerical_approx(1/3)]]) -> [1/3]
+(matrix(QQ,[[RIF(1,1)]]),1) -> TypeError: unable to convert 1 to a rational
+matrix(QQ,[[ZZ['x'](2)]]) -> [2]
+matrix(QQ,[["0.1"]]) -> TypeError: unable to convert '0.1' to a rational
+matrix(QQ,[[True,1]]) -> [1 1]
+diagonal_matrix(QQ,[0.1,0.2]) -> [1/10    0]
+[   0  1/5]
+vector(QQ,(0.1,1/3)) -> (1/10, 1/3)
+matrix(QQ,[[0.1]]).echelon_form() -> [1]
+column_matrix(QQ,[[0.1,0.2]]) -> [1/10]
+[ 1/5]
+A=matrix([[QQ(1),QQ(2)],[QQ(3),QQ(4)]]); (A.base_ring(),A.inverse(),A.det().parent()) -> (Rational Field, [  -2    1]
+[ 3/2 -1/2], Rational Field)
+matrix([[4/2,1]]).base_ring() -> Rational Field
+vector([4/2,1]).base_ring() -> Rational Field
+matrix(2,2,[4/2,1,1,1]).base_ring() -> Rational Field
+matrix(2,2,4/2).base_ring() -> Rational Field
+matrix([[1,2],[3,4]]).base_ring() -> Integer Ring
+matrix(2,2,lambda i,j:QQ(i)).base_ring() -> Rational Field
+matrix([vector(QQ,[1,2]),vector(QQ,[3,4])]).base_ring() -> Rational Field
+matrix(1,2,{(0,0):QQ(2)}).base_ring() -> Rational Field
+diagonal_matrix([QQ(1),2]).base_ring() -> Rational Field
+matrix([[QQ(1),QQ(2)],[QQ(3),QQ(4)]]).echelon_form() -> [1 0]
+[0 1]
+matrix([[QQ(2)]]).elementary_divisors() -> [2]
+block_matrix([[matrix(QQ,[[1]]),matrix(ZZ,[[1]])]]).base_ring() -> Rational Field
+matrix(QQ,[[1,2]]).rows()[0].base_ring() -> Rational Field
+matrix(matrix(QQ,[[1,2]]).rows()).base_ring() -> Rational Field
+matrix([vector(QQ,[1,2]),[1,2]]).base_ring() -> Rational Field
+matrix([[QQ(2)]]).is_invertible() -> True
+matrix([]).base_ring() -> Integer Ring
+matrix([[QQ(1),0.5]]).base_ring() -> Real Field with 53 bits of precision
+matrix([[QQ(1),SR(2)]]).base_ring() -> Symbolic Ring
+column_matrix([vector(QQ,[1,2])]).base_ring() -> Rational Field
+matrix(2,[QQ(1),QQ(2)]).base_ring() -> Rational Field
+matrix(QQ,[[1]]).stack(matrix(ZZ,[[2]])).base_ring() -> Rational Field
+matrix([QQ(1),QQ(2)]).base_ring() -> Rational Field
+matrix([QQ(1)/1,2,3]).base_ring() -> Rational Field
+matrix([[2/3*3, 1]]).hermite_form() -> [2 1]
+vector([QQ(1),QQ(2)]).parent() -> Vector space of dimension 2 over Rational Field
+(vector([QQ(1),QQ(2)])/2).parent() -> Vector space of dimension 2 over Rational Field
+matrix([[1,2],[3,4]]).kernel() -> Free module of degree 2 and rank 0 over Integer Ring
+Echelon basis matrix:
+[]
+r=matrix(QQ,[[2]]).solve_right(vector(GF(7),[1])); (r,r.parent()) -> TypeError: no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 7'
+r=matrix(ZZ,[[2]]).solve_right(vector(GF(7),[1])); (r,r.parent()) -> ((4), Vector space of dimension 1 over Finite Field of size 7)
+r=matrix(ZZ,[[2,1],[1,1]]).solve_right(matrix(GF(7),[[1],[2]])); (r,r.parent()) -> ([6]
+[3], Full MatrixSpace of 2 by 1 dense matrices over Finite Field of size 7)
+r=matrix(ZZ,[[2]]).solve_left(vector(GF(7),[1])); (r,r.parent()) -> ((4), Vector space of dimension 1 over Finite Field of size 7)
+r=matrix(GF(7),[[2]]).solve_right(vector(ZZ,[1])); (r,r.parent()) -> ((4), Vector space of dimension 1 over Finite Field of size 7)
+r=matrix(GF(7),[[2]]).solve_right(vector(QQ,[1])); (r,r.parent()) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+r=matrix(GF(7),[[2]]).solve_right(vector(QQ,[1/2])); (r,r.parent()) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+r=matrix(GF(7),[[2]]).solve_right(matrix(QQ,[[1]])); (r,r.parent()) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+r=matrix(GF(2),[[1,1],[0,1]]).solve_right(matrix(GF(4),[[GF(4).gen()],[1]])); (r,r.parent()) -> ([z2 + 1]
+[     1], Full MatrixSpace of 2 by 1 dense matrices over Finite Field in z2 of size 2^2)
+r=matrix(GF(4),[[1,1],[0,1]]).solve_right(vector(GF(2),[1,1])); (r,r.parent()) -> ((0, 1), Vector space of dimension 2 over Finite Field in z2 of size 2^2)
+r=matrix(GF(4),[[1,1],[0,1]]).solve_right(vector(GF(16),[1,GF(16).gen()])); (r,r.parent()) -> ((z4 + 1, z4), Vector space of dimension 2 over Finite Field in z4 of size 2^4)
+r=matrix(GF(4),[[1]]).solve_right(vector(GF(8),[1])); (r,r.parent()) -> ((1), Vector space of dimension 1 over Finite Field in z6 of size 2^6)
+matrix(GF(7),[[1]]).solve_right(matrix(GF(5),[[1]])) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
+matrix(GF(7),[[1]]).solve_left(vector(GF(5),[1])) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
+matrix(GF(7),[[1]]).solve_left(matrix(GF(5),[[1]])) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Finite Field of size 5'
+r=matrix(ZZ,[[2]]).solve_right(vector(RDF,[1])); (r,r.parent()) -> ((0.5), Vector space of dimension 1 over Real Double Field)
+r=matrix(QQ,[[2]]).solve_right(vector(RR,[1])); (r,r.parent()) -> ((0.500000000000000), Vector space of dimension 1 over Real Field with 53 bits of precision)
+r=matrix(QQ,[[2]]).solve_right(matrix(RR,[[1]])); (r,r.parent()) -> ([0.500000000000000], Full MatrixSpace of 1 by 1 dense matrices over Real Field with 53 bits of precision)
+matrix(ZZ,[[7]]).solve_right(vector(GF(7),[1])) -> ValueError: matrix equation has no solutions
+r=matrix(QQ,[[1/7]]).solve_right(vector(GF(7),[1])); r -> TypeError: no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 7'
+r=matrix(Zmod(6),[[1]]).solve_right(vector(ZZ,[1])); (r,r.parent()) -> ((1), Ambient free module of rank 1 over Ring of integers modulo 6)
+r=matrix(GF(7),[[1]]).solve_right(vector(Zmod(14),[1])); (r,r.parent()) -> ((1), Vector space of dimension 1 over Finite Field of size 7)
+r=matrix(QQ,[[2]]).solve_right(vector(QQbar,[1])); (r,r.parent()) -> ((1/2), Vector space of dimension 1 over Algebraic Field)
+identity_matrix(QQ,2).solve_right(matrix(QQ,2,0)).dimensions() -> (2, 0)
+matrix(QQ,[[1,2],[2,4]]).solve_right(matrix(QQ,2,0)).dimensions() -> (2, 0)
+matrix(QQ,0,2).solve_right(matrix(QQ,0,3)).dimensions() -> (2, 3)
+matrix(GF(7),[[1,2]]).solve_right(vector(GF(7),[3]),check=False) -> (3, 0)
+matrix(QQ,[[0]]).solve_right(vector(QQ,[1]),check=False) -> (0)
+matrix(QQ,[[0]]).solve_right(vector(QQ,[1]),check=True) -> ValueError: matrix equation has no solutions
+r=matrix(ZZ,[[1]]).stack(matrix(QQ,[[1/2]])); r.parent() -> Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+r=matrix(ZZ,[[1]]).augment(vector(QQ,[1/2])); (r,r.parent()) -> TypeError: matrix has denominators so can't change to ZZ
+r=matrix(ZZ,[[1]]).augment(matrix(QQ,[[1/2]])); (r,r.parent()) -> TypeError: matrix has denominators so can't change to ZZ
+r=matrix(ZZ,[[1]]).augment(matrix(QQ,[[2]])); (r,r.parent()) -> ([1 2], Full MatrixSpace of 1 by 2 dense matrices over Integer Ring)
+r=matrix(QQ,[[1]]).augment(matrix(ZZ,[[2]])); (r,r.parent()) -> ([1 2], Full MatrixSpace of 1 by 2 dense matrices over Rational Field)
+r=matrix(ZZ,[[1]]).stack(matrix(GF(7),[[9]])); (r,r.parent()) -> ([1]
+[2], Full MatrixSpace of 2 by 1 dense matrices over Finite Field of size 7)
+r=matrix(ZZ,[[8]]).stack(vector(GF(7),[9])); (r,r.parent()) -> ([1]
+[2], Full MatrixSpace of 2 by 1 dense matrices over Finite Field of size 7)
+r=matrix(ZZ,[[8]]).augment(matrix(GF(7),[[9]])); (r,r.parent()) -> ([8 2], Full MatrixSpace of 1 by 2 dense matrices over Integer Ring)
+r=matrix(QQ,[[8]]).stack(matrix(GF(7),[[9]])); (r,r.parent()) -> TypeError: no common canonical parent for objects with parents: 'Rational Field' and 'Finite Field of size 7'
+r=matrix(GF(7),[[8]]).stack(matrix(ZZ,[[9]])); (r,r.parent()) -> ([1]
+[2], Full MatrixSpace of 2 by 1 dense matrices over Finite Field of size 7)
+r=matrix(GF(7),[[8]]).augment(matrix(ZZ,[[9]])); (r,r.parent()) -> ([1 2], Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 7)
+r=matrix(GF(7),[[8]]).augment(matrix(QQ,[[1/2]])); (r,r.parent()) -> ([1 4], Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 7)
+r=matrix(GF(4),[[1]]).stack(matrix(GF(2),[[1]])); (r,r.parent()) -> ([1]
+[1], Full MatrixSpace of 2 by 1 dense matrices over Finite Field in z2 of size 2^2)
+r=matrix(GF(2),[[1]]).augment(matrix(GF(4),[[1]])); (r,r.parent()) -> ([1 1], Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 2)
+r=matrix(GF(2),[[1]]).augment(vector(GF(4),[GF(4).gen()])); (r,r.parent()) -> ValueError: z2 is not in the image of (map internal to coercion system -- copy before use)
+Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in z2 of size 2^2
+r=matrix(GF(2),[[1]]).stack(matrix(GF(3),[[1]])); (r,r.parent()) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 2' and 'Finite Field of size 3'
+r=matrix(GF(2),[[1]]).augment(vector(GF(3),[2])); (r,r.parent()) -> ([1 0], Full MatrixSpace of 1 by 2 dense matrices over Finite Field of size 2)
+r=matrix(GF(2),[[1]]).stack(vector(GF(3),[2])); (r,r.parent()) -> TypeError: no common canonical parent for objects with parents: 'Finite Field of size 2' and 'Finite Field of size 3'
+r=matrix(QQ,[[1]]).stack(matrix(RR,[[0.1]])); (r,r.parent()) -> ([ 1.00000000000000]
+[0.100000000000000], Full MatrixSpace of 2 by 1 dense matrices over Real Field with 53 bits of precision)
+r=matrix(QQ,[[1]]).augment(matrix(RR,[[0.1]])); (r,r.parent()) -> ([   1 1/10], Full MatrixSpace of 1 by 2 dense matrices over Rational Field)
+r=matrix(QQ,[[1]]).augment(vector(RR,[0.1])); (r,r.parent()) -> ([   1 1/10], Full MatrixSpace of 1 by 2 dense matrices over Rational Field)
+r=matrix(QQ,[[1]]).stack(vector(RR,[0.1])); (r,r.parent()) -> ([ 1.00000000000000]
+[0.100000000000000], Full MatrixSpace of 2 by 1 dense matrices over Real Field with 53 bits of precision)
+r=matrix(QQ,[[1]]).stack(vector(SR,[SR.var('x')])); (r,r.parent()) -> ([1]
+[x], Full MatrixSpace of 2 by 1 dense matrices over Symbolic Ring)
+r=matrix(QQ,[[1]]).augment(vector(SR,[SR.var('x')])); (r,r.parent()) -> TypeError: unable to convert x to a rational
+matrix(QQ,[[1]]).stack([2]) -> TypeError: a matrix must be stacked with another matrix or a vector
+matrix(QQ,[[1]]).augment([2]) -> TypeError: a matrix must be augmented with another matrix, or a vector
+r=matrix(ZZ,[[1]]).stack(vector([1/2])); r -> [  1]
+[1/2]
+r=matrix(Zmod(4),[[1]]).stack(matrix(Zmod(6),[[1]])); (r,r.parent()) -> ([1]
+[1], Full MatrixSpace of 2 by 1 dense matrices over Ring of integers modulo 2)
+r=matrix(ZZ,0,1).stack(vector(QQ,[1/2])); (r,r.parent()) -> ([1/2], Full MatrixSpace of 1 by 1 dense matrices over Rational Field)
+r=matrix(AA,[[1]]).stack(matrix(QQbar,[[QQbar(I)]])); (r,r.parent()) -> ([1]
+[I], Full MatrixSpace of 2 by 1 dense matrices over Algebraic Field)
+matrix(ZZ,[[1]]).augment(vector(QQ,[2])).parent() -> Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+matrix(ZZ,[[1]]).stack(vector(QQ,[2])).parent() -> Full MatrixSpace of 2 by 1 dense matrices over Rational Field
+matrix(GF(7),[1,2,3]) -> [1 2 3]
+matrix(GF(7),[]) -> []
+matrix(GF(7),(1,2,3)) -> [1 2 3]
+matrix(GF(7),range(3)) -> [0 1 2]
+matrix(GF(7),[[1],[2]]).dimensions() -> (2, 1)
+matrix(GF(7),[vector(GF(7),[1,2])]).dimensions() -> (1, 2)
+matrix(GF(7),vector(GF(7),[1,2])).dimensions() -> (1, 2)
+matrix(GF(7),2,[1,2,3,4]) -> [1 2]
+[3 4]
+matrix(GF(7),2,range(4)) -> [0 1]
+[2 3]
+matrix(QQbar,[1,2]) -> [1 2]
+matrix(RDF,[1,2]) -> [1.0 2.0]
+matrix(RR,[1,2]) -> [1.00000000000000 2.00000000000000]
+matrix(Zmod(6),[1,2]) -> [1 2]
+matrix(GF(4),[GF(4).gen(),1]) -> [z2  1]
+matrix(GF(7),2,3,[1,2,3,4,5,6]) -> [1 2 3]
+[4 5 6]
+matrix(GF(7),2,1,[1,2]) -> [1]
+[2]
+matrix(QQ,2,[1,2,3,4]) -> [1 2]
+[3 4]
+matrix(GF(7),3,[1,2,3]).dimensions() -> (3, 1)
+matrix(GF(7),3,vector(GF(7),[1,2,3])).dimensions() -> (3, 1)
+matrix(CDF,[1,I]) -> [  1.0 1.0*I]
+matrix(GF(7),[1/2,3]) -> [4 3]
+matrix(GF(7),0,[]).dimensions() -> (0, 0)
+V=GF(7)^2; U=V.subspace([[1,2]]); [z in U for z in [0,1,(1,2),[1,2],vector(GF(7),[1,2]),vector(ZZ,[1,2]),vector(ZZ,[1,3]),vector(QQ,[1,2]),V([2,4]),V([2,5]),vector(ZZ,[8,2]),V(0),GF(7)(0),QQ(0),0.0,None,'a']] -> [True, False, False, False, True, True, False, False, True, False, True, True, False, False, False, False, False]
+V=QQ^2; U=V.subspace([[1,2]]); [z in U for z in [0,1,(1,2),[1,2],vector(GF(7),[1,2]),vector(ZZ,[1,2]),vector(ZZ,[1,3]),vector(QQ,[1/2,1]),V([2,4]),V([2,5]),V(0),QQ(0),0.0,None,'a',vector(RR,[1,2])]] -> [True, False, False, False, False, True, False, True, True, False, True, False, False, False, False, True]
+V=GF(7)^2; [z in V for z in [0,1,(1,2),[1,2],vector(GF(7),[1,2]),vector(ZZ,[1,2]),vector(QQ,[1,2]),vector(GF(7),[1]),None]] -> [True, False, False, False, True, True, False, False, False]
+V=QQ^2; [z in V for z in [0,1,(1,2),[1,2],vector(GF(7),[1,2]),vector(ZZ,[1,2]),vector(QQ,[1,2]),vector(QQ,[1]),None]] -> [True, False, False, False, False, True, True, False, False]
+K=matrix(ZZ,[[1,2],[2,4]]).kernel(); [z in K for z in [0,1,(2,-1),[2,-1],vector(ZZ,[2,-1]),vector(QQ,[2,-1]),vector(QQ,[1,-1/2]),vector(ZZ,[1,0])]] -> [True, False, False, False, True, True, False, False]
+V=GF(7)^2; (V.subspace([[1,0],[0,1]])==V, V==V.subspace([[1,0],[0,1]]), V.subspace([[1,0]])==V, V!=V.subspace([[1,0],[0,1]]), V.subspace([])==GF(7)^0) -> (True, True, False, False, False)
+V=QQ^2; (V.subspace([[1,0],[0,1]])==V, V==V.subspace([[1,0],[0,1]]), V.subspace([[1,0]])==V, V!=V.subspace([[1,0],[0,1]]), V.subspace([])==QQ^0) -> (True, True, False, False, False)
+V=GF(7)^2; V.subspace([[1,0],[1,0,0]]) -> TypeError: each element of basis must be in the ambient vector space
+V=QQ^2; V.subspace([[1,0],[1,0,0]]) -> TypeError: each element of basis must be in the ambient vector space
+V=GF(7)^2; V.subspace([[1,0]]).subspace([[0,1]]) -> ArithmeticError: argument gens (= [[0, 1]]) does not generate a submodule of self
+V=QQ^2; V.subspace([[1,0]]).subspace([[0,1]]) -> ArithmeticError: argument gens (= [[0, 1]]) does not generate a submodule of self
+V=GF(7)^3; V.subspace([[1,0,0],[0,1,0]]).subspace([[1,1,0]]) -> Vector space of degree 3 and dimension 1 over Finite Field of size 7
+Basis matrix:
+[1 1 0]
+V=QQ^3; V.subspace([[1,0,0],[0,1,0]]).subspace([[1,1,0]]) -> Vector space of degree 3 and dimension 1 over Rational Field
+Basis matrix:
+[1 1 0]
+V=GF(7)^2; V.subspace([1,2]) -> TypeError: each element of basis must be in the ambient vector space
+V=QQ^2; V.subspace([1,2]) -> TypeError: each element of basis must be in the ambient vector space
+V=GF(7)^2; V.span([[1,0],[1,0,0]]) -> TypeError: each element of basis must be in the ambient vector space
+V=GF(7)^2; V.subspace([[1,0]]).span([[0,1]]) -> Vector space of degree 2 and dimension 1 over Finite Field of size 7
+Basis matrix:
+[0 1]
+V=QQ^2; V.subspace([[1,0]]).span([[0,1]]) -> Vector space of degree 2 and dimension 1 over Rational Field
+Basis matrix:
+[0 1]
+V=GF(7)^2; V.subspace([vector(GF(5),[1,0])]) -> Vector space of degree 2 and dimension 1 over Finite Field of size 7
+Basis matrix:
+[1 0]
+V=QQ^2; matrix(QQ,[[1,0],[0,1]]).row_space()==V -> True
+V=GF(7)^2; U=V.subspace([[1,0]]); (U==U, U==V.subspace([[2,0]]), U==V.subspace([[0,1]]), U==1) -> (True, True, False, False)
+matrix(GF(7),[[0,0,1]]).right_kernel_matrix(basis='pivot') -> [1 0 0]
+[0 1 0]
+matrix(GF(7),[[1,0],[0,1]]).right_kernel_matrix(basis='pivot').dimensions() -> (0, 2)
+matrix(GF(4),[[1,GF(4).gen(),1]]).right_kernel_matrix(basis='pivot') -> [z2  1  0]
+[ 1  0  1]
+matrix(GF(7),[[1,2]]).left_kernel_matrix(basis='pivot').dimensions() -> (0, 1)
+matrix(QQ,[[1,2,3],[2,4,7]]).right_kernel_matrix(basis='bad') -> ValueError: matrix kernel basis format 'bad' not recognized

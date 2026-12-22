@@ -1,0 +1,99 @@
+[log(GF(p)(a),GF(p)(b)) for p,a,b in [(11,3,2),(101,5,2),(10007,3,5)]] -> [8, 24, 6190]
+log(GF(7)(3),GF(7)(2)) -> ValueError: no logarithm of 3 found to base 2 modulo 7
+log(Mod(4,9),Mod(2,9)) -> 2
+F.<a>=GF(9); (log(a^5,a), log(a^4,a^3)) -> (5, 4)
+F.<a>=GF(9); log(a^3,a^2) -> ValueError: no logarithm exists
+log(GF(7)(2)) -> 2
+log(GF(7)(2),2) -> 1
+log(GF(7)(2),3) -> 2
+log(2,GF(7)(3)) -> log(2)/log(3)
+parent(log(GF(7)(2),GF(7)(3))) -> Integer Ring
+F.<a>=GF(9); log(a,a,) -> 1
+GF(7)(2).log(GF(7)(0)) -> ValueError: logarithm with base 0 is not defined since it is not a unit modulo 7
+GF(7)(0).log(GF(7)(3)) -> ValueError: logarithm of 0 is not defined since it is not a unit modulo 7
+GF(7)(1).log(GF(7)(1)) -> 0
+Mod(3,9).log(Mod(2,9)) -> ValueError: logarithm of 3 is not defined since it is not a unit modulo 9
+Mod(2,9).log(Mod(3,9)) -> ValueError: logarithm with base 3 is not defined since it is not a unit modulo 9
+Mod(0,1).log(Mod(0,1)) -> 0
+Mod(2,7).log() -> 2
+Mod(3,8).log(Mod(3,8)) -> 1
+log(Mod(2,7),Mod(3,11)) -> 2
+GF(2)(0).log(GF(2)(1)) -> ValueError: logarithm of 0 is not defined since it is not a unit modulo 2
+GF(2)(1).log(1) -> 0
+log(GF(7)(2),base=GF(7)(4)) -> 2
+[[(Mod(a,m)+Mod(b,n)).parent() for op in [1]] for a,m,b,n in [(1,4,1,6),(1,8,1,12),(1,6,1,10)]] -> [[Ring of integers modulo 2], [Ring of integers modulo 4], [Ring of integers modulo 2]]
+[Mod(5,8)*Mod(7,12), Mod(5,8)-Mod(7,12), Mod(5,8)+Mod(7,12), Mod(5,8)/Mod(7,12), Mod(1,6)/Mod(3,10)] -> [3, 2, 0, 3, 1]
+[Mod(a,4)==Mod(b,6) for a in range(4) for b in range(6)] -> [True, False, True, False, True, False, False, True, False, True, False, True, True, False, True, False, True, False, False, True, False, True, False, True]
+Mod(1,4)+Mod(1,9) -> TypeError: unsupported operand parent(s) for +: 'Ring of integers modulo 4' and 'Ring of integers modulo 9'
+Mod(1,4)==Mod(1,9) -> False
+Mod(1,1)+Mod(1,9) -> 0
+Mod(1,4)!=Mod(3,6) -> False
+GF(5)(1)+Mod(1,15) -> 2
+r=Mod(1,15)+GF(5)(1); (r,r.parent()) -> (2, Finite Field of size 5)
+r=Mod(1,5)+GF(5)(1); r.parent() -> Finite Field of size 5
+GF(5)(1)+Mod(1,6) -> TypeError: unsupported operand parent(s) for +: 'Finite Field of size 5' and 'Ring of integers modulo 6'
+GF(5)(1)==Mod(1,6) -> False
+GF(5)(1)==Mod(6,15) -> True
+GF(5)(1)==GF(7)(1) -> False
+GF(4)(0)==Zmod(4)(2) -> True
+(Mod(1,4)<Mod(2,6)) -> False
+r=GF(4).gen()+Mod(3,6); (r,r.parent()) -> (z2 + 1, Finite Field in z2 of size 2^2)
+sum([Mod(1,4),Mod(1,6),Mod(1,10)]) -> 1
+r=GF(5)(1)+Mod(1,10)+Mod(1,15); (r,r.parent()) -> (3, Finite Field of size 5)
+GF(3)(1)+Mod(1,4) -> TypeError: unsupported operand parent(s) for +: 'Finite Field of size 3' and 'Ring of integers modulo 4'
+r=Mod(3,10)+GF(5)(1); r.parent() -> Finite Field of size 5
+(Mod(3,10)*GF(2)(1)).parent() -> Finite Field of size 2
+Mod(1,4)//Mod(1,6) -> 1
+[power_mod(a,k,m) for a in [-2,2,3] for k in [0,1,2,5] for m in [1,-1,5,-5,8,-8]] -> [0, 1, 1, 1, 1, 1, 0, 0, 3, -2, 6, -2, 0, 0, 4, -1, 4, -4, 0, 0, 3, -2, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 2, -3, 2, -6, 0, 0, 4, -1, 4, -4, 0, 0, 2, -3, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 3, -2, 3, -5, 0, 0, 4, -1, 1, -7, 0, 0, 3, -2, 3, -5]
+[power_mod(a,-1,m) for a in [2,3,-2] for m in [5,-5,7,-7,1,-1]] -> [3, 3, 4, 4, 0, 0, 2, 2, 5, 5, 0, 0, 2, 2, 3, 3, 0, 0]
+power_mod(2,-1,4) -> ZeroDivisionError: inverse of Mod(2, 4) does not exist
+power_mod(2,-3,-7) -> -6
+power_mod(2,3,0) -> ZeroDivisionError: modulus must be nonzero
+power_mod(2,0,0) -> ZeroDivisionError: modulus must be nonzero
+r=power_mod(Mod(2,7),3,5); (r,parent(r)) -> ArithmeticError: reduction modulo 5 not defined
+power_mod(QQ(4),2,5) -> 1
+power_mod(1/2,2,5) -> 4
+power_mod(2,1/2,5) -> TypeError: no conversion of this rational to integer
+power_mod(2,3.0,5) -> 3
+parent(power_mod(2,2,7)) -> Integer Ring
+R.<t>=QQ[]; (power_mod(t,3,t^2+1), power_mod(t,0,t), power_mod(t,0,R(1)), power_mod(t,-1,t^2+1)) -> (-t, 1, 0, -t)
+R.<t>=GF(7)[]; (power_mod(t,3,t^2+1), power_mod(t,0,t), power_mod(t,0,R(1)), power_mod(t,5,R(3))) -> (6*t, 1, 0, 0)
+R.<t>=ZZ[]; (power_mod(t,3,t^2+1), power_mod(t,0,t)) -> (-t, 1)
+inverse_mod(2,0) -> ZeroDivisionError: inverse of Mod(2, 0) does not exist
+inverse_mod(1,0) -> 1
+inverse_mod(3.0,7) -> 5
+power_mod(Mod(3,10),2,4) -> ArithmeticError: reduction modulo 4 not defined
+R.<t>=QQ[]; inverse_mod(t+1,t^2) -> -t + 1
+R.<t>=GF(7)[]; inverse_mod(t+1,t^2) -> 6*t + 1
+power_mod(5,1,3) -> 2
+power_mod(2,int(3),int(5)) -> 3
+power_mod(True,2,5) -> 1
+GF(9,'a',modulus=[2,2,1]) is GF(9,'a') -> True
+F=GF(9,'a',modulus=[2,2,1]); GF(9,'a')(F.gen()) -> a
+GF(9,'a',modulus=[1,0,1]) is GF(9,'a') -> False
+GF(9,'a',modulus=[1,0,1]) == GF(9,'a') -> False
+GF(4,'z2',modulus=[1,1,1]) is GF(4) -> False
+GF(4,'z2',modulus=[1,1,1]) == GF(4) -> False
+GF(4,'z2') == GF(4) -> False
+F=GF(5,modulus=[4,1]); (F.gen(),F.modulus(),F is GF(5)) -> (1, x + 4, True)
+GF(5,modulus=[1,1,1]) -> ValueError: the degree of the modulus does not equal the degree of the field
+GF(5,modulus=[1,0]) -> ValueError: the degree of the modulus does not equal the degree of the field
+F=GF(7,modulus=[1,3]); (F.gen(),F.modulus()) -> (2, x + 5)
+GF(5,modulus='primitive').gen() -> 2
+F=GF(5,modulus=[1,1]); (F.multiplicative_generator(), list(F), F.primitive_element()) -> (2, [0, 1, 2, 3, 4], 2)
+GF(5,modulus=[1,1]) is GF(5,modulus=[1,1]) -> True
+[GF(4).has_coerce_map_from(R) for R in [ZZ,QQ,GF(2),Zmod(4),Zmod(6),GF(4),GF(3),RR,Zmod(3)]] -> [True, False, True, True, True, True, False, False, False]
+[GF(5).has_coerce_map_from(R) for R in [ZZ,QQ,GF(25),Zmod(5),Zmod(10),GF(5),GF(3),RR,Zmod(3)]] -> [True, False, False, True, True, True, False, False, False]
+[Zmod(6).has_coerce_map_from(R) for R in [ZZ,QQ,GF(3),Zmod(12),Zmod(6),Zmod(3),RR]] -> [True, False, False, True, True, False, False]
+[z in GF(4) for z in [0,1,5,QQ(1),QQ(0),1/3,1.0,float(1),GF(2)(1),GF(3)(1),Mod(1,4),Mod(1,3),GF(4).gen(),GF(16)(1),GF(16).gen(),'1',None,[1,1]]] -> [True, True, True, False, False, False, False, False, True, False, True, False, True, True, False, False, False, False]
+[z in GF(5) for z in [0,1,5,QQ(1),QQ(0),1/3,1/5,1.0,float(1),GF(5)(1),GF(3)(1),Mod(1,10),Mod(1,3),GF(25)(1),GF(25).gen(),'1',None,[1]]] -> [True, True, True, False, False, False, False, False, False, True, False, True, False, True, False, False, False, False]
+[z in Zmod(6) for z in [0,1,7,QQ(1),1/5,1/2,1.0,Mod(1,12),Mod(1,3),Mod(1,5),GF(3)(1),'1',None]] -> [True, True, True, False, False, False, False, True, True, False, True, False, False]
+GF(4,'a')([1,1,1]) -> ValueError: list is too long
+GF(4,'a')([0,0,0]) -> ValueError: list is too long
+GF(2^16,'a')([1]*17) -> ValueError: list is too long
+GF(25,'a')([1,2,0]) -> ValueError: list is too long
+GF(3^11,'a')([1]*12) -> a^10 + a^9 + a^8 + a^7 + a^6 + a^5 + a^4 + a^3 + 2*a^2 + a
+R.<x>=GF(2)[]; GF(4,'a')(x^2) -> a + 1
+GF(4,'a')([]) -> 0
+GF(4,'a')([1]) -> 1
+GF(4)([0,1])*1 -> z2

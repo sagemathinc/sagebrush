@@ -1,0 +1,74 @@
+[factor(ZZ(n),limit=l) for n,l in [(49,7),(49,8),(2*3*49,5),(6,2),(101,3),(-98,3),(1000003*1000033,1000),(2*1000003^2,10)]] -> [7^2, 7^2, 2 * 3 * 49, 2 * 3, 101, -1 * 2 * 49, 1000036000099, 2 * 1000006000009]
+factor(ZZ(49),limit=1) -> 49
+factor(ZZ(49),limit=0) -> ValueError: bound must be positive
+factor(ZZ(49),algorithm='pari') -> 7^2
+factor(ZZ(49),algorithm='kash') -> 7^2
+ZZ(49).factor(limit=3) -> 49
+factor(QQ(49)/25,limit=3) -> TypeError: factor() got an unexpected keyword argument 'limit'
+factor(49,verbose=0) -> 7^2
+xgcd(0.5,1) -> (1.00000000000000, 2.00000000000000, 0.000000000000000)
+[xgcd([a]) for a in [-1,1,0,5,-7]] -> [(1, -1), (1, 1), (0, 0), (5, 1), (7, -1)]
+xgcd([]) -> (0,)
+xgcd(float(0.5),float(0.25)) -> (1.0, 2.0, 0.0)
+xgcd(2.5,1) -> (1.00000000000000, 0.400000000000000, 0.000000000000000)
+xgcd(0.0,0.0) -> (0.000000000000000, 0.000000000000000, 0.000000000000000)
+xgcd(0.0,2.0) -> (2.00000000000000, 0.000000000000000, 1.00000000000000)
+xgcd(3,0.5) -> (1.00000000000000, 0.333333333333333, 0.000000000000000)
+xgcd(RDF(3),RDF(2)) -> (1.0, 1.0, -1.0)
+xgcd([QQ(1)/2]) -> (1/2, 1)
+gcd(0.5,1) -> 1.00000000000000
+gcd(0.0,0.0) -> 0.000000000000000
+euler_phi(-3) -> 0
+prime_range(float(3.5)) -> [2, 3]
+[next_prime(q) for q in [QQ(4),4.0]] -> [5, 5]
+next_prime(7/2) -> TypeError: no conversion of this rational to integer
+next_prime(2.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+previous_prime(7/2) -> TypeError: no conversion of this rational to integer
+previous_prime(7.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+isqrt(10/3) -> 1
+isqrt(10.5) -> 3
+isqrt(-1/2) -> ValueError: square root of negative integer not defined
+isqrt(-0.5) -> ValueError: square root of negative integer not defined
+sigma(3/2) -> TypeError: no conversion of this rational to integer
+sigma(6.0) -> 12
+sigma(2.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+moebius(3/2) -> 1
+is_prime_power(9/2) -> TypeError: no conversion of this rational to integer
+is_squarefree(9/2) -> False
+is_squarefree(2.5) -> True
+Zmod(3/2) -> TypeError: no conversion of this rational to integer
+Zmod(5.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+Zmod(6.0) -> Ring of integers modulo 6
+Mod(1,5/2) -> TypeError: no conversion of this rational to integer
+Mod(1,5.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+[Mod(2,5)^e for e in [2.0,QQ(2)]] -> [4, 4]
+Mod(2,5)^2.5 -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+GF(5)(4)^0.5 -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+GF(9,'a').gen()^2.5 -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+GF(9,'a').gen()^(1/2) -> TypeError: no conversion of this rational to integer
+ZZ['z'].cyclotomic_polynomial(-1) -> ArithmeticError: n=-1 must be positive
+primitive_root(3/2) -> TypeError: no conversion of this rational to integer
+primitive_root(7.5) -> TypeError: Attempt to coerce non-integral RealNumber to Integer
+number_of_divisors(9/2) -> TypeError: no conversion of this rational to integer
+nth_prime(3/2) -> 2
+prime_pi(7/2) -> 2
+factorial(5/2) -> 15/8*sqrt(pi)
+fibonacci(5/2) -> TypeError: no conversion of this rational to integer
+bernoulli(5/2) -> TypeError: no conversion of this rational to integer
+next_probable_prime(7/2) -> TypeError: no conversion of this rational to integer
+binomial(5,5/2) -> TypeError: either m or x-m must be an integer
+is_square(5/2) -> False
+random_prime(7/2)<4 -> TypeError: no conversion of this rational to integer
+Integers(QQ(6)) -> Ring of integers modulo 6
+radical(9/2) -> ValueError: all exponents in the factorization must be positive
+valuation(9/2,3) -> 2
+crt(1/2,1,3,5) -> 11
+power_mod(2,2,7/2) -> TypeError: no conversion of this rational to integer
+is_prime(7/2) -> False
+prime_powers(7/2) -> TypeError: no conversion of this rational to integer
+squarefree_part(9/2) -> 2
+euler_phi(0) -> 0
+prime_range(-5) -> []
+primes_first_n(5/2) -> [2, 3]
+number_of_partitions(5/2) -> TypeError: no conversion of this rational to integer
+catalan_number(5/2) -> TypeError: no conversion of this rational to integer
