@@ -9117,6 +9117,17 @@ newBuiltinModule("_numpy", (m) => {
     }
     return true;
   });
+  // (whether a numpy.matrix is in a list or tuple of operands, or, nested, in one inside it)
+  const holdsMatrix = (xs: any[], nested: boolean, depth: number): boolean => {
+    for (const v of xs) {
+      if (v === null || typeof v !== "object" || v instanceof NDArray) continue;
+      if (Array.isArray(v)) {
+        if (nested && depth < MAX_DIMS && holdsMatrix(v, nested, depth + 1)) return true;
+      } else if (Obj.lookupType(Obj.typeOf(v), "_reflected_first") !== undefined) return true;
+    }
+    return false;
+  };
+  fn("_holds_matrix", (xs: any, nested: any) => holdsMatrix(xs, nested === true, 0));
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any, divide: any, over: any, under: any) => {
@@ -9449,6 +9460,8 @@ newBuiltinModule("_numpy", (m) => {
     };
     M(`__${py}__`, (a: NDArray, o: any) => {
       const au = overrideOf(o);
+      // (numpy.matrix, a subclass in NumPy, so that Python asks its __rmul__, the matrix product, first)
+      if (au !== undefined && py === "mul" && Obj.lookupType(Obj.typeOf(o), "_reflected_first") !== undefined) return NotImplemented;
       if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
       if (priorityDefers(o)) return NotImplemented;
       o = sageArray(o) ?? o;
@@ -9504,7 +9517,7 @@ newBuiltinModule("_numpy", (m) => {
     if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc("matmul", [o, a]);
     return matmul(o, a);
   });
-  M("__divmod__", (a: NDArray, o: any) => tuple([binaryK("floor_divide", a, o), binaryK("remainder", a, o)]));
+  M("__divmod__", (a: NDArray, o: any) => Obj.lookupType(Obj.typeOf(o), "_reflected_first") !== undefined ? NotImplemented : tuple([binaryK("floor_divide", a, o), binaryK("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
   for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => {

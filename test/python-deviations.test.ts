@@ -114,3 +114,20 @@ test("autoscale(False) keeps the view the data give at that moment (Matplotlib 3
   // (Matplotlib 3.11.1 prints (1.0, 0.0))
   assert.equal(mpl("a = plt.subplots()[1]\na.invert_xaxis()\na.set_xscale('log')\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(11.220185, 0.891251)");
 });
+
+test("scipy.linalg.lu of an integer matrix in Fortran order: P L U is the matrix (SciPy 1.18.1's is not)", () => {
+  // (SciPy 1.18.1 prints 56.0: its product is [[20, 3], [63, 32.95]])
+  assert.equal(run("import numpy as np\nfrom scipy.linalg import lu\nA = np.asfortranarray([[20, 3], [7, 25]])\np, l, u = lu(A)\nprint(abs(p @ l @ u - A).max().round(9))"), "0.0");
+});
+
+test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's value", () => {
+  const of = (e: string) => run(`import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.asarray(${e}).tolist())`);
+  assert.equal(of("np.median(m)"), "2.5"); // (NumPy 2.5.1: [[1.0, 2.0, 3.0, 4.0]])
+  for (const e of ["np.nanmedian(m)", "np.percentile(m, 50)", "np.quantile(m, 0.5)"]) assert.equal(of(e), "2.5"); // (NumPy 2.5.1: as median's)
+  assert.equal(of("np.linalg.vector_norm(m).round(9)"), "5.477225575"); // (NumPy 2.5.1: [1.0, 2.0, 3.0, 4.0])
+  assert.equal(of("np.vdot(m, m)"), "30"); // (NumPy 2.5.1: [[1]])
+  assert.equal(of("np.roll(m, 1)"), "[[4, 1], [2, 3]]"); // (NumPy 2.5.1: [[1, 2], [3, 4]])
+  assert.equal(of("np.ediff1d(m)"), "[[1, 1, 1]]"); // (NumPy 2.5.1: [])
+  assert.equal(of("np.append(m, m)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
+  assert.equal(of("np.concatenate([m, m], axis=None)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
+});

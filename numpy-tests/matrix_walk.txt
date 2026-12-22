@@ -1,0 +1,857 @@
+m.A	array	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,out=O; S,out=o; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,axis=0; S,S,axis=1; S,S,axis=(0,1); S,S,keepdims=True; S,S,axis=1,keepdims=True; S,S,out=O; S,S,out=o; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; S,1,out=O; S,1,out=o; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; S,v; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0; S,0,S; S,a,a; S,a,1; S>1,S,S; S>1,a,S; S,S,1; S,S,True; S,[S>1],[f]; S,0,3; S,S,O; S,S,o; S,'fro'
+m.A1	array	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,out=O; S,out=o; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,axis=0; S,S,axis=1; S,S,axis=(0,1); S,S,keepdims=True; S,S,axis=1,keepdims=True; S,S,out=O; S,S,out=o; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; S,1,out=O; S,1,out=o; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; S,v; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0; S,0,S; S,a,a; S,a,1; S>1,S,S; S>1,a,S; S,S,1; S,S,True; S,[S>1],[f]; S,0,3; S,S,O; S,S,o; S,'fro'
+m.H	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,out=O; S,out=o; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,axis=0; S,S,axis=1; S,S,axis=(0,1); S,S,keepdims=True; S,S,axis=1,keepdims=True; S,S,out=O; S,S,out=o; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; S,1,out=O; S,1,out=o; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; S,v; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0; S,0,S; S,a,a; S,a,1; S>1,S,S; S>1,a,S; S,S,1; S,S,True; S,[S>1],[f]; S,0,3; S,S,O; S,S,o; S,'fro'
+m.I	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,out=O; S,out=o; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,axis=0; S,S,axis=1; S,S,axis=(0,1); S,S,keepdims=True; S,S,axis=1,keepdims=True; S,S,out=O; S,S,out=o; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; S,1,out=O; S,1,out=o; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; S,v; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0; S,0,S; S,a,a; S,a,1; S>1,S,S; S>1,a,S; S,S,1; S,S,True; S,[S>1],[f]; S,0,3; S,S,O; S,S,o; S,'fro'
+m.T	array	a,S; a,c; v,S; a,I; a,S,a; a,I,1; a>1,S,a; a,a,O
+m.T	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,out=O; S,out=o; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,axis=0; S,S,axis=1; S,S,axis=(0,1); S,S,keepdims=True; S,S,axis=1,keepdims=True; S,S,out=O; S,S,out=o; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; S,1,out=O; S,1,out=o; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; S,v; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0; S,0,S; S,a,a; S,a,1; S>1,S,S; S>1,a,S; S,S,1; S,S,True; S,[S>1],[f]; S,0,3; S,S,O; S,S,o; S,'fro'
+m.all	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+m.any	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+m.argmax	matrix	S,axis=0; S,axis=1; S,1; I,1; S,0; R,1
+m.argmin	matrix	S,axis=0; S,axis=1; S,1; I,1; S,0; R,1
+m.argpartition	matrix	S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; S,-1; R,1; S,i; S,[0,1]; S,0,1; S,1,0
+m.argsort	matrix	S; S,axis=0; S,axis=1; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1
+m.astype	matrix	S,dtype=float
+m.byteswap	matrix	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; S,(4,1); S,[0,1]; S,'fro'
+m.choose	array	a>1,S,a
+m.choose	matrix	I,I; S>1,S,S; S>1,a,S
+m.clip	array	S,out=o; S,S,out=o; S,1,out=o
+m.clip	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,1; S,1,0; S,0,S; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; S,0,3; S,S,O; a,a,O; S,S,o
+m.compress	matrix	S,v; S,(4,1); S,i; S,[0,1]
+m.conj	array	S,a
+m.conj	matrix	S; I; Z; R; r; S,S; I,I; a,S; v,S
+m.conjugate	array	S,a
+m.conjugate	matrix	S; I; Z; R; r; S,S; I,I; a,S; v,S
+m.copy	(array matrix)	[a,S]
+m.copy	(matrix array)	[S,a]
+m.copy	(matrix matrix)	[S,S]
+m.copy	matrix	S; I; Z; R; r
+m.cumprod	array	S,1,out=o
+m.cumprod	matrix	S; S,axis=0; S,axis=1; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+m.cumsum	array	S,1,out=o
+m.cumsum	matrix	S; S,axis=0; S,axis=1; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+m.diagonal	matrix	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; S,1,0
+m.dot	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+m.dot	matrix	S,S; S,S,out=O; I,I; S,a; a,S; S,1; S,1,out=O; I,1; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+m.flatten	matrix	S; I; Z; R; r
+m.getA	array	S; I; Z; R; r
+m.getA1	array	S; I; Z; R; r
+m.getH	matrix	S; I; Z; R; r
+m.getI	matrix	S; I; Z; R; r
+m.getT	matrix	S; I; Z; R; r
+m.imag	array	a,S; a,c; v,S; a,I; a,S,a; a,I,1; a>1,S,a; a,a,O
+m.imag	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,out=O; S,out=o; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,axis=0; S,S,axis=1; S,S,axis=(0,1); S,S,keepdims=True; S,S,axis=1,keepdims=True; S,S,out=O; S,S,out=o; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; S,1,out=O; S,1,out=o; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; S,v; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0; S,0,S; S,a,a; S,a,1; S>1,S,S; S>1,a,S; S,S,1; S,S,True; S,[S>1],[f]; S,0,3; S,S,O; S,S,o; S,'fro'
+m.mT	array	a,S; a,c; a,I; a,S,a; a,I,1; a>1,S,a; a,a,O
+m.mT	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,out=O; S,out=o; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,axis=0; S,S,axis=1; S,S,axis=(0,1); S,S,keepdims=True; S,S,axis=1,keepdims=True; S,S,out=O; S,S,out=o; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; S,1,out=O; S,1,out=o; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; S,v; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0; S,0,S; S,a,a; S,a,1; S>1,S,S; S>1,a,S; S,S,1; S,S,True; S,[S>1],[f]; S,0,3; S,S,O; S,S,o; S,'fro'
+m.max	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+m.mean	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+m.min	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+m.nonzero	(array array)	S; I; Z; R; r
+m.prod	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+m.ptp	matrix	S,axis=0; S,axis=1; S,1; I,1; S,0; R,1
+m.ravel	matrix	S; I; Z; R; r
+m.real	array	a,S; a,c; v,S; a,I; a,S,a; a,I,1; a>1,S,a; a,a,O
+m.real	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,out=O; S,out=o; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,axis=0; S,S,axis=1; S,S,axis=(0,1); S,S,keepdims=True; S,S,axis=1,keepdims=True; S,S,out=O; S,S,out=o; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; S,1,out=O; S,1,out=o; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; S,v; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0; S,0,S; S,a,a; S,a,1; S>1,S,S; S>1,a,S; S,S,1; S,S,True; S,[S>1],[f]; S,0,3; S,S,O; S,S,o; S,'fro'
+m.repeat	matrix	S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; R,1; S,0,1; S,1,0
+m.reshape	matrix	S,-1; S,(4,1)
+m.round	array	S,out=o; S,1; S,1,out=o; S,-1; R,1
+m.round	matrix	S; S,out=O; I; Z; R; r; S,1,out=O; I,1; S,0; S,0,S
+m.searchsorted	array	v,S
+m.squeeze	matrix	S; I; Z; R; r
+m.std	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+m.sum	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+m.swapaxes	matrix	S,0,1; S,1,0
+m.take	array	a,I; a,I,1
+m.take	matrix	I,I; S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; S,-1; R,1; S,i; S,[0,1]; S,0,1; S,1,0
+m.trace	matrix	S; S,dtype=float; I; Z; R; r; S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1; S,1,0
+m.transpose	matrix	S; I; Z; R; r; S,i; S,[0,1]; S,0,1; S,1,0
+m.var	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+m.view	matrix	S; S,dtype=float; I; Z; R; r
+np.abs	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.abs	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.absolute	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.absolute	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.acos	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.acos	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.acosh	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.acosh	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.add	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.add	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.add.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],where=B; [S,S],dtype=float; [S,a]; [a,S]
+np.add.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,where=B; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,where=B; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.add.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.add.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.all	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.all	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+np.amax	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.amax	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+np.amin	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.amin	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+np.angle	array	[S,S]; [S,a]; [a,S]
+np.angle	matrix	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; S,(4,1); S,[0,1]; S,'fro'
+np.any	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.any	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+np.append	array	a,S; 1,S; a,c; v,S; a,I; f,S
+np.append	matrix	S,S,axis=0; S,S,axis=1; S,a,1; a,I,1; S,S,1
+np.apply_along_axis	matrix	f,0,S
+np.arccos	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.arccos	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.arccosh	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.arccosh	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.arcsin	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.arcsin	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.arcsinh	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.arcsinh	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.arctan	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.arctan	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.arctan2	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.arctan2	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.arctan2.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.arctan2.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.arctan2.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.arctan2.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.arctanh	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.arctanh	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.argmax	array	[S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.argmax	matrix	S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,1; S,1,keepdims=True; I,1; S,0; R,1
+np.argmin	array	[S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.argmin	matrix	S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,1; S,1,keepdims=True; I,1; S,0; R,1
+np.argpartition	matrix	S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; S,-1; R,1; S,i; S,[0,1]; S,0,1; S,1,0
+np.argsort	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]
+np.argsort	matrix	S; S,axis=0; S,axis=1; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1
+np.argwhere	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.around	array	S,out=o; S,1; S,1,out=o; S,-1; R,1; [S,S]; [S,a]; [a,S]
+np.around	matrix	S; S,out=O; I; Z; R; r; S,1,out=O; I,1; S,0; S,0,S
+np.array	array	S; S,dtype=float; I; Z; R; r; [S,S]; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.array	matrix	S,subok=True
+np.array_split	(matrix matrix matrix)	S,(4,1); S,i; S,[0,1]
+np.array_split	(matrix)	S,1; S,1,axis=0; S,1,axis=1; I,1; R,1; S,1,0
+np.asanyarray	array	[S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.asanyarray	matrix	S; S,dtype=float; I; Z; R; r
+np.asarray	array	S; S,dtype=float; I; Z; R; r; [S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.asarray_chkfinite	array	S; S,dtype=float; I; Z; R; r; [S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.ascontiguousarray	array	S; S,dtype=float; I; Z; R; r; [S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.asfortranarray	array	S; S,dtype=float; I; Z; R; r; [S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.asin	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.asin	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.asinh	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.asinh	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.asmatrix	matrix	S; S,dtype=float; I; Z; R; r
+np.atan	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.atan	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.atan2	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.atan2	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.atan2.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.atan2.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.atan2.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.atan2.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.atanh	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.atanh	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.atleast_1d	(array array matrix)	f,0,S; a,a,O
+np.atleast_1d	(array matrix array)	a,S,a; a,I,1; a>1,S,a; 0,S,1
+np.atleast_1d	(array matrix matrix)	'ij,jk',S,S
+np.atleast_1d	(array matrix)	a,S; 1,S; a,c; v,S; a,I; f,S
+np.atleast_1d	(matrix array array)	S,0,1; S,1,0; S,a,a; S,a,1; S,[S>1],[f]; S,0,3
+np.atleast_1d	(matrix array matrix)	S,0,S; S>1,a,S
+np.atleast_1d	(matrix array)	S,a; S,1; I,1; S,0; S,-1; S,v; R,1; S,(4,1); S,i; S,[0,1]; S,'fro'
+np.atleast_1d	(matrix matrix array)	S,S,1; S,S,True; S,S,o
+np.atleast_1d	(matrix matrix matrix)	S>1,S,S; S,S,O
+np.atleast_1d	(matrix matrix)	S,S; I,I; r,c; c,r; R,R.T
+np.atleast_1d	array	[S,S]; [S,a]; [a,S]
+np.atleast_1d	matrix	S; I; Z; R; r
+np.atleast_2d	(array array matrix)	f,0,S; a,a,O
+np.atleast_2d	(array matrix array)	a,S,a; a,I,1; a>1,S,a; 0,S,1
+np.atleast_2d	(array matrix matrix)	'ij,jk',S,S
+np.atleast_2d	(array matrix)	a,S; 1,S; a,c; v,S; a,I; f,S
+np.atleast_2d	(matrix array array)	S,0,1; S,1,0; S,a,a; S,a,1; S,[S>1],[f]; S,0,3
+np.atleast_2d	(matrix array matrix)	S,0,S; S>1,a,S
+np.atleast_2d	(matrix array)	S,a; S,1; I,1; S,0; S,-1; S,v; R,1; S,(4,1); S,i; S,[0,1]; S,'fro'
+np.atleast_2d	(matrix matrix array)	S,S,1; S,S,True; S,S,o
+np.atleast_2d	(matrix matrix matrix)	S>1,S,S; S,S,O
+np.atleast_2d	(matrix matrix)	S,S; I,I; r,c; c,r; R,R.T
+np.atleast_2d	array	[S,S]; [S,a]; [a,S]
+np.atleast_2d	matrix	S; I; Z; R; r
+np.atleast_3d	(array array matrix)	f,0,S; a,a,O
+np.atleast_3d	(array matrix array)	a,S,a; a,I,1; a>1,S,a; 0,S,1
+np.atleast_3d	(array matrix matrix)	'ij,jk',S,S
+np.atleast_3d	(array matrix)	a,S; 1,S; a,c; v,S; a,I; f,S
+np.atleast_3d	(matrix array array)	S,0,1; S,1,0; S,a,a; S,a,1; S,[S>1],[f]; S,0,3
+np.atleast_3d	(matrix array matrix)	S,0,S; S>1,a,S
+np.atleast_3d	(matrix array)	S,a; S,1; I,1; S,0; S,-1; S,v; R,1; S,(4,1); S,i; S,[0,1]; S,'fro'
+np.atleast_3d	(matrix matrix array)	S,S,1; S,S,True; S,S,o
+np.atleast_3d	(matrix matrix matrix)	S>1,S,S; S,S,O
+np.atleast_3d	(matrix matrix)	S,S; I,I; r,c; c,r; R,R.T
+np.atleast_3d	array	[S,S]; [S,a]; [a,S]
+np.atleast_3d	matrix	S; I; Z; R; r
+np.average	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.average	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1; S,i; S,[0,1]; S,0,S
+np.bitwise_and	matrix	I,I; I,1
+np.bitwise_and.reduce	matrix	I; I,1
+np.bitwise_and.accumulate	matrix	I; I,1
+np.bitwise_count	matrix	I; I,I; 1,S
+np.bitwise_invert	matrix	I; I,I; 1,S
+np.bitwise_left_shift	matrix	I,I; I,1
+np.bitwise_left_shift.reduce	matrix	I; I,1
+np.bitwise_left_shift.accumulate	matrix	I; I,1
+np.bitwise_not	matrix	I; I,I; 1,S
+np.bitwise_or	matrix	I,I; I,1
+np.bitwise_or.reduce	matrix	I; I,1
+np.bitwise_or.accumulate	matrix	I; I,1
+np.bitwise_right_shift	matrix	I,I; I,1
+np.bitwise_right_shift.reduce	matrix	I; I,1
+np.bitwise_right_shift.accumulate	matrix	I; I,1
+np.bitwise_xor	matrix	I,I; I,1
+np.bitwise_xor.reduce	matrix	I; I,1
+np.bitwise_xor.accumulate	matrix	I; I,1
+np.block	matrix	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.broadcast_arrays	(array array array)	S,0,1; S,1,0; S,0,S; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; f,0,S; S,[S>1],[f]; S,0,3; 0,S,1; S,S,O; a,a,O; S,S,o; 'ij,jk',S,S
+np.broadcast_arrays	(array array)	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; f,S; S,'fro'
+np.broadcast_arrays	(array)	S; I; Z; R; r; [S,S]; [S,S],subok=True; [S,a]; [a,S]
+np.broadcast_arrays	(matrix array)	S,1,subok=True
+np.broadcast_arrays	(matrix matrix)	S,S,subok=True
+np.broadcast_arrays	(matrix)	S,subok=True
+np.cbrt	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.cbrt	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.ceil	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.ceil	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.choose	array	1,S; a>1,S,a
+np.choose	matrix	I,I; S>1,S,S; S>1,a,S
+np.clip	array	S,out=o; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.clip	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,0,1; S,1,0; S,0,S; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; S,0,3; 0,S,1; S,S,O; a,a,O; S,S,o
+np.column_stack	matrix	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.compress	matrix	v,S
+np.concat	array	S,out=o
+np.concat	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]; S,0,S
+np.concatenate	array	S,out=o
+np.concatenate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]; S,0,S
+np.conj	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.conj	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.conjugate	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.conjugate	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.copy	array	S; I; Z; R; r; [S,S]; [S,S],subok=True; [S,a]; [a,S]
+np.copy	matrix	S,subok=True
+np.copysign	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.copysign	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.copysign.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.copysign.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.copysign.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.copysign.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.corrcoef	array	S; S,dtype=float; I; Z; R; S,S; S,S,dtype=float; I,I; S,a; a,S; S,v; v,S; S,(4,1); S,i; S,[0,1]; a,I; S,a,1; a,I,1; S,S,1; S,S,True
+np.cos	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.cos	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.cosh	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.cosh	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.count_nonzero	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.cov	array	S; S,dtype=float; I; Z; R; S,S; S,S,dtype=float; I,I; S,a; a,S; S,v; v,S; S,(4,1); S,i; S,[0,1]; a,I; S,a,1; a,I,1; S,S,1; S,S,True
+np.cumprod	array	S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.cumprod	matrix	S; S,axis=0; S,axis=1; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.cumsum	array	S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.cumsum	matrix	S; S,axis=0; S,axis=1; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.cumulative_prod	array	[S,S],axis=0; [S,S],axis=1
+np.cumulative_prod	matrix	S,axis=0; S,axis=1
+np.cumulative_sum	array	[S,S],axis=0; [S,S],axis=1
+np.cumulative_sum	matrix	S,axis=0; S,axis=1
+np.deg2rad	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.deg2rad	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.degrees	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.degrees	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.delete	array	a,I; a,I,1
+np.delete	matrix	I,I; S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; S,-1; R,1; S,i; S,[0,1]; S,0,1; S,1,0
+np.diag	array	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1
+np.diag_indices_from	(array array)	S; I; Z
+np.diagflat	array	[S,S]; [S,a]; [a,S]
+np.diagflat	matrix	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1
+np.diagonal	array	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]; S,1,0
+np.diff	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]
+np.diff	matrix	S; S,axis=0; S,axis=1; I; Z; R; r; S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; R,1; S,0,1; S,1,0; S,0,S; S,0,3
+np.digitize	array	S,v; S,(4,1); S,i; S,[0,1]
+np.divide	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.divide	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.divide.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.divide.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.divide.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.divide.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.divmod	(array matrix)	S,a,a; a,S,a; a>1,S,a; S,S,o
+np.divmod	(matrix array)	a,a,O
+np.divmod	(matrix matrix)	S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O
+np.dot	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.dot	matrix	S,S; S,S,out=O; I,I; S,a; a,S; S,1; S,1,out=O; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.ediff1d	array	[S,S]; [S,a]; [a,S]
+np.ediff1d	matrix	S; I; Z; R; r; S,a
+np.einsum	array	S,(4,1); S,i; S,[0,1]; 'ij,jk',S,S
+np.empty_like	array	[S,S]; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.empty_like	matrix	S; S,subok=True; S,dtype=float; I; Z; R; r
+np.equal	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.equal	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; f,0,S; f,S; S,S,O; a,a,O
+np.exp	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.exp	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.exp2	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.exp2	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.expand_dims	array	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); S,[0,1]
+np.expm1	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.expm1	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.extract	array	S,S; I,I; S,a; a,S; 1,S; v,S; r,c; c,r; R,R.T; a,I; f,S
+np.fabs	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.fabs	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.fix	array	S,out=o; S,a; [S,S]; [S,a]; [a,S]
+np.fix	matrix	S; S,out=O; I; R; r; S,S; I,I; a,S; 1,S; v,S
+np.flatnonzero	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.flip	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,a]; [a,S]
+np.flip	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; S,i; S,[0,1]
+np.fliplr	array	[S,S]; [S,a]; [a,S]
+np.fliplr	matrix	S; I; Z; R; r
+np.flipud	array	[S,S]; [S,a]; [a,S]
+np.flipud	matrix	S; I; Z; R; r
+np.float_power	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.float_power	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.float_power.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.float_power.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.float_power.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.float_power.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.floor	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.floor	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.floor_divide	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.floor_divide	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.floor_divide.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.floor_divide.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.floor_divide.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.floor_divide.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.fmax	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.fmax	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.fmax.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.fmax.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.fmax.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.fmax.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.fmin	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.fmin	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.fmin.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.fmin.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.fmin.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.fmin.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.fmod	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.fmod	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.fmod.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.fmod.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.fmod.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.fmod.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.frexp	(array array)	[S,S]; [S,S],where=B; [S,S],subok=True; [S,a]; [a,S]; S,a,a
+np.frexp	(array matrix)	S,a; S>1,a,S; a,a,O
+np.frexp	(matrix array)	a,S; 1,S; v,S; a,S,a; a>1,S,a; S,S,o
+np.frexp	(matrix matrix)	S; S,where=B; S,subok=True; I; R; r; S,S; S,S,where=B; S,S,subok=True; S>1,S,S; S,S,O
+np.from_dlpack	array	S; I; Z; R; r
+np.frombuffer	array	S; S,dtype=float; I; Z; R; r
+np.full_like	array	a,S; a,c; a,I
+np.full_like	matrix	S,S; S,S,subok=True; S,S,dtype=float; I,I; S,a; S,1; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; S,v; R,1; S,(4,1); S,i; S,[0,1]
+np.gcd	matrix	I,I; I,1
+np.gcd.reduce	matrix	I; I,1
+np.gcd.accumulate	matrix	I; I,1
+np.gradient	(array array array)	[S,S]; [S,a]; [a,S]
+np.gradient	(array array)	[S,S],axis=(0,1)
+np.gradient	(matrix matrix)	S; S,axis=(0,1); I; Z; R; S,1; S,1,axis=(0,1); I,1; S,0; S,-1; R,1; S,0,1; S,1,0; S,0,3
+np.gradient	array	[S,S],axis=0; [S,S],axis=1
+np.gradient	matrix	S,axis=0; S,axis=1; S,1,axis=0; S,1,axis=1
+np.greater	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.greater	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.greater_equal	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.greater_equal	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.heaviside	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.heaviside	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.heaviside.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.heaviside.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.heaviside.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.heaviside.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.histogram	(array array)	S; I; Z; R; r; S,1; I,1; S,v; R,1; [S,S]; [S,a]; [a,S]; S,i; S,[0,1]
+np.histogram_bin_edges	array	S; I; Z; R; r; S,1; I,1; S,v; R,1; [S,S]; [S,a]; [a,S]; S,i; S,[0,1]
+np.hsplit	(matrix matrix matrix)	S,(4,1); S,i; S,[0,1]
+np.hsplit	(matrix)	S,1; I,1; R,1
+np.hstack	matrix	S; S,dtype=float; I; Z; R; r; [S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.hypot	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.hypot	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.hypot.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],where=B; [S,S],dtype=float; [S,a]; [a,S]
+np.hypot.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,where=B; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,where=B; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.hypot.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.hypot.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.i0	array	[S,S]; [S,a]; [a,S]
+np.imag	array	[S,S]; [S,a]; [a,S]
+np.imag	matrix	S; I; Z; R; r
+np.inner	matrix	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; S,v; v,S; R,1; S,(4,1); S,i; S,[0,1]; a,I
+np.insert	matrix	S,0,1; S,1,0; S,0,3
+np.intersect1d	array	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,1,0; S,'fro'
+np.intersect1d	matrix	S,S,1; S,S,True
+np.invert	matrix	I; I,I; 1,S
+np.is_busday	array	[S,S]; [S,a]; [a,S]
+np.isclose	matrix	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,1; S,1,0; S,0,S; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; S,0,3; 0,S,1; S,S,O; a,a,O; S,S,o
+np.iscomplex	array	S; I; R; r; [S,S]; [S,a]; [a,S]
+np.iscomplex	matrix	Z
+np.isfinite	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,a]; [a,S]
+np.isfinite	matrix	S; S,out=O; S,where=B; S,subok=True; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; I,I; a,S; 1,S; v,S; a,I
+np.isin	array	S,S; I,I; S,a; a,S; S,1; I,1; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,0,1; S,1,0; S,0,S; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; S,[S>1],[f]; S,0,3; S,S,O; a,a,O; S,S,o; S,'fro'
+np.isinf	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,a]; [a,S]
+np.isinf	matrix	S; S,out=O; S,where=B; S,subok=True; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; I,I; a,S; 1,S; v,S; a,I
+np.isnan	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,a]; [a,S]
+np.isnan	matrix	S; S,out=O; S,where=B; S,subok=True; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; I,I; a,S; 1,S; v,S; a,I
+np.isneginf	array	S,out=o; S,a; [S,S]; [S,a]; [a,S]
+np.isneginf	matrix	S; S,out=O; I; R; r; S,S; I,I; a,S; 1,S; v,S; a,I
+np.isposinf	array	S,out=o; S,a; [S,S]; [S,a]; [a,S]
+np.isposinf	matrix	S; S,out=O; I; R; r; S,S; I,I; a,S; 1,S; v,S; a,I
+np.isreal	array	[S,S]; [S,a]; [a,S]
+np.isreal	matrix	S; I; Z; R; r
+np.kron	matrix	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; a,I
+np.lcm	matrix	I,I; I,1
+np.lcm.reduce	matrix	I; I,1
+np.lcm.accumulate	matrix	I; I,1
+np.ldexp	array	S,1,out=o
+np.ldexp	matrix	I,I; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S
+np.ldexp.reduce	matrix	I; I,1
+np.left_shift	matrix	I,I; I,1
+np.left_shift.reduce	matrix	I; I,1
+np.left_shift.accumulate	matrix	I; I,1
+np.less	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.less	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.less_equal	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.less_equal	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.lexsort	array	S; S,axis=0; S,axis=1; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]
+np.log	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.log	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.log10	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.log10	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.log1p	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.log1p	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.log2	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.log2	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.logaddexp	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.logaddexp	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.logaddexp.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],where=B; [S,S],dtype=float; [S,a]; [a,S]
+np.logaddexp.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,where=B; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,where=B; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.logaddexp.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.logaddexp.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.logaddexp2	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.logaddexp2	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.logaddexp2.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],where=B; [S,S],dtype=float; [S,a]; [a,S]
+np.logaddexp2.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,where=B; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,where=B; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.logaddexp2.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.logaddexp2.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.logical_and	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.logical_and	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; f,S; S,S,O; a,a,O; S,'fro'; 'ij,jk',S,S
+np.logical_and.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],where=B; [S,a]; [a,S]
+np.logical_and.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,where=B; I; Z; R; r; S,1; S,1,keepdims=True; S,1,where=B; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.logical_and.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]
+np.logical_and.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; I; Z; R; r; S,1; S,1,out=O; I,1; S,0; S,-1; R,1
+np.logical_not	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,a]; [a,S]
+np.logical_not	matrix	S; S,out=O; S,where=B; S,subok=True; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; I,I; a,S; 1,S; v,S; a,I
+np.logical_or	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.logical_or	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; f,S; S,S,O; a,a,O; S,'fro'; 'ij,jk',S,S
+np.logical_or.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],where=B; [S,a]; [a,S]
+np.logical_or.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,where=B; I; Z; R; r; S,1; S,1,keepdims=True; S,1,where=B; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.logical_or.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]
+np.logical_or.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; I; Z; R; r; S,1; S,1,out=O; I,1; S,0; S,-1; R,1
+np.logical_xor	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.logical_xor	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O; S,'fro'; 'ij,jk',S,S
+np.logical_xor.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],where=B; [S,a]; [a,S]
+np.logical_xor.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,where=B; I; Z; R; r; S,1; S,1,keepdims=True; S,1,where=B; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.logical_xor.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]
+np.logical_xor.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; I; Z; R; r; S,1; S,1,out=O; I,1; S,0; S,-1; R,1
+np.matmul	array	S,S,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.matmul	matrix	S,S; S,S,out=O; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; a,c; S,v; v,S; r,c; c,r; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.matrix_transpose	array	[S,S]; [S,a]; [a,S]
+np.matrix_transpose	matrix	S; I; Z; R; r
+np.matvec	array	S,S,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.matvec	matrix	S,S; S,S,out=O; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,v; S,(4,1); S,i; S,[0,1]; a,I; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.max	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.max	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+np.maximum	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.maximum	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.maximum.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.maximum.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.maximum.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.maximum.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.mean	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.mean	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.median	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.median	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; I; Z; R; r; S,1; S,1,keepdims=True; I,1; S,0; S,-1; R,1; S,i; S,[0,1]
+np.meshgrid	(array array matrix)	f,0,S
+np.meshgrid	(array matrix array)	a,S,a; a,I,1; a>1,S,a; 0,S,1
+np.meshgrid	(array matrix matrix)	'ij,jk',S,S
+np.meshgrid	(array matrix)	a,S; 1,S; a,c; v,S; a,I; f,S
+np.meshgrid	(array)	[S,S]; [S,a]; [a,S]
+np.meshgrid	(matrix array array)	S,0,1; S,1,0; S,a,a; S,a,1; S,[S>1],[f]; S,0,3
+np.meshgrid	(matrix array matrix)	S,0,S; S>1,a,S
+np.meshgrid	(matrix array)	S,a; S,1; I,1; S,0; S,-1; S,v; R,1; S,(4,1); S,i; S,[0,1]; S,'fro'
+np.meshgrid	(matrix matrix array)	S,S,1; S,S,True; S,S,o
+np.meshgrid	(matrix matrix matrix)	S>1,S,S; S,S,O
+np.meshgrid	(matrix matrix)	S,S; I,I; r,c; c,r; R,R.T
+np.meshgrid	(matrix)	S; I; Z; R; r
+np.min	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.min	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+np.minimum	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.minimum	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.minimum.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.minimum.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.minimum.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.minimum.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.mintypecode	array	S,a,a; a,S,a; a>1,S,a; S,S,o
+np.mintypecode	matrix	S>1,S,S; S>1,a,S; S,S,O; a,a,O; 'ij,jk',S,S
+np.mod	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.mod	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.mod.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.mod.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.mod.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.mod.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.modf	(array array)	[S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]; S,a,a
+np.modf	(array matrix)	S,a; S>1,a,S; a,a,O
+np.modf	(matrix array)	a,S; 1,S; v,S; a,S,a; a>1,S,a; S,S,o
+np.modf	(matrix matrix)	S; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; S>1,S,S; S,S,O
+np.moveaxis	matrix	S,0,1; S,1,0
+np.multiply	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.multiply	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.multiply.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],where=B; [S,S],dtype=float; [S,a]; [a,S]
+np.multiply.reduce	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; S,where=B; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,where=B; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.multiply.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.multiply.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.nan_to_num	array	[S,S]; [S,a]; [a,S]
+np.nan_to_num	matrix	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; S,(4,1); S,[0,1]; S,0,1; S,1,0; S,0,S; S,0,3
+np.nanargmax	array	[S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.nanargmax	matrix	S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,1; S,1,keepdims=True; I,1; S,0; R,1
+np.nanargmin	array	[S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.nanargmin	matrix	S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,1; S,1,keepdims=True; I,1; S,0; R,1
+np.nancumprod	array	S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.nancumprod	matrix	S; S,axis=0; S,axis=1; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.nancumsum	array	S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.nancumsum	matrix	S; S,axis=0; S,axis=1; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.nanmax	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.nanmax	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+np.nanmean	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.nanmean	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.nanmedian	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o
+np.nanmedian	matrix	S; S,keepdims=True; I; Z; R; r; [S,S],out=O
+np.nanmin	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.nanmin	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; I,1; S,0; S,-1; R,1
+np.nanpercentile	matrix	S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; I,1; S,0; R,1; S,0,1; S,1,0
+np.nanprod	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.nanprod	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.nanquantile	matrix	S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; I,1; S,0; R,1; S,i; S,[0,1]; S,0,1; S,1,0
+np.nanstd	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.nanstd	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.nansum	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.nansum	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.nanvar	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.nanvar	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.negative	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.negative	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.nextafter	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.nextafter	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.nextafter.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.nextafter.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.nextafter.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.nextafter.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.nonzero	(array array array)	[S,S]; [S,a]; [a,S]
+np.nonzero	(array array)	S; I; Z; R; r
+np.not_equal	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.not_equal	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; f,0,S; f,S; S,S,O; a,a,O
+np.ones_like	array	[S,S]; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.ones_like	matrix	S; S,subok=True; S,dtype=float; I; Z; R; r
+np.outer	array	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; a,I
+np.packbits	matrix	I; I,1
+np.pad	array	I,I; S,1; I,1; S,0; R,1; S,(4,1); S,i; S,[0,1]; a,I
+np.partition	matrix	S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; S,-1; R,1; S,i; S,[0,1]; S,0,1; S,1,0
+np.percentile	matrix	S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; I,1; S,0; R,1; S,0,1; S,1,0
+np.permute_dims	array	[S,S]; [S,a]; [a,S]
+np.permute_dims	matrix	S; I; Z; R; r; S,i; S,[0,1]
+np.piecewise	array	a,S,a; a>1,S,a; a,a,O
+np.piecewise	matrix	S,0,S; S,a,a; S>1,S,S; S>1,a,S; S,S,O; S,S,o
+np.poly	array	S; I; Z
+np.polyadd	matrix	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; S,(4,1); S,i; S,[0,1]; a,I
+np.polyder	array	S,0
+np.polydiv	(array array)	1,S
+np.polydiv	(array matrix)	r,c
+np.polyint	array	S,0; S,0,1; S,0,S; S,0,3
+np.polysub	matrix	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; S,(4,1); S,i; S,[0,1]; a,I
+np.polyval	array	S,a; S,1; I,1; S,0; S,-1; S,v; R,1; S,(4,1); S,i; S,[0,1]
+np.polyval	matrix	S,S; I,I; a,S; v,S; a,I
+np.positive	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.positive	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.pow	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.pow	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.pow.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.pow.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.pow.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.pow.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.power	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.power	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.power.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.power.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.power.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.power.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.prod	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.prod	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.ptp	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.ptp	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); S,keepdims=True; S,axis=1,keepdims=True; I; Z; R; r; S,1; S,1,keepdims=True; I,1; S,0; S,-1; R,1
+np.quantile	matrix	S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); S,1,keepdims=True; S,1,axis=1,keepdims=True; I,1; S,0; R,1; S,i; S,[0,1]; S,0,1; S,1,0
+np.rad2deg	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.rad2deg	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.radians	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.radians	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.ravel	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.real	array	[S,S]; [S,a]; [a,S]
+np.real	matrix	S; I; Z; R; r
+np.real_if_close	array	a,S; a,c; v,S; [S,S]; [S,a]; [a,S]; a,I
+np.real_if_close	matrix	S; I; Z; R; r; S,S; I,I; S,a; S,1; I,1; S,0; S,-1; S,v; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; S,'fro'
+np.reciprocal	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.reciprocal	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.remainder	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.remainder	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.remainder.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.remainder.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.remainder.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.remainder.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.repeat	matrix	S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; R,1; S,0,1; S,1,0
+np.require	array	[S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.require	matrix	S; S,dtype=float; I; Z; R; r
+np.reshape	matrix	S,-1; S,(4,1)
+np.right_shift	matrix	I,I; I,1
+np.right_shift.reduce	matrix	I; I,1
+np.right_shift.accumulate	matrix	I; I,1
+np.rint	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.rint	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.roll	matrix	S,1; S,1,axis=0; S,1,axis=1; S,1,axis=(0,1); I,1; S,0; S,-1; S,v; R,1; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0
+np.rollaxis	matrix	S,axis=0; S,axis=1; S,1; I,1; S,0; S,-1; R,1; S,0,1; S,1,0
+np.rot90	array	[S,S]; [S,a]; [a,S]
+np.rot90	matrix	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1
+np.round	array	S,out=o; S,1; S,1,out=o; S,-1; R,1; [S,S]; [S,a]; [a,S]
+np.round	matrix	S; S,out=O; I; Z; R; r; S,1,out=O; I,1; S,0; S,0,S
+np.searchsorted	array	v,S
+np.select	array	S>1,S,S; S>1,a,S; a>1,S,a
+np.setdiff1d	array	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,0,1; S,1,0; S,a,1; a,I,1; S,S,1; S,S,True; f,S; S,[S>1],[f]; S,0,3; 0,S,1; S,'fro'
+np.setxor1d	array	S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,1,0; S,'fro'
+np.sign	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.sign	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.signbit	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,a]; [a,S]
+np.signbit	matrix	S; S,out=O; S,where=B; S,subok=True; I; R; r; S,S; S,S,where=B; S,S,subok=True; I,I; a,S; 1,S; v,S; a,I
+np.sin	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.sin	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.sinc	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.sinh	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.sinh	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.sort	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]
+np.sort	matrix	S; S,axis=0; S,axis=1; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1
+np.sort_complex	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.spacing	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.spacing	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.split	(matrix matrix matrix)	S,(4,1); S,i; S,[0,1]
+np.split	(matrix)	S,1; S,1,axis=0; S,1,axis=1; I,1; R,1; S,1,0
+np.sqrt	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.sqrt	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.square	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.square	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.squeeze	array	[S,S]; [S,a]; [a,S]
+np.squeeze	matrix	S; I; Z; R; r
+np.stack	matrix	S; S,axis=0; S,dtype=float; I; Z; R; r; S,0
+np.std	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.std	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.subtract	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.subtract	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.subtract.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.subtract.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.subtract.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.subtract.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.sum	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.sum	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.swapaxes	matrix	S,0,1; S,1,0
+np.take	array	a,I; a,I,1
+np.take	matrix	I,I; S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; S,-1; R,1; S,i; S,[0,1]; S,0,1; S,1,0
+np.take_along_axis	array	a,I; a,I,1
+np.take_along_axis	matrix	I,I
+np.tan	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.tan	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.tanh	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.tanh	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; Z; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; a,S; 1,S; v,S
+np.tensordot	array	S,1,0; S,a,1; a,I,1; S,S,1; S,S,True
+np.tile	matrix	S,1; I,1; S,0; R,1; S,(4,1); S,i; S,[0,1]
+np.trace	array	[S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.transpose	array	[S,S]; [S,a]; [a,S]
+np.transpose	matrix	S; I; Z; R; r; S,i; S,[0,1]
+np.trapezoid	array	S,S; S,S,axis=0; S,S,axis=1; I,I; S,a; a,S; a,c; S,v; r,c; c,r; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]; S,(4,1); S,i; S,[0,1]; a,I; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; S,[S>1],[f]; S,S,O; a,a,O; S,S,o
+np.trapezoid	matrix	S; S,axis=0; S,axis=1; I; Z; R; r; v,S
+np.tril	array	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]
+np.tril_indices_from	(array array)	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1
+np.trim_zeros	matrix	S; S,axis=0; S,axis=1; S,axis=(0,1); I; Z; R; r
+np.triu	array	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]
+np.triu_indices_from	(array array)	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1
+np.true_divide	array	S,S,out=o; S,1,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.true_divide	matrix	S,S; S,S,out=O; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,1; S,1,out=O; S,1,where=B; S,1,subok=True; S,1,dtype=float; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; S,(4,1); S,i; S,[0,1]; a,I; S,0,S; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.true_divide.reduce	array	[S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],keepdims=True; [S,S],axis=1,keepdims=True; [S,S],out=o; [S,S],dtype=float; [S,a]; [a,S]
+np.true_divide.reduce	matrix	S; S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,dtype=float; I; Z; R; r; S,1; S,1,keepdims=True; S,1,dtype=float; I,1; S,0; S,-1; R,1; [S,S],out=O
+np.true_divide.accumulate	array	S,out=o; S,1,out=o; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,S],dtype=float; [S,a]; [a,S]
+np.true_divide.accumulate	matrix	S; S,axis=0; S,axis=1; S,out=O; S,dtype=float; I; Z; R; r; S,1; S,1,out=O; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.trunc	array	S,out=o; S,a; [S,S]; [S,S],where=B; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.trunc	matrix	S; S,out=O; S,where=B; S,subok=True; S,dtype=float; I; R; r; S,S; S,S,where=B; S,S,subok=True; S,S,dtype=float; I,I; a,S; 1,S; v,S
+np.unique	(array array array)	S,[S>1],[f]
+np.unique	(array array)	S,1; S,1,axis=0; S,1,axis=1; I,1; S,-1; R,1; S,(4,1); S,[0,1]; S,0,1; S,1,0; S,0,3; S,'fro'
+np.unique	array	S; S,axis=0; S,axis=1; I; Z; R; r; S,0; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]
+np.unique_all	(array array array array)	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.unique_counts	(array array)	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.unique_inverse	(array array)	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.unique_values	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.unstack	(matrix matrix)	S; S,axis=0; S,axis=1; I; Z; R
+np.unstack	(matrix)	r
+np.unwrap	array	S; S,axis=0; S,axis=1; I; R; r; S,1; S,1,axis=0; S,1,axis=1; I,1; S,0; S,-1; a,c; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]; S,0,1; S,1,0
+np.var	array	[S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.var	matrix	S,axis=0; S,axis=1; S,axis=(0,1); S,1; S,1,dtype=float; I,1; S,0; S,-1; R,1
+np.vdot	matrix	S,S; I,I; r,c; c,r; R,R.T
+np.vecdot	array	S,S,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.vecdot	matrix	S,S; S,S,axis=0; S,S,axis=1; S,S,keepdims=True; S,S,axis=1,keepdims=True; S,S,out=O; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; S,v; v,S; S,(4,1); S,i; S,[0,1]; a,I; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.vecmat	array	S,S,out=o; S,a,a; a,S,a; a>1,S,a; S,S,o
+np.vecmat	matrix	S,S; S,S,out=O; S,S,subok=True; S,S,dtype=float; I,I; S,a; a,S; a,c; v,S; r,c; c,r; R,R.T; a,I; S>1,S,S; S>1,a,S; S,S,O; a,a,O
+np.vsplit	(matrix matrix matrix)	S,(4,1); S,i; S,[0,1]
+np.vsplit	(matrix)	S,1; I,1; R,1
+np.vstack	matrix	S; S,dtype=float; I; Z; R; r; [S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.where	(array array array)	[S,S]; [S,a]; [a,S]
+np.where	(array array)	S; I; Z; R; r
+np.where	array	S,0,1; S,1,0; S,0,S; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; f,0,S; S,[S>1],[f]; S,0,3; 0,S,1; S,S,O; a,a,O; S,S,o; 'ij,jk',S,S
+np.zeros_like	array	[S,S]; [S,S],subok=True; [S,S],dtype=float; [S,a]; [a,S]
+np.zeros_like	matrix	S; S,subok=True; S,dtype=float; I; Z; R; r
+np.linalg.cholesky	array	[S,S]; [S,a]; [a,S]
+np.linalg.cholesky	matrix	S
+np.linalg.cond	array	[S,S]; [S,a]; [a,S]
+np.linalg.det	array	[S,S]; [S,a]; [a,S]
+np.linalg.diagonal	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.linalg.eig	(array array)	[S,S]; [S,a]; [a,S]
+np.linalg.eig	(array matrix)	S; I; Z
+np.linalg.eigh	(array array)	[S,S]; [S,a]; [a,S]
+np.linalg.eigh	(array matrix)	S; I; Z
+np.linalg.eigvals	array	S; I; Z; [S,S]; [S,a]; [a,S]
+np.linalg.eigvalsh	array	S; I; Z; [S,S]; [S,a]; [a,S]
+np.linalg.inv	array	[S,S]; [S,a]; [a,S]
+np.linalg.inv	matrix	S; I; Z
+np.linalg.lstsq	(array array scalar array)	S,a; S,v; S,(4,1); S,i; S,[0,1]; S,a,1
+np.linalg.lstsq	(matrix matrix scalar array)	S,S; I,I; a,S; a,c; a,I; a,I,1; S,S,1; S,S,True
+np.linalg.matmul	matrix	S,S; I,I; S,a; a,S; a,c; S,v; v,S; r,c; c,r; R,R.T; S,(4,1); S,i; S,[0,1]; a,I
+np.linalg.matrix_norm	array	S,keepdims=True; [S,S]; [S,S],keepdims=True; [S,a]; [a,S]
+np.linalg.matrix_power	matrix	S,1; I,1; S,0; S,-1
+np.linalg.matrix_rank	array	S,S; I,I; S,a; a,S; a,c; S,v; r,c; c,r; R,R.T; [S,S]; [S,a]; [a,S]; S,(4,1); S,i; S,[0,1]; a,I; S,a,1; a,I,1; S,S,1; S,S,True; S,[S>1],[f]
+np.linalg.matrix_transpose	array	[S,S]; [S,a]; [a,S]
+np.linalg.matrix_transpose	matrix	S; I; Z; R; r
+np.linalg.multi_dot	array	[S,S],out=o
+np.linalg.multi_dot	matrix	[S,S]; [S,S],out=O; [S,a]; [a,S]
+np.linalg.norm	array	S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,1,axis=0; S,1,axis=1; S,1,keepdims=True; S,1,axis=1,keepdims=True; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; S,0,1; S,1,0
+np.linalg.pinv	array	[S,S]; [S,a]; [a,S]
+np.linalg.pinv	matrix	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; S,0,1; S,1,0; S,0,3
+np.linalg.qr	(array array)	[S,S]; [S,a]; [a,S]
+np.linalg.qr	(matrix matrix)	S; I; Z; R; r
+np.linalg.slogdet	(array array)	[S,S]; [S,a]; [a,S]
+np.linalg.solve	array	S,a; S,v; S,(4,1); S,i; S,[0,1]
+np.linalg.solve	matrix	S,S; I,I; a,S; a,c; a,I
+np.linalg.svd	(array array array)	[S,S]; [S,a]; [a,S]
+np.linalg.svd	(matrix array matrix)	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; S,(4,1); S,[0,1]; S,0,1; S,[S>1],[f]; S,0,3; S,'fro'
+np.linalg.svd	array	S,1,0
+np.linalg.svdvals	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+np.linalg.tensorinv	array	S,1; I,1
+np.linalg.tensorsolve	matrix	S,v; S,(4,1); S,i; S,[0,1]
+np.linalg.trace	array	[S,S]; [S,S],dtype=float; [S,a]; [a,S]
+np.linalg.vecdot	matrix	S,S; S,S,axis=0; S,S,axis=1; I,I; S,a; a,S; S,v; v,S; S,(4,1); S,i; S,[0,1]; a,I
+np.linalg.vector_norm	array	S; S,axis=0; S,axis=1; S,axis=(0,1); S,axis=1,keepdims=True; I; Z; R; r; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True
+np.fft.fft	array	S; S,axis=0; S,axis=1; I; Z; R; r; S,1; S,1,axis=0; S,1,axis=1; I,1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]; S,1,0
+np.fft.fft2	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]; S,(4,1)
+np.fft.fftn	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]; S,(4,1)
+np.fft.fftshift	array	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]; S,i; S,[0,1]
+np.fft.hfft	array	S; S,axis=0; S,axis=1; S,out=o; I; Z; R; r; S,1; S,1,axis=0; S,1,axis=1; I,1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]; S,1,0
+np.fft.hfft	matrix	S,out=O
+np.fft.ifft	array	S; S,axis=0; S,axis=1; I; Z; R; r; S,1; S,1,axis=0; S,1,axis=1; I,1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]; S,1,0
+np.fft.ifft2	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]; S,(4,1)
+np.fft.ifftn	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]; S,(4,1)
+np.fft.ifftshift	array	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]; S,i; S,[0,1]
+np.fft.ihfft	array	S; S,axis=0; S,axis=1; I; R; r; S,1; S,1,axis=0; S,1,axis=1; I,1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]; S,1,0
+np.fft.irfft	array	S; S,axis=0; S,axis=1; S,out=o; I; Z; R; r; S,1; S,1,axis=0; S,1,axis=1; I,1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]; S,1,0
+np.fft.irfft	matrix	S,out=O
+np.fft.irfft2	array	S; S,out=o; I; Z; R; r; [S,S]; [S,a]; [a,S]; S,(4,1)
+np.fft.irfft2	matrix	S,out=O
+np.fft.irfftn	array	S; S,out=o; I; Z; R; r; [S,S]; [S,a]; [a,S]; S,(4,1)
+np.fft.irfftn	matrix	S,out=O
+np.fft.rfft	array	S; S,axis=0; S,axis=1; I; R; r; S,1; S,1,axis=0; S,1,axis=1; I,1; R,1; [S,S]; [S,S],axis=0; [S,S],axis=1; [S,a]; [a,S]; S,1,0
+np.fft.rfft2	array	S; I; R; r; [S,S]; [S,a]; [a,S]; S,(4,1)
+np.fft.rfftn	array	S; I; R; r; [S,S]; [S,a]; [a,S]; S,(4,1)
+scipy.linalg.bandwidth	(array array)	[S,S]; [S,a]; [a,S]
+scipy.linalg.block_diag	array	S; I; Z; R; r; S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; [S,S]; [S,a]; [a,S]; S,(4,1); S,i; S,[0,1]; a,I; S,0,1; S,1,0; S,0,S; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; f,0,S; f,S; S,[S>1],[f]; S,0,3; 0,S,1; S,S,O; a,a,O; S,S,o; S,'fro'; 'ij,jk',S,S
+scipy.linalg.cdf2rdf	(array array)	v,S
+scipy.linalg.cho_factor	(array array)	S,(4,1); S,[0,1]; S,[S>1],[f]
+scipy.linalg.cho_factor	(array scalar)	S; S,1; S,0; S,-1; S,0,1; S,1,0; S,0,3; S,'fro'
+scipy.linalg.cho_solve	array	(a,i),c
+scipy.linalg.cho_solve_banded	array	a,S; a,c; a,I; a,I,1; (a,i),c
+scipy.linalg.cholesky	array	S; S,1; S,0; S,-1; [S,S]; [S,a]; [a,S]; S,(4,1); S,[0,1]; S,0,1; S,1,0; S,[S>1],[f]; S,0,3; S,'fro'
+scipy.linalg.cholesky_banded	array	S; R; r; S,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]; S,0,1; S,1,0
+scipy.linalg.circulant	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+scipy.linalg.clarkson_woodruff_transform	array	S,1; I,1; R,1; S,1,0
+scipy.linalg.companion	array	S; R; r; [S,S]; [S,a]; [a,S]
+scipy.linalg.convolution_matrix	array	S,1; I,1; R,1
+scipy.linalg.coshm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.cosm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.cossin	(array array array)	S,1; I,1
+scipy.linalg.det	array	[S,S]; [S,a]; [a,S]
+scipy.linalg.eig	(array array array)	S,a,1; a,I,1; S,S,1; S,S,True; S,[S>1],[f]
+scipy.linalg.eig	(array array)	S; I; Z; S,S; I,I; S,a; a,S; [S,S]; [S,a]; [a,S]; a,I
+scipy.linalg.eig_banded	(array array)	S; I; Z; R; r; S,1; I,1; S,0; S,v; R,1; [S,S]; [S,a]; [a,S]; S,i; S,[0,1]; S,1,0
+scipy.linalg.eig_banded	array	S,0,1; S,0,3
+scipy.linalg.eigh	(array array)	S; I; Z; S,S; S,a; a,S; [S,S]; [S,a]; [a,S]
+scipy.linalg.eigh_tridiagonal	(array array)	a,c; r,c
+scipy.linalg.eigvals	array	S; I; Z; S,S; I,I; S,a; a,S; [S,S]; [S,a]; [a,S]; a,I; S,a,1; a,I,1; S,S,1; S,S,True; S,[S>1],[f]
+scipy.linalg.eigvals_banded	array	S; I; Z; R; r; S,1; I,1; S,0; S,v; R,1; [S,S]; [S,a]; [a,S]; S,i; S,[0,1]; S,0,1; S,1,0; S,0,3
+scipy.linalg.eigvalsh	array	S; I; Z; S,S; S,a; a,S; [S,S]; [S,a]; [a,S]
+scipy.linalg.eigvalsh_tridiagonal	array	a,c; r,c
+scipy.linalg.expm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.expm_cond	array	[S,S]; [S,a]; [a,S]
+scipy.linalg.expm_frechet	(array array)	S,S; I,I; S,a; a,S; a,I
+scipy.linalg.fiedler	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+scipy.linalg.fiedler_companion	array	[S,S]; [S,a]; [a,S]
+scipy.linalg.fractional_matrix_power	array	S,1; I,1; S,0; S,-1
+scipy.linalg.hankel	array	S; I; Z; R; r; S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; R,R.T; [S,S]; [S,a]; [a,S]; S,(4,1); S,i; S,[0,1]; a,I; f,S; S,'fro'
+scipy.linalg.hessenberg	(array array)	S,1; I,1; S,-1; S,(4,1); S,[0,1]; S,1,0; S,[S>1],[f]; S,'fro'
+scipy.linalg.hessenberg	array	S; I; Z; S,0; [S,S]; [S,a]; [a,S]; S,0,1; S,0,3
+scipy.linalg.inv	array	S; I; Z; S,1; I,1; S,0; S,-1; [S,S]; [S,a]; [a,S]; S,(4,1); S,[0,1]; S,0,1; S,1,0; S,[S>1],[f]; S,0,3; S,'fro'
+scipy.linalg.ishermitian	array	[S,S]; [S,a]; [a,S]
+scipy.linalg.issymmetric	array	[S,S]; [S,a]; [a,S]
+scipy.linalg.khatri_rao	array	S,S; I,I; S,a; a,S; a,I
+scipy.linalg.ldl	(array array array)	S; I; Z; S,1; I,1; S,0; [S,S]; [S,a]; [a,S]; S,[0,1]; S,0,1; S,1,0; S,0,S; S,0,3
+scipy.linalg.leslie	array	S,1; I,1; S,0; S,-1; a,c; r,c
+scipy.linalg.logm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.lstsq	(array array scalar array)	S,S; I,I; S,a; a,S; a,c; S,v; S,(4,1); S,i; S,[0,1]; a,I; S,a,1; a,I,1; S,S,1; S,S,True
+scipy.linalg.lu	(array array array)	S; I; Z; R; r; S,0; [S,S]; [S,a]; [a,S]; S,0,1; S,0,3
+scipy.linalg.lu	(array array)	S,1; I,1; S,-1; R,1; S,(4,1); S,[0,1]; S,1,0; S,[S>1],[f]; S,'fro'
+scipy.linalg.lu_factor	(array array)	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]; S,0,1; S,1,0; S,0,3
+scipy.linalg.lu_solve	array	c,r; (a,i),c
+scipy.linalg.matmul_toeplitz	array	S,S; I,I; S,a; a,S; a,c; S,v; v,S; r,c; c,r; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,a,1; a,I,1; S,S,1; S,S,True; S,[S>1],[f]; (a,i),c
+scipy.linalg.matrix_balance	(array array)	S; I; Z; S,a; S,1; I,1; S,0; S,-1; S,v; [S,S]; [S,a]; [a,S]; S,(4,1); S,i; S,[0,1]; S,0,1; S,1,0; S,a,a; S,a,1; S,0,3
+scipy.linalg.norm	array	S,axis=0; S,axis=1; S,keepdims=True; S,axis=1,keepdims=True; S,1,axis=0; S,1,axis=1; S,1,keepdims=True; S,1,axis=1,keepdims=True; [S,S],axis=0; [S,S],axis=1; [S,S],axis=(0,1); [S,S],keepdims=True; [S,S],axis=1,keepdims=True; S,0,1; S,1,0
+scipy.linalg.null_space	array	S; I; Z; R; r; S,S; I,I; S,a; a,S; S,1; I,1; S,0; S,-1; a,c; S,v; r,c; c,r; R,1; R,R.T; [S,S]; [S,a]; [a,S]; S,i; a,I
+scipy.linalg.ordqz	(array array array array array array)	S,S; I,I; S,a; a,S; a,I
+scipy.linalg.orth	array	S; I; Z; R; r; S,S; I,I; S,a; a,S; S,1; I,1; S,0; S,-1; a,c; S,v; r,c; c,r; R,1; R,R.T; [S,S]; [S,a]; [a,S]; S,i; a,I
+scipy.linalg.orthogonal_procrustes	(array array)	S,[S>1],[f]
+scipy.linalg.orthogonal_procrustes	(array scalar)	S,S; I,I; S,a; a,S; a,I; S,a,1; a,I,1; S,S,1; S,S,True
+scipy.linalg.pinv	array	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+scipy.linalg.pinvh	array	S; I; Z; S,1; I,1; S,0; [S,S]; [S,a]; [a,S]; S,0,1; S,1,0; S,0,3
+scipy.linalg.polar	(array array)	S; I; Z; R; r; [S,S]; [S,a]; [a,S]
+scipy.linalg.qr	(array array)	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]; S,(4,1); S,[0,1]; S,0,3; S,'fro'
+scipy.linalg.qr_delete	(array array)	S,a,1; S,S,1; S,S,True; S,S,O; a,a,O; S,S,o
+scipy.linalg.qr_multiply	(array array)	S,S; I,I; S,a; a,S; S,v; r,c; c,r; R,R.T; S,(4,1); S,i; S,[0,1]; a,I
+scipy.linalg.qz	(array array array array)	S,S; I,I; S,a; a,S; a,I
+scipy.linalg.rq	(array array)	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]; S,0,3
+scipy.linalg.rsf2csf	(array array)	S,S; I,I; S,a; a,S; a,I; S,a,1; a,I,1; S,S,1; S,S,True
+scipy.linalg.schur	(array array)	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.signm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.sinhm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.sinm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.solve	array	S,S; I,I; S,a; a,S; 1,S; a,c; S,v; S,(4,1); S,i; S,[0,1]; a,I; S,a,1; a,I,1; S,S,1; S,S,True; S,[S>1],[f]
+scipy.linalg.solve_circulant	array	S,S; I,I; S,a; a,S; a,c; S,v; v,S; r,c; c,r; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; S,S,O; a,a,O; S,S,o
+scipy.linalg.solve_continuous_lyapunov	array	S,S; I,I; S,a; a,S; a,I
+scipy.linalg.solve_discrete_lyapunov	array	S,S; S,a; a,S; v,S; a,I
+scipy.linalg.solve_lyapunov	array	S,S; I,I; S,a; a,S; a,I
+scipy.linalg.solve_sylvester	array	S,a,a; a,S,a; S,a,1; a,I,1; S>1,S,S; S>1,a,S; a>1,S,a; S,S,1; S,S,True; S,S,O; a,a,O; S,S,o
+scipy.linalg.solve_toeplitz	array	S,S; S,a; a,S; a,c; S,v; v,S; r,c; c,r; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,a,1; a,I,1; S,S,1; S,S,True; S,[S>1],[f]; (a,i),c
+scipy.linalg.solve_triangular	array	S,S; S,a; a,S; a,c; S,v; S,(4,1); S,i; S,[0,1]; a,I; S,a,1; a,I,1; S,S,1; S,S,True
+scipy.linalg.solveh_banded	array	S,S; S,a; a,S; a,c; S,v; r,c; R,R.T; S,(4,1); S,i; S,[0,1]; a,I; S,a,1; a,I,1; S,S,1; S,S,True
+scipy.linalg.sqrtm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.subspace_angles	array	S,S; I,I; S,a; a,S; a,c; a,I
+scipy.linalg.svd	(array array array)	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]; S,(4,1); S,[0,1]; S,0,1; S,[S>1],[f]; S,0,3; S,'fro'
+scipy.linalg.svd	array	S,1,0
+scipy.linalg.svdvals	array	S; I; Z; R; r; S,1; I,1; S,0; S,-1; R,1; [S,S]; [S,a]; [a,S]; S,(4,1); S,[0,1]; S,0,1; S,1,0; S,[S>1],[f]; S,0,3; S,'fro'
+scipy.linalg.tanhm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.tanm	array	S; I; Z; [S,S]; [S,a]; [a,S]
+scipy.linalg.toeplitz	array	S; I; Z; R; r; S,S; I,I; S,a; a,S; S,1; I,1; 1,S; S,0; S,-1; a,c; S,v; v,S; r,c; c,r; R,1; [S,S]; [S,a]; [a,S]; S,(4,1); S,i; S,[0,1]; a,I; f,S; S,'fro'

@@ -1794,6 +1794,7 @@ M.sysExtras._getframemodulename = getframemodulename;
 // In a module whose C functions are written over its own helpers (M.cHelperModules: lib/numpy's scalar methods call
 // its helpers, as NumPy's C code calls its own C), from a frame standing for C inward, frames of that module's own
 // code are dropped as well, up to the first frame of other code (a user's __index__, called back, has its frame).
+// A wrapper's frame (M.wrapperFunctions) is dropped alone.
 const ownModule = (f: Frame): any => {
   const ns = f.info.module ? f.info.globals?.deref() : undefined;
   return ns === undefined ? undefined : M.ownNamespace(ns);
@@ -1808,7 +1809,7 @@ M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
     if (ns !== undefined && f.first !== undefined && M.cFunctions.get(ns)?.has(f.first) === true) {
       if (M.cHelperModules.has(ns)) inside.add(ns);
       keep[i] = false;
-    } else if (ns !== undefined && inside.has(ns)) {
+    } else if (ns !== undefined && (inside.has(ns) || (f.first !== undefined && M.wrapperFunctions.get(ns)?.has(f.first) === true))) {
       keep[i] = false;
     } else {
       keep[i] = true;

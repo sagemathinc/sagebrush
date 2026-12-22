@@ -646,5 +646,10 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: a list index that is not of integers or booleans (its conversion's TypeError or NotImplementedError) reported as NumPy's invalid-index IndexError"
+ },
+ "src/runtime/numpy.ts :: holdsMatrix :: if (nested && depth < MAX_DIMS && holdsMatrix(v, nested, depth + 1)) return true; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: how deep the search of nested lists for a numpy.matrix goes, MAX_DIMS as in discover, past which building the array raises NumPy's own ValueError"
  }
 }

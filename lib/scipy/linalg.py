@@ -743,7 +743,8 @@ def norm(a, ord=None, axis=None, keepdims=False, check_finite=True):
         # (SciPy's LAPACK and BLAS paths, which give a Python float: a vector's 2-norm, a matrix's 1- and Inf-norms)
         if a.ndim == 1 and ord in (None, 2):
             return _finite_norm(a, np.linalg.norm(a))
-        if a.ndim == 2 and ord in (1, np.inf):
+        # (a strided matrix goes to NumPy's norm, which keeps a's precision)
+        if a.ndim == 2 and ord in (1, np.inf) and (a.flags.c_contiguous or a.flags.f_contiguous):
             return float(np.linalg.norm(a, ord))
     return np.linalg.norm(a, ord=ord, axis=axis, keepdims=keepdims)
 
@@ -1325,9 +1326,10 @@ def _expm_one(A):
     if n == 1:
         return np.exp(A)
     if not np.isfinite(A).all():
-        if not (A - np.diag(np.diag(A))).any():
+        if not A[~np.eye(n, dtype=bool)].any():
             return np.diag(np.exp(np.diag(A)))
-        return np.full(A.shape, np.nan, dtype=A.dtype)
+        # (both parts of a complex result, so that sinm's imaginary part is NaN too)
+        return np.full(A.shape, complex(np.nan, np.nan) if A.dtype.kind == "c" else np.nan, dtype=A.dtype)
     off = A - np.diag(np.diag(A))
     if not off.any():
         return np.diag(np.exp(np.diag(A))).astype(A.dtype)

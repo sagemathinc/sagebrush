@@ -295,3 +295,31 @@ axes, x, y; read by `get_xlim`, `get_ylim` or `axis()`).  These differ:
 Ruling: December 19, 2026 (issue #7354): no change to the limits model before launch, as keeping Matplotlib's last
 resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
 `test/python-deviations.test.ts`.
+
+## The LU factors of an integer matrix in Fortran order multiply back to it
+
+SciPy 1.18.1's `scipy.linalg.lu` gives factors of an integer matrix in Fortran order whose product P L U is not the
+matrix.  Sagebrush's are the factors of the matrix, the same as for its C-ordered copy.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `p, l, u = lu(np.asfortranarray([[20, 3], [7, 25]])); p @ l @ u` | `[[20, 3], [63, 32.95]]` | `[[20, 3], [7, 25]]`, to rounding |
+
+Ruling: December 22, 2026.  The product is the check.  Pinned by `test/python-deviations.test.ts`.
+
+## NumPy functions that give a wrong value for a numpy.matrix
+
+Some NumPy 2.5.1 functions flatten a matrix with `ravel`, which leaves a matrix of one row, and then compute with it as
+if it had one dimension.  Sagebrush gives the value the function has for the same ndarray.  `m = np.matrix([[1, 2], [3, 4]])`:
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.median(m)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
+| `np.nanmedian(m)`, `np.percentile(m, 50)`, `np.quantile(m, 0.5)` | `matrix([[1., 2., 3., 4.]])` | `2.5` |
+| `np.linalg.vector_norm(m)` | `array([1., 2., 3., 4.])` | `5.477225575051661` |
+| `np.vdot(m, m)` | `matrix([[1]])` | `30` |
+| `np.roll(m, 1)` | `matrix([[1, 2], [3, 4]])` | `matrix([[4, 1], [2, 3]])` |
+| `np.ediff1d(m)` | an empty matrix | `matrix([[1, 1, 1]])` |
+| `np.append(m, m)`, `np.concatenate([m, m], axis=None)` | `ValueError` | `matrix([[1, 2, 3, 4, 1, 2, 3, 4]])` |
+
+Ruling: December 22, 2026.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
