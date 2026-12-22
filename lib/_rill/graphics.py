@@ -3475,6 +3475,7 @@ def _boxplot(sess, call, args, groups=None):
     args = _box_drawable(args)
     if names_arg not in (MISSING, NULL) and len(labels) < m:
         raise NotSupported("boxplot(names =) of fewer names than groups")
+<<<<<<< HEAD
     notch = _arg(args, "notch")
     notch = notch not in (MISSING, NULL) and _flag(notch, "if (notch) z$conf[is.finite(z$conf)]", _BXP_FRAMES,
                                                    "boxplot(notch =)")
@@ -3491,6 +3492,36 @@ def _boxplot(sess, call, args, groups=None):
             raise NotSupported("boxplot(at =) with a missing or infinite position")
     add = _arg(args, "add")
     add = add not in (MISSING, NULL) and _flag(add, "if (!add) {\n    NULL\n}", _BXP_FRAMES, "boxplot(add =)")
+||||||| 9e4dff687c
+    values = stats + (outs if outline else [])
+    along = _window(_lim(_arg(args, "xlim"), "boxplot(xlim =)", "x"), [0.5, m + 0.5], "x")
+    value = _window(_lim(_arg(args, "ylim"), "boxplot(ylim =)", "y"), values, "y")
+    if outline:
+        # (an infinite outlier isn't drawn, and R says so, group by group)
+        from .parse import parse
+        for k in range(m):
+            inf = [v for v, g in zip(outs, grp) if g == k + 1 and not math.isfinite(v)]
+            if inf:
+                sess.warn("Outlier%s (%s) in boxplot %d %s not drawn" % (
+                    "s" if len(inf) > 1 else "", ", ".join("Inf" if v > 0 else "-Inf" for v in inf), k + 1,
+                    "are" if len(inf) > 1 else "is"),
+                    parse("bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group == i])")[0])
+=======
+    values = stats + (outs if outline else [])
+    along = _window(_lim(_arg(args, "xlim"), "boxplot(xlim =)", "x"), [0.5, m + 0.5], "x")
+    value = _window(_lim(_arg(args, "ylim"), "boxplot(ylim =)", "y"), values, "y")
+    if outline:
+        # (an infinite outlier isn't drawn, and R says so, group by group)
+        from .parse import parse
+        for k in range(m):
+            # (each infinity named once, R 4.5.3)
+            inf = list(dict.fromkeys(v for v, g in zip(outs, grp) if g == k + 1 and not math.isfinite(v)))
+            if inf:
+                sess.warn("Outlier%s (%s) in boxplot %d %s not drawn" % (
+                    "s" if len(inf) > 1 else "", ", ".join("Inf" if v > 0 else "-Inf" for v in inf), k + 1,
+                    "are" if len(inf) > 1 else "is"),
+                    parse("bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group == i])")[0])
+>>>>>>> cb2571ac8f55fbf996dabecc72a6bee2c7dff2b4
     # (the formula method labels the axes with its variables, ?boxplot's mklab)
     xlab, ylab = "", ""
     from .formula import is_formula

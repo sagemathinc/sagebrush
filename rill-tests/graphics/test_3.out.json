@@ -437,6 +437,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 11  7 14\n"
+  },
+  {
+   "id": "boxplot-repeated-infinite-outlier",
+   "status": 0,
+   "stderr": "Warning message:\nIn bplt(at[i], wid = width[i], stats = z$stats[, i], out = z$out[z$group ==  :\n  Outlier (Inf) in boxplot 1 is not drawn\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/graphics/test_3.R",
