@@ -24,6 +24,8 @@ import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, MAX_ASK, validOption, type Cha
 export type SendResult = "started" | "delivered" | "queued" | "duplicate";
 export const MAX_MESSAGE = 64_000;
 export const MAX_CHATS = 2000;
+/** how far back a restart reads what became of messages (messageState): longer than anything asks about */
+const FATE_MS = 120_000;
 
 export type ChatsOptions = {
   /** the host's chats folder */
@@ -92,21 +94,26 @@ export class Chats {
     this.logs.set(l.meta.id, l);
     // (what the log says of its messages: those it holds, but for any dropped since; and those still waiting when the
     //  host last stopped, which are dropped now, with their receipts)
-    const seen = new Set<string>(), waiting = new Set<string>();
+    // (and when each one's turn started, so messageState still says it after a restart: a message's own line, or its
+    //  receipt when it was queued)
+    const seen = new Set<string>(), waiting = new Set<string>(), ran = new Map<string, number>();
     if (!made) {
       for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) {
         const id = e.params.id;
         if (typeof id !== "string") continue;
-        if (e.method === "chat.message") seen.add(id);
+        if (e.method === "chat.message") { seen.add(id); ran.set(id, e.t); }
         else if (e.method === "chat.receipt") {
           if (e.params.state === "queued") waiting.add(id);
           else waiting.delete(id);
+          if (e.params.state === "started" || e.params.state === "delivered") ran.set(id, e.t);
+          else ran.delete(id);
           if (e.params.state === "dropped") seen.delete(id);
         }
       }
     }
     this.seen.set(l.meta.id, seen);
-    for (const id of waiting) { seen.delete(id); this.receipt(l, { id, state: "dropped", reason: "restart" }); }
+    for (const [id, at] of ran) if (Date.now() - at < FATE_MS) this.fate(l.meta.id, id, "started", at);
+    for (const id of waiting) { seen.delete(id); this.fate(l.meta.id, id, "dropped"); this.receipt(l, { id, state: "dropped", reason: "restart" }); }
   }
   private seenIds(l: ConversationLog): Set<string> { return this.seen.get(l.meta.id)!; }
   /** A receipt now, or, if it can't be written yet, before the conversation's next event. */
@@ -130,12 +137,13 @@ export class Chats {
     const seen = this.seen.get(l.meta.id);
     for (const d of msgs) { seen?.delete(d.id); this.fate(l.meta.id, d.id, "dropped"); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
   }
-  /** What became of a queued message (started, when; or dropped): the latest few thousand, in memory. */
+  /** What became of a message (started, when; or dropped): the latest few thousand, in memory (a restart reads the
+   *  last FATE_MS of them from the logs). */
   private fates = new Map<string, { state: "started" | "dropped"; at: number }>();
-  private fate(chat: string, id: string, state: "started" | "dropped") {
+  private fate(chat: string, id: string, state: "started" | "dropped", at = Date.now()) {
     const k = `${chat}\0${id}`;
     this.fates.delete(k);
-    this.fates.set(k, { state, at: Date.now() });
+    this.fates.set(k, { state, at });
     if (this.fates.size > 5000) this.fates.delete(this.fates.keys().next().value!);
   }
   /** A message's state in its conversation: waiting in the queue, started (when), dropped, or unknown. */
@@ -173,8 +181,6 @@ export class Chats {
   }
   get(id: string): ConversationLog | null { return this.logs.get(id) ?? null; }
   isRunning(id: string) { return this.running.has(id); }
-  /** Whether a message waits in a conversation's queue (not started, not dropped). */
-  isQueued(id: string, message: string) { return !!this.queued.get(id)?.some((m) => m.id === message); }
 
   /** The person's choices for a conversation: a title, a model, a thinking level ("" clears one). Takes effect at the
    *  next turn (the agent's process restarts on the same session for a new model). */

@@ -104,7 +104,7 @@ try {
 {
   const sent = [];
   let fail = false;
-  const chats = { get: (c) => ({ meta: { title: c } }), exists: () => true, messageState: () => null, isQueued: () => false, send: (c, m) => { if (fail) throw new Error("not started"); sent.push([c, m.text]); return "started"; } };
+  const chats = { get: (c) => ({ meta: { title: c } }), exists: () => true, messageState: () => null, send: (c, m) => { if (fail) throw new Error("not started"); sent.push([c, m.text]); return "started"; } };
   const conv = (x) => x.repeat(16);
   const M = openMessages({ dir: join(home, "hm"), chats, retryMs: 50 });
   M.setAgent(conv("a"), { handle: "alpha", tags: ["t"] });
@@ -147,9 +147,9 @@ try {
   const conv = (x) => x.repeat(16);
   let t = 1_900_000_000_000;
   const now = () => t;
-  // (a stand-in for the conversations: send returns what the test says; isQueued as told)
+  // (a stand-in for the conversations: send returns what the test says; messageState as told)
   // (started: a queued message's turn began then; unreadable: there on disk but not opened)
-  const mkChats = (o = {}) => ({ sent: [], queued: new Set(), started: new Map(), unreadable: new Set(), get(c) { return o.gone?.includes(c) || this.unreadable.has(c) ? null : { meta: { title: c } }; }, exists(c) { return !o.gone?.includes(c); }, send(c, m) { if (o.onSend) o.onSend(); if (this.unreadable.has(c)) throw new Error("no such conversation"); this.sent.push([c, m.id, m.text]); if (o.queue) { this.queued.add(m.id); return "queued"; } return "started"; }, isQueued(c, id) { return this.queued.has(id); }, messageState(c, id) { return this.queued.has(id) ? { state: "queued" } : this.started.has(id) ? { state: "started", at: this.started.get(id) } : null; } });
+  const mkChats = (o = {}) => ({ sent: [], queued: new Set(), started: new Map(), unreadable: new Set(), get(c) { return o.gone?.includes(c) || this.unreadable.has(c) ? null : { meta: { title: c } }; }, exists(c) { return !o.gone?.includes(c); }, send(c, m) { if (o.onSend) o.onSend(); if (this.unreadable.has(c)) throw new Error("no such conversation"); this.sent.push([c, m.id, m.text]); if (o.queue) { this.queued.add(m.id); return "queued"; } return "started"; }, messageState(c, id) { return this.queued.has(id) ? { state: "queued" } : this.started.has(id) ? { state: "started", at: this.started.get(id) } : null; } });
   const A1 = conv("a"), B1 = conv("b");
   const pair = (dir, chats, extra = {}) => { const M = openMessages({ dir: join(home, dir), chats, now, retryMs: 3_600_000, ...extra }); M.setAgent(A1, { handle: "alpha", tags: ["t"] }); M.setAgent(B1, { handle: "beta", tags: ["t"] }); return M; };
 
@@ -287,7 +287,7 @@ try {
   const conv = (x) => x.repeat(16);
   let t = 1_950_000_000_000;
   const now = () => t;
-  const mkChats = (o = {}) => ({ sent: [], queued: new Set(), started: new Map(), unreadable: new Set(), get(c) { return this.unreadable.has(c) ? null : { meta: { title: c } }; }, exists() { return true; }, send(c, m) { if (this.unreadable.has(c)) throw new Error("no such conversation"); this.sent.push([c, m.id, m.text]); if (o.queue) { this.queued.add(m.id); return "queued"; } return "started"; }, isQueued(c, id) { return this.queued.has(id); }, messageState(c, id) { return this.queued.has(id) ? { state: "queued" } : this.started.has(id) ? { state: "started", at: this.started.get(id) } : null; } });
+  const mkChats = (o = {}) => ({ sent: [], queued: new Set(), started: new Map(), unreadable: new Set(), get(c) { return this.unreadable.has(c) ? null : { meta: { title: c } }; }, exists() { return true; }, send(c, m) { if (this.unreadable.has(c)) throw new Error("no such conversation"); this.sent.push([c, m.id, m.text]); if (o.queue) { this.queued.add(m.id); return "queued"; } return "started"; }, messageState(c, id) { return this.queued.has(id) ? { state: "queued" } : this.started.has(id) ? { state: "started", at: this.started.get(id) } : null; } });
   const A1 = conv("a"), B1 = conv("b");
   const open = (dir, chats, extra = {}) => openMessages({ dir: join(home, dir), chats, now, retryMs: 3_600_000, ...extra });
   const pair = (dir, chats, extra) => { const M = open(dir, chats, extra); M.setAgent(A1, { handle: "alpha", tags: ["t"] }); M.setAgent(B1, { handle: "beta", tags: ["t"] }); return M; };
@@ -349,6 +349,120 @@ try {
   M6.send(A1, "beta", "after restart, same minute");
   ok(al.filter((x) => /30 messages in a minute/.test(x)).length === 1, "the person is told once per window, across a restart", al);
   M6.stop();
+}
+
+// ---- the final review round ("r3-N:" its finding): on the real conversations, with the stand-in agent
+{
+  const { mkdirSync, readFileSync: rf, renameSync, writeFileSync } = await import("node:fs");
+  const { Chats } = await import("../src/chats/chats.ts");
+  const real = Date.now;
+  let skew = 0;
+  Date.now = () => real() + skew;
+  try {
+    const mk = (name) => {
+      const root = join(home, name), W = { root };
+      mkdirSync(join(root, "work"), { recursive: true });
+      W.open = () => {
+        W.chats = new Chats({ dir: join(root, "chats"), claude: { cwd: join(root, "work"), bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" }, codex: { cwd: join(root, "work"), bin: () => join(STUBS, "codex"), overrides: [] } });
+        W.M = openMessages({ dir: join(root, "messages"), chats: W.chats, retryMs: 3_600_000 });
+      };
+      W.close = () => { W.M.stop(); W.chats.stopAll(); };
+      W.restart = () => { W.close(); W.open(); };
+      W.open();
+      W.from = W.chats.create("claude", "from").id; W.to = W.chats.create("claude", "to").id;
+      W.M.setAgent(W.from, { handle: "alpha", tags: ["t"] }); W.M.setAgent(W.to, { handle: "beta", tags: ["t"] });
+      W.log = () => W.chats.get(W.to).after(0, 1e9);
+      /** how many times beta's conversation was given a text, and how many times its agent was (the whole reply, which
+       *  echoes the prompt; revision 1 is the same text as it streamed) */
+      W.given = (text) => W.log().filter((e) => e.method === "chat.message" && e.params.from === "alpha" && e.params.text === text).length;
+      W.replies = (text) => W.log().filter((e) => e.params.event?.type === "text_delta" && e.params.event.revision !== 1).map((e) => e.params.event.text).join("").split(`> ${text}`).length - 1;
+      W.idle = () => until(() => !W.chats.isRunning(W.to), 15_000);
+      W.send = (text) => W.M.send(W.from, "beta", text);
+      return W;
+    };
+    const X = "Please run the build";
+
+    // r3-1: queued, its turn completed, the host restarted, sent again a second later
+    const W1 = mk("r3-1");
+    W1.chats.send(W1.to, { id: "p1", text: "slow work" });
+    W1.send(X);
+    ok(W1.chats.messageState(W1.to, W1.log().find((e) => e.params.from === "alpha").params.id)?.state === "queued" && await W1.idle() && W1.given(X) === 1, "r3-1: a message waits behind a busy agent's turn, then its own turn completes");
+    W1.restart(); skew += 1000;
+    const again = W1.send(X);
+    await W1.idle();
+    ok(/already/.test(again) && W1.given(X) === 1 && W1.replies(X) === 1, "r3-1: the host restarted, sent again 1 s later: delivered once", again);
+    skew += 21_000;
+    ok(/^Delivered to @beta\.$/.test(W1.send(X)) && W1.given(X) === 2, "…and 20 s after its turn started, the same text is a new message");
+    await W1.idle();
+    W1.chats.send(W1.to, { id: "p2", text: "slow work" });
+    W1.send("dropped by the restart");
+    W1.restart();
+    ok(/^Delivered to @beta\.$/.test(W1.send("dropped by the restart")), "a message still queued when the host stopped never ran: sent again, it goes");
+    await W1.idle();
+    ok(W1.replies("dropped by the restart") === 1, "…once");
+    W1.close();
+
+    // r3-2: queued for longer than two minutes
+    const W2 = mk("r3-2");
+    W2.chats.send(W2.to, { id: "p1", text: "slow work" });
+    W2.send(X); skew += 121_000;
+    const waiting = W2.send(X);
+    ok(/already waits/.test(waiting) && W2.given(X) === 1, "r3-2: still queued after 121 s, sent again: it waits once", waiting);
+    await until(() => W2.log().some((e) => e.method === "chat.receipt" && e.params.state === "started"), 15_000);
+    const started = W2.send(X);
+    await W2.idle();
+    ok(/already/.test(started) && W2.given(X) === 1 && W2.replies(X) === 1, "r3-2: its turn started after 121 s, sent again at once: delivered once", started);
+    W2.close();
+
+    // r3-3: held for longer than two minutes, another message sent meanwhile
+    const W3 = mk("r3-3");
+    W3.M.setPaused(true);
+    W3.send(X); skew += 121_000;
+    W3.send("Also check the docs");
+    W3.M.setPaused(false);
+    const resumed = W3.send(X);
+    await W3.idle();
+    ok(/already/.test(resumed) && W3.given(X) === 1 && W3.given("Also check the docs") === 1 && W3.replies(X) === 1, "r3-3: held 121 s with another sent meanwhile, resumed, sent again at once: each delivered once", resumed);
+    // (the counts file of an earlier version, which kept no recent sends)
+    W3.M.setPaused(true);
+    W3.send("held before the upgrade");
+    W3.close();
+    const rates = join(W3.root, "messages", "rates.json"), d = JSON.parse(rf(rates, "utf8")).data;
+    writeFileSync(rates, JSON.stringify({ v: 1, data: { recent: d.recent, sentAt: d.sentAt } }));
+    W3.open();
+    W3.M.setPaused(false);
+    ok(/already/.test(W3.send("held before the upgrade")) && W3.given("held before the upgrade") === 1, "held under version 1 counts, the host upgraded, resumed, sent again at once: delivered once");
+    await W3.idle();
+    W3.close();
+
+    // (a queue that can't be asked never says a message waits in it)
+    const W4 = mk("r3-4");
+    W4.chats.send(W4.to, { id: "p1", text: "slow work" });
+    W4.send(X);
+    W4.close();
+    const meta = join(W4.root, "chats", W4.to, "meta.json");
+    renameSync(meta, meta + ".away"); W4.open();
+    ok(/^Not delivered/.test(W4.send(X)), "queued, the host restarted, its conversation can't be opened: sent again, it says it wasn't delivered");
+    W4.close(); renameSync(meta + ".away", meta); W4.open();
+    ok(/^Delivered/.test(W4.send(X)), "…and once it can be opened, it's delivered");
+    await W4.idle();
+    ok(W4.replies(X) === 1, "…once");
+    W4.close();
+
+    // (a resumed message that joined a queue, but the held list couldn't be written: the next try finds it queued)
+    const W5 = mk("r3-5");
+    W5.M.setPaused(true); W5.send(X); W5.send("another");
+    W5.chats.send(W5.to, { id: "p1", text: "slow work" });
+    const dir = join(W5.root, "messages"), send = W5.chats.send.bind(W5.chats);
+    W5.chats.send = (...a) => { chmodSync(dir, 0o500); return send(...a); };
+    W5.M.setPaused(false);
+    W5.chats.send = send; chmodSync(dir, 0o700);
+    const kept = W5.M.held().length;
+    W5.send("a third"); skew += 121_000;
+    ok(kept === 2 && W5.M.held().length === 0 && /already waits/.test(W5.send(X)) && W5.given(X) === 1, "resumed into a queue while the held list couldn't be written, tried again, sent again 121 s later: it waits once", kept);
+    await W5.idle();
+    W5.close();
+  } finally { Date.now = real; }
 }
 
 // ---- the gardener (on its own: a task whose PR is done, exact duplicates, the person's undo)

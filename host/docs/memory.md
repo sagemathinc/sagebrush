@@ -85,8 +85,8 @@ A message goes to a handle. This works on this host now; messages between hosts 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
 - A third near-identical message in a row to the same agent is refused.
 - 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
-- The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`); a retry is the same message within 20 s of its delivery (or of its turn starting, if it waited in a queue).
-- A retried send (the same text, delivered within 20 s, or held) goes once.
+- The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`).
+- A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. One that Stop dropped goes again.
 - What looks like a credential is never sent.
 
 **Pausing**
