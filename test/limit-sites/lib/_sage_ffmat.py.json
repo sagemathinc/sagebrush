@@ -39,6 +39,11 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a matrix over a finite field (or Z/n) with one over QQ or another ring that does not coerce into it, or of incompatible shapes (Sage's parent wording); the other was taken as a scalar entry by entry, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_ffmat.py :: FFMatrix._loose_product :: sage: K.<a> = NumberField(polygen(QQ)^2 + 5); O = K.maximal_order(); y = polygen(QQ) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "A doctest's maximal order, no limit."
+ },
  "lib/_sage_ffmat.py :: FFMatrix._uncoerced :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op,) + pair)) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -305,6 +310,11 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
+ "lib/_sage_ffmat.py :: _loose_vector :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Rings whose meeting isn't modelled: the vector keeps its entries and its ring isn't recorded."
+ },
  "lib/_sage_ffmat.py :: _refusal :: \"\"\"A guard's refusal: its text, with the enforced cap of this operation #0": {
   "class": "2",
   "owner": "python"
@@ -324,5 +334,10 @@
  "lib/_sage_ffmat.py :: _refusal :: e.need_bytes, e.limit_bytes, e.capacity = need, cap, _capacity.capacity() #0": {
   "class": "2",
   "owner": "python"
+ },
+ "lib/_sage_ffmat.py :: _vector_op :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Rings whose meeting isn't modelled: the entries meet one by one; rings that are modelled keep their refusal."
  }
 }

@@ -323,6 +323,7 @@ class Vector(list):
         return _sa().vector(F, self)
 
     def __mul__(self, other):
+        other = _symbolic_scalar(self, other, "*")
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
@@ -377,6 +378,7 @@ class Vector(list):
         return NotImplemented
 
     def __rmul__(self, other):
+        other = _symbolic_scalar(self, other, "*", True)
         if _poly_scalar(other):
             return self * other
         _vector_operand(other, self, "*", True)
@@ -389,6 +391,7 @@ class Vector(list):
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
+        other = _symbolic_scalar(self, other, "/")
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage)
             return _ffmat()._matrix_divide(self, other)
@@ -1254,6 +1257,28 @@ def _set_column(M, j, values):
                             % (parent(values[i]), M.base_ring())) from None
 
 
+def _symbolic_scalar(A, c, op, left=False):
+    """The scalar c of A op c (c op A when left), A a matrix or vector over
+    SR: a number field's element is made symbolic by the field's embedding,
+    and refused without one, as Sage; anything else is c itself.
+
+    TESTS::
+
+        sage: r = QuadraticField(2, 'r').gen(); v = vector([sqrt(2), 1])
+        sage: v*r, r*v, v/r, r*matrix(SR, [[1, 2]])
+        ((2, sqrt(2)), (2, sqrt(2)), (1, 1/2*sqrt(2)), [  sqrt(2) 2*sqrt(2)])
+        sage: y = polygen(QuadraticField(2, 'r')); vector([r, 1])*vector([y, 1])
+        r*x + 1
+    """
+    nf = _sys.modules.get("_sage_nf")
+    if nf is None or not isinstance(c, nf.NumberFieldElement) or A.base_ring() is not _sa().SR or _ffmat()._loose(A):
+        return c
+    e = c._symbolic_() if nf._is_embedded(c._K) else None
+    if e is None:
+        raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % ((op, c.parent(), A.parent()) if left else (op, A.parent(), c.parent())))
+    return e
+
+
 def _joins(A, B):
     """Whether A.augment(B) and A.stack(B) go through _sage_ffmat._joined: B
     over a field or Z/nZ of its own, or one of A and B, not both, over SR."""
@@ -1481,7 +1506,7 @@ class Matrix:
         entries are then handed out with parent QQ)."""
         v = Vector(entries)
         sa = _sa()
-        if self._base is sa.QQ or self._base is sa.ZZ or self._base is sa.SR:
+        if self._base is sa.QQ or self._base is sa.ZZ or self._base is sa.SR and not _ffmat()._loose(self):
             v._ring = self._base
         return v
 
@@ -1981,7 +2006,7 @@ class Matrix:
             F = other.parent()
         return self.change_ring(F), other
 
-    def _sr_number(self, other):
+    def _sr_number(self, other, op="*", left=False):
         """other, a Python float or complex, or a matrix or vector over a number
         field with an embedding, made symbolic when self is over SR (as Sage
         keeps it in SR: 1.5r*M is 1.5*x, not the exact 3/2)."""
@@ -1989,6 +2014,8 @@ class Matrix:
             S = _ffmat()._symbolic_side(other, self)
             if S is not None:
                 return S
+        if self._base is _sa().SR:
+            other = _symbolic_scalar(self, other, op, left)
         return _sa().SR(other) if (type(other) is float or type(other) is complex) and self._base is _sa().SR else other
 
     def __truediv__(self, other):
@@ -2006,6 +2033,7 @@ class Matrix:
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage's other.solve_left(self))
             return _ffmat()._matrix_divide(self, other)
+        other = _symbolic_scalar(self, other, "/")
         L, other = self._scalar_lift(other)
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))
@@ -2114,7 +2142,7 @@ class Matrix:
             sage: Z = matrix(QQ, 0, 3, []); (Z + 0).dimensions(), (0 - Z).dimensions(), (-Z).dimensions()
             ((0, 3), (0, 3), (0, 3))
         """
-        other = self._sr_number(other)
+        other = self._sr_number(other, "+")
         L, other = self._scalar_lift(other)
         if L is not None:
             return L + other
@@ -2132,7 +2160,7 @@ class Matrix:
         return Matrix(self._same(other), [[a + b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self.ncols())
 
     def __radd__(self, other):
-        other = self._sr_number(other)
+        other = self._sr_number(other, "+", True)
         L, other = self._scalar_lift(other)
         if L is not None:
             return other + L
@@ -2141,7 +2169,7 @@ class Matrix:
         return NotImplemented
 
     def __sub__(self, other):
-        other = self._sr_number(other)
+        other = self._sr_number(other, "-")
         L, other = self._scalar_lift(other)
         if L is not None:
             return L - other
@@ -2159,7 +2187,7 @@ class Matrix:
         return Matrix(self._same(other), [[a - b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self.ncols())
 
     def __rsub__(self, other):
-        other = self._sr_number(other)
+        other = self._sr_number(other, "-", True)
         L, other = self._scalar_lift(other)
         if L is not None:
             return other - L
@@ -2171,7 +2199,7 @@ class Matrix:
         return Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols())
 
     def __mul__(self, other):
-        other = self._sr_number(other)
+        other = self._sr_number(other, "*")
         L, other = self._scalar_lift(other)
         if L is not None:
             return L * other
@@ -2236,7 +2264,7 @@ class Matrix:
         return Matrix(base, [[a * other for a in r] for r in self._rows], self.ncols())
 
     def __rmul__(self, other):
-        other = self._sr_number(other)
+        other = self._sr_number(other, "*", True)
         L, other = self._scalar_lift(other)
         if L is not None:
             return other * L

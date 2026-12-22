@@ -1001,6 +1001,8 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
+        if _unembedded(other):
+            return NotImplemented
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
@@ -3266,6 +3268,29 @@ def _algebraic_mpoly(v, xs):
         # on the expression uses the exact radicals above.
         total._repr = repr(v)
     return total
+
+
+def _unembedded(x):
+    """Whether x is an element of a number field without an embedding: Sage
+    has no coercion from there into SR, AA, QQbar or a numerical field, though
+    a rational x converts.
+
+    TESTS::
+
+        sage: K.<a> = NumberField(polygen(QQ)^2 + 5)
+        sage: for f in (lambda: K(3)*pi, lambda: AA(1) + K(3), lambda: matrix(RR, [[1]])*K(3), lambda: matrix(SR, [[1]])*K(3)):
+        ....:     try:
+        ....:         print(f())
+        ....:     except TypeError:
+        ....:         print("TypeError")
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+    """
+    import sys
+    nf = sys.modules.get("_sage_nf")
+    return nf is not None and isinstance(x, nf.NumberFieldElement) and x._K._emb is None and not hasattr(x._K, "_cyclotomic_order")
 
 
 class _SymbolicRing:

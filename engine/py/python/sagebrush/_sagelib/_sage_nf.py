@@ -1735,6 +1735,10 @@ def _inexact_number(b):
     return _sage_ff._inexact(b) is not None
 
 
+def _is_embedded(K):
+    return K._emb is not None or hasattr(K, "_cyclotomic_order")
+
+
 def _meets_by_embedding(x):
     """Whether x is an element of SR, AA or QQbar."""
     if hasattr(x, "_s"):

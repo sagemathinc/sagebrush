@@ -89,3 +89,41 @@ TypeError
 log(sqrt(2)) | Symbolic Ring
 e^sqrt(2) | Symbolic Ring
 cos(sqrt(2)) | Symbolic Ring
+(2, sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+(2, sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+(1, 1/2*sqrt(2)) | Vector space of dimension 2 over Symbolic Ring
+[  sqrt(2) 2*sqrt(2)] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+[  sqrt(2) 2*sqrt(2)] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+[1/2*sqrt(2)     sqrt(2)] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+[sqrt(2) + 1] | Full MatrixSpace of 1 by 1 dense matrices over Symbolic Ring
+[sqrt(2) - 1] | Full MatrixSpace of 1 by 1 dense matrices over Symbolic Ring
+[        2   sqrt(2)]
+[        0 2*sqrt(2)] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+[sqrt(2)*pi         pi]
+[         0       2*pi] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+[pi + sqrt(2)            1]
+[           0       pi + 2] | Full MatrixSpace of 2 by 2 dense matrices over Symbolic Ring
+[2.828427124746190?                  2]
+[                 0                  4] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Real Field
+[4.242640687119285?                  3]
+[                 0                  6] | Full MatrixSpace of 2 by 2 dense matrices over Algebraic Field
+[  -2   -r]
+[   0 -2*r] | Full MatrixSpace of 2 by 2 dense matrices over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+TypeError
+TypeError
+(zeta8^2 + 1, zeta8) | Vector space of dimension 2 over Cyclotomic Field of order 8 and degree 4
+[pi + sqrt(2)]
+[        2*pi] | Full MatrixSpace of 2 by 1 dense matrices over Symbolic Ring
+[-zeta8^3 + 2*zeta8]
+[           2*zeta8] | Full MatrixSpace of 2 by 1 dense matrices over Cyclotomic Field of order 8 and degree 4
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError

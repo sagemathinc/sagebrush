@@ -34,3 +34,9 @@ print((10*r).floor(), floor(-r), ceil(10*r), round(7/2 - r), (r - 1).sign(), (1 
 show(lambda: j.sign(), lambda: z5.floor(), lambda: j.floor())
 print(r in SR, 3 in SR, 'x' in SR, a in SR, r in AA, j in AA, j in QQbar, a in QQbar, r in RR, j in RR)
 show(lambda: RIF(r), lambda: RIF(z5), lambda: log(r), lambda: exp(r), lambda: cos(r))
+# scalars with symbolic and real matrices and vectors; a field without an
+# embedding stays apart, a rational element of it too
+K = NumberField(y^2 + 5, 'a'); V = vector([sqrt(2), 1]); S = matrix(SR, [[1, 2]]); A = matrix([[r, 1], [0, 2]])
+show(lambda: V*r, lambda: r*V, lambda: V/r, lambda: S*r, lambda: r*S, lambda: S/r, lambda: matrix(SR, [[1]]) + r, lambda: r - matrix(SR, [[1]]))
+show(lambda: A*sqrt(2), lambda: pi*A, lambda: A + SR(pi), lambda: A*AA(2), lambda: QQbar(3)*A, lambda: A*e, lambda: A*z5, lambda: A*a, lambda: vector([r, 1])*z8, lambda: A*matrix(SR, [[1], [pi]]), lambda: A*matrix(CyclotomicField(8), [[1], [z8]]))
+show(lambda: K(3)*sqrt(2), lambda: K(3) + QQbar(1), lambda: AA(1)*K(3), lambda: R(1)*K(3), lambda: K(3)*r, lambda: matrix(RR, [[1]])*K(3), lambda: matrix(QQbar, [[1]])*K(3), lambda: matrix(SR, [[1]])*K(3), lambda: vector(SR, [1])*K(3), lambda: vector(RR, [1])*K(3), lambda: matrix(RR, [[1]]) + K(3))
