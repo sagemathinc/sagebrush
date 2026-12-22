@@ -822,11 +822,17 @@ class NumberFieldIdeal:
             return True
         if self._K.class_number(proof=proof, unconditional=unconditional) == 1:
             return True
+        C = self._K.class_group(proof=proof, unconditional=unconditional)
+        if C._by_relations():
+            try:
+                return C(self).is_one()
+            except NotImplementedError:
+                pass
         if self._generator() is not None:
             return True
         if self._K.degree() == 2 and self._K.discriminant() < 0:
             return False
-        raise NotImplementedError("principal ideal testing is not implemented yet")
+        return self._K.class_group(proof=proof, unconditional=unconditional)(self).is_one()
 
     def ideal_class_log(self, proof=None):
         """Coordinates for principal ideals and class groups of order two.
@@ -839,11 +845,13 @@ class NumberFieldIdeal:
             [1]
         """
         group = self._K.class_group(proof=proof)
+        if group._by_relations():
+            return list(group(self).exponents())
         if self.is_principal(proof=proof):
             return [0] * len(group.invariants())
         if group.order() == 2:
             return [1]
-        raise NotImplementedError("ideal class coordinates require explicit class generators")
+        return list(group(self).exponents())
 
 
 def _vp(n, p):

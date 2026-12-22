@@ -241,6 +241,227 @@ def _class_representatives(C):
     raise NotImplementedError("no certified prime basis found for this class group")
 
 
+def _smith(rows, k, h):
+    """The Smith form of Z^k modulo L, the lattice of the rows plus h Z^k:
+    invariants d_t and V unimodular with inverse Vi such that x -> (x V)_t
+    mod d_t is an isomorphism of Z^k / L onto the sum of the Z/d_t. Entries
+    are reduced modulo h, as h Z^k lies in L and is fixed by V."""
+    from _sage_nf import _nf
+    H = _nf().hermite_form(list(rows) + [[h * int(i == j) for j in range(k)] for i in range(k)])
+
+    def red(a):
+        a %= h
+        return a - h if 2 * a > h else a
+    A = [[red(t) for t in r] for r in H]
+    V = [[int(i == j) for j in range(k)] for i in range(k)]
+    Vi = [row[:] for row in V]
+    d = []
+    for t in range(k):
+        while True:
+            nz = [(abs(A[i][j]), i, j) for i in range(t, len(A)) for j in range(t, k) if A[i][j]]
+            if not nz:
+                d.extend([h] * (k - t))
+                return d, V, Vi
+            _, i, j = min(nz)
+            A[t], A[i] = A[i], A[t]
+            if j != t:
+                for r in A + V:
+                    r[t], r[j] = r[j], r[t]
+                Vi[t], Vi[j] = Vi[j], Vi[t]
+            p = A[t][t]
+            if h % p:
+                # add u row_t + v h e_t, where u p + v h = gcd(p, h)
+                g = _math.gcd(p, h)
+                u = pow(p // g, -1, h // g)
+                A.append([red(u * a) for a in A[t]])
+                continue
+            done = True
+            for i in range(t + 1, len(A)):
+                if A[i][t]:
+                    q = A[i][t] // p
+                    A[i] = [red(a - q * b) for a, b in zip(A[i], A[t])]
+                    done = done and not A[i][t]
+            for j in range(t + 1, k):
+                if A[t][j]:
+                    q = A[t][j] // p
+                    for r in A:
+                        r[j] = red(r[j] - q * r[t])
+                    for r in V:
+                        r[j] -= q * r[t]
+                    Vi[t] = [a + q * b for a, b in zip(Vi[t], Vi[j])]
+                    done = done and not A[t][j]
+            if not done:
+                continue
+            bad = next((i for i in range(t + 1, len(A)) for j in range(t + 1, k) if A[i][j] % p), None)
+            if bad is None:
+                break
+            A[t] = [red(a + b) for a, b in zip(A[t], A[bad])]
+        d.append(abs(A[t][t]))
+    return d, V, Vi
+
+
+class _ClassLog:
+    """Generators of the class group and discrete logarithms: relations among
+    the prime ideals of norm up to Minkowski's bound (they generate) or, if
+    smaller, Bach's bound 12 log^2 |d| (under ERH: E. Bach, Math. Comp. 55
+    (1990)), from elements whose norms factor over them. Their lattice is the
+    full relation lattice once its determinant equals the class number."""
+
+    def __init__(self, K, h, cyc):
+        from _sage_nf import _sa
+        self.K, self.h, self.cyc = K, h, tuple(cyc)
+        A = self.A = _arith(K)
+        if not A.prec:
+            A._set_prec(256)
+        n, D = A.n, abs(K.discriminant())
+        r2 = A.r2
+        mink = _math.sqrt(D) * (4 / _math.pi) ** r2 * _math.factorial(n) / n ** n
+        bound = int(min(mink, 12 * _math.log(D) ** 2))
+        if bound > 3000:
+            raise NotImplementedError("class group generators: the factor base bound %d is too large" % bound)
+        self.fb = []
+        p = 2
+        while p <= bound:
+            for P in K.primes_above(p):
+                if P.norm() <= bound:
+                    self.fb.append(P)
+            p = int(_sa().next_prime(p))
+        self.beta = [self._beta(P) for P in self.fb]
+        self._relations()
+
+    def _beta(self, P):
+        # beta in p P^-1, not in p O: x beta / p is integral iff x is in P.
+        p = P._p
+        for b in (p * ~P).basis():
+            c = self.A.exact(b._c)
+            if any(t % p for t in c):
+                return c
+        raise ArithmeticError("no uniformizing element")
+
+    def valuations(self, c, norm, rest=1):
+        """Exponents of (c) at the factor base, or None unless the other
+        primes dividing (c) have norm product rest."""
+        A, out, left = self.A, [], abs(norm)
+        for P, b in zip(self.fb, self.beta):
+            p, k = P._p, 0
+            if left % p == 0:
+                x = c
+                while True:
+                    y = A.mul(x, b)
+                    if any(t % p for t in y):
+                        break
+                    x, k = [t // p for t in y], k + 1
+                left //= P.norm() ** k
+            out.append(k)
+        return out if left == rest else None
+
+    def _ideal_rows(self, I):
+        return [self.A.exact(b._c) for b in I.basis()]
+
+    def _search(self, M, rng, tries):
+        """Elements of the lattice of rows M (O_K coordinates) found by LLL
+        under random weights, with their norms."""
+        A, n = self.A, self.A.n
+        for _ in range(tries):
+            v = [rng.uniform(-1.5, 1.5) for _ in range(A.r1 + A.r2)]
+            R = A.rows(v)
+            m = len(R[0]) - n
+            rows = [[sum(a * R[j][col] for j, a in enumerate(row)) for col in range(m)] + [int(i == j) for j in range(n)] for i, row in enumerate(M)]
+            red = [r[-n:] for r in _nf_lll(rows)]
+            for x in red + [[a + b for a, b in zip(p, q)] for i, p in enumerate(red) for q in red[i + 1:]]:
+                c = [sum(a * M[i][j] for i, a in enumerate(x)) for j in range(n)]
+                if any(c):
+                    yield c, A.norm(c)
+
+    def _relations(self):
+        import random
+        k, rng = len(self.fb), random.Random(7)
+        rels = []
+        sources = [[[int(i == j) for j in range(self.A.n)] for i in range(self.A.n)]] + [self._ideal_rows(P) for P in self.fb]
+        for rnd in range(60):
+            for M in sources:
+                for c, N in self._search(M, rng, 1):
+                    v = self.valuations(c, N)
+                    if v is not None and any(v):
+                        rels.append(v)
+            if len(rels) >= k and self.h:
+                d, V, Vi = _smith(rels, k, self.h)
+                inv = sorted((t for t in d if t > 1), reverse=True)
+                if _math.prod(d) == self.h:
+                    if tuple(inv) != self.cyc:
+                        raise RuntimeError("class group relations give %s, not %s" % (inv, self.cyc))
+                    # order the cyclic factors as the invariants (largest first)
+                    self.idx = sorted((t for t in range(k) if d[t] > 1), key=lambda t: -d[t])
+                    self.d, self.V, self.Vi = d, V, Vi
+                    self.fb_logs = [self.log_vector([int(i == j) for j in range(k)]) for i in range(k)]
+                    return
+        raise NotImplementedError("class group generators: the relations found do not determine the class group")
+
+    def log_vector(self, x):
+        return tuple(sum(a * self.V[i][t] for i, a in enumerate(x)) % self.d[t] for t in self.idx)
+
+    def log(self, I):
+        """Coordinates of the class of the fractional ideal I."""
+        import random
+        K = self.K
+        if I in self.fb:
+            return self.log_vector([int(P == I) for P in self.fb])
+        num, den = I.integral_split()
+        rng = random.Random(11)
+        N_I = int(num.norm())
+        vI = [num.valuation(P) for P in self.fb]
+        # the part of num outside the factor base
+        rest = N_I
+        for P, e in zip(self.fb, vI):
+            rest //= P.norm() ** e
+        for c, N in self._search(self._ideal_rows(num), rng, 200):
+            if N % N_I:
+                continue
+            # (c) = num J, J integral and smooth over the factor base: c is in
+            # num, so the primes outside it divide (c) at least as often as
+            # num, and exactly when their norms agree.
+            vc = self.valuations(c, N, rest)
+            if vc is None:
+                continue
+            vJ = [a - b for a, b in zip(vc, vI)]
+            norm_J = 1
+            for P, e in zip(self.fb, vJ):
+                if e < 0:
+                    break
+                norm_J *= P.norm() ** e
+            else:
+                if norm_J * N_I == abs(N):
+                    return tuple((-a) % dt for a, dt in zip(self.log_vector(vJ), (self.d[t] for t in self.idx)))
+        raise NotImplementedError("could not find the class of this ideal")
+
+    def ideal(self, e):
+        """An ideal in the class with coordinates e: a factor base prime if
+        one is, else a product of them."""
+        e = tuple(e)
+        for P, l in zip(self.fb, self.fb_logs):
+            if l == e:
+                return P
+        I = self.K.ideal(1)
+        for i, a in enumerate(e):
+            t = self.idx[i]
+            for P, b in zip(self.fb, self.Vi[t]):
+                if (a * b) % self.d[t]:
+                    I = I * P ** ((a * b) % self.d[t])
+        # Twice J -> (c)/J for a short c in J: the same class, a small norm.
+        for _ in range(2):
+            c = _nf_lll(self._ideal_rows(I))[0]
+            I = self.K.ideal(self.K._from_model(self.A.y(c))) / I
+        return I
+
+
+def _class_log(C):
+    K = C.number_field()
+    L = K.__dict__.get("_class_log")
+    if L is None or L.cyc != tuple(C.invariants()):
+        L = K.__dict__["_class_log"] = _ClassLog(K, C.order(), C.invariants())
+    return L
+
+
 class _IdealClass(_AbelianElement):
     def __init__(self, group, exps, ideal=None):
         super().__init__(group, exps)
@@ -252,6 +473,8 @@ class _IdealClass(_AbelianElement):
             return self._ideal
         if self.is_one():
             return self._group.number_field().ideal(1)
+        if self._group._by_relations():
+            return _class_log(self._group).ideal(self._e)
         P = self._group._representatives().get(self._e)
         if P is None:
             raise NotImplementedError("no prime representative for this product")
@@ -293,6 +516,17 @@ class ClassGroup(_AbelianGroup):
             self._reps = _class_representatives(self)
         return self._reps
 
+    def _by_relations(self):
+        # Quadratic groups of order 2, 3 and 4 = 2 x 2 keep their prime
+        # representatives and characters; the others use relations.
+        if not hasattr(self, "_relational"):
+            try:
+                self._representatives()
+                self._relational = False
+            except NotImplementedError:
+                self._relational = True
+        return self._relational
+
     def gen(self, i=0):
         """A generator with a verified ideal representative."""
         g = super().gen(i)
@@ -313,6 +547,8 @@ class ClassGroup(_AbelianGroup):
         # an inert prime (p). A general lattice need not be principal.
         if self.is_trivial() or len(ideal._gens) == 1:
             return _IdealClass(self, zero, ideal)
+        if self._by_relations():
+            return _IdealClass(self, _class_log(self).log(ideal), ideal)
         if self._K.degree() == 2:
             D = self._K.discriminant()
             if D < 0:
@@ -707,11 +943,17 @@ class _Arith:
             self._set_prec(2 * self.prec)
 
     def rows(self, v, bits=40):
-        """The basis embedded with weights exp(v) at the places, then coordinates."""
-        n, P = self.n, self.prec
-        cols = []
+        """The basis embedded with weights exp(v) at the places (relative
+        weights: the least is 1), each entry about 2^bits times its value,
+        then the coordinates."""
+        n, lo = self.n, min(v)
+        spread = int((max(v) - lo) / _LN2) + 1
+        if self.prec < bits + spread + 64:
+            self._set_prec(bits + spread + 128)
+        P, cols = self.prec, []
         for k, rows in enumerate(self.phi):
-            w = round(_math.exp(v[k]) * (1 << 30))
+            t = int((v[k] - lo) / _LN2)
+            w = round(_math.exp(v[k] - lo - t * _LN2) * (1 << 30)) << t
             cols.append([(r[0] * w) >> (P + 30 - bits) for r in rows])
             if k >= self.r1:
                 cols.append([(r[1] * w) >> (P + 30 - bits) for r in rows])
@@ -723,6 +965,17 @@ class _Arith:
             if e:
                 w = self.mul(w, self.power(u, e))
         return w
+
+
+def _projective_points(p, r):
+    """One nonzero vector of F_p^r (entries in [0, p)) per line."""
+    for i in range(r):
+        for tail in range(p ** (r - i - 1)):
+            v = [0] * i + [1]
+            for _ in range(r - i - 1):
+                v.append(tail % p)
+                tail //= p
+            yield v
 
 
 def _complement(k):
@@ -896,14 +1149,44 @@ def _general_units(K, R_str, rounds=None):
         if _log_regulator(A, [x[1] for x in new]) < 0.999 * _log_regulator(A, [x[1] for x in basis]):
             basis[:] = new
 
-    span = max(1.0, Rf ** (1.0 / r))
+    torsion = []
+
+    def saturate():
+        # At index k = Reg/R > 1, for each prime p | k some product of the
+        # basis with exponents in [0, p) is a p-th power times a root of
+        # unity. Its root has |sigma_k| = exp(target_k): look among the
+        # short vectors under the weights exp(-target).
+        reg = _log_regulator(A, [x[1] for x in basis])
+        k = round(reg / Rf)
+        if k < 2 or abs(reg / Rf - k) > 0.05:
+            return
+        if not torsion:
+            w = K.number_of_roots_of_unity()
+            torsion.extend(c for c in _short_vectors(A, A.n) if A.power(c, w) == A.one)
+        for p in range(2, min(k, 50) + 1):
+            if k % p or any(p % q == 0 for q in range(2, p)) or p ** r > 3000:
+                continue
+            for a in _projective_points(p, r):
+                target = [sum(e * x[1][t] for e, x in zip(a, basis)) / p for t in range(r + 1)]
+                eta = A.product([x[0] for x in basis], a)
+                for c in _short_vectors(A, A.n, [-t for t in target]):
+                    cp = A.power(c, p)
+                    if any(A.mul(cp, z) == eta for z in torsion):
+                        add(c)
+                        return
+
+    # Weights at log scales from 1/4 up to beyond a typical unit's size
+    # (R^(1/r)), and to log R for bases of very unequal units.
+    top = 3 * max(1.0, Rf ** (1.0 / r)) + 2 * _math.log(1 + Rf)
     tried = None
     for it in range(rounds):
-        scale = span * (it % 8) / 4
+        scale = _math.exp(rng.uniform(_math.log(0.25), _math.log(top))) if it else 0
         v = [rng.uniform(-scale, scale) for _ in range(r + 1)]
         mean = sum(e * t for e, t in zip(A.e, v)) / A.n
-        for row in _nf_lll(A.rows([t - mean for t in v])):
-            c = row[-A.n:]
+        red = [row[-A.n:] for row in _nf_lll(A.rows([t - mean for t in v]))]
+        # (the rows and their sums and differences in pairs)
+        elts = red + [[x + s * y for x, y in zip(p, q)] for i, p in enumerate(red) for q in red[i + 1:] for s in (1, -1)]
+        for c in elts:
             l = A.logs(c)
             if l is None or sum(e * t for e, t in zip(A.e, l)) > 40:
                 continue
@@ -921,6 +1204,8 @@ def _general_units(K, R_str, rounds=None):
             else:
                 if len(bucket) < 24:
                     bucket.append((c, A.adjoint(c, N), N))
+        if len(basis) == r and _log_regulator(A, [x[1] for x in basis]) >= 1.5 * Rf and it % 4 == 3:
+            saturate()
         if len(basis) == r and _log_regulator(A, [x[1] for x in basis]) < 1.5 * Rf:
             units = _normalize_units(A, basis)
             if units == tried:
@@ -972,17 +1257,24 @@ def _general_log(U, u):
     raise ArithmeticError("unit coordinates were not resolved")
 
 
-def _short_vectors(A, bound):
-    """Basis coordinates of the nonzero elements with T2 = sum |sigma(x)|^2 at
-    most bound (Fincke and Pohst, on an LLL-reduced basis; floating point, a
-    small margin added: callers check what they use)."""
-    n = A.n
+def _short_vectors(A, bound, v=None):
+    """Basis coordinates of the nonzero x with sum e_k |exp(v_k) sigma_k(x)|^2
+    at most bound (Fincke and Pohst, on an LLL-reduced basis; floating point
+    with a small margin: callers check what they use)."""
+    n, bits = A.n, 40
+    if v is None:
+        v = [0.0] * (A.r1 + A.r2)
     if not A.prec:
         A._set_prec(256)
-    red = [row[-n:] for row in _nf_lll(A.rows([0] * (A.r1 + A.r2)))]
-    S = float(1 << A.prec)
-    emb = [[sum(c * complex(r[0] / S, r[1] / S) for c, r in zip(b, rows)) for rows in A.phi] for b in red]
-    G = [[sum(e * (p * q.conjugate()).real for e, p, q in zip(A.e, u, v)) for v in emb] for u in emb]
+    red = _nf_lll(A.rows(v, bits))
+    m = len(red[0]) - n
+    wt = [1] * A.r1 + [2] * (m - A.r1)
+    # (the rows carry relative weights, the least being 1, times 2^bits)
+    shift = 2 * min(v) - 2 * bits * _LN2
+
+    def real(g):
+        return _math.copysign(_math.exp(_math.log(abs(g)) + shift), g) if g else 0.0
+    G = [[real(sum(w * a[k] * b[k] for k, w in enumerate(wt))) for b in red] for a in red]
     # G = sum_i q_ii (x_i + sum_{j>i} q_ij x_j)^2
     q = [row[:] for row in G]
     for i in range(n):
@@ -993,18 +1285,18 @@ def _short_vectors(A, bound):
             for l in range(k, n):
                 q[k][l] -= q[k][i] * q[i][l]
     out, x = [], [0] * n
-    bound *= 1 + 1e-9
+    bound *= 1 + 1e-6
 
     def rec(i, left):
         c = -sum(q[i][j] * x[j] for j in range(i + 1, n))
-        t = (left / q[i][i]) ** 0.5
-        for v in range(_math.ceil(c - t - 1e-9), _math.floor(c + t + 1e-9) + 1):
-            x[i] = v
-            rest = left - q[i][i] * (v - c) ** 2
+        t = (max(left, 0) / q[i][i]) ** 0.5
+        for y in range(_math.ceil(c - t - 1e-9), _math.floor(c + t + 1e-9) + 1):
+            x[i] = y
+            rest = left - q[i][i] * (y - c) ** 2
             if i:
                 rec(i - 1, rest)
             elif any(x):
-                out.append([sum(a * b[k] for a, b in zip(x, red)) for k in range(n)])
+                out.append([sum(a * b[m + k] for a, b in zip(x, red)) for k in range(n)])
         x[i] = 0
     rec(n - 1, bound)
     return out
@@ -1284,9 +1576,13 @@ class _SUnitGroup(UnitGroup):
         super().__init__(units._K, units._proof, units._unconditional)
         self._units = units
         self._primes = primes
-        if len({P._p for P in primes}) != len(primes):
-            raise NotImplementedError("separate valuations over a common prime are unavailable")
-        self._extra = tuple(_s_generator(P, len(primes) == 1, self._proof) for P in primes)
+        self._basis = None
+        try:
+            if len({P._p for P in primes}) != len(primes):
+                raise NotImplementedError("separate valuations over a common prime are unavailable")
+            self._extra = tuple(_s_generator(P, len(primes) == 1, self._proof) for P in primes)
+        except NotImplementedError:
+            self._extra, self._basis = _s_generators(self._K, primes, self._proof)
 
     def __eq__(self, other):
         return isinstance(other, _SUnitGroup) and self._units == other._units and self._primes == other._primes
@@ -1296,7 +1592,7 @@ class _SUnitGroup(UnitGroup):
             return repr(self._units)
         labels = []
         for P, v in zip(self._primes, self._extra):
-            if abs(v.norm()) == P.norm():
+            if self._basis is None and abs(v.norm()) == P.norm():
                 labels.append("Fractional ideal (%r)" % v)
             else:
                 labels.append(repr(P))
@@ -1323,6 +1619,8 @@ class _SUnitGroup(UnitGroup):
         u = self._K(u)
         if not u:
             raise ValueError("zero is not an S-unit")
+        if self._basis is not None:
+            return _s_log(self, u)
         n = _F(abs(u.norm()))
         extra = []
         for v in self._extra:
@@ -1339,6 +1637,79 @@ class _SUnitGroup(UnitGroup):
                 u /= _unit_power(v, e)
             extra.append(e)
         return self._units.log(u) + tuple(extra)
+
+
+def _s_generators(K, primes, proof):
+    """Generators of the principal ideals in a basis of the exponent vectors
+    e with prod P_i^e_i principal (the kernel of Z^S -> Cl, from the class
+    logs), and that basis (rows)."""
+    from _sage_nf import _nf
+    k = len(primes)
+    C = K.class_group(proof=proof)
+    cyc = list(C.invariants())
+    g = len(cyc)
+    logs = [list(C(P).exponents()) if g else [] for P in primes]
+    rows = [l + [int(i == j) for j in range(k)] for i, l in enumerate(logs)]
+    rows += [[d * int(t == s) for s in range(g)] + [0] * k for t, d in enumerate(cyc)]
+    H = _nf().hermite_form(rows)
+    E = [r[g:] for r in H if not any(r[:g])]
+    if len(E) != k:
+        raise ArithmeticError("the S-unit exponent lattice is not of full rank")
+    gens = []
+    for e in E:
+        I = K.ideal(1)
+        for P, a in zip(primes, e):
+            if a:
+                I = I * P ** a
+        gens.append(_principal_generator(K, I))
+    return tuple(gens), E
+
+
+def _principal_generator(K, I, rounds=2000):
+    """A generator of the principal fractional ideal I: an element of its
+    numerator whose norm has the numerator's absolute norm, found by LLL
+    under random weights (exact check)."""
+    import random
+    num, den = I.integral_split()
+    A = _arith(K)
+    if not A.prec:
+        A._set_prec(256)
+    N = int(num.norm())
+    M = [A.exact(b._c) for b in num.basis()]
+    n = A.n
+    rng = random.Random(3)
+    r = A.r1 + A.r2 - 1
+    top = 3 + 2 * _math.log(2 + abs(float(K.regulator()))) if r else 1
+    for it in range(rounds):
+        scale = _math.exp(rng.uniform(_math.log(0.25), _math.log(top))) if it else 0
+        v = [rng.uniform(-scale, scale) for _ in range(r + 1)]
+        R = A.rows(v)
+        m = len(R[0]) - n
+        rows = [[sum(a * R[j][col] for j, a in enumerate(row)) for col in range(m)] + [int(i == j) for j in range(n)] for i, row in enumerate(M)]
+        red = [x[-n:] for x in _nf_lll(rows)]
+        for x in red + [[a + b for a, b in zip(p, q)] for i, p in enumerate(red) for q in red[i + 1:]]:
+            c = [sum(a * M[i][j] for i, a in enumerate(x)) for j in range(n)]
+            if any(c) and abs(A.norm(c)) == N:
+                return K._from_model(A.y(c)) / den
+    raise NotImplementedError("no generator of this principal ideal was found")
+
+
+def _s_log(G, u):
+    """Coordinates of an S-unit: valuations at S in the basis of exponent
+    vectors, then the unit left over."""
+    K = G._K
+    J = K.ideal(u)
+    w = [J.valuation(P) for P in G._primes]
+    x = _qsolve(G._basis, w)
+    if any(t.denominator != 1 for t in x):
+        raise ValueError("not an S-unit")
+    v = u
+    for gen, a in zip(G._extra, x):
+        if a:
+            v = v / _unit_power(gen, int(a))
+    if not v.is_integral() or abs(v.norm()) != 1:
+        raise ValueError("not an S-unit")
+    return G._units.log(v) + tuple(int(t) for t in x)
 
 
 def _S_unit_group(self, proof, S):

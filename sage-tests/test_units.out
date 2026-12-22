@@ -46,3 +46,48 @@ x^6 - 3*x^5 - 5*x^4 + 15*x^3 + 4*x^2 - 12*x + 1 (6, 0) Unit group with structure
 5 True
 1
 2 True True True
+x^2 + 14 Class group of order 4 with structure C4 of Number Field in a with defining polynomial x^2 + 14
+[2, 4, 4, 4, 4, 2, 4, 4, 4, 4, 1, 1] [False, False, False, False, False, False, False, False, False, False, True, True]
+00001000000ii101ii1001i0i11i00i0i11i0001ii100000000ii1001i00i00001
+True
+[4] True
+x^2 - 79 Class group of order 3 with structure C3 of Number Field in a with defining polynomial x^2 - 79
+[1, 3, 3, 3, 3, 3, 3, 3, 3, 1, 1, 1] [True, False, False, False, False, False, False, False, False, True, True, True]
+00000000111ii1i1i10001i1i1i000i1i1i000i1i1000i1i000i1000i000000111
+True
+[3] True
+x^2 + 2184 Class group of order 24 with structure C6 x C2 x C2 of Number Field in a with defining polynomial x^2 + 2184
+[2, 2, 6, 6, 2, 6, 6, 2] [False, False, False, False, False, False, False, False]
+0000000000000i00000000000i00
+True
+[6, 2, 2] True
+x^3 - 11 Class group of order 2 with structure C2 of Number Field in a with defining polynomial x^3 - 11
+[2, 1, 2, 2, 1, 2, 1, 2, 2, 2, 2, 1, 1] [False, True, False, False, True, False, True, False, False, False, False, True, True]
+011010111100001010000111010111100010111100010000110111100000011111001100100001
+True
+[2] True
+x^3 + 3*x^2 - 3*x + 5 Class group of order 3 with structure C3 of Number Field in a with defining polynomial x^3 + 3*x^2 - 3*x + 5
+[3, 3, 3, 3, 1, 3, 3, 3, 3, 3, 1, 3, 1, 1] [False, False, False, False, True, False, False, False, False, False, True, False, True, True]
+ii10i111i01001i01iii10i00i01iii10i000i111i0100000001011iii10i0011i01001i0100i01000i00011001
+True
+[3] True
+x^4 - 18*x - 1 Class group of order 4 with structure C4 of Number Field in a with defining polynomial x^4 - 18*x - 1
+[2, 4, 4, 4, 1, 2, 4, 1, 2, 4, 4, 4, 1, 2, 1] [False, False, False, False, True, False, False, True, False, False, False, False, True, False, True]
+00001001000010ii00100i1i000100i001i100000i001i1000001000010100100001000i1i0000000101000010i1000i000000010
+True
+[4] True
+Class group of order 1 of Cyclotomic Field of order 60 and degree 16 1 3
+x^2 - 79 3 3 2 4
+1 True
+x^2 - 10 3 3 2 4
+1 True
+x^2 + 14 3 2 2 3
+1 True
+x^3 - 11 2 3 2 4
+1 True
+x^4 - 2 7 5 2 6
+1 True
+x^3 - x^2 - 2*x + 1 13 5 2 6
+1 True
+x^4 - 18*x - 1 3 5 2 6
+1 True

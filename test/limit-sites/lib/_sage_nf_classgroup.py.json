@@ -4,15 +4,40 @@
   "owner": "number fields",
   "reason": "Membership needs a certified relation to the chosen ideal representatives."
  },
+ "lib/_sage_nf_classgroup.py :: ClassGroup._by_relations :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Catches the refusal of a special-case construction and continues with the general one."
+ },
  "lib/_sage_nf_classgroup.py :: UnitGroup._torsion_value :: raise NotImplementedError(\"a primitive root of unity in this field is unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "The roots of unity count alone does not give a primitive element in this presentation."
  },
+ "lib/_sage_nf_classgroup.py :: _ClassLog.__init__ :: raise NotImplementedError(\"class group generators: the factor base bound %d is too large\" % bound) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Relations are sought over every prime ideal up to the generation bound (Minkowski, or Bach under ERH); beyond about 3000 the search over that factor base is not implemented efficiently (it needs a small factor base plus a check of the larger primes), so it refuses rather than run for hours."
+ },
+ "lib/_sage_nf_classgroup.py :: _ClassLog._relations :: raise NotImplementedError(\"class group generators: the relations found do not determine the class group\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The relation search is randomized and bounded; the class group structure is returned only when the relations found have determinant equal to the certified class number."
+ },
+ "lib/_sage_nf_classgroup.py :: _ClassLog.log :: raise NotImplementedError(\"could not find the class of this ideal\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "The class of an ideal needs an element of it whose quotient by the ideal factors over the factor base; the randomized search for one is bounded."
+ },
  "lib/_sage_nf_classgroup.py :: _IdealClass.ideal :: raise NotImplementedError(\"no prime representative for this product\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "A product class may have no known prime representative."
+ },
+ "lib/_sage_nf_classgroup.py :: _SUnitGroup.__init__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Catches the refusal of a special-case construction and continues with the general one."
  },
  "lib/_sage_nf_classgroup.py :: _SUnitGroup.__init__ :: raise NotImplementedError(\"separate valuations over a common prime are unavailable\") #0": {
   "class": "coverage",
@@ -58,6 +83,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "The narrow genus rank can leave several possible extensions of the ordinary class group."
+ },
+ "lib/_sage_nf_classgroup.py :: _principal_generator :: raise NotImplementedError(\"no generator of this principal ideal was found\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A generator is an element of the ideal of the same absolute norm; the randomized search for one under weights at the places is bounded, and fails for large regulators."
  },
  "lib/_sage_nf_classgroup.py :: _quartic_cyclotomic_unit :: raise NotImplementedError(\"a fundamental unit in this quartic field is unavailable\") #0": {
   "class": "coverage",

@@ -283,7 +283,7 @@ class NumberField_absolute(_ParentMethods):
     def __getstate__(self):
         # Derived groups and residue fields can contain local classes
         # and functions. Recompute them on demand after unpickling.
-        return {k: v for k, v in self.__dict__.items() if k not in ("_galois", "_residue_fields", "_root_cache", "_unit_arith", "_units_found")}
+        return {k: v for k, v in self.__dict__.items() if k not in ("_galois", "_residue_fields", "_root_cache", "_unit_arith", "_units_found", "_class_log")}
 
     def __setstate__(self, state):
         self._latex = self._embedding_key = self._root_cache = None
@@ -1090,14 +1090,14 @@ class NumberField_absolute(_ParentMethods):
         regulator, enclosed by interval arithmetic, is less than twice the
         field's (lib/_sage_nf_classgroup.py, _general_units). It is reduced
         in log space and may differ from Sage's by a change of basis of
-        determinant +-1. Fields with large regulators (thousands) may raise
-        NotImplementedError.
+        determinant +-1. Fields with large regulators (thousands) may be
+        refused.
 
         EXAMPLES::
 
             sage: x = polygen(QQ, 'x')
             sage: NumberField(x^5 - x - 1, 'a').units()  # sagebrush only
-            (a, a^3 - a)
+            (a, a^2 + 1)
         """
         from _sage_nf_classgroup import _quartic_cyclotomic_unit
         U = self.unit_group(proof=proof, unconditional=unconditional)
@@ -1387,8 +1387,24 @@ class NumberField_absolute(_ParentMethods):
             (6, 2, 2)
         """
         from _sage_nf_classgroup import ClassGroup
+        if self._cyclotomic_class_number_one():
+            return ClassGroup(self, 1, [])
         d = self._bnf_checked(proof, "class_group", unconditional)
         return ClassGroup(self, d["h"], d["cyc"])
+
+    def _cyclotomic_class_number_one(self):
+        # Masley and Montgomery (J. reine angew. Math. 286/287 (1976); L. C.
+        # Washington, Introduction to Cyclotomic Fields, Theorem 11.1): the
+        # m-th cyclotomic field, m not 2 mod 4, has class number 1 exactly
+        # for these m. The theorem is unconditional; the ring of integers is
+        # Z[zeta] (Washington, Theorem 2.6), so no assumption remains.
+        m = getattr(self, "_cyclotomic_order", None)
+        if m is None or m < 1:
+            return False
+        if m % 4 == 2:
+            m //= 2
+        return m in (1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15, 16, 17, 19, 20, 21, 24, 25, 27, 28,
+                     32, 33, 35, 36, 40, 44, 45, 48, 60, 84)
 
     def class_number(self, proof=None, *, unconditional=False):
         """The class number, with the class_group proof options (see lib/_erh.py).
@@ -1407,6 +1423,8 @@ class NumberField_absolute(_ParentMethods):
             sage: NumberField(x^4 - 18*x - 1, 'a').class_number(proof=True)
             4
         """
+        if self._cyclotomic_class_number_one():
+            return 1
         return self._bnf_checked(proof, "class_number", unconditional)["h"]
 
     def regulator(self, proof=None, *, unconditional=False):
