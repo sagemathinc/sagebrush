@@ -1,0 +1,211 @@
+# Base graphics breadth, R-80 family 6 (design/rill.md A5): hist(), barplot() and boxplot(), as Rscript runs them
+# (R 4.5.3). They draw on the device and print nothing; their values are R's: hist()'s "histogram" list (invisible
+# when it plots, visible with plot = FALSE), barplot()'s bar midpoints and boxplot()'s statistics. Each case runs in a
+# fresh R session; its recorded output is test_3.out.json (run.py --regen).
+#-- hist-plots-silently
+hist(c(1, 2, 2, 3, 3, 3, 7))
+#-- hist-sturges-values
+h <- hist(c(1, 2, 2, 3, 3, 3, 7))
+print(h$breaks)
+print(h$counts)
+print(h$density)
+print(h$mids)
+print(h$xname)
+print(class(h))
+print(names(h))
+#-- hist-plot-false-prints
+hist(c(1, 2, 2, 3), plot = FALSE)
+#-- hist-breaks-number
+print(hist(c(1, 2, 2, 3, 3, 3, 7), breaks = 3, plot = FALSE)$breaks)
+#-- hist-breaks-vector
+h <- hist(c(1, 2, 2, 3, 3, 3, 7), breaks = c(0, 2, 4, 8), plot = FALSE)
+print(h$counts)
+print(h$density)
+print(h$equidist)
+#-- hist-boundary-in-left-cell
+print(hist(c(0, 1, 2, 3, 4), breaks = c(0, 2, 4), plot = FALSE)$counts)
+#-- hist-of-name-and-labels
+x <- c(5.1, 4.9, 4.7, 4.6, 5, 5.4, 4.6, 5, 4.4, 4.9)
+h <- hist(x, main = "Widths", xlab = "cm", col = "grey")
+print(h$xname)
+print(h$counts)
+#-- hist-freq-false
+h <- hist(c(1, 2, 2, 3), freq = FALSE)
+print(h$density)
+#-- barplot-vector
+b <- barplot(c(3, 5, 2))
+print(b)
+#-- barplot-silent
+barplot(1:3)
+#-- barplot-named-and-table
+print(barplot(c(a = 1, b = 2)))
+print(barplot(table(c("x", "y", "y"))))
+print(barplot(table(c(1, 1, 2), c("a", "b", "a"))))
+#-- barplot-matrix-stacked
+print(barplot(matrix(1:6, 2)))
+#-- barplot-matrix-beside
+print(barplot(matrix(1:6, 2), beside = TRUE))
+#-- barplot-width-space-horiz
+print(barplot(1:3, width = 2))
+print(barplot(1:3, space = 0))
+print(barplot(1:3, horiz = TRUE, names.arg = c("p", "q", "r"), col = "red", main = "m"))
+#-- boxplot-silent
+boxplot(1:10)
+#-- boxplot-one-vector
+b <- boxplot(c(1:10, 30))
+print(b$stats)
+print(b$n)
+print(b$conf)
+print(b$out)
+print(b$group)
+#-- boxplot-list
+b <- boxplot(list(a = 1:5, b = c(2, 9, 4)))
+print(b)
+#-- boxplot-data-frame
+df <- data.frame(u = c(1, 5, 3, 8), v = c(2, 2, 7, 1))
+b <- boxplot(df)
+print(b$stats)
+print(b$names)
+#-- boxplot-several-vectors
+b <- boxplot(1:4, 5:9)
+print(b$names)
+print(b$n)
+#-- boxplot-formula-data
+b <- boxplot(len ~ supp, data = ToothGrowth)
+print(b$stats)
+print(b$names)
+#-- boxplot-plot-false
+print(boxplot(c(1, 2, 3, 100), plot = FALSE)$out)
+#-- hist-fuzz-at-a-break
+print(hist(c(0, 0.1 + 0.2, 0.6), breaks = c(0, 0.3, 0.6), plot = FALSE)$counts)
+print(hist(c(-1e-8, 1, 3), breaks = c(0, 2, 4), plot = FALSE)$counts)
+#-- hist-breaks-capped
+length(hist(0:1, breaks = 2e6, plot = FALSE)$counts)
+#-- hist-breaks-not-spanning
+hist(c(5, 1, 3), breaks = c(0, 2, 4))
+#-- hist-breaks-infinite
+hist(1:4, breaks = Inf)
+#-- hist-freq-length-zero
+hist(1:4, freq = logical(0))
+#-- hist-plot-na
+hist(1:3, plot = NA)
+#-- hist-plot-zero-visible
+hist(1:3, plot = 0)$counts
+h <- hist(1:3, plot = 0)
+h$equidist
+#-- barplot-plot-false-visible
+barplot(1:3, plot = FALSE)
+#-- barplot-plot-na
+barplot(1:3, plot = NA)
+#-- barplot-width-recycled
+print(barplot(1:3, width = c(1, 2)))
+print(barplot(matrix(1:4, 2), width = c(1, 2)))
+#-- barplot-beside-widths
+print(barplot(matrix(1:4, 2), beside = TRUE, width = 1:3))
+print(barplot(matrix(1:6, 2), beside = TRUE, width = c(1, 2)))
+#-- barplot-beside-one-space
+print(barplot(matrix(1:4, 2), beside = TRUE, space = 0))
+x <- barplot(matrix(1:6, 2), beside = TRUE, space = 0.3)
+print(x)
+#-- barplot-names-count
+barplot(1:3, names.arg = c("a", "b"))
+#-- barplot-usr
+barplot(1:3)
+print(par("usr"))
+barplot(c(-2, 3))
+print(par("usr"))
+barplot(1:3, horiz = TRUE, xlim = c(0, 10))
+print(par("usr"))
+barplot(1:3, ylim = c(0, 10))
+print(par("usr"))
+#-- barplot-stacked-usr
+barplot(matrix(c(3, -2), 2))
+print(par("usr"))
+barplot(matrix(c(3, NA, 6), 3))
+print(par("usr"))
+barplot(matrix(1:4, 2))
+print(par("usr"))
+#-- boxplot-options-not-groups
+b <- boxplot(1:4, outline = FALSE, ylim = c(0, 10), notch = TRUE, axes = FALSE, main = "m", col = "red", plot = FALSE)
+print(b$n)
+print(b$names)
+#-- boxplot-formula-positional-data
+y <- 5
+g <- "c"
+boxplot(y ~ g, data.frame(y = 1:2, g = c("a", "b")), plot = FALSE)$n
+#-- boxplot-formula-subset
+b <- boxplot(y ~ g, data = data.frame(y = 1:2, g = c("a", "b")), subset = c(TRUE, FALSE), plot = FALSE)
+print(b$n)
+print(b$names)
+#-- boxplot-formula-group-order
+boxplot(y ~ g, data = data.frame(y = 1:4, g = c("b", "a", "B", "A")), plot = FALSE)$names
+boxplot(y ~ g, data = data.frame(y = 1:2, g = c(TRUE, FALSE)), plot = FALSE)$names
+boxplot(y ~ g, data = data.frame(y = 1:2, g = c(0.2, 0.1)), plot = FALSE)$names
+#-- boxplot-names-given
+boxplot(1:4, names = character(0), plot = FALSE)$names
+boxplot(1:4, 5:8, names = "A", plot = FALSE)$names
+boxplot(1:4, 5:8, names = 1:2, plot = FALSE)$names
+#-- boxplot-names-too-many
+boxplot(1:4, 5:8, names = c("u", "v", "w"), plot = FALSE)
+#-- boxplot-names-implicit
+boxplot(list(a = 1:3, 4:6), plot = FALSE)$names
+boxplot(1:3, main = "X", plot = FALSE)$names
+boxplot(a = 1:3, 4:6, plot = FALSE)$n
+#-- boxplot-range-negative
+boxplot(1:4, range = -1, plot = FALSE)
+#-- boxplot-range-na
+boxplot(1:4, range = NA, plot = FALSE)
+#-- boxplot-infinite-outliers
+b <- boxplot(c(1, Inf, Inf), plot = FALSE)
+print(b$stats)
+print(b$out)
+#-- boxplot-outlier-names
+boxplot(c(1:8, z = 100), plot = FALSE)$out
+#-- boxplot-plot-na
+boxplot(1:3, plot = NA)
+#-- boxplot-draws-labels-and-outliers
+boxplot(list(AAA = 1:4, BBB = c(1:8, 100)))
+#-- box-formula-subset-column-first
+y <- 1:4; d <- data.frame(y = y + 2, g = c("a", "b", "a", "b"))
+print(boxplot(y ~ g, data = d, subset = y > 2, plot = FALSE)$n)
+#-- box-formula-subset-only-in-data
+print(boxplot(len ~ supp, data = data.frame(len = 1:6, supp = rep(c("a", "b"), 3), dose = c(1, 1, 2, 2, 3, 3)),
+              subset = dose > 1, plot = FALSE)$n)
+#-- box-log-empty-linear
+boxplot(c(1, 10, 100), log = ""); print(par("ylog"))
+#-- box-dots-forced-once
+print(boxplot(1:4, main = print("M"), plot = FALSE)$n)
+#-- hist-breaks-storage
+print(typeof(hist(1:5, plot = FALSE)$breaks))
+print(typeof(hist(1:10, plot = FALSE)$breaks))
+print(typeof(hist(1:4, breaks = 0:4, plot = FALSE)$breaks))
+print(typeof(hist(1:4, breaks = c(0, 2, 4), plot = FALSE)$breaks))
+#-- hist-short-breaks-fuzz
+print(hist(1:4, breaks = c(0, 2, Inf), plot = FALSE)$counts)
+print(hist(1:4, breaks = c(-Inf, 1, 2, Inf), plot = FALSE)$counts)
+x <- c(0, 1.00000015, 2)
+print(hist(x, breaks = c(0, 1, 2), plot = FALSE)$counts)
+print(hist(x, breaks = c(0, 1, 100, 200, 300), plot = FALSE)$counts)
+print(hist(x, breaks = c(0, 1, 100, 200, 300, 400), plot = FALSE)$counts)
+#-- boxplot-xlim
+boxplot(1:5, xlim = c(0, 4))
+print(par("usr"))
+boxplot(1:4, xlim = c(0, 4), ylim = c(0, 10), horizontal = TRUE)
+print(par("usr"))
+#-- barplot-equal-limits
+barplot(1:3, ylim = c(0, 0))
+arrows(1, 0, 1, 1)
+print(par("usr"))
+barplot(1:3, horiz = TRUE, xlim = c(2, 2))
+arrows(1, 1, 2, 1)
+print(par("usr"))
+#-- barplot-infinite-height
+barplot(c(Inf, 1))
+#-- barplot-infinite-height-horizontal
+barplot(c(Inf, 1), horiz = TRUE)
+#-- barplot-overflow-span
+barplot(c(-1e308, 1e308))
+print(par("usr"))
+#-- barplot-subnormal-span
+barplot(1:3, ylim = c(0, 5e-324))
+print(par("usr"))

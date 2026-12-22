@@ -570,6 +570,16 @@
    "reason": "an error's Calls: line lists only the frames from the builtin inward, not the outer print() (A5; #3534 item 6)",
    "sha256": "40b088f63b23579a6ca02a52c9476f60f9d0025ae56d940d777915e59bd077e5"
   },
+  "rill-tests/graphics/test_3.R#barplot-overflow-span": {
+   "class": "not-implemented",
+   "reason": "A5 graphics cannot draw barplot() when subtracting the finite value limits overflows.",
+   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
+  },
+  "rill-tests/graphics/test_3.R#barplot-subnormal-span": {
+   "class": "not-implemented",
+   "reason": "A5 graphics cannot draw barplot() with a subnormal value span that underflows when divided into ticks.",
+   "sha256": "8b03584ecc2895c28be175fd5df0faf9b80c7ac250f5ef23cfce3a5a88d6871e"
+  },
   "rill-tests/inspect/test_3.R#str-extra-not-evaluated": {
    "class": "not-implemented",
    "reason": "arguments a builtin never uses are evaluated before it runs, then refused: lazy arguments, with closures (A1.3)",
