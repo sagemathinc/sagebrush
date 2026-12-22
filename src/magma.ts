@@ -1314,6 +1314,7 @@ class Parser {
 
   forStmt() {
     this.expect("for");
+    const binder = this.peek();
     const vars = [pyName(this.ident())];
     while (this.eat(",")) vars.push(pyName(this.ident()));
     const [v] = vars;
@@ -1339,12 +1340,12 @@ class Parser {
       this.expect("do");
       this.hasIterators = true;
       // Evaluate S once. Each variable gets a fresh iterator, the last varying fastest.
-      if (vars.length === 1) this.forIn(vars, 0, s);
+      if (vars.length === 1) this.forIn(vars, 0, s, binder);
       else {
         const source = this.fresh();
         this.emit(`${source} = ${s}`);
         this.emit("try:");
-        this.block(() => this.forIn(vars, 0, source));
+        this.block(() => this.forIn(vars, 0, source, binder));
         // A labelled jump can leave this loop before its last iterator falls through.
         this.emit("finally:");
         this.block(() => this.emit(`del ${source}`));
@@ -1356,12 +1357,13 @@ class Parser {
     if (top) vars.forEach((name, k) => this.emit(`_m._loop_restore(globals(), ${JSON.stringify(name)}, ${saved[k]})`));
   }
 
-  forIn(vars: string[], k: number, source: string) {
+  // (at: the first variable, where Magma says that S can't be iterated)
+  forIn(vars: string[], k: number, source: string, at: { line: number; col: number }) {
     const v = vars[k];
-    this.emit(`_miters.append(_m._loop_iter(${source}))`);
+    this.emit(`_miters.append(_m._loop_iter(${source}, ${at.line}, ${at.col}))`);
     this.loop(v, () => this.emit(`for ${v} in _miters[-1]:`), () => {
       this.block(() => {
-        if (k + 1 < vars.length) this.deeper(() => this.forIn(vars, k + 1, source));
+        if (k + 1 < vars.length) this.deeper(() => this.forIn(vars, k + 1, source, at));
         else this.statements(["end"]);
       });
       // Close a suspended iterator on break, before loop() propagates a labelled jump.
@@ -2676,11 +2678,16 @@ class Parser {
     const loops: ((cond: boolean) => string)[] = [];
     const bound: string[] = [];
     const sets: { vars: string[]; from: number; to: number }[] = [];
-    const clauses: { vars: string[]; set: string; from: number; to: number }[] = [];
+    const clauses: { vars: string[]; positions: string[]; set: string; from: number; to: number }[] = [];
     const r0 = this.uses.length;
     do {
-      const vars = [pyName(this.ident())];
-      while (this.eat(",")) vars.push(pyName(this.ident()));
+      // An iteration error points at the binder, even when the clauses run in reverse order.
+      const vars: string[] = [], positions: string[] = [];
+      do {
+        const binder = this.peek();
+        vars.push(pyName(this.ident()));
+        positions.push(`${binder.line}, ${binder.col}`);
+      } while (this.eat(","));
       bound.push(...vars);
       this.expect("in");
       const from = this.uses.length;
@@ -2691,7 +2698,7 @@ class Parser {
       } finally {
         this.compRead--;
       }
-      clauses.push({ vars, set, from, to: this.uses.length });
+      clauses.push({ vars, positions, set, from, to: this.uses.length });
       sets.push({ vars, from, to: this.uses.length });
     } while (this.eat(","));
     // A set sees the variables of the clauses after it (its outer loops),
@@ -2750,14 +2757,15 @@ class Parser {
       for (const c of clauses) c.set = this.resolveUses(c.set, r0, this.uses.length);
       this.uses.length = r0;
     }
-    for (const { vars, set } of clauses) {
+    for (const { vars, positions, set } of clauses) {
       // x, y in S: each over S (evaluated once), x the outer loop, as
       // Magma does ([ <a, b> : a, b in [1..2] ] is <1,1>, <1,2>, <2,1>, <2,2>)
-      if (vars.length === 1) loops.push(() => `for ${vars[0]} in _m._iter(${set})`);
+      if (vars.length === 1) loops.push(() => `for ${vars[0]} in _m._iter(${set}, ${positions[0]})`);
       else {
         const t = this.fresh();
         const k = vars.length;
-        loops.push((cond) => [`for ${t} in (${collect && !cond ? `_m._admit_power(${set}, ${k})` : set},)`, ...vars.map((v) => `for ${v} in _m._iter(${t})`)].join(" "));
+        loops.push((cond) => [`for ${t} in (${collect && !cond ? `_m._admit_power(${set}, ${k})` : set},)`,
+          ...vars.map((v, i) => `for ${v} in _m._iter(${t}, ${positions[i]})`)].join(" "));
       }
     }
     const c0 = this.uses.length;
