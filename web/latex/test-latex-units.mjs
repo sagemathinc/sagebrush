@@ -1068,6 +1068,18 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
     is("toc-revtex", toc("|\\section{A}\\subsection{B}\\subsubsection{C}\\paragraph{D}", "revtex4-2").replace(/[^A-D]/g, ""), "CABC");
     is("toc-starred-chapter", toc("|\\chapter{K}\\chapter*{Pre}", "report"), "Contents 1 K");
   }
+  // (\[..\] with a \tag: the same; a \label after it is the section's, and so is one in $$..$$, which has no \tag in LaTeX)
+  const tagged = (o, c) => tdoc("\\section{S}" + o + "x\\tag{Z}\\label{e}" + c + "\\label{s}\nSee \\ref{e}, \\eqref{e}, \\ref{s}.");
+  check("tag-in-bracket-display", tagged("\\[", "\\]").startsWith("See Z, (Z), 1."), tagged("\\[", "\\]"));
+  check("tag-in-dollars-is-not-a-label", tagged("$$", "$$").startsWith("See 1, (1), 1."), tagged("$$", "$$"));
+  const brk = tdoc("\\begin{equation*}\\begin{aligned}a\\\\tag{b}\\end{aligned}\\tag{Z}\\label{e}\\end{equation*}\nSee \\ref{e}.");
+  check("tag-not-after-a-line-break", brk.startsWith("See Z."), brk);
+  // (the labels a tag looks at are its display's only: thousands of displays in a document with as many labels)
+  {
+    const big = (n) => { const t = "\\documentclass{article}\\usepackage{amsmath}\\begin{document}" + Array.from({ length: n }, (_, i) => "\\label{l" + i + "}T \\[x\\]\n\n").join("") + "\\end{document}"; new Engine().update(t, { cold: true }); const t0 = performance.now(); new Engine().update(t, { cold: true }); return performance.now() - t0; };
+    const a = Math.min(big(1000), big(1000)), b = Math.min(big(4000), big(4000));
+    check("displays-linear-in-labels", b < 12 * a + 200, { a, b });
+  }
   const tt = shown(new Engine().update("\\documentclass{article}\n\\usepackage{amsmath}\n\\DeclareMathOperator{\\foo}{A\\cite{tr}}\n\\title{On $\\foo$}\\author{A}\\date{}\n\\begin{document}\n\\maketitle\n$\\foo$\n\\begin{thebibliography}{9}\n\\bibitem{tr} T.\n\\end{thebibliography}\n\\end{document}\n").chunks.join(""));
   check("cite-in-declared-operator-in-title", tt.includes("On A[1]") && !tt.includes("[?]"), tt.slice(0, 120));
   // (a title that names itself through math: rendered, ?? as LaTeX's first run)
@@ -2300,6 +2312,100 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("math-literal-katex-error-text-is-no-error", !lit.problems.some((p) => p.kind === "math") && lit.chunks.join("").includes("katex-error"), lit.problems);
   const bad = new Engine().update("\\documentclass{article}\n\\begin{document}\nWords $\\left( x$ more.\n\\end{document}\n");
   check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
+}
+
+// ---- a theorem's counter set, added to or stepped by hand (issue #18761), each text pdflatex's
+{
+  const see = (b) => new Engine().update(String.raw`\documentclass{article}\newtheorem{thm}{Theorem}\newtheorem{lem}[thm]{Lemma}\newtheorem{sub}{Sub}[section]\begin{document}` + b + String.raw`\end{document}`).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").replace(/ \./g, ".").trim();
+  for (const [n, b, want] of [
+    ["set", String.raw`\setcounter{thm}{6}\begin{thm}A\label{p}\end{thm} See \ref{p}. \begin{thm}B\end{thm}`, "Theorem 7. A See 7. Theorem 8. B"],
+    ["add-shared", String.raw`\begin{thm}A\end{thm}\addtocounter{thm}{3}\begin{lem}B\end{lem}\addtocounter{thm}{-2}\begin{thm}C\end{thm}`, "Theorem 1. A Lemma 5. B Theorem 4. C"],
+    ["step", String.raw`\stepcounter{thm}\begin{thm}A\end{thm}\refstepcounter{thm}\begin{lem}B\end{lem}`, "Theorem 2. A Lemma 4. B"],
+    ["within", String.raw`\section{S}\setcounter{sub}{4}\begin{sub}A\end{sub}\section{T}\begin{sub}B\end{sub}`, "1 S Sub 1.5. A 2 T Sub 2.1. B"],
+    ["global", String.raw`{\setcounter{thm}{20}}\begin{thm}A\end{thm}`, "Theorem 21. A"],
+    ["shared-has-none", String.raw`\setcounter{lem}{4}\begin{lem}A\end{lem}`, "Lemma 1. A"], ["not-a-counter", String.raw`\setcounter{nope}{4}W`, "W"],
+  ]) { const got = see(b); check("theorem-counter-" + n, got === want, got); }
+}
+
+// ---- a \label before anything numbered is defined and empty (issue #18760), as pdflatex prints it; one never made is "??"
+{
+  const h = new Engine().update(String.raw`\documentclass{article}\usepackage{amsmath,amsthm}\newtheorem*{sth}{Star}\begin{document}\label{p}See [\ref{p}], [\eqref{p}], [\ref{missing}]. \section{A}\begin{sth}Q\label{q}\end{sth}[\ref{q}]\end{document}`).chunks.join("").replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+  check("label-empty", h.includes("See [], [()], [??].") && h.includes("[1]"), h);
+}
+
+// ---- a \label in or after a display with no number (issues #18821, #18864): each pair \autoref, \ref as pdflatex prints it (its \autoref names a section in small letters)
+{
+  const see = (b, cls = "article") => new Engine().update(String.raw`\documentclass{${cls}}\usepackage{amsmath,hyperref}\begin{document}\section{A}\begin{equation}p\end{equation}\section{B}` + "\n" + b + String.raw` See [\autoref{s}] [\ref{s}]\end{document}`).chunks.join("").replace(/<math\b[\s\S]*?<\/math>/g, "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").replace(/^.*See /, "").trim();
+  const E = (e, x, y = "") => String.raw`\begin{${e}}${x}\end{${e}}${y}`, L = String.raw`\label{s}`, sec = "[Section 2] [2]", eq = "[Equation 2] [2]", un = "[??] [??]", N = String.raw`\notag`, Q = String.raw`\tag{Q}`;
+  for (const [n, b, want] of [
+    ["after-align-notag", E("align", "x" + N, L), sec], ["after-gather-notag", E("gather", "x" + N, L), sec], ["after-multline-notag", E("multline", "x" + N, L), sec], ["after-equation-nonumber", E("equation", String.raw`x\nonumber`, L), eq],
+    ["after-align-second-notag", E("align", String.raw`x\\y` + N, L), eq], ["after-align-tag", E("align", "x" + Q, L), eq], ["after-equation-star-tag", E("equation*", "x" + Q, L), eq], ["after-bracket-tag", String.raw`\[x` + Q + String.raw`\]` + L, eq],
+    ["in-align-star", E("align*", "x" + L), un], ["in-alignat-star", E("alignat*", "{2}x" + L), un], ["in-multline-star", E("multline*", "x" + L), un], ["in-align-notag", E("align", String.raw`y\\x` + N + L), un], ["in-align-star-other-row-tag", E("align*", "x" + Q + String.raw`\\y` + L), un],
+    ["in-align-star-tag", E("align*", "x" + Q + L), "[Equation Q] [Q]"], ["in-align", E("align", "x" + L), eq], ["in-equation-notag", E("equation", "x" + N + L), eq], ["in-gather-second-notag", E("gather", String.raw`x\\y` + N + L), eq],
+  ]) { const got = see(b).replace(/\[ /g, "[").replace(/ \]/g, "]"); check("label-display-" + n, got === want, got); }
+  // (a \label of a row with no number goes to the next row with one: \ref{s} as pdflatex prints it)
+  const ref = (b) => see(b).replace(/^.*\] \[/, "").replace(/\]$/, "").trim();
+  for (const [n, b, want] of [
+    ["next-row", E("align", "x" + L + N + String.raw`\\y\\z`), "2"], ["next-display", E("align*", "x" + L) + E("align", "y"), "2"], ["next-gather", E("align*", "x" + L) + E("gather", "y"), "2"], ["multline-star-then-align", E("multline*", "x" + L) + E("align", "y"), "2"],
+    ["next-tag", E("align*", "x" + L + String.raw`\\y\tag{R}`), "R"], ["lost-to-its-own", E("align", "x" + L + N + String.raw`\\y\label{o}\\z`), "??"], ["lost-at-an-equation", E("align*", "x" + L) + E("equation", "y") + E("align", "z"), "??"], ["lost-at-a-bracket", E("align*", "x" + L) + String.raw`\[y\]` + E("align", "z"), "??"],
+    ["gather-star-is-the-section", E("align*", "x" + L) + E("gather*", "y") + E("align", "z"), "2"],
+  ]) { const got = ref(b); check("label-carried-" + n, got === want, got); }
+}
+
+// ---- beamer's enumerate (issue #17912): 1.1 and 1.1.1, a theme's, a [template]'s and the document's own, and \ref the
+//      item's own number, each as pdflatex prints it
+{
+  const run = (pre, o1 = "", o2 = "", o3 = "", cls = "beamer") => new Engine().update(String.raw`\documentclass{${cls}}${pre}\begin{document}` + (cls === "beamer" ? String.raw`\begin{frame}` : "") + String.raw`\begin{enumerate}${o1}\item A\label{a}\begin{enumerate}${o2}\item B\item C\label{c}\begin{enumerate}${o3}\item D\label{d}\end{enumerate}\end{enumerate}\item F\end{enumerate} R \ref{a} \ref{c} \ref{d}` + (cls === "beamer" ? String.raw`\end{frame}` : "") + String.raw`\end{document}`).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const S = (x) => String.raw`\setbeamertemplate{enumerate ${x}`;
+  for (const [n, args, want] of [
+    ["default", [""], "1. A 1.1 B 1.2 C 1.2.1 D 2. F R 1 2 1"], ["article", ["", "", "", "", "article"], "1. A (a) B (b) C i. D 2. F R 1 1b 1(b)i"],
+    ["outer-template", ["", "[(a)]"], "(a) A (1).1 B (2).2 C (1).2.1 D (b) F R a 2 1"], ["inner-template", ["", "", "[(a)]"], "1. A (a) B (b) C (1).b.1 D 2. F R 1 b 1"], ["three-templates", ["", "[I.]", "[a)]", "[(i)]"], "I. A a) B b) C (i) D II. F R I b i"], ["braced-template", ["", "[{Case} 1:]"], "Case 1: A Case 1:.1 B"],
+    ["overlay-template", ["", "[<1->][(a)]"], "(a) A"], ["Madrid", [String.raw`\usetheme{Madrid}`], "1 A 1 B 2 C 1 D 2 F R 1 2 1"], ["circle", [S("items}[circle]")], "1 A 1 B 2 C 1 D 2 F"], ["Madrid-default", [String.raw`\usetheme{Madrid}` + S("items}[default]")], "1. A 1.1 B"],
+    ["own-subitem", [S(String.raw`subitem}{(\alph{enumii})}`)], "1. A (a) B (b) C 1.2.1 D 2. F"], ["own-item", [S(String.raw`item}{\Roman{enumi}.}`)], "I. A 1.1 B"], ["own-insert", [S(String.raw`subitem}{(\insertsubenumlabel)}`)], "1. A (1) B (2) C"],
+  ]) { const got = run(...args); check("beamer-enumerate-" + n, got.includes(want), got); }
+}
+
+// ---- a counter set from another one's value (a theorem's, kept in a \newcounter and set back; an item's, the usual way to
+// go on with a list), and beamer's enumerate labels from their own text ([\textbf{Case} 1:], a template with a colour):
+// each line pdflatex's
+{
+  installBeamer(await import("./engine/beamer.mjs"));
+  const bad = [];
+  for (const [n, d, want] of [
+    ["v1", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\begin{thm}x\\end{thm} \\setcounter{thm}{\\value{thm}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 2. x Theorem 3. x"],
+    ["v2", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\begin{thm}x\\end{thm} \\setcounter{thm}{\\arabic{thm}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 2. x Theorem 3. x"],
+    ["v3", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\begin{thm}x\\end{thm} \\setcounter{thm}{\\thethm}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 2. x Theorem 3. x"],
+    ["restate", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\begin{thm}x\\end{thm} \\setcounter{old}{\\value{thm}}\\setcounter{thm}{0}\\begin{thm}x\\end{thm} \\setcounter{thm}{\\value{old}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 2. x Theorem 1. x Theorem 3. x"],
+    ["restate2", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\setcounter{old}{\\value{thm}}\\addtocounter{old}{3}\\setcounter{thm}{\\value{old}}\\begin{thm}x\\end{thm} \\setcounter{old}{7}\\setcounter{thm}{\\value{old}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 5. x Theorem 8. x"],
+    ["sec", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\section{A}\\section{B}\\setcounter{thm}{\\value{section}}\\begin{thm}x\\end{thm} ", "1A 2B Theorem 3. x"],
+    ["add", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\addtocounter{thm}{\\value{thm}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 3. x"],
+    ["step", "A|\\newtheorem{thm}{Theorem}\\newcounter{old}\\begin{document}\n\\begin{thm}x\\end{thm} \\setcounter{old}{\\value{thm}}\\stepcounter{old}\\stepcounter{old}\\setcounter{thm}{\\value{old}}\\begin{thm}x\\end{thm} ", "Theorem 1. x Theorem 4. x"],
+    ["mac", "A|\\newtheorem{thm}{Theorem}\\newcommand{\\thestart}{4}\\begin{document}\n\\setcounter{thm}{\\thestart}\\begin{thm}x\\end{thm} \\setcounter{section}{\\thestart}\\section{S}", "Theorem 5. x 5S"],
+    ["enum", "A|\\newcounter{sv}\\begin{document}\n\\begin{enumerate}\\item a\\item b\\setcounter{sv}{\\value{enumi}}\\end{enumerate}\\begin{enumerate}\\setcounter{enumi}{\\value{sv}}\\item c\\end{enumerate}", "1. a 2. b 3. c"],
+    ["enum2", "A|\\newcounter{sv}\\begin{document}\n\\begin{enumerate}\\item a\\begin{enumerate}\\item b\\item b\\setcounter{sv}{\\value{enumii}}\\end{enumerate}\\item c\\begin{enumerate}\\setcounter{enumii}{\\value{sv}}\\item d\\end{enumerate}\\end{enumerate}", "1. a (a) b (b) b 2. c (c) d"],
+    ["enum3", "A|\\begin{document}\n\\begin{enumerate}\\item a\\setcounter{enumi}{\\value{enumi}}\\item b\\addtocounter{enumi}{2}\\item c\\end{enumerate}", "1. a 2. b 5. c"],
+    ["o1", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\textbf{Case} 1:]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "Case 1: P Case 2: Q Case 1:.1 R"],
+    ["o2", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\color{red}(a)]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "(a) P (b) Q (1).1 R"],
+    ["o3", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\arabic{enumi}.]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1. P 2. Q 2..1 R"],
+    ["o4", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\{1\\}]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "{1} P {2} Q {1}.1 R"],
+    ["o5", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[Part (a)]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "Part (a) P Pbrt (b) Q P1rt (1).1 R"],
+    ["o6", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[(1a)]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "(aa) P (bb) Q (11).1 R"],
+    ["o7", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "P Q .1 R"],
+    ["o8", "B|\\begin{document}\n\\begin{frame}\\begin{enumerate}[\\textcolor{blue}{Step 1}]\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "Step 1 P Step 1 Q Step 1.1 R"],
+    ["t1", "B|\\setbeamertemplate{enumerate item}{\\color{red}\\insertenumlabel}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1 P 2 Q 2.1 R"],
+    ["t2", "B|\\setbeamertemplate{enumerate items}{\\textbf{\\insertenumlabel)}}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1) P 2) Q 2) R"],
+    ["t3", "B|\\setbeamertemplate{items}[circle]\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1 P 2 Q 1 R"],
+    ["t4", "B|\\setbeamertemplate{items}[default]\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1. P 2. Q 2.1 R"],
+    ["t5", "B|\\setbeamertemplate{enumerate item}{(\\insertenumlabel)}\\usetheme{Madrid}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1 P 2 Q 1 R"],
+    ["t6", "B|\\usetheme{Madrid}\\usetheme{default}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1 P 2 Q 1 R"],
+    ["t9", "B|\\setbeamertemplate{enumerate subitem}{\\insertenumlabel--\\insertsubenumlabel}\\begin{document}\n\\begin{frame}\\begin{enumerate}\\item P\\item Q\\begin{enumerate}\\item R\\end{enumerate}\\end{enumerate}\\end{frame}", "1. P 2. Q 2–1 R"],
+  ]) {
+    const got = new Engine().update(d.replace("A|", "\\documentclass{article}").replace("B|", "\\documentclass{beamer}") + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<(?=\/?(?:li|p|div|section|h\d|ol|ul))[^>]*>/g, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").replace(/ 1 \/ 1 *$/, "").trim();
+    if (got !== want) bad.push([n, got, want]);
+  }
+  check("counters-from-values-and-enumerate-labels", bad.length === 0, bad);
+  const dd = new Engine().update("\\documentclass{article}\\usepackage{amsmath}\\begin{document}\\begin{align*}a\\label{x}\\end{align*}$$c$$\\begin{align}d\\end{align} R [\\ref{x}]\\end{document}", { cold: true }).chunks.join("").replace(/<[^>]+>/g, "");
+  check("carried-label-past-a-dollar-display", dd.includes("R [1]"), dd.slice(-60));
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);

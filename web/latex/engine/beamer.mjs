@@ -2,7 +2,7 @@
 // (dist/sagebrush-latex-beamer.js, web/build.ts), fetched only by a document that needs it (the class beamer, or an
 // overlay command): a document without slides never pays for it. The CLI and the tests install it at once.
 // It imports nothing, so the chunk has no copy of the renderer: what it needs of render.mjs comes in install()'s
-// arguments, the Renderer's prototype, its command table and {esc, OV_STEPS_MAX}.
+// arguments, the Renderer's prototype, its command table and {esc, OV_STEPS_MAX, labelFill, charNode}.
 // a beamer slide's box (style.ts .slide): the class's aspectratio (beamer's paper sizes, in mm) and its type size as a share
 // of the slide's width (--sfs, in cqw: the slide is a size container); 11pt and 4:3 (128 x 96 mm) unless given
 const ASPECTS = { "1610": [160, 100], "169": [160, 90], "149": [140, 90], "141": [148.5, 105], "54": [125, 100], "43": [128, 96], "32": [135, 90] };
@@ -14,9 +14,9 @@ function slideStyle(opt) {
   //  (William's L1, Nov 10; style.ts, page.ts))
   return "aspect-ratio:" + w + "/" + h + ";--sfs:" + (size * 0.3528 / w * 100).toFixed(3) + ";--spx:" + (25.4 / 100 / w * 100).toFixed(4);
 }
-let esc, OV_STEPS_MAX;
+let esc, OV_STEPS_MAX, labelFill, charNode;
 export function install(proto, CMDS, deps) {
-  ({ esc, OV_STEPS_MAX } = deps);
+  ({ esc, OV_STEPS_MAX, labelFill, charNode } = deps);
   Object.assign(proto, {
     // a beamer frame as a slide: \begin{frame}<spec>[options]<spec>{title}{subtitle}, or \frametitle / \framesubtitle
     // at its top level. Its overlays are all shown (every step at once). The slide's size is the class's aspectratio
@@ -99,6 +99,43 @@ export function install(proto, CMDS, deps) {
     },
     // (metropolis' title page: a rule between the title and the author, the progress bar's colour)
     // (its colour each title page's own: a marker, replaced in the order the title pages come (ruleCol))
+    // (an enumerate's [template], \begin{enumerate}[(a)])
+    enumOpt(lead, L) {
+      const [o, j] = this.opt(lead, -1);
+      if (!o || (o.length && this.isChar(o[0], 60))) return lead;
+      L.mini = { o, f: o.map((n) => this.enumFmt(n)).findLast(Boolean) ?? null };
+      return lead.slice(j + 1);
+    },
+    // (a [template]'s token, 1, a, A, i or I outside braces: its counter's format. Every one of them is the number, in the
+    //  last one's format, as beamer has it)
+    enumFmt(n) { return { 1: "arabic", a: "alph", A: "Alph", i: "roman", I: "Roman" }[[..."1aAiI"].find((c) => this.isChar(n, c.codePointAt(0)))]; },
+    // (a label's own nodes with the numbers in it filled in, drawn as any text is: \insertenumlabel and the levels above,
+    //  \theenumi, \arabic{enumi}; a [template]'s tokens as n in the format f)
+    enumNodes(nodes, Ls, f, n) {
+      const lvl = { enumi: 0, enumii: 1, enumiii: 2, insertenumlabel: 0, insertsubenumlabel: 1, insertsubsubenumlabel: 2, theenumi: 0, theenumii: 1, theenumiii: 2 }, out = [];
+      const put = (g, v) => { for (const c of labelFill("\\" + g + "*", v)) out.push(charNode(c)); };
+      for (let i = 0; i < nodes.length; i++) {
+        const x = nodes[i], c = this.csName(x), of = nodes[i + 1]?.t === "g" ? this.str(nodes[i + 1].kids).trim() : "";
+        if (f && this.enumFmt(x)) put(f, n);
+        else if (c && Object.hasOwn(lvl, c) && !c.startsWith("enum")) put("arabic", Ls[lvl[c]]?.n ?? 0);
+        else if (/^(arabic|alph|Alph|roman|Roman)$/.test(c ?? "") && /^enumi{1,3}$/.test(of)) { put(c, Ls[lvl[of]]?.n ?? 0); i++; }
+        else out.push(x.t === "g" ? { ...x, kids: this.enumNodes(x.kids, Ls) } : x);
+      }
+      return out;
+    },
+    // (an item's number as beamer sets it: 1., 1.1, 1.1.1; the item's alone where the theme or \setbeamertemplate{enumerate
+    //  items}[circle] draws it in a shape; a template of the document's own; under a [template], the item's number in
+    //  that template: (1).1)
+    enumLabel(ctx) {
+      const Ls = this.lists.filter((x) => x.kind === "enum"), d = Ls.length, L = Ls[d - 1], T = ctx.btpl ?? {};
+      const html = (nodes) => this.inline([{ t: "g", kids: nodes }], ctx), num = (x) => labelFill("\\" + (x.mini?.f ?? "arabic") + "*", x.n);
+      if (L.mini) return html(this.enumNodes(L.mini.o, Ls, L.mini.f, L.n));
+      const own = T["enumerate " + ["item", "subitem", "subsubitem"][d - 1]] ?? T["enumerate items"];
+      if (own?.code) return html(this.enumNodes(own.code, Ls));
+      if (own ? own.opt !== "default" : this.enumOwn) return String(L.n);
+      const M = Ls.findLast((x) => x.mini)?.mini;
+      return d === 1 ? L.n + "." : Ls.map((x, k) => (k || !M ? esc(num(x)) : html(this.enumNodes(M.o, Ls, "arabic", L.n)))).join(".");
+    },
     titleRule() { return this.cls === "beamer" && this.bmetro ? '<div class="mrule" style="background:\u0001RC\u0002"></div>' : ""; },
     ruleCol() { const k = (this.rcAt = (this.rcAt ?? -1) + 1); return (this.ruleCols ?? [])[k] ?? "#eb811b"; },
     // metropolis' furniture: its progress bar (under the frame title, at the head or the foot, as its progressbar=
@@ -313,6 +350,17 @@ export function install(proto, CMDS, deps) {
     return j;
   };
   // (metropolis (its manual's options): progressbar=none|head|frametitle|foot, numbering=counter|fraction|none)
+  // (the themes whose enumerate numbers are the item's alone, in a circle, a square or a ball, as pdflatex sets each)
+  const OWN = new Set("AnnArbor Antibes Bergen Berkeley Berlin Boadilla CambridgeUS Copenhagen Darmstadt EastLansing Frankfurt Hannover Ilmenau JuanLesPins Luebeck Madrid PaloAlto Pittsburgh Rochester Warsaw circles rectangles rounded".split(" "));
+  const inner = (f) => function (nodes, i, ctx, flow) {
+    const [, j0] = this.opt(nodes, i), [a] = this.arg(nodes, j0);
+    // (a theme's templates replace the document's before it; one without its own, default, leaves what an earlier one set)
+    if (this.str(a).split(",").some((t) => OWN.has(t.trim()))) {
+      this.enumOwn = true;
+      if (ctx.btpl) { ctx.btpl = Object.assign(Object.create(null), ctx.btpl); for (const k of ["items", "item", "subitem", "subsubitem"]) delete ctx.btpl["enumerate " + k]; }
+    }
+    return f.call(this, nodes, i, ctx, flow);
+  };
   const metro = function (nodes, i) {
     const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
     if (this.str(a).split(",").some((t) => t.trim() === "metropolis")) {
@@ -324,10 +372,14 @@ export function install(proto, CMDS, deps) {
     }
     return th.call(this, nodes, i);
   };
-  const th = theme(THEMES); CMDS.usetheme = metro; CMDS.useoutertheme = theme(OUTER);
+  const th = theme(THEMES); CMDS.usetheme = inner(metro); CMDS.useinnertheme = inner(function (nodes, i) { const [, j0] = this.opt(nodes, i); return this.arg(nodes, j0)[1]; }); CMDS.useoutertheme = theme(OUTER);
   CMDS.setbeamertemplate = function (nodes, i, ctx) {
-    const [a, j0] = this.arg(nodes, i), nm = this.str(a).trim();
-    let [o, j] = this.opt(nodes, j0); if (!o) [, j] = this.arg(nodes, j0);
+    const [a, j0] = this.arg(nodes, i), nm = this.str(a).trim().replace(/^items$/, "enumerate items");
+    let [o, j] = this.opt(nodes, j0), code; if (!o) [code, j] = this.arg(nodes, j0);
+    if (/^enumerate (items|item|subitem|subsubitem)$/.test(nm)) {
+      const v = o ? { opt: this.str(o).trim() } : { code: code ?? [] }, B = ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: v });
+      if (nm === "enumerate items") for (const k of ["item", "subitem", "subsubitem"]) delete B["enumerate " + k];
+    }
     // (kept in the group's context, as colours are: a template set in a group or frame is its own)
     if (nm === "theorems" || nm === "headline" || nm === "footline" || nm === "sidebar left") ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: o ? this.str(o) : "own" });
     return j;

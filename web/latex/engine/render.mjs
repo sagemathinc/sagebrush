@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
-import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown, impliedBy } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, depthOf, setExtKnown, impliedBy, mkChar } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -98,7 +98,7 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 // the CLI and the tests at once. Until then they render as an unknown environment or command would
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
-export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX }); beamer = true; }
+export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX, labelFill, charNode: (c) => ({ t: "x", v: mkChar(CAT.OTHER, c.codePointAt(0)) }) }); beamer = true; }
 // TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
@@ -204,7 +204,7 @@ export function buildTree(events, items = []) {
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
-      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
+      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add, from: e.from, base: e.base }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
       case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
@@ -615,7 +615,7 @@ class Renderer {
     this.ctr = { part: 0, chapter: 0, section: 0, subsection: 0, subsubsection: 0, paragraph: 0, subparagraph: 0, equation: 0, figure: 0, table: 0, footnote: 0 };
     this.appendix = false;
     this.thmCtr = {}; this.thms = {}; this.thmStyle = "plain"; this.eqWithin = null;
-    this.labels = new Map(); this.target = { text: "", id: "", kind: "" };
+    this.labels = new Map(); this.labelKeys = []; this.target = { text: "", id: "", kind: "" };
     this.refs = []; this.toc = []; this.fnotes = []; this.bib = new Map(); this.bibN = 0;
     this.meta = { title: null, author: null, date: null, thanks: [] };
     // (the SageTeX items in each title field, shown where \\maketitle or \\titlepage prints it: run, sageField)
@@ -651,7 +651,7 @@ class Renderer {
     if (t.text !== before.text || (t.ckind ?? t.kind) !== (before.ckind ?? before.kind)) this.target = Object.assign({}, t, { text: before.text, ckind: before.ckind ?? before.kind });
   }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
-  label(key) { if (this.inShort) return; if (!this.labels.has(key)) this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); }
+  label(key) { if (this.inShort) return; if (!this.labels.has(key)) { this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); this.labelKeys.push(key); } }
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   unk(name, flow, st) {
     if (BEAMER_CMDS.has(name)) this.needBeamer = true;
@@ -872,14 +872,20 @@ class Renderer {
         case "v": flow.html('<code class="verb">' + esc(n.text) + "</code>", ctx.st); break;
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
         //  the enclosing enumerate of that depth)
+        // (from: another counter's value, a theorem's, which only the renderer has: \setcounter{old}{\value{thm}} and back)
         case "C": {
-          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = n.v;
-          if (n.add !== undefined && this.thms.theorem) this.thmCtr.theorem = (n.add ? this.thmCtr.theorem || 0 : 0) + n.v;
+          let v = n.v;
+          if (n.from !== undefined) v = Object.hasOwn(this.thms, n.from) ? this.thmCtr[this.thms[n.from].shared || n.from] || 0 : this.enumOf(n.from)?.n ?? this.savedCtr?.[n.from];
+          if (v === undefined) break;
+          if (n.base !== undefined) { const S = (this.savedCtr ??= Object.create(null)); v = S[n.name] = (n.add ? this.enumOf(n.name)?.n ?? S[n.name] ?? n.base : 0) + v; }
+          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = v;
+          // (a theorem's own counter, numbered here; one that shares another's has none, as LaTeX's \newtheorem{b}[a])
+          if (n.add !== undefined && Object.hasOwn(this.thms, n.name) && (this.thms[n.name].shared || n.name) === n.name && !this.thms[n.name].star) this.thmCtr[n.name] = (n.add ? this.thmCtr[n.name] || 0 : 0) + v;
           // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
-          if (n.name === "secnumdepth") this.secnumdepth = n.v;
-          if (n.name === "tocdepth") this.tocdepth = n.v;
-          const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[n.name], L = d && this.lists.filter((x) => x.kind === "enum")[d - 1];
-          if (L) L.n = n.v;
+          if (n.name === "secnumdepth") this.secnumdepth = v;
+          if (n.name === "tocdepth") this.tocdepth = v;
+          const L = this.enumOf(n.name);
+          if (L) L.n = v;
           break;
         }
         case "V":
@@ -945,7 +951,7 @@ class Renderer {
         if (display) {
           const r = this.mathUntil(nodes, i + 1, (x, jj) => this.isMathTok(x) && this.isMathTok(nodes[jj + 1]));
           if (!r.closed) { this.unclosedMath("$$", r.m, true, flow, ctx); return r.j; }
-          this.displayMath(this.mathStr(r.m), flow, ctx);
+          this.displayMath(r.m, flow);
           return Math.min(nodes.length - 1, r.j + 1);
         }
         const r = this.mathUntil(nodes, i, (x) => this.isMathTok(x));
@@ -959,7 +965,7 @@ class Renderer {
     const name = this.I.name(n.v);
     if (name.startsWith("\u0001")) { flow.text(name === "\u0001~" ? " " : name.slice(1), st); return i; }
     if (name === "par") { if (!flow.runs && flow.afterDisplay) flow.noindent = false; flow.afterDisplay = false; flow.par(); return i; }
-    if (name === "[") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === "]"); if (!r.closed) this.unclosedMath("\\[", r.m, true, flow, ctx); else this.displayMath(this.mathStr(r.m), flow, ctx); return r.j; }
+    if (name === "[") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === "]"); if (!r.closed) this.unclosedMath("\\[", r.m, true, flow, ctx); else this.displayMath(r.m, flow, true); return r.j; }
     if (name === "(") { const r = this.mathUntil(nodes, i, (x) => this.csName(x) === ")"); if (!r.closed) this.unclosedMath("\\(", r.m, false, flow, ctx); else flow.html(this.math(this.mathStr(r.m), false), st); return r.j; }
     if (Object.hasOwn(CMDS, name)) return CMDS[name].call(this, nodes, i, ctx, flow);
     if (Object.hasOwn(SIZES, name)) { st.size = SIZES[name]; return i; }
@@ -1003,12 +1009,16 @@ class Renderer {
     flow.block('<div class="dmath">' + h + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
   }
-  displayMath(src, flow, ctx, num) {
+  // \[..\] (tags) and $$..$$. A \tag in \[..\] is its labels' text, as in equation*; amsmath has none in $$..$$, where
+  // LaTeX stops at it and a label is the section's
+  displayMath(m, flow, tags) {
+    const row = {}, before = this.target, had = this.labelKeys.length;
+    if (tags) this.carried = null;
+    const src = this.mathStr(m, row), id = tags && row.tag ? this.nid("eq") : "";
+    if (id) this.tagLabels(src, had, id, before);
     flow.par();
-    const tag = num ? "\\tag{" + num + "}" : "";
-    flow.block('<div class="dmath"' + (this.target.id && num ? ' id="' + this.target.id + '"' : "") + ">" + this.math(src + tag, true) + "</div>");
+    flow.block('<div class="dmath"' + (id && ' id="' + id + '"') + ">" + this.math(src, true) + "</div>");
     flow.noindent = true; flow.afterDisplay = true;
-    void ctx;
   }
   eqNumber() {
     this.ctr.equation = step(this.ctr.equation);
@@ -1301,12 +1311,12 @@ class Renderer {
     let t = ""; for (let q = j + 1; q < k; q++) if (nodes[q].t === "x" && !isCs(nodes[q].v)) t += String.fromCodePoint(codeOf(nodes[q].v));
     return this.ov ? this.overlaySpec(k, t) : [k, null];
   }
-  // (a tagged row's labels made since `had`: their text is the \tag's, its argument in the row's source made (braced, or
+  // (a tagged row's labels made since `had` (how many there were): their text is the \tag's, its argument in the row's source made (braced, or
   //  one token: \tag Z), kept as TeX for the reference to typeset as the tag is (math, \&, \textbf), and they are
   //  equations' (\autoref, \cref), even in a starred display; the target goes back to `before`, so a \label after the
   //  display is the section's, as LaTeX's group gives)
   tagLabels(src, had, id, before) {
-    const m = /\\tag\s*\*?\s*(?:(\{)|(\\[A-Za-z]+|\\.|[^\s\\{}]))/.exec(src);
+    const m = /(?<!\\)(?:\\\\)*\\tag\s*\*?\s*(?:(\{)|(\\[A-Za-z]+|\\.|[^\s\\{}]))/.exec(src);
     if (m) {
       let tex = m[2] ?? "";
       if (m[1]) {
@@ -1314,8 +1324,27 @@ class Renderer {
         for (; k < src.length && d; k++) { if (src[k] === "\\") k++; else if (src[k] === "{") d++; else if (src[k] === "}") d--; }
         tex = src.slice(m.index + m[0].length, k - 1).trim();
       }
-      for (const [key, v] of this.labels) if (!had.has(key)) this.labels.set(key, Object.assign({}, v, { text: tex, tex, id, kind: "equation", ckind: "equation" }));
+      for (const key of this.labelKeys.slice(had)) this.labels.set(key, Object.assign({}, this.labels.get(key), { text: tex, tex, id, kind: "equation", ckind: "equation" }));
     }
+    // (the display's link and type stay, as after a numbered one: groupTarget)
+    this.target = Object.assign({}, before, { id, kind: "equation", ckind: before.ckind ?? before.kind });
+  }
+  // (a row's labels, before its \tag's text goes in them. A row of amsmath's with neither number nor \tag (align*,
+  //  multline*, \notag) doesn't define its \label: the next row with one takes it, in this display or a later one,
+  //  unless that row has its own or an equation comes first, and then it is never defined, "??". gather's is the
+  //  section's. A \label after the display is what it was before such a row. eqnarray and equation step their counter
+  //  before they know, so a \label with \nonumber has the number not shown)
+  rowLabels(base, row, num, had, before, start) {
+    const own = this.labelKeys.slice(had), k = own.length ? null : this.carried;
+    if (base === "eqnarray") return;
+    this.carried = null;
+    if (base === "equation" || base === "displaymath") return;
+    if (row.tag || (num && !row.nonum)) { if (k) this.label(k); return; }
+    if (base === "gather") {
+      this.target = Object.assign({}, before, { text: start.text, ckind: start.ckind ?? start.kind });
+      if (k) this.label(k);
+      for (const key of own) this.labels.set(key, Object.assign({}, this.labels.get(key), this.target));
+    } else { for (const key of own) this.labels.delete(key); this.labelKeys.length = had; this.carried = own[own.length - 1] ?? k; }
     this.target = before;
   }
   // (a tag's text as the reference shows it: typeset as the tag is (text mode, KaTeX); plain: its words)
@@ -1332,9 +1361,10 @@ class Renderer {
       const row = {};
       const id = this.nid("eq");
       let num = null;
-      const before = this.target, had = new Set(this.labels.keys());
+      const before = this.target, had = this.labelKeys.length;
       if (numbered) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(n.kids, row);
+      this.rowLabels(base, row, num, had, before, before);
       // (a \tag{..}'s text is its labels', as amsmath's \eqref prints it; read from the source made, after it, so the
       //  display's own citations keep their order; and the label target after the display is the one before it)
       if (row.tag) this.tagLabels(src, had, id, before);
@@ -1349,14 +1379,15 @@ class Renderer {
     const rows = [[]];
     for (const k of n.kids) { if (this.csName(k) === "\\") rows.push([]); else rows[rows.length - 1].push(k); }
     const id = this.nid("eq");
-    const parts = [];
+    const parts = [], start = this.target;
     for (const r of rows) {
       const row = {};
       let num = null;
       const empty = r.every((x) => this.isSp(x));
-      const before = this.target, had = new Set(this.labels.keys());
+      const before = this.target, had = this.labelKeys.length;
       if (numbered && !empty) { num = this.eqNumber(); this.setTarget(num, id, "equation"); }
       let src = this.mathStr(r, row);
+      if (!empty) this.rowLabels(base, row, num, had, before, start);
       if (row.tag) this.tagLabels(src, had, id, before);
       if (base === "eqnarray") src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       if (row.nonum || row.tag) { if (num) this.ctr.equation--; num = null; }
@@ -1386,7 +1417,8 @@ class Renderer {
     if (this.ov) { const [o, oj] = this.opt(lead, -1); if (o && this.isChar(o[0], 60)) { dflt = this.str(o).trim().replace(/^<|>$/g, ""); lead = lead.slice(oj + 1); } }
     // (enumitem's options: read, not shown; label= and ref= give each item's label and what \ref names it by)
     let eo = null;
-    if (dflt === null) { const [o, oj] = this.opt(lead, -1); if (o && !this.isChar(o[0], 60)) { eo = enumitemOpts(this.str(o)); if (eo) lead = lead.slice(oj + 1); } }
+    if (dflt === null) { const [o, oj] = this.opt(lead, -1); if (o && (o.length ? !this.isChar(o[0], 60) : this.cls !== "beamer")) { eo = enumitemOpts(this.str(o)); if (eo) lead = lead.slice(oj + 1); } }
+    if (!eo && kind === "enum" && this.cls === "beamer" && this.enumOpt) lead = this.enumOpt(lead, L);
     const tpl = eo ? eo.label ?? eo["label*"] ?? null : null;
     L.refTpl = eo?.ref ?? tpl;
     if (eo && kind === "enum" && eo.start !== undefined && /^\s*-?\d+\s*$/.test(eo.start)) L.n = parseInt(eo.start, 10) - 1;
@@ -1405,7 +1437,7 @@ class Renderer {
         const nums = this.lists.filter((x) => x.kind === "enum").map((x) => x.n);
         const d = depth;
         lbl = d === 1 ? nums[0] + "." : d === 2 ? "(" + alph(nums[1]) + ")" : d === 3 ? roman(nums[2]) + "." : Alph(nums[3]) + ".";
-        lbl = esc(lbl);
+        lbl = this.cls === "beamer" && this.enumLabel ? this.enumLabel(ctx) : esc(lbl);
         if (tpl !== null) { lbl = this.labelHtml(labelFill(tpl, L.n), false); }
         // (the document's own \labelenumi or \theenumi, in force here: filled in; else LaTeX's)
         else {
@@ -1419,7 +1451,7 @@ class Renderer {
         const t = this.lists.filter((x) => x.kind === "enum").map((x) => this.theOf(x));
         const pre = d === 1 ? "" : d === 2 ? t[0] : t[0] + "(" + t[1] + ")" + (d >= 4 ? t[2] : "");
         // (an item of a list with its own label= or ref= is that alone, as enumitem gives it: Sa), not T1)Sa))
-        this.setTarget(L.refTpl != null ? t[t.length - 1] : pre + t[t.length - 1], "", "item");
+        this.setTarget(L.refTpl != null ? t[t.length - 1] : this.cls === "beamer" ? (L.mini?.f ? labelFill("\\" + L.mini.f + "*", L.n) : L.n) : pre + t[t.length - 1], "", "item");
       } else if (kind === "item") lbl = tpl !== null ? this.labelHtml(tpl, false) : (this.itemLbls ?? ["•", "–", "∗", "·"])[Math.min(depth, 4) - 1];
       else lbl = "";
       const id = this.nid("it"); if (kind === "enum" && !o) this.target.id = id;
@@ -1430,6 +1462,8 @@ class Renderer {
     }
     if (L.li) flow.close(L.li);
     flow.close(b);
+    // (its counter keeps its value after the list, for \setcounter{sv}{\value{enumi}})
+    if (kind === "enum") (this.savedCtr ??= Object.create(null))["enum" + roman(this.lists.filter((x) => x.kind === "enum").length)] = L.n;
     this.lists.pop();
   }
   // Shared by ordinary proofs and beamer's proof blocks. \qedhere places the symbol once, even in math.
@@ -1449,7 +1483,7 @@ class Renderer {
       num = (w ? this.numOf(w) + "." : "") + this.thmCtr[key];
     }
     const id = this.nid("thm");
-    this.setTarget(num, id, n.env);
+    if (num) this.setTarget(num, id, n.env);   // (\newtheorem*'s has no number: a \label in it is the section's)
     return { num, id };
   }
   theorem(n, ctx, flow) {
@@ -1708,6 +1742,8 @@ class Renderer {
   theOf0(X) { return X.refTpl != null ? this.labelHtml(labelFill(X.refTpl, X.n), true) : X.depth === 1 ? String(X.n) : X.depth === 2 ? alph(X.n) : X.depth === 3 ? roman(X.n) : Alph(X.n); }
   // (a list label from enumitem's template, its number put in: the shape switches \textup, \upshape, \normalfont and the
   //  like dropped, \textbf and \textit or \emph kept, the rest as a citation's note is typeset; plain: the text alone)
+  // (the enclosing enumerate whose counter is enumi, enumii, enumiii or enumiv, if one is open)
+  enumOf(name) { const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[name]; return d && this.lists.filter((x) => x.kind === "enum")[d - 1]; }
   labelHtml(t, plain) {
     t = t.replace(/\\(?:upshape|normalfont|rmfamily|mdseries|itshape|bfseries|scshape|small|footnotesize)(?![A-Za-z]) */g, "").replace(/\\(?:textup|textnormal|textrm|textmd) *\{([^{}]*)\}/g, "$1");
     const parts = t.split(/(\\(?:textbf|textit|emph) *\{[^{}]*\})/);
@@ -1782,8 +1818,7 @@ class Renderer {
       const t = this.tagRef(L, plain), pre = r.cmd === "autoref" ? "Equation " : "", body = r.cmd === "eqref" ? "(" + t + ")" : t;
       return plain ? pre + body : L.id ? '<a class="ref" href="#' + L.id + '">' + pre + body + "</a>" : pre + body;
     }
-    // (an empty number, \renewcommand{\thesection}{}, is empty, not unknown)
-    let txt = L.text || (L.empty ? "" : "??");
+    let txt = L.text;   // (a \label before anything numbered, or an empty number: empty, as LaTeX prints it)
     if (r.cmd === "eqref") txt = "(" + txt + ")";
     if (r.cmd === "pageref") txt = "↑";
     if (r.cmd === "autoref") {
