@@ -1,5 +1,5 @@
 # Rill corpus: order(method = "radix") with a complex key after the first.
-# Each case runs in a fresh R session; its recorded output is test_13.out.json (run.py --regen).
+# Each case runs in a fresh R session; its recorded output is test_82.out.json (run.py --regen).
 #-- order-radix-second-key-complex
 order(c(1, 1), c(2i, 1i), method = "radix")
 #-- order-radix-second-key-complex-decreasing

@@ -1,5 +1,5 @@
 # Rill corpus: factors among seq()'s arguments.
-# Each case runs in a fresh R session; its recorded output is test_12.out.json (run.py --regen).
+# Each case runs in a fresh R session; its recorded output is test_81.out.json (run.py --regen).
 #-- seq-by-factor
 tryCatch(suppressWarnings(seq(1, 2, by = factor(1))), error = function(e) conditionMessage(e))
 #-- seq-by-factor-other-ends
