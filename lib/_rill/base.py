@@ -13,7 +13,7 @@ import math
 
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
-from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .factors import as_vector, cut, droplevels, is_factor_, is_ordered, levels, nlevels
 from .gl import gl
 from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
@@ -23,7 +23,7 @@ from .access import (option_refused, as_character, as_complex, as_double, as_int
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
-from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
+from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters, nchar, paste, paste0,
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
@@ -1314,6 +1314,12 @@ def _print_list(sess, v, opts):
     with the longest tag (§8.5).  The walks keep their own stacks (nesting is as deep as the evaluator allows).
     A list holding a value with a class or an attribute of the user's own isn't printed: that value is returned."""
     write = sess.write_out
+    cls = v.attrs.get("class") if v.attrs else None
+    if cls is not None and set(v.attrs) == {"names", "class"} and list(cls.data) == ["histogram"]:
+        # (hist()'s value: print.default's plain list, then its class attribute, R 4.5.3)
+        _print_list(sess, RList(v.data, {"names": v.attrs["names"]}), opts)
+        write('attr(,"class")\n[1] "histogram"\n')
+        return
     strings = extra = tag_chars = 0
     stack = [(v, 0)]  # (list, the characters of its tag prefix)
     while stack:
@@ -1763,6 +1769,10 @@ def _lazy(module, name):
             from .helpstub import ENTRIES
         elif module == "datasets":
             from .datasets import ENTRIES
+        elif module == "mkfactor":
+            from .mkfactor import ENTRIES
+        elif module == "formatc":
+            from .formatc import ENTRIES
         elif module == "rng":
             from .rng import ENTRIES
         else:
@@ -1771,6 +1781,9 @@ def _lazy(module, name):
     return run
 
 
+factor_ = _lazy("mkfactor", "factor")
+ordered_ = _lazy("mkfactor", "ordered")
+formatc_ = _lazy("formatc", "formatC")
 warning_ = _lazy("warnings", "warning")
 warnings_ = _lazy("warnings", "warnings")
 suppress_warnings_ = _lazy("warnings", "suppressWarnings")
@@ -1802,6 +1815,10 @@ arrows_g = _lazy("graphics", "arrows")
 rect_g = _lazy("graphics", "rect")
 polygon_g = _lazy("graphics", "polygon")
 curve_g = _lazy("graphics", "curve")
+# (R-80 family 6: hist(), barplot(), boxplot(); graphics.py)
+hist_g = _lazy("graphics", "hist")
+barplot_g = _lazy("graphics", "barplot")
+boxplot_g = _lazy("graphics", "boxplot")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
@@ -2032,6 +2049,17 @@ FORMALS = {
     "polygon": Closure("x", "y", "density", "angle", "border", "col", "lty", DOTS, "fillOddEven", required=("x",)),
     "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS,
                      required=("expr",)),
+    # (hist.default's, barplot.default's and boxplot.default's formals, ?hist, ?barplot, ?boxplot; boxplot's data
+    # is its formula method's)
+    "hist": Closure("x", "breaks", "freq", "probability", "include.lowest", "right", "fuzz", "density", "angle",
+                    "col", "border", "main", "xlim", "ylim", "xlab", "ylab", "axes", "plot", "labels", "nclass",
+                    "warn.unused", DOTS, required=("x",)),
+    "barplot": Closure("height", "width", "space", "names.arg", "legend.text", "beside", "horiz", "density", "angle",
+                       "col", "border", "main", "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "log", "axes",
+                       "axisnames", "cex.axis", "cex.names", "inside", "plot", "axis.lty", "offset", "add", "ann",
+                       "args.legend", DOTS, required=("height",)),
+    "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
+                       "log", "pars", "ann", "horizontal", "add", "at", "data"),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -2524,8 +2552,8 @@ BUILTINS["df"] = df_
 BUILTINS["pf"] = pf_
 BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
-BUILTINS["factor"] = factor
-BUILTINS["ordered"] = ordered
+BUILTINS["factor"] = factor_
+BUILTINS["ordered"] = ordered_
 BUILTINS["levels"] = levels
 BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_
@@ -2565,6 +2593,9 @@ BUILTINS["arrows"] = arrows_g
 BUILTINS["rect"] = rect_g
 BUILTINS["polygon"] = polygon_g
 BUILTINS["curve"] = curve_g
+BUILTINS["hist"] = hist_g
+BUILTINS["barplot"] = barplot_g
+BUILTINS["boxplot"] = boxplot_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -2587,7 +2618,7 @@ BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
 BUILTINS["prettyNum"] = pretty_num
 BUILTINS["format"] = format_
-BUILTINS["formatC"] = formatC
+BUILTINS["formatC"] = formatc_
 BUILTINS["format.pval"] = format_pval_
 BUILTINS["printCoefmat"] = print_coefmat_
 # A3 calendar values (dates.py, rill-more)
@@ -2858,7 +2889,9 @@ TABLE_BUILTINS = frozenset((
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign"))
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
+    # (barplot: a table's bars as its counts', the midpoints R 4.5.3 returns; graphics.barplot)
+    "barplot"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)

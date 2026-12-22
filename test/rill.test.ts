@@ -1416,6 +1416,112 @@ test("as.vector() refuses a factor's NA, NULL or several modes, and numbers to c
 
 // (review of which(arr.ind = TRUE)) its measured peak, the coordinate columns and their names included, stays within
 // its reservation (on the host's CPython, whose tracemalloc counts every allocation)
+// m[i, j] reserves its whole peak (the result, both extents' positions and, with dimnames, their names) before any
+// position is computed, bounded without allocating: an empty, logical or negative subscript by its extent, any other by
+// its own length, so m[1, ] of a large matrix reserves a row, not the matrix. At 64 KiB the large forms refuse having
+// held a few KB; every measured peak stays within its reservation, with nothing left open after.
+test("§8.5: m[i, j] admits its whole peak before building (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _memguard
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for code in ["m <- matrix(1:200000, 400)", "n <- matrix(1:200000, 400, dimnames = list(paste0('r', 1:400), paste0('c', 1:500)))", "ii <- 400:1",
+             "tiny <- matrix(1:6, 2)", "far <- -(10000:59999)", "mixed <- c(-1, rep(1, 50000))", "many <- c(rep(1, 50000), 0)",
+             "frac <- c(-0.1, rep(1, 50000))", "fracfew <- c(-0.9, 2, 0.5)", "lm <- matrix(rep(TRUE, 100000), 100000)"]:
+    s.evaluate(parse(code)[0])
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+LARGE = ["m[, ]", "m[ii, ]", "m[-1, 2:400]", "n[, ]", "n[ii, -3]", "n[c(TRUE, FALSE), ]"]
+SMALL = ["m[1, ]", "n[, 7]", "n['r3', c('c1', 'c9')]"]
+out = {"measured": {}, "refused": {}, "admitted": {}, "error": None}
+for code in LARGE + SMALL:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    out["measured"][code] = [tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+    tracemalloc.stop()
+mem._allowance = lambda: (64 << 10, None)
+for code in LARGE:
+    tracemalloc.start()
+    try:
+        s.evaluate(parse(code)[0])
+        res = "admitted"
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    out["refused"][code] = [res, tracemalloc.get_traced_memory()[1], mem.open_bytes()]
+    tracemalloc.stop()
+for code in SMALL:
+    r = s.evaluate(parse(code)[0])
+    out["admitted"][code] = [len(r.data), mem.open_bytes()]
+try:
+    s.evaluate(parse("m[1, 501]")[0])
+except Exception as e:
+    out["error"] = [type(e).__name__, mem.open_bytes()]
+# (a long subscript picking little: out-of-extent exclusions keep nothing, and the sign check allocates nothing)
+out["long"] = {}
+for code in ["tiny[far, 1]", "tiny[1, far]", "tiny[mixed, 1]", "tiny[many, 1]", "tiny[frac, 1]", "tiny[fracfew, 1]"]:
+    tracemalloc.start()
+    try:
+        r = s.evaluate(parse(code)[0])
+        res = r.data
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    except Exception as e:
+        res = type(e).__name__
+    out["long"][code] = [res, tracemalloc.get_traced_memory()[1], mem.open_bytes()]
+    tracemalloc.stop()
+# (an empty subscript's rows are a range: lm[, 1] needs about its 100,000-element result, and is admitted at 4.3 MB)
+mem._allowance = lambda: ((4300000) - mem.open_bytes(), None)
+reserved[0] = 0
+tracemalloc.start()
+r = s.evaluate(parse("lm[, 1]")[0])
+out["column"] = [len(r.data), tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const [clen, cpeak, creserved, copen] = got.column;
+  assert.equal(clen, 100000, "lm[, 1] at 4.3 MB");
+  assert.ok(cpeak <= creserved, `lm[, 1]: allocated ${cpeak} bytes, reserved ${creserved}`);
+  assert.equal(copen, 0, "lm[, 1]: nothing left open");
+  for (const [code, [peak, reserved, open]] of Object.entries<any>(got.measured)) {
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  assert.ok(got.measured["m[, ]"][0] > 1000000, "the measure saw the result");
+  assert.ok(got.measured["m[1, ]"][1] < 64 << 10, `m[1, ] reserves a row, not the matrix (${got.measured["m[1, ]"][1]})`);
+  for (const [code, [res, peak, open]] of Object.entries<any>(got.refused)) {
+    assert.equal(res, "refused", `${code} at 64 KiB`);
+    assert.ok(peak < 64 << 10, `${code}: refused having held ${peak} bytes`);
+    assert.equal(open, 0, `${code}: the refusal gives back its reservation`);
+  }
+  assert.deepEqual(got.admitted, { "m[1, ]": [500, 0], "n[, 7]": [400, 0], "n['r3', c('c1', 'c9')]": [2, 0] });
+  assert.deepEqual(got.error, ["RError", 0]);
+  const long = got.long;
+  assert.deepEqual(long["tiny[far, 1]"].slice(0, 1), [[1, 2]]);
+  assert.deepEqual(long["tiny[1, far]"].slice(0, 1), [[1, 3, 5]]);
+  assert.equal(long["tiny[mixed, 1]"][0], "RError");
+  assert.equal(long["tiny[many, 1]"][0], "refused");
+  // (-0.1 truncates to 0, so frac is a long positive subscript: bounded by its length and refused, not by the extent)
+  assert.equal(long["tiny[frac, 1]"][0], "refused");
+  assert.deepEqual(long["tiny[fracfew, 1]"].slice(0, 1), [[2]]);
+  for (const [code, [, peak, open]] of Object.entries<any>(long)) {
+    assert.ok(peak < 16 << 10, `${code}: held ${peak} bytes for a 50,000-element subscript`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+});
+
 test("§8.5: which(arr.ind = TRUE) stays within its reservation (measured)", () => {
   const src = `
 import json, sys, tracemalloc
@@ -1573,7 +1679,7 @@ print(json.dumps([res, "".join(out), len(CASES)]))
     assert.equal(open, 0, `${code}: nothing left open`);
     if (code.endsWith("rep('a', 640000)")) assert.equal(reserved, 87040000, `${code}: strings pay nothing more`);
     else if (code.includes("rep(1, 550000)")) assert.equal(reserved, 77000000, `${code}: short text pays nothing more`);
-    else if (code.endsWith("levels = x)")) assert.equal(reserved, 188480000, `${code}: levels charged once`);
+    else if (code.endsWith("levels = x)")) assert.equal(reserved, 188480000 + 30 * 2 ** 20 + 32 * 620000, `${code}: levels charged once, and their index`);
     else if (code.endsWith("paste(y)")) assert.equal(reserved, 14800000, `${code}: nothing more at the default scipen`);
     else if (code.endsWith("as.character(x)") && !code.includes("1e60i")) assert.ok(reserved <= 5010000, `${code}: charged once (${reserved})`);
     else assert.ok(peak > 1500000, `${code}: the measure saw the long strings (${peak})`);
@@ -1585,12 +1691,12 @@ test("§8.5: long number text is refused before it is built when it doesn't fit 
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
-import _rill
+import _rill, _rill.mkfactor  # (mkfactor.py loaded before the measure)
 from _rill import mem
 from _rill.eval import Session
 CASES = [("options(scipen = 56); x <- rep(1e60 + 1e60i, 10000)", "r <- as.character(x)", 1500000),
          ("options(scipen = 999); u <- 1e100 * seq_len(20000)", "r <- factor(1e100, levels = u)", 5000000),
-         ("options(scipen = 999); u <- 1e70 * seq_len(20000)", "r <- factor(1e70, levels = u)", 5000000)]
+         ("options(scipen = 999); u <- 1e70 * seq_len(20000)", "r <- factor(1e70, levels = u)", 4000000)]
 real = mem._allowance
 res = []
 for setup, code, cap in CASES:
@@ -2007,6 +2113,85 @@ print(json.dumps(res))
     }
     assert.equal(open, 0, `${key}: nothing left open`);
   }
+});
+
+test('§8.5: factor() indexes and labels, and formatC(format = "d"), stay within their reservations past dict growth points (measured)', () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+CODES = ["r <- factor(1L, levels = x, exclude = 0L)", "r <- factor(1L, levels = x)", "r <- factor(x, exclude = 0L)",
+         "r <- factor(as.numeric(x), levels = x, exclude = FALSE)", "r <- factor(x, levels = as.numeric(x), exclude = 1 + 1e-15)"]
+out = {"measured": {}, "boundary": {}, "capped": {}}
+real_allowance = mem._allowance
+def measure(setup, code, cap=None):
+    o = []
+    s = Session(o.append, o.append)
+    # (the modules a first call imports aren't the operation's)
+    _rill._run(s, 'w <- factor(1:2, labels = "a"); w <- formatC(1, format = "d")', o.append)
+    _rill._run(s, setup, o.append)
+    reserved[0] = 0
+    if cap is not None:
+        mem._allowance = lambda: (cap, None)
+    tracemalloc.start()
+    st = _rill._run(s, code, o.append)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    mem._allowance = real_allowance
+    return [st, peak, reserved[0], mem.open_bytes()]
+# (a dict grows when it is two thirds full, holding its old table meanwhile: 10923, 21846, 43691 and 87382 entries are
+# one past those points for 2^14 to 2^17 slots, where an entry costs most)
+for n in (10923, 21846, 40000, 43691, 60000, 87382):
+    for code in CODES:
+        out["measured"]["%s, %d" % (code, n)] = measure("x <- seq_len(%d)" % n, code)
+for n in (21846, 43691):
+    setup = "x <- seq_len(%d); y <- x + 0.5; d <- rep(1L, %d)" % (n, n)
+    for code in ("r <- factor(1L, levels = 1L, exclude = x)", "r <- factor(1L, levels = 1L, exclude = y)", "r <- factor(1L, levels = y)",
+                 'r <- factor("1", levels = as.character(x))', "r <- factor(1L, levels = d, labels = x)"):
+        out["measured"]["%s, %d" % (code, n)] = measure(setup, code)
+# (one long label written once a level, duplicated or not, and formatC(format = "d") of doubles: under 1 MiB each is
+# refused before its strings or a converted copy are built)
+LABEL = 'x <- rep(1L, 2000); p <- paste(rep("a", 2000), collapse = "")'
+for setup, code in ((LABEL, "r <- factor(1L, levels = x, labels = p)"), (LABEL, "r <- factor(1L, levels = 1:2000, labels = p)"),
+                    ("x <- rep(1, 200000)", 'r <- formatC(x, format = "d")'),
+                    ("x <- rep(c(1, Inf), 100000)", 'r <- formatC(x, format = "d")')):
+    out["measured"][setup + "; " + code] = measure(setup, code)
+    out["capped"][setup + "; " + code] = measure(setup, code, 1 << 20)
+need = measure("x <- seq_len(40000)", CODES[0])[2]
+for label, cap in (("at", need), ("short", need - 1)):
+    o = []
+    s = Session(o.append, o.append)
+    _rill._run(s, "x <- seq_len(40000)", o.append)
+    mem._allowance = lambda: (cap, None)
+    st = _rill._run(s, CODES[0], o.append)
+    mem._allowance = real_allowance
+    out["boundary"][label] = [st, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [st, peak, reserved, open]] of Object.entries<any>(out.measured)) {
+    assert.equal(st, 0, `${code}: ran`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  for (const [code, [st, peak, , open]] of Object.entries<any>(out.capped)) {
+    assert.equal(st, 1, `${code}: refused under 1 MiB`);
+    assert.ok(peak < (code.includes("formatC") ? 100000 : 600000), `${code}: refused having held ${peak} bytes, before building the result`);
+    assert.equal(open, 0, `${code}: refused, nothing left open`);
+  }
+  assert.deepEqual(out.boundary.at, [0, 0], "admitted at its reservation");
+  assert.deepEqual(out.boundary.short, [1, 0], "refused one byte short, nothing left open");
 });
 
 test("§8.5: a factor's [(drop = TRUE) admits its whole peak before building (measured)", () => {
@@ -2490,18 +2675,18 @@ cases = {
   # (an NA element prints as NA: its two characters are in the output)
   "cat(nq)": 2 * 136 + (2 + 2) + 2 + 10 * (2 + 2 + 1) + 128,
   "print(x)": 50 * 136 + 24 * 50 + 2 * (50 * (24 + 1) + 50 * len("[50] ")),
-  # (grader's M5) doubles at their own cost: the result and both operands coerced
+  # (the test review's M5) doubles at their own cost: the result and both operands coerced
   "z + z": 50 * 64 * 3,
   "x + 0.5": 50 * 64 + 50 * 64 + 64,
   "-z": 50 * 64 * 2,
   "z < 1": 50 * 8 + 50 * 64 + 64,
-  # A1.2's classes (daybreak3): a constructor; a coercion; [ (positions, result: max(length(x), length(i)) each);
+  # A1.2's classes (the hardening review): a constructor; a coercion; [ (positions, result: max(length(x), length(i)) each);
   # c() with names (result, the largest coerced operand, names); a complex constructor (result and both parts);
   # an elementwise test; a named [ (positions, result, names)
   "numeric(50)": 50 * 64,
   "as.character(x)": 50 * 136,
   "x[j]": 50 * 32 * 2,
-  # (astra's #999 SEC 1) c()'s names: n strings, one argument's list of them, and 4 bytes for each character of a
+  # (the correctness review's #999 SEC 1) c()'s names: n strings, one argument's list of them, and 4 bytes for each character of a
   # name built from a tag (tag1 ... tag50: 50 tags and 91 digits; T.a1 ... T.a50: 50 tags, 50 dots and w's
   # names, 141 characters)
   "c(a = x)": 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 + 91),
@@ -2787,7 +2972,7 @@ cases = {
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
 cases["c(%s = w)" % TAG] = 50 * 64 * 2 + 50 * 136 * 2 + 4 * (50 * 1002 + 141)
-# (grader's #999 TESTS row 4) the digits' decades: a1 ... a10 has 9 + 2 = 11 digits; a1 ... a100 has 9 + 180 + 3 = 192
+# (the test review's #999 TESTS row 4) the digits' decades: a1 ... a10 has 9 + 2 = 11 digits; a1 ... a100 has 9 + 180 + 3 = 192
 cases["c(a = t10)"] = 10 * 32 * 2 + 10 * 136 * 2 + 4 * (10 + 11)
 cases["c(a = t100)"] = 100 * 32 * 2 + 100 * 136 * 2 + 4 * (100 + 192)
 # (formulas) class: its strings; inherits(which = TRUE): a position per class asked for; all.vars: a string, and two
