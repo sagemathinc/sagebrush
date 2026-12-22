@@ -279,3 +279,10 @@ xxyy
 s
 at the end [('a', '[2]'), ('b', 'header\nline\n'), ('c', 'NEW'), ('e', 'N'), ('h', 'held1held2'), ('i', 'xxyy'), ('j', '123'), ('k', 's'), ('l', 'ta'), ('m', 'M'), ('m2', 'M'), ('n', 'new'), ('o', 'o'), ('o2', 'OOOOO')]
 dropped files, 400 programs 206181ef27e88adb
+readable, writable, seekable r ((True, False, True, False), (True, False, True))
+readable, writable, seekable rb ((True, False, True, False), (True, False, True))
+readable, writable, seekable r+ ((True, True, True, False), (True, True, True))
+readable, writable, seekable rb+ ((True, True, True, False), (True, True, True))
+readable, writable, seekable a ((False, True, True, False), (False, True, True))
+readable, writable, seekable ab+ ((True, True, True, False), (True, True, True))
+readable, writable, seekable w ((False, True, True, False), (False, True, True))

@@ -840,3 +840,13 @@ def dropped(seed):
     return out, [open(n, "rb").read() if os.path.exists(n) else None for n in N]
 print("dropped files, 400 programs", hashlib.sha256(repr([dropped(i) for i in range(400)]).encode()).hexdigest()[:16])
 os.chdir(cwd)
+
+# what a file says it can do, before and after an undecodable byte makes tell() read it again
+with open(P("ab"), "wb") as f: f.write(b"a\xffb\n")
+def asks(m, **kw):
+    with open(P("ab"), m, **kw) as f:
+        a = (f.readable(), f.writable(), f.seekable(), f.isatty())
+        if "r" in m: f.read(2); f.tell()
+        return a, (f.readable(), f.writable(), f.seekable())
+for m in ("r", "rb", "r+", "rb+", "a", "ab+", "w"):
+    show("readable, writable, seekable %s" % m, lambda: asks(m, **({} if "b" in m else {"encoding": "utf-8", "errors": "replace"})))

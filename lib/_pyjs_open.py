@@ -13,10 +13,31 @@ import io
 import _fs
 
 _unwritten = {}
+# (the same files by (appends, the file's _ident), for _show: thousands of dropped files cost an open nothing)
+_by_file = {}
 
 
-# (each file's truncations, by _ident, as the sizes it was cut to: a writer opened before one shows only what the
-# smallest left, _show)
+def _add(f):
+    i = id(f)
+    if i not in _unwritten:
+        _unwritten[i] = f
+        _by_file.setdefault((f._append, f._ino), {})[i] = f
+
+
+def _done(f):
+    i = id(f)
+    if _unwritten.pop(i, None) is not None:
+        k = (f._append, f._ino)
+        d = _by_file.get(k)
+        if d is not None:
+            d.pop(i, None)
+            if not d:
+                del _by_file[k]
+
+
+# (each file's truncations, by _ident: how many there have been, and [number, size] of each that no later one was
+# smaller than, so the first numbered n or more has the smallest size since the n-th: a writer opened before one shows only
+# what the smallest left, _show)
 _truncs = {}
 
 
@@ -24,7 +45,16 @@ def _cut(k, size=0):
     # (a file truncated to size bytes, by open(F, "w") or a write statement (0) or a truncate() call: a writer opened
     # before shows only its first size bytes, as CPython's dropped writer, written before, is cut to them)
     if k is not None:
-        _truncs.setdefault(k, []).append(size)
+        t = _truncs.setdefault(k, [0, []])
+        while t[1] and t[1][-1][1] >= size:
+            t[1].pop()
+        t[1].append((t[0], size))
+        t[0] += 1
+
+
+def _cuts(k):
+    t = _truncs.get(k)
+    return 0 if t is None else t[0]
 
 
 def _truncated(file):
@@ -44,7 +74,7 @@ def _ident(p):
     return (st.st_dev, st.st_ino)
 
 
-def _show(file, append=False, _u=_unwritten):
+def _show(file, append=False):
     # (a file dropped without close() is closed at once by CPython's reference counting, so json.dump(x, open(p, "w"))
     # then json.load(open(p)) reads x. Without reference counts, before a file is opened for reading, updating or
     # appending, each unclosed writer that would write it writes what it holds there. An appender's is written for good, as
@@ -57,21 +87,26 @@ def _show(file, append=False, _u=_unwritten):
     # writer last left there (_left): a file removed or replaced since is not written by a read, nor is another file now at
     # the writer's name, nor a file another writer or statement has written since, whose data is newer than what this
     # one holds)
-    if not _u:
+    if not _by_file:
         return
     k = _ident(file)
     if k is None:
         return
     cur = None
-    for f in list(_u.values()):
+    fs = list(_by_file.get((False, k), {}).values())
+    if not append:
+        fs += _by_file.get((True, k), {}).values()
+    for f in fs:
+        if not f._dirty or f._shown:
+            continue
         w = f._where()
-        if not f._dirty or f._shown or f._ino != k or w is None or _ident(w) != k:
+        if w is None or _ident(w) != k:
             continue
         lim = f._lim()
         if f._append:
             # (an appender's bytes go to the file's end, whoever has written it since; two live appenders keep the order of
             # their own flushes, as CPython's)
-            if not append and (lim is None or f._at < lim):
+            if lim is None or f._at < lim:
                 try:
                     f.flush()
                     cur = None
@@ -79,6 +114,8 @@ def _show(file, append=False, _u=_unwritten):
                     pass
             continue
         if lim == 0:
+            # (nothing left of what it holds, now or at the end: only its own flush() or close() writes it)
+            _done(f)
             continue
         if cur is None:
             try:
@@ -118,7 +155,7 @@ def _flush_all():
                 f._put(f._where(), lim)
         except Exception:
             pass
-        _unwritten.pop(id(f), None)
+        _done(f)
 
 
 class _Mixin:
@@ -152,8 +189,12 @@ class _Mixin:
 
     def _lim(self):
         # (the smallest size the file has been cut to since this writer opened it, None if it hasn't been)
-        cuts = _truncs.get(self._ino, ())[self._trunc:]
-        return min(cuts) if cuts else None
+        t = _truncs.get(self._ino)
+        if t is not None and t[0] > self._trunc:
+            for n, size in t[1]:
+                if n >= self._trunc:
+                    return size
+        return None
 
     def _left(self, cur):
         # (cur, the file's bytes, are what this writer last left there)
@@ -196,7 +237,7 @@ class _Mixin:
             return
         self._wrote()
         self._disk = data
-        _unwritten.pop(id(self), None)
+        _done(self)
 
     def flush(self):
         if self._dirty:
@@ -215,7 +256,7 @@ class _Mixin:
                 self._disk = None
                 self._reset()
                 self._dirty = False
-        _unwritten.pop(id(self), None)
+        _done(self)
 
     def _write(self, s):
         n = len(s)
@@ -224,7 +265,7 @@ class _Mixin:
             # its buffer still shows it where it was written, as CPython's buffered reader and tell() do, until a seek,
             # truncate or flush writes it: _refresh)
             self._dirty = True
-            _unwritten[id(self)] = self
+            _add(self)
             r = super().write(s)
             if n:
                 self._pend.append(bytes(s))
@@ -238,9 +279,11 @@ class _Mixin:
         p = io.BytesIO.tell(self)
         if self._disk is None and p < self._dn:
             self._disk = self.getvalue()[:self._dn]
+        # (written since the file was last cut: held then, so its bytes go in after that cut)
+        self._trunc = _cuts(self._ino)
         self._dirty = True
         self._shown = False
-        _unwritten[id(self)] = self
+        _add(self)
         self._lo = p if self._lo is None else min(self._lo, p)
         self._hi = p + n if self._hi is None else max(self._hi, p + n)
         r = super().write(s)
@@ -337,7 +380,7 @@ class TextFile(_Mixin, io.StringIO):
         # (off between a next() and the end, as CPython's)
         self._telling = True
         self._data, self._raw, self._newline = data, raw, newline
-        self._idx = self._w = None
+        self._idx = self._wrapped = None
         if newline is None and "\r" in raw:
             raw = raw.replace("\r\n", "\n").replace("\r", "\n")
         io.StringIO.__init__(self, raw)
@@ -424,9 +467,9 @@ class TextFile(_Mixin, io.StringIO):
     def _wrapper(self):
         # (CPython's own, for a position the index can't give: an encoding with a state, bytes replaced or ignored. Kept,
         # with its place in the text and each position tell() gave, so telling after each line reads the file once)
-        if self._w is None:
-            self._w, self._wpos, self._told = io.TextIOWrapper(io.BytesIO(self._data), self.encoding, self.errors, self._newline), 0, {}
-        return self._w
+        if self._wrapped is None:
+            self._wrapped, self._wpos, self._told = io.TextIOWrapper(io.BytesIO(self._data), self.encoding, self.errors, self._newline), 0, {}
+        return self._wrapped
 
     def tell(self):
         self._closed_check()
@@ -856,7 +899,7 @@ class BinaryFile(_Mixin, io.BytesIO):
         self._pend = []
         self._pn = 0
         self._dirty = False
-        _unwritten.pop(id(self), None)
+        _done(self)
         return True
 
     def tell(self):
@@ -901,7 +944,7 @@ class BinaryFile(_Mixin, io.BytesIO):
             super().seek(p)
         if _unwritten and self._ino is not None:
             _cut(self._ino, n)
-            self._trunc = len(_truncs[self._ino])
+            self._trunc = _truncs[self._ino][0]
         self._reshow(n)
         return r
 
@@ -914,7 +957,7 @@ class BinaryFile(_Mixin, io.BytesIO):
                 self._skew = self._wskew
             self._rbuf = False
             self._dirty = False
-            _unwritten.pop(id(self), None)
+            _done(self)
             return
         _Mixin.flush(self)
 
@@ -1153,7 +1196,7 @@ def _opened(f, file, data, append):
     f._disk = data
     if f._ino is not None:
         f._slot = _fs.track(file)
-    f._trunc = len(_truncs.get(f._ino, ()))
+    f._trunc = _cuts(f._ino)
     if append:
         # (an appender opens at the file's end, as CPython's)
         f._at = _size(file)
