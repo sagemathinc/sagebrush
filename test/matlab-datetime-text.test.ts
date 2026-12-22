@@ -104,3 +104,38 @@ test("text conversion follows the display's zero unit, the Format checks and nam
     "A calendarDuration format without m, d and t ('ym') is not supported in Sagebrush yet.",
   ]);
 });
+
+test("texts compared together are read in one format, never day-first and month-first in one array", () => {
+  assert.deepEqual(lines([
+    "t = datetime(2014,5,31,'Format','yyyy-dd-MM');",
+    "try, t == {'2014-05-10','2014-05-31'}, catch e, disp(e.message), end",
+    "try, t == '2014-05-31', catch e, disp(e.message), end",
+    "t = datetime(2014,5,9); disp(t == {'2014-05-09','2014-05-10'})",
+    "try, t == {'2014-05-09','09-May-2014'}, catch e, disp(e.message), end",
+    "try, t == ['2014-';'05-09'], catch e, disp(e.message), end",
+    "disp([isequal(t,\"2014-05-09\",'09-May-2014'), isequal(\"2014-05-09\",t,'09-May-2014'), isequal('2014-05-10',t,t)])",
+  ].join("\n")), [
+    "Unable to read the text '2014-05-31' as a datetime in the format 'yyyy-dd-MM'.",
+    "Unable to read the text '2014-05-31' as a datetime in the format 'yyyy-dd-MM'.",
+    "1   0",
+    "Unable to read the text '2014-05-09' as a datetime in the format 'dd-MMM-uuuu'.",
+    "Text compared with a datetime must be a character vector, a string array or a cell array of character vectors.",
+    "1   1   0",
+  ]);
+});
+
+test("split refuses a remainder that no unit asked for holds", () => {
+  assert.deepEqual(lines([
+    "t = calmonths([24 12]) + caldays(14);",
+    "[y,w] = split(t,{'years','weeks'}); disp([y w]), disp(split(t,'months'))",
+    "try, split(calmonths(15),'years'), catch e, disp(e.message), end",
+    "try, split(caldays([7 8]),'weeks'), catch e, disp(e.message), end",
+    "disp(split(calmonths([24 NaN]),'years'))",
+  ].join("\n")), [
+    "2     1     2     2",
+    "24    12",
+    "split: the calendar durations have months left over that the units asked for don't hold; Sagebrush does not drop them. Ask for 'months' too.",
+    "split: the calendar durations have days left over that the units asked for don't hold; Sagebrush does not drop them. Ask for 'days' too.",
+    "2   NaN",
+  ]);
+});
