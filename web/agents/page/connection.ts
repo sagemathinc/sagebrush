@@ -206,13 +206,19 @@ $("#conn-x").onclick = () => {
 
 // (an earlier grant of this tab being tried again: whether it comes back isn't known yet)
 let restoring = false;
-/** The grants not remembered that a reload or a return may still restore in this tab: its reload record's, until that
- * grant's own end; null while one is being tried, or kept for the bar's [Reconnect]. */
-function returning(): string[] | null {
-  if (restoring || agentUi?.canReconnect) return null;
+type TabGrant = { id: string; expires: number | null };
+const tabGrant = (g: { id?: string; expires: number | null } | null | undefined): TabGrant | null => (g?.id ? { id: g.id, expires: g.expires } : null);
+// (this tab's last grant that isn't remembered: its reload record's, read before it is taken, then the one in force. The
+//  one being tried, or kept for the bar's [Reconnect], while there is one: its record is no longer in storage then)
+let lastGrant: TabGrant | null = null;
+const recorded = () => tabGrant(parseReloadRecord(sessionStorage.getItem(RELOAD_KEY))?.grant);
+/** The grants not remembered that a reload, a return or [Reconnect] may still restore in this tab, none past its own
+ * end; null if that can't be told. */
+function returning(): TabGrant[] | null {
   try {
-    const g = parseReloadRecord(sessionStorage.getItem(RELOAD_KEY))?.grant;
-    return g?.id && (g.expires === null || Date.now() < g.expires) ? [g.id] : [];
+    const held = restoring || !!agentUi?.canReconnect;
+    if (held && !lastGrant) return null;
+    return [recorded(), held ? lastGrant : null].filter((g): g is TabGrant => !!g && (g.expires === null || Date.now() < g.expires));
   } catch { return null; }
 }
 function onRestore(s: RestoreState) {
@@ -290,6 +296,7 @@ export function mountPairing(ws: Workspace) {
         if (p.state === "granted" && !granted) {
           granted = true;
           restoring = false; // (this grant is the page's now, whatever was being tried)
+          lastGrant = p.remembers ? null : tabGrant(p.grant);
           // (what this page missed while it was away, from the agent's log; an agent without one: away turns end)
           session.resume();
           if (connBar) setConn(null);
@@ -324,6 +331,7 @@ export function mountPairing(ws: Workspace) {
       renderHeader();
     },
   });
+  try { lastGrant = recorded(); } catch { /* (no storage: no record) */ }
   // (task updates left by grants that are over; after the reload record, if any, is taken and said, in onRestore)
   void delegateTasks.sweep();
 }

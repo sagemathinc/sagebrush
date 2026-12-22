@@ -546,15 +546,14 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   const SESSION = "S".repeat(43), scope = { workspace: "w", page: "http://127.0.0.1:1/test" };
   const saved = (m) => [...m.keys()].filter((k) => k.includes(":news:")).map((k) => k.split(":news:")[1]);
   const settle = () => sleep(30);
-  // (a tab: its storage lasts over its pages. page(): a page loaded in it, `state` what its reload code would say now)
+  // (a tab: its storage lasts over its pages. page(): a page loaded in it, `state.held` the grant its reload code is
+  //  trying or offering; the page's own returning() is run by test-agents-delegate.mjs)
   const tab = (B, session = new Map()) => ({ B, session, page() {
-    const state = { trying: false, offered: null, grantsFail: false };
+    const state = { held: null, grantsFail: false };
     const d = new DelegateTasks({ changed() {}, closeMs: 300 });
     const store = { agentGrants: async () => { if (state.grantsFail) throw new Error("no database"); return Object.fromEntries(B.grants); }, putAgentGrant: async (id, g) => void (g === null ? B.grants.delete(id) : B.grants.set(id, structuredClone(g))) };
     d.keepIn(storageOf(B.local), "ws", { tab: storageOf(session), remembered: store.agentGrants, returning: () => {
-      if (state.trying || state.offered) return null;
-      const r = parseReloadRecord(session.get(RELOAD_KEY) ?? null);
-      return r ? [r.grant.id] : [];
+      return [parseReloadRecord(session.get(RELOAD_KEY) ?? null)?.grant, state.held].filter((g) => g && (g.expires === null || Date.now() < g.expires)).map((g) => ({ id: g.id, expires: g.expires }));
     } });
     void d.sweep();
     const make = async (H, how, grant, remember = false) => {
@@ -599,8 +598,8 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     ok(!saved(T.session).length, "expired while connected: removed");
     const p2 = await x.make(H, code, { expires: Date.now() + 700 });
     await start(x);
-    x.state.offered = true; // (its record kept for the bar's Reconnect)
     p2.drop("lost");
+    x.state.held = p2.lostRecord.grant; // (its record kept for the bar's Reconnect)
     await settle();
     ok(saved(T.session).length === 1, "its connection lost, before its end: kept");
     await sleep(900);
@@ -612,7 +611,7 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     await start(x);
     const id = p.grant.id;
     p.drop("lost");
-    x.state.offered = p.lostRecord;
+    x.state.held = p.lostRecord.grant;
     await settle();
     ok(p.lostRecord?.grant.id === id && saved(T.session).join() === id, "a connection lost, its record kept for a Reconnect: updates kept");
     const r = p.lostRecord, failed = new AgentPairing(1, { session: r.session, pairingId: r.pairingId, agent: r.agent }, { verbsFor: () => ({}), store: { agentGrants: async () => ({}), putAgentGrant: async () => {} }, trashEntry: async () => null, page });
@@ -623,18 +622,18 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     ok(saved(T.session).join() === id, "a try that got no answer: still kept");
     const back = x.make(H, { session: r.session, pairingId: r.pairingId, agent: r.agent }, r.grant);
     await back;
-    x.state.offered = null;
+    x.state.held = null;
     await x.d.sweep();
     ok(saved(T.session).join() === id && /Private request/.test(x.d.takeNews()?.text ?? ""), "the same grant again: its updates still there to tell");
     // (and a page loaded anew in this tab, its record there; then one being tried; then given up)
     const y = T.page();
     await settle();
     ok(saved(T.session).join() === id, "a reload whose record can still restore the grant: kept at page start");
-    y.state.trying = true;
+    y.state.held = r.grant;
     T.session.delete(RELOAD_KEY);
     await y.d.sweep();
     ok(saved(T.session).join() === id, "the record taken, the return being tried: kept");
-    y.state.trying = false;
+    y.state.held = null;
     await y.d.sweep();
     ok(!saved(T.session).length, "the return given up: removed");
     (await back).revoke(); H.stop();
@@ -656,6 +655,18 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
     await settle();
     ok(!saved(T.B.local).length, "revoked: removed");
     H.stop();
+  }
+  { // saved in the browser's storage by an earlier version, this tab's grant one not remembered
+    const H = host(), T = tab(browser()), x = T.page(), p = await x.make(H, code, { expires: hour() });
+    await start(x);
+    const key = "ws:news:" + p.grant.id, r = parseReloadRecord(T.session.get(RELOAD_KEY));
+    T.B.local.set(key, T.session.get(key));
+    T.session.delete(key);
+    const y = T.page();
+    await settle();
+    const q = await y.make(H, { session: r.session, pairingId: r.pairingId, agent: r.agent }, r.grant);
+    ok(q.grant.id === p.grant.id && /Private request/.test(y.d.takeNews()?.text ?? "") && saved(T.session).join() === p.grant.id && !saved(T.B.local).length, "an earlier version's updates of this tab's own grant: moved to its tab's storage, and told", [saved(T.session), saved(T.B.local)]);
+    q.revoke(); H.stop();
   }
   { // two tabs
     const B = browser(), T1 = tab(B), T2 = tab(B), H1 = host(), H2 = host();

@@ -607,6 +607,65 @@ try {
   ok(left === "[]", "no saved update is left in either storage", left);
   ok(Q.errors.length === 0, "no page errors in the second tab", Q.errors);
   H2.stop();
+
+  // ---- a page loaded, and left open, with its agent out of reach: the updates go at the grant's own end (each in a
+  //      fresh browser, on the test's clock: timers of a minute and more fire only as it moves)
+  for (const name of ["not remembered", "remembered", "lost before the reload"]) {
+    const remember = name === "remembered", B3 = await browser(), H3 = delegateHost({ version: "0.8.13", session: "U".repeat(43) }), H4 = delegateHost();
+    const toAllow = async (T) => {
+      await T.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
+      await T.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
+      await T.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
+    };
+    try {
+      const T0 = 1_800_000_000_000, R = await B3.tab({ clock: true });
+      await R.navigate(`${site}/agents/`);
+      await R.ev(`localStorage.setItem('__sbclock', '${T0}')`);
+      await R.navigate(`${site}/agents/?pair=123-456&port=${H3.port}`);
+      await toAllow(R);
+      await R.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1), box = (t) => [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith(t)).querySelector('input'); box('Tasks').click(); if (${remember}) box('Remember this agent').click(); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
+      await connected(R);
+      await H3.call("workspace.create", { path: "/work/notes.txt", content: { text: "alpha\n" } });
+      await startTask(R, "Secret of an hour");
+      const where = remember ? "browser" : "tab", end = H3.grant.expires;
+      const one = await newsIs(R, (n) => n[where].length === 1);
+      ok(one[where].length === 1 && end === T0 + 3600_000, name + ": saved, its grant for an hour", { one, end });
+      if (name === "lost before the reload") {
+        // (stopped under the page: the connection is lost first, and a reload then has no record to come back by)
+        H3.stop();
+        await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
+        ok((await news(R)).tab.join() === one.tab.join(), name + ": Reconnect offered, the page still open: kept");
+        await R.navigate(`${site}/agents/`);
+        const gone = await newsIs(R, (n) => !n.tab.length);
+        ok(!gone.tab.length, name + ": nothing can restore the grant now: removed at page start", gone);
+        continue;
+      }
+      // (else the agent stops while the person is on another page)
+      await R.send("Page.navigate", { url: `${site}/agents/connect/` });
+      await R.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`, 20000);
+      H3.stop();
+      await R.navigate(`${site}/agents/`);
+      if (remember) await sleep(3000); else await R.until(`document.querySelector('#conn-act')?.checkVisibility() && document.querySelector('#conn-act').textContent === 'Reconnect'`, 20000);
+      await R.ev(`window.__sbAdvance(${end - 1})`);
+      await sleep(300);
+      const before = await news(R);
+      ok(before[where].join() === one[where].join() && (await R.ev(`document.querySelector('#connect').textContent`)) !== "Connected", name + ": the page loaded with the agent out of reach, a moment before the end: kept", before);
+      const saved = await R.ev(`JSON.stringify([...Object.entries(sessionStorage), ...Object.entries(localStorage)].find(([k]) => k.includes(':news:')))`);
+      await R.ev(`window.__sbAdvance(${end})`);
+      const after = await newsIs(R, (n) => !n[where].length, 3000);
+      ok(!after[where].length, name + ": the end reached with the page open and nothing connected: removed", after);
+      if (!remember) {
+        // (put back, as if no timer had fired: the next change of the connection finds the grant over by its record)
+        await R.ev(`(() => { const e = ${saved}; sessionStorage.setItem(e[0], e[1]); document.querySelector('#connect').click(); })()`);
+        await R.until(`!!document.querySelector('.sbag-dlg input[type=text]')`);
+        await R.ev(`document.querySelector('.sbag-dlg input[type=text]').value = '${site}/agents/?pair=123-456&port=${H4.port}'`);
+        await toAllow(R);
+        const over = await newsIs(R, (n) => !n.tab.length, 3000);
+        ok(!over.tab.length, name + ": past its end, Reconnect still offered: removed as the connection next changes", over);
+      }
+      ok(R.errors.length === 0, name + ": no page errors", R.errors);
+    } finally { await B3.close(); H3.stop(); H4.stop(); }
+  }
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

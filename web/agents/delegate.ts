@@ -242,8 +242,8 @@ export type KeepFor = {
   tab?: Store | null;
   /** the remembered grants, by pairing id (Workspace.agentGrants) */
   remembered?: () => Promise<Record<string, unknown>>;
-  /** the ids of the unremembered grants this tab may still restore; null while one is being tried or offered */
-  returning?: () => string[] | null;
+  /** the unremembered grants this tab may still restore, each until its own end; null if that can't be told */
+  returning?: () => { id: string; expires: number | null }[] | null;
 };
 
 export class DelegateTasks {
@@ -312,10 +312,10 @@ export class DelegateTasks {
     this.ends.set(id, end);
   }
 
-  /** Remove the saved updates of grants that are over: at page start, and as this page's
-   * connection moves. Kept: the grant in force here; in this tab's storage, one a return may still restore
-   * (`returning`); in this browser's, every remembered grant until its own end, whichever tab it is in. While either
-   * can't be told, nothing of it is removed. */
+  /** Remove the saved updates of grants that are over: at page start, as this page's connection moves, and at the end of
+   * each grant found here, connected or not (a page may load, and stay, with its agent out of reach). Kept: the
+   * grant in force here; in this tab's storage, one a return may still restore (`returning`); in this browser's, every
+   * remembered grant until its own end, whichever tab it is in. While either can't be told, nothing of it is removed. */
   async sweep(): Promise<void> {
     // (after the listeners of the change that asked for it, so the page's own records have moved too)
     await null;
@@ -323,15 +323,30 @@ export class DelegateTasks {
     if (!k) return;
     const live = () => this.p?.grant?.id;
     const back = k.returning?.();
-    if (back) for (const id of idsUnder(k.tab, this.newsPrefix())) if (id !== live() && !back.includes(id)) this.forget(id);
+    for (const g of back ?? []) {
+      this.forgetAt(g.id, g.expires);
+      // (an earlier version saved every grant's updates in the browser's storage: this tab's own grant's come over)
+      try {
+        const was = k.storage.getItem(this.newsPrefix() + g.id);
+        if (was !== null && k.tab) {
+          if (k.tab.getItem(this.newsPrefix() + g.id) === null) k.tab.setItem(this.newsPrefix() + g.id, was);
+          k.storage.removeItem(this.newsPrefix() + g.id);
+        }
+      } catch { /* (no storage) */ }
+    }
+    if (back) for (const id of idsUnder(k.tab, this.newsPrefix())) if (id !== live() && !back.some((g) => g.id === id)) this.forget(id);
     // (what is saved listed first, the grants read after: a grant is kept before any update of it is saved, so another
     //  tab's new one is never taken for one that is gone)
     const saved = idsUnder(k.storage, this.newsPrefix());
     if (!k.remembered || !saved.length) return;
-    let kept: [string, Kept][];
-    try { kept = Object.entries(await k.remembered()) as [string, Kept][]; } catch { return; }
-    kept = kept.filter(([, g]) => g?.grant && (g.grant.expires === null || Date.now() < g.grant.expires));
-    for (const id of saved) if (id !== live() && !kept.some(([, g]) => g.grant.id === id)) this.forget(id);
+    let kept: Kept["grant"][];
+    try { kept = (Object.values(await k.remembered()) as Kept[]).flatMap((x) => x?.grant ?? []); } catch { return; }
+    kept = kept.filter((g) => g.expires === null || Date.now() < g.expires);
+    for (const id of saved) {
+      const g = kept.find((x) => x.id === id);
+      if (g) this.forgetAt(id, g.expires);
+      else if (id !== live() && !back?.some((x) => x.id === id)) this.forget(id);
+    }
   }
 
   takeNews() {
