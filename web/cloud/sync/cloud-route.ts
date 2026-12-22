@@ -8,7 +8,10 @@
 //   - carries the session cookie AND, in Authorization, this session's own cloud token (GET /api/cloud/v1/token), so an
 //     ambient cookie alone drives nothing;
 //   - passes the device-membership hook (memberOf: DEV, the session; A1 adds the verified chain);
-//   - names a volume its account owns (the volume's object checks, on every call).
+//   - names a volume its account owns (the volume's object checks, on every call);
+//   - may say which account the page is for, in x-sagebrush-account (the account's hash): refused (403 "account") when
+//     the session is another's, so a page left open while someone else signs in does nothing as them. A claim of the
+//     account's own volume must say it.
 // Object keys are built here from validated parts, never taken from the request.  There is no delete route.
 //
 //   GET  /api/cloud/v1/token                                   {token, expires_ms}
@@ -27,9 +30,11 @@
 //   GET  /api/cloud/v1/volumes/<vid>/objects/<data|index|snapshots|keys>/<sha256>, .../objects/config   (one Range at most)
 //   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
 //                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}
-//   GET  /api/cloud/v1/own                                     {vid: the account's own volume ("My files"), or null}
-//   POST /api/cloud/v1/own                                     {vid: one of the account's volumes} -> {vid}: claimed as
-//                                                              its own if it has none, else the one it has (set once)
+//   GET  /api/cloud/v1/own                                     {vid: the account's own volume ("My files"), or null,
+//                                                              account: whose it is (the account's hash)}
+//   POST /api/cloud/v1/own                                     {vid: one of the account's volumes} -> {vid, account}:
+//                                                              claimed as its own if it has none, else the one it has
+//                                                              (set once); x-sagebrush-account required
 import { sessionOf, type ShareEnv } from "../share/server.ts";
 import { accountHash, hmacHex, same } from "../../sync-protocol/protocol.ts";
 import { allowed } from "../../sync/env.ts";
@@ -46,6 +51,8 @@ export const CLOUD = {
   tokenMs: 15 * 60_000,
 };
 const PREFIX = "/api/cloud/v1/";
+/** the account a page's request is for (its hash) */
+const ACCOUNT_HEADER = "x-sagebrush-account";
 // (an intersection, as server.ts's Env: SyncEnv and ShareEnv each type SYNC_ACCOUNT by the calls they make)
 export type CloudEnv = VolumeEnv & ShareEnv & {
   SYNC_VOLUME?: Namespace<SyncVolume>;
@@ -182,7 +189,10 @@ export async function authed(req: Request, env: CloudEnv, url: URL): Promise<{ w
   if (!(await tokenOk(env.SYNC_URL_KEY!, who.session, req.headers.get("authorization")))) return no(401, "forbidden", "a cloud token is required");
   const member = await memberOf(env, who);
   if (!member) return no(403, "forbidden", "this device was removed");
-  return { who, owner: await accountHash(who.id), device: member.device };
+  const owner = await accountHash(who.id), page = req.headers.get(ACCOUNT_HEADER);
+  // (the account the page is for, when it says: never another one's session's)
+  if (page !== null && page !== owner) return no(403, "account", "another account is signed in here now: reload this page");
+  return { who, owner, device: member.device };
 }
 
 /** /api/cloud/v1/*, or null for any other path. */
@@ -210,14 +220,16 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   //  checked here first, and the first claim stays)
   if (path.length === 1 && path[0] === "own") {
     const reg = env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("own:" + owner));
-    if (req.method === "GET") return json(200, await reg.ownVolume({ owner }));
+    if (req.method === "GET") return json(200, { ...(await reg.ownVolume({ owner })), account: owner });
     if (req.method !== "POST") return no(405, "invalid", "method");
+    // (set once and for good, so only for the account the page names: authed has checked it is this session's)
+    if (req.headers.get(ACCOUNT_HEADER) === null) return no(400, "invalid", ACCOUNT_HEADER + ": the account this volume is claimed for");
     const b = await body(req);
     if (b instanceof Response) return b;
     if (typeof b.vid !== "string" || !VID.test(b.vid)) return no(400, "invalid", "vid");
     const h = await vol(b.vid).head({ owner });
     if ("error" in h) return fromVol(h, () => json(200, {}));
-    return fromVol(await reg.claimOwnVolume({ owner, vid: b.vid }), (v) => json(200, v));
+    return fromVol(await reg.claimOwnVolume({ owner, vid: b.vid }), (v) => json(200, { ...v, account: owner }));
   }
   if (path[0] !== "volumes") return no(404, "missing", "not found");
   if (path.length === 1) {
