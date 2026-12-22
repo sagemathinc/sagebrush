@@ -914,6 +914,26 @@ def _print_control_order(args):
                 yield name, value
 
 
+def _frame_print_args(call, args):
+    """print(<a data frame>)'s arguments that count.  print.data.frame has digits, quote, right, row.names and max after
+    its `...`, so only their full names reach them: print(d, dig = 3), print(d, 3) and print(d, qu = TRUE) print as
+    print(d) does (R 4.5.3).  What `...` passes on is still checked, print(d, dig = 0) is "invalid printing digits 0":
+    a value that isn't valid digits is refused, and so are two such arguments where one has no name."""
+    kept, passed = [], []
+    for (name, v), (tag, _) in zip(args, call.args):
+        if name not in ("digits", "quote") or tag == name:
+            kept.append((name, v))
+            continue
+        passed.append(tag)
+        if name == "digits" or not tag:
+            d, warning = _digits_integer(v)
+            if v is not NULL and (warning or d is None or not 1 <= d <= 22):
+                raise NotSupported("print() of a data frame with this argument")
+    if len(passed) > 1 and not all(passed):
+        raise NotSupported("print() of a data frame with these arguments")
+    return kept
+
+
 def print_(sess, call, args):
     # (a loaded package's print method for x's class takes the call's arguments: print.tbl_df's width; dispatch.py)
     if sess.s3_methods:
@@ -926,6 +946,8 @@ def print_(sess, call, args):
     # FALSE, R 4.5.3)
     v, digits, width, max_print, quote, right, gap = NULL, None, None, None, None, None, 1
     method = Lang(sym("print.default"), call.args)
+    if any(name == "x" and frames.is_df(a) for name, a in args):
+        args = _frame_print_args(call, args)
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     for name, a in _print_control_order(args):

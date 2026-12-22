@@ -95,3 +95,7 @@ print(d, quote = TRUE); print(d, quote = TRUE, right = FALSE); print(d, quote = 
 print(data.frame(e = c("a\nb", "q\"x", ""), f = factor(c("u\"v", "\u00e9", NA)), i = c(1L, NA, -30L)), quote = TRUE)
 #-- print-quote-data-frame-wide-empty
 options(width = 40); print(head(iris, 2), quote = TRUE); print(iris[0, 1:2], quote = TRUE)
+#-- print-data-frame-abbreviated-arguments
+d <- data.frame(n = c("a", "bbb"), x = c(1.23456, 22))
+print(d, qu = TRUE); print(d, q = NA); print(d, dig = 3); print(d, 3); print(d, digits = 3, quo = TRUE, right = FALSE)
+f <- function(...) print(...); f(d, dig = 3); invisible(lapply(list(d), print, qu = TRUE)); print(c(1.23456, 2), dig = 3)
