@@ -829,6 +829,7 @@ SHIM_NAMES = {
     'FiniteFieldHomomorphism': '_sage_ff',
     'FiniteFieldHomset': '_sage_ff',
     'FiniteField_ext': '_sage_ff',
+    'Fraction': '_sage_modular',
     'FractionFieldElement': '_sage_frac',
     'FractionField_': '_sage_frac',
     'Frame': '_sage_manifolds',

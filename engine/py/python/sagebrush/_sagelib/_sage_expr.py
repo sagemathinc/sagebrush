@@ -281,6 +281,19 @@ def _to_s(v):
             if c != 0:
                 r = r + _expr(c) * t ** i
         return r._s
+    if getattr(v, "_is_nf_element", False):
+        if not v.parent()._embedded():
+            return None  # (SR(v) converts a rational one, but there is no coercion)
+        # (a rational element, or Sage's embedding of a cyclotomic field: zeta_n is e^(2*pi*I/n))
+        try:
+            return _to_s(v._rational_())
+        except TypeError:
+            from _sage_nf import _cyc_data
+            d = _cyc_data(v)
+            if d is None:
+                return None
+            z = [exp(2 * I * pi * j / d[0]) * c for j, c in enumerate(d[1]) if c]
+            return _to_s(sum(z[1:], z[0]))
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:
         return _to_s(sr())
@@ -3307,6 +3320,8 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
+        if getattr(v, "_is_nf_element", False) and v.is_rational():
+            v = v._rational_()
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -6038,6 +6053,8 @@ def floor(*args, **kwds):
     """
     # (*args, **kwds: the signature the Core API recorded for the registered function; the
     # arguments bind as Sage's Function_floor.__call__(x, **kwds): _floor_ceil_bind)
+    if len(args) == 1 and getattr(args[0], "_is_nf_element", False):
+        return args[0].floor()
     return _integer_if_constant(_floor_sym(*args, **kwds), "floor")
 
 
@@ -6054,6 +6071,8 @@ def ceil(*args, **kwds):
     """
     # (*args, **kwds: the signature the Core API recorded for the registered function; the
     # arguments bind as Sage's Function_ceil.__call__(x, **kwds): _floor_ceil_bind)
+    if len(args) == 1 and getattr(args[0], "_is_nf_element", False):
+        return args[0].ceil()
     return _integer_if_constant(_ceil_sym(*args, **kwds), "ceil")
 
 

@@ -6,7 +6,9 @@ engines (sagebrush.modsym, .mf, .ap; WebAssembly in the browser).  Hecke
 polynomials are exact and proven (the engine checks a coefficient bound).
 """
 
+import operator as _operator
 import re as _re
+from fractions import Fraction
 from _sage_ff import _check_residue_list
 from _sage_nf import NumberFieldElement as _NumberFieldElement
 from _sagebrush_lib import mf as _mf, ap as _ap
@@ -24,6 +26,9 @@ def _lcm(a, b):
 
 
 def _factor(n):
+    if n > 10 ** 6:
+        from _sage_ff import _factor_int
+        return _factor_int(n)
     f, p = [], 2
     while p * p <= n:
         if n % p == 0:
@@ -186,6 +191,35 @@ class _Cyc:
     def __bool__(self):
         return any(self.c)
 
+    _is_nf_element = True
+
+    def __getattr__(self, name):
+        # (the public methods of the number field element it stands for)
+        if name[:1] == "_" or not hasattr(_NumberFieldElement, name):
+            raise AttributeError("%r object has no attribute %r" % (type(self).__name__, name))
+        return getattr(self._element(), name)
+
+    def _element(self):
+        return self.parent()(self.c)
+
+    def _rational_(self):
+        if any(self.c[1:]):
+            raise TypeError("Unable to coerce %s to a rational" % (self,))
+        return _qfrac(self.c[0] if self.c else 0)
+
+    def _integer_(self):
+        return self._element()._integer_()
+
+    def as_integer_ratio(self):
+        """(numerator, denominator) of a rational value (as for a number field element)."""
+        return self._rational_().as_integer_ratio()
+
+    def _latex_(self):
+        return self._element()._latex_()
+
+    def __pos__(self):
+        return self
+
     def __int__(self):
         if any(self.c[1:]):
             raise TypeError("cannot convert nonconstant polynomial")
@@ -257,26 +291,32 @@ class _Cyc:
                      for x in (self, other))
 
     def __add__(self, other):
-        if isinstance(other, _NumberFieldElement):
-            return NotImplemented  # let the number field coerce this element
+        if not isinstance(other, _CYC_SCALARS):
+            return self._foreign(other, _operator.add)
         a, b = self._common(other)
         n = max(len(a.c), len(b.c))
         return _Cyc(a.m, [(a.c[i] if i < len(a.c) else 0) + (b.c[i] if i < len(b.c) else 0) for i in range(n)])
 
-    __radd__ = __add__
+    def __radd__(self, other):
+        return self + other if isinstance(other, _CYC_SCALARS) else other + self._element()
+
+    def _foreign(self, other, op):
+        # (number field elements coerce this one; any other operand meets the
+        # number field element it stands for)
+        return NotImplemented if isinstance(other, _NumberFieldElement) else op(self._element(), other)
 
     def __neg__(self):
         return _Cyc(self.m, [-x for x in self.c])
 
     def __sub__(self, other):
-        return self + (-other)
+        return self + (-other) if isinstance(other, _CYC_SCALARS) else self._foreign(other, _operator.sub)
 
     def __rsub__(self, other):
-        return (-self) + other
+        return (-self) + other if isinstance(other, _CYC_SCALARS) else other - self._element()
 
     def __mul__(self, other):
-        if isinstance(other, _NumberFieldElement):
-            return NotImplemented
+        if not isinstance(other, _CYC_SCALARS):
+            return self._foreign(other, _operator.mul)
         if not isinstance(other, _Cyc):
             return _Cyc(self.m, [x * other for x in self.c])
         a, b = self._common(other)
@@ -287,17 +327,22 @@ class _Cyc:
                     r[i + j] += x * y
         return _Cyc._reduce(a.m, r)
 
-    __rmul__ = __mul__
+    def __rmul__(self, other):
+        return self * other if isinstance(other, _CYC_SCALARS) else other * self._element()
 
     def __truediv__(self, other):
+        if not isinstance(other, _CYC_SCALARS + (_NumberFieldElement,)):
+            return self._foreign(other, _operator.truediv)
         if not isinstance(other, (_Cyc, _NumberFieldElement)):
             other = _Cyc(self.m, [other])
         return self * ~other
 
     def __rtruediv__(self, other):
-        return other * ~self
+        return other * ~self if isinstance(other, _CYC_SCALARS) else other / self._element()
 
     def __pow__(self, n):
+        if not isinstance(n, int):
+            return self._element() ** n
         if n < 0:
             return (~self) ** -n
         r, b = _Cyc(self.m, [1] + [0] * max(0, len(self.c) - 1)), self
@@ -314,6 +359,8 @@ class _Cyc:
             a, b = self._common(other)
             n = max(len(a.c), len(b.c))
             return all((a.c[i] if i < len(a.c) else 0) == (b.c[i] if i < len(b.c) else 0) for i in range(n))
+        if type(other).__name__ == "AlgebraicNumber":
+            return NotImplemented  # (compared in QQbar)
         return bool(self.c) and self.c[0] == other and all(x == 0 for x in self.c[1:]) or (not self.c and other == 0)
 
     def __hash__(self):
@@ -322,6 +369,20 @@ class _Cyc:
             return hash(self.c[0]) if self.c else 0
         from _sage_nf import _cyc_hash
         return _cyc_hash(self.m, [_qfrac(c) for c in self.c])
+
+
+_CYC_SCALARS = (_Cyc, int, Fraction)
+
+
+def _by_element(name):
+    def f(self, *args):
+        return getattr(self._element(), name)(*args)
+    f.__name__ = name
+    return f
+
+
+for _name in ("abs", "floor", "ceil", "round", "complex", "floordiv", "rfloordiv", "rpow", "lt", "le", "gt", "ge"):
+    setattr(_Cyc, "__%s__" % _name, _by_element("__%s__" % _name))
 
 
 def _field_order(chi):

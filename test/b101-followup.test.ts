@@ -16,7 +16,8 @@ test("B101 inversion doctest is collected and runs without building the field", 
 const rows = [
   ["inverse coefficients", `
 z = DirichletGroup(5).gen()(2)
-w = ~(float("0.003") + float("0.9999954999898749") * z)
+from fractions import Fraction
+w = ~(Fraction(float("0.003")) + Fraction(float("0.9999954999898749")) * z)
 print(tuple(float(c) for c in w.c))
 `, "(0.0030000000000000005, -0.999995499989875)"],
   ["constant conversions", `
@@ -72,6 +73,40 @@ C = CyclotomicField
 print(C(12)(C(8).gen()^2), C(20)(C(30).gen()^3), C(3)(C(4)(-1)), C(3)(DirichletGroup(5).gen()(2)^2))
 print(len({C(3).gen(), C(6).gen()^2, C(12).gen()^4, C(12).gen()}))
 `, "zeta12^3 zeta20^2 -1 -1\n2"],
+  // Where Sage 10.10 raises, or orders or rounds otherwise: sage-tests/test_cyclotomic_numbers.deviations.md.
+  ["rational values are ordered and exponentiated as numbers", `
+c, K, z = DirichletGroup(3).gen(), CyclotomicField(5), CyclotomicField(4).gen()
+print(c(2) < 1, sorted(c(n) for n in range(6)), max(c.values()), K(-3/2) < 1)
+print(2^c(1), 2^c(2), K(3)^(1/2), c(2)^(1/2), c(2) + AA(1), c(2) + RIF(1), c(2) in RR, K(3) + I)
+t = QQ['t'].gen(); f = t/(t + 1)
+print(f * z, z * f, CC(z), z.n(), complex(z), z * 2.5, exp(c(2)), sqrt(K(-3/2)), sqrt(DirichletGroup(5).gen()(4)))
+print(z + I, matrix([[z]]).det(), discrete_log(2^50, 2, bounds=(0, 100), algorithm='lambda'))
+try:
+    K.gen() < 1
+except TypeError:
+    print("irrational")
+`, `True [-1, -1, 0, 0, 1, 1] 1 True
+2 1/2 sqrt(3) I 0 0 True I + 3
+zeta4*t/(t + 1) zeta4*t/(t + 1) 1.00000000000000*I 1.00000000000000*I 1j 2.50000000000000*I 1/e I*sqrt(3/2) I
+2*I I 50
+irrational`],
+  ["a field without an embedding has no arithmetic with SR or real numbers", `
+v = NumberField(polygen(QQ)^3 - 2, 'u')(3)
+print(QQ(v), SR(v), RR(v), v == RealField(100)(3))
+for w in (SR(1), RIF(1), RR(1)):
+    try:
+        print(v + w)
+    except TypeError:
+        print("TypeError")
+`, "3 3 3.00000000000000 False\nTypeError\nTypeError\nTypeError"],
+  ["the character group modulo a 21-digit prime", `
+G = DirichletGroup(10^20 + 39)
+print(G.order(), kronecker_character(10^20 + 39)(3))
+try:
+    repr(G.gen())
+except MemoryError as e:
+    print(type(e).__name__)
+`, "100000000000000000038 1\nSagebrushMemoryError"],
   ["the compositum's memory guard", `
 import _sage_ffmat as FM
 a, b = CyclotomicField(11).gen(), DirichletGroup(17).gen()(3)

@@ -43,6 +43,8 @@ def _exact_entry(base, x):
         return 0
     if isinstance(x, str):
         return base(x)
+    if getattr(x, "_is_nf_element", False):
+        return x._rational_()  # (refused unless rational)
     return x
 
 
@@ -1757,6 +1759,8 @@ class Matrix:
     def _inexact_lift(self, other):
         """self over other's field when other is an inexact number and self is over ZZ or QQ."""
         F = _inexact_parent(other)
+        if getattr(other, "_is_nf_element", False):
+            F = other.parent()  # (irrational: a rational one is a number by _sr_number)
         if F is None or self._base not in (_sa().ZZ, _sa().QQ):
             return None
         return self.change_ring(F)
@@ -1764,6 +1768,8 @@ class Matrix:
     def _sr_number(self, other):
         """other, a Python float or complex made symbolic when self is over SR
         (as Sage keeps it in SR: 1.5r*M is 1.5*x, not the exact 3/2)."""
+        if getattr(other, "_is_nf_element", False):
+            return _norm(other)
         return _sa().SR(other) if (type(other) is float or type(other) is complex) and self._base is _sa().SR else other
 
     def __truediv__(self, other):
@@ -1781,6 +1787,8 @@ class Matrix:
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage's other.solve_left(self))
             return _ffmat()._matrix_divide(self, other)
+        if getattr(other, "_is_nf_element", False):
+            return self * ~other
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))
@@ -4034,7 +4042,7 @@ def vector(*args):
         # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's
         # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
         import _sage_ff
-        entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else x for x in entries]
+        entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else x._rational_() if getattr(x, "_is_nf_element", False) else x for x in entries]
     if type(ring).__name__ == "SeriesRing_" and not ring._laurent:
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic

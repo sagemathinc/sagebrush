@@ -1,0 +1,1458 @@
+c3(2) :: QQ(v) | -1
+c3(2) :: ZZ(v) | -1
+c3(2) :: Integer(v) | -1
+c3(2) :: Rational(v) | -1
+c3(2) :: RR(v) | -1.00000000000000
+c3(2) :: RDF(v) | -1.0
+c3(2) :: CC(v) | -1.00000000000000
+c3(2) :: CDF(v) | -1.0
+c3(2) :: QQbar(v) | -1
+c3(2) :: AA(v) | -1
+c3(2) :: SR(v) | -1
+c3(2) :: RealField(100)(v) | -1.0000000000000000000000000000
+c3(2) :: ComplexField(80)(v) | -1.0000000000000000000000
+c3(2) :: int(v) | -1
+c3(2) :: float(v) | -1.0
+c3(2) :: complex(v) | (-1+0j)
+c3(2) :: v in ZZ | True
+c3(2) :: v in QQ | True
+c3(2) :: v in QQbar | True
+c3(2) :: GF(7)(v) | 6
+c3(2) :: Mod(v,7) | 6
+c3(2) :: Zmod(9)(v) | 8
+c3(2) :: Qp(5)(v) | 4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + 4*5^7 + 4*5^8 + 4*5^9 + 4*5^10 + 4*5^11 + 4*5^12 + 4*5^13 + 4*5^14 + 4*5^15 + 4*5^16 + 4*5^17 + 4*5^18 + 4*5^19 + O(5^20)
+c3(2) :: gcd(v,4) | 1
+c3(2) :: lcm(v,4) | 4
+c3(2) :: kronecker(v,7) | -1
+c3(2) :: floor(v) | -1
+c3(2) :: ceil(v) | -1
+c3(2) :: round(v) | -1
+c3(2) :: sign(v) | -1
+c3(2) :: sqrt(v) | I
+c3(2) :: abs(v) | 1.00000000000000
+c3(2) :: v//1 | -1
+c3(2) :: v%5 | TypeError
+c3(2) :: +v | -1
+c3(2) :: -v | 1
+c3(2) :: v.n() | -1.00000000000000
+c3(2) :: n(v) | -1.00000000000000
+c3(2) :: N(v,digits=20) | -1.0000000000000000000
+c3(2) :: v.n(100) | -1.0000000000000000000000000000
+c3(2) :: v.conjugate() | -1
+c3(2) :: v.is_zero() | False
+c3(2) :: v.is_one() | False
+c3(2) :: v.is_rational() | True
+c3(2) :: v.is_integral() | True
+c3(2) :: v.is_integer() | True
+c3(2) :: v.denominator() | 1
+c3(2) :: v.numerator() | AttributeError
+c3(2) :: v.norm() | -1
+c3(2) :: v.trace() | -1
+c3(2) :: v.minpoly() | x + 1
+c3(2) :: v.charpoly() | x + 1
+c3(2) :: v.multiplicative_order() | 2
+c3(2) :: v.additive_order() | +Infinity
+c3(2) :: v.is_unit() | True
+c3(2) :: v.is_square() | False
+c3(2) :: v.is_root_of_unity() | AttributeError
+c3(2) :: v.list() | [-1]
+c3(2) :: v.abs() | 1.00000000000000
+c3(2) :: v.sign() | -1
+c3(2) :: v.floor() | -1
+c3(2) :: v.ceil() | -1
+c3(2) :: v.inverse() | -1
+c3(2) :: v.real() | AttributeError
+c3(2) :: v.imag() | AttributeError
+c3(2) :: v.complex_embedding() | -1.00000000000000
+c3(2) :: v.matrix() | [-1]
+c3(2) :: v.vector() | (-1)
+c3(2) :: v.polynomial() | -1
+c3(2) :: v^2 | 1
+c3(2) :: v^-1 | -1
+c3(2) :: bool(v) | True
+c3(2) :: hash(v)==hash(v+0) | True
+c3(2) :: matrix(ZZ,1,1,[v]) | [-1]
+c3(2) :: matrix(QQ,1,1,[v]) | [-1]
+c3(2) :: vector(QQ,[v]) | (-1)
+c3(2) :: vector(ZZ,[v]) | (-1)
+c3(2) :: QQ['t']([v,1]) | t - 1
+c3(2) :: ZZ['t']([v,1]) | t - 1
+c3(2) :: PowerSeriesRing(QQ,'q')([v,1]) | -1 + q
+c3(2) :: PowerSeriesRing(ZZ,'q')([v,1]) | -1 + q
+c3(2) :: LaurentSeriesRing(QQ,'q')([v,1]) | -1 + q
+c3(2) :: QQ['a,b'](v) | -1
+c3(2) :: QQ['t'].gen()+v | t - 1
+c3(2) :: v*QQ['t'].gen() | -t
+c3(2) :: QQ['a,b'].gen(0)+v | a - 1
+c3(2) :: PowerSeriesRing(QQ,'q').gen()+v | -1 + q
+c3(2) :: cos(v) | cos(1)
+c3(2) :: log(v) | I*pi
+c3(2) :: factorial(v) | Infinity
+c3(2) :: binomial(5,v) | 0
+c3(2) :: divisors(v) | [1]
+c3(2) :: is_prime(v) | False
+c3(2) :: v*pi | -pi
+c3(2) :: v*QQbar(2) | -2
+c3(2) :: QQbar(2)*v | -2
+c3(2) :: v==QQ(1) | False
+c3(2) :: v==QQbar(1) | False
+c3(2) :: v+1/3 | -2/3
+c3(2) :: v*c5(2) | NameError
+c3(2) :: v*matrix([[1,2],[3,4]]) | [-1 -2] ; [-3 -4]
+c3(2) :: matrix([[v]]).det() | -1
+c3(2) :: matrix([[v,1],[1,v]]).det() | 0
+c3(2) :: range(10)[v] | TypeError
+c3(2) :: [1,2,3][v] | TypeError
+c3(2) :: latex(v) | -1
+c3(2) :: continued_fraction(v) | [-1]
+c3(0) :: QQ(v) | 0
+c3(0) :: ZZ(v) | 0
+c3(0) :: Integer(v) | 0
+c3(0) :: Rational(v) | 0
+c3(0) :: RR(v) | 0.000000000000000
+c3(0) :: RDF(v) | 0.0
+c3(0) :: CC(v) | 0.000000000000000
+c3(0) :: CDF(v) | 0.0
+c3(0) :: QQbar(v) | 0
+c3(0) :: AA(v) | 0
+c3(0) :: SR(v) | 0
+c3(0) :: RealField(100)(v) | 0.00000000000000000000000000000
+c3(0) :: ComplexField(80)(v) | 0.00000000000000000000000
+c3(0) :: int(v) | 0
+c3(0) :: float(v) | 0.0
+c3(0) :: complex(v) | 0j
+c3(0) :: v in ZZ | True
+c3(0) :: v in QQ | True
+c3(0) :: v in QQbar | True
+c3(0) :: GF(7)(v) | 0
+c3(0) :: Mod(v,7) | 0
+c3(0) :: Zmod(9)(v) | 0
+c3(0) :: Qp(5)(v) | 0
+c3(0) :: gcd(v,4) | 1
+c3(0) :: lcm(v,4) | 0
+c3(0) :: kronecker(v,7) | 0
+c3(0) :: floor(v) | 0
+c3(0) :: ceil(v) | 0
+c3(0) :: round(v) | 0
+c3(0) :: sign(v) | 0
+c3(0) :: sqrt(v) | 0
+c3(0) :: abs(v) | 0.000000000000000
+c3(0) :: v//1 | 0
+c3(0) :: v%5 | TypeError
+c3(0) :: +v | 0
+c3(0) :: -v | 0
+c3(0) :: v.n() | 0.000000000000000
+c3(0) :: n(v) | 0.000000000000000
+c3(0) :: N(v,digits=20) | 0.00000000000000000000
+c3(0) :: v.n(100) | 0.00000000000000000000000000000
+c3(0) :: v.conjugate() | 0
+c3(0) :: v.is_zero() | True
+c3(0) :: v.is_one() | False
+c3(0) :: v.is_rational() | True
+c3(0) :: v.is_integral() | True
+c3(0) :: v.is_integer() | True
+c3(0) :: v.denominator() | 1
+c3(0) :: v.numerator() | AttributeError
+c3(0) :: v.norm() | 0
+c3(0) :: v.trace() | 0
+c3(0) :: v.minpoly() | x
+c3(0) :: v.charpoly() | x
+c3(0) :: v.multiplicative_order() | +Infinity
+c3(0) :: v.additive_order() | 1
+c3(0) :: v.is_unit() | False
+c3(0) :: v.is_square() | True
+c3(0) :: v.is_root_of_unity() | AttributeError
+c3(0) :: v.list() | [0]
+c3(0) :: v.abs() | 0.000000000000000
+c3(0) :: v.sign() | 0
+c3(0) :: v.floor() | 0
+c3(0) :: v.ceil() | 0
+c3(0) :: v.inverse() | ZeroDivisionError
+c3(0) :: v.real() | AttributeError
+c3(0) :: v.imag() | AttributeError
+c3(0) :: v.complex_embedding() | 0.000000000000000
+c3(0) :: v.matrix() | [0]
+c3(0) :: v.vector() | (0)
+c3(0) :: v.polynomial() | 0
+c3(0) :: v^2 | 0
+c3(0) :: v^-1 | ZeroDivisionError
+c3(0) :: bool(v) | False
+c3(0) :: hash(v)==hash(v+0) | True
+c3(0) :: matrix(ZZ,1,1,[v]) | [0]
+c3(0) :: matrix(QQ,1,1,[v]) | [0]
+c3(0) :: vector(QQ,[v]) | (0)
+c3(0) :: vector(ZZ,[v]) | (0)
+c3(0) :: QQ['t']([v,1]) | t
+c3(0) :: ZZ['t']([v,1]) | t
+c3(0) :: PowerSeriesRing(QQ,'q')([v,1]) | q
+c3(0) :: PowerSeriesRing(ZZ,'q')([v,1]) | q
+c3(0) :: LaurentSeriesRing(QQ,'q')([v,1]) | q
+c3(0) :: QQ['a,b'](v) | 0
+c3(0) :: QQ['t'].gen()+v | t
+c3(0) :: v*QQ['t'].gen() | 0
+c3(0) :: QQ['a,b'].gen(0)+v | a
+c3(0) :: PowerSeriesRing(QQ,'q').gen()+v | q
+c3(0) :: exp(v) | 1
+c3(0) :: cos(v) | 1
+c3(0) :: log(v) | -Infinity
+c3(0) :: factorial(v) | 1
+c3(0) :: binomial(5,v) | 1
+c3(0) :: divisors(v) | ArithmeticError
+c3(0) :: is_prime(v) | False
+c3(0) :: v*pi | 0
+c3(0) :: v*QQbar(2) | 0
+c3(0) :: QQbar(2)*v | 0
+c3(0) :: v==QQ(1) | False
+c3(0) :: v==QQbar(1) | False
+c3(0) :: v+1/3 | 1/3
+c3(0) :: v*c5(2) | NameError
+c3(0) :: v*matrix([[1,2],[3,4]]) | [0 0] ; [0 0]
+c3(0) :: matrix([[v]]).det() | 0
+c3(0) :: matrix([[v,1],[1,v]]).det() | -1
+c3(0) :: range(10)[v] | TypeError
+c3(0) :: [1,2,3][v] | TypeError
+c3(0) :: latex(v) | 0
+c3(0) :: continued_fraction(v) | [0]
+c5(4) :: QQ(v) | -1
+c5(4) :: ZZ(v) | -1
+c5(4) :: Integer(v) | -1
+c5(4) :: Rational(v) | -1
+c5(4) :: RR(v) | -1.00000000000000
+c5(4) :: RDF(v) | -1.0
+c5(4) :: CC(v) | -1.00000000000000
+c5(4) :: CDF(v) | -1.0
+c5(4) :: QQbar(v) | -1
+c5(4) :: AA(v) | -1
+c5(4) :: SR(v) | -1
+c5(4) :: RealField(100)(v) | -1.0000000000000000000000000000
+c5(4) :: ComplexField(80)(v) | -1.0000000000000000000000
+c5(4) :: int(v) | -1
+c5(4) :: float(v) | -1.0
+c5(4) :: complex(v) | (-1+0j)
+c5(4) :: v in ZZ | True
+c5(4) :: v in QQ | True
+c5(4) :: v in RR | True
+c5(4) :: v in QQbar | True
+c5(4) :: GF(7)(v) | 6
+c5(4) :: Mod(v,7) | 6
+c5(4) :: Zmod(9)(v) | 8
+c5(4) :: Qp(5)(v) | 4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + 4*5^7 + 4*5^8 + 4*5^9 + 4*5^10 + 4*5^11 + 4*5^12 + 4*5^13 + 4*5^14 + 4*5^15 + 4*5^16 + 4*5^17 + 4*5^18 + 4*5^19 + O(5^20)
+c5(4) :: gcd(v,4) | 1
+c5(4) :: lcm(v,4) | 4
+c5(4) :: kronecker(v,7) | -1
+c5(4) :: floor(v) | -1
+c5(4) :: ceil(v) | -1
+c5(4) :: round(v) | -1
+c5(4) :: sign(v) | -1
+c5(4) :: abs(v) | 1
+c5(4) :: v//1 | -1
+c5(4) :: v%5 | TypeError
+c5(4) :: +v | -1
+c5(4) :: -v | 1
+c5(4) :: v.n() | -1.00000000000000
+c5(4) :: n(v) | -1.00000000000000
+c5(4) :: N(v,digits=20) | -1.0000000000000000000
+c5(4) :: v.n(100) | -1.0000000000000000000000000000
+c5(4) :: v.conjugate() | -1
+c5(4) :: v.is_zero() | False
+c5(4) :: v.is_one() | False
+c5(4) :: v.is_rational() | True
+c5(4) :: v.is_integral() | True
+c5(4) :: v.is_integer() | True
+c5(4) :: v.denominator() | 1
+c5(4) :: v.norm() | 1
+c5(4) :: v.trace() | -2
+c5(4) :: v.minpoly() | x + 1
+c5(4) :: v.charpoly() | x^2 + 2*x + 1
+c5(4) :: v.multiplicative_order() | 2
+c5(4) :: v.additive_order() | +Infinity
+c5(4) :: v.is_unit() | True
+c5(4) :: v.is_square() | True
+c5(4) :: v.is_root_of_unity() | AttributeError
+c5(4) :: v.list() | [-1, 0]
+c5(4) :: v.abs() | 1.00000000000000
+c5(4) :: v.sign() | -1
+c5(4) :: v.floor() | -1
+c5(4) :: v.ceil() | -1
+c5(4) :: v.inverse() | -1
+c5(4) :: v.complex_embedding() | -1.00000000000000
+c5(4) :: v.matrix() | [-1  0] ; [ 0 -1]
+c5(4) :: v.vector() | (-1, 0)
+c5(4) :: v.polynomial() | -1
+c5(4) :: v^2 | 1
+c5(4) :: v^-1 | -1
+c5(4) :: v<1 | True
+c5(4) :: bool(v) | True
+c5(4) :: hash(v)==hash(v+0) | True
+c5(4) :: matrix(ZZ,1,1,[v]) | [-1]
+c5(4) :: matrix(QQ,1,1,[v]) | [-1]
+c5(4) :: vector(QQ,[v]) | (-1)
+c5(4) :: vector(ZZ,[v]) | (-1)
+c5(4) :: QQ['t']([v,1]) | t - 1
+c5(4) :: ZZ['t']([v,1]) | t - 1
+c5(4) :: PowerSeriesRing(QQ,'q')([v,1]) | -1 + q
+c5(4) :: PowerSeriesRing(ZZ,'q')([v,1]) | -1 + q
+c5(4) :: LaurentSeriesRing(QQ,'q')([v,1]) | -1 + q
+c5(4) :: QQ['a,b'](v) | -1
+c5(4) :: QQ['t'].gen()+v | t - 1
+c5(4) :: v*QQ['t'].gen() | -t
+c5(4) :: QQ['a,b'].gen(0)+v | a - 1
+c5(4) :: PowerSeriesRing(QQ,'q').gen()+v | -1 + q
+c5(4) :: cos(v) | cos(1)
+c5(4) :: log(v) | I*pi
+c5(4) :: factorial(v) | Infinity
+c5(4) :: binomial(5,v) | 0
+c5(4) :: divisors(v) | [1]
+c5(4) :: is_prime(v) | False
+c5(4) :: v*pi | -pi
+c5(4) :: v*QQbar(2) | -2
+c5(4) :: QQbar(2)*v | -2
+c5(4) :: v+AA(1) | TypeError
+c5(4) :: v==QQ(1) | False
+c5(4) :: v==QQbar(1) | False
+c5(4) :: v+1/3 | -2/3
+c5(4) :: v*c5(2) | NameError
+c5(4) :: v*matrix([[1,2],[3,4]]) | [-1 -2] ; [-3 -4]
+c5(4) :: matrix([[v]]).det() | -1
+c5(4) :: matrix([[v,1],[1,v]]).det() | 0
+c5(4) :: range(10)[v] | TypeError
+c5(4) :: [1,2,3][v] | TypeError
+c5(4) :: latex(v) | -1
+c5(4) :: continued_fraction(v) | [-1]
+c5(2) :: QQ(v) | TypeError
+c5(2) :: ZZ(v) | TypeError
+c5(2) :: Integer(v) | TypeError
+c5(2) :: Rational(v) | TypeError
+c5(2) :: RR(v) | TypeError
+c5(2) :: RDF(v) | TypeError
+c5(2) :: QQbar(v) | I
+c5(2) :: AA(v) | ValueError
+c5(2) :: SR(v) | I
+c5(2) :: RealField(100)(v) | TypeError
+c5(2) :: int(v) | TypeError
+c5(2) :: float(v) | TypeError
+c5(2) :: v in ZZ | False
+c5(2) :: v in QQ | False
+c5(2) :: v in RR | False
+c5(2) :: v in QQbar | True
+c5(2) :: GF(7)(v) | TypeError
+c5(2) :: Mod(v,7) | TypeError
+c5(2) :: Zmod(9)(v) | TypeError
+c5(2) :: Qp(5)(v) | TypeError
+c5(2) :: gcd(v,4) | 1
+c5(2) :: lcm(v,4) | 1
+c5(2) :: kronecker(v,7) | TypeError
+c5(2) :: floor(v) | ValueError
+c5(2) :: ceil(v) | ValueError
+c5(2) :: round(v) | ValueError
+c5(2) :: sign(v) | sgn(I)
+c5(2) :: sqrt(v) | sqrt(I)
+c5(2) :: abs(v) | 1
+c5(2) :: v//1 | zeta4
+c5(2) :: v%5 | TypeError
+c5(2) :: +v | zeta4
+c5(2) :: -v | -zeta4
+c5(2) :: v.conjugate() | -zeta4
+c5(2) :: v.is_zero() | False
+c5(2) :: v.is_one() | False
+c5(2) :: v.is_rational() | False
+c5(2) :: v.is_integral() | True
+c5(2) :: v.is_integer() | False
+c5(2) :: v.denominator() | 1
+c5(2) :: v.norm() | 1
+c5(2) :: v.trace() | 0
+c5(2) :: v.minpoly() | x^2 + 1
+c5(2) :: v.charpoly() | x^2 + 1
+c5(2) :: v.multiplicative_order() | 4
+c5(2) :: v.additive_order() | +Infinity
+c5(2) :: v.is_unit() | True
+c5(2) :: v.is_square() | False
+c5(2) :: v.is_root_of_unity() | AttributeError
+c5(2) :: v.list() | [0, 1]
+c5(2) :: v.abs() | 1.00000000000000
+c5(2) :: v.sign() | ValueError
+c5(2) :: v.floor() | ValueError
+c5(2) :: v.ceil() | ValueError
+c5(2) :: v.inverse() | -zeta4
+c5(2) :: v.matrix() | [ 0  1] ; [-1  0]
+c5(2) :: v.vector() | (0, 1)
+c5(2) :: v.polynomial() | x
+c5(2) :: v^2 | -1
+c5(2) :: v^-1 | -zeta4
+c5(2) :: bool(v) | True
+c5(2) :: hash(v)==hash(v+0) | True
+c5(2) :: matrix(ZZ,1,1,[v]) | TypeError
+c5(2) :: matrix(QQ,1,1,[v]) | TypeError
+c5(2) :: vector(QQ,[v]) | TypeError
+c5(2) :: vector(ZZ,[v]) | TypeError
+c5(2) :: QQ['t']([v,1]) | TypeError
+c5(2) :: ZZ['t']([v,1]) | TypeError
+c5(2) :: PowerSeriesRing(QQ,'q')([v,1]) | TypeError
+c5(2) :: PowerSeriesRing(ZZ,'q')([v,1]) | TypeError
+c5(2) :: LaurentSeriesRing(QQ,'q')([v,1]) | TypeError
+c5(2) :: QQ['a,b'](v) | TypeError
+c5(2) :: QQ['t'].gen()+v | t + zeta4
+c5(2) :: v*QQ['t'].gen() | zeta4*t
+c5(2) :: QQ['a,b'].gen(0)+v | a + zeta4
+c5(2) :: PowerSeriesRing(QQ,'q').gen()+v | zeta4 + q
+c5(2) :: exp(v) | e^I
+c5(2) :: log(v) | 1/2*I*pi
+c5(2) :: factorial(v) | factorial(I)
+c5(2) :: binomial(5,v) | TypeError
+c5(2) :: is_prime(v) | False
+c5(2) :: v*pi | I*pi
+c5(2) :: v*QQbar(2) | 2*I
+c5(2) :: QQbar(2)*v | 2*I
+c5(2) :: v+AA(1) | TypeError
+c5(2) :: v==QQ(1) | False
+c5(2) :: v==QQbar(1) | False
+c5(2) :: v+1/3 | zeta4 + 1/3
+c5(2) :: v*c5(2) | NameError
+c5(2) :: v*matrix([[1,2],[3,4]]) | [  zeta4 2*zeta4] ; [3*zeta4 4*zeta4]
+c5(2) :: matrix([[v,1],[1,v]]).det() | -2
+c5(2) :: range(10)[v] | TypeError
+c5(2) :: [1,2,3][v] | TypeError
+c5(2) :: latex(v) | \zeta_{4}
+c5(2) :: continued_fraction(v) | ValueError
+c7(6) :: QQ(v) | -1
+c7(6) :: ZZ(v) | -1
+c7(6) :: Integer(v) | -1
+c7(6) :: Rational(v) | -1
+c7(6) :: RR(v) | -1.00000000000000
+c7(6) :: RDF(v) | -1.0
+c7(6) :: CC(v) | -1.00000000000000
+c7(6) :: CDF(v) | -1.0
+c7(6) :: QQbar(v) | -1
+c7(6) :: AA(v) | -1
+c7(6) :: SR(v) | -1
+c7(6) :: RealField(100)(v) | -1.0000000000000000000000000000
+c7(6) :: ComplexField(80)(v) | -1.0000000000000000000000
+c7(6) :: int(v) | -1
+c7(6) :: float(v) | -1.0
+c7(6) :: complex(v) | (-1+0j)
+c7(6) :: v in ZZ | True
+c7(6) :: v in QQ | True
+c7(6) :: v in RR | True
+c7(6) :: v in QQbar | True
+c7(6) :: GF(7)(v) | 6
+c7(6) :: Mod(v,7) | 6
+c7(6) :: Zmod(9)(v) | 8
+c7(6) :: Qp(5)(v) | 4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + 4*5^7 + 4*5^8 + 4*5^9 + 4*5^10 + 4*5^11 + 4*5^12 + 4*5^13 + 4*5^14 + 4*5^15 + 4*5^16 + 4*5^17 + 4*5^18 + 4*5^19 + O(5^20)
+c7(6) :: gcd(v,4) | 1
+c7(6) :: lcm(v,4) | 4
+c7(6) :: kronecker(v,7) | -1
+c7(6) :: floor(v) | -1
+c7(6) :: ceil(v) | -1
+c7(6) :: round(v) | -1
+c7(6) :: sign(v) | -1
+c7(6) :: sqrt(v) | I
+c7(6) :: abs(v) | 1
+c7(6) :: v//1 | -1
+c7(6) :: v%5 | TypeError
+c7(6) :: +v | -1
+c7(6) :: -v | 1
+c7(6) :: v.n() | -1.00000000000000
+c7(6) :: n(v) | -1.00000000000000
+c7(6) :: N(v,digits=20) | -1.0000000000000000000
+c7(6) :: v.n(100) | -1.0000000000000000000000000000
+c7(6) :: v.conjugate() | -1
+c7(6) :: v.is_zero() | False
+c7(6) :: v.is_one() | False
+c7(6) :: v.is_rational() | True
+c7(6) :: v.is_integral() | True
+c7(6) :: v.is_integer() | True
+c7(6) :: v.denominator() | 1
+c7(6) :: v.norm() | 1
+c7(6) :: v.trace() | -2
+c7(6) :: v.minpoly() | x + 1
+c7(6) :: v.charpoly() | x^2 + 2*x + 1
+c7(6) :: v.multiplicative_order() | 2
+c7(6) :: v.additive_order() | +Infinity
+c7(6) :: v.is_unit() | True
+c7(6) :: v.is_square() | False
+c7(6) :: v.is_root_of_unity() | AttributeError
+c7(6) :: v.list() | [-1, 0]
+c7(6) :: v.abs() | 1.00000000000000
+c7(6) :: v.sign() | -1
+c7(6) :: v.floor() | -1
+c7(6) :: v.ceil() | -1
+c7(6) :: v.inverse() | -1
+c7(6) :: v.complex_embedding() | -1.00000000000000
+c7(6) :: v.matrix() | [-1  0] ; [ 0 -1]
+c7(6) :: v.vector() | (-1, 0)
+c7(6) :: v.polynomial() | -1
+c7(6) :: v^2 | 1
+c7(6) :: v^-1 | -1
+c7(6) :: v<1 | True
+c7(6) :: bool(v) | True
+c7(6) :: hash(v)==hash(v+0) | True
+c7(6) :: matrix(ZZ,1,1,[v]) | [-1]
+c7(6) :: matrix(QQ,1,1,[v]) | [-1]
+c7(6) :: vector(QQ,[v]) | (-1)
+c7(6) :: vector(ZZ,[v]) | (-1)
+c7(6) :: QQ['t']([v,1]) | t - 1
+c7(6) :: ZZ['t']([v,1]) | t - 1
+c7(6) :: PowerSeriesRing(QQ,'q')([v,1]) | -1 + q
+c7(6) :: PowerSeriesRing(ZZ,'q')([v,1]) | -1 + q
+c7(6) :: LaurentSeriesRing(QQ,'q')([v,1]) | -1 + q
+c7(6) :: QQ['a,b'](v) | -1
+c7(6) :: QQ['t'].gen()+v | t - 1
+c7(6) :: v*QQ['t'].gen() | -t
+c7(6) :: QQ['a,b'].gen(0)+v | a - 1
+c7(6) :: PowerSeriesRing(QQ,'q').gen()+v | -1 + q
+c7(6) :: cos(v) | cos(1)
+c7(6) :: log(v) | I*pi
+c7(6) :: factorial(v) | Infinity
+c7(6) :: binomial(5,v) | 0
+c7(6) :: divisors(v) | [1]
+c7(6) :: is_prime(v) | False
+c7(6) :: v*pi | -pi
+c7(6) :: v*QQbar(2) | -2
+c7(6) :: QQbar(2)*v | -2
+c7(6) :: v+AA(1) | TypeError
+c7(6) :: v==QQ(1) | False
+c7(6) :: v==QQbar(1) | False
+c7(6) :: v+1/3 | -2/3
+c7(6) :: v*c5(2) | NameError
+c7(6) :: v*matrix([[1,2],[3,4]]) | [-1 -2] ; [-3 -4]
+c7(6) :: matrix([[v]]).det() | -1
+c7(6) :: matrix([[v,1],[1,v]]).det() | 0
+c7(6) :: range(10)[v] | TypeError
+c7(6) :: [1,2,3][v] | TypeError
+c7(6) :: latex(v) | -1
+c7(6) :: continued_fraction(v) | [-1]
+Z5(3) :: QQ(v) | 3
+Z5(3) :: ZZ(v) | 3
+Z5(3) :: Integer(v) | 3
+Z5(3) :: Rational(v) | 3
+Z5(3) :: RR(v) | 3.00000000000000
+Z5(3) :: RDF(v) | 3.0
+Z5(3) :: CC(v) | 3.00000000000000
+Z5(3) :: CDF(v) | 3.0
+Z5(3) :: QQbar(v) | 3
+Z5(3) :: AA(v) | 3
+Z5(3) :: SR(v) | 3
+Z5(3) :: RealField(100)(v) | 3.0000000000000000000000000000
+Z5(3) :: ComplexField(80)(v) | 3.0000000000000000000000
+Z5(3) :: int(v) | 3
+Z5(3) :: float(v) | 3.0
+Z5(3) :: complex(v) | (3+0j)
+Z5(3) :: v in ZZ | True
+Z5(3) :: v in QQ | True
+Z5(3) :: v in RR | True
+Z5(3) :: v in QQbar | True
+Z5(3) :: GF(7)(v) | 3
+Z5(3) :: Mod(v,7) | 3
+Z5(3) :: Zmod(9)(v) | 3
+Z5(3) :: Qp(5)(v) | 3 + O(5^20)
+Z5(3) :: gcd(v,4) | 1
+Z5(3) :: lcm(v,4) | 12
+Z5(3) :: kronecker(v,7) | -1
+Z5(3) :: floor(v) | 3
+Z5(3) :: ceil(v) | 3
+Z5(3) :: round(v) | 3
+Z5(3) :: sign(v) | 1
+Z5(3) :: sqrt(v) | sqrt(3)
+Z5(3) :: abs(v) | 3.00000000000000
+Z5(3) :: v//1 | 3
+Z5(3) :: v%5 | TypeError
+Z5(3) :: +v | 3
+Z5(3) :: -v | -3
+Z5(3) :: v.n() | 3.00000000000000
+Z5(3) :: n(v) | 3.00000000000000
+Z5(3) :: N(v,digits=20) | 3.0000000000000000000
+Z5(3) :: v.n(100) | 3.0000000000000000000000000000
+Z5(3) :: v.conjugate() | 3
+Z5(3) :: v.is_zero() | False
+Z5(3) :: v.is_one() | False
+Z5(3) :: v.is_rational() | True
+Z5(3) :: v.is_integral() | True
+Z5(3) :: v.is_integer() | True
+Z5(3) :: v.denominator() | 1
+Z5(3) :: v.numerator() | AttributeError
+Z5(3) :: v.norm() | 81
+Z5(3) :: v.trace() | 12
+Z5(3) :: v.minpoly() | x - 3
+Z5(3) :: v.charpoly() | x^4 - 12*x^3 + 54*x^2 - 108*x + 81
+Z5(3) :: v.multiplicative_order() | +Infinity
+Z5(3) :: v.additive_order() | +Infinity
+Z5(3) :: v.is_unit() | True
+Z5(3) :: v.is_square() | False
+Z5(3) :: v.is_root_of_unity() | AttributeError
+Z5(3) :: v.list() | [3, 0, 0, 0]
+Z5(3) :: v.abs() | 3.00000000000000
+Z5(3) :: v.sign() | 1
+Z5(3) :: v.floor() | 3
+Z5(3) :: v.ceil() | 3
+Z5(3) :: v.inverse() | 1/3
+Z5(3) :: v.real() | AttributeError
+Z5(3) :: v.imag() | AttributeError
+Z5(3) :: v.complex_embedding() | 3.00000000000000
+Z5(3) :: v.matrix() | [3 0 0 0] ; [0 3 0 0] ; [0 0 3 0] ; [0 0 0 3]
+Z5(3) :: v.vector() | (3, 0, 0, 0)
+Z5(3) :: v.polynomial() | 3
+Z5(3) :: v^2 | 9
+Z5(3) :: v^-1 | 1/3
+Z5(3) :: v<1 | False
+Z5(3) :: bool(v) | True
+Z5(3) :: hash(v)==hash(v+0) | True
+Z5(3) :: matrix(ZZ,1,1,[v]) | [3]
+Z5(3) :: matrix(QQ,1,1,[v]) | [3]
+Z5(3) :: vector(QQ,[v]) | (3)
+Z5(3) :: vector(ZZ,[v]) | (3)
+Z5(3) :: QQ['t']([v,1]) | t + 3
+Z5(3) :: ZZ['t']([v,1]) | t + 3
+Z5(3) :: PowerSeriesRing(QQ,'q')([v,1]) | 3 + q
+Z5(3) :: PowerSeriesRing(ZZ,'q')([v,1]) | 3 + q
+Z5(3) :: LaurentSeriesRing(QQ,'q')([v,1]) | 3 + q
+Z5(3) :: QQ['a,b'](v) | 3
+Z5(3) :: QQ['t'].gen()+v | t + 3
+Z5(3) :: v*QQ['t'].gen() | 3*t
+Z5(3) :: QQ['a,b'].gen(0)+v | a + 3
+Z5(3) :: PowerSeriesRing(QQ,'q').gen()+v | 3 + q
+Z5(3) :: exp(v) | e^3
+Z5(3) :: cos(v) | cos(3)
+Z5(3) :: log(v) | log(3)
+Z5(3) :: factorial(v) | 6
+Z5(3) :: binomial(5,v) | 10
+Z5(3) :: divisors(v) | [1, 3]
+Z5(3) :: is_prime(v) | True
+Z5(3) :: v*pi | 3*pi
+Z5(3) :: v*QQbar(2) | 6
+Z5(3) :: QQbar(2)*v | 6
+Z5(3) :: v+AA(1) | TypeError
+Z5(3) :: v==QQ(1) | False
+Z5(3) :: v==QQbar(1) | False
+Z5(3) :: v+1/3 | 10/3
+Z5(3) :: v*c5(2) | NameError
+Z5(3) :: v*matrix([[1,2],[3,4]]) | [ 3  6] ; [ 9 12]
+Z5(3) :: matrix([[v]]).det() | 3
+Z5(3) :: matrix([[v,1],[1,v]]).det() | 8
+Z5(3) :: range(10)[v] | TypeError
+Z5(3) :: [1,2,3][v] | TypeError
+Z5(3) :: latex(v) | 3
+Z5(3) :: continued_fraction(v) | [3]
+Z5(-3/2) :: QQ(v) | -3/2
+Z5(-3/2) :: ZZ(v) | TypeError
+Z5(-3/2) :: Integer(v) | TypeError
+Z5(-3/2) :: Rational(v) | -3/2
+Z5(-3/2) :: RR(v) | -1.50000000000000
+Z5(-3/2) :: RDF(v) | -1.5
+Z5(-3/2) :: CC(v) | -1.50000000000000
+Z5(-3/2) :: CDF(v) | -1.5
+Z5(-3/2) :: QQbar(v) | -3/2
+Z5(-3/2) :: AA(v) | -3/2
+Z5(-3/2) :: SR(v) | -3/2
+Z5(-3/2) :: RealField(100)(v) | -1.5000000000000000000000000000
+Z5(-3/2) :: ComplexField(80)(v) | -1.5000000000000000000000
+Z5(-3/2) :: int(v) | -1
+Z5(-3/2) :: float(v) | -1.5
+Z5(-3/2) :: complex(v) | (-1.5+0j)
+Z5(-3/2) :: v in ZZ | False
+Z5(-3/2) :: v in QQ | True
+Z5(-3/2) :: v in RR | True
+Z5(-3/2) :: v in QQbar | True
+Z5(-3/2) :: GF(7)(v) | 2
+Z5(-3/2) :: Mod(v,7) | 2
+Z5(-3/2) :: Zmod(9)(v) | 3
+Z5(-3/2) :: Qp(5)(v) | 1 + 2*5 + 2*5^2 + 2*5^3 + 2*5^4 + 2*5^5 + 2*5^6 + 2*5^7 + 2*5^8 + 2*5^9 + 2*5^10 + 2*5^11 + 2*5^12 + 2*5^13 + 2*5^14 + 2*5^15 + 2*5^16 + 2*5^17 + 2*5^18 + 2*5^19 + O(5^20)
+Z5(-3/2) :: gcd(v,4) | 1
+Z5(-3/2) :: lcm(v,4) | 1
+Z5(-3/2) :: kronecker(v,7) | 1
+Z5(-3/2) :: floor(v) | -2
+Z5(-3/2) :: ceil(v) | -1
+Z5(-3/2) :: round(v) | -2
+Z5(-3/2) :: sign(v) | -1
+Z5(-3/2) :: abs(v) | 1.50000000000000
+Z5(-3/2) :: v//1 | -3/2
+Z5(-3/2) :: v%5 | TypeError
+Z5(-3/2) :: +v | -3/2
+Z5(-3/2) :: -v | 3/2
+Z5(-3/2) :: v.n() | -1.50000000000000
+Z5(-3/2) :: n(v) | -1.50000000000000
+Z5(-3/2) :: N(v,digits=20) | -1.5000000000000000000
+Z5(-3/2) :: v.n(100) | -1.5000000000000000000000000000
+Z5(-3/2) :: v.conjugate() | -3/2
+Z5(-3/2) :: v.is_zero() | False
+Z5(-3/2) :: v.is_one() | False
+Z5(-3/2) :: v.is_rational() | True
+Z5(-3/2) :: v.is_integral() | False
+Z5(-3/2) :: v.is_integer() | False
+Z5(-3/2) :: v.denominator() | 2
+Z5(-3/2) :: v.numerator() | AttributeError
+Z5(-3/2) :: v.norm() | 81/16
+Z5(-3/2) :: v.trace() | -6
+Z5(-3/2) :: v.minpoly() | x + 3/2
+Z5(-3/2) :: v.charpoly() | x^4 + 6*x^3 + 27/2*x^2 + 27/2*x + 81/16
+Z5(-3/2) :: v.multiplicative_order() | +Infinity
+Z5(-3/2) :: v.additive_order() | +Infinity
+Z5(-3/2) :: v.is_unit() | True
+Z5(-3/2) :: v.is_square() | False
+Z5(-3/2) :: v.is_root_of_unity() | AttributeError
+Z5(-3/2) :: v.list() | [-3/2, 0, 0, 0]
+Z5(-3/2) :: v.abs() | 1.50000000000000
+Z5(-3/2) :: v.sign() | -1
+Z5(-3/2) :: v.floor() | -2
+Z5(-3/2) :: v.ceil() | -1
+Z5(-3/2) :: v.inverse() | -2/3
+Z5(-3/2) :: v.real() | AttributeError
+Z5(-3/2) :: v.imag() | AttributeError
+Z5(-3/2) :: v.complex_embedding() | -1.50000000000000
+Z5(-3/2) :: v.matrix() | [-3/2    0    0    0] ; [   0 -3/2    0    0] ; [   0    0 -3/2    0] ; [   0    0    0 -3/2]
+Z5(-3/2) :: v.vector() | (-3/2, 0, 0, 0)
+Z5(-3/2) :: v.polynomial() | -3/2
+Z5(-3/2) :: v^2 | 9/4
+Z5(-3/2) :: v^-1 | -2/3
+Z5(-3/2) :: bool(v) | True
+Z5(-3/2) :: hash(v)==hash(v+0) | True
+Z5(-3/2) :: matrix(ZZ,1,1,[v]) | TypeError
+Z5(-3/2) :: matrix(QQ,1,1,[v]) | [-3/2]
+Z5(-3/2) :: vector(QQ,[v]) | (-3/2)
+Z5(-3/2) :: vector(ZZ,[v]) | TypeError
+Z5(-3/2) :: QQ['t']([v,1]) | t - 3/2
+Z5(-3/2) :: ZZ['t']([v,1]) | TypeError
+Z5(-3/2) :: PowerSeriesRing(QQ,'q')([v,1]) | -3/2 + q
+Z5(-3/2) :: PowerSeriesRing(ZZ,'q')([v,1]) | TypeError
+Z5(-3/2) :: LaurentSeriesRing(QQ,'q')([v,1]) | -3/2 + q
+Z5(-3/2) :: QQ['a,b'](v) | -3/2
+Z5(-3/2) :: QQ['t'].gen()+v | t - 3/2
+Z5(-3/2) :: v*QQ['t'].gen() | -3/2*t
+Z5(-3/2) :: QQ['a,b'].gen(0)+v | a - 3/2
+Z5(-3/2) :: PowerSeriesRing(QQ,'q').gen()+v | -3/2 + q
+Z5(-3/2) :: exp(v) | e^(-3/2)
+Z5(-3/2) :: cos(v) | cos(3/2)
+Z5(-3/2) :: factorial(v) | -2*sqrt(pi)
+Z5(-3/2) :: binomial(5,v) | TypeError
+Z5(-3/2) :: divisors(v) | [1, 3]
+Z5(-3/2) :: is_prime(v) | False
+Z5(-3/2) :: v*pi | -3/2*pi
+Z5(-3/2) :: v*QQbar(2) | -3
+Z5(-3/2) :: QQbar(2)*v | -3
+Z5(-3/2) :: v+AA(1) | TypeError
+Z5(-3/2) :: v==QQ(1) | False
+Z5(-3/2) :: v==QQbar(1) | False
+Z5(-3/2) :: v+1/3 | -7/6
+Z5(-3/2) :: v*c5(2) | NameError
+Z5(-3/2) :: v*matrix([[1,2],[3,4]]) | [-3/2   -3] ; [-9/2   -6]
+Z5(-3/2) :: matrix([[v]]).det() | -3/2
+Z5(-3/2) :: matrix([[v,1],[1,v]]).det() | 5/4
+Z5(-3/2) :: range(10)[v] | TypeError
+Z5(-3/2) :: [1,2,3][v] | TypeError
+Z5(-3/2) :: latex(v) | -\frac{3}{2}
+Z5(-3/2) :: continued_fraction(v) | [-2; 2]
+zeta5 :: QQ(v) | TypeError
+zeta5 :: ZZ(v) | TypeError
+zeta5 :: Integer(v) | TypeError
+zeta5 :: Rational(v) | TypeError
+zeta5 :: RR(v) | TypeError
+zeta5 :: RDF(v) | TypeError
+zeta5 :: CC(v) | 0.309016994374947 + 0.951056516295154*I
+zeta5 :: CDF(v) | 0.30901699437494745 + 0.9510565162951535*I
+zeta5 :: QQbar(v) | 0.3090169943749474? + 0.9510565162951536?*I
+zeta5 :: AA(v) | ValueError
+zeta5 :: RealField(100)(v) | TypeError
+zeta5 :: ComplexField(80)(v) | 0.30901699437494742410229 + 0.95105651629515357211644*I
+zeta5 :: int(v) | TypeError
+zeta5 :: float(v) | TypeError
+zeta5 :: complex(v) | (0.30901699437494745+0.9510565162951535j)
+zeta5 :: v in ZZ | False
+zeta5 :: v in QQ | False
+zeta5 :: v in RR | False
+zeta5 :: v in QQbar | True
+zeta5 :: GF(7)(v) | TypeError
+zeta5 :: Mod(v,7) | TypeError
+zeta5 :: Zmod(9)(v) | TypeError
+zeta5 :: Qp(5)(v) | TypeError
+zeta5 :: gcd(v,4) | 1
+zeta5 :: lcm(v,4) | 1
+zeta5 :: kronecker(v,7) | TypeError
+zeta5 :: floor(v) | TypeError
+zeta5 :: ceil(v) | TypeError
+zeta5 :: round(v) | TypeError
+zeta5 :: abs(v) | 1.00000000000000
+zeta5 :: v//1 | zeta5
+zeta5 :: v%5 | TypeError
+zeta5 :: +v | zeta5
+zeta5 :: -v | -zeta5
+zeta5 :: v.n() | 0.309016994374947 + 0.951056516295154*I
+zeta5 :: n(v) | 0.309016994374947 + 0.951056516295154*I
+zeta5 :: N(v,digits=20) | 0.30901699437494742410 + 0.95105651629515357212*I
+zeta5 :: v.n(100) | 0.30901699437494742410229341718 + 0.95105651629515357211643933338*I
+zeta5 :: v.conjugate() | -zeta5^3 - zeta5^2 - zeta5 - 1
+zeta5 :: v.is_zero() | False
+zeta5 :: v.is_one() | False
+zeta5 :: v.is_rational() | False
+zeta5 :: v.is_integral() | True
+zeta5 :: v.is_integer() | False
+zeta5 :: v.denominator() | 1
+zeta5 :: v.numerator() | AttributeError
+zeta5 :: v.norm() | 1
+zeta5 :: v.trace() | -1
+zeta5 :: v.minpoly() | x^4 + x^3 + x^2 + x + 1
+zeta5 :: v.charpoly() | x^4 + x^3 + x^2 + x + 1
+zeta5 :: v.multiplicative_order() | 5
+zeta5 :: v.additive_order() | +Infinity
+zeta5 :: v.is_unit() | True
+zeta5 :: v.is_square() | True
+zeta5 :: v.is_root_of_unity() | AttributeError
+zeta5 :: v.list() | [0, 1, 0, 0]
+zeta5 :: v.abs() | 1.00000000000000
+zeta5 :: v.sign() | TypeError
+zeta5 :: v.floor() | TypeError
+zeta5 :: v.ceil() | TypeError
+zeta5 :: v.inverse() | -zeta5^3 - zeta5^2 - zeta5 - 1
+zeta5 :: v.real() | AttributeError
+zeta5 :: v.imag() | AttributeError
+zeta5 :: v.complex_embedding() | 0.309016994374947 + 0.951056516295154*I
+zeta5 :: v.matrix() | [ 0  1  0  0] ; [ 0  0  1  0] ; [ 0  0  0  1] ; [-1 -1 -1 -1]
+zeta5 :: v.vector() | (0, 1, 0, 0)
+zeta5 :: v.polynomial() | x
+zeta5 :: v^2 | zeta5^2
+zeta5 :: v^-1 | -zeta5^3 - zeta5^2 - zeta5 - 1
+zeta5 :: bool(v) | True
+zeta5 :: hash(v)==hash(v+0) | True
+zeta5 :: matrix(ZZ,1,1,[v]) | TypeError
+zeta5 :: matrix(QQ,1,1,[v]) | TypeError
+zeta5 :: vector(QQ,[v]) | TypeError
+zeta5 :: vector(ZZ,[v]) | TypeError
+zeta5 :: QQ['t']([v,1]) | TypeError
+zeta5 :: ZZ['t']([v,1]) | TypeError
+zeta5 :: PowerSeriesRing(QQ,'q')([v,1]) | TypeError
+zeta5 :: PowerSeriesRing(ZZ,'q')([v,1]) | TypeError
+zeta5 :: LaurentSeriesRing(QQ,'q')([v,1]) | TypeError
+zeta5 :: QQ['a,b'](v) | TypeError
+zeta5 :: QQ['t'].gen()+v | t + zeta5
+zeta5 :: v*QQ['t'].gen() | zeta5*t
+zeta5 :: QQ['a,b'].gen(0)+v | a + zeta5
+zeta5 :: PowerSeriesRing(QQ,'q').gen()+v | zeta5 + q
+zeta5 :: is_prime(v) | False
+zeta5 :: v*QQbar(2) | 0.618033988749895? + 1.902113032590308?*I
+zeta5 :: QQbar(2)*v | 0.618033988749895? + 1.902113032590308?*I
+zeta5 :: v+AA(1) | TypeError
+zeta5 :: v==QQ(1) | False
+zeta5 :: v==QQbar(1) | False
+zeta5 :: v+1/3 | zeta5 + 1/3
+zeta5 :: v*c5(2) | NameError
+zeta5 :: v*matrix([[1,2],[3,4]]) | [  zeta5 2*zeta5] ; [3*zeta5 4*zeta5]
+zeta5 :: range(10)[v] | TypeError
+zeta5 :: [1,2,3][v] | TypeError
+zeta5 :: latex(v) | \zeta_{5}
+zeta5 :: continued_fraction(v) | TypeError
+Q(sqrt2)(3/4) :: QQ(v) | 3/4
+Q(sqrt2)(3/4) :: ZZ(v) | TypeError
+Q(sqrt2)(3/4) :: Integer(v) | TypeError
+Q(sqrt2)(3/4) :: Rational(v) | 3/4
+Q(sqrt2)(3/4) :: RR(v) | 0.750000000000000
+Q(sqrt2)(3/4) :: RDF(v) | 0.75
+Q(sqrt2)(3/4) :: CC(v) | 0.750000000000000
+Q(sqrt2)(3/4) :: CDF(v) | 0.75
+Q(sqrt2)(3/4) :: QQbar(v) | 3/4
+Q(sqrt2)(3/4) :: AA(v) | 3/4
+Q(sqrt2)(3/4) :: SR(v) | 3/4
+Q(sqrt2)(3/4) :: RealField(100)(v) | 0.75000000000000000000000000000
+Q(sqrt2)(3/4) :: ComplexField(80)(v) | 0.75000000000000000000000
+Q(sqrt2)(3/4) :: int(v) | 0
+Q(sqrt2)(3/4) :: float(v) | 0.75
+Q(sqrt2)(3/4) :: complex(v) | (0.75+0j)
+Q(sqrt2)(3/4) :: v in ZZ | False
+Q(sqrt2)(3/4) :: v in QQ | True
+Q(sqrt2)(3/4) :: v in RR | True
+Q(sqrt2)(3/4) :: v in QQbar | True
+Q(sqrt2)(3/4) :: GF(7)(v) | 6
+Q(sqrt2)(3/4) :: Mod(v,7) | 6
+Q(sqrt2)(3/4) :: Zmod(9)(v) | 3
+Q(sqrt2)(3/4) :: Qp(5)(v) | 2 + 5 + 5^2 + 5^3 + 5^4 + 5^5 + 5^6 + 5^7 + 5^8 + 5^9 + 5^10 + 5^11 + 5^12 + 5^13 + 5^14 + 5^15 + 5^16 + 5^17 + 5^18 + 5^19 + O(5^20)
+Q(sqrt2)(3/4) :: gcd(v,4) | 1
+Q(sqrt2)(3/4) :: lcm(v,4) | 1
+Q(sqrt2)(3/4) :: kronecker(v,7) | -1
+Q(sqrt2)(3/4) :: floor(v) | 0
+Q(sqrt2)(3/4) :: ceil(v) | 1
+Q(sqrt2)(3/4) :: round(v) | 1
+Q(sqrt2)(3/4) :: sign(v) | 1
+Q(sqrt2)(3/4) :: sqrt(v) | 1/2*sqrt(3)
+Q(sqrt2)(3/4) :: abs(v) | 3/4
+Q(sqrt2)(3/4) :: v//1 | 3/4
+Q(sqrt2)(3/4) :: v%5 | TypeError
+Q(sqrt2)(3/4) :: +v | 3/4
+Q(sqrt2)(3/4) :: -v | -3/4
+Q(sqrt2)(3/4) :: v.n() | 0.750000000000000
+Q(sqrt2)(3/4) :: n(v) | 0.750000000000000
+Q(sqrt2)(3/4) :: N(v,digits=20) | 0.75000000000000000000
+Q(sqrt2)(3/4) :: v.n(100) | 0.75000000000000000000000000000
+Q(sqrt2)(3/4) :: v.conjugate() | 3/4
+Q(sqrt2)(3/4) :: v.is_zero() | False
+Q(sqrt2)(3/4) :: v.is_one() | False
+Q(sqrt2)(3/4) :: v.is_rational() | True
+Q(sqrt2)(3/4) :: v.is_integral() | False
+Q(sqrt2)(3/4) :: v.is_integer() | False
+Q(sqrt2)(3/4) :: v.denominator() | 4
+Q(sqrt2)(3/4) :: v.norm() | 9/16
+Q(sqrt2)(3/4) :: v.trace() | 3/2
+Q(sqrt2)(3/4) :: v.minpoly() | x - 3/4
+Q(sqrt2)(3/4) :: v.charpoly() | x^2 - 3/2*x + 9/16
+Q(sqrt2)(3/4) :: v.multiplicative_order() | +Infinity
+Q(sqrt2)(3/4) :: v.additive_order() | +Infinity
+Q(sqrt2)(3/4) :: v.is_unit() | True
+Q(sqrt2)(3/4) :: v.is_square() | False
+Q(sqrt2)(3/4) :: v.is_root_of_unity() | AttributeError
+Q(sqrt2)(3/4) :: v.list() | [3/4, 0]
+Q(sqrt2)(3/4) :: v.abs() | 3/4
+Q(sqrt2)(3/4) :: v.sign() | 1
+Q(sqrt2)(3/4) :: v.floor() | 0
+Q(sqrt2)(3/4) :: v.ceil() | 1
+Q(sqrt2)(3/4) :: v.inverse() | 4/3
+Q(sqrt2)(3/4) :: v.complex_embedding() | 0.750000000000000
+Q(sqrt2)(3/4) :: v.matrix() | [3/4   0] ; [  0 3/4]
+Q(sqrt2)(3/4) :: v.vector() | (3/4, 0)
+Q(sqrt2)(3/4) :: v.polynomial() | 3/4
+Q(sqrt2)(3/4) :: v^2 | 9/16
+Q(sqrt2)(3/4) :: v^-1 | 4/3
+Q(sqrt2)(3/4) :: v<1 | True
+Q(sqrt2)(3/4) :: bool(v) | True
+Q(sqrt2)(3/4) :: hash(v)==hash(v+0) | True
+Q(sqrt2)(3/4) :: matrix(ZZ,1,1,[v]) | TypeError
+Q(sqrt2)(3/4) :: matrix(QQ,1,1,[v]) | [3/4]
+Q(sqrt2)(3/4) :: vector(QQ,[v]) | (3/4)
+Q(sqrt2)(3/4) :: vector(ZZ,[v]) | TypeError
+Q(sqrt2)(3/4) :: QQ['t']([v,1]) | t + 3/4
+Q(sqrt2)(3/4) :: ZZ['t']([v,1]) | TypeError
+Q(sqrt2)(3/4) :: PowerSeriesRing(QQ,'q')([v,1]) | 3/4 + q
+Q(sqrt2)(3/4) :: PowerSeriesRing(ZZ,'q')([v,1]) | TypeError
+Q(sqrt2)(3/4) :: LaurentSeriesRing(QQ,'q')([v,1]) | 3/4 + q
+Q(sqrt2)(3/4) :: QQ['a,b'](v) | 3/4
+Q(sqrt2)(3/4) :: QQ['t'].gen()+v | t + 3/4
+Q(sqrt2)(3/4) :: v*QQ['t'].gen() | 3/4*t
+Q(sqrt2)(3/4) :: QQ['a,b'].gen(0)+v | a + 3/4
+Q(sqrt2)(3/4) :: PowerSeriesRing(QQ,'q').gen()+v | 3/4 + q
+Q(sqrt2)(3/4) :: exp(v) | e^(3/4)
+Q(sqrt2)(3/4) :: cos(v) | cos(3/4)
+Q(sqrt2)(3/4) :: log(v) | log(3/4)
+Q(sqrt2)(3/4) :: factorial(v) | gamma(7/4)
+Q(sqrt2)(3/4) :: binomial(5,v) | TypeError
+Q(sqrt2)(3/4) :: divisors(v) | [1, 3]
+Q(sqrt2)(3/4) :: is_prime(v) | False
+Q(sqrt2)(3/4) :: v*pi | 3/4*pi
+Q(sqrt2)(3/4) :: v*QQbar(2) | 3/2
+Q(sqrt2)(3/4) :: QQbar(2)*v | 3/2
+Q(sqrt2)(3/4) :: v+AA(1) | 7/4
+Q(sqrt2)(3/4) :: v==QQ(1) | False
+Q(sqrt2)(3/4) :: v==QQbar(1) | False
+Q(sqrt2)(3/4) :: v+1/3 | 13/12
+Q(sqrt2)(3/4) :: v*c5(2) | NameError
+Q(sqrt2)(3/4) :: v*matrix([[1,2],[3,4]]) | [3/4 3/2] ; [9/4   3]
+Q(sqrt2)(3/4) :: matrix([[v]]).det() | 3/4
+Q(sqrt2)(3/4) :: matrix([[v,1],[1,v]]).det() | -7/16
+Q(sqrt2)(3/4) :: range(10)[v] | TypeError
+Q(sqrt2)(3/4) :: [1,2,3][v] | TypeError
+Q(sqrt2)(3/4) :: latex(v) | \frac{3}{4}
+Q(sqrt2)(3/4) :: continued_fraction(v) | [0; 1, 3]
+c3(2)+t | t - 1
+t+c3(2) | t - 1
+c3(2)*t | -t
+t*c3(2) | -t
+c3(2)-t | -t - 1
+t-c3(2) | t + 1
+t/c3(2) | -t
+c3(2)+Z | t - 1
+Z+c3(2) | t - 1
+c3(2)*Z | -t
+Z*c3(2) | -t
+c3(2)-Z | -t - 1
+Z-c3(2) | t + 1
+Z/c3(2) | -t
+c3(2)+a | a - 1
+a+c3(2) | a - 1
+c3(2)*a | -a
+a*c3(2) | -a
+c3(2)-a | -a - 1
+a-c3(2) | a + 1
+a/c3(2) | -a
+c3(2)/a | (-1)/a
+c3(2)+q | -1 + q
+q+c3(2) | -1 + q
+c3(2)*q | -q
+q*c3(2) | -q
+c3(2)-q | -1 - q
+q-c3(2) | 1 + q
+q/c3(2) | -q
+c3(2)/q | -q^-1
+c3(2)+w | -1 + w
+w+c3(2) | -1 + w
+c3(2)*w | -w
+w*c3(2) | -w
+c3(2)-w | -1 - w
+w-c3(2) | 1 + w
+w/c3(2) | -w
+c3(2)/w | -w^-1
+c3(2)*A | [-1 -2] ; [-3 -4]
+A*c3(2) | [-1 -2] ; [-3 -4]
+A/c3(2) | [-1 -2] ; [-3 -4]
+A+c3(2) | [0 2] ; [3 3]
+c3(2)-A | [-2 -2] ; [-3 -5]
+c3(2)*B | [  -1   -2] ; [  -3 -4/3]
+B*c3(2) | [  -1   -2] ; [  -3 -4/3]
+B/c3(2) | [  -1   -2] ; [  -3 -4/3]
+B+c3(2) | [  0   2] ; [  3 1/3]
+c3(2)-B | [  -2   -2] ; [  -3 -7/3]
+c3(2)*V | (-1, -2)
+V*c3(2) | (-1, -2)
+V/c3(2) | (-1, -2)
+c5(4)+t | t - 1
+t+c5(4) | t - 1
+c5(4)*t | -t
+t*c5(4) | -t
+c5(4)-t | -t - 1
+t-c5(4) | t + 1
+t/c5(4) | -t
+c5(4)+Z | t - 1
+Z+c5(4) | t - 1
+c5(4)*Z | -t
+Z*c5(4) | -t
+c5(4)-Z | -t - 1
+Z-c5(4) | t + 1
+Z/c5(4) | -t
+c5(4)+a | a - 1
+a+c5(4) | a - 1
+c5(4)*a | -a
+a*c5(4) | -a
+c5(4)-a | -a - 1
+a-c5(4) | a + 1
+a/c5(4) | -a
+c5(4)/a | (-1)/a
+c5(4)+q | -1 + q
+q+c5(4) | -1 + q
+c5(4)*q | -q
+q*c5(4) | -q
+c5(4)-q | -1 - q
+q-c5(4) | 1 + q
+q/c5(4) | -q
+c5(4)/q | -q^-1
+c5(4)+w | -1 + w
+w+c5(4) | -1 + w
+c5(4)*w | -w
+w*c5(4) | -w
+c5(4)-w | -1 - w
+w-c5(4) | 1 + w
+w/c5(4) | -w
+c5(4)/w | -w^-1
+c5(4)*A | [-1 -2] ; [-3 -4]
+A*c5(4) | [-1 -2] ; [-3 -4]
+A/c5(4) | [-1 -2] ; [-3 -4]
+A+c5(4) | [0 2] ; [3 3]
+c5(4)-A | [-2 -2] ; [-3 -5]
+c5(4)*B | [  -1   -2] ; [  -3 -4/3]
+B*c5(4) | [  -1   -2] ; [  -3 -4/3]
+B/c5(4) | [  -1   -2] ; [  -3 -4/3]
+B+c5(4) | [  0   2] ; [  3 1/3]
+c5(4)-B | [  -2   -2] ; [  -3 -7/3]
+c5(4)*V | (-1, -2)
+V*c5(4) | (-1, -2)
+V/c5(4) | (-1, -2)
+c5(2)+t | t + zeta4
+t+c5(2) | t + zeta4
+c5(2)*t | zeta4*t
+t*c5(2) | zeta4*t
+c5(2)-t | -t + zeta4
+t-c5(2) | t - zeta4
+t/c5(2) | -zeta4*t
+c5(2)/t | zeta4/t
+c5(2)+Z | t + zeta4
+Z+c5(2) | t + zeta4
+c5(2)*Z | zeta4*t
+Z*c5(2) | zeta4*t
+c5(2)-Z | -t + zeta4
+Z-c5(2) | t - zeta4
+Z/c5(2) | -zeta4*t
+c5(2)/Z | zeta4/t
+c5(2)+a | a + zeta4
+a+c5(2) | a + zeta4
+c5(2)*a | zeta4*a
+a*c5(2) | zeta4*a
+c5(2)-a | -a + zeta4
+a-c5(2) | a + (-zeta4)
+a/c5(2) | (-zeta4)*a
+c5(2)/a | zeta4/a
+c5(2)+q | zeta4 + q
+q+c5(2) | zeta4 + q
+c5(2)*q | zeta4*q
+q*c5(2) | zeta4*q
+c5(2)-q | zeta4 - q
+q-c5(2) | -zeta4 + q
+q/c5(2) | -zeta4*q
+c5(2)/q | zeta4*q^-1
+c5(2)+w | zeta4 + w
+w+c5(2) | zeta4 + w
+c5(2)*w | zeta4*w
+w*c5(2) | zeta4*w
+c5(2)-w | zeta4 - w
+w-c5(2) | -zeta4 + w
+w/c5(2) | -zeta4*w
+c5(2)/w | zeta4*w^-1
+c5(2)*A | [  zeta4 2*zeta4] ; [3*zeta4 4*zeta4]
+A*c5(2) | [  zeta4 2*zeta4] ; [3*zeta4 4*zeta4]
+A/c5(2) | [  -zeta4 -2*zeta4] ; [-3*zeta4 -4*zeta4]
+A+c5(2) | [zeta4 + 1         2] ; [        3 zeta4 + 4]
+c5(2)-A | [zeta4 - 1        -2] ; [       -3 zeta4 - 4]
+c5(2)*B | [    zeta4   2*zeta4] ; [  3*zeta4 4/3*zeta4]
+B*c5(2) | [    zeta4   2*zeta4] ; [  3*zeta4 4/3*zeta4]
+B/c5(2) | [    -zeta4   -2*zeta4] ; [  -3*zeta4 -4/3*zeta4]
+B+c5(2) | [  zeta4 + 1           2] ; [          3 zeta4 + 4/3]
+c5(2)-B | [  zeta4 - 1          -2] ; [         -3 zeta4 - 4/3]
+c5(2)*V | (zeta4, 2*zeta4)
+V*c5(2) | (zeta4, 2*zeta4)
+V/c5(2) | (-zeta4, -2*zeta4)
+Z5(3)+t | t + 3
+t+Z5(3) | t + 3
+Z5(3)*t | 3*t
+t*Z5(3) | 3*t
+Z5(3)-t | -t + 3
+t-Z5(3) | t - 3
+t/Z5(3) | 1/3*t
+Z5(3)/t | 3/t
+Z5(3)+Z | t + 3
+Z+Z5(3) | t + 3
+Z5(3)*Z | 3*t
+Z*Z5(3) | 3*t
+Z5(3)-Z | -t + 3
+Z-Z5(3) | t - 3
+Z/Z5(3) | 1/3*t
+Z5(3)/Z | 3/t
+Z5(3)+a | a + 3
+a+Z5(3) | a + 3
+Z5(3)*a | 3*a
+a*Z5(3) | 3*a
+Z5(3)-a | -a + 3
+a-Z5(3) | a - 3
+a/Z5(3) | 1/3*a
+Z5(3)/a | 3/a
+Z5(3)+q | 3 + q
+q+Z5(3) | 3 + q
+Z5(3)*q | 3*q
+q*Z5(3) | 3*q
+Z5(3)-q | 3 - q
+q-Z5(3) | -3 + q
+q/Z5(3) | 1/3*q
+Z5(3)/q | 3*q^-1
+Z5(3)+w | 3 + w
+w+Z5(3) | 3 + w
+Z5(3)*w | 3*w
+w*Z5(3) | 3*w
+Z5(3)-w | 3 - w
+w-Z5(3) | -3 + w
+w/Z5(3) | 1/3*w
+Z5(3)/w | 3*w^-1
+Z5(3)*A | [ 3  6] ; [ 9 12]
+A*Z5(3) | [ 3  6] ; [ 9 12]
+A/Z5(3) | [1/3 2/3] ; [  1 4/3]
+A+Z5(3) | [4 2] ; [3 7]
+Z5(3)-A | [ 2 -2] ; [-3 -1]
+Z5(3)*B | [3 6] ; [9 4]
+B*Z5(3) | [3 6] ; [9 4]
+B/Z5(3) | [1/3 2/3] ; [  1 4/9]
+B+Z5(3) | [   4    2] ; [   3 13/3]
+Z5(3)-B | [  2  -2] ; [ -3 5/3]
+Z5(3)*V | (3, 6)
+V*Z5(3) | (3, 6)
+V/Z5(3) | (1/3, 2/3)
+zeta5+t | t + zeta5
+t+zeta5 | t + zeta5
+zeta5*t | zeta5*t
+t*zeta5 | zeta5*t
+zeta5-t | -t + zeta5
+t-zeta5 | t - zeta5
+t/zeta5 | (-zeta5^3 - zeta5^2 - zeta5 - 1)*t
+zeta5/t | zeta5/t
+zeta5+Z | t + zeta5
+Z+zeta5 | t + zeta5
+zeta5*Z | zeta5*t
+Z*zeta5 | zeta5*t
+zeta5-Z | -t + zeta5
+Z-zeta5 | t - zeta5
+Z/zeta5 | (-zeta5^3 - zeta5^2 - zeta5 - 1)*t
+zeta5/Z | zeta5/t
+zeta5+a | a + zeta5
+a+zeta5 | a + zeta5
+zeta5*a | zeta5*a
+a*zeta5 | zeta5*a
+zeta5-a | -a + zeta5
+a-zeta5 | a + (-zeta5)
+a/zeta5 | (-zeta5^3 - zeta5^2 - zeta5 - 1)*a
+zeta5/a | zeta5/a
+zeta5+q | zeta5 + q
+q+zeta5 | zeta5 + q
+zeta5*q | zeta5*q
+q*zeta5 | zeta5*q
+zeta5-q | zeta5 - q
+q-zeta5 | -zeta5 + q
+q/zeta5 | (-zeta5^3 - zeta5^2 - zeta5 - 1)*q
+zeta5/q | zeta5*q^-1
+zeta5+w | zeta5 + w
+w+zeta5 | zeta5 + w
+zeta5*w | zeta5*w
+w*zeta5 | zeta5*w
+zeta5-w | zeta5 - w
+w-zeta5 | -zeta5 + w
+w/zeta5 | (-zeta5^3 - zeta5^2 - zeta5 - 1)*w
+zeta5/w | zeta5*w^-1
+zeta5*A | [  zeta5 2*zeta5] ; [3*zeta5 4*zeta5]
+A*zeta5 | [  zeta5 2*zeta5] ; [3*zeta5 4*zeta5]
+A/zeta5 | [      -zeta5^3 - zeta5^2 - zeta5 - 1 -2*zeta5^3 - 2*zeta5^2 - 2*zeta5 - 2] ; [-3*zeta5^3 - 3*zeta5^2 - 3*zeta5 - 3 -4*zeta5^3 - 4*zeta5^2 - 4*zeta5 - 4]
+A+zeta5 | [zeta5 + 1         2] ; [        3 zeta5 + 4]
+zeta5-A | [zeta5 - 1        -2] ; [       -3 zeta5 - 4]
+zeta5*B | [    zeta5   2*zeta5] ; [  3*zeta5 4/3*zeta5]
+B*zeta5 | [    zeta5   2*zeta5] ; [  3*zeta5 4/3*zeta5]
+B/zeta5 | [              -zeta5^3 - zeta5^2 - zeta5 - 1         -2*zeta5^3 - 2*zeta5^2 - 2*zeta5 - 2] ; [        -3*zeta5^3 - 3*zeta5^2 - 3*zeta5 - 3 -4/3*zeta5^3 - 4/3*zeta5^2 - 4/3*zeta5 - 4/3]
+B+zeta5 | [  zeta5 + 1           2] ; [          3 zeta5 + 4/3]
+zeta5-B | [  zeta5 - 1          -2] ; [         -3 zeta5 - 4/3]
+zeta5*V | (zeta5, 2*zeta5)
+V*zeta5 | (zeta5, 2*zeta5)
+V/zeta5 | (-zeta5^3 - zeta5^2 - zeta5 - 1, -2*zeta5^3 - 2*zeta5^2 - 2*zeta5 - 2)
+Q(sqrt2)(3/4)+t | t + 3/4
+t+Q(sqrt2)(3/4) | t + 3/4
+Q(sqrt2)(3/4)*t | 3/4*t
+t*Q(sqrt2)(3/4) | 3/4*t
+Q(sqrt2)(3/4)-t | -t + 3/4
+t-Q(sqrt2)(3/4) | t - 3/4
+t/Q(sqrt2)(3/4) | 4/3*t
+Q(sqrt2)(3/4)/t | 3/4/t
+Q(sqrt2)(3/4)+Z | t + 3/4
+Z+Q(sqrt2)(3/4) | t + 3/4
+Q(sqrt2)(3/4)*Z | 3/4*t
+Z*Q(sqrt2)(3/4) | 3/4*t
+Q(sqrt2)(3/4)-Z | -t + 3/4
+Z-Q(sqrt2)(3/4) | t - 3/4
+Z/Q(sqrt2)(3/4) | 4/3*t
+Q(sqrt2)(3/4)/Z | 3/4/t
+Q(sqrt2)(3/4)+a | a + 3/4
+a+Q(sqrt2)(3/4) | a + 3/4
+Q(sqrt2)(3/4)*a | 3/4*a
+a*Q(sqrt2)(3/4) | 3/4*a
+Q(sqrt2)(3/4)-a | -a + 3/4
+a-Q(sqrt2)(3/4) | a - 3/4
+a/Q(sqrt2)(3/4) | 4/3*a
+Q(sqrt2)(3/4)/a | 3/4/a
+Q(sqrt2)(3/4)+q | 3/4 + q
+q+Q(sqrt2)(3/4) | 3/4 + q
+Q(sqrt2)(3/4)*q | 3/4*q
+q*Q(sqrt2)(3/4) | 3/4*q
+Q(sqrt2)(3/4)-q | 3/4 - q
+q-Q(sqrt2)(3/4) | -3/4 + q
+q/Q(sqrt2)(3/4) | 4/3*q
+Q(sqrt2)(3/4)/q | 3/4*q^-1
+Q(sqrt2)(3/4)+w | 3/4 + w
+w+Q(sqrt2)(3/4) | 3/4 + w
+Q(sqrt2)(3/4)*w | 3/4*w
+w*Q(sqrt2)(3/4) | 3/4*w
+Q(sqrt2)(3/4)-w | 3/4 - w
+w-Q(sqrt2)(3/4) | -3/4 + w
+w/Q(sqrt2)(3/4) | 4/3*w
+Q(sqrt2)(3/4)/w | 3/4*w^-1
+Q(sqrt2)(3/4)*A | [3/4 3/2] ; [9/4   3]
+A*Q(sqrt2)(3/4) | [3/4 3/2] ; [9/4   3]
+A/Q(sqrt2)(3/4) | [ 4/3  8/3] ; [   4 16/3]
+A+Q(sqrt2)(3/4) | [ 7/4    2] ; [   3 19/4]
+Q(sqrt2)(3/4)-A | [ -1/4    -2] ; [   -3 -13/4]
+Q(sqrt2)(3/4)*B | [3/4 3/2] ; [9/4   1]
+B*Q(sqrt2)(3/4) | [3/4 3/2] ; [9/4   1]
+B/Q(sqrt2)(3/4) | [ 4/3  8/3] ; [   4 16/9]
+B+Q(sqrt2)(3/4) | [  7/4     2] ; [    3 25/12]
+Q(sqrt2)(3/4)-B | [ -1/4    -2] ; [   -3 -7/12]
+Q(sqrt2)(3/4)*V | (3/4, 3/2)
+V*Q(sqrt2)(3/4) | (3/4, 3/2)
+V/Q(sqrt2)(3/4) | (4/3, 8/3)
+c3(2)+2.0r | TypeError
+c3(2)+2.0r | TypeError
+2.0r-c3(2) | TypeError
+2.0r*c3(2) | TypeError
+c3(2)/2.0r | TypeError
+c3(2)==2.0r | False
+c3(2)+2.5 | TypeError
+c3(2)+2.5 | TypeError
+2.5-c3(2) | TypeError
+2.5*c3(2) | TypeError
+c3(2)/2.5 | TypeError
+c3(2)==2.5 | False
+c3(2)+RDF(2) | TypeError
+c3(2)+RDF(2) | TypeError
+RDF(2)-c3(2) | TypeError
+RDF(2)*c3(2) | TypeError
+c3(2)/RDF(2) | TypeError
+c3(2)==RDF(2) | False
+c3(2)+CC(2,1) | Complex Field with 53 bits of precision
+c3(2)+CC(2,1) | 1.00000000000000 + 1.00000000000000*I
+CC(2,1)-c3(2) | 3.00000000000000 + 1.00000000000000*I
+CC(2,1)*c3(2) | -2.00000000000000 - 1.00000000000000*I
+c3(2)/CC(2,1) | -0.400000000000000 + 0.200000000000000*I
+c3(2)==CC(2,1) | False
+c3(2)+RealField(100)(2) | TypeError
+c3(2)+RealField(100)(2) | TypeError
+RealField(100)(2)-c3(2) | TypeError
+RealField(100)(2)*c3(2) | TypeError
+c3(2)/RealField(100)(2) | TypeError
+c3(2)==RealField(100)(2) | False
+c3(2)+ComplexField(30)(2) | Complex Field with 30 bits of precision
+c3(2)+ComplexField(30)(2) | 1.0000000
+ComplexField(30)(2)-c3(2) | 3.0000000
+ComplexField(30)(2)*c3(2) | -2.0000000
+c3(2)/ComplexField(30)(2) | -0.50000000
+c3(2)==ComplexField(30)(2) | False
+c3(2)+2.0jr | <class 'complex'>
+c3(2)+2.0jr | (-1+2j)
+2.0jr-c3(2) | (1+2j)
+2.0jr*c3(2) | (-0-2j)
+c3(2)/2.0jr | 0.5j
+c3(2)==2.0jr | False
+c5(4)+2.0r | Complex Double Field
+c5(4)+2.0r | 1.0
+2.0r-c5(4) | 3.0
+2.0r*c5(4) | -2.0
+c5(4)/2.0r | -0.5
+c5(4)==2.0r | False
+c5(4)+2.5 | Complex Field with 53 bits of precision
+c5(4)+2.5 | 1.50000000000000
+2.5-c5(4) | 3.50000000000000
+2.5*c5(4) | -2.50000000000000
+c5(4)/2.5 | -0.400000000000000
+c5(4)==2.5 | False
+c5(4)+RDF(2) | Complex Double Field
+c5(4)+RDF(2) | 1.0
+RDF(2)-c5(4) | 3.0
+RDF(2)*c5(4) | -2.0
+c5(4)/RDF(2) | -0.5
+c5(4)==RDF(2) | False
+c5(4)+CC(2,1) | Complex Field with 53 bits of precision
+c5(4)+CC(2,1) | 1.00000000000000 + 1.00000000000000*I
+CC(2,1)-c5(4) | 3.00000000000000 + 1.00000000000000*I
+CC(2,1)*c5(4) | -2.00000000000000 - 1.00000000000000*I
+c5(4)/CC(2,1) | -0.400000000000000 + 0.200000000000000*I
+c5(4)==CC(2,1) | False
+c5(4)+RealField(100)(2) | Complex Field with 100 bits of precision
+c5(4)+RealField(100)(2) | 1.0000000000000000000000000000
+RealField(100)(2)-c5(4) | 3.0000000000000000000000000000
+RealField(100)(2)*c5(4) | -2.0000000000000000000000000000
+c5(4)/RealField(100)(2) | -0.50000000000000000000000000000
+c5(4)==RealField(100)(2) | False
+c5(4)+ComplexField(30)(2) | Complex Field with 30 bits of precision
+c5(4)+ComplexField(30)(2) | 1.0000000
+ComplexField(30)(2)-c5(4) | 3.0000000
+ComplexField(30)(2)*c5(4) | -2.0000000
+c5(4)/ComplexField(30)(2) | -0.50000000
+c5(4)==ComplexField(30)(2) | False
+c5(4)+2.0jr | <class 'complex'>
+c5(4)+2.0jr | (-1+2j)
+2.0jr-c5(4) | (1+2j)
+2.0jr*c5(4) | (-0-2j)
+c5(4)/2.0jr | 0.5j
+c5(4)==2.0jr | False
+Z5(3)+2.0r | Complex Double Field
+Z5(3)+2.0r | 5.0
+2.0r-Z5(3) | -1.0
+2.0r*Z5(3) | 6.0
+Z5(3)/2.0r | 1.5
+Z5(3)==2.0r | False
+Z5(3)+2.5 | Complex Field with 53 bits of precision
+Z5(3)+2.5 | 5.50000000000000
+2.5-Z5(3) | -0.500000000000000
+2.5*Z5(3) | 7.50000000000000
+Z5(3)/2.5 | 1.20000000000000
+Z5(3)==2.5 | False
+Z5(3)+RDF(2) | Complex Double Field
+Z5(3)+RDF(2) | 5.0
+RDF(2)-Z5(3) | -1.0
+RDF(2)*Z5(3) | 6.0
+Z5(3)/RDF(2) | 1.5
+Z5(3)==RDF(2) | False
+Z5(3)+CC(2,1) | Complex Field with 53 bits of precision
+Z5(3)+CC(2,1) | 5.00000000000000 + 1.00000000000000*I
+CC(2,1)-Z5(3) | -1.00000000000000 + 1.00000000000000*I
+CC(2,1)*Z5(3) | 6.00000000000000 + 3.00000000000000*I
+Z5(3)/CC(2,1) | 1.20000000000000 - 0.600000000000000*I
+Z5(3)==CC(2,1) | False
+Z5(3)+RealField(100)(2) | Complex Field with 100 bits of precision
+Z5(3)+RealField(100)(2) | 5.0000000000000000000000000000
+RealField(100)(2)-Z5(3) | -1.0000000000000000000000000000
+RealField(100)(2)*Z5(3) | 6.0000000000000000000000000000
+Z5(3)/RealField(100)(2) | 1.5000000000000000000000000000
+Z5(3)==RealField(100)(2) | False
+Z5(3)+ComplexField(30)(2) | Complex Field with 30 bits of precision
+Z5(3)+ComplexField(30)(2) | 5.0000000
+ComplexField(30)(2)-Z5(3) | -1.0000000
+ComplexField(30)(2)*Z5(3) | 6.0000000
+Z5(3)/ComplexField(30)(2) | 1.5000000
+Z5(3)==ComplexField(30)(2) | False
+Z5(3)+2.0jr | <class 'complex'>
+Z5(3)+2.0jr | (3+2j)
+2.0jr-Z5(3) | (-3+2j)
+2.0jr*Z5(3) | 6j
+Z5(3)/2.0jr | -1.5j
+Z5(3)==2.0jr | False
+zeta5+2.0r | Complex Double Field
+zeta5+2.0r | 2.3090169943749475 + 0.9510565162951535*I
+2.0r-zeta5 | 1.6909830056250525 - 0.9510565162951535*I
+2.0r*zeta5 | 0.6180339887498949 + 1.902113032590307*I
+zeta5/2.0r | 0.15450849718747373 + 0.47552825814757677*I
+zeta5==2.0r | False
+zeta5+2.5 | Complex Field with 53 bits of precision
+zeta5+2.5 | 2.80901699437495 + 0.951056516295154*I
+2.5-zeta5 | 2.19098300562505 - 0.951056516295154*I
+2.5*zeta5 | 0.772542485937369 + 2.37764129073788*I
+zeta5/2.5 | 0.123606797749979 + 0.380422606518061*I
+zeta5==2.5 | False
+zeta5+RDF(2) | Complex Double Field
+zeta5+RDF(2) | 2.3090169943749475 + 0.9510565162951535*I
+RDF(2)-zeta5 | 1.6909830056250525 - 0.9510565162951535*I
+RDF(2)*zeta5 | 0.6180339887498949 + 1.902113032590307*I
+zeta5/RDF(2) | 0.15450849718747373 + 0.47552825814757677*I
+zeta5==RDF(2) | False
+zeta5+CC(2,1) | Complex Field with 53 bits of precision
+zeta5+CC(2,1) | 2.30901699437495 + 1.95105651629515*I
+CC(2,1)-zeta5 | 1.69098300562505 + 0.0489434837048465*I
+CC(2,1)*zeta5 | -0.333022527545259 + 2.21113002696525*I
+zeta5/CC(2,1) | 0.313818101009010 + 0.318619207643072*I
+zeta5==CC(2,1) | False
+zeta5+ComplexField(30)(2) | Complex Field with 30 bits of precision
+zeta5+ComplexField(30)(2) | 2.3090170 + 0.95105652*I
+ComplexField(30)(2)-zeta5 | 1.6909830 - 0.95105652*I
+ComplexField(30)(2)*zeta5 | 0.61803399 + 1.9021130*I
+zeta5/ComplexField(30)(2) | 0.15450850 + 0.47552826*I
+zeta5==ComplexField(30)(2) | False
+zeta5+2.0jr | <class 'complex'>
+zeta5+2.0jr | (0.30901699437494745+2.9510565162951536j)
+2.0jr-zeta5 | (-0.30901699437494745+1.0489434837048464j)
+2.0jr*zeta5 | (-1.902113032590307+0.6180339887498949j)
+zeta5/2.0jr | (0.47552825814757677-0.15450849718747373j)
+zeta5==2.0jr | False
+xgcd(c3(2),4) | (1, -1, 0)
+prod c3(2) | -2
+xgcd(c3(0),4) | (4, 0, 1)
+prod c3(0) | 0
+xgcd(c5(4),4) | (1, -1, 0)
+prod c5(4) | -2
+xgcd(c5(2),4) | (1, -zeta4, 0)
+prod c5(2) | 2*zeta4
+xgcd(c7(6),4) | (1, -1, 0)
+prod c7(6) | -2
+xgcd(Z5(3),4) | (1, -1, 1)
+prod Z5(3) | 6
+xgcd(Z5(-3/2),4) | (1, -2/3, 0)
+prod Z5(-3/2) | -3
+xgcd(zeta5,4) | (1, -zeta5^3 - zeta5^2 - zeta5 - 1, 0)
+prod zeta5 | 2*zeta5
+xgcd(Q(sqrt2)(3/4),4) | (1, 4/3, 0)
+prod Q(sqrt2)(3/4) | 3/2
+factor | -1
+series | q - q^2 + q^4 - q^5 + q^7
+matrix function | -1
+float quotient | TypeError
+float sum | TypeError
+float product | TypeError
+is_prime | [[True, True, True], [True, True, True], [True, False, True], [False, True, False], [True, True, False], [True, False, True], [False, True, True]]
+log character | 7
+log character product | 6
+log quotient ring bsgs | 17
+log quotient ring rho | 17
+log quotient ring additive | 3
+kronecker_character(100000000000000000039) | (400000000000000000156, 400000000000000000156)
+kronecker_character(-400000000000000000156) | (100000000000000000039, 100000000000000000039)
+kronecker_character(1000000000000000000000000000057) | (1000000000000000000000000000057, 1000000000000000000000000000057)
+kronecker_character_upside_down | 100000000000000000039

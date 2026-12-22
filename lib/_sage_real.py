@@ -2321,6 +2321,8 @@ class RealNumberMP:
         number; infinities by their sign (a finite number, however large,
         is below +infinity: no float conversion)."""
         o = _rr_big_mp(o) or o
+        if getattr(o, "_is_nf_element", False):
+            return None  # (the number field element compares, by its field's embedding if it has one)
         if isinstance(o, RealNumberMP):
             if o._special or self._special:
                 return _cmp_special(self._special, o._special)
@@ -4569,6 +4571,8 @@ class ComplexField_(_ParentMethods):
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
             return ComplexNumberMP(self, R(v), R(0))
+        if getattr(x, "_is_nf_element", False):
+            x = _sa().QQbar(x)  # (by the number field's embedding)
         if _is_algebraic(x):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)
@@ -6361,6 +6365,8 @@ class RealIntervalElement:
         return self._lo <= q <= self._hi
 
     def _o(self, o):
+        if getattr(o, "_is_nf_element", False) and not o.parent()._embedded():
+            raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (self.parent(), o.parent()))
         if isinstance(o, RealIntervalElement):
             return o
         return self._F_(o)

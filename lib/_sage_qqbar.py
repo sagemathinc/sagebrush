@@ -1006,6 +1006,8 @@ class AlgebraicNumber:
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
+        if getattr(o, "_is_nf_element", False) and not self.parent().has_coerce_map_from(o.parent()):
+            return None
         try:
             c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
@@ -1945,7 +1947,7 @@ def _convert(x):
     if isinstance(x, float):
         raise TypeError("Illegal initializer for algebraic number")
     import _sage_nf
-    if isinstance(x, _sage_nf.NumberFieldElement):
+    if getattr(x, "_is_nf_element", False):
         return _from_nf_element(x)
     s = getattr(x, "_s", None)
     if s is not None:
@@ -1992,9 +1994,20 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
-    K = x.parent()
-    f = _primitive(K._poly) if hasattr(K, "_poly") else None
-    raise TypeError("Illegal initializer for algebraic number")
+    """A rational element, or one of a cyclotomic field, whose zeta_n is e^(2*pi*i/n)."""
+    try:
+        return AlgebraicNumber(None, [x._rational_()], None)
+    except TypeError:
+        from _sage_nf import _cyc_data
+        d = _cyc_data(x)
+        if d is None:
+            K = x.parent()
+            if getattr(K, "_emb", None) and K._n == 2 and not K._f[1]:
+                # (x^2 - D, embedded by the principal square root of D)
+                return x._c[1] * AlgebraicNumber(None, [-_F(K._f[0])], None).sqrt() + x._c[0]
+            raise TypeError("Illegal initializer for algebraic number") from None
+        z = _root_of_unity(d[0])
+        return sum((z ** j * c for j, c in enumerate(d[1]) if c), AlgebraicNumber(None, [_F(0)], None))
 
 
 # ------------------------------------------------------------------ linear algebra over Q[z]/(g)

@@ -230,6 +230,8 @@ class _Ring:
 
     def __contains__(self, x):
         try:
+            if getattr(x, "_is_nf_element", False):
+                x = x._rational_()
             return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
         except Exception:
             return False
@@ -788,6 +790,8 @@ class PolynomialRing_(_ParentMethods):
         """
         if isinstance(x, dict):
             return Polynomial(self, _dict_coeffs(self._base, x))
+        if isinstance(x, (list, tuple)):
+            x = [self._base(a) if getattr(a, "_is_nf_element", False) else a for a in x]
         if isinstance(x, Polynomial):
             # (Sage converts between univariate rings by coefficients, so
             # QQ['y'](f) for f in ZZ['x'] maps x to y; into ZZ only integral
