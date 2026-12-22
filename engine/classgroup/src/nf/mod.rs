@@ -11,6 +11,7 @@ pub mod grh;
 pub mod mem;
 pub mod miller;
 pub mod localunits;
+pub mod unitsmod;
 pub mod order;
 pub mod prime;
 pub mod proof;
