@@ -1625,6 +1625,11 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["natbib-citealt-family-without-labels", "{article}", "\\usepackage{natbib}", ALTBIB.replace(/\\bibitem\[(?:[^\[\]{}]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*\]/g, "\\bibitem"), "A: (author?) 1. | B: 1. | C: (author?) e.g., 1, eq. 1. | D: see 1; 3, p. 2. | E: (author?). | F: (author?). | G: (year?). | H: ((year?)). | I: (author?) 1. | J: 1. | K: (author?); (author?). | L: (year?); (year?). | M: (author?) 1, 2. | N: (year?). | O: ?. | P: (see (year?)). | Q: (author?) 1, 3. | R: (author?) 3, 1, p. 4. | S: 3, p. 2. | T: ((year?), p. 3). | U: (author?). | V: ((year?); (year?))."],
     ];
     for (const [name, cls, pre, bib, want] of altRows) { const got = altOf(cls, pre, bib), cmp = name.includes("numbers") ? got.replace(/ \| L: [^|]*\./, "") : got; check(name, cmp === want, got); }
+    // (an entry without a year, [{NoYear()}]: "(year?)" by number, nothing among authors and years, as pdflatex's)
+    {
+      const got = ["", "numbers", "super"].map((o) => new Engine().update("\\documentclass{article}\n\\usepackage[" + o + "]{natbib}\n\\begin{document}\nY \\citeyear{ny}; P \\citeyearpar{ny}; Q \\citeyearpar[see][p. 2]{ny,a}; A \\citeauthor{ny}.\n\\begin{thebibliography}{2}\n\\bibitem[{Ann(2000)}]{a} A.\n\\bibitem[{NoYear()}]{ny} B.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "").match(/Y .*NoYear\./)?.[0]);
+      check("natbib-citeyear-without-a-year", got.join(" | ") === "Y ; P (); Q (see ; 2000, p. 2); A NoYear. | Y (year?); P [(year?)]; Q [see (year?), 2000, p. 2]; A NoYear. | Y (year?); P (year?); Q (year?); 2000; A NoYear.", got);
+    }
     // (natbib's bracket and separator options, as \citep's: pdflatex's under [square,comma])
     {
       const sq = new Engine().update("\\documentclass{article}\n\\usepackage[square,comma]{natbib}\n\\begin{document}\nE: \\citeyearpar{a}.\n\nF: \\citealp{a,b}.\n\nG: \\citealt{a,b}.\n\\begin{thebibliography}{2}\n\\bibitem[Ann(2000)]{a} A.\n\\bibitem[Bob(2001)]{b} B.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("\n").replace(/<[^>]+>/g, "");
