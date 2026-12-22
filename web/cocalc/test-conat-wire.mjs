@@ -559,6 +559,15 @@ async function viaIo() {
   const ps = pend(wire.request("fs.project-p", "exists", ["a"]));
   await settle(); await c.advance(400);
   ok((await soon(ps)) === "ran again" && m === 2, "§4: a 429 given as the string \"429\" is retried the same way", m);
+  // (#22267: a write its caller dropped during the wait isn't sent again)
+  let k = 0, wanted = true;
+  S.handler = () => (++k, { error: "busy", code: 429, attrs: { retry_after_ms: 100 } });
+  const pw = pend(wire.request("fs.project-p", "writeFile", ["a", {}], { wanted: () => wanted }));
+  await settle(); await c.advance(400);
+  const sent = k; wanted = false;
+  await c.advance(6000);
+  const ew = await errOf(pw);
+  ok(sent === 2 && k === 2 && ew?.code === 429, "#22267: a refused write is retried while wanted, and not once dropped", { sent, k, code: ew?.code });
   n = -10;
   S.handler = () => (++n <= 2 ? { error: "busy", code: 429, attrs: { retry_after_ms: 100 } } : { value: "ran" });
   const p2 = pend(wire.request("fs.project-p", "exists", ["a"], { timeoutMs: 60_000 }));

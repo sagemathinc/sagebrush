@@ -569,7 +569,7 @@ export class CocalcProjectStore {
     if (this.inflight.accessLost) this.inflight.accessLost = false;
     let reply;
     try {
-      reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha);
+      reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha, { wanted: () => answers === this.answers });
     } catch (e) {
       if (answers === this.answers && e?.code === "OFFLINE") this.lostWrite = text;
       return this.writeFailed(e, text, gen, answers, epoch);

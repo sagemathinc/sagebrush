@@ -1962,6 +1962,27 @@ for (const method of ["versions", "read"]) for (const code of ["NOT_COLLABORATOR
   store.close();
 }
 
+// #22267: a save refused for an expired token, which the session renews and sends again, after Reload discarded its edit
+// and the file went back to the very version the edit was based on, so the write's own check would pass.
+for (const code of ["TOKEN_EXPIRED", "PLACEMENT_STALE"]) for (const discard of [true, false]) {
+  const t = await renewedSession({ access: [true, true] }), { p, c, s, store } = t, base = p.text;
+  const { release } = await t.hold("writeIfUnchanged", code), sent = p.count("write");
+  if (discard) {
+    p.edit(nb("outside")); await store.check(); await t.settle();
+    store.reload(); await t.settle();
+    p.edit(base);
+  }
+  await release(); await t.settle();
+  const resent = p.count("write") - sent;
+  await c.advance(60_000); await store.check(); await t.settle();
+  if (!discard) ok(resent === 1 && p.writes.length === 1 && p.text.includes('"mine"'), `#22267 a save refused ${code} is sent again and lands`, { resent, writes: p.writes.length });
+  else {
+    const kept = !resent && !p.writes.length && p.text === base && !store.unsynced() && !t.lapses.length;
+    store.markEdited(); void store.save(docOf("next")); await c.advance(MIN_GAP); await t.settle();
+    ok(kept && p.writes.length === 1 && p.text.includes('"next"') && s.caps.write, `#22267 Reload, the file back as it was, then ${code}: the discarded edit is never sent again, and a later edit saves`, { resent, kept, writes: p.writes.length });
+  }
+  store.close();
+}
 // #17692: Reload while typing (undone before its save) or a run is under way, and access back before that ends. The
 // page's own wiring and dialog; the end of the typing or the run is all that is left to say "clean".
 const tinyDoc = () => {

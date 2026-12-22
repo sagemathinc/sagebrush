@@ -322,7 +322,9 @@ export async function openSession(o) {
   //  caller knows)
   const RETRIED = new Set(["TOKEN_EXPIRED", "PLACEMENT_STALE"]);
   const ASKED_AGAIN = new Set(["read", "versions"]);
-  const call = (name, args) => {
+  //  (`wanted`, a caller's own check of a write: asked before it is sent again, since the caller may have dropped it
+  //  meanwhile (Reload discarded the edit) with the file back at the version it was based on, #22267)
+  const call = (name, args, { wanted } = {}) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
     // (the clock decides, not only the timeout's callback: a refusal or a renew landing after the deadline but before
     //  that callback has run sends nothing more either, #6209; a monotonic clock, so a wall-clock step doesn't cut it short)
@@ -357,6 +359,7 @@ export async function openSession(o) {
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
         if (past()) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
+        if (wanted && !wanted()) throw fault("OFFLINE", "no longer wanted");
         try { return await ask(); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
           throw fault("PROJECT_MOVING", e2.message, { reason: e2.reason, retryMs: e2.retryMs ?? DEFAULT_RETRY_MS });
@@ -376,7 +379,8 @@ export async function openSession(o) {
     projectId,
     read: (path) => call("read", [path]),
     versions: (paths) => call("versions", [paths]),
-    async writeIfUnchanged(path, bytes, baseSha) { const r = conflict(await call("writeIfUnchanged", [path, bytes, baseSha])); return { version: r.version, sha256: r.sha256 }; },
+    // (opts.wanted: see call(); the connection gets it too, for a wire that sends a refused request again itself)
+    async writeIfUnchanged(path, bytes, baseSha, opts) { const r = conflict(await call("writeIfUnchanged", opts ? [path, bytes, baseSha, opts] : [path, bytes, baseSha], opts)); return { version: r.version, sha256: r.sha256 }; },
     create: (path, bytes) => call("create", [path, bytes]),
     async list(dir) { const r = await call("list", [dir]); return r.entries ?? r; },
     async rename(from, to, opts) { conflict(await call("rename", [from, to, opts ?? {}])); },

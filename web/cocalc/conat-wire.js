@@ -252,7 +252,7 @@ export function connectWire(o) {
    * @param {string} subject
    * @param {string} method
    * @param {any[]} args
-   * @param {{timeoutMs?: number, signal?: AbortSignal}} [opts]
+   * @param {{timeoutMs?: number, signal?: AbortSignal, wanted?: () => boolean}} [opts]
    * @returns {Promise<any>}
    */
   async function request(subject, method, args, opts = {}) {
@@ -274,6 +274,7 @@ export function connectWire(o) {
           if (now() + wait >= deadline) throw e;
           if (closed) throw new WireError("OFFLINE", "closed", { sent: false });
           await backoff(wait, opts.signal);
+          if (opts.wanted && !opts.wanted()) throw e; // (a write its caller dropped meanwhile isn't sent again, #22267)
           continue;
         }
         throw e;
