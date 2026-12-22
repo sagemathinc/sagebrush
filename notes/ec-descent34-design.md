@@ -135,3 +135,15 @@ Let $C: Y^2 = g(X)$, where $g$ has leading coefficient $a$, and let $F = \mathbb
 5. **Equivalence** (§5; what the harness found on 57b1): the map from quadric intersections to $F^*/\mathbb{Q}^* F^{*2}$ is injective only modulo $\langle \xi_2 \rangle$, the class of $C$. So two Selmer elements can give coverings that are equivalent as coverings of $E$. Our output lists one covering per class, and the harness compares class counts.
 6. **Minimisation and reduction** of the quadric pair: Cremona, Fisher and Stoll (arXiv 0908.1741), §5 and §6.
 7. **Points.** Search on the reduced pair, map to $C$ and then to $E$, and check each point exactly.
+
+### A2, as built so far (Dec 22)
+
+- `lib/_sage_ec_four.py`: `four_descent(g)` returns the classes and quadric pairs. It also has `covering_map` (Fisher §3, through the adjugate pencil), `search_points` (naive, on the unreduced pair) and `point_to_E` (each point checked on E).
+- **Conventions found by testing:**
+  - With $Q_2, Q_3$ the coefficients of $\theta'^2$ and $\theta'^3$ in $\xi z^2$ (monic model $h$, $T^3$ coefficient $b$), $\det(Q_3 T + bQ_3 - Q_2) = h(T)$. The pair is therefore $(aQ_3,\ bQ_3 - Q_2)$, and every pair is checked to satisfy $\det(AX + B) = c \cdot g(X)$.
+  - In the $x$-chart of the local image, $\beta = a$.
+- **Checks against Magma** (`FourDescent` counts on 4 quartics from 37a1, 571a1 and 681b1): all equal. On 571a1, no nontrivial 2-covering lifts, which proves rank 0 where 2-descent gives 2.
+- **Missing:**
+  - reducible flex algebras;
+  - the count check;
+  - minimisation and reduction (CFS §4.3, §4.4 and §6.4). Without them a nontrivial $\xi$ gives levels like $2 \cdot 10^{17}$ and coefficients like $10^{10}$, which makes the point search useless there.
