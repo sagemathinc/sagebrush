@@ -396,7 +396,7 @@ GF49 mod Z14 x+3 | 3 | Univariate Polynomial Ring in x over Finite Field in a of
 7t gcd 0, reversed | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
 0 gcd K 0 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
 0 lcm K 0 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
-K 0 gcd 0, reversed | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+K 0 gcd 0, reversed | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
 0 gcd 3 | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
 0 lcm 3 | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
 3 gcd 0, reversed | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
@@ -411,7 +411,7 @@ K 0 gcd 0, reversed | 0 | Univariate Polynomial Ring in x over Finite Field of s
 7t gcd 3, reversed | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
 3 gcd K 0 | 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
 3 lcm K 0 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
-K 0 gcd 3, reversed | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+K 0 gcd 3, reversed | 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
 3 gcd 3 | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
 3 lcm 3 | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
 3 gcd 3, reversed | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
@@ -426,7 +426,7 @@ K 0 gcd 3, reversed | 1 | Univariate Polynomial Ring in x over Finite Field of s
 7t gcd 3x+3, reversed | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field of size 7
 3x+3 gcd K 0 | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
 3x+3 lcm K 0 | 0 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
-K 0 gcd 3x+3, reversed | x + 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+K 0 gcd 3x+3, reversed | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
 3x+3 gcd 3 | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
 3x+3 lcm 3 | x + 1 | Univariate Polynomial Ring in x over Finite Field of size 7
 3 gcd 3x+3, reversed | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
@@ -434,3 +434,147 @@ K 0 gcd 3x+3, reversed | x + 1 | Univariate Polynomial Ring in x over Finite Fie
 3x+3 lcm 2x | x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 7
 2x gcd 3x+3, reversed | 1 | Univariate Polynomial Ring in x over Finite Field of size 7
 past a word | x + 1 1
+K quo_rem 1/x | (x^3 + x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K % 1/x) + 7 | 7 | Integer Ring
+quo_rem(K, 1/x)[1] + 7 | 7 | Integer Ring
+K // 1/x | x^3 + x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K quo_rem x/(x+1) | ((x^3 + x^2 + x + 1)/x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K % x/(x+1)) + 7 | 7 | Integer Ring
+quo_rem(K, x/(x+1))[1] + 7 | 7 | Integer Ring
+K // x/(x+1) | (x^3 + x^2 + x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K quo_rem 1/u | (x^3 + x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K % 1/u) + 7 | 7 | Integer Ring
+quo_rem(K, 1/u)[1] + 7 | 7 | Integer Ring
+K // 1/u | x^3 + x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K // s | TypeError
+K % s | 1 + x^2 | Power Series Ring in x over Finite Field in a of size 7^2
+K // s + 1 | TypeError
+K % s + 1 | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+K // l | TypeError
+K % l | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+K // 1/l + 1 | TypeError
+K % 1/l + 1 | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+K0 quo_rem 1/x | (0, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K0 % 1/x) + 7 | 7 | Integer Ring
+quo_rem(K0, 1/x)[1] + 7 | 7 | Integer Ring
+K0 // 1/x | 0 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K0 quo_rem x/(x+1) | (0, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K0 % x/(x+1)) + 7 | 7 | Integer Ring
+quo_rem(K0, x/(x+1))[1] + 7 | 7 | Integer Ring
+K0 // x/(x+1) | 0 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K0 quo_rem 1/u | (0, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(K0 % 1/u) + 7 | 7 | Integer Ring
+quo_rem(K0, 1/u)[1] + 7 | 7 | Integer Ring
+K0 // 1/u | 0 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+K0 // s | TypeError
+K0 % s | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+K0 // s + 1 | TypeError
+K0 % s + 1 | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+K0 // l | TypeError
+K0 % l | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+K0 // 1/l + 1 | TypeError
+K0 % 1/l + 1 | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+F quo_rem 1/x | (x^3 + x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(F % 1/x) + 7 | 7 | Integer Ring
+quo_rem(F, 1/x)[1] + 7 | 7 | Integer Ring
+F // 1/x | x^3 + x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+F quo_rem x/(x+1) | ((x^3 + x^2 + x + 1)/x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+(F % x/(x+1)) + 7 | 7 | Integer Ring
+quo_rem(F, x/(x+1))[1] + 7 | 7 | Integer Ring
+F // x/(x+1) | (x^3 + x^2 + x + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+F quo_rem 1/u | (x^3 + x, 0) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+(F % 1/u) + 7 | 7 | Integer Ring
+quo_rem(F, 1/u)[1] + 7 | 7 | Integer Ring
+F // 1/u | x^3 + x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+F // s | TypeError
+F % s | 1 + x^2 | Power Series Ring in x over Finite Field in a of size 7^2
+F // s + 1 | TypeError
+F % s + 1 | 0 | Power Series Ring in x over Finite Field in a of size 7^2
+F // l | TypeError
+F % l | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+F // 1/l + 1 | TypeError
+F % 1/l + 1 | 0 | Laurent Series Ring in x over Finite Field in a of size 7^2
+x inverse_mod q/7 + 1 | ZeroDivisionError
+x inverse_mod q/7 | ZeroDivisionError
+x inverse_mod 1/7 | ZeroDivisionError
+x inverse_mod q/14 + 1 | ZeroDivisionError
+x inverse_mod 7*q | ArithmeticError
+u inverse_mod q/7 + 1 | TypeError
+u inverse_mod q/7 | TypeError
+u inverse_mod 1/7 | ZeroDivisionError
+u inverse_mod q/14 + 1 | TypeError
+u inverse_mod 7*q | ArithmeticError
+u + 1 inverse_mod q/7 + 1 | TypeError
+u + 1 inverse_mod q/7 | TypeError
+u + 1 inverse_mod 1/7 | ZeroDivisionError
+u + 1 inverse_mod q/14 + 1 | TypeError
+u + 1 inverse_mod 7*q | ArithmeticError
+K 0 gcd 3*u+3 | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+3*u+3 gcd K 0 | 3*x + 3 | Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF(2) resultant GF(2) | 1 | Finite Field of size 2
+GF(2) resultant GF(4) | 1 | Finite Field in z2 of size 2^2
+GF(2) resultant GF(16) | 1 | Finite Field in z4 of size 2^4
+GF(2) resultant GF(64) | 1 | Finite Field in z6 of size 2^6
+GF(2) resultant GF(7) | TypeError
+GF(2) resultant GF(49) | TypeError
+GF(2) resultant GF(27) | TypeError
+GF(2) resultant GF(9) | TypeError
+GF(4) resultant GF(2) | 1 | Finite Field in z2 of size 2^2
+GF(4) resultant GF(4) | 1 | Finite Field in z2 of size 2^2
+GF(4) resultant GF(16) | TypeError
+GF(4) resultant GF(64) | TypeError
+GF(4) resultant GF(7) | TypeError
+GF(4) resultant GF(49) | TypeError
+GF(4) resultant GF(27) | TypeError
+GF(4) resultant GF(9) | TypeError
+GF(16) resultant GF(2) | 1 | Finite Field in z4 of size 2^4
+GF(16) resultant GF(4) | 1 | Finite Field in z4 of size 2^4
+GF(16) resultant GF(16) | 1 | Finite Field in z4 of size 2^4
+GF(16) resultant GF(64) | TypeError
+GF(16) resultant GF(7) | TypeError
+GF(16) resultant GF(49) | TypeError
+GF(16) resultant GF(27) | TypeError
+GF(16) resultant GF(9) | TypeError
+GF(64) resultant GF(2) | 1 | Finite Field in z6 of size 2^6
+GF(64) resultant GF(4) | 1 | Finite Field in z6 of size 2^6
+GF(64) resultant GF(16) | TypeError
+GF(64) resultant GF(64) | 1 | Finite Field in z6 of size 2^6
+GF(64) resultant GF(7) | TypeError
+GF(64) resultant GF(49) | TypeError
+GF(64) resultant GF(27) | TypeError
+GF(64) resultant GF(9) | TypeError
+GF(7) resultant GF(2) | TypeError
+GF(7) resultant GF(4) | TypeError
+GF(7) resultant GF(16) | TypeError
+GF(7) resultant GF(64) | TypeError
+GF(7) resultant GF(7) | 1 | Finite Field of size 7
+GF(7) resultant GF(49) | 1 | Finite Field in z2 of size 7^2
+GF(7) resultant GF(27) | TypeError
+GF(7) resultant GF(9) | TypeError
+GF(49) resultant GF(2) | TypeError
+GF(49) resultant GF(4) | TypeError
+GF(49) resultant GF(16) | TypeError
+GF(49) resultant GF(64) | TypeError
+GF(49) resultant GF(7) | 1 | Finite Field in z2 of size 7^2
+GF(49) resultant GF(49) | 1 | Finite Field in z2 of size 7^2
+GF(49) resultant GF(27) | TypeError
+GF(49) resultant GF(9) | TypeError
+GF(27) resultant GF(2) | TypeError
+GF(27) resultant GF(4) | TypeError
+GF(27) resultant GF(16) | TypeError
+GF(27) resultant GF(64) | TypeError
+GF(27) resultant GF(7) | TypeError
+GF(27) resultant GF(49) | TypeError
+GF(27) resultant GF(27) | 1 | Finite Field in z3 of size 3^3
+GF(27) resultant GF(9) | TypeError
+GF(9) resultant GF(2) | TypeError
+GF(9) resultant GF(4) | TypeError
+GF(9) resultant GF(16) | TypeError
+GF(9) resultant GF(64) | TypeError
+GF(9) resultant GF(7) | TypeError
+GF(9) resultant GF(49) | TypeError
+GF(9) resultant GF(27) | TypeError
+GF(9) resultant GF(9) | 1 | Finite Field in z2 of size 3^2
+(f*f.inverse_mod(m) - 1) in the ideal of m, m = 2*v^2 + v | 1 | Integer Ring
+(f*f.inverse_mod(m) - 1) in the ideal of m, m = 2*v^2 + v + 1 | 1 | Integer Ring
+(f*f.inverse_mod(m) - 1) in the ideal of m, m = 2*v^3 + v + 1 | 1 | Integer Ring

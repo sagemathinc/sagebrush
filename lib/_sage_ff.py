@@ -5238,6 +5238,8 @@ class Polynomial_ff:
             (Univariate Polynomial Ring in x over Integer Ring, (x, 1))
             sage: s = K[['x']].gen(); (x^2 + 1).quo_rem(s), (x^2 + 1) % s
             ((0, 1 + x^2), 1 + x^2)
+            sage: (x^2 + 1).quo_rem(1/x), (x % (1/x)) + 7
+            ((x^3 + x, 0), 7)
         """
         if not (isinstance(b, Polynomial_ff) and b._ring is self._ring):
             P = self._outer_parent(b)
@@ -5249,7 +5251,10 @@ class Polynomial_ff:
                 if power and f.valuation() < g.valuation():
                     return P(0), f
                 q = f / g
-                return (P(q) if power else q), P(0)
+                if hasattr(P, "_laurent"):
+                    return (P(q) if power else q), P(0)
+                # (the integer 0, as Sage's: 7 added to it is 7, not the field's 0)
+                return q, 0
             self, b = self._common(b)
         la, lb = _flen(self), _flen(b)
         if not lb:
@@ -5277,6 +5282,11 @@ class Polynomial_ff:
         return Polynomial_ff(self._ring, q), Polynomial_ff(self._ring, a[:db])
 
     def __floordiv__(self, b):
+        import _sage_series
+        if isinstance(b, _sage_series.Series):
+            # (Sage's series have no //, though quo_rem and % take them)
+            P = self._outer_parent(b)
+            raise TypeError("unsupported operand parent(s) for //: '%r' and '%r'" % ((P, P) if P is not None else (self._ring, b.parent())))
         return self.quo_rem(b)[0]
 
     def __mod__(self, b):
@@ -5484,6 +5494,13 @@ class Polynomial_ff:
             sage: R(3).inverse_mod(7*x)
             5
 
+        Over Z/n the modulus needs no unit as its leading coefficient. An
+        inverse is then not unique; f times it is 1 plus a multiple of m::
+
+            sage: v = Zmod(8)['v'].gen(); f = 2*v + 1; m = 2*v^2 + v
+            sage: d = f*f.inverse_mod(m) - 1; d in [m*c for c in (0, 2, 4, 6, 4*v, 4*v + 4)]
+            True
+
         Over an extension field a modulus with denominators is reduced too.
         (Sage 10.10 gives 0 for the last one, which is no inverse: 5*f = 1
         modulo x/3 + 1 = 5*x + 1)::
@@ -5537,11 +5554,17 @@ class Polynomial_ff:
                               and any(c.denominator() != 1 for c in m.list()))
                 if P.variable_name() == R._name and not fractional:
                     return R(m)
+                if P.base_ring() is _sage_poly.QQ and isinstance(R._base, FiniteField_ext):
+                    for c in m.list():
+                        R._base(c)
             else:
                 c = self._coerce(m)
                 if c is not None:
                     return c
-        except (TypeError, ValueError, ZeroDivisionError):
+                if isinstance(m, _F):
+                    R._base(m)
+        except (TypeError, ValueError):
+            # (a ZeroDivisionError goes on: a denominator that the characteristic divides)
             pass
         raise TypeError("Could not find a mapping of the passed element to this ring.")
 
@@ -5556,10 +5579,8 @@ class Polynomial_ff:
         EXAMPLES::
 
             sage: x = Zmod(8)['x'].gen(); f = 2*x + 1; m = 2*x^2 + x
-            sage: s = f._inverse_mod_composite(m); f*s
-            4*x^2 + 1
-            sage: 4*x*m == 4*x^2, 4*x^2 % (x + 4) == 0
-            (True, True)
+            sage: f*f._inverse_mod_composite(m) - 1 in [m*c for c in (0, 2, 4, 6, 4*x, 4*x + 4)]
+            True
             sage: (x + 1)._inverse_mod_composite(Zmod(8)['x'](2))
             Traceback (most recent call last):
             ...
