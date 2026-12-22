@@ -1236,7 +1236,7 @@ export async function runA14({ site, ok, want = () => true }) {
   });
 
   // A14-11i: the same with a turn running and a save waiting as the page goes: what it had to save is saved then, and
-  // nothing after, neither the save's timer, nor a draft typed as it is shown again, writes its older chats
+  // nothing after, neither the save's timer, nor a draft typed in it later, writes its older chats
   await run("A14-11i", async (B, A) => {
     const P = await B.tab({ retry: true });
     await pair(P, A, site, "page");
@@ -1269,11 +1269,12 @@ export async function runA14({ site, ok, want = () => true }) {
       return { waiting, flushed, running };
     })()`);
     ok(r.waiting && r.flushed && r.running, "A14-11i: with a turn running, a save waiting as the page goes into the cache is made then", r);
-    await P.draft("typed too late");
     await sleep(1000);
-    ok(await P.ev(`localStorage.getItem(${K}) === window.__b`), "A14-11i: after it nothing of the old page is written over the newer page's chats: not by the save's timer, nor the running turn's end, nor a draft");
+    ok(await P.ev(`localStorage.getItem(${K}) === window.__b`), "A14-11i: after it nothing of the old page is written over the newer page's chats: not by the save's timer, nor the running turn's end");
     A.hold = false;
-    await uncache(P);
+    // (typing in it, never shown again as from the cache, brings it back too: A14-11r)
+    await P.draft("typed too late");
+    await freshDoc(P);
     await connectedNow(P);
     await sleep(1000);
     const after = await threadsIn(P);
@@ -1382,15 +1383,141 @@ export async function runA14({ site, ok, want = () => true }) {
     await connectedNow(P);
     const r = JSON.stringify(await A.call("workspace.read", { path: "/kept.ipynb" }));
     ok(asked === 0 && r.includes("typed last"), "A14-11m: a notebook edit still to be saved is saved before the reload, with no leave prompt", { asked, r: r.slice(0, 300) });
-    // (and one that can't be saved, the store refusing every write: the browser asks, and called off, the page stays with
-    //  the edit in it and says that it is an older copy)
+    // (and one that can't be saved, the store refusing every write: the page stays with the edit in it, unasked, and says
+    //  that it is an older copy; reloaded by the person, the browser asks first)
     await P.until(`!!document.querySelector('#artifacts .file-body textarea')`);
     await sleep(1000);
     await P.ev(`(IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); }, true)`);
     await type("# never saved\n");
     const said = await P.until(`document.body.innerText.includes("This is an older copy of the page")`, 15000).then(() => true, () => false);
     const kept = await P.ev(`!!window.__a14doc && document.querySelector('#artifacts .file-body textarea').value.includes("never saved")`);
-    ok(asked === 1 && said && kept, "A14-11m: an edit that can't be saved: the browser asks; called off, the page keeps the edit and says it is an older copy", { asked, said, kept });
+    await sleep(1500);
+    const before = asked;
+    void P.send("Page.reload", {}).catch(() => {});
+    await waitFor(curCase, "the browser's question", () => asked > before, 10000);
+    ok(before === 0 && said && kept && (await P.ev(`!!window.__a14doc`)), "A14-11m: a notebook edit that can't be saved: the page stays with it and says it is an older copy; a reload by hand is asked about first", { before, said, kept });
+  });
+
+  // What the cases below type in: a file made in the workspace and opened in the pane, a person's edit in it (typed, so
+  // the browser counts it), and what the pane then holds.
+  const showFile = async (P, A, conversation, path, text) => {
+    await does(A, "workspace.create", { path, content: { text } });
+    const kind = path.endsWith(".md") ? "markdown" : "code";
+    for (const event of [{ type: "turn_started" }, { type: "artifact", id: "a" + path, kind, title: path.slice(1), path }, { type: "turn_finished", outcome: "completed" }]) A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id: "t" + path, event } }));
+    await P.until(`document.querySelector('#artifacts .file-path')?.textContent.includes(${JSON.stringify(path)}) && document.querySelector('#artifacts .saved')?.textContent === "Saved"`);
+  };
+  const click = async (P, sel) => {
+    const [x, y] = await P.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + Math.min(20, r.width / 2), r.y + Math.min(8, r.height / 2)]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  };
+  const FILE_TA = "#artifacts .file-body textarea";
+  /** The file's text in the pane replaced by `text`, as one edit. */
+  const typeFile = async (P, path, text) => {
+    if (!(await P.ev(`!!document.querySelector('${FILE_TA}')`))) await click(P, path.endsWith(".md") ? "#artifacts .file-body .mb-block" : "#artifacts .mode-toggle");
+    await P.until(`!!document.querySelector('${FILE_TA}')`);
+    await click(P, FILE_TA);
+    await P.ev(`(document.querySelector('${FILE_TA}').select(), true)`);
+    await P.send("Input.insertText", { text });
+  };
+  /** The file's text as the pane has it: what its Copy button gives. */
+  const paneText = (P) => P.ev(`(() => { let t = null; navigator.clipboard.writeText = async (x) => { t = x; }; document.querySelector('#copy').click(); return t; })()`);
+  const paneSays = (P) => P.ev(`document.querySelector('#artifacts .saved')?.textContent ?? null`);
+  const olderCopy = (P) => P.ev(`(() => { const m = document.querySelector('#older-copy'), r = m.getBoundingClientRect(); return !m.hidden && r.height > 0 && /older copy of the page.*isn't saved/.test(m.textContent); })()`);
+  /** A call of the agent's that must work: its result. */
+  const does = async (A, method, params) => { const r = await A.call(method, params); if (!r.result) throw new Error(`${method}: ${JSON.stringify(r).slice(0, 300)}`); return r.result; };
+  const fileText = async (A, path) => (await does(A, "workspace.read", { path })).content.text;
+  const SHOW = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
+  /** The workspace's lock held by the page, so a save waits, until window.__letGo(). */
+  const HOLD_WS = `new Promise((held) => void navigator.locks.request("sagebrush-workspace", () => (held(true), new Promise((r) => (window.__letGo = r)))))`;
+
+  // A14-11p: a text or Markdown edit in the pane that isn't saved and can't be (changed elsewhere since; the store
+  // refusing the write), its only copy in the cached document: that document stays, the text in it byte for byte, and
+  // says so for as long as it does; a reload by hand is asked about first, and past 10 min gives no grant back
+  for (const [id, path, how] of [["A14-11p", "/kept.py", "conflict"], ["A14-11p.md", "/kept.md", "conflict"], ["A14-11p.full", "/full.py", "refused"]]) await run(id, async (B, A) => {
+    const T = 1_900_000_000_000, TEXT = "typed = 'é 漢 \\t'  \n\n\n# the only copy\t " + (path.endsWith(".md") ? "" : "\n"); // (a Markdown block left drops its last newline, as anywhere)
+    const P = await B.tab({ clock: true, retry: true });
+    let asked = 0, accept = false;
+    B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept }); } });
+    await P.clock(site, T);
+    await pair(P, A, site, "page");
+    await showFile(P, A, await chat(P, A), path, "first = 1\n");
+    if (how === "conflict") {
+      await typeFile(P, path, TEXT);
+      const r = await does(A, "workspace.read", { path });
+      await does(A, "workspace.write", { path, content: { text: "theirs = 2\n" }, base: r.rev });
+    } else {
+      await P.ev(`(IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); }, true)`);
+      await typeFile(P, path, TEXT);
+    }
+    await P.until(`/^Not saved/.test(document.querySelector('#artifacts .saved').textContent)`);
+    const typed = await paneText(P), was = await paneSays(P);
+    await cacheIt(P, A);
+    await P.ev(`(${SHOW}, true)`);
+    await sleep(4500);
+    const st = { doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), same: (await paneText(P)) === typed, says: await paneSays(P), asked };
+    ok(typed === TEXT && st.doc && st.said && st.same && st.says === was && asked === 0, `${id}: ${how}: back from the cache the page stays, the unsaved text byte for byte in it, and says it is an older copy`, { ...st, typed });
+    // (still said much later; and the browser asks before a reload by hand)
+    await P.ev(`(window.__sbAdvance(${T + 600001}), true)`);
+    void P.send("Page.reload", {}).catch(() => {});
+    await waitFor(curCase, "the browser's question", () => asked === 1, 10000);
+    await sleep(500);
+    const after = { doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), text: await paneText(P) };
+    ok(after.doc && after.said && after.text === typed, `${id}: a reload by hand is asked about first; called off, the text and the message are still there`, after);
+    const h = A.hellos;
+    accept = true;
+    void P.send("Page.reload", {}).catch(() => {});
+    await freshDoc(P);
+    ok((await A.quiet(2000)) && A.hellos === h && !(await recordFacts(P)) && !(await P.connected()), `${id}: reloaded by hand past 10 min since it left: no hello, the record gone`, { hellos: A.hellos - h });
+  });
+
+  // A14-11q: a save slower than the second it is given: not reloaded over, said meanwhile, and once it is written the
+  // page loads afresh by itself, the text in the file. The grant's 10 min are counted when it loads: left 9:59.5 ago as
+  // it is shown, and over 10 min once the save ends, nothing is tried.
+  for (const [id, late] of [["A14-11q", false], ["A14-11q.late", true]]) await run(id, async (B, A) => {
+    const T = 1_900_000_000_000, path = "/slow.py", TEXT = "slow = 'typed last'\n";
+    const P = await B.tab({ clock: true, retry: true });
+    await P.clock(site, T);
+    await pair(P, A, site, "page");
+    await showFile(P, A, await chat(P, A), path, "first = 1\n");
+    const n0 = A.grants().length, h = A.hellos;
+    await P.ev(HOLD_WS);
+    await typeFile(P, path, TEXT);
+    await cacheIt(P, A);
+    await P.ev(`(${late ? `window.__sbAdvance(${T + 599500}), ` : ""}${SHOW}, true)`);
+    await sleep(400);
+    const early = await olderCopy(P);
+    await sleep(2600);
+    const st = { early, doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), same: (await paneText(P)) === TEXT };
+    await P.ev(`(${late ? `window.__sbAdvance(${T + 600001}), ` : ""}window.__letGo(), true)`);
+    await freshDoc(P);
+    if (late) {
+      ok(st.doc && (await A.quiet(3000)) && A.hellos === h && !(await recordFacts(P)) && (await P.bar()).act === "Connect", "A14-11q.late: shown 9 min 59.5 s after it left, its save ended past 10 min: no hello, the record gone, Connect offered", { ...st, hellos: A.hellos - h });
+      return;
+    }
+    await connectedNow(P);
+    await A.newGrant(n0);
+    const text = await fileText(A, path);
+    ok(!st.early && st.doc && st.said && st.same && text === TEXT, "A14-11q: a save slower than a second: the page waits for it and says so, then loads afresh by itself, the text in the file", { ...st, text });
+  });
+
+  // A14-11r: a persisted pagehide with no pageshow after it, the document going on: at its first use (typed in, focused,
+  // or visible again) it loads afresh as if shown from the cache, once, and saves chats again
+  for (const [id, use] of [["A14-11r", `document.querySelector('#editor').dispatchEvent(new Event("input", { bubbles: true }))`], ["A14-11r.focus", `dispatchEvent(new Event("focus"))`], ["A14-11r.visible", `document.dispatchEvent(new Event("visibilitychange"))`]]) await run(id, async (B, A) => {
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "page");
+    await chat(P, A);
+    const n0 = A.grants().length, h = A.hellos;
+    await cacheIt(P, A);
+    await sleep(1500);
+    const waits = await P.ev(`!!window.__a14doc`), l0 = P.loads;
+    await P.ev(`(${use}, ${use}, ${SHOW}, true)`);
+    await freshDoc(P);
+    await connectedNow(P);
+    await A.newGrant(n0);
+    await sleep(2000);
+    const once = P.loads === l0 + 1 && A.hellos === h + 1;
+    const conversation = await chat(P, A);
+    ok(waits && once && (await threadsIn(P)).includes(conversation), `${id}: a page that left for the cache and goes on without being shown from it: used, it loads afresh, once, reconnects, and saves its chats`, { waits, loads: P.loads - l0, hellos: A.hellos - h });
   });
 
   // A14-11o: into the cache while the page still opens its storage, its record of the grant not taken yet: it isn't

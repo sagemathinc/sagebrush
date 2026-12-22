@@ -157,6 +157,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const f = mountTexFrame(a.path, body);
     h.copy = f.text;
     h.flush = f.flush;
+    h.leave = f.leave;
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
@@ -166,6 +167,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   if (a.path && workspace) {
     h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
     const f = mountFile(a, $(".file-body", h.el), $(".saved", h.el));
+    h.leave = f.leave;
+    h.unsaved = f.unsaved;
     h.copy = f.text;
     h.flush = f.flush;
     h.release = f.release;

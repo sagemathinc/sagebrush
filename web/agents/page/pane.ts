@@ -28,6 +28,11 @@ export type Host = {
   /** Changed by the agent while another tab was shown: its tab says so until it is shown. */
   changed?: boolean;
   flush?: () => Promise<void>;
+  /** The page is about to load afresh: what is typed here saved first; whether nothing here would be lost. (Without
+   *  it, flush says: rejected, something isn't saved.) */
+  leave?: () => Promise<boolean>;
+  /** Whether text here isn't in its file, now. */
+  unsaved?: () => boolean;
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
   release?: () => Promise<Released>;
   /** Closing without keeping anything. */

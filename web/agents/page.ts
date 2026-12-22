@@ -89,6 +89,7 @@ declare const __SB_LATEX__: boolean | undefined;
 //  unsaved work may be in them)
 let over = false;
 let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
+let back = false, reloading = false;
 addEventListener("pagehide", (e) => {
   flushDrafts();
   if (storeWaiting) {
@@ -96,24 +97,46 @@ addEventListener("pagehide", (e) => {
       localStorage.setItem(STORE, JSON.stringify(state));
     } catch {}
   }
-  if (!e.persisted) return;
+  // (one that stayed, below, then left or reloaded by the person: the grant's age counted up to now)
+  if (over && !reloading) endOverdue();
+  if (!e.persisted || over) return;
   over = true;
   stopSaving();
   stopDrafts();
   agentUi?.cached();
   leg?.close(); // (one not yet a pairing's: Chat here still connecting)
+  // (and a browser that never shows it again as from the cache but goes on with it: used, it comes back all the same)
+  const used = () => { if (document.visibilityState === "visible") void comeBack(); };
+  for (const t of ["input", "focus"]) addEventListener(t, used, true);
+  document.addEventListener("visibilitychange", used);
 });
-addEventListener("pageshow", (e) => {
-  if (!e.persisted) return;
-  try { endOverdueReturn(sessionStorage, Date.now(), location.origin + location.pathname); } catch {} // (no sessionStorage: no record)
-  // (an edit in the pane still on its way to the workspace gets a moment to arrive, as its own save, which checks what is
-  //  there now; then the reload. For one that can't be saved the notebook has the browser ask first, as at any reload;
-  //  called off, the document stays, the edit in it to copy, and says what it is)
-  void Promise.race([Promise.allSettled([...hosts.values()].map((h) => h.flush?.())), new Promise((r) => setTimeout(r, 1000))]).then(() => {
-    setTimeout(() => toast("This is an older copy of the page: chats and drafts changed here aren't saved. Copy what you need, then reload.", 60_000), 3000);
-    location.reload();
-  });
-});
+addEventListener("pageshow", (e) => { if (e.persisted) void comeBack(); });
+const endOverdue = () => { try { endOverdueReturn(sessionStorage, Date.now(), location.origin + location.pathname); } catch {} }; // (no sessionStorage: no record)
+/** A cached document shown again: the page loads afresh, once what is typed in the pane is saved. Text that can't be
+ * saved (a conflict, a write refused) is in this document alone: then it stays, and says what it is, as it also does
+ * while a save takes over a second. Once: a document that stayed stays. */
+async function comeBack() {
+  if (back) return;
+  back = true;
+  const slow = setTimeout(stay, 1000);
+  const saved = await Promise.all([...hosts.values()].map(async (h) => {
+    try { return h.leave ? await h.leave() : (await h.flush?.(), true); } catch { return false; }
+  }));
+  clearTimeout(slow);
+  if (!saved.every(Boolean) || unsavedText()) return stay();
+  endOverdue();
+  reloading = true;
+  setTimeout(() => { reloading = false; stay(); }, 3000); // (the browser asked, for a notebook, and it was called off)
+  location.reload();
+}
+const unsavedText = () => [...hosts.values()].some((h) => h.unsaved?.());
+function stay() {
+  const m = $("#older-copy");
+  if (!m.hidden) return;
+  m.hidden = false;
+  m.textContent = "This is an older copy of the page, kept because a change in the pane isn't saved. Copy what you need from it, then reload. Chats and drafts changed here aren't saved.";
+  addEventListener("beforeunload", (e) => { if (unsavedText()) { e.preventDefault(); e.returnValue = ""; } });
+}
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)
 watchSidebarPress();
 wireConnBar();

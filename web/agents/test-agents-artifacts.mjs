@@ -1777,6 +1777,23 @@ try {
       await ev(`document.querySelector('#close').click()`);
       await until(`!document.body.classList.contains('has-artifact')`, 15000).catch(() => {});
     }
+    // (TF7: an edit in the frame, its write held, as the page comes back from the back/forward cache (the two events
+    //  dispatched): it isn't loaded afresh over it, and says so; once written it is, by itself, the edit in the file)
+    {
+      const K = "/notes/cached.tex";
+      await freshPage();
+      await call("workspace.create", { path: K, content: { text: "\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n" } });
+      await artifactTurn(K);
+      await until(`!!${FD}?.querySelector('.tex-page[data-view] .tex-preview')?.textContent.includes('Hi.')`, 60000);
+      await ev(`(() => { const w = ${FW}; window.__cached = true; w.__hold = new Promise((r) => (w.__rel = r)); w.__sbTexSaveWrite = () => w.__hold; w.document.querySelector('.tex-view [data-view="source"]').click(); const t = w.document.querySelector('.tex-src'); t.setRangeText('% typed last\\n', t.value.length, t.value.length, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); for (const e of ['pagehide', 'pageshow']) dispatchEvent(new PageTransitionEvent(e, { persisted: true })); return true; })()`);
+      await sleep(3000);
+      const held = await ev(`({ stays: !!window.__cached, frame: !!${FR}, said: !document.querySelector('#older-copy').hidden })`);
+      await ev(`(${FR}?.contentWindow.__rel?.(), true)`);
+      const afresh = await until(`!window.__cached && document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 15000).catch(() => false);
+      await freshPage();
+      const kept = (await call("workspace.read", { path: K })).content.text;
+      ok(held.stays && held.frame && held.said && afresh && /% typed last\n$/.test(kept), "TF7: back from the cache with a .tex edit's write held: the page waits for it and says so, then loads afresh, the edit in the file", { held, afresh, tail: kept.slice(-60) });
+    }
   }
 
   // ======================================================================== LaTeX: the framed editor, not the files

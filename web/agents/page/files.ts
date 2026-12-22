@@ -35,7 +35,7 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
   }
 }
 export type Released = { ok: true } | { ok: false; why: string };
-type FileHost = { text: () => string; flush: () => Promise<void>; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
 export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
@@ -211,6 +211,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     say("Closing…");
   };
   let releasing: Promise<Released> | null = null; // (one release at a time)
+  const unsaved = () => alive && rev >= 0 && latest() !== savedText;
   const doRelease = async (): Promise<Released> => {
     {
       if (!alive) return { ok: true };
@@ -248,6 +249,13 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   return {
     text: () => latest(),
     flush: () => (alive && open && latest() !== savedText ? write() : inflight),
+    unsaved,
+    // (for as long as the write takes, and again for what is typed meanwhile; a conflict or a refusal ends it, unsaved)
+    async leave() {
+      if (releasing) await releasing;
+      while (open && !stopped && unsaved()) await write();
+      return !unsaved();
+    },
     // (one at a time: a Close, a thread switch and a Try again share the one under way)
     release: () => (releasing ??= doRelease().finally(() => (releasing = null))),
     dispose,
@@ -308,6 +316,8 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
   return {
     text: () => (frame?.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? text),
     flush: async () => {},
+    // (asked as before a close: its edit written, or the person asked in the frame)
+    leave: mayClose,
     release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
       if (!ok) return { ok: false, why: `${path}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
       await dispose();
