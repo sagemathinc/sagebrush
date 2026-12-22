@@ -145,22 +145,22 @@ def _blocks(blocks, format, dtype, array):
                 sizes[axis][pos] = a.shape[axis]
     if format is None:
         format = next(iter(formats)) if formats in ({"csr"}, {"csc"}) else "coo"
-    if dtype is None:
-        dtype = np.result_type(*types) if types else float
+    common = np.result_type(*types) if types else np.dtype(float)
+    # Cast before adding duplicates.
+    cast = np.dtype(common if dtype is None else dtype).type
     offsets = [[0], [0]]
     for seq, dims in zip(offsets, sizes):
         for n in dims:
             seq.append(seq[-1] + (n or 0))
-    # Cast before adding duplicates.
-    cast = np.dtype(dtype).type
-    entries = ((x + offsets[0][i], y + offsets[1][j], cast(v))
+    entries = ((x + offsets[0][i], y + offsets[1][j], v)
                for i, j, a in parts for x, y, v in a._entries())
     shape = offsets[0][-1], offsets[1][-1]
     if formats == {format} and format in ("csr", "csc") and 1 in (len(sizes[0]), len(sizes[1])):
         # A stack of one compressed format keeps repeated entries and their order.
         major = 1 if format == "csc" else 0
-        return _new(format, not array, shape, dtype, sorted(entries, key=lambda e: e[major]), raw=True)
-    return _new(format, not array, shape, dtype, entries)
+        stack = _new(format, not array, shape, common, sorted(entries, key=lambda e: e[major]), raw=True)
+        return stack if dtype is None else stack.astype(dtype, copy=False)
+    return _new(format, not array, shape, cast, ((i, j, cast(v)) for i, j, v in entries))
 
 
 def block_array(blocks, *, format=None, dtype=None):

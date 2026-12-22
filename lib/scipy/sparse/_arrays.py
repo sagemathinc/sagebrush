@@ -162,22 +162,19 @@ _comparisons = {operator.eq: ("==", operator.ne), operator.ne: ("!=", operator.e
                 operator.gt: (">", operator.le), operator.le: ("<=", operator.gt)}
 
 
-def _less(x, y):
-    # Complex numbers compare by their real parts, then by their imaginary parts.
-    if not (np.iscomplexobj(x) or np.iscomplexobj(y)):
-        return x < y
-    return np.where(x.real == y.real, x.imag < y.imag, x.real < y.real)
-
-
-def _less_equal(x, y):
-    if not (np.iscomplexobj(x) or np.iscomplexobj(y)):
-        return x <= y
-    return np.where(x.real == y.real, x.imag <= y.imag, x.real < y.real)
-
-
 def _ordering(op):
-    return {operator.lt: _less, operator.le: _less_equal, operator.gt: lambda x, y: _less(y, x),
-            operator.ge: lambda x, y: _less_equal(y, x)}.get(op, op)
+    if op not in (operator.lt, operator.le, operator.gt, operator.ge):
+        return op
+
+    def compare(x, y):
+        # Complex numbers compare by their real parts, then by their imaginary parts.
+        if not (np.iscomplexobj(x) or np.iscomplexobj(y)):
+            return op(x, y)
+        return np.where(x.real == y.real, op(x.imag, y.imag), op(x.real, y.real))
+    return compare
+
+
+_less = _ordering(operator.lt)
 
 
 def _quotient(x, y):
@@ -734,6 +731,15 @@ class _Sparse:
             result = self.copy()
             result.data = self.data.astype(dtype)
             return result._dedupe()
+        if self.format == "dok" and dtype.kind == "i" and self.dtype.kind != "c":
+            # NumPy converts the list of values one by one, and refuses one that doesn't fit.
+            info = np.iinfo(dtype)
+            for v in self._dict.values():
+                n = int(v)
+                if not -2**63 <= n < 2**63:
+                    raise OverflowError("Python int too large to convert to C long")
+                if not info.min <= n <= info.max:
+                    raise OverflowError("Python integer %d out of bounds for %s" % (n, dtype))
         rows, cols, data = self._triples()
         return _new(self.format, self._matrix, self.shape, dtype,
                     zip(rows.tolist(), cols.tolist(), data.astype(dtype)), self._index)
@@ -816,6 +822,8 @@ class _Sparse:
                     bad = max(r) if max(r) >= n else min(r)
                     if self.format != "lil":
                         raise IndexError("index (%d) out of range" % bad)
+                    if not axes and not assigning:
+                        raise ValueError("row index %d out of bounds" % bad)
                     raise IndexError("%s index (%d) out of bounds" % ("column" if axes else "row", bad))
                 r = [i % n for i in r]
                 shape.append(len(r))
@@ -869,6 +877,10 @@ class _Sparse:
         if self.format in ("csr", "csc") and len(shape) == self.ndim:
             # Slices keep each row's (or column's) storage order, and repeated entries.
             major = 1 if self.format == "csc" else 0
+            if (self.format == "csr" and isinstance(key, tuple) and len(key) == 2 and np.isscalar(key[0]) and isinstance(cols, range)
+                    and cols.step < 0):
+                # One row read backwards is stored in its new order.
+                entries.reverse()
             return _new(self.format, self._matrix, shape, self.dtype, sorted(entries, key=lambda e: e[major]),
                         self._index, raw=True)
         return _new("coo" if len(shape) != self.ndim else self.format, self._matrix,
@@ -964,9 +976,9 @@ class _Sparse:
                     value = value.toarray()
                 if isinstance(value, (list, tuple)):
                     value = np.asarray(value, dtype=self.dtype)
-                if isinstance(value, np.ndarray):
                     if value.size != 1:
                         raise ValueError("Trying to assign a sequence to an item")
+                if isinstance(value, np.ndarray):
                     value = value.item()
                 if self.dtype.kind in "iu" and isinstance(value, (complex, np.complexfloating)):
                     value = int(value)
@@ -1113,6 +1125,8 @@ class _Sparse:
         values = np.asarray(values)
         size = min(m + min(k, 0), n - max(k, 0))
         if values.ndim:
+            if not len(values) and self.format != "dia":
+                return
             size = min(size, len(values))
             values = values[:size]
         rows, cols = np.arange(size) + max(0, -k), np.arange(size) + max(0, k)
@@ -1150,8 +1164,6 @@ class _Sparse:
             self.indptr = np.concatenate([[0], np.cumsum(counts)]).astype(self._index)
 
     def _replace_diagonal(self, values, k, size, rows, cols):
-        if values.ndim and not len(values):
-            return
         keep = (self.col.astype(np.int64) - self.row != k) | (self.row >= max(0, -k) + size)
         if not values.ndim:
             values = np.full(size, values, dtype=self.dtype)
@@ -1266,14 +1278,16 @@ class _Sparse:
 
     def _counts(self, axis, nonzero):
         """Stored (or nonzero) entries along an axis."""
+        if nonzero:
+            self._dedupe()
         if axis < 0:
             axis += self.ndim
         if not 0 <= axis < self.ndim:
             raise ValueError("axis out of bounds")
         if self.ndim == 1 and self.format == "csr":
-            return np.count_nonzero(self._dedupe().data) if nonzero else self.nnz
+            return np.count_nonzero(self.data) if nonzero else self.nnz
         size = self.shape[1 - axis]
-        rows, cols, data = (self._dedupe() if nonzero else self)._triples()
+        rows, cols, data = self._triples()
         index = rows if axis else cols
         if nonzero:
             index = index[data != 0]
@@ -2281,6 +2295,9 @@ class _Blocks(_Compressed):
         _unsupported("BSR indexing")
 
     def resize(self, *shape):
+        if len(shape) == 1 and not np.isscalar(shape[0]):
+            shape = shape[0]
+        _shape(tuple(shape))
         _unsupported("BSR resize")
 
 
@@ -2387,6 +2404,12 @@ class _Dictionary(_Sparse):
         if _scalarlike(other):
             other = _operand(other)
             result._dtype = (np.zeros(1, dtype=self.dtype) * other).dtype
+            if other == 0:
+                # Only the stored entries, in SciPy's order.
+                for key, v in sorted(self._dict.items(), key=lambda item: item[0]):
+                    if v + other:
+                        result._dict[int(key[0]), int(key[1])] = result.dtype.type(v + other)
+                return result
             _workspace("Dense dictionary sum", 200 * self.shape[-1] * (self.shape[0] if self.ndim == 2 else 1))
             for i in range(self.shape[0] if self.ndim == 2 else 1):
                 for j in range(self.shape[-1]):
