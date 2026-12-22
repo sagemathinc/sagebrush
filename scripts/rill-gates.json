@@ -1370,6 +1370,10 @@
    "decision": "gated",
    "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown; and paths.py's tempfile()/tempdir() names (random letters in a path string, never a file made: R-80 #9)"
   },
+  "import:cmath": {
+   "decision": "internal",
+   "why": "complex arithmetic only (sqrt of a complex number, cplx.py)"
+  },
   "builtin:sample": {
    "decision": "internal",
    "why": "draws from the stream in Rill's own .Random.seed; an unseeded stream is seeded through import:random only"
@@ -1509,6 +1513,86 @@
   "builtin:path.expand": {
    "decision": "internal",
    "why": "string computation on R values (paths.py); `~` expands to the session's synthetic HOME (sysenv.py), never the host's, and `~user` is kept"
+  },
+  "builtin:Mod": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Arg": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Conj": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:gamma": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:factorial": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:choose": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:zapsmall": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sin": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:cos": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:tan": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:asin": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:acos": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:atan": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sinpi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:cospi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:tanpi": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sign": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:gl": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:subset": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setNames": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   },
   "builtin:textConnection": {
    "decision": "internal",
