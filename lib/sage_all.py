@@ -24,6 +24,7 @@ __all__ = [
     # permutation groups (Sagebrush's engine)
     "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
+    "AffineSpace", "Curve",
     # modular forms and elliptic curves (Sagebrush's engines)
     "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Cusp", "DirichletGroup", "EllipticCurve",
     "Newforms", "newform_orbits",
@@ -6021,9 +6022,12 @@ def attached_files():
     return sorted(_attached)
 
 
-def save(obj, filename=None, *args, **kwds):
-    """Save an object to a file (Sage's .sobj): not available in Sagebrush
-    yet.
+_no_filename = object()
+
+
+def save(obj, filename=_no_filename, *args, **kwds):
+    """Save a 2D graphic or graphics array. Sage's .sobj files are not
+    available in Sagebrush yet.
 
     EXAMPLES::
 
@@ -6032,6 +6036,11 @@ def save(obj, filename=None, *args, **kwds):
         ...
         NotImplementedError: save() (Sage's .sobj files) is not available in Sagebrush yet
     """
+    if filename is _no_filename:
+        raise TypeError("save() takes at least 2 positional arguments (1 given)")
+    p = _sys0.modules.get("sage_plot")
+    if p is not None and isinstance(obj, (p.Graphics, p.GraphicsArray)):
+        return obj.save(filename, *args, **kwds)
     raise NotImplementedError("save() (Sage's .sobj files) is not available in Sagebrush yet")
 
 
