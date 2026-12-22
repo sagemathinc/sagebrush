@@ -243,9 +243,9 @@ export const LATEX_LAZY_CAPS = {
   //  5,598 measured by CI on the shipped build of its merge with master, + 64)
   // (14,158 / 5,765: Dec 15 2026, 14,094 / 5,701 measured on the shipped build of #5734 merged with master after #5733
   //  (an @string's boundary spaces kept, and the stop after a .bib's last line), + 64)
-  // (14,366 / 5,870: Dec 22 2026, @preamble's text, keys with parentheses and quoted values with a line starting "@":
-  //  14,302 / 5,806 measured (bun 1.4.4, Node v26's zlib), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 14366, gzip: 5870 },
+  // (14,695 / 6,016: Dec 22 2026, @preamble's text, keys with parentheses and quoted values with a line starting "@":
+  //  14,631 / 5,952 measured (bun 1.4.4, Node v26's zlib), + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 14695, gzip: 6016 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)

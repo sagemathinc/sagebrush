@@ -15,6 +15,9 @@ const macroName = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_MACROS), preamble: "" });
 
+/** Whether TeX reads `s`'s groups as closed: a @preamble with one left open would take the list after it. */
+const closed = (s: string) => { let d = 0; for (const m of s.matchAll(/\\[^]|[{}]/g)) if (m[0] === "{") d++; else if (m[0] === "}" && --d < 0) return false; return d === 0; };
+
 /** One .bib's @string's and entries added to `bib` (its @string's are seen by the files after it, as BibTeX reads them in
  * order; an entry whose key is already there is left out, as BibTeX keeps the first). Text outside an entry is a
  * comment, as in BibTeX; an entry that doesn't parse ends at the next "@" (and nothing after a command that ends on the
@@ -37,16 +40,18 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
     return m ? m.index : n;
   };
   // (the index of the quote closing the one at `at`. A line starting an entry inside it is text where the quote after it
-  //  ends a value (a comma, a "#" or the entry's end follows); otherwise the value was never closed, and ends at that
-  //  line. The quote is looked for in the next 10,000 characters, so many unclosed ones stay cheap)
+  //  ends a value (a comma, a "#" or the entry's end follows, and no "name =" comes before it); otherwise the value was
+  //  never closed, and ends at that line. The quote is looked for in the next 10,000 characters, a million in all the
+  //  file, so many unclosed ones stay cheap)
+  let spare = 1e6;
   const quoted = (at: number) => {
     let d = 0, entry = -1;
     for (let j = at + 1; j < n; j++) {
       const c = text[j];
       if (c === "{") d++; else if (c === "}") d--;
-      else if (c === '"' && d <= 0) return entry < 0 || /^\s*(?:[,#})]|$)/.test(text.slice(j + 1, j + 200)) ? j : entry;
+      else if (c === '"' && d <= 0) return entry < 0 || (/^\s*(?:[,#})]|$)/.test(text.slice(j + 1, j + 200)) && !/[A-Za-z]\s*=\s*$/.test(text.slice(Math.max(0, j - 40), j))) ? j : entry;
       else if (entry < 0 && c === "\n" && nextEntry(j)) entry = j;
-      if (entry >= 0 && j > entry + 10000) return entry;
+      if (entry >= 0 && (j > entry + 10000 || --spare < 0)) return entry;
     }
     return entry < 0 ? n : entry;
   };
@@ -95,7 +100,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
     if (open !== "{" && open !== "(") continue;
     const close = open === "{" ? "}" : ")";
     i++;
-    if (type === "preamble") { bib.preamble += value(); ws(); if (text[i] === close) i++; continue; }
+    if (type === "preamble") { const v = value(); if (closed(v)) bib.preamble += v; ws(); if (text[i] === close) i++; continue; }
     if (type === "string") {
       ws(); const name = ident(); ws();
       if (!name || text[i] !== "=") continue;
@@ -105,11 +110,15 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       continue;
     }
     ws();
-    // (as BibTeX: a key goes to a comma, white space or, in a braced entry, its "}"; a parenthesis in it is the key's)
-    const kre = open === "{" ? /[^,\s}]+/y : /[^,\s]+/y; kre.lastIndex = i;
-    const km = kre.exec(text);
-    if (!km) continue;
-    i = kre.lastIndex;
+    // (as BibTeX: a key goes to a comma, white space or a "}"; a parenthesis in it is the key's, but for the one that ends
+    //  "@misc(k)". One with a "{" is an entry whose key was left out, "@misc{author={A}": its \bibitem would take the
+    //  list's other entries with it, so it ends before the "{")
+    const kre = /[^,\s}]+/y; kre.lastIndex = i;
+    let key = kre.exec(text)?.[0] ?? "";
+    if (key.includes("{")) key = key.slice(0, key.indexOf("{"));
+    else if (open === "(" && key.endsWith(")") && !/^\s*,/.test(text.slice(i + key.length, i + key.length + 200))) key = key.slice(0, -1);
+    if (!key) continue;
+    i += key.length;
     const fields = new Map<string, string>();
     for (;;) {
       ws();
@@ -126,8 +135,8 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       const v = value().replace(/^ | $/g, ""), fk = name.replace(/[A-Z]+/g, (c) => c.toLowerCase());
       if (!fields.has(fk)) fields.set(fk, v);
     }
-    const lk = km[0].toLowerCase();
-    if (!bib.entries.has(lk)) bib.entries.set(lk, { type, key: km[0], fields });
+    const lk = key.toLowerCase();
+    if (!bib.entries.has(lk)) bib.entries.set(lk, { type, key, fields });
   }
   return bib;
 }

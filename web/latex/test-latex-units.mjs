@@ -1653,15 +1653,21 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const all = (t) => B.bibToBbl([t], { all: true, keys: [], allAt: 0 }).replace(/\s+/g, " ").trim(), list = (n, t) => "\\begin{thebibliography}{" + n + "} " + t + " \\end{thebibliography}";
     for (const [name, bib, want] of [
       ["key-with-parentheses", '@misc{key(v2),title="X", author="A B"}\n@misc{k2,title="Y"}\n', list(1, "\\bibitem{k2} Y. \\bibitem{key(v2)} A~B. \\newblock X.")],
-      ["key-in-a-parenthesized-entry", '@misc(p1,title="Paren")\n@misc(p(2),title="Paren2")\n@misc(q}r,title="Brace")\n', list(1, "\\bibitem{q}r} Brace. \\bibitem{p1} Paren. \\bibitem{p(2)} Paren2.")],
+      ["key-in-a-parenthesized-entry", '@misc(p1,title="Paren")\n@misc(p(2),title="Paren2")\n', list(1, "\\bibitem{p1} Paren. \\bibitem{p(2)} Paren2.")],
       ["key-with-other-signs", '@misc{key#1,title="H"}\n@misc{a=b,title="E"}\n@misc{a"b,title="Q"}\n', list(1, "\\bibitem{a=b} E. \\bibitem{key#1} H. \\bibitem{a\"b} Q.")],
       ["quoted-line-starting-at", '@misc{k1,title="First line\n@example second line", note="N"}\n@misc{k2,title="Y"}\n', list(1, "\\bibitem{k1} First line @example second line. \\newblock N. \\bibitem{k2} Y.")],
       ["quoted-line-starting-at-to-the-end", '@misc{y,title="Contact\n@example"}\n@misc{x,title="X"}\n', list(1, "\\bibitem{y} Contact @example. \\bibitem{x} X.")],
       ["preambles", '@preamble{"\\newcommand{\\noop}[1]{}" # " and more"}\n@string{s="Str"}\n@PREAMBLE(s # "tail")\n@misc{k2,title="\\noop{z}Y"}\n@preamble{"late"}\n', "\\newcommand{\\noop}[1]{} and moreStrtaillate " + list(1, "\\bibitem{k2} \\noop{z}y.")],
     ]) { const got = all(bib); check("bib-" + name, got === want, got); }
     // (never closed, the entries after it still read, unlike BibTeX, which stops there; many of them in a moment)
-    const un = B.parseBib('@misc{k1,title="Unclosed\n@misc{k2,title="Y"}\n@misc{k3,title="W"}\n@misc{k4,title="Open\n@misc(k5,title="V")\n'), t0 = performance.now(), many = B.parseBib('@misc{k,title="{Unclosed\n'.repeat(20000) + '@misc{z,title="Z"}\n@misc{end,title={E}}\n');
+    const un = B.parseBib('@misc{k1,title="Unclosed\n@misc{k2,title="Y"}\n@misc{k3,title="W"}\n@misc{k4,title="Open\n@misc(k5,title="V")\n'), t0 = performance.now(), many = B.parseBib('@misc{k,title="{Unclosed\n'.repeat(100000) + '@misc{z,title="Z"}\n@misc{end,title={E}}\n');
     check("bib-quoted-never-closed", [...un.entries.keys()].join() === "k1,k2,k3,k4,k5" && un.entries.get("k5").fields.get("title") === "V" && un.entries.get("k1").fields.get("title") === "Unclosed" && un.entries.get("k2").fields.get("title") === "Y" && many.entries.has("end") && performance.now() - t0 < 2000, [[...un.entries.keys()], Math.round(performance.now() - t0)]);
+    // (unlike BibTeX, whose .bbl LaTeX stops at: an entry without a key, or a @preamble with a group left open, takes nothing
+    //  after it; a next entry's value starting with a sign isn't the open quote's end; "@misc(k)" is k)
+    const shown = (t) => new Engine().update("\\documentclass{article}\n\\begin{document}\nA.\n\n" + B.bibToBbl([t], { all: true, keys: [], allAt: 0 }) + "\n\\end{document}\n", { cold: true }).chunks.join("");
+    const G = '@misc{g,title="Good"}\n@misc{h,title="Fine"}\n';
+    for (const [name, t] of [["no-key", '@article{author={A B}, title={T}, year={2001}}\n' + G], ["no-key-next-line", '@article{\n author={A B}, title={T}}\n' + G], ["key-in-braces", '@misc{{a},title="A"}\n' + G], ["open-preamble", '@preamble("\\newcommand{\\x}[1]{#1")\n' + G], ["open-quote-then-a-sign", '@misc{a,title="Un}\n@misc{g,title="# Good"}\n@misc{h,title="Fine"}\n'], ["open-quote-then-quoted-comment", '@misc{a,title="Un}\n@misc{g,title={Good}} a comment "quoted" here\n@misc{h,title="Fine"}\n']]) { const h = shown(t); check("bib-goes-on-after-" + name, /Good/i.test(h) && /Fine/.test(h) && !(name.startsWith("open-quote") && B.parseBib(t).entries.size !== 3), h.slice(0, 300)); }
+    check("bib-parenthesized-key-alone", [...B.parseBib("@misc(k)\n@misc( j , title={J})\n").entries.keys()].join() === "k,j", [...B.parseBib("@misc(k)\n@misc( j , title={J})\n").entries.keys()]);
     // (the preamble's macro is the list's: nothing said of it, nothing shown)
     const doc = new Engine().update("\\documentclass{article}\n\\begin{document}\nA \\cite{k}.\n\n" + B.bibToBbl(['@preamble{"\\newcommand{\\noop}[1]{}"}\n@misc{k,title={{\\noop{1973}Title}}}\n'], { all: false, keys: ["k"] }) + "\n\\end{document}\n", { cold: true });
     check("bib-preamble-macro-runs", !doc.problems.length && /Title\./.test(doc.chunks.join("")) && !/noop|1973/.test(doc.chunks.join("")), doc.problems.map((p) => p.name));
