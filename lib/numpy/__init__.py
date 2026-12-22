@@ -17,6 +17,7 @@ from _numpy import ndarray, dtype
 from _pyjs_types import stands_for_c as _stands_for_c, c_name as _c_name
 # (ndarray, a C type in NumPy: messages name it by its tp_name, 'numpy.ndarray' object has no attribute ...)
 _c_name(ndarray, "numpy.ndarray")
+_c_name(_np.flatiter, "numpy.flatiter")
 try:
     from _not_yet import missing as _missing
 except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
@@ -131,7 +132,8 @@ class generic:
             raise IndexError("invalid index to scalar variable.")
         return asarray(self)[key]
 
-    __iter__ = None
+    # (a mapping's subscript, as NumPy's C type has it: no sequence, so iter() refuses the scalar)
+    _pyjs_numpy_subscript = __getitem__
 
     def astype(self, dt):
         return array(self).astype(dt)[()]
@@ -327,7 +329,7 @@ def _binop(name, rev=False):
     pyop = _PYOPS.get(name)
 
     def f(self, other):
-        if not isinstance(other, (int, float, complex, ndarray, generic)):
+        if not isinstance(other, (int, float, complex, ndarray, generic, _np.flatiter)):
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
             no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)
@@ -557,12 +559,13 @@ half = float16
 
 
 def _intrepr(name):
+    name = {"longlong": "int64", "ulonglong": "uint64"}.get(name, name)
     def r(self):
         return "np.%s(%s)" % (name, int.__repr__(self))
     return r
 
 
-_INT_NAMES = ("int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64")
+_INT_NAMES = ("int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "longlong", "ulonglong")
 _g = globals()
 
 
@@ -571,12 +574,19 @@ def _int_new(cls, value=0):
     # too (it is an int; only arrays of int64 are doubles), after NumPy's
     # range checks; anything else as array creation makes it: the dtype's
     # range, its one conversion protocol, a sequence an array)
+    if cls not in _INT_TYPES:
+        # Keep the subclass (and its sequence slots) after the base scalar's conversion.
+        base = next(t for t in cls.__mro__ if t in _INT_TYPES)
+        v = base(value)
+        return v if isinstance(v, ndarray) else int.__new__(cls, int(v))
     if type(value) is int:
-        if value < -2**63 or value > (2**64 - 1 if cls.__name__ == "uint64" else 2**63 - 1):
+        if value < -2**63 or value > (2**64 - 1 if cls.__name__ in ("uint64", "ulonglong") else 2**63 - 1):
+            if cls in (longlong, ulonglong):
+                raise OverflowError("int too big to convert")
             # (the scalar's own conversion, before the dtype's bounds)
             raise OverflowError("Python int too large to convert to C long")
-        if cls.__name__ in ("int64", "uint64"):
-            if value < 0 and cls.__name__ == "uint64":
+        if cls.__name__ in ("int64", "uint64", "longlong", "ulonglong"):
+            if value < 0 and cls.__name__ in ("uint64", "ulonglong"):
                 raise OverflowError(f"Python integer {value} out of bounds for uint64")
             return int.__new__(cls, value)
     if isinstance(value, floating):
@@ -808,7 +818,8 @@ for _name in _INT_NAMES:
     _PLAIN[_g[_name]] = int
 for _name, _cls in (("float64", float64), ("float32", float32), ("complex128", complex128), ("bool", bool_),
                     ("int8", int8), ("int16", int16), ("int32", int32), ("int64", int64),
-                    ("uint8", uint8), ("uint16", uint16), ("uint32", uint32), ("uint64", uint64)):
+                    ("uint8", uint8), ("uint16", uint16), ("uint32", uint32), ("uint64", uint64),
+                    ("longlong", longlong), ("ulonglong", ulonglong)):
     _np.register_scalar(_name, _cls)
 _np.register_scalar("complex64", complex64)
 _np.register_str(str_)
@@ -892,7 +903,7 @@ def _c_double_to_int(r, name):
     return wrap(cvt(r, 64), 64, False)
 
 
-_INT_TYPES = {_g[_n]: _n for _n in _INT_NAMES}
+_INT_TYPES = {_g[_n]: _dtype_of(_g[_n]).name for _n in _INT_NAMES}
 for _cls in (float64, float32) + tuple(_INT_TYPES):
     _cls.__round__ = _scalar_round
 
@@ -901,7 +912,6 @@ single = float32
 int_ = intp = long = int64
 uint = uintp = uint64
 byte, ubyte, short, ushort, intc, uintc = int8, uint8, int16, uint16, int32, uint32
-longlong, ulonglong = int64, uint64
 cdouble = complex_ = complex128
 csingle = complex64
 
@@ -1001,20 +1011,23 @@ def can_cast(from_, to, casting="safe"):
 
 # ------------------------------------------------------------------ creation
 
+def _array_dtype(dt):
+    # A DType class requests its descriptor, not np.dtype(cls) (object).
+    # For conversions the string width comes from the data.
+    if isinstance(dt, type) and issubclass(dt, _dtype_of):
+        return _dtype_of("U") if dt is type(_dtype_of("U")) else _creation_dtype(dt)
+    return dt
+
+
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
     # (a copy laid out for order as NumPy's: K keeps the array's memory order, B1429)
-    return _np.array(object, dtype, copy, ndmin, order)
+    return _np.array(object, _array_dtype(dtype), copy, ndmin, _creation_order(order, "K"))
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    if copy is not None or order is not None:
-        if order is not None:
-            order = _array_order(order)
-            # A cast keeps the source axis order even for order A.
-            if order == "A" and isinstance(a, ndarray) and dtype is not None and _np_dtype(dtype) != a.dtype:
-                order = "K"
-        return _np.array(a, dtype, copy, 0, order)
-    return _np.asarray(a, dtype)
+    if dtype is None and order is None:
+        return _np.asarray(a, None, copy)
+    return _np.asarray(a, _array_dtype(dtype), copy, _creation_order(order, "K"))
 
 
 asanyarray = asarray
@@ -1079,35 +1092,60 @@ def asfortranarray(a, dtype=None, *, like=None):
 
 
 def copy(a, order="K", subok=False):
-    return _np.copy(a, order)
+    return _np.copy(a, _creation_order(order, "K"))
 
 
 def _shape(shape):
     return shape if isinstance(shape, (tuple, list)) else (shape,)
 
 
-def _fortran(order):
-    """Whether a constructor's order (NumPy's checks: None is C, case is
-    ignored, a str or bytes, and only C or F makes a new array) asks for
-    Fortran order."""
-    if order is None:
-        return False
-    # (its own characters, not a subclass's methods: str's and bytes' own)
-    if isinstance(order, bytes):
-        o = bytes.decode(order, "latin-1")
-    elif isinstance(order, str):
-        o = str.__str__(order)
-    else:
-        t = type(order)
-        # (NumPy's types by their full names, numpy.int64, as NumPy's message)
-        name = f"numpy.{t.__name__}" if t.__module__ == "numpy" else t.__name__
-        raise TypeError(f"order must be str, not {name}")
-    o = str.upper(o)
+def _creation_order(order, default="C"):
+    """A constructor's order, case insensitive, with None taking its default."""
+    return default if order is None else _array_order(order)
+
+
+def _fortran(order, device=None, like=None):
+    o = _creation_order(order)
+    # Parse the order first, but restrict it to C/F only after dispatch.
+    _check_device(device)
+    _check_like(like)
     if o in ("A", "K"):
         raise ValueError("only 'C' or 'F' order is permitted")
-    if o not in ("C", "F"):
-        raise ValueError(f"order must be one of 'C', 'F', 'A', or 'K' (got {order!r})")
     return o == "F"
+
+
+def _creation_dtype(dt):
+    # Array creation accepts a DType class as its default descriptor, even
+    # though np.dtype(the_class) gives object. StrDType needs a width.
+    if isinstance(dt, type) and issubclass(dt, _dtype_of):
+        if dt is _dtype_of:
+            raise TypeError("Cannot convert np.dtype into a dtype.")
+        return dt(1) if dt is type(_dtype_of("U")) else dt()
+    if isinstance(dt, ndarray):
+        raise TypeError("Cannot construct a dtype from an array")
+    if isinstance(dt, str):
+        dt = str.__str__(dt)
+    elif isinstance(dt, bytes):
+        try:
+            dt = bytes.decode(dt, "ascii")
+        except UnicodeDecodeError:
+            raise TypeError("data type not understood") from None
+    return _np.empty((0,), dt).dtype
+
+
+def _check_like(like):
+    if like is None:
+        return
+    from _pyjs_types import lookup
+    if lookup(type(like), "__array_function__")[0]:
+        raise NotImplementedError("__array_function__ (NEP 18) is not supported yet")
+    if not isinstance(like, ndarray):
+        raise TypeError("The `like` argument must be an array-like that implements the `__array_function__` protocol.")
+
+
+def _check_device(device):
+    if device is not None and not (isinstance(device, str) and str.__str__(device) == "cpu"):
+        raise ValueError(f'Device not understood. Only "cpu" is allowed, but received: {device}')
 
 
 def _as_fortran(a, dims):
@@ -1121,36 +1159,41 @@ def _as_fortran(a, dims):
     return _np._own(a.reshape(dims[::-1]).T, True)
 
 
-def _ordered(make, shape, dtype, order):
+def _ordered(make, shape, dtype, order, device, like=None):
     """make(dims, dtype) in the given order, with NumPy's checks in its
     order: the shape read (each dimension once), then the dtype, then the
     order, and only then the array made (a negative or too large shape)."""
     dims = _np.shape_dims(shape)
-    dtype = _np.empty((0,), dtype).dtype  # (read once, as NumPy does)
-    f = _fortran(order)
+    dtype = _creation_dtype(dtype)
+    f = _fortran(order, device, like)
     a = make(dims, dtype)
     return _as_fortran(a, dims) if f else a
 
 
-def zeros(shape, dtype=float, order="C", *, like=None):
-    return _ordered(_np.zeros, shape, dtype, order)
+def zeros(shape, dtype=float, order="C", *, device=None, like=None):
+    return _ordered(_np.zeros, shape, dtype, order, device, like)
 
 
-def ones(shape, dtype=None, order="C", *, like=None):
-    return _ordered(_np.ones, shape, dtype, order)
+def ones(shape, dtype=None, order="C", *, device=None, like=None):
+    _check_like(like)
+    return _ordered(_np.ones, shape, dtype, order, device)
 
 
-def empty(shape, dtype=float, order="C", *, like=None):
-    return _ordered(_np.empty, shape, dtype, order)
+def empty(shape, dtype=float, order="C", *, device=None, like=None):
+    return _ordered(_np.empty, shape, dtype, order, device, like)
 
 
-def _fits_dims(vs, dims):
-    # (whether an array of shape vs broadcasts to dims: no more axes, each one 1 or dims' own, aligned from the right)
-    # (extra leading axes of length 1 too, as NumPy's copyto drops them: np.full((), np.array([5], object)) is 5.0)
-    vs, ds = tuple(vs), tuple(dims)
-    while len(vs) > len(ds) and vs[0] == 1:
-        vs = vs[1:]
-    return len(vs) <= len(ds) and _builtins.all(a == 1 or a == b for a, b in zip(vs[::-1], ds[::-1]))
+def _fill_shape(v, dims):
+    # Assignment drops only surplus leading unit axes, before broadcasting.
+    src = v.shape
+    while len(src) > len(dims) and src[0] == 1:
+        src = src[1:]
+    padded = (1,) * (len(dims) - len(src)) + src
+    if _builtins.any(n < 0 for n in dims):
+        raise ValueError("negative dimensions are not allowed")
+    if len(src) > len(dims) or _builtins.any(m not in (1, n) for m, n in zip(padded, dims)):
+        raise ValueError(f"could not broadcast input array from shape {_shape_text(src)} into shape {_shape_text(dims)}")
+    return padded
 
 
 _SEQ = "setting an array element with a sequence."
@@ -1190,7 +1233,8 @@ def _seq_items(items, dtype):
     return out
 
 
-def full(shape, fill_value, dtype=None, order="C", *, like=None):
+def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
+    _check_like(like)
     given = dtype is not None
     if not given:
         # (NumPy reads the fill value first, and once, when it gives the
@@ -1202,8 +1246,8 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
         if fill_value.ndim == 0 and dtype != object:
             fill_value = fill_value[()]
     dims = _np.shape_dims(shape)
-    dtype = _np.empty((0,), dtype).dtype  # (read once, as NumPy does)
-    f = _fortran(order)
+    dtype = _creation_dtype(dtype)
+    f = _fortran(order, device)
     if given and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray, generic)) \
             and (isinstance(fill_value, dict) or not hasattr(type(fill_value), "__getitem__")) \
             and not hasattr(fill_value, "__array__") and dtype.kind in ("U", "S"):
@@ -1232,6 +1276,8 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
         held = False
     v = fill_value
     many = isinstance(v, ndarray) and v.ndim > 0
+    if many:
+        p = _fill_shape(v, dims)
 
     def filled(dims, v):
         # (an object array the fill was, as astype casts it; one discovered
@@ -1240,10 +1286,6 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
         # a list fill's object items into a string dtype each as its str, as
         # NumPy's cast from object)
         if many and v.dtype == object and dtype != object:
-            # (the shapes checked first, as NumPy's copyto: a fill that doesn't broadcast to dims is its broadcast
-            # ValueError, raised by the list path, before any item is cast)
-            if explicit and not _fits_dims(v.shape, dims):
-                raise ValueError("could not broadcast input array from shape %s into shape %s" % (v.shape, tuple(dims)))
             # (an object array cast item by item as astype from object casts it, into a numeric or bool dtype with
             # something to fill (an empty destination casts nothing, as NumPy's); into a string dtype as before:
             # bytes decoded, not str() of them)
@@ -1270,41 +1312,53 @@ def full(shape, fill_value, dtype=None, order="C", *, like=None):
     if not many and (isscalar(v) or v is None or isinstance(v, ndarray)):
         # (one value everywhere: the C buffer seen in F order, as zeros')
         return _as_fortran(filled(dims, v), dims)
-    if many and v.ndim <= len(dims):
-        p = (1,) * (len(dims) - v.ndim) + v.shape
-        if _builtins.all(m in (1, n) for m, n in zip(p, dims)):
-            # (a fill that broadcasts against the shape as given: filled
-            # straight into the F buffer, the C array of the reversed dims
-            # with the fill array's axes, padded and reversed too; the same
-            # array, its items as they are, so one buffer, as NumPy's)
-            return _np._own(filled(dims[::-1], v.reshape(p).T).T, True)
+    if many:
+        # Fill the reversed buffer with the padded fill axes reversed too.
+        return _np._own(filled(dims[::-1], v.reshape(p).T).T, True)
     # (anything else, an error or NumPy's other broadcasting: as the C array
     # does, and its copy)
     return _np._own(filled(dims, v).T.copy().T, True)
 
 
-def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
+def _new_like(make, a, dtype, order, subok, shape, device, *args):
     a = asarray(a)
-    if (a.dtype if dtype is None else dtype) == complex64:
-        return _np.zeros(a.shape if shape is None else shape, a.dtype if dtype is None else dtype, a, order)
-    return zeros(a.shape if shape is None else shape, a.dtype if dtype is None else dtype)
+    dt = a.dtype if dtype is None else _creation_dtype(dtype)
+    order = _creation_order(order, "K")
+    _c_int(subok)
+    dims = a.shape if shape is None else _np.shape_dims(shape)
+    _check_device(device)
+    if order == "K" and len(dims) != a.ndim:
+        order = "C"
+    if order == "A" or (order == "K" and (a.flags.c_contiguous or a.flags.f_contiguous)):
+        order = "F" if a.flags.f_contiguous and not a.flags.c_contiguous else "C"
+    if order != "K" or 0 in dims:
+        return make(dims, *args, dtype=dt, order="C" if order == "K" else order)
+
+    # Noncontiguous prototype, same rank: allocate once in decreasing absolute
+    # stride order, then put the axes back. A full_like fill follows the same
+    # permutation, with missing leading axes padded for broadcasting.
+    axes = sorted(range(a.ndim), key=lambda i: _builtins.abs(a.strides[i]), reverse=True)
+    if args and not isscalar(args[0]) and args[0] is not None:
+        v = asarray(args[0])
+        args = (v.reshape(_fill_shape(v, dims)).transpose(axes),)
+    out = make(tuple(dims[i] for i in axes), *args, dtype=dt)
+    return _np._own(out.transpose(tuple(axes.index(i) for i in range(a.ndim))), True)
 
 
-def ones_like(a, dtype=None, order="K", subok=True, shape=None):
-    a = asarray(a)
-    if (a.dtype if dtype is None else dtype) == complex64:
-        return _np.ones(a.shape if shape is None else shape, a.dtype if dtype is None else dtype, a, order)
-    return ones(a.shape if shape is None else shape, a.dtype if dtype is None else dtype)
+def zeros_like(a, dtype=None, order="K", subok=True, shape=None, *, device=None):
+    return _new_like(zeros, a, dtype, order, subok, shape, device)
 
 
-empty_like = zeros_like
+def ones_like(a, dtype=None, order="K", subok=True, shape=None, *, device=None):
+    return _new_like(ones, a, dtype, order, subok, shape, device)
 
 
-def full_like(a, fill_value, dtype=None, order="K", subok=True, shape=None):
-    a = asarray(a)
-    if (a.dtype if dtype is None else dtype) == complex64:
-        return _np.full(a.shape if shape is None else shape, fill_value, a.dtype if dtype is None else dtype, a, order)
-    return full(a.shape if shape is None else shape, fill_value, a.dtype if dtype is None else dtype)
+def empty_like(prototype, dtype=None, order="K", subok=True, shape=None, *, device=None):
+    return _new_like(empty, prototype, dtype, order, subok, shape, device)
+
+
+def full_like(a, fill_value, dtype=None, order="K", subok=True, shape=None, *, device=None):
+    return _new_like(full, a, dtype, order, subok, shape, device, fill_value)
 
 
 def _arange_object(x):
@@ -2003,7 +2057,7 @@ def _out_writeable(out):
     """A ufunc's out=, refused before any computing where it is read-only,
     in NumPy's words"""
     for o in (out if isinstance(out, tuple) else (out,)):
-        if _np.is_flat(o):
+        if isinstance(o, _np.flatiter):
             raise TypeError("return arrays must be of ArrayType")  # (an array's .flat, NumPy's flatiter, B1429)
         if isinstance(o, ndarray) and not _writeable(o):
             raise ValueError("output array is read-only")
@@ -2584,6 +2638,7 @@ class ufunc:
         # (the loop NumPy selects, #14613, included: dtype=complex64 or a
         # complex64 signature computes in compute_loop, under the hint)
         hint = (order != "K" or (pairs is not None and dt == complex64) or (self._op == "square" and not bare)
+                or (self._op in _LOOP_CMP and where is not True)
                 or (self._op == "multiply" and (out is not None or where is not True)))
         if hint:
             sources = None if pairs is None else [x for x, _ in pairs]
@@ -2595,12 +2650,12 @@ class ufunc:
         finally:
             if hint:
                 _np.out_hint(None)
-        if sig is not None and isinstance(r, generic) and r.dtype == dt and out is None and where is True:
+        if sig is not None and isinstance(r, generic) and r.dtype is dt and out is None and where is True:
             pass  # (a NumPy scalar of the loop's type, which may hold a value past 2**53, as it is, #14731)
         elif sig is not None:
             if not isinstance(r, ndarray):
                 r = asarray(r)
-            if r.dtype != dt:
+            if r.dtype is not dt:
                 if r.dtype.kind in "fc" and dt.kind in "biu":
                     raise TypeError("ufunc '%s' did not contain a loop with signature matching types" % self.__name__)
                 r = r.astype(dt)
@@ -2973,7 +3028,7 @@ class ufunc:
                                                              # (a real sum in float32 or float64: converted as read, in
                                                              # the operand's own order, NumPy's buffer, B1429)
                                                              or a.dtype.kind in "biuf" and dt in (float32, float64))
-            if a.dtype != dt and not congruent:
+            if a.dtype is not dt and not congruent:
                 # (accumulated in dtype, as NumPy's: the conversion is the reduction's, and its warning says so)
                 old = _np._cast_label("reduce")
                 try:
@@ -3044,7 +3099,7 @@ class ufunc:
                 # accumulator is dtype, where an int sum wraps as it does
                 # here, and a bool sum is True if any is)
                 # (a scalar already of dt kept as it is: a wide int64 result past 2**53 never goes through array storage)
-                if not (isinstance(r, generic) and r.dtype == dt):
+                if not (isinstance(r, generic) and r.dtype is dt):
                     r = asarray(r).astype(dt)
                     if r.ndim == 0:
                         r = r[()]
@@ -3243,7 +3298,7 @@ class ufunc:
             return out
         if dtype is not None:
             dt = self._loop(dtype)
-            if a.dtype != dt:
+            if a.dtype is not dt:
                 a = a.astype(dt)  # (accumulated in dtype, as NumPy's)
         if self._op == "add":
             return _cumsum0(a, axis=axis, dtype=dtype)
@@ -9291,15 +9346,14 @@ def spacing(x, *args, out=_NoValue, **kw):
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
+    dtype = _array_dtype(dtype)
+    o = _creation_order(order, "K")
     if not copy:
         dtype = _dtype_of(dtype)
-        if dtype.kind == self.dtype.kind == "U" and dtype.itemsize == 0:
-            dtype = self.dtype
-    if not copy and self.dtype == dtype:
-        o = "K" if order is None else order.upper()
-        if o == "K" or (o in ("A", "C") and _contiguous(self, False)) or (o in ("A", "F") and _contiguous(self, True)):
-            return self
-    return _np.astype(self, dtype, order)
+        if self.dtype == dtype or (self.dtype.kind == dtype.kind == "U" and not dtype.itemsize):
+            if o == "K" or (o in ("A", "C") and self.flags.c_contiguous) or (o in ("A", "F") and self.flags.f_contiguous):
+                return self
+    return _np.astype(self, dtype, o)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
@@ -9462,71 +9516,6 @@ def _m_any(self, axis=None, out=None, keepdims=False, *, where=True):
 
 def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
     return argsort(self, axis, kind, stable=stable)
-
-
-class _StridedFlat:
-    """C-order indexing into a numeric array whose ravel would be a copy."""
-
-    def __init__(self, a):
-        self.base = a
-        self.index = 0
-
-    def __len__(self):
-        return self.base.size
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        if self.index >= self.base.size:
-            raise StopIteration
-        value = self.base[self._coords(self.index)]
-        self.index += 1
-        return value
-
-    def copy(self):
-        return self.base.flatten()
-
-    def __array__(self, dtype=None, copy=None):
-        return asarray(self.base.ravel(), dtype=dtype, copy=copy)
-
-    def _coords(self, i):
-        if not -self.base.size <= i < self.base.size:
-            raise IndexError("index %d is out of bounds for size %d" % (i, self.base.size))
-        coords = []
-        for n in reversed(self.base.shape):
-            i, j = divmod(i, n)
-            coords.append(j)
-        return tuple(reversed(coords))
-
-    def _key(self, key):
-        # Scalar booleans act at the current cursor without moving it.
-        if isinstance(key, bool_):
-            raise IndexError("boolean indices for iterators are not supported because of previous behavior that "
-                             "was confusing (valid boolean indices are expected to work in the future)")
-        if isinstance(key, _builtins.bool) or (isinstance(key, ndarray) and not key.ndim and key.dtype == bool_):
-            import warnings
-            warnings.warn("Indexing flat iterators with a 0-dimensional boolean index is deprecated and may be "
-                          "removed in a future version. (Deprecated NumPy 2.4)", DeprecationWarning, stacklevel=3)
-            return _builtins.bool(key)
-        self.index = 0
-        return key
-
-    def __getitem__(self, key):
-        key = self._key(key)
-        if isinstance(key, _builtins.bool):
-            key = self.index if key else slice(0)
-        if isinstance(key, _builtins.int):
-            return self.base[self._coords(key)]
-        return _np.flat_get(self.base, key)
-
-    def __setitem__(self, key, value):
-        key = self._key(key)
-        # Use the native flat iterator for overlap, cycling and partial writes.
-        if isinstance(key, _builtins.bool):
-            _np.flat_assign(self.base, self.index if key else slice(0), value)
-        else:
-            self.index = _np.flat_assign(self.base, key, value)
 
 
 def _m_flatten(self, order="C"):

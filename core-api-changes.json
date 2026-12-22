@@ -332,6 +332,13 @@
    "new": "(self, a, axis=, dtype=, *args=, **kw=)",
    "reason": "NumPy 2.5.1 accepts Ellipsis and output tuples only by keyword. Capture the positional tail before binding out, keepdims, initial and where. Valid positional and keyword arguments still bind as before.",
    "pr": 20760
+  },
+  {
+   "name": "numpy.empty_like",
+   "old": "(a, dtype=, order=, subok=, shape=)",
+   "new": "(prototype, dtype=, order=, subok=, shape=, *, device=)",
+   "reason": "The signature matches NumPy 2.5.1's empty_like(prototype, dtype=None, order='K', subok=True, shape=None, *, device=None), and since a= was never a NumPy keyword for empty_like, no NumPy-valid call changes meaning.",
+   "pr": 20917
   }
  ]
 }

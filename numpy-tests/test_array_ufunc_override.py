@@ -53,6 +53,9 @@ class Other:
 class NoUfuncs:
     __array_ufunc__ = None
 
+    def __gt__(self, other):
+        return "NoUfuncs.__gt__", kind(other)
+
     def __radd__(self, other):
         return "NoUfuncs.__radd__"
 
@@ -100,6 +103,15 @@ t("operator-mul", lambda: arr() * A())
 t("operator-less", lambda: arr() < A())
 t("operator-eq", lambda: arr() == A())
 t("operator-iadd", lambda: (lambda a: a.__iadd__(A()))(arr()))
+# (flatiter operators pass the whole C-order array, direct ufunc calls pass the iterator)
+flat = np.array([[1, 2], [3, 4]]).T.flat
+next(flat)
+t("flat-operator", lambda: flat < A())
+t("flat-reflected", lambda: flat < NoUfuncs())
+t("flat-ufunc-left", lambda: np.less(flat, A()))
+t("flat-ufunc-right", lambda: np.equal(A(), flat))
+t("flat-ufunc-add", lambda: np.add(flat, A()))
+t("flat-cursor", lambda: flat.index)
 # (plain operands are not affected)
 t("plain-add", lambda: np.add(arr(), 1))
 t("plain-out", lambda: (lambda o: (np.add(arr(), arr(), out=o), o)[1])(np.zeros(3, dtype=int)))

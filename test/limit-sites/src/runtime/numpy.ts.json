@@ -59,6 +59,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; a single axis read as an index, a bool refused (#1944)"
  },
+ "src/runtime/numpy.ts :: bdiv :: fmax: (a, b) => (a > b ? a : b), #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "fmax selects the larger of two integers and imposes no limit"
+ },
  "src/runtime/numpy.ts :: axisInt :: if (typeof b === \"bigint\" && (b < -(2n ** 63n) || b >= 2n ** 63n)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -79,7 +84,7 @@
   "owner": "python",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
  },
- "src/runtime/numpy.ts :: binary :: const outside = dt.kind !== \"b\" && (dt === D.uint64 ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64); #0": {
+ "src/runtime/numpy.ts :: binary :: const outside = dt.kind !== \"b\" && (dt.name === \"uint64\" ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64); #0": {
   "class": "none",
   "owner": "python",
   "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
@@ -94,10 +99,15 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: the names of the maximum and minimum ufuncs (a table of operations), not a cap"
  },
- "src/runtime/numpy.ts :: cLongRange :: if (dt.kind === \"u\" && dt.itemsize >= 4 ? big < I64MIN || big > U64MAX : big < I64MIN || big > I64MAX) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+ "src/runtime/numpy.ts :: cLongRange :: if (dt.kind === \"u\" && dt.itemsize >= 4 ? big < I64MIN || big > U64MAX : big < I64MIN || big > I64MAX) { #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: I64MAX and U64MAX, the ranges of NumPy's C conversion of a Python int (a C long; an unsigned long for uint32 and uint64), past which NumPy raises OverflowError; NumPy's semantics, not a Sagebrush limit"
+  "reason": "NumPy's integer conversion ranges and OverflowError messages for C long and long long."
+ },
+ "src/runtime/numpy.ts :: cLongRange :: raise(T.OverflowError, dt === D.longlong || dt === D.ulonglong ? \"int too big to convert\" : \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's integer conversion ranges and OverflowError messages for C long and long long."
  },
  "src/runtime/numpy.ts :: cmaxmin :: const bBetter = isMax ? br > ar || (br === ar && bi > ai) : br < ar || (br === ar && bi < ai); #0": {
   "class": "none",
@@ -364,10 +374,20 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
  },
+ "src/runtime/numpy.ts :: plainOperand :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+ },
  "src/runtime/numpy.ts :: plainOperand :: const i = normAxis(Number(x), a.ndim, \"axis1\"), j = normAxis(Number(y), a.ndim, \"axis2\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: plainOperand :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
  },
  "src/runtime/numpy.ts :: prod :: const INTP_MAX = 2n ** 63n - 1n; #0": {
   "class": "none",
@@ -418,6 +438,21 @@
   "class": "none",
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
+ },
+ "src/runtime/numpy.ts :: shapeBig :: if (!failed && count > MAX_DIMS) tooManyDims(count); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy allows at most 64 dimensions. Count the whole sequence for its error and keep only dimensions a valid shape can use."
+ },
+ "src/runtime/numpy.ts :: shapeBig :: if (++count <= MAX_DIMS) items.push(x); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy allows at most 64 dimensions. Count the whole sequence for its error and keep only dimensions a valid shape can use."
+ },
+ "src/runtime/numpy.ts :: shapeBig :: if (n > MAX_DIMS) tooManyDims(n); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy allows at most 64 dimensions. Count the whole sequence for its error and keep only dimensions a valid shape can use."
  },
  "src/runtime/numpy.ts :: shapeBig :: if (s.length > MAX_DIMS) tooManyDims(s.length); #0": {
   "class": "none",
@@ -538,6 +573,11 @@
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "an unsupported feature, not a cap: datetime64/timedelta64, bytes ('S') and void ('V') dtypes, which sagebrush's numpy doesn't have, are refused with NotImplementedError, never 'not understood' or computed as another dtype"
+ },
+ "src/runtime/numpy.ts :: toDtype :: if (/^\\(\\s*\\d+(?:\\s*,\\s*\\d+)*\\s*,?\\s*\\)\\s*\\S/.test(x)) raise(T.NotImplementedError, \"NumPy subarray dtypes are not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Subarray descriptors are unsupported. Refuse the notation explicitly."
  },
  "src/runtime/numpy.ts :: toDtype :: if (n && !bigEndianOk && x.startsWith(\">\") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`); #0": {
   "class": "coverage",

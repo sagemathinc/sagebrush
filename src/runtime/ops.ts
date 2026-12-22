@@ -1791,7 +1791,7 @@ export function hashAny(x: any): number {
   }
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
-    if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
+    if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeName(x)}'`);
     let r = f(x);
     if (r instanceof PrimBox && typeof r.$v !== "string" && typeOf(r).$mro.includes(T.int)) r = r.$v;
     // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)
@@ -2483,8 +2483,10 @@ export function iterOrNull(x: any): any {
       if (isGen(it)) return new GenIter(it);
       return new ProtoIter(it);
     }
-    const gi = special(x, "__getitem__");
-    if (gi !== undefined) return new GetitemIter(x, gi);
+    // (a NumPy scalar's subscript is a mapping's, as its C type's: no sequence to iterate, CPython's TypeError; a
+    // subclass's own __getitem__ is a sequence's)
+    const gi = special(x, "__getitem__"), t = typeOf(x);
+    if (gi !== undefined && lookupType(t, "__getitem__") !== lookupType(t, "_pyjs_numpy_subscript")) return new GetitemIter(x, gi);
   }
   return null;
 }
