@@ -187,3 +187,41 @@ test("a PDF's overline is one line over the whole expression", () => {
   assert.equal(script.length, 1);
   assert.ok(script[0][1] < plain[0][1] - 0.1 * em); // above the exponent
 });
+
+test("an SVG draws a label's bars as shapes", () => {
+  // Not every renderer draws a text-decoration on a tspan with others inside it (librsvg), nor two as two lines.
+  const label = (s: string, options = "") => `print((text(r"$${s}$", (0, 0), fontsize=36, axes=False${options}))._sagebrush_svg_())`;
+  const lines = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", [
+    ...["x", "\\bar{x}", "\\overline{x}", "\\overline{x+y}", "\\bar{x}+\\bar{y}", "\\overline{\\overline{x}}", "\\overline{x^2}", "\\mathbf{\\bar{x}}", "\\overline{\\hat{x}}"].map(s => label(s)),
+    label("\\bar{x}", ", color='red', rotation=30"),
+    "import matplotlib.pyplot as plt",
+    "fig, ax = plt.subplots()",
+    "ax.set_xticks([0, 1], ['0', r'$\\bar{a}$'], fontsize=20)",
+    "print(fig._svg())",
+  ].join("\n")], { encoding: "utf8" }).trim().split("\n");
+  const bars = (svg: string) => [...svg.matchAll(/M([-\d.]+) ([-\d.]+)h([\d.]+)v([\d.]+)h-[\d.]+z/g)].map(m => m.slice(1).map(Number));
+  const [plain, bar, over, sum, two, twice, script, bold, hat, styled, tick] = lines;
+  const em = 50, close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.02, `${a}, not ${b}`);
+  assert.equal(lines.length, 11);
+  assert.equal(bars(plain).length, 0);
+  assert.equal(bars(bar).length, 1);
+  close(bars(bar)[0][2], 0.5 * em); // Arial's x
+  assert.deepEqual(bars(over), bars(bar));
+  assert.equal(bars(sum).length, 1);
+  close(bars(sum)[0][2], (0.5 + 0.25 + 0.584 + 0.25 + 0.5) * em); // over the + and its spaces too
+  assert.equal(bars(two).length, 2);
+  assert.equal(bars(twice).length, 2);
+  close(bars(twice)[0][1] - bars(twice)[1][1], 0.1 * em);
+  assert.ok(bars(script)[0][1] < bars(bar)[0][1] - 0.1 * em); // above the exponent
+  close(bars(bold)[0][2], 0.556 * em);
+  close(bars(hat)[0][2], 0.5 * em); // an accent takes no room
+  for (const svg of lines.slice(1)) {
+    assert.doesNotMatch(svg, /<tspan[^>]*text-decoration/);
+    assert.match(svg, /<text font-family="Helvetica, Arial, /); // the font the bar is measured in
+  }
+  // painted and turned as its label
+  assert.match(styled, /<path d="M[^"]*z"(?= [^>]*fill="red")(?= [^>]*transform="rotate\(-30 )[^>]*\/>/);
+  const size = Number(/<g font-size="([\d.]+)"[^>]*>(?:(?!<g ).)*<text font-family="Helvetica/.exec(tick)![1]);
+  assert.ok(size > 11);
+  close(bars(tick)[0][2], 0.556 * size); // a tick label's size is its group's
+});

@@ -1040,15 +1040,17 @@ def _agg_layers(alpha, n):
     return 1 - p / 255.0
 
 
-# Whether an alpha is written as given, not as the renderer's byte: while a PDF is made (exact_alpha).
-_EXACT_ALPHA = False
+# Whether the SVG drawn is for the PDF writer (for_pdf).
+_FOR_PDF = False
 
 
-def exact_alpha(on):
-    """Sets whether alphas are written as given, as matplotlib's PDF writer
-    does (0.001 is not 0 there); returns what it was."""
-    global _EXACT_ALPHA
-    old, _EXACT_ALPHA = _EXACT_ALPHA, on
+def for_pdf(on):
+    """Sets whether an SVG is drawn for the PDF writer; returns what it was.
+    Alphas are then as given, not the renderer's byte, as matplotlib's PDF
+    writer has them (0.001 is not 0 there), and a label's bars are marked
+    only (the PDF writer draws them, in its own font's widths)."""
+    global _FOR_PDF
+    old, _FOR_PDF = _FOR_PDF, on
     return old
 
 
@@ -1059,7 +1061,7 @@ def _alpha_each(alpha):
     alpha its renderer's byte (so 0.004 is 1/255, never 0, and 0.001 is 0)"""
     if alpha is None:
         return ""
-    a = _fmt_alpha(max(0.0, min(1.0, float(alpha)))) if _EXACT_ALPHA else "%.6g" % (_agg_byte(alpha) / 255.0)
+    a = _fmt_alpha(max(0.0, min(1.0, float(alpha)))) if _FOR_PDF else "%.6g" % (_agg_byte(alpha) / 255.0)
     return ' fill-opacity="%s" stroke-opacity="%s"' % (a, a)
 
 
@@ -4036,7 +4038,11 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
             _fmt(width / 2), markup.svg(title, 15) if markup else _rich(title)))
     kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
-    return "".join(body), desc
+    body = "".join(body)
+    if not _FOR_PDF and ' text-decoration="overline"' in body:
+        from _pdf import draw_bars
+        body = draw_bars(body)
+    return body, desc
 
 
 def _svg_open(width, height, desc, cls="sb-plot", extra="", x0=0.0, y0=0.0):

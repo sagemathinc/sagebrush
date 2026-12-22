@@ -1,4 +1,5 @@
-"""Single-page vector PDF for the SVG vocabulary of _graphics.render_svg."""
+"""Single-page vector PDF for the SVG vocabulary of _graphics.render_svg,
+and the bars of an SVG's labels."""
 
 import math
 import re
@@ -135,26 +136,28 @@ def _show(s, size):
     return "".join(out), width * size / 1000
 
 
-def _text(e, size):
-    x, y = float(e.get("x")), float(e.get("y"))
-    y += {"central": 0.35, "middle": 0.35, "hanging": 0.8}.get(e.get("dominant-baseline"), 0) * size
+def _layout(e, size, show):
+    """A text element's pieces, its width, and its bars, each (left, height
+    above the baseline, width, thickness): \\bar and \\overline. show(s, em,
+    face) is one piece and its width, face its (font-weight, font-family)."""
     out = []
     rise = width = top = 0
     bars = []
 
-    def put(text, em):
+    def put(text, em, face):
         nonlocal width, top
-        ops, w = _show(text, em)
+        ops, w = show(text, em, face)
         out.append(ops)
         width += w
         top = max(top, rise + 0.72 * em)
 
-    def span(node, em):
+    def span(node, em, face):
         nonlocal rise, top
         start, above, top = width, top, 0
+        face = tuple(node.get(k, v) for k, v in zip(("font-weight", "font-family"), face))
         # _graphics uses relative tspan sizes and shifts for scripts.
         if node.text:
-            put(node.text, em)
+            put(node.text, em, face)
         for child in node:
             fs = child.get("font-size")
             scale = float(fs[:-1]) / 100 if fs else 1
@@ -162,21 +165,109 @@ def _text(e, size):
             if dy:
                 rise -= dy
                 out.append("%s Ts" % _num(rise))
-            span(child, em * scale)
+            span(child, em * scale, face)
             if child.tail:
-                put(child.tail, em)
+                put(child.tail, em, face)
         if node.get("text-decoration") == "overline" and width > start:
-            # \overline and \bar: one line over all of it, above its tallest
-            # part, a line over that included
+            # one line over all of it, above its tallest part, a line over
+            # that included
             top += 0.1 * em
-            bars.append((start, y - top, width - start, 0.05 * em))
+            bars.append((start, top, width - start, 0.05 * em))
         top = max(top, above)
 
-    span(e, size)
-    x -= {"middle": 0.5, "end": 1}.get(e.get("text-anchor"), 0) * width
+    span(e, size, ("", ""))
+    return out, width, bars
+
+
+def _origin(e, size, width, shift):
+    """Where a text element's first letter starts: its x and baseline."""
+    return (float(e.get("x")) - {"middle": 0.5, "end": 1}.get(e.get("text-anchor"), 0) * width,
+            float(e.get("y")) + shift.get(e.get("dominant-baseline"), 0) * size)
+
+
+def _text(e, size):
+    out, width, bars = _layout(e, size, lambda s, em, face: _show(s, em))
+    x, y = _origin(e, size, width, {"central": 0.35, "middle": 0.35, "hanging": 0.8})
     # Undo the page's y reflection for the glyphs.
     return "BT 1 0 0 -1 %s Tm %s ET" % (_nums(x, y), " ".join(out)) + "".join(
-        "\n%s re f" % _nums(x + dx, top, w, h) for dx, top, w, h in bars)
+        "\n%s re f" % _nums(x + dx, y - top, w, h) for dx, top, w, h in bars)
+
+
+# Arial's widths in thousandths of an em (Liberation Sans's, made to be the
+# same), where they are not _WIDTH["F"]'s or 556: the small Greek letters
+# slanted, as formulas have them; then the bold face's.
+_ARIAL = {}
+_ARIAL_BOLD = {}
+for _face, _w, _chars in (
+        (_ARIAL, 0, "\u200b"), (_ARIAL, 188, "\u2032"), (_ARIAL, 200, "\u2009"), (_ARIAL, 222, "ι"), (_ARIAL, 250, "\u2005"),
+        (_ARIAL, 274, "∫"), (_ARIAL, 278, "\xa0Ι"), (_ARIAL, 333, "\u2004"), (_ARIAL, 374, "τ"), (_ARIAL, 440, "εϵ"),
+        (_ARIAL, 447, "ξ"), (_ARIAL, 463, "ζ"), (_ARIAL, 486, "ς"), (_ARIAL, 494, "λ∂"), (_ARIAL, 500, "γκν"),
+        (_ARIAL, 548, "θχμυϑ≤≥≠√≈"), (_ARIAL, 571, "αβρ"), (_ARIAL, 584, "−≡"), (_ARIAL, 603, "σ"), (_ARIAL, 611, "ΖΤ"),
+        (_ARIAL, 618, "Σ"), (_ARIAL, 650, "Ξφ"), (_ARIAL, 667, "ΑΒΔΕΚΛΡΥΧπ"), (_ARIAL, 717, "∑∞∩"), (_ARIAL, 725, "ΗΝΠψℝℤ∈⊂∪"),
+        (_ARIAL, 748, "Ω"), (_ARIAL, 779, "ΘΟωϖ"), (_ARIAL, 798, "Φ"), (_ARIAL, 834, "ΜΨ"), (_ARIAL, 1000, "→\u2003"),
+        (_ARIAL_BOLD, 238, "'"), (_ARIAL_BOLD, 278, " ,./I\\ijl"), (_ARIAL_BOLD, 280, "|"), (_ARIAL_BOLD, 333, "!()-:;[]`ft"),
+        (_ARIAL_BOLD, 389, "*r{}"), (_ARIAL_BOLD, 409, "τ"), (_ARIAL_BOLD, 450, "ξ"), (_ARIAL_BOLD, 474, '"'),
+        (_ARIAL_BOLD, 479, "εϵ"), (_ARIAL_BOLD, 492, "ζ"), (_ARIAL_BOLD, 500, "z"), (_ARIAL_BOLD, 532, "ς"),
+        (_ARIAL_BOLD, 556, "Jacekvsxyγλνθ"), (_ARIAL_BOLD, 584, "^"), (_ARIAL_BOLD, 566, "κ"), (_ARIAL_BOLD, 578, "χ"),
+        (_ARIAL_BOLD, 591, "υϑ"), (_ARIAL_BOLD, 604, "Γδμρ"), (_ARIAL_BOLD, 611, "?FLTZbdghnopquηο"), (_ARIAL_BOLD, 621, "αβ"),
+        (_ARIAL_BOLD, 664, "σ"), (_ARIAL_BOLD, 667, "EPSVXY"), (_ARIAL_BOLD, 704, "φ"), (_ARIAL_BOLD, 712, "π"),
+        (_ARIAL_BOLD, 722, "&ABCDHKNRUΑΒΔ"), (_ARIAL_BOLD, 757, "ϕ"), (_ARIAL_BOLD, 773, "ψ"), (_ARIAL_BOLD, 778, "GOQw"),
+        (_ARIAL_BOLD, 802, "Ω"), (_ARIAL_BOLD, 815, "ΦΨ"), (_ARIAL_BOLD, 834, "ωϖ"), (_ARIAL_BOLD, 889, "m"), (_ARIAL_BOLD, 975, "@")):
+    _face.update(dict.fromkeys(_chars, _w))
+
+
+def _measure(s, em, face):
+    weight, family = face
+    bold = weight == "bold" or weight.isdigit() and int(weight) >= 600
+
+    def one(c):
+        if family == "monospace" and c != "\u200b":
+            return 600
+        if bold and c in _ARIAL_BOLD:
+            return _ARIAL_BOLD[c]
+        if "\u0300" <= c <= "\u036f" or "\u20d0" <= c <= "\u20ff":
+            return 0  # (an accent on the letter before it)
+        if "\u2e80" <= c < "\U0001d400" or c > "\U0001d7ff":
+            return 1000  # (CJK and emoji; between them are the mathematical alphabets)
+        return _ARIAL.get(c, _WIDTH["F"].get(c, 556))
+    return "", sum(map(one, s)) * em / 1000
+
+
+_BAR = ' text-decoration="overline"'
+
+
+def draw_bars(svg):
+    """SVG drawing with the bars of its labels (\\bar, \\overline) as shapes,
+    as Sage's are: a text-decoration on a tspan with others inside it is not
+    drawn by every renderer (librsvg), nor two of them as two lines. Such a
+    label names the font its bars are measured in."""
+    sizes = [11.0]  # (the groups' around it, whose font size a label without its own has)
+
+    def label(m):
+        text = m.group()
+        if text == "</g>":
+            sizes.pop()
+        elif text.startswith("<g"):
+            fs = re.search(r' font-size="([^"]*)"', text)
+            if not text.endswith("/>"):
+                sizes.append(float(fs.group(1)) if fs else sizes[-1])
+        if _BAR not in text:
+            return text
+        e = fromstring(text)
+        size = float(e.get("font-size", sizes[-1]))
+        _, width, bars = _layout(e, size, _measure)
+        # (the baselines in Arial: half its x-height, half its ascent less descent, its hanging one)
+        x, y = _origin(e, size, width, {"middle": 0.26, "central": 0.35, "hanging": 0.72})
+        d = "".join("M%s %sh%sv%sh-%sz" % tuple(map(_num, (x + dx, y - top, w, h, w))) for dx, top, w, h in bars)
+        # The bars are painted and turned as the label is. (Their own
+        # text-decoration draws nothing: the PNG module, whose font is
+        # another, refuses it rather than misplace them.)
+        keep = re.findall(r' (?:transform|fill|fill-opacity|opacity|clip-path|style|class)="[^"]*"', text[:text.index(">")])
+        text = text.replace(_BAR, "")
+        if e.get("font-family") is None:
+            text = text.replace("<text", '<text font-family="Helvetica, Arial, Liberation Sans, sans-serif"', 1)
+        return '%s<path d="%s"%s%s/>' % (text, d, "".join(keep), _BAR)
+    return re.sub(r"<g\b[^>]*>|</g>|<text\b[^>]*>.*?</text>", label, svg, flags=re.S)
 
 
 def _drawing(svg, transparent):

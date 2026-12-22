@@ -58,15 +58,15 @@ def _save_name(filename):
 
 
 def _svg_for(ext, svg):
-    """svg(), a picture's SVG, with its alphas exact if it is for a PDF."""
+    """svg(), a picture's SVG, drawn for the PDF writer if ext is pdf."""
     if ext != "pdf":
         return svg()
-    from _graphics import exact_alpha
-    old = exact_alpha(True)
+    from _graphics import for_pdf
+    old = for_pdf(True)
     try:
         return svg()
     finally:
-        exact_alpha(old)
+        for_pdf(old)
 
 
 def _pdf_figsize(size):
