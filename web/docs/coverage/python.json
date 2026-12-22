@@ -277,7 +277,8 @@
       },
       "suites": [
         "scipy-tests/test_special.py",
-        "scipy-tests/test_special_more.py"
+        "scipy-tests/test_special_more.py",
+        "test/scipy_hyp2f1.py"
       ],
       "search": "scipy.special"
     },

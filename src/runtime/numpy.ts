@@ -26,6 +26,7 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
+import { hyp2f1Array } from "./hyp2f1";
 import * as OD from "./odeint";
 import * as RKO from "./rkode";
 
@@ -10970,6 +10971,17 @@ newBuiltinModule("_numpy", (m) => {
   fn("register_float64_fast", (cls: any, t: any, f: any) => {
     O.registerFloat64Fast(cls, t, f);
     return null;
+  });
+  fn("_hyp2f1_array", (...args: NDArray[]) => {
+    // (scipy.special.hyp2f1's columns a, b, c, x, dense and of the loop's dtype; hyp2f1.ts.  The values, or the index
+    // of the first element it refuses)
+    const x = args[3];
+    for (const a of args) {
+      if (!(a instanceof NDArray) || a.ndim !== 1 || !cContig(a) || a.offset !== 0 || a.size !== a.data.length ||
+          (a.dt !== D.float64 && a.dt !== D.float32) || a.dt !== x.dt || a.size !== x.size) raise(T.TypeError, "_hyp2f1_array: four dense columns of one dtype are required");
+    }
+    const out = empty(x.shape, x.dt), bad = hyp2f1Array(args[0].data, args[1].data, args[2].data, x.data, out.data);
+    return bad < 0 ? out : BigInt(bad);
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
   fn("_rk_stage", RK.rkStage);

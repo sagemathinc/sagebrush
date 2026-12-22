@@ -614,6 +614,10 @@ Incomplete elliptic integrals copyright 2014 Eric W. Moore.
 Modified Bessel functions copyright 2009 Pauli Virtanen (SciPy license)
 and copyright 2006 Xiaogang Zhang (Boost Software License 1.0 below).
 
+`src/runtime/hyp2f1.ts` takes the order of its tests at special points, and the
+values there, from the Cephes header `hyp2f1.h` (`special` and `first`); the
+numerical method is Sagebrush's own.
+
 For the Struve function:
 
 ```

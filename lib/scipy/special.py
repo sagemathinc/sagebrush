@@ -60,7 +60,7 @@ __all__ = [
     "roots_jacobi", "roots_sh_jacobi", "roots_gegenbauer",
     "roots_legendre", "roots_sh_legendre", "roots_chebyt", "roots_chebyu",
     "roots_chebyc", "roots_chebys", "roots_sh_chebyt", "roots_sh_chebyu",
-    "binom", "comb", "perm", "factorial", "poch",
+    "binom", "comb", "perm", "factorial", "poch", "hyp2f1",
     "xlogy", "xlog1py", "expit", "logit", "log_expit", "entr", "rel_entr", "kl_div",
     "exp10", "exp2", "expm1", "log1p", "cbrt",
     "logsumexp", "softmax", "log_softmax",
@@ -2564,6 +2564,58 @@ def log_softmax(x, axis=None):
         s = np.sum(exp_tmp, axis=axis, keepdims=True)
         out = np.log(s)
     return tmp - out
+
+
+# ------------------------------------------------------------------ Gauss's hypergeometric function
+
+try:
+    from _numpy import _hyp2f1_array
+except ImportError:  # standalone numerical probes under CPython
+    _hyp2f1_array = None
+
+
+def _hyp2f1_values(cols):
+    if _hyp2f1_array is None:
+        raise NotImplementedError("scipy.special.hyp2f1 needs Sagebrush's numpy")
+    y = _hyp2f1_array(*cols)
+    if isinstance(y, int):
+        raise NotImplementedError("scipy.special.hyp2f1(%s): a value that needs more work or precision than "
+                                  "the kernel allows is not in Sagebrush yet" % ", ".join(repr(float(a[y])) for a in cols))
+    return y
+
+
+def hyp2f1(*args, **kw):
+    """hyp2f1(a, b, c, x): Gauss's hypergeometric function 2F1(a, b; c; x)
+    for real arguments, with SciPy's values at the special points.  (Sagebrush
+    evaluates it by its own kernel, src/runtime/hyp2f1.ts: where SciPy loses
+    digits the two differ, and a value it can't certify is refused.)"""
+    if kw:
+        raise NotImplementedError("scipy.special.hyp2f1: keyword arguments (%s) are not supported in Sagebrush" % ", ".join(sorted(kw)))
+    if len(args) == 5:
+        raise NotImplementedError("scipy.special.hyp2f1: positional out is not supported in Sagebrush")
+    if len(args) != 4:
+        raise TypeError("hyp2f1() takes from 4 to 5 positional arguments but %d were given" % len(args))
+    if all(type(x) is float or type(x) is int and -2**53 <= x <= 2**53 for x in args):
+        # (weak Python numbers: the d loop on one row)
+        return _hyp2f1_values([np.array([x], dtype="d") for x in args])[0]
+    dtype, arrs = _loop("hyp2f1", args, True)
+    if dtype == "f" and any(type(x) is int for x in args) and all(a.dtype.kind == "b" for a, x in zip(arrs, args) if not _weak(x)):
+        dtype = "d"  # (a weak integer makes booleans alone int64)
+    if dtype in "FD":
+        if any(a.dtype.kind == "c" for a in arrs[:3]):
+            raise _unsupported("hyp2f1")
+        raise NotImplementedError("scipy.special.hyp2f1: a complex x is not in Sagebrush yet")
+    try:
+        cols = np.broadcast_arrays(*arrs)
+    except ValueError:
+        shapes = " ".join(str(a.shape) for a in arrs)
+        raise ValueError("operands could not be broadcast together with shapes %s " % shapes) from None
+    shape = cols[0].shape
+    # (the broadcast columns, their casts and the result)
+    _admit_work(cols[0].size * 6 * 16, "scipy.special.hyp2f1")
+    cols = [a.astype(dtype).ravel() for a in cols]
+    y = _hyp2f1_values(cols).reshape(shape)
+    return y[()] if shape == () else y
 
 
 try:

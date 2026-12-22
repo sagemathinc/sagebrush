@@ -92,6 +92,15 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `betainc` and its inverses near the ends of the unit interval | up to 1.1e-12 off (`betainc(0.5, 0.5, 1 - 1e-9)`) | mpmath's values |
 | `stats.f.logpdf(1, 2, 5e-324)` (a degree of freedom below 2^-1021, whose half rounds or is 0) | -inf | -745.1332191019412, mpmath's |
 | `stats.f.logpdf(1.001, 1e15, 1e15)`, `stats.f.pdf(0.9999999999999999, 2e35, 2e35)` (near the mean, large degrees of freedom) | -124875092.0, 0 | -124875093.62500018, 1.3276251999365848e-117 (mpmath's, within 4e-15 relative of the log's size) |
+| `hyp2f1(6.5, 7.5, -9.8, 0.1)`, `hyp2f1(1.05, 0.15, 2.2, 0.9999)` (cancelling series; c - a - b next to an integer) | 2.5277513394262727, inf | 2.527745006865793, 1.1550868138769306: mpmath's, as everywhere within a few conditioned ulps (src/runtime/hyp2f1.ts, notes/hyp2f1-design.md) |
+| `hyp2f1(-2, -1, -2, 1)`, `hyp2f1(1, -5, -5, -1)`: a polynomial or a truncated series that is exactly 0 | nan, nan | 0, 0 |
+| `hyp2f1(3, -3, 0.5, 1)`, `hyp2f1(3, -3, -1.5, 1)`: polynomials, b = -a | inf, nan | -1, -105 |
+| `hyp2f1(-5, -inf, -2.75, x)`: Cephes's recurrence in the degree on infinite terms | an infinity | nan |
+| `hyp2f1(3, -3, -1.5, +-inf)`: b = -a, of degree 3 and more | nan or either infinity | the limit: -inf, +inf |
+
+`hyp2f1`'s other values at NaN, infinite and singular arguments are SciPy's, also where another choice would be
+as good (a quadratic at x = inf has the sign of its first-order term; c = a = -n with |x| < 1 is (1-x)^-b, but
+c = b = -n is the series cut at x^n).
 
 `poch` of an integer order is the exact product of the double argument's factors, correctly rounded, where it
 is at most 2^22 bits (`_POCH_EXACT_BITS`); past that, and for any other order, Cephes's algorithm as SciPy's,
