@@ -329,7 +329,10 @@ export class Machine extends CoreMachine {
     if (!this.isFormat(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
     const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
-    const tpl = plain ? this.toks2str(d.body) : null;
+    // (a macro of the document's in it, one without arguments, read through: \newcommand{\prefix}{A})
+    const own = (c) => { const m = this.isFormat(c) || this.counterReg(c.replace(/^the/, "")) >= 0 ? null : this.getS("m:" + c); return (m?.type === "macro" && !m.delims.length) || (m?.type === "lmacro" && m.n === 0) ? m.body : null; };
+    let tpl = plain ? this.toks2str(d.body) : null;
+    for (let k = 0, was = ""; tpl && k < 9 && tpl !== was && tpl.length < 2000; k++) { was = tpl; tpl = tpl.replace(/\\([A-Za-z@]+) ?/g, (m, c) => { const b = own(c); return b ? this.toks2str(b) : m; }); }
     // (the document's own counters in it, \thelecture.\arabic{equation}: counted by the renderer from here on)
     if (tpl) for (const m of tpl.matchAll(/\\the([A-Za-z]+)|\\c@([A-Za-z]+)|\{ *([^{}\\]+?) *\}/g)) this.mirror(m[1] ?? m[2] ?? m[3]);
     this.mark({ k: "fmt", name, tpl });

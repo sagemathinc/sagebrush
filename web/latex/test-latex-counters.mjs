@@ -70,6 +70,9 @@ const ROWS = [
   ["thmcor", "article", "\\newtheorem{thm}{Theorem}\\newtheorem{cor}{Corollary}[thm]", "\\begin{thm}A\\end{thm}\\begin{cor}B\\label{e}\\end{cor}\\begin{thm}A\\end{thm}\\begin{cor}B\\end{cor}[\\ref{e}]", "Theorem1ACorollary1.1BTheorem2ACorollary2.1B[1.1]"],
   ["thmeq", "article", "\\usepackage{amsmath}\\newtheorem{thm}[equation]{Theorem}\\numberwithin{equation}{section}", "\\section{S}\\begin{equation}x\\end{equation}\\begin{thm}A\\label{e}\\end{thm}\\begin{equation}y\\end{equation}[\\ref{e}]", "1Sx(1.1)Theorem1.2Ay(1.3)[1.2]"],
   ["thmnw", "article", "\\usepackage{amsmath}\\newtheorem{thm}{Theorem}\\numberwithin{thm}{section}", "\\section{S}\\begin{thm}A\\label{e}\\end{thm}\\section{T}\\begin{thm}A\\end{thm}[\\ref{e}]", "1STheorem1.1A2TTheorem2.1A[1.1]"],
+  ["through a macro", "article", "\\newcounter{c}\\newcommand{\\thecase}{Case \\arabic{c}}\\renewcommand{\\theequation}{\\thecase.\\arabic{equation}}", "\\stepcounter{c}\\begin{equation}a\\end{equation}", "a(Case1.1)"],
+  ["macro prefixes", "article", "\\newcommand{\\pre}{A}\\renewcommand{\\thefigure}{\\pre\\arabic{figure}}\\renewcommand{\\thesection}{\\pre.\\arabic{section}}", "\\section{X}\\begin{figure}\\caption{q}\\label{q}\\end{figure}\\ref{q}", "A.1XFigureA1:qA1"],
+  ["added to in a formula", "article", "\\newcounter{ex}\\renewcommand{\\theequation}{\\arabic{ex}.\\arabic{equation}}\\newcommand{\\nx}{\\addtocounter{ex}{10}}", "$\\nx a$\\begin{equation}x\\end{equation}", "ax(10.1)"],
 ];
 let checks = 0; const fails = [];
 const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + " " + JSON.stringify(detail)); };

@@ -798,6 +798,7 @@ class Renderer {
           s += "\\text{" + this.mathStr(kids, row).replace(/\\par\b/g, " ") + "}"; break;
         }
         case "s": s += this.mathStr(n.kids, row); break;
+        case "NC": case "C+": case "C": this.ctrNode(n); break;
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
         case "K": this.counterTarget(n); break;
         case "L": this.label(n.key); break;
@@ -862,6 +863,29 @@ class Renderer {
     return "<" + tag + ' class="placeholder" title="' + esc(what) + ' is not drawn by the preview">[' + esc(what) + ": not drawn by the preview]</" + tag + ">";
   }
 
+  // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
+  //  the enclosing enumerate of that depth)
+  // (from: another counter's value, a theorem's, which only the renderer has: \setcounter{old}{\value{thm}} and back)
+  // (a counter's step, its set, or a new one the renderer counts too, with what it is reset within; in a formula as well)
+  ctrNode(n) {
+    if (n.t === "C+") { this.stepCtr(n.name); return; }
+    if (n.t === "NC") {
+      if (n.v !== undefined) this.ctr[n.name] = n.v;
+      if (n.within) this.subs[n.within] = [...(this.subs[n.within] ?? []).filter((x) => x !== n.name), ...(n.off ? [] : [n.name])];
+      return;
+    }
+    let v = n.from === undefined ? n.v : this.ctrVal(n.from);
+    if (v === undefined) return;
+    if (n.add) v += this.ctrVal(n.name) ?? 0;
+    if ((Object.hasOwn(this.ctr, n.name) && !Object.hasOwn(this.thms, n.name)) || n.name === "page") this.ctr[n.name] = v;
+    // (a theorem's own counter, numbered here; one that shares another's has none, as LaTeX's \newtheorem{b}[a])
+    if (n.add !== undefined && Object.hasOwn(this.thms, n.name) && (this.thms[n.name].shared || n.name) === n.name && !this.thms[n.name].star) this.ctr[n.name] = v;
+    // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
+    if (n.name === "secnumdepth") this.secnumdepth = v;
+    if (n.name === "tocdepth") this.tocdepth = v;
+    const L = this.enumOf(n.name);
+    if (L) L.n = v; else if (/^enum/.test(n.name)) (this.savedCtr ??= Object.create(null))[n.name] = v;
+  }
   // ---- the walk
   // (each walk is a group in TeX's sense, an argument, a cell, an environment, the body: a \refstepcounter's target set
   //  in it ends with it)
@@ -882,12 +906,7 @@ class Renderer {
         case "fmt": this.fmt = Object.assign({}, this.fmt, { [n.name]: n.tpl }); break;
         case "amsthm": this.amsthm = true; break;
         case "K": this.counterTarget(n); break;
-        case "C+": this.stepCtr(n.name); break;
-        case "NC": {
-          if (n.v !== undefined) this.ctr[n.name] = n.v;
-          if (n.within) this.subs[n.within] = [...(this.subs[n.within] ?? []).filter((x) => x !== n.name), ...(n.off ? [] : [n.name])];
-          break;
-        }
+        case "NC": case "C+": case "C": this.ctrNode(n); break;
         case "e": {
           const t0e = this.target, e0 = this.listSt;
           try { this.env(n, ctx, flow); } catch (err) { this.stats.renderErrors = (this.stats.renderErrors || 0) + 1; flow.block('<div class="placeholder">[could not render this ' + esc(n.env) + " environment: " + esc(String((err && err.message) || err).slice(0, 120)) + "]</div>"); }
@@ -897,23 +916,6 @@ class Renderer {
         }
         case "s": this.sec(n, ctx, flow); break;
         case "v": flow.html('<code class="verb">' + esc(n.text) + "</code>", ctx.st); break;
-        // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
-        //  the enclosing enumerate of that depth)
-        // (from: another counter's value, a theorem's, which only the renderer has: \setcounter{old}{\value{thm}} and back)
-        case "C": {
-          let v = n.from === undefined ? n.v : this.ctrVal(n.from);
-          if (v === undefined) break;
-          if (n.add) v += this.ctrVal(n.name) ?? 0;
-          if ((Object.hasOwn(this.ctr, n.name) && !Object.hasOwn(this.thms, n.name)) || n.name === "page") this.ctr[n.name] = v;
-          // (a theorem's own counter, numbered here; one that shares another's has none, as LaTeX's \newtheorem{b}[a])
-          if (n.add !== undefined && Object.hasOwn(this.thms, n.name) && (this.thms[n.name].shared || n.name) === n.name && !this.thms[n.name].star) this.ctr[n.name] = v;
-          // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
-          if (n.name === "secnumdepth") this.secnumdepth = v;
-          if (n.name === "tocdepth") this.tocdepth = v;
-          const L = this.enumOf(n.name);
-          if (L) L.n = v; else if (/^enum/.test(n.name)) (this.savedCtr ??= Object.create(null))[n.name] = v;
-          break;
-        }
         case "V":
           if (n.it) { this.sageSeen(n.n); this.magmaUsed(n.it, n.env); flow.block(blockHtml(stateOf(this.sageStates, n.n, n.it, this.opts.run), n.it, esc, n.n + 1)); break; }
           if (UNSUPPORTED_ENVS.has(n.env)) { flow.block('<pre class="verbatim code">' + esc(n.text) + '</pre><div class="sagestate"><span class="sagechip s-notrun">' + esc(n.env) + " is not supported in this preview: not run</span></div>"); break; }
