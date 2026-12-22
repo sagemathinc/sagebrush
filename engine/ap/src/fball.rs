@@ -296,65 +296,410 @@ impl FBall {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct FCBall {
-    pub re: FBall,
-    pub im: FBall,
+/// The operations lfun's fixed-width inner loops need, for FBall (an i128
+/// midpoint, 120 bits) and FBall3 (three 64-bit limbs, 184 bits).
+pub trait FNum: Copy + std::fmt::Debug + 'static {
+    /// The largest working precision this width takes.
+    const MAX_WP: u64;
+    fn zero() -> Self;
+    fn one() -> Self;
+    fn from_i64(x: i64) -> Self;
+    fn from_ball(x: &Ball) -> Self;
+    fn to_ball(&self) -> Ball;
+    fn add(&self, o: &Self) -> Self;
+    fn neg(&self) -> Self;
+    fn mul(&self, o: &Self) -> Self;
+    fn div_i64(&self, k: i64) -> Self;
+    fn add_error(&self, err: f64) -> Self;
+    fn upper_abs(&self) -> f64;
+    fn sub(&self, o: &Self) -> Self {
+        self.add(&o.neg())
+    }
+    fn mul_i64(&self, k: i64) -> Self {
+        self.mul(&Self::from_i64(k))
+    }
 }
 
-impl FCBall {
-    pub const ZERO: FCBall = FCBall { re: FBall::ZERO, im: FBall::ZERO };
+impl FNum for FBall {
+    const MAX_WP: u64 = PREC as u64 - 8;
+    fn zero() -> Self {
+        FBall::ZERO
+    }
+    fn one() -> Self {
+        FBall::one()
+    }
+    fn from_i64(x: i64) -> Self {
+        FBall::from_i64(x)
+    }
+    fn from_ball(x: &Ball) -> Self {
+        FBall::from_ball(x)
+    }
+    fn to_ball(&self) -> Ball {
+        FBall::to_ball(self)
+    }
+    fn add(&self, o: &Self) -> Self {
+        FBall::add(self, o)
+    }
+    fn neg(&self) -> Self {
+        FBall::neg(self)
+    }
+    fn mul(&self, o: &Self) -> Self {
+        FBall::mul(self, o)
+    }
+    fn div_i64(&self, k: i64) -> Self {
+        FBall::div_i64(self, k)
+    }
+    fn add_error(&self, err: f64) -> Self {
+        FBall::add_error(self, err)
+    }
+    fn upper_abs(&self) -> f64 {
+        FBall::upper_abs(self)
+    }
+}
 
-    pub fn one() -> FCBall {
-        FCBall { re: FBall::one(), im: FBall::ZERO }
+// ------------------------------------------------------------ three limbs
+
+/// Significant bits FBall3 keeps (of 192: headroom for alignment).
+pub const PREC3: u32 = 184;
+
+/// A ball with a midpoint (-1)^neg mag 2^e, mag three little-endian 64-bit
+/// limbs of at most PREC3 bits, and an f64 radius rounded up: the same
+/// rules as FBall, for working precisions FBall cannot reach.
+#[derive(Clone, Copy, Debug)]
+pub struct FBall3 {
+    neg: bool,
+    mag: [u64; 3],
+    e: i64,
+    r: f64,
+}
+
+type L3 = [u64; 3];
+
+fn bits3(a: &L3) -> u32 {
+    for i in (0..3).rev() {
+        if a[i] != 0 {
+            return 64 * i as u32 + 64 - a[i].leading_zeros();
+        }
+    }
+    0
+}
+
+fn shr3(a: &L3, k: u32) -> L3 {
+    if k >= 192 {
+        return [0; 3];
+    }
+    let (w, b) = ((k / 64) as usize, k % 64);
+    let mut out = [0u64; 3];
+    for (i, o) in out.iter_mut().enumerate() {
+        let j = i + w;
+        if j < 3 {
+            let lo = a[j] >> b;
+            let hi = if b > 0 && j + 1 < 3 { a[j + 1] << (64 - b) } else { 0 };
+            *o = lo | hi;
+        }
+    }
+    out
+}
+
+/// a << k, for a shift that keeps the value below 2^192.
+fn shl3(a: &L3, k: u32) -> L3 {
+    if k == 0 {
+        return *a;
+    }
+    let (w, b) = ((k / 64) as usize, k % 64);
+    let mut out = [0u64; 3];
+    for i in (0..3).rev() {
+        if i >= w {
+            let j = i - w;
+            let hi = a[j] << b;
+            let lo = if b > 0 && j >= 1 { a[j - 1] >> (64 - b) } else { 0 };
+            out[i] = hi | lo;
+        }
+    }
+    out
+}
+
+fn cmp3(a: &L3, b: &L3) -> std::cmp::Ordering {
+    for i in (0..3).rev() {
+        if a[i] != b[i] {
+            return a[i].cmp(&b[i]);
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+fn add3(a: &L3, b: &L3) -> L3 {
+    let mut out = [0u64; 3];
+    let mut c = 0u128;
+    for i in 0..3 {
+        let s = a[i] as u128 + b[i] as u128 + c;
+        out[i] = s as u64;
+        c = s >> 64;
+    }
+    out
+}
+
+/// a - b for a >= b.
+fn sub3(a: &L3, b: &L3) -> L3 {
+    let mut out = [0u64; 3];
+    let mut borrow = 0i128;
+    for i in 0..3 {
+        let d = a[i] as i128 - b[i] as i128 - borrow;
+        if d < 0 {
+            out[i] = (d + (1i128 << 64)) as u64;
+            borrow = 1;
+        } else {
+            out[i] = d as u64;
+            borrow = 0;
+        }
+    }
+    out
+}
+
+/// |a| 2^e rounded up (the top 53 bits, plus one unit if any lower bit is set).
+fn up_abs3(a: &L3, e: i64) -> f64 {
+    let b = bits3(a);
+    if b == 0 {
+        return 0.0;
+    }
+    if b <= 53 {
+        return up_abs(a[0] as u128, e);
+    }
+    let k = b - 53;
+    let t = shr3(a, k)[0];
+    let low_set = cmp3(&shl3(&shr3(a, k), k), a) != std::cmp::Ordering::Equal;
+    up_abs(if low_set { t as u128 + 1 } else { t as u128 }, e + k as i64)
+}
+
+impl FBall3 {
+    fn norm(mut self) -> FBall3 {
+        let b = bits3(&self.mag);
+        if b > PREC3 {
+            let k = b - PREC3;
+            self.mag = shr3(&self.mag, k);
+            self.e += k as i64;
+            self.r = up_add(self.r, p2(self.e));
+        }
+        self
     }
 
-    pub fn from_cball(z: &CBall) -> FCBall {
-        FCBall { re: FBall::from_ball(&z.re), im: FBall::from_ball(&z.im) }
+    fn is_exact_zero(&self) -> bool {
+        self.mag == [0; 3] && self.r == 0.0
+    }
+
+    fn mid_abs(&self) -> f64 {
+        up_abs3(&self.mag, self.e)
+    }
+}
+
+impl FNum for FBall3 {
+    const MAX_WP: u64 = PREC3 as u64 - 8;
+
+    fn zero() -> Self {
+        FBall3 { neg: false, mag: [0; 3], e: 0, r: 0.0 }
+    }
+
+    fn one() -> Self {
+        FBall3 { neg: false, mag: [1, 0, 0], e: 0, r: 0.0 }
+    }
+
+    fn from_i64(x: i64) -> Self {
+        FBall3 { neg: x < 0, mag: [x.unsigned_abs(), 0, 0], e: 0, r: 0.0 }
+    }
+
+    fn from_ball(x: &Ball) -> Self {
+        use num_traits::ToPrimitive;
+        let (m, e) = x.mid();
+        let neg = m.sign() == sagebrush_bigint::Sign::Minus;
+        let mut a = if neg { -&m } else { m.clone() };
+        let b = a.bits();
+        let (e, err) = if b > PREC3 as u64 {
+            let k = b - PREC3 as u64;
+            a = &a >> k;
+            (e + k as i64, p2(e + k as i64))
+        } else {
+            (e, 0.0)
+        };
+        let l2 = (&a >> 128u64).to_u64().expect("below 2^192");
+        let rest = &a - (BigInt::from(l2) << 128u64);
+        let l1 = (&rest >> 64u64).to_u64().expect("the middle limb");
+        let l0 = (&rest - (BigInt::from(l1) << 64u64)).to_u64().expect("the low limb");
+        FBall3 { neg, mag: [l0, l1, l2], e, r: up_add(mag_up(x.rad()), err) }
+    }
+
+    fn to_ball(&self) -> Ball {
+        let m = (BigInt::from(self.mag[2]) << 128u64) + (BigInt::from(self.mag[1]) << 64u64) + BigInt::from(self.mag[0]);
+        Ball::with_radius(if self.neg { -m } else { m }, self.e, to_mag(self.r))
+    }
+
+    fn neg(&self) -> Self {
+        FBall3 { neg: !self.neg, ..*self }
+    }
+
+    fn add_error(&self, err: f64) -> Self {
+        FBall3 { r: up_add(self.r, err), ..*self }
+    }
+
+    fn upper_abs(&self) -> f64 {
+        up_add(self.mid_abs(), self.r)
+    }
+
+    fn add(&self, o: &Self) -> Self {
+        if o.is_exact_zero() {
+            return *self;
+        }
+        if self.mag == [0; 3] {
+            return o.add_error(self.r);
+        }
+        if o.mag == [0; 3] {
+            return self.add_error(o.r);
+        }
+        let top = |x: &FBall3| bits3(&x.mag) as i64 + x.e;
+        let (hi, lo) = if top(self) >= top(o) { (self, o) } else { (o, self) };
+        // hi filled to 190 bits (exact); lo at the same exponent, exact unless
+        // it reaches below it (truncated: error below 2^e); sums stay below 2^191
+        let sh = 190 - bits3(&hi.mag);
+        let e = hi.e - sh as i64;
+        let mh = shl3(&hi.mag, sh);
+        let (ml, err) = if lo.e >= e { (shl3(&lo.mag, (lo.e - e) as u32), 0.0) } else { (shr3(&lo.mag, (e - lo.e).min(192) as u32), p2(e)) };
+        let r = up_add(up_add(hi.r, lo.r), err);
+        let (neg, mag) = if hi.neg == lo.neg {
+            (hi.neg, add3(&mh, &ml))
+        } else if cmp3(&mh, &ml) != std::cmp::Ordering::Less {
+            (hi.neg, sub3(&mh, &ml))
+        } else {
+            (lo.neg, sub3(&ml, &mh))
+        };
+        FBall3 { neg, mag, e, r }.norm()
+    }
+
+    fn mul(&self, o: &Self) -> Self {
+        if self.is_exact_zero() || o.is_exact_zero() {
+            return Self::zero();
+        }
+        // the six-limb product, exactly
+        let mut p = [0u64; 6];
+        for i in 0..3 {
+            let mut c = 0u128;
+            for j in 0..3 {
+                let t = self.mag[i] as u128 * o.mag[j] as u128 + p[i + j] as u128 + c;
+                p[i + j] = t as u64;
+                c = t >> 64;
+            }
+            p[i + 3] = c as u64;
+        }
+        let mut pb = 0u32;
+        for i in (0..6).rev() {
+            if p[i] != 0 {
+                pb = 64 * i as u32 + 64 - p[i].leading_zeros();
+                break;
+            }
+        }
+        let k = pb.saturating_sub(PREC3);
+        // p >> k into three limbs
+        let (w, b) = ((k / 64) as usize, k % 64);
+        let mut q = [0u64; 3];
+        for (i, qi) in q.iter_mut().enumerate() {
+            let j = i + w;
+            if j < 6 {
+                let lo = p[j] >> b;
+                let hi = if b > 0 && j + 1 < 6 { p[j + 1] << (64 - b) } else { 0 };
+                *qi = lo | hi;
+            }
+        }
+        let e = self.e + o.e + k as i64;
+        let trunc = if k == 0 { 0.0 } else { p2(e) };
+        let r = if self.r == 0.0 && o.r == 0.0 {
+            trunc
+        } else {
+            up_add(up_add(up_add(up_mul(self.mid_abs(), o.r), up_mul(o.mid_abs(), self.r)), up_mul(self.r, o.r)), trunc)
+        };
+        FBall3 { neg: self.neg != o.neg, mag: q, e, r }
+    }
+
+    fn div_i64(&self, k: i64) -> Self {
+        let d = k.unsigned_abs();
+        let r0 = (self.r / d as f64).next_up();
+        if self.mag == [0; 3] {
+            return FBall3 { r: r0, ..*self };
+        }
+        // fill to 190 bits, then long division by d (truncated: error below
+        // one unit, 2^e)
+        let sh = 190 - bits3(&self.mag);
+        let a = shl3(&self.mag, sh);
+        let e = self.e - sh as i64;
+        let mut q = [0u64; 3];
+        let mut rem = 0u128;
+        for i in (0..3).rev() {
+            let cur = (rem << 64) | a[i] as u128;
+            q[i] = (cur / d as u128) as u64;
+            rem = cur % d as u128;
+        }
+        FBall3 { neg: self.neg != (k < 0), mag: q, e, r: up_add(r0, p2(e)) }.norm()
+    }
+}
+
+/// A complex ball of two fixed-width balls.
+#[derive(Clone, Copy, Debug)]
+pub struct FC<T: FNum> {
+    pub re: T,
+    pub im: T,
+}
+
+impl<T: FNum> FC<T> {
+    pub fn zero() -> Self {
+        FC { re: T::zero(), im: T::zero() }
+    }
+
+    pub fn one() -> Self {
+        FC { re: T::one(), im: T::zero() }
+    }
+
+    pub fn from_cball(z: &CBall) -> Self {
+        FC { re: T::from_ball(&z.re), im: T::from_ball(&z.im) }
     }
 
     pub fn to_cball(&self) -> CBall {
         CBall::new(self.re.to_ball(), self.im.to_ball())
     }
 
-    pub fn real(x: FBall) -> FCBall {
-        FCBall { re: x, im: FBall::ZERO }
+    pub fn real(x: T) -> Self {
+        FC { re: x, im: T::zero() }
     }
 
-    pub fn add(&self, o: &FCBall) -> FCBall {
-        FCBall { re: self.re.add(&o.re), im: self.im.add(&o.im) }
+    pub fn add(&self, o: &Self) -> Self {
+        FC { re: self.re.add(&o.re), im: self.im.add(&o.im) }
     }
 
-    pub fn sub(&self, o: &FCBall) -> FCBall {
-        FCBall { re: self.re.sub(&o.re), im: self.im.sub(&o.im) }
+    pub fn sub(&self, o: &Self) -> Self {
+        FC { re: self.re.sub(&o.re), im: self.im.sub(&o.im) }
     }
 
-    pub fn neg(&self) -> FCBall {
-        FCBall { re: self.re.neg(), im: self.im.neg() }
-    }
-
-    pub fn mul(&self, o: &FCBall) -> FCBall {
+    pub fn mul(&self, o: &Self) -> Self {
         let (a, b, c, d) = (&self.re, &self.im, &o.re, &o.im);
-        FCBall { re: a.mul(c).sub(&b.mul(d)), im: a.mul(d).add(&b.mul(c)) }
+        FC { re: a.mul(c).sub(&b.mul(d)), im: a.mul(d).add(&b.mul(c)) }
     }
 
-    pub fn scale(&self, k: &FBall) -> FCBall {
-        FCBall { re: self.re.mul(k), im: self.im.mul(k) }
+    pub fn scale(&self, k: &T) -> Self {
+        FC { re: self.re.mul(k), im: self.im.mul(k) }
     }
 
-    pub fn div_i64(&self, k: i64) -> FCBall {
-        FCBall { re: self.re.div_i64(k), im: self.im.div_i64(k) }
+    pub fn div_i64(&self, k: i64) -> Self {
+        FC { re: self.re.div_i64(k), im: self.im.div_i64(k) }
     }
 
-    pub fn add_error(&self, err: f64) -> FCBall {
-        FCBall { re: self.re.add_error(err), im: self.im.add_error(err) }
+    pub fn add_error(&self, err: f64) -> Self {
+        FC { re: self.re.add_error(err), im: self.im.add_error(err) }
     }
 
-    /// An upper bound for |z|: |re| + |im| (no square root).
+    /// An upper bound for |z|: |re| + |im|.
     pub fn upper_abs(&self) -> f64 {
         up_add(self.re.upper_abs(), self.im.upper_abs())
     }
 }
+
+/// The two-limb complex ball.
+pub type FCBall = FC<FBall>;
 
 #[cfg(test)]
 mod tests {
@@ -422,5 +767,45 @@ mod tests {
         assert!(g.to_ball().contains(&y));
         assert_eq!(to_mag(0.0), Mag::ZERO);
         assert!(mag_up(Mag::pow2(-1100)) > 0.0 && mag_up(Mag::pow2(2000)).is_infinite());
+    }
+
+    #[test]
+    fn three_limb_operations_enclose_the_exact_results() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut rnd = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let wp = 2000;
+        for _ in 0..400 {
+            let mut mk = || {
+                let m = (BigInt::from(rnd()) << 120u64) + (BigInt::from(rnd()) << 60u64) + BigInt::from(rnd());
+                let m = if rnd() & 1 == 1 { -m } else { m };
+                let e = (rnd() % 300) as i64 - 200;
+                FBall3::from_ball(&Ball::exact(m, e))
+            };
+            let (a, b) = (mk(), mk());
+            let (ab, bb) = (a.to_ball(), b.to_ball());
+            let k = (rnd() % 100_000) as i64 + 1;
+            let checks = [
+                (a.add(&b), ab.add(&bb, wp)),
+                (a.sub(&b), ab.sub(&bb, wp)),
+                (a.mul(&b), ab.mul(&bb, wp)),
+                (a.div_i64(k), ab.div_i64(k, wp)),
+                (a.div_i64(-k), ab.div_i64(-k, wp)),
+                (a.mul(&b).add(&a).mul(&b).sub(&a), ab.mul(&bb, wp).add(&ab, wp).mul(&bb, wp).sub(&ab, wp)),
+            ];
+            for (i, (f, x)) in checks.iter().enumerate() {
+                assert!(f.to_ball().contains(x), "op {}: {:?} does not contain {}", i, f, x);
+                assert!(f.r <= f.upper_abs() * p2(-170) + p2(-600), "op {}: {:?}", i, f);
+            }
+        }
+        // limb helpers at the boundaries
+        let x = [u64::MAX, u64::MAX, (1u64 << 60) - 1];
+        assert_eq!(bits3(&x), 188);
+        assert_eq!(shr3(&shl3(&x, 3), 3), x);
+        assert_eq!(sub3(&add3(&x, &x), &x), x);
     }
 }

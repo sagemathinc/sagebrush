@@ -29,7 +29,7 @@ use num_traits::{One, ToPrimitive, Zero};
 use sagebrush_ball::{bernoulli, pi, Ball, CBall, Mag};
 use sagebrush_bigint::BigInt;
 
-use crate::fball::{p2, up_mul, FBall, FCBall};
+use crate::fball::{p2, up_mul, FBall, FBall3, FNum, FC};
 
 /// A truncated power series in e: coefficients of e^0 .. e^(len-1).
 pub type Jet = Vec<CBall>;
@@ -572,18 +572,15 @@ fn part_sum(an: &[i64], m: usize, s: &CBall, la: &Ball, b: &Ball, len: usize, wp
 
 // ------------------------------------------------------------ the fast path
 // part_sum with the inner loops on fixed-width balls (fball.rs): the same
-// sums and bounds, for working precisions up to FAST_WP.
+// sums and bounds, for working precisions up to FBall3::MAX_WP (two limbs up to FBall::MAX_WP).
 
-/// The largest working precision the fixed-width path takes.
-pub const FAST_WP: u64 = crate::fball::PREC as u64 - 8;
+type FJet<T> = Vec<FC<T>>;
 
-type FJet = Vec<FCBall>;
-
-fn fzeros(n: usize) -> FJet {
-    vec![FCBall::ZERO; n]
+fn fzeros<T: FNum>(n: usize) -> FJet<T> {
+    vec![FC::zero(); n]
 }
 
-fn fjmul(a: &FJet, b: &FJet) -> FJet {
+fn fjmul<T: FNum>(a: &FJet<T>, b: &FJet<T>) -> FJet<T> {
     let n = a.len();
     let mut c = fzeros(n);
     for i in 0..n {
@@ -595,7 +592,7 @@ fn fjmul(a: &FJet, b: &FJet) -> FJet {
 }
 
 /// [e^j] exp(l e) times z: z l^j / j!.
-fn fexp_lin(l: &FBall, z: &FCBall, n: usize) -> FJet {
+fn fexp_lin<T: FNum>(l: &T, z: &FC<T>, n: usize) -> FJet<T> {
     let mut out = fzeros(n);
     let mut p = *z;
     for (j, c) in out.iter_mut().enumerate() {
@@ -607,7 +604,7 @@ fn fexp_lin(l: &FBall, z: &FCBall, n: usize) -> FJet {
     out
 }
 
-fn fadd_cauchy(a: &mut FJet, err: f64) {
+fn fadd_cauchy<T: FNum>(a: &mut FJet<T>, err: f64) {
     for (j, c) in a.iter_mut().enumerate() {
         *c = c.add_error(up_mul(err, p2(-RHO_LOG2 * j as i64)));
     }
@@ -617,7 +614,7 @@ fn fadd_cauchy(a: &mut FJet, err: f64) {
 /// h/R = 2/n, e^R = ehalf^n given, and sup max(x^RHO, x^-RHO) <=
 /// max(x, 1/x) (a looser bound, no square root).
 #[allow(clippy::too_many_arguments)]
-fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, bconst_er: &FBall, goal: f64, inv: &[FBall]) -> Option<FJet> {
+fn fstep<T: FNum>(s0: &FC<T>, x: &T, xinv: &T, h: &T, n: u64, pref: &FJet<T>, bconst_er: &T, goal: f64, inv: &[T]) -> Option<FJet<T>> {
     let len = pref.len();
     // (all bounds rounded up: up_mul, up_add, next_up)
     let ratio = (2.0 / n as f64).next_up();
@@ -625,10 +622,10 @@ fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, b
     let xm = x.upper_abs().max(xinv.upper_abs());
     let prefsup = up_mul(pref[0].upper_abs(), xm);
     let mut tail = up_mul(up_mul(up_mul(b, h.upper_abs()), 2.0), prefsup);
-    let base = s0.sub(&FCBall::real(FBall::one().add(x)));
+    let base = s0.sub(&FC::real(T::one().add(x)));
     let mut cm1 = fzeros(len);
     let mut c = fzeros(len);
-    c[0] = FCBall::one();
+    c[0] = FC::one();
     let mut hp = *h;
     let mut sum = fzeros(len);
     let mut m = 0usize;
@@ -650,7 +647,7 @@ fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, b
         if m > 4000 {
             return None;
         }
-        let al = base.sub(&FCBall::real(FBall::from_i64(m as i64)));
+        let al = base.sub(&FC::real(T::from_i64(m as i64)));
         let f = xinv.mul(&inv[m + 1]);
         let mut nx = fzeros(len);
         for j in 0..len {
@@ -670,21 +667,22 @@ fn fstep(s0: &FCBall, x: &FBall, xinv: &FBall, h: &FBall, n: u64, pref: &FJet, b
 /// log n, n^s0 and n^-s0 for n <= m: the primes on BigInt balls, the rest
 /// by products.  Kept per thread for the last s0 (the table does not depend
 /// on the curve, the splitting point or which half of the sum it serves).
-struct Powers {
+struct Powers<T: FNum> {
     key: (String, String),
     wp: u64,
-    lg: Vec<FBall>,
-    pw: Vec<FCBall>,
-    pwi: Vec<FCBall>,
+    lg: Vec<T>,
+    pw: Vec<FC<T>>,
+    pwi: Vec<FC<T>>,
 }
 
 thread_local! {
-    static POWERS: std::cell::RefCell<Option<std::rc::Rc<Powers>>> = const { std::cell::RefCell::new(None) };
+    static POWERS: std::cell::RefCell<Option<std::rc::Rc<dyn std::any::Any>>> = const { std::cell::RefCell::new(None) };
 }
 
-fn powers(s0: &CBall, m: usize, wp: u64) -> Option<std::rc::Rc<Powers>> {
+fn powers<T: FNum>(s0: &CBall, m: usize, wp: u64) -> Option<std::rc::Rc<Powers<T>>> {
     let key = (format!("{:?}", s0.re.mid()), format!("{:?}", s0.im.mid()));
-    if let Some(p) = POWERS.with(|c| c.borrow().clone()) {
+    // (one table, of the last width used: a different width rebuilds it)
+    if let Some(p) = POWERS.with(|c| c.borrow().clone()).and_then(|a| a.downcast::<Powers<T>>().ok()) {
         if p.key == key && p.wp >= wp && p.lg.len() > m {
             return Some(p);
         }
@@ -701,17 +699,17 @@ fn powers(s0: &CBall, m: usize, wp: u64) -> Option<std::rc::Rc<Powers>> {
             }
         }
     }
-    let mut lg = vec![FBall::ZERO; m + 1];
-    let mut pw = vec![FCBall::one(); m + 1];
-    let mut pwi = vec![FCBall::one(); m + 1];
+    let mut lg = vec![T::zero(); m + 1];
+    let mut pw = vec![FC::<T>::one(); m + 1];
+    let mut pwi = vec![FC::<T>::one(); m + 1];
     for i in 2..=m {
         let p = spf[i];
         if p == i {
             let l = Ball::from_i64(i as i64).log(wp)?;
             let z = s0.scale(&l, wp).exp(wp)?;
-            pwi[i] = FCBall::from_cball(&z.recip(wp)?);
-            pw[i] = FCBall::from_cball(&z);
-            lg[i] = FBall::from_ball(&l);
+            pwi[i] = FC::from_cball(&z.recip(wp)?);
+            pw[i] = FC::from_cball(&z);
+            lg[i] = T::from_ball(&l);
         } else {
             lg[i] = lg[p].add(&lg[i / p]);
             pw[i] = pw[p].mul(&pw[i / p]);
@@ -719,49 +717,49 @@ fn powers(s0: &CBall, m: usize, wp: u64) -> Option<std::rc::Rc<Powers>> {
         }
     }
     let t = std::rc::Rc::new(Powers { key, wp, lg, pw, pwi });
-    POWERS.with(|c| *c.borrow_mut() = Some(t.clone()));
+    POWERS.with(|c| *c.borrow_mut() = Some(t.clone() as std::rc::Rc<dyn std::any::Any>));
     Some(t)
 }
 
 /// part_sum on fixed-width balls for s = s0 (second false) or s = 2 - s0
 /// (second true: n^(2-s0) = n^2 n^-s0 and n^-(2-s0) = n^s0 / n^2).
 #[allow(clippy::too_many_arguments)]
-fn part_sum_fast(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &Ball, len: usize, wp: u64) -> Option<Jet> {
+fn part_sum_fast<T: FNum>(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &Ball, len: usize, wp: u64) -> Option<Jet> {
     let s = &if second { CBall::real(Ball::from_i64(2)).sub(s0, wp) } else { s0.clone() };
     if m as u64 >= 3_000_000_000 {
         return None;
     }
     let g = gamma_jet(s, len, wp)?;
-    let tab = powers(s0, m, wp)?;
+    let tab = powers::<T>(s0, m, wp)?;
     // for real s every value here is real: the imaginary enclosures (around
     // 0) are dropped, so the products skip them (FBall's exact zeros)
     let real = s0.im.is_exact() && s0.im.mid().0.is_zero();
-    let fc = |z: &CBall| if real { FCBall::real(FBall::from_ball(&z.re)) } else { FCBall::from_cball(z) };
-    let fre = |z: FCBall| if real { FCBall::real(z.re) } else { z };
+    let fc = |z: &CBall| if real { FC::real(T::from_ball(&z.re)) } else { FC::from_cball(z) };
+    let fre = |z: FC<T>| if real { FC::real(z.re) } else { z };
     let lg = &tab.lg;
-    let pw_at = |i: usize| fre(if second { tab.pwi[i].scale(&FBall::from_i64((i * i) as i64)) } else { tab.pw[i] });
+    let pw_at = |i: usize| fre(if second { tab.pwi[i].scale(&T::from_i64((i * i) as i64)) } else { tab.pw[i] });
     let pwi_at = |i: usize| fre(if second { tab.pw[i].div_i64((i * i) as i64) } else { tab.pwi[i] });
     let lb = b.log(wp)?;
-    let flb = FBall::from_ball(&lb);
-    let fla = FBall::from_ball(la);
+    let flb = T::from_ball(&lb);
+    let fla = T::from_ball(la);
     let bs1 = fc(&s.sub(&one(), wp).scale(&lb, wp).exp(wp)?);
     let as_ = fc(&s.scale(la, wp).exp(wp)?);
-    let eb = FBall::from_ball(&b.neg().exp(wp)?);
-    let ehalf = FBall::from_ball(&b.mul_2exp(-1).exp(wp)?);
-    let fb = FBall::from_ball(b);
-    let binv = FBall::from_ball(&b.recip(wp)?);
+    let eb = T::from_ball(&b.neg().exp(wp)?);
+    let ehalf = T::from_ball(&b.mul_2exp(-1).exp(wp)?);
+    let fb = T::from_ball(b);
+    let binv = T::from_ball(&b.recip(wp)?);
     let ln2 = sagebrush_ball::ln2(wp);
     let sre = s.re.sub(&Ball::one(), wp).abs().add(&half(), wp);
     let sim = s.im.abs().add(&half(), wp);
-    let bconst = FBall::from_ball(&ln2.mul(&sre, wp).add(&sim.mul_i64(53, wp).div_i64(100, wp), wp).exp(wp)?);
+    let bconst = T::from_ball(&ln2.mul(&sre, wp).add(&sim.mul_i64(53, wp).div_i64(100, wp), wp).exp(wp)?);
     let fs = fc(s);
     let goal = p2(-(wp as i64));
     // 1/k for the stepping's terms (enclosed: one division each, once)
-    let inv: Vec<FBall> = (0..=4 * wp as i64 + 64).map(|k| if k == 0 { FBall::ZERO } else { FBall::one().div_i64(k) }).collect();
-    let mut acc = fzeros(len);
-    let mut gam = fzeros(len);
-    let mut emx = FBall::one();
-    let mut er = FBall::one(); // e^(n b / 2)
+    let inv: Vec<T> = (0..=4 * wp as i64 + 64).map(|k| if k == 0 { T::zero() } else { T::one().div_i64(k) }).collect();
+    let mut acc = fzeros::<T>(len);
+    let mut gam = fzeros::<T>(len);
+    let mut emx = T::one();
+    let mut er = T::one(); // e^(n b / 2)
     for i in 1..=m {
         sagebrush_interrupt::check();
         let x = fb.mul_i64(i as i64);
@@ -775,7 +773,7 @@ fn part_sum_fast(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &
         if a != 0 {
             let y = fexp_lin(&fla.sub(&lg[i]), &as_.mul(&pwi_at(i)), len);
             let t = fjmul(&y, &gam);
-            let fa = FBall::from_i64(a);
+            let fa = T::from_i64(a);
             for j in 0..len {
                 acc[j] = acc[j].add(&t[j].scale(&fa));
             }
@@ -791,7 +789,7 @@ fn part_sum_fast(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &
             }
         }
     }
-    Some(acc.iter().map(FCBall::to_cball).collect())
+    Some(acc.iter().map(FC::to_cball).collect())
 }
 
 /// The two parts of Lambda(s0 + e) = P + eps Q at this t: P from the
@@ -816,16 +814,19 @@ pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64)
     // the fixed-width path: its arithmetic is 120 bits whatever wp is, and
     // needs the target, the M terms' rounding and the cancellation
     let arith = wp + (64 - m.leading_zeros() as u64) + extra + 16;
-    let fast = arith <= FAST_WP;
-    let wp = if fast { arith } else { wp + 2 * (64 - m.leading_zeros() as u64) + extra + 32 };
+    // 0: two limbs (i128), 1: three limbs, 2: BigInt balls
+    let width = if arith <= FBall::MAX_WP { 0 } else if arith <= FBall3::MAX_WP { 1 } else { 2 };
+    let wp = if width < 2 { arith } else { wp + 2 * (64 - m.leading_zeros() as u64) + extra + 32 };
     Ok((|| {
         let a_ = Ball::from_i64(n as i64).sqrt(wp)?.div(&pi(wp).mul_2exp(1), wp)?;
         let la = a_.log(wp)?;
         let s2 = CBall::real(Ball::from_i64(2)).sub(s0, wp);
         let tinv = t.recip(wp)?;
         let (bp, bq) = (t.div(&a_, wp)?, tinv.div(&a_, wp)?);
-        let (mut p, mut q) = if fast {
-            (part_sum_fast(an, m as usize, s0, false, &la, &bp, len, wp)?, reflect(&part_sum_fast(an, m as usize, s0, true, &la, &bq, len, wp)?))
+        let (mut p, mut q) = if width == 0 {
+            (part_sum_fast::<FBall>(an, m as usize, s0, false, &la, &bp, len, wp)?, reflect(&part_sum_fast::<FBall>(an, m as usize, s0, true, &la, &bq, len, wp)?))
+        } else if width == 1 {
+            (part_sum_fast::<FBall3>(an, m as usize, s0, false, &la, &bp, len, wp)?, reflect(&part_sum_fast::<FBall3>(an, m as usize, s0, true, &la, &bq, len, wp)?))
         } else {
             (part_sum(an, m as usize, s0, &la, &bp, len, wp)?, reflect(&part_sum(an, m as usize, &s2, &la, &bq, len, wp)?))
         };
@@ -1166,14 +1167,19 @@ mod tests {
         for s in [cb(1.0, 0.0), cb(0.0, 0.0), cb(0.5, 7.0)] {
             let b = Ball::exact(BigInt::from(9), -3).div(&Ball::from_i64(389).sqrt(100).unwrap().div(&pi(100).mul_2exp(1), 100).unwrap(), 100).unwrap();
             let m = 600;
-            let f = part_sum_fast(&c389, m, &s, false, &la, &b, 3, 100).unwrap();
+            let f = part_sum_fast::<FBall>(&c389, m, &s, false, &la, &b, 3, 100).unwrap();
             let g = part_sum(&c389, m, &s, &la, &b, 3, 100).unwrap();
             for j in 0..3 {
                 assert!(f[j].overlaps(&g[j]), "s {} j {}: {} {}", s, j, f[j], g[j]);
                 assert!(f[j].re.rad_f64_approx() < 1e-20, "{}", f[j]);
             }
             let s2 = CBall::real(Ball::from_i64(2)).sub(&s, 100);
-            let f = part_sum_fast(&c389, m, &s, true, &la, &b, 3, 100).unwrap();
+            let f = part_sum_fast::<FBall>(&c389, m, &s, true, &la, &b, 3, 100).unwrap();
+            let f3 = part_sum_fast::<FBall3>(&c389, m, &s, true, &la, &b, 3, 160).unwrap();
+            for j in 0..3 {
+                assert!(f3[j].overlaps(&f[j]), "three limbs, 2-s, s {} j {}: {} {}", s, j, f3[j], f[j]);
+                assert!(f3[j].re.rad_f64_approx() < 1e-40, "{}", f3[j]);
+            }
             let g = part_sum(&c389, m, &s2, &la, &b, 3, 100).unwrap();
             for j in 0..3 {
                 assert!(f[j].overlaps(&g[j]), "2-s, s {} j {}: {} {}", s, j, f[j], g[j]);
