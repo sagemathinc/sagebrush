@@ -7664,14 +7664,96 @@ function argsortInts(a: NDArray): NDArray | null {
   return out;
 }
 
-function sortAxis(a: NDArray, axis: number, arg: boolean): NDArray {
+// NumPy 2.5.1's x86 default float argsort uses a bitonic network for
+// short rows. Even with strict comparisons, nonadjacent swaps can reorder
+// ties (which changes the simplex in scipy.optimize). Merge sorted halves
+// by comparing mirror pairs, then halve the stride down to adjacent pairs.
+// Missing lanes in the last block act as padding above every real key.
+function bitonicArgsort(vals: Float64Array, idx: number[]) {
+  const n = idx.length;
+  for (let half = 1; half < n; half *= 2) {
+    for (let step = half; step; step >>= 1) {
+      const mask = step === half ? 2 * half - 1 : step;
+      for (let i = 0; i < n; i++) {
+        const j = i ^ mask;
+        if (i < j && j < n && vals[idx[i]] > vals[idx[j]]) {
+          const t = idx[i];
+          idx[i] = idx[j];
+          idx[j] = t;
+        }
+      }
+    }
+  }
+}
+
+// unique without indices or an inverse sorts values, not keys paired with
+// indices. NumPy 2.5.1 (X86_V3) uses four doubles or eight floats per vector.
+// Model its two-, four- and eight-vector networks here: within one vector
+// argsort already gives the same order. Larger networks and rows with NaNs
+// take the existing fallback. Only the sign of a tied zero can differ.
+function uniqueFloatSort(a: NDArray): NDArray | null {
+  if (!(a instanceof NDArray) || a.ndim !== 1 || a.dt.kind !== "f") return null;
+  const n = a.size, width = 32 / a.dt.itemsize;
+  if (n <= width || n > 8 * width) return null;
+  const size = 2 ** Math.ceil(Math.log2(n));
+  admitWork(8 * size + a.dt.itemsize * n, "unique");
+  const v = new Array<number>(size).fill(Infinity);
+  for (let i = 0; i < n; i++) {
+    v[i] = a.data[a.offset + i * a.strides[0]];
+    if (Number.isNaN(v[i])) return null;
+  }
+  // Across vectors both min and max take the second lane on equality.
+  // In a merge the second vector's groups of lanes are read backwards.
+  function pair(lo: number, hi: number, mask = 0) {
+    for (let k = 0; k < width; k++) {
+      const j = k ^ mask;
+      if (k < j) [v[hi + k], v[hi + j]] = [v[hi + j], v[hi + k]];
+      const x = v[lo + k], y = v[hi + k];
+      v[lo + k] = x < y ? x : y;
+      v[hi + k] = x > y ? x : y;
+    }
+  }
+  // Sort each column before merging adjacent groups within each vector.
+  const rows = size / width;
+  function column(i: number, j: number) { pair(i * width, j * width); }
+  for (const gap of [2, 4, 1]) {
+    if (gap < rows) for (let i = 0; i < rows; i++) if (!(i & gap)) column(i, i + gap);
+  }
+  if (rows === 8) {
+    column(2, 4); column(3, 5); column(1, 4); column(3, 6);
+  }
+  for (let i = 1; i + 1 < rows; i += 2) column(i, i + 1);
+  for (let half = 1; half < width; half *= 2) {
+    const mask = 2 * half - 1;
+    for (let step = size / 2; step >= width; step /= 2) {
+      for (let i = 0; i < size; i += width) {
+        const j = i ^ (2 * step - width);
+        if (i < j) pair(i, j, mask);
+      }
+    }
+    for (let step = half; step; step >>= 1) {
+      for (let i = 0; i < size; i++) {
+        const j = i ^ (step === half ? mask : step);
+        if (i < j && v[i] > v[j]) [v[i], v[j]] = [v[j], v[i]];
+      }
+    }
+  }
+  const out = empty([n], a.dt);
+  for (let i = 0; i < n; i++) out.data[i] = v[i];
+  return out;
+}
+
+function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArray {
   // (every path's outputs and scratch, at most: two copies of a (contiguous,
   // and the result moved back), the output (int64 for argsort), and per
   // element float64 values, an index and WebAssembly's sort buffers: 40
   // bytes; a uint8 array's argsort needs 2 * 1 + 8 + 40 = 50 bytes an
   // element; LIMIT-PR55-3)
   admitWork(a.size * (2 * a.dt.itemsize + (arg ? 8 : a.dt.itemsize) + 40), arg ? "argsort" : "sort");
-  if (arg && a.ndim === 1 && !a.dt.cplx && a.size >= 64) {
+  // 256 is the reference's crossover to partitioning. Rows with NaNs
+  // bypass the network and need the NaN-last comparison below.
+  const network = arg && !stable && a.dt.kind === "f" && a.shape[axis] <= 256;
+  if (!network && arg && a.ndim === 1 && !a.dt.cplx && a.size >= 64) {
     // the WebAssembly radix sort (stable, as the comparison sort below)
     const c = ascontig(a);
     const vals = Float64Array.from(c.data.subarray(c.offset, c.offset + a.size) as any);
@@ -7746,7 +7828,8 @@ function sortAxis(a: NDArray, axis: number, arg: boolean): NDArray {
       vals[i] = t.data[base + i * st];
       idx[i] = i;
     }
-    idx.sort(cmp);
+    if (network && !vals.includes(NaN)) bitonicArgsort(vals, idx);
+    else idx.sort(cmp);
     for (let i = 0; i < n; i++) out.data[k * n + i] = arg ? idx[i] : vals[idx[i]];
   });
   // move the axis back
@@ -10453,8 +10536,8 @@ newBuiltinModule("_numpy", (m) => {
     if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable));
     if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true) : strSort(a, normAxis(intNum(axis), a.ndim), true);
     const x = asarray(a);
-    if (axis === null) return sortAxis(ravel(x), 0, true);
-    return sortAxis(x, normAxis(intNum(axis), x.ndim), true);
+    if (axis === null) return sortAxis(ravel(x), 0, true, O.truth(stable));
+    return sortAxis(x, normAxis(intNum(axis), x.ndim), true, O.truth(stable));
   });
   fn("result_type", (...xs: any[]) => {
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)
@@ -10477,6 +10560,7 @@ newBuiltinModule("_numpy", (m) => {
     for (const w of weak) r = r ? weakType(r, w) : scalarDtype(w);
     return r ?? D.float64;
   });
+  fn("unique_float_sort", (a: NDArray) => uniqueFloatSort(a));
   // sorted distinct values of a real array (np.unique without extras)
   fn("unique1d", (x: any) => {
     if (x instanceof ObjArray) return objUnique(x);
