@@ -278,7 +278,7 @@ export class LocationDoc {
   /** Write `out` (the person's text `value` as the file has it) over the version `sha`: the location's answer; thrown if
    *  there was none, and then it may have landed. */
   private async put(value: string, out: string, sha: string): ReturnType<FileLocation["writeIfUnchanged"]> {
-    const before = this.unknown ? this.sent : [];
+    const before = this.sent; // (those that may still land, or have since the file was read: one from before a reload of the page too)
     this.sent = [...this.sent, { text: value, on: sha }];
     this.unknown = true;
     this.set({ kind: "saving" });

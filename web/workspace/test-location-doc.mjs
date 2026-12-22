@@ -612,6 +612,17 @@ for (const gone of [false, true]) {
     p.type("AB"); void p.d.save(); await sleep(5); p.type("A"); p.d.dispose(); go(); await sleep(10);
     p = page(L, "/u7.txt"); await p.back; await clean(p.d);
     ok(L.now("/u7.txt") === "A" && p.d.text() === "A", "L9d: undone while a save is on its way, the page reloaded: the file ends as the person left it", { file: L.now("/u7.txt"), text: p.d.text(), st: p.d.state() }); }
+  // (the page reloaded with a save on its way, that lands only after the file was read again, just before the kept text is
+  //  written; and the person's undo of it meanwhile)
+  for (const undo of [false, true]) {
+    const L = stand({ "/u9.txt": "A" }); L.quiet = true; let p = page(L, "/u9.txt"); await clean(p.d);
+    let land = null; const write = L.writeIfUnchanged;
+    L.writeIfUnchanged = (...x) => new Promise((_, no) => { land = async () => { await write(...x); no(new Error("page gone")); };
+      L.writeIfUnchanged = async (...y) => { L.writeIfUnchanged = write; await land(); if (undo) p.d.edit("A"); return write(...y); }; });
+    p.type("AB"); void p.d.save(); await sleep(5); p.d.dispose();
+    p = page(L, "/u9.txt"); await p.back; await clean(p.d);
+    const want = undo ? "A" : "AB";
+    ok(p.d.state().kind === "clean" && p.d.text() === want && L.now("/u9.txt") === want, "L9d: a save from before a reload of the page that lands after it: ours, not changed elsewhere" + (undo ? "; undone meanwhile: undone in the file" : ""), { st: p.d.state(), file: L.now("/u9.txt"), text: p.d.text() }); }
   { const L = stand({ "/u8.txt": "A" }); const { d } = open(L, "/u8.txt"); await clean(d);
     d.edit("mine"); await L.theirs("/u8.txt", null); await asked(d, "missing");
     const create = L.create; L.create = async (...x) => { L.create = create; await create(...x); throw new Error("no answer"); };
