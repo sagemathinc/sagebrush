@@ -142,3 +142,7 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
   assert.equal(out[5], "[[0.5]]"); // SciPy: AttributeError
   assert.equal(out[6], "[[0], [0, 1]]"); // SciPy: ValueError
 });
+
+test("ast.unparse of a sum of 500 names (CPython 3.14 raises RecursionError at its default limit)", () => {
+  assert.equal(run("import ast\nprint(len(ast.unparse(ast.parse('+'.join(['a']*500)))))"), "1997"); // 500 + 499*3
+});

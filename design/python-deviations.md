@@ -313,3 +313,11 @@ come from rational or high-precision arithmetic.
 
 Ruling: December 22, 2026 (where the reference is provably wrong or less accurate, Sagebrush keeps the right answer).
 Pinned by `test/python-deviations.test.ts`.
+
+## `ast.unparse` of a long expression
+
+`len(ast.unparse(ast.parse('+'.join(['a']*500))))` is `1997` here: 500 names and 499 separators of three characters.
+CPython 3.14 raises `RecursionError` at its default recursion limit, and also gives 1997 once the limit is raised.
+
+Ruling: December 22, 2026 (an answer that is right where the reference only runs out of stack is kept).  Pinned by
+`test/python-deviations.test.ts`.
