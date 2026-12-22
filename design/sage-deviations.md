@@ -355,7 +355,7 @@ unchanged answers without a certificate.
 `is_zero()` and `bool(f == g)` are `True` when the difference is proved to be identically zero, and `False` when it
 is not proved, which includes "not known". Sage's `False` in the rows below has the second meaning: the difference is
 zero, and Sage 10.10 does not find that out. Sagebrush proves it, by an exact normal form (each sine and cosine written
-with exponentials, `engine/sym/src/zero.rs`), never from sampled values (its one numerical step is a certified enclosure showing that a constant is not 0), so it answers `True`.
+with exponentials, `engine/sym/src/zero.rs`), never from sampled values (its one use of numbers is certified enclosures of constants, showing that one is not 0 or that a function has a value there), so it answers `True`.
 
 | `f` in `f.is_zero()` and `bool(f == 0)` | Sage 10.10 | Sagebrush | where the identity holds | why |
 |---|---|---|---|---|
