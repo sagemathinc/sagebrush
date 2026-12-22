@@ -49,6 +49,7 @@
   "rill-tests/env/test_2.R",
   "rill-tests/env/test_3.R",
   "rill-tests/env/test_4.R",
+  "rill-tests/env/test_5.R",
   "rill-tests/env/test_6.R",
   "rill-tests/errfmt/test_2.R",
   "rill-tests/errfmt/test_3.R",
