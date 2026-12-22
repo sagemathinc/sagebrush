@@ -6,11 +6,13 @@
 // makes no empty page.
 // Both functions are self-contained (no imports, no closure), so the CLI sends their source to the browser as it is.
 
+/** A drawn vertical extent [top, bottom]; solid (a picture, a rule, a box, a float) when its third is true. */
+export type Ink = [number, number, boolean?];
 /** The page breaks and the drawn parts of a rendered `.page`, in pixels from its top: `cuts` ([end of the page before,
  * start of the next], margins included), `ink` (the vertical extents of its text and pictures), `lines` (text bottoms in order)
  * and its height `h`.
  * A break inside a box TeX doesn't split (a minipage, a \parbox, a float, a table, a box) doesn't cut the document. */
-export function measurePage(page: Element): { h: number; cuts: [number, number][]; ink: [number, number][]; lines: number[] } {
+export function measurePage(page: Element): { h: number; cuts: [number, number][]; ink: Ink[]; lines: number[] } {
   const doc = page.ownerDocument, view = doc.defaultView!, r = page.getBoundingClientRect(), top = r.top;
   const BOXES = ".minipage, .parbox, .mkbox, .mbox, .float, table, .tex-fbox, .picture, .multicols, .footnotes, .marginpar, .bcols";
   const cuts: [number, number][] = [];
@@ -20,7 +22,7 @@ export function measurePage(page: Element): { h: number; cuts: [number, number][
     const b = e.getBoundingClientRect(), cs = view.getComputedStyle(e);
     cuts.push([b.top - top - (parseFloat(cs.marginTop) || 0), b.bottom - top + (parseFloat(cs.marginBottom) || 0)]);
   }
-  const ink: [number, number][] = [];
+  const ink: Ink[] = [];
   const add = (a: number, b: number) => { if (b - a > 0.5) ink.push([a - top, b - top]); };
   const walk = doc.createTreeWalker(page, 4 /* NodeFilter.SHOW_TEXT */);
   const range = doc.createRange();
@@ -38,14 +40,16 @@ export function measurePage(page: Element): { h: number; cuts: [number, number][
     else lines.push(b);
   }
   // (pictures, rules and boxed tables count however thin: a 0.3 pt rule, an empty ruled tabular)
-  for (const e of page.querySelectorAll("img, svg, canvas, hr, .rule, .imgph, .placeholder, .tex-fbox, table")) { const q = e.getBoundingClientRect(); if (q.width > 0 || q.height > 0) ink.push([q.top - top, Math.max(q.bottom, q.top + 1) - top]); }
+  //  (solid: a cut never goes through one by any amount; a float, a figure with its caption, is one too, so the two are
+  //   never parted)
+  for (const e of page.querySelectorAll("img, svg, canvas, hr, .rule, .imgph, .placeholder, .tex-fbox, table, .float")) { const q = e.getBoundingClientRect(); if (q.width > 0 || q.height > 0) ink.push([q.top - top, Math.max(q.bottom, q.top + 1) - top, true]); }
   return { h: r.height, cuts, ink, lines };
 }
 
 /** The pages of a preview `h` pixels tall, with page breaks at `cuts` (from measurePage), each page at most `ph` tall:
  * [{ y, h }] in whole pixels from the top, at most `most` of them. With `ink`, a part or a piece of one with nothing
  * drawn in it is no page; a document with nothing drawn at all is one page, as the preview shows it. */
-export function pageSlices(h: number, cuts: [number, number][], ph: number, most: number, ink?: [number, number][], lines: number[] = []): { y: number; h: number }[] {
+export function pageSlices(h: number, cuts: [number, number][], ph: number, most: number, ink?: Ink[], lines: number[] = []): { y: number; h: number }[] {
   const out: { y: number; h: number }[] = [];
   if (!(most > 0)) return out;
   const drawn = (a: number, b: number) => !ink || ink.some(([s, e]) => e > a && s < b);
@@ -68,8 +72,9 @@ export function pageSlices(h: number, cuts: [number, number][], ph: number, most
       //  complete line's bottom; with no line ending on this page (a tall picture), the full step)
       if (e < B) {
         while (line < lines.length && lines[line] <= e) line++;
-        // (adjacent lines' boxes overlap by a pixel or so, which isn't ink crossing; a raised word's does by more)
-        const crosses = (p: number) => !!ink && ink.some(([s, t]) => s < p - 1.5 && t > p + 1.5);
+        // (adjacent lines' boxes overlap by a pixel or so, which isn't text crossing; a raised word's does by more; solid
+        //  ink is crossed by any amount)
+        const crosses = (p: number) => !!ink && ink.some(([s, t, solid]) => (solid ? s < p && t > p : s < p - 1.5 && t > p + 1.5));
         if (ink && crosses(e)) {
           // (a line's bottom rounds down to the next whole pixel, the top of what comes next up to the one above it)
           let best = -1, top = false;

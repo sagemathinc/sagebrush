@@ -182,6 +182,10 @@ test("page-slices-ink-not-cut", () => {
   //  above both lines, the raised word whole on page two)
   const r = pageSlices(1100, [], 1000, 60, [[10, 30], [960, 980], [985, 1005], [973, 990]], [30, 980, 1005]);
   assert.deepEqual(r.map((p) => p.y), [0, 960]);
+  // (Codex round 2 on #21953: solid ink is crossed by any amount, an image never split one row from the rest; a float,
+  //  a figure with its caption, is solid, so the two are never parted)
+  assert.deepEqual(pageSlices(400, [], 179, 60, [[10, 20], [100, 180, true]], [20]).map((p) => p.y), [0, 100]);
+  assert.deepEqual(pageSlices(1100, [], 990, 60, [[10, 30], [985, 1000], [900, 980, true], [900, 1000, true]], [30, 1000]).map((p) => p.y), [0, 900]);
 });
 test("page-slices-whole-lines", () => {
   const slices = (ink, ph, h, most = 60) => {
