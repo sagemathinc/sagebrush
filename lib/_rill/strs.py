@@ -253,9 +253,10 @@ def str_lines(x, scipen=0, width=WIDTH):
         if v is NULL:
             out.append(prefix + "NULL")
         elif fr.is_df(v):
-            # (at the top a header of its own; nested, right after its tag)
+            # (at the top a header of its own; nested, right after its tag, its columns then shown as a list's elements
+            # are: "int [1:2] 1 2", not "int  1 2", R 4.5.3)
             out.append(("" if top else prefix) + _df_header(v))
-            _push_children(stack, v, depth + 1, True)
+            _push_children(stack, v, depth + 1, top)
         elif isinstance(v, RList):
             if v.attrs and set(v.attrs) != {"names"}:
                 raise NotSupported("str() of a list with attributes other than names")
