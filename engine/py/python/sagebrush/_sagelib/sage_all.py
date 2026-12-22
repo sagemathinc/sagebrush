@@ -18,6 +18,9 @@ _sys_limit.set_int_max_str_digits(0)
 from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
+# (Python's pow, for this module: the name pow is the session's, below)
+_pow = pow
+
 __all__ = [
     # permutation groups (Sagebrush's engine)
     "GroupAlgebra", "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
@@ -45,7 +48,7 @@ __all__ = [
     "falling_factorial", "rising_factorial", "multinomial", "QuadraticForm",
     "is_prime", "is_prime_power", "is_square", "is_squarefree", "next_prime", "previous_prime", "nth_prime",
     "prime_range", "prime_powers", "primes", "primes_first_n", "prime_pi", "divisors", "number_of_divisors",
-    "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "crt",
+    "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "pow", "crt",
     "prime_divisors", "prime_factors", "random_prime", "Primes", "randrange", "choice", "sample",
     "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
     "binomial", "factorial", "fibonacci", "catalan_number",
@@ -936,6 +939,13 @@ class Rational(_Fraction):
     def __pos__(self):
         return self
 
+    def __invert__(self):
+        # (Sage's ~q is the inverse 1/q)
+        if not self._numerator:
+            raise ZeroDivisionError("rational division by zero")
+        n, d = self._numerator, self._denominator
+        return Rational._from_coprime_ints(d, n) if n > 0 else Rational._from_coprime_ints(-d, -n)
+
     def __abs__(self):
         return Rational._from_coprime_ints(abs(self._numerator), self._denominator)
 
@@ -1238,7 +1248,7 @@ class Rational(_Fraction):
         am = abs(m)
         if _math.gcd(d, am) != 1:
             raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (d % am, am))
-        return (a * pow(d, -1, am)) % am % m
+        return (a * _pow(d, -1, am)) % am % m
 
     def __rmod__(self, a):
         """a % self: a is converted to QQ first, then self must be an
@@ -2302,7 +2312,7 @@ def _sprp(n, a):
     while d % 2 == 0:
         d //= 2
         s += 1
-    x = pow(a, d, n)
+    x = _pow(a, d, n)
     if x == 1 or x == n - 1:
         return True
     for _ in range(s - 1):
@@ -2563,14 +2573,20 @@ def _pocklington(n):
     G = 1
     for q in sorted(qs, reverse=True):
         for a in _SMALL:
-            if pow(a, m, n) != 1:
+            if _pow(a, m, n) != 1:
                 return False
-            if _math.gcd(pow(a, m // q, n) - 1, n) == 1:
+            if _math.gcd(_pow(a, m // q, n) - 1, n) == 1:
                 G *= q ** qs[q]
                 break
         if G * G > n:
             return True
     return None
+
+
+def _zz_arg(n):
+    """n as an int by Sage's conversion ZZ(n), which refuses 7/2 and 7.5 (int() truncated them:
+    next_prime(7/2) was next_prime(3))."""
+    return int(n) if isinstance(n, int) else int(ZZ(n))
 
 
 def next_prime(n, proof=None):
@@ -2581,7 +2597,7 @@ def next_prime(n, proof=None):
         sage: next_prime(10), next_prime(2^64)
         (11, 18446744073709551629)
     """
-    n = int(n) + 1
+    n = _zz_arg(n) + 1
     if n <= 2:
         return 2
     if n % 2 == 0:
@@ -2603,7 +2619,7 @@ def previous_prime(n, proof=None):
         sage: previous_prime(10), previous_prime(2^64)
         (7, 18446744073709551557)
     """
-    n = int(n) - 1
+    n = _zz_arg(n) - 1
     if n < 2:
         raise ValueError("no prime less than 2")
     while not is_prime(n):
@@ -2622,10 +2638,17 @@ def prime_range(start, stop=None):
         [2, 3, 5, 7, 11, 13, 17, 19]
         sage: prime_range(100, 130)
         [101, 103, 107, 109, 113, 127]
+
+    The bounds need not be integers::
+
+        sage: prime_range(7/2, 11.5), prime_range(2, 11/2)
+        ([5, 7, 11], [2, 3, 5])
     """
     if stop is None:
         start, stop = 2, start
-    start, stop = max(int(start), 2), int(stop)
+    # (the least integers not below the bounds: start <= p < stop is the same for them)
+    start, stop = (int(t) if isinstance(t, int) else _math.ceil(t) for t in (start, stop))
+    start = max(start, 2)
     if stop <= start:
         return []
     _admit_prime_sieve(start, stop, "prime_range")
@@ -3111,6 +3134,11 @@ def factor(n, proof=None, **kwds):
         sage: factor(x^4 - 1)
         (x - 1) * (x + 1) * (x^2 + 1)
 
+    With limit=L, only the primes up to L (and 2, 3 and 5) are divided out::
+
+        sage: factor(-2 * 49 * 11, limit=2), factor(98, limit=7)
+        (-1 * 2 * 539, 2 * 7^2)
+
     The agent API's call options (deadline=, work=, checkpoints) are refused
     before anything runs until this build has them
     (sagebrush.capabilities())::
@@ -3120,9 +3148,18 @@ def factor(n, proof=None, **kwds):
         ...
         TypeError: factor(): deadline= is not available in this build
     """
+    limit = kwds.pop("limit", None)
+    algorithm = kwds.pop("algorithm", None)
     if kwds:
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
+    if isinstance(n, int) or (isinstance(n, _Fraction) and n.denominator == 1):
+        if algorithm not in (None, "pari", "flint", "kash", "magma", "qsieve", "ecm"):
+            raise ValueError("algorithm is not known")
+        if limit is not None:
+            return _factor_limit(int(n), _zz_arg(limit))
+    elif limit is not None:
+        raise TypeError("factor() got an unexpected keyword argument 'limit'")
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
         if proof:
@@ -3159,6 +3196,39 @@ def factor(n, proof=None, **kwds):
         if not is_prime(p, proof=proof):
             raise RuntimeError("factor: %d was reported prime but is composite" % p)
     return Factorization(sorted(out.items()), unit)
+
+
+def _factor_limit(n, limit):
+    """factor(n, limit=L): the primes up to L with their powers, and the cofactor left whole
+    (factor(98, limit=2) is 2 * 49); limit 1 is the full factorization, as Sage."""
+    if limit <= 0:
+        raise ValueError("bound must be positive")
+    if limit == 1:
+        return factor(n)
+    if n == 0:
+        raise ArithmeticError("factorization of 0 is not defined")
+    rest, out = abs(n), []
+    limit = max(limit, 5)  # (2, 3 and 5 are always tried, as Sage: factor(35, limit=2) is 5 * 7)
+    small = min(limit, 1 << 20)
+    for p in prime_range(min(small, _math.isqrt(rest)) + 1):
+        if p * p > rest:
+            break
+        e = 0
+        while rest % p == 0:
+            rest //= p
+            e += 1
+        if e:
+            out.append((p, e))
+    if limit > small and rest > small * small and not is_prime(rest):
+        # (a limit past 2^20: the primes up to it, from the full factorization of what is left)
+        F, rest = factor(rest), 1
+        for p, e in F:
+            if p <= limit:
+                out.append((p, e))
+            else:
+                rest *= p ** e
+    # (the cofactor, or the last prime)
+    return Factorization(out + ([(rest, 1)] if rest > 1 else []), -1 if n < 0 else 1)
 
 
 def divisors(n):
@@ -3200,7 +3270,7 @@ def number_of_divisors(n):
         sage: number_of_divisors(28), number_of_divisors(2^10 * 3^5)
         (6, 66)
     """
-    return prod(e + 1 for _, e in factor(n))
+    return prod(e + 1 for _, e in factor(_zz_arg(n)))
 
 
 def sigma(n, k=1):
@@ -3212,7 +3282,14 @@ def sigma(n, k=1):
         (56, 130, 4)
         sage: sigma(factorial(20)), sigma(factorial(20), 0), sigma(-12, 2)
         (13891399238731734720, 41040, 210)
+
+    A negative power's sum is exact (Sage has none)::
+
+        sage: sigma(6, -1), sigma(4, -2)  # sagebrush only
+        (2, 21/16)
     """
+    if not isinstance(n, int) and isinstance(n, (float, _Fraction)):
+        n = _zz_arg(n)
     # (an integer n != 0 and an integer k >= 0, the package's Integer and
     # bool included: the product over n's prime powers p^e of
     # 1 + q + ... + q^e with q = p^k, not the sum over every divisor; sigma(20!)
@@ -3239,6 +3316,8 @@ def sigma(n, k=1):
                         t = q ** e
                         r *= t + (t - 1) // (q - 1)
                 return r
+            # (the sum over the complementary divisors, |n|/d for d)
+            return _q(_Fraction(sigma(m, -k), abs(m) ** -k))
     return sum(d ** k for d in divisors(n))
 
 
@@ -3250,7 +3329,7 @@ def euler_phi(n):
         sage: euler_phi(36), [euler_phi(n) for n in range(1, 13)]
         (12, [1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4])
     """
-    n = int(n)
+    n = _zz_arg(n)
     if n < 1:
         return 0
     r = n
@@ -3433,9 +3512,18 @@ def gcd(*args):
 
         sage: gcd(3^50000 * 2^10, 6^41300) == 2^10 * 3^41300
         True
+
+    Real numbers have the gcd of the integers they are, else 1, in their field::
+
+        sage: gcd(6.0, 4), gcd(0.5, 1), gcd(-1/2)
+        (2.00000000000000, 1.00000000000000, 1/2)
     """
     if len(args) == 1:
+        if isinstance(args[0], _Fraction):
+            return abs(args[0])
         args = tuple(args[0])
+    if any(_real_kind(a) is not None for a in args) and not any(_poly_like(a) for a in args):
+        return _real_fold(args, lambda a, b: _xgcd_real(a, b)[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
@@ -3464,6 +3552,8 @@ def lcm(*args):
     """
     if len(args) == 1:
         args = tuple(args[0])
+    if any(_real_kind(a) is not None for a in args) and not any(_poly_like(a) for a in args):
+        return _real_fold(args, _lcm_real)
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
@@ -3566,6 +3656,13 @@ def xgcd(a, b=None):
         ((2, -9, 47), (1/3, 1, 0))
         sage: xgcd([30, 42, 70]), xgcd([12, 18]), xgcd([6])
         ((2, 36, -24, -1), (6, -1, 1), (6, 1))
+        sage: xgcd([-6]), xgcd([])
+        ((6, -1), (0,))
+
+    Real numbers: the integers' xgcd when both are integers, else the unit 1::
+
+        sage: xgcd(-2.0, 4), xgcd(0.5, 1)
+        ((2.00000000000000, -1.00000000000000, 0.000000000000000), (1.00000000000000, 2.00000000000000, 0.000000000000000))
 
     Large integers (from 2^9 bits of the smaller one under CPython, 2^10
     in the browser) go to the engine (its half-gcd), with the same
@@ -3577,16 +3674,16 @@ def xgcd(a, b=None):
         (1953125, 556519018, 105071947)
     """
     if b is None:
-        v = list(a)
-        if not v:
-            raise ValueError("xgcd of an empty list")
-        g, cs = v[0], [1]
-        for x in v[1:]:
+        # (folded from 0, as Sage's: the gcd of [-1] is 1, with cofactor -1)
+        g, cs = 0, []
+        for x in a:
             g, u, w = xgcd(g, x)
             cs = [c * u for c in cs] + [w]
         return tuple([g] + cs)
     if _poly_like(a) or _poly_like(b):
         return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
+    if _real_kind(a) is not None or _real_kind(b) is not None:
+        return _xgcd_real(a, b)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
@@ -3601,6 +3698,50 @@ def xgcd(a, b=None):
     if a < 0:
         a, x0, y0 = -a, -x0, -y0
     return (a, x0, y0)
+
+
+def _real_field(*args):
+    """The real field where numbers meet: RDF with a float or an element of RDF, else the coarsest of
+    their fields."""
+    from _sage_rdf import RDF
+    ps = [RDF if _real_kind(a) in ("float", "rdf") else parent(a) for a in args if _real_kind(a) is not None]
+    return RDF if RDF in ps else min(ps, key=lambda K: K.precision())
+
+
+def _real_fold(args, op):
+    K = _real_field(*args)
+    args = [K(a) for a in args]
+    r = args[0] if len(args) > 1 else op(args[0], args[0])
+    for a in args[1:]:
+        r = op(r, a)
+    return r
+
+
+def _integral_reals(a, b):
+    """The integers a and b are, in the real field where they meet, or None."""
+    if not (a - a == 0 and b - b == 0 and a == a.floor() and b == b.floor()):
+        return None
+    return int(a.floor()), int(b.floor())
+
+
+def _xgcd_real(a, b):
+    """xgcd in a real field, as Sage's: integers have the integers' xgcd (gcd(-2.0, 4.0) is 2.0);
+    otherwise the gcd is the unit 1 = (1/a)*a, or (1/b)*b when a is 0."""
+    K = _real_field(a, b)
+    a, b = K(a), K(b)
+    z = _integral_reals(a, b)
+    if z is not None:
+        return tuple(K(t) for t in _xgcd_int(*z))
+    return (K(1), 1 / a, K(0)) if a != 0 else (K(1), K(0), 1 / b)
+
+
+def _lcm_real(a, b):
+    K = _real_field(a, b)
+    a, b = K(a), K(b)
+    z = _integral_reals(a, b)
+    if z is not None:
+        return K(_math.lcm(*z))
+    return K(0) if a == 0 or b == 0 else K(1)
 
 
 _DL_MUL_NAMES = ("multiplication", "times", "product", "*")
@@ -3837,10 +3978,33 @@ def inverse_mod(a, m):
             x = int(x, 16)
             return _Integer(x) if type(a) is not int else x
         try:
-            return pow(a, -1, abs(m))
+            return _pow(a, -1, abs(m))
         except ValueError:
             raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
-    return pow(a, -1, m)
+    return _pow(a, -1, m)
+
+
+def pow(base, exp, mod=None):
+    """Python's pow for Sage's numbers: pow(a, b) is a^b, and pow(a, b, m) of integers is in
+    0, ..., |m| - 1 (a^b itself for m = 0, as Sage's Integers).
+
+    EXAMPLES::
+
+        sage: pow(2, -1), pow(2, 3), pow(2, 3, 5), pow(2, 3, -5), pow(2, -1, 5)
+        (1/2, 8, 3, 3, 3)
+        sage: pow(2, -1, 4)
+        Traceback (most recent call last):
+        ...
+        ZeroDivisionError: inverse of Mod(2, 4) does not exist
+    """
+    if isinstance(base, int) and isinstance(exp, int):
+        if mod is None or (isinstance(mod, int) and mod == 0):
+            return _pow(base, exp) if exp >= 0 else QQ(base) ** exp
+        if isinstance(mod, int):
+            if exp < 0:
+                base, exp = inverse_mod(base, mod), -exp
+            return _pow(base, exp, abs(mod))
+    return _pow(base, exp) if mod is None else _pow(base, exp, mod)
 
 
 def power_mod(a, k, m):
@@ -3850,8 +4014,23 @@ def power_mod(a, k, m):
 
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
+
+    A negative modulus, as Sage: exponents 0 and -1 in 0, ..., |m| - 1, others with m's sign::
+
+        sage: power_mod(2, 0, -5), power_mod(2, -1, -5), power_mod(2, 3, -5)
+        (1, 3, -2)
     """
-    return pow(a, k, m)
+    if isinstance(a, int) and isinstance(k, int) and isinstance(m, int):
+        if m == 0:
+            raise ZeroDivisionError("modulus must be nonzero")
+        if m < 0 and k == 0:
+            return Integer(1 % -m)
+        if k == -1:
+            return inverse_mod(a, m)
+        if k < 0:
+            # (a^-k = (1/a)^k, by inverse_mod for its error)
+            return _pow(inverse_mod(a, m), -k, m)
+    return _pow(a, k, m)
 
 
 def _kronecker_int(x):
@@ -4687,7 +4866,7 @@ def bernoulli(n):
         sage: bernoulli(100).denominator(), bernoulli(1000).denominator()
         (33330, 342999030)
     """
-    n = int(n)
+    n = _zz_arg(n)
     if n < 0:
         raise ValueError("n must be nonnegative")
     if n == 1:
@@ -4850,7 +5029,7 @@ def fibonacci(n):
         c = a * (2 * b - a)
         d = a * a + b * b
         return (d, c + d) if k & 1 else (c, d)
-    n = int(n)
+    n = _zz_arg(n)
     if n < 0:
         # F(-m) = (-1)^(m+1) F(m), by parity (a power of -1 with a negative
         # exponent is a float)
@@ -4867,6 +5046,9 @@ def isqrt(n):
         sage: isqrt(10), isqrt(10^20 + 1)
         (3, 10000000000)
     """
+    if not isinstance(n, int) and n < 0:
+        # (before the truncation: the floor of the root of -1/2 was 0)
+        raise ValueError("square root of negative integer not defined")
     return _math.isqrt(int(n))
 
 

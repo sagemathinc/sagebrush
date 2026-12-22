@@ -6334,6 +6334,11 @@ def log(v, b=None, base=None):
 
         sage: log(1), log(e), log(8, 2), log(x).diff(x), log(8, base=2)
         (0, 1, 3, 1/x, 3)
+
+    An element of a finite field or of Z/nZ has its discrete logarithm::
+
+        sage: log(GF(7)(2), GF(7)(4)), log(Mod(3, 7), 5)
+        (2, 5)
     """
     if base is not None:
         if b is not None:
@@ -6341,6 +6346,10 @@ def log(v, b=None, base=None):
         b = base
     if b is None:
         return _log1(v)
+    if type(v).__name__ in ("FiniteFieldElement", "IntegerMod") or type(v).__name__.startswith("IntegerMod_"):
+        # (the k with b^k = v; the quotient of the two logarithms to the generator is not one:
+        # log(GF(7)(2), GF(7)(4)) was 0.5)
+        return v.log(b)
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:
         # exact when v is a power of b (Sage: log(8, 2) = 3)
         k, t = 0, 1

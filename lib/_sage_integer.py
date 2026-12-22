@@ -473,8 +473,12 @@ def powermod(n, k, m):
 
         sage: ZZ(2).powermod(10, 1000), ZZ(3).powermod(100, 7)
         (24, 4)
+        sage: ZZ(2).powermod(3, -5), ZZ(2).powermod(-1, 5)
+        (3, 3)
     """
-    return pow(n, k, m)
+    if m == 0:
+        raise ZeroDivisionError("modulus must be nonzero")
+    return pow(n, k, abs(m))
 
 
 def mod(n, m):

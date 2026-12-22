@@ -1818,7 +1818,7 @@ def primitive_root(n, check=True):
         sage: primitive_root(23), primitive_root(18), primitive_root(2), primitive_root(40487^2)
         (5, 11, 1, 10)
     """
-    n = int(n)
+    n = int(_sa().ZZ(n))
     if n in (1, 2):
         return _Integer(n - 1 if n == 2 else 0)
     if n == 4:
@@ -3660,7 +3660,7 @@ def _ff_nth_root(x, k, all):
     so that is refused, as are exponents of more than 1024 bits (Sage takes
     them)."""
     S = _ffsub()
-    k = int(k)
+    k = int(_sa().ZZ(k))  # (3/2 is a TypeError, as Sage's; int() truncated it to 1)
     if k == 0:
         raise ValueError("")
     if k < 0 and not x:
