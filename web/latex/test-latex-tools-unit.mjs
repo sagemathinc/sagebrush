@@ -170,6 +170,19 @@ test("page-slices-nothing-drawn-no-page", () => {
 // pdfLaTeX (TeX Live 2023), pdfinfo and pdftotext -bbox: article, \setlength{\textheight}{34pt},
 // \noindent A\\B\\C\\D\\E\\F\\G\\H\\I. Stack the three pages' lines at their measured pitch.
 // The preview has its own page height: put its limit inside D, then check which lines each slice contains.
+// Codex round 1 on #21953, pdfLaTeX (TeX Live 2023) as the reference: a rule after the last line, a long gap before a
+// line, a raised word, each never cut through or left on a page of its own.
+test("page-slices-ink-not-cut", () => {
+  // (A, then a rule, then 900 pt of space: one page holding both, the space's own piece dropped)
+  assert.deepEqual(pageSlices(1300, [], 1000, 60, [[10, 25], [30, 31]], [25]).map((p) => p.y), [0]);
+  // (Title, a long gap, then ABCD and EFGH, the page's height inside ABCD: ABCD starts page two, intact)
+  const g = pageSlices(1300, [], 1000, 60, [[10, 25], [990, 1010], [1015, 1035]], [25, 1010, 1035]);
+  assert.deepEqual(g.map((p) => p.y), [0, 990]);
+  // (lines above, then a word raised 7 px into the line before its own, the page's height inside its line: the cut
+  //  above both lines, the raised word whole on page two)
+  const r = pageSlices(1100, [], 1000, 60, [[10, 30], [960, 980], [985, 1005], [973, 990]], [30, 980, 1005]);
+  assert.deepEqual(r.map((p) => p.y), [0, 960]);
+});
 test("page-slices-whole-lines", () => {
   const slices = (ink, ph, h, most = 60) => {
     const node = { nodeValue: "text" }, top = 18;
@@ -190,8 +203,9 @@ test("page-slices-whole-lines", () => {
   const rows = [[1116.984375, 1140.984375], [1139.75, 1163.75], [1162.515625, 1186.515625]];
   assert.deepEqual(slices(rows, 1148, 1372), [{ y: 0, h: 1141 }, { y: 1141, h: 231 }]);
   assert.deepEqual(slices(rows, 1148, 1372, 1), [{ y: 0, h: 1141 }]);
-  // A short run in the second line ends inside a taller one. Neither belongs on page one.
-  assert.deepEqual(slices([[26, 39], [5, 19.2], [28, 46]], 40, 55), [{ y: 0, h: 20 }, { y: 20, h: 35 }]);
+  // A short run in the second line ends inside a taller one. Neither belongs on page one (the cut at the second line's
+  // top, the latest place nothing drawn crosses).
+  assert.deepEqual(slices([[26, 39], [5, 19.2], [28, 46]], 40, 55), [{ y: 0, h: 26 }, { y: 26, h: 29 }]);
   // No line fits, or a line ends exactly on the boundary: keep advancing, and drop empty space.
   assert.deepEqual(slices([[0, 60], [60, 80]], 40, 150), [{ y: 0, h: 40 }, { y: 40, h: 40 }]);
 });
@@ -212,6 +226,13 @@ test("maketitle-page", () => {
   assert.equal(thanks.length, 2, JSON.stringify(thanks));
   assert.ok(/Funded/.test(thanks[0]) && !/Funded/.test(thanks[1]) && /Body/.test(thanks[1]), JSON.stringify(thanks));
   assert.deepEqual(title("{report}", "\\chapter{Alpha}\\clearpage\\chapter{Beta}"), ["TitleAuthor", "Chapter1Alpha", "Chapter2Beta"]);
+  // (Codex round 1 on #21953, pdfLaTeX's pages: what comes before a title page is on the page before it; amsbook's
+  //  \thanks at the start of the page after the title, ahead of the text; amsbook's title page with notitlepage too)
+  for (const cls of ["{report}", "[titlepage]{article}"])
+    assert.deepEqual(documentPages(cls, "Preface.\\maketitle Body", "\\title{Title}\\author{Author}\\date{}"), ["Preface.", "TitleAuthor", "Body"], cls);
+  const ams = documentPages("{amsbook}", "\\maketitle Body", "\\title{Title}\\author{Author}\\thanks{Funded.}\\date{}");
+  assert.ok(ams.length === 2 && !/Funded/.test(ams[0]) && /^Funded.*Body/.test(ams[1]), JSON.stringify(ams));
+  assert.deepEqual(title("[notitlepage]{amsbook}").length, 2);
 });
 test("chapter-pages", () => {
   // Default book prints a blank verso too. The preview shows the two nonempty pages only.
