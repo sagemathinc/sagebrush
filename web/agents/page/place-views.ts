@@ -186,8 +186,9 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     }
     // (compared, and sent only if it's another; the place out of reach: as it was last)
     if (k) return versionNow(p, k).catch((e) => { if ((e as { code?: string })?.code === "offline") return k; throw e; });
-    const e = await entryAt(p);
-    if (!e || e.kind === "folder") return null;
+    // (the document itself was in a listing just now: read at once; another it asks for (its results, comments, inputs)
+    //  is often not there, and one listing answers for them all)
+    if (p !== o.path) { const e = await entryAt(p); if (!e || e.kind === "folder") return null; }
     try { return await loc.read(p); } catch (err) { if (missing(err)) return null; throw err; }
   });
   const ops: Record<string, (d: any) => Promise<unknown>> = {
