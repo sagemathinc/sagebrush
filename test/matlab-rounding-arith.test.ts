@@ -90,6 +90,8 @@ test("idivide: the exact quotient rounded once", () => {
     "isequal(idivide(int32([7 -7 5]), int32(2), 'floor'), int32([3 -4 2]))",
     "isequal(idivide(int32([7 -7 5]), int32(2), 'ceil'), int32([4 -3 3]))",
     "isequal(idivide(int32([7 -7 0]), int32(0)), [intmax intmin 0])",
+    // (a scalar double: the quotient in double, where 7/0.1 is 70)
+    "idivide(int32(7), 0.1) == 70 && isequal(idivide(int32([7 14]), 0.1), int32([70 140]))",
     "idivide(int32(7), 2.5) == 2 && isequal(idivide(int32([7; 8]), int32([2 3])), int32([3 2; 4 2]))",
   ]);
   errors([
@@ -122,6 +124,8 @@ test("integer operands that MATLAB does not combine are errors", () => {
     "isequal(int8([1 2]) + 1, int8([2 3])) && isequal(int8(2) * int8([1 2]), int8([2 4])) && isequal(int8([1 2]) + int8([3 4]), int8([4 6]))",
     "isequal(uint8([1 2 3]) * 2.5, uint8([3 5 8])) && isequal(uint8([10 20]) / 4, uint8([3 5]))",
     "isequal(int8([1 2]) + true, int8([2 3]))",
+    // (max and min take an integer array with a double one)
+    "isequal(max(int8([1 5]), [3 4]), [3 5]) && isequal(min([3 4], int8(3)), [3 3]) && isequal(max(uint8([1; 9]), [3 4]), [3 4; 9 9])",
   ]);
 });
 
