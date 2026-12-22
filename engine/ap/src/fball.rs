@@ -44,16 +44,29 @@ pub(crate) fn up_mul(a: f64, b: f64) -> f64 {
     (a * b).next_up()
 }
 
-/// |x| 2^e, rounded up.
+/// |x| 2^e, rounded up: x's top 53 bits, plus one unit if any lower bit
+/// is set (an exact double), times 2^(e + shift) (exact or rounded up).
 fn up_abs(x: u128, e: i64) -> f64 {
     if x == 0 {
         return 0.0;
     }
-    // x as f64 rounds to nearest: next_up bounds it; then the power of two
-    // in two steps (each exact or rounded up) to stay in range
-    let xf = (x as f64).next_up();
-    let (e1, e2) = (e / 2, e - e / 2);
-    up_mul(up_mul(xf, p2(e1)), p2(e2))
+    let b = bits(x);
+    let (top, sh) = if b <= 53 {
+        (x as u64, 0)
+    } else {
+        let k = b - 53;
+        let t = (x >> k) as u64;
+        (if x & ((1u128 << k) - 1) != 0 { t + 1 } else { t }, k as i64)
+    };
+    let ee = e + sh;
+    let (e1, e2) = (ee / 2, ee - ee / 2);
+    let v = top as f64; // exact: top <= 2^53
+    if (-1000..=1000).contains(&ee) {
+        // (one exact scaling: no rounding in range)
+        v * p2(ee)
+    } else {
+        up_mul(up_mul(v, p2(e1)), p2(e2))
+    }
 }
 
 /// A Mag as an f64 upper bound.
@@ -382,6 +395,19 @@ mod tests {
                 assert!(f.rad() <= f.upper_abs() * p2(-110) + p2(-400), "op {}: {:?}", i, f);
             }
         }
+    }
+
+    #[test]
+    fn magnitude_bounds_are_upper_bounds() {
+        let mut x = 0x1234_5678_9abc_def0_1357_9bdf_0246_8aceu128 >> 7;
+        for i in 0..2000i64 {
+            x = x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> (i % 70) as u32;
+            let e = (i * 37) % 2400 - 1200;
+            let up = up_abs(x, e);
+            assert!(to_mag(up) >= Mag::from_u128_down(x, e), "{} 2^{}: {}", x, e, up);
+        }
+        assert_eq!(up_abs(0, 5), 0.0);
+        assert_eq!(up_abs(3, -1), 1.5);
     }
 
     #[test]

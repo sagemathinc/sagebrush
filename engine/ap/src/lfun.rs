@@ -594,10 +594,6 @@ fn fjmul(a: &FJet, b: &FJet) -> FJet {
     c
 }
 
-fn fjet(a: &Jet) -> FJet {
-    a.iter().map(FCBall::from_cball).collect()
-}
-
 /// [e^j] exp(l e) times z: z l^j / j!.
 fn fexp_lin(l: &FBall, z: &FCBall, n: usize) -> FJet {
     let mut out = fzeros(n);
@@ -737,14 +733,19 @@ fn part_sum_fast(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &
     }
     let g = gamma_jet(s, len, wp)?;
     let tab = powers(s0, m, wp)?;
+    // for real s every value here is real: the imaginary enclosures (around
+    // 0) are dropped, so the products skip them (FBall's exact zeros)
+    let real = s0.im.is_exact() && s0.im.mid().0.is_zero();
+    let fc = |z: &CBall| if real { FCBall::real(FBall::from_ball(&z.re)) } else { FCBall::from_cball(z) };
+    let fre = |z: FCBall| if real { FCBall::real(z.re) } else { z };
     let lg = &tab.lg;
-    let pw_at = |i: usize| if second { tab.pwi[i].scale(&FBall::from_i64((i * i) as i64)) } else { tab.pw[i] };
-    let pwi_at = |i: usize| if second { tab.pw[i].div_i64((i * i) as i64) } else { tab.pwi[i] };
+    let pw_at = |i: usize| fre(if second { tab.pwi[i].scale(&FBall::from_i64((i * i) as i64)) } else { tab.pw[i] });
+    let pwi_at = |i: usize| fre(if second { tab.pw[i].div_i64((i * i) as i64) } else { tab.pwi[i] });
     let lb = b.log(wp)?;
     let flb = FBall::from_ball(&lb);
     let fla = FBall::from_ball(la);
-    let bs1 = FCBall::from_cball(&s.sub(&one(), wp).scale(&lb, wp).exp(wp)?);
-    let as_ = FCBall::from_cball(&s.scale(la, wp).exp(wp)?);
+    let bs1 = fc(&s.sub(&one(), wp).scale(&lb, wp).exp(wp)?);
+    let as_ = fc(&s.scale(la, wp).exp(wp)?);
     let eb = FBall::from_ball(&b.neg().exp(wp)?);
     let ehalf = FBall::from_ball(&b.mul_2exp(-1).exp(wp)?);
     let fb = FBall::from_ball(b);
@@ -753,7 +754,7 @@ fn part_sum_fast(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &
     let sre = s.re.sub(&Ball::one(), wp).abs().add(&half(), wp);
     let sim = s.im.abs().add(&half(), wp);
     let bconst = FBall::from_ball(&ln2.mul(&sre, wp).add(&sim.mul_i64(53, wp).div_i64(100, wp), wp).exp(wp)?);
-    let fs = FCBall::from_cball(s);
+    let fs = fc(s);
     let goal = p2(-(wp as i64));
     // 1/k for the stepping's terms (enclosed: one division each, once)
     let inv: Vec<FBall> = (0..=4 * wp as i64 + 64).map(|k| if k == 0 { FBall::ZERO } else { FBall::one().div_i64(k) }).collect();
@@ -768,7 +769,7 @@ fn part_sum_fast(an: &[i64], m: usize, s0: &CBall, second: bool, la: &Ball, b: &
         er = er.mul(&ehalf);
         if i <= 4 {
             let xb = Ball::from_i64(i as i64).mul(b, wp);
-            gam = fjet(&inc_gamma_jet(s, &g, &xb, wp)?);
+            gam = inc_gamma_jet(s, &g, &xb, wp)?.iter().map(fc).collect();
         }
         let a = an[i];
         if a != 0 {
