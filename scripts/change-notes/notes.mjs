@@ -75,7 +75,7 @@ export function privateNames(text) {
   for (const [i, line] of text.split(/\r\n|\r|\n/).entries()) {
     const name = plain(line).replace(/^(?:[-*+\u2022>] ?|\d{1,4}[.)] |\[[ x]?\] ?|["'`(\[*_])+/i, "").replace(/(?<![\s"'`)\],;.:*_])[\s"'`)\],;.:*_]+$/, "").trim();
     if (!/[\p{L}\p{N}]/u.test(name)) continue;
-    if (/["`()[\]{}<>,;*|=]/.test(name)) throw new Error(`the private list's line ${i + 1} isn't one name alone`);
+    if (/["`()[\]{}<>,;*|=]|: |(?:^| )(?:#|\/\/|-) /.test(name)) throw new Error(`the private list's line ${i + 1} isn't one name alone`);
     names.push(name);
   }
   return names;
@@ -178,9 +178,9 @@ function shownLines(body) {
     if (raw) { if (raw.test(line)) raw = null; out.push({ text: line, code: true }); continue; }
     if (!line.trim()) html = false;
     if (!comment && html && /<pre(?=[\s>])/i.test(line) && !/<\/pre>/i.test(line)) { raw = /<\/pre>/i; out.push({ text: line, code: true }); continue; }
+    const f = comment ? null : /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
+    if (f) { fence = f[1]; out.push({ text: line, code: true }); continue; }
     if (!comment && !html) {
-      const f = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
-      if (f) { fence = f[1]; out.push({ text: line, code: true }); continue; }
       const h = /^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i.exec(line);
       if (h) { const close = new RegExp(`</${h[1]}>`, "i"); if (!close.test(line)) raw = close; out.push({ text: line, code: true }); continue; }
       if (/^ {0,3}<\/?(?:address|article|aside|blockquote|center|dd|details|dialog|div|dl|dt|fieldset|figure|footer|form|header|iframe|li|main|nav|ol|p|section|summary|table|tbody|td|th|thead|tr|ul)(?=[\s/>]|$)/i.test(line)) {
@@ -231,7 +231,7 @@ export function forUsers(body) {
     const l = lines[i], h = heading(l);
     if (start < 0) { if (h && l[0] === "#" && !shown[i].late && !shown[i].html && h.level === 2 && /^for users:?$/i.test(h.text)) start = i + 1; continue; }
     if (h && h.level <= 2) { end = i; break; }
-    if (/^\W{0,8}Generated with (?:\[|\W?Claude Code)|^(?:co-authored-by|signed-off-by):|^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part of)[ :]{1,3}(?:#\d+|https:\/\/github\.com\/[\w./-]+)[\s,;.]*)+$/i.test(l) || /^ {0,3}(?:\*[ \t]*){3,}$|^ {0,3}(?:_[ \t]*){3,}$|^ {0,3}(?:-[ \t]+){2,}-[ \t]*$/.test(l)) { end = i; break; }
+    if (/^\W{0,8}Generated with (?:\[|\W?Claude Code)|^(?:co-authored-by|signed-off-by):|^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|part of)[ :]{1,3}(?:#\d+\.?|https:\/\/github\.com\/[^\s,;]+)(?:[\s,;]+|$))+$/i.test(l) || /^ {0,3}(?:\*[ \t]*){3,}$|^ {0,3}(?:_[ \t]*){3,}$|^ {0,3}(?:-[ \t]+){2,}-[ \t]*$/.test(l)) { end = i; break; }
     // (a line of = or - under a paragraph makes the paragraph a heading; alone, - is a rule)
     if (/^ {0,3}(?:=+|-{2,})[ \t]*$/.test(l)) {
       end = i;
