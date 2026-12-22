@@ -10,7 +10,7 @@
 let renderToString = null, renderToHTMLTree = null;
 // (renderToHTMLTree, optional: KaTeX's layout, read for the sizes of TikZ node text; without it they are estimated)
 export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree || null; }
-import { CAT, isCs, catOf, codeOf, depthOf, hasChapters, KOMA, setExtKnown, impliedBy } from "./demo-machine.mjs";
+import { CAT, isCs, catOf, codeOf, depthOf, hasChapters, ARABIC_PART, KOMA, setExtKnown, impliedBy } from "./demo-machine.mjs";
 // (a command KaTeX draws, for \let to it (core/machine.mjs extMean): asked of KaTeX once per name)
 const KATEX_KNOWN = new Map();
 setExtKnown((name) => {
@@ -997,9 +997,10 @@ class Renderer {
   // (what an equation's, a figure's or a table's number begins with: \numberwithin's heading; else a chapter's, as each
   //  class prints it: amsbook none; book and report none before chapter 1; KOMA's none in the front and back matter, its
   //  equations 0.1 before chapter 1; memoir's figures and tables none in the front and back matter, else 0.1)
+  //  (a footnote's, only \numberwithin's)
   numPre(c) {
     const w = this.win[c], eq = c === "equation", ch = this.ctr.chapter > 0, main = !this.matter;
-    return w || (this.book && this.cls !== "amsbook" && (this.koma ? main && (eq || ch) : this.cls === "memoir" && !eq ? main : ch)) ? this.secNum(SEC_LEVEL[w || "chapter"]) + "." : "";
+    return w || (this.book && this.cls !== "amsbook" && c !== "footnote" && (this.koma ? main && (eq || ch) : this.cls === "memoir" && !eq ? main : ch)) ? this.secNum(SEC_LEVEL[w || "chapter"]) + "." : "";
   }
   // (a heading's step: the headings' counters below it from 0, and what is numbered within it or within one of those; a
   //  chapter's, the figures, tables, footnotes and (not amsbook's) equations)
@@ -1008,9 +1009,9 @@ class Renderer {
     for (const c of ["equation", "figure", "table", "footnote"]) { const w = this.win[c]; if (w ? SEC_LEVEL[w] >= level : !level && !(c === "equation" && this.cls === "amsbook")) this.ctr[c] = 0; }
     for (const [k, th] of Object.entries(this.thms)) if (SEC_LEVEL[th.within] >= level) this.thmCtr[k] = 0;
   }
-  // (amsbook's sections, and scrbook's in the front and back matter, without their chapter's number)
+  // (amsbook's sections but for \numberwithin{section}{chapter}, and scrbook's in the front and back matter, without their chapter's number)
   secNum(level) {
-    const top = !level || (this.book && this.cls !== "amsbook" && !(this.koma && this.matter)) ? 0 : 1;
+    const top = !level || (this.book && (this.cls !== "amsbook" || this.win.section) && !(this.koma && this.matter)) ? 0 : 1;
     const parts = [];
     for (let l = top; l <= level; l++) {
       const v = this.ctr[HEADS[l]];
@@ -1028,7 +1029,7 @@ class Renderer {
     if (n.cmd === "thanks") { const [h, ks] = this.captured(() => this.inline(n.kids, ctx)); this.meta.thanks.push(h); this.metaSage.thanks.push(...ks); if (!this.ams()) flow.html("<sup>\u0001TK" + (this.meta.thanks.length - 1) + "\u0002</sup>", ctx.st); return; }
     const level = SEC_LEVEL[n.cmd], ams = this.ams() && n.runin === undefined;
     let num = "";
-    if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = this.ams() ? String(this.ctr.part) : roman(this.ctr.part).toUpperCase(); } }
+    if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = ARABIC_PART.test(this.cls) ? String(this.ctr.part) : roman(this.ctr.part).toUpperCase(); } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
     else if (n.num !== undefined) num = this.counterText(n.num);
     // (a numbered heading only to secnumdepth, as LaTeX's \@sect: past it, its counter not stepped either, so a
@@ -1072,7 +1073,7 @@ class Renderer {
     //  would read its leading number and set the rest as text, \footnote[2a] as 2 and a stray "a") the counter, and said)
     const opt = n.short ?? "", num = /^\s*[+-]?\d+\s*$/.test(opt);
     if (!num && opt.trim()) this.problem("footnote", "\\footnote[" + opt.trim().slice(0, 40) + "]: not a number; TeX would read its leading digits and set the rest as text");
-    const k = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : (this.ctr.footnote = step(this.ctr.footnote)), id = this.nid("fn");
+    const k = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : this.numPre("footnote") + (this.ctr.footnote = step(this.ctr.footnote)), id = this.nid("fn");
     const save = this.target;
     this.setTarget(String(k), id, "footnote");
     const f = new Flow(false);
@@ -1397,9 +1398,12 @@ class Renderer {
     if (!th.star) {
       const key = th.shared || n.env;
       const t2 = this.thms[key] || th;
-      this.thmCtr[key] = (this.thmCtr[key] || 0) + 1;
-      const w = t2.within;
-      num = (w ? this.secNum(SEC_LEVEL[w] ?? 1) + "." : "") + this.thmCtr[key];
+      const w = t2.within, l = SEC_LEVEL[key];
+      // (\newtheorem{thm}[equation]: the equations' own counter, or a figure's or a heading's, and its number)
+      if (th.shared && Object.hasOwn(this.ctr, key)) {
+        num = (this.ctr[key] = step(this.ctr[key]));
+        if (l >= 0) { this.resets(l); num = this.secNum(l); } else num = this.numPre(key) + num;
+      } else num = (w ? this.secNum(SEC_LEVEL[w] ?? 1) + "." : "") + (this.thmCtr[key] = (this.thmCtr[key] || 0) + 1);
     }
     const id = this.nid("thm");
     this.setTarget(num, id, n.env);
@@ -2126,11 +2130,14 @@ const CMDS = {
     const [star, j0] = this.star(nodes, i);
     const [a, j1] = this.arg(nodes, j0); const [sh, j2] = this.opt(nodes, j1); const [t, j3] = this.arg(nodes, sh ? j2 : j1); const [w, j4] = this.opt(nodes, j3);
     const name = this.str(a).trim();
-    this.thms[name] = { title: this.str(t).trim().replace(/[{}\\]/g, ""), shared: sh ? this.str(sh).trim() : null, within: w ? this.str(w).trim() : null, style: this.thmStyle, star };
+    const s = sh ? this.str(sh).trim() : null;
+    this.thms[name] = { title: this.str(t).trim().replace(/[{}\\]/g, ""), shared: (Object.hasOwn(this.thms, s) && this.thms[s].shared) || s, within: w ? this.str(w).trim() : null, style: this.thmStyle, star };
     void ctx; return w ? j4 : j3;
   },
   theoremstyle: function (nodes, i) { const [a, j] = this.arg(nodes, i); const s = this.str(a).trim(); this.thmStyle = s === "definition" ? "definition" : s === "remark" ? "remark" : "plain"; return j; },
-  // (of an equation, a figure, a table or a theorem, within a heading)
+  // (KOMA's options given later, as if the class's)
+  KOMAoptions: function (nodes, i) { const [a, j] = this.arg(nodes, i); this.clsOpt += "," + this.str(a); return j; },
+  // (of an equation, a figure, a table, a footnote, a theorem or amsbook's section, within a heading)
   numberwithin: function (nodes, i) {
     const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), c = this.str(a).trim(), w = this.str(b).trim();
     if (SEC_LEVEL[w] >= 0) { if (Object.hasOwn(this.thms, c)) this.thms[c].within = w; else this.win[c] = w; }
@@ -2172,7 +2179,7 @@ const CMDS = {
   includepdf: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.block('<div class="placeholder">[included PDF: ' + esc(this.str(a)) + "]</div>"); return j; },
   bibnote: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); this.footnote({ kids: a }, ctx, flow); return j; },
   nocite: function (nodes, i) { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); return j; },
-  footnotemark: function (nodes, i, ctx, flow) { const [, j] = this.opt(nodes, i); flow.html("<sup>" + (this.ctr.footnote + 1) + "</sup>", ctx.st); return j; },
+  footnotemark: function (nodes, i, ctx, flow) { const [, j] = this.opt(nodes, i); flow.html("<sup>" + this.numPre("footnote") + (this.ctr.footnote + 1) + "</sup>", ctx.st); return j; },
   centerline: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.block('<div class="center"><div class="p al-c">' + this.inline(a, ctx) + "</div></div>"); return j; },
   bibitem: function (nodes, i) { const [, j0] = this.opt(nodes, i); const [, j] = this.arg(nodes, j0); return j; },
   begin: function (nodes, i) { return i; }, end: function (nodes, i) { return i; },
