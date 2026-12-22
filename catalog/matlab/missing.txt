@@ -313,8 +313,11 @@ mpower
 mrdivide
 mtimes
 mustBeA
+mustBeBetween
+mustBeColumn
 mustBeFile
 mustBeFinite
+mustBeFloat
 mustBeFolder
 mustBeGreaterThan
 mustBeGreaterThanOrEqual
@@ -322,6 +325,7 @@ mustBeInRange
 mustBeInteger
 mustBeLessThan
 mustBeLessThanOrEqual
+mustBeMatrix
 mustBeMember
 mustBeNegative
 mustBeNonNan
@@ -336,12 +340,16 @@ mustBeNumeric
 mustBeNumericOrLogical
 mustBePositive
 mustBeReal
+mustBeRow
+mustBeScalar
 mustBeScalarOrEmpty
+mustBeSparse
 mustBeText
 mustBeTextScalar
 mustBeUnderlyingType
 mustBeValidVariableName
 mustBeVector
+mustBeVectorOrEmpty
 nan
 nchoosek
 ndgrid
