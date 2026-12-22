@@ -1263,13 +1263,13 @@ mod tests {
         // the same precision reuses the check (its gap is reported as 0)
         let first = l_values_checked(&c389, 389, Some(1), &s, 1, 53, Check::Once).unwrap();
         assert!(!first.check.is_zero());
-        // (a larger Re s needs no more a_n than the first check used)
-        let again = l_values_checked(&c389, 389, None, &cb(1.25, 1.0), 1, 53, Check::Once).unwrap();
+        // (a smaller |Re s| needs no more a_n than the first check used)
+        let again = l_values_checked(&c389, 389, None, &cb(0.5, 1.0), 1, 53, Check::Once).unwrap();
         assert_eq!(again.eps, 1);
         assert!(again.check.is_zero());
-        let forced = l_values_checked(&c389, 389, None, &cb(1.25, 1.0), 1, 53, Check::Always).unwrap();
-        // a smaller Re s needs more a_n: the check runs again
-        let more = l_values_checked(&c389, 389, None, &cb(0.25, 1.0), 1, 53, Check::Once).unwrap();
+        let forced = l_values_checked(&c389, 389, None, &cb(0.5, 1.0), 1, 53, Check::Always).unwrap();
+        // a larger |Re s| needs more a_n: the check runs again
+        let more = l_values_checked(&c389, 389, None, &cb(2.0, 1.0), 1, 53, Check::Once).unwrap();
         assert!(!more.check.is_zero());
         assert!(!forced.check.is_zero());
         assert!(l_values_checked(&c389, 389, Some(1), &s, 1, 128, Check::Once).is_ok());
