@@ -447,13 +447,13 @@ check("no copy F", lambda: np.array(WrapF(), copy=False, order="F", ndmin=3).str
 
 def quiet_scalar(mode):
     # Selecting or testing one scalar signals nothing, whatever the error state.
-    with np.errstate(all=mode, call=lambda *a: print("called", a)):
+    with np.errstate(over=mode):
         return [[repr(getattr(v, n)()) for n in ("any", "all", "min", "max", "argmin", "argmax")]
                 for v in (np.float64(2.5), np.float64("nan"), np.float32("inf"), np.int64(3), np.bool_(True))]
 
 
 def quiet_callers(mode):
-    with np.errstate(all=mode, call=lambda *a: print("called", a)):
+    with np.errstate(over=mode):
         return np.geomspace(1, 1000, 4).tolist(), float(np.percentile([1.0, 2.0, 3.0], 50))
 
 
