@@ -2286,7 +2286,7 @@ function scalarIndex(k: any): number | bigint {
   if (v !== undefined) {
     const w = BigInt(v);
     if (w >= I64MIN && w <= I64MAX) return v;
-    if ((isIntLike(k) || scalarDt(Obj.typeOf(k)) === D.uint64) && w <= U64MAX && w > 0n) raise(T.OverflowError, "Python int too large to convert to C long");
+    if ((isIntLike(k) || typeDtypes.get(Obj.typeOf(k)) === D.uint64) && w <= U64MAX && w > 0n) raise(T.OverflowError, "Python int too large to convert to C long");
   }
   return raise(T.IndexError, BAD_INDEX);
 }
