@@ -10,19 +10,16 @@
 //!
 //!   c(A) u = sum_{r < t} h_r(A) u_r,   c monic of degree d,
 //!
-//! c the order of u in V / W.  The earlier levels hold generators z_r
-//! (never formed as vectors: u_r = z_r + sum_{q < r} a_{r,q}(A) z_q), so
-//! the right side is sum_q g_q(A) z_q with g_q = h_q + sum_{q < r < t}
-//! h_r a_{r,q} (each product of degree below deg c_q: no reduction).  If c
-//! divides every g_q and c divides c_{t-1}, then z_t = u - sum_q (g_q /
-//! c)(A) z_q satisfies c(A) z_t = 0 exactly, its Krylov space has
-//! dimension d and meets the earlier ones in 0 (its image in V / W does),
-//! so V = K(z_1) + ... + K(z_s), a direct sum of cyclic spaces whose
-//! orders c_1, c_2, ... each divide the one before: A is similar to the
-//! block diagonal of their companion matrices, which determines them, and
-//! they are the invariant factors (the largest, c_1, the minimal
-//! polynomial).  That is the certificate: the checks above are exact and
-//! nothing else is assumed, so a returned answer is never wrong.
+//! c the order of u in V / W, h_r of degree below deg c_r (A^d u written
+//! on level r's Krylov vectors u_r, A u_r, ...).  If c divides c_{t-1} and
+//! every h_r, h_r = c k_r, then z_t = u - sum_r k_r(A) u_r satisfies
+//! c(A) z_t = 0 exactly, its Krylov space has dimension d and meets W in 0
+//! (its image in V / W is u's), so V = K(z_1) + ... + K(z_s), a direct sum
+//! of cyclic spaces whose orders c_1, c_2, ... each divide the one before:
+//! A is similar to the block diagonal of their companion matrices, which
+//! determines them, and they are the invariant factors (the largest, c_1,
+//! the minimal polynomial).  That is the certificate: the checks above are
+//! exact and nothing else is assumed, so a returned answer is never wrong.
 //!
 //! The vectors u are pseudo-random (SplitMix64 seeded by p and n: the same
 //! matrix gets the same run).  When u is maximal in V / W at every level
@@ -61,27 +58,23 @@ pub fn attempt_cap(n: usize) -> usize {
 
 /// The words (8 bytes each) [`Mat::invariant_factors`] holds at most for an
 /// n x n matrix, its result included, beyond the matrix: the echelon basis
-/// (n^2), the reduction multipliers (n (n - 1) / 2), the levels' lift
-/// polynomials (at most n (n + 1) / 2: level t holds deg c_q - deg c_t
-/// coefficients for each q < t, at most n - t in all), the levels' own
-/// polynomials and records (at most 2 n words and 7 per level), the pivots
-/// and scales (2 n), and ten work vectors of n (10 n): 2 n^2 + 21 n + 64
-/// (64 for rounding).  None on an overflow.
+/// (n^2), the reduction multipliers (n (n - 1) / 2), the levels' own
+/// polynomials and records (at most 2 n words and 5 per level), the pivots
+/// and scales (2 n), and nine work vectors of n (9 n): 3 n^2 / 2 + 18 n +
+/// 64 (64 for rounding), counted as 2 n^2 + 18 n + 64.  None on an
+/// overflow.
 pub const fn invariant_factors_words(n: usize) -> Option<usize> {
     let Some(sq) = n.checked_mul(n) else { return None };
     let Some(two) = sq.checked_mul(2) else { return None };
-    let Some(lin) = n.checked_mul(21) else { return None };
+    let Some(lin) = n.checked_mul(18) else { return None };
     let Some(s) = two.checked_add(lin) else { return None };
     s.checked_add(64)
 }
 
-/// One level: its first basis row, its order c (monic, constant first) and
-/// its lift polynomials a_{t,q} for q < t, concatenated (deg c_q - deg c
-/// coefficients each).
+/// One level: its first basis row and its order c (monic, constant first).
 struct Level {
     start: usize,
     c: Vec<u64>,
-    a: Vec<u64>,
 }
 
 impl Level {
@@ -265,7 +258,6 @@ fn decompose(a: &Mat, max_attempts: usize, samples: usize, fill: &mut dyn FnMut(
     let mut y = vec![0u64; n];
     let mut next = vec![0u64; n];
     let mut alpha = vec![0u64; n];
-    let mut g = vec![0u64; n];
     let mut rem = vec![0u64; n + 1];
     let mut best = vec![0u64; n];
     let mut u0 = vec![0u64; n];
@@ -334,7 +326,8 @@ fn decompose(a: &Mat, max_attempts: usize, samples: usize, fill: &mut dyn FnMut(
         c.extend(alpha[start..dim].iter().map(|&x| m.neg(x)));
         c.push(1 % m.n);
         r.poll.count(Family::ModArith, d as u64);
-        // the checks: c | c_{t-1}, then c | g_q for every q < t
+        // the checks: c | c_{t-1}, then c | h_q for every q < t (h_q the
+        // coefficients of A^d u on level q's Krylov vectors)
         let mut ok = true;
         if t > 0 {
             let prev = &r.levels[t - 1].c;
@@ -342,46 +335,16 @@ fn decompose(a: &Mat, max_attempts: usize, samples: usize, fill: &mut dyn FnMut(
             divide(&mut rem[..prev.len()], &c, &m, &mut r.poll);
             ok = prev.len() > d && rem[..d].iter().all(|&x| x == 0);
         }
-        let mut lift = Vec::new();
-        if ok && t > 0 {
-            // g_q = h_q + sum_{q < s < t} h_s a_{s,q}, in g[start_q..][..deg c_q]
-            g[..start].copy_from_slice(&alpha[..start]);
-            r.poll.count(Family::Move, start as u64);
-            for s in 1..t {
-                let (ls, ds) = (&r.levels[s], r.levels[s].deg());
-                let h = &alpha[ls.start..ls.start + ds];
-                let mut off = 0;
-                for q in 0..s {
-                    let lq = &r.levels[q];
-                    let len = lq.deg() - ds;
-                    let aq = &ls.a[off..off + len];
-                    off += len;
-                    for (i, &f) in aq.iter().enumerate() {
-                        if f != 0 {
-                            r.poll.add(ds);
-                            r.poll.count(Family::MulSchool, ds as u64);
-                            r.poll.count(Family::ModArith, ds as u64);
-                            axpy(&mut g[lq.start + i..lq.start + i + ds], h, f, &m);
-                        }
-                    }
-                }
-            }
-            let total: usize = r.levels.iter().map(|l| l.deg() - d).sum();
-            lift = Vec::with_capacity(total);
-            for q in 0..t {
-                let (s0, dq) = (r.levels[q].start, r.levels[q].deg());
-                let gq = &mut g[s0..s0 + dq];
-                divide(gq, &c, &m, &mut r.poll);
-                if gq[..d].iter().any(|&x| x != 0) {
-                    ok = false;
-                    break;
-                }
-                lift.extend_from_slice(&gq[d..]);
-            }
-            r.poll.count(Family::Move, total as u64);
+        for q in (0..t).filter(|_| ok) {
+            let (s0, dq) = (r.levels[q].start, r.levels[q].deg());
+            let hq = &mut rem[..dq];
+            hq.copy_from_slice(&alpha[s0..s0 + dq]);
+            r.poll.count(Family::Move, dq as u64);
+            divide(hq, &c, &m, &mut r.poll);
+            ok = hq[..d.min(dq)].iter().all(|&x| x == 0);
         }
         if ok {
-            r.levels.push(Level { start, c, a: lift });
+            r.levels.push(Level { start, c });
             if t + 1 > deepest {
                 deepest = t + 1;
                 streak = 0;
@@ -397,7 +360,7 @@ fn decompose(a: &Mat, max_attempts: usize, samples: usize, fill: &mut dyn FnMut(
     }
     // (the work space freed before the result's list is made)
     let levels = std::mem::take(&mut r.levels);
-    drop((r, cur, y, next, alpha, g, rem));
+    drop((r, cur, y, next, alpha, rem, best, u0));
     let mut out: Vec<Vec<u64>> = levels.into_iter().map(|l| l.c).collect();
     out.reverse();
     (Some(out), failed)
@@ -599,12 +562,12 @@ mod tests {
             let mut a = Mat::zero(3, 3, m);
             a.set(0, 1, 1);
             let want = vec![vec![0, 1], vec![0, 0, 1]];
-            // e_0 first (order x, not maximal); then e_1, whose lift fails
-            // (x e_1 = e_0 = z_0, and x does not divide 1): back to level 0
+            // e_0 first (order x, not maximal); then e_1, whose check on level 0
+            // fails (x e_1 = e_0, and x does not divide 1): back to level 0
             let (f, failed) = scripted(&a, &[0, 1, 1, 2]);
-            assert_eq!((f.unwrap(), failed), (want.clone(), 1), "the lift check, p = {p}");
+            assert_eq!((f.unwrap(), failed), (want.clone(), 1), "the check on an earlier level, p = {p}");
             // e_2 first (order x, not maximal); then e_1, of order x^2 in
-            // the quotient, whose lift passes (x^2 e_1 = 0) but x^2 does not
+            // the quotient, whose earlier-level check passes (x^2 e_1 = 0) but x^2 does not
             // divide x: the chain check, back to level 0
             let (f, failed) = scripted(&a, &[2, 1, 1, 2]);
             assert_eq!((f.unwrap(), failed), (want.clone(), 1), "the chain check, p = {p}");
@@ -629,10 +592,9 @@ mod tests {
     }
 
     #[test]
-    fn many_levels_lift_through_every_earlier_level() {
+    fn many_levels_pass_every_check_the_first_time() {
         // over a large field every sample is maximal (but with probability
-        // about n / p): the checks pass the first time at every level, the
-        // lifts of each level through all the earlier ones included
+        // about n / p): the checks pass the first time at every level
         let mut s = 41u64;
         for &p in &[65537u64, 2305843009213693951] {
             let m = Modulus::new(p);
