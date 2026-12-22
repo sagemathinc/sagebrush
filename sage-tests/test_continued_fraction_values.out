@@ -1,0 +1,19 @@
+3 bits | (1/18, [0, 18])
+small | [0, 10000000000000]
+RR | [[0, 3], [0, 10], [-1, 1, 9], [2, 2], [0], [100000000000000000000]]
+RR(pi) | [3; 7, 15, 1, 292, 1, 1, 1, 2, 1, 3, 1, 14, 3]
+RealField(20)(e) | [2; 1, 2, 1, 1, 4, 1, 1, 6]
+not a tuple | (False, True)
+order | (True, True)
+AA | (41/29, lazy list [1, 2, 5/3, ...])
+AA rational | [-3, 1, 2]
+slice | [2]
+quotient past the end | [0, 2, +Infinity, +Infinity]
+of a continued fraction | 41/29
+round, half to even | [0, 2, 2, 0, -2, -2]
+round method | [0, 2, 0, -2]
+round of a surd | [1, 3, 4, -7]
+RR + AA | (2.41421356237309, Real Field with 53 bits of precision)
+AA * RealField(20) | (2.8284, Real Field with 20 bits of precision)
+QQbar - CC | (-1.00000000000000 + 1.00000000000000*I, Complex Field with 53 bits of precision)
+RDF / AA | Real Double Field

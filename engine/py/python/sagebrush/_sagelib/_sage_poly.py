@@ -1010,6 +1010,10 @@ def _check_ring_names(names):
 
 
 def _bracket_ring(base, names):
+    if isinstance(names, list):
+        # RR[['t']], the ring of R.<t> = RR[[]]: power series
+        import _sage_series
+        return _sage_series._series_ring_from_list(base, names)
     # Brackets strip whitespace even around a single name. Pass it as
     # a name, since a positional string of digits would specify a count.
     if isinstance(names, str) and "," not in names:

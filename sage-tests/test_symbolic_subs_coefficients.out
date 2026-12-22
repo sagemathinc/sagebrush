@@ -1,0 +1,20 @@
+radical | [1, 2, 2*I]
+radicals | [x, sqrt(2)*sqrt(-x), I*x, x - 1]
+larger pattern first | 2
+simultaneous | 2*x + y
+sin(x) pattern | y^2 + x
+duplicates | ERR ValueError
+an inequality | ERR TypeError
+None | x
+rational power | 0
+fractional powers | [0, 3, 0, 1]
+negative powers | ([[1, -1]], [[2, -2], [1, 1]])
+symbolic power | 3
+of sin(x) | ERR TypeError
+of zero | [[0, 0]]
+order 0 | (0, 1, e)
+at infinity | (1/x, -1/x + 1/x^2 + 1)
+two variables | (x + y, x + y + 1)
+a rational order | ERR NotImplementedError
+diff 0 times | (1, x^2, 0)
+rational solutions | ([], [x == (1/2)])

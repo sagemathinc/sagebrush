@@ -357,7 +357,8 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R):
+        if _foreign_nf_operand(o, R) or isinstance(o, (list, tuple, dict, str)):
+            # (nor a sequence, whose entries R(o) takes for coefficients)
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)

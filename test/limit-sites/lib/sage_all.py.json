@@ -84,6 +84,11 @@
   "owner": "number theory",
   "reason": "The docstring defines a mathematical extremum."
  },
+ "lib/sage_all.py :: _ContinuedFraction._no_arithmetic :: raise TypeError(\"unsupported operand type(s): a continued fraction and %s; use their value()\" % type(o).__name__) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a TypeError for arithmetic on a tuple of quotients, not a cap"
+ },
  "lib/sage_all.py :: _ContinuedFractionReal :: NotImplementedError: convergent 1000000000 of an infinite continued fraction: the limit is 100000 #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -275,6 +280,16 @@
   "class": "2+3",
   "owner": "continued fractions",
   "row": "inv-16"
+ },
+ "lib/sage_all.py :: _cf_compare :: raise NotImplementedError(\"two continued fractions with the same first %d quotients\" % _CF_MAX_INDEX) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "two real numbers not proved equal whose quotients agree as far as this module computes them (_CF_MAX_INDEX): neither equality nor an order is known, so none is claimed"
+ },
+ "lib/sage_all.py :: _cf_compare :: while k <= _CF_MAX_INDEX: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "the quotients this module computes, compared one by one: past them the comparison is undecided and refused"
  },
  "lib/sage_all.py :: _cf_enclosed :: digits = _CF_MAX_DIGITS + 1 if digits >= _CF_MAX_DIGITS else min(digits * 2, _CF_MAX_DIGITS) #0": {
   "class": "2+3",

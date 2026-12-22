@@ -191,6 +191,8 @@ class Vector(list):
     def __add__(self, other):
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
+        if not isinstance(other, (list, tuple)):
+            return NotImplemented  # (a polynomial iterates over its coefficients)
         if len(other) != len(self):
             _different_degrees(self, other, "+")
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
@@ -198,6 +200,8 @@ class Vector(list):
     def __sub__(self, other):
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
+        if not isinstance(other, (list, tuple)):
+            return NotImplemented  # (a polynomial iterates over its coefficients)
         if len(other) != len(self):
             _different_degrees(self, other, "-")
         return _over_qq(self + (-Vector(other)), self, other)
@@ -1781,6 +1785,9 @@ class Matrix:
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage's other.solve_left(self))
             return _ffmat()._matrix_divide(self, other)
+        if isinstance(other, (int, _F)) and other == 0 and self._base is not _sa().SR:
+            # (an exact 0: QQ's error over RR and CC too, not infinities)
+            raise ZeroDivisionError("rational division by zero")
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))

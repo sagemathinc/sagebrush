@@ -1814,6 +1814,12 @@ def _ff_index(k, n):
     return k
 
 
+def _inexact_parent_of(F):
+    """Whether F is one of the inexact fields RR, CC, RDF, CDF, RealField(p), ComplexField(p)."""
+    is_exact = getattr(F, "is_exact", None)
+    return is_exact is not None and not is_exact()
+
+
 class FFMatrix:
     """A dense matrix over a finite field.
 
@@ -3021,6 +3027,9 @@ class FFMatrix:
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
             return _matrix_divide(self, o)
+        if type(o) is int and o == 0 and _inexact_parent_of(self._base):
+            # (an exact 0 over RR, CC, RDF: QQ's error, as Sage, not infinities)
+            raise ZeroDivisionError("rational division by zero")
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "/")

@@ -150,16 +150,13 @@ const PY_MAX_NESTING = 200;
 
 /** [a..b] -> (ellipsis_range(a,Ellipsis,b)), (a..b) -> (ellipsis_iter(...)).
  *
- *  Each `..` (not part of `...`, Python's Ellipsis) rewrites the innermost
+ *  Each `..` (not part of `...`, Python's Ellipsis) belongs to the innermost
  *  ( or [ around it, its brackets of any kind counted, if that one is closed
- *  (a { or an unclosed one: the `..` stays).  The `..` are taken left to
- *  right, and one rewrites its whole block, so a later `..` inside it goes
- *  with it; a block rewritten earlier inside a later one is part of the
- *  later one's text.  In one pass: the brackets matched once, the `..`
- *  visited once, each rewritten block's text made once from its own.  (It
- *  rewrote the source and searched again from the start for each `..`, and
- *  scanned across the source for each one's block: (number of `..`) x
- *  (length), minutes for a 1 MiB file.)  Code nested past Python's limit is
+ *  (a { or an unclosed one: the `..` stays).  A range inside another one,
+ *  [1..2, [3..4]], is rewritten on its own, and the one around it changes
+ *  only its own text.  In one pass: the brackets matched once, the `..`
+ *  visited once, each rewritten block's text made once from its own, so the
+ *  time is linear in the source's length.  Code nested past Python's limit is
  *  left as it is: Python refuses it whatever this does. */
 export function parseEllipsis(code: string): string {
   let ix = code.indexOf("..");
@@ -186,6 +183,7 @@ export function parseEllipsis(code: string): string {
   // the blocks rewritten, by their open bracket: [start, end), as the `..`
   // come, left to right
   const blocks: [number, number][] = [];
+  const seen = new Set<number>();
   while (ix !== -1) {
     if (code[ix + 2] === "." || code[ix - 1] === ".") {
       // `...` is Python's Ellipsis
@@ -197,75 +195,59 @@ export function parseEllipsis(code: string): string {
       ix = code.indexOf("..", ix + 2);
       continue;
     }
-    blocks.push([s, close[s] + 1]);
-    // (the block's own `..` go with it)
-    ix = code.indexOf("..", close[s] + 1);
+    if (!seen.has(s)) {
+      seen.add(s);
+      blocks.push([s, close[s] + 1]);
+    }
+    ix = code.indexOf("..", ix + 2);
   }
   if (!blocks.length) return code;
   // innermost first: a block's text is made from its source with the blocks
   // inside it already made
   blocks.sort((a, b) => a[0] - b[0]);
-  // (a made block's text, as parts: strings and the made blocks inside it, so a block's text is not copied into each
-  // block around it; and whether a block around it would change it: a , , or a ; left in it.  One starts with ( and
-  // ends with ), so no .., , , or trailing , runs across its edges)
-  type Made = { parts: (string | Made)[]; residue: boolean };
-  const made = new Map<number, Made>();
+  // (a made block's text, as parts: strings and the made blocks inside it, so
+  // a block's text is not copied into each block around it)
+  type Made = (string | Made)[];
+  const made: Made[] = [];
   const flat = (m: Made): string => {
     const out: string[] = [];
     const todo: (string | Made)[] = [m];
     while (todo.length) {
       const p = todo.pop()!;
       if (typeof p === "string") out.push(p);
-      else for (let i = p.parts.length - 1; i >= 0; i--) todo.push(p.parts[i]);
+      else for (let i = p.length - 1; i >= 0; i--) todo.push(p[i]);
     }
     return out.join("");
   };
-  const pieces = (lo: number, hi: number, k: number): (string | Made)[] => {
+  // next[k]: the first block after blocks[k] that isn't inside it
+  const next = new Int32Array(blocks.length);
+  const pieces = (lo: number, hi: number, k: number): Made => {
     // [lo, hi) of the source as its own text and the made blocks in it, from blocks[k] on
-    const out: (string | Made)[] = [];
+    const out: Made = [];
     let at = lo;
-    for (; k < blocks.length && blocks[k][0] < hi; k++) {
-      const [s, e] = blocks[k];
-      if (s < at) continue;
-      out.push(code.slice(at, s), made.get(s)!);
-      at = e;
+    for (; k < blocks.length && blocks[k][0] < hi; k = next[k]) {
+      out.push(code.slice(at, blocks[k][0]), made[k]);
+      at = blocks[k][1];
     }
     out.push(code.slice(at, hi));
     return out;
   };
-  const RESIDUE = /,\s*,|;/;
   for (let k = blocks.length - 1; k >= 0; k--) {
     const [s, e] = blocks[k];
-    const head = `(ellipsis_${code[s] === "[" ? "range" : "iter"}(`;
-    if (k + 1 >= blocks.length || blocks[k + 1][0] >= e) {
-      // (no block made inside it, the common case: its own text)
-      let args = code.slice(s + 1, e - 1).replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
-      args = args.replace(/;\s*/, ", step=");
-      made.set(s, { parts: [head + args + "))"], residue: RESIDUE.test(args) });
-      continue;
-    }
-    const ps = pieces(s + 1, e - 1, k + 1);
-    if (ps.some((p) => typeof p !== "string" && p.residue)) {
-      // (the rewrite of the whole text, a block inside included, as it was)
-      let args = ps.map((p) => (typeof p === "string" ? p : flat(p))).join("").replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
-      args = args.replace(/;\s*/, ", step=");
-      made.set(s, { parts: [head + args + "))"], residue: RESIDUE.test(args) });
-      continue;
-    }
-    // (the same rewrite, of the block's own text only: the made blocks in it have nothing it would change)
-    const own = ps.map((p) => (typeof p === "string" ? p.replace(/\.\./g, ",Ellipsis,").replace(/,\s*,/g, ",") : p));
+    let j = k + 1;
+    while (j < blocks.length && blocks[j][0] < e) j = next[j];
+    next[k] = j;
+    // (a made block starts with ( and ends with ), so no `..`, `, ,` or
+    // trailing comma runs across its edges)
+    const own = pieces(s + 1, e - 1, k + 1).map((p) =>
+      typeof p === "string" ? p.replace(/(?<!\.)\.\.(?!\.)/g, ",Ellipsis,").replace(/,\s*,/g, ",") : p);
     own[own.length - 1] = (own[own.length - 1] as string).replace(/,\s*$/, "");
-    for (let i = 0; i < own.length; i += 2) {
-      if ((own[i] as string).includes(";")) {
-        own[i] = (own[i] as string).replace(/;\s*/, ", step=");
-        break;
-      }
-    }
-    // a trailing step=... keeps working: [1..3, step=0.5]
-    const residue = own.some((p, i) => (i % 2 === 0 ? RESIDUE.test(p as string) : (p as Made).residue));
-    made.set(s, { parts: [head, ...own, "))"], residue });
+    // [1..3; 2]: the step
+    const semi = own.findIndex((p) => typeof p === "string" && p.includes(";"));
+    if (semi >= 0) own[semi] = (own[semi] as string).replace(/;\s*/, ", step=");
+    made[k] = [`(ellipsis_${code[s] === "[" ? "range" : "iter"}(`, ...own, "))"];
   }
-  return flat({ parts: pieces(0, n, 0), residue: false });
+  return flat(pieces(0, n, 0));
 }
 
 // A number not preceded by an identifier character (of any script: xʹ2 is a

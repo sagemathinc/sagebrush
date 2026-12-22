@@ -1,0 +1,32 @@
+# Substitution, coefficients, Taylor expansions and canonical radicals of symbolic
+# expressions (part of #2896, #3029)
+def show(label, f):
+    try:
+        r = f()
+        print(label, "|", r)
+    except Exception as e:
+        print(label, "| ERR", type(e).__name__)
+
+x, y, a = var('x, y, a')
+show("radical", lambda: [sqrt(-x).canonicalize_radical().subs(x=t) for t in [-1, -4, 4]])
+show("radicals", lambda: [f.canonicalize_radical() for f in [sqrt(x^2), sqrt(-2*x), sqrt(-x)*sqrt(x), sqrt(x^2 - 2*x + 1)]])
+show("larger pattern first", lambda: (x + 1).subs({x + 1: y, x: 1}))
+show("simultaneous", lambda: (x + 2*y).subs({x: y, y: x}))
+show("sin(x) pattern", lambda: (sin(x)^2 + x).subs({sin(x): y}))
+show("duplicates", lambda: x.subs({x: 1}, x=2))
+show("an inequality", lambda: x.subs(x > 1))
+show("None", lambda: x.subs(None))
+show("rational power", lambda: (x + 1).coefficient(x, QQ(1)/2))
+show("fractional powers", lambda: [(3*sqrt(x) + x^(3/2)).coefficient(x, QQ(k)/2) for k in [0, 1, 2, 3]])
+show("negative powers", lambda: ((1/x).coefficients(x), (2/x^2 + x).coefficients(x)))
+show("symbolic power", lambda: (3*x^a + x).coefficient(x, a))
+show("of sin(x)", lambda: ((sin(x) + 1).coefficient(sin(x)), (y*sin(x)^2).coefficient(sin(x), 2)))
+show("of zero", lambda: SR(0).coefficients(x))
+show("order 0", lambda: (taylor(x, x, 0, 0), taylor(cos(x), x, 0, 0), taylor(exp(x), x, 1, 0)))
+show("at infinity", lambda: (taylor(1/x, x, oo, 1), taylor(x/(x + 1), x, oo, 2)))
+show("two variables", lambda: (taylor(x + y, (x, 0), (y, 0), 1), taylor(exp(x + y), (x, 0), (y, 0), 1)))
+show("a rational order", lambda: taylor(exp(x), x, 0, 3/2))
+show("diff 0 times", lambda: (diff(1, 0), diff(x^2, x, 0), diff(5, x)))
+assume(x, 'rational')
+show("rational solutions", lambda: ([s for s in solve(x == pi, x)], [s for s in solve(x == 1/2, x)]))
+forget()

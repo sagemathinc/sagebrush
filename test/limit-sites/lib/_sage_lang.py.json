@@ -18,5 +18,10 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a docstring's expected output for that refusal of an RR or CC value past the doubles in a symbolic expression, not a cap"
+ },
+ "lib/_sage_lang.py :: _common_values :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a range's end points without a common parent are kept as they are: no refusal, no cap"
  }
 }

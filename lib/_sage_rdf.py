@@ -492,7 +492,14 @@ class RealDoubleElement(float):
             return ComplexDoubleElement._of(_cdiv(z, cmath.log(b)))
         if x == 0:
             return RealDoubleElement(float("-inf"))
-        return RealDoubleElement(math.log(x) if base is None else math.log(x) / math.log(float(base)))
+        if base is None:
+            return RealDoubleElement(math.log(x))
+        b = float(base)
+        lx, lb = math.log(x), math.log(b) if b > 0 else float("nan")
+        if lb == 0:
+            # (to the base 1, by IEEE division: NaN at 1, as Sage)
+            return RealDoubleElement(math.copysign(float("inf"), lx) if lx else float("nan"))
+        return RealDoubleElement(lx / lb)
 
     def sin(self):
         """The sine.

@@ -1,0 +1,110 @@
+field, QQ[t] | [t + a, t + a, -t + a, t - a, a*t, a*t, 1/2*a*t]
+field, ZZ[t] | [t + a, a*t, a*t^2 - 2*a]
+the ring | True
+field, a fraction | ERR TypeError
+the generator's name | a*a
+cyclotomic | zeta5*t
+equality | [False, False, False, True, False, True]
+conversion | 2*a
+field + list | ERR TypeError
+field, GF(5)[t] | ERR TypeError
+series, vector | [(2*t, 3*t), (2*t, 3*t), (2*t, 3*t), (2*t, 3*t), (1/2*t, 3*t)]
+fraction, vector | [(2/(t + 1), 3/(t + 1)), (2/(t + 1), 3/(t + 1))]
+series + vector | ERR TypeError
+vector + series | ERR TypeError
+series over QQ + vector | ERR TypeError
+vector + series over QQ | ERR TypeError
+Laurent series + vector | ERR TypeError
+vector + Laurent series | ERR TypeError
+fraction + vector | ERR TypeError
+vector + fraction | ERR TypeError
+polynomial + vector | ERR TypeError
+vector + polynomial | ERR TypeError
+series, add, u | ERR TypeError
+series, sub, u | ERR TypeError
+series, mul, u | ERR TypeError
+series, truediv, u | ERR TypeError
+series == u | False
+series, add, w | ERR TypeError
+series, sub, w | ERR TypeError
+series, mul, w | ERR TypeError
+series, truediv, w | ERR TypeError
+series == w | False
+series, add, u | ERR TypeError
+series, sub, u | ERR TypeError
+series, mul, u | ERR TypeError
+series, truediv, u | ERR TypeError
+series == u | False
+series, add, [0, 1] | ERR TypeError
+series, sub, [0, 1] | ERR TypeError
+series, mul, [0, 1] | ERR TypeError
+series, truediv, [0, 1] | ERR TypeError
+series == [0, 1] | False
+series, add, 1 | ERR TypeError
+series, sub, 1 | ERR TypeError
+series, mul, 1 | ERR TypeError
+series, truediv, 1 | ERR TypeError
+series == 1 | False
+series over QQ, add, u | ERR TypeError
+series over QQ, sub, u | ERR TypeError
+series over QQ, mul, u | ERR TypeError
+series over QQ, truediv, u | ERR TypeError
+series over QQ == u | False
+series over QQ, add, w | ERR TypeError
+series over QQ, sub, w | ERR TypeError
+series over QQ, mul, w | ERR TypeError
+series over QQ, truediv, w | ERR TypeError
+series over QQ == w | False
+series over QQ, add, u | ERR TypeError
+series over QQ, sub, u | ERR TypeError
+series over QQ, mul, u | ERR TypeError
+series over QQ, truediv, u | ERR TypeError
+series over QQ == u | False
+series over QQ, add, [0, 1] | ERR TypeError
+series over QQ, sub, [0, 1] | ERR TypeError
+series over QQ, mul, [0, 1] | ERR TypeError
+series over QQ, truediv, [0, 1] | ERR TypeError
+series over QQ == [0, 1] | False
+series over QQ, add, 1 | ERR TypeError
+series over QQ, sub, 1 | ERR TypeError
+series over QQ, mul, 1 | ERR TypeError
+series over QQ, truediv, 1 | ERR TypeError
+series over QQ == 1 | False
+Laurent series, add, u | ERR TypeError
+Laurent series, sub, u | ERR TypeError
+Laurent series, mul, u | ERR TypeError
+Laurent series, truediv, u | ERR TypeError
+Laurent series == u | False
+Laurent series, add, w | ERR TypeError
+Laurent series, sub, w | ERR TypeError
+Laurent series, mul, w | ERR TypeError
+Laurent series, truediv, w | ERR TypeError
+Laurent series == w | False
+Laurent series, add, u | ERR TypeError
+Laurent series, sub, u | ERR TypeError
+Laurent series, mul, u | ERR TypeError
+Laurent series, truediv, u | ERR TypeError
+Laurent series == u | False
+Laurent series, add, [0, 1] | ERR TypeError
+Laurent series, sub, [0, 1] | ERR TypeError
+Laurent series, mul, [0, 1] | ERR TypeError
+Laurent series, truediv, [0, 1] | ERR TypeError
+Laurent series == [0, 1] | False
+Laurent series, add, 1 | ERR TypeError
+Laurent series, sub, 1 | ERR TypeError
+Laurent series, mul, 1 | ERR TypeError
+Laurent series, truediv, 1 | ERR TypeError
+Laurent series == 1 | False
+series, GF(5)[t] | [2*t, Power Series Ring in t over Finite Field of size 5, True]
+series over QQ, GF(5)[t] | ERR TypeError
+series over GF(5), QQ[t] | ERR TypeError
+series over GF(5), ZZ[t] | 2*t
+series over ZZ, QQ[t] | 3/2*t
+series, residues | [4 + t, Power Series Ring in t over Finite Field of size 5, 5 + t]
+QQ[t, u], GF(5)[t] | ERR TypeError
+QQ[t, u] == GF(5)[t] | False
+matrix / 0 | ERR ZeroDivisionError
+matrix / 0 | ERR ZeroDivisionError
+matrix / 0 | ERR ZeroDivisionError
+matrix / 0 | ERR ZeroDivisionError
+powermod | [3, 3, 1, 1]
