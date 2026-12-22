@@ -71,3 +71,19 @@ row("sqeuclidean", lambda: float(distance.sqeuclidean([1e200, 1], [0, 0])))
 row("sqeuclidean", lambda: float(distance.sqeuclidean([1, 2, -inf], [0, 0, 0], w=[1, 2, 3])))
 row("sqeuclidean", lambda: float(distance.sqeuclidean(np.r_[np.ones(39), inf], np.zeros(40))))
 row("mahalanobis", lambda: float(distance.mahalanobis([1e200, 1], [0, 0], np.eye(2))))
+
+# Zero variances, given and computed (the first column is constant).
+rows = np.array([[1., 2., 3.], [1., 5., 3.], [2., 2., 4.], [1., 2., 3.]])
+for variances in ([1, 0, 2], [0, 1, 1], [0, 0, 0]):
+    row("seuclidean", lambda: distance.pdist(rows, "seuclidean", V=variances).tolist())
+    row("seuclidean", lambda: distance.cdist(rows[:2], rows, "seuclidean", V=variances).tolist())
+row("seuclidean", lambda: distance.pdist([[1, 2], [1, 3], [1, 5]], "seuclidean").tolist())
+
+# Zero weights, some or all of them.
+bits = np.array([[1, 0, 1, 0], [1, 1, 0, 0], [0, 0, 0, 0], [1, 0, 1, 1]], bool)
+for name in ("dice", "hamming", "jaccard", "rogerstanimoto", "russellrao", "sokalsneath", "yule"):
+    for w in ([0, 0, 0, 0], [0, 1, 0, 0], [1, 0, 0, 2]):
+        row(name, lambda: distance.pdist(bits, name, w=w).tolist())
+        row(name, lambda: distance.cdist(bits[:2], bits, name, w=w).tolist())
+        row(name, lambda: float(getattr(distance, name)(bits[0], bits[3], w=w)))
+    row(name, lambda: distance.pdist(np.empty((3, 0)), name).tolist())

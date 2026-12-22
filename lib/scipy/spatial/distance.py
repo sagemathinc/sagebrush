@@ -368,6 +368,13 @@ def _js(x, y):
     return math.sqrt(total / 2) if total >= 0 else math.nan
 
 
+def _divide(a, b):
+    # C's division: a zero divisor gives an infinity or NaN.
+    if b:
+        return a / b
+    return math.nan if not a or math.isnan(a) else math.copysign(math.inf, a) * math.copysign(1., b)
+
+
 def _binary(name, x, y, weights, weighted):
     diff = tt = tf = ft = ff = union = n = 0.
     for a, b, w in zip(x, y, weights):
@@ -390,16 +397,16 @@ def _binary(name, x, y, weights, weighted):
         if unequal:
             diff += w
     if name == "hamming":
-        return diff / n
+        return _divide(diff, n)
     if name == "jaccard":
         return diff / union if union else 0.
     if name == "dice":
         den = 2 * tt + diff
         return diff / den if den else (math.copysign(math.inf, diff) if diff else math.nan)
     if name == "rogerstanimoto":
-        return 2 * diff / (n + diff)
+        return _divide(2 * diff, n + diff)
     if name == "russellrao":
-        return (n - tt) / n
+        return _divide(n - tt, n)
     if name == "sokalsneath":
         return 2 * diff / (2 * diff + tt) if union else math.nan
     return 2 * (tf * ft) / (tt * ff + tf * ft) if tf * ft else 0.
@@ -442,7 +449,7 @@ def _kernel(name, n, w=None, p=2, V=None, VI=None):
                                          for a, b, t in zip(x, y, weights) if a or b)
     if name == "seuclidean":
         variances = V.tolist()
-        return lambda x, y: math.sqrt(_two_lanes((a-b) * (a-b) / v if v else math.nan
+        return lambda x, y: math.sqrt(_two_lanes(_divide((a-b) * (a-b), v)
                                                    for a, b, v in zip(x, y, variances)))
     if name == "mahalanobis":
         inverse = VI.tolist()
