@@ -168,7 +168,7 @@
       }
     ],
     "differs": [
-      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls."
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls. Rarely a count, and the draws after it, can differ: it takes the floor of a quotient of math.log2, which is correctly rounded here and not always in the C library."
     ],
     "status": "full",
     "upstream_version": "Python 3.14"
@@ -236,7 +236,7 @@
       }
     ],
     "differs": [
-      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls. A result can differ in its last digit: math.sin and math.cos is correctly rounded here, which the C library's is not always."
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls. A result can differ in its last digit: math.sin and math.cos are correctly rounded here, which the C library's are not always."
     ],
     "status": "full",
     "upstream_version": "Python 3.14"
@@ -423,7 +423,7 @@
       }
     ],
     "differs": [
-      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls. A result can differ in its last digit: math.cos and math.acos is correctly rounded here, which the C library's is not always."
+      "Gives CPython 3.14.10's results, errors and generator state on test/random_parity_cases.py's calls. A result can differ in its last digit: math.cos and math.acos are correctly rounded here, which the C library's are not always."
     ],
     "status": "full",
     "upstream_version": "Python 3.14"
