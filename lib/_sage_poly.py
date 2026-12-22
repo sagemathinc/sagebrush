@@ -2259,13 +2259,19 @@ class Polynomial:
         return _sa().PolynomialRing(self._ring._base, str(var))(self._c)
 
     def resultant(self, other):
-        """The resultant, by the Euclidean algorithm over QQ.
+        """The resultant, by modular reduction after clearing denominators.
 
         EXAMPLES::
 
             sage: R.<x> = ZZ[]
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
+            sage: f, g = 2*x^5 + 3*x + 1, 3*x^3 - 5
+            sage: f.resultant(g), g.resultant(f), f.discriminant()
+            (-24028, 24028, 547664)
+            sage: h, k = f/7, g/11
+            sage: h.resultant(k), k.resultant(h), h.discriminant()
+            (-24028/55240493, 24028/55240493, 547664/5764801)
 
         The result is admitted before it is computed: five times its size
         bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory

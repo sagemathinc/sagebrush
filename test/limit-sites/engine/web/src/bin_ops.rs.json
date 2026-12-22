@@ -162,6 +162,14 @@
   "owner": "engine web + finite-field polynomials",
   "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
  },
+ "engine/web/src/bin_ops.rs :: request_cap :: BinOp { name: \"nmod_poly_resultant\", kind: Kind::Resultant, polys: 2, max_len: GCD_MAX_LEN }, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field polynomials",
+  "reason": "Reuse the polynomial gcd transport bounds for a resultant request. Larger polynomials keep the Python algorithm."
+ },
  "engine/web/src/bin_ops.rs :: request_cap :: assert!(matches!(request_cap(BIN_OPS[i].polys, BIN_OPS[i].max_len), Some(c) if c <= wire::FRAME_CAP)); #0": {
   "class": "none",
   "owner": "engine web + finite-field polynomials",

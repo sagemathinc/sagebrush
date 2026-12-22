@@ -128,6 +128,11 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
  },
+ "lib/_sage_ff.py :: Polynomial_ff.resultant :: if p and max(_flen(a), _flen(b)) <= _ENGINE_POLY_GCD_MAX: #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Select the engine within its transport bounds and keep the Python algorithm otherwise."
+ },
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",
   "owner": "finite fields + configuration"

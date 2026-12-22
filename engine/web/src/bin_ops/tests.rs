@@ -95,6 +95,9 @@ fn the_ops_agree_with_the_json_ops() {
             let r = results(&call_bin(&req("nmod_poly_divrem", p, &[&a, &b]))).unwrap();
             let j = json("nmod_poly_divrem", p, &a, &b);
             assert_eq!(r, vec![parse_csv(&j["q"]), parse_csv(&j["r"])], "divrem {p} {la} {lb}");
+            let op = "nmod_poly_resultant";
+            let r = results(&call_bin(&req(op, p, &[&a, &b]))).unwrap();
+            assert_eq!(r, vec![parse_csv(&json(op, p, &a, &b))], "resultant {p} {la} {lb}");
             let r = results(&call_bin(&req("nmod_poly_gcd", p, &[&a, &b]))).unwrap();
             assert_eq!(r, vec![parse_csv(&json("nmod_poly_gcd", p, &a, &b))], "gcd {p} {la} {lb}");
         }
