@@ -87,8 +87,10 @@ export function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 const WRITE_MS = 30_000;
 const READ_MS = 30_000;
 const OPEN_MS = 120_000; // (a big file, opened over a slow line)
-/** A write of ours that hasn't answered: the text sent, and the sha of the version it was to replace. */
+/** A write of ours that hasn't answered: the text sent, and the sha of the version it was to replace (null: a new file). */
 export type Sent = { text: string; on: string | null };
+/** `over`: when its call ended, failed (it landed before that or not at all); not yet: it may land any time. */
+type Flight = Sent & { over: number | null };
 const CHANGED_AGAIN = "it changed again meanwhile";
 
 export class LocationDoc {
@@ -113,9 +115,9 @@ export class LocationDoc {
   private checkNo = 0; // (each versions() asked numbered: only the newest one's answer counts)
   private goneVersion: string | null = null; // (gone as "not a text file": the version that wasn't)
   private opened: Promise<unknown>;
-  private sent: Sent[] = []; // (writes of ours that may have landed, or may yet, without an answer)
+  private sent: Flight[] = []; // (writes of ours that may have landed, or may yet, without an answer)
+  private readMs = 0; // (how long the slowest read of it took: a big file on a slow line isn't given up on)
   private unknown = false; // (one of them since the file was last looked at: what it has isn't known)
-  private flying = 0; // (writes whose call hasn't ended, past their time limit too: they may yet land)
   private choice = 0; // (each click on the question numbered: the last one counts)
   private asks = 0; // (each time the person is asked numbered)
   private closing: Promise<{ text: string; why: string } | null> | null = null;
@@ -133,12 +135,12 @@ export class LocationDoc {
   fileText(): string { return this.form ? (this.form.bom ? BOM : "") + withEndings(this.form, this.latest) : this.latest; }
   /** the sha the person's text came from (to keep unsaved text across a reload: restore) */
   baseSha(): string | null { return this.draft ? this.draft.base : this.base?.sha ?? null; }
-  /** asked again, about another version than the one they had just chosen over */
-  askedAgain(): boolean { return this.st.kind === "conflict" && this.failedChoice === CHANGED_AGAIN; }
   /** whether some of the person's text isn't in the file */
   unsaved(): boolean { return this.draft !== null || (this.base !== null && (this.latest !== this.saved || this.unknown)); }
   /** the last write of ours that hasn't answered, if any (kept with unsaved text over a reload of the page: restore) */
-  unanswered(): Sent | null { return this.sent.at(-1) ?? null; }
+  unanswered(): Sent | null { const x = this.sent.at(-1); return x ? { text: x.text, on: x.on } : null; }
+  /** whether a write of ours may still land, on the file as it was last seen */
+  private flying(): boolean { return this.sent.some((x) => x.over === null || x.over > Date.now()); }
 
   private set(s: DocState) { if (s.kind === "conflict") this.asks++; this.st = s; if (this.alive) this.ev.state(); }
   /** A click on the question: whether it's still the person's answer to the question still asked.  One waiting in line
@@ -151,35 +153,35 @@ export class LocationDoc {
   /** A read of the file: opening it, or a change elsewhere, or (chosen) the person's Reload theirs. Applied only if it's
    *  the newest read, and only if nothing of the person's is unsaved, or they chose to drop it and haven't typed since:
    *  else their text stays, written if the file is still the version it came from, asked about if not.  `typed`: their
-   *  text when they chose, or when this was asked. */
-  private async read(chosen = false, typed = this.latest): Promise<boolean> {
-    const n = ++this.readNo;
+   *  text when they chose, or when this was asked; `chosen()`: whether that's still their choice when the read answers. */
+  private async read(chosen: (() => boolean) | null = null, typed = this.latest): Promise<boolean> {
+    const n = ++this.readNo, asked = Date.now();
     let r: { bytes: Uint8Array; version: string; sha256: string };
     // (bounded: one that never answers would hold up every write in line behind it)
-    try { r = await within(this.loc.read(this.path), this.st.kind === "loading" ? OPEN_MS : READ_MS, this.path); }
+    try { r = await this.fetch(); }
     catch (e) {
-      if (n !== this.readNo || !this.alive) return false;
-      if (missingErr(e)) { this.unknown = false; this.sent = []; } // (nothing there for a write of ours to land on)
+      if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
+      if (missingErr(e)) this.looked(null, asked);
       if (!missingErr(e)) this.set({ kind: "away", why: msg(e) });
       else if (this.unsaved()) { this.theirs = null; this.set({ kind: "conflict", why: "missing" }); }
       else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved elsewhere" : msg(e) }); }
       this.lookAgain();
       return false;
     }
-    if (n !== this.readNo || !this.alive) return false;
+    if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
     const f = dec(r.bytes);
     const ours = f !== null && this.sent.some((x) => x.text === f.text && x.on !== r.sha256);
-    this.looked(r.sha256);
+    this.looked(r.sha256, asked);
     const keep = !chosen || this.latest !== typed;
     // (a write of ours that landed without an answer: the person's text since is written over it, as after any save)
-    if (ours && keep && f!.text !== this.latest) {
+    if (ours && keep && f!.text !== this.latest && this.loc.writable()) {
       this.base = { sha: r.sha256, version: r.version };
       this.saved = f!.text;
       this.form = f;
       this.draft = null;
       this.theirs = null;
       this.done++;
-      this.set({ kind: this.loc.writable() ? "saving" : "clean" });
+      this.set({ kind: "saving" });
       void this.save();
       this.lookAgain();
       return false;
@@ -222,9 +224,21 @@ export class LocationDoc {
     return true;
   }
 
-  /** The file was seen at `sha`: what it has is known; of the writes that never answered, only one made on this very
-   *  version can still land. */
-  private looked(sha: string) { this.unknown = false; this.sent = this.sent.filter((x) => x.on === sha); }
+  /** One read of the file, bounded (opening it, or a file known to be slow, longer). */
+  private async fetch(): ReturnType<FileLocation["read"]> {
+    const t = Date.now();
+    const r = await within(this.loc.read(this.path), this.base ? Math.max(READ_MS, 4 * this.readMs) : OPEN_MS, this.path);
+    this.readMs = Math.max(this.readMs, Date.now() - t);
+    return r;
+  }
+
+  /** The file was seen at `sha` (null: not there) by a read asked at `asked`: what it has is known.  Of the writes that
+   *  never answered, only one still on its way, made on this very version, can land yet: any other that isn't what's
+   *  there never will, and the same text there later is someone else's. */
+  private looked(sha: string | null, asked: number) {
+    this.unknown = false;
+    this.sent = this.sent.filter((x) => x.on === sha && (x.over === null || x.over > asked));
+  }
 
   /** The person typed: their text is `t`. Written after the caller's debounce, with save(). */
   edit(t: string) {
@@ -243,7 +257,8 @@ export class LocationDoc {
   async restore(text: string, baseSha: string | null, sent: Sent | null = null): Promise<void> {
     if (!this.alive || this.unsaved()) return;
     this.draft = { base: baseSha };
-    if (sent) this.sent = [sent];
+    // (made by the page before this one: it may land for as long as a write may take, no longer)
+    if (sent) this.sent = [{ ...sent, over: Date.now() + WRITE_MS }];
     this.latest = lf(text);
     if (this.st.kind !== "loading") { this.base = null; this.opened = this.read(); }
     await this.opened;
@@ -268,32 +283,37 @@ export class LocationDoc {
     this.writing++;
     this.readNo++;
     let late = false;
-    this.flying++;
     // (one that ends after its time limit: whatever it did, the file is looked at again)
-    const p = f().finally(() => { this.flying--; if (late) { this.recheck = true; this.lookAgain(); } });
+    const p = f().finally(() => { if (late) { this.recheck = true; this.lookAgain(); } });
     try { return await within(p, WRITE_MS, this.path); }
     catch (e) { late = true; throw e; }
     finally { this.writing--; this.done++; }
   }
-  /** Write `out` (the person's text `value` as the file has it) over the version `sha`: the location's answer; thrown if
-   *  there was none, and then it may have landed. */
-  private async put(value: string, out: string, sha: string): ReturnType<FileLocation["writeIfUnchanged"]> {
-    const before = this.sent; // (those that may still land, or have since the file was read: one from before a reload of the page too)
-    this.sent = [...this.sent, { text: value, on: sha }];
+  /** A write of ours on its way (`value` over the version `on`): remembered until the location's answer; thrown if there
+   *  was none, and then it may have landed. */
+  private async send<T>(value: string, on: string | null, f: (current: () => boolean) => Promise<T>): Promise<T> {
+    const x: Flight = { text: value, on, over: null };
+    this.sent = [...this.sent, x];
     this.unknown = true;
     this.set({ kind: "saving" });
-    const r = await this.ours(async () => {
-      let r = await this.loc.writeIfUnchanged(this.path, enc.encode(out), sha);
-      if ("conflict" in r && before.length) {
-        // (what's there may be an earlier write of ours that never answered)
-        const now = await this.loc.read(this.path), f = dec(now.bytes);
-        if (f && before.some((x) => x.text === f.text)) r = f.text === value ? { ok: true, version: now.version, sha256: now.sha256 } : await this.loc.writeIfUnchanged(this.path, enc.encode(out), now.sha256);
-      }
-      return r;
-    });
+    let given = false; // (its time limit passed: it starts nothing more)
+    const r = await this.ours(() => f(() => this.alive && !given).finally(() => { x.over = Date.now(); })).catch((e) => { given = true; throw e; });
     this.unknown = false;
     this.sent = [];
     return r;
+  }
+  /** Write `out` (the person's text `value` as the file has it) over the version `sha`. */
+  private put(value: string, out: string, sha: string): ReturnType<FileLocation["writeIfUnchanged"]> {
+    const before = this.sent; // (those that may still land, or have since the file was read: one from before a reload of the page too)
+    return this.send(value, sha, async (current) => {
+      const r = await this.loc.writeIfUnchanged(this.path, enc.encode(out), sha);
+      if (!("conflict" in r) || !before.length) return r;
+      // (what's there may be an earlier write of ours that never answered)
+      const now = await this.fetch(), f = dec(now.bytes);
+      if (!f || !before.some((x) => x.text === f.text)) return r;
+      if (f.text === value) return { ok: true, version: now.version, sha256: now.sha256 };
+      return current() ? this.loc.writeIfUnchanged(this.path, enc.encode(out), now.sha256) : r;
+    });
   }
   /** A change told while it couldn't be looked at: looked at now, if it can be. */
   private lookAgain() {
@@ -339,13 +359,14 @@ export class LocationDoc {
   /** The file has exactly the person's text, at `r`. */
   private has(r: { bytes: Uint8Array; version: string; sha256: string }) {
     const f = dec(r.bytes)!;
+    this.readNo++; // (a read still on its way is older)
     this.base = { sha: r.sha256, version: r.version };
     this.form = f;
     this.saved = f.text;
     this.draft = null;
     this.theirs = null;
     this.failedChoice = null;
-    this.looked(r.sha256);
+    this.looked(r.sha256, Date.now());
     this.done++;
     this.set({ kind: this.latest === f.text ? "clean" : "saving" });
     if (this.latest !== f.text) void this.save();
@@ -386,7 +407,7 @@ export class LocationDoc {
     this.writeNo++; // (a write waiting in line is dropped)
     // (their text as it is at the click: what they type while this waits its turn is newer than the choice)
     const typed = this.latest, mine = this.choose();
-    await this.line(async () => { if (mine()) await this.read(true, typed); });
+    await this.line(async () => { if (mine()) await this.read(mine, typed); });
     await this.queue; // (and that newer text's write, if the file is still the version it came from)
   }
 
@@ -402,7 +423,7 @@ export class LocationDoc {
       let sha = this.theirs?.sha;
       if (!sha) {
         let r;
-        try { r = await within(this.loc.read(this.path), WRITE_MS, this.path); }
+        try { r = await this.fetch(); }
         catch (e) {
           if (!mine()) return;
           if (missingErr(e)) { this.theirs = null; again(null, "missing"); } else again(msg(e));
@@ -442,10 +463,9 @@ export class LocationDoc {
   private async saveAsNewNow(): Promise<void> {
     if (!this.alive) return;
     const value = this.latest, out = this.fileText();
-    this.set({ kind: "saving" });
-    const there = () => within(this.loc.read(this.path), WRITE_MS, this.path);
+    const there = () => this.fetch();
     try {
-      await this.ours(() => this.loc.create(this.path, enc.encode(out)));
+      await this.send(value, null, () => this.loc.create(this.path, enc.encode(out)));
       const r = await there();
       const now = dec(r.bytes);
       this.failedChoice = null;
@@ -470,7 +490,8 @@ export class LocationDoc {
   /** Try again: a failed write written; a file that couldn't be read, read. */
   retry(): Promise<void> {
     // (read as a change elsewhere is: text of the person's that isn't saved is never replaced by it, they're asked)
-    if (this.st.kind === "away") return this.line(async () => { await this.read(); }).then(() => this.queue);
+    // (never opened yet: there's nothing to write, so nothing waits for it)
+    if (this.st.kind === "away") return (this.base ? this.line(async () => { await this.read(); }) : this.read()).then(() => this.queue);
     if (this.st.kind === "failed") this.st = { kind: "saving" };
     return this.save();
   }
@@ -493,15 +514,15 @@ export class LocationDoc {
         const q = this.queue;
         await q.catch(() => {});
         // (one past its time limit may still land: waited for too)
-        while (this.flying && !this.writing && !enough) await new Promise((r) => setTimeout(r, 50));
-        if (q === this.queue && this.flying === 0 && !(writes && this.unsaved() && this.st.kind !== "conflict" && this.st.kind !== "gone" && this.st.kind !== "away")) return;
+        while (this.flying() && !this.writing && !enough) await new Promise((r) => setTimeout(r, 50));
+        if (q === this.queue && !this.flying() && !(writes && this.unsaved() && this.st.kind !== "conflict" && this.st.kind !== "gone" && this.st.kind !== "away")) return;
       }
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([settle(), new Promise((r) => { timer = setTimeout(r, ms); })]).finally(() => { enough = true; clearTimeout(timer); });
     const value = this.latest, out = this.fileText();
     // (a write of ours still going past the bound: what the file will have isn't known, so the newest text is kept too)
-    const lost = this.unsaved() || (this.base !== null && this.flying > 0);
+    const lost = this.unsaved() || (this.base !== null && this.flying());
     let kept: { text: string; why: string } | null = null;
     if (lost) {
       if (this.loc.writable()) {

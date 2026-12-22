@@ -74,7 +74,11 @@ type Kept = { text: string; base: string | null; sent?: Sent | null };
 type Carry = { kept: Kept | null; edit: boolean; sel: [number, number] | null; focus: boolean };
 const keptKey = (locId: string, path: string) => KEPT + JSON.stringify([locId, path]);
 function readKept(k: string): Kept | null { try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? v : null; } catch { return null; } }
-function writeKept(k: string, v: Kept | null) { try { if (v) sessionStorage.setItem(k, JSON.stringify(v)); else sessionStorage.removeItem(k); } catch {} }
+function writeKept(k: string, v: Kept | null) {
+  if (!v) { try { sessionStorage.removeItem(k); } catch {} return; }
+  // (no room for the write on its way beside the text: the text alone)
+  for (const x of [v, { text: v.text, base: v.base }]) try { sessionStorage.setItem(k, JSON.stringify(x)); return; } catch {}
+}
 // (while any location file has text that isn't written (unsaved, refused, failed): leaving the page asks first. The
 //  listener is there only while such text is: a page with a beforeunload listener at all is treated differently by the
 //  browser on a reload (the paired agent's reconnect after a reload was lost with one always present), so a page with
@@ -82,6 +86,8 @@ function writeKept(k: string, v: Kept | null) { try { if (v) sessionStorage.setI
 const unsavedDocs = new Set<() => boolean>();
 const onLeave = (ev: BeforeUnloadEvent) => { ev.preventDefault(); ev.returnValue = ""; };
 let guarding = false;
+// (text left waiting with a tab whose chat was left while its place wasn't connected: it still asks first)
+const leftBehind = new Map<string, () => boolean>();
 function guardLeave() {
   const any = [...unsavedDocs].some((f) => f());
   if (any && !guarding) addEventListener("beforeunload", onLeave);
@@ -107,6 +113,8 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   const setBar = (b: Host["bar"]) => { if (hosts.get(h.key) !== h) return; h.bar = b; if (shownHost() === h) renderBar(h); };
   const key = keptKey(a.location!, path);
   const before = carry?.kept ?? readKept(key);
+  const left = leftBehind.get(key);
+  if (left) { leftBehind.delete(key); unsavedDocs.delete(left); }
   // (this tab drawn again for the place as it's registered now)
   const again = (c: Carry | null) => { h.el.replaceChildren(); mount(threadId, a, h, c); };
   if (!loc) {
@@ -127,7 +135,11 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const waits = () => {
       if (leavingThread !== threadId) return false;
       writeKept(key, before);
-      return readKept(key)?.text === before!.text; // (sessionStorage may be full: then it isn't let go)
+      if (readKept(key)?.text !== before!.text) return false; // (sessionStorage is full: it isn't let go)
+      const f = () => readKept(key) !== null;
+      leftBehind.set(key, f);
+      unsavedDocs.add(f);
+      return true;
     };
     h.release = async () => { if (before && !waits()) return { ok: false, why: say }; letGo(); return { ok: true }; };
     h.dispose = async () => { letGo(); writeKept(key, null); };
@@ -140,6 +152,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   let timer = 0;
   let closing = false;
   let gone = false; // (this doc let go: it draws and keeps nothing more)
+  let clicked = false, answersFrom = 0; // (a click on the bar not settled yet; the question shown takes answers from)
   let notKept = false; // (a close could neither save nor copy it: its text as it is now downloadable)
   const view = document.createElement("div");
   const ta = Object.assign(document.createElement("textarea"), { className: "code-edit lf-edit", spellcheck: false });
@@ -196,14 +209,15 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const name = path.split("/").pop();
     // (a choice that didn't go (Keep mine, Save as new, offline): said on the bar, the choice still the person's)
     const why = doc.failedChoice ? ` (that didn't go: ${doc.failedChoice})` : "";
-    // (asked again about a newer version, where the last choice was just clicked: a second click of that one (a double
-    //  click) isn't an answer to this; a moment to read it first)
-    const from = doc.askedAgain() ? performance.now() + 600 : 0;
-    const answer = (f: () => void) => () => { if (performance.now() >= from) f(); };
-    if (st.kind === "conflict" && st.why === "changed") setBar({ kind: "conflict", text: `${name} changed elsewhere since you opened it; your text here isn't saved there.${why}`, actions: [{ label: "Reload theirs", run: answer(() => void doc.reloadTheirs()) }, { label: "Keep mine (replace theirs)", run: answer(() => void doc.keepMine()) }] });
-    else if (st.kind === "conflict") setBar({ kind: "gone", text: `${name} was deleted or moved elsewhere; your text here isn't saved.${why}`, actions: [{ label: "Save as new", run: () => void doc.saveAsNew() }] });
-    else if (st.kind === "failed") setBar({ kind: "refused", text: `Not saved: ${st.why}. Your text stays here.`, actions: [{ label: "Try again", run: () => void doc.retry() }] });
-    else if (st.kind === "away") setBar({ kind: "refused", text: `${name} can't be reached now (${st.why})${doc.unsaved() ? "; your text stays here" : ""}.`, actions: [{ label: "Try again", run: () => void doc.retry() }] });
+    // (a question that comes up where the person has just clicked (its first answer didn't settle it, or Try again found a
+    //  change): the second click of a double click isn't an answer to it; a moment to read it first)
+    if (st.kind === "clean") clicked = false;
+    if (st.kind === "conflict" && clicked) { clicked = false; answersFrom = performance.now() + 600; }
+    const answer = (f: () => Promise<void>) => () => { if (performance.now() < answersFrom) return; clicked = true; void f(); };
+    if (st.kind === "conflict" && st.why === "changed") setBar({ kind: "conflict", text: `${name} changed elsewhere since you opened it; your text here isn't saved there.${why}`, actions: [{ label: "Reload theirs", run: answer(() => doc.reloadTheirs()) }, { label: "Keep mine (replace theirs)", run: answer(() => doc.keepMine()) }] });
+    else if (st.kind === "conflict") setBar({ kind: "gone", text: `${name} was deleted or moved elsewhere; your text here isn't saved.${why}`, actions: [{ label: "Save as new", run: answer(() => doc.saveAsNew()) }] });
+    else if (st.kind === "failed") setBar({ kind: "refused", text: `Not saved: ${st.why}. Your text stays here.`, actions: [{ label: "Try again", run: answer(() => doc.retry()) }] });
+    else if (st.kind === "away") setBar({ kind: "refused", text: `${name} can't be reached now (${st.why})${doc.unsaved() ? "; your text stays here" : ""}.`, actions: [{ label: "Try again", run: answer(() => doc.retry()) }] });
     else setBar(null);
   }
   box.replaceChildren(view);

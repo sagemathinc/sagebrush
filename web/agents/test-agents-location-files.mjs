@@ -146,7 +146,7 @@ try {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {},
       writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => ({ path: p, kind: "file", size: f.t.length, mtime_ms: 0, version: String(f.v) })) : []; },
-      async read(p) { const f = files.get(p); if (!f) throw new Error("no such file"); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
+      async read(p) { const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: enc.encode(f.t), version: String(f.v), sha256: await sha(f.t) }; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
       async writeIfUnchanged(p, bytes, base) { may(); if (window.__hold) await window.__hold; const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.t); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.t = dec.decode(bytes); f.v = ++gen; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.t) }; },
       async create(p, bytes) { may(); T.creates++; if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { t: dec.decode(bytes), v: ++gen }); tell(); return { path: p, kind: "file", size: bytes.length, mtime_ms: 0, version: String(gen) }; },
@@ -287,6 +287,29 @@ try {
   await settle(`!${closeX}`);
   await sleep(300);
   ok("LF-close-twice", (await ev(`window.__testLoc.creates`)) === 1 && (await ev(`window.__testLoc.files.get("/notes (copy).md")?.t`)) === mineWaiting + " newest", "Close clicked twice in a conflict: one copy, with the newest text", await ev(`({ n: window.__testLoc.creates, files: [...window.__testLoc.files.keys()] })`));
+  // (Save as new double-clicked, the name taken again meanwhile: the question that comes up under the pointer isn't answered
+  //  by the second click; a click after a moment is)
+  await register("one");
+  await until(`!!${row("notes.md", "machine:test")}`, 10000);
+  await tap(row("notes.md", "machine:test"));
+  await settle(`!!${toggle}`);
+  await tap(toggle);
+  await settle(`!!${TA}`);
+  await typeEnd(" and mine");
+  await ev(`(window.__testLoc.files.delete("/notes.md"), window.__testLoc.subs.forEach((f) => f()), true)`);
+  await settle(`!!${barBtn("/Save as new/")}`);
+  await ev(`(window.__testLoc.files.set("/notes.md", { t: "taken", v: 900 }), true)`);
+  await tap(barBtn("/Save as new/"));
+  await settle(`!!${barBtn("/Reload theirs/")}`);
+  await tap(barBtn("/Reload theirs/"));
+  await sleep(200);
+  const twice = await ev(`${TA}?.value`);
+  await sleep(600);
+  await tap(barBtn("/Reload theirs/"));
+  await settle(`${TA}?.value === "taken"`);
+  ok("LF-double-click", twice === "one and mine" && (await ev(`${TA}?.value`)) === "taken", "a second click at once isn't an answer to the question that came up under it; one after a moment is", { twice, now: await ev(`${TA}?.value`), bar: await ev(bar) });
+  await tap(closeX);
+  await settle(`!${closeX}`);
   // (item 8: a CRLF file opened, Edit, closed with nothing typed: not written)
   const idle = await ev(watchers);
   await register("# Notes\r\n\r\ntwo\r\n");

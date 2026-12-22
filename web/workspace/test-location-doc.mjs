@@ -564,6 +564,9 @@ for (const told of [false, true]) {
   d.edit("mine"); await L.theirs("/m9b.txt", "theirs"); await asked(d);
   L.readDelay = 20; const a = d.keepMine(); await sleep(5); await Promise.all([a, d.reloadTheirs()]); L.readDelay = 0;
   ok(L.now("/m9b.txt") === "theirs" && d.text() === "theirs" && d.state().kind === "clean", "L9b: Keep mine, then Reload theirs before it has written: theirs", { file: L.now("/m9b.txt"), text: d.text(), st: d.state() });
+  d.edit("mine 2"); await L.theirs("/m9b.txt", "theirs 2"); await asked(d);
+  L.readDelay = 20; const b = d.reloadTheirs(); await sleep(5); await Promise.all([b, d.keepMine()]); L.readDelay = 0; if (d.state().kind === "conflict") await d.keepMine();
+  ok(L.now("/m9b.txt") === "mine 2" && d.text() === "mine 2" && d.state().kind === "clean", "L9b: Reload theirs, then Keep mine while it reads: mine", { file: L.now("/m9b.txt"), text: d.text(), st: d.state() });
 }
 // L9c: a slow re-read from before Keep mine (or Save as new) answers after it: never shown over what was written
 for (const gone of [false, true]) {
@@ -594,9 +597,15 @@ for (const gone of [false, true]) {
     L.quiet = true; losing(L); d.edit("AB"); await d.save(); d.edit("A"); const kept = await d.close();
     ok(kept === null && L.now("/u2.txt") === "A" && L.creates.length === 0, "L9d: …undone, then closed at once: the same", { kept, file: L.now("/u2.txt"), creates: L.creates }); }
   { const { L, d } = await start("/u3.txt");
-    const land = losing(L, true); d.edit("AB"); await d.save(); d.edit("A"); await d.save(); await clean(d);
-    await land(); await until(() => L.now("/u3.txt") === "A", 500);
-    ok(L.now("/u3.txt") === "A" && d.text() === "A" && d.state().kind === "clean", "L9d: …and one that lands only after the undo: undone again", { file: L.now("/u3.txt"), text: d.text(), st: d.state() }); }
+    L.fail = new Error("quota exceeded"); d.edit("AB"); await d.save(); L.fail = null; d.edit("A"); await d.save(); await clean(d);
+    await L.theirs("/u3.txt", "AB"); await until(() => d.text() === "AB", 500); await sleep(30);
+    ok(L.now("/u3.txt") === "AB" && d.text() === "AB" && L.writes.length === 0, "L9d: a refused save, undone; later someone else makes that same change: theirs, shown, never taken for ours and undone", { file: L.now("/u3.txt"), text: d.text(), writes: L.writes }); }
+  { const L = stand({ "/u9.txt": "A" }); L.quiet = true; const { d } = open(L, "/u9.txt"); await clean(d);
+    const write = L.writeIfUnchanged;
+    L.writeIfUnchanged = async (...x) => { L.writeIfUnchanged = write; await write(...x); throw new Error("no answer"); };
+    d.edit("AB"); await d.save(); d.edit("ABC"); await d.save();
+    const t = Date.now(), kept = await d.close();
+    ok(kept === null && L.now("/u9.txt") === "ABC" && L.creates.length === 0 && Date.now() - t < 1000, "L9d: an unanswered save, then one that answered, then Close: no copy, no wait", { kept, creates: L.creates, ms: Date.now() - t }); }
   { const { L, d } = await start("/u4.txt");
     losing(L); d.edit("AB"); await d.save(); await until(() => d.state().kind === "clean", 500);
     ok(d.state().kind === "clean" && L.now("/u4.txt") === "AB", "L9d: landed without an answer, its change told: Saved, not changed elsewhere", d.state()); }
