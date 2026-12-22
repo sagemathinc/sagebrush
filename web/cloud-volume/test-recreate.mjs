@@ -4,7 +4,8 @@
 // volume's own config, asked for directly, says so; then its sync stopped, everything kept, the person asked once,
 // told how many files go up and that notebooks and boards stay here; yes: a new volume (its own passphrase) and the
 // very folder asked about renamed to the new one's before its first sync, the address changed only once it's mounted;
-// no, or the passphrase cancelled: nothing changed. No browser.
+// no, or the passphrase cancelled: nothing changed. The same for one already gone when the page is reopened on it, asked
+// before its passphrase, and only when this browser has its folder. No browser.
 //   bun web/cloud-volume/test-recreate.mjs
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -38,7 +39,7 @@ function fakeSync() {
 }
 // (the workspace: folders by path with their identity; what's inside /Cloud/<OLD>; rename refuses a taken path or a
 //  folder that isn't the one expected, as the workspace's own move does, holding its lock; every call recorded)
-function fakeWs(inside = [{ path: `/Cloud/${OLD}/mine.txt`, kind: "file" }]) {
+function fakeWs(inside = [{ path: `/Cloud/${OLD}/mine.txt`, kind: "file", size: 5 }]) {
   const calls = [], folders = new Map([[`/Cloud/${OLD}`, { fid: "fid-old", created: 1 }]]);
   const entry = (p) => ({ path: p, kind: "folder", fid: folders.get(p).fid, created: folders.get(p).created, ref: null });
   return {
@@ -64,6 +65,7 @@ function fakeMount(o = {}) {
   const mounts = [];
   const mount = async (param, host) => {
     mounts.push(param);
+    if (param !== "new" && o.openFails) throw o.openFails;
     const follow = (sync) => { if (host.onState) sync.onState(host.onState); return sync; };
     if (param !== "new") return { vid: param, sync: (o.first = follow(fakeSync())) };
     if (o.cancel) return null;
@@ -72,11 +74,13 @@ function fakeMount(o = {}) {
     o.files = files;
     const sync = follow(fakeSync());
     if (!o.second) o.second = sync;
+    o.addressesWhenMounted = addresses.length;
     return { vid: NEW, sync, files };
   };
   return { mount, mounts, o };
 }
-const boot = (ws, m, o = {}) => bootCloud(ws, { search: "?cloud=" + OLD, device: "d", mount: o.line ?? {}, ask: o.ask ?? (() => true), mountWith: m.mount, gone: o.gone ?? (async () => true) });
+// (gone, unless a check says otherwise: there when the page opens it, gone once it's mounted)
+const boot = (ws, m, o = {}) => bootCloud(ws, { search: "?cloud=" + OLD, device: "d", mount: o.line ?? {}, ask: o.ask ?? (() => true), mountWith: m.mount, gone: o.gone ?? (async () => m.mounts.length > 0) });
 
 // ---- yes: a new volume, the folder asked about renamed to it before its first sync, the address changed after
 {
@@ -111,6 +115,8 @@ const boot = (ws, m, o = {}) => bootCloud(ws, { search: "?cloud=" + OLD, device:
   const ws = fakeWs(), m = fakeMount(), asked = [];
   let confirms = 0, goneNow = false;
   await boot(ws, m, { ask: (q) => { asked.push(q); return false; }, gone: async () => { confirms++; return goneNow; } });
+  ok(confirms === 1 && m.mounts.length === 1, "opened: its config looked at once, and it's there: mounted as usual", { confirms, mounts: m.mounts });
+  confirms = 0;
   m.o.first.tell({ state: "volume-missing", status: 404 });
   await tick(10);
   ok(confirms === 1 && asked.length === 0 && !m.o.first.stopped, "a missing state the volume's own config doesn't confirm: not asked, the sync not stopped", { confirms, asked: asked.length });
@@ -165,13 +171,100 @@ const boot = (ws, m, o = {}) => bootCloud(ws, { search: "?cloud=" + OLD, device:
 
 // ---- documents: the question says how many files go up and that notebooks and boards stay here
 {
-  const ws = fakeWs([{ path: `/Cloud/${OLD}/mine.txt`, kind: "file" }, { path: `/Cloud/${OLD}/book.ipynb`, kind: "notebook" }, { path: `/Cloud/${OLD}/drawing.board.json`, kind: "board" }, { path: `/Cloud/${OLD}/d`, kind: "folder" }, { path: `/Cloud/${OLD}/old.txt`, kind: "file", trashed: { from: "x", at: 1 } }]);
+  const ws = fakeWs([{ path: `/Cloud/${OLD}/mine.txt`, kind: "file", size: 5 }, { path: `/Cloud/${OLD}/book.ipynb`, kind: "notebook" }, { path: `/Cloud/${OLD}/drawing.board.json`, kind: "board" }, { path: `/Cloud/${OLD}/d`, kind: "folder" }, { path: `/Cloud/${OLD}/old.txt`, kind: "file", size: 5, trashed: { from: "x", at: 1 } }]);
   const m = fakeMount(), asked = [];
   await boot(ws, m, { ask: (q) => { asked.push(q); return false; } });
   m.o.first.tell({ state: "volume-missing", status: 404 });
   await tick(10);
   ok(/upload its 1 file to it\?/.test(asked[0] ?? "") && /Its 2 notebooks and boards stay only in this browser/.test(asked[0] ?? ""), "the question: 1 file goes up; 2 notebooks and boards stay here (folders and Trash not counted)", asked[0]);
   ok(/Its 1 notebook or board stays only in this browser/.test(recreateQuestion(OLD, { files: 2, documents: 1 })) && !/notebook/.test(recreateQuestion(OLD, { files: 2, documents: 0 })), "…one, said as one; none, not mentioned");
+}
+
+// ---- files over the per-file limit (64 MiB) are never sent: not counted as going up, said to stay here; one whose size
+//      isn't known isn't promised either
+{
+  const MAX = 64 * 1024 * 1024, f = (name, size) => ({ path: `/Cloud/${OLD}/${name}`, kind: "file", ...(size === undefined ? {} : { size }) });
+  const askedFor = async (inside) => {
+    const ws = fakeWs(inside), m = fakeMount(), asked = [];
+    await boot(ws, m, { ask: (q) => { asked.push(q); return false; } });
+    m.o.first.tell({ state: "volume-missing", status: 404 });
+    await tick(10);
+    return asked[0] ?? "";
+  };
+  const one = await askedFor([f("a", 1), f("empty", 0), f("max", MAX), f("big", MAX + 1)]);
+  ok(/upload its 3 files to it\? Its 1 file over 64 MiB stays only in this browser: a cloud drive doesn't sync files that big\. You'll/.test(one), "one too big: 3 go up (one of exactly the limit, one empty), 1 stays here", one);
+  const two = await askedFor([f("a", 1), f("big", MAX + 1), f("bigger", 2 * MAX), { path: `/Cloud/${OLD}/n.ipynb`, kind: "notebook" }]);
+  ok(/upload its 1 file to it\? Its 2 files over 64 MiB stay only in this browser: a cloud drive doesn't sync files that big\. Its 1 notebook or board stays/.test(two), "two too big, and a notebook: each said", two);
+  const unknown = await askedFor([f("a", 1), f("b", 1), f("c")]);
+  ok(/upload its 2 files to it\? Its 1 file of unknown size may stay only in this browser: a cloud drive doesn't sync files over 64 MiB\. You'll/.test(unknown), "a size not known: not counted as going up", unknown);
+  ok(/Its 2 files of unknown size may stay/.test(await askedFor([f("c"), f("d")])), "…two, said as two");
+  ok(!/MiB|unknown/.test(await askedFor([f("a", 1)])), "…none, not mentioned");
+}
+
+// ---- gone already when the page is reopened on it: the same offer, before its passphrase is asked for
+const missing = () => new CloudError(404, "missing", "no such volume");
+const kept = (ws) => ws.calls.every((c) => c[0] === "mkdir" && c[1] === "/Cloud") && ws.folders.get(`/Cloud/${OLD}`)?.fid === "fid-old" && !ws.folders.has(`/Cloud/${NEW}`);
+{
+  const ws = fakeWs(), m = fakeMount({ openFails: missing() }), asked = [], line = {};
+  addresses.length = 0;
+  let before = null;
+  const got = await boot(ws, m, { line, gone: async (vid) => vid === OLD, ask: (q) => { asked.push(q); before = { kept: kept(ws), line: line.textContent }; return true; } }).catch((e) => e);
+  ok(asked.length === 1 && asked[0] === recreateQuestion(OLD, { files: 1, documents: 0 }), "gone on reopening: the person asked, once", asked);
+  ok(before?.kept && /no longer exists/.test(before.line), "…with nothing made or renamed before the answer, and the line saying it's gone", before);
+  ok(JSON.stringify(m.mounts) === JSON.stringify(["new"]), "…yes: only a new volume opened (the gone one's passphrase never asked for)", m.mounts);
+  const renames = ws.calls.filter((c) => c[0] === "rename");
+  ok(JSON.stringify(renames) === JSON.stringify([["rename", "/Cloud/" + OLD, "/Cloud/" + NEW, "fid-old"]]), "…the very folder asked about renamed, by its identity", renames);
+  ok(got?.vid === NEW && m.o.files?.scope?.includes("fid-old"), "…and synced as that folder", m.o.files?.scope);
+  ok(m.o.addressesWhenMounted === 0 && addresses.length === 1 && addresses[0].endsWith("?cloud=" + NEW), "…the address the new drive's, only after it's mounted", { when: m.o.addressesWhenMounted, addresses });
+  globalThis.document.visibilityState = "visible";
+  await tick(2300);
+  globalThis.document.visibilityState = "hidden";
+  ok(m.o.second?.syncs >= 1 && asked.length === 1, "…its pulls go on, and nothing is asked again", { syncs: m.o.second?.syncs, asked: asked.length });
+}
+{
+  // (the new drive gone in turn: followed as any other)
+  const ws = fakeWs(), m = fakeMount({ openFails: missing() }), asked = [];
+  await boot(ws, m, { gone: async () => true, ask: (q) => { asked.push(q); return asked.length === 1; } }).catch(() => {});
+  m.o.second?.tell({ state: "volume-missing", status: 410 });
+  await tick(10);
+  ok(asked.length === 2 && asked[1].startsWith(`The cloud drive ${NEW} `) && m.o.second.stopped, "a drive made on reopening, gone in turn: its own question", asked.length);
+}
+for (const [how, o] of [["no", { ask: false }], ["yes, then the passphrase cancelled", { ask: true, cancel: true }]]) {
+  const ws = fakeWs(), m = fakeMount({ openFails: missing(), cancel: o.cancel }), asked = [], line = {};
+  addresses.length = 0;
+  const got = await boot(ws, m, { line, gone: async () => true, ask: (q) => { asked.push(q); return o.ask; } }).catch((e) => e);
+  await tick(10);
+  ok(got === null && asked.length === 1 && JSON.stringify(m.mounts) === JSON.stringify(o.cancel ? ["new"] : []), `gone on reopening, ${how}: asked once, nothing mounted`, { asked: asked.length, mounts: m.mounts });
+  ok(kept(ws) && addresses.length === 0, "…no folder made, renamed or removed, the address unchanged", { calls: ws.calls, addresses });
+  ok(/no longer exists/.test(line.textContent) && /kept here/.test(line.textContent), "…and the line says it's gone, its files kept", line.textContent);
+}
+{
+  // (no folder of it here: nothing to upload, so nothing is offered, whatever the server says)
+  const ws = fakeWs(), m = fakeMount({ openFails: missing() }), asked = [], line = {};
+  ws.folders.delete(`/Cloud/${OLD}`);
+  const got = await boot(ws, m, { line, gone: async () => true, ask: (q) => { asked.push(q); return true; } }).catch((e) => e);
+  ok(got === m.o.openFails && asked.length === 0 && JSON.stringify(m.mounts) === JSON.stringify([OLD]) && /couldn't sync/.test(line.textContent), "gone, with no folder here: not offered, opened and refused as before", { asked, mounts: m.mounts, line: line.textContent });
+  ok(!ws.folders.has(`/Cloud/${OLD}`) && !ws.folders.has(`/Cloud/${NEW}`), "…and no folder made for it");
+}
+{
+  // (the page's own check, the real client on the page's fetch: only the volume's own config answering 404 or 410 is
+  //  offered; anything else opens as usual, and its failure is said)
+  const err = (status) => () => new Response(JSON.stringify({ error: { code: "missing" } }), { status });
+  const token = () => new Response(JSON.stringify({ token: "t", expires_ms: 1e15 }), { status: 200 });
+  const down = () => { throw new TypeError("network"); };
+  for (const [what, tok, config, offered] of [
+    ["the config answering 404", token, err(404), true], ["the config answering 410", token, err(410), true],
+    ["a token outage, 404", err(404), err(404), false], ["a token outage, 410", err(410), err(404), false],
+    ["403", token, err(403), false], ["500", token, err(500), false], ["a network error", down, down, false],
+  ]) {
+    const ws = fakeWs(), m = fakeMount({ openFails: new Error("refused") }), asked = [], line = {};
+    addresses.length = 0;
+    globalThis.fetch = async (url) => (String(url).endsWith("/token") ? tok() : config());
+    await bootCloud(ws, { search: "?cloud=" + OLD, device: "d", mount: line, ask: (q) => { asked.push(q); return false; }, mountWith: m.mount }).catch(() => {});
+    delete globalThis.fetch;
+    ok(asked.length === (offered ? 1 : 0) && kept(ws) && addresses.length === 0, `on reopening, ${what}: ${offered ? "offered" : "not offered"}, nothing changed`, { asked: asked.length, calls: ws.calls });
+    if (!offered) ok(JSON.stringify(m.mounts) === JSON.stringify([OLD]) && line.textContent === "Cloud: couldn't sync: refused", "…opened as usual, its failure said", { mounts: m.mounts, line: line.textContent });
+  }
 }
 
 // ---- the folder asked about moved aside and replaced while the passphrase is asked for: refused, never uploaded
@@ -182,7 +275,7 @@ const boot = (ws, m, o = {}) => bootCloud(ws, { search: "?cloud=" + OLD, device:
     if (param === "new") { ws.folders.set(`/Cloud/${OLD}`, { fid: "fid-unrelated", created: 9 }); }
     return m.mount(param, host);
   };
-  await bootCloud(ws, { search: "?cloud=" + OLD, device: "d", mount: line, ask: () => true, mountWith: mount, gone: async () => true });
+  await bootCloud(ws, { search: "?cloud=" + OLD, device: "d", mount: line, ask: () => true, mountWith: mount, gone: async () => m.mounts.length > 0 });
   m.o.first.tell({ state: "volume-missing", status: 404 });
   await tick(10);
   ok(/moved or replaced meanwhile/.test(line.textContent) && !m.o.second && ws.folders.get(`/Cloud/${OLD}`).fid === "fid-unrelated", "a replaced folder: refused and said; nothing mounted, the replacement left where it is", line.textContent);
@@ -229,7 +322,8 @@ const boot = (ws, m, o = {}) => bootCloud(ws, { search: "?cloud=" + OLD, device:
 {
   const ws = fakeWs(), m = fakeMount(), asked = [];
   let confirms = 0;
-  await boot(ws, m, { ask: (q) => { asked.push(q); return true; }, gone: async () => { confirms++; return true; } });
+  await boot(ws, m, { ask: (q) => { asked.push(q); return true; }, gone: async () => { confirms++; return m.mounts.length > 0; } });
+  confirms = 0;
   for (const s of [{ state: "error", message: "x" }, { state: "pulling" }, { state: "needs-compaction" }]) m.o.first.tell(s);
   await tick(10);
   ok(asked.length === 0 && confirms === 0 && !m.o.first.stopped, "an error, a pull, compaction: never checked, asked or stopped", { asked: asked.length, confirms });
