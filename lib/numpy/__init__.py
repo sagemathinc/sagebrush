@@ -9932,7 +9932,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
 # differently)
 def _errstate_raises():
     """Whether np.errstate has any mode 'raise' or 'call', or one that isn't a plain str (whose comparisons could run
-    user code): the scalar methods refuse then"""
+    user code): the scalar methods that can signal refuse then"""
     return _builtins.any(type(v) is not str or str.__eq__(v, "raise") or str.__eq__(v, "call") for v in geterr().values())
 
 
@@ -9944,6 +9944,10 @@ def _plain_arg(v):
     if v is None or _builtins.any(t is k for k in _DTYPE_TYPES):
         return True
     return t is tuple and _builtins.all(_builtins.any(type(e) is k for k in (_builtins.int,) + _INT_SCALARS) for e in v)
+
+
+# (the scalar methods that compute nothing in floating point: NumPy signals no error for them, NaN and infinity included)
+_NEVER_SIGNAL = ("any", "all", "min", "max", "argmin", "argmax")
 
 
 def _scalar_via_0d(name, npos, kws):
@@ -9970,7 +9974,7 @@ def _scalar_via_0d(name, npos, kws):
                 type(kwargs["ddof"]) is k for k in _INT_SCALARS):
             # (a NumPy integer ddof as its int: the 0-d array's var would promote a float32's result to float64)
             kwargs["ddof"] = _builtins.int(kwargs["ddof"])
-        if _errstate_raises():
+        if name not in _NEVER_SIGNAL and _errstate_raises():
             # (NumPy raises FloatingPointError, or calls the handler, on an overflow or invalid value here; the 0-d
             # array's reductions don't follow np.errstate yet, so refused by name rather than a silent inf or nan)
             raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
@@ -9995,7 +9999,7 @@ def _scalar_via_0d(name, npos, kws):
             else:
                 args = args[:1] + (dt,) + args[2:]
         r = getattr(array(self), name)(*args, **kwargs)
-        if _errstate_raises():
+        if name not in _NEVER_SIGNAL and _errstate_raises():
             # (again after the call: an argument's __index__ or __float__ may have changed the error state)
             raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
                                       % (type(self).__name__, name))
