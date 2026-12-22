@@ -2165,8 +2165,11 @@ export function createNotebook(root, opts = {}) {
   // single keys act on cells as in Jupyter (A, B, D D, M, Y, ...).
   // A cell's editor text: the only assignment of it, with its text version (remote approval's: a frozen
   // object replaced with the text; the input listener replaces it for typing and execCommand).
+  // (a textarea turns "\r\n" and "\r" into "\n": the text as it was given is kept beside it, and is the cell's for as
+  // long as what is shown hasn't changed, so showing a notebook changes none of its line ends (#2891))
   function setText(cell, text) {
     cell.ta.value = text;
+    cell.given = cell.ta.value === text ? null : { text, shown: cell.ta.value };
     cell.version = Object.freeze({ text: cell.ta.value });
   }
   function addCell(code = "", where = null, focus = false, type = "code", id = null) {
@@ -2457,7 +2460,7 @@ export function createNotebook(root, opts = {}) {
       case "Enter": if (ro) return; if (cell.el.classList.contains("rendered")) editMd(cell); else edit(cell); break;
       case "ArrowUp": case "k": select(prevCell(cell) ?? cell); break;
       case "ArrowDown": case "j": select(nextCell(cell) ?? cell); break;
-      case "c": clip = [{ type: cell.type, code: cell.ta.value }]; announce("Cell copied"); break;
+      case "c": clip = [{ type: cell.type, code: textOf(cell) }]; announce("Cell copied"); break;
       case "i": if (twice("i")) interrupt(); break;
       case "0": if (twice("0")) api.restart(); break;
       case "h": keysDlg.showModal(); break;
@@ -2468,7 +2471,7 @@ export function createNotebook(root, opts = {}) {
           case "b": select(addCell("", { after: cell.el })); break;
           case "d": if (twice("d")) remove(cell, true); break;
           case "z": undelete(); break;
-          case "x": clip = [{ type: cell.type, code: cell.ta.value }]; remove(cell, true); break;
+          case "x": clip = [{ type: cell.type, code: textOf(cell) }]; remove(cell, true); break;
           case "v": paste(cell, e.shiftKey); break;
           case "m": if (e.shiftKey) merge(cell); else if (cell.type !== "markdown") { setType(cell, "markdown"); schedule(); select(cell); } break;
           case "y": if (cell.type !== "code") { setType(cell, "code"); schedule(); select(cell); } break;
@@ -3029,6 +3032,9 @@ export function createNotebook(root, opts = {}) {
       emit("saved", `not saved: ${doc.name ?? "a notebook"} ${what}, and your changes to it couldn't be kept (${e?.message ?? e})`);
     }
   }
+  // (a text as a textarea has it; and a cell's own, with the line ends it was given: setText)
+  const lineEnds = (t) => t.replace(/\r\n?/g, "\n");
+  const textOf = (c) => (c.given && c.given.shown === c.ta.value ? c.given.text : c.ta.value);
   const cellType = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
   // A move changes execution_count alone. Don't replace or mark a local result stale on that account.
   const outputKey = (outs = [], numbered = reactive()) => JSON.stringify(numbered ? outs.map((o) =>
@@ -3072,11 +3078,11 @@ export function createNotebook(root, opts = {}) {
   // Keep the departure snapshot for recovery only. Each late write changes just the completed
   // cell in the current record, preserving edits, other results and unrelated cell metadata.
   const lateSaves = new Map();
-  const resultOf = (c) => ({ code: c.ta.value, outputs: cellOutputs(c), n: countOfCell(c)?.toString() ?? null });
+  const resultOf = (c) => ({ code: textOf(c), outputs: cellOutputs(c), n: countOfCell(c)?.toString() ?? null });
   // Imported counts can be numbers. A textarea normalizes line endings before Run all sees the blank.
   const countKey = (n) => n?.toString() ?? null;
   const sameCode = (a = "", b = "") => a === b || (!a.trim() && !b.trim()) ||
-    a.replace(/\r\n?/g, "\n") === b.replace(/\r\n?/g, "\n");
+    lineEnds(a) === lineEnds(b);
   const sameInput = (code, language, executed) => language === executed.mode && sameCode(code, executed.code);
   const acceptsRun = (c, executed, before) => c?.type === "code" && !c.execs && sameInput(c.ta.value, mode, executed) &&
     (!before || sameResult(resultOf(c), before, executed.numbered));
@@ -3240,9 +3246,9 @@ export function createNotebook(root, opts = {}) {
       ...meta, mode,
       cells: cells().map((c) => ({
         ...(c.type === "markdown"
-          ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
+          ? { id: c.id, type: "markdown", code: textOf(c), ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
-            ? { id: c.id, type: "raw", code: c.ta.value }
+            ? { id: c.id, type: "raw", code: textOf(c) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
@@ -3671,7 +3677,7 @@ export function createNotebook(root, opts = {}) {
           }
         }
       }
-      const L = c.ta.value, Rt = rc.code ?? "";
+      const L = textOf(c), Rt = rc.code ?? "";
       let textChanged = false, conflictText = null, text = Rt, sel = null;
       if (L !== Rt) {
         if (b && b.code === Rt) dirty = true; // changed here only: kept
@@ -3679,14 +3685,15 @@ export function createNotebook(root, opts = {}) {
           dirty = true;
           if (merge) {
             // (the two merged, the selection mapped onto the result; no copy)
-            ({ text, sel } = merge({ base: b.code, local: L, remote: Rt, sel: [c.ta.selectionStart, c.ta.selectionEnd] }));
-            textChanged = text !== L;
+            // (as the textarea has them: a text edited here has its line ends)
+            ({ text, sel } = merge({ base: lineEnds(b.code), local: c.ta.value, remote: lineEnds(Rt), sel: [c.ta.selectionStart, c.ta.selectionEnd] }));
+            textChanged = text !== c.ta.value;
           } else { textChanged = true; conflictText = L; }
         } else { // changed there only
           textChanged = true;
           // (theirs, the selection mapped onto it as above: text inserted before the caret moves it, as a person
           // expects; without the merge (no sync, a revert), the caret keeps its offset)
-          if (merge) ({ text, sel } = merge({ base: L, local: L, remote: Rt, sel: [c.ta.selectionStart, c.ta.selectionEnd] }));
+          if (merge) ({ sel } = merge({ base: c.ta.value, local: c.ta.value, remote: lineEnds(Rt), sel: [c.ta.selectionStart, c.ta.selectionEnd] }));
         }
       }
       if (textChanged) {
@@ -3710,7 +3717,7 @@ export function createNotebook(root, opts = {}) {
             setHostOutputs(c, remoteMark); // (theirs, with their mark, set before they are drawn)
             c.excluded = false;
             loadOutputs(c.out, rc.outputs);
-            c.ranText = rc.code ?? "";
+            c.ranText = lineEnds(rc.code ?? "");
             markEdited(c);
             if (opts.staleOnLoad) { markStale(c); kernel?.reactive?.staleFromElsewhere(c.id); }
             setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
@@ -3744,7 +3751,7 @@ export function createNotebook(root, opts = {}) {
     // cells here that the incoming document does not have
     for (const c of mine.values()) {
       const b = base?.get(c.id);
-      const keep = base && (!b || b.code !== c.ta.value); // inserted here, or edited here and deleted there
+      const keep = base && (!b || b.code !== textOf(c)); // inserted here, or edited here and deleted there
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
       c.el.remove();
@@ -3791,7 +3798,7 @@ export function createNotebook(root, opts = {}) {
   }
   // Set a cell's text, keeping the caret where it was if it is being edited.
   function setInput(cell, text, agent) {
-    if (agent && cell.ta.value !== text) store?.recorder?.input?.agent(agent, cell.id, cell.ta.value, text);
+    if (agent && textOf(cell) !== text) store?.recorder?.input?.agent(agent, cell.id, textOf(cell), text);
     const focused = document.activeElement === cell.ta, s0 = cell.ta.selectionStart, s1 = cell.ta.selectionEnd;
     setText(cell, text);
     if (focused) cell.ta.setSelectionRange(Math.min(s0, text.length), Math.min(s1, text.length));
@@ -3833,10 +3840,10 @@ export function createNotebook(root, opts = {}) {
       const cell = cellById(c.id);
       if (!cell) throw new Error(`no cell ${c.id}`);
       if (c.type && c.type !== cell.type) {
-        if (agent && (c.code == null || c.code === cell.ta.value)) store?.recorder?.input?.agent(agent, cell.id, "", "");
+        if (agent && (c.code == null || c.code === textOf(cell))) store?.recorder?.input?.agent(agent, cell.id, "", "");
         setType(cell, c.type);
       }
-      if (typeof c.code === "string" && c.code !== cell.ta.value) setInput(cell, c.code, agent);
+      if (typeof c.code === "string" && c.code !== textOf(cell)) setInput(cell, c.code, agent);
       if (cell.type === "markdown") renderMd(cell);
       else if (cell.type === "code") changed.push(cell.id);
     }
@@ -3845,7 +3852,7 @@ export function createNotebook(root, opts = {}) {
       const after = c.after === null ? null : c.after !== undefined ? cellById(c.after) : cells().at(-1);
       if (c.after && !after) throw new Error(`no cell ${c.after}`);
       const cell = addCell(c.code ?? "", after ? { after: after.el } : { first: true }, false, c.type ?? "code", c.id ?? null);
-      if (agent) store?.recorder?.input?.agent(agent, cell.id, "", cell.ta.value);
+      if (agent) store?.recorder?.input?.agent(agent, cell.id, "", textOf(cell));
       ids.push(cell.id);
       if (cell.type === "markdown") renderMd(cell);
       else if (cell.type === "code") changed.push(cell.id);
@@ -3854,7 +3861,7 @@ export function createNotebook(root, opts = {}) {
     for (const id of changes.remove ?? []) {
       const cell = cellById(id);
       if (!cell) continue;
-      if (agent) store?.recorder?.input?.agent(agent, cell.id, cell.ta.value, "");
+      if (agent) store?.recorder?.input?.agent(agent, cell.id, textOf(cell), "");
       if (active === cell) activate(null);
       cell.el.remove();
       runOver(cell);
