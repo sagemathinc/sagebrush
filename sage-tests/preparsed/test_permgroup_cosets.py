@@ -1,7 +1,7 @@
 # Generated from ../test_permgroup_cosets.sage by Sage's preparser (run_cpython.py --regen).
 _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_11 = Integer(11); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6)# Sage 10.10's answers: each row names what it covers.
 import sys
-sys.tracebacklimit = _sage_const_0 
+sys.tracebacklimit = _sage_const_0
 
 def row(name, evaluate):
     try:
@@ -35,4 +35,3 @@ row('unknown side', lambda: S3.cosets(H, side='middle'))
 row('not a subgroup', lambda: SymmetricGroup(_sage_const_2 ).cosets(S3))
 row('an element', lambda: S3.cosets(S3('(1,2)')))
 row('a list', lambda: S3.cosets([S3.one()]))
-

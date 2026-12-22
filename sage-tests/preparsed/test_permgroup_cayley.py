@@ -1,7 +1,7 @@
 # Generated from ../test_permgroup_cayley.sage by Sage's preparser (run_cpython.py --regen).
 _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_12 = Integer(12); _sage_const_5 = Integer(5)# Sage 10.10's answers: each row names what it covers.
 import sys
-sys.tracebacklimit = _sage_const_0 
+sys.tracebacklimit = _sage_const_0
 
 def row(name, evaluate):
     try:
@@ -39,4 +39,3 @@ row('elements outside the group', lambda: edges(S3.cayley_graph(elements=[S4('(1
 row('elements of a large group', lambda: SymmetricGroup(_sage_const_12 ).cayley_graph(elements=[SymmetricGroup(_sage_const_12 ).one(), SymmetricGroup(_sage_const_12 )('(1,2)')]).size())
 row('an integer as an element', lambda: S3.cayley_graph(elements=[_sage_const_5 ]))
 row('unknown side', lambda: S3.cayley_graph(side='diagonal'))
-

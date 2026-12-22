@@ -1,7 +1,7 @@
 # Generated from ../test_permgroup_subgroups.sage by Sage's preparser (run_cpython.py --regen).
 _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_12 = Integer(12); _sage_const_7 = Integer(7); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10); _sage_const_8 = Integer(8); _sage_const_20 = Integer(20); _sage_const_24 = Integer(24)# Sage 10.10's answers: each row names what it covers.
 import sys
-sys.tracebacklimit = _sage_const_0 
+sys.tracebacklimit = _sage_const_0
 
 def row(name, evaluate):
     try:
@@ -29,4 +29,3 @@ row('orders of normal subgroups', lambda: [orders(G.normal_subgroups()) for G in
 row('orders of the normal subgroups of large groups', lambda: [orders(G.normal_subgroups()) for G in (SymmetricGroup(_sage_const_10 ), AlternatingGroup(_sage_const_20 ), MathieuGroup(_sage_const_24 ))])
 row('orders of the normal subgroups of D4 x S3', lambda: orders(PermutationGroup([(_sage_const_1 ,_sage_const_2 ,_sage_const_3 ,_sage_const_4 ),(_sage_const_1 ,_sage_const_3 ),(_sage_const_5 ,_sage_const_6 ,_sage_const_7 ),(_sage_const_5 ,_sage_const_6 )]).normal_subgroups()))
 row('normal subgroups, the largest first', lambda: [H.order() for H in S4.normal_subgroups()])
-
