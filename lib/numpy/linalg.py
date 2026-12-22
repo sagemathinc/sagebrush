@@ -717,7 +717,7 @@ def norm(x, ord=None, axis=None, keepdims=False):
 
 def vector_norm(x, /, *, axis=None, keepdims=False, ord=2):
     """As NumPy 2.5's: any number of axes, flattened together into one."""
-    x = _np.asanyarray(x)
+    x = _np.asarray(x)
     shape = list(x.shape)
     if axis is None:
         x = x.ravel()
@@ -740,7 +740,7 @@ def vector_norm(x, /, *, axis=None, keepdims=False, ord=2):
 
 
 def matrix_norm(x, /, *, keepdims=False, ord="fro"):
-    return norm(_np.asanyarray(x), axis=(-2, -1), keepdims=keepdims, ord=ord)
+    return norm(_np.asarray(x), axis=(-2, -1), keepdims=keepdims, ord=ord)
 
 
 def cond(x, p=None):
@@ -811,6 +811,29 @@ def tensorinv(a, ind=2):
     for s in oshape:
         n *= s
     return inv(a.reshape(n, -1)).reshape(ishape + oshape)
+
+
+# (matrix operands give matrix factors and solutions, and plain vectors of values, as NumPy's)
+def _factors(r, args, kw):
+    if isinstance(r, tuple):
+        items = [_factors(x, args, kw) for x in r]
+        return type(r)(*items) if hasattr(r, "_fields") else tuple(items)
+    return _np._as_matrix(r) if isinstance(r, _np.ndarray) and r.ndim == 2 else r
+
+
+def _like_b(r, args, kw):
+    if not isinstance(kw.get("b", args[1] if len(args) > 1 else None), _np.matrix):
+        return r
+    return (_np._as_matrix(r[0]), _np._as_matrix(r[1])) + r[2:] if isinstance(r, tuple) else _np._as_matrix(r)
+
+
+for _n in ("cholesky", "eig", "eigh", "inv", "matrix_power", "pinv", "qr", "svd"):
+    globals()[_n] = _np._keeps_matrix(globals()[_n], _factors)
+matmul, tensorsolve = _np._keeps_matrix(matmul), _np._keeps_matrix(tensorsolve)
+multi_dot = _np._keeps_matrix(multi_dot, lambda r, args, kw: _np._as_matrix(_np.asarray(r)), nested="rows")
+for _n in ("lstsq", "solve"):
+    globals()[_n] = _np._keeps_matrix(globals()[_n], _like_b)
+del _n
 
 
 try:

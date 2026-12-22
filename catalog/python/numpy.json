@@ -3832,7 +3832,7 @@
       }
     ],
     "differs": [
-      "A two-dimensional adapter with matrix multiplication, transpose and inverse. It supports a subset of ndarray operations."
+      "Not a subclass of ndarray. An index or a string or object dtype whose result can't be a two-dimensional numeric matrix raises NotImplementedError, and some ndarray methods are missing."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1",
@@ -3852,7 +3852,7 @@
       }
     ],
     "differs": [
-      "A two-dimensional adapter with matrix multiplication, transpose and inverse. It supports a subset of ndarray operations."
+      "Not a subclass of ndarray. An index or a string or object dtype whose result can't be a two-dimensional numeric matrix raises NotImplementedError, and some ndarray methods are missing."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1",

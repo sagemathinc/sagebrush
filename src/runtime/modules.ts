@@ -1992,13 +1992,16 @@ export const cFunctions = new WeakMap<object, Set<number>>();
 // frames of that module's code are inside the C function too.  Not functools': partial's __call__ calls back into a
 // Python function of functools, singledispatch's wrapper, whose frame CPython has)
 export const cHelperModules = new WeakSet<object>();
+// (the wrappers of Python functions that NumPy has no frame for, lib/numpy's _keeps_matrix: only their own frame is
+// skipped, not those of the function they call)
+export const wrapperFunctions = new WeakMap<object, Set<number>>();
 export const ownNamespace = (ns: any): any => ns[NS_GLOBALS] ?? ns;
-function standsForC(f: any, helpers = false): void {
+function standsForC(f: any, helpers = false, table = cFunctions): void {
   if (typeof f !== "function" || typeof f.$line !== "number" || f.$globals === undefined) return;
   const ns = ownNamespace(f.$globals);
   if (helpers) cHelperModules.add(ns);
-  let lines = cFunctions.get(ns);
-  if (lines === undefined) cFunctions.set(ns, (lines = new Set()));
+  let lines = table.get(ns);
+  if (lines === undefined) table.set(ns, (lines = new Set()));
   lines.add(f.$line);
 }
 // (a library file just run as a module, `path` its path in lib/: functools.py's own class partial, whose __call__
@@ -2135,9 +2138,11 @@ newBuiltinModule("_pyjs_types", (m) => {
   // strict subclass's value with the DeprecationWarning; else TypeError)
   m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
   // (a Python function standing for one of CPython's C functions, which has no frame there: the frame a
-  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it)
+  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it;
+  // helpers=None: a wrapper, only its own frame skipped)
   m.stands_for_c = builtin((f: any, helpers: any = false) => {
-    standsForC(f, helpers === true);
+    if (helpers === null) standsForC(f, false, wrapperFunctions);
+    else standsForC(f, helpers === true);
     return f;
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
