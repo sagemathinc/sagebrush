@@ -349,6 +349,20 @@ try {
   ok(JSON.stringify(v16.changed) === "[true]" && v16.same === 2, `F16: verify finds a picture that differs though its description does not (${JSON.stringify(v16)})`);
   v16 = await ev("sagebrush.notebook.verify().then((r) => r.changed.length)");
   ok(v16 === 0, `...and finds nothing when nothing differs (${v16})`);
+  // (#15134: an output loaded with its keys in another order, as another program writes them, is the same output)
+  await fileNew();
+  await set(["6 * 7"]);
+  await run([0]);
+  const v15134 = await ev(`(async () => {
+    const nb = sagebrush.notebook, c = nb.cells()[0];
+    const turned = (v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, turned(x)])) : v);
+    const before = nb.saveOutputs(c.out), other = before.map(turned);
+    c.out.replaceChildren();
+    nb.loadOutputs(c.out, other);
+    const loaded = JSON.stringify(nb.saveOutputs(c.out)) !== JSON.stringify(before);
+    return { loaded, changed: (await nb.verify()).changed.length };
+  })()`);
+  ok(v15134.loaded && v15134.changed === 0, `verify: an unchanged output whose keys were in another order is the same (${JSON.stringify(v15134)})`);
 
   // second review: var('_x') is the cell's own; tracebacks keep longer names; verify does not hide text
   await fileNew();

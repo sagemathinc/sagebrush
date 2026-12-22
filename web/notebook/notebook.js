@@ -358,7 +358,16 @@ export function createNotebook(root, opts = {}) {
     }
     if (close) reopen = true; else if (open) reopen = false;
     lockedBefore = held;
+    dropGestures();
     guard();
+  }
+
+  // (an edit begun before the notebook was locked, a cell menu open or a cell being dragged, can't be finished after:
+  //  #14811, #14812)
+  function dropGestures() {
+    if (!locked()) return;
+    closeMenu(menu.contains(document.activeElement));
+    endDrag();
   }
 
   const cells = () => [...cellsEl.children].map((el) => el.cell).filter(Boolean);
@@ -2907,6 +2916,7 @@ export function createNotebook(root, opts = {}) {
   function openMenu(cell) {
     if (menuCell === cell) return closeMenu(true);
     closeMenu(false);
+    if (locked()) return; // (every item is an edit)
     menuCell = cell;
     const r = cell.menuBtn.getBoundingClientRect();
     menu.hidden = false;
@@ -3031,8 +3041,10 @@ export function createNotebook(root, opts = {}) {
   }
   const cellType = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
   // A move changes execution_count alone. Don't replace or mark a local result stale on that account.
+  // (the order of an object's keys has no meaning in JSON: an output another program wrote is the same output, #15134)
+  const keysSorted = (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
   const outputKey = (outs = [], numbered = reactive()) => JSON.stringify(numbered ? outs.map((o) =>
-    o.output_type === "execute_result" ? { ...o, execution_count: null } : o) : outs);
+    o.output_type === "execute_result" ? { ...o, execution_count: null } : o) : outs, keysSorted);
   const cellKey = (c) => ({ code: c.code ?? "", attachments: c.attachments ?? null, outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(c.metadata ?? null), ms: c.ms ?? null });
   // (`doc`: the versioned part of that document, exactly: the base a version of what is typed here is merged from
   // (web/notebook/history.js record), so a change the history has and this page doesn't show yet is never recorded
@@ -4220,6 +4232,7 @@ export function createNotebook(root, opts = {}) {
       const changed = !!opts.runOnly !== !!on;
       opts.runOnly = !!on; root.classList.toggle("runonly", !!on);
       for (const c of cells()) c.ta.readOnly = changed ? locked() : (c.ta.readOnly || locked());
+      dropGestures();
       guard();
     },
     get runOnly() { return !!opts.runOnly; },
