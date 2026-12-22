@@ -5921,7 +5921,7 @@ def _unary(name, f, complex_if=None, keep_int=False, real_fix=None):
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
                 return float(f(np.array([x]))[0])
         cls = class_(x)
-        if cls in ("cell", "struct", "string", "function_handle"):
+        if cls in ("cell", "struct", "string", "function_handle") or cls == "char" and name in _NO_TEXT:
             raise _err("Undefined function '%s' for input arguments of type '%s'." % (name, cls), "MATLAB:UndefinedFunction")
         A = _farr(x, name)
         A0 = None
@@ -5949,6 +5949,9 @@ def _unary(name, f, complex_if=None, keep_int=False, real_fix=None):
 
 
 def _vec_math(f, A, bad=_math.nan):
+    if A.dtype.kind == "c":
+        # (never the real part's value: gamma(1i) is not gamma(0))
+        raise _err("Input must be real: Sagebrush does not compute this function of complex numbers.", "MATLAB:realRequired")
     out = np.empty(A.shape)
     flat = A.reshape(-1)
     o = out.reshape(-1)
@@ -6137,6 +6140,7 @@ _unary("gamma", lambda A: _vec_math(_gamma, A, _math.inf))
 _unary("gammaln", lambda A: _vec_math(_lgamma, A, _math.inf))
 _unary("erf", lambda A: _vec_math(_math.erf, A))
 _unary("erfc", lambda A: _vec_math(_math.erfc, A))
+_NO_TEXT = frozenset(("gamma", "gammaln", "erf", "erfc"))  # (their pages: single and double values)
 
 
 def _round_half_away(A):

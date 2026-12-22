@@ -19,7 +19,7 @@ def _values(name, x):
     for these functions (double and single; integers and other classes are
     undefined), and its result class"""
     cls = _m.class_(x)
-    if cls in ("cell", "struct", "string", "function_handle") or cls in _m._INTS:
+    if cls in ("cell", "struct", "string", "function_handle", "char") or cls in _m._INTS:
         raise _err("Undefined function '%s' for input arguments of type '%s'." % (name, cls), "MATLAB:UndefinedFunction")
     return _m._farr(x, name), ("single" if cls == "single" else "double")
 
@@ -193,8 +193,21 @@ def _expint_value(v):
     if isinstance(v, complex):
         if v.imag == 0 and _math.copysign(1.0, v.imag) > 0:
             v = v.real
+        elif v == 0:
+            return _math.inf
         elif not (_math.isfinite(v.real) and _math.isfinite(v.imag)):
             raise _err("expint: Sagebrush covers complex arguments with finite parts.")
+        elif v.real < -700 and abs(v.imag) < 1e-200:
+            # (beside the cut, where the sum's rounding hides the imaginary part: E1(x) -+ i pi at x -+ 0i, and its
+            # slope -e^-x/x times the distance from the axis)
+            x, y = v.real, v.imag
+            slope = -x + _math.log(abs(y)) - _math.log(-x)
+            try:
+                re = _sf._e1_1(x)
+            except (ValueError, OverflowError):
+                re = -_math.inf
+            re = re.real if isinstance(re, complex) else re
+            return complex(re, -_math.copysign(_math.pi, y) + (_math.copysign(_math.exp(slope), y) if slope > -745 else 0.0))
         else:
             return _sf._e1_c(v)
     if v == 0:
@@ -377,7 +390,7 @@ def legendre_(nargout, *args):
     R = np.array(rows if rows else [], dtype=float).reshape((flat.size, n + 1))
     # (Sagebrush stores arrays in MATLAB's column-major order, so this
     # numpy shape is MATLAB's (n+1)-by-numel; otherwise [n+1, size(X)])
-    vector = A.ndim <= 2 and min(A.shape) <= 1
+    vector = A.ndim <= 2 and 1 in A.shape
     if not vector:
         R = R.reshape(A.shape + (n + 1,))
     return _m._finish(R, cls)

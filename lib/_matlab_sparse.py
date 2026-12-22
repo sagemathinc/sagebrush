@@ -2658,7 +2658,7 @@ isnumeric isfloat islogical isinteger ischar iscell isstruct isstring iscellstr 
 disp display feval struct cell deal isfield whos exist clear jsonencode
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
-pcg minres gmres bicgstab lsqr""".split())
+pcg minres gmres bicgstab lsqr eigs""".split())
 _FULL = {}  # the built-ins as they were, for full arguments
 _active = [False]
 
