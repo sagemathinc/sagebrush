@@ -136,6 +136,10 @@ def _set_dimnames(sess, call, x, value):
         attrs.pop("dimnames", None)
         return _rebuild(x, attrs)
     dim = attrs.get("dim")
+    if isinstance(value, RList) and any(isinstance(e, RVector) and e.type == "character" and not e.data for e in value.data):
+        # (no names for an extent are NULL, R 4.5.3: dimnames of matrix(integer(), 0, 1) set to list(character(), "k"))
+        value = RList([NULL if isinstance(e, RVector) and e.type == "character" and not e.data else e for e in value.data],
+                      value.attrs)
     if dim is None or not isinstance(value, RList) or value.attrs or len(value.data) != len(dim.data) or not all(
             e is NULL or (isinstance(e, RVector) and e.type == "character" and not e.attrs and len(e.data) == d)
             for e, d in zip(value.data, dim.data)):
@@ -178,9 +182,10 @@ def _set_all(sess, call, x, items):
     if any(_rs_class(c) for c in _classes(x)):
         raise NotSupported("replacing the attributes of a %s" % _classes(x)[0])
     x = _rebuild(x, None)
-    dims = [v for n, v in items if n == "dim"]
-    if dims:
-        x = _set(sess, call, x, "dim", dims[-1])
+    for name, v in items:
+        if name == "dim":
+            # (each one given is checked: list(dim = 3, dim = c(2, 1)) is 3's error for two values)
+            x = _set(sess, call, x, "dim", v)
     for name, v in items:
         if name != "dim":
             x = _set(sess, call, x, name, v)
@@ -206,6 +211,10 @@ def structure(sess, call, args):
         if name is None or name == "":
             raise NotSupported("structure() with an unnamed attribute")
         items.append((STRUCTURE_ALIASES.get(name, name), v))
+    if any(n == "dim" for n, _ in items[len(x.attrs or ()):]):
+        # (a dim given drops .Data's own dimnames, whatever the dim, R 4.5.3)
+        own = len(x.attrs or ())
+        items = [(n, v) for i, (n, v) in enumerate(items) if i >= own or n != "dimnames"]
     try:
         return _set_all(sess, call, x, items)
     except RError as e:
@@ -224,6 +233,9 @@ ATTR_ASSIGN_FORMALS = ("x", "which", "value")
 def attr_assign(sess, call, args):
     _arity(call, args, "attr<-", 3)
     # (matched by name, then by position: R 4.5.3's `attr<-`(1, value = "v", which = "tag") sets tag)
+    if args[0][0] not in (None, "x"):
+        # (R takes the first argument as x whatever its name, which and value by their names)
+        raise NotSupported("attr<- with another argument before x")
     got = {n: v for n, v in args if n in ATTR_ASSIGN_FORMALS}
     if len(got) != len([n for n, _ in args if n is not None]):
         raise NotSupported("attr<- with these argument names")
@@ -258,10 +270,12 @@ def attributes_assign(sess, call, args):
         return _set_all(sess, call, x, [])
     if not isinstance(value, RList) or value.attrs and set(value.attrs) != {"names"}:
         raise NotSupported("attributes<- with this value")
-    names = list(value.attrs["names"].data) if value.attrs else [None] * len(value.data)
-    for i, n in enumerate(names):
-        if n is None or n == "":
-            raise RError("all attributes must have names [%d does not]" % (i + 1), call)
+    if not value.attrs:
+        raise RError("attributes must be named", call)
+    # (an NA name is the name "NA")
+    names = ["NA" if n is None else n for n in value.attrs["names"].data]
+    if "" in names:
+        raise RError("attempt to use zero-length variable name", call)
     return _set_all(sess, call, x, list(zip(names, value.data)))
 
 

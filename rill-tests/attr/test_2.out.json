@@ -77,6 +77,72 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "dim-given-drops-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 1 4\n\n$dim\n[1] 2 2\n\n$k\n[1] 1\n\n$dim\n[1] 2 2\n\n$dimnames\n$dimnames[[1]]\n[1] \"a\" \"b\"\n\n$dimnames[[2]]\nNULL\n\n\n$k\n[1] 1\n\n$dim\n[1] 2 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"u\" \"v\"\n\n\n"
+  },
+  {
+   "id": "dimnames-of-no-names-are-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$dim\n[1] 0 1\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"k\"\n\n\n[1] TRUE\n$dim\n[1] 1 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"a\" \"b\"\n\n\n"
+  },
+  {
+   "id": "attributes-named-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA\"\n"
+  },
+  {
+   "id": "error-attributes-unnamed",
+   "status": 1,
+   "stderr": "Error in attributes(x) <- list(2) : attributes must be named\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-attributes-one-unnamed",
+   "status": 1,
+   "stderr": "Error in attributes(x) <- list(2, a = 1) : \n  attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-attributes-dim-twice",
+   "status": 1,
+   "stderr": "Error in attributes(x) <- list(dim = 3, dim = c(2, 1)) : \n  dims [product 3] do not match the length of object [2]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attr-assign-argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$tag\n[1] 42\n\n$tag\n[1] 42\n\n$tag\n[1] 42\n\n"
+  },
+  {
+   "id": "attr-assign-x-not-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\nattr(,\"tag\")\n[1] 42\n"
+  },
+  {
+   "id": "class-of-r-socket",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Socket connection # 1 to on port 123 \n"
+  },
+  {
+   "id": "method-among-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "method-is-a-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
   }
  ],
  "file": "rill-tests/attr/test_2.R",

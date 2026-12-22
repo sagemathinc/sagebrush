@@ -894,6 +894,26 @@
    "class": "not-implemented",
    "reason": "the user's method is rev() itself, which Rill refuses for a value with a class of the user's (B)",
    "sha256": "bc6accb4dbd8ead8e07ff5dac4333e59c61858a3aada689daea278b9d664cde2"
+  },
+  "rill-tests/attr/test_2.R#attr-assign-x-not-first": {
+   "class": "not-implemented",
+   "reason": "attr<- called with another argument before x: R takes the first one as x whatever its name; refused (A1.1's evaluator)",
+   "sha256": "aa573b145d9f79e04860ec69575b8d7043a275264728455a091fe51d13e1644f"
+  },
+  "rill-tests/attr/test_2.R#class-of-r-socket": {
+   "class": "not-implemented",
+   "reason": "the class \"socket\" is R's own (print.socket); setting it by structure() is refused, as other classes of R's are (A1.1's evaluator)",
+   "sha256": "3a0a10e6d2309479643e4effedc3be627c376dd637ff9da7f84010eb23b121b5"
+  },
+  "rill-tests/attr/test_2.R#method-among-data": {
+   "class": "not-implemented",
+   "reason": "a method bound among with()'s data: refused, Rill looks for methods in environments only (A1.1's evaluator)",
+   "sha256": "89adca689c3844f982e2a740435ebb467f904ee6e71278b441df18f55ce96941"
+  },
+  "rill-tests/attr/test_2.R#method-is-a-builtin": {
+   "class": "not-implemented",
+   "reason": "a method that is a builtin given a value with a class of the user's own: refused until sum() takes one (A1.1's evaluator)",
+   "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
   }
  },
  "format": 1

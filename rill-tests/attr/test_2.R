@@ -25,3 +25,27 @@ x <- structure(1, class = "foo"); c(as.Date(0), x)
 y <- structure(2, tag = "t"); c(as.Date(0), y); c(1, y)
 #-- c-user-class-not-first
 x <- structure(1, class = "foo"); c.foo <- function(...) 99; c(1, x)
+#-- dim-given-drops-dimnames
+x <- matrix(1:4, 2, dimnames = list(c("a", "b"), NULL)); attributes(structure(x, dim = c(1, 4))); attributes(structure(x, dim = c(2, 2), k = 1))
+attributes(structure(x, k = 1)); attributes(structure(x, dim = c(2, 2), dimnames = list(NULL, c("u", "v"))))
+#-- dimnames-of-no-names-are-null
+x <- matrix(integer(), 0, 1); attr(x, "dimnames") <- list(character(), "k"); attributes(x); is.null(dimnames(x)[[1]])
+attributes(structure(matrix(1:2, 1), dimnames = list(character(), c("a", "b"))))
+#-- attributes-named-na
+x <- 1; a <- list(2); names(a) <- NA_character_; attributes(x) <- a; names(attributes(x))
+#-- error-attributes-unnamed
+x <- 1; attributes(x) <- list(2)
+#-- error-attributes-one-unnamed
+x <- 1; attributes(x) <- list(2, a = 1)
+#-- error-attributes-dim-twice
+x <- 1:2; attributes(x) <- list(dim = 3, dim = c(2, 1))
+#-- attr-assign-argument-order
+attributes(`attr<-`(1, value = 42, which = "tag")); attributes(`attr<-`(x = 1, value = 42, which = "tag")); attributes(`attr<-`(1, "tag", 42))
+#-- attr-assign-x-not-first
+`attr<-`(value = 42, which = "tag", x = 1)
+#-- class-of-r-socket
+structure(list(socket = 1L, port = 123L), class = "socket")
+#-- method-among-data
+with(list(length.foo = sum), length(structure(1:3, class = "foo")))
+#-- method-is-a-builtin
+length.foo <- sum; length(structure(1:3, class = "foo"))

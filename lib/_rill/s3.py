@@ -69,6 +69,9 @@ def caller_of(sess, frame):
 
 def find_method(sess, name, frame):
     """The function bound to name from frame outwards, or None."""
+    if any(isinstance(scope.get(name), (RClosure, RBuiltin)) for scope, _ in sess.scopes):
+        # (R would find it there: with(list(length.foo = sum), length(x)))
+        raise NotSupported("the method %s() among with()'s data" % name)
     while True:
         f, owner = sess._binding(name, frame)
         if isinstance(f, _Promise):
