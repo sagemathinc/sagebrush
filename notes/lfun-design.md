@@ -197,3 +197,26 @@ The fixed-width path is generic over the number type (`FNum`). Alongside the `i1
 - $L(1.5)$ at 128 bits: 22–94 ms.
 
 **Size:** the engine grows by 117 KB in all (the generic path is instantiated for two widths), and the CLI by 159 KB.
+
+### Round 4: what the check costs, and a cheaper certificate with the same guarantee
+
+**Profile.** A first ("cold") evaluation had three costs: the main pass at $t = 1$; the check, a second full pass at $t = 9/8$ on every jet coefficient; and the power table. The check was about as expensive as the main pass.
+
+**What the check certifies.** It certifies the data: the conductor, the root number, and the $a_n$ the sums use. None of these depends on $s$ or on $k$. So:
+- **On $\Lambda(s_0)$ only.** The check compares the $\epsilon^0$ coefficient, at full precision. Comparing the derivatives adds nothing about the data.
+- **Once per data.** A thread keeps up to 64 records of (conductor, $M$, a fingerprint of $a_1..a_M$, root number) for data that passed. A later evaluation reuses a record only if it needs no more than those $M$ coefficients and they match the fingerprint. Otherwise the check runs again: a larger $|\operatorname{Re} s|$ or a higher precision needs more $a_n$.
+- **Modes.** `Check::Once` is the default; `Check::Always` repeats the check, and `check_functional_equation()` uses it; `Check::Skip` (with the root number given) has the caller vouch for the data.
+
+**Rejected:** a low-precision check (48 bits). It is cheap, but it certifies only the coefficients that matter above about $2^{-48}$, while the value claims 128 bits. That is a weaker guarantee, so I dropped it.
+
+**Native timings:** first evaluation of a curve (checked) / later evaluations (checked, reused) / unchecked.
+
+| curve | $L(1)$, 53 bits | $L(1)$, 128 bits | $L^{(0..3)}(1)$, 53 bits |
+|---|---|---|---|
+| 37a1 | 6.4 / 2.6 / 2.5 ms | 14.1 / 5.7 / 5.8 ms | 11.5 / 6.9 / 6.9 ms |
+| 389a1 | 11.2 / 4.0 / 4.0 ms | 27.3 / 10.2 / 10.1 ms | 20.2 / 12.1 / 12.0 ms |
+| 5077a1 | 27.7 / 8.7 / 9.3 ms | 71.1 / 24.9 / 24.7 ms | 50.1 / 29.1 / 29.1 ms |
+
+A checked evaluation after the first now costs the same as an unchecked one. The first still pays the check and the table, about 2.5–3× more.
+
+**Size:** engine +123 KB, CLI +167 KB (re-measured).
