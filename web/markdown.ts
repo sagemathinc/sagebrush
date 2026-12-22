@@ -31,6 +31,8 @@ export interface Options {
   // itself for its bodies, with these same options one level deeper (`depth`), and the inline renderer for titles
   myst?: MystHook;
   depth?: number;
+  // filled with each formula's source, as it's drawn, in order (a chat's macros are read from its math: mathOf)
+  math?: string[];
   // CoCalc's site, on the per-project entry only: a CoCalc notebook's pasted pictures are shown from there (safe-html.ts
   // SafeOptions.cocalcBlobs)
   cocalcBlobs?: string | null;
@@ -40,7 +42,7 @@ export interface MystHook {
   extension(r: { render(src: string): string; inline(src: string): string; depth: number }): object;
 }
 
-function mathExtension() {
+function mathExtension(drawn?: string[]) {
   const inline = (re: RegExp, display: boolean) => ({
     name: display ? "mathDisplayInline" : "mathInline",
     level: "inline" as const,
@@ -53,7 +55,7 @@ function mathExtension() {
       if (m) return { type: display ? "mathDisplayInline" : "mathInline", raw: m[0], tex: m[1] ?? m[2] };
       return undefined;
     },
-    renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${esc(t.raw)}</span>`,
+    renderer: (t: any) => (drawn?.push(t.tex.trim()), `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${esc(t.raw)}</span>`),
   });
   return {
     extensions: [
@@ -69,13 +71,20 @@ function mathExtension() {
           if (m) return { type: "mathBlock", raw: m[0], tex: m[1] ?? m[2] };
           return undefined;
         },
-        renderer: (t: any) => `<div class="math display" data-tex="${esc(t.tex.trim())}">${esc(t.raw.trim())}</div>\n`,
+        renderer: (t: any) => (drawn?.push(t.tex.trim()), `<div class="math display" data-tex="${esc(t.tex.trim())}">${esc(t.raw.trim())}</div>\n`),
       },
       inline(/^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])/, true),
       // $x$: no space just inside the dollars, and no digit right after (prices)
       inline(/^(?:\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\))/, false),
     ],
   };
+}
+
+/** The formulas of a source as render() draws them, in order: their TeX. */
+export function mathOf(src: string, opts: Options = {}): string[] {
+  const math: string[] = [];
+  render(src, { ...opts, math });
+  return math;
 }
 
 // (blockquote levels read one by one; Marked recurses per level, so thousands of ">" overflow the stack. A source that
@@ -88,7 +97,7 @@ const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
-  md.use(mathExtension());
+  md.use(mathExtension(opts.math));
   let quotes = 0, bounded = false;
   md.use({
     tokenizer: {
@@ -150,7 +159,7 @@ export function render(src: string, opts: Options = {}): string {
   }
   // (a stack overflow: RangeError in V8 and JavaScriptCore, InternalError in SpiderMonkey)
   const tooDeep = (e: unknown) => e instanceof RangeError || (e as Error)?.name === "InternalError";
-  const refused = () => `<p><em>This Markdown is nested too deeply to show.</em></p>\n<pre><code>${esc(src)}</code></pre>\n`;
+  const refused = () => (opts.math?.splice(0), `<p><em>This Markdown is nested too deeply to show.</em></p>\n<pre><code>${esc(src)}</code></pre>\n`);
   let tokens;
   try {
     tokens = md.lexer(src);

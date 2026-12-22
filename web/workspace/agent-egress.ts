@@ -186,6 +186,9 @@ export function hostOk(host: string): boolean {
   try { return new URL("https://" + uni.join(".") + "/").hostname === host; } catch { return false; }
 }
 
+/** Whether a row's tool is one of the web tools, whose words are withheld (webSummary). */
+export const isWebTool = (name: unknown): boolean => name === WEB_FETCH || name === "web_fetch" || name === WEB_SEARCH;
+
 /** A web tool's row summary as the page keeps it: the fetch's origin and path, the search's provider, each only in
  *  the form the agent sends; anything else is replaced by a fixed label, and nothing of it is kept. Other tools' rows
  *  are kept as they are. */

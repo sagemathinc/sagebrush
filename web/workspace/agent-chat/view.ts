@@ -1,7 +1,7 @@
 // The agents chat's turn view (web/agents, and the chat panel to come): a person's message and an agent's turn as DOM
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
-import { ATTENTION_STATES, TOOL_STATUSES, count, errorLine, langOf, own, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { ATTENTION_STATES, TOOL_STATUSES, codeLine, count, errorLine, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
 const cls = (v: unknown, xs: readonly string[]) => (typeof v === "string" && xs.includes(v) ? v : "other");
@@ -54,22 +54,26 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const div = document.createElement("div");
   div.className = "turn";
   const parts: string[] = [];
+  // (data-k: a disclosure's key for keepDetails, below; the next UI's only)
+  const k = (key: string) => (h.next ? ` data-k="${key}"` : "");
+  const rows = new Set<string>(); // (the next UI: the calls drawn: one started again, an agent's retry, has its one row)
   // (a thinking block's key: the event that began it (`at`); one kept from before has none, so its count among the
   //  turn's thinking blocks; never its place among all the parts, which moves when a steer revises the reply)
   let thinkN = 0;
   for (const p of turn.parts) {
     if (p.kind === "thinking") {
       // (never an empty disclosure: one kept from before #1789 may have no text)
-      //  (data-k: its key for keepDetails, below; each disclosure in a turn has one)
       if (!p.text.trim()) continue;
       thinkN++;
-      parts.push(`<details class="thinking" data-k="think:${typeof p.at === "number" ? p.at : `n${thinkN}`}"><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
+      parts.push(`<details class="thinking"${k(`think:${typeof p.at === "number" ? p.at : `n${thinkN}`}`)}><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
     } else if (p.kind === "prep") {
       // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
-      if (h.next) parts.push(prepHtml(p));
+      if (h.next) parts.push(prepHtml(p, !!turn.outcome || !!turn.away));
     } else if (p.kind === "message") {
       parts.push(`<div class="msg board-text">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
+      if (h.next && rows.has(p.call)) continue;
+      rows.add(p.call);
       const t = own(turn.tools, p.call);
       if (t) parts.push(toolHtml(t, !!h.next));
     } else if (p.kind === "attention") {
@@ -81,7 +85,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           (a.body ? `<div class="att-body">${esc(a.body)}</div>` : "") +
           (a.summary ? `<div class="att-summary">${esc(a.summary)}</div>` : "") +
           (a.reason ? `<div class="att-reason">${esc(a.reason)}</div>` : "") +
-          (a.detail ? `<details class="att-detail" data-k="att:${esc(a.id)}"${open ? " open" : ""}><summary>All of the request</summary><pre>${esc(a.detail)}</pre></details>` : "") +
+          (a.detail ? `<details class="att-detail"${k(`att:${esc(a.id)}`)}${open ? " open" : ""}><summary>All of the request</summary><pre>${esc(a.detail)}</pre></details>` : "") +
           (open
             ? `<div class="att-actions${a.buttons === "three" ? " three" : ""}">${attButtons(a)}</div>`
             : `<div class="att-state">${a.state === "approved" ? "Allowed" : a.state === "denied" ? "Denied" : "No answer"}</div>`) +
@@ -159,8 +163,11 @@ export function keepDetails(root: HTMLElement, scope: string): void {
       //  0 as it's removed), nor this one's before its place is given back)
       let back = !top;
       pre.addEventListener("scroll", () => { if (back && pre.isConnected) remember(scrollAt, sk, pre.scrollTop); }, { passive: true });
-      // (set once it's in the page: the caller puts the node in place right after it's made)
-      if (top) requestAnimationFrame(() => { if (pre.isConnected) { pre.scrollTop = top; back = true; } });
+      // (set once it's in the page: the caller puts the node in place right after it's made, so by the end of this task,
+      //  before anything is painted; a frame later would be too late for a turn drawn again at every frame, its output
+      //  jumping to the top meanwhile)
+      const restore = () => { if (pre.isConnected) { pre.scrollTop = top!; back = true; } return back; };
+      if (top) queueMicrotask(() => { if (!restore()) requestAnimationFrame(restore); });
     });
   }
 }
@@ -181,16 +188,19 @@ function attButtons(a: Attention): string {
 export function toolHtml(t: ToolCall, next = false): string {
   const icon = Object.hasOwn(TOOL_ICON, t.tool) ? TOOL_ICON[t.tool] : "•";
   const state = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${t.status === "unknown" ? "?" : "✗"}</span>`;
-  // (the next UI: no empty code chip, which drew as a dash: "Ran Python —")
-  const chip = next && !t.summary?.trim() ? "" : ` <code>${esc(t.summary ?? "")}</code>`;
+  // (the next UI: a Python call without a line of its own says its code's; no empty code chip, which drew as a dash:
+  //  "Ran Python —")
+  const ran = next ? toolInput(t.tool, t.name, t.input) : undefined;
+  const line = next && !t.summary?.trim() ? codeLine(ran) : t.summary ?? "";
+  const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
   const label = t.tool === "terminal" ? `<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(t.name ?? t.tool)}${chip}`;
   const meta = [t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
-  const input = next && typeof t.input === "string" && t.input.trim() ? `<pre class="in">${esc(t.input.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
+  const input = ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
   const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(t.output)}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (open while it runs, so its output streams in view; closed once it's done)
-  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}" data-k="tool:${esc(String(t.call))}"${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
+  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }
 
 export function artifactIcon(a: Artifact) {
@@ -255,15 +265,16 @@ function turnMeta(turn: Turn, next = false): string {
   const when = new Date(turn.started);
   const ago = (() => { const s = Math.max(0, (Date.now() - turn.started) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; })();
   const rows = [["New input", u.input_tokens], ...(u.cache_read_tokens !== undefined ? [["Read from cache", u.cache_read_tokens]] : []), ...(u.cache_write_tokens !== undefined ? [["Written to cache", u.cache_write_tokens]] : []), ["Output", u.output_tokens]] as [string, number][];
-  const time = secs > 0 ? `<details class="meta" data-k="meta:time"><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
+  const time = secs > 0 ? `<details class="meta"${next ? ` data-k="meta:time"` : ""}><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
   // (the next UI: how fast the model read and wrote, where it's known (a model on this browser's GPU most of all), and
   //  what the turn cost, as its provider reported)
   const usd = next && typeof raw.cost_usd === "number" && Number.isFinite(raw.cost_usd) && raw.cost_usd >= 0 ? raw.cost_usd : undefined;
   const cost = usd !== undefined ? ` · <span class="cost" title="What this turn cost, as its provider reported">$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}</span>` : "";
   const tps = (x: number) => (x >= 100 ? Math.round(x).toLocaleString() : x.toFixed(1));
   const pt = next ? num(raw.prefill_tps) : 0, dt = next ? num(raw.decode_tps) : 0;
-  const speed = pt || dt ? ` · <span class="speed" title="How fast the model read its input and wrote its output">${[pt ? `input ${fmt(u.input_tokens)} at ${tps(pt)} tok/s` : "", dt ? `output ${fmt(u.output_tokens)} at ${tps(dt)} tok/s` : ""].filter(Boolean).join(" · ")}</span>` : "";
-  return `<div class="status done">${time}<details class="meta" data-k="meta:tokens"><summary>${fmt(total)} tokens</summary><span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span></details>${speed}${cost}</div>`;
+  // (each its own piece, so a narrow chat wraps between them rather than cutting the second off)
+  const speed = [pt ? `input ${fmt(u.input_tokens)} at ${tps(pt)} tok/s` : "", dt ? `output ${fmt(u.output_tokens)} at ${tps(dt)} tok/s` : ""].filter(Boolean).map((x) => ` · <span class="speed" title="How fast the model read its input and wrote its output">${x}</span>`).join("");
+  return `<div class="status done">${time}<details class="meta"${next ? ` data-k="meta:tokens"` : ""}><summary>${fmt(total)} tokens</summary><span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span></details>${speed}${cost}</div>`;
 }
 
 /** The Working line's live figures: a streaming model's speed and tokens so far; a model that answers all at once,
@@ -278,12 +289,17 @@ export function liveWords(turn: Turn): string {
 
 const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;
 /** A model getting ready on this browser's GPU: its one line and a bar while it downloads and loads; then one quiet line
- *  (ready, how long, downloaded or loaded from this browser); or what went wrong. */
-export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>): string {
+ *  (ready, how long, downloaded or loaded from this browser); or what went wrong. `stopped`: its turn ended (or its agent
+ *  is gone) before it was ready: how far it got, and nothing that moves. */
+export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped = false): string {
   if (p.state === "ready") return `<div class="model-prep ready" data-prep="ready">${esc(p.text)}</div>`;
   if (p.state === "failed") return `<div class="model-prep failed" data-prep="failed" role="alert">${esc(p.text)}</div>`;
-  const frac = p.state === "download" && p.total ? Math.min(1, (p.done ?? 0) / p.total) : p.frac;
-  const bytes = p.state === "download" && p.total ? ` · ${GB(p.done ?? 0)} of ${GB(p.total)}` : p.frac !== undefined ? ` · ${Math.round(p.frac * 100)}%` : "";
+  // (how far: the bytes where they're said, else the fraction)
+  const total = p.state === "download" && p.total ? p.total : 0;
+  const byBytes = total > 0 && p.done !== undefined;
+  const frac = byBytes ? Math.min(1, p.done! / total) : p.frac;
+  const bytes = byBytes ? ` · ${GB(p.done!)} of ${GB(total)}` : p.frac !== undefined ? ` · ${Math.round(p.frac * 100)}%${total ? ` of ${GB(total)}` : ""}` : total ? ` · ${GB(total)}` : "";
+  if (stopped) return `<div class="model-prep stopped" data-prep="stopped">${esc(p.text)}${esc(bytes)} · stopped</div>`;
   const bar = typeof frac === "number" && Number.isFinite(frac) ? `<progress max="1" value="${frac.toFixed(4)}"></progress>` : `<progress></progress>`;
   const sub = p.state === "download" ? `<small>once; kept in this browser</small>` : "";
   return `<div class="model-prep" data-prep="${cls(p.state, ["download", "load", "shaders"])}"><div class="prep-line"><span class="spinner"></span><span class="prep-text">${esc(p.text)}${esc(bytes)} ${sub}</span></div>${bar}</div>`;

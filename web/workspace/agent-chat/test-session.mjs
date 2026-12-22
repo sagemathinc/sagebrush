@@ -45,6 +45,22 @@ const pairing = (answer = "ok", link = null) => {
   check(new ChatSession(hb).state.threads.length === 1, "kept threads that aren't a list: a new chat instead");
 }
 
+// kept threads with a search's words in them (a review, Dec 22: withheld words are never kept): dropped as they're read,
+// and the chats written again without them once the host can draw; a Python call's code stays
+{
+  const { h, host: hs } = host();
+  const kept = () => ({ threads: [{ id: "k", title: "K", artifacts: [], applied_seq: 3, entries: [{ kind: "turn", turn_id: "t", state: "completed", outcome: "completed", parts: [], attention: {}, started: 0, tools: { a: { call: "a", tool: "WebSearch", name: "WebSearch", input: "orchid colors", status: "ok", output: "" }, b: { call: "b", tool: "run_python", name: "Ran Python", input: "print(1)", status: "ok", output: "" } } }] }], current: "k" });
+  h.kept = kept();
+  const s = new ChatSession(hs);
+  check(!/orchid/.test(JSON.stringify(s.state)) && h.stored === null, "a kept search's words: dropped as the chats are read, nothing written before the host can draw", s.state);
+  s.endInterrupted();
+  check(h.stored && !/orchid/.test(JSON.stringify(h.stored)) && /print\(1\)/.test(JSON.stringify(h.stored)), "…then the chats are kept without them; a Python call's code stays", h.stored);
+  const { h: h2, host: hs2 } = host();
+  h2.kept = kept(); delete h2.kept.threads[0].entries[0].tools.a;
+  new ChatSession(hs2).endInterrupted();
+  check(h2.stored === null, "nothing to drop: nothing written");
+}
+
 // the person's message: empty, inert, a note
 {
   const { h, host: hs } = host({ mayDemo: () => false });

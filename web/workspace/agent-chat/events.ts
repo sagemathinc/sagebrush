@@ -8,7 +8,7 @@
 // `artifact` (a document, file or diff the turn produced, shown beside the
 // chat).
 
-import { webSummary } from "../agent-egress";
+import { isWebTool, webSummary } from "../agent-egress";
 
 export type TurnOutcome = "completed" | "interrupted" | "error";
 
@@ -81,7 +81,7 @@ export interface ToolCall {
   tool: string;
   name?: string;
   summary?: string;
-  /** what it was given to run (a Python call's code), shown above its output; capped at TOOL_INPUT_MAX */
+  /** what it was given to run (a Python call's code, no other tool's: toolInput), shown above its output */
   input?: string;
   status: string; // "running" until finished
   output: string;
@@ -226,6 +226,21 @@ export const count = (v: unknown): number | undefined => (typeof v === "number" 
 
 /** The most of a tool's input (its code) a thread keeps. */
 export const TOOL_INPUT_MAX = 16_000;
+/** A tool's input as the thread keeps it and the view shows it: a Python call's code, capped. Any other tool's is dropped
+ *  (what a search or a fetch was given is withheld from its row, webSummary: never kept, so never stored or shown). */
+export function toolInput(tool: unknown, name: unknown, input: unknown): string | undefined {
+  if (tool !== "run_python" || isWebTool(name) || typeof input !== "string" || !input) return undefined;
+  return input.slice(0, TOOL_INPUT_MAX);
+}
+/** Drops from a thread kept from before every tool input toolInput doesn't keep. True if there was one. */
+export function dropWithheldInputs(thread: Thread): boolean {
+  let dropped = false;
+  for (const e of Array.isArray(thread?.entries) ? thread.entries : []) {
+    if (e?.kind !== "turn") continue;
+    for (const t of Object.values(e.tools ?? {})) if (t?.input !== undefined && toolInput(t.tool, t.name, t.input) === undefined) { delete t.input; dropped = true; }
+  }
+  return dropped;
+}
 /** A Python call's row line: its first line of code that says something (not blank, not only a comment), else its
  *  first comment, else none. A model's code may start with a blank line ("\nimport re"), and the row then read "Ran
  *  Python" with an empty chip. */
@@ -262,7 +277,8 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
   if (e.seq !== thread.applied_seq + 1) return false;
   thread.applied_seq = e.seq;
   const turn = turnOf(thread, e.turn_id, time);
-  const last = turn.parts[turn.parts.length - 1];
+  // (a model getting ready isn't part of what the agent says: Thinking goes on across its card, as if it weren't there)
+  const last = turn.parts.findLast((p) => p.kind !== "prep");
   switch (e.type) {
     case "turn_started":
       turn.state = "running";
@@ -298,11 +314,14 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       // (`at`: the event that began it, its stable key in the view, whatever parts come and go around it)
       else if (e.text.trim()) turn.parts.push({ kind: "thinking", text: e.text, at: e.seq });
       break;
-    case "tool_call_started":
-      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary), ...(typeof e.input === "string" && e.input ? { input: e.input.slice(0, TOOL_INPUT_MAX) } : {}), status: "running", output: "" });
-      // (a call started again under the same id (an agent's retry) keeps its one row)
-      if (!turn.parts.some((x) => x.kind === "tool" && x.call === e.call)) turn.parts.push({ kind: "tool", call: e.call });
+    case "tool_call_started": {
+      const input = toolInput(e.tool, e.name, e.input);
+      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary), ...(input !== undefined ? { input } : {}), status: "running", output: "" });
+      // (a call started again under the same id (an agent's retry) is a part again, as always; the next UI draws its one
+      //  row, where it first came: view.ts)
+      turn.parts.push({ kind: "tool", call: e.call });
       break;
+    }
     case "tool_output": {
       const tool = own(turn.tools, e.call);
       if (tool) tool.output += e.text;

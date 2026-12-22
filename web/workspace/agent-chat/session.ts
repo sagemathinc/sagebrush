@@ -1,7 +1,7 @@
 // The agents chat's conversation, apart from any page that draws it (the Agents page, and the chat panel to come): the
 // threads, the person's messages and their queue, the paired agent's turns and permission cards, and a scripted turn
 // where the page offers one. Drawing, persistence and the page's words are the host's, passed in.
-import { apply, awayTurn, newThread, runningTurn, type Draft, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
+import { apply, awayTurn, dropWithheldInputs, newThread, runningTurn, type Draft, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
 import type { AgentPairing } from "../agent-pair";
 import { PermissionCards } from "../agent-cards";
 import { digestGate, DIGEST_CHARGE } from "../agent-relay";
@@ -64,9 +64,15 @@ export class ChatSession {
   private readonly local = new Map<string, { turn: LocalTurn; turn_id: string }>(); // scripted turns, by thread
   private readonly liveRunning = new Set<string>(); // threads with a turn of the paired agent running
 
+  /** the kept chats held what may not be kept (dropWithheldInputs): written again without it, once the host can draw */
+  private readonly rewrite: boolean = false;
+
   constructor(private readonly host: SessionHost) {
     const kept = host.load();
-    if (kept && Array.isArray(kept.threads) && kept.threads.length > 0) this.state = kept;
+    if (kept && Array.isArray(kept.threads) && kept.threads.length > 0) {
+      this.state = kept;
+      this.rewrite = kept.threads.map(dropWithheldInputs).includes(true);
+    }
     else {
       const t = newThread(id(), "New chat");
       this.state = { threads: [t], current: t.id };
@@ -85,6 +91,7 @@ export class ChatSession {
       if (r.agent && t.agent_instance) this.setAway(t, r);
       else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
     }
+    if (this.rewrite) this.save();
   }
 
   private setAway(t: Thread, r: Turn) {

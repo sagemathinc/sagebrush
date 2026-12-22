@@ -15,7 +15,11 @@
 //     and so is a macro that names itself or writes one argument out many times. A chat can't redefine a command KaTeX
 //     itself has (\le, \frac: its math must mean what it says), and a formula that would still expand past a bound
 //     (expandedSize) is shown as a short note, not typeset: one message can never make every later formula freeze the
-//     page. Reading a chat's definitions is linear in its text, and each message is read once.
+//     page. A message's math is found by the Markdown renderer's own reading, and each message is
+//     read once.
+
+import { mathOf } from "../markdown";
+import type { Thread, UserEntry } from "../workspace/agent-chat/events";
 
 const bb = (l: string) => `\\mathbb{${l}}`;
 const op = (t: string) => `\\operatorname{${t}}`;
@@ -84,15 +88,36 @@ function unescaped(s: string, i: number): boolean {
   while (i - n - 1 >= 0 && s[i - n - 1] === "\\") n++;
   return n % 2 === 0;
 }
+/** `s` with its TeX comments (an unescaped % to the end of its line) blanked, each character a space: KaTeX reads no
+ *  definition in a comment (`\def\foo{1}%\def\foo{2}`: \foo is 1), and the indices stay those of `s`. Linear. */
+function uncommented(s: string): string {
+  if (!s.includes("%")) return s;
+  let out = "", at = 0;
+  for (let i = s.indexOf("%"); i >= 0; i = s.indexOf("%", i + 1)) {
+    if (i < at || !unescaped(s, i)) continue;
+    let j = s.indexOf("\n", i);
+    if (j < 0) j = s.length;
+    out += s.slice(at, i) + " ".repeat(j - i);
+    at = i = j;
+  }
+  return out + s.slice(at);
+}
+/** How many arguments KaTeX gives a macro whose expansion is the string `body`: #1, #2, ... while each is there (it
+ *  reads no declared count). */
+const katexArgs = (body: string) => { let n = 0; const b = body.replace(/##/g, ""); while (b.includes(`#${n + 1}`)) n++; return n; };
 
-export interface Extracted { macros: Record<string, string>; refused: { name: string; why: string }[]; spans: [number, number][] }
+/** A definition read: its name, its expansion and whether it's a \providecommand (which defines only a name not yet
+ *  defined: in the chat so far, or one of ours). */
+export type Def = { name: string; body: string; provide: boolean };
+export interface Extracted { macros: Record<string, string>; defs: Def[]; refused: { name: string; why: string }[]; spans: [number, number][] }
 
 /** The macro definitions in a piece of TeX (a math span): \newcommand, \renewcommand, \providecommand (with [n]
  *  arguments, no optional default), \def and \gdef (with #1..#n in order) and \DeclareMathOperator(*). `spans`: where each
  *  kept definition is in `s` (the math rendered without them: it already applies them as macros). Linear in `s`. */
 export function parseDefinitions(s: string): Extracted {
-  const out: Record<string, string> = {}, refused: Extracted["refused"] = [], spans: [number, number][] = [];
+  const out: Record<string, string> = {}, defs: Def[] = [], refused: Extracted["refused"] = [], spans: [number, number][] = [];
   if (s.length > LIMITS.textBytes) s = s.slice(0, LIMITS.textBytes);
+  s = uncommented(s);
   const br = braceMatches(s);
   const re = /\\(newcommand|renewcommand|providecommand|DeclareMathOperator|gdef|def)(\*?)/g;
   let m: RegExpExecArray | null, attempts = 0, kept = 0;
@@ -134,83 +159,46 @@ export function parseDefinitions(s: string): Extracted {
     // (an argument written out many times multiplies whatever it's given, and nested uses multiply again: a few hundred
     //  copies, used twice, is a formula of millions of symbols that freezes the page; a few uses cover real notation)
     if (uses.length) { const per = new Map<number, number>(); for (const n of uses) per.set(n, (per.get(n) ?? 0) + 1); if ([...per.values()].some((c) => c > LIMITS.uses)) { refused.push({ name, why: `an argument used more than ${LIMITS.uses} times` }); continue; } }
+    let x = body;
     if (kind === "DeclareMathOperator") {
       if (/[\\{}]/.test(body.replace(/\\[,;: !]|\\text\{[^{}]*\}|\\mathrm\{[^{}]*\}|\\operatorname/g, ""))) { refused.push({ name, why: "an operator name with commands in it" }); continue; }
-      out[name] = `\\operatorname${star ? "*" : ""}{${body}}`;
-    } else if (!(kind === "providecommand" && name in out)) out[name] = body;
+      x = `\\operatorname${star ? "*" : ""}{${body}}`;
+    } else if (katexArgs(body) < args) {
+      // (KaTeX counts a string macro's arguments by the #n in it: \newcommand{\first}[2]{#1} would take one, leaving
+      //  the second argument in the formula; its declared arguments read and the unused ones dropped, as LaTeX does)
+      x = `\\@firstoftwo{${body}}{${Array.from({ length: args }, (_, k) => `#${k + 1}`).join("")}}`;
+    }
+    const provide = kind === "providecommand";
+    defs.push({ name, body: x, provide });
+    if (!(provide && name in out)) { delete out[name]; out[name] = x; }
     kept = Object.keys(out).length;
     spans.push([m.index, g.end]);
   }
-  return { macros: out, refused, spans };
+  return { macros: out, defs, refused, spans };
 }
 
-/** The end of the first `close` at or after `from` in `t` (or -1), remembering the last answer: a text of many unclosed
- *  openers is searched once, not once per opener. */
-function finder(t: string, close: string) {
-  let lastFrom = -1, lastAt = -1;
-  return (from: number) => {
-    if (lastFrom !== -1 && from >= lastFrom && (lastAt === -1 || from <= lastAt)) return lastAt;
-    lastFrom = from; lastAt = t.indexOf(close, from);
-    return lastAt;
-  };
-}
-/** The math of a chat message's Markdown, as its renderer (web/markdown.ts) reads it: what's inside $…$ (no space just
- *  inside the dollars, no digit right after), $$…$$, \(…\) and \[…\]; outside code (``` and ~~~ fences, indented code,
- *  `inline`). Linear in the text. */
+/** The math of a chat message's Markdown: what its renderer (web/markdown.ts) draws as math, by the renderer's own
+ *  reading, so what is code, a price, a list or a quote is what the person sees. */
 export function mathSpans(text: string): string[] {
-  // (code isn't math: fences (``` or ~~~), an indented block after a blank line, inline code)
-  const t = text
-    .replace(/```[\s\S]*?(```|$)/g, " ")
-    .replace(/^ {0,3}~~~[^\n]*\n[\s\S]*?(?:^ {0,3}~~~[^\n]*$|(?![\s\S]))/gm, " ")
-    .replace(/(^|\n[ \t]*\n)((?:(?: {4}|\t)[^\n]*(?:\n|$))+)/g, "$1 ")
-    .replace(/`[^`\n]*`/g, " ");
-  const out: string[] = [];
-  const dd = finder(t, "$$"), bk = finder(t, "\\]"), pr = finder(t, "\\)");
-  for (let i = 0; i < t.length; i++) {
-    const c = t[i];
-    if (c === "\\") {
-      const n = t[i + 1];
-      if (n === "[" || n === "(") {
-        const j = (n === "[" ? bk : pr)(i + 2);
-        if (j > i + 2) { out.push(t.slice(i + 2, j)); i = j + 1; continue; }
-      }
-      i++; // (an escaped character: \$ is a dollar)
-      continue;
-    }
-    if (c !== "$") continue;
-    if (t[i + 1] === "$") {
-      const j = dd(i + 2);
-      if (j > i + 2) { out.push(t.slice(i + 2, j)); i = j + 1; continue; }
-      i++;
-      continue;
-    }
-    // ($x$: as the renderer: no space after the opening dollar or before the closing one, no digit after it, one line)
-    if (/\s/.test(t[i + 1] ?? " ")) continue;
-    let j = i + 1;
-    while (j < t.length && t[j] !== "$" && t[j] !== "\n") j += t[j] === "\\" ? 2 : 1;
-    if (t[j] !== "$" || /\s/.test(t[j - 1]) || /[0-9]/.test(t[j + 1] ?? "")) { if (t[j] !== "$") i = j - 1; continue; }
-    out.push(t.slice(i + 1, j));
-    i = j;
-  }
-  return out;
+  // (no closing delimiter, no math: a text of unclosed openers alone is never read)
+  if (!/\\[\])]/.test(text) && text.indexOf("$") === text.lastIndexOf("$")) return [];
+  return mathOf(text, { remote: "click" });
 }
 
 // (each message's own definitions, kept as it's read once: a chat's macros are asked for at each formula drawn, so a
-//  message is parsed once, not at every redraw; the most recent MEMO_MAX messages)
-const MEMO_MAX = 4000;
-const memo = new Map<string, Record<string, string> | null>();
-function definitionsOf(text: string): Record<string, string> | null {
-  let v = memo.get(text);
-  if (v !== undefined || memo.has(text)) { memo.delete(text); memo.set(text, v ?? null); return v ?? null; }
+//  message is parsed once, not at every redraw. Only the messages of the last chat asked for: a reply that streams is a
+//  longer text each time, and each shorter one kept would hold the whole reply again)
+let memo = new Map<string, Map<string, Def> | null>();
+/** A message's definitions, in order, one a name: the last one that isn't a \providecommand, else its first
+ *  \providecommand (which defines it only if the chat hasn't yet). */
+function definitionsOf(text: string): Map<string, Def> | null {
+  let v: Map<string, Def> | null = null;
   // (most messages define nothing: a cheap test first)
-  if (!/\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator|g?def)(?![A-Za-z])/.test(text)) v = null;
-  else {
-    const all: Record<string, string> = {};
-    for (const span of mathSpans(text)) { const { macros } = parseDefinitions(span); for (const [k, x] of Object.entries(macros)) { delete all[k]; all[k] = x; } }
-    v = Object.keys(all).length ? all : null;
+  if (/\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator|g?def)(?![A-Za-z])/.test(text)) {
+    const all = new Map<string, Def>();
+    for (const span of mathSpans(text)) for (const d of parseDefinitions(span).defs) { if (d.provide && all.has(d.name)) continue; all.delete(d.name); all.set(d.name, d); }
+    v = all.size ? all : null;
   }
-  memo.set(text, v);
-  if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value!);
   return v;
 }
 
@@ -218,11 +206,14 @@ function definitionsOf(text: string): Record<string, string> | null {
  *  expands past the limits (expandedSize) is left out. `builtin(name)`: true for a command KaTeX itself defines (\le,
  *  \frac, ...): a chat can't redefine those, so the math a person sees means what it says. */
 export function macrosOfTexts(texts: Iterable<string>, builtin?: (name: string) => boolean): Record<string, string> {
-  const all: Record<string, string> = {};
+  const all: Record<string, string> = {}, read: typeof memo = new Map();
   for (const text of texts) {
-    const d = definitionsOf(text);
-    if (d) for (const [k, v] of Object.entries(d)) { delete all[k]; all[k] = v; }
+    let d = read.get(text) ?? memo.get(text);
+    if (d === undefined) d = definitionsOf(text);
+    read.set(text, d);
+    if (d) for (const [k, v] of d) { if (v.provide && (k in all || k in BUILTIN_MACROS || builtin?.(k))) continue; delete all[k]; all[k] = v.body; }
   }
+  memo = read;
   let names = Object.keys(all);
   if (names.length > LIMITS.macros) names = names.slice(-LIMITS.macros);
   if (builtin) names = names.filter((k) => !builtin(k));
@@ -245,7 +236,8 @@ export function chatMacros(texts?: Iterable<string> | null, builtin?: (name: str
  *  or a {group}; its count: the highest #n in its body); Infinity past LIMITS.tokens symbols or LIMITS.steps
  *  expansions. A formula past it isn't typeset (it would freeze the page). Bounded work: at most `tokens` held at once. */
 export function expandedSize(tex: string, macros: Record<string, string>): number {
-  const toks = (s: string) => s.match(/\\[A-Za-z]+|\\[^A-Za-z]|#[1-9]|[^\s]/g) ?? [];
+  // (KaTeX reads @ as a letter in a command's name)
+  const toks = (s: string) => s.match(/\\[A-Za-z@]+|\\[^A-Za-z@]|#[1-9]|[^\s]/g) ?? [];
   const bodies = new Map<string, { toks: string[]; n: number }>();
   const bodyOf = (name: string) => {
     let b = bodies.get(name);
@@ -270,7 +262,12 @@ export function expandedSize(tex: string, macros: Record<string, string>): numbe
   };
   while (input.length) {
     const t = input.pop()!;
-    if (Object.hasOwn(macros, t)) {
+    if (t === "\\@firstoftwo") {
+      // (KaTeX's: its first argument, the second dropped; a macro's unused declared arguments, above)
+      if (++steps > LIMITS.steps) return Infinity;
+      const a = arg(); arg();
+      for (let k = a.length - 1; k >= 0; k--) input.push(a[k]);
+    } else if (Object.hasOwn(macros, t)) {
       if (++steps > LIMITS.steps) return Infinity;
       const { toks: body, n } = bodyOf(t);
       const args: string[][] = [];
@@ -299,6 +296,59 @@ export function withoutDefinitions(tex: string): string {
   if (!/\\(?:newcommand|renewcommand|providecommand|DeclareMathOperator|g?def)(?![A-Za-z])/.test(tex)) return tex;
   const { spans } = parseDefinitions(tex);
   let out = "", at = 0;
-  for (const [a, b] of spans) { out += tex.slice(at, a); at = b; }
-  return out + tex.slice(at);
+  // (what was on either side stays apart, as KaTeX reads it: a command's name ends where the definition began
+  //  (\sin\def\o{a}x is \sin x), and a \def, unlike a \newcommand, is something there, so what follows it (a script, a
+  //  row's [size]) doesn't go to what came before: \relax in its place)
+  const join = (next: string) => {
+    if (gap && /^\s*[\^_'[]/.test(next)) out += "\\relax ";
+    else if (/\\[A-Za-z@]+$/.test(out) && /^[A-Za-z@]/.test(next)) out += " ";
+    out += next;
+  };
+  let gap = false;
+  for (const [a, b] of spans) { join(tex.slice(at, a)); gap = /^\\g?def/.test(tex.slice(a, a + 5)); at = b; }
+  join(tex.slice(at));
+  return out;
+}
+
+/** A chat's messages' text, in the order they're shown: the person's and its agents' replies, a message steered into a
+ *  turn in its place there (as page/render.ts draws it), not again on its own. */
+export function chatTexts(thread: Thread): string[] {
+  const users = new Map<string, UserEntry>();
+  for (const e of thread.entries) if (e.kind === "user") users.set(e.id, e);
+  const inline = new Set<string>();
+  for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
+  const out: string[] = [];
+  for (const e of thread.entries) {
+    if (e.kind === "user") { if (!inline.has(e.id)) out.push(e.text); }
+    else for (const p of e.parts) {
+      if (p.kind === "message") out.push(p.text);
+      else if (p.kind === "steer") { const u = users.get(p.id); if (u) out.push(u.text); }
+    }
+  }
+  return out;
+}
+
+/** The page's math module (web/math.ts), loaded when there's math. */
+export interface MathModule {
+  typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string }): void;
+  defines?(name: string): boolean;
+}
+// (each chat's macros as last typeset; when they change, by a definition that comes, changes or goes, the whole chat is
+//  typeset again, so an earlier use renders too (William, Dec 20: "chat should be able to define macros so they work
+//  there") and none is left as it no longer is)
+const typesetWith = new Map<string, string>();
+/** The math under `el`, a part of `thread` just drawn, typeset with the chat's macros; `log`: the chat's whole view, while
+ *  it's the one shown. An `el` without math counts too once the chat has some: it may be a reply whose definition was
+ *  revised away. */
+export async function typesetChat(load: () => Promise<MathModule>, el: Element, thread: Thread, log: () => Element | null): Promise<void> {
+  if (!el.querySelector(".math[data-tex]") && !typesetWith.has(thread.id)) return;
+  const m = await load();
+  // (a chat's macros never redefine KaTeX's own commands; a formula too large with them is a note, not typeset)
+  const macros = chatMacros(chatTexts(thread), typeof m.defines === "function" ? m.defines : undefined);
+  const tex = (s: string) => chatTex(s, macros);
+  m.typeset(el, { macros, tex });
+  const key = JSON.stringify(macros), was = typesetWith.get(thread.id);
+  typesetWith.set(thread.id, key);
+  const all = log();
+  if (was !== undefined && was !== key && all && all !== el) m.typeset(all, { macros, tex });
 }

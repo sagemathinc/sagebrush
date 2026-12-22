@@ -8,7 +8,7 @@
 // (the classic page), the view as it always was.
 //   CHROME=chromium bun web/workspace/agent-chat/test-view-keep-page.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "../../test-port.mjs";
@@ -40,7 +40,8 @@ const draw = () => {
 const ev = (chat: string, turn: string, e: any) => { apply(chats[chat], { seq: ++seq[chat], turn_id: turn, ...e }, 1000); if (chat === shown) draw(); };
 // (a chat switch: everything drawn again from nothing)
 const show = (chat: string) => { shown = chat; log.innerHTML = ""; nodes.clear(); draw(); };
-const row = (call: string) => document.querySelector<HTMLDetailsElement>('details.tool[data-k="tool:' + call + '"]');
+// (a row by its key; the classic view has none: its last row)
+const row = (call: string) => next ? document.querySelector<HTMLDetailsElement>('details.tool[data-k="tool:' + call + '"]') : [...document.querySelectorAll<HTMLDetailsElement>("details.tool")].at(-1);
 (window as any).t = { ev, show, row, codeLine, classic: () => { next = false; } };
 (window as any).ready = true;
 `);
@@ -50,6 +51,8 @@ if (!built.success) {
   process.exit(1);
 }
 writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>view keep test</title><style>pre{max-height:60px;overflow:auto}</style><div id="log"></div><script type="module" src="/vk.js"></script>`);
+// (the page's rules for a turn's status line)
+const css = readFileSync(join(here, "..", "..", "agents", "index.html"), "utf8").split("\n").filter((l) => /^\s*\.status\b/.test(l)).join("\n");
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   const p = new URL(req.url).pathname;
   if (p === "/vk.js") return new Response(Bun.file(join(site, "vk.js")), { headers: { "content-type": "text/javascript" } });
@@ -161,6 +164,20 @@ try {
   await E("a", "u1", { type: "turn_state", state: "done again" });
   await settle();
   check((await open("c1")) && !(await open("c2")), "a row the person closes stays closed as the turn is drawn again");
+
+  // ---- scrolled into an output while Thinking streams: its place holds at every frame (a review, Dec 22)
+  await click("c1");
+  await click("c1");
+  await ev(`(async () => { t.row("c1").querySelector("pre.out").scrollTop = 120; await new Promise((r) => setTimeout(r, 50)); })()`);
+  await E("a", "u3", { type: "turn_started" });
+  const tops = await ev(`(async () => { const tops = []; for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(() => { t.ev("a", "u3", { type: "thinking_delta", text: "more " }); queueMicrotask(() => { tops.push(t.row("c1").querySelector("pre.out").scrollTop); r(); }); })); return tops; })()`);
+  check(tops.length === 10 && tops.every((y) => y === 120), "Thinking streams at every frame: the opened output keeps its scroll in each", tops);
+
+  // ---- the footer's speeds in a 320 px chat, with the page's own styles: whole, wrapped, not cut off (a review, Dec 22)
+  await E("a", "u3", { type: "turn_usage", usage: { input_tokens: 128481, output_tokens: 11988, prefill_tps: 1210, decode_tps: 91.1 } });
+  await E("a", "u3", { type: "turn_finished", outcome: "completed" });
+  const foot = await ev(`(() => { const st = document.createElement("style"); st.textContent = ${JSON.stringify(css)}; document.head.append(st); const f = [...document.querySelectorAll(".status.done")].at(-1).cloneNode(true); const box = document.createElement("div"); box.style.cssText = "position:absolute;left:0;top:0;width:320px"; box.append(f); document.body.append(box); const r = { width: f.scrollWidth, speeds: [...f.querySelectorAll(".speed")].map((x) => x.getBoundingClientRect().right) }; box.remove(); st.remove(); return r; })()`);
+  check(foot.speeds.length === 2 && foot.width <= 320 && foot.speeds.every((x) => x <= 320), "the footer's speeds fit a 320 px chat", foot);
 
   // ---- the classic page (no next): as before, a redraw draws each row as its default, and an empty chip is drawn
   await ev(`t.classic(), true`);

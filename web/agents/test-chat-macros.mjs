@@ -29,7 +29,7 @@ for (const t of shot) ok(renders(t, chatMacros(null)) === true, `screenshot math
 ok(renders("\\LL_p", chatMacros(null)) !== true, "\\LL isn't built in: it must be defined in the chat");
 
 // ---- the math of a message
-const sample = "a $x$ b $$y$$ \\(z\\) \\[w\\] `$code$` ```\n$fence$\n``` costs \\$5 and \\$6";
+const sample = "a $x$ b $$y$$ \\(z\\) \\[w\\] `$code$`\n```\n$fence$\n```\ncosts \\$5 and \\$6";
 ok(JSON.stringify(mathSpans(sample)) === JSON.stringify(["x", "y", "z", "w"]), "math spans: $, $$, \\( \\), \\[ \\]; not code, not escaped dollars", mathSpans(sample));
 
 // ---- definitions in a chat's messages
@@ -37,7 +37,7 @@ const chat1 = [
   "Let me set up notation: $\\newcommand{\\LL}{\\mathcal{L}}$ and $\\DeclareMathOperator{\\Reg}{Reg}$.",
   "Then $\\ord_p(\\LL_p^*(E,0))$ and $\\Reg(E)$.",
   "Also $$\\def\\pair#1#2{\\langle #1, #2 \\rangle} \\pair{P}{Q}$$ and $\\gdef\\hh{\\hat h}$ and $\\renewcommand{\\phi}{\\varphi}$",
-  "Here is `$\\newcommand{\\incode}{x}$` in code, and ```\n$\\newcommand{\\infence}{x}$\n```",
+  "Here is `$\\newcommand{\\incode}{x}$` in code, and\n```\n$\\newcommand{\\infence}{x}$\n```",
 ];
 const M = chatMacros(chat1);
 ok(M["\\LL"] === "\\mathcal{L}" && M["\\Reg"] === "\\operatorname{Reg}" && M["\\pair"] === "\\langle #1, #2 \\rangle" && M["\\hh"] === "\\hat h" && M["\\phi"] === "\\varphi", "the chat's \\newcommand, \\DeclareMathOperator, \\def, \\gdef and \\renewcommand", M);
@@ -120,6 +120,95 @@ ok(Object.keys(parseDefinitions(String.raw`\newcommand{\A}{a}\definecolor{x}{rgb
   ok(JSON.stringify(mathSpans("a\n~~~\n$\\def\\x{1}$\n~~~\nb $y$")) === JSON.stringify(["y"]), "a ~~~ fence isn't math", mathSpans("a\n~~~\n$\\def\\x{1}$\n~~~\nb $y$"));
   ok(JSON.stringify(mathSpans("text\n\n    $\\def\\x{1}$\n\nb $y$")) === JSON.stringify(["y"]), "an indented code block isn't math", mathSpans("text\n\n    $\\def\\x{1}$\n\nb $y$"));
   ok(Object.keys(parseDefinitions(String.raw`a \\def\x{1}`).macros).length === 0, "\\\\def (a line break, then def) isn't a definition");
+}
+
+// ---- a chat's macros mean what KaTeX's own definitions mean (a review, Dec 21: an unused declared argument, a
+//      comment, a \providecommand of a name already defined)
+{
+  const { chatTex } = await import("./chat-macros.ts");
+  const { defines } = await import("../math.ts");
+  // (what a formula says: KaTeX's MathML, its annotation (the source) left out)
+  // (a throw said as its message: with #1 and #3 but no #2, KaTeX given the body alone fails with a TypeError)
+  const said = (tex, macros) => { try { return render(tex, macros); } catch (e) { return `threw: ${e.message}`; } };
+  const render = (tex, macros) => katex.renderToString(tex, { macros: { ...macros }, output: "mathml", throwOnError: false, strict: "ignore" }).replace(/<annotation[\s\S]*?<\/annotation>/g, "").replace(/<[^>]+>/g, "");
+  // (as the page renders `tex` in a chat whose messages are `msgs`; as KaTeX renders `src`, its definitions its own)
+  const page = (tex, msgs) => { const m = chatMacros(msgs, defines); return said(chatTex(tex, m), m); };
+  const asKatex = (src) => said(src, {});
+  const first = String.raw`\newcommand{\firstarg}[2]{#1}\firstarg{2}{3}+1`;
+  ok(page(first, [`$$${first}$$`]) === "2+1" && asKatex(first) === "2+1", "\\newcommand{\\firstarg}[2]{#1}: its second argument read and dropped (2+1, as KaTeX)", [page(first, [`$$${first}$$`]), asKatex(first)]);
+  const second = String.raw`\def\second#1#2{#2}\second{2}{3}+1`, gap = String.raw`\newcommand{\outer}[3]{#1#3}\outer{a}{b}{c}`;
+  ok(page(second, [`$$${second}$$`]) === asKatex(second) && page(gap, [`$$${gap}$$`]) === asKatex(gap), "\\def with #2 alone, and [3] with #1 and #3: as KaTeX", [page(second, [`$$${second}$$`]), asKatex(second), page(gap, [`$$${gap}$$`]), asKatex(gap)]);
+  ok(page(String.raw`\firstarg{x}{y}`, [`$$${first}$$`]) === "x", "used in another formula of the chat: the same");
+  const comment = "\\def\\foo{1}%\\def\\foo{2}\n\\foo";
+  ok(page(comment, [`$$${comment}$$`]) === "1" && asKatex(comment) === "1", "a definition in a comment isn't one (1, as KaTeX)", page(comment, [`$$${comment}$$`]));
+  ok(page("\\pct{5}", ["$$\\newcommand{\\pct}[1]{#1\\%}% \\renewcommand{\\pct}[1]{0}\n$$"]) === "5%", "an escaped \\% is no comment; what follows the real one is");
+  const msgs = ["$\\newcommand{\\myval}{1}$", "$\\providecommand{\\myval}{2}\\myval$"];
+  ok(page("\\providecommand{\\myval}{2}\\myval", msgs) === "1" && asKatex("\\newcommand{\\myval}{1}\\providecommand{\\myval}{2}\\myval") === "1", "\\providecommand of a name the chat defined: kept as it was (1, as KaTeX)", page("\\providecommand{\\myval}{2}\\myval", msgs));
+  ok(page("\\myval", ["$\\providecommand{\\myval}{2}$"]) === "2" && page("\\QQ", ["$\\providecommand{\\QQ}{Q}$"]) === said("\\mathbb{Q}", {}), "\\providecommand of a new name defines it; of one of ours, keeps ours");
+  ok(page("\\myval", ["$\\providecommand{\\myval}{1}$", "$\\renewcommand{\\myval}{3}$"]) === "3", "a \\renewcommand after it still wins");
+}
+
+// ---- a chat's math is what its Markdown renderer draws as math, and means what KaTeX says (a review, Dec 22)
+{
+  const { chatTex, chatTexts, typesetChat } = await import("./chat-macros.ts");
+  const { defines } = await import("../math.ts");
+  const { render: markdown } = await import("../markdown.ts");
+  const mathml = (tex, macros) => katex.renderToString(tex, { macros: { ...macros }, output: "mathml", throwOnError: false, strict: "ignore" }).replace(/<annotation[\s\S]*?<\/annotation>/g, "");
+  const said = (tex, macros) => mathml(tex, macros).replace(/<[^>]+>/g, "");
+  // (the last formula of a chat, as the page shows it: the messages' Markdown rendered, its formulas with the chat's macros)
+  const last = (...msgs) => { const m = chatMacros(msgs, defines); const el = [...markdown(msgs.at(-1), { remote: "click" }).matchAll(/data-tex="([^"]*)"/g)].at(-1)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&"); return said(chatTex(el, m), m); };
+  const undef = (name) => said(name, {});
+  // (item 4: the arguments a macro declares; item 5: \providecommand)
+  ok(last(String.raw`$\newcommand{\first}[2]{#1}$ $\first{x}{y}$`) === "x", "MR-4: \\first[2]{#1} takes both its arguments", last(String.raw`$\newcommand{\first}[2]{#1}$ $\first{x}{y}$`));
+  ok(last(String.raw`$\def\Original{X}$ $\providecommand{\Original}{Y}$ $\Original$`) === "X", "MR-5: \\providecommand keeps a definition of the same message", last(String.raw`$\def\Original{X}$ $\providecommand{\Original}{Y}$ $\Original$`));
+  // (item 6: code and comments define nothing)
+  const none = {
+    "double-backtick code": "``$\\def\\LL{A}$``\n\n$\\LL$", "code with a backtick in it": "`` ` $\\def\\LL{A}$ ``\n\n$\\LL$",
+    "code across two lines": "`a\n$\\def\\LL{A}$`\n\n$\\LL$", "a quoted ~~~ fence": "> ~~~\n> $\\def\\LL{A}$\n> ~~~\n\n$\\LL$",
+    "a TeX comment": "$$x % \\def\\LL{A}\n$$\n\n$\\LL$", "a fence in a list": "1. a\n\n   ~~~\n   $\\def\\LL{A}$\n   ~~~\n\n$\\LL$",
+  };
+  for (const [what, msg] of Object.entries(none)) ok(!("\\LL" in chatMacros([msg])) && last(msg) === undef("\\LL"), `MR-6: ${what} defines nothing`, last(msg));
+  // (item 17: what the renderer draws as math does)
+  const some = {
+    "after a price": "The cost is $5. Let \\(\\def\\LL{A}\\) be notation. Then \\(\\LL\\).", "indented in a numbered list": "1. notation:\n\n    $\\def\\LL{A}$\n\nThen $\\LL$.",
+    "in a quote": "> $\\def\\LL{A}$\n\nThen $\\LL$.", "in a table": "| a | b |\n|---|---|\n| $\\def\\LL{A}$ | c |\n\nThen $\\LL$.",
+  };
+  for (const [what, msg] of Object.entries(some)) ok(last(msg) === "A", `MR-17: a definition ${what} counts`, last(msg));
+  // (``` within a line opens no fence: the renderer draws what follows as math, so it's read as math)
+  ok(JSON.stringify(mathSpans("and ```\n$x$\n```")) === '["x"]' && /data-tex="x"/.test(markdown("and ```\n$x$\n```")), "math spans: ``` within a line, as the renderer draws it");
+  // (item 8: what's on either side of a definition taken out stays apart)
+  for (const tex of [String.raw`\sin\def\other{a}x`, String.raw`\sin\newcommand{\other}{a}x`, String.raw`x\def\other{a}^2`, String.raw`x\newcommand{\other}{a}^2`, String.raw`a\def\other{b}c+\other`])
+    ok(mathml(chatTex(tex, chatMacros([`$${tex}$`], defines)), chatMacros([`$${tex}$`], defines)) === mathml(tex, {}), `MR-8: ${tex} is drawn as KaTeX draws it`, chatTex(tex, {}));
+  // (item 10: a steer delivered into a turn, defined again in what follows it: the order shown)
+  const steered = { id: "steered", entries: [
+    { kind: "turn", turn_id: "t", parts: [{ kind: "message", id: "m", text: "before" }, { kind: "steer", id: "s" }, { kind: "message", id: "m", text: "$\\renewcommand{\\Steered}{Y}$" }] },
+    { kind: "user", id: "s", text: "$\\newcommand{\\Steered}{X}$" }, { kind: "user", id: "after", text: "$\\Steered$" }] };
+  ok(chatMacros(chatTexts(steered))["\\Steered"] === "Y" && chatTexts(steered).length === 4, "MR-10: a steer is read where it's shown, once", chatTexts(steered));
+  // (item 9: a reply revised to plain text: its definition goes from the math already drawn)
+  const drawn = [];
+  const math = { defines, typeset: (el, o) => drawn.push([el.name, chatTex("\\Later", o.macros), o.macros["\\Later"]]) };
+  const node = (name, has) => ({ name, querySelector: () => (has ? {} : null) });
+  const reply = { kind: "message", id: "m", text: "$\\newcommand{\\Later}{L}$" };
+  const live = { id: "revised", entries: [{ kind: "user", id: "u", text: "$\\Later$" }, { kind: "turn", turn_id: "t", parts: [] }] };
+  const put = (n) => typesetChat(async () => math, n, live, () => node("log", true));
+  await put(node("user", true));
+  live.entries[1].parts.push(reply);
+  await put(node("reply", true));
+  ok(drawn.at(-1)[0] === "log" && drawn.at(-1)[2] === "L", "MR-9: a definition that comes typesets the whole chat again", drawn);
+  reply.text = "plain";
+  await put(node("reply", false));
+  ok(drawn.at(-1)[0] === "log" && drawn.at(-1)[2] === undefined, "MR-9: a reply revised to plain text: the chat typeset again without its definition", drawn);
+  let loads = 0;
+  await typesetChat(async () => (loads++, math), node("plain", false), { id: "no math", entries: [] }, () => null);
+  ok(loads === 0, "a chat without math never loads the math module");
+  // (item 16: a streamed reply: only its latest text is held)
+  const { heapStats } = await import("bun:jsc");
+  const heap = () => { Bun.gc(true); const s = heapStats(); return s.heapSize + s.extraMemorySize; };
+  let text = "$x$";
+  const before = heap();
+  for (let i = 0; i < 2000; i++) { text += String(i).padEnd(32, "abcdefghij"); chatMacros([text]); }
+  const grew = heap() - before;
+  ok(grew < 8e6 && text.length > 64000, `MR-16: a reply streamed in 2,000 pieces holds itself, not its prefixes (${(grew / 1e6).toFixed(1)} MB)`);
 }
 
 // ---- a paper's macros are never learned by reading it
