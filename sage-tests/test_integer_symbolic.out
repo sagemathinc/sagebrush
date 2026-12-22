@@ -39,3 +39,15 @@ Integer(SR(x)) !! TypeError
 Integer(sqrt(2)*sqrt(8)) -> 4
 GF(log(243)/log(3)).order() -> 5
 Mod(2,6) % (log(243)/log(3)-2) -> 2
+Zmod(log(1000)/log(10)) -> Ring of integers modulo 3
+Zmod(log(243)/log(3)) -> Ring of integers modulo 5
+Zmod(pi) !! TypeError
+Zmod(sqrt(2)) !! TypeError
+Zmod(SR(7)/2) !! TypeError
+Zmod(QQ(7)/2) !! TypeError
+Zmod(2.5) !! TypeError
+Zmod(7.0) -> Ring of integers modulo 7
+GF(pi) !! TypeError
+GF(2.5) !! TypeError
+GF(5.0) -> Finite Field of size 5
+GF(SR(5.0)) -> Finite Field of size 5

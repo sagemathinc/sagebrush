@@ -690,6 +690,16 @@ class IntegerModRing_(_ParentMethods):
         return _Integer(0)
 
 
+def _proved_order(order):
+    # (int() alone truncates; a symbolic constant is compared by its proof)
+    try:
+        if isinstance(order, (str, bytes)) or order is None:
+            raise TypeError
+        return int(_Integer(order))
+    except TypeError:
+        raise TypeError("the order of a finite field must be an integer, not %s" % (order,)) from None
+
+
 def IntegerModRing(n=0, is_field=False, category=None):
     """The ring of integers modulo n.
 
@@ -698,7 +708,9 @@ def IntegerModRing(n=0, is_field=False, category=None):
         sage: IntegerModRing(15), Zmod(15) is Integers(15)
         (Ring of integers modulo 15, True)
     """
-    n = int(n)
+    if type(n) is not int:
+        # (int() truncates a real number or a symbolic constant)
+        n = int(n if n is None or isinstance(n, str) else _Integer(n))
     if n <= 0:
         raise NotImplementedError("Integers(0) (= ZZ) and negative moduli are not available here")
     key = ("Z", n)
@@ -3485,9 +3497,7 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         ...
         ValueError: the degree of the modulus does not equal the degree of the field
     """
-    q = int(order)
-    if q != order:
-        raise TypeError("the order of a finite field must be an integer, not %s" % (order,))
+    q = order if type(order) is int else _proved_order(order)
     pn = _is_prime_power(q)
     if pn is None:
         raise ValueError("the order of a finite field must be a prime power")
