@@ -287,7 +287,11 @@ def _form_slice(f, sl):
 
 
 def _form_indices(X, *, newform=False):
-    """Reserve sized requests up front and charge any streamed indices as we go."""
+    """Reserve sized requests up front and charge any streamed indices as we go.
+
+    A one-shot iterator is read once, here, and its indices are kept. (Sage
+    10.10 uses it up while validating, and then returns no coefficients.)
+    """
     import _sage_modsym as ms
     from sage_all import Rational, ZZ
     if isinstance(X, int) or type(X).__name__ == "Integer":
@@ -313,11 +317,6 @@ def _form_indices(X, *, newform=False):
         if newform and n <= 0:
             raise IndexError("n must be a positive integer")
         indices.append(n)
-    # Sage 10.10 exhausts one-shot iterators while validating the request.
-    if it is X and indices:
-        if not newform:
-            _prec_arg(max(indices) + 1)
-        return []
     return indices
 
 

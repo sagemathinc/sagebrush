@@ -119,7 +119,6 @@ def check_coefficient_requests():
     from sagebrush.sage import Newforms
     f = ModularForms(7, 2).gen(0)
     g = Newforms(14)[0]
-    # Sage 10.10 validates a one-shot iterator before collecting coefficients.
     assert f.coefficients((3, 1, 3)) == [16, 4, 16]
     assert g.coefficients((3, 1, 3)) == [-2, 1, -2]
     raises(ValueError, lambda: f.coefficients(iter([-3])))
@@ -133,7 +132,7 @@ def check_coefficient_requests():
             raise AssertionError("iterated before reserving the indices")
 
     for h, a1 in ((f, 4), (g, 1)):
-        assert h.coefficients(iter([3, 1, 3])) == []
+        assert h.coefficients(iter([3, 1, 3])) == h.coefficients([3, 1, 3])
         assert len(h.coefficients(range(1, 2001))) == len(h[:2000]) == 2000
         # Sagebrush must reserve the request even with coefficients cached.
         with patch.object(sys, "_sagebrush_heap_limit", 400000, create=True):
@@ -241,7 +240,21 @@ def check_eta():
     raises(TypeError, lambda: eta_poly_relations([h, h], 2))
 
 
+def check_iterators():
+    # Sage 10.10 returns [] for every nonempty iterator here: it uses the
+    # iterator up while validating. The right values are those of the list.
+    from sagebrush.sage import Newforms
+    for f in (CuspForms(11, 2).gen(0), Newforms(11)[0]):
+        want = [-1, 1, -1, -2]
+        assert f.coefficients([3, 1, 3, 2]) == want
+        assert f.coefficients(iter([3, 1, 3, 2])) == want
+        assert f.coefficients(n for n in (3, 1, 3, 2)) == want
+        assert f.coefficients(filter(lambda n: n % 2, range(1, 8))) == [1, -1, 1, -2]
+        assert f.coefficients(iter([])) == []
+
+
 def main():
+    check_iterators()
     check_eta()
     check_eigenfields()
     check_series()
