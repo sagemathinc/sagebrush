@@ -103,7 +103,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
    *  token.  Only this object does it, and a registration writes the row only after its token is on its socket and no row
    *  is being taken out: so no registration is ever left without its row, which a revoke finds it by. */
   async dropToken(token: string) {
-    const used = this.ctx.getWebSockets().some((w) => { const a = this.att(w) as Partial<HostAtt & ConnAtt>; return a.state !== "closed" && (a.tokenId === token || a.hostToken === token); });
+    const used = this.ctx.getWebSockets().some((w) => { const a = this.att(w) as { state: string; tokenId?: string; hostToken?: string }; return a.state !== "closed" && (a.tokenId === token || a.hostToken === token); });
     if (used || this.dropping) return;
     this.dropping = (async () => { await this.env.SHARE_DB!.prepare("DELETE FROM relay_token_hosts WHERE token_id = ?1 AND host = ?2").bind(token, await this.idOfThis()).run(); })();
     try { await this.dropping; } catch {} finally { this.dropping = null; }
@@ -244,7 +244,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     // marked the token revoked, which the second check sees)
     // (the row only while the token is live and its account isn't being deleted, in the one statement: a purge or a
     // revoke that completes before it leaves no row, and this registration ends; and only while the token has fewer than
-    // MAX_TOKEN_HOSTS hosts, or this one is among them already)
+    // MAX_TOKEN_HOSTS hosts, or this one is among its first MAX_TOKEN_HOSTS already: a token from before the limit can
+    // have more rows than that, and those after them wait for one of the first to be gone)
     this.set(ws, { ...(now as HostAtt), tokenId: who.id });
     const token = who;
     const add = async () => {
@@ -253,7 +254,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       const ins = await this.env.SHARE_DB!.prepare(`INSERT INTO relay_token_hosts (token_id, host, account_id) SELECT ?1, ?2, ?3
         WHERE EXISTS (SELECT 1 FROM relay_tokens WHERE id = ?1 AND account_id = ?3 AND revoked IS NULL)
           AND NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?3 AND deleting IS NOT NULL)
-          AND (EXISTS (SELECT 1 FROM relay_token_hosts WHERE token_id = ?1 AND host = ?2) OR (SELECT COUNT(*) FROM relay_token_hosts WHERE token_id = ?1) < ?4)
+          AND (SELECT COUNT(*) FROM relay_token_hosts WHERE token_id = ?1
+            AND rowid < COALESCE((SELECT rowid FROM relay_token_hosts WHERE token_id = ?1 AND host = ?2), 9223372036854775807)) < ?4
         ON CONFLICT (token_id, host) DO UPDATE SET account_id = excluded.account_id`).bind(token.id, id, token.account, MAX_TOKEN_HOSTS).run();
       return !!(ins as { meta?: { changes?: number } }).meta?.changes;
     };
@@ -334,6 +336,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     if (pre?.msgs.length) await this.hold(ws, this.att(ws) as ConnAtt, pre.msgs);
     if (this.att(ws).state !== "open") return;
     h.send(JSON.stringify({ t: "open", pipe }));
+    // (a client's token is used by the pipe it opens, as a host's by its registration: written once a minute at most)
+    if (who.id) { const s = Math.floor(t / 1000); this.ctx.waitUntil(this.env.SHARE_DB!.prepare("UPDATE relay_tokens SET last_used = ?1 WHERE id = ?2 AND (last_used IS NULL OR last_used <= ?1 - 60)").bind(s, who.id).run().catch(() => {})); }
     await this.arm(Math.min(t + this.L.acceptMs, end ?? Infinity));
   }
 

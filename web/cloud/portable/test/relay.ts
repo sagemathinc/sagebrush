@@ -250,6 +250,14 @@ const socketsOf = async (hostId = id) => (await s.runtime.get("HostRelay", hostI
   ok((await cmd({ op: "relay-revoke", email: bob.email, id: listed.id })).ok === false && p.c.code === null, "relay-revoke under another account: refused");
   ok((await cmd({ op: "relay-revoke", email: ann.email, id: listed.id })).ok && (await p.c.closed()) === 4403 && (await h.c.closed()) === 4403, "relay-revoke: the host and its open pipe end");
   ok((await cmd({ op: "relay-token", email: "nobody@example.org" })).ok === false, "a token for an email with no account: refused");
+  // (revoked tokens' rows: the 50 newest stay, as on the site)
+  const acc = (s.d1.db.query("SELECT account_id AS a FROM relay_tokens WHERE id = ?").get(listed.id) as { a: string }).a;
+  const row = (tid: string) => [s.d1.db.query("SELECT COUNT(*) AS n FROM relay_tokens WHERE id = ?").get(tid), s.d1.db.query("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?").get(tid)].map((x) => (x as { n: number }).n).join();
+  s.d1.db.query("UPDATE relay_tokens SET revoked = 1 WHERE id = ?").run(listed.id);
+  for (let i = 0; i < 50; i++) s.d1.db.query("INSERT INTO relay_tokens (id, hash, account_id, label, created, revoked) VALUES (?1, ?2, ?3, 'newer', 2, 2)").run(`rtcli${String(i).padStart(11, "0")}`, `cli ${i}`, acc);
+  const was = row(listed.id), after = await cmd({ op: "relay-token", email: ann.email, label: "one more" });
+  ok(was === "1,1" && after.ok && row(listed.id) === "0,0" && row("rtcli00000000000") === "1,0", "relay-token: the oldest revoked token past 50 goes, with its host's row; the 50 newest stay", { was, now: row(listed.id) });
+  s.d1.db.query("DELETE FROM relay_tokens WHERE id LIKE 'rtcli%'").run();
 }
 
 // ---- a client's own token revoked, from the command line and on the site: the pipe it opened ends

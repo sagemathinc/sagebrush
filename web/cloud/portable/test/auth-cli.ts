@@ -259,6 +259,17 @@ ok(/relay is off/.test(run("admin", "--data", dir, "relay-token", "user@example.
   ok(run("relay", "on", "--data", dir, "--accounts", "user@example.org").status === 0 && JSON.stringify(relayOf()) === '{"accounts":["user@example.org"]}', "…and with the word first");
   ok(run("relay", "--data", dir, "on", "--accounts", "nope").status !== 0 && run("relay", "--data", dir, "on", "--accounts", ",").status !== 0 && run("relay", "--data", dir).status !== 0 && JSON.stringify(relayOf()) === '{"accounts":["user@example.org"]}', "…an address that isn't one, none, or neither on nor off: refused, nothing changed");
 }
+{
+  // (config.json edited by hand: never read as every account, and never a crash)
+  const bdir = join(root, "relay-bad"), base = JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
+  mkdirSync(bdir, { mode: 0o700 });
+  for (const relay of [{}, null, { accounts: "user@example.org" }, { accounts: [] }, { accounts: [""] }, { accounts: ["nope"] }, { accounts: [7] }, { accounts: ["User@Example.org"] }]) {
+    writeFileSync(join(bdir, "config.json"), JSON.stringify({ ...base, relay }), { mode: 0o600 });
+    const all = [run("check", "--data", bdir, "--share", share), run("serve", "--data", bdir, "--share", share), run("admin", "--data", bdir, "relay-token", "user@example.org")];
+    ok(all.every((x) => x.status !== 0 && /config\.json: relay\.accounts/.test(x.stdout + x.stderr) && !/TypeError/.test(x.stdout + x.stderr)), `config.json with relay ${JSON.stringify(relay)}: check, serve and relay-token say what's wrong with it (${all.map((x) => (x.stdout + x.stderr).slice(-160).trim()).join(" | ")})`);
+  }
+  ok(run("relay", "--data", bdir, "off").status === 0 && !("relay" in JSON.parse(readFileSync(join(bdir, "config.json"), "utf8"))), "…and relay off mends it");
+}
 server.kill("SIGTERM");
 await exitOf(server);
 {

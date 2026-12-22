@@ -15,7 +15,7 @@
 // It logs nothing about a socket: no token, no address, no payload.
 import { relayOrigin, ID_RE, PIPE_RE } from "../../../host/src/relay/wire.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
-import { accountAllowed, MAX_TOKENS, newToken, tokenHash, type HostRelayEnv } from "./tokens.ts";
+import { accountAllowed, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
 
 type Limiter = { limit(o: { key: string }): Promise<{ success: boolean }> };
 export interface HostRelayServerEnv extends ShareEnv, HostRelayEnv {
@@ -32,7 +32,6 @@ const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { sta
 const err = (status: number, error: string) => json({ error }, status);
 const sameSite = (req: Request) => req.headers.get("origin") === new URL(req.url).origin;
 const isUpgrade = (req: Request) => req.headers.get("upgrade")?.toLowerCase() === "websocket";
-export const MAX_REVOKED = 50;
 
 const bound = (env: HostRelayServerEnv) => !!(env.HOST_RELAY && env.SHARE_DB && env.HOST_RELAY_ACCOUNTS !== undefined && env.HOST_RELAY_SELF?.on !== false);
 
@@ -98,8 +97,8 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     // (revoked tokens' rows stay for the person's list, but not without end: the oldest past MAX_REVOKED go now, and
     // their hosts' rows with them, in the same batch)
     await db.batch([
-      db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL AND id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL ORDER BY revoked DESC LIMIT ?2)").bind(s.id, MAX_REVOKED),
-      db.prepare("DELETE FROM relay_token_hosts WHERE account_id = ?1 AND token_id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1)").bind(s.id),
+      db.prepare(PRUNE_TOKENS).bind(s.id, MAX_REVOKED),
+      db.prepare(PRUNE_HOSTS).bind(s.id),
     ]);
     const { id, token } = newToken();
     // (one statement, so it's atomic: under the cap of active tokens, and only while the session is live and its account

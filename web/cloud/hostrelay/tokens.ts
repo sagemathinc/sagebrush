@@ -31,6 +31,11 @@ export function relaySelf(env: HostRelayEnv, account: string): boolean {
 }
 /** Active tokens an account may have at once */
 export const MAX_TOKENS = 50;
+/** An account's revoked tokens kept in its list; as a token is made, the oldest past them go (PRUNE_TOKENS: the account,
+ *  MAX_REVOKED), and their hosts' rows with them (PRUNE_HOSTS: the account), in one transaction */
+export const MAX_REVOKED = 50;
+export const PRUNE_TOKENS = "DELETE FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL AND id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL ORDER BY revoked DESC LIMIT ?2)";
+export const PRUNE_HOSTS = "DELETE FROM relay_token_hosts WHERE account_id = ?1 AND token_id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1)";
 /** Hosts one token may have registered at once (relay_token_hosts; rows of hosts long gone make room, relay.ts) */
 export const MAX_TOKEN_HOSTS = 16;
 /** A new relay token and its id; only its hash (tokenHash) is stored */

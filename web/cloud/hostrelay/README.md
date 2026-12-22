@@ -43,7 +43,7 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
 - **Held messages:** a pipe may hold `heldFrames` messages as well as `heldBytes` before its host accepts, and they're
   always deleted with the pipe.
 - **Per IP:** rate limits on socket opens and on registrations.
-- **Hosts per token:** 16 (`MAX_TOKEN_HOSTS`), then 4429 with the reason.  A host already listed is always let back in.
+- **Hosts per token:** 16 (`MAX_TOKEN_HOSTS`), then 4429 with the reason.  A host among the first 16 listed is always let back in; one listed after them (a token from before the limit can have more) waits, as a new one does, for one of those to be gone.
   When the list is full, the hosts on it are asked, and those with nothing connected leave it.
 
 **Not bounded on Cloudflare: a reader that stopped reading.** (On a self-hosted site it is: the portable server's socket

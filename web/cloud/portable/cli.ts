@@ -301,6 +301,8 @@ async function admin(argv: string[]) {
   const rest = argv.filter((x, i) => !x.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--")));
   const [op, email, id] = rest;
   if (op === "relay-token") {
+    const wrong = relayProblem(c.relay);
+    if (wrong) die(wrong);
     if (!c.relay) die("the relay is off: turn it on first (sagebrush-server relay --data DIR on)");
     if (c.relay!.accounts !== "*" && !c.relay!.accounts.includes(canonEmail(email ?? "") ?? "")) die("the relay isn't on for that account (sagebrush-server relay --data DIR on --accounts ...)");
   }
@@ -353,6 +355,8 @@ async function serve(argv: string[]) {
   const c = readConfig(dir);
   const p = paths(dir);
   const bad = originProblems(c);
+  const relayBad = relayProblem(c.relay);
+  if (relayBad) bad.push(relayBad);
   if (bad.length) die(bad.join("; "));
   const share = shareDir(argv);
   const lockDb = takeLock(p.serverLock);
@@ -605,7 +609,9 @@ async function check(argv: string[]) {
     console.log(`note the files hostname is ${reg(ph) === reg(fh) ? "on the same registrable domain as the site (same-site: the site's Origin checks are what protect it; RUNBOOK.md explains)" : "on its own registrable domain (cross-site)"}`);
   }
   say(c.trusted_proxy == null || isIP(c.trusted_proxy) !== 0, `the trusted proxy: ${c.trusted_proxy ?? "none (the socket's peer)"}`);
-  console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
+  const relayBad = relayProblem(c.relay);
+  if (relayBad) say(false, relayBad);
+  else console.log(c.relay ? `note the relay for people's hosts is on, for ${relayFor(c.relay)}` : "note the relay for people's hosts is off");
   console.log(c.backup_recipient ? `note backups are encrypted to ${c.backup_recipient.slice(0, 12)}…; its key file isn't checked here (keep it off this machine too)` : "note no backup key: run sagebrush-server backup-key before the first backup");
   const dbFile = join(paths(dir).data, "share.sqlite");
   if (!diskGood) console.log("note the databases weren't read: the disk-state record isn't clean (above)");
@@ -672,6 +678,15 @@ function version() {
   console.log(`sagebrush-server: ${what}; Bun ${Bun.version}`);
 }
 
+/** What's wrong with the config's relay part (edited by hand, say), or null: it must never be read as "every account" */
+export function relayProblem(r: unknown): string | null {
+  if (r === undefined) return null;
+  const a = (r as { accounts?: unknown } | null)?.accounts, fix = "set it again with sagebrush-server relay --data DIR on [--accounts EMAIL,EMAIL], or off";
+  if (a === "*") return null;
+  if (!Array.isArray(a) || !a.length) return `config.json: relay.accounts is "*" or a list of emails: ${fix}`;
+  const no = a.find((e) => typeof e !== "string" || canonEmail(e) !== e);
+  return no === undefined ? null : `config.json: relay.accounts: ${JSON.stringify(no)} isn't an email address as this site writes it (lower case): ${fix}`;
+}
 const relayFor = (r: NonNullable<SiteConfig["relay"]>) => (r.accounts === "*" ? "every account" : r.accounts.join(", "));
 
 /** The site's own relay on or off, in the config.  On: a running server reads it at its next start.  Off: a running server
