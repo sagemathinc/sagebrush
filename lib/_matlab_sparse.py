@@ -2111,8 +2111,6 @@ def _condest_b(nargout, A, *args):
         return norm1 * est
     if not np.isfinite(est) or norm1 == 0:
         # (singular: the direction of the smallest singular value)
-        if n > MAX_DENSE_SOLVE:
-            raise _err("condest: the null vector of a singular matrix of order %d is not supported." % n)
         w = np.conj(np.linalg.svd(_m._mat(full(A) if type(A) is Sparse else A))[2][-1])
     return [norm1 * est, _m._unmat((w / np.sum(np.abs(w))).reshape((-1, 1)))]
 
