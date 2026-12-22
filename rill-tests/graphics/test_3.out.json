@@ -497,6 +497,108 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1]  2  7 14\n[1]  2  7 14\n"
+  },
+  {
+   "id": "boxplot-formula-environment-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.0  3.0\n[2,]  1.0  3.0\n[3,]  1.5  3.5\n[4,]  2.0  4.0\n[5,]  2.0  4.0\n"
+  },
+  {
+   "id": "boxplot-formula-passed-to-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.0  3.0\n[2,]  1.0  3.0\n[3,]  1.5  3.5\n[4,]  2.0  4.0\n[5,]  2.0  4.0\n"
+  },
+  {
+   "id": "boxplot-formula-passed-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "boxplot-forwarded-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "boxplot-forwarded-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.0  3.0\n[2,]  1.0  3.0\n[3,]  1.5  3.5\n[4,]  2.0  4.0\n[5,]  2.0  4.0\n"
+  },
+  {
+   "id": "boxplot-local-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  5.0  7.0\n[2,]  5.0  7.0\n[3,]  5.5  7.5\n[4,]  6.0  8.0\n[5,]  6.0  8.0\n"
+  },
+  {
+   "id": "boxplot-local-formula-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "boxplot-stored-formula-in-function-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "boxplot-lazy-argument-in-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "boxplot-formula-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    1    2\n[3,]    2    3\n[4,]    3    4\n[5,]    3    4\n"
+  },
+  {
+   "id": "boxplot-outer-formula-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  5.0  7.0\n[2,]  5.0  7.0\n[3,]  5.5  7.5\n[4,]  6.0  8.0\n[5,]  6.0  8.0\n"
+  },
+  {
+   "id": "boxplot-formula-passed-subset-no-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "boxplot-formula-error-restores-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "boxplot-named-formula-passed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.0  3.0\n[2,]  1.0  3.0\n[3,]  1.5  3.5\n[4,]  2.0  4.0\n[5,]  2.0  4.0\n"
+  },
+  {
+   "id": "boxplot-formulas-in-lapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n     [,1] [,2]\n[1,]    1    2\n[2,]    1    2\n[3,]    2    3\n[4,]    3    4\n[5,]    3    4\n\n[[2]]\n     [,1] [,2]\n[1,]    2    1\n[2,]    2    1\n[3,]    3    2\n[4,]    4    3\n[5,]    4    3\n\n"
+  },
+  {
+   "id": "boxplot-formula-through-two-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]  1.0  3.0\n[2,]  1.0  3.0\n[3,]  1.5  3.5\n[4,]  2.0  4.0\n[5,]  2.0  4.0\n"
+  },
+  {
+   "id": "boxplot-lazy-argument-chain-in-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
   }
  ],
  "file": "rill-tests/graphics/test_3.R",

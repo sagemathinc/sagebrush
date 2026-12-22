@@ -280,3 +280,37 @@ print(do.call("boxplot", list(y ~ g, dat = quote(d), subset = quote(y > 3), plot
 hp <- 1:32
 print(boxplot(formula = mpg ~ cyl, data = mtcars, subset = hp > 100, plot = FALSE)$n)
 print(boxplot(mpg ~ cyl, mtcars, subset = hp > 100, plot = FALSE)$n)
+#-- boxplot-formula-environment-values
+make <- function() { y <- 1:4; g <- c("a", "a", "b", "b"); y ~ g }; y <- c(10, 20, 30, 40); g <- c("a", "b", "a", "b"); boxplot(make(), plot = FALSE)$stats
+#-- boxplot-formula-passed-to-function
+y <- 1:4; g <- c("a", "a", "b", "b"); f <- function(fo) { y <- c(9, 8, 7, 6); boxplot(fo, plot = FALSE)$stats }; f(y ~ g)
+#-- boxplot-formula-passed-subset
+d <- data.frame(y = 1:4, g = c("a", "b", "a", "b")); k <- 3; f <- function(fo) { k <- 1; boxplot(fo, data = d, subset = y > k, plot = FALSE)$n }; f(y ~ g)
+#-- boxplot-forwarded-subset
+k <- c(TRUE, FALSE); d <- data.frame(y = c(1, 2, 3, 50), g = c("a", "b", "a", "b"), k = c(TRUE, TRUE, TRUE, FALSE)); f <- function(...) boxplot(y ~ g, ...); f(d, subset = k, plot = FALSE)$n
+#-- boxplot-forwarded-formula
+y <- 1:4; g <- c("a", "a", "b", "b"); f <- function(...) { y <- 5:8; boxplot(..., plot = FALSE)$stats }; f(y ~ g)
+#-- boxplot-local-formula
+y <- 1:4; f <- function() { y <- 5:8; g <- c("a", "a", "b", "b"); boxplot(y ~ g, plot = FALSE)$stats }; f()
+#-- boxplot-local-formula-subset
+d <- data.frame(y = 1:4, g = c("a", "b", "a", "b")); k <- 9; f <- function(k) boxplot(y ~ g, data = d, subset = y > k, plot = FALSE)$n; f(1)
+#-- boxplot-stored-formula-in-function-data
+d <- data.frame(y = 1:4, g = c("a", "b", "a", "b")); f <- function() { fo <- y ~ g; boxplot(fo, data = d, subset = y > 1, plot = FALSE)$n }; f()
+#-- boxplot-lazy-argument-in-subset
+y <- c(3, 0); d <- data.frame(y = 1:4, g = c("a", "b", "a", "b")); f <- function(k) boxplot(y ~ g, data = d, subset = y > k, plot = FALSE)$n; f(y[1])
+#-- boxplot-formula-in-with
+d <- data.frame(y = 1:4, g = c("a", "b", "a", "b")); y <- 9; with(d, boxplot(y ~ g, plot = FALSE)$stats)
+#-- boxplot-outer-formula-in-with
+y <- 5:8; g <- c("a", "a", "b", "b"); fo <- y ~ g; d <- data.frame(y = 1:4, g = c("a", "b", "a", "b")); with(d, boxplot(fo, plot = FALSE)$stats)
+#-- boxplot-formula-passed-subset-no-data
+y <- 1:4; g <- c("a", "a", "b", "b"); f <- function(fo) { y <- 4:1; boxplot(fo, subset = y > 1, plot = FALSE)$n }; f(y ~ g)
+#-- boxplot-formula-error-restores-frame
+d <- data.frame(y = 1:4, g = c("a", "b", "a", "b")); f <- function(fo) { zz <- 7; try(boxplot(fo, data = d, subset = nosuch > 1, plot = FALSE), silent = TRUE); zz }; f(y ~ g)
+#-- boxplot-named-formula-passed
+y <- 1:4; g <- c("a", "a", "b", "b"); f <- function(fo) { y <- 9:6; boxplot(formula = fo, plot = FALSE)$stats }; f(y ~ g)
+#-- boxplot-formulas-in-lapply
+d <- data.frame(y = 1:4, z = 4:1, g = c("a", "b", "a", "b")); lapply(list(y ~ g, z ~ g), function(f) boxplot(f, data = d, plot = FALSE)$stats)
+#-- boxplot-formula-through-two-functions
+y <- 1:4; g <- c("a", "a", "b", "b"); h <- function(...) boxplot(...); f <- function(fo) { y <- 9:6; h(fo, plot = FALSE)$stats }; f(y ~ g)
+#-- boxplot-lazy-argument-chain-in-subset
+y <- 3; d <- data.frame(y = 1:4, g = c("a", "b", "a", "b")); h <- function(k) boxplot(y ~ g, data = d, subset = y > k, plot = FALSE)$n; f <- function(m) h(m); f(y)

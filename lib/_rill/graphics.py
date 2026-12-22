@@ -2579,7 +2579,45 @@ def _box_drawable(args):
         raise NotSupported("boxplot(%s =)" % n)
 
 
-def _box_formula(sess, x, args):
+def _in_formula(sess, call, x, expr, data=None, scope=None):
+    """expr, read as the formula x's model frame reads it (R 4.5.3): in the data frame's columns (scope), then where
+    the formula was made. That is here for a formula written in the call, else the global environment for one made
+    there; Rill doesn't keep any other, so a variable data hasn't is refused then."""
+    from .formula import GLOBAL_ENV
+    from .eval import _Promise
+    env = x.attrs.get(".Environment", GLOBAL_ENV)
+    names = data.attrs["names"].data if isinstance(data, RList) and data.attrs and "names" in data.attrs else []
+    here = any(isinstance(a, Lang) and ".Environment" not in (a.attrs or {}) and a.fn == x.fn and a.args == x.args
+               for _, a in call.args)
+    todo = [expr]
+    while todo:
+        e = todo.pop()
+        if isinstance(e, Lang):
+            todo.extend(a for _, a in e.args)
+            if not isinstance(e.fn, Sym):
+                todo.append(e.fn)
+        elif isinstance(e, Sym) and e.name not in names:
+            if not here and env is not GLOBAL_ENV:
+                raise NotSupported("boxplot() of a formula made elsewhere, with variables data doesn't have")
+            if here and scope is not None and sess.frame is not None:
+                # (an argument of the function around: its own expression isn't read in the data)
+                v, _ = sess._binding(e.name, sess.frame)
+                if isinstance(v, _Promise):
+                    sess.evaluate(v)
+    saved = sess.frame, sess.scopes, sess.data_columns
+    if not here and env is GLOBAL_ENV:
+        sess.frame, sess.scopes, sess.data_columns = None, [], None
+    else:
+        sess.scopes = list(sess.scopes)
+    if scope is not None:
+        sess.scopes.append((scope, len(sess.stacks)))
+    try:
+        return sess.evaluate(expr)
+    finally:
+        sess.frame, sess.scopes, sess.data_columns = saved
+
+
+def _box_formula(sess, call, x, args):
     """boxplot(y ~ g, data, subset): the groups of y by g's levels, as the formula method's split (R 4.5.3)."""
     data = _arg(args, "data")
     if data in (MISSING, NULL):
@@ -2598,7 +2636,7 @@ def _box_formula(sess, x, args):
                 return data.data[names.index(name)]
         elif data not in (MISSING, NULL):
             raise NotSupported("boxplot(data =) other than a data frame")
-        return sess.evaluate(Sym(name))
+        return _in_formula(sess, call, x, Sym(name))
     y, g = var(lhs.name), var(rhs.name)
     ys, ynames = _numbers_named(y, "boxplot()")
     from .factors import is_factor, levels_of, _sorted_unique
@@ -2642,7 +2680,7 @@ def _box_groups(sess, call, args):
     x = _arg(args, "x")
     from .formula import is_formula
     if is_formula(x):
-        return _box_formula(sess, x, args)
+        return _box_formula(sess, call, x, args)
     for n in ("data", "subset"):
         if _arg(args, n) not in (MISSING, NULL):
             raise NotSupported("boxplot(%s =) without a formula" % n)
@@ -2669,11 +2707,12 @@ def _box_groups(sess, call, args):
     return groups
 
 
-def _box_dots(sess, args):
+def _box_dots(sess, call, args):
     """boxplot()'s `...` arrive unevaluated (eval.LAZY_DOTS): a formula's subset is evaluated with the data frame's
     columns first, as the formula method's model frame does (R 4.5.3: y <- 1:4; d <- data.frame(y = y + 2, ...);
-    boxplot(y ~ g, data = d, subset = y > 2) keeps d's rows where d$y > 2); every other one in the call's order."""
-    from .eval import LazyArg, force_arg
+    boxplot(y ~ g, data = d, subset = y > 2) keeps d's rows where d$y > 2); every other one in the call's order.
+    One that a wrapper's own `...` pass on is read where the wrapper was called, never in the data."""
+    from .eval import LazyArg, _Promise, force_arg
     from .formula import is_formula
     x = _arg(args, "x")
     data = _arg(args, "data")
@@ -2691,16 +2730,12 @@ def _box_dots(sess, args):
         if v is forced and forced is not None:
             v = data
         elif isinstance(v, LazyArg):
-            if name == "subset" and is_formula(x) and isinstance(data, RList):
+            if name == "subset" and is_formula(x) and not isinstance(v.expr, _Promise):
                 from .withdata import _scope
-                scope = _scope(data)
+                scope = _scope(data) if isinstance(data, RList) else None
                 if isinstance(scope, dict):
                     sess.note_bindings(scope)
-                sess.scopes.append((scope, len(sess.stacks)))
-                try:
-                    v = sess.evaluate(v.expr)
-                finally:
-                    sess.scopes.pop()
+                v = _in_formula(sess, call, x, v.expr, data, scope)
             else:
                 v = force_arg(sess, v)
         out.append((name, v))
@@ -2740,7 +2775,7 @@ def _formula_method_args(sess, call, args):
 def boxplot(sess, call, args):
     """boxplot(x, ...): each group's boxplot.stats(), drawn as boxes."""
     args = _formula_method_args(sess, call, args)
-    args = _box_dots(sess, args)
+    args = _box_dots(sess, call, args)
     for n in ("na.action", "drop", "sep", "lex.order"):
         # (the formula method's, which change the groups even with plot = FALSE)
         if _arg(args, n) not in (MISSING, NULL):
