@@ -1479,6 +1479,41 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-2-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-5-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-7-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-small-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-14-digits-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-last-digit-0-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
+  },
+  "rill-tests/print/test_34.R#mark-half-unit-prettynum-refused": {
+   "class": "not-implemented",
+   "reason": "big.mark with a number within 2^-53 of its size from half a unit of the last digit kept, that digit 22 places or more from the units: R's answers there don't always follow the exact value",
+   "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   }
  },
  "format": 1

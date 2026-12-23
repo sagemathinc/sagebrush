@@ -1754,7 +1754,9 @@ def _cat(sess, args, sep):
                 elif v.type == "double":
                     # (each number at the session's digits and scipen, R 4.5.3: options(digits = 3); cat(pi) is 3.14,
                     # options(scipen = 1); cat(1e5) is 100000)
-                    out.append(fmt.format_real1(e, fmt.real_layout([e], sess.options["digits"], sess.options["scipen"])))
+                    # and in its own field, a column wider when it rounds up to a power of ten from 1e28 on
+                    # (rill-tests/print/test_34.R)
+                    out.append(fmt.format_real((e,), sess.options["digits"], sess.options["scipen"])[0])
                 elif v.type == "logical":
                     out.append("TRUE" if e else "FALSE")
                 else:
