@@ -834,7 +834,12 @@ def _loose(v):
         return False
     from _sage_expr import Expression
     es = [x for x in _entries(rows) if not isinstance(x, (int, _F))]
-    return bool(es) and not any(isinstance(x, Expression) for x in es)
+    # (algebraic numbers alone: a symbolic matrix or vector, whose entries SR
+    # doesn't take stay as they are)
+    q = _sys.modules.get("_sage_qqbar")
+    if not es or q is not None and all(isinstance(x, q.AlgebraicNumber) for x in es):
+        return False
+    return not any(isinstance(x, Expression) for x in es)
 
 
 def _vector_pushout(R, S):
@@ -941,11 +946,22 @@ def _meet_ring(R, S):
     R, S = _order_field(R), _order_field(S)
     if R is S or R == S:
         return R
+    import _sage_matrix
     if not (_tower(R) or _tower(S)):
+        if S in (_sa().ZZ, _sa().QQ, _sa().SR):
+            R, S = S, R
+        if _ring_class(S) is None and not _sage_matrix._poly_base(S):
+            if R is _sa().SR:
+                return R
+            if R is _sa().ZZ or R is _sa().QQ:
+                # (multivariate polynomials and other rings: where their ones add)
+                try:
+                    return (R(1) + S(1)).parent()
+                except (AttributeError, TypeError):
+                    pass
         return _vector_pushout(R, S)
     if not _tower(R):
         R, S = S, R
-    import _sage_matrix
     if S is _sa().ZZ or S is _sa().QQ:
         return R
     if _sage_matrix._poly_base(S):
@@ -989,7 +1005,17 @@ def _loose_op_matrices(A, B, op):
         P = None  # (the entries meet as they are)
     if P is not None:
         into = _sage_matrix._symbolic_entry if P is _sa().SR else P
+        numbers = [M.base_ring() for M in (A, B) if P is _sa().SR and _ring_class(M.base_ring()) == "num"]
+        raw = A._rows, B._rows
         A, B = ([[into(x) for x in r] for r in N._rows] for N in (A, B))
+        if P is _sa().SR and not all(type(x).__name__ == "Expression" for x in _entries(A + B)):
+            # (algebraic numbers that SR doesn't take: rounded to the
+            # numerical matrix's field, else met as they are)
+            if numbers:
+                A, B = ([[x if type(x).__name__ == "Expression" else P(_meet_ring(x.parent(), numbers[0])(x)) for x in r]
+                         for r in N] for N in (A, B))
+            else:
+                A, B = raw
         if op == "*":
             rows = [[sum((x * y for x, y in zip(r, c)), P(0)) for c in zip(*B)] for r in A]
         else:
@@ -1057,7 +1083,8 @@ def _joined(A, B, how):
     else:
         _shape(m, n)
     into = _symbolic_entry if P is _sa().SR else P
-    rows = [[list(r) if M.base_ring() is P else [into(x) for x in r] for r in M._rows] for M in (A, B)]
+    keep = [M.base_ring() is P and not _loose(M) for M in (A, B)]
+    rows = [[list(r) if same else [into(x) for x in r] for r in M._rows] for M, same in zip((A, B), keep)]
     rows = [r + s for r, s in zip(*rows)] if k == 0 else rows[0] + rows[1]
     if _is_ff(P):
         return FFMatrix(P, rows, n)

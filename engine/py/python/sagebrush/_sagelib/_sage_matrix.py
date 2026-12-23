@@ -70,6 +70,8 @@ def _symbolic_entry(x):
     if type(x).__name__ == "Expression":
         return x
     try:
+        if type(x).__name__ == "FractionFieldElement":
+            return _sa().SR(x.numerator()) / _sa().SR(x.denominator())
         return _sa().SR(x)
     except NotImplementedError:
         return x
@@ -4856,6 +4858,22 @@ class SeriesModule:
         return v
 
 
+def _algebraic_field(rows):
+    """AA or QQbar when every entry is algebraic or rational and some entry
+    is an element of AA or QQbar, as Sage infers it; else None."""
+    q = _sys.modules.get("_sage_qqbar")
+    if q is None:
+        return None
+    base = None
+    for r in rows:
+        for x in r:
+            if isinstance(x, q.AlgebraicNumber):
+                base = q.QQbar if base is q.QQbar or x.parent() is not q.AA else q.AA
+            elif not isinstance(x, (int, _F)):
+                return None
+    return base
+
+
 def _inferred_field(rows):
     """Resolve the common parent when entries include a modular or inexact scalar."""
     import _sage_ff
@@ -4867,7 +4885,7 @@ def _inferred_field(rows):
                or (not isinstance(x, (int, _F)) and _inexact_parent(x) is not None)
                or (nf is not None and type(x) is nf.NumberFieldElement)
                for x in chain.from_iterable(rows)):
-        return None
+        return _algebraic_field(rows)
 
     base = _sa().ZZ
     tower = None
