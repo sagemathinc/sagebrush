@@ -146,14 +146,12 @@ const CELL_ENDS = new Set(["\\", "tabularnewline", "cr", "crcr"]);
 // (commands whose argument is rows, and commands whose argument is one line of text: how many arguments come before it)
 const CELL_COMMANDS = new Map("substack shortstack makecell thead matrix pmatrix cases".split(" ").map((n) => [n, 0]));
 const BOX_COMMANDS = new Map([..."mbox makebox fbox framebox hbox text llap rlap clap".split(" ").map((n) => [n, 0]), ..."raisebox colorbox scalebox rotatebox sbox savebox".split(" ").map((n) => [n, 1]), ["fcolorbox", 2], ["resizebox", 2]]);
-const ROW_RULES = new Set(["hline", "toprule", "midrule", "bottomrule"]);
 // (what loads amsmath)
 const AMSMATH = "pkg:amsmath pkg:mathtools pkg:empheq cls:amsart cls:amsbook cls:amsproc cls:beamer cls:acmart".split(" ");
 // (an event that shows nothing: a space, a source line's start)
 const blank = (e) => e === SPACE_TOK || e?.k === "pos";
 // (a group that is part of a formula and ends with it at the latest: the formula, \left...\right, and \bgroup in it)
 const isMath = (g) => g?.kind === "math" || g?.kind === "left", inFormula = (g) => isMath(g) || g?.let === true;
-const PAR_COMMANDS = new Map([["parbox", 1]]);
 const AT_TOK = mkChar(CAT.OTHER, 64), OPEN_TOK = mkChar(CAT.OTHER, 91), CLOSE_TOK = mkChar(CAT.OTHER, 93);
 const CELL_ENVS = /^(?:tabular[xy]?|longtable|array|smallmatrix|(?:align|gather)ed|alignedat|split|subarray|CD|(?:tabular|[pbBvV]?matrix|(?:d?r|d)?cases|(?:fl)?align|alignat|gather|multline|eqnarray)\*?)$/;
 // (how many arguments come before a table's columns: a width)
@@ -235,7 +233,7 @@ export class Machine extends CoreMachine {
   oneLine() {
     for (let k = this.groups.length - 1; k >= 0; k--) {
       const g = this.groups[k];
-      if (g.kind === "brace") { if (this.argOwner(g, BOX_COMMANDS)) return true; if (this.argOwner(g, PAR_COMMANDS)) return false; }
+      if (g.kind === "brace") { const { e, n } = this.argsBefore(g), nm = this.nameOf(e); if (BOX_COMMANDS.get(nm) === n) return true; if (nm === "parbox" && n === 1) return false; }
       else if (g.kind === "cell") {
         if (!TEXT_CELLS.test(g.env)) return false;
         let d = 0, spec = "", n = specAt(g);
@@ -250,7 +248,7 @@ export class Machine extends CoreMachine {
     for (let i = this.ev.length - 1, low = Math.max(0, i - 60); i >= low; i--) {
       const e = this.ev[i], nm = this.nameOf(e);
       if (CELL_ENDS.has(nm)) return true;
-      if (blank(e) || ROW_RULES.has(nm)) continue;
+      if (blank(e) || /^(?:hline|(?:top|mid|bottom)rule)$/.test(nm)) continue;
       if (e !== CLOSE_TOK) return false;
       while (i > low && this.ev[i] !== OPEN_TOK) i--;
       while (blank(this.ev[i - 1])) i--;
@@ -286,12 +284,8 @@ export class Machine extends CoreMachine {
   top() { return this.groups[this.groups.length - 1]; }
   nameOf(e) { return typeof e === "number" && isCs(e) ? this.intern.name(e) : null; }   // (an event's command name, else null)
   endMath() { while (inFormula(this.top())) this.endPart(); }
-  // (the last group, part of a formula, ended where the source doesn't: what an unmatched \left's \aftergroup kept is dropped)
-  endPart() {
-    const g = this.top();
-    if (g.kind === "left") g.after = [];
-    if (g.let) this.endGroup("brace", false, true); else this.endGroup(g.kind);
-  }
+  // (the last group, part of a formula, ended where the source doesn't)
+  endPart() { const g = this.top(); this.endGroup(g.kind, false, g.let); }
   // (a formula is a group: from $, $$, \( or \[ to its end; a paragraph's end ends an unclosed one. As in TeX, a $ whose
   //  next token is a $ begins a display, and the $ after a display's end belongs to that end: the group ends with it)
   mathTok(k, t) {
@@ -352,10 +346,8 @@ export class Machine extends CoreMachine {
     if (c === CAT.EGROUP) return this.endGroup("brace", false, true);
     super.stepChar(t);
     // (in a formula it ends with the formula, unless it is a box's text)
-    const g = this.top(), nm = this.nameOf(this.argsBefore(g).e); let n = this.groups.length - 2;
-    while (/^(?:brace|semi|left|cell)$/.test(this.groups[n]?.kind)) n--;
-    const { kind, env } = this.groups[n] ?? {};
-    g.let = (kind === "math" || /^(?:equation\*?|displaymath|math)$/.test(env) || (CELL_ENVS.test(env) && !TEXT_CELLS.test(env))) && !BOX_COMMANDS.has(nm) && !/^(?:text|v)/.test(nm);
+    const g = this.top(), nm = this.nameOf(this.argsBefore(g).e);
+    g.let = this.groups.some((x) => x.kind === "math") && !BOX_COMMANDS.has(nm) && !/^(?:text|v)/.test(nm);
   }
   emitTok(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
@@ -479,21 +471,24 @@ export class Machine extends CoreMachine {
   //  command's argument the } is that argument's end, whatever was left open in it)
   extraBrace(byName) {
     const past = (g) => (byName ? isMath : inFormula)(g);
-    let n = this.groups.length - 1, lets = 0; while (past(this.groups[n])) { if (this.groups[n].let) lets++; n--; }
+    let n = this.groups.length - 1, open = false; while (past(this.groups[n])) open = this.groups[n--].let || open;
     if (this.groups[n]?.kind === "brace") return false;
+    if (open) { this.endGroup("brace", false, true); return true; }   // (a } that can only be the \bgroup's)
     // (the braces open so far, counted on from where the last call stopped)
     let b = this.openBraces; if (b?.ev !== this.ev || b.i > this.ev.length) b = this.openBraces = { ev: this.ev, i: 0, d: 0 };
     for (; b.i < this.ev.length; b.i++) { const k = this.ev[b.i]?.k; if (k === "o") b.d++; else if (k === "c") b.d--; }
-    if (b.d <= lets) return true;
-    if (this.groups[n]?.kind !== "semi") return false;
-    while (n >= 0 && this.groups[n].kind !== "brace") n--;
-    const e = n < 0 ? null : this.ev[this.groups[n].at - 1];
-    return n >= 0 && this.nameOf(e) === null && e?.k !== "c" && e !== CLOSE_TOK;
+    let extra = b.d <= 0;
+    if (!extra && this.groups[n]?.kind === "semi") {
+      while (n >= 0 && this.groups[n].kind !== "brace") n--;
+      const e = this.ev[this.groups[n]?.at - 1]; extra = n >= 0 && this.nameOf(e) === null && e?.k !== "c" && e !== CLOSE_TOK;
+    }
+    if (extra) this.d("E-EXTRA-ENDGROUP");
+    return extra;
   }
   // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
   //  before it, marked for the renderer, null being LaTeX's own. A formula not closed ends with the group around it)
   endGroup(kind, row = false, byName = false) {   // (row: a \substack's row, not its braces; byName: \egroup, not })
-    if (kind === "brace" && !row && this.inBody && this.extraBrace(byName)) { this.d("E-EXTRA-ENDGROUP"); return; }
+    if (kind === "brace" && !row && this.inBody && this.extraBrace(byName)) return;
     if (kind !== "math" && kind !== "left") while ((byName ? isMath : inFormula)(this.top()) && !row) this.endPart();
     // (the last row of a \shortstack: what \aftergroup kept is read in it)
     const g = this.top();
