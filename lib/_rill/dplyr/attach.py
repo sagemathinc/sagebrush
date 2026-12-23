@@ -254,7 +254,8 @@ def _arranged(sess, call, data, dots, n):
         descending = isinstance(key, Lang) and isinstance(key.fn, Sym) and key.fn.name == "desc" and len(key.args) == 1
         if descending:
             e = Quosure(key.args[0][1], e.env) if isinstance(e, Quosure) else key.args[0][1]
-        v = evaluate(sess, mask, e, "arrange", call)
+        # (its errors number the key: "In argument: `..1 = x`.")
+        v = evaluate(sess, mask, e, "arrange", call, "..%d" % (len(keys) + 1))
         if not isinstance(v, RVector):
             raise NotSupported("arrange() by something other than a vector")
         keys.append((_key(_recycled(v, n)), descending))
@@ -355,7 +356,7 @@ def tibble_(sess, call, args):
     for name, a in args:
         if name in (".rows", ".name_repair"):
             raise NotSupported("tibble(%s =)" % name)
-        names.append(column_name(name, a))
+        names.append(column_name(name, a, True))
     dup = _duplicated(names)
     if dup is not None:
         raise RlangError(dup, call, "tibble")
@@ -366,7 +367,7 @@ def tibble_(sess, call, args):
 def _tibbled(sess, call, args, names, hold):
     mask = Mask([])
     size = None
-    for col, (_, e) in zip(names, args):
+    for i, (col, (given, e)) in enumerate(zip(names, args)):
         v = evaluate(sess, mask, e)
         if not isinstance(v, RVector) or v.attrs and "dim" in v.attrs:
             raise NotSupported("a tibble() column that isn't a vector")
@@ -383,7 +384,8 @@ def _tibbled(sess, call, args, names, hold):
             size = n
         else:
             raise RlangError("Tibble columns must have compatible sizes.\n\u2022 Size %d: Existing data.\n\u2022 Size %d: "
-                             "Column `%s`.\n\u2139 Only values of size one are recycled." % (size, n, col), call, "tibble")
+                             "Column %s.\n\u2139 Only values of size one are recycled." % (
+                                 size, n, "at position %d" % (i + 1) if given is None else "`%s`" % col), call, "tibble")
         mask.set(col, v)
         hold.prune(mask.cols.values())
     return tibble_of([(k, mask.cols[k]) for k in mask.order], size or 0)

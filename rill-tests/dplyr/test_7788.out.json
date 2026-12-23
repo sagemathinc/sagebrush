@@ -1,0 +1,559 @@
+{
+ "cases": [
+  {
+   "id": "finding-1-dots-already-evaluated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100\n"
+  },
+  {
+   "id": "finding-2-dot-one-in-filter",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "finding-3-dots-in-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "finding-4-with-and-transform-through-lapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n[1] 2 3\n"
+  },
+  {
+   "id": "finding-5-column-taken-twice-is-no-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"g\" \"g\"\n"
+  },
+  {
+   "id": "finding-6-embraced-operand-in-parentheses",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n[1] \"v\"          \"v + 1[1]\"   \"(v + 1)[1]\"\n"
+  },
+  {
+   "id": "finding-7-embraced-pronoun-index-is-the-callers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "finding-8-embraced-selection-helper-in-select",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "finding-9-embraced-selection-helper-in-drop-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "finding-10-embraced-after-its-column-is-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101 101\n"
+  },
+  {
+   "id": "finding-11-embraced-group-is-a-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"\nMust group by variables found in `.data`.\n✖ Column `k` is not found. \n"
+  },
+  {
+   "id": "finding-12-embraced-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"\n[1] \"v\"       \"{ ... }\"\n[1] \"v\"     \"<int>\"\n[1] \"v\"     \"<dbl>\"\n"
+  },
+  {
+   "id": "finding-13-embraced-in-a-nested-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100\n"
+  },
+  {
+   "id": "finding-14-desc-through-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"c\" \"b\" \"a\"\n[1] \"c\" \"b\" \"a\"\n"
+  },
+  {
+   "id": "finding-15-embraced-null-and-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "finding-16-mutate-of-a-grouping-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 2\n# Groups:   g [1]\n      g     v\n  <dbl> <int>\n1     5     3\n2     5     4\n"
+  },
+  {
+   "id": "where-code-is-read-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 100 100\n[1] 1 2\n  v\n1 1\n2 2\n  v 100\n1 1 100\n2 2 100\n  v z\n1 1 7\n2 2 7\n  v 7\n1 1 7\n2 2 7\n  v <int>\n1 1     7\n2 2     8\n  v z\n1 1 1\n2 2 2\n  v   z\n1 1 100\n2 2 100\n"
+  },
+  {
+   "id": "where-code-is-read-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z\n1 1 1\n2 2 2\n  v\n1 1\n2 2\n  v   x\n1 1 100\n2 2 100\n  v z\n1 1 2\n2 2 4\n[1] 1 2\n[1] 101 101\n[1] 1 2\n[1] 1 2\n  v 100\n1 1 100\n2 2 100\n  v <int>\n1 1     1\n2 2     2\n"
+  },
+  {
+   "id": "where-code-is-read-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100 100\n[1] 100 100\n[1] 101 102\n[1] 3 4\n[1] 1 2\n[1] 1.5 1.5\n[1] 0 2\n[1] 50 50\n[1] 50 50\n  v z u\n1 0 2 0\n2 0 4 0\n"
+  },
+  {
+   "id": "where-code-is-read-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  s max(v)\n1 2      2\n[1] 1 2\n[1] \"v\"     \"v + 1\"\n[1] 2 3\n[1] 2 3\n  v z\n1 1 1\n2 2 2\n  v   z\n1 1 100\n2 2 100\n[1] 2 3\n  v z\n1 1 2\n2 2 3\n[[1]]\n[1] 101\n\n"
+  },
+  {
+   "id": "where-code-is-read-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n  v   z\n1 1 101\n2 2 101\n\n[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "selections-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"a\"\n[1] \"a\"\n[1] \"a\" \"b\"\ncharacter(0)\n[1] \"p\"\n[1] \"p\"\n[1] \"p\"\n[1] \"p\" \"a\"\n[1] \"p\"\n"
+  },
+  {
+   "id": "selections-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n[1] \"b\" \"p\"\n[1] \"p\"\n[1] \"a\" \"b\" \"p\"\n[1] \"p\" \"a\"\n[1] \"a\" \"b\"\n[1] \"new\"\nunused argument (new = p) \n[1] \"new\"\ncharacter(0)\n"
+  },
+  {
+   "id": "selections-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n[1] \"b\"\n[1] \"b\"\n[1] \"a\"\n[1] \"b\"\n[1] \"a\"\ncharacter(0)\ncharacter(0)\ncharacter(0)\n[1] \"a\"\n"
+  },
+  {
+   "id": "selections-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"a\"\n[1] \"a\"\n[1] \"a\"\n[1] \"a\"\n[1] \"a\"\nCan't select columns that don't exist.\n✖ Column `zz` doesn't exist. \nCan't select columns that don't exist.\n✖ Column `zz` doesn't exist. \n[1] \"p\" \"a\" \"b\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "selections-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"p\"\n[1] \"p\" \"a\"\n"
+  },
+  {
+   "id": "drop-na-selections-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 2\ninteger(0)\n[1] 1 2\n[1] 2\n[1] 1\n[1] 1 2\n[1] 1 2\n"
+  },
+  {
+   "id": "groups-and-counts-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Must group by variables found in `.data`.\n✖ Column `k` is not found. \n[1] \"v\"\n[1] \"v + k\"\ncharacter(0)\ncharacter(0)\n# A tibble: 2 × 2\n# Groups:   z [1]\n      v     z\n  <int> <dbl>\n1     1     5\n2     2     5\n# A tibble: 2 × 2\n# Groups:   z [2]\n      v     z\n  <int> <int>\n1     1     1\n2     2     2\n# A tibble: 2 × 2\n# Groups:   5 [1]\n      v   `5`\n  <int> <dbl>\n1     1     5\n2     2     5\n# A tibble: 2 × 2\n# Groups:   100 [1]\n      v `100`\n  <int> <dbl>\n1     1   100\n2     2   100\n# A tibble: 2 × 2\n# Groups:   v + 1 [2]\n      v `v + 1`\n  <int>   <dbl>\n1     1       2\n2     2       3\n"
+  },
+  {
+   "id": "groups-and-counts-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 1\n# Groups:   v [2]\n      v\n  <int>\n1     1\n2     2\n# A tibble: 2 × 2\n# Groups:   v + k [2]\n      v `v + k`\n  <int>   <dbl>\n1     1       6\n2     2       7\n# A tibble: 2 × 2\n# Groups:   5 [1]\n      v   `5`\n  <int> <dbl>\n1     1     5\n2     2     5\nMust group by variables found in `.data`.\n✖ Column `k` is not found. \nMust group by variables found in `.data`.\n✖ Column `k` is not found. \n# A tibble: 2 × 2\n# Groups:   k + v [2]\n      v `k + v`\n  <int>   <dbl>\n1     1       6\n2     2       7\nMust group by variables found in `.data`.\n✖ Column `x` is not found. \n  v n\n1 1 1\n2 2 1\n  k + v n\n1     6 1\n2     7 1\n  z n\n1 6 1\n2 7 1\n"
+  },
+  {
+   "id": "groups-and-counts-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  100 n\n1 100 2\n  n\n1 2\n  v n\n1 1 1\n2 2 1\n  v w\n1 1 1\n2 2 1\n[1] \"v\"     \"v + 1\"\n"
+  },
+  {
+   "id": "sort-keys-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"c\" \"b\" \"a\"\n[1] \"c\" \"b\" \"a\"\n[1] \"c\" \"b\" \"a\"\n[1] \"a\" \"b\" \"c\"\n[1] \"b\" \"c\" \"a\"\n[1] \"a\" \"c\" \"b\"\n[1] \"b\" \"c\" \"a\"\n[1] \"a\" \"c\" \"b\"\n[1] \"a\" \"c\" \"b\"\n[1] \"b\" \"c\" \"a\"\n"
+  },
+  {
+   "id": "sort-keys-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"c\" \"b\"\n"
+  },
+  {
+   "id": "grouped-verbs-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <dbl> <int>\n1     2     3\n2     3     4\n# A tibble: 2 × 2\n# Groups:   g [1]\n      g     v\n  <dbl> <int>\n1     5     3\n2     5     4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     3     3\n2     4     4\n# A tibble: 2 × 2\n# Groups:   g [1]\n      g     v\n  <dbl> <int>\n1     7     3\n2     7     4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <dbl> <int>\n1     2     3\n2     4     4\n"
+  },
+  {
+   "id": "grouped-verbs-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 1\n      g\n  <int>\n1     1\n2     2\n# A tibble: 2 × 2\n      g     s\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 2\n      g     s\n  <int> <dbl>\n1     1     6\n2     2     8\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 1 × 2\n# Groups:   g [1]\n      g     v\n  <int> <int>\n1     2     4\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 1\n      g\n  <int>\n1     1\n2     2\n# A tibble: 2 × 2\n# Groups:   g [2]\n      g     v\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 2\n      g     n\n  <int> <int>\n1     1     1\n2     2     1\n"
+  },
+  {
+   "id": "labels-errors-and-nesting-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`arg` must be a symbol \n`arg` must be a symbol \n  v (v + 1)[1]\n1 1          2\n2 2          2\n  v v[1]\n1 1    1\n2 2    1\n  v c(v)[1]\n1 1       1\n2 2       1\n  v (-v)[1]\n1 1      -1\n2 2      -1\n  v (v * 2)[[1]]\n1 1            2\n2 2            2\n  v v[1:2][1]\n1 1         1\n2 2         1\n  v (v + 1)[1]\n1 1          2\n2 2          2\n  v ...[]\n1 1     2\n2 2     2\n"
+  },
+  {
+   "id": "labels-errors-and-nesting-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v *...\n1 1    4\n2 2    6\n  v { ... }\n1 1       2\n2 2       3\n  v list(9)[[1]]\n1 1            9\n2 2            9\n  v 1:2 + 1\n1 1       2\n2 2       3\n  v 100 + 1\n1 1     101\n2 2     101\n  v -3^2\n1 1    9\n2 2    9\n  v (-3)^2\n1 1      9\n2 2      9\n  v c(7, 8)[1]\n1 1          7\n2 2          7\n  v sum(c(7, 8))\n1 1           15\n2 2           15\n  v <dbl>\n1 1     7\n2 2     8\n"
+  },
+  {
+   "id": "labels-errors-and-nesting-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v \"a\"\n1 1   a\n2 2   a\n  v\n1 1\n2 2\n  v <fct>\n1 1     a\n2 2     b\n  v z\n1 1 1\n2 2 2\n  v\n1 1\n2 2\n  v .data$v + 1\n1 1           2\n2 2           3\n  v\n1 1\n2 2\n  v .data[[\"v\"]] + 1\n1 1                2\n2 2                3\n  v .data[[\"v\"]] + 1\n1 1                2\n2 2                3\n  v\n1 1\n2 2\n"
+  },
+  {
+   "id": "labels-errors-and-nesting-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z\n1 1 1\n2 2 2\n  v z\n1 1 3\n2 2 3\n  v sum(v)\n1 1      3\n2 2      3\nℹ In argument: `v + \"a\"`.\nCaused by error in `v + \"a\"`:\n! non-numeric argument to binary operator \nℹ In argument: `z = v + 1 + \"a\"`.\nCaused by error in `v + 1 + \"a\"`:\n! non-numeric argument to binary operator \nℹ In argument: `z = v + \"a\"`.\nCaused by error in `v + \"a\"`:\n! non-numeric argument to binary operator \nℹ In argument: `z = stop(\"no\")`.\nCaused by error:\n! no \nℹ In argument: `z = log(\"a\")`.\nCaused by error in `log()`:\n! non-numeric argument to mathematical function \nℹ In argument: `z = log(\"a\")`.\nCaused by error in `log()`:\n! non-numeric argument to mathematical function \nℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "labels-errors-and-nesting-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = .data$nope`.\nCaused by error in `.data$nope`:\n! Column `nope` not found in `.data`. \nℹ In argument: `z = v[[5]]`.\nCaused by error in `v[[5]]`:\n! subscript out of bounds \n  v pmax(v, 0)\n1 1          1\n2 2          2\n  v !v > 1\n1 1   TRUE\n2 2  FALSE\n  v    !v\n1 1 FALSE\n2 2 FALSE\n  v -(v + 1)\n1 1       -2\n2 2       -3\n  v --v\n1 1   1\n2 2   2\n  v -v^2\n1 1   -1\n2 2   -4\n  v (v * 2)%%2\n1 1          0\n2 2          0\n  v (v * 1)^(v * 1)\n1 1               1\n2 2               4\n"
+  },
+  {
+   "id": "labels-errors-and-nesting-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v (v[1] + 0):2\n1 1            1\n2 2            2\n  v 1 - (v - 1)\n1 1           1\n2 2           0\n  v v - 1 - 1\n1 1        -1\n2 2         0\n  v (v > 1) > 1\n1 1       FALSE\n2 2       FALSE\n  v list(a = v)$a\n1 1             1\n2 2             2\nℹ In argument: `(list(a = v) + 1)$a`.\nCaused by error in `list(a = v) + 1`:\n! non-numeric argument to binary operator \n  v z\n1 1 3\n2 2 4\n  v z\n1 2 2\n  max(v) n()\n1      2   2\n  v   z\n1 1 100\n2 2 100\n"
+  },
+  {
+   "id": "labels-errors-and-nesting-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v   z\n1 1 100\n2 2 100\n  v        z\n1 1 3.141593\n2 2 3.141593\n  v z\n1 1 8\n2 2 8\n  v z\n1 1 8\n2 2 8\n  v vs\n1 1  2\n2 2  2\n  v vs\n1 1  2\n2 2  2\n  v vs\n1 1  2\n2 2  2\n  v vs\n1 1  3\n2 2  3\n  v vs\n1 1  2\n2 2  2\n  v s\n1 1 9\n2 2 9\n"
+  },
+  {
+   "id": "labels-errors-and-nesting-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v s\n1 1 2\n2 2 2\n  v s\n1 1 5\n2 2 6\n# A tibble: 2 × 1\n      q\n  <int>\n1     1\n2     2\n# A tibble: 2 × 2\n      v     q\n  <int> <int>\n1     5     5\n2     6     6\n  v s\n1 1 1\n2 2 2\n  v\n1 1\n2 2\n  v z u\n1 1 2 2\n2 2 3 3\n  s\n1 3\n  v v + 1\n1 1     2\n2 2     3\n  v   z\n1 1 100\n2 2 100\n"
+  },
+  {
+   "id": "labels-errors-and-nesting-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z\n1 1 1\n2 2 2\n  v\n1 1\n2 2\n  v\n1 2\n  v z\n1 1 1\n2 2 2\n  v   z\n1 1 100\n2 2 100\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n[[1]]\n[1] 100 100\n\n  v z\n1 1 1\n2 2 2\n  v z\n1 1 1\n2 2 2\n  v z\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "labels-errors-and-nesting-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z\n1 1 2\n2 2 3\n  v   z\n1 1 101\n2 2 101\n"
+  },
+  {
+   "id": "tibble-subsets-by-a-group-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n# A tibble: 2 × 2\n      g     g\n  <int> <int>\n1     1     1\n2     2     2\n[1] \"g\" \"g\"\ncharacter(0)\n[1] \"g\"   \"g.1\" \"g\"  \n[1] \"g.1\"\n[1] \"g.1\" \"g.1\"\ncharacter(0)\ncharacter(0)\n[1] \"g.1\"\n"
+  },
+  {
+   "id": "tibble-subsets-by-a-group-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g.1\"\ncharacter(0)\ncharacter(0)\n[1] \"g.1\"\n# A tibble: 1 × 2\n    g.1     s\n  <dbl> <int>\n1     3     3\n[1] \"g.1\"\n[1] \"g.1\"\n# A tibble: 1 × 2\n      g   g.1\n  <int> <dbl>\n1     1     3\n[1] \"g.1\"\n# A tibble: 2 × 2\n    g.1     n\n  <int> <int>\n1     1     1\n2     2     1\n"
+  },
+  {
+   "id": "tibble-subsets-by-a-group-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"g.1\"\n# A tibble: 2 × 2\n# Groups:   g.1 [1]\n      g   g.1\n  <dbl> <dbl>\n1     9     3\n2     9     3\n# A tibble: 2 × 3\n# Groups:   g.1 [1]\n      g   g.1   new\n  <int> <dbl> <int>\n1     1     3     9\n2     2     3     8\n# A tibble: 2 × 2\n# Groups:   g.1 [1]\n      g   g.1\n  <int> <dbl>\n1     1     5\n2     2     5\n# A tibble: 4 × 2\n      a     b\n  <int> <dbl>\n1     1     1\n2     2     1\n3     3     1\n4     4     1\n[1] \"b\"\n[1] \"g.1\"\n"
+  },
+  {
+   "id": "tibble-columns-taken-twice-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g\" \"g\"\n# A tibble: 2 × 2\n      g     g\n  <int> <int>\n1     1     1\n2     2     2\n# A tibble: 2 × 2\n      g     g\n  <int> <int>\n1     1     1\n2     2     2\n# A tibble: 2 × 2\n      g     g\n  <int> <int>\n1     1     1\n2     2     2\n[1] \"g\" \"h\" \"g\"\n[1] \"g\"   \"g.1\"\n[1] \"g\" \"g\"\n"
+  },
+  {
+   "id": "tibble-subsets-by-two-groups-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g\" \"h\"\n[1] \"h\"\n[1] \"g\"\n[1] \"g\" \"h\"\n# A tibble: 3 × 3\n# Groups:   g, h [3]\n      g     h     h\n  <dbl> <int> <int>\n1     1     3     3\n2     1     4     4\n3     2     5     5\n[1] \"g\"\n# A tibble: 3 × 3\n      g     h     n\n  <dbl> <int> <int>\n1     1     3     1\n2     1     4     1\n3     1     5     1\n# A tibble: 1 × 2\n# Groups:   g, h [1]\n      g     h\n  <dbl> <int>\n1     1     3\n[1] \"g\" \"h\"\n[1] \"g\"\n"
+  },
+  {
+   "id": "tibble-subsets-by-two-groups-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1 1 2\n# A tibble: 2 × 1\n# Groups:   h [2]\n      h\n  <int>\n1     3\n2     4\n[1] 1\n"
+  },
+  {
+   "id": "tibble-with-repeated-names-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 1 × 3\n      g     g     h\n  <int> <int> <int>\n1     1     1     3\n# A tibble: 2 × 1\n      g\n  <int>\n1     1\n2     2\n# A tibble: 2 × 1\n      g\n  <int>\n1     1\n2     2\n# A tibble: 2 × 2\n      g     g\n  <int> <int>\n1     1     1\n2     2     2\n# A tibble: 2 × 2\n      g     h\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 2\n      g     h\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 3\n      g     g     h\n  <int> <int> <int>\n1     1     1     3\n2     2     2     4\n# A tibble: 1 × 2\n      h     h\n  <int> <int>\n1     3     3\n# A tibble: 1 × 3\n      g     g     h\n  <int> <int> <int>\n1     2     2     4\n# A tibble: 2 × 0\n"
+  },
+  {
+   "id": "tibble-with-repeated-names-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 1\n      h\n  <int>\n1     3\n2     4\n# A tibble: 1 × 3\n      g     g     h\n  <int> <int> <int>\n1     1     1     3\n# A tibble: 2 × 1\n      h\n  <int>\n1     3\n2     4\nCan't transform a data frame with duplicate names. \n# A tibble: 2 × 2\n      g     h\n  <int> <int>\n1     1     3\n2     2     4\n# A tibble: 2 × 3\n      g     g     h\n  <int> <int> <int>\n1     1     1     3\n2     1     1     3\n"
+  },
+  {
+   "id": "selections-by-value-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Selections can't have negative values. \nSelections can't have negative values. \nSelections can't have negative values. \nSelections can't have negative values. \nSelections can't have negative values. \n  w u\n1 3 5\n2 4 6\nCan't select columns past the end.\nℹ Location 5 doesn't exist.\nℹ There are only 3 columns. \n  w\n1 3\n2 4\n  w u\n1 3 5\n2 4 6\nCan't select columns past the end.\nℹ Location 5 doesn't exist.\nℹ There are only 3 columns. \n"
+  },
+  {
+   "id": "selections-by-value-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  w\n1 3\n2 4\n  u\n1 5\n2 6\n  w u\n1 3 5\n2 4 6\nSelections can't have negative values. \nCan't select columns past the end.\nℹ Location 5 doesn't exist.\nℹ There are only 3 columns. \nCan't select columns past the end.\nℹ Location 5 doesn't exist.\nℹ There are only 3 columns. \n  v w\n1 1 3\n2 2 4\n  w v\n1 3 1\n2 4 2\nCan't select columns that don't exist.\n✖ Column `zz` doesn't exist. \nCan't select columns with `1.5`.\n✖ Can't convert from `1.5` <double> to <integer> due to loss of precision. \n"
+  },
+  {
+   "id": "selections-by-value-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  w\n1 3\n2 4\n  w u\n1 3 5\n2 4 6\n  w v\n1 3 1\n2 4 2\nℹ In argument: `..1 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..2 = nosuch + 1`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..1 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..2 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..2 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..1 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..1 = x`.\nCaused by error:\n! object 'nosuch' not found \n"
+  },
+  {
+   "id": "selections-by-value-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `..1 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..1 = .data$nosuch`.\nCaused by error in `.data$nosuch`:\n! Column `nosuch` not found in `.data`. \nℹ In argument: `..1 = log(\"a\")`.\nCaused by error in `log()`:\n! non-numeric argument to mathematical function \nℹ In argument: `..1 = stop(\"a\")`.\nCaused by error:\n! a \nℹ In argument: `nosuch`.\nCaused by error:\n! object 'nosuch' not found \nSelections can't have negative values. \ndata frame with 0 columns and 2 rows\ndata frame with 0 columns and 2 rows\nSelections can't have negative values. \n  n\n1 3\n2 4\n"
+  },
+  {
+   "id": "selections-by-value-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  w\n1 3\n2 4\n  w\n1 3\n2 4\n  n\n1 3\n2 4\n  v w u z\n1 1 3 5 7\n2 2 4 6 8\n  v w u <dbl>\n1 1 3 5     7\n2 2 4 6     8\n  v w u\n1 1 3 5\n2 2 4 6\n  v w u\n1 1 3 5\n# A tibble: 2 × 4\n# Groups:   5 [1]\n      v     w     u   `5`\n  <int> <int> <int> <dbl>\n1     1     3     5     5\n2     2     4     6     5\nCan't select columns with `1.5`.\n✖ Can't convert from `1.5` <double> to <integer> due to loss of precision. \ndata frame with 0 columns and 2 rows\n"
+  },
+  {
+   "id": "selections-by-value-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  u\n1 5\n2 6\n  w u\n1 3 5\n2 4 6\n"
+  },
+  {
+   "id": "verbs-in-verbs-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Selections can't have negative values. \n  w u\n1 3 5\n2 4 6\n  v\n1 1\n2 2\nSelections can't have negative values. \nSelections can't have negative values. \nSelections can't have negative values. \nSelections can't have negative values. \n  w u\n1 3 5\n2 4 6\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u  z\n1 1 3 5  8\n2 2 4 6 10\n"
+  },
+  {
+   "id": "verbs-in-verbs-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w u  z\n1 1 3 5  8\n2 2 4 6 10\n  v w u   z\n1 1 3 5 100\n2 2 4 6 100\n  v w u   z\n1 1 3 5 100\n2 2 4 6 100\n  v w u   z\n1 1 3 5 100\n2 2 4 6 100\n  v w u   z\n1 1 3 5 100\n2 2 4 6 100\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u   z\n1 1 3 5 100\n2 2 4 6 100\n  v w u z\n1 1 3 5 2\n2 2 4 6 4\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u  z\n1 1 3 5 10\n2 2 4 6 11\n"
+  },
+  {
+   "id": "verbs-in-verbs-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10 11\n  v w u  z\n1 1 3 5 11\n2 2 4 6 12\n  v w u   z\n1 1 3 5 101\n2 2 4 6 101\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u z\n1 1 3 5 0\n2 2 4 6 0\n  v w u z\n1 1 3 5 0\n2 2 4 6 0\n  v w u  z\n1 1 3 5  8\n2 2 4 6 10\n  v w u   z\n1 1 3 5 100\n2 2 4 6 100\n  v w u\n1 2 4 6\n   z\n1 18\n"
+  },
+  {
+   "id": "verbs-in-verbs-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w u z\n1 9 3 5 3\n2 9 4 6 3\n  v w u z\n1 1 3 5 2\n2 2 4 6 3\n  v w u   z\n1 1 3 5 101\n2 2 4 6 101\n  v w u   z\n1 1 3 5 101\n2 2 4 6 102\n  v w u z\n1 1 3 5 4\n2 2 4 6 6\n"
+  },
+  {
+   "id": "whole-functions-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Can't select columns that don't exist.\n✖ Column `..1` doesn't exist. \n  v w\n1 1 3\n2 2 4\nCan't select columns that don't exist.\n✖ Column `..1` doesn't exist. \nℹ In argument: `z = sum(...)`.\nCaused by error:\n! object 'w' not found \n  v w u   z\n1 1 3 5 100\n2 2 4 6   5\n  v w u\n1 2 4 6\n  v w u\n1 1 3 5\n2 2 4 6\n  v w u\n1 1 3 5\n2 2 4 6\ndata frame with 0 columns and 1 row\n  v w u\n1 1 3 5\n2 2 4 6\n"
+  },
+  {
+   "id": "whole-functions-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n  v w u z y\n1 1 3 5 1 2\n2 2 4 6 2 2\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u z\n1 1 3 5 1\n2 2 4 6 1\n  v w u z v + 1\n1 1 3 5 1     2\n2 2 4 6 2     3\n  v w u v + 1\n1 1 3 5     2\n2 2 4 6     3\nℹ In argument: `z = z`.\nCaused by error:\n! object 'z' not found \n  v w u x\n1 1 3 5 1\n2 2 4 6 2\n  v w u   x\n1 1 3 5 100\n2 2 4 6 100\n"
+  },
+  {
+   "id": "whole-functions-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w u x y\n1 1 3 5 1 1\n2 2 4 6 2 2\n  v w u z\n1 1 3 5 3\n2 2 4 6 4\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u z\n1 1 3 5 4\n2 2 4 6 6\n  v w u z\n1 1 3 5 2\n2 2 4 6 2\n  v w u z\n1 1 3 5 2\n2 2 4 6 2\n  v w u z\n1 1 3 5 2\n  v w u z\n1 1 3 5 5\n2 2 4 6 5\n  v w u z\n1 1 3 5 5\n2 2 4 6 5\n# A tibble: 2 × 3\n  `v > 1`     n     s\n  <lgl>   <int> <int>\n1 FALSE       1     1\n2 TRUE        1     2\n"
+  },
+  {
+   "id": "whole-functions-4",
+   "status": 0,
+   "stderr": "`summarise()` has regrouped the output.\nℹ Summaries were computed grouped by v and w > 3.\nℹ Output is grouped by v.\nℹ Use `summarise(.groups = \"drop_last\")` to silence this message.\nℹ Use `summarise(.by = c(v, w > 3))` for per-operation grouping\n  (`?dplyr::dplyr_by`) instead.\n",
+   "stdout": "# A tibble: 2 × 2\n      w     m\n  <int> <dbl>\n1     3     1\n2     4     2\n# A tibble: 2 × 2\n      w `mean(v * 2)`\n  <int>         <dbl>\n1     3             2\n2     4             4\n# A tibble: 2 × 4\n      v     w     u     m\n  <int> <int> <int> <dbl>\n1     1     3     5     0\n2     2     4     6     0\n# A tibble: 2 × 4\n# Groups:   w > 3 [2]\n      v     w     u `w > 3`\n  <int> <int> <int> <lgl>  \n1     1     3     5 FALSE  \n2     2     4     6 TRUE   \n# A tibble: 2 × 4\n# Groups:   w > 3 [2]\n      v     w     u `w > 3`\n  <int> <int> <int> <lgl>  \n1     2     4     6 TRUE   \n2     1     3     5 FALSE  \n# A tibble: 2 × 3\n# Groups:   v [2]\n      v `w > 3`     n\n  <int> <lgl>   <int>\n1     1 FALSE       1\n2     2 TRUE        1\n  v     b n\n1 1 FALSE 1\n2 2  TRUE 1\n# A tibble: 2 × 3\n      w     a     b\n  <int> <int> <dbl>\n1     3     1     2\n2     4     2     4\n[1] \"v\" \"w\"\n  a\n1 3\n2 4\n"
+  },
+  {
+   "id": "whole-functions-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u z\n1 1 3 5 2\n2 2 4 6 2\n  v w u z\n1 1 3 5 2\n2 2 4 6 4\n  v w u z\n1 1 3 5 a\n2 2 4 6 a\n  v w u z\n1 1 3 5 3\n2 2 4 6 3\n  v w u        z\n1 1 3 5 1.000000\n2 2 4 6 1.414214\n  v w u        z\n1 1 3 5 2.718282\n2 2 4 6 7.389056\n  v w u   z\n1 1 3 5 1_a\n2 2 4 6 2_a\n  v w u z\n1 1 3 5 4\n2 2 4 6 4\n  v w u   z\n1 1 3 5 0.3\n2 2 4 6 0.7\n"
+  },
+  {
+   "id": "whole-functions-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w u   z\n1 1 3 5 1.5\n2 2 4 6 1.5\n  v w u  z\n1 1 3 5 NA\n2 2 4 6 NA\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u     z\n1 1 3 5 FALSE\n2 2 4 6  TRUE\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u (v)\n1 1 3 5   1\n2 2 4 6   2\n  v w u z\n1 1 3 5 1\n2 2 4 6 0\n  v w u z\n1 1 3 5 2\n2 2 4 6 4\n"
+  },
+  {
+   "id": "whole-functions-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w u z\n1 1 3 5 1\n2 2 4 6 3\n  v w u z\n1 1 3 5 2\n2 2 4 6 2\n  v w u z\n1 1 3 5 2\n2 2 4 6 2\n  v w u z\n1 1 3 5  \n2 2 4 6  \n  v w u z\n1 1 3 5 a\n2 2 4 6 a\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u    z\n1 1 3 5 TRUE\n2 2 4 6 TRUE\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n"
+  },
+  {
+   "id": "whole-functions-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = missing(v)`.\nCaused by error in `missing()`:\n! invalid use of 'missing' \n"
+  },
+  {
+   "id": "empty-arguments-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v w u z y\n1 1 3 5 1 2\n2 2 4 6 2 2\n  v w u z\n1 1 3 5 1\n2 2 4 6 2\n  v\n1 1\n2 2\n  v\n1 1\n2 2\n  v w u\n1 2 4 6\n  v w u\n1 2 4 6\n  v w u\n1 2 4 6\n2 1 3 5\n  v w u\n1 2 4 6\n2 1 3 5\n  n()\n1   2\n  n()\n1   2\n"
+  },
+  {
+   "id": "empty-arguments-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   v [2]\n      v     w     u\n  <int> <int> <int>\n1     1     3     5\n2     2     4     6\n# A tibble: 2 × 3\n# Groups:   v [2]\n      v     w     u\n  <int> <int> <int>\n1     1     3     5\n2     2     4     6\n  v n\n1 1 1\n2 2 1\n  v n\n1 1 1\n2 2 1\n# A tibble: 1 × 1\n      v\n  <dbl>\n1   100\n  v w u\n1 1 3 5\n2 2 4 6\n  v w u\n1 1 3 5\n2 2 4 6\n  v w u\n1 2 4 6\n  v w u\n1 2 4 6\n  v w u\n1 2 4 6\n2 1 3 5\n"
+  },
+  {
+   "id": "empty-arguments-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  n()\n1   2\n  v n\n1 1 1\n2 2 1\n  v w u\n1 1 3 5\n2 2 4 6\n  v\n1 1\n2 2\n# A tibble: 2 × 3\n# Groups:   v [2]\n      v     w     u\n  <int> <int> <int>\n1     1     3     5\n2     2     4     6\n# A tibble: 1 × 1\n      a\n  <dbl>\n1     1\n  a\n1 1\n  v w u\n1 2 4 6\n2 1 3 5\n# A tibble: 2 × 3\n# Groups:   v [2]\n      v     w     u\n  <int> <int> <int>\n1     1     3     5\n2     2     4     6\n  v w\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "empty-arguments-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"u\" \"v\"\n[1] \"w\"\n[1] \"w\"\n[1] \"w\" \"u\"\n[1] \"v\" \"w\" \"u\"\n[1] \"v\" \"w\"\n[1] \"u\"\n[1] \"v\" \"w\"\n"
+  },
+  {
+   "id": "computed-groups-and-labels-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"    \"w\"    \"-...\"\n[1] \"v\"         \"w\"         \"`%%`(...)\"\n[1] \"v\"        \"w\"        \"`/`(...)\"\n[1] \"v\"    \"-...\"\n[1] \"v\"        \"sum(...)\"\n[1] \"v\"         \"pmax(...)\"\n[1] \"v\"     \"...[]\"\n[1] \"v\"     \"(...)\"\n[1] \"v\"       \"{ ... }\"\n[1] \"v\"    \"w\"    \"+...\"\n"
+  },
+  {
+   "id": "computed-groups-and-labels-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v\"         \"pmax(...)\"\n[1] \"v\"                                                                                             \n[2] \"ifelse(v > 1, \\\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\", \\\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\\\")\"\n[1] \"v\"    \"!...\"\n[1] \"v\"    \"w\"    \"+...\"\nMust group by variables found in `.data`.\n✖ Column `k` is not found. \n# A tibble: 2 × 4\n# Groups:   v + 1, k [2]\n      v     w `v + 1`     k\n  <int> <int>   <dbl> <dbl>\n1     1     3       2     5\n2     2     4       3     5\n# A tibble: 2 × 4\n# Groups:   k, v + 1 [2]\n      v     w     k `v + 1`\n  <int> <int> <dbl>   <dbl>\n1     1     3     5       2\n2     2     4     5       3\n# A tibble: 2 × 4\n# Groups:   z, k [2]\n      v     w     z     k\n  <int> <int> <int> <dbl>\n1     1     3     1     5\n2     2     4     2     5\n# A tibble: 2 × 4\n# Groups:   k, z [2]\n      v     w     k     z\n  <int> <int> <dbl> <int>\n1     1     3     5     1\n2     2     4     5     2\nℹ In argument: `nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "computed-groups-and-labels-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Must group by variables found in `.data`.\n✖ Column `k` is not found. \n# A tibble: 2 × 3\n# Groups:   k [1]\n      v     w     k\n  <int> <int> <dbl>\n1     1     3     5\n2     2     4     5\n  v + 1 k n\n1     2 5 1\n2     3 5 1\n  z k n\n1 1 5 1\n2 2 5 1\nℹ In argument: `nope`.\nCaused by error:\n! object 'nope' not found \nMust group by variables found in `.data`.\n✖ Column `k` is not found. \n# A tibble: 0 × 1\n# ℹ 1 variable: a b <int>\n# A tibble: 0 × 2\n# ℹ 2 variables: a b <int>, c <int>\n# A tibble: 0 × 1\n# ℹ 1 variable: 2 <int>\n# A tibble: 0 × 1\n# ℹ 1 variable: a b <int>\n"
+  },
+  {
+   "id": "computed-groups-and-labels-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 0 × 1\n# ℹ 1 variable: a b <int>\n# A tibble: 0 × 1\n# Groups:   a b [0]\n# ℹ 1 variable: a b <int>\n# A tibble: 2 × 4\n# Groups:   v, v + 1, k [2]\n      v     w `v + 1`     k\n  <int> <int>   <dbl> <dbl>\n1     1     3       2     5\n2     2     4       3     5\n# A tibble: 2 × 4\n# Groups:   \"v\", k [1]\n      v     w `\"v\"`     k\n  <int> <int> <chr> <dbl>\n1     1     3 v         5\n2     2     4 v         5\n  \"v\" k n\n1   v 5 2\n# A tibble: 2 × 4\n# Groups:   v + 1, k [2]\n      v     w `v + 1`     k\n  <int> <int>   <dbl> <dbl>\n1     1     3       2     5\n2     2     4       3     5\n  v + 1 k n\n1     2 5 1\n2     3 5 1\n# A tibble: 2 × 4\n# Groups:   v + 1, k [2]\n      v     w `v + 1`     k\n  <int> <int>   <dbl> <dbl>\n1     1     3       2     5\n2     2     4       3     5\n# A tibble: 2 × 4\n# Groups:   w, v + k, k, v [2]\n      v     w `v + k`     k\n  <int> <int>   <dbl> <dbl>\n1     1     3       6     5\n2     2     4       7     5\n# A tibble: 2 × 3\n# Groups:   v + 1 [2]\n      v     w `v + 1`\n  <int> <int>   <dbl>\n1     1     3       2\n2     2     4       3\n"
+  },
+  {
+   "id": "computed-groups-and-labels-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   z [2]\n      v     w     z\n  <int> <int> <int>\n1     1     3     1\n2     2     4     2\nℹ In argument: `z`.\nCaused by error:\n! object 'z' not found \n"
+  },
+  {
+   "id": "errors-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nope[1] + 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = log(\"a\")`.\nCaused by error in `log()`:\n! non-numeric argument to mathematical function \nℹ In argument: `z = stop(\"a\")`.\nCaused by error:\n! a \nℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nrow(filter(e, q1 > nope))`.\nCaused by error in `filter()`:\nℹ In argument: `q1 > nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nrow(filter(e, q1 > nope))`.\nCaused by error in `filter()`:\nℹ In argument: `q1 > nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "errors-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = log(-1:nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = x`.\nCaused by error in `g()`:\n! object 'nope' not found \nℹ In argument: `z = x`.\nCaused by error in `log()`:\n! non-numeric argument to mathematical function \nCan't select columns that don't exist.\n✖ Column `nope` doesn't exist. \nℹ In argument: `starts_with(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `w > nope`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `w > nope`.\nCaused by error:\n! object 'nope' not found \nobject 'nope' not found \nnon-numeric argument to mathematical function \nℹ In argument: `z = v[[\"a\"]]`.\nCaused by error in `v[[\"a\"]]`:\n! subscript out of bounds \n"
+  },
+  {
+   "id": "errors-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = v + c(\"a\")`.\nCaused by error in `v + c(\"a\")`:\n! non-numeric argument to binary operator \nℹ In argument: `z = w + \"a\"`.\nCaused by error in `w + \"a\"`:\n! non-numeric argument to binary operator \nℹ In argument: `z = -\"a\"`.\nCaused by error in `-\"a\"`:\n! invalid argument to unary operator \nℹ In argument: `z = sqrt(\"a\")`.\nCaused by error in `sqrt()`:\n! non-numeric argument to mathematical function \nℹ In argument: `z = stop(\"msg\")`.\nCaused by error:\n! msg \nℹ In argument: `z = mutate(e, w = nope)$w`.\nCaused by error in `mutate()`:\nℹ In argument: `w = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nrow(filter(e, q1 > nope))`.\nCaused by error in `filter()`:\nℹ In argument: `q1 > nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = n_distinct()`.\nCaused by error in `n_distinct()`:\n! `...` is absent, but must be supplied. \nℹ In argument: `z = nrow(group_by(e, zz))`.\nCaused by error in `group_by()`:\n! Must group by variables found in `.data`.\n✖ Column `zz` is not found. \nℹ In argument: `z = ncol(select(e, zz))`.\nCaused by error in `select()`:\n! Can't select columns that don't exist.\n✖ Column `zz` doesn't exist. \n"
+  },
+  {
+   "id": "errors-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = mutate(e, w = mutate(e, u = nope)$u)$w`.\nCaused by error in `mutate()`:\nℹ In argument: `w = mutate(e, u = nope)$u`.\nCaused by error in `mutate()`:\nℹ In argument: `u = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = sum(summarise(e, a = q1)$a)`.\nCaused by error in `summarise()`:\nℹ In argument: `a = q1`.\nCaused by error:\n! `a` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \nℹ In argument: `filter(e, a)$b`.\nCaused by error in `filter()`:\nℹ In argument: `a`.\nCaused by error:\n! object 'a' not found \nℹ In argument: `w = nope`.\nCaused by error:\n! object 'nope' not found \nobject 'nope' not found \nℹ In argument: `z = tibble(a = nope)$a`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = tibble(a = 1:2, b = 1:3)$a`.\nCaused by error in `tibble()`:\n! Tibble columns must have compatible sizes.\n• Size 2: Existing data.\n• Size 3: Column `b`.\nℹ Only values of size one are recycled. \nℹ In argument: `z = tibble(a = 1, a = 2)$a`.\nCaused by error in `tibble()`:\n! Column name `a` must not be duplicated.\nUse `.name_repair` to specify repair.\nCaused by error in `repaired_names()`:\n! Names must be unique.\n✖ These names are duplicated:\n  * \"a\" at locations 1 and 2. \nℹ In argument: `..1 = arrange(e, nope)$q1`.\nCaused by error in `arrange()`:\nℹ In argument: `..1 = nope`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "errors-and-groups-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = stop(\"a\")`.\nCaused by error:\n! a \nℹ In argument: `z = stop(\"a\")`.\nCaused by error:\n! a \nℹ In argument: `z = x`.\nCaused by error in `g()`:\n! object 'nope' not found \nℹ In argument: `z = x`.\nCaused by error:\n! a \nℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = stop(\"a\")`.\nCaused by error:\n! a \nℹ In argument: `z = x`.\nCaused by error in `f()`:\n! object 'nope' not found \nℹ In argument: `z = 1 + \"a\"`.\nCaused by error in `1 + \"a\"`:\n! non-numeric argument to binary operator \nℹ In argument: `z = v[[9]]`.\nCaused by error in `v[[9]]`:\n! subscript out of bounds \n"
+  },
+  {
+   "id": "errors-and-groups-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = nofun(1)`.\nCaused by error in `nofun()`:\n! could not find function \"nofun\" \nℹ In argument: `z = nofun(1)`.\nCaused by error in `nofun()`:\n! could not find function \"nofun\" \n  v w\n1 1 3\n2 2 4\nℹ In argument: `z = v[[9]]`.\nCaused by error in `v[[9]]`:\n! subscript out of bounds \nℹ In argument: `z = y`.\nCaused by error:\n! argument \"y\" is missing, with no default \nℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `..1 = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = sum(1, nope)`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "errors-and-groups-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = nrow(filter(e, q1 > nope))`.\nCaused by error in `filter()`:\nℹ In argument: `q1 > nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nrow(group_by(e, zz))`.\nℹ In group 1: `v = 1`.\nCaused by error in `group_by()`:\n! Must group by variables found in `.data`.\n✖ Column `zz` is not found. \nℹ In argument: `z = ncol(select(e, zz))`.\nℹ In group 1: `v = 1`.\nCaused by error in `select()`:\n! Can't select columns that don't exist.\n✖ Column `zz` doesn't exist. \nℹ In argument: `z = tibble(a = 1:2, b = 1:3)$a`.\nℹ In group 1: `v = 1`.\nCaused by error in `tibble()`:\n! Tibble columns must have compatible sizes.\n• Size 2: Existing data.\n• Size 3: Column `b`.\nℹ Only values of size one are recycled. \nℹ In argument: `z = tibble(a = nope)$a`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = arrange(e, nope)$q1`.\nCaused by error in `arrange()`:\nℹ In argument: `..1 = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = summarise(e, a = nope)$a`.\nCaused by error in `summarise()`:\nℹ In argument: `a = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nrow(group_by(e, a = nope))`.\nCaused by error in `group_by()`:\nℹ In argument: `a = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! b \n"
+  },
+  {
+   "id": "errors-and-groups-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = nrow(filter(e, q1 > nope))`.\nCaused by error in `filter()`:\nℹ In argument: `q1 > nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `nrow(filter(e, q1 > nope)) > 0`.\nCaused by error in `filter()`:\nℹ In argument: `q1 > nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "errors-and-groups-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `{ ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = mutate(group_by(e, q1), a = nope)$a`.\nℹ In group 1: `q1 = 1`.\nCaused by error in `mutate()`:\nℹ In argument: `a = nope`.\nℹ In group 1: `q1 = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = filter(group_by(e, q1), nope)$q1`.\nℹ In group 1: `q1 = 1`.\nCaused by error in `filter()`:\nℹ In argument: `nope`.\nℹ In group 1: `q1 = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = { ... }`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \n# A tibble: 2 × 3\n# Groups:   v [2]\n      v     w     z\n  <int> <int> <int>\n1     1     3     1\n2     2     4     1\nℹ In argument: `x = nope`.\nℹ In group 1: `v = 1`.\nCaused by error:\n! object 'nope' not found \n  v w z\n1 1 3 2\n2 2 4 2\n# A tibble: 2 × 3\n# Groups:   v [2]\n      v     w     z\n  <int> <int> <int>\n1     1     3     1\n2     2     4     2\n# A tibble: 2 × 3\n# Groups:   v [2]\n      v     w     z\n  <int> <int> <int>\n1     1     3     3\n2     2     4     4\nℹ In argument: `starts_with(nope)`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "errors-and-groups-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `starts_with(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `all_of(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `starts_with(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = n_distinct()`.\nCaused by error in `n_distinct()`:\n! `...` is absent, but must be supplied. \n"
+  },
+  {
+   "id": "errors-of-functions-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`...` is absent, but must be supplied. \n`...` is absent, but must be supplied. \nℹ In argument: `z = x`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = x`.\nℹ In group 1: `v = 1`.\nCaused by error in `f()`:\n! object 'nope' not found \nℹ In argument: `z = y`.\nCaused by error:\n! argument \"y\" is missing, with no default \nℹ In argument: `z = nope + x`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = 1 + y`.\nCaused by error in `f()`:\n! object 'nope' not found \nℹ In argument: `z = y`.\nCaused by error in `g()`:\n! object 'nope' not found \nℹ In argument: `z = x`.\nCaused by error in `g()`:\n! object 'nope' not found \nℹ In argument: `z = mean(nope)`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "errors-of-functions-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = mean(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = mean(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `all_of(n)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `all_of(n)`.\nCaused by error in `g()`:\n! object 'nope' not found \nℹ In argument: `all_of(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `all_of(n)`.\nCaused by error:\n! argument \"n\" is missing, with no default \nℹ In argument: `any_of(nofun(1))`.\nCaused by error in `nofun()`:\n! could not find function \"nofun\" \nℹ In argument: `last_col(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `starts_with(\"a\", ignore.case = nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `starts_with(nope)`.\nCaused by error:\n! object 'nope' not found \n"
+  },
+  {
+   "id": "errors-of-functions-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `any_of(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `all_of(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = ncol(select(e, all_of(nope)))`.\nℹ In group 1: `v = 1`.\nCaused by error in `select()`:\nℹ In argument: `all_of(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = mutate(group_by(e, q1), b = nope)$b`.\nℹ In group 1: `q1 = 1`.\nCaused by error in `mutate()`:\nℹ In argument: `b = nope`.\nℹ In group 1: `q1 = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = mutate(d, b = mutate(d, c = nope)$c)$b`.\nCaused by error in `mutate()`:\nℹ In argument: `b = mutate(d, c = nope)$c`.\nCaused by error in `mutate()`:\nℹ In argument: `c = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = sum(summarise(e, a = q1)$a)`.\nCaused by error in `summarise()`:\nℹ In argument: `a = q1`.\nCaused by error:\n! `a` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7788.R",
+ "format": "rill-out",
+ "v": 1
+}

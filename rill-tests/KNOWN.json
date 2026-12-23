@@ -985,11 +985,6 @@
    "reason": "rlang's injection operator !! is refused, never read as two negations (A2)",
    "sha256": "986468436bd7f888da781f72ca94317a873b52ccdf2d23d03de44234cf06c997"
   },
-  "rill-tests/dplyr/test_6.R#embrace-refused": {
-   "class": "not-implemented",
-   "reason": "rlang's {{ }} is refused, never read as a block in a block (A2)",
-   "sha256": "f0f76484d1c41a2301308cef2c5b119159f0b978ae1b4fb46a3bcd7892de9f9e"
-  },
   "rill-tests/graphics/test_3.R#barplot-overflow-span": {
    "class": "not-implemented",
    "reason": "A5 graphics cannot draw barplot() when subtracting the finite value limits overflows.",

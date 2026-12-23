@@ -648,6 +648,22 @@
    },
    "r_sha256": "284915ae512ce3d3940507e7f25211d65a698eef0f5156d5e6d5c6250a227c6c"
   },
+  "rill-tests/dplyr/test_7788.R": {
+   "cases": 92,
+   "glibc": "glibc 2.43",
+   "locale": "C.UTF-8",
+   "out_sha256": "b6191cbaf2487a260e1cd74b8636e44b076185a0fb0840fd07166c1b276fca0c",
+   "packages": {
+    "dplyr": "1.2.1",
+    "pillar": "1.11.1",
+    "rlang": "1.3.0",
+    "tibble": "3.3.1",
+    "tidyr": "1.3.2",
+    "tidyverse": "2.0.0",
+    "vctrs": "0.7.3"
+   },
+   "r_sha256": "b9937197e9826c64278bb974b3b84c994a23876a81b665da0b660278a0a241a8"
+  },
   "rill-tests/env/test_1.R": {
    "cases": 30,
    "out_sha256": "0efc87dc542ea90864bb7b606027e714e5c40ea60d2bcc348a1c5ef4e14c5e5a",
@@ -1791,7 +1807,7 @@
    "timezone": "UTC"
   },
   "rscript": "Rscript (local)",
-  "run_py_sha256": "e7f961b7c6a7479e77139fd4d5590dc7795a05283110c0908b4f15b5470df3d1"
+  "run_py_sha256": "6244d3d6815ec26764a4fe919f1684f89ab0fe33b62be676a758ca703c6fee26"
  },
  "v": 1
 }

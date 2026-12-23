@@ -483,6 +483,10 @@ def tbl_lines(sess, df, header=None, width=None):
     names = df.attrs["names"].data
     rows = n if n <= PRINT_MAX else PRINT_MIN
     pillars = [pillar_for(nm, col, rows) for nm, col in zip(names, df.data)]
+    if n == 0:
+        # (without rows the names are listed as they are, not in backticks: "1 variable: a b <int>", pillar 1.11.1)
+        for p, name in zip(pillars, names):
+            p.title = name
     return format_table(pillars, n, sess.options["width"] if width is None else width, header)
 
 

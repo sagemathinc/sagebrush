@@ -2,8 +2,8 @@
 names, interpreted on the expression, never evaluated as R code except the values all_of() and any_of() take and
 the helpers' patterns.
 
-- a column's name (bare or as a string), a position, or a negative one;
-- -sel and !sel exclude; sel1 & sel2 and sel1 | sel2 intersect and join; a:b is a range of columns;
+- a column's name (bare or as a string), or a position;
+- -sel and !sel exclude, -1 and -a both; sel1 & sel2 and sel1 | sel2 intersect and join; a:b is a range of columns;
 - c(...) joins; starts_with(), ends_with(), contains() (ignore.case = TRUE), matches() (a regular expression),
   everything(), last_col(offset = 0), all_of() and any_of();
 - new = sel renames.
@@ -17,7 +17,8 @@ from ..eval import NotSupported, RError
 from ..fmt import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
-from .mask import MASKS, Quosure, written_in
+from .mask import MASKS, Quosure, argument_text, failing_call, written_in
+from .rlang import RlangError
 
 
 class SelectError(RError):
@@ -40,8 +41,20 @@ def _fn_name(e):
     return e.fn.name if isinstance(e, Lang) and isinstance(e.fn, Sym) else None
 
 
-def _string(sess, e, what):
-    v = sess.evaluate(e)
+def _value(sess, e, helper):
+    """The value of e, an argument of a helper such as all_of(); an error in it is the helper's (dplyr 1.2.1: "In
+    argument: `all_of(nope)`.")."""
+    try:
+        return sess.evaluate(e)
+    except (NotSupported, RlangError):
+        raise
+    except RError as err:
+        raise SelectError("\u2139 In argument: `%s`.\nCaused by error%s:\n! %s" % (
+            argument_text(None, helper), failing_call(sess, err, e), err.message))
+
+
+def _string(sess, e, what, helper):
+    v = _value(sess, e, helper)
     if not (isinstance(v, RVector) and v.type == "character"):
         raise NotSupported("%s() of something other than strings" % what)
     return [s for s in v.data if s is not None]
@@ -83,6 +96,9 @@ def positions(sess, e, names):
     if isinstance(e, Sym):
         if e.name in names:
             return [names.index(e.name)]
+        if e.name == "...":
+            # (-...: R's error, after a deprecation warning Rill doesn't have)
+            raise NotSupported("select() of `...` in an operator")
         if _is_variable(sess, e.name):
             # (tidyselect takes the variable's value, with a deprecation warning Rill doesn't have)
             raise NotSupported("select() by a variable that is no column: all_of(%s)" % e.name)
@@ -101,10 +117,10 @@ def positions(sess, e, names):
                 if k is None or k == 0:
                     raise NotSupported("select() of an NA or zero position")
                 if k < 0:
-                    if len(e.data) != 1:
-                        raise NotSupported("select() of several negative positions in one vector")
-                    k = _location(e, -k, n)
-                    return [i for i in range(n) if i != k - 1]
+                    if not _whole(k):
+                        raise NotSupported("select() of a position that isn't a whole number")
+                    # (a value: -1 written in the selection is the operator's)
+                    raise SelectError("Selections can't have negative values.")
                 out.append(_location(e, k, n) - 1)
             return out
     name = _fn_name(e)
@@ -143,9 +159,9 @@ def positions(sess, e, names):
             raise NotSupported("%s() with these arguments" % name)
         ignore = True
         if "ignore.case" in named:
-            iv = sess.evaluate(named["ignore.case"])
+            iv = _value(sess, named["ignore.case"], e)
             ignore = bool(iv.data[0]) if isinstance(iv, RVector) and iv.data else True
-        pats = _string(sess, pos[0], name)
+        pats = _string(sess, pos[0], name, e)
         out = []
         # (pattern by pattern, each one's columns in their order, a column once: tidyselect's order)
         for p in pats:
@@ -168,7 +184,7 @@ def positions(sess, e, names):
         pos, named = _helper_args(e)
         off = 0
         if pos or "offset" in named:
-            v = sess.evaluate((pos or [named["offset"]])[0])
+            v = _value(sess, (pos or [named["offset"]])[0], e)
             if not (isinstance(v, RVector) and len(v.data) == 1 and _whole(v.data[0])):
                 raise NotSupported("last_col(offset =) other than one whole number")
             off = int(v.data[0])
@@ -176,7 +192,7 @@ def positions(sess, e, names):
             raise NotSupported("last_col() with an offset past the columns")
         return [n - 1 - off]
     if name in ("all_of", "any_of") and len(e.args) == 1:
-        v = sess.evaluate(e.args[0][1])
+        v = _value(sess, e.args[0][1], e)
         if not (isinstance(v, RVector) and v.type == "character"):
             raise NotSupported("%s() of something other than strings" % name)
         if v.attrs and v.attrs.get("names") is not None:
