@@ -456,12 +456,20 @@ def cat(a, b, pos):
     1] cat [Rationals() | 1/2] over the rationals, [Integers(6) | ] cat [8] is [ 2 ].  None where one of the universes
     is not modelled."""
     us = [getattr(s, "universe", None) for s in (a, b)]
-    if all(isinstance(u, _COLLECTIONS) for u in us) and (us[0] is us[1] or type(us[0]) is type(us[1]) and _m._cmpeq(*us)):
+    if all(isinstance(u, _COLLECTIONS) for u in us) and (
+            us[0] is us[1] or type(us[0]) is type(us[1]) and one_parent([witness(u) for u in us]) and _m._cmpeq(*us)):
+        # (one set as the universe of both; {0, 1} equals GF(2)'s elements, and is not their universe)
         return MSeq(list(a) + list(b), us[0])
     ws = [witness(s) for s in (a, b) if not _blank(s)]
     if not ws or any(w is None or token(w) is None for w in ws) or len({_eq_kind(w) for w in ws}) == 2 and all(
             isinstance(w, MSet) for w in ws):
         return None  # (sets with multisets: _cat's own rule)
+    if not one_parent(ws):
+        # (the fields of each slot first: [[a]] cat [[b^5]] is over the larger)
+        r = _ff_norm([a, b] + ws, "a concatenation", "'cat'", pos, "Incompatible sequences")
+        if r is not None:
+            a, b, *ws = r
+            us = [getattr(s, "universe", None) for s in (a, b)]
     old = list(a) + list(b) + ws
     try:
         new = unify(old)
@@ -500,7 +508,8 @@ def equal(kind, a, b, op, pos):
     """a eq b, two sequences, sets or multisets, in the universe theirs meet in: {6} eq {GF(5)!1}, {F!1} eq {1}; Magma's
     error when there is none.  None when they are of one universe already, or one's is not modelled."""
     ws = [witness(s) for s in (a, b)]
-    if any(w is None or token(w) is None for w in ws) or _is_ff(ws[0]) and _is_ff(ws[1]) or one_parent(ws):
+    if any(w is None or token(w) is None for w in ws) or one_parent(ws) or _is_ff(ws[0]) and _is_ff(ws[1]) and not any(
+            isinstance(getattr(s, "universe", None), _COLLECTIONS) for s in (a, b)):
         return None
     try:
         unify(ws)
@@ -509,6 +518,10 @@ def equal(kind, a, b, op, pos):
         xs, ys = (s.items if isinstance(s, MSet) else list(s) for s in (a, b))
         old = xs + ys + ws
         new = unify(old)
+        if new is not old or kind == "mset" or _is_ff(ws[0]) and _is_ff(ws[1]):
+            # (the fields of each slot too: {<a, 0>} eq {<b^5, E!0>}; with nothing else to convert _cmpeq does it, but for
+            # multisets)
+            new = _ff_norm(new, "a comparison", "'%s'" % op, pos, _APART[kind]) or new
     except NoUniverse:
         raise MagmaError(_APART[kind], "'%s'" % op, True, pos)
     if new is old and not one_parent(old):
@@ -540,7 +553,7 @@ def meet(x, y):
 
 def ff_set_sides(a, b, op, pos, message):
     """_ff_sets, multisets too."""
-    if a.kind == "multi" and any(_is_ff(x) for x in a.items) and any(_is_ff(x) for x in b.items):
+    if a.kind == "multi":
         return _ff_norm([a, b], "a set operation", "'%s'" % op, pos, message) or (a, b)
     return _ff_sets(a, b, op, pos, message)
 
