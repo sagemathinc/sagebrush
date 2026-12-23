@@ -184,6 +184,7 @@ complex128 float() float 0.0 [ComplexWarning: Casting complex values to real dis
 complex128 int() int 0 [ComplexWarning: Casting complex values to real discards the imaginary part]
 complex128 mp.sqrt mpc mpc(real='0.70710678118654757', imag='0.70710678118654757')
 complex128 fp.sqrt float 0.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
+complex mpf<v control ! TypeError: cannot unpack non-iterable mpc object
 str_ mpf mpf mpf('1.5')
 str_ mp.convert ! TypeError: cannot create mpf from np.str_('1.5')
 str_ mp.mpmathify ! TypeError: cannot create mpf from np.str_('1.5')
