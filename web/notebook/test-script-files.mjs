@@ -120,6 +120,26 @@ for (const type of ["markdown", "raw"]) for (const rest of ['{"tags":["a"]}', 't
   const said = { mode: "python", cells: [{ id: "a", type: "markdown", code: "a\n%%% b\n%%\n %%% c" }] };
   check(fromFile("p.py", toScript(said), "python").cells.map((c) => c.code).join("|") === said.cells[0].code, "a Markdown line \"%%% b\" stays its text: " + J(toScript(said)));
 }
+// (a heading as jupytext 1.18.1 reads it: type, title, depth; written, it reads back the same, its options left out)
+for (const [head, type, title, depth, back] of [
+  ["# %% [markdown] Split train/test=0.8", "markdown", "Split", 0, "# %% Split [markdown]"], ["# %% [raw] Split train/test=0.8", "raw", "Split", 0, "# %% Split [raw]"],
+  ["# %% Results [markdown] jupyter/source_hidden=true", "markdown", "Results", 0, "# %% Results [markdown]"], ["# %% Split train/test=0.8", "code", "Split", 0, "# %% Split"],
+  ["# %% Split train/test [markdown]", "markdown", "Split train/test", 0], ["# %% [markdown] % Change", "markdown", "Change", 1, "# %%% Change [markdown]"], ["# %%% % Change", "code", "% Change", 1],
+  ["# %% Setup .cls @k = 1", "code", "Setup", 0, "# %% Setup"], ["# %% Setup {\"a\": \"b=c\"} [markdown]", "code", "Setup", 0, "# %% Setup"], ["# %% [md] Notes", "markdown", "Notes", 0, "# %% Notes [markdown]"],
+]) {
+  const text = `${head}\n# hi\n`, c = fromFile("p.py", text, "python").cells, out = toScript(fromFile("p.py", text, "python"));
+  check(c.length === 1 && (c[0].type ?? "code") === type && (c[0].metadata?.title ?? "") === title && (c[0].metadata?.cell_depth ?? 0) === depth, `a heading read: ${head}: ` + J(c));
+  check(out === `${back ?? head}\n# hi\n`, "...and written: " + J(out));
+}
+// ("# %%%" alone is text there, so none is written for a cell whose title can't be)
+for (const text of ["# %% [markdown]\n# hi\n# %%%\n# bye\n", "# %%\nx = 1\n# %%%%\ny = 2\n"]) {
+  const d = fromFile("p.py", text, "python");
+  check(d.cells.length === 1 && toScript(d) === text, "a line of \"%\" alone starts no cell: " + J([d.cells, toScript(d)]));
+}
+for (const [title, want] of [["Setup ", "# %%% Setup"], ["a = b", "# %%"], [" ", "# %%"], [undefined, "# %%"]]) {
+  const out = toScript({ mode: "python", cells: [{ id: "a", code: "x = 1" }, { id: "b", code: "y = 2", metadata: { title, cell_depth: 1 } }] });
+  check(out === `# %%\nx = 1\n\n${want}\ny = 2\n` && fromFile("p.py", out, "python").cells.length === 2, `a nested cell's title ${J(title)}: two cells still: ` + J(out));
+}
 // (a title naming an encoding never declares the file's: not on its first two lines)
 for (const top of ["", "#!/usr/bin/env python\n"]) {
   const d = fromFile("p.py", `${top}\n\n# %% Decoding: latin-1\nprint("café")\n`, "python"), out = toScript(d);
