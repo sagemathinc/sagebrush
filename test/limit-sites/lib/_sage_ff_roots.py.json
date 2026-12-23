@@ -1,0 +1,100 @@
+{
+ "lib/_sage_ff_roots.py :: _FiniteFieldElement_log :: raise NotImplementedError(\"unchecked order differs from the order of the base\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _FiniteFieldElement_nth_root :: raise NotImplementedError() #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _FiniteFieldElement_sqrt :: raise NotImplementedError() #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _IntegerMod_nth_root :: raise NotImplementedError() #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _IntegerMod_sqrt :: raise NotImplementedError(\"Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _Polynomial_ff_factor :: raise NotImplementedError(\"factorization over %r\" % B) #0": {
+  "class": "coverage",
+  "owner": "finite fields",
+  "reason": "factoring over a base ring this module has no factorization for: an unsupported feature, not a cap (moved unchanged from _sage_ff, where it was in the baseline)"
+ },
+ "lib/_sage_ff_roots.py :: _Polynomial_ff_nth_root :: raise NotImplementedError(\"nth_root of degree %d of a polynomial over a field with several such roots is not supported yet\" % n) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
+ },
+ "lib/_sage_ff_roots.py :: _Polynomial_ff_roots :: raise NotImplementedError(\"root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _composite_poly_roots :: S.charge(budget, len(roots) * max(1, len(coeffs)), refuse) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _composite_poly_roots :: budget = [S.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _composite_poly_roots :: refuse = lambda: NotImplementedError(\"polynomial roots over a composite residue ring (work)\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _ff_nth_root :: S.charge(budget, (work + (d if all else 0)) * S.mn(p, degree), _ff_work(\"nth_root\", x)) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _ff_nth_root :: budget = [S.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ },
+ "lib/_sage_ff_roots.py :: _ff_nth_root :: lambda: NotImplementedError(\"nth_root of an exponent of more than %d bits is not supported yet\" % S.ROOT_BITS), #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.root_bits"
+   }
+  },
+  "owner": "finite fields",
+  "reason": "an nth_root exponent of more than ff.root_bits bits: unlimited by default, opt-in through lib/_limits.py (moved unchanged from _sage_ff, where it was in the baseline)"
+ },
+ "lib/_sage_ff_roots.py :: _ff_nth_root :: st, r = S.root(x, abs(k), budget, #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "sage"
+ }
+}

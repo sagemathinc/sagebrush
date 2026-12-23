@@ -1210,7 +1210,7 @@ class IntegerMod:
             sage: GF(7)(2).is_square(), GF(7)(3).is_square(), Mod(4, 15).is_square()
             (True, False, True)
         """
-        return not self or _sqrt_mod_classes(self._v, self._parent._n) is not None
+        return not self or _ff_roots()._sqrt_mod_classes(self._v, self._parent._n) is not None
 
     def sqrt(self, extend=True, all=False):
         """A square root, or all roots in the residue ring in sorted order.
@@ -1220,23 +1220,7 @@ class IntegerMod:
             sage: GF(7)(2).sqrt(), GF(13)(10).sqrt(all=True), Mod(4, 15).sqrt()
             (3, [6, 7], 2)
         """
-        K, n = self._parent, self._parent._n
-        if not self and not all:
-            return self
-        roots = _sqrt_mod_all(self._v, n, first=not all)
-        if roots:
-            return [_elt(K, r) for r in roots] if all else _elt(K, roots[0])
-        if all:
-            if extend and (not isinstance(self, IntegerMod_int) or (n > 100 and n % 4 == 3 and K.is_field())):
-                raise NotImplementedError("Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).")
-            return []
-        if not extend:
-            raise ValueError("self must be a square")
-        name = "sqrt%s" % self
-        if K.is_field():
-            return GF(n * n, name, modulus=[-self._v, 0, 1]).gen()
-        from _sage_mpoly import _quadratic_quotient_root
-        return _quadratic_quotient_root(K, self, name)
+        return _ff_roots()._IntegerMod_sqrt(self, extend, all)
 
     def square_root(self, extend=True, all=False):
         """A square root, as sqrt gives it (all=True: all of them).
@@ -1250,9 +1234,7 @@ class IntegerMod:
             ...
             ValueError: self must be a square
         """
-        if self._parent._n == 1 and all:
-            return [0]
-        return self.sqrt(extend=extend, all=all)
+        return _ff_roots()._IntegerMod_square_root(self, extend, all)
 
     def nth_root(self, n, extend=False, all=False, algorithm=None, cunningham=False):
         """A k-th root in this ring (all=True: all of them).
@@ -1264,54 +1246,7 @@ class IntegerMod:
             sage: sorted(Mod(1, 9).nth_root(3, all=True))
             [1, 4, 7]
         """
-        if extend:
-            raise NotImplementedError()
-        k = int(_Integer(n))
-        K, modulus = self._parent, self._parent._n
-        if k == 1:
-            return [self] if all else self
-        if k == 0:
-            return _zeroth_roots(self, all)
-        if K._is_gf:
-            return _ff_nth_root(self, k, all, algorithm)
-        if k < 0:
-            if _m.gcd(self._v, modulus) != 1:
-                if all:
-                    return []
-                raise ValueError("")
-            return (~self).nth_root(-k, all=all, algorithm=algorithm, cunningham=cunningham)
-        if k == 2:
-            rs = _sqrt_mod_all(self._v, modulus, first=not all, algorithm=algorithm)
-        else:
-            S = _ffsub()
-            S.charge([S.WORK], modulus * k.bit_length(), _ff_work("nth_root", self))
-            if self._v and algorithm not in (None, "Johnston"):
-                # Only nontrivial roots of the unit modulo p use an algorithm.
-                for p, e in _factor_int(modulus):
-                    unit = self._v % (p ** e)
-                    if not unit:
-                        continue
-                    v = 0
-                    while unit % p == 0:
-                        unit //= p
-                        v += 1
-                    if v % k == 0:
-                        residue = unit % p
-                        d = _m.gcd(k, p - 1)
-                        if residue != 1 and d > 1 and pow(residue, (p - 1) // d, p) == 1:
-                            raise ValueError("unknown algorithm")
-            rs = []
-            for v in range(modulus):
-                if pow(v, k, modulus) == self._v:
-                    if not all:
-                        return _elt(K, v)
-                    _guard_residue_list(len(rs) + 1, modulus, "The nth roots")
-                    rs.append(v)
-        if all:
-            return [_elt(K, v) for v in rs]
-        if not rs:
-            raise ValueError("no nth root")
-        return _elt(K, rs[0])
+        return _ff_roots()._IntegerMod_nth_root(self, n, extend, all, algorithm, cunningham)
 
     def log(self, b=None, order=None, check=False):
         """The discrete logarithm: k with b^k = self (b default: the
@@ -1326,39 +1261,7 @@ class IntegerMod:
             ...
             ValueError: no logarithm of 3 found to base 6 modulo 7
         """
-        K, n = self._parent, self._parent._n
-        if K._impl == "modn" and _m.gcd(self._v, n) != 1:
-            raise ValueError("logarithm of %s is not defined since it is not a unit modulo %d" % (self, n))
-        if b is None:
-            if K._impl != "modn":
-                raise TypeError("log() requires a base")
-            if n == 1:
-                raise ArithmeticError()
-            b = K.multiplicative_generator()
-        if isinstance(b, FiniteFieldElement) and b._parent._p != n:
-            b = _prime_field_constant(b)
-        b = K(b)
-        if K._impl == "ntl" and (not b or not self):
-            raise ArithmeticError("Multiplicative order of 0 not defined.")
-        if K._impl == "givaro":
-            if not b:
-                raise ValueError()
-            if check and order is not None and order % b.multiplicative_order():
-                raise ValueError("%s is not a multiple of the order of the base" % order)
-            if not self:
-                return _Integer(0)
-            check = False
-        if _m.gcd(b._v, n) != 1:
-            raise ValueError("logarithm with base %s is not defined since it is not a unit modulo %d" % (b, n))
-        if n == 1:
-            return _Integer(0)
-        actual = _order_mod(b._v, n)
-        if check and order is not None and _Integer(order) != actual:
-            raise ValueError("base does not have the provided order")
-        k = _dlog(self._v, b._v, n, actual, lambda x, y: x * y % n, 1)
-        if k is None:
-            raise ValueError("no logarithm of %s found to base %s modulo %d" % (self, b, n))
-        return _Integer(k)
+        return _ff_roots()._IntegerMod_log(self, b, order, check)
 
     def minimal_polynomial(self, var="x"):
         """x - self over the prime field.
@@ -1782,6 +1685,13 @@ def _sqrt_mod_prime(a, p):
     return sorted({r, p - r})
 
 
+def _ff_roots():
+    """The rarely used roots, logarithms and factoring of this module,
+    imported on first use (_sage_ff_roots) to keep this import small."""
+    import _sage_ff_roots
+    return _sage_ff_roots
+
+
 def _guard_residue_list(count, n, what, degree=1):
     """Admit a result and its working copies against the process heap."""
     import _capacity
@@ -1795,68 +1705,8 @@ def _guard_residue_list(count, n, what, degree=1):
         raise _memguard.memory_guard(what, need, cap, "this result")
 
 
-def _sqrt_mod_classes(a, n, algorithm=None):
-    """Local square-root classes with their periods, or None if insoluble.
-
-    For v_p(a) = 2s < e, write x = p^s y and solve the unit equation
-    y^2 = a/p^(2s) modulo p^(e-2s). Each solution gives one class of
-    x modulo p^(e-s), including every singular lift. For a = 0 modulo
-    p^e there is just the class of zero modulo p^ceil(e/2).
-    """
-    parts = []
-    for p, e in _factor_int(n):
-        u = a % (p ** e)
-        if not u:
-            parts.append(([0], p ** ((e + 1) // 2)))
-            continue
-        v = 0
-        while u % p == 0:
-            v += 1
-            u //= p
-        if v % 2:
-            return None
-        roots = _sqrt_mod_prime(u, p)
-        if roots and u % p != 1 and algorithm not in (None, "Johnston"):
-            raise ValueError("unknown algorithm")
-        power = p
-        for _ in range(1, e - v):
-            if p == 2:
-                # Both lifts are roots, or neither is. For units there
-                # are at most four roots at each level.
-                roots = [r for r in roots for r in (r, r + power)
-                         if (r * r - u) % (2 * power) == 0]
-            else:
-                # The derivative of a unit root is invertible at odd p.
-                roots = [r + power * (((u - r * r) // power) * pow(2 * r, -1, p) % p)
-                         for r in roots]
-            if not roots:
-                break
-            power *= p
-        if not roots:
-            return None
-        scale = p ** (v // 2)
-        parts.append(([scale * r for r in roots], scale * power))
-    return parts
 
 
-def _sqrt_mod_all(a, n, first=False, algorithm=None):
-    """Square roots of a modulo n, sorted, or just the least root."""
-    parts = _sqrt_mod_classes(a, n, algorithm)
-    if parts is None:
-        return []
-    period = _m.prod(m for _, m in parts)
-    count = _m.prod(len(rs) for rs, _ in parts)
-    _guard_residue_list(count if first else count * (n // period), n, "The square roots")
-    out = [0]
-    M = 1
-    for rs, m in parts:
-        inv = pow(M, -1, m)
-        out = [x + M * ((r - x) * inv % m) for x in out for r in rs]
-        M *= m
-    if first:
-        return [min(out)]
-    out.sort()
-    return [r + offset for offset in range(0, n, period) for r in out]
 
 
 def primitive_root(n, check=True):
@@ -3486,44 +3336,7 @@ class FiniteFieldElement:
             sage: (a + 1).sqrt(), k(2).sqrt(), (2*a + 2).sqrt()
             (a, a + 1, 2*a + 1)
         """
-        K = self._parent
-        if not self:
-            return [self] if all else self
-        if not self.is_square():
-            if all:
-                return []
-            if extend:
-                raise NotImplementedError()
-            raise ValueError("must be a perfect square.")
-        q = K._q
-        table = K._log_table() if K._p != 2 and q < 2 ** 16 else None
-        h = K._small_generator() if table is not None else None
-        if K._p == 2:
-            r = self ** (q // 2)
-        elif h is not None:
-            # (Sage's root below 2^16 elements: h^(k/2) for self = h^k,
-            # 0 <= k < q - 1, h its internal generator, _small_generator)
-            g, logs = table
-            k = logs[K._index(self)]
-            if h != g:
-                k = k * pow(logs[K._index(h)], -1, q - 1) % (q - 1)
-            r = h ** (k // 2)
-        else:
-            # Tonelli-Shanks in the cyclic group of order q - 1
-            Q, S = q - 1, 0
-            while Q % 2 == 0:
-                Q //= 2
-                S += 1
-            z = K.multiplicative_generator()
-            M, c, t, r = S, z ** Q, self ** Q, self ** ((Q + 1) // 2)
-            while not t.is_one():
-                i, t2 = 0, t
-                while not t2.is_one():
-                    t2 = t2 * t2
-                    i += 1
-                b = c ** (2 ** (M - i - 1))
-                M, c, t, r = i, b * b, t * b * b, r * b
-        return [r, -r] if all and K._p != 2 else ([r] if all else r)
+        return _ff_roots()._FiniteFieldElement_sqrt(self, extend, all)
 
     square_root = sqrt
 
@@ -3562,55 +3375,7 @@ class FiniteFieldElement:
             ...
             ArithmeticError: Multiplicative order of 0 not defined.
         """
-        K = self._parent
-        base = K(base)
-        actual = None
-        if K._impl == "givaro":
-            if not base:
-                raise ValueError()
-            if check and order and (order % base.multiplicative_order()):
-                raise ValueError("%s is not a multiple of the order of the base" % order)
-            if not self:
-                return _Integer(0)
-        elif not base or not self:
-            if K._impl == "pari_ffelt":
-                raise ArithmeticError("discrete logarithm of 0 is not defined")
-            raise ArithmeticError("Multiplicative order of 0 not defined.")
-        elif order is not None:
-            supplied = _Integer(order)
-            actual = base.multiplicative_order()
-            if check and supplied != actual:
-                message = "element" if K._impl == "pari_ffelt" else "base"
-                raise ValueError("%s does not have the provided order" % message)
-            if supplied <= 0:
-                raise ValueError("the provided order must be positive")
-            if not (self ** _m.gcd(supplied, K._q - 1)).is_one():
-                if K._impl == "pari_ffelt":
-                    raise ArithmeticError("element %s does not lie in group generated by %s" % (self, base))
-                raise ValueError("no logarithm of %s exists to base %s" % (self, base))
-            if self.is_one():
-                return _Integer(0)
-            if supplied != actual:
-                raise NotImplementedError("unchecked order differs from the order of the base")
-        table = K._log_table()
-        if table is not None:
-            # small fields: base^k = self <=> k log(base) = log(self) mod q - 1
-            g, logs = table
-            lx = logs[K._index(self)]
-            if base == g:
-                return _Integer(lx)
-            if base:
-                lb, m = logs[K._index(base)], K._q - 1
-                d = _m.gcd(lb, m)
-                if lx % d == 0:
-                    return _Integer(lx // d * pow(lb // d, -1, m // d) % (m // d))
-            raise ValueError("no logarithm exists")
-        if actual is None:
-            actual = base.multiplicative_order()
-        k = _dlog(self, base, None, int(actual), lambda x, y: x * y, K.one())
-        if k is None:
-            raise ValueError("no logarithm exists")
-        return _Integer(k)
+        return _ff_roots()._FiniteFieldElement_log(self, base, order, check)
 
     def nth_root(self, n, extend=False, all=False, algorithm=None, cunningham=False):
         """A k-th root (all=True: all of them), by the shared core (see
@@ -3621,12 +3386,7 @@ class FiniteFieldElement:
             sage: k.<a> = GF(9); (a^3).nth_root(3), a.nth_root(2, all=True)
             (a, [])
         """
-        if extend:
-            raise NotImplementedError()
-        k = int(_Integer(n))
-        if k == 0:
-            return _zeroth_roots(self, all)
-        return _ff_nth_root(self, k, all, algorithm)
+        return _ff_roots()._FiniteFieldElement_nth_root(self, n, extend, all, algorithm, cunningham)
 
 
 def _gf_name(q, names):
@@ -3775,73 +3535,8 @@ def _prime_field_constant(x):
     return v
 
 
-def _zeroth_roots(x, all):
-    K = x.parent()
-    if x != K.one():
-        if all:
-            return []
-        raise ValueError("")
-    if not all:
-        return x
-    q = int(K.order())
-    _guard_residue_list(q - 1, q, "The zeroth roots", int(K.degree()))
-    return [v for v in K if v]
 
 
-def _ff_nth_root(x, k, all, algorithm):
-    """Solve the exponent congruence on the primes shared with k.
-
-    Write q-1 = smooth * rest, with every prime of smooth dividing k.
-    A log in the subgroup of order smooth gives the exponent modulo
-    smooth. Remove that power of the generator and solve the remaining
-    equation by exponent inversion in the subgroup of order rest.
-    """
-    S = _ffsub()
-    if k < 0 and not x:
-        if all:
-            return []
-        raise ValueError("")
-    K = x.parent()
-    budget = [S.WORK]
-    st, r = S.root(x, abs(k), budget,
-                   lambda: NotImplementedError("nth_root of an exponent of more than %d bits is not supported yet" % S.ROOT_BITS),
-                   _ff_work("nth_root", x), invert=k < 0)
-    if st == "none":
-        if all:
-            return []
-        raise ValueError("no nth root")
-    if abs(k) != 1 and x and algorithm not in (None, "Johnston"):
-        raise ValueError("unknown algorithm")
-    if st == "unique":
-        return [r] if all else r
-
-    p, degree, q = S.pnq(K)
-    group_order = q - 1
-    d = _m.gcd(k, group_order)
-    if all:
-        _guard_residue_list(d, q, "The nth roots", degree)
-    rest = group_order
-    for prime, _ in _factor_int(d):
-        while rest % prime == 0:
-            rest //= prime
-    smooth = group_order // rest
-    # Bound the group arithmetic before the logarithm or result allocation.
-    factors = _factor_int(smooth)
-    if not x.is_one():
-        _guard_residue_list(_m.isqrt(factors[-1][0]) + 1, q, "The discrete logarithm table", degree)
-    work = 6 * group_order.bit_length() + sum(4 * e * (_m.isqrt(prime) + 1) for prime, e in factors)
-    S.charge(budget, (work + (d if all else 0)) * S.mn(p, degree), _ff_work("nth_root", x))
-    g = K.multiplicative_generator()
-    t = 0 if x.is_one() else _dlog(x ** rest, g ** rest, None, smooth, lambda a, b: a * b, K.one())
-    j = (t // d) * pow(k // d, -1, smooth // d) % (smooth // d)
-    r = g ** j * (x * g ** (-k * j % group_order)) ** pow(k, -1, rest)
-    if not all:
-        return r
-    step = g ** (group_order // d)
-    roots = [r]
-    for _ in range(1, d):
-        roots.append(roots[-1] * step)
-    return roots
 
 
 def _ff_extension(self, modulus, name=None, names=None, **kwds):
@@ -5785,7 +5480,7 @@ class Polynomial_ff:
         if not self._c:
             raise ArithmeticError("square-free decomposition of 0 is not defined")
         self._need_field("the squarefree decomposition")
-        return _FFFactorization(_sqf_items(self.monic()), self._c[-1], self._ring)
+        return _ff_roots()._FFFactorization(_sqf_items(self.monic()), self._c[-1], self._ring)
 
     def radical(self):
         """The product of the squarefree parts, with the leading coefficient
@@ -6117,32 +5812,7 @@ class Polynomial_ff:
             ...
             NotImplementedError: nth_root of degree 2 of a polynomial over a field with several such roots is not supported yet
         """
-        self._need_field("nth_root")
-        n = int(n)
-        if n <= 0:
-            raise ValueError("n (=%d) must be positive" % n)
-        if n == 1 or not self._c:
-            return self
-        q = self._finite_order()
-        g = _m.gcd(n, q - 1)
-        # (Sage's checks, in its order: the power of x, the constant term
-        # left after it, then the rest)
-        v = self.valuation()
-        if v % n:
-            raise ValueError("not a %s power" % _ordinal(n))
-        c0 = self._c[v]
-        if g != 1 and c0 ** ((q - 1) // g) != 1:
-            raise ValueError("no nth root")
-        F = self.factor()
-        u = F.unit()
-        if any(e % n for _, e in F) or (g != 1 and u ** ((q - 1) // g) != 1):
-            raise ValueError("not a %s power" % _ordinal(n))
-        if g != 1:
-            raise NotImplementedError("nth_root of degree %d of a polynomial over a field with several such roots is not supported yet" % n)
-        r = self._ring(u.nth_root(n))
-        for g, e in F:
-            r = r * g ** (e // n)
-        return r
+        return _ff_roots()._Polynomial_ff_nth_root(self, n)
 
     def is_primitive(self):
         """Whether self is irreducible and x generates the multiplicative
@@ -6429,27 +6099,7 @@ class Polynomial_ff:
             sage: (y^2 + a*y + a + 1).factor()
             (y + 2*a)^2
         """
-        B = self._ring._base
-        if kwds and not isinstance(B, FiniteField_ext):
-            raise TypeError("factor() got an unexpected keyword argument %r" % next(iter(kwds)))
-        if not isinstance(B, FiniteField_ext) and not (isinstance(B, IntegerModRing_) and B.is_field()):
-            raise NotImplementedError("factorization over %r" % B)
-        if not self._c:
-            raise ArithmeticError("factorization of 0 is not defined")
-        lc = self._c[-1]
-        f = self.monic()
-        if f.degree() == 0:
-            items = []  # a nonzero constant: a unit, no irreducible factors
-        elif isinstance(B, IntegerModRing_) and B._n < 2 ** 32:
-            from _sagebrush_lib._engine import call
-            p = B._n
-            res = call("factor_mod", f=[str(int(c)) for c in f._c], p=p)
-            items = [(Polynomial_ff(self._ring, [_elt(B, int(c)) for c in g]), int(e)) for g, e in res]
-        else:
-            items = _cz_factor(f)
-        # Sage's order: by degree, then exponent, then coefficients from the top
-        items.sort(key=lambda t: (t[0].degree(), t[1], [_sort_key(c) for c in reversed(t[0]._c)]))
-        return _FFFactorization(items, lc, self._ring)
+        return _ff_roots()._Polynomial_ff_factor(self, **kwds)
 
     def roots(self, ring=None, multiplicities=True, algorithm=None):
         """The roots in the base field, with multiplicities.
@@ -6459,33 +6109,7 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 - 1).roots(), (x^2 - 1).roots(multiplicities=False)
             ([(6, 1), (1, 1)], [6, 1])
         """
-        B = self._ring._base
-        if ring is not None and ring is not B and _is_finite_field(ring) and _is_finite_field(B) and _ff_embeds(B, ring):
-            return self._roots_in(ring, multiplicities)
-        if ring is not None and ring is not B:
-            if isinstance(B, FiniteField_ext) and (ring is _sa().ZZ or isinstance(ring, IntegerModRing_)):
-                if isinstance(ring, IntegerModRing_) and ring._n == B._p:
-                    # Roots in the prime subfield can exist even when some coefficients don't descend.
-                    roots = [(ring(c), e) for c, e in self.roots() if c.is_in_prime_field()]
-                    return roots if multiplicities else [r for r, e in roots]
-                coeffs = [_prime_field_constant(c) for c in self._c]
-            else:
-                coeffs = [c.lift() if isinstance(c, IntegerMod) and not isinstance(ring, IntegerModRing_)
-                          and not _is_finite_field(ring) else c for c in self._c]
-            P = _sa().PolynomialRing(ring, self._ring._name, _internal=True)
-            return P(coeffs).roots(multiplicities=multiplicities)
-        if isinstance(B, IntegerModRing_) and not B.is_field():
-            if multiplicities:
-                raise NotImplementedError("root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)")
-            return _composite_poly_roots(self, B)
-        out = []
-        for g, e in self.factor():
-            if g.degree() == 1:
-                out.append((-g._c[0] / g._c[1], e))
-        # Sage lists roots as its factorization does: by the factor x - r
-        if multiplicities:
-            return out
-        return [r for r, e in out]
+        return _ff_roots()._Polynomial_ff_roots(self, ring, multiplicities, algorithm)
 
     def _roots_in(self, L, multiplicities):
         """The roots in L, a finite field this base field coerces into (its
@@ -6570,53 +6194,6 @@ class Polynomial_ff:
     substitute = subs
 
 
-def _composite_poly_roots(f, R):
-    """Lift roots over each prime power and combine in CRT order."""
-    n = R._n
-    if not f:
-        _guard_residue_list(n, n, "The polynomial roots")
-        return list(R)
-    coeffs = [int(c) for c in f._c]
-    out, period = [0], 1
-    S = _ffsub()
-    budget = [S.WORK]
-    refuse = lambda: NotImplementedError("polynomial roots over a composite residue ring (work)")
-    for p, e in _factor_int(n):
-        K = GF(p)
-        local = PolynomialRing_ff(K, f._ring._name)(coeffs)
-        if local:
-            roots = [int(r) for r in local.roots(multiplicities=False)]
-        else:
-            _guard_residue_list(p, n, "The polynomial roots")
-            roots = list(range(p))
-        derivative = local.derivative()
-        power = p
-        for _ in range(1, e):
-            next_power = power * p
-            lifted = []
-            S.charge(budget, len(roots) * max(1, len(coeffs)), refuse)
-            for r in roots:
-                # f(r+t*power) = f(r) + t*power*f'(r) modulo next_power.
-                value = 0
-                for c in reversed(coeffs):
-                    value = (value * r + c) % next_power
-                slope = int(derivative(K(r)))
-                digit = -(value // power)
-                if slope:
-                    lifted.append(r + power * (digit * pow(slope, -1, p) % p))
-                elif digit % p == 0:
-                    _guard_residue_list(len(lifted) + p, n, "The polynomial roots")
-                    lifted.extend(range(r, next_power, power))
-            roots, power = lifted, next_power
-            if not roots:
-                break
-        if not roots:
-            return []
-        _guard_residue_list(len(out) * len(roots), n, "The polynomial roots")
-        inv = pow(period, -1, power)
-        out = [x + period * ((r - x) * inv % power) for x in out for r in roots]
-        period *= power
-    return [_elt(R, r) for r in out]
 
 
 def _sort_key(c):
@@ -6673,89 +6250,6 @@ def _sqf_items(f):
     return out
 
 
-class _FFFactorization(list):
-    """A factorization of a polynomial over a finite field: (factor,
-    exponent) pairs and a unit, printed as Sage prints it."""
-
-    def __init__(self, items, unit, ring):
-        list.__init__(self, items)
-        self._unit = unit
-        self._ring = ring
-
-    def unit(self):
-        """The unit (leading coefficient).
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(7)[]; (3*x + 6).factor().unit()
-            3
-        """
-        return self._unit
-
-    def __repr__(self):
-        parts = []
-        for g, e in self:
-            s = repr(g)
-            if len(self) > 1 or e > 1 or not self._unit.is_one():
-                if g.degree() > 0 and (" " in s):
-                    s = "(" + s + ")"
-            parts.append(s if e == 1 else "%s^%d" % (s, e))
-        out = " * ".join(parts)
-        if not parts and self._unit.is_one():
-            return "1"
-        if not self._unit.is_one():
-            out = "(%r) * " % (self._unit,) + out if parts else repr(self._unit)
-        return out
-
-    def _latex_(self):
-        """LaTeX, as Sage writes it.
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(7)[]; latex((x^10*(x + 1)^15).factor()), latex((-x^2).factor())
-            (x^{10} \\cdot (x + 1)^{15}, \\left(6\\right) \\cdot x^{2})
-            sage: latex((x + 1).factor()), latex(R(5).factor())
-            ((x + 1), 5)
-        """
-        from _sage_poly import _latex_factorization
-        from _sage_expr import latex
-        if not self:
-            return str(latex(self._unit))
-        return _latex_factorization([(str(latex(g)), e) for g, e in self],
-                                    None if self._unit.is_one() else str(latex(self._unit)))
-
-    def prod(self):
-        """The product of the factorization: value() (as Sage's prod(F)).
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(7)[]; f = 3*x^2 + 6; f.factor().prod(), prod(f.factor())
-            (3*x^2 + 6, 3*x^2 + 6)
-        """
-        return self.value()
-
-    def value(self):
-        """The product.
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(7)[]; f = 3*x^2 + 6; f.factor().value() == f
-            True
-        """
-        r = Polynomial_ff(self._ring, [self._unit])
-        for g, e in self:
-            r = r * g ** e
-        return r
-
-    def expand(self):
-        """The product (as value()).
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(7)[]; f = x^2 - 1; f.factor().expand() == f
-            True
-        """
-        return self.value()
 
 
 def _cz_factor(f):

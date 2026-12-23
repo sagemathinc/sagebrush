@@ -54,18 +54,6 @@
   "owner": "sage",
   "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
  },
- "lib/_sage_ff.py :: FiniteFieldElement.log :: raise NotImplementedError(\"unchecked order differs from the order of the base\") #0": {
-  "class": "coverage",
-  "owner": "sage"
- },
- "lib/_sage_ff.py :: FiniteFieldElement.nth_root :: raise NotImplementedError() #0": {
-  "class": "coverage",
-  "owner": "sage"
- },
- "lib/_sage_ff.py :: FiniteFieldElement.sqrt :: raise NotImplementedError() #0": {
-  "class": "coverage",
-  "owner": "sage"
- },
  "lib/_sage_ff.py :: FiniteField_ext.__call__ :: lambda: NotImplementedError(\"coefficient list reduction exceeds the finite field work budget\")) #0": {
   "class": "3",
   "disposition": {
@@ -73,14 +61,6 @@
     "limits": "ff.work"
    }
   },
-  "owner": "sage"
- },
- "lib/_sage_ff.py :: IntegerMod.nth_root :: raise NotImplementedError() #0": {
-  "class": "coverage",
-  "owner": "sage"
- },
- "lib/_sage_ff.py :: IntegerMod.sqrt :: raise NotImplementedError(\"Finding all square roots in extensions is not implemented; try extend=False to find only roots in the base ring Zmod(n).\") #0": {
-  "class": "coverage",
   "owner": "sage"
  },
  "lib/_sage_ff.py :: IntegerModRing_._units_field :: raise NotImplementedError(\"%s of %r (not a field) is not supported yet\" % (what, self)) #0": {
@@ -167,15 +147,6 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
  },
- "lib/_sage_ff.py :: Polynomial_ff.nth_root :: raise NotImplementedError(\"nth_root of degree %d of a polynomial over a field with several such roots is not supported yet\" % n) #0": {
-  "class": "none",
-  "owner": "finite fields + configuration",
-  "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
- },
- "lib/_sage_ff.py :: Polynomial_ff.roots :: raise NotImplementedError(\"root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)\") #0": {
-  "class": "coverage",
-  "owner": "sage"
-  },
  "lib/_sage_ff.py :: Polynomial_ff.resultant :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -219,33 +190,6 @@
   "class": "none",
   "owner": "sage",
   "reason": "Documents the stop of an unlimited Conway search."
- },
- "lib/_sage_ff.py :: _composite_poly_roots :: S.charge(budget, len(roots) * max(1, len(coeffs)), refuse) #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "sage"
- },
- "lib/_sage_ff.py :: _composite_poly_roots :: budget = [S.WORK] #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "sage"
- },
- "lib/_sage_ff.py :: _composite_poly_roots :: refuse = lambda: NotImplementedError(\"polynomial roots over a composite residue ring (work)\") #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "sage"
  },
  "lib/_sage_ff.py :: _conway :: budget = _CappedWork(budget) #0": {
   "class": "3",
@@ -467,33 +411,6 @@
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
- },
- "lib/_sage_ff.py :: _ff_nth_root :: S.charge(budget, (work + (d if all else 0)) * S.mn(p, degree), _ff_work(\"nth_root\", x)) #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "sage"
- },
- "lib/_sage_ff.py :: _ff_nth_root :: budget = [S.WORK] #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "sage"
- },
- "lib/_sage_ff.py :: _ff_nth_root :: st, r = S.root(x, abs(k), budget, #0": {
-  "class": "3",
-  "disposition": {
-   "3": {
-    "limits": "ff.work"
-   }
-  },
-  "owner": "sage"
  },
  "lib/_sage_ff.py :: _ff_over :: NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet #0": {
   "class": "none",
