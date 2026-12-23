@@ -1004,18 +1004,19 @@ def quad_(nargout, fun, *args):
     quad(fun, a, b, tol), quad(fun, a, b, tol, trace) and
     [q, fcnEvals] = quad(...), recursive adaptive Simpson quadrature of a
     vectorized fun over finite a and b, with tol an absolute error
-    tolerance on each subinterval (default 1e-6).  Each step is the one of
-    Gander and Gautschi, "Adaptive quadrature -- revisited" (BIT 40, 2000),
-    section 3, the reference the page gives: on [a, b], with f at a, the
-    midpoint m and b already known, f at the two quarter points (two new
-    values), Simpson's rule i1 on [a, b] and the composite one i2 on its
-    halves, and i1 replaced by one Romberg step (16*i2 - i1)/15.  A
-    subinterval is accepted, with that value, when |i1 - i2| <= tol (the
-    page's absolute tolerance, in place of the paper's relative test), or
-    when, as in the paper's criterion (2.7), it holds no machine number
-    between its ends and m (with a warning that tol may not be met);
-    otherwise its halves are integrated in turn.  There is no limit on the
-    recursion depth, as the paper argues.
+    tolerance on each subinterval (default 1e-6).  On a subinterval of
+    width w, f at its ends and midpoint is known and f at the two quarter
+    points is computed.  Simpson's rule for the points 0, 2 and 4 of the
+    five gives S = w/6 (f0 + 4 f2 + f4), and on each half, added,
+    T = w/12 (f0 + 4 f1 + 2 f2 + 4 f3 + f4).  The rule's error is a multiple
+    of w^4 per unit length, so T's is 1/16 of S's, and the Romberg step
+    R = T + (T - S)/15 cancels it.  The subinterval is accepted, with the
+    value R, when |R - T| = |T - S|/15, the correction of T, is at most tol,
+    or when it holds no machine number between its ends and its midpoint
+    (with a warning that tol may not be met); otherwise its halves are
+    integrated in turn, to any depth.  (Its two tests are those of Gander
+    and Gautschi, "Adaptive quadrature -- revisited", BIT 40, 2000, the
+    reference the page gives, with the page's absolute tolerance.)
 
     At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson
     quadrature (quadv: observed, it stops at exactly 10001 whatever the
@@ -1088,30 +1089,31 @@ def quad_(nargout, fun, *args):
     while stack:
         fr = stack[-1]
         lo, hi = fr["lo"], fr["hi"]
-        flo, fmid, fhi = fr["f"]
+        f0, f2, f4 = fr["f"]
         m = (lo + hi) / 2
-        h = (hi - lo) / 4
+        w = hi - lo
         if count[0] + 2 > _QUAD_MAX_EVALS:
             # (no evaluations left for this interval's step: its Simpson
             # value from the three it has)
-            i1 = h / 1.5 * (flo + 4 * fmid + fhi)
-            finite = all(_math.isfinite(abs(v)) for v in (flo, fmid, fhi))
+            value = w * ((f0 + f4 + 4 * f2) / 6)
+            finite = all(_math.isfinite(abs(v)) for v in (f0, f2, f4))
             met = tiny = False
             full = True
         else:
-            fml, fmr = values([lo + h, hi - h])
-            i1 = h / 1.5 * (flo + 4 * fmid + fhi)
-            i2 = h / 3 * (flo + 4 * (fml + fmr) + 2 * fmid + fhi)
-            i1 = (16 * i2 - i1) / 15
-            finite = all(_math.isfinite(abs(v)) for v in (flo, fmid, fhi, fml, fmr))
-            met = abs(i1 - i2) <= tol
+            f1, f3 = values([lo + w / 4, hi - w / 4])
+            simpson = w * ((f0 + f4 + 4 * f2) / 6)
+            halves = w * ((f0 + f4 + 4 * (f1 + f3) + 2 * f2) / 12)
+            correction = (halves - simpson) / 15
+            value = halves + correction
+            finite = all(_math.isfinite(abs(v)) for v in (f0, f1, f2, f3, f4))
+            met = abs(correction) <= tol
             tiny = m <= min(lo, hi) or max(lo, hi) <= m
             # (no evaluations left for its halves' steps: this value)
             full = count[0] + 2 > _QUAD_MAX_EVALS
         if not (met or tiny or not finite or full):
             fr["state"] = "left"
-            fr["mid"] = (fml, fmr)
-            stack.append({"lo": lo, "hi": m, "f": (flo, fml, fmid), "state": "new"})
+            fr["quarters"] = (f1, f3)
+            stack.append({"lo": lo, "hi": m, "f": (f0, f1, f2), "state": "new"})
             continue
         if not finite:
             warn("finite", "quad: the integrand is Inf or NaN in the interval, so the result is not finite.")
@@ -1120,8 +1122,8 @@ def quad_(nargout, fun, *args):
         elif not met:
             warn("count", "quad: the limit of %d function evaluations was reached; the tolerance may not be met." % _QUAD_MAX_EVALS)
         if trace:
-            _m._write("%10d %21.14g %21.14g %21.14g\n" % (count[0], lo, hi - lo, i1.real))
-        q = i1
+            _m._write("%10d %21.14g %21.14g %21.14g\n" % (count[0], lo, w, value.real))
+        q = value
         stack.pop()
         # (deliver q to the waiting parents)
         while stack:
@@ -1131,7 +1133,7 @@ def quad_(nargout, fun, *args):
                 parent["state"] = "right"
                 pm = (parent["lo"] + parent["hi"]) / 2
                 pf = parent["f"]
-                stack.append({"lo": pm, "hi": parent["hi"], "f": (pf[1], parent["mid"][1], pf[2]), "state": "new"})
+                stack.append({"lo": pm, "hi": parent["hi"], "f": (pf[1], parent["quarters"][1], pf[2]), "state": "new"})
                 break
             q = parent["left"] + q
             stack.pop()
