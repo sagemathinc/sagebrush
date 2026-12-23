@@ -226,3 +226,49 @@ for c in "bHld":
         except TypeError as e:
             print(c, e)
     t(("array.array in a list", c), lambda: np.add.reduce(ONES, axis=None, where=[arrays.array(c, [1, 0, 1])]))
+
+
+class Odd:
+    """a sequence by its methods, whose length can't be had: one value, by its own truth"""
+
+    def __init__(self, n, truth):
+        self.n = n
+        self.truth = truth
+
+    def __bool__(self):
+        return self.truth
+
+    def __getitem__(self, i):
+        return [1, 0, 1][i]
+
+    def __len__(self):
+        if isinstance(self.n, type):
+            raise self.n("no length")
+        return self.n
+
+
+for n in (TypeError, ValueError, RuntimeError, NotImplementedError, AttributeError, KeyError, 10**30, -1, 2.5, None):
+    t(("no length", str(n)), lambda: np.add.reduce(ONES, axis=None, where=[Odd(n, True), Odd(n, False), True]))
+    out = np.full((1, 3), 99.0)
+    t(("clip, no length", str(n)), lambda: np.clip(ONES, 2, 3, out=out, where=[Odd(n, False), Odd(n, True), True]).tolist())
+loop = deque([1, 0])
+loop.append(loop)
+try:
+    np.add.reduce(ONES, axis=None, where=loop)
+except ValueError:
+    print("a deque that holds itself refused")
+
+
+class Sub(arrays.array):
+    pass
+
+
+t("a subclass of array.array", lambda: np.add.reduce(ONES, axis=None, where=Sub("b", [1, 0, 1])))
+
+
+class NoArray:
+    def __array__(self, dtype=None, copy=None):
+        raise NotImplementedError("no array")
+
+
+t("an __array__ that raises", lambda: np.add.reduce(ONES, axis=None, where=NoArray()))

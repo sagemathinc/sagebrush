@@ -4388,6 +4388,8 @@ def _where_mask(a, where, axis):
         try:
             where = m(_np_dtype("bool"))
         except NotImplementedError:  # (a pandas Index here takes no dtype)
+            if type(where).__module__.partition(".")[0] != "pandas":
+                raise
             where = asarray(where).astype(bool_)
         if not isinstance(where, ndarray):
             raise ValueError("object __array__ method not producing an array")
@@ -4404,7 +4406,8 @@ def _where_mask(a, where, axis):
                 kind = "float" if fmt in "efd" else "uint" if fmt.isupper() else "int"
                 _unsafe_mask(view.ndim, kind + str(8 * view.itemsize))
             where = array(view.tolist(), dtype=bool_)
-    if type(where).__module__ == "array" and type(where).__name__ == "array" and where.typecode in "bBhHiIlLqQfd":
+    if not isinstance(where, (list, ndarray)) and _builtins.any(
+            c.__module__ == "array" and c.__name__ == "array" for c in type(where).__mro__) and where.typecode in "bBhHiIlLqQfd":
         # (the standard library's array: numbers, by the same rule)
         _unsafe_mask(1, ("float" if where.typecode in "fd" else "uint" if where.typecode.isupper() else "int")
                      + str(8 * where.itemsize))
@@ -4436,17 +4439,26 @@ def _where_mask(a, where, axis):
                     # (an array-protocol object, a flat iterator; one that is a single value by its own truth)
                     a = asarray(v)
                     return truth(a) if a.ndim or top else _builtins.bool(v)
-                if isinstance(v, dict) or kind.__name__ == "mappingproxy" or not _builtins.all(
+                # (a polynomial has a length here, but is one value)
+                if isinstance(v, dict) or kind.__name__ == "mappingproxy" or (
+                        hasattr(kind, "degree") and hasattr(kind, "parent")) or not _builtins.all(
                         _builtins.any(n in c.__dict__ for c in kind.__mro__) for n in ("__len__", "__getitem__")):
                     return _builtins.bool(v)
             if id(v) in active:
                 # Let array discovery report the usual dimension error for a cycle.
-                return array(v, dtype=bool_)
+                cycle = []
+                cycle.append(cycle)
+                return array(cycle, dtype=bool_)
+            try:
+                len(v)
+            except (RecursionError, MemoryError):
+                raise
+            except Exception:  # (without a length it is a single value)
+                return _builtins.bool(v)
             active.add(id(v))
             try:
                 # (any other sequence, a deque or a class's own, is one here too, as in NumPy's array discovery; one
                 # that raises KeyError looks like a mapping and is a single value)
-                len(v)
                 items = v if isinstance(v, (list, tuple, range)) else list(v)
             except KeyError:
                 active.remove(id(v))
