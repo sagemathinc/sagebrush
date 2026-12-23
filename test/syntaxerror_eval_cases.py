@@ -22,6 +22,10 @@ def show(label, f):
 for s in SRC:
     show("compile " + ascii(s), lambda: compile(s, "<no file>", "eval"))
     show("ast " + ascii(s), lambda: ast.parse(s, "<no file>", "eval"))
+print("== a bracket never closed, the tokenizer at the end of the source already")
+for s in ["(a,\n $", "{\r**a+,", "(a,\n + b +,", "(\n)+ (\n,", "(a,\n b c", "(a,\n +", "(a,\n $\n", "(a, $", "a) $", "(a,\n b c 'x"]:
+    show("eval " + ascii(s), lambda: ast.parse(s, "<no file>", "eval"))
+    show("exec " + ascii(s), lambda: ast.parse(s, "<no file>"))
 print("== exec: the text of an earlier line")
 for s in ["(1 +\n2", "(1 +\n2\n", "x = [\n1,\n2", "f(a,\n  b c\n", "x = {1:\n2\n"]:
     show(ascii(s), lambda: ast.parse(s, "<no file>"))

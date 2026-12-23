@@ -252,6 +252,27 @@ compile 'f(**' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2,
 ast 'f(**' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(**', 1, 0)"
 compile 'f(a for a in b, c' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a for a in b, c', 1, 0)"
 ast 'f(a for a in b, c' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 2, 'f(a for a in b, c', 1, 0)"
+== a bracket never closed, the tokenizer at the end of the source already
+eval '(a,\n $' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+exec '(a,\n $' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+eval '{\r**a+,' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{', 1, 0)"
+exec '{\r**a+,' -> "SyntaxError '{' was never closed (<no file>, line 1) | (1, 1, '{', 1, 0)"
+eval '(a,\n + b +,' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+exec '(a,\n + b +,' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+eval '(\n)+ (\n,' -> "SyntaxError '(' was never closed (<no file>, line 2) | (2, 4, ')+ (', 2, 0)"
+exec '(\n)+ (\n,' -> "SyntaxError '(' was never closed (<no file>, line 2) | (2, 4, ')+ (', 2, 0)"
+eval '(a,\n b c' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+exec '(a,\n b c' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+eval '(a,\n +' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+exec '(a,\n +' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+eval '(a,\n $\n' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+exec '(a,\n $\n' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(a,', 1, 0)"
+eval '(a, $' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 5, '(a, $', 1, 6)"
+exec '(a, $' -> "SyntaxError invalid syntax (<no file>, line 1) | (1, 5, '(a, $\\n', 1, 6)"
+eval 'a) $' -> "SyntaxError unmatched ')' (<no file>, line 1) | (1, 2, 'a) $', 1, 2)"
+exec 'a) $' -> "SyntaxError unmatched ')' (<no file>, line 1) | (1, 2, 'a) $', 1, 2)"
+eval "(a,\n b c 'x" -> 'SyntaxError unterminated string literal (detected at line 2) (<no file>, line 2) | (2, 6, " b c \'x", 2, 6)'
+exec "(a,\n b c 'x" -> 'SyntaxError unterminated string literal (detected at line 2) (<no file>, line 2) | (2, 6, " b c \'x", 2, 6)'
 == exec: the text of an earlier line
 '(1 +\n2' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1 +', 1, 0)"
 '(1 +\n2\n' -> "SyntaxError '(' was never closed (<no file>, line 1) | (1, 1, '(1 +', 1, 0)"

@@ -313,6 +313,7 @@ export abstract class BaseParser {
     this.ownLineEnds = mode !== "exec" || this.interactive;
     let res: any = null;
     let err: PegenError | null = null;
+    let generic = false;
     try {
       res = this.start(mode);
     } catch (e) {
@@ -334,15 +335,18 @@ export abstract class BaseParser {
         err = e;
       }
       if (err === null) {
+        // (a source that ended inside a token or a bracket has its answer; the plain "invalid syntax" has not)
+        generic = !(last_token.type === T.ERRORTOKEN && this.tok.done === E_EOF);
         err = this.generic_syntax_error(last_token);
         // (an unexpected indent or unindent stands, whatever the rest of the source holds, as in CPython)
         if (last_token.type === T.INDENT || last_token.type === T.DEDENT) throw err;
       }
     }
     // _Pypegen_set_syntax_error: tokenizer errors later in the source can
-    // take priority over errors raised by the parser.
+    // take priority over errors raised by the parser: over a rule's own error only while the tokenizer has not met
+    // the end, over the generic one always (it may have met the end looking past the last token).
     const tokOk = this.tok.done === E_DONE || this.tok.done === E_OK;
-    if (tokOk) err = this.tokenize_full_source_to_check_for_errors(err);
+    if (tokOk || generic) err = this.tokenize_full_source_to_check_for_errors(err);
     throw err;
   }
 
