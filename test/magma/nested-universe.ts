@@ -173,3 +173,34 @@ test("the field of an emptied row meets the others' in the field that contains b
     ["A := [[GF(5)!1]]; Remove(~A,1); S := [A,[[GF(25)!1]]]; Append(~S[1],[7]); S; Universe(S[1][1]);", "[ [ [ 2 ] ], [ [ 1 ] ] ] Finite field of size 5^2"],
   ]);
 });
+
+test("a row of rows written beside [[]] and emptied is over its own elements' universe", () => {
+  rows([
+    ["S := [[],[[]]]; S[2] := [[GF(5)!1]]; A := Remove(S[2],1); Append(~A,[7]); A; Universe(A[1]);", "[ [ 2 ] ] Finite field of size 5"],
+    ["S := [[],[[]]]; S[2] := [[1/2]]; A := S[2]; Remove(~A,1); Append(~A,[7]); Type(A[1][1]);", "FldRatElt"],
+    ["S := [[[]]]; Append(~S,[[1/2]]); A := S[2]; Remove(~A,1); Append(~A,[7]); Type(A[1][1]);", "FldRatElt"],
+    ["S := [[[]]]; Insert(~S,1,[[GF(25)!1]]); A := S[1]; Remove(~A,1); Append(~A,[7]); #Parent(A[1][1]);", "25"],
+  ]);
+});
+
+test("an emptied row counts for the field that a set's rows, or two sets', meet in", () => {
+  rows([
+    ["A := [GF(5)!1]; T := Sort(Setseq({A[1..0],[GF(25)!1]})); Append(~T,[7]); #Parent(T[3][1]);", "25"],
+    ["A := [GF(5)!1]; T := Setseq({@ A[1..0],[GF(25)!1] @}); #Universe(T[1]); #Universe(T[2]);", "25 25"],
+    ["A := [GF(4)!1]; T := Setseq({A[1..0],[GF(8)!1]}); #Universe(T[1]); #Universe(T[2]);", "64 64"],
+    ["A := [GF(5)!1]; T := Setseq({A[1..0]} join {[GF(25)!1]}); #Universe(T[1]); #Universe(T[2]);", "25 25"],
+    ["A := [GF(5)!1]; B := [GF(25)!1]; T := Setseq({[A[1..0]],[B]}); #Universe(T[1][1]); #Universe(T[2][1]);", "25 25"],
+  ]);
+});
+
+test("an emptied set of sequences in a set operation: over the one universe of both sets' rows", () => {
+  rows([
+    ["S := {[1]}; Exclude(~S,[1]); S join {[2]}; {[2]} join S; S meet {[2]}; {[2]} diff S; {[2]} sdiff S;", "{ [ 2 ] } { [ 2 ] } {} { [ 2 ] } { [ 2 ] }"],
+    ["S := {[1]}; Exclude(~S,[1]); S join {[1/2]}; S join {[GF(5)!8]}; S join {2};", "{ [ 1/2 ] } { [ 3 ] } Runtime error in 'join': No valid universe containing all elements"],
+    ["S := {[1/2]}; Exclude(~S,[1/2]); T := S join {[2]}; Type(Setseq(T)[1][1]); T := {[1]} meet S; Include(~T,[1]); Type(Setseq(T)[1][1]);", "FldRatElt FldRatElt"],
+    ["S := {[GF(25)!1]}; Exclude(~S,[GF(25)!1]); T := S join {[GF(5)!1]}; #Parent(Setseq(T)[1][1]);", "25"],
+    ["S := {[1]}; Exclude(~S,[1]); S join {[\"a\"]};", "Runtime error in 'join': No valid universe containing all elements"],
+    ["S := {[1..2]}; Exclude(~S,[1..2]); T := S join {[]}; Universe(Setseq(T)[1]); A := {[]}; Exclude(~A,[]); T := A join S; Include(~T,[7]); T;", "Integer Ring { [ 7 ] }"],
+    ["T := Setseq({@ [1..3] @} join {@ [] @}); Universe(T[2]);", "Integer Ring"],
+  ]);
+});

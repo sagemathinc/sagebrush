@@ -2552,7 +2552,7 @@ def _remember(s):
         if isinstance(s, MSeq) and s.sample is None:
             s.sample = y  # (a sequence made from a hole on: S := []; S[3] := [1])
         if (isinstance(y, (_NFElt, MReal, _sp.Polynomial, _MFFPoly, _smat.Matrix, _MResElt) + _FFLIN) or _is_ff(y)
-                or isinstance(s, MSet) and isinstance(y, MSeq)):
+                or isinstance(s, MSet) and isinstance(y, (MSeq, MRange))):
             s._wit = y
         return
 
@@ -3136,7 +3136,11 @@ def _like(c, val, refuse, depth=2):
                 out.append(x)  # (c empty, with no universe: anything goes in)
         if isinstance(c, MSeq):
             # (an empty val beside [GF(5)!2]: a row over GF(5), c's first element stands for it)
-            t = MSeq(out, c.universe, getattr(c, "sample", None) if out or inner is None else inner)
+            # (nor c's kept row, [[]]'s, when val's rows know more of their universe: emptied, t is over theirs)
+            y = c.sample if out or inner is None else inner
+            if out and isinstance(y, MSeq) and _row_depth(y) < _KNOWN:
+                y = None
+            t = MSeq(out, c.universe, y)
         else:
             # (of val's own class when c is of it: an orbit put in a sequence of orbits stays a GSet, in one of
             # indexed sets it is an indexed set, as Magma's)
@@ -6075,7 +6079,7 @@ def _set_operands(op, a, b, pos, message):
     """The operands of a set operation, checked (_set_pair) and put into one universe where Sagebrush knows it: matrices'
     algebra, so that 1 and the identity are one element, or the numbers' or fields' (_set_sides), as (a, b, A, B, w)."""
     if (isinstance(a, MSet) and isinstance(b, MSet) and a.items and b.items and a.universe is b.universe is None
-            and isinstance(a.items[0], MSeq) and "multi" not in (a.kind, b.kind)):
+            and isinstance(a.items[0], (MSeq, MRange)) and "multi" not in (a.kind, b.kind)):
         rows = a.items + b.items  # ({[]} join {[1]}: [] is a row of integers in both)
         out = _share_universe(rows)
         if out is not rows:
@@ -6115,6 +6119,9 @@ def _ff_walk(x):
     _ff_rebuild all use: a multiset's with their multiplicities."""
     if isinstance(x, MSet):
         return iter(x) if x.kind == "multi" else iter(x.items)
+    if isinstance(x, MSeq) and not len(x) and x.universe is None:
+        y = _stands_for(x)  # (an emptied row is still over its field, which counts as its elements' would)
+        return iter(() if y is None else (y,))
     return iter(x)
 
 
@@ -6207,7 +6214,8 @@ def _ff_rebuild(x, it, Us, intern, slot=0):
                                      for i, R in enumerate(u.rings)))
         if isinstance(x, MSet):
             return MSet([_ff_rebuild(y, it, Us, intern, slot) for y in _ff_walk(x)], x.kind, u)
-        return MSeq([_ff_rebuild(y, it, Us, intern, slot) for y in x], u)
+        ys = [_ff_rebuild(y, it, Us, intern, slot) for y in _ff_walk(x)]
+        return MSeq(ys, u) if len(x) else MSeq([], u, ys[0] if ys else None)
     if isinstance(x, MTuple):
         return MTuple(_ff_rebuild(y, it, Us, intern, _ff_slot(intern, slot, i)) for i, y in enumerate(x))
     return x
@@ -6344,6 +6352,8 @@ def _wit_set_result(t, op, a, b, pos, message, mode):
     wa, wb = (getattr(x, "_wit", None) if not x.items else None for x in (a, b))
     if wa is None and wb is None:
         return None
+    if isinstance(wa, (MSeq, MRange)) or isinstance(wb, (MSeq, MRange)):
+        return _more().rows_set_result(t, a, b, [w for w in (wa, wb) if w is not None], op, pos, message, mode)
     nf = lambda x: isinstance(x, _NFElt)
 
     def incompatible(w, r):

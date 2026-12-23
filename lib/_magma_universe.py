@@ -615,11 +615,35 @@ def cat_rows(items, rows, pos):
     emptied one's too), and one of them for the sample."""
     n = len(items)
     try:
-        items = _m._nested_universe(items + rows, "sequence")
-        items = _m._share_universe(items if one_parent(items) else unify(items))
+        items = _one_rows(items + rows)
     except (_m._UserErrorAt, NoUniverse):
         raise MagmaError("Incompatible sequences", "'cat'", True, pos)
     return items[:n], items[n]
+
+
+def _one_rows(items):
+    items = _m._nested_universe(items, "sequence")
+    return _m._share_universe(items if one_parent(items) else unify(items))
+
+
+def rows_set_result(t, a, b, wits, op, pos, message, mode):
+    """t, the set a op b, one of them an emptied set of sequences, wits the rows kept for the universe of those: over
+    the one universe of all the rows, as Magma's.  None where the result has no universe (S meet {}, {} diff S)."""
+    if mode == "meet" and (_blank(a) or _blank(b)) or mode == "first" and _blank(a):
+        return None
+    out = list(t)
+    n = len(out)
+    rows = out + wits + a.items + b.items
+    try:
+        if not all(isinstance(x, (MSeq, MRange)) for x in rows):
+            raise NoUniverse(0)
+        rows = _one_rows(_m._ff_universe(rows, "'%s'" % op))
+    except (_m._UserErrorAt, NoUniverse):
+        raise MagmaError(message, "'%s'" % op, True, pos)
+    if n:
+        return MSet(rows[:n], t.kind)
+    t._wit = rows[0]
+    return t
 
 
 def ff_set_sides(a, b, op, pos, message):
