@@ -315,11 +315,12 @@ class _Output:
         self.shut = isinstance(target, RVector)     # (a connection open for reading: put() is R's error)
 
     def put(self, text):
+        """(The caller holds the room for the text's encoding too, reserved before the file was opened.)"""
         if self.target is None:
             self.stream(text)
         else:
             from . import conns
-            conns.output(self.sess, self.call, self.target, text)
+            conns.output(self.sess, self.call, self.target, text, room=False)
 
     def close(self):
         if self.number is not None:
@@ -388,11 +389,9 @@ def _known(sess, promise):
 
 
 def _foreseen(sess, given, formal, default):
-    """The text formal will have, as far as it is known now ("" where it isn't)."""
-    if formal not in given:
-        return default
-    v = _known(sess, given[formal])
-    return v.data[0] or "NA" if v is not None and v.type == "character" and v.data else ""
+    """The text formal will have, as far as it is known now (the default's where it isn't)."""
+    v = _known(sess, given[formal]) if formal in given else None
+    return v.data[0] or "NA" if v is not None and v.type == "character" and v.data else default
 
 
 def _write(sess, call, given, name, header_na=False, sep=" ", dec=".", qmethod="escape"):
@@ -420,6 +419,11 @@ def _width(x):
         dim = _dims(x)
         return dim[1] if dim is not None and len(dim) == 2 else 2
     return len(x.data) if isinstance(x, RList) else 1
+
+
+# what each write reserves for its file's name (conns._plain): 12 bytes for each of the 4096 characters that a path can
+# have on Linux and macOS at most, rounded up
+PATH_BYTES = 1 << 16
 
 
 def _write_columns(sess, call, given, name, table, quote, double, header_na, sep, dec):
@@ -464,10 +468,14 @@ def _write_columns(sess, call, given, name, table, quote, double, header_na, sep
             append = _appended((yield from value(given["append"], name)))
     # (a size that is refused whatever the unread arguments are is refused here, the file as it was)
     ahead = [_foreseen(sess, given, f, d) for f, d in (("sep", sep), ("eol", "\n"), ("na", "NA"))]
-    with _header_room(heads, ahead[0], ahead[1]):
-        pass
-    with _rows_room(sess, table, rows, *ahead):
-        pass
+    if table.cols or rows is not False:
+        room = _rows_room(sess, table, rows, *ahead)
+    else:
+        v = _known(sess, given["eol"]) if "eol" in given else None
+        room = _bare_room(v.data if v is not None and v.type == "character" else [ahead[1]], table.count)
+    for part in (_header_room(heads, ahead[0], ahead[1]), room):
+        with part, mem.reserve(0, "character", extra_bytes=PATH_BYTES):
+            pass
     out = _opened(sess, call, name, target, path, append)
     try:
         yield from _put_all(sess, call, given, name, out, table, heads, rows, quoted_names, quoted, double, sep, dec,
@@ -522,8 +530,7 @@ def _put_all(sess, call, given, name, out, table, heads, rows, quoted_names, quo
             if not isinstance(v, RVector) or _classes(v) or v.type not in PLAIN_TYPES or v.type == "double" and v.data[1:]:
                 raise NotSupported("%s(eol =) of this kind for lines without cells" % name)
             ends = _as_chars(v, "%s(eol =)" % name)
-        most = max((len(s) if s else 2 for s in ends), default=0)
-        with mem.reserve(0, "character", extra_bytes=8 * most * len(ends) * table.count):
+        with _bare_room(ends, table.count):
             out.put("".join("NA" if s is None else s for s in ends) * table.count)
         return
     texts = {}
@@ -537,16 +544,22 @@ def _put_all(sess, call, given, name, out, table, heads, rows, quoted_names, quo
     _put_rows(sess, out, table, rows, quoted_names, quoted, sep, eol, na, dec, double)
 
 
+def _bare_room(ends, count):
+    """The reservation for count lines without cells: ends' text, once and count times, encoded and written."""
+    size, wide = _measure(ends)
+    return mem.reserve(0, "character", extra_bytes=wide * size * (1 + 3 * count))
+
+
 def _header_room(heads, sep, eol):
-    """The reservation for the header's text and its strings."""
+    """The reservation for the header's text and its strings, and for the text encoded and written."""
     size, wide = _measure(heads or ())
     wide = max(wide, *(1 if s.isascii() else 4 for s in (sep, eol)))
     count = len(heads or ())
-    return mem.reserve(count, "character", extra_bytes=2 * wide * (size + count * len(sep) + len(eol)))
+    return mem.reserve(count, "character", extra_bytes=4 * wide * (size + count * len(sep) + len(eol)))
 
 
 def _rows_room(sess, table, rows, sep, eol, na):
-    """The reservation for the rows' text, a line for each and their cells."""
+    """The reservation for the rows' text, a line for each and their cells, and for the text encoded and written."""
     n, m = table.count, len(table.cols)
     size, wide = _bounds(table.cols, sess.options["scipen"])
     if rows:
@@ -558,7 +571,7 @@ def _rows_room(sess, table, rows, sep, eol, na):
         if not s.isascii():
             wide = 4
     size += n * ((m + 1) * (len(sep) + len(na)) + len(eol))
-    return mem.reserve(n * (m + 1), "character", (n + 2, "character"), extra_bytes=3 * wide * size)
+    return mem.reserve(n * (m + 1), "character", (n + 2, "character"), extra_bytes=5 * wide * size)
 
 
 def _put_rows(sess, out, table, rows, quoted_names, quoted, sep, eol, na, dec, double):

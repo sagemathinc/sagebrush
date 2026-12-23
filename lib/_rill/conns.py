@@ -756,7 +756,8 @@ def _write(sess, call, state, data):
         raise RError("error writing to connection", call)
 
 
-def output(sess, call, con, out, append=False):
+def output(sess, call, con, out, append=False, room=True):
+    """Writes the text out to con; room: reserve the memory for that here (else the caller has)."""
     once = None
     if isinstance(con, _FileOut):
         state = con
@@ -782,8 +783,11 @@ def output(sess, call, con, out, append=False):
             err.frames = [call.fn.name]
             raise err
     # UTF-8 buffer and encoding scratch, while the caller still holds the joined text.
-    with mem.reserve(1, "character", extra_bytes=8 * len(out)):
-        _flush(sess, call, state, out.encode("utf-8"))
+    if room:
+        with mem.reserve(1, "character", extra_bytes=8 * len(out)):
+            _flush(sess, call, state, out.encode("utf-8"))
+    else:
+        _write(sess, call, state, out.encode("utf-8"))
     if once is not None:
         once.opened = "write"
 
