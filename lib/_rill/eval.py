@@ -773,7 +773,7 @@ class Session:
                             raise RError("no function to return from, jumping to top level")
                         raise
                 except RError as err:
-                    if self.scopes:
+                    if self._masked(konts):
                         err.pending = tuple(pending_calls(konts)) + (getattr(err, "pending", None) or ())
                     if not err.contextualized:
                         self._call_context(err, konts)
@@ -1124,6 +1124,10 @@ class Session:
         return isinstance(frame, EnvFrame) or any(k[0] in ("closure", "closure_exit") and k[1] is frame
                                                   for konts in reversed(self.stacks) for k in reversed(konts))
 
+    def _masked(self, konts):
+        """Whether konts run inside with()'s data, in a promise forced there too, which doesn't see it."""
+        return bool(self.scopes) or any(k[0] == "environment" and k[2] for k in konts)
+
     def _call_context(self, err, konts):
         err.contextualized = True
         err.scipen = self.options["scipen"]
@@ -1131,6 +1135,7 @@ class Session:
             return
         if err.call is None and self.frame is not None and not self.frame.left and self._running(self.frame):
             err.call = self.frame.call
+        masked = self._masked(konts)
         frames = []
         outside = None
         for k in konts:
@@ -1146,7 +1151,7 @@ class Session:
                 frames.append(getattr((getattr(frame.call, "shown", None) or frame.call).fn, "name", "<Anonymous>"))
             elif k[0] == "recall":
                 frames.append("Recall")
-            elif self.scopes and _is_forcing(k):
+            elif masked and _is_forcing(k):
                 # (with() places it among the pending calls: pending_calls)
                 continue
             elif k[0] == "callback" and k[1].frame_call is not None:

@@ -9,7 +9,7 @@ when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun
 Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or across()).
 """
 
-from ..eval import NotSupported, RError, _Promise
+from ..eval import _RELEASED, UNFORCED, NotSupported, RError, _DataPromise, _dot_index, _Promise
 from ..fmt import deparse, deparse_call_line
 from ..values import Lang, RList, RVector, Sym
 from .rlang import RlangError
@@ -63,12 +63,128 @@ class Dot(_Promise):
     __slots__ = ()
 
 
-def deparse_arg(e):
-    """deparse(e), each pipe `.` shown as `.`: a column's name, an error's "In argument"."""
+class PassedSym(Sym):
+    """A symbol a caller passed on to a verb (passed()), and the frame it means its variables in."""
+    __slots__ = ("env",)
+
+
+class PassedCall(Lang):
+    """A call a caller passed on to a verb, as PassedSym."""
+    __slots__ = ("env",)
+
+
+class Embraced(_DataPromise):
+    """{{ v }} inside a longer argument: the expression v was given, evaluated where the data's columns are
+    variables, each time it is met (a group's rows are its own)."""
+    __slots__ = ("origin",)
+
+    @property
+    def value(self):
+        return UNFORCED
+
+    @value.setter
+    def value(self, value):
+        pass
+
+    @property
+    def env(self):
+        return self.origin
+
+    @env.setter
+    def env(self, env):
+        if env is not _RELEASED:
+            self.origin = env
+
+
+def _with_env(e, env):
+    if isinstance(e, Sym):
+        out = PassedSym(e.name)
+    elif isinstance(e, Lang):
+        out = PassedCall(e.fn, e.args, e.attrs)
+    else:
+        return e
+    out.env = env
+    return out
+
+
+def within(e, part):
+    """part, an expression of the argument e, with the frame e means its variables in."""
+    return _with_env(part, e.env) if isinstance(e, (PassedSym, PassedCall)) else part
+
+
+def _braced(sess, e, frame):
+    """For {{ v }}, v an argument of the function calling the verb: v's promise; else None."""
+    if frame is None:
+        return None
+    for _ in range(2):
+        if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "{" and len(e.args) == 1):
+            return None
+        e = e.args[0][1]
+    if not isinstance(e, Sym):
+        return None
+    value, owner = sess._binding(e.name, frame)
+    return value if owner is not None and isinstance(value, _Promise) else None
+
+
+def passed(sess, e, frame):
+    """A verb's argument as whoever wrote it did: one a function passes on, through `...` or as {{ v }}, is that
+    function's caller's expression, whose names are the data's columns first and its caller's variables next (dplyr
+    1.2.1: f <- function(d, ...) mutate(d, ...); f(d, y = x * 2) is mutate(d, y = x * 2))."""
+    while True:
+        if isinstance(e, Sym) and frame is not None and _dot_index(e.name) is not None:
+            # (..1, an argument by itself, is the one passed on; inside a longer one it is its value)
+            p = sess._dot(e.name, _dot_index(e.name), frame)
+            p = p if isinstance(p, _Promise) else None
+        else:
+            p = e if isinstance(e, _Promise) and not isinstance(e, (Dot, _DataPromise)) else _braced(sess, e, frame)
+        if p is None or not (isinstance(p.expr, (_Promise, Sym, Lang)) or isinstance(p.expr, RVector)):
+            break
+        if isinstance(p.expr, RVector):
+            return p.expr
+        if p.env is _RELEASED:
+            raise NotSupported("a verb given an argument its function has already evaluated")
+        e, frame = p.expr, p.env
+        e = _with_env(e, frame)
+    # ({{ v }} inside it)
+
     def f(x):
-        if any(isinstance(a, Dot) for _, a in x.args) or isinstance(x.fn, Dot):
-            return Lang(_walk(Sym(".") if isinstance(x.fn, Dot) else x.fn, f),
-                        [(n, Sym(".") if isinstance(a, Dot) else _walk(a, f)) for n, a in x.args])
+        if not any(_braced(sess, a, frame) for _, a in x.args):
+            return None
+        args = []
+        for n, a in x.args:
+            v = passed(sess, a, frame) if _braced(sess, a, frame) is not None else _walk(a, f)
+            args.append((n, Embraced(v, v.env) if isinstance(v, (PassedSym, PassedCall)) else v))
+        return Lang(_walk(x.fn, f), args)
+    out = _walk(e, f)
+    return out if out is e or not isinstance(e, PassedCall) else _with_env(out, e.env)
+
+
+_PRECEDENCE = {op: k for k, ops in enumerate((("~",), ("|", "||"), ("&", "&&"), ("!",), ("==", "!=", "<", ">", "<=", ">="),
+                                              ("+", "-"), ("*", "/"), ("%%", "%/%", "%in%"), (":",), ("^",)))
+               for op in ops}
+
+
+def _parenthesized(parent, i, a):
+    """What {{ v }}, the i-th argument of parent, was given, in the parentheses it needs there."""
+    def rank(x):
+        return _PRECEDENCE.get(x.fn.name) if isinstance(x, Lang) and isinstance(x.fn, Sym) else None
+    outer, inner = rank(parent), rank(a)
+    if outer is None or inner is None or inner > outer or inner == outer and i == 0:
+        return a
+    return Lang(Sym("("), [(None, a)])
+
+
+def deparse_arg(e):
+    """deparse(e), each pipe `.` shown as `.` and each {{ v }} as what v was given: a column's name, an error's "In
+    argument"."""
+    def show(a, x=None, i=0):
+        if isinstance(a, Embraced):
+            a = _parenthesized(x, i, a.expr)
+        return Sym(".") if isinstance(a, Dot) else _walk(a, f)
+
+    def f(x):
+        if any(isinstance(a, (Dot, Embraced)) for _, a in x.args) or isinstance(x.fn, Dot):
+            return Lang(show(x.fn), [(n, show(a, x, i)) for i, (n, a) in enumerate(x.args)])
         return None
     return deparse(_walk(e, f))
 
@@ -88,10 +204,13 @@ def _walk(e, f):
 
 def _injected(sess, expr):
     """expr with each .data[[i]]'s i replaced by its value, evaluated now in the caller's environment."""
+    whole = expr
+
     def f(e):
         i = _pronoun_index(e)
         if i is None or e.fn.name != "[[" or isinstance(i, RVector):
             return None
+        i = _Promise(i, whole.env) if isinstance(whole, PassedCall) else i
         return Lang(e.fn, [e.args[0], (None, sess.evaluate(i))])
     return _walk(expr, f)
 
@@ -138,6 +257,8 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         # (.data$x and .data[["x"]] run as written: the pronoun's own $ and [[ (pronoun_get) give the column even
         # where the expression assigned x itself, dplyr 1.2.1: mutate(d, z = {x <- 9; .data$x}) is d$x)
         run = shown
+        if isinstance(expr, (PassedSym, PassedCall)):
+            run = _DataPromise(shown, expr.env)
         sess.scopes.append((mask.scope(), len(sess.stacks)))
         SIZES.append(mask.size)
         try:

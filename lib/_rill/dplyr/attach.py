@@ -14,7 +14,7 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 import contextlib
 import math
 
-from ..eval import Callback, LazyArg, NotSupported, RError, _InEnvironment
+from ..eval import Callback, LazyArg, NotSupported, RError, _InEnvironment, _Promise
 from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, deparse_arg, evaluate, pronoun_get
+from .mask import Dot, Mask, PassedCall, PassedSym, deparse_arg, evaluate, passed, pronoun_get, within
 from .tidyselect import SelectError, select_columns
 
 
@@ -41,6 +41,25 @@ def _trampolined(steps, preserve_visibility=False):
     return verb
 
 
+_OPTIONS = {".add", ".drop", ".groups", ".by", ".keep", ".before", ".after", "sort", "name", "wt"}
+_SELECTING = {"-", ":", "c", "!", "&", "|", "("}
+_HELPERS = {"starts_with", "ends_with", "contains", "matches", "everything", "last_col", "num_range"}
+
+
+def _selecting(e, written):
+    """An argument passed on to select(): e when it names columns only, else as written, which is refused (its
+    caller's variables aren't read there)."""
+    def plain(x):
+        if not isinstance(x, Lang):
+            return isinstance(x, (Sym, RVector))
+        if not isinstance(x.fn, Sym):
+            return False
+        if x.fn.name in _HELPERS:
+            return all(isinstance(a, RVector) for _, a in x.args)
+        return x.fn.name in _SELECTING and all(plain(a) for _, a in x.args)
+    return e if not isinstance(e, (PassedSym, PassedCall)) or plain(e) else written
+
+
 def _data_and_dots(sess, call, args, verb):
     """.data (by its name, else the first unnamed argument) evaluated by the evaluator, the others as
     [(name, expression)]."""
@@ -54,6 +73,10 @@ def _data_and_dots(sess, call, args, verb):
     if not is_df(data):
         raise NotSupported("%s() of something other than a data frame" % verb)
     dots = [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k]
+    if sess.frame is not None or any(isinstance(e, _Promise) for _, e in dots):
+        # (its options are values, not expressions of the data)
+        dots = [(n, e if n in _OPTIONS else _selecting(passed(sess, e, sess.frame), e) if verb in ("select", "drop_na")
+                 else passed(sess, e, sess.frame)) for n, e in dots]
     if verb in ("filter", "mutate") or verb == "arrange" and dots:
         # (their data mask refuses a frame whose column names repeat, before any argument runs, even with none for
         # filter() and mutate(); arrange() with no keys builds none and returns the frame, as select() takes it,
@@ -251,7 +274,7 @@ def _arranged(sess, call, data, dots, n):
         if name is not None:
             raise NotSupported("arrange(%s =)" % name)
         descending = isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "desc" and len(e.args) == 1
-        v = evaluate(sess, mask, e.args[0][1] if descending else e, "arrange", call)
+        v = evaluate(sess, mask, within(e, e.args[0][1]) if descending else e, "arrange", call)
         if not isinstance(v, RVector):
             raise NotSupported("arrange() by something other than a vector")
         keys.append((_key(_recycled(v, n)), descending))
@@ -347,6 +370,7 @@ def _duplicated(names):
 def tibble_(sess, call, args):
     """tibble(...): columns made in order, each seeing the ones before it; a length-one value is recycled to the
     common size as soon as one is known, so later columns see the recycled values."""
+    args = [(name, passed(sess, a.expr if isinstance(a, LazyArg) else a, sess.frame)) for name, a in args]
     names = []
     for name, a in args:
         if name in (".rows", ".name_repair"):

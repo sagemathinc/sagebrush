@@ -34,8 +34,8 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import Forcing, LazyArg, NotSupported, RError, _LoopJump, pending_calls
-from .values import NULL, Lang, RList, RVector, sym
+from .eval import Forcing, LazyArg, NotSupported, RError, _DataPromise, _LoopJump, _Promise, pending_calls
+from .values import NULL, Lang, RList, RVector, Sym, sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
@@ -146,6 +146,25 @@ def _match_expr(call, rest):
     return unnamed[0] if unnamed else None
 
 
+def _passed(e, scope):
+    """An expression lapply() or another of R's functions passes on to with() or transform(): it is evaluated in the
+    data each time (R 4.5.3: sapply(list(list(a = 1), list(a = 2)), with, a) is 1 2)."""
+    while isinstance(e, _Promise) and isinstance(e.expr, _Promise):
+        e = e.expr
+    if not isinstance(e, _Promise) or not isinstance(e.expr, (Sym, Lang)):
+        return e
+    if e.env is not None:
+        raise NotSupported("a function passing on an expression to with() or transform()")
+
+    def names(x):
+        return {x.name} if isinstance(x, Sym) else set().union(names(x.fn), *(names(a) for _, a in x.args)) \
+            if isinstance(x, Lang) else set()
+    if any(n not in scope for n in names(e.expr) & {"i", "X", "FUN"}):
+        # (R finds lapply()'s own variables there)
+        raise NotSupported("i, X or FUN in an expression lapply() passes on")
+    return _DataPromise(e.expr, None)
+
+
 def with_(sess, call, args):
     data = None
     rest = []
@@ -168,6 +187,7 @@ def with_(sess, call, args):
         if isinstance(scope, dict):
             # (an element named like syntax is a binding R's call lookup sees: eval.SYNTAX_CALLS)
             sess.note_bindings(scope)
+        expr = _passed(expr, scope)
         sess.scopes.append((scope, len(sess.stacks)))
         try:
             return sess.evaluate(expr)
@@ -262,7 +282,7 @@ def transform_(sess, call, args):
         scope = TransformScope(_scope(data))
         sess.scopes.append((scope, len(sess.stacks)))
         try:
-            values = [(tag, sess.evaluate(e) if not isinstance(e, (RVector, RList)) else e) for tag, e in dots]
+            values = [(tag, sess.evaluate(_passed(e, scope)) if not isinstance(e, (RVector, RList)) else e) for tag, e in dots]
         except (RError, _LoopJump):
             raise NotSupported("an error inside transform()")
         finally:
