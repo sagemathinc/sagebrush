@@ -16,7 +16,7 @@ from . import _real
 from ._arraytools import axis_reverse, axis_slice, const_ext, even_ext, odd_ext
 from ._design import _validate_sos, cheby1, firwin, zpk2sos
 from ._support import (
-    _atleast, _axis_error, _axis_len, _check_backend, _fast_len, _fft, _index_check, _int_axis, _isdtype,
+    _atleast, _axis_len, _check_backend, _fast_len, _fft, _index_check, _int_axis, _isdtype,
     _numpy_axis, _unsupported, xp_promote,
 )
 from .windows import get_window
@@ -1287,9 +1287,9 @@ def savgol_filter(x, window_length, polyorder, deriv=0, delta=1.0, axis=-1, mode
     if mode == "interp":
         if window_length > _axis_len(x, axis):
             raise ValueError("If mode is 'interp', window_length must be less than or equal to the size of x.")
-        axis < 0  # (as SciPy's convolve1d asks: an object with __index__ alone is refused)
-        axis = int(operator.index(axis))
+        # (convolve1d compares the axis: an object with __index__ alone is refused)
         y = convolve1d(x, coeffs, axis=axis, mode="constant")
+        axis = int(operator.index(axis))
         if deriv <= polyorder:
             y = _fit_edges_polyfit(x, window_length, polyorder, deriv, delta, axis, y)
     else:
@@ -1746,7 +1746,8 @@ def _upfirdn(h, x, up, down, mode, cval, taps, out):
 
 def convolve1d(x, coeffs, axis, mode, cval=0):
     if axis < -x.ndim or axis >= x.ndim:
-        raise _axis_error(axis, x.ndim)
+        # (SciPy's own error, its message alone)
+        raise np.exceptions.AxisError(f"axis {axis} is out of bounds for array of dimension {x.ndim}")
     axis = int(operator.index(axis))
     if not x.size:
         return x.copy()

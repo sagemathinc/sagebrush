@@ -6,7 +6,7 @@ import numpy as np
 
 
 def _axis_error(axis, ndim):
-    return np.exceptions.AxisError(axis, ndim)  # (its axis and ndim attributes, as NumPy's)
+    return np.exceptions.AxisError(axis, ndim, None)  # (its axis and ndim attributes, as NumPy's)
 
 
 def _index_check(axis, kind="tuple"):
@@ -14,8 +14,10 @@ def _index_check(axis, kind="tuple"):
     # and an integer beyond 64 bits is not an index at all.
     if isinstance(axis, np.generic) and not isinstance(axis, np.integer):
         raise TypeError(f"{kind} indices must be integers or slices, not numpy.{type(axis).__name__}")
-    if isinstance(axis, int) and not -(2**63) <= axis < 2**63:
-        raise IndexError("cannot fit 'int' into an index-sized integer")
+    if isinstance(axis, (int, np.integer)) or isinstance(axis, np.ndarray) and axis.ndim == 0 and axis.dtype.kind in "iu":
+        if not -(2**63) <= int(axis) < 2**63:
+            name = "numpy." * isinstance(axis, (np.generic, np.ndarray)) + type(axis).__name__
+            raise IndexError(f"cannot fit '{name}' into an index-sized integer")
 
 
 def _axis_len(x, axis):

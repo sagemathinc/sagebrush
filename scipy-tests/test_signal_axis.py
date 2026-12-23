@@ -199,7 +199,7 @@ def error(name, f):
     try:
         print(name, f().tolist())
     except Exception as e:
-        print(name, type(e).__name__, e, getattr(e, "axis", "-"), getattr(e, "ndim", "-"))
+        print(name, type(e).__name__, e, getattr(e, "axis", "-"), getattr(e, "ndim", "-"), e.args if hasattr(e, "ndim") else "")
 
 
 samples = [1., 2., 4., 4.]
@@ -211,8 +211,17 @@ calls = {
     "resample_poly": lambda k: S.resample_poly(samples, 2, 1, axis=k, window=[1., 2., 1.]),
     "savgol_filter": lambda k: S.savgol_filter(np.zeros(4), 3, 1, axis=k),
 }
+for mode in ("nearest", "constant", "mirror", "wrap"):
+    calls["savgol_filter " + mode] = lambda k, mode=mode: S.savgol_filter(np.zeros(4), 3, 1, axis=k, mode=mode)
+
+
+class Below(Index):
+    def __lt__(self, other):
+        return self.v < other
+
+
 for name, f in calls.items():
-    for k in (0, 2, -3, np.int8(0), np.uint64(0), np.array(0), np.float32(0), np.float64(0), 0., Index(0), Index(5), None, "0", [0], 2**70):
+    for k in (0, 2, -3, np.int8(0), np.uint64(0), np.array(0), np.float32(0), np.float64(0), 0., Index(0), Index(5), Below(0), np.uint64(2**63), np.array(2**63, np.uint64), None, "0", [0], 2**70):
         error("%s axis=%s %s" % (name, type(k).__name__, k if not isinstance(k, Index) else k.v), lambda: f(k))
 pads = [1e-60, 1e60, -0., np.nan, .1, 1 / 3, "3", "3+5j", np.array("3+5j", object), np.array("3", object), np.array("x", object), np.array("3"),
         np.array(2.), np.array(None), np.float32(.1), np.complex64(1 + 2j), np.array(1j, object), 10**400]
