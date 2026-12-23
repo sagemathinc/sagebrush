@@ -1188,7 +1188,9 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         _print_factor(sess, v, opts, bool(right))
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
+        from .dispatch import refuse_own_method
         from .stats import print_summary_default
+        refuse_own_method(sess, "print", ["summaryDefault"])
         print_summary_default(sess, v, digits, limit)
         return
     if _is_table_class(v):

@@ -132,6 +132,10 @@ def round_digits(x, d):
         p = fractions.Fraction(10) ** d
         i = math.floor(fractions.Fraction(ax) * p)
         lo, hi = float(i / p), float((i + 1) / p)
+    elif d > 22 and float("%.*f" % (d, ax)) == ax:
+        # (10^d is no double here, and x is the one nearest a number of d decimals: x is its own rounding, R 4.5.3,
+        # format(summary(c(1e-10, 1)), digits = 19))
+        return x
     else:
         p = 10.0 ** d
         i = math.floor(ax * p)
@@ -1103,13 +1107,67 @@ def _numeric_strings(vals, nas, d, scipen, shown=None):
     counted = shown and nas is not None and nas == nas
     vals = zapsmall(list(vals) + [float(nas)], d + 4)[:-1] if counted else zapsmall(vals, d + 4)
     strs = fmt.format_real(vals, d, scipen)
-    w = max(fmt.width(t) for t in strs)
+    w = max([fmt.width(t) for t in strs] + [0])
     if not shown:
         return [t.rjust(w) for t in strs]
     # (the count formatted on its own at full precision, R 4.5.3: NA's 100001, 10000001 and 2.5 show whole, 1e+05
     # for 100000, 1e+00 at options(scipen = -5); a count set to NA shows blank)
     count = "" if nas is None else fmt.format_real([float(nas)], 15, scipen)[0]
     return [t.rjust(w) for t in strs] + [count]
+
+
+def _count_last(v):
+    """A summary's values and names with its NA count last, where R puts it to print or format them (R 4.5.3:
+    s[["SD"]] <- 0.25 after a count shows SD before it, rill-tests/stats/test_6.R stats-sum-13)."""
+    names, vals = v.attrs.get("names", NULL), list(v.data)
+    if names is NULL or "NA's" not in names.data[:-1]:
+        return names, vals
+    if names.data.count("NA's") > 1:
+        raise NotSupported("a summary with two values named NA's")
+    k, ns = names.data.index("NA's"), list(names.data)
+    return RVector("character", ns[:k] + ns[k + 1:] + ns[k:k + 1]), vals[:k] + vals[k + 1:] + vals[k:k + 1]
+
+
+def format_summary(sess, call, args):
+    """format() of a numeric vector's summary: its values zapped and formatted together, at max(3, digits - 3) digits
+    unless digits = is given, with the call's other arguments; the NA count on its own, without them (R 4.5.3:
+    format(summary(c(1.5, NA, 3)), width = 8) is "   1.500" ... "   3.000" "1", and format(s, 3) has 3 digits)."""
+    from .strings import _format
+    given = dict(args)
+    x, digits = given["x"], given.get("digits", MISSING)
+    # (unnamed arguments after x)
+    others = sum(not name for name, _ in call.args) - (not any(name == "x" for name, _ in call.args))
+    if others == 1 and digits is MISSING and "trim" in given and \
+            not any(name and "trim".startswith(name) for name, _ in call.args):
+        # (format(s, 3): the second argument is digits, R's help page of summary.default)
+        digits, others = given.pop("trim"), 0
+        args = [(n, v) for n, v in args if n != "trim"]
+    if x.type != "double" or list(x.attrs["class"].data) != ["summaryDefault", "table"] or \
+            not set(x.attrs) <= {"names", "class"} or others > 0:
+        raise NotSupported("format() of this kind of summary, or with these arguments")
+    (names, vals), d = _count_last(x), max(3, sess.options["digits"] - 3)
+    # (digits = NULL is getOption("digits") for format() and the usual ones for the zapping: R 4.5.3,
+    # format(summary(c(1e-7, 1)), digits = NULL) keeps "0.0000001", and 1e-12 there is "0.00")
+    if digits is not NULL and digits is not MISSING:
+        if digits.type not in ("integer", "double") or not digits.data or _missing(digits.data[0]) or not 1 <= digits.data[0] < 23:
+            raise NotSupported("format(digits =) of a summary, this value")
+        d = int(digits.data[0])
+    from .dispatch import refuse_own_method
+    refuse_own_method(sess, "format", x.attrs["class"].data)
+    count = len(vals) > 0 and names is not NULL and names.data[-1] == "NA's"
+    if count and _missing(vals[-1]):
+        raise NotSupported("format() of a summary whose NA count is NA")
+    zapped = zapsmall(vals, d + 4)
+    args = [(n, v) for n, v in args if n not in ("x", "digits")]
+    args += [("x", RVector("double", zapped[:-1] if count else zapped, None))]
+    args += [("digits", digits if digits is NULL else RVector("integer", [d]))]
+    try:
+        out = _format(sess, PLAIN, args).data
+    except RError as e:
+        raise NotSupported("format() of a summary with an argument R refuses") from e
+    if count:
+        out = [*out, _numeric_strings([], vals[-1], d, sess.options["scipen"], True)[-1]]
+    return RVector("character", list(out), {"names": names} if names is not NULL else None)
 
 
 def _summary_df(sess, df, digits, maxsum, qtype, call):
@@ -1212,7 +1270,9 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
         # character taking no width, R 4.5.3: levels "\n" and "x" print "\n:1" and "x :1" under " f")
         ew = max(fmt.width(fmt.escape_string(n, None)) for n in names)
         lw = max(_label_width(n) for n in names)
-        vw = max(fmt.width(v) for v in vals)
+        # (a numeric column's NA count is as wide as it is, and the numbers no wider for it: R 4.5.3, "NA's   :1  "
+        # beside "Min.   :1.500  ")
+        vw = 0 if col.type in ("integer", "double") and not _is_factor(col) else max(fmt.width(v) for v in vals)
         cols.append([n + " " * (ew - fmt.width(fmt.escape_string(n, None))) + ":" + v + " " * (vw - fmt.width(v)) + "  "
                      for n, v in zip(names, vals)])
         heads.append(" " * max(0, math.floor(lw - _label_width(name) / 2)) + name)
@@ -1273,6 +1333,11 @@ def print_summary_default(sess, v, digits=None, limit=None):
     """print() of a summaryDefault value, print.summaryDefault's layout (digits = max(3, digits - 3), zdigits 4)."""
     from . import fmt
     from .base import _print_reservation
+    names, vals = _count_last(v)
+    if names is NULL:
+        raise NotSupported("printing a summary without names")
+    if names is not v.attrs.get("names", NULL):
+        v = RVector(v.type, vals, {**v.attrs, "names": names})
     names = v.attrs["names"].data if "names" in v.attrs else [""] * len(v.data)
     d = max(3, sess.options["digits"] - 3) if digits is None else digits
     opts = fmt.Options(d, sess.options["scipen"], sess.options["width"])

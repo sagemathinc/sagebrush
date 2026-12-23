@@ -923,6 +923,9 @@ def format_(sess, call, args):
     if has_class(_arg(args, "x"), "difftime"):
         from .dates import format_duration
         return format_duration(sess, call, args)
+    if isinstance(x, RVector) and x.type != "character" and has_class(x, "summaryDefault"):
+        from .stats import format_summary
+        return format_summary(sess, call, args)
     # (strings are formatted in format.default itself, which R's errors then name: R 4.5.3, format("abc", width =
     # NA) is "Error in format.default("abc", width = NA)", with "Calls: format -> format.default")
     x = _arg(args, "x")
