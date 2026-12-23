@@ -5162,6 +5162,9 @@ def _inferred_field(rows, extra=(), adapt=True):
                 raise TypeError("unable to find a common ring for all elements")
             parents.append(parent)
     for parent in parents:
+        # (an element of an order counts in the order's number field)
+        if type(parent).__name__ == "Order" and hasattr(parent, "_K"):
+            parent = parent._K
         base = meet(base, parent)
         if base is None:
             raise TypeError("unable to find a common ring for all elements")
