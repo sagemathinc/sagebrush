@@ -1219,6 +1219,16 @@ export function iadd(a: any, b: any): any {
     listExtend(a, b);
     return a;
   }
+  // (a bytearray has no number slots: the right operand's __radd__ first, then its own in-place concat, which is a
+  // subclass's nb_inplace_add, so asked first there)
+  if (a instanceof PyByteArray && nativeSeqMethod(a, "__iadd__")) {
+    const f = b instanceof PyBytes || typeOf(a) !== T.bytearray ? undefined : special(b, "__radd__");
+    if (f !== undefined) {
+      const r = f(b, a);
+      if (r !== NotImplemented) return r;
+    }
+    return lookupType(T.bytearray, "__iadd__")(a, b);
+  }
   return inplace(a, b, "add", "__iadd__");
 }
 export function isub(a: any, b: any): any {
@@ -1563,6 +1573,15 @@ export function arrContains(c: any[], x: any): boolean {
   for (let i = 0; i < c.length; i++) if (c[i] === x || eqBool(c[i], x)) return true;
   return false;
 }
+// (an int, or an object with __index__, is one byte; anything else a buffer)
+export function bytesContains(c: PyBytes, x: any): boolean {
+  const xb = isPyInt(x) || typeof x === "string" ? undefined : bufferOf(x);
+  if (xb === undefined) {
+    if (!isPyInt(x) && special(x, "__index__") === undefined) raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
+    return c.a.subarray(0, c.n).includes(byteValue(x));
+  }
+  return Buffer.from(c.a.buffer, c.a.byteOffset, c.n).includes(Buffer.from(xb.buffer, xb.byteOffset, xb.length));
+}
 export function contains(c: any, x: any): boolean {
   if (Array.isArray(c) && ((c as any).$cls === undefined || layoutPlain((c as any).$cls))) return arrContains(c, x);
   if (typeof c === "string") {
@@ -1573,16 +1592,7 @@ export function contains(c: any, x: any): boolean {
   }
   if (c instanceof PyDict && c.$cls === T.dict) return dictGet(c, x) !== undefined;
   if (c instanceof PySet && (c.$cls === T.set || c.$cls === T.frozenset)) return setLookup(c, x);
-  if (c instanceof PyBytes) {
-    if (isPyInt(x)) {
-      const v = Number(x);
-      if (v < 0 || v > 255) raise(T.ValueError, "byte must be in range(0, 256)");
-      return c.a.subarray(0, c.n).includes(v);
-    }
-    const xb = bufferOf(x);
-    if (xb === undefined) raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
-    return Buffer.from(c.a.buffer, c.a.byteOffset, c.n).includes(Buffer.from(xb.buffer, xb.byteOffset, xb.length));
-  }
+  if (c instanceof PyBytes && ((c as any).$cls === T.bytes || (c as any).$cls === T.bytearray || nativeSeqMethod(c, "__contains__"))) return bytesContains(c, x);
   const f = special(c, "__contains__");
   if (f !== undefined) return truth(f(c, x));
   // (no __contains__: a search of its iterator; a TypeError getting that
@@ -3162,7 +3172,7 @@ export function seqIndexRaw(i: any, what: string): number {
     j = typeof v === "bigint" ? (v < 0n ? -Infinity : Infinity) : v;
   } else {
     const f = special(i, "__index__");
-    if (f === undefined) raise(T.TypeError, `${what} indices must be integers or slices, not ${typeName(i)}`);
+    if (f === undefined) raise(T.TypeError, what === "string" ? `string indices must be integers, not '${typeName(i)}'` : `${what} indices must be integers or slices, not ${typeName(i)}`);
     const r = intResult("__index__", f(i));
     j = typeof r === "bigint" ? (r < 0n ? -Infinity : Infinity) : r;
   }
@@ -3270,7 +3280,9 @@ function getitemSlow(o: any, k: any): any {
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o.a[j];
       return o instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
     }
-    return o.a[seqIndex(k, o.n, "index")];
+    // (named "byte" in the TypeError, and by nothing in the IndexError, for a bytes; "bytearray" in both for one)
+    const j = seqIndexRaw(k, o instanceof PyByteArray ? "bytearray" : "byte"), i = j < 0 ? j + o.n : j;
+    return i >= 0 && i < o.n ? o.a[i] : raise(T.IndexError, o instanceof PyByteArray ? "bytearray index out of range" : "index out of range");
   }
   if (typeof o === "string") {
     // (positions are code points: a string with surrogate pairs converts)
@@ -3314,9 +3326,9 @@ function dictMissing(d: PyDict, k: any): any {
   throw markRaised(T.KeyError(k));
 }
 
-function byteValue(v: any): number {
-  if (!isPyInt(v)) raise(T.TypeError, `'${typeName(v)}' object cannot be interpreted as an integer`);
-  const n = Number(v);
+// (a bytearray's item: an int, or an object with __index__)
+export function byteValue(v: any): number {
+  const n = Number(index(v));
   if (n < 0 || n > 255) raise(T.ValueError, "byte must be in range(0, 256)");
   return n;
 }
@@ -3326,6 +3338,8 @@ function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
   // before the iterator's later error)
   let src: Uint8Array | undefined = bufferOf(v)?.slice();
   if (src === undefined) {
+    if (isPyInt(v) || typeof v === "string" || v instanceof StrLayout) raise(T.TypeError, "can assign only bytes, buffers, or iterables of ints in range(0, 256)");
+    if (iterOrNull(v) === null) raise(T.TypeError, `cannot convert '${typeName(v)}' object to bytearray`);
     const out: number[] = [];
     forEach(v, (x) => void out.push(byteValue(x)));
     src = Uint8Array.from(out);
@@ -3341,6 +3355,8 @@ function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
     o.n = r.length;
     return;
   }
+  // (an extended slice given nothing is deleted)
+  if (src.length === 0) return bytearrayDel(o, k);
   if (src.length !== n) raise(T.ValueError, `attempt to assign bytes of size ${src.length} to extended slice of size ${n}`);
   const a = o.a;
   for (let i = 0, j = start; i < n; i++, j += step) a[j] = src[i];
@@ -3379,7 +3395,9 @@ export function setitem(o: any, k: any, v: any): void {
   if (arrayHooks.cls !== null && o instanceof arrayHooks.cls) return arrayHooks.set(o, k, v);
   if (o instanceof PyByteArray) {
     if (k instanceof PySlice) return bytearraySetSlice(o, k, v);
-    o.a[seqIndex(k, o.n, "bytearray")] = byteValue(v);
+    // (the index's type, then the value, then the index's range, as CPython's)
+    const j = seqIndexRaw(k, "bytearray"), b = byteValue(v);
+    o.a[seqIndexIn(j, o.n, "bytearray")] = b;
     return;
   }
   const f = special(o, "__setitem__");

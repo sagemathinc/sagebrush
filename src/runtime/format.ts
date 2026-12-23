@@ -556,6 +556,7 @@ interface Spec {
   fill: string;
   align: string;
   sign: string;
+  signed: string; // (the sign as written, "" for none: '-' too is refused for a str and 'c')
   z: boolean;
   alt: boolean;
   zero: boolean;
@@ -609,6 +610,7 @@ function parseSpec(spec: string, tn: string, name = tn): Spec {
     fill: m[1] ?? (m[6] ? "0" : " "),
     align: m[2] ?? (m[6] ? "=" : ""),
     sign: m[3] ?? "-",
+    signed: m[3] ?? "",
     z: !!m[4],
     alt: !!m[5],
     zero: !!m[6],
@@ -710,7 +712,7 @@ function formatInt(v: bigint, s: Spec, original: any): string {
     case "x": digits = (neg ? -v : v).toString(16); prefix = "0x"; break;
     case "X": digits = (neg ? -v : v).toString(16).toUpperCase(); prefix = "0X"; break;
     case "c":
-      if (s.sign !== "-" || s.alt) raise(T.ValueError, `${s.alt && s.sign === "-" ? "Alternate form (#)" : "Sign"} not allowed with integer format specifier 'c'`);
+      if (s.signed !== "" || s.alt) raise(T.ValueError, `${s.signed === "" ? "Alternate form (#)" : "Sign"} not allowed with integer format specifier 'c'`);
       if (v > LONG_MAX || v < -LONG_MAX - 1n) raise(T.OverflowError, "Python int too large to convert to C long");
       if (neg || v >= 0x110000n) raise(T.OverflowError, "%c arg not in range(0x110000)");
       return pad(String.fromCodePoint(Number(v)), "", s, ">");
@@ -764,10 +766,11 @@ function floatBody(x: number, s: Spec, tn: string, complex = false): [boolean, s
       break;
     }
     default:
-      if (!complex) body = p < 0 ? floatRepr(a) : formatGeneral(a, p, false, s.alt, true);
-      else if (p >= 0) body = formatGeneral(a, p, false, s.alt, false);
+      if (p >= 0) body = formatGeneral(a, p, false, s.alt, !complex);
       else {
-        body = floatRepr(a).replace(/\.0(?=e|$)/, "");
+        body = floatRepr(a);
+        if (complex) body = body.replace(/\.0(?=e|$)/, "");
+        // (# keeps a point in 1.e+16 too)
         if (s.alt && !body.includes(".")) body = body.replace(/(?=e)|$/, ".");
       }
   }
@@ -796,6 +799,7 @@ function formatFloat(x: number, s: Spec): string {
 // as str(), in parentheses unless the real part is +0.0 and omitted
 export function formatComplex(re: number, im: number, spec: string): string {
   const s = parseSpec(spec, "complex");
+  if (!"eEfFgGn".includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type 'complex'`);
   if (s.fill === "0") raise(T.ValueError, "Zero padding is not allowed in complex format specifier");
   if (s.align === "=") raise(T.ValueError, "'=' alignment flag is not allowed in complex format specifier");
   const skipRe = s.type === "" && re === 0 && !Object.is(re, -0);
@@ -825,7 +829,8 @@ export function formatNative(v: any, specArg: any): string | StrLayout {
   if (typeof payload === "string") {
     const s = parseSpec(spec, "str", name);
     if (s.type !== "" && s.type !== "s") raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${name}'`);
-    if (s.sign !== "-" && spec.match(/[-+ ]/)) raise(T.ValueError, "Sign not allowed in string format specifier");
+    if (s.signed !== "") raise(T.ValueError, `${s.signed === " " ? "Space" : "Sign"} not allowed in string format specifier`);
+    if (s.z) raise(T.ValueError, "Negative zero coercion (z) not allowed in string format specifier");
     if (s.alt) raise(T.ValueError, "Alternate form (#) not allowed in string format specifier");
     if (s.grouping) raise(T.ValueError, "Cannot specify ',' with 's'.");
     if (s.align === "=") {
@@ -943,7 +948,12 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
     if (v instanceof PrimBox && isPyInt(v.$v)) return BigInt(v.$v);
     // (an exact float; a float subclass's own __index__ or __int__ is used, as
     // mainformatlong's PyNumber_Index / PyNumber_Long)
-    if (!needIndex && fv(v) !== undefined && !(v instanceof PrimBox)) return BigInt(Math.trunc(fv(v)!));
+    if (!needIndex && fv(v) !== undefined && !(v instanceof PrimBox)) {
+      const x = fv(v)!;
+      if (Number.isNaN(x)) raise(T.ValueError, "cannot convert float NaN to integer");
+      if (!Number.isFinite(x)) raise(T.OverflowError, "cannot convert float infinity to integer");
+      return BigInt(Math.trunc(x));
+    }
     // (%o %x %X %c: PyNumber_Index; %d %i %u: PyNumber_Long, __int__ before __index__)
     for (const name of needIndex ? ["__index__"] : ["__int__", "__index__"]) {
       // (special()'s per-class cache: a miss, __int__ before __index__, is not an MRO walk)
@@ -1123,7 +1133,7 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
           // bytes formats every Python conversion exception as a TypeError.
           raise(T.TypeError, `float argument required, not ${typeName(v)}`);
         }
-        const sp: Spec = { fill: zero ? "0" : " ", align: left ? "<" : zero ? "=" : ">", sign: sign || "-", z: false, alt: flags.includes("#"), zero: false, width, grouping: "", precision: precision < 0 ? 6 : precision, frac: "", type };
+        const sp: Spec = { fill: zero ? "0" : " ", align: left ? "<" : zero ? "=" : ">", sign: sign || "-", signed: "", z: false, alt: flags.includes("#"), zero: false, width, grouping: "", precision: precision < 0 ? 6 : precision, frac: "", type };
         body = formatFloat(x, sp);
         break;
       }

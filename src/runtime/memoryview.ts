@@ -189,7 +189,7 @@ function otherItems(o: any): [string, any[]] | undefined {
 
 const MV = Ty.builtinTypeFor("memoryview", PyMemoryView, "builtins", make);
 (MV as any).$collFlag = "seq"; // (Py_TPFLAGS_SEQUENCE, finishType)
-const M = (name: string, f: any) => Ty.method(MV, name, f);
+const M = (name: string, f: any, s?: any) => Ty.method(MV, name, f, s);
 // (bytes' and bytearray's own __buffer__, as CPython 3.12+'s: a view of the object's own storage, never the type's
 // __buffer__ again, so a subclass's __buffer__ may call super().__buffer__(flags), as bytearray_getbuffer)
 Ty.method(T.bytes, "__buffer__", (b: PyBytes, _flags: any) => ownView(b));
@@ -279,7 +279,7 @@ M("__exit__", (m: PyMemoryView, ..._a: any[]) => release(m));
 M("release", (m: PyMemoryView) => release(m));
 M("tobytes", (m: PyMemoryView, _order: any = null) => new PyBytes(m.bytes()));
 M("tolist", (m: PyMemoryView) => (m.zeroDim ? m.get(0) : m.items()));
-M("hex", (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
+M("hex", (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps), sig(["self", "sep", "bytes_per_sep"]));
 M("toreadonly", (m: PyMemoryView) => like(m, true));
 Ty.method(MV, "cast", (m: PyMemoryView, fmt: any, shape: any = undefined) => {
   if (!isinstance(fmt, T.str)) raise(T.TypeError, `cast() argument 'format' must be str, not ${typeName(fmt)}`);
