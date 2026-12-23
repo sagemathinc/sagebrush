@@ -648,11 +648,15 @@ class FFMatrixMethods:
             [y 1], True, 1/y
             )
         """
-        rows = [[e.subs(*args, **kwds) if hasattr(e, "subs") else e for e in r] for r in self._rows]
-        try:
-            return FFMatrix(self._base, [[self._base(e) for e in r] for r in rows], self._ncols)
-        except (TypeError, ValueError):
-            return _sa().matrix(rows)
+        from _sage_ffmat_poly import _after_subs, _substituted
+        rows = [_substituted(r, args, kwds) for r in self._rows]
+        every = [e for r in rows for e in r]
+        if not every:
+            return self
+        if not _has_variables(self._base):
+            return FFMatrix(self._base, rows, self._ncols)
+        P = _after_subs(self._base, every)
+        return _sa().matrix(rows) if P is None else _sa().matrix(P, rows)
 
     substitute = subs
 
@@ -1429,14 +1433,21 @@ class FFVectorMethods:
         return {i: x for i, x in enumerate(self._e) if x}
 
     def subs(self, *args, **kwds):
-        """The vector itself: no entry has a variable.
+        """The vector with subs of each entry.
 
         EXAMPLES::
 
             sage: vector([AA(2).sqrt(), 1]).subs(x=1)
             (1.414213562373095?, 1)
+            sage: x, y = QQ['x,y'].gens(); vector([x, y]).subs({x: 2}), vector([1/x, y]).subs(x=2, y=x)
+            ((2, y), (1/2, x))
         """
-        return FFVector(self._base, self._e)
+        if not _has_variables(self._base) or not len(self._e):
+            return FFVector(self._base, self._e)
+        from _sage_ffmat_poly import _after_subs, _substituted
+        e = _substituted(self._e, args, kwds)
+        P = _after_subs(self._base, e)
+        return _sa().vector(e) if P is None else _sa().vector(P, e)
 
     def inner_product(self, other):
         """sum self[i] * other[i] (no conjugation over a finite field).

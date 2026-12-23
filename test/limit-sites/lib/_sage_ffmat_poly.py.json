@@ -4,6 +4,21 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusal: == where a number field meets another field through its embedding, which is not modelled (only its rational numbers are compared there); not a size or work limit"
  },
+ "lib/_sage_ffmat_poly.py :: _after_subs :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "a ring that can't say whether a value is in it: the values' own ring is taken"
+ },
+ "lib/_sage_ffmat_poly.py :: _entries_charpoly :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "translates or falls back: the call is answered or refused by name right after"
+ },
+ "lib/_sage_ffmat_poly.py :: _entries_charpoly :: raise NotImplementedError(\"polynomials in %s over %r are not available in sagebrush yet\" % (var, P)) from None #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "polynomials over this ring of polynomials are not available"
+ },
  "lib/_sage_ffmat_poly.py :: _entry_by_entry :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) from None #0": {
   "class": "coverage",
   "owner": "matrices over polynomial rings",
@@ -103,5 +118,20 @@
  "lib/_sage_ffmat_poly.py :: _random_poly_matrix :: raise NotImplementedError(\"unsupported polynomial matrix randomization options\") #0": {
   "class": "coverage",
   "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat_poly.py :: _solve_in_ring :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "translates or falls back: the call is answered or refused by name right after"
+ },
+ "lib/_sage_ffmat_poly.py :: _solve_in_ring :: raise NotImplementedError(\"solving a system over %r and %r is not available in sagebrush yet\" % (M.base_ring(), S)) #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "the common ring of the two is not available for matrices yet"
+ },
+ "lib/_sage_ffmat_poly.py :: _solve_in_ring :: raise NotImplementedError(\"solving a system over %r with extend=False is not available in sagebrush yet when it has several solutions\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "whether a module over a polynomial ring in several variables has a solution needs Groebner bases of modules; Sage refuses these too"
  }
 }

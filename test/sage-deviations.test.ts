@@ -61,6 +61,59 @@ for s in ${JSON.stringify(rows.map((r) => r[0]))}:
   assert.deepEqual(r.stdout.trimEnd().split("\n"), rows.map(() => "TypeError"));
 });
 
+function runSage(src: string): string {
+  const file = join(mkdtempSync(join(tmpdir(), "sb-dev-")), "t.sage");
+  writeFileSync(file, src);
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--sage", file], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+}
+
+test("the parent of an empty sum is Integer Ring (Sage 10.10: Python's int, a type apart from Integer)", () => {
+  assert.equal(runSage("print(parent(sum([])), sum([]) == 0, sum([]) in ZZ, parent(sum([])/2))\n"),
+    "Integer Ring True True Rational Field\n"); // Sage 10.10: <class 'int'> True True Rational Field
+});
+
+test("membership in a ring depends on the value alone", () => {
+  const out = runSage(`K = QuadraticField(5, 'a'); t, u = var('t,u')
+print(1.23456789 in QQ, 1.23456789 in K, (1.23456789 + 0) in QQ)
+print(I*I in K['x'], SR(-1) in K['x'], u in K['t'])
+`);
+  assert.equal(out, "True True True\nTrue True False\n"); // Sage 10.10: False False True, False True NotImplementedError
+});
+
+test("equal terms of a polynomial over an inexact field are added", () => {
+  const out = runSage(`P = RR['x,y']; x = P.gen(0)
+print(P({(1, 0): 1, (1,): -1}).is_zero(), P({(1,): 1, (1, 0): 2}) == 3*x, P({(1,): 1, (1, 0): 2})(1, 1))
+`);
+  assert.equal(out, "True True 3.00000000000000\n"); // Sage 10.10: False False 3.00000000000000
+});
+
+test("algebraic numbers and exact constants: the values Sage 10.10 refuses or gives without the modulus", () => {
+  // [input, Sage 10.10, Sagebrush]
+  const rows: [string, string, string][] = [
+    ["pow(t, -1, t^2 + 1)", "1/t", "-t"],
+    ["pow(t, -2, t^2 + 1)", "1/t^2", "-1"],
+    ["pow(t, -1, t)", "1/t", "ZeroDivisionError"],
+    ["pow(t - 1, -1, t^2 - 1)", "1/(t - 1)", "ZeroDivisionError"],
+    ["pow(t, -1, AA['t'](1))", "1/t", "0"],
+    ["(AA['t'](2^21 + 1) == RealField(20)(2^21 + 1), RealField(20)(2^21 + 1) == 2^21)", "(True, True)", "(False, True)"],
+    ["(AA['t'](1/2^1100) == RDF(1/2^1100), RDF(1/2^1100) == 0)", "(True, True)", "(False, True)"],
+    ["(AA['t'](10^400) == RDF(10^400), RDF(10^400))", "(True, +infinity)", "(False, +infinity)"],
+    ["Integer((sqrt(2) + 1)^2 - 2*sqrt(2))", "TypeError", "3"],
+    ["Integer(log(12)/log(2) - log(3)/log(2))", "TypeError", "2"],
+    ["Integer(Fraction(4, 2))", "TypeError", "2"],
+    ["SR('golden_ratio')", "golden_ratio", "1/2*sqrt(5) + 1/2"],
+    ["SR('log2')", "log2", "log(2)"],
+    ...["catalan", "khinchin", "glaisher", "twinprime", "mertens"].map((n): [string, string, string] => [`SR('${n}')`, n, "NotImplementedError"]),
+  ];
+  const src = "from fractions import Fraction\nt = AA['t'].gen()\n" +
+    rows.map(([s]) => `try:\n    print(${s})\nexcept Exception as e:\n    print(type(e).__name__)\n`).join("");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
+  assert.deepEqual(out.trimEnd().split("\n"), rows.map((r) => r[2]));
+  for (const [s, sage, ours] of rows) assert.notEqual(sage, ours, s);
+});
+
 test("factor of NaN and of an infinity: no factorization, as for 0 (Sage 10.10 has them as units)", () => {
   // [input, Sage 10.10's answer, Sagebrush's]
   const rows = [

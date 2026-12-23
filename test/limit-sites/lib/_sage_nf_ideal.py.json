@@ -4,6 +4,21 @@
   "owner": "number fields",
   "reason": "The cache evicts entries without restricting a computation."
  },
+ "lib/_sage_nf_ideal.py :: IdealFactorization._order_ideals :: raise NotImplementedError(\"the order of fractional ideals that are not integral is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Sage orders such ideals by their Hermite bases; Sagebrush refuses the order it has not modelled, nothing else"
+ },
+ "lib/_sage_nf_ideal.py :: IdealFactorization._order_ideals :: raise NotImplementedError(\"the order of two ideals of the same norm and the same least integer is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Sage orders such ideals by their Hermite bases; Sagebrush refuses the order it has not modelled, nothing else"
+ },
+ "lib/_sage_nf_ideal.py :: IdealFactorization._order_ideals :: raise TypeError(\"unsupported operand parent(s): ideals of two number fields\") #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "names a mathematical precondition or describes a value; refuses no size"
+ },
  "lib/_sage_nf_ideal.py :: NumberFieldIdeal.gens_two :: raise NotImplementedError(\"two generators were not found in this ideal basis\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -23,6 +38,11 @@
   "class": "none",
   "owner": "number fields",
   "reason": "The mathematical term maximal order in a docstring or example."
+ },
+ "lib/_sage_nf_ideal.py :: Order.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
  },
  "lib/_sage_nf_ideal.py :: Order.__repr__ :: if not self.is_maximal(): #0": {
   "class": "none",

@@ -165,6 +165,137 @@ def _mpoly_solve(M, b, check=True):
     return _sa().vector([x._num if x._den.is_one() else x for row in out for x in row])
 
 
+def _solve_in_ring(M, b, check=True, P=None):
+    """The X with M X = b and entries in the ring of polynomials where M and b meet (extend=False).  In one
+    variable over a field by Euclid's algorithm on the columns; over another ring the solution over the fraction
+    field when it is in the ring, and a refusal when there may be another one that is.
+
+    EXAMPLES::
+
+        sage: x = GF(5)['x'].gen(); matrix([[x, 1]]).solve_right(vector([1]), extend=False)
+        (0, 1)
+        sage: matrix([[x]]).solve_right(vector([1]), extend=False)
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+        sage: X, Y = QQ['x,y'].gens(); matrix([[X]]).solve_right(vector([X*Y]), extend=False)
+        (y)
+    """
+    sa = _sa()
+    m, n = M.dimensions()
+    vector = _vec_base(b) is not None or type(b).__name__ == "Vector"
+    if len(b) != m if vector else b.nrows() != m:
+        raise ValueError("number of rows of self must equal %s" % (
+            "degree of right-hand side" if vector else "number of rows of right-hand side"))
+    P = P or M.base_ring()
+    S = b.base_ring()
+    if S is sa.SR and not isinstance(b, (FFMatrix, FFVector)):
+        from _sage_matrix import Matrix, _ring_of_entries
+        S = _ring_of_entries(Matrix(S, [list(b)], len(b)) if vector else b) or S
+    if S is not P:
+        met = _meeting(P, S)
+        if met is False:
+            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (P, S))
+        P = met[0]
+        if P is None or P is sa.SR:
+            raise NotImplementedError("solving a system over %r and %r is not available in sagebrush yet" % (M.base_ring(), S))
+    if not _poly_base(P) and not hasattr(P, "variable_name") or _is_fraction_ring(P):
+        return M.solve_right(b, check)
+    A = [[P(x) for x in r] for r in M._rows]
+    B = [[P(x)] for x in b] if vector else [[P(x) for x in r] for r in b._rows]
+    k = 1 if vector else b.ncols()
+    if P.ngens() == 1 and P.base_ring().is_field():
+        X = _euclid_solve(P, A, B, n, k)
+    else:
+        S = M.solve_right(b, check)
+        S = [[x] for x in S] if vector else [list(r) for r in S._rows]
+        X = [[_in_polynomials(P, x) for x in r] for r in S]
+        if any(x is None for r in X for x in r):
+            if M.rank() < n:
+                raise NotImplementedError("solving a system over %r with extend=False is not available in sagebrush yet when it has several solutions" % (P,))
+            raise ValueError("matrix equation has no solutions")
+    if vector:
+        return sa.vector(P, [r[0] for r in X])
+    try:
+        return sa.matrix(P, n, k, [x for r in X for x in r])
+    except NotImplementedError:
+        return sa.matrix(n, k, [x for r in X for x in r])
+
+
+def _is_fraction_ring(P):
+    return type(P).__name__ == "_FractionField" or _poly_fraction(P)
+
+
+def _in_polynomials(P, x):
+    """x as an element of P, or None for a fraction that isn't one."""
+    try:
+        return P(x)
+    except (TypeError, ValueError, ArithmeticError):
+        return None
+
+
+def _euclid_solve(P, A, B, n, k):
+    """X with A X = B over P = K[x]: column operations bring A to echelon form, and its rows give the unknowns
+    one by one."""
+    one, zero = P(1), P(0)
+    cols = [[r[j] for r in A] + [one if i == j else zero for i in range(n)] for j in range(n)]  # (A over I)
+    m, c, pivots, work = len(A), 0, [], 0
+    for i in range(m):
+        while c < n:
+            live = [j for j in range(c, n) if cols[j][i]]
+            if not live:
+                break
+            j = min(live, key=lambda j: cols[j][i].degree())
+            cols[c], cols[j] = cols[j], cols[c]
+            p = cols[c]
+            if len(live) == 1:
+                pivots.append((i, c))
+                c += 1
+                break
+            for j in range(c + 1, n):
+                if cols[j][i]:
+                    q = cols[j][i] // p[i]
+                    work += sum((int(x.degree()) + 2) * (int(q.degree()) + 1) for x in p if x)
+                    _ff_poly_work(work)
+                    cols[j] = [y - q * x if x else y for x, y in zip(p, cols[j])]
+    out = []
+    for t in range(k):
+        r, x = [row[t] for row in B], [zero] * n
+        for i, c in pivots:
+            if r[i]:
+                q, rest = r[i].quo_rem(cols[c][i])
+                if rest:
+                    break
+                r = [u - q * v for u, v in zip(r, cols[c])]
+                x = [u + q * v for u, v in zip(x, cols[c][m:])]
+        if any(r):
+            raise ValueError("matrix equation has no solutions")
+        out.append(x)
+    return [[x[i] for x in out] for i in range(n)]
+
+
+def _substituted(entries, args, kwds):
+    """The entries after subs(*args, **kwds) of each that has variables."""
+    return [e.subs(*args, **kwds) if hasattr(e, "subs") else e for e in entries]
+
+
+def _after_subs(R, entries):
+    """The ring of a matrix or vector over R after a substitution: that of polynomials in several variables stays
+    (R's, for fractions of them) while it has the values; else the values say."""
+    P = R.ring() if type(R).__name__ == "_FractionField" else R
+    if hasattr(P, "ngens") and P.ngens() > 1:
+        for T in (P,) if P is R else (P, R):
+            try:
+                if all(e in T for e in entries):
+                    return T
+            except NotImplementedError:
+                pass
+        return None
+    if not any(hasattr(e, "subs") for e in entries):
+        return None if P is R or entries else R
+    return None
+
+
 def _mpoly_admit(rows, m, n, R, fraction):
     """Charge the elimination of m x n rows of polynomials; (work, terms, the check of a further step)."""
     import _limits
@@ -280,6 +411,17 @@ def _poly_det(A):
     """The determinant over GF(p)[x] or QQ[x, y, ...]."""
     c = _poly_charpoly(A)
     return c[-1] if len(c) % 2 else -c[-1]
+
+
+def _entries_charpoly(P, rows, var):
+    """The characteristic polynomial, in var, of the square matrix with these rows over the ring P."""
+    from types import SimpleNamespace
+    A = SimpleNamespace(_base=P, _rows=[[P(x) for x in r] for r in rows], nrows=lambda: len(rows))
+    c = _poly_charpoly(A)[::-1]
+    try:
+        return _sa().PolynomialRing(P, var)(c)
+    except (TypeError, NotImplementedError):
+        raise NotImplementedError("polynomials in %s over %r are not available in sagebrush yet" % (var, P)) from None
 
 
 def _poly_charpoly(A):

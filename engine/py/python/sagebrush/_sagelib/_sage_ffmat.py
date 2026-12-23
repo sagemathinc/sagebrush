@@ -1315,6 +1315,8 @@ def _scalar_parent(s):
     sa = _sa()
     par = getattr(s, "parent", None)
     if callable(par) and not isinstance(s, type):
+        if type(s).__name__ == "NumberFieldElement":
+            return s._K  # (an element of an order too)
         try:
             return par()
         except Exception:
@@ -3747,7 +3749,8 @@ class FFMatrix:
         over the ring where self and b meet (Sage's TypeError where there is
         none).  With check=False a system without a solution is solved in its
         first independent rows.  Over a ring that isn't a field, a solution
-        in that ring; extend changes nothing over these rings.
+        in that ring; over a ring of polynomials a solution over its field of fractions, and with extend=False one
+        in the ring itself (ValueError when there is none).
 
         EXAMPLES::
 
@@ -3765,6 +3768,9 @@ class FFMatrix:
             (1)
         """
         from _sage_matrix import Matrix
+        if not extend and _has_variables(self._base) and (isinstance(b, (FFMatrix, Matrix)) or _vec_base(b) is not None) and not _poly_fraction(self._base):
+            from _sage_ffmat_poly import _solve_in_ring
+            return _solve_in_ring(self, b, check)
         if _prime_poly(self._base) or _poly_fraction(self._base):
             from _sage_ffmat_poly import _check_poly_rhs, _poly_solve_right
             _check_poly_rhs(self, b)
@@ -3951,6 +3957,9 @@ class FFMatrix:
             from _sage_nfpoly import PolynomialRing_nf
             R = PolynomialRing_nf(self._base, var)
         else:
+            if _prime_poly(self._base) and n:
+                from _sage_ffmat_poly import _poly_charpoly
+                return _sa().PolynomialRing(self._base, var)(_poly_charpoly(self)[::-1])
             R = _ff.PolynomialRing_ff(self._base, var)
         p = _engine_prime(self._base)
         if p and 0 < n <= _ENGINE_CHARPOLY_MAX_N:
@@ -4495,6 +4504,10 @@ class FFMatrixSpace:
     def is_sparse(self):
         """Whether the space uses sparse storage."""
         return self._sparse
+
+    def __contains__(self, x):
+        from _parents import matrix_member
+        return matrix_member(self, x)
 
     def __repr__(self):
         storage = "sparse" if self._sparse else "dense"
@@ -5201,7 +5214,8 @@ class FFSubspace(FFVectorSpace):
             self._basis = []
 
     def __repr__(self):
-        s = "Vector space of degree %d and dimension %d over %r\nBasis matrix:\n" % (self._n, len(self._basis), self._base)
+        s = ("Vector space of degree %d and dimension %d over %r\nBasis matrix:\n" if getattr(self._base, "is_field", lambda: True)() else
+             "Free module of degree %d and rank %d over %r\nEchelon basis matrix:\n") % (self._n, len(self._basis), self._base)
         if not self._basis:
             return s + "[]"
         return s + repr(FFMatrix(self._base, self._basis, self._n))

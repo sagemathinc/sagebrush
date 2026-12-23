@@ -186,7 +186,7 @@ def LaurentSeriesRing(base, name=None, arg2=None, names=None, sparse=False, defa
     return _RINGS[key]
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, series_member as _series_member  # Sage's generic parent methods (defaults)
 class SeriesRing_(_ParentMethods):
     """A power series ring or Laurent series ring.
 
@@ -487,11 +487,7 @@ class SeriesRing_(_ParentMethods):
                 and not _coerces_into(x, self._base) and _variable_of(x) in (None, self._name))
 
     def __contains__(self, x):
-        try:
-            self(x)
-            return True
-        except (TypeError, ValueError):
-            return False
+        return _series_member(self, x)
 
 
 def _coerces_into(x, B):
@@ -536,7 +532,7 @@ def _names(R):
 def _foreign_nf(o, B):
     """Whether o is an element of a number field that doesn't coerce into the
     base B (_foreign_field)."""
-    return type(o).__name__ == "NumberFieldElement" and _foreign_field(o.parent(), B)
+    return type(o).__name__ == "NumberFieldElement" and _foreign_field(o._K, B)
 
 
 def _foreign_nf_ring(o, B):
@@ -559,7 +555,7 @@ def _foreign_nf_ring(o, B):
 
 def _foreign_field(K, B):
     """Whether the number field K has no coercion into the base B, where B is
-    QQ, ZZ, a p-adic ring or another number field: their conversion takes a
+    QQ, ZZ, a p-adic ring, a finite field, Z/n or another number field: their conversion takes a
     rational element of K (K2(x), QQ(x), Qp(x)), but mixed arithmetic is
     coercion, which refuses it, as Sage (u + L(3) over K[[u]] or Qp(5)[[u]] is
     a TypeError; over QQ[[u]] or ZZ[[u]] Sage's pushout into L is #3761, a
@@ -567,7 +563,10 @@ def _foreign_field(K, B):
     if K is B:
         return False
     sa = _sa()
-    return B is sa.QQ or B is sa.ZZ or _number_field(B) or _is_padic(B)
+    if B is sa.QQ or B is sa.ZZ or _number_field(B) or _is_padic(B):
+        return True
+    from _sage_ff import _is_ff_base
+    return _is_ff_base(B)
 
 
 def _number_field(K):
@@ -1384,7 +1383,7 @@ class Series:
             if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base) and any(not _is_zero(c) for c in o._c):
                 raise TypeError("no canonical coercion from %s to %s" % (o._R, self._R))
             return self._R(o)
-        if type(o).__name__ == "NumberFieldElement" and o.parent() is not self._R._base:
+        if type(o).__name__ == "NumberFieldElement" and o._K is not self._R._base:
             from _sage_series_coerce import convert, embeds
             if embeds(self._R._base):
                 return self._R(convert(o, self._R._base))
@@ -1531,7 +1530,7 @@ class Series:
         elif isinstance(o, _F):
             S, poly, in_var = sa.QQ, False, False
         elif type(o).__name__ in ("IntegerMod_int", "NumberFieldElement") and hasattr(o, "parent"):
-            S, poly, in_var = o.parent(), False, False
+            S, poly, in_var = getattr(o, "_K", None) or o.parent(), False, False
         else:
             return B
         k0 = B.base_ring()

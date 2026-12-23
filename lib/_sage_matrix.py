@@ -1064,6 +1064,9 @@ class MatrixSpace_:
         # Rational Field: MatrixSpace(GF(5)['x'], 3) in the sagebook, p. 98)
         return "Full MatrixSpace of %d by %d dense matrices over %r" % (self._nrows, self._ncols, self._base)
 
+    def __contains__(self, x):
+        return _matrix_member(self, x)
+
     def __call__(self, entries=0):
         """A matrix of the space from a list of entries (or rows).
 
@@ -2695,11 +2698,17 @@ class Matrix:
 
             sage: matrix(ZZ, [[1, 2], [3, 4]]).charpoly(), matrix(ZZ, [[2, 0], [0, 3]]).characteristic_polynomial()
             (x^2 - 5*x - 2, x^2 - 5*x + 6)
+            sage: x, y = GF(5)['x,y'].gens(); matrix([[x, 1], [1, y]]).charpoly('t')
+            t^2 + (-x - y)*t + x*y - 1
         """
         if algorithm not in (None, "flint", "linbox", "generic", "hessenberg", "df"):
             raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():
             raise ValueError("matrix must be square")
+        P = _ring_of_entries(self) if self._base is _sa().SR else None
+        if P is not None:
+            from _sage_ffmat_poly import _entries_charpoly
+            return _entries_charpoly(P, self._rows, var)
         from _sagebrush_lib import linalg
         from _sage_poly import PolynomialRing
         return PolynomialRing(self._base, var)(linalg.charpoly(self._rows))
@@ -2939,6 +2948,11 @@ class Matrix:
             sage: matrix(QQ, [[1], [1]]).solve_right(vector([2, 3]), check=False)
             (2)
         """
+        if not extend and isinstance(B, (Matrix, Vector)) or not extend and (_is_ffvector(B) or getattr(B, "_is_ffmatrix", False)):
+            P = _ring_of_entries(self)
+            if P is not None:
+                from _sage_ffmat_poly import _solve_in_ring
+                return _solve_in_ring(self, B, check, P)
         if self._base is _sa().SR and (isinstance(B, Vector) or _is_ffvector(B) or hasattr(B, "_rows")) and self._mpolys() is not None:
             from _sage_ffmat_poly import _mpoly_solve
             X = _mpoly_solve(self, B, check)
@@ -5845,6 +5859,21 @@ def _is_polynomial(e):
     return bool(getattr(e, "_sb_ring_element", False))
 
 
+def _ring_of_entries(M):
+    """The ring of polynomials that has the matrix M's entries, one of them no number, or None."""
+    P = None
+    for r in M._rows:
+        for x in r:
+            if _is_polynomial(x):
+                Q = x.parent()
+                if type(Q).__name__ == "_FractionField" or P is not None and Q is not P and Q != P:
+                    return None
+                P = Q
+            elif not isinstance(x, (int, _F)):
+                return None
+    return P
+
+
 def _of_polynomials(z):
     """Whether z is a polynomial or a fraction, or has such an entry."""
     if isinstance(z, Vector):
@@ -7623,7 +7652,7 @@ _cc_predicates()
 
 
 
-from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, matrix_member as _matrix_member  # Sage's generic parent methods (defaults)
 class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 
@@ -7650,6 +7679,10 @@ class ComplexField_(_ParentMethods):
             Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def __repr__(self):

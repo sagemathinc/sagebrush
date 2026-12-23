@@ -7,6 +7,7 @@ probed as a black box: /scratch/sage2-notes/rpoly/RULES.md.
 """
 
 import sys as _sys
+from _parents import polynomial_member as _member
 from fractions import Fraction as _F
 
 
@@ -318,6 +319,12 @@ def PolynomialRing_inexact(base, name):
     return R
 
 
+def _real_mp(B):
+    """Whether B is RR or RealField(p), whose polynomials follow ZZ's and QQ's
+    rules in Sage where RDF's and CC's follow the generic ones."""
+    return type(B).__name__ in ("_RealField", "RealField_")
+
+
 class PolynomialRingInexact:
     """Univariate Polynomial Ring in t over an inexact field.
 
@@ -334,6 +341,9 @@ class PolynomialRingInexact:
 
     def __repr__(self):
         return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+
+    def __contains__(self, x):
+        return _member(self, x)
 
     def _latex_(self):
         from _sage_poly import _latex_variable_name
@@ -503,6 +513,7 @@ class PolynomialRingInexact:
         if type(x).__name__ == "MPolynomial":
             from _sage_poly import _mpoly_coeffs
             x = _mpoly_coeffs(x, self._name)
+        from _sage_poly import _is_vector
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
             return PolynomialInexact(self, _dict_coeffs(B, x, indexed=True))
@@ -510,6 +521,11 @@ class PolynomialRingInexact:
             return PolynomialInexact(self, [B(c) for c in x._c])
         if hasattr(x, "_c") and hasattr(x, "_ring") and hasattr(x, "variable_name"):
             return PolynomialInexact(self, [B(c) for c in x._c])
+        if _is_vector(x):
+            # (over RealField(p) a vector is its coordinates; over RDF, CC and CDF it is refused, as in Sage)
+            if not _real_mp(B):
+                raise TypeError("unable to convert the vector %r to %r" % (x, self))
+            x = [c for c in x]
         if isinstance(x, (list, tuple)):
             return PolynomialInexact(self, [B(c) for c in x])
         if isinstance(x, str):
@@ -959,6 +975,13 @@ class PolynomialInexact:
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def __eq__(self, other):
+        ff, qq = _sys.modules.get("_sage_ff"), _sys.modules.get("_sage_qqbar")
+        if ff is not None and ff.is_generic_polynomial(other):
+            return ff.equals_inexact(other, self)
+        if qq is not None and isinstance(other, qq.AlgebraicNumber):
+            # (by the constant's exact value, as Sage)
+            c = self.list()
+            return len(c) <= 1 and qq.equals_inexact(other, c[0] if c else 0.0)
         try:
             p = self._operands(other, False)
         except TypeError:
@@ -998,15 +1021,10 @@ class PolynomialInexact:
             sage: f(1/3), f(CC(0, 1)), f(SR.var('x')), f(t + 1)
             (0.500000000000000, -0.500000000000000 - 2.00000000000000*I, 1.50000000000000*x^2 - 2.00000000000000*x + 1.00000000000000, 1.50000000000000*t^2 + t + 0.500000000000000)
         """
-        # (as Sage: a value given by position wins, other keywords are ignored, and with
-        # no value f() is f)
-        if len(args) > 1:
-            raise TypeError("Wrong number of arguments")
-        if not args:
-            if self._ring._name not in kwds:
-                return self
-            args = (kwds[self._ring._name],)
-        x = args[0]
+        from _sage_poly import _point
+        if args and kwds and _real_mp(self._ring._base):
+            kwds = {}  # (over RR a list wins over a keyword too, as Sage)
+        x = _point(self, args, kwds, one_value=not _real_mp(self._ring._base))
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
@@ -1056,7 +1074,8 @@ class PolynomialInexact:
             sage: (t^2 + 1).subs(t=3)
             10.0000000000000
         """
-        return self(*args, **kwds)
+        from _sage_poly import _subs_args
+        return self(*_subs_args(self, args), **kwds)
 
     def derivative(self, *args):
         """The derivative.

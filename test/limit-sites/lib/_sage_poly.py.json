@@ -131,6 +131,11 @@
   "owner": "univariate polynomials/runtime memory",
   "reason": "docstring text of the dense coefficient bound; refuses nothing"
  },
+ "lib/_sage_poly.py :: _matrix_over :: except (TypeError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "no coercion between the two rings: the matrix is used as it is, and the arithmetic answers or refuses"
+ },
  "lib/_sage_poly.py :: _resultant_pow_peak :: peak, j, cap = 0, 1, k #0": {
   "class": "none",
   "owner": "univariate polynomials/runtime memory",
