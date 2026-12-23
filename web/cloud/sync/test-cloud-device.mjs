@@ -171,6 +171,27 @@ try {
     ok((await compact()).status === 200 && (await head()).locator?.set === set, "and it compacts");
   }
 
+  // ---- the account can't say what the device is: 503, said as JSON, on every kind of request; nothing is published
+  {
+    const accounts = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), account = accounts.get(accounts.idFromName("acct:" + hashOf(A)));
+    const w = await stage(cA1, p1.token, 2, "four"), challenge = (await ask(cA1)).challenge;
+    for (const [what, send] of [
+      ["GET token", () => ask(cA1)],
+      ["GET head", () => cloud(cA1, p1.token, "GET", `volumes/${vid}/head`)],
+      ["commit", () => commit(cA1, p1.token, w)],
+    ]) {
+      await account.testFailDevice();
+      const r = await send();
+      ok(r.status === 503 && r.code === "unavailable" && !("token" in r) && !("challenge" in r), `the account can't say: ${what}: 503 (${r.status} ${r.code})`);
+    }
+    await account.testFailProof();
+    const r = await prove(cA1, lap, { challenge });
+    ok(r.status === 503 && r.code === "unavailable" && !("token" in r), `the account can't say: POST token: 503 (${r.status} ${r.code})`);
+    ok((await head()).generation === 2, "and HEAD is where it was");
+    const c = await commit(cA1, p1.token, w);
+    ok(c.status === 200 && c.generation === 3, "asked again, it commits: " + JSON.stringify(c));
+  }
+
   // ---- the page's client: a challenge answered by this browser's device; none here, said so
   {
     const f = (cookie) => (u, init = {}) => h.fetchAt(h.url, u.slice(h.url.length), { ...init, headers: { ...(init.headers ?? {}), cookie, origin: h.url, ...(init.body !== undefined ? { "content-length": String(Buffer.byteLength(init.body)) } : {}) } });
@@ -179,7 +200,7 @@ try {
     const chunk = async () => ({ DeviceKeys: { load: async (expect) => (loaded.push(expect), keys(lap)) } });
     const mine = new CloudClient(h.url, { fetch: f(cA1), device: () => (asked++, pageDevice((p) => f(cA1)(h.url + p), chunk)) });
     const got = await Promise.all([mine.head(vid), mine.head(vid)]);
-    ok(got.every((x) => x.generation === 2) && asked === 1, "the page's client: one proof for calls that start together: " + asked);
+    ok(got.every((x) => x.generation === 3) && asked === 1, "the page's client: one proof for calls that start together: " + asked);
     ok(JSON.stringify(loaded) === JSON.stringify([ctx.account]), "its device loaded for the E2E account of the signed-in account: " + loaded);
     const fails = async (p) => { try { await p; return null; } catch (e) { return e; } };
     const none = await fails(new CloudClient(h.url, { fetch: f(cA1), device: async () => null }).head(vid));
@@ -200,6 +221,30 @@ try {
   for (let i = 0; i < 100 && (st = (await req(cA1, "GET", "/api/sync/v1/status")).state) !== "off"; i++) await new Promise((r) => setTimeout(r, 100));
   ok(del.status === 202 && st === "off", `synced data deleted: ${del.status} ${st}`);
   ok("challenge" in (await ask(cA1)) && (await cloud(cA1, t0.token, "GET", `volumes/${vid}/head`)).status === 401, "with sync's data deleted, a session alone still gets no token");
+  // (a current device goes on: its token, a new one, and the chain the page checks itself against)
+  ok((await cloud(cA1, p1.token, "GET", `volumes/${vid}/head`)).status === 200, "a current device's token goes on");
+  const off = await prove(cA1, lap);
+  ok(off.status === 200 && off.token.startsWith(lap.id + "."), "and it proves itself for a new one: " + off.status);
+  ok((await cloud(cA1, off.token, "GET", `volumes/${vid}/head`)).status === 200, "which opens the volume");
+  const chain = await req(cA1, "GET", "/api/sync/v1/e2e/chain?from=0");
+  ok(chain.status === 200 && chain.account === ctx.account && chain.entries.length === 3, `the page reads the account's chain: ${chain.status}`);
+  ok((await prove(cA2, phone)).status === 403, "a removed one still gets none");
+  // (a lost device is still removed with sync off, and stops at once)
+  const tablet = await device("tablet");
+  await add(lap, tablet);
+  const tTablet = (await prove(cA2, tablet)).token;
+  ok((await cloud(cA2, tTablet, "GET", `volumes/${vid}/head`)).status === 200, "a device added with sync off opens the volume");
+  await remove(lap, tablet);
+  const cutOff = await cloud(cA2, tTablet, "GET", `volumes/${vid}/head`);
+  ok(cutOff.status === 403 && cutOff.code === "removed", `and removed with sync off, no longer: ${cutOff.status} ${cutOff.code}`);
+  // (another account at this object, and an account with no chain: nothing)
+  const accounts = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), account = accounts.get(accounts.idFromName("acct:" + hashOf(A)));
+  ok((await account.e2eChain({ account: B, from: 0 })).error?.code === "forbidden" && (await account.cloudProof({ account: B, device: lap.id, challenge: t1.challenge, sig: "A".repeat(86) })).error?.code === "forbidden", "with sync off, another account's id at this account's object: refused");
+  const genB = (await req(cB, "GET", "/api/sync/v1/status")).generation;
+  await req(cB, "POST", "/api/sync/v1/delete", { json: { confirm: "delete", generation: genB } });
+  let stB;
+  for (let i = 0; i < 100 && (stB = (await req(cB, "GET", "/api/sync/v1/status")).state) !== "off"; i++) await new Promise((r) => setTimeout(r, 100));
+  ok(stB === "off" && (await req(cB, "GET", "/api/sync/v1/e2e/chain?from=0")).status === 403 && "token" in (await ask(cB)), "an account with no chain, sync off: no chain is begun or read, and its session is the device");
 } finally {
   await h.stop();
 }

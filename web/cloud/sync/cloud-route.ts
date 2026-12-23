@@ -120,6 +120,8 @@ async function tokenOf(key: string, session: string, header: string | null): Pro
   return (await sealOk(key, tokenKind(device), session, m[2], CLOUD.tokenMs)) ? { device, expires: Number(m[2].split(".")[0]) } : false;
 }
 
+/** The account couldn't say what a device is to it: nothing is decided, and the same request may be sent again. */
+const unsaid = () => no(503, "unavailable", "this device's membership couldn't be checked; try again");
 const accountOf = (env: CloudEnv, owner: string) => {
   const ns = env.SYNC_ACCOUNT as unknown as Namespace<SyncAccount>;
   return ns.get(ns.idFromName("acct:" + owner));
@@ -128,11 +130,12 @@ const accountOf = (env: CloudEnv, owner: string) => {
  * The device a request comes from (§3: every call re-checks live membership), by what its token names and what the
  * account's key chain says now.  No chain: the session is the device, under an id made from it.  A chain: a current
  * device, under its own id; one the chain doesn't have now is "removed".  "stale": a token from the other side of the
- * chain's beginning (or of the account's deletion), for which another is to be fetched.  A member device may reach every
+ * chain's beginning (or of the account's deletion), for which another is to be fetched.  "unknown": the account can't say.  A member device may reach every
  * volume of its account; one granted some volumes only (§1b) comes with the first such grant.
  */
-export async function memberOf(env: CloudEnv, who: { session: string; owner: string; device: string | null }): Promise<{ device: string } | "removed" | "stale"> {
-  const is = await accountOf(env, who.owner).cloudDevice({ device: who.device });
+export async function memberOf(env: CloudEnv, who: { session: string; owner: string; device: string | null }): Promise<{ device: string } | "removed" | "stale" | "unknown"> {
+  const is = await accountOf(env, who.owner).cloudDevice({ device: who.device }).catch(() => null);
+  if (is === null) return "unknown";
   if (is === "session") return who.device === null ? { device: (await hmacHex(env.SYNC_URL_KEY!, `cloud-device\n${who.session}`)).slice(0, 32) } : "stale";
   if (who.device === null) return "stale";
   return is === "current" ? { device: who.device } : "removed";
@@ -233,7 +236,8 @@ export async function authed(req: Request, env: CloudEnv, url: URL): Promise<{ w
   const owner = await accountHash(who.id);
   const member = await memberOf(env, { session: who.session, owner, device: token.device });
   if (member === "stale") return no(401, "forbidden", "a new cloud token is required");
-  if (member === "removed") return no(403, "removed", "this device was removed from the account");
+  if (member === "unknown") return unsaid();
+  if (member === "removed") return no(403, "removed", "this browser was removed from the account's devices: set it up again from another of them (Sync panel)");
   return { who, owner, device: member.device, until: Math.min(token.expires, who.expires * 1000) };
 }
 
@@ -253,7 +257,9 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const key = env.SYNC_URL_KEY, account = accountOf(env, await accountHash(who.id));
     const expires = Date.now() + CLOUD.tokenMs;
     if (req.method === "GET") {
-      if ((await account.cloudDevice({ device: null })) === "session") return json(200, { token: await tokenFor(key, who.session, null, expires), expires_ms: expires });
+      const is = await account.cloudDevice({ device: null }).catch(() => null);
+      if (is === null) return unsaid();
+      if (is === "session") return json(200, { token: await tokenFor(key, who.session, null, expires), expires_ms: expires });
       const until = Date.now() + CLOUD.challengeMs;
       return json(200, { challenge: await sealFor(key, "cloud-challenge-v1", who.session, until), expires_ms: until });
     }
@@ -261,12 +267,13 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if (b instanceof Response) return b;
     // (the challenge first: this session's and not lapsed, so a signature made for another session is never even checked)
     if (typeof b.challenge !== "string" || !(await sealOk(key, "cloud-challenge-v1", who.session, b.challenge, CLOUD.challengeMs))) return no(401, "forbidden", "a new challenge is required");
-    const proved = await account.cloudProof({ account: who.id, device: b.device, challenge: b.challenge, sig: b.sig });
+    const proved = await account.cloudProof({ account: who.id, device: b.device, challenge: b.challenge, sig: b.sig }).catch(() => null);
+    if (proved === null) return unsaid();
     if ("error" in proved) {
       const c = proved.error.code;
       return c === "invalid" ? no(400, "invalid", "send {device, challenge, sig}") : c === "rate" ? no(429, "rate", "too many cloud tokens; wait") : c === "forbidden" ? no(403, "forbidden", "sync is off for this account") : no(503, "unavailable", "this device couldn't be checked; try again");
     }
-    if (!proved.ok) return no(403, "device", "that isn't one of this account's devices");
+    if (!proved.ok) return no(403, "device", "this browser isn't one of this account's devices: set it up from another of them (Sync panel)");
     return json(200, { token: await tokenFor(key, who.session, b.device as string, expires), expires_ms: expires });
   }
   const a = await authed(req, env, url);

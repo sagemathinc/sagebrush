@@ -159,6 +159,76 @@ try {
   ok((await commit((await prepare("five", [two.idx, three.idx, four.idx])).body(undefined))).status === 200 && (await head()).locator?.set === T, "no locator said: HEAD's is kept");
   ok((await commit((await prepare("six", [two.idx, three.idx, four.idx])).body(null))).status === 200 && (await head()).locator === null, "null: none");
 
+  // ---- a HEAD from before there were sets: its locator was whatever the client gave
+  const seed = async (locator) => { const h = JSON.parse(await (await bucket.get(`v/${vid}/HEAD`)).text()); await bucket.put(`v/${vid}/HEAD`, J({ ...h, locator })); };
+  const prior = async () => (await head()).index;
+  const odd = [{ covers: 1 }, {}, "x", 7, [], { set: "set-1", p: 3, covers: [one.idx] }];
+  for (const [i, l] of odd.entries()) {
+    await seed(l);
+    ok((await head()).locator === null, "HEAD's locator read as none: " + J(l));
+    r = await commit((await prepare("odd" + i, await prior())).body(undefined));
+    ok(r.status === 200 && (await head()).locator === null, `a commit over the locator ${J(l)}: taken, with none: ` + J(r));
+    await seed(l);
+    const q = await push(gen), s = setId("odd" + i);
+    await store(q, s, [{ shard: "001", sha256: await stage(q, "odd " + i) }]);
+    r = await swap(q, { set: s, p: 3, covers: await prior() });
+    ok(r.status === 200 && (await head()).locator?.set === s, `and a compaction: ` + J(r));
+  }
+
+  // ---- a set has a shard, and shards of one width, before HEAD may name it
+  {
+    // (nothing stored: the first shard's staging missing, or its copy failing)
+    const none = await prepare("none", await prior()), S1 = setId("none"), L = { set: S1, p: 3, covers: [none.idx] };
+    ok((await store(none.p, S1, [{ shard: "001", sha256: sha("never staged") }])).status === 410, "(a set begun with a shard that isn't staged)");
+    ok((await swap(none.p, { ...L, covers: await prior() })).status === 400 && (await commit({ ...none.body(L) })).status === 400, "an empty set: neither compacted to nor committed");
+    const good = [{ shard: "001", sha256: await stage(none.p, "none 001") }];
+    await vol.testFailPut({ suffix: `${S1}/001` });
+    ok((await store(none.p, S1, good)).status === 503 && (await swap(none.p, { ...L, covers: await prior() })).status === 400, "nor after a copy that failed");
+    const w = [await stage(none.p, "wide"), await stage(none.p, "wider")];
+    ok((await store(none.p, S1, [...good, { shard: "0002", sha256: w[0] }])).status === 400 && await at(S1, "001") === null, "shards of two widths in one call: 400, none stored");
+    ok((await store(none.p, S1, good)).status === 200, "(one stored)");
+    ok((await store(none.p, S1, [{ shard: "02", sha256: w[0] }])).status === 400 && await at(S1, "02") === null, "a shard of another width later: 400");
+    for (const p of [2, 4]) ok((await swap(none.p, { ...L, p, covers: await prior() })).status === 400 && (await commit(none.body({ ...L, p }))).status === 400, `p = ${p} for shards of 3 digits: 400`);
+    ok((await commit({ ...none.body(L), leave: true })).status === 200 && (await head()).locator.set === S1, "its own width: committed");
+  }
+
+  // ---- HEAD written, its answer lost: the set it names takes nothing more, and the answer is asked for again
+  {
+    const x = await prepare("lost", await prior()), S2 = setId("lost"), L = { set: S2, p: 3, covers: [x.idx] };
+    await store(x.p, S2, [{ shard: "001", sha256: await stage(x.p, "lost 001") }]);
+    const later = await stage(x.p, "lost 002");
+    await vol.testLosePut({ suffix: "/HEAD" });
+    r = await a.api("POST", `${V}/commit`, { json: { ...x.body(L), leave: true } });
+    ok(r.status >= 500 && (await head()).locator?.set === S2, "(a commit whose HEAD landed, its answer lost: " + r.status + ")");
+    gen = (await head()).generation;
+    r = await store(x.p, S2, [{ shard: "002", sha256: later }]);
+    ok(r.status === 409 && await at(S2, "002") === null, "the set HEAD names takes no more: " + J(r));
+    const y = await push(gen), S3 = setId("lost too"), M = { set: S3, p: 3, covers: await prior() };
+    await store(y, S3, [{ shard: "001", sha256: await stage(y, "lost3 001") }]);
+    const more = await stage(y, "lost3 002");
+    await vol.testLosePut({ suffix: "/HEAD" });
+    r = await swap(y, M);
+    ok(r.status >= 500 && (await head()).locator?.set === S3, "(a compaction whose HEAD landed, its answer lost: " + r.status + ")");
+    ok((await store(y, S3, [{ shard: "002", sha256: more }])).status === 409 && await at(S3, "002") === null, "that set takes no more either");
+    r = await swap(y, M);
+    ok(r.status === 200 && (await head()).locator?.set === S3, "sent again, the compaction is done: " + J(r));
+  }
+
+  // ---- a push that ended: 410 however late it asks, before and after its set is forgotten
+  {
+    const x = await prepare("ended", await prior()), S4 = setId("ended"), L = { set: S4, p: 3, covers: [x.idx] };
+    await store(x.p, S4, [{ shard: "001", sha256: await stage(x.p, "ended 001") }]);
+    await vol.testEndLease({ push_id: x.p });
+    const once = await a.api("POST", `${V}/commit`, { json: x.body(L) });
+    await push(gen);
+    const twice = await a.api("POST", `${V}/commit`, { json: x.body(L) });
+    ok(once.status === 410 && twice.status === 410 && twice.error.code === "gone", "a lapsed push's commit: 410 each time: " + J([once.status, twice.status]));
+    const z = await prepare("done", await prior()), S5 = setId("done"), N = { set: S5, p: 3, covers: [z.idx] };
+    await store(z.p, S5, [{ shard: "001", sha256: await stage(z.p, "done 001") }]);
+    const body = z.body(N);
+    ok((await commit(body)).status === 200 && (await a.api("POST", `${V}/commit`, { json: body })).status === 410, "a commit with its own set, sent again once done: 410");
+  }
+
   // ---- reading
   const get = await a.raw(`${V}/objects/locator/${one.idx}/0a`);
   ok(get.status === 200 && await get.text() === "delta 0a" && get.headers.get("content-disposition") === "attachment", "a shard read back");

@@ -21,7 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** The Worker's script: `entry` (in this directory) bundled as the tests run it. */
 export function buildEntry(entry = "test-entry.ts") {
-  return execFileSync("bun", ["build", join(here, entry), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+  return execFileSync("bun", ["build", join(here, entry), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 }
 
 /** Sharing's D1 migrations, every file in order, applied to `db`. */
@@ -164,12 +164,33 @@ export class SyncAccount extends Account {
     if (this.failDevice) { this.failDevice = false; throw new Error("no answer"); }
     return super.cloudDevice(a);
   }
+  /** (the next question of whether a feed's socket may be told something is held until testOpenFeed) */
+  async testHoldFeed() { this.heldFeed = Promise.withResolvers(); }
+  async testOpenFeed() { this.heldFeed?.resolve(); }
+  async cloudFeed(a) {
+    const held = a.feed ? null : this.heldFeed;
+    if (held && !held.taken) { held.taken = true; await held.promise; }
+    return super.cloudFeed(a);
+  }
+  /** (the next proof goes unanswered) */
+  async testFailProof() { this.failProof = true; }
+  async cloudProof(a) {
+    if (this.failProof) { this.failProof = false; throw new Error("no answer"); }
+    return super.cloudProof(a);
+  }
 }
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
   async testFailCopy() { this.failCopy = true; }
   // (the next get throws, as a transient bucket failure)
   async testFailGet() { this.failGet = true; }
+  // (the alarm late, for as long as a test says)
+  async testLateAlarm(a) { this.lateAlarm = a.late; if (!a.late) await super.alarm(); }
+  async alarm() { if (!this.lateAlarm) await super.alarm(); }
+  // (the next read of HEAD reads it, and its answer is held until testOpenHead)
+  async testHoldHead() { this.heldHead = { ...Promise.withResolvers(), read: Promise.withResolvers() }; }
+  async testHeadRead() { await this.heldHead.read.promise; }
+  async testOpenHead() { this.heldHead.resolve(); }
   /** (told that a device or a session may have ended, it does nothing: as when that call never arrives) */
   async testDeaf(a) { this.deaf = a.deaf; }
   async feedCheck() { if (!this.deaf) return super.feedCheck(); }
@@ -205,6 +226,14 @@ export class SyncVolume extends Volume {
       },
       get: async (...a) => {
         if (this.failGet) { this.failGet = false; throw new Error("get failed"); }
+        const held = this.heldHead;
+        if (held && !held.taken && String(a[0]).endsWith("/HEAD")) {
+          held.taken = true;
+          const o = await b.get(...a), bytes = await o.text();
+          held.read.resolve();
+          await held.promise;
+          return { ...o, key: o.key, etag: o.etag, size: o.size, text: async () => bytes, json: async () => JSON.parse(bytes) };
+        }
         return b.get(...a);
       },
       list: (...a) => b.list(...a), delete: (...a) => b.delete(...a),

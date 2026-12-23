@@ -239,7 +239,8 @@ try {
   r = await commit(A1, { base_generation: 3 });
   let j = await r.json();
   ok(r.status === 409 && j.head?.generation === 0, "a stale base: 409, HEAD as it is: " + JSON.stringify(j));
-  // (a push opened on another generation than HEAD's: its objects can't be committed under HEAD's number, #22836)
+  // (a push opened on another generation than HEAD's: its objects can't be committed under HEAD's number, #22836.
+  //  Opened behind HEAD, as when another device commits meanwhile: below, once HEAD has moved)
   {
     const p = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 7 } })).json()).push_id, before = await stored(vid);
     for (const x of [pack, idx, snap]) await put(A1, x, sha(x), p);
@@ -404,6 +405,9 @@ try {
   const conflict = await r2.json();
   ok(r1.status === 200 && r2.status === 409 && conflict.head?.generation === 2 && conflict.head.snapshot === sha(s1b), "the first wins; the second gets 409 with the new HEAD");
   ok((await V.testSwaps()) === 1, "only the winner reached the swap");
+  // (and the loser's push, opened at generation 1, isn't taken under HEAD's new number)
+  const forward = await commit(A1, { push_id: p2, base_generation: 2, snapshot: sha(s2b), index: [] }), fj = await forward.json();
+  ok(forward.status === 409 && fj.head?.generation === 2 && fj.head.snapshot === sha(s1b), "opened at generation 1, committed at 2: 409, with HEAD: " + JSON.stringify(fj));
   head = await (await A1("GET", `volumes/${vid}/head`)).json();
   ok(head.generation === 2 && head.snapshot === sha(s1b), "HEAD at generation 2, the winner's snapshot: " + JSON.stringify(head));
   // ---- two tabs committing large packs at once (~60 MiB each, from one base): both finish, one 200, one 409; the
