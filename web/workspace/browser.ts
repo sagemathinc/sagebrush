@@ -18,7 +18,8 @@ import { dropFolderVersions, estimate, fmtBytes, openPreview, openStorage } from
 import { SyncOwner } from "./sync-owner";
 import { readNotebooks, sidebarLine, sidebarTitle, type Notebooks, type ReadUnacked } from "./sync-panel";
 import { rowIcons, ROWICON } from "./sync-rows";
-import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere } from "./row-meta";
+import { fileRowMeta, fileRowTitle, fmtSize, isElsewhere, staysThere } from "./row-meta";
+import { stayAsker } from "./doc-sync-switch";
 import { fileLabel, NEW_ITEMS } from "./filemenu";
 import { agentsIcon, modeSwitch } from "./mode-switch";
 import { inApp as tauriApp } from "../tauri-ipc";
@@ -82,6 +83,8 @@ export type BrowserHost = {
   retitles?(e: Entry): boolean;
   /** An entry renamed or moved here, from `was` (the page retitles what it has open). */
   renamed?(e: Entry, was: string): void;
+  /** (tests) whether notebooks' contents stay on the device that made them; else the page's one asker (pageStay) */
+  notebooksStay?: () => Promise<boolean>;
   /** (tests) the notebooks' count the sync line reads (readNotebooks), else the history database's */
   readUnacked?: ReadUnacked;
   /** Hide the file browser (its ✕); none: no ✕. */
@@ -346,6 +349,8 @@ function popup(at: HTMLElement, items: Item[]) {
   return menu;
 }
 
+/** One asker for the page (stayAsker), however many file browsers it mounts */
+let pageStay: (() => Promise<boolean>) | null = null;
 /** A message at the foot of the list; `under`: what it covers for now, shown again when it goes. */
 type Toast = { text: string; undo?: () => unknown; sticky?: boolean; error?: boolean; label?: string; under?: Toast };
 export type Browser = { el: HTMLElement; refresh(): Promise<void>; destroy(): void; /** Tests: the minute's refresh, as its timer runs it (true if one started: shown, and none running); how many it started so far. */ minute(): boolean; minutes(): number; /** A message in the file browser's toast; `sticky`: kept until closed (✕), as an upload's refusals are. */ say(text: string, sticky?: boolean): void; /** The Storage panel, with its sync section (the page's account menu). */ storage(): void;
@@ -482,6 +487,13 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     renderToast();
     if (!sticky) hideLater(toast, 10_000);
   };
+  /** Said over a warning kept until dismissed, or an Undo: covered, and shown again after */
+  const sayOver = (text: string) => {
+    let under = toast ?? undefined;
+    while (under && !under.sticky && !under.undo) under = under.under;
+    say(text);
+    toast!.under = under;
+  };
   // (focus once the toast it was in has gone: the row given, else the current one, else the list's first; never the body)
   const focusList = (path?: string) => {
     const r = (path ? tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(path)}"]`) : null) ?? tree.querySelector<HTMLElement>(".frow.cur") ?? tree.querySelector<HTMLElement>(".frow");
@@ -550,6 +562,16 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (P0 #1: the documents whose content is in this browser, read at each refresh, so another device's that hasn't
   // arrived reads "on another device", and stops as soon as it is here)
   let here: { notebook: Set<string>; board: Set<string> } = { notebook: new Set(), board: new Set() };
+  // (whether `here` was read this time: if it couldn't be, a notebook missing from it may well be in this browser)
+  let hereRead = false;
+  // (whether this site's server leaves notebooks' contents on the device that made them: asked only once one from another
+  // device is listed, and the rows drawn again if so)
+  let stay = false;
+  const askStay = host.notebooksStay ?? (pageStay ??= stayAsker(location.origin, (u, init) => fetch(u, init), undefined, () => Date.now()));
+  const staysAway = (e: Entry) => stay && hereRead && e.kind === "notebook" && isElsewhere(e, here);
+  /** Open a listed document; another device's notebook that never arrives here is said to be there instead, whichever way
+   * it was asked for (never a click that does nothing) */
+  const openDoc = (e: Entry, how: "here" | "tab") => staysAway(e) ? sayOver(staysThere(nameOf(e.path))) : host.open(e, how);
   // (one refresh at a time: serial-refresh.ts. An older list, answered late, never draws over a newer one, and each
   // caller's promise ends after a list read since its call)
   const refresh = serialRefresh(() => refreshOnce());
@@ -558,10 +580,11 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     //  record of each folder's latest listing (project-files.ts tree), whichever reply came last)
     const top = trashView ? TRASH : "/";
     try { entries = await (ws ? ws.list(top, { recursive: true }) : remote!.list(top, { recursive: true, open })); } catch (e) { fail(e); }
-    if (entries.some((e) => e.remote && (e.kind === "notebook" || e.kind === "board"))) here = await w.contentIds().catch(() => here);
+    if (entries.some((e) => e.remote && (e.kind === "notebook" || e.kind === "board"))) try { here = await w.contentIds(); hereRead = true; } catch { hereRead = false; }
     index();
     render();
     meter(false);
+    if (ws && !stay && hereRead && entries.some((e) => e.kind === "notebook" && isElsewhere(e, here))) void askStay().then((y) => { if (y && !stay) { stay = true; render(); } });
   }
   // (each folder's entries from `entries`, sorted; the open document's path)
   function index() {
@@ -601,7 +624,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const name = h("span", { className: "n", textContent: nameOf(e.path) });
     // (the name's hover: why it reads as it does, and its exact last-modified time: row-meta.ts)
     // (a project's files have no times here (its listing gives none): said so, never as 1970)
-    name.title = fileRowTitle(e, here, remote ? () => "not known" : fmtExact);
+    name.title = fileRowTitle(e, here, remote ? () => "not known" : fmtExact, staysAway(e));
     if (opts.dir) {
       const d = parentOf(e.path);
       name.classList.add("withdir");
@@ -657,7 +680,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       // (U1: a page with an editor of its own for the file, the board page's .tex)
       if (e.kind === "file" && host.openFile?.(e, ev.ctrlKey || ev.metaKey || ev.button === 1)) return;
       if (e.kind === "file") { preview(e); return; }
-      host.open(e, ev.ctrlKey || ev.metaKey || ev.button === 1 ? "tab" : "here");
+      openDoc(e, ev.ctrlKey || ev.metaKey || ev.button === 1 ? "tab" : "here");
     };
     r.onauxclick = (ev) => {
       // (a middle-click on a file: in a new tab, the LaTeX editor for a .tex it takes (in a build with it), else the code
@@ -670,7 +693,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
         if (!(latex && g.__sbTex?.(e, true)) && !g.__sbCode?.(e, true) && !latex) host.openFile?.(e, true);
         return;
       }
-      if (ev.button === 1 && e.kind !== "folder" && e.kind !== "file" && !trashView) host.open(e, "tab");
+      if (ev.button === 1 && e.kind !== "folder" && e.kind !== "file" && !trashView) openDoc(e, "tab");
     };
     r.onkeydown = (ev) => {
       if (ev.target !== r) return;
@@ -945,7 +968,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     }
     const r = tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`) ?? at;
     const items: ([string, () => void, string?] | "-")[] = [];
-    if (e.kind === "notebook" || e.kind === "board") items.push(["Open", () => host.open(e, "here")], [inApp ? "Open in a new window" : "Open in a new tab", () => host.open(e, "tab")], "-");
+    if (e.kind === "notebook" || e.kind === "board") items.push(["Open", () => openDoc(e, "here")], [inApp ? "Open in a new window" : "Open in a new tab", () => openDoc(e, "tab")], "-");
     // (a file it recognises: opened as what it can be, a converted copy made beside it; the original stays; a .md
     //  by its first 4 KiB, read in at most 300 ms, else by its name: a Jupytext MyST one is a notebook)
     const as = e.kind === "file" && host.openAs && ws ? openableAsFile(nameOf(e.path), /\.md$/i.test(e.path) ? await fileHead(ws, e.path, LIMITS.maxBoardBytes) : null) : null;
@@ -1302,11 +1325,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     // (once while the drag is over one location, and again over another: the last one said is where it's let go)
     if ((types.includes("Files") || types.includes(MOVE_TYPE)) && refusedBy !== id) {
       refusedBy = id;
-      // (a passing drag mustn't lose a warning kept until dismissed, or an Undo: covered, and shown again after)
-      const under = toast && toast === refusedToast ? toast.under : toast ?? undefined;
-      say(`${others.get(id)?.loc.label ?? "That location"} doesn't take files from here yet: nothing was moved or uploaded`);
+      // (a passing drag mustn't lose a warning kept until dismissed, or an Undo)
+      sayOver(`${others.get(id)?.loc.label ?? "That location"} doesn't take files from here yet: nothing was moved or uploaded`);
       refusedToast = toast;
-      if (toast && (under?.sticky || under?.undo)) toast.under = under;
     }
     if (dropped) dragging = refusedBy = null;
   };

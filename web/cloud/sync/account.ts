@@ -292,6 +292,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         }
       }
       this.alarmAt = await ctx.storage.getAlarm();
+      if (testMode(env)) await this.testKept();
       // (a stored DEV test plan whose guard no longer holds, after a deploy changed the bindings: dropped, CORR-CLOUD26-1)
       if (this.exists()) this.revokeTestPlan();
       if (this.hasMeta()) this.arm();
@@ -2634,6 +2635,16 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (testMode(this.env)) this.sql.exec("UPDATE holdings SET size = ? WHERE sha256 = ?", a.size, a.sha256);
   }
   private ckOpened = new Map<string, { wait: Promise<void>; open: () => void }>();
+  /** Tests only (SYNC_TEST_PIN_MS bound): the clock a checkpoint's session is judged live by (ckLive) runs `ms` ahead of
+   * the real one, so a test can end a session at the step it chooses instead of waiting the real time out.  Nothing
+   * else this object times is affected; 0 restores the real clock. */
+  private ckSessionSkew = 0;
+  async testCkSessionSkew(a: { ms: number }): Promise<void> {
+    if (!testMode(this.env)) return;
+    // (refused, never taken as 0: a test would then run on the real clock without knowing it)
+    if (!Number.isSafeInteger(a.ms)) throw new Error(`testCkSessionSkew: ms is ${a.ms}, not an integer`);
+    this.ckSessionSkew = a.ms;
+  }
   private async ckGate(name: string): Promise<void> {
     const g = this.ckGates.get(name);
     if (g) {
@@ -2653,7 +2664,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
   /** The session a checkpoint came from is live (CK-4): not expired, not revoked; checked after every wait */
   private ckLive(att: Attachment): void {
-    if (Date.now() >= att.expires || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", att.session)) throw new SyncError("forbidden", "this session was ended");
+    if (Date.now() + this.ckSessionSkew >= att.expires || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", att.session)) throw new SyncError("forbidden", "this session was ended");
   }
   /** The owner sessions revoked so far (r9 §5.3): sent with each pull and commit, so a document that hasn't seen the
    * count yet ends its coverage and tokens (doc.ts noteRev) */
@@ -2840,10 +2851,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       }
     }
   }
-  /** Tests only: R2's delete or HEAD fails, for the alarm's outbox drain and backfill (r2()), as an outage would. */
+  /** Tests only: R2's delete or HEAD fails, for the alarm's outbox drain and backfill (r2()), as an outage would.  Kept through
+   * a restart (testKept), whose first alarm may come before the next call here. */
   private failR2 = { delete: false, head: false };
   async testFailR2(a: { delete?: boolean; head?: boolean }): Promise<void> {
-    if (testMode(this.env)) this.failR2 = { delete: !!a.delete, head: !!a.head };
+    if (!testMode(this.env)) return;
+    this.failR2 = { delete: !!a.delete, head: !!a.head };
+    await this.ctx.storage.put("test:failR2", this.failR2);
   }
   /** The bucket the alarm's outbox work uses: SHARE_BUCKET, behind testFailR2's failures in test mode. */
   private r2(): R2Bucket | undefined {
@@ -3870,9 +3884,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   async holdPurge(a: { on: boolean }): Promise<void> {
     if (!testMode(this.env)) return;
     this.purgeHeld = a.on;
+    await this.ctx.storage.put("test:purgeHeld", a.on);
     if (!a.on) this.wakeBy(Date.now());
   }
   private purgeHeld = false;
+  /** Tests only: the switches a restart keeps, as the outage or the hold they stand for would go on through it. */
+  private async testKept(): Promise<void> {
+    this.failR2 = (await this.ctx.storage.get<{ delete: boolean; head: boolean }>("test:failR2")) ?? this.failR2;
+    this.purgeHeld = (await this.ctx.storage.get<boolean>("test:purgeHeld")) ?? false;
+  }
   /** A purge step that stopped at a full page: the next runs at once (LIMIT-445-1). */
   private purgeAgain = false;
   private purgeSteps: number[] = [];
