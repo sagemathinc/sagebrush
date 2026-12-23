@@ -1,0 +1,56 @@
+// Tool rows a person can read: what the agent did, and to what (toolWords), and the outcome in a few words
+// (toolOutcome), never the tool's JSON. Names as the agent says them: Claude Code's own tools (Bash, Read, Edit, …),
+// the host's tools over MCP (mcp__sagebrush__x for Claude, sagebrush.x for Codex), and Codex's own items.
+type Args = Record<string, any>;
+const s = (p: unknown) => (typeof p === "string" ? p : "");
+
+const WORDS: Record<string, (a: Args) => [string, string]> = {
+  // (Claude Code's own tools)
+  Bash: (a) => ["Ran command", s(a.command)], Read: (a) => ["Read", s(a.file_path)], Write: (a) => ["Wrote", s(a.file_path)],
+  Edit: (a) => ["Edited", s(a.file_path)], MultiEdit: (a) => ["Edited", s(a.file_path)], NotebookEdit: (a) => ["Edited", s(a.notebook_path)],
+  Grep: (a) => ["Searched files for", s(a.pattern)], Glob: (a) => ["Listed files", s(a.pattern)],
+  WebFetch: (a) => ["Fetched", s(a.url)], WebSearch: (a) => ["Searched the web for", s(a.query)], TodoWrite: () => ["Updated its plan", ""],
+  // (Codex's own items: a command, an edit, a web search by what it did)
+  shell: (a) => ["Ran command", s(a.command)], edit: (a) => ["Edited", s(a.path)],
+  // (the app server names its actions openPage and findInPage; open_page and find_in_page are accepted too)
+  web_search: (a) => /^open_?page$/i.test(s(a.action?.type)) ? ["Opened", s(a.action.url)]
+    : /^find_?in_?page$/i.test(s(a.action?.type)) ? ["Looked in", `${s(a.action.url)}${a.action.pattern ? ` for “${s(a.action.pattern)}”` : ""}`]
+    : ["Searched the web for", s(a.action?.query ?? a.query)],
+  // (the host's own tools over MCP, by address)
+  volumes: () => ["Listed the places", ""], ls: (a) => ["Listed files", s(a.path)], read: (a) => ["Read", s(a.path)], write: (a) => ["Wrote", s(a.path)],
+  search: (a) => ["Searched file names for", `${s(a.query)}${a.path ? ` in ${s(a.path)}` : ""}`],
+  copy: (a) => ["Copied", `${s(a.from)} → ${s(a.to)}`], move: (a) => ["Moved", `${s(a.from)} → ${s(a.to)}`],
+  trash: (a) => ["Trashed", s(a.path)], open: (a) => ["Opened", s(a.address)],
+};
+// (tools whose rows would only be noise)
+export const HIDDEN_TOOLS = new Set(["ToolSearch"]);
+
+const baseName = (name: unknown) => String(name ?? "").replace(/^mcp__sagebrush__|^sagebrush\./, "");
+
+/** A tool call as words: [what it did, to what]. */
+export function toolWords(name: string, input: unknown): [string, string] {
+  const base = baseName(name);
+  let a: unknown = input;
+  if (typeof a === "string") { try { a = JSON.parse(a); } catch { a = { command: a, path: a }; } }
+  const args: Args = a && typeof a === "object" ? (a as Args) : {};
+  const f = WORDS[base];
+  const r: [string, string] = f ? f(args) : [base.replace(/^mcp__[^_]+__/, "").replace(/_/g, " "), ""];
+  // (Codex runs each command as `bash -lc '…'`: the command itself is what was run)
+  if (r[0] === "Ran command") r[1] = r[1].replace(/^(?:\/(?:usr\/)?bin\/)?(?:bash|sh) -lc (?:(['"])([\s\S]*)\1|([^'"\s][\s\S]*))$/, (_m, _q, x, y) => x ?? y);
+  return r;
+}
+
+/** A tool's result in a few words: a failure's first line; for a success, its first informative line of output, or
+ *  nothing (the row then says what was done, to what); never JSON. */
+export function toolOutcome(_name: string, text: string, ok: boolean): string {
+  const t = String(text ?? "");
+  let j: any = null;
+  try { j = JSON.parse(t); } catch {}
+  if (!ok) {
+    // (a failure given as JSON: its words (error, or message), never the JSON)
+    if (j && typeof j === "object") { const w = [j.error, j.message, j.error?.message].find((x) => typeof x === "string" && x.trim()); return w ? w.split("\n")[0].slice(0, 160) : "failed"; }
+    return t.split("\n")[0].slice(0, 160);
+  }
+  if (j && typeof j === "object") return "";
+  return t.split("\n").find((l) => l.trim())?.slice(0, 120) ?? "";
+}
