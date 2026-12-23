@@ -79,7 +79,7 @@ row("K(L.gen()^2)", lambda: (K(L.gen()^2), K(L.gen()^2).parent() is K))
 row("K(L.gen())", lambda: K(L.gen()))
 row("relative is_zero", lambda: (L.zero().is_zero(), L.one().is_one(), L.gen().is_zero()))
 row("relative field to its base", lambda: (K(L(2)), (L(K.gen()) + K.gen()).parent() is L))
-row("K(L(a))", lambda: K(L(K.gen())))
+row("K(L(a))", lambda: K(L(K.gen())))  # (Sage: a ValueError, although L(a) == a)
 # a quotient ring over QQ and the number fields: the same field only in the same variable
 X = QQ['X'].gen(); Y = QQ['Y'].gen()
 K = NumberField(X^2 - 2, 'a'); a = K.gen(); Q = X.parent().quotient(X^2 - 2, 'w'); w = Q.gen()
