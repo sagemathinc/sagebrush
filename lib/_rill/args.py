@@ -145,6 +145,8 @@ def check_required(call, sig, plan):
     (astra's and daybreak3's #999 MISSING-2 / FORMALS-1; rill-tests/access/#is-vector-missing-x-first)."""
     for formal in getattr(sig, "required", ()):
         if formal not in plan:
+            if getattr(call.fn, "name", None) in TEXT_FORMAL and formal != sig.required[0]:
+                return  # (R evaluates the ones before it first; textfns._framed raises the error then)
             err = RError('argument "%s" is missing, with no default' % formal, call)
             name = getattr(call.fn, "name", None)
             frames = MISSING_FRAMES.get(name)

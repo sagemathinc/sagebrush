@@ -71,7 +71,8 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
-LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
+# (regmatches compares the lengths of x and m before it evaluates invert)
+LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "regmatches": {"invert"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
@@ -2031,6 +2032,11 @@ def _argument_order(name, sig, plan, count):
             order.sort(key=lambda j: fs.index(plan[j] or "..."))
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
+            for formal in sig.required:
+                if formal not in plan:
+                    # (those after a missing one never run: strsplit(fixed = {cat("f"); TRUE}, "a") prints nothing)
+                    at = TEXT_ORDER[name].index(formal)
+                    order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)

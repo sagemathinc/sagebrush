@@ -191,6 +191,60 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 22\n[1] 22\n"
+  },
+  {
+   "id": "text-order-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error\npattern error\nx error\nerror\nx pattern error\nx error\nerror\nx error\nx error\nx old error\nx error\nerror\n"
+  },
+  {
+   "id": "grep-missing-both",
+   "status": 1,
+   "stderr": "Error in grep() : argument \"pattern\" is missing, with no default\nCalls: f -> grep\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "grep-missing-x",
+   "status": 1,
+   "stderr": "Error in grep(\"a\") : argument \"x\" is missing, with no default\nCalls: f -> grep -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "strsplit-x-before-missing-split",
+   "status": 1,
+   "stderr": "Error in strsplit(stop(\"x first\")) : x first\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "gsub-missing-replacement",
+   "status": 1,
+   "stderr": "Error in gsub(\"a\", x = { : \n  argument \"replacement\" is missing, with no default\nCalls: f -> gsub\nExecution halted\n",
+   "stdout": "ran\n"
+  },
+  {
+   "id": "regmatches-lengths-before-invert",
+   "status": 1,
+   "stderr": "Error in regmatches(\"a\", regexpr(\"a\", c(\"a\", \"b\")), invert = stop(\"not reached\")) : \n  ‘x’ and ‘m’ must have the same length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regmatches-invert-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nm\ninvert\n[[1]]\n[1] \"he\" \"lo\"\n\n[[2]]\n[1] \"wor\" \"d\"  \n\n"
+  },
+  {
+   "id": "strtoi-base-converts-every-element",
+   "status": 0,
+   "stderr": "Warning message:\nIn strtoi(\"10\", c(2, 1e+10)) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "gsub-wide-for-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"é😀é😀c\"\n"
   }
  ],
  "file": "rill-tests/str/test_801.R",

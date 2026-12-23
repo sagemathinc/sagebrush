@@ -2679,7 +2679,7 @@ FORMALS["chartr"] = Closure("old", "new", "x", required=("x", "old", "new"))
 FORMALS["strtoi"] = Closure("x", "base", required=("x",))
 FORMALS["grepl"] = Closure("pattern", "x", "ignore.case", "perl", "fixed", "useBytes", required=("x", "pattern"))
 FORMALS["grep"] = Closure("pattern", "x", "ignore.case", "perl", "value", "fixed", "useBytes", "invert",
-                          required=("x", "pattern"))
+                          required=("pattern", "x"))
 FORMALS["sub"] = Closure("pattern", "replacement", "x", "ignore.case", "perl", "fixed", "useBytes",
                          required=("x", "pattern", "replacement"))
 FORMALS["gsub"] = Closure("pattern", "replacement", "x", "ignore.case", "perl", "fixed", "useBytes",
