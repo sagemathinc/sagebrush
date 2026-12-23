@@ -760,8 +760,9 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
     //  printed, at the PDF's text width, when there is a PDF, else as the PNGs show it. A beamer frame's own overflow is
     //  its PNG's overflow_px)
     let overfull: { px: number; tex: string }[] = [];
-    // (small paper: the text's page with less padding, as high as its text, a word wider than it shown and not cut)
-    const small = (on: boolean) => pp.pad < 1 ? cdp.eval(`{ const p = document.querySelector(".page"), t = document.querySelector(".tex-page"); p.style.cssText = ${on} ? "padding:${[48, 64, 72, 64].map((x) => (x * pp.pad).toFixed(1) + "px").join(" ")};overflow:visible;contain:none" : ""; t.style.minHeight = ${on} ? "0" : ""; }`) : null;
+    // (small paper: the text's page with less padding, as high as its text, a word wider than it shown and not cut; off:
+    //  its own style again, so the PNGs are the same with a PDF as without)
+    const small = (on: boolean) => pp.pad < 1 ? cdp.eval(`{ const p = document.querySelector(".page"), t = document.querySelector(".tex-page"), was = globalThis.sbWas ??= [p.style.cssText, t.style.minHeight]; p.style.cssText = was[0] + ${on ? JSON.stringify(";padding:" + [48, 64, 72, 64].map((x) => (x * pp.pad).toFixed(1) + "px").join(" ") + ";overflow:visible;contain:none") : '""'}; t.style.minHeight = ${on ? '"0"' : "was[1]"}; }`) : null;
     if (!beamer) {
       if (pdf !== null) {
         await cdp.send("Emulation.setEmulatedMedia", { media: "print" });
@@ -791,6 +792,7 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
       const sz = beamer && boxes.length ? { paperWidth: boxes[0].w / 96, paperHeight: boxes[0].h / 96, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 } : { paperWidth: pp.w, paperHeight: pp.h, marginTop: pp.margin, marginBottom: pp.margin, marginLeft: pp.margin, marginRight: pp.margin };
       if (!beamer) await small(true);
       const r = await cdp.send("Page.printToPDF", { printBackground: true, ...sz });
+      if (!beamer) await small(false);
       const bytes = Buffer.from(r.data, "base64");
       writeFileSync(pdf, bytes);
       pdfOut = { file: pdf, pages: (bytes.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length };

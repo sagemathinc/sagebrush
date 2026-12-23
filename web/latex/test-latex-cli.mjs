@@ -455,6 +455,11 @@ srv.listen(0, "127.0.0.1", () => fs.writeFileSync(path.join(prof, "DevToolsActiv
     })));
     check("pdf: the paper is the document's own (a4paper, landscape, geometry's), Letter by default", Object.entries(papers).every(([n, [, , w, h]]) => Math.abs(got[n][0] - w) < 0.6 && Math.abs(got[n][1] - h) < 0.6), got);
     check("pdf: Hello. whole on one page, on small paper too", got.plain[3] >= 6 && Object.values(got).every((g) => g[2] === 1 && g[3] === got.plain[3]), got);
+    // (the PNGs of a small paper are the same with --pdf as without: the PDF's smaller padding left the second one blank)
+    writeFileSync(join(dir, "cards.tex"), "\\documentclass{article}\\usepackage[a6paper]{geometry}\\begin{document}Front\\newpage Back\\end{document}\n");
+    const [c1, c2] = await Promise.all([["--png", "cards1"], ["--png", "cards2", "--pdf", "cards.pdf"]].map((o, k) => runOpts({ env: { CHROME: browser } }, CLI, dir, "render", "cards.tex", "-o", `cards${k}.html`, ...o, "--json")));
+    const shots = (d) => (existsSync(join(dir, d)) ? readdirSync(join(dir, d)).sort().map((f) => readFileSync(join(dir, d, f)).toString("base64")) : []);
+    check("png: a6paper's pages the same with a PDF as without", c1.code === 0 && c2.code === 0 && c2.json?.pdf?.pages === 2 && shots("cards1").length === 2 && shots("cards2").join() === shots("cards1").join(), { c1: c1.json?.png ?? c1.err, c2: c2.json?.png ?? c2.err, same: shots("cards2").map((x, k) => x === shots("cards1")[k]) });
     // (a display wider than the text (as in a long real-world paper): TeX lets it run on into the margin with an
     //  "Overfull \hbox" warning, nothing lost; the PDF had it cut off at its box's edge, the check saying nothing. Now
     //  printed it runs on (the print rules), and render reports it: one warning, on its line, the exit 0 and ok as

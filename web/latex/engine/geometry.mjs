@@ -11,7 +11,7 @@ const PAPER = { letter: [215.9, 279.4], legal: [215.9, 355.6], executive: [184.1
 const UNIT = { pt: 1, mm: MM, cm: 10 * MM, in: IN, bp: IN / 72, pc: 12, dd: 1238 / 1157, cc: 12 * 1238 / 1157, sp: 1 / 65536 };
 const QUAD = { 10: 10, 11: 10.95, 12: 11.74988 }, XH = { 10: 4.30554, 11: 4.71457, 12: 5.16667 };
 function len(s, pt, size = [0, 0]) {
-  // (\dimexpr's sums, each term a length or a number times one; and a part of the class's own paper)
+  // (\dimexpr's sums, each term a length or a number times one; and a part of the paper, size)
   const e = /^\s*\\dimexpr\b([^()\\*/]*(?:\\paper(?:width|height)[^()\\*/]*)*)(?:\\relax)?\s*$/.exec(s ?? "");
   if (e) { let t = 0; for (const x of e[1].match(/[+-]?[^+-]+/g) ?? [""]) { const v = len(x, pt, size); if (v == null) return null; t += v; } return t; }
   const q = /^\s*([+-]?)\s*(\d*\.?\d*)\s*\\paper(width|height)\s*$/.exec(s ?? "");
@@ -38,14 +38,16 @@ const ratio = (v) => { const m = /^\s*([\d.]+)\s*:\s*([\d.]+)\s*$/.exec(v ?? "")
  * class's; mp(), the class's marginal note width), in pt: { pw, ph, tw, left, th, top }, or null for pass */
 export function install() {
   return (c) => {
-    const g = keyvals(c.geom.join(","));
     // ---- geometry: its options in order, a later one over an earlier, a Boolean as true, =true or =false; the class's
     //  options without a value first (a global option is geometry's too: a paper, twoside, landscape), and reset back
     //  to them
-    const L = (v) => (v == null ? null : len(v, c.pt, c.size)), on = (v) => v == null || v === "true";
+    // (\paperwidth and \paperheight: in a length of the paper's own, the paper as the options before it have it, a named
+    //  one upright; in any other, the paper as it was before this \usepackage or \geometry: now)
+    let now = c.size;
+    const L = (v, size = now) => (v == null ? null : len(v, c.pt, size)), on = (v) => v == null || v === "true";
     // (a paper by its name stands upright; one of its sides set, an unread one said (bad))
     const named = (s, n) => { s.size = PAPER[n].map((x) => x * MM); s.lies = false; s.bad = [false, false]; };
-    const read = (s, i, v) => { const x = L(v), ok = x > 0; s.bad = s.bad.map((b, k) => (k === i ? !ok : b)); return ok ? x : s.size[i]; };
+    const read = (s, i, v) => { const x = L(v, s.size), ok = x > 0; s.bad = s.bad.map((b, k) => (k === i ? !ok : b)); if (ok) s.size = i ? [s.size[0], x] : [x, s.size[1]]; };
     const step = (s, key, v) => {
       let m;
       switch (key) {
@@ -65,12 +67,12 @@ export function install() {
         case "ignoremp": if (on(v)) s.mp = false; break;
         case "ignoreall": if (on(v)) s.head = s.foot = s.mp = false; break;
         case "paper": case "papername": if ((m = /^(\w+)paper$/.exec(v ?? "")) && PAPER[m[1]]) named(s, m[1]); break;
-        case "paperwidth": s.size = [read(s, 0, v), s.size[1]]; break;
-        case "paperheight": s.size = [s.size[0], read(s, 1, v)]; break;
-        case "papersize": s.size = two(v).map((x, i) => read(s, i, x)); break;
-        case "margin": [s.L, s.T] = two(v).map(L); s.R = s.L; s.B = s.T; break;
-        case "hmargin": [s.L, s.R] = two(v).map(L); break;
-        case "vmargin": [s.T, s.B] = two(v).map(L); break;
+        case "paperwidth": read(s, 0, v); break;
+        case "paperheight": read(s, 1, v); break;
+        case "papersize": two(v).forEach((x, i) => read(s, i, x)); break;
+        case "margin": [s.L, s.T] = two(v).map((x) => L(x)); s.R = s.L; s.B = s.T; break;
+        case "hmargin": [s.L, s.R] = two(v).map((x) => L(x)); break;
+        case "vmargin": [s.T, s.B] = two(v).map((x) => L(x)); break;
         case "left": case "lmargin": case "inner": s.L = L(v); break;
         case "right": case "rmargin": case "outer": s.R = L(v); break;
         case "top": case "tmargin": s.T = L(v); break;
@@ -79,8 +81,8 @@ export function install() {
         case "textheight": s.H = L(v); break;
         case "width": case "totalwidth": s.TW = L(v); break;
         case "height": case "totalheight": s.TH = L(v); break;
-        case "body": [s.W, s.H] = two(v).map(L); break;
-        case "total": [s.TW, s.TH] = two(v).map(L); break;
+        case "body": [s.W, s.H] = two(v).map((x) => L(x)); break;
+        case "total": [s.TW, s.TH] = two(v).map((x) => L(x)); break;
         case "hscale": s.hs = +v || null; break;
         case "vscale": s.vs = +v || null; break;
         case "scale": [s.hs, s.vs] = two(v).map((x) => +x || null); break;
@@ -98,14 +100,14 @@ export function install() {
     const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: c.hf[0], hsep: c.hf[1], fskip: c.hf[2], mpsep: c.hf[3], mpw: null, size: c.size, lies: c.land, bad: [false, false], land: c.land, two: c.side2 };
     for (const o of c.co) if (o && !o.includes("=") && o !== "landscape" && o !== "portrait") step(base, o, null);
     let s = { ...base };
-    for (const [key, v] of g) { if (key === "reset") { if (on(v)) s = { ...base }; } else step(s, key, v); }
+    // (one turn at most, to geometry's orientation, the class's by default: of a named paper from upright; of the class's
+    //  own, with its sides set or not, from how the class laid it)
+    const laid = () => (s.land !== s.lies ? [s.size[1], s.size[0]] : s.size);
+    for (const o of c.geom) { now = laid(); for (const [key, v] of keyvals(o)) { if (key === "reset") { if (on(v)) s = { ...base }; } else step(s, key, v); } }
     const side2 = s.two;
     if (s.pass) return null;
     {
-      let [pw, ph] = s.size;
-      // (one turn at most, to geometry's orientation, the class's by default: of a named paper from upright; of the
-      //  class's own, with its sides set or not, from how the class laid it)
-      if (s.land !== s.lies) [pw, ph] = [ph, pw];
+      const [pw, ph] = laid();
       // (one side's two margins and its total body (text, and the head and foot or the marginal notes included): both
       //  margins over a body given; a body given, or a scale, and the margins from it at the ratio; one margin alone and
       //  a ratio given, the other from it; one margin alone, the other the default scale's (0.7) margin times the

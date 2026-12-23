@@ -229,9 +229,9 @@ export const LATEX_LAZY_CAPS = {
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
   FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 8972, gzip: 3498 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
-  //  geometry (#19956, moved out of the main group). 4,950 / 2,246: Dec 23 2026, the paper as LaTeX has it,
-  //  4,886 raw (bun 1.4.5 build) / 2,182 gzip (Node v26 zlib, level 9) measured + 64)
-  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 4950, gzip: 2246 },
+  //  geometry (#19956, moved out of the main group). 5,006 / 2,274: Dec 23 2026, the paper as LaTeX has it,
+  //  4,942 raw (bun 1.4.5 build) / 2,210 gzip (Node v26 zlib, level 9) measured + 64)
+  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 5006, gzip: 2274 },
   // (the astronomy journal abbreviations' text, engine/journals.mjs, the worker's, fetched when a document uses one:
   //  \apj, \aap, \mnras and 46 more, in mnras's and AASTeX's forms. Dec 20 2026: a first cap, 2 KiB / 1 KiB, above a
   //  minified build's 1,783 / 709; set to CI's measurement + 64 once its size gate has run)
