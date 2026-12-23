@@ -72,9 +72,10 @@ def _buffer(data):
     if export is not None:
         if type(view) is not memoryview:
             raise TypeError("__buffer__ returned non-memoryview object")
+        # (refused as CPython's slot_bf_getbuffer refuses it: with no release)
+        if not view.c_contiguous:
+            raise BufferError("memoryview: underlying buffer is not C-contiguous")
         try:
-            if not view.c_contiguous:
-                raise BufferError("memoryview: underlying buffer is not C-contiguous")
             return view.tobytes()
         finally:
             release = _special(data, "__release_buffer__")

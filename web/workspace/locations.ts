@@ -67,8 +67,17 @@ export interface FileLocation {
   /** each path's version now, or missing */
   versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
   writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy): Promise<WriteResult>;
+  /** The file as another place keeps it, where that isn't what `read` gives (this browser's notebooks and boards: their
+   *  .ipynb and .board.json, pictures in them; `missing`: how many couldn't be); absent, `read`'s bytes are the file's. */
+  readOut?(path: string): Promise<{ bytes: Uint8Array; missing: number }>;
+  /** A copy of a file in the place itself, where that keeps more than its bytes do (this browser's documents: their
+   *  pictures; `missing`: how many couldn't be); refused if the name is taken. Absent, a copy is read and created. */
+  duplicate?(from: string, to: string): Promise<LocationEntry & { missing?: number }>;
   /** a new file; refused if the name is taken */
   create(path: string, bytes: Uint8Array, by?: ChangeBy): Promise<LocationEntry>;
+  /** create, made by the person in this site's own UI (the Files tree's New): where the location keeps who made a file
+   *  (this browser: provenance "person", design/capabilities.md §6); absent, the tree uses create */
+  createByPerson?(path: string, bytes: Uint8Array): Promise<LocationEntry>;
   rename(from: string, to: string): Promise<LocationEntry>;
   /** to the location's Trash; where it went there */
   trash(path: string): Promise<LocationEntry>;
