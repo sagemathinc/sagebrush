@@ -1583,6 +1583,8 @@ const diskWrites = new Map();
 // document can't change files, or its interpreter isn't the document's now)
 // (`name`: a file beside the notebook opened from the computer, in its folder, the one it was opened as when queued)
 function writeDisk(name, data, may = () => true) {
+  // (a content: address, a notebook saved from a phone's dialog, has no folder to write into)
+  if (isContent(diskFile)) { if (may()) statusEl.textContent = `${name} is kept in this notebook only: there is no folder beside ${diskFile.name} to write it to`; return; }
   const io = hostFile(diskFile), key = diskFile.path + "\n" + name;
   const next = (diskWrites.get(key) ?? Promise.resolve()).then(() => (may() ? io.write(name, data) : undefined)).catch((e) => console.warn(e));
   diskWrites.set(key, next);
@@ -3337,7 +3339,20 @@ const splitPath = (p) => { const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf(
 // fs plugin, by path.
 // (a path (a phone's), a grant the app made (the desktop's), or either of these already made: never a path taken for a
 // grant, as String(undefined) is no grant but reads as one)
-const asDiskFile = (o) => (typeof o === "string" ? { path: o, ...splitPath(o) } : o.grant ? { grant: String(o.grant), path: String(o.path), name: String(o.name) } : asDiskFile(String(o.path)));
+const asDiskFile = (o) => (typeof o === "string" ? { path: o, ...splitPath(o) } : o.grant ? { grant: String(o.grant), path: String(o.path), name: String(o.name) } : { ...asDiskFile(String(o.path)), ...(o.name ? { name: String(o.name) } : {}) });
+// (Android's picker gives a content: address, whose last part need not be the file's name (…/document/42): the name is
+// asked of the app holding the file. Nothing is beside such a file: its address has no folder)
+const isContent = (f) => /^content:/i.test(f.path);
+async function namedDiskFile(o) {
+  const f = asDiskFile(o);
+  if (f.grant || !isContent(f) || o.name) return f; // (named already)
+  let name = "";
+  try { name = String((await TAURI.path.basename(f.path)) ?? ""); } catch {}
+  if (!name) try { name = decodeURIComponent(f.name); } catch { name = f.name; }
+  return { ...f, name: name.split(/[\\/]/).pop() || f.name };
+}
+// (a notebook by its text, for a file whose name doesn't say)
+const isNotebookText = (text) => { if (!/^\s*\{/.test(text)) return false; try { const d = JSON.parse(text); return Array.isArray(d.cells ?? d.worksheets) && typeof d.nbformat === "number"; } catch { return false; } };
 const hostFile = (f) => (f.grant ? {
   readText: () => TAURI.core.invoke("file_read_text", { grant: f.grant }),
   writeText: (text) => TAURI.core.invoke("file_write_text", { grant: f.grant, text }),
@@ -3354,9 +3369,10 @@ const hostFile = (f) => (f.grant ? {
 async function bindDiskFile(o, doc = null) {
   const end = await navLease();
   try {
-    const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
+    const f = await namedDiskFile(o), { path, name } = f, io = hostFile(f);
     diskFile = f;
-    const store = new TextFileStore(name, () => io.readText(), (text) => io.writeText(text), name);
+    // (what is written there is a notebook, whatever the file is called: read again as one)
+    const store = new TextFileStore(/\.ipynb$/i.test(name) ? name : name + ".ipynb", () => io.readText(), (text) => io.writeText(text), name);
     if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave(); nb.detach(); current = { id: "file:" + path, kind: "file" }; await store.save({ ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") }); }
     await open(store, "file:" + path, "file");
     try { await TAURI.window.getCurrentWindow().setTitle(name + " — Sagebrush"); } catch {}
@@ -3365,15 +3381,23 @@ async function bindDiskFile(o, doc = null) {
   }
 }
 async function openDiskFile(o) {
-  const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
+  const { path } = asDiskFile(o);
   try {
+    const f = await namedDiskFile(o), { name } = f, io = hostFile(f);
     nb.flush();
-    if (/\.ipynb$/i.test(name)) await bindDiskFile(f);
-    else { diskFile = null; await openDocument(fromFile(name, await io.readText(), nb.mode), false, "person"); }
+    // (a picked content: address may be read, and as a rule not written (Android's ACTION_GET_CONTENT): a notebook tied
+    // to it could never be saved, so it opens as a copy kept here, as any other file does)
+    const isNb = /\.ipynb$/i.test(name), copied = isContent(f);
+    if (isNb && !copied) await bindDiskFile(f);
+    else {
+      const text = await io.readText();
+      diskFile = null;
+      await openDocument(fromFile(copied && !isNb && isNotebookText(text) ? name + ".ipynb" : name, text, nb.mode), false, "person");
+    }
     // the folder's files (not hidden; up to 64 MB each, 256 MB in all) for Python
     diskFiles = [];
     let total = 0;
-    for (const e of await io.list()) {
+    for (const e of copied ? [] : await io.list()) {
       if (e.name.startsWith(".") || e.name === name) continue;
       const size = e.size;
       if (size > 64e6 || total + size > 256e6) continue;
@@ -3383,7 +3407,7 @@ async function openDiskFile(o) {
     const toks = diskFiles.map(() => fileTok());
     for (const k of liveKernels()) k.post({ files: diskFiles.map(([p, d], i) => [p, d, toks[i]]) });
     for (const e of kernels.values()) diskFiles.forEach(([p, d], i) => e.journal?.fileEvent(p, d, toks[i]));
-    statusEl.textContent = `opened ${name}` + (diskFiles.length ? ` (${diskFiles.length} file${diskFiles.length === 1 ? "" : "s"} from its folder)` : "");
+    statusEl.textContent = `opened ${name}` + (diskFiles.length ? ` (${diskFiles.length} file${diskFiles.length === 1 ? "" : "s"} from its folder)` : "") + (copied ? " as a copy: changes are saved here, not in the file" : "");
   } catch (e) { statusEl.textContent = `could not open ${path}: ${e?.message ?? e}`; }
 }
 

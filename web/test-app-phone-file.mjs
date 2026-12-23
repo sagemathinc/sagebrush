@@ -26,16 +26,18 @@ const TAURI = `(() => {
   const files = new Map([["/phone/nb/doc.ipynb", ${JSON.stringify(NB)}], ["/phone/nb/data.csv", "a,b\\n1,2\\n"]]);
   const enc = new TextEncoder(), dec = new TextDecoder();
   const get = (p) => { if (!files.has(p)) throw new Error("no such file: " + p); return files.get(p); };
-  window.__phone = { files, refused: [], fs: [] };
+  window.__phone = { files, refused: [], fs: [], start: ["/phone/nb/doc.ipynb"], names: {} };
   const fs = (name, f) => async (...a) => { window.__phone.fs.push(name + " " + a[0]); return f(...a); };
   window.__TAURI__ = {
     core: { invoke: async (c) => {
-      if (c === "startup_files") return ["/phone/nb/doc.ipynb"];
+      if (c === "startup_files") return window.__phone.start;
       if (/^(file|folder)_/.test(c)) { window.__phone.refused.push(c); throw new Error("Command " + c + " not found"); }
       return null;
     } },
     event: { listen: async () => () => {} },
     window: { getCurrentWindow: () => ({ setTitle: async () => {} }) },
+    // (Android's file_name(): the name the app holding a content: address gives; for another, its last part)
+    path: { basename: async (p) => { const n = window.__phone.names[p]; if (n === undefined) throw new Error("no name"); return n; } },
     fs: {
       readTextFile: fs("readTextFile", (p) => get(p)),
       writeTextFile: fs("writeTextFile", (p, t) => { files.set(p, t); }),
@@ -83,6 +85,34 @@ try {
   const pyWrote = await until(`window.__phone.files.get("/phone/nb/out.txt") === "from python"`, 120000);
   const last = await ev(`({ refused: window.__phone.refused, wrote: window.__phone.fs.filter((f) => f.startsWith("writeFile")), out: [...document.querySelectorAll(".cell .out")].at(-1)?.textContent.slice(0, 200) })`);
   check(pyWrote && last.refused.length === 0 && last.wrote.includes("writeFile /phone/nb/out.txt"), "what Python wrote reaches the notebook's folder, by the fs plugin: " + JSON.stringify(last));
+
+  // Android's picker: a content: address, which doesn't say the file's name (#7745)
+  const pickFile = async (uri, name, text) => {
+    await ev(`(async () => { const p = window.__phone; p.fs.length = 0; p.files.set(${JSON.stringify(uri)}, ${JSON.stringify(text)}); ${name ? `p.names[${JSON.stringify(uri)}] = ${JSON.stringify(name)};` : ""} p.start = [${JSON.stringify(uri)}]; p.said = []; p.watch ??= new MutationObserver(() => p.said.push(document.querySelector("#status").textContent)); p.watch.observe(document.querySelector("#status"), { childList: true, characterData: true, subtree: true }); await window.__sbFilesWaiting(); return 1; })()`);
+    await sleep(300);
+    return ev(`({ name: document.querySelector("#nbname")?.value, cells: sagebrush.notebook.snapshot().cells.map((c) => c.code), status: window.__phone.said.join(" | "), dirs: window.__phone.fs.filter((f) => f.startsWith("readDir")).length })`);
+  };
+  const nbOf = (code) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: code === null ? [] : [{ cell_type: "code", source: code, metadata: {}, outputs: [], execution_count: null }] });
+  const at = "content://com.android.providers.downloads.documents/document/";
+  const named = await pickFile(at + "42", "Homework 3.ipynb", nbOf("print(42)"));
+  check(named.name === "Homework 3" && named.cells.join() === "print(42)" && named.dirs === 0 && !/could not/.test(named.status), "a picked content: address opens as the notebook it is, by the name its app gives: " + JSON.stringify(named));
+  await ev(`(() => { const t = [...document.querySelectorAll(".cell textarea")].find((t) => t.value.includes("print(42)")); t.value = "print(43)"; t.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
+  await ev("sagebrush.notebook.flush(), sagebrush.notebook.saved().then(() => 1)");
+  const kept = await ev(`({ stored: sagebrush.notebook.store?.id !== undefined, file: window.__phone.files.get(${JSON.stringify(at + "42")}).includes("print(42)"), wrote: window.__phone.fs.filter((f) => /^write\\w*File content:/.test(f)).length })`);
+  check(kept.stored && kept.file && kept.wrote === 0 && /as a copy/.test(named.status), "…as a copy, said so: a change is saved in the app, the picked file (as a rule read-only) never written: " + JSON.stringify(kept));
+  const empty = await pickFile(at + "43", "notebook.ipynb", nbOf(null));
+  check(empty.name === "notebook" && !empty.cells.join("").includes("nbformat"), "an empty notebook too: " + JSON.stringify(empty));
+  const unnamed = await pickFile(at + "44", null, nbOf("print(44)"));
+  check(unnamed.name === "44" && unnamed.cells.join() === "print(44)", "with no name to be had, a notebook is known by its text: " + JSON.stringify(unnamed));
+  const script = await pickFile(at + "45", "prog.py", "x = 1\nprint(x)\n");
+  check(script.cells.join("\n").includes("print(x)") && script.name === "prog", "a Python file so picked opens as one: " + JSON.stringify(script));
+
+  // Save As there, under a name without .ipynb: the notebook, never its text in a cell; no file beside it
+  await ev(`(async () => { const p = window.__phone; p.fs.length = 0; p.names[${JSON.stringify(at + "46")}] = "foo"; window.__TAURI__.dialog = { save: async () => ${JSON.stringify(at + "46")} }; document.querySelector('[data-f="saveas"]').click(); return 1; })()`);
+  await until(`window.__phone.files.has(${JSON.stringify(at + "46")})`, 10000);
+  await sleep(500);
+  const savedAs = await ev(`({ name: document.querySelector("#nbname")?.value, cells: sagebrush.notebook.snapshot().cells.map((c) => c.code), file: (window.__phone.files.get(${JSON.stringify(at + "46")}) ?? "").includes("nbformat") })`);
+  check(savedAs.name === "foo" && savedAs.file && savedAs.cells.join().includes("print(x)") && !savedAs.cells.join().includes("nbformat"), "Save As under a name without .ipynb stays the notebook: " + JSON.stringify(savedAs));
 
   const fails = results.filter(([ok]) => !ok);
   console.log(fails.length ? `FAIL: ${fails.length} of ${results.length} checks` : `ok: a phone's notebook opened and saved by its path, ${results.length} checks`);
