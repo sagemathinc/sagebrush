@@ -388,8 +388,11 @@ class FFMatrixMethods:
             sage: matrix(GF(101), [[1, 2, 3], [4, 5, 6]]).matrix_from_rows_and_columns([1], [2, 0])
             [6 4]
         """
-        ri = self._checked_indices(rows, len(self._rows))
-        ci = self._checked_indices(columns, self._ncols)
+        from _sage_matrix import _bounded_list
+        from _sage_ffmat import _admit_size
+        ri = self._checked_indices(_bounded_list(rows), self.nrows())
+        ci = self._checked_indices(_bounded_list(columns), self._ncols)
+        _admit_size(self._base, len(ri), len(ci))
         return FFMatrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci))
 
     def antitranspose(self):
@@ -695,6 +698,8 @@ class FFMatrixMethods:
         if not self.is_square():
             raise TypeError("self must be square")
         out = []
+        if hasattr(self._base, "_split_eigenvalues"):
+            return self._base._split_eigenvalues(self.charpoly())
         for g, e in self.charpoly().factor():
             if g.degree() != 1:
                 raise NotImplementedError(what)
@@ -952,9 +957,16 @@ class FFMatrixMethods:
         if not self.is_square():
             raise ValueError("Jordan normal form not implemented for non-square matrices.")
         n = self.nrows()
+        from _sage_ffmat import _admit_size, _nf_base
+        if _nf_base(self._base):
+            # The Jordan chains retain bases of up to n successive
+            # kernels, as well as the power, change of basis and result.
+            _admit_size(self._base, n, n, n + 4)
         try:
             ev = self._split_eigenvalues("")
         except NotImplementedError:
+            if hasattr(self._base, "_split_eigenvalues"):
+                raise
             raise RuntimeError("Some eigenvalue does not exist in %r." % self._base)
         zero, one = self._base.zero(), self._base.one()
         J = [[zero] * n for _ in range(n)]
@@ -987,37 +999,8 @@ class FFMatrixMethods:
         R = _ff.PolynomialRing_ff(self._base, "x")
         x = R.gen()
         M = [[(x if i == j else R(0)) - R(self._rows[i][j]) for j in range(n)] for i in range(n)]
-        out = []
-        for k in range(n):
-            while True:
-                pos = [(M[i][j].degree(), i, j) for i in range(k, n) for j in range(k, n) if M[i][j]]
-                if not pos:
-                    break
-                _, i, j = min(pos)
-                M[k], M[i] = M[i], M[k]
-                for r in M:
-                    r[k], r[j] = r[j], r[k]
-                piv = M[k][k]
-                clean = True
-                for i in range(k + 1, n):
-                    if M[i][k]:
-                        q = M[i][k] // piv
-                        M[i] = [a - q * b for a, b in zip(M[i], M[k])]
-                        clean = clean and not M[i][k]
-                for j in range(k + 1, n):
-                    if M[k][j]:
-                        q = M[k][j] // piv
-                        for r in M:
-                            r[j] = r[j] - q * r[k]
-                        clean = clean and not M[k][j]
-                if not clean:
-                    continue
-                bad = next((i for i in range(k + 1, n) for j in range(k + 1, n) if M[i][j] % piv), None)
-                if bad is None:
-                    break
-                M[k] = [a + b for a, b in zip(M[k], M[bad])]
-            out.append(M[k][k].monic())
-        return [d for d in out if d.degree() > 0]
+        from _sage_matrix_more import polynomial_divisors
+        return [d.monic() for d in polynomial_divisors(M, R, n) if d.degree() > 0]
 
     def rational_form(self, format="right", subdivide=True):
         """The rational canonical (Frobenius) form: a companion block for

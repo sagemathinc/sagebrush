@@ -11,6 +11,7 @@ stabilizer chains are completed by the deterministic Schreier-Sims test.
 
 import operator
 import sys as _sys
+from weakref import ref as _ref
 
 from _sagebrush_lib._engine import call as _call
 
@@ -615,6 +616,17 @@ class PermutationGroup:
 
     cardinality = order
 
+    def algebra(self, base_ring):
+        """The group algebra over base_ring.
+
+        EXAMPLES::
+
+            sage: SymmetricGroup(3).algebra(QQ).dimension()
+            6
+        """
+        from _sage_group_algebra import GroupAlgebra
+        return GroupAlgebra(self, base_ring)
+
     def cayley_graph(self, side="right", simple=False, elements=None, generators=None, connecting_set=None):
         """The Cayley graph: a DiGraph on the elements, with an edge from g to
         g*s for each generator s (side='left': to s*g), labelled by s's label.
@@ -1125,6 +1137,38 @@ def _named(name, n, cls, text):
     return G
 
 
+# Intern the standard actions so that a cached algebra retains its group
+# and its basis key set across repeated named constructor calls.
+# WeakValueDictionary is a plain dict in the JS runtime. Store actual
+# weak references and discard the key too (it may own a group).
+class _ParentCache:
+    def __init__(self):
+        self._refs = {}
+
+    def get(self, key):
+        ref = self._refs.get(key)
+        return ref() if ref is not None else None
+
+    def __setitem__(self, key, value):
+        def discard(ref):
+            # Collection callbacks can arrive after a replacement.
+            if self._refs.get(key) is ref:
+                del self._refs[key]
+        self._refs[key] = _ref(value, discard)
+
+
+_standard_groups = _ParentCache()
+
+
+def _standard(name, n, cls, text):
+    key = (cls, int(n))
+    group = _standard_groups.get(key)
+    if group is None:
+        group = _named(name, n, cls, text)
+        _standard_groups[key] = group
+    return group
+
+
 class _Named(PermutationGroup):
     def __repr__(self):
         return self._text
@@ -1141,10 +1185,71 @@ class SymmetricGroup(_Named):
         120
     """
     def __new__(cls, n):
-        return _named("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % int(n))
+        if isinstance(n, (list, tuple, range)):
+            if any(x != i for i, x in enumerate(n, 1)):
+                raise NotImplementedError("only the domain 1..n is supported")
+            n = len(n)
+        return _standard("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % int(n))
 
     def __init__(self, n):
         pass
+
+    def gens(self):
+        # The long cycle followed by the transposition, with duplicates
+        # and identities omitted in small degrees.
+        if self._n < 2:
+            return ()
+        cycle = self._elt(list(range(1, self._n)) + [0])
+        if self._n == 2:
+            return (cycle,)
+        return (cycle, self._elt([1, 0] + list(range(2, self._n))))
+
+    def an_element(self):
+        result = self.identity()
+        for g in self.gens():
+            result *= g
+        return result
+
+    def conjugacy_classes(self):
+        """Classes in ascending order of cycle type, without enumerating the group."""
+        from _sage_combinat import Partitions, _admit_depth
+        types = Partitions(self._n)
+        _admit_depth(int(types.cardinality()) & ~1023, "The conjugacy classes of %s" % self)
+        return [_SymmetricClass(self, p) for p in types][::-1]
+
+
+class _SymmetricClass:
+    def __init__(self, group, partition):
+        self._group = group
+        self._partition = partition
+
+    def __repr__(self):
+        return "Conjugacy class of cycle type %s in %s" % (self._partition, self._group)
+
+    def __eq__(self, other):
+        if not isinstance(other, _SymmetricClass):
+            return NotImplemented
+        return self._partition == other._partition and self._group == other._group
+
+    def representative(self):
+        images = []
+        for size in self._partition:
+            start = len(images)
+            images.extend(range(start + 1, start + int(size)))
+            images.append(start)
+        return self._group._elt(images)
+
+    def cardinality(self):
+        # Divide n! by rotations within cycles and permutations of
+        # cycles of equal length.
+        from math import factorial
+        count = factorial(self._group._n)
+        seen = {}
+        for size in self._partition:
+            k = int(size)
+            seen[k] = seen.get(k, 0) + 1
+            count //= k * seen[k]
+        return _Int(count)
 
 
 class AlternatingGroup(_Named):
@@ -1156,7 +1261,7 @@ class AlternatingGroup(_Named):
         (Alternating group of order 5!/2 as a permutation group, 60)
     """
     def __new__(cls, n):
-        return _named("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % int(n))
+        return _standard("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % int(n))
 
     def __init__(self, n):
         pass
@@ -1174,7 +1279,7 @@ class CyclicPermutationGroup(_Named):
         n = _named_degree(n)
         if n < 1:
             raise ValueError("n (=%d) must be >= 1" % n)
-        return _named("cyclic", n, cls, "Cyclic group of order %d as a permutation group" % int(n))
+        return _standard("cyclic", n, cls, "Cyclic group of order %d as a permutation group" % int(n))
 
     def __init__(self, n):
         pass
@@ -1196,7 +1301,7 @@ class DihedralGroup(_Named):
         n = _named_degree(n)
         if n < 1:
             raise ValueError("n must be positive")
-        return _named("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
+        return _standard("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
 
     def __init__(self, n):
         pass

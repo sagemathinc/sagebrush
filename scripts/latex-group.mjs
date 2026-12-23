@@ -16,6 +16,7 @@ export const LATEX_LAZY = {
   DOC: "dist/sagebrush-latex-doc.js",
   BEAMER: "dist/sagebrush-latex-beamer.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  GEOMETRY: "dist/sagebrush-latex-geometry.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
   BIB: "dist/sagebrush-latex-bib.js",
   NAMES: "dist/sagebrush-latex-names.js",
@@ -178,7 +179,10 @@ export const LATEX_LAZY_CAPS = {
   //  pin's 21,254 / 8,788 at the same toolchain, so 22,502 / 9,252, + 64; the page module 1,070 / 304 less)
   // (22,566 / 9,306: Dec 18 2026, merged with master after the figures chunk: 22,502 / 9,242 measured, + 64)
   // Dec 20, theorem alert steps in rendered slides (22,557 / 9,265 measured, + 64 each)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 22621, gzip: 9329 },
+  // Dec 20, the local .sty bound fallback's checks merged with master (23,071 / 9,412 measured, + 64 each)
+  // Dec 21, #19470 (pages.ts's measurePage and pageSlices) merged with master after #19573 (25,331 / 10,247 measured, + 64 each)
+  // (#22072: shipped CI job 157451435565 measured 25,401 raw; TESTS's packaged build measured 10,279 gzip, + 64 each)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 25465, gzip: 10343 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
@@ -209,7 +213,13 @@ export const LATEX_LAZY_CAPS = {
   //  (#18040, after #18035; 52,075 / 19,812 measured + 64)
   //  53,093 / 20,207: Dec 19, the baseline option (53,029 / 20,143 measured + 64)
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 56790, gzip: 21494 },
+  //  58,320 / 22,061: Dec 19, regular polygon nodes (shapes.geometric), after \clip and \definecolor (58,256 / 21,997
+  //  measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 58320, gzip: 22061 },
+  // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
+  //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
+  //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
+  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 4562, gzip: 2019 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)

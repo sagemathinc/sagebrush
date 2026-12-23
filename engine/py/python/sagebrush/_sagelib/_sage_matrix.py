@@ -206,8 +206,18 @@ class Vector(list):
         return _over_qq(Vector(-a for a in self), self)
 
     def _inexact_lift(self, other):
-        """self over other's field when other is an inexact number and self is over ZZ or QQ."""
-        F = _inexact_parent(other)
+        """self over other's field when other is an inexact number or in a number field and self is
+        over ZZ or QQ.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2)
+            sage: w = a*vector([1, 2]); w, w.base_ring() is K, w.parent() == vector(K, [a, 2*a]).parent()
+            ((a, 2*a), True, True)
+            sage: (vector(QQ, [1/2, 2])/a).base_ring() is K
+            True
+        """
+        F = _inexact_parent(other) or _number_field_of(other)
         if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
         return _sa().vector(F, list(self))
@@ -253,7 +263,7 @@ class Vector(list):
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
-            return L * (_inexact_parent(other)(1) / other)
+            return L * ((_inexact_parent(other) or _number_field_of(other))(1) / other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:
@@ -615,6 +625,12 @@ def _qq_engine_product(M, rows, work, threshold, other_base):
     return linalg.matmul_qq(M._rows, rows, _capacity.heap_figure() // 4)
 
 
+def _number_field_of(x):
+    """The number field of the element x; None for anything else."""
+    m = _sys.modules.get("_sage_nf")
+    return x._K if m is not None and isinstance(x, m.NumberFieldElement) else None
+
+
 def _over_qq(r, *operands):
     """The vector r, with QQ as its ring when an operand is a vector over
     QQ or a rational number and r's entries are rational (Sage keeps QQ:
@@ -689,6 +705,20 @@ _POW_ENTRY_BITS = 1 << 21
 _POW_TOTAL_BITS = 1 << 23
 
 
+def _base_extend(obj, R):
+    # SR accepts ring elements but does not implement the parent map API.
+    if R is not obj._base and R is not _sa().SR and not R.has_coerce_map_from(obj._base):
+        raise TypeError("no base extension defined")
+    return obj.change_ring(R)
+
+
+def _empty_space_list(space):
+    # Only enumerated matrix spaces expose list(), even in dimension zero.
+    if space._base is not _sa().ZZ and not _ffmat()._mod_ring(space._base):
+        raise AttributeError("'MatrixSpace_with_category' object has no attribute 'list'")
+    return [space.zero()]
+
+
 class MatrixSpace_:
     """The space of m x n matrices over a ring.
 
@@ -719,6 +749,19 @@ class MatrixSpace_:
             [4 5 6]
         """
         return matrix(self._base, self._nrows, self._ncols, entries)
+
+    def base_extend(self, R):
+        """Change the base along a canonical map to R."""
+        return _base_extend(self, R)
+
+    def change_ring(self, R):
+        """The same dimensions over R."""
+        return _sa().MatrixSpace(R, self._nrows, self._ncols)
+
+    def list(self):
+        if not self._nrows or not self._ncols:
+            return _empty_space_list(self)
+        raise NotImplementedError("cannot list an infinite set")
 
     def basis(self):
         """The matrices with one entry 1, a family indexed by (i, j).
@@ -921,13 +964,16 @@ def _read_key(k):
     return k
 
 
-def _select(k, n, err="matrix index out of range"):
+def _select(k, n, err="matrix index out of range", count=None):
     """The rows (or columns) of n that an index k selects, and whether k
     was a single index: an integer (negative from the end), a slice, or a
     list or tuple of integers."""
     import operator
+    # Vector inherits list here, but it is a value, not a list of indices.
+    if isinstance(k, Vector):
+        raise TypeError("index must be an integer")
     if isinstance(k, slice):
-        return list(range(n))[k], False
+        return range(n)[k], False
 
     def one(i):
         # (a bool is the integer 0 or 1, as in Sage: CORR-552-2)
@@ -938,19 +984,122 @@ def _select(k, n, err="matrix index out of range"):
             raise IndexError(err)
         return i % n if n else i
     if isinstance(k, (list, tuple)):
-        if type(k) in (list, tuple):
+        if count is None and type(k) in (list, tuple):
             return [one(i) for i in k], False
         # a subclass's len() may not be its length: read at most len(k) + 1
         # items, the length the block's shape was checked with, and refuse
         # a list that yields more or fewer (the hardening review's HARD-552-1: one that
         # claimed 1 and yielded 4.3 million indices passed the shape check)
         import itertools
-        m = len(k)
+        m = len(k) if count is None else count
         out = [one(i) for i in itertools.islice(iter(k), m + 1)]
         if len(out) != m:
             raise ValueError("an index list yielded %s items but has length %d" % ("more" if len(out) > m else len(out), m))
         return out, False
     return [one(k)], True
+
+
+def _set_matrix_entries(M, ij, v, entry):
+    """Assign through the destination's entry conversion, for Matrix and FFMatrix."""
+    if getattr(M, "_immutable", False):
+        raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
+    pair = isinstance(ij, tuple)
+    if pair:
+        if len(ij) != 2:
+            raise IndexError("a matrix index is a row and a column")
+        i, j = ij
+    else:
+        i, j = ij, slice(None)
+    # Ordinary entry writes need no block allocation or field size estimate.
+    if isinstance(i, int) and isinstance(j, int):
+        if not -M.nrows() <= i < M.nrows() or not -M.ncols() <= j < M.ncols():
+            raise IndexError("index out of range")
+        M._rows[i][j] = entry(v)
+        return
+
+    import _sage_ffmat as ff
+    # Repeated indices can select a block larger than the matrix itself.
+    nr, nc = _shape(_count(i, M.nrows()), _count(j, M.ncols()))
+    if not nr and isinstance(j, (list, tuple)):
+        _admit_plain_vector(nc)  # the column indices alone, absent from a zero-row block
+    charge = None
+    if isinstance(M, ff.FFMatrix):
+        ff._admit_size(M._base, nr, nc)
+        charge = ff._entry_charge(M._base)
+    rs, r1 = _select(i, M.nrows(), "index out of range", nr)
+    cs, c1 = _select(j, M.ncols(), "index out of range", nc)
+    if len(rs) != nr or len(cs) != nc:
+        raise ValueError("matrix indices changed during assignment")
+    if r1 and c1:
+        M._rows[rs[0]][cs[0]] = entry(v)
+        return
+    if not rs or not cs:
+        return
+
+    if isinstance(v, (Matrix, ff.FFMatrix)):
+        if v.nrows() != nr:
+            raise IndexError("value does not have the right number of rows")
+        if v.ncols() != nc:
+            raise IndexError("value does not have the right number of columns")
+        # A[::-1] = A reads the original rows throughout.
+        values = [row[:] for row in v._rows] if v is M else v._rows
+    elif isinstance(v, (Vector, ff.FFVector)) or (not pair and r1 and isinstance(v, (list, tuple))):
+        # A vector needs a scalar index, even if a slice selects only one row.
+        if r1:
+            if len(v) != nc:
+                raise IndexError("value does not have the right number of columns")
+            values = [v]
+        elif c1:
+            if len(v) != nr:
+                raise IndexError("value does not have the right number of rows")
+            values = [[v[a]] for a in range(nr)]
+        else:
+            raise IndexError("value does not have the right dimensions")
+    elif isinstance(v, (list, tuple)):
+        # A[i, :] takes a list of rows, unlike A[i]. Check all widths first.
+        if len(v) != nr:
+            raise IndexError("value does not have the right number of rows")
+        if any(len(v[a]) != nc for a in range(nr)):
+            raise IndexError("value does not have the right number of columns")
+        values = v
+    else:
+        x = entry(v)
+        if charge is not None:
+            cells = [x] * nc
+            for i in rs:
+                charge.row(cells)
+        for i in rs:
+            row = M._rows[i]
+            for j in cs:
+                row[j] = x
+        return
+    # Variable-size field elements need a second check on the actual
+    # entries. Admit the whole block (or the convertible prefix) before
+    # writing so a later row cannot leave a partially charged matrix.
+    if charge is not None:
+        pending, error = [], None
+        for a in range(nr):
+            cells = []
+            try:
+                for b in range(nc):
+                    cells.append(entry(values[a][b]))
+            except (TypeError, ValueError, ArithmeticError, SyntaxError) as e:
+                error = e
+            pending.append(charge.row(cells))
+            if error is not None:
+                break
+        for i, cells in zip(rs, pending):
+            for j, x in zip(cs, cells):
+                M._rows[i][j] = x
+        if error is not None:
+            raise error
+        return
+    # With dimensions checked, convert in write order. A conversion error
+    # leaves earlier entries set, as in Sage.
+    for a, i in enumerate(rs):
+        row, src = M._rows[i], values[a]
+        for b, j in enumerate(cs):
+            row[j] = entry(src[b])
 
 
 def _no_generalized(m, other):
@@ -960,6 +1109,20 @@ def _no_generalized(m, other):
     if other is not None:
         import _sage_matrix_more
         _sage_matrix_more.refuse_generalized(m)
+
+
+def _set_column(M, j, values):
+    if len(values) != M.nrows():
+        raise ValueError("list of new entries must be of length %d (not %d)" % (M.nrows(), len(values)))
+    if not 0 <= j < M.ncols():
+        raise ValueError("column number must be between 0 and %d (inclusive), not %s" % (M.ncols() - 1, j))
+    for i in range(M.nrows()):
+        try:
+            M[i, j] = values[i]
+        except TypeError:
+            from sage_all import parent
+            raise TypeError("Cannot set column with %s elements over %s, use change_ring first."
+                            % (parent(values[i]), M.base_ring())) from None
 
 
 class Matrix:
@@ -1292,10 +1455,20 @@ class Matrix:
             return self._vector(self._rows[rs[0]])
         return Matrix(self._base, [list(self._rows[i]) for i in rs], self.ncols())
 
+    def set_column(self, col, v):
+        """Replace column col by the entries of v.
+
+        EXAMPLES::
+
+            sage: M = matrix(ZZ, 2); M.set_column(col=0, v=[4, -2]); M.column(0)
+            (4, -2)
+        """
+        _set_column(self, col, v)
+
     def __setitem__(self, ij, v):
         """M[i, j] = x, M[i] = row, and a block: rows and columns selected
-        as by M[...], given a matrix of the block's shape, a vector for a
-        single row or column, or a scalar for every entry (as in Sage).
+        as by M[...], given a matrix or list of rows of the block's shape,
+        a vector for a row or column, or a scalar for every entry.
         Entries are converted to the base ring.
 
         EXAMPLES::
@@ -1313,56 +1486,29 @@ class Matrix:
             ...
             IndexError: value does not have the right number of rows
         """
-        if getattr(self, "_immutable", False):
-            raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
-        if isinstance(ij, tuple):
-            if len(ij) != 2:
-                raise IndexError("a matrix index is a row and a column")
-            _shape(_count(ij[0], self.nrows()), _count(ij[1], self.ncols()))
-            rs, r1 = _select(ij[0], self.nrows(), "index out of range")
-            cs, c1 = _select(ij[1], self.ncols(), "index out of range")
-        else:
-            _shape(_count(ij, self.nrows()), self.ncols())
-            rs, r1 = _select(ij, self.nrows(), "index out of range")
-            cs, c1 = list(range(self.ncols())), False
-            if r1 and isinstance(v, (list, tuple)):
-                v = Vector(v)
-        if r1 and c1:
-            self._rows[rs[0]][cs[0]] = self._entry(v)
-            return
-        if not rs or not cs:
-            return  # (no entry selected: nothing is converted, as in Sage)
-        if isinstance(v, Matrix):
-            if v.nrows() != len(rs):
-                raise IndexError("value does not have the right number of rows")
-            if v.ncols() != len(cs):
-                raise IndexError("value does not have the right number of columns")
-            vals = [[self._entry(v._rows[a][b]) for b in range(len(cs))] for a in range(len(rs))]
-        elif isinstance(v, Vector) and (r1 or c1 or len(rs) == 1 or len(cs) == 1):
-            # a vector fills a single row or a single column
-            if len(rs) == 1:
-                if len(v) != len(cs):
-                    raise IndexError("value does not have the right number of columns")
-                vals = [[self._entry(x) for x in v]]
-            else:
-                if len(v) != len(rs):
-                    raise IndexError("value does not have the right number of rows")
-                vals = [[self._entry(x)] for x in v]
-        elif isinstance(v, (list, tuple, Vector)):
-            raise TypeError("a block of a matrix takes a matrix, a vector for one row or column, or a scalar")
-        else:
-            x = self._entry(v)
-            vals = [[x] * len(cs) for _ in rs]
-        for a, i in enumerate(rs):
-            row = self._rows[i]
-            for b, j in enumerate(cs):
-                row[j] = vals[a][b]
+        _set_matrix_entries(self, ij, v, self._entry)
 
     def _entry(self, x):
-        """x as an entry: converted to the base ring for ZZ and QQ (1.5
-        is 3/2 in QQ; 'a' or a symbolic x is a TypeError, as in Sage)."""
+        """Convert x to the base ring for SR, ZZ and QQ. In QQ, 1.5 is 3/2
+        and 'a' or a symbolic x raises TypeError."""
         sa = _sa()
+        if self._base is sa.SR:
+            # Preserve the object itself, including a mutable matrix's identity.
+            from _sage_ffmat import FFMatrix
+            if isinstance(x, (Matrix, FFMatrix)):
+                if isinstance(x, FFMatrix) and x.base_ring().characteristic():
+                    raise TypeError("positive characteristic not allowed in symbolic computations")
+                from _sage_expr import _ObjectExpression
+                return _ObjectExpression(x)
+            return sa.SR(x)
         if self._base is sa.QQ or self._base is sa.ZZ:
+            if isinstance(x, str):
+                return _norm(self._base(x))
+            if self._base is sa.QQ and type(x) is list and len(x) == 1 and x[0] is not None:
+                return self._entry(x[0])
+            if isinstance(x, sa._Expr):
+                # Recover the real before QQ chooses a rational or ZZ checks integrality.
+                x = x.pyobject()
             if any(c.__name__ == "IntegerMod" for c in type(x).__mro__):
                 x = int(x.lift())  # (GF(5)(2) is 2 here, as in Sage)
             try:
@@ -1477,7 +1623,7 @@ class Matrix:
             return "%d x %d dense matrix over %r (use the '.str()' method to see the entries)" % (self.nrows(), self.ncols(), self._base)
         return self.str()
 
-    def str(self):
+    def str(self, rep_mapping=None):
         """The entries, as Sage prints a matrix (also for large matrices).
 
         EXAMPLES::
@@ -1486,20 +1632,7 @@ class Matrix:
             [1 2]
             [3 4]
         """
-        if not self._rows or not self._rows[0]:
-            return "[]"
-        # one width for every entry, as Sage pads
-        cells = [[repr(x) for x in r] for r in self._rows]
-        w = max(len(c) for r in cells for c in r)
-        rc, cc = self._subdiv or ([], [])
-        cuts = [0] + list(cc) + [self.ncols()]
-        segs = [(cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
-        lines = []
-        for i, r in enumerate(cells):
-            if i in rc:
-                lines.append("[" + "+".join("-" * max(0, (b - a) * (w + 1) - 1) for a, b in segs) + "]")
-            lines.append("[" + "|".join(" ".join(c.rjust(w) for c in r[a:b]) for a, b in segs) + "]")
-        return "\n".join(lines)
+        return _ffmat().FFMatrix.str(self, rep_mapping)
 
     def subdivide(self, row_lines=None, col_lines=None):
         """Divide the matrix into blocks (printed with | and -+- lines).
@@ -1606,6 +1739,52 @@ class Matrix:
 
     T = property(transpose)
 
+    def base_extend(self, R):
+        """Change the base along a canonical map to R."""
+        return _base_extend(self, R)
+
+    def matrix_from_rows_and_columns(self, rows, columns):
+        """Select rows and columns in the given orders, retaining repeats."""
+        ri, ci = _bounded_list(rows), _bounded_list(columns)
+        _shape(len(ri), len(ci))
+        if any(i < 0 or i >= self.nrows() for i in ri):
+            raise IndexError("row index out of range")
+        if any(i < 0 or i >= self._nc for i in ci):
+            raise IndexError("column index out of range")
+        return Matrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci))
+
+    def maxspin(self, v):
+        """The independent initial segment of v, v A, v A^2, ..."""
+        return _maxspin(self, v)
+
+    def integer_kernel(self):
+        """The saturated left kernel over ZZ. Clear denominators column
+        by column, which preserves all relations between rows."""
+        if self._base not in (_sa().ZZ, _sa().QQ):
+            raise TypeError("denominator not defined for elements of the base ring")
+        m, n = self.dimensions()
+        if not m:
+            # No row coordinates, regardless of how many empty columns.
+            return FreeModule_(_sa().ZZ, 0, [])
+        _shape(m, n + m)
+        if self._base is _sa().ZZ:
+            return self.kernel()
+        rows = [[] for _ in range(m)]
+        room = _allocation_allowance()
+        need = m * _ROW_BYTES
+        for j in range(n):
+            col = [_F(r[j]) for r in self._rows]
+            d = 1
+            for x in col:
+                d = _math.lcm(d, x.denominator)
+                need += _SLOT_BYTES + x.numerator.bit_length() // 8
+                _check_allocation("Clearing matrix denominators", need + m * (d.bit_length() // 8),
+                                  room, "one matrix")
+            need += m * (d.bit_length() // 8)
+            for r, x in zip(rows, col):
+                r.append(x.numerator * (d // x.denominator))
+        return Matrix(_sa().ZZ, rows, n).kernel()
+
     def change_ring(self, R):
         """The matrix with its entries converted to the ring R.
 
@@ -1619,6 +1798,8 @@ class Matrix:
         """
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
+        if R is _sa().SR:
+            return Matrix(R, _inferred_rows(R, self._rows), self._nc)
         return Matrix(R, self._rows, self._nc)
 
     # ---- arithmetic
@@ -1652,8 +1833,19 @@ class Matrix:
         return None
 
     def _inexact_lift(self, other):
-        """self over other's field when other is an inexact number and self is over ZZ or QQ."""
-        F = _inexact_parent(other)
+        """self over other's field when other is an inexact number or in a number field and self is
+        over ZZ or QQ.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2)
+            sage: M = a*matrix([[1, 2], [3, 4]]); M, M.base_ring() is K, M.det()
+            (
+            [  a 2*a]
+            [3*a 4*a], True, -4
+            )
+        """
+        F = _inexact_parent(other) or _number_field_of(other)
         if F is None or self._base not in (_sa().ZZ, _sa().QQ):
             return None
         return self.change_ring(F)
@@ -1681,7 +1873,7 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))
-            return L * (_inexact_parent(other)(1) / other)
+            return L * ((_inexact_parent(other) or _number_field_of(other))(1) / other)
         if isinstance(other, bool):
             return NotImplemented
         if (type(other) is float or type(other) is complex):
@@ -2317,7 +2509,7 @@ class Matrix:
             return self.transpose().solve_right(B.transpose()).transpose()
         return self.transpose().solve_right(B)
 
-    def echelon_form(self):
+    def echelon_form(self, transformation=False):
         """Over ZZ the Hermite form; over QQ the reduced row echelon form
         (an empty matrix keeps its shape: the review's SAGE-940-2).
 
@@ -2331,7 +2523,7 @@ class Matrix:
             [0 2]
         """
         if self._base is _sa().ZZ:
-            return self.hermite_form()
+            return self.hermite_form(transformation=transformation)
         if self._base is _sa().SR:
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
@@ -2663,6 +2855,24 @@ class Matrix:
             ([1, 1], [5])
         """
         ZZ, QQ = _sa().ZZ, _sa().QQ
+        # Products such as x*I - A can carry QQ[x] entries in a QQ
+        # matrix. Reduce over their polynomial parent before asking for rank.
+        from _sage_poly import Polynomial
+        poly = next((x for row in self._rows for x in row if isinstance(x, Polynomial)), None)
+        if poly is not None:
+            # A singleton is already in Smith form over any coefficient ring.
+            if self.dimensions() == (1, 1):
+                return [poly]
+            if poly.base_ring() is not QQ:
+                raise NotImplementedError("polynomial elementary divisors require QQ coefficients")
+            from _sage_matrix_more import polynomial_divisors
+            import _limits
+            R = poly.parent()
+            budget = _limits.finalize()["poly.work"]
+            _check_allocation("Polynomial Smith workspace", self.nrows() * self.ncols() * 4 * _SLOT_BYTES,
+                              _allocation_allowance(), "one matrix")
+            rows = [[R(x) for x in row] for row in self._rows]
+            return polynomial_divisors(rows, R, self.ncols(), budget)
         if self._base is QQ:
             r, c = self.nrows(), self.ncols()
             if r == 1 and c == 1:
@@ -3003,6 +3213,8 @@ class Matrix:
         P = [list(v) for v in vecs]
         if side == "right":
             P = [list(r) for r in zip(*P)]
+        if isinstance(self, _sage_ffmat.FFMatrix):
+            return _sage_ffmat.FFMatrix(self._base, D), _sage_ffmat.FFMatrix(self._base, P)
         if alg:
             Q = _sage_qqbar.QQbar
             return _sage_ffmat.FFMatrix(Q, D), _sage_ffmat.FFMatrix(Q, P)
@@ -4268,10 +4480,10 @@ class _HnfPairsAdmit:
     updated by a step's two rows, against a quarter of the heap
     (_capacity.heap_figure, the guards' figure)."""
 
-    def __init__(self, M):
+    def __init__(self, M, shape=None):
         import _capacity
         self.limit = _capacity.heap_figure() // 4
-        self.shape = (len(M), len(M[0]) - len(M) if M else 0)
+        self.shape = shape or (len(M), len(M[0]) - len(M) if M else 0)
         self.need = sum(_hnf_row_bytes(r) for r in M)
         self.check()
 
@@ -4329,6 +4541,86 @@ def _identity_rows(K, m):
     return [[K(1) if i == j else K(0) for j in range(m)] for i in range(m)]
 
 
+def _maxspin(A, v):
+    # Incremental Gaussian elimination for independence only. Keep the
+    # actual Krylov vectors (not their reductions) in the answer.
+    import _sage_ffmat as ff
+    if not isinstance(v, (Vector, ff.FFVector)):
+        raise TypeError("v must be a FreeModuleElement")
+    n = A.nrows()
+    if not A.is_square() or len(v) != n:
+        raise TypeError("incompatible dimensions for maxspin")
+    seed = v.base_ring()
+    R = ff._vector_pushout(A.base_ring(), seed)
+    if R is None:
+        raise TypeError("no common base ring")
+    if R is _sa().ZZ:
+        R = _sa().QQ
+    if R is _sa().QQ:
+        A._pow_admit(n)
+        _shape(2 * n, n)
+    else:
+        ff._admit_size(R, n, n, 2)
+    ff._check_field_work(R, 2 * n**3, "maxspin")
+    # Test independence in the seed's space. With an integral seed,
+    # lift finite-field products to integer representatives and work over QQ.
+    prime = None
+    rational_seed = ff._nf_base(R) and seed in (_sa().ZZ, _sa().QQ)
+    check_product = rational_seed
+    if ff._mod_ring(R) and R.is_field():
+        check_product = R != seed and R.degree() > 1
+        if seed is _sa().ZZ:
+            _shape(2 * n, n)
+            prime = R.prime_subfield()
+            R = _sa().QQ
+        elif ff._mod_ring(seed) and seed.is_field():
+            R = seed
+    charge = ff._entry_charge(R)
+    room, used = _allocation_allowance(), 0
+    basis, out = [], []
+    # Even after n independent rows, the next product must belong to
+    # the seed space before it can be discarded as dependent.
+    for _ in range(n + int(check_product)):
+        if rational_seed and out:
+            # Validate over QQ but retain the number-field vectors and
+            # their coordinate charges for the actual computation.
+            try:
+                for x in v:
+                    _sa().QQ(x)
+            except TypeError:
+                raise TypeError("each element of basis must be in the ambient vector space") from None
+        if prime is not None and out:
+            try:
+                entries = [R(prime(x).lift()) for x in v]
+            except ValueError:
+                raise TypeError("each element of basis must be in the ambient vector space") from None
+        else:
+            entries = [R(x) for x in v]
+        if len(out) == n:
+            break
+        r = entries
+        for j, b in basis:
+            if r[j]:
+                c = r[j] / b[j]
+                r = [x - c * y for x, y in zip(r, b)]
+        pivot = next((i for i, x in enumerate(r) if x), None)
+        if pivot is None:
+            break
+        if charge is not None:
+            charge.row(r)
+            charge.row(entries)
+        if R is _sa().QQ:
+            for x in r + entries:
+                q = _F(x)
+                used += 2 * _SLOT_BYTES + (q.numerator.bit_length() + q.denominator.bit_length()) // 8
+            _check_allocation("Krylov basis entries", used, room, "one matrix")
+        basis.append((pivot, r))
+        out.append(v)
+        if len(out) < n or check_product:
+            v = v * A
+    return out
+
+
 def _smith_field_shapes(m, n):
     """The field Smith form's allocations, checked before any is made (as
     _smith_uv's): the transforms, m x m and n x n, and the augmented
@@ -4343,12 +4635,9 @@ def _smith_field_shapes(m, n):
 
 def _smith_uv(a, n=None):
     """Smith form with transforms over ZZ: (D, U, V), U a V = D (a has n
-    columns), by the engine (sagebrush.linalg; the transforms come from one
-    exact inverse when the matrix is square and nonsingular, and otherwise,
-    singular or rectangular, from Hermite forms of both sides around a
-    nonsingular core: valid transforms, but not the ones the classical
-    elimination gave before, and much smaller).  D does not depend on the
-    route."""
+    columns). Use column Hermite reduction for a diagonalizable
+    Hermite core, otherwise the engine's general Smith reduction.
+    The diagonal is unique, the transformations need not be."""
     m, n = len(a), (len(a[0]) if a else 0) if n is None else n
     # (the transforms are m x m and n x n: a 2^22 x 1 matrix would ask
     # for 2^44 entries)
@@ -4361,7 +4650,18 @@ def _smith_uv(a, n=None):
         V = [[int(i == j) for j in range(n)] for i in range(n)]
     else:
         from _sagebrush_lib import linalg
-        D, U, V, _ = linalg._smith_form([[int(x) for x in r] for r in a])
+        # Keep the engine route for large inputs: the direct column
+        # reduction needs an n x (m+n) augmentation and cubic work.
+        direct = None
+        side = max(m, n)
+        workspace = (m + n) * (_ROW_BYTES + (m + n) * _SLOT_BYTES)
+        if max(side**3 * _SLOT_BYTES, workspace) <= _allocation_allowance():
+            from _sage_matrix_more import smith_from_columns
+            direct = smith_from_columns(a)
+        if direct is None:
+            D, U, V, _ = linalg._smith_form(a)
+        else:
+            D, U, V = direct
     return Matrix(ZZ, D, n), Matrix(ZZ, U, m), Matrix(ZZ, V, n)
 
 
@@ -4960,6 +5260,19 @@ def block_matrix(*args, **kwds):
         L = _bounded_list(args[0], what="blocks")
         if L and isinstance(L[0], (list, tuple)):
             grid = _bounded_rows(L)
+        elif "ncols" in kwds or "nrows" in kwds:
+            nc = _dim(kwds["ncols"], "columns") if "ncols" in kwds else None
+            nr = _dim(kwds["nrows"]) if "nrows" in kwds else None
+            if nc == 0 or nr == 0:
+                raise ValueError("block dimensions must be positive")
+            if nc is None:
+                nc = len(L) // nr
+            if nr is None:
+                nr = len(L) // nc
+            if nr * nc != len(L):
+                raise ValueError("invalid number of blocks")
+            _shape(nr, nc)
+            grid = [L[i * nc:(i + 1) * nc] for i in range(nr)]
         else:
             k = int(round(len(L) ** 0.5))
             if k * k != len(L):
@@ -5177,6 +5490,11 @@ def column_matrix(*args):
         [3 6 9]
     """
     return matrix(*args).transpose()
+
+
+def transpose(x):
+    """Return the transpose of x."""
+    return x.transpose()
 
 
 def kernel(A):
@@ -6425,6 +6743,10 @@ class ComplexField_(_ParentMethods):
     """
     _is_generic_field = True
     _numeric = True
+
+    def __contains__(self, x):
+        from _sage_real import _complex_contains
+        return _complex_contains(self, x)
 
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].

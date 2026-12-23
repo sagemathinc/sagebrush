@@ -208,6 +208,11 @@ class RealNumber(float):
         sage: with localcontext(rounding=ROUND_DOWN, capitals=0): print(format(RR(2.675), '.2f'), format(RR('1e-25'), '.1'))
         2.67 1e-25
 
+    Zeta can return a finite result beyond the double range::
+
+        sage: zeta(RR(-261.5))
+        -6.87233763418254e310
+
     Where sagebrush has no MP value, an error, never a double's infinity or
     zero (Sage has values for these)::
 
@@ -223,10 +228,6 @@ class RealNumber(float):
         Traceback (most recent call last):
         ...
         NotImplementedError: the value of erfc(30) in RR (the doubles give 0.0): erfc at more than 53 bits is not available in sagebrush yet
-        sage: zeta(RR(-261.5))  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: zeta(-261.500000000000): the value in RR, past the double range, is not available in sagebrush yet
         sage: sin(RR(10)^(10^6))  # sagebrush only
         Traceback (most recent call last):
         ...
@@ -876,6 +877,16 @@ class RealNumber(float):
         from _sage_real import _simplest_real
         return _simplest_real(self)
 
+    def zeta(self):
+        """Riemann zeta at this real number.
+
+        EXAMPLES::
+
+            sage: (2.0).zeta()
+            1.64493406684823
+        """
+        return _rr_from_mp(_rr_operand(self).zeta())
+
     def prec(self):
         """53.
 
@@ -959,6 +970,9 @@ class RealNumber(float):
         _sage_real._str_supported("RR", base, e, skip_zeroes, args)
         _sage_real._str_digits(digits, truncate)
         D = int(digits) if digits else (_sage_real._digits(53) if truncate else 17)
+        # str() counts the leading zero among the requested digits.
+        if not self and not truncate:
+            D -= 1
         return _sage_real._format(Fraction(float(self)), D, no_sci)
 
 
@@ -1076,6 +1090,10 @@ class _RealBig(RealNumber):
         # (type(B)(1): an element of RR made from x, never an _RealBig
         # without its value; _rr_from_mp makes these with float.__new__)
         return _RealField()(x)
+
+    @property
+    def _mpf_(self):
+        return self._mp._mpf_
 
     def __repr__(self):
         return repr(self._mp)

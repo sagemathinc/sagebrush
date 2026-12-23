@@ -356,6 +356,16 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### SciPy (BSD 3-Clause)
 
+The filters, filter design, windows, splines, linear systems, waveforms
+and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
+`scipy/signal` Python modules, identified at the top of each file.
+The array operations use NumPy, including its FFTs. The compiled signal
+kernels are replaced by Python and NumPy implementations.
+
+`lib/scipy/constants` uses SciPy 1.18.1's `scipy/constants/_codata.py` and
+`_constants.py` for its generated tables, lookups and conversions, and
+its public namespaces and examples follow SciPy's `scipy.constants`.
+
 `lib/scipy/spatial/` adapts SciPy 1.18.1's spatial distance functions,
 validation, pairwise kernels, k-d tree construction and queries, Procrustes
 analysis and spherical interpolation (scipy/spatial/distance.py, src/,
@@ -378,6 +388,11 @@ Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
 `trapezoid`, `cumulative_trapezoid` and `simpson`. `src/runtime/rkode.ts`
 is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
 TypeScript, statement by statement, which `ode` runs by default.
+
+The dense Radau and BDF solvers in `lib/scipy/integrate.py` and
+`lib/scipy/_ivp.py` port SciPy 1.18.1's `scipy/integrate/_ivp/radau.py`,
+`bdf.py`, `common.py` and `base.py`, including the Newton iterations,
+step and order control, dense output and numerical Jacobian.
 
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with
@@ -421,7 +436,11 @@ step from SciPy 1.18.1's `_stats_py.py`, under the same decorator (now with
 paired samples, `too_small` and its NaN-propagation override); `iqr`'s
 quantiles from `_quantile.py`; `spearmanr`'s `nan_policy='omit'` path and
 `kendalltau`'s exact p-value from `_mstats_basic.py`; the result objects from
-`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`.
+`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`. The normality and Kolmogorov-Smirnov
+tests follow SciPy 1.18.1's `_stats_py.py`, `_morestats.py`, `_stats_pythran.py`
+and `_ksstats.py`, with the one-sided tail following XSF's
+`include/xsf/cephes/kolmogorov.h`. Multiscale graph correlation follows
+`_mgc.py` and the local correlations in `_stats.pyx`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -522,10 +541,45 @@ dqk21, dqk15i, dqpsrt and dqelg (R. Piessens, E. de Doncker-Kapenga,
 C. Ueberhuber and D. Kahaner, 1983), keeping their routine structure,
 1-based work arrays, control flow, constants and error counters, so that
 values, error estimates and evaluation counts are SciPy's. QUADPACK is in
-the public domain. SciPy 1.18's `scipy/integrate/__quadpack.c` is a C
-translation of the same Fortran code, under SciPy's BSD license below;
-Sagebrush's translation was checked against it, and its argument handling
-and messages follow SciPy's `_quadpack_py.py`.
+the public domain. The breakpoint and oscillatory extensions of `_qags`
+and the weighted routines in `lib/scipy/_quadpack.py` port dqagpe,
+dqawoe, dqawfe, dqawse, dqawce and their auxiliary rules from SciPy
+1.18.1's C translation, `scipy/integrate/__quadpack.c`. The argument
+handling and messages follow SciPy's `_quadpack_py.py`.
+
+The following license covers the C translation and the AMOS routines
+used for half-integer `jv` in `lib/scipy/special.py` (besj, seri, mlri
+and gamln from SciPy 1.18.1's `xsf/amos/amos.h`).
+
+```
+Copyright (C) 2024 SciPy developers
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+a. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+b. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+c. Names of the SciPy Developers may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The SciPy wrapper license follows.
 
 ```
 Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.
@@ -774,6 +828,40 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 ```
 
+### libmpdec 2.5.1 (BSD 2-Clause), in lib/_pydecimal.py
+
+`lib/_pydecimal.py`'s `Decimal._power_int_libmpdec` ports libmpdec's integer power (`_mpd_qpow_int`, `_mpd_qpow_uint`,
+`_mpd_qpow_mpd`) and its overflow and underflow test (`_qcheck_pow_bounds`, `_lower_bound_zeta`), from
+`Modules/_decimal/libmpdec/mpdecimal.c` as CPython 3.14 bundles it (libmpdec 2.5.1), so that integer powers come out as
+the C `decimal` module's (pinned against CPython 3.14.10 with libmpdec 4.0.0).
+
+```
+Copyright (c) 2008-2020 Stefan Krah. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+```
+
 ### mpmath's mpf_mod and from_man_exp (BSD 3-Clause), in lib/sympy and src/runtime/mpcore.ts
 
 `lib/sympy`'s `%` of a Float below the normal range follows mpmath 1.3.0's `mpf_mod` (`mpmath/libmp/libmpf.py`), as
@@ -818,8 +906,8 @@ DAMAGE.
 `lib/scipy/special.py` ports functions of xsf
 (github.com/scipy/xsf, commit b6cb4259): `binom`'s algorithm
 (`include/xsf/binom.h`), the integer-degree Legendre polynomial,
-`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), and Cephes's `ndtri`
-with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
+`eval_legendre_l` (`include/xsf/orthogonal_eval.h`), Cephes's `ndtr` approximation
+(`include/xsf/cephes/ndtr.h`), and `ndtri` with its coefficients (`include/xsf/cephes/ndtri.h`, as SciPy 1.18.1 carries it).
 
 The additional routines in `lib/scipy/special.py` and
 `lib/scipy/_special_kernels.py` follow SciPy 1.18.1's xsf headers

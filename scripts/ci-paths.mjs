@@ -636,11 +636,18 @@ const fastSwitch = (() => {
 // (what engine/py/test_audit.py checks Sage behaviour of: kept in engine-cpython even on a fast pull request)
 const sageAuditPaths = [/^lib\/_sage/, /^lib\/sage_all\.py$/, /^engine\/py\/test_audit\.py$/];
 const prFast = event === "pull_request" && process.env.GITHUB_BASE_REF === "master" && !trainPr && fastSwitch && !labels.includes("full-ci");
+// (light and fast both keep the engine's Rust jobs when a Rust source, a crate manifest or the lock file changed, test-only
+// changes included: they skip unaffected suites, they must not leave a Rust change uncompiled until its train; the
+// coordinator, Dec 21 2026.  An ordinary pull request into master is light and fast at once, so it is decided once, here,
+// before either clears its outputs)
+const rustPaths = [/^engine\/.*\.rs$/, /^engine\/(?:.*\/)?Cargo\.toml$/, /^Cargo\.lock$/, /^engine\/Cargo\.lock$/];
+const keepRust = outputs.engine_smoke === true && matches(rustPaths);
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   outputs.engine_cpython = matches(cpythonPaths);
+  outputs.engine_smoke = keepRust;
   Object.assign(outputs, { web_runner: webRunner, web_export: webExport, web_lookalike: webLookalike, slow_scope: "" });
   // (checks and size-base run on size_inputs; where checks would have run, they still do, and the gate measures)
   outputs.size_inputs = checksRan;
@@ -653,6 +660,7 @@ if (prFast) {
   // (but a Sage library change keeps engine-cpython: its test_audit.py pins Sage behaviour that only trains ran before,
   // and #6665 and #15515 each broke two trains that way)
   outputs.engine_cpython = matches(sageAuditPaths);
+  outputs.engine_smoke = keepRust;
   outputs.size_inputs = checksRan;
 }
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
@@ -664,6 +672,11 @@ outputs.latex_budget = event === "pull_request" && !prFast && matches(latexBudge
 // for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
 // the engine runs it on the published pins, which are its engine byte for byte.
 outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
+// The Magma consistency gates (ci.yml magma-gates, the coordinator's ruling (b), Dec 20 2026): a pull request touching
+// Magma's bindings or catalog runs catalog gate 2 (magma mode) and the docsearch index test, light, fast or not, so a
+// missing entry fails on its own run instead of in a train (#21241, #21120, #20896).  Never a push, a group or the schedule.
+export const MAGMA_GATE_PATHS = [/^lib\/_magma[^/]*\.py$/, /^src\/magma\.ts$/, /^catalog\/magma\//];
+outputs.magma_gates = event === "pull_request" && files.some((f) => MAGMA_GATE_PATHS.some((re) => re.test(f)));
 // The census job on every pull request too, light or not (the coordinator, Dec 3 2026): seconds, with no build, and it
 // was 33 of 80 failed merge groups on Dec 2-3, each a failure its pull request could have shown (a web/ test the
 // temp-dir census refused, an allowed unsafe item changed without its inventory) had light CI not skipped it.
@@ -729,7 +742,7 @@ export const SHADOW_MAP = [
 export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-base", "size-gate", "web-sync", "web-export",
   "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
-  "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census"];
+  "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census", "magma-gates"];
 export function shadowPlan(ev, list) {
   if (ev !== "pull_request") return { mapped: false, why: `not a pull request (${ev})` };
   if (!Array.isArray(list) || list.length === 0) return { mapped: false, why: "no changed paths" };

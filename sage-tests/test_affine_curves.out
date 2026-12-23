@@ -1,0 +1,131 @@
+Affine Plane Curve over Rational Field defined by x^5 + x^3*y^2 + x^2*y^3 + y^5 - x^3 - y^3 - x^2 - y^2 + 1
+[
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  x^2 + y^2 - 1,
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  x^3 + y^3 - 1
+]
+[
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  y - 1,
+  x,
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  y,
+  x - 1,
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  x + y + 2,
+  2*y^2 + 4*y + 3
+]
+ValueError: var must be one of the generators of the parent polynomial ring
+Affine Space of dimension 2 over Rational Field
+Multivariate Polynomial Ring in x, y over Rational Field
+Affine Plane Curve over Rational Field defined by x^2 + y^2 - 1
+Affine Plane Curve over Rational Field defined by x^3 + y^3 - 1
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  x^2 + y^2 - 1,
+  x^3 + y^3 - 1
+Ideal (x^2 + y^2 - 1, x^3 + y^3 - 1) of Multivariate Polynomial Ring in x, y over Rational Field
+Affine Plane Curve over Rational Field defined by u*v^2 - u*v
+[
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  y - 1,
+  x
+]
+[
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  u - v,
+  v^2 - 2,
+Closed subscheme of Affine Space of dimension 2 over Rational Field defined by:
+  u + v,
+  v^2 - 2
+]
+[[y, x], [x]]
+[[y, x], [x]]
+[[y, x], [x]]
+[[y, x], [x]]
+[[y], [y, x], [x]]
+[[y], [y, x - 1], [x]]
+[[y, x - 1], [x]]
+[[y, x - 1], [y, x], [x]]
+[[y - 1, x], [y, x], [x]]
+[[y - 1, x - 1], [y - 1, x], [y, x - 1], [y, x], [x]]
+[[y, x], [x + y]]
+[[y - 1, x - 1], [y + 1, x - 1], [x - 1]]
+[[y - 1, x - 1], [y - 1, x], [y], [y, x - 1], [y, x], [x]]
+[[y], [y, x^2 - 2]]
+[[x], [x, y^2 + 1]]
+[[y], [x]]
+(True, True, True, True, True)
+(False, False, True, True, False)
+(True, True, True)
+-u + v^2 -u*v + v^3
+u - v
+v^2 - u v^3 - u*v
+u - v
+v^2 - u v^3 - u*v
+u - v
+v^2 - u v^3 - u*v
+-v + u
+ValueError: variable name 'u' appears more than once
+ValueError: variable name must be nonempty
+ValueError: variable name '0' does not start with a letter
+ValueError: variable name must be nonempty
+ValueError: variable name must be nonempty
+ValueError: variable name 'x-y' is not alphanumeric
+ValueError: variable name '1a0' does not start with a letter
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+(xx0, xx1)
+(x, y)
+(u, v)
+(x0, x1)
+Affine Plane Curve over Rational Field defined by x
+Affine Plane Curve over Rational Field defined by x
+True
+Affine Plane Curve over Rational Field defined by x + y Affine Plane Curve over Rational Field defined by x + y + 1
+TypeError: [x + y] does not define a curve in one-dimensional projective space
+TypeError: (x + y,) does not define a curve in one-dimensional projective space
+TypeError: [x^2 + y^2] does not define a curve in one-dimensional projective space
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+2 1 Rational Field
+0 -1
+(True, True, True, a, 1)
+(True, True)
+Degree reverse lexicographic term order
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+(True, True, True, y^2, x, 1)
+Lexicographic term order Degree reverse lexicographic term order
+Lexicographic term order Lexicographic term order
+-x + y^2 True Affine Plane Curve over Rational Field defined by -x + y^2
+[([y - 1, x - 1], True), ([y + 1, x - 1], True), ([x + 1, y^2 + 1], True)]
+ValueError: other (=Affine Plane Curve over Rational Field defined by a) must be in the same ambient space as self
+ValueError: other (=Affine Plane Curve over Rational Field defined by a) must be in the same ambient space as self
+TypeError: Intersection is only available for ideals of the same ring.
+TypeError: right must be a system over same ring as self.
+True Degree reverse lexicographic term order
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+TypeError: need a list of polynomials of the coordinate ring of Affine Space of dimension 2 over Rational Field
+TypeError: need a single nonconstant polynomial to define a plane curve
+TypeError: need a single nonconstant polynomial to define a plane curve
+TypeError: F (=0) must be a multivariate polynomial
+TypeError: universe of F must be a multivariate polynomial ring
+ValueError: defining polynomial of curve must be nonzero
+Projective Line over Rational Field 1 Ideal (0) of Multivariate Polynomial Ring in x, y over Rational Field True
+Projective Line over Rational Field 1 Ideal (0) of Multivariate Polynomial Ring in x, y over Rational Field True
+Projective Line over Rational Field 1 Ideal (0, 0) of Multivariate Polynomial Ring in x, y over Rational Field True
+TypeError: universe of F must be a multivariate polynomial ring
+Projective Space of dimension 1 over Rational Field ('x', 'y') 1
+Lexicographic term order Degree reverse lexicographic term order
+Projective Line over Rational Field True
+Affine Space of dimension 2 over Rational Field
+Affine Space of dimension 2 over Rational Field
+Affine Space of dimension 2 over Rational Field
+Affine Space of dimension 2 over Rational Field
+TypeError: unable to convert rational 3/2 to an integer
+TypeError: 'sage.rings.real_mpfr.RealLiteral' object cannot be interpreted as an integer
+TypeError: 'sage.rings.real_mpfr.RealNumber' object cannot be interpreted as an integer
+TypeError: 'float' object cannot be interpreted as an integer
+TypeError: 'RationalField_with_category' object cannot be interpreted as an integer
+ValueError: n (=-1) must be nonnegative

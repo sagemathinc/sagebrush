@@ -15,9 +15,10 @@ const KERNELSPEC = {
   magma: { name: "magma", display_name: "Magma", language: "magma" },
   matlab: { name: "matlab", display_name: "MATLAB", language: "matlab" },
   r: { name: "ir", display_name: "R", language: "R" },
-  // (the fallback runtimes, fallback-kernel.js: standard Python and R, as other tools know them)
+  // (the fallback runtimes, fallback-kernel.js: standard Python, R and Octave, as other tools know them)
   cpython: { name: "python3", display_name: "Python 3", language: "python" },
   gnur: { name: "ir", display_name: "R", language: "R" },
+  octave: { name: "octave", display_name: "Octave", language: "octave" },
 };
 /** The .ipynb text of a document.  What Sagebrush does not use (notebook and
  * cell metadata: widgets, tags, ...; raw cells) is written back as it was
@@ -46,8 +47,9 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   };
   const cell = (c) => {
     const base = { id: c.id, metadata: c.metadata ?? {}, source: toLines(c.code) };
-    if (c.type === "markdown") return { cell_type: "markdown", ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
-    if (c.type === "raw") return { cell_type: "raw", ...base };
+    if (c.type === "markdown" || c.type === "raw") {
+      return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
+    }
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
     if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported
@@ -123,7 +125,7 @@ export function fromFile(name, text, mode = "python") {
  * mode: .sage Sage, .m MATLAB or Magma, .R R, .py Python). */
 export function scriptFile(mode) {
   if (mode === "sage") return { ext: ".sage", type: "text/x-python" };
-  if (mode === "magma" || mode === "matlab") return { ext: ".m", type: "text/plain" };
+  if (mode === "magma" || mode === "matlab" || mode === "octave") return { ext: ".m", type: "text/plain" };
   if (mode === "r" || mode === "gnur") return { ext: ".R", type: "text/plain" };
   return { ext: ".py", type: "text/x-python" };
 }
@@ -131,13 +133,14 @@ export function scriptFile(mode) {
 /** The cells as a script: "# %%" cells, Markdown and raw cells as comments (jupytext's percent
  * format; in MATLAB, "%%" sections and "%" comments, as jupytext writes MATLAB). */
 export function toScript(doc) {
-  const cm = doc.mode === "magma" ? "//" : doc.mode === "matlab" ? "%" : "#";
-  const mark = doc.mode === "matlab" ? "%%" : cm + " %%";
+  const matlab = doc.mode === "matlab" || doc.mode === "octave";
+  const cm = doc.mode === "magma" ? "//" : matlab ? "%" : "#";
+  const mark = matlab ? "%%" : cm + " %%";
   // (a Markdown or raw line "%%" or "%% x" (or " %%", ...) gets one more space: "# %%" would read back as a marker,
   // "#  %%" does not, and fromFile takes the space off again; jupytext 1.18.1, which reads "#  %%" as a marker, loses
   // such a line either way; "%%time", "%%[x]" or "\%%" is written as it is, and fromFile reads it, after the cell's
   // other lines, as text)
-  const esc = (l) => (doc.mode !== "matlab" && /^ *%%(?=\s|$)/.test(l) ? " " + l : l);
+  const esc = (l) => (!matlab && /^ *%%(?=\s|$)/.test(l) ? " " + l : l);
   const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + esc(l) : cm)).join("\n");
   // (a "#!" line fromFile read, or a notebook's jupytext "executable", first, as jupytext writes it; only if one line)
   const x = cm === "#" ? doc.metadata?.jupytext?.executable : undefined;

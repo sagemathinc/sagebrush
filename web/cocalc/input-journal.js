@@ -1,6 +1,7 @@
 // One batch per open, writable project notebook. Only counts, ids and event
 // kinds cross the editor boundary. In particular, never queue an InputEvent.
 import { joinText, withCellIds } from "../notebook/nbformat.js";
+import { leadingLines } from "../../src/leading-lines.ts";
 
 // Compare disk with disk. Older notebooks can lack ids. Give those cells
 // stable positional ids for this comparison only, as the workspace does.
@@ -14,17 +15,30 @@ const WINDOW_MS = 2000, MAX_BYTES = 64000;
 const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
 const offset = (ta) => ta.selectionDirection === "backward" ? ta.selectionStart : ta.selectionEnd;
 
-// A run's error lines: the locations its error names, never text that only looks like one (#16225).
+// A run's error lines: the locations its error names in the cell, never text that only looks like one (#16225).
 // - A raised error's own output (a <pre> marked sbKind "error", web/notebook/notebook.js appendText): its message
-//   (sbError.evalue) taken out, then traceback frames, IPython cell headers (indented as IPython prints them),
-//   MATLAB's stack lines and a Magma syntax error.
-// - Other error text (stderr): only MATLAB's stack lines and a Magma syntax error, in the exact shapes the runtimes
-//   write them (lib/_matlab.py report_cell: each "Error in f (line N)" after an empty line; src/notebook-session.ts: the
-//   ">>" line, the caret line, then "User error: bad syntax: ... (line N)"); prose on stderr never counts.
-const FRAMES = /^\s*File "[^"\n]+", line (\d+)\b|^\s*Cell In\[\d*\], line (\d+)\s*$/gm;
+//   (sbError.evalue) taken out, then traceback frames and IPython cell headers (indented as IPython prints them).
+//   A Python or Sage cell's own lines count from its first line that isn't blank, as IPython's do: its leading blank
+//   lines are added, so the line is the editor's (#15968): counted in `typed`, the cell as the person wrote it, since
+//   page-order scoping can put a line of its own above them in the source sent. A frame of a function an earlier cell
+//   defined says "<cell>" too, and its line is that cell's, so it is left as it is: a function's frame is this cell's
+//   only when the source line it shows is this cell's there (a top-level frame always is).
+// - A MATLAB or Magma run's own error shapes, raised or on stderr, only in a run of that language: prose on stderr in
+//   another language's cell never counts (#18305). The run's language and source are the ones it was sent with, so an
+//   edit or a language switch while it runs changes nothing.
+//   - MATLAB's stack (lib/_matlab.py report_cell: each "Error in f (line N)" after an empty line);
+//   - a MATLAB syntax error (src/matlab.ts matlabSyntaxMessage: "line N", the message, an empty line, then the run's
+//     own line N exactly as sent and its caret, #18256): text in that shape that doesn't quote the run's line N is
+//     not one;
+//   - a Magma syntax error (src/notebook-session.ts: the ">>" line, the caret line, then "User error: bad syntax: ...
+//     (line N)").
+const FRAMES = /^\s*File "([^"\n]+)", line (\d+)\b(?:, in ([^\n]*))?(?=(?:\n([^\n]*))?)|^\s*Cell In\[\d*\], line (\d+)\s*$/gm;
+// (a source line to compare: page-order scoping's xʹ2 as the x it was written as)
+const plain = (line) => String(line ?? "").replace(/ʹ\d+/g, "").trim();
 const MATLAB = /\n\nError in [^\n]*? \(line (\d+)\)(?=\n|$)/g;
+const MATLAB_SYNTAX = /^line (\d+)\n[^\n]+\n\n([^\n]*)\n *\^$/gm;
 const MAGMA = /^>> [^\n]*\n *\^\nUser error: bad syntax: [^\n]* \(line (\d+)\)$/gm;
-export function errorLines(el) {
+export function errorLines(el, { mode = null, source = "", typed = source } = {}) {
   let text = String(el.textContent ?? "");
   const found = [];
   if (el.sbKind === "error") {
@@ -33,9 +47,18 @@ export function errorLines(el) {
       const at = text.lastIndexOf(message);
       if (at >= 0) text = text.slice(0, at) + text.slice(at + message.length);
     }
-    for (const m of text.matchAll(FRAMES)) found.push(m[1] ?? m[2]);
+    const above = mode === "python" || mode === "sage" ? leadingLines(String(typed)) : 0;
+    const lines = above ? String(typed).split(/\r\n?|\n/) : [];
+    for (const [, file, at, name, shown, header] of text.matchAll(FRAMES)) {
+      const here = file === undefined || (file === "<cell>" && (name === undefined || name === "<module>" || (plain(shown) !== "" && plain(lines[at - 1 + above]) === plain(shown))));
+      found.push(Number(at ?? header) + (here ? above : 0));
+    }
   }
-  for (const re of [MATLAB, MAGMA]) for (const m of text.matchAll(re)) found.push(m[1]);
+  if (mode === "matlab") {
+    for (const m of text.matchAll(MATLAB)) found.push(m[1]);
+    const lines = String(source).split("\n");
+    for (const m of text.matchAll(MATLAB_SYNTAX)) if (lines[Number(m[1]) - 1] === m[2]) found.push(m[1]);
+  } else if (mode === "magma") for (const m of text.matchAll(MAGMA)) found.push(m[1]);
   return found.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
 }
 
@@ -170,12 +193,14 @@ export class InputJournal {
     this.add(null, "agent:" + name, id, this.recorder.history.changedChars(lf(from), lf(to)));
   }
 
-  run(cell, failed) {
+  // (`sent`: the run as it was sent, {mode, source}: its language says which runtime's error shapes its output can
+  //  hold, whatever the page shows by the time it ends)
+  run(cell, failed, sent = {}) {
     if (this.closed) return;
     const lines = new Set();
     if (failed) for (const el of cell.out.querySelectorAll("pre.txt")) {
       if (el.sbKind !== "error" && !el.querySelector(".e")) continue;
-      for (const n of errorLines(el)) lines.add(n);
+      for (const n of errorLines(el, { mode: sent?.mode ?? null, source: sent?.source ?? "", typed: sent?.typed ?? sent?.source ?? "" })) lines.add(n);
     }
     this.add(null, "run", cell.id, [...lines]);
   }
