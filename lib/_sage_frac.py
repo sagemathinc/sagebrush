@@ -36,7 +36,7 @@ def FractionField_(R):
     return _FIELDS[k]
 
 
-from _parents import ParentMethods as _ParentMethods, fraction_member as _fraction_member, polynomial_member as _polynomial_member  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, fraction_member as _fraction_member, polynomial_member as _polynomial_member, _layer  # Sage's generic parent methods (defaults)
 class _FractionField(_ParentMethods):
     """The field of fractions of a univariate polynomial ring.
 
@@ -1246,6 +1246,13 @@ def _same_number_field(S, K):
             and all(x * d[-1] == y * c[-1] for x, y in zip(c, d)))
 
 
+def _nowhere_in_common(S, o):
+    """Whether o is an element of SR, AA or QQbar and S a quotient ring over QQ, ZZ or a number field, or a
+    relative extension: S(o) may convert, but the two have no ring in common, as in Sage."""
+    import _sage_nf
+    return (_sage_nf._is_expression(o) or _sage_nf._is_algebraic(o)) and (_nf_base(S) or S.base_ring() in (_sa().QQ, _sa().ZZ))
+
+
 def _nf_base(S):
     """Whether the quotient ring S is over a number field, whose elements are then its scalars."""
     return type(S._R.base_ring()).__name__.startswith("NumberField")
@@ -1412,6 +1419,10 @@ class QuotientRing_:
                 return bool(self(x) == x)
             except (TypeError, ValueError):
                 return False
+        if type(self) is not QuotientRing_ and type(x).__name__ != "Series":
+            kind, c = _layer(x)
+            if kind == "constant":
+                return c in self  # (a relative extension is a field: a constant polynomial of any ring is its value)
         return _polynomial_member(self._R, x)
 
 
@@ -1483,6 +1494,8 @@ class QuotientElement:
             return None  # (S([0, 1]) converts, but a list is no element: w == [0, 1] is False)
         if type(self._S) is QuotientRing_ and _is_absolute_nf_element(o) and not _nf_base(self._S):
             # (Sage computes in K[X]/(f), which is not here: Q(a) or K(w) names the parent)
+            return None
+        if _nowhere_in_common(self._S, o):
             return None
         try:
             return self._S(o)
@@ -1578,6 +1591,8 @@ class QuotientElement:
                 return False
             n = max(len(c), len(d))
             return all(x == y for x, y in zip(c + [0] * (n - len(c)), list(d) + [0] * (n - len(d))))
+        if _nowhere_in_common(self._S, o):
+            return False
         self, o = _pair(self, o, "==")
         if o is None:
             return False

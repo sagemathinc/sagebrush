@@ -361,8 +361,8 @@ class NumberField_absolute(_ParentMethods):
                     return self(p.list())
                 raise TypeError("unable to convert %s to %s" % (x, self))
         kind, v = _layer(x)
-        if kind == "constant" and not _is_nf_polynomial(x) and type(x).__name__ != "Polynomial":
-            return self(v)  # (a constant of a ring of polynomials, fractions or series)
+        if kind == "constant" and not _is_nf_polynomial(x) and type(x).__name__ not in ("Polynomial", "Series"):
+            return self(v)  # (a constant of a ring of polynomials or fractions; Sage refuses a series)
         if _is_a(x, _ALGEBRAIC) or _is_expression(x):
             return self._from_algebraic(x)
         if isinstance(x, (list, tuple)):
@@ -417,10 +417,9 @@ class NumberField_absolute(_ParentMethods):
             return self(q)
         if _is_expression(x) and x._names():
             raise TypeError("unable to convert %s to %r" % (x, self))
-        if not _nf_embedded(self):
-            raise ValueError("need a real or complex embedding to convert a non rational element of a different ring into a number field")
         no = TypeError("unable to convert %s to %r" % (x, self))
-        if self._n == 2 and _is_expression(x):
+        embedded = _nf_embedded(self)
+        if embedded and self._n == 2 and _is_expression(x):
             y = _more()._from_expression(x, self)
             if y is None:
                 raise no
@@ -435,6 +434,8 @@ class NumberField_absolute(_ParentMethods):
         roots = self[str(f.variable_name())](f.list()).roots(multiplicities=False)
         if not roots:
             raise no
+        if not embedded:
+            raise ValueError("need a real or complex embedding to convert a non rational element of a different ring into a number field")
         coordinates = [self._to_user(r._c) for r in roots]
         size = max(_F(c).numerator.bit_length() + _F(c).denominator.bit_length() for cs in coordinates for c in cs)
         prec = 64 + 2 * size
@@ -1702,7 +1703,7 @@ class NumberFieldElement(_RationalValue):
         if type(self._K) is NumberField_absolute and _is_rational_polynomial(other):
             # (K(f) is f at the generator, but arithmetic with f is in K[x]: x + a was 2*a)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
-        if _is_expression(other) or _nf_embedded(self._K) and _is_algebraic(other):
+        if _is_expression(other) or _is_algebraic(other):
             # (the two meet in SR, AA or QQbar, or nowhere)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         if _is_quotient_element(other):
