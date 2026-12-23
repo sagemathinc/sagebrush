@@ -13,7 +13,7 @@ import operator as _operator
 import builtins as _builtins
 import itertools as _itertools
 import _numpy as _np
-from _numpy import ndarray, dtype
+from _numpy import ndarray, dtype, flatiter
 from _pyjs_types import stands_for_c as _stands_for_c, c_name as _c_name
 # (ndarray, a C type in NumPy: messages name it by its tp_name, 'numpy.ndarray' object has no attribute ...)
 _c_name(ndarray, "numpy.ndarray")
