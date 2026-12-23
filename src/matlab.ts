@@ -886,12 +886,14 @@ class Parser {
     }
     if (attrs.includes("Repeating")) this.fail("Repeating arguments blocks are not supported yet", kw);
     const output = attrs.includes("Output");
+    if (!output && outArgs.length) this.fail("an arguments block of inputs must come before the arguments (Output) block", kw);
     while (true) {
       this.skipSeps();
       if (this.at("end")) { this.next(); return; }
       const t = this.peek();
       if (t.t === "eof") this.fail("expected 'end' to close the arguments block");
       const name = this.ident();
+      const checksFrom = this.i;
       let field: string | null = null;
       if (this.at(".") && this.peek(1).t === "id") { this.next(); field = this.next().v; }
       if (output && (field !== null || !outs.includes(name))) this.fail(`'${field === null ? name : `${name}.${field}`}' in the arguments (Output) block is not an output of the function`, t);
@@ -927,6 +929,13 @@ class Parser {
           this.mat.pop();
         }
         this.next();
+      }
+      if (output) {
+        for (let k = checksFrom; k < this.i; k++) {
+          const v = this.toks[k];
+          if (v.t === "id" && !(this.toks[k - 1].t === "op" && this.toks[k - 1].v === ".") && outArgs.some((a) => a.name === v.v))
+            this.fail(`the validation of the output '${name}' cannot refer to the earlier output '${v.v}'`, v);
+        }
       }
       let dflt: Expr | null = null;
       if (this.eat("=")) dflt = this.expr();

@@ -161,3 +161,13 @@ test("which takes a file name with its extension, and a call", () => {
     "disp(isempty(which('nope.m'))), try, which('f(C)'), catch, disp('refused'), end",
   ], { "f.m": "function y = f(x)\ny = x;\nend\n", "d.txt": "1\n", "@C/C.m": "classdef C\nend\n" }), "   1   1   1   1\n   1\n   1\n   1\nrefused\n");
 });
+
+test("arguments (Output) comes after the inputs, and no output's validation names an earlier output", () => {
+  const file = (...l: string[]) => run(["disp(f(5))", ...l], {}, 1);
+  assert.match(file("function y = f(x)", "arguments (Output)", "y int8", "end", "arguments (Input)", "x double", "end", "y = x;", "end"),
+    /must come before the arguments \(Output\) block/);
+  assert.match(file("function [a, b] = f(x)", "arguments (Output)", "a double", "b {mustBeGreaterThan(b, a)}", "end", "a = 1; b = 2;", "end"),
+    /validation of the output 'b' cannot refer to the earlier output 'a'/);
+  assert.equal(run(["[a, b] = f(5); disp([a b])", "function [a, b] = f(x)", "arguments", "x double", "end", "arguments (Output)",
+    "a double", "b {mustBeGreaterThan(b, 1)}", "end", "a = 1; b = 2;", "end"]).trim(), "1     2");
+});
