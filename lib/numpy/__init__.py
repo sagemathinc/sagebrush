@@ -4080,6 +4080,10 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
                 return bound(a_min, a_max, out=out, **rest)
             except TypeError:
                 pass
+    where = kw.get("where", True)
+    if where is not True:
+        # (first, as NumPy's: the mask an array converts to by the safe rule, or each item's own truth)
+        where = _where_mask(None, where, None)
     casting = kw.get("casting", "same_kind")
     if casting not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
@@ -4098,14 +4102,22 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     name = "clip" if a_min is not None and a_max is not None else "maximum" if a_min is not None else "minimum"
     # (out= takes the result's dtype only under the casting rule, as NumPy's clip ufunc's output; min and max don't warn)
     _out_cast(name, asarray(r).dtype, out, casting)
-    where = kw.get("where", True)
-    if where is not True and out is not None:
+    if where is not True:
         # (where=: a masked-out element of out keeps its value, as the ufunc's; the mask broadcast to out, never past it)
-        rs, os_ = _builtins.tuple(asarray(r).shape), asarray(out).shape
-        if broadcast_shapes(rs, asarray(where).shape, os_) != os_:
-            raise ValueError("operands could not be broadcast together with shapes %s %s %s"
-                             % (_shape_text(rs), _shape_text(asarray(where).shape), _shape_text(os_)))
-        r = _np.where3(where, r, out)
+        rs = _builtins.tuple(asarray(r).shape)
+        os_ = () if out is None else asarray(out).shape
+        try:
+            shape = broadcast_shapes(rs, where.shape, os_)
+        except ValueError:
+            shape = None
+        if shape is None or out is not None and shape != os_:
+            raise ValueError("operands could not be broadcast together with shapes %s %s%s"
+                             % (_shape_text(rs), _shape_text(where.shape), "" if out is None else " " + _shape_text(os_)))
+        if out is not None:
+            r = _np.where3(where, r, out)
+        elif shape != rs:
+            # (without out= NumPy leaves the masked-out elements uninitialized: here clipped too)
+            r = broadcast_to(asarray(r), shape).copy()
     return _method_result(a, _out(r, out, name))
 
 
@@ -7070,6 +7082,32 @@ def resize(a, new_shape):
     return concatenate([a] * reps)[:n].reshape(shape)
 
 
+def _large_constants(values, dt):
+    """np.pad's constants with integers past 2**53, as Python's: a bool among them an integer, as in the int64 or uint64
+    array NumPy makes of them; None where that array would be of doubles (an integer past int64 beside a negative one,
+    and perhaps for NumPy scalars in a list)"""
+    values = asarray(values.item() if isinstance(values, generic) else values, dtype=object)
+    items = values.ravel().tolist()
+    ints = [v for v in items if isinstance(v, _builtins.int)]
+    if _builtins.any(isinstance(v, generic) for v in items) or ints and _builtins.min(ints) < 0 and 2**63 <= _builtins.max(ints) < 2**64:
+        return None
+    # (single precision rounded once from the integer where NumPy assigns its own scalars, one or two of them; from a
+    # double where it assigns Python's)
+    once = dt in (float32, complex64) and values.ndim < 3 and (values.size == 1 or values.size == 2 and values.shape != (2, 1))
+    r = empty(values.shape, dtype=object)
+    for i, v in enumerate(items):
+        if isinstance(v, _builtins.int):
+            v = _builtins.int(v)
+            extra = _builtins.abs(v).bit_length() - 24
+            if once and extra > 0:
+                # (to 24 bits, half to even)
+                q, rest = _builtins.divmod(v, 1 << extra)
+                half = 1 << extra - 1
+                v = q + (rest > half or rest == half and q & 1) << extra
+        r.flat[i] = v
+    return r
+
+
 def pad(array, pad_width, mode="constant", constant_values=0):
     a = asarray(array)
     widths = asarray(pad_width)
@@ -7080,7 +7118,14 @@ def pad(array, pad_width, mode="constant", constant_values=0):
         raise ValueError("index can't contain negative values")
     if mode == "constant":
         # Each axis has a before and an after value, assigned separately.
-        constants = broadcast_to(asarray(constant_values), (a.ndim, 2)).tolist()
+        try:
+            constants = asarray(constant_values)
+        except NotImplementedError:
+            # (integers past 2**53, which an int64 or uint64 array can't hold: exact for an array that isn't of integers)
+            constants = None if a.dtype.kind in "iu" else _large_constants(constant_values, a.dtype)
+            if constants is None:
+                raise
+        constants = broadcast_to(constants, (a.ndim, 2)).tolist()
     res = a
     for ax, (lo, hi) in enumerate(pw):
         if mode == "constant":
@@ -7473,14 +7518,15 @@ in1d = _removed_alias(_in1d, "in1d", "np.isin")
 
 def intersect1d(a, b, assume_unique=False):
     a, b = asarray(a).ravel(), asarray(b).ravel()
-    dt = result_type(a, b)
-    # Intersection compares the values after promotion, as in concatenate.
-    a, b = a.astype(dt, copy=False), b.astype(dt, copy=False)
-    if dt.kind == "O":
-        return unique(array(sorted(set(a.tolist()) & set(b.tolist())), dtype=dt))
     if not assume_unique:
+        if a.dtype.kind == b.dtype.kind == "O":
+            x, y = a.tolist(), b.tolist()
+            if set(map(type, x)) | set(map(type, y)) in ({str}, {_builtins.int}):
+                # (all text or all integers: one order and one equality, so Python's sets give the same, faster)
+                return array(sorted(set(x) & set(y)), dtype=object)
+        # (each by its own dtype's equality, before a common one makes numbers text: 0.0 and -0.0 are one value)
         a, b = unique(a), unique(b)
-    # (NumPy's: the values next to an equal one in the sorted pair)
+    # (NumPy's: the values next to an equal one in the sorted pair, compared after promotion, as in concatenate)
     both = sort(concatenate((a, b)))
     return both[:-1][both[1:] == both[:-1]]
 
