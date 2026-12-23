@@ -528,7 +528,6 @@ Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/s
 
 | Input | Sage 10.10 | Sagebrush | Why |
 |---|---|---|---|
-| `arctanh(RR(2))` | `NaN` | `0.549306144334055 + 1.57079632679490*I` | Its tanh is 2, and it is the branch of Sage's own `arctanh(2).n()` (`arctanh(CC(2))` is the conjugate there) |
 | `GF(65536, 'a')(['2', '1'])` | `a^2` | `a` | The element is $2 + a$, and $2 = 0$; Sage's own `GF(4, 'a')([2, 1])` is `a` |
 | `GF(131072, 'a')(['-3', '0'])` | `TypeError` | `1` | $-3 = 1$ in characteristic 2 |
 | `u = var('u', domain='real'); log(1 + sqrt(u^6)).is_real()` | `False` | `True` | $1 + \lvert u \rvert^3 \ge 1$, so its logarithm is real |

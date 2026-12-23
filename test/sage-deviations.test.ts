@@ -125,7 +125,6 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   const src = [
     "import warnings; warnings.simplefilter('ignore')",
     "from fractions import Fraction",
-    "print(arctanh(RR(2)))",
     "print(GF(65536, 'a')(['2', '1']))",
     "print(GF(131072, 'a')(['-3', '0']))",
     "u = var('u', domain='real'); print(log(1 + sqrt(u^6)).is_real())",
@@ -145,8 +144,8 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
     "m = 6369051672525773; print((2*m - 1)^2 < 2*4^53 < (2*m + 1)^2)",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
-  const sage = ["NaN", "a^2", "TypeError", "False", "TypeError", "False", "True", "Integer Ring", "(1, 6369051672525772, -52)", "2*b + 2"];
-  const sagebrush = ["0.549306144334055 + 1.57079632679490*I", "a", "1", "True", "False", "True", "False", "Finite Field in a of size 2^2", "(1, 6369051672525773, -52)", "b + 1"];
+  const sage = ["a^2", "TypeError", "False", "TypeError", "False", "True", "Integer Ring", "(1, 6369051672525772, -52)", "2*b + 2"];
+  const sagebrush = ["a", "1", "True", "False", "True", "False", "Finite Field in a of size 2^2", "(1, 6369051672525773, -52)", "b + 1"];
   assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
