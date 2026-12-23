@@ -435,7 +435,9 @@ test("a typed lookup past an attached binding refuses a dataset Rill doesn't hol
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.equal(r.stderr, "Error: Sagebrush's R doesn't support dataset 'Nile' yet\n", src);
+    // (attach()'s message first, as R prints it)
+    assert.equal(r.stderr, "The following object is masked from package:datasets:\n\n    Nile\n\n" +
+                 "Error: Sagebrush's R doesn't support dataset 'Nile' yet\n", src);
   }
   // (one Rill holds is found: exists("rivers", mode = "numeric") is TRUE, as in R)
   assert.equal(rill('attach(list(rivers = "x")); exists("rivers", mode = "numeric")', ROOT).stdout, "[1] TRUE\n");
