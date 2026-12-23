@@ -52,6 +52,8 @@ def token(x):
     if isinstance(x, MReal):
         return ("R", x.prec)
     d = _desc(x)
+    if d is not None and d[0] == "NF":
+        return d + (_m._cyc_elt(x),)
     return d if d is not None and d[0] in ("Z", "Q", "ZX", "QX", "NF", "Str", "Bool") else None
 
 
@@ -64,6 +66,10 @@ def _wider(t, u):
         return 0
     if a == b == "R":
         return 1 if t[1] <= u[1] else -1  # (reals meet at the lower precision)
+    if a == b == "NF" and t[2] and u[2]:
+        return None  # (two cyclotomic fields meet in a third)
+    if a == b == "FF" and _ffwrap(t[1]).p == _ffwrap(u[1]).p:
+        return None  # (they meet in a common field, where _ff_norm puts them)
     for p, q, r in ((t, u, 1), (u, t, -1)):
         if q[0] in _TAKES.get(p[0], ()) or p[0] == "Fun" and _fun_takes(p[1], q):
             return r
@@ -391,7 +397,7 @@ def seq_image(f, s):
         raise _collect_refusal()
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("Undefined sequence element", "map application", True, at)
-    images = [f._image(x) for x in s]
+    images = [f._element_image(x) for x in s]
     _check_map_codomain(f.cod, "map application")
     if images:
         return _seq(images, _image_universe(f.cod, False))
@@ -437,8 +443,9 @@ def cat(a, b, pos):
     if all(isinstance(u, _COLLECTIONS) for u in us) and (us[0] is us[1] or type(us[0]) is type(us[1]) and _m._cmpeq(*us)):
         return MSeq(list(a) + list(b), us[0])
     ws = [witness(s) for s in (a, b) if not _blank(s)]
-    if not ws or any(w is None or token(w) is None for w in ws):
-        return None
+    if not ws or any(w is None or token(w) is None for w in ws) or len({_eq_kind(w) for w in ws}) == 2 and all(
+            isinstance(w, MSet) for w in ws):
+        return None  # (sets with multisets: _cat's own rule)
     old = list(a) + list(b) + ws
     try:
         new = unify(old)

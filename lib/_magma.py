@@ -3746,7 +3746,7 @@ def _map_set_image(mapping, source_set):
     The payloads must match the universe: an integer image into rationals
     becomes a rational element, not an integer with a rational label.
     """
-    images = [mapping._image(element) for element in source_set.ordered()]
+    images = [mapping._element_image(element) for element in source_set.ordered()]
     _check_map_codomain(mapping.cod, "map application")
     universe = _image_universe(mapping.cod, not images)
     if universe is None:
@@ -3862,7 +3862,25 @@ class MMap:
         if isinstance(x, (MSeq, MRange)) and (
                 isinstance(self.dom, _MATRIX_SPACES) or _map_takes(x, self.dom) is _NOCOERCE):
             return _more().seq_image(self, x)
+        if self.graph is not None and isinstance(x, (MSeq, MRange)):
+            # (a sequence that is an element of the domain, [1, 2] the 1/2 of a function field, but none of the
+            # pairs': its elements' images)
+            try:
+                return self._image(x)
+            except MagmaError as e:
+                if not str(e).startswith("Application of map failed"):
+                    raise
+            return _more().seq_image(self, x)
         return self._image(x, structure)
+
+    def _element_image(self, x):
+        """The image of an element of the sequence or set the map is applied to."""
+        try:
+            return self._image(x)
+        except MagmaError as e:
+            if self.graph is not None and str(e).startswith("Application of map failed"):
+                raise MagmaError("Element is not in the domain of the map", "map application")
+            raise
 
     def _image(self, x, structure=False):
         """The image of the one element x of the domain (never of a sequence's or set's elements: f([[1, 2]]) is an
@@ -3872,7 +3890,12 @@ class MMap:
             equal = _cmpeq if structure else _eq
             if not structure:
                 # (as the pairs' first elements were, _validate_map_graph: 1/1 and 6 are the 1 of Integers(5))
-                x = _map_takes(x, self.dom)
+                try:
+                    x = _matrix_coerce(self.dom, x) if isinstance(self.dom, _MATRIX_SPACES) else _map_takes(x, self.dom)
+                except MagmaError as e:
+                    if "not supported yet" in str(e):
+                        raise
+                    x = _NOCOERCE
                 if x is _NOCOERCE:
                     raise MagmaError("Application of map failed", "map application")
             for source, target in self.graph:
@@ -6521,7 +6544,7 @@ def _set_sides(a, b, op, pos, message):
     of that universe when it is known (else None), as (a, b, A, B, w) (set_sides, lib/_magma_universe.py)."""
     if all((u is None or u is _ZZ) and (s.items or getattr(s, "_wit", None) is None) and all(type(x) is int for x in s.items)
            for s in (a, b) for u in (_fixed_universe(s),)):
-        return a, b, a, b, None
+        return a, b, a, b, 0 if a.items and b.items else None
     return _more().set_sides(a, b, op, pos, message)
 
 
