@@ -31,9 +31,9 @@ def _labels(x, which):
     if is_df(x):
         from .frames import _is_auto_rows
         rn = x.attrs["row.names"]
-        if which == 0 and (_is_auto_rows(rn) or rn.type != "character"):
-            return None
-        return (rn if which == 0 else x.attrs["names"]).data
+        if which:
+            return x.attrs["names"].data
+        return None if _is_auto_rows(rn) else rn.data if rn.type == "character" else [str(i) for i in rn.data]
     dn = x.attrs.get("dimnames")
     return None if dn is None or dn.data[which] is NULL else dn.data[which].data
 

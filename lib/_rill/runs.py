@@ -5,6 +5,7 @@ box; the manual's page "rle").  Loaded at the first call of one or at the first 
   or a NaN equals nothing, so each is a run of its own.  Where x has names, a run's value has its last element's and its
   length that of the element after it ("" at the end).
 - inverse.rle(x) repeats x$values by x$lengths, names dropped.
+- A value whose class has "rle" among others prints so too, unless a class before it is one of R's, which is refused.
 - It prints as "Run Length Encoding" and two lines as str() writes them, numbers to digits significant digits.
 - The builtins of USER_OK (attrs.py) take the value as they do a list with a class of the user's own; the rest refuse it.
 Refused: rle() of a list or a data frame; inverse.rle() of lengths or values with a class or extents.
@@ -18,10 +19,6 @@ from .onneed import on_need, value
 from .values import NULL, Lang, RList, RVector, chr_, cplx_na, int_, sym, user_marked
 
 FIELDS = ("lengths", "values")
-
-
-def is_rle(v):
-    return isinstance(v, RList) and bool(v.attrs) and "class" in v.attrs and list(v.attrs["class"].data) == ["rle"]
 
 
 def rle(sess, call, args):
@@ -43,8 +40,9 @@ def rle(sess, call, args):
             ends.append(n - 1)
         lengths = int_([b - a for a, b in zip([-1, *ends], ends)])
         values = RVector(x.type, [x.data[i] for i in ends])
-        if names is not None and n:
-            lengths.attrs = {"names": chr_([names[i + 1] if i + 1 < n else "" for i in ends])}
+        if names is not None:
+            if n:
+                lengths.attrs = {"names": chr_([names[i + 1] if i + 1 < n else "" for i in ends])}
             values.attrs = {"names": chr_([names[i] for i in ends])}
         return RList([lengths, values], {"names": chr_(list(FIELDS)), "class": chr_(["rle"])})
 
@@ -103,7 +101,11 @@ def print_rle(sess, args):
 
 def show(sess, v, digits=None):
     """Write v as R prints it."""
+    from .attrs import _rs_class
     from .strs import _vector_bound, _vector_line
+    classes = v.attrs["class"].data
+    if any(_rs_class(c) for c in classes[:list(classes).index("rle")]):
+        raise NotSupported("printing an rle() value with another of R's classes before it")
     digits = sess.options["digits"] if digits is None else digits
     scipen, width = sess.options["scipen"], sess.options["width"]
     parts = [_field(v, name) for name in FIELDS]

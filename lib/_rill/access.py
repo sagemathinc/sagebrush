@@ -108,6 +108,12 @@ def index(sess, call, args):
     from .frames import index_df, is_df
     if isinstance(args[0][1], REnv):
         raise RError("object of type 'environment' is not subsettable", call)
+    if len(args) == 2 and args[1][0] == "drop":
+        # (x[drop =] has no subscript: a matrix is itself, whatever drop is, R 4.5.3)
+        if is_df(args[0][1]):
+            raise NotSupported("`[` of a data frame with drop = alone")
+        if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or ()) and "levels" not in args[0][1].attrs:
+            return args[0][1]
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
     from .mat import dims
@@ -323,26 +329,31 @@ def _matrix_index(x, subscripts, call):
 
 
 def _cells(i, extents, call):
-    """The positions, from 1, that the rows of matrix i name, a subscript for each of the extents in each row: a row
-    with a zero names none, one with an NA an NA (R 4.5.3).  A number past the integers, which R takes as NA with a
-    warning, is refused, wherever it stands."""
+    """The positions, from 1, that the rows of matrix i name, a subscript for each of the extents in each row.  A row's
+    subscripts are read in turn: the first that is NA makes it an NA, a zero makes it name none, a negative one or one
+    past its extent is the error, whatever the ones after it are (R 4.5.3).  A number past the integers, which R takes
+    as NA with a warning, is refused, wherever it stands."""
     if any(e is not None and e == e and (math.isinf(e) or abs(int(e)) > _INT_MAX) for e in i.data):
         raise NotSupported("a matrix subscript past the integer range")
     n, out = len(i.data) // len(extents), []
     for r in range(n):
-        subs = [i.data[r + k * n] for k in range(len(extents))]
-        subs = [None if e is None or e != e else int(e) for e in subs]
-        if any(e is not None and e < 0 for e in subs):
-            raise RError("negative values are not allowed in a matrix subscript", call)
-        if any(e is not None and e > m for e, m in zip(subs, extents)):
-            raise RError("subscript out of bounds", call)
-        if 0 in subs:
-            continue
-        at, step = 0, 1
-        for e, m in zip(subs, extents):
-            at = None if at is None or e is None else at + (e - 1) * step
+        at, step = 1, 1
+        for k, m in enumerate(extents):
+            e = i.data[r + k * n]
+            if e is None or e != e:
+                out.append(None)
+                break
+            e = int(e)
+            if not e:
+                break
+            if e < 0:
+                raise RError("negative values are not allowed in a matrix subscript", call)
+            if e > m:
+                raise RError("subscript out of bounds", call)
+            at += (e - 1) * step
             step *= m
-        out.append(None if at is None else at + 1)
+        else:
+            out.append(at)
     return RVector("integer", out)
 
 

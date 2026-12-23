@@ -86,7 +86,9 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
         from .noquote import show
         show(sess, v, digits, width, max_print, given)
         return
-    if list(getattr(v.attrs.get("class"), "data", ())) == ["rle"] and isinstance(v, RList):
+    if "rle" in getattr(v.attrs.get("class"), "data", ()):
+        if not isinstance(v, RList):
+            raise NotSupported('printing a vector of class "rle"')
         from .runs import show
         show(sess, v, digits)
         return

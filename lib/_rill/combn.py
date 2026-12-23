@@ -7,7 +7,8 @@ call.
 - FUN is called on each combination (which keeps x's names, a factor's levels and a Date's class) with combn()'s further
   arguments, and must be a function.  With simplify = TRUE the results are put together by the first one's extents: a
   vector for single values, a matrix for vectors, an array of one more extent for matrices, their names dropped; a
-  shorter result is repeated to the first one's length when it divides that.  simplify = FALSE gives a list.
+  shorter result is repeated to the first one's length when it divides that.  simplify = FALSE gives a list, a
+  place shorter for each NULL that FUN gave before its end: the results are put in one by one, as by [[<-.
 - A factor's matrix is a factor with extents; a Date's is its numbers of days.
 Refused: lists and data frames where a matrix is asked, x with another class, FUN's results that are lists, factors or
 of a kind a matrix can't hold.
@@ -102,21 +103,27 @@ def _taker(x):
     return take
 
 
-def _joined(results, count, call):
-    """combn()'s simplified result of FUN's results."""
-    from .base import coerce_elt
-    first = results[0]
+def _fits(first, r, call):
+    """Whether r, a result of FUN, goes beside the first: R puts each in its place before the next call of FUN."""
     if first is NULL:
         raise RError("'data' must be of a vector type, was 'NULL'", call)
-    for r in results:
-        if r is not NULL and (not isinstance(r, RVector) or r.attrs and "class" in r.attrs and not (
-                has_class(r, "Date") or has_class(r, "difftime"))):
-            raise NotSupported("combn(simplify = TRUE) of these results of FUN")
-    size, dim = len(first), (first.attrs or {}).get("dim")
-    if not size and any(r is NULL or len(r) for r in results):
+    if r is not NULL and (not isinstance(r, RVector) or r.attrs and "class" in r.attrs and not (
+            has_class(r, "Date") or has_class(r, "difftime"))):
+        raise NotSupported("combn(simplify = TRUE) of these results of FUN")
+    size, n = len(first), 0 if r is NULL else len(r)
+    if not size and (r is NULL or n):
         raise NotSupported("combn(simplify = TRUE) of results without elements and others")
-    if any(r is NULL or size and (not len(r) or size % len(r)) for r in results):
+    if size and r is not NULL and not n:
+        raise RError("replacement has length zero", call)
+    if size and (not n or size % n):
         raise RError("number of items to replace is not a multiple of replacement length", call)
+
+
+def _joined(results, count, call):
+    """combn()'s simplified result of FUN's results, which fit the first."""
+    from .base import coerce_elt
+    first = results[0]
+    size, dim = len(first), (first.attrs or {}).get("dim")
     widest = max((r.type for r in results), key=ORDER.index)
     # (numbers made strings are their text, long at a large scipen, a shorter result's repeated: mem.text_extra)
     text = sum(size // len(r) * mem.text_extra(r, widest) for r in results if len(r))
@@ -147,7 +154,13 @@ def _steps(sess, call, args):
         raise RError("'FUN' must be a function or NULL", call)
     count = _count(n, k)
     if count is None:
-        if fun is NULL and simplify and x is not NULL:
+        if simplify:
+            # (FUN is called once, for the extents)
+            first = fun if fun is NULL else (
+                yield _invoke(fun, [(None, _taker(x)(range(k)))], extra))
+            sess.warn("NAs introduced by coercion to integer range", call)
+            if fun is not NULL:
+                _fits(first, first, call)
             raise RError("invalid 'ncol' value (too large or NA)", call)
         raise NotSupported("combn() with more than %d combinations" % INT_MAX)
     t = "integer" if isinstance(x, range) else "list" if x is NULL else x.type
@@ -174,11 +187,19 @@ def _steps(sess, call, args):
     # (each combination's elements are held while its result may be one of them; the results' list)
     # (and the positions they are taken from)
     with mem.reserve(k * count, t, (count, "list"), (n if k else 0, "integer")):
-        results = []
-        for at in itertools.combinations(range(n), k) if k else [()]:
+        results, length = [], count
+        for i, at in enumerate(itertools.combinations(range(n), k) if k else [()]):
             v = take(at)
-            results.append(v if fun is NULL else (yield _invoke(fun, [(None, v)], extra)))
-        return _joined(results, count, call) if simplify else RList(results)
+            v = v if fun is NULL else (yield _invoke(fun, [(None, v)], extra))
+            results.append(v)
+            if simplify:
+                _fits(results[0], v, call)
+            elif v is not NULL:
+                length = max(length, i + 1)
+            elif i < length:
+                # (a NULL takes its place out of the list, which starts with one for each combination)
+                length -= 1
+        return _joined(results, count, call) if simplify else RList(results[:length])
 
 
 ENTRIES = {"combn": on_need("combn", _steps)}

@@ -193,7 +193,8 @@ def _users(sess, generic, v):
             if passed is not None:
                 raise NotSupported("%s() of a %s that is also a %s" % (generic, passed, c))
             return found + (classes[i:],)
-        if passed is None and _rs_class(c):
+        if passed is None and (_rs_class(c) or generic == "print" and c == "rle"):
+            # (R's own method for c comes before those of the classes after it; rle()'s value has one for print alone)
             passed = c
     # (then the user's own default, R 4.5.3: c.default <- function(...) "D"; an operator's and a group's have none)
     f = None if generic in GROUP or passed is not None else find_method(sess, generic + ".default", sess.frame)

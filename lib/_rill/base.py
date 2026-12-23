@@ -979,7 +979,7 @@ def print_(sess, call, args):
     # (quote and right are None where they aren't given: a data frame's defaults are FALSE and TRUE, a vector's TRUE and
     # FALSE, R 4.5.3)
     if len(args) > 1 and any(name == "x" and isinstance(a, RList) and a.attrs and "class" in a.attrs
-                             and list(a.attrs["class"].data) == ["rle"] for name, a in args):
+                             and "rle" in a.attrs["class"].data for name, a in args):
         from .runs import print_rle
         return print_rle(sess, args)
     v, digits, width, max_print, quote, right, gap = NULL, None, None, None, None, None, 1
