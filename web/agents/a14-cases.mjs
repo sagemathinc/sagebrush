@@ -210,8 +210,8 @@ const RECORD_KEYS = "agent,grant,leftAt,page,pairingId,port,session,v,workspace"
 
 // ---- a browser: one Chrome, its CDP over the browser socket, pages attached in flat sessions
 // (Chrome ended on every way out, a signal included: launchChrome, web/test-port.mjs)
-export async function browser() {
-  const { chrome, profile, close } = launchChrome("sb-a14-", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+export async function browser({ args = [] } = {}) {
+  const { chrome, profile, close } = launchChrome("sb-a14-", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", "--window-size=1280,900", ...args, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let ws;
   try {
     const port = await devtoolsPort(profile, undefined, { child: chrome });

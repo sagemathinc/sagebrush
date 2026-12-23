@@ -1,0 +1,42 @@
+{
+ "lib/_sage_nfgalois.py :: FieldGroup._closure :: raise NotImplementedError(\"explicit normal closure is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nfgalois.py :: FieldGroup.ramification_breaks :: raise NotImplementedError(\"higher wild ramification groups are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nfgalois.py :: _fixed_generator :: raise NotImplementedError(\"no single power trace generates this fixed field\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nfgalois.py :: closure :: raise NotImplementedError(\"explicit normal closure of this non-Galois field is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nfgalois.py :: optimized :: raise NotImplementedError(\"optimized representation requires a quadratic number field\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nfgalois.py :: splitting :: raise NotImplementedError(\"absolute polynomial reduction beyond quadratic fields\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nfgalois.py :: splitting :: raise NotImplementedError(\"absolute reduction of a compositum\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nfgalois.py :: splitting :: raise NotImplementedError(\"splitting field of this polynomial is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nfgalois.py :: splitting :: raise NotImplementedError(\"splitting field requires rational coefficients\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ },
+ "lib/_sage_nfgalois.py :: subfields :: raise NotImplementedError(\"intermediate fields require a cyclic or biquadratic field\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
+ }
+}

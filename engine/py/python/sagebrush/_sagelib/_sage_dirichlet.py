@@ -617,8 +617,11 @@ class DirichletGroup:
         return int(K.discriminant()) if self._custom_field() and _nf_embedded(K) and K.degree() == 2 else None
 
     def _embedding_given(self):
-        """Whether the values are in a NumberField made with an embedding."""
-        return self._custom_field() and self._base._embedding_given
+        """Whether the values are in a field with another embedding than a QuadraticField has by itself."""
+        from _sage_nf import QuadraticField, _nf_embedded
+        K = self._base
+        return (self._custom_field() and _nf_embedded(K)
+                and not (K.degree() == 2 and K._uf[1:] == (0, 1) and K == QuadraticField(-K._uf[0], K._name)))
 
     def _embedded_field(self):
         """For an embedded number field of the values that is no CyclotomicField: its degree with its
@@ -626,7 +629,7 @@ class DirichletGroup:
         an embedding."""
         from _sage_nf import _nf_embedded
         K = self._base
-        if not self._custom_field() or not (K._embedding_given or _nf_embedded(K)):
+        if not self._custom_field() or not _nf_embedded(K):
             return None
         n, w = K.degree(), self._roots()
         return n, int(K.discriminant()) if n == 2 else w if _phi(w) == n else 0
