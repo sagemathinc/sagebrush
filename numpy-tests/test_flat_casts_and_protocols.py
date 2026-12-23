@@ -276,3 +276,16 @@ for name, k in {"range": range(0, 12, 5), "empty range": range(0), "back": range
         return a.tolist()
     show(f"flat[{name}]", lambda: np.arange(12).reshape(3, 4).flat[k])
     show(f"flat[{name}] = 0", store)
+
+# ---- a complex array cast by same_value is an array of its own, laid out as any cast
+for name, a in {"1-d": np.array([1 + 0j, 2]), "c8": np.array([1 + 0j, 2], "c8"), "0-d": np.array(3 + 0j),
+                "F": np.array([[1 + 0j, 2], [3, 4]], order="F"), "back": np.arange(3).astype(complex)[::-1]}.items():
+    for dt in (float, "f4", "i8", complex):
+        for order in "KACF":
+            for copy in (False, True):
+                def run():
+                    x = a.copy(order="K")
+                    r = x.astype(dt, order=order, casting="same_value", copy=copy)
+                    r[...] = 7
+                    return r is x, x.tolist(), r.dtype, r.flags.c_contiguous, r.flags.f_contiguous
+                show(f"same_value {name} {dt} {order} {copy}", run)

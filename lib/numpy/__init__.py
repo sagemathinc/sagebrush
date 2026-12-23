@@ -9337,7 +9337,12 @@ def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
         dtype = _np_dtype(dtype)
         _same_value(self, dtype)
         if self.dtype.kind == "c" and dtype.kind in "iuf":
-            self = self.real  # (the warning given, the imaginary parts all 0)
+            # (the warning given, the imaginary parts all 0: a cast, never a view of the real parts; order A is F for an
+            # F-ordered array)
+            order = _array_order(order)
+            if order == "A":
+                order = "F" if self.flags.fnc else "C"
+            self, copy = self.real, True
     else:
         dtype = _np_dtype(dtype)
         if not can_cast(self.dtype, dtype, casting=casting):
