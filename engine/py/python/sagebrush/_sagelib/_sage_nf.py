@@ -1264,17 +1264,6 @@ def _inexact_number(b):
     return _sage_ff._inexact(b) is not None
 
 
-def _polynomial_pair(a, b):
-    """(a, b) in the polynomial ring over a's field K that b's ring over ZZ or
-    QQ extends to (K[t] for QQ[t]), or None when b is no such polynomial: b is
-    not read in the generator of K, though K(b) converts it so."""
-    from _sage_poly import Polynomial
-    if isinstance(b, Polynomial):
-        R = _sa().PolynomialRing(a._K, b.variable_name())
-        return R(a), R(b.list())
-    return None
-
-
 def _not_scalar(x):
     """Whether x is a sequence, matrix or polynomial: K(x) may convert it,
     but arithmetic and == do not."""
@@ -1461,9 +1450,6 @@ class NumberFieldElement:
 
     def __add__(self, other):
         _refuse_inexact(self, other, "+")
-        p = _polynomial_pair(self, other)
-        if p is not None:
-            return p[0] + p[1]
         try:
             o = self._coerce(other)
         except TypeError:
@@ -1480,9 +1466,6 @@ class NumberFieldElement:
 
     def __sub__(self, other):
         _refuse_inexact(self, other, "-")
-        p = _polynomial_pair(self, other)
-        if p is not None:
-            return p[0] - p[1]
         try:
             o = self._coerce(other)
         except TypeError:
@@ -1496,9 +1479,6 @@ class NumberFieldElement:
 
     def __mul__(self, other):
         _refuse_inexact(self, other, "*")
-        p = _polynomial_pair(self, other)
-        if p is not None:
-            return p[0] * p[1]
         try:
             o = self._coerce(other)
         except TypeError:
@@ -1538,9 +1518,6 @@ class NumberFieldElement:
 
     def __truediv__(self, other):
         _refuse_inexact(self, other, "/")
-        p = _polynomial_pair(self, other)
-        if p is not None:
-            return p[0] / p[1]
         try:
             o = self._coerce(other)
         except TypeError:
@@ -1550,9 +1527,6 @@ class NumberFieldElement:
 
     def __rtruediv__(self, other):
         _refuse_inexact(self, other, "/", True)
-        p = _polynomial_pair(self, other)
-        if p is not None:
-            return p[1] / p[0]
         # (by coercion, as the other operations: another field's element is
         # refused, though K(x) converts a rational one)
         try:
