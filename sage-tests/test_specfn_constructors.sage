@@ -152,6 +152,7 @@ for f in (lambda: 1/Y + vector([c,1]), lambda: vector([c,1]) - 1/Y, lambda: (1/Y
     try: print(f())
     except TypeError: print("TypeError")
 print(1/Y == vector([c,1]), vector([c,1]) == 1/Y)
+print("constant vector", (1/Y)*vector([1,2]), vector([1,2])*(1/Y), vector([1,2])/Y, (1/Y)*vector(QQ,[1/2,0]))
 print("dictionaries", [(v, v.base_ring()) for v in (vector({0:c,1:1}), vector({0:RR(2),2:1}), vector({0:GF(5)(2),2:1}), vector({1:1/2}), vector({3:7}), vector({}), vector(QQ,{0:1,2:3}), vector(GF(5),{1:7}), vector(RDF,{1:2}))])
 
 from sympy import Function, symbols
@@ -287,6 +288,28 @@ for k in QQ, QuadraticField(2,'g'), CyclotomicField(3), c.parent(), GF(7):
             print("symbolic", name, f())
         except TypeError:
             print("symbolic", name, "TypeError")
+# A symbolic entry is in a field of rational functions only by the field's own variable.
+S, s, t = SR.var('S'), SR.var('s'), SR.var('t')
+for k in QuadraticField(2,'g'), c.parent(), CyclotomicField(3), GF(7):
+    L = Frac(k['t'])
+    for name, f in (("other", lambda: L(S)), ("own", lambda: L(t)), ("both", lambda: L(S+t)), ("denominator", lambda: L(1,S)), ("own denominator", lambda: L(1,t+1)), ("constant", lambda: L(S-S+t-t))):
+        try:
+            print("converted", name, f())
+        except (TypeError, NotImplementedError):
+            print("converted", name, False)
+for k in QuadraticField(2,'g'), c.parent():
+    L = Frac(k['t'])
+    for name, f in (("two", lambda: vector(L,[S,s])), ("one", lambda: vector(L,[S,1])), ("sum", lambda: vector(L,[1,S+t])), ("dictionary", lambda: vector(L,{0:S,1:s})), ("own", lambda: vector(L,[t,t^2+1])), ("field's", lambda: vector(L,[L.gen(),1]))):
+        try:
+            print("explicit field", name, f())
+        except (TypeError, NotImplementedError):
+            print("explicit field", name, False)
+L = Frac(GF(9,'g')['t'])
+for name, f in (("other", lambda: L(S)), ("both", lambda: L(S+t)), ("denominator", lambda: L(1,S))):
+    try:
+        print("over GF(9)", name, f())
+    except TypeError:
+        print("over GF(9)", name, False)
 # A symbolic variable is the ring's own one or none, and a vector is no list of coefficients.
 x, y, T = SR.var('x'), SR.var('y'), SR.var('T')
 def entries(f):
