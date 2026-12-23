@@ -339,6 +339,8 @@ class Vector(list):
             # (a quotient of rationals is a vector over QQ, integral entries
             # too: vector([2, 4]) / 2 is (1, 2) over QQ, the correctness review's CORR-DE2-2)
             w._ring = _sa().QQ
+            if self._ring is _sa().QQ:
+                w._space = self._space
             return w
         else:
             if _is_symbolic_function(other):
