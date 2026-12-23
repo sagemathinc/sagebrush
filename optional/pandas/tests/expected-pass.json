@@ -58,6 +58,7 @@
   "test_float32.py",
   "test_frame_arith.py",
   "test_frame_columns_only.py",
+  "test_frame_mixed_labels.py",
   "test_frame_small_int_arrays.py",
   "test_get_dummies.py",
   "test_getitem.py",
@@ -67,6 +68,7 @@
   "test_groupby_keys.py",
   "test_groupby_mixed_keys.py",
   "test_groupby_stats.py",
+  "test_index_bitwise.py",
   "test_index_compare.py",
   "test_index_compare_arrays.py",
   "test_info.py",
@@ -124,5 +126,6 @@
   "test_value_counts_divergences.py",
   "test_value_counts_flags.py",
   "test_value_counts_objects.py",
+  "test_zero_d_values.py",
   "test_zz_grader_probe.py"
 ]

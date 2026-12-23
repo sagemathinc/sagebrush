@@ -18,7 +18,7 @@ import numpy as np
 
 from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
-from ._pd_dtypes import is_missing, infer, resolve_dtype, STR, INTS, FLOATS
+from ._pd_dtypes import is_missing, infer, resolve_dtype, STR, INTS, FLOATS, unzero
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
 
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
@@ -140,6 +140,7 @@ class Index(object):
         return iter(self.tolist())
 
     def __getitem__(self, i):
+        i = unzero(i)
         if isinstance(i, slice) and isinstance(self, RangeIndex):
             r = range(self._pd_start, self._pd_stop, self._pd_step)[i]
             return RangeIndex(r.start, r.stop, r.step, name=self._pd_name)
@@ -245,6 +246,7 @@ class Index(object):
         return p
 
     def __contains__(self, key):
+        key = unzero(key)
         try:
             self._pd_scalar_positions(key)
             return True
@@ -385,6 +387,38 @@ class Index(object):
                 raise ValueError("Index data must be 1-dimensional")
             return Index(v.astype(np.float32) if v.dtype == np.float16 else v, name=label)
         return tuple(wrap(v) for v in r) if isinstance(r, tuple) else wrap(r)
+
+    def _bitwise(self, op, a, b):
+        """a op b for &, | and ^, self one of the two: a Series' operator on the labels, by place."""
+        from ._pd_frame import DataFrame
+        from ._pd_series import Series
+        other = b if a is self else a
+        if isinstance(other, (Series, DataFrame)):
+            return NotImplemented
+        label = self._pd_name
+        if isinstance(other, Index):
+            label = label if other._pd_name == label else None
+        a, b = (Series(x, name=None) if x is self else np.asarray(x) if isinstance(x, Index) else x for x in (a, b))
+        r = op(a, b)
+        return r if r is NotImplemented else Index(np.asarray(r), name=label)
+
+    def __and__(self, o):
+        return self._bitwise(operator.and_, self, o)
+
+    def __rand__(self, o):
+        return self._bitwise(operator.and_, o, self)
+
+    def __or__(self, o):
+        return self._bitwise(operator.or_, self, o)
+
+    def __ror__(self, o):
+        return self._bitwise(operator.or_, o, self)
+
+    def __xor__(self, o):
+        return self._bitwise(operator.xor, self, o)
+
+    def __rxor__(self, o):
+        return self._bitwise(operator.xor, o, self)
 
     __hash__ = None
 
