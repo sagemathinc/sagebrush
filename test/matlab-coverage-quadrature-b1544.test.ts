@@ -94,13 +94,14 @@ test("quad: values at the ends of the double range, the evaluation limit there, 
     "q = quad(@(x) 2^1016+3e-323i+0*x, 0, 1); fprintf('%d %d\\n', real(q) == 2^1016, imag(q) == 3e-323);",
     "q = quad(@(x) 1+2^-1074*1i*(x==2^998), 0, 2^1000); fprintf('%.12f\\n', imag(q)*2^74*45/16);",
     "q = quad(@(x) realmax*sin(x), 0, 5, 1e300); fprintf('%.6f\\n', q/realmax);",
+    "q = quad(@(x) realmax*sin(x)+2.4e-320i, 0, 5, 1e300); fprintf('%.6f %.3g\\n', real(q)/realmax, imag(q));",
     "q = quad(@(x) (0.8*realmax)*(1+1i)+0*x, 0, 1); fprintf('%.6f %.6f\\n', real(q)/realmax, imag(q)/realmax);",
     "lastwarn(''); [q, n] = quad(@(x) 2^1022*(1.9+0.05*sin(1e5*x)), 0, 1, 1); fprintf('%d %d %d\\n', abs(q/2^1022 - 1.9) < 0.05, n, contains(lastwarn, 'evaluations'));",
     "lastwarn(''); [q, n] = quad(@(x) exp(x), 0, 1, 0); fprintf('%.14f %d %d\\n', q, n, isempty(lastwarn));",
     "lastwarn(''); [q, n] = quad(@(x) exp(1.5*x), -0.5, 1, 0); fprintf('%.14f %d %d\\n', q, n, isempty(lastwarn));",
   ].join("\n")));
   assert.deepEqual(out.filter((l) => !l.startsWith("Warning")), [
-    "1.33333333333333 5", "1 13", ((1 - Math.cos(7)) / 7).toFixed(10) + " 1", "1 1", "1.000000000000", (1 - Math.cos(5)).toFixed(6), "0.800000 0.800000", "1 10001 1",
+    "1.33333333333333 5", "1 13", ((1 - Math.cos(7)) / 7).toFixed(10) + " 1", "1 1", "1.000000000000", (1 - Math.cos(5)).toFixed(6), (1 - Math.cos(5)).toFixed(6) + " 1.2e-319", "0.800000 0.800000", "1 10001 1",
     ((Math.E - 1)).toFixed(14) + " 4097 1", ((Math.exp(1.5) - Math.exp(-0.75)) / 1.5).toFixed(14) + " 8193 1",
   ]);
 });

@@ -1188,9 +1188,12 @@ def quad_(nargout, fun, *args):
             result = q
     q = result
     if not isfinite(q) and all(map(isfinite, parts)):
-        # (only a partial sum overflowed: the parts added again, scaled)
-        re, im = (_math.fsum(2.0 ** -16 * v for v in p) * 2.0 ** 16 for p in ([v.real for v in parts], [v.imag for v in parts]))
-        q = complex(re, im) if isinstance(q, complex) else re
+        # (only a partial sum overflowed: that part's values added again, scaled)
+        def total(v, vs):
+            return v if _math.isfinite(v) else _math.fsum(2.0 ** -16 * u for u in vs) * 2.0 ** 16
+
+        re = total(q.real, [v.real for v in parts])
+        q = complex(re, total(q.imag, [v.imag for v in parts])) if isinstance(q, complex) else re
     out = _m._canon(np.array([[q]], dtype=np.complex64 if cplx[0] else np.float32)) if single else q
     return out if nargout <= 1 else [out, float(count[0])][:nargout]
 
