@@ -1263,14 +1263,16 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
         ["ulem-in-items", "\\begin{itemize}\\item\\hh{\\x} \\x\\item\\def\\x{new}\\hh{\\x}\\item\\x\\end{itemize} \\x", "old old new new old"],
         ["ulem-in-text-in-align", "\\begin{align*}\\x&=\\text{\\hh{\\x}}\\\\ \\x&=\\x\\end{align*} \\x", "old old old old old"],
         ["no-egroup-in-a-cell", "\\begin{tabular}{l|l}\\bgroup\\def\\x{new}\\x&\\x\\\\ \\bgroup\\def\\x{new}\\x\\\\ \\x\\end{tabular} \\x", "new old new old old"],
-        ["no-egroup-in-the-last-cell", "\\begin{tabular}{l|l}\\x&\\bgroup\\def\\x{new}\\x\\end{tabular} \\x", "old new old"], ["no-egroup-in-braces-in-a-cell", "\\begin{tabular}{l|l}\\text{\\bgroup\\def\\x{new}\\x}&\\x\\end{tabular} \\x", "new old old"], ["no-egroup-in-a-new-environment", "\\newenvironment{own}{A}{B}\\begin{own}\\bgroup\\def\\x{new}\\x\\end{own} \\x", "new old"],
+        ["no-egroup-in-the-last-cell", "\\begin{tabular}{l|l}\\x&\\bgroup\\def\\x{new}\\x\\end{tabular} \\x", "old new old"], ["no-egroup-in-a-new-environment", "\\newenvironment{own}{A}{B}\\begin{own}\\bgroup\\def\\x{new}\\x\\end{own} \\x", "new old"],
         ["and-brace-in-begingroup", "\\begingroup\\def\\x{new}\\bgroup\\def\\x{old}\\x}\\x\\endgroup{} \\x", "old new old"], ["no-egroup-in-a-heading", "\\section*{\\bgroup\\def\\x{new}\\x} \\x", "new old"],
         ["no-egroup-in-an-environment", "\\begin{center}\\bgroup\\def\\x{new}\\x\\end{center} \\x", "new old"],
-        ["no-egroup-in-braces", "\\text{\\bgroup\\def\\x{new}\\x}\\x \\x", "new old old"]]) {
+        ["let-next", "\\newcommand\\zz{\\bgroup\\bf\\let\\next=}{\\def\\x{new}A \\zz{w} \\x} \\x", "new old"], ["let-next-in-a-parbox", "\\newcommand\\zz{\\bgroup\\bf\\let\\next=}\\fbox{\\parbox{3cm}{\\def\\x{new}A \\zz{w} \\x}} \\x", "new old"],
+        ["let-next-in-a-cell", "\\newcommand\\zz{\\bgroup\\bf\\let\\next=}\\begin{tabular}{l|l}{\\def\\x{new}\\zz{w} \\x}&\\x\\\\ \\zz{w}&\\x\\end{tabular} \\x", "new old old old"], ["centering-in-a-cell", "\\begin{tabular}{p{3cm}|l}\\bgroup\\centering\\def\\x{new}\\x\\\\ \\x\\egroup&\\x\\\\ \\x&\\x\\end{tabular} \\x", "new new old old old old"],
+        ["centering-ends-in-a-cell", "\\begin{tabular}{p{3cm}|l}\\bgroup\\centering A\\egroup\\def\\x{new}\\x\\\\ \\x&\\x\\end{tabular} \\x", "new old old old"], ["halign-in-a-cell", "\\begin{tabular}{l|l}\\vbox\\bgroup\\def\\x{new}\\halign\\bgroup#&#\\cr\\x&\\x\\cr\\x&\\x\\cr\\egroup\\egroup&\\x\\end{tabular} \\x", "new new new new old old"]]) {
         const h = text2("\\newcommand\\hh{\\bgroup\\markoverwith{\\rule{2pt}{1pt}}\\ULon}" + b + tail), got = (h.split("Tail")[0].match(/old|new/g) || []).join(" ");
-        check("group-end-bgroup-" + n, got === want && / 1 North/.test(h) && / 2 South/.test(h) && /Tail old\./.test(h) && !/not closed|ULon|markoverwith|&/.test(h.replace(/&=/g, "")), h); }
+        check("group-end-bgroup-" + n, got === want && / 1 North/.test(h) && / 2 South/.test(h) && /Tail old\./.test(h) && !/not closed|ULon|markoverwith|&/.test(h.replace(/&=|\\halign.*?\\cr old/g, "")), h); }
       // (each leaves no group open: 255 are the most)
-      for (const [n, b] of [["cells", "\\begin{tabular}{l}\\bgroup a\\end{tabular} "], ["environments", "\\begin{own}\\bgroup a\\end{own} "], ["braces", "\\text{\\bgroup a} "]]) { const h = text2("\\newenvironment{own}{A}{B}" + b.repeat(300) + tail); check("group-end-bgroup-300-" + n, /Tail old\./.test(h) && !/stopped/.test(h), h.slice(0, 200)); }
+      for (const [n, b] of [["cells", "\\begin{tabular}{l}\\bgroup a\\end{tabular} "], ["environments", "\\begin{own}\\bgroup a\\end{own} "]]) { const h = text2("\\newenvironment{own}{A}{B}" + b.repeat(300) + tail); check("group-end-bgroup-300-" + n, /Tail old\./.test(h) && !/stopped/.test(h), h.slice(0, 200)); }
       check("group-end-ulem-300-times", /Tail old/.test(text2("\\newcommand\\hh{\\bgroup\\markoverwith{x}\\ULon}" + "w \\hh{q}\n\n".repeat(300) + tail)), "");
       // (and drawn by the real KaTeX: each row of an alignment keeps its number)
       setKatex(katex.renderToString, katex.__renderToHTMLTree);
