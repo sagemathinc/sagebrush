@@ -113,3 +113,18 @@ print(bad[:3])
 `, 180000);
   assert.equal(out, "[]\n");
 });
+
+test("a centralizer and a normalizer match points, not positions, across domains", () => {
+  // (Sage 10.10 gives (3,4) and the whole group: sage-tests/test_permgroup_labels.deviations.md)
+  const out = sage(`
+C = SymmetricGroup([2,3,4]).centralizer(SymmetricGroup(4)((2,3)))
+N = SymmetricGroup([3,4,5]).normalizer(SymmetricGroup(4))
+print(C.gens(), C.order(), N.gens(), N.order())
+for G, H in [(SymmetricGroup([2,3,4]), SymmetricGroup(4)), (SymmetricGroup(4), SymmetricGroup([2,3,4])), (SymmetricGroup(['a','b']), SymmetricGroup(['a','b']))]:
+    try:
+        print(G.intersection(H))
+    except NotImplementedError:
+        print('refused')
+`, 60000);
+  assert.equal(out, "((2,3),) 2 ((3,4),) 2\nrefused\nrefused\nrefused\n");
+});

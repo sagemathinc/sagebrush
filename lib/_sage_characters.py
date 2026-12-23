@@ -302,7 +302,7 @@ class ClassFunction:
             raise AttributeError("expected a permutation group element")
         try:
             return self._v[self._group._class_index(g)]
-        except ValueError:
+        except (ValueError, KeyError):
             from sage_all import GAPError
             raise GAPError("argument outside the character domain") from None
 
@@ -332,9 +332,10 @@ class ClassFunction:
             raise ValueError("different character domains")
         a, b = self._v, other._v
         if self._group is not other._group:
+            from sage_permgroup import _same_positions
             reps = self._group.conjugacy_classes_representatives()
             if reps != other._group.conjugacy_classes_representatives():
-                b = [other(g) for g in reps]
+                b = [other(_same_positions(g, other._group)) for g in reps]
         if self._K is not other._K:
             n = lcm(self._K._cyclotomic_order, other._K._cyclotomic_order)
             admit("Class function arithmetic", len(a)*256*n)

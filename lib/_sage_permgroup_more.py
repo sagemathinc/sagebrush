@@ -88,6 +88,15 @@ def _made(G, gens, order):
     return H
 
 
+def _on_points(G, S):
+    """The images of S's generators on G's points: the same point can have
+    another position in S. None when S moves a point that G doesn't have."""
+    try:
+        return [tuple(G._images(g)) for g in S.gens()]
+    except (KeyError, ValueError):
+        return None
+
+
 def _need_group(H):
     from sage_permgroup import PermutationGroup
     if not isinstance(H, PermutationGroup):
@@ -100,12 +109,12 @@ def cosets(G, S, side):
     if side not in ("right", "left"):
         raise ValueError("side must be 'right' or 'left', not %r" % (side,))
     _need_group(S)
-    n = max(G._n, S._n)
-    if not _contains(n, _gens(G, n), _gens(S, n)):
-        raise ValueError("%s is not a subgroup of %s" % (S, G))
     n = G._n
+    small = _on_points(G, S)
+    if small is None or not _contains(n, _gens(G), small):
+        raise ValueError("%s is not a subgroup of %s" % (S, G))
     elements = sorted(_elements(G, admission("The cosets of a permutation group"), 512 + 64 * n))
-    members = sorted(_pad(h, n)[:n] for h in S._q("elements", limit=int(S.order())))
+    members = sorted(tuple(h) for h in _engine(n, small, "elements", limit=int(S.order())))
     seen, out = set(), []
     for g in elements:
         if g in seen:

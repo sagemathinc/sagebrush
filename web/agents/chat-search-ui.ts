@@ -104,17 +104,25 @@ export interface FindBar {
 const hasHighlights = () => typeof Highlight !== "undefined" && typeof CSS !== "undefined" && !!(CSS as unknown as { highlights?: unknown }).highlights;
 const highlights = () => (CSS as unknown as { highlights: Map<string, unknown> }).highlights;
 
-/** The text nodes of `root` (not in buttons, tags or a tool row's meta), as one string, and a range for any span of it. */
+/** The text nodes of `root` (not in buttons, tags or a tool row's meta), as one string, and a range for any span of it.
+ *  An address's chip (chips.ts) is the address as the message has it, what's searched, not the words on it: a span in
+ *  it is the whole chip. */
 function textOf(root: HTMLElement) {
-  const nodes: Text[] = [], starts: number[] = [];
+  const nodes: (Text | HTMLElement)[] = [], starts: number[] = [];
   let text = "";
   const skip = (n: Node) => { const a = n.parentElement?.closest("button, .tag, .meta"); return !!a && a !== root && root.contains(a); };
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (skip(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
-  for (let n: Node | null; (n = w.nextNode()); ) { nodes.push(n as Text); starts.push(text.length); text += (n as Text).data; }
-  const at = (off: number, end: boolean): [Text, number] => {
+  for (let n: Node | null; (n = w.nextNode()); ) {
+    const chip = n.parentElement?.closest<HTMLElement>(".sb-chip");
+    if (chip && chip === nodes.at(-1)) continue;
+    nodes.push(chip ?? (n as Text)); starts.push(text.length);
+    text += chip ? chip.dataset.written ?? chip.dataset.addr ?? "" : (n as Text).data;
+  }
+  const at = (off: number, end: boolean): [Node, number] => {
     let lo = 0, hi = nodes.length - 1;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] < off || (!end && starts[mid] === off)) lo = mid; else hi = mid - 1; }
-    return [nodes[lo], off - starts[lo]];
+    const x = nodes[lo];
+    return x instanceof Text ? [x, off - starts[lo]] : [x, end ? x.childNodes.length : 0];
   };
   const range = (a: number, b: number) => { const r = document.createRange(); const [sn, so] = at(a, false), [en, eo] = at(b, true); r.setStart(sn, so); r.setEnd(en, eo); return r; };
   return { text, range };
