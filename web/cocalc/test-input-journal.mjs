@@ -365,6 +365,55 @@ await row("this tab's own saves and an overwrite are no outside edits", async ()
   await save("mine too"); await t.store.check();
   assert.deepEqual(outsides(t), [outside(1, 1)]);
 });
+// (this tab's writes, `n` characters added to the first cell, over a project whose replies are held, or lost)
+const LONG = "z".repeat(500);
+const lossy = async () => {
+  const t = await setup(), files = t.fake.files, real = files.writeIfUnchanged;
+  t.reply = null; // null: at once; "lost": landed, then OFFLINE; a function: landed, its answer when that promise resolves
+  files.writeIfUnchanged = async (p, ...rest) => {
+    const r = await real.call(files, p, ...rest);
+    if (p !== path) return r;
+    if (t.reply === "lost") { t.reply = null; throw Object.assign(new Error("offline"), { code: "OFFLINE" }); }
+    if (t.reply) await t.reply;
+    return r;
+  };
+  t.save = (code) => { t.store.markEdited(); const p = t.store.save({ mode: "python", cells: [{ id: "c0", code }, { id: "c1", code: "cd" }] }); p.catch(() => {}); return p; };
+  t.disk = () => new TextDecoder().decode(t.fake.disk.get(path).bytes);
+  return t;
+};
+await row("an outside edit over this tab's write whose reply was lost doesn't count what was typed here", async () => {
+  const t = await lossy();
+  t.reply = "lost"; t.save("ab" + LONG); await t.advance(500);
+  t.fake.touch(path, t.disk().replace("cd", "cXd"));
+  await t.advance(20000); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+await row("an outside edit read before this tab's write is answered is recorded once", async () => {
+  const t = await lossy();
+  let answer; t.reply = new Promise((r) => { answer = r; });
+  t.save("ab" + LONG); await t.advance(500); await new Promise((r) => setTimeout(r, 5));
+  t.fake.touch(path, t.disk().replace("cd", "cXd"));
+  await t.store.check();
+  answer(); await new Promise((r) => setTimeout(r, 5));
+  await t.advance(5000); await t.store.check();
+  t.store.reload(); t.fake.touch(path, t.disk()); await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+await row("this tab's lost write, found again, then touched, is no outside edit", async () => {
+  const t = await lossy();
+  t.reply = "lost"; t.save("ab" + LONG); await t.advance(20000);
+  t.fake.touch(path, t.disk()); await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), []);
+});
+await row("an outside edit found while nothing can be written is recorded once it can", async () => {
+  const t = await setup(), caps = t.fake.session.caps;
+  t.store.session.caps = { ...caps, write: false };
+  t.fake.touch(path, file("aXb", "cd")); await t.store.check();
+  t.store.session.caps = { ...caps, write: true };
+  await t.store.check(); await t.store.check();
+  t.input = t.store.inputJournal;
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
 for (const how of ["missing", "unreadable"]) await row(`#16222 an outside edit is recorded once when the file comes back from being ${how}`, async () => {
   const t = await setup();
   if (how === "missing") t.fake.disk.delete(path); else t.fake.touch(path, file("aXb", "cd").slice(0, 60));
@@ -458,10 +507,10 @@ await row("#16228 #14046 cells matched without ids; moved cells", async () => {
   ];
   for (const [from, to, want] of cases) {
     const t = await setup();
-    assert.equal(t.input.outside(from, to), true);
+    assert.equal(t.input.outside([from], to), true);
     t.input.flush();
     assert.deepEqual(t.events(), want ? [outside(...want)] : [], from + " -> " + to);
   }
-  assert.equal((await setup()).input.outside(raw(["x"]), "{"), false);
+  assert.equal((await setup()).input.outside([raw(["x"])], "{"), null);
 });
 console.log(checks + " rows passed");

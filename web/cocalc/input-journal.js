@@ -106,6 +106,30 @@ export function errorLines(el, { mode = null, source = "", typed = source } = {}
   return found.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
 }
 
+// How `old` cells became the `current` ones: `cells` changed, the texts of those edited (`pairs`), the characters of those
+// added or deleted, and `near`, a cheap measure of the whole change, to compare two.
+function compare(old, current) {
+  const from = pairCells(old, current), changed = movedCells(from), kept = new Set(from), pairs = [];
+  let chars = 0, near = 0;
+  for (const [i, c] of current.entries()) {
+    const was = old[from[i]];
+    if (was && was.code === c.code && was.type === c.type) continue;
+    changed.add(i);
+    if (was) { pairs.push([was.code, c.code]); near += between(was.code, c.code); } else chars += c.code.length;
+  }
+  let cells = changed.size;
+  for (const [j, c] of old.entries()) if (!kept.has(j)) { cells++; chars += c.code.length; }
+  return { cells, pairs, chars, near: near + chars + cells };
+}
+// (the length left of the longer text once what both begin and end with is taken off)
+function between(a, b) {
+  const n = Math.min(a.length, b.length);
+  let i = 0, j = 0;
+  while (i < n && a[i] === b[i]) i++;
+  while (j < n - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j;
+}
+
 // How many characters differ, in all, between the texts of each pair, and `plus`: counted by the history
 // (web/notebook/history.js changedChars, whose libraries load with it), so while it still opens the texts are held here,
 // in memory only, and a batch is written with the number alone.
@@ -136,8 +160,9 @@ export class InputJournal {
     this.listen(root);
   }
 
+  // (whether it was recorded)
   add(event, type, ...fields) {
-    if (this.closed || !this.recorder.writable()) return;
+    if (this.closed || !this.recorder.writable()) return false;
     const now = Math.trunc(this.recorder.now());
     // Timers may have been throttled. A later event can't stretch this batch.
     if (this.rec && now - this.rec.t0 >= WINDOW_MS) this.flush();
@@ -154,7 +179,7 @@ export class InputJournal {
       size = this.base + String(count).length;
     } else size = bytes(entry) + 1;
     // 64 bytes cover the wrapper including t0 and the largest possible count.
-    if (size + 64 > MAX_BYTES) return;
+    if (size + 64 > MAX_BYTES) return false;
     if (this.rec && this.size + size > MAX_BYTES) this.flush();
     if (!this.rec) {
       entry[0] = 0;
@@ -166,6 +191,7 @@ export class InputJournal {
     this.last = now;
     if (event?.isTrusted === false) this.rec.untrusted++;
     this.rec.ev.push(entry);
+    return true;
   }
 
   changed(pairs, plus = 0) {
@@ -281,25 +307,19 @@ export class InputJournal {
     this.add(null, "run", cell.id, [...lines]);
   }
 
-  /** The file changed from `previous` to `next` outside: one event, if any cell's text or type changed, or cells came,
-   *  went or moved (a moved cell is a changed one with no characters: #14046). False if `next` can't be read as a
-   *  notebook: nothing is known of it yet. */
-  outside(previous, next) {
-    let old, current;
-    try { current = sources(next); } catch { return false; }
-    try { old = sources(previous); } catch { return true; }
-    const from = pairCells(old, current), changed = movedCells(from), kept = new Set(from);
-    let cells = 0, chars = 0;
-    const pairs = [];
-    for (const [i, c] of current.entries()) {
-      const was = old[from[i]];
-      if (was && was.code === c.code && was.type === c.type) continue;
-      changed.add(i);
-      if (was) pairs.push([was.code, c.code]); else chars += c.code.length;
+  /** The file is now `next`, changed outside from one of `versions` (texts it is known to have had: the last one read,
+   *  and a write of this tab's that may have landed since): from the one nearest to it, so no more is put down to someone
+   *  else than was surely theirs. One event, if any cell's text or type changed, or cells came, went or moved (a moved cell
+   *  is a changed one with no characters: #14046). -> whether it is dealt with; null if `next` isn't a notebook. */
+  outside(versions, next) {
+    let current, least = null;
+    try { current = sources(next); } catch { return null; }
+    for (const text of versions) {
+      let old;
+      try { old = sources(text); } catch { continue; }
+      const d = compare(old, current);
+      if (!least || d.near < least.near) least = d;
     }
-    cells = changed.size;
-    for (const [j, c] of old.entries()) if (!kept.has(j)) { cells++; chars += c.code.length; }
-    if (cells) this.add(null, "outside", cells, this.changed(pairs, chars), "outside Sagebrush (author unknown)");
-    return true;
+    return !least?.cells || this.add(null, "outside", least.cells, this.changed(least.pairs, least.chars), "outside Sagebrush (author unknown)");
   }
 }
