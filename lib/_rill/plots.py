@@ -416,10 +416,9 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
             raise NotSupported("legend(bty =) other than o or n")
         if title:
             col = _series_colour(_arg(args, "title.col", _arg(args, "text.col")), 0, "legend", ink=True)
-            _add(sess, page, ("text", [(left + w / 2, top - (dy + step) / 2, title)], 0.5, scale, col))
+            _add(sess, page, ("text", [(left + w / 2, top - (dy + step) / 2, title)], 0.5, cex, col))
         for i, (tx, ty, word) in enumerate(zip(xs, ys, words)):
             style = _series_style(args, i, "legend", cex)
-            style["cex"] *= base
             end = tx - gap * dx
             if filled:
                 start = tx - sum(keys) - gap * dx
@@ -435,7 +434,7 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
                 _add(sess, page, ("xy", [(px, ty)], "p", style))
             col = _series_colour(_arg(args, "text.col"), i, "legend", ink=True)
             if word is not None:
-                _add(sess, page, ("text", [(tx, ty, word)], 0, scale, col))
+                _add(sess, page, ("text", [(tx, ty, word)], 0, cex, col))
     rect = _named_list([("w", _dv(w)), ("h", _dv(h)), ("left", _dv(left)), ("top", _dv(top))])
     text = _named_list([("x", _dbl(xs)), ("y", _dbl(ys))])
     sess.visible = False

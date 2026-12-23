@@ -519,8 +519,8 @@ print(json.dumps(out))
   assert.deepEqual(got, [["figure margins too large", 0], ["", 1], ["plot.new has not been called yet", 0], ["figure margins too large", 0], ["", 1], ["", 1]]);
 });
 
-test("R graphics: ticks, segments, greys and wide windows at the limits of what R draws", () => {
-  // (each number a little inside and outside, read from R 4.5.3: axis()'s ticks and type "b"'s segments from
+test("R graphics: ticks, greys and wide windows at the limits of what R draws", () => {
+  // (each number a little inside and outside, read from R 4.5.3: axis()'s ticks from
   // pdf(compress = FALSE), the greys from gray.colors(n), the wide window's ticks from axTicks(2))
   const got = run(SHOW + `
 from _rill import graphics as g
@@ -537,19 +537,146 @@ for w in ("0, 10", "-5, 1", "100, 110"):
             g._add = add
             row.append(len([i for i in seen if i[0] == "axis"][-1][2]))
     ticks.append(row)
-usr = (0.0, 5.76, 0.0, 5.16)
-style = {"col": "black", "lwd": 1.0, "lty": 1, "pch": None, "cex": 1.0}
-gaps = [[len([p for p in g._xy_prims(_graphics, [(x, 1.0), (x + 0.2 * k, 1.0)], "b", dict(style, cex=0), usr) if type(p).__name__ == "Line"])
-         for k in (1 - 1e-9, 1 - 1e-12, 1 + 1e-12)] for x in (0.0, 0.5, 1.0, 3.0)]
 wide = figures("plot(c(0, 1.6e308, 8e307))")[0][0]
 import re
-print(json.dumps([ticks, gaps, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide]))
+print(json.dumps([ticks, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide]))
 `);
   assert.deepEqual(got[0], [[2, 2, 1, 1], [2, 2, 1, 1], [2, 2, 1, 1]], "a given tick is drawn up to 2^-23 of the window outside it");
-  assert.deepEqual(got[1], [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]], "type b has no segment short of 0.2 inch");
-  assert.deepEqual(got[2], [["#4d4d4d"], ["#4d4d4d", "#aeaeae", "#e6e6e6"],
+  assert.deepEqual(got[1], [["#4d4d4d"], ["#4d4d4d", "#aeaeae", "#e6e6e6"],
     ["#4d4d4d", "#5a5a5a", "#666666", "#707070", "#7a7a7a", "#828282", "#8a8a8a", "#919191", "#989898", "#9f9f9f", "#a5a5a5", "#ababab",
       "#b1b1b1", "#b6b6b6", "#bcbcbc", "#c1c1c1", "#c6c6c6", "#cbcbcb", "#d0d0d0", "#d4d4d4", "#d9d9d9", "#dddddd", "#e1e1e1", "#e6e6e6"]]);
-  assert.deepEqual(got[3], ["0.0e+00", "5.0e+307", "1.0e+308", "1.5e+308"]);
-  assert.equal(got[4], false);
+  assert.deepEqual(got[2], ["0.0e+00", "5.0e+307", "1.0e+308", "1.5e+308"]);
+  assert.equal(got[3], false);
+});
+
+const LINES = SHOW + `
+from _rill import graphics as g
+def segments(src):
+    """The lines drawn on the last plot of src, each end as fractions of the plot region, and the last page."""
+    pages, new_page = [], g._new_page
+    g._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+    try:
+        figures("graphics.off()")
+        figures(src)
+    finally:
+        g._new_page = new_page
+    x0, x1, y0, y1 = pages[-1].usr0
+    return [[f for x, y in zip(p.xs, p.ys) for f in ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0))]
+            for p in g._panel(pages[-1]).primitives if type(p).__name__ == "Line"], pages[-1]
+`;
+
+test("R graphics: type b's segments end where R's do, whatever the layout and the margins", () => {
+  // (the first segment's ends in R 4.5.3's svg(), as fractions of the plot region)
+  const R: Record<string, number[]> = {
+    "1": [0.0455, 0.28544, 0.26006, 0.71456], "par(mfrow = c(2, 2))": [0.05488, 0.30417, 0.2507, 0.69584],
+    "par(mfrow = c(3, 3))": [0.06148, 0.31737, 0.24408, 0.68262], "par(mfrow = c(1, 2))": [0.04649, 0.28745, 0.25904, 0.71255],
+    "par(mar = c(12, 12, 4, 4))": [0.0488, 0.29206, 0.25675, 0.70794], "par(mar = c(1, 1, 1, 1))": [0.04381, 0.28207, 0.26175, 0.71793],
+    'par(pty = "s")': [0.04571, 0.28585, 0.25985, 0.71415], "layout(matrix(1:4, 2))": [0.05488, 0.30417, 0.2507, 0.69584],
+    "par(oma = c(3, 3, 3, 3))": [0.04798, 0.29041, 0.25758, 0.7096],
+  };
+  const got = run(LINES + `
+print(json.dumps([segments(s + '; plot(1:5, c(2, 4, 3, 5, 1), type = "b")')[0][0] for s in json.loads(r"""${JSON.stringify(Object.keys(R))}""")]))
+`);
+  Object.entries(R).forEach(([src, want], k) => want.forEach((w, i) =>
+    assert.ok(Math.abs(got[k][i] - w) < 5e-5, `${src}: ${got[k]} for ${want}`)));
+});
+
+test("R graphics: type b leaves out what is shorter than two gaps, and draws equal distances alike", () => {
+  const got = run(LINES + `
+limits = []
+for before, cex in (("1", 1), ("par(mfrow = c(2, 2))", 0.83), ("par(mfrow = c(3, 3))", 0.66), ("par(mar = c(12, 12, 4, 4))", 1)):
+    for dx, dy in ((1, 0), (0, 1), (0.6, 0.8)):
+        row = []
+        for k in (1 - 1e-6, 1 - 1e-9, 1 + 1e-9, 1 + 1e-6):
+            plot = '%s; plot(1:2, type = "n"); par(usr = c(0, 1, 0, 1)); ' % before
+            w, h = segments(plot)[1].pin
+            n = 0.2 * cex * k
+            row.append(len(segments(plot + 'lines(c(0.3, %r), c(0.3, %r), type = "b")' % (0.3 + dx * n / w, 0.3 + dy * n / h))[0]))
+        limits.append(row)
+even = [len(segments('plot(seq(0, %s, by = %s), rep(1, 27), type = "b", xlim = c(0, %s))' % (80 * s, 3 * s, 80 * s))[0]) for s in (0.1, 1, 10)]
+# (points exactly two gaps apart in each region: the window is the region in inches)
+exact = []
+for before, cex in (("1", 1), ("par(mfrow = c(2, 2))", 0.83), ("par(mfrow = c(3, 3))", 0.66), ("par(mar = c(12, 12, 4, 4))", 1)):
+    plot = '%s; plot(1:2, type = "n"); ' % before
+    w, h = segments(plot)[1].pin
+    at = ", ".join(repr(0.2 * cex * i) for i in range(6))
+    exact.append([len(segments(plot + 'par(usr = c(0, %r, 0, %r)); lines(%s, type = "b")' % (w, h, xy))[0])
+                  for xy in ("c(%s), rep(0.5, 6)" % at, "rep(0.5, 6), c(%s)" % at)])
+print(json.dumps([limits, even, exact]))
+`);
+  // (R 4.5.3's pdf(): none at 1 - 1e-6 and 1 - 1e-9 times two gaps, one at 1 + 1e-9 and 1 + 1e-6)
+  assert.deepEqual(got[0], Array(12).fill([0, 0, 1, 1]));
+  // (exactly two gaps apart: R draws 16, 13 and 16 of these 26, by its rounding; design/rill.md, section 14)
+  assert.deepEqual(got[1], [26, 26, 26]);
+  assert.deepEqual(got[2], Array(4).fill([5, 5]));
+});
+
+test("R graphics: symbols and text shrink with par(mfrow), par(mfcol) and layout() as R's do, mtext() doesn't", () => {
+  const got = run(SHOW + `
+import re
+def sizes(before):
+    svg = figures(before + """; plot(c(1, 2, 3), c(1, 2, 3), main = "MAIN", xlab = "XLAB", ylab = "YLAB", sub = "SUB")
+points(2, 1.5, cex = 2); matpoints(2, 1.2, pch = "Q"); text(2, 2.5, "TEXT"); text(1.5, 2.5, "BIG", cex = 2); mtext("MTEXT")
+axis(4, at = 2, labels = "AXIS"); legend("topleft", "KEY", pch = 1); title(main = "OWN", cex.main = 2)""")[-1][0]
+    size = {w: float(s) for s, w in re.findall(r'<text [^>]*font-size="([0-9.]+)"[^>]*>([^<]*)<', svg)}
+    return [sorted(set(float(r) for r in re.findall(r'<circle [^>]*r="([0-9.]+)"', svg))),
+            [size.get(w) for w in ("XLAB", "YLAB", "SUB", "Q", "TEXT", "AXIS", "KEY", "BIG", "MTEXT", "MAIN", "OWN")]
+            + [float(s) for s in re.findall(r'<g font-size="([0-9.]+)"><text [^>]*>1.0<', svg)]]
+print(json.dumps([sizes(s) for s in ("1", "par(mfrow = c(1, 2))", "par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))",
+    "par(mfcol = c(2, 2), mar = c(4, 4, 2, 1))", "layout(matrix(1:4, 2))", "par(mfrow = c(3, 3), mar = c(4, 4, 2, 1))", "par(mfcol = c(3, 1))")]))
+`);
+  // (R 4.5.3's pdf(): radii 2.70, 2.24 and 1.78, twice that at cex = 2; text of 12, 10 and 8 points, whole points
+  // there; mtext() 12 in each)
+  const factors = [1, 1, 0.83, 0.83, 0.83, 0.66, 0.66], radius: Record<string, number> = { 1: 2.7, 0.83: 2.24, 0.66: 1.78 };
+  factors.forEach((f, k) => {
+    const [radii, text] = got[k];
+    assert.equal(radii.length, 2, `${k}: ${radii}`);
+    [radius[f], 2 * radius[f]].forEach((r, i) => assert.ok(Math.abs(radii[i] - r) <= 0.011, `${k}: ${radii}`));
+    const want = [...Array(7).fill(12 * f), 24 * f, 12, 14 * f, 24 * f, 10.5 * f];
+    want.forEach((w, i) => assert.ok(Math.abs(text[i] - w) < 0.011, `${k}: ${text} for ${want}`));
+  });
+});
+
+test("R graphics: an arrow shorter than 1/1000 inch keeps its shaft and has no head, whatever the layout and the margins", () => {
+  const got = run(SHOW + `
+import re
+from _rill import graphics as g
+pages, new_page = [], g._new_page
+g._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+seen, warn = [], s.warn
+s.warn = lambda m, *a: seen.append(m)
+def drawn(before, dx, dy, code=2):
+    plot = before + '; plot(1:2, type = "n"); par(usr = c(0, 1, 0, 1)); '
+    figures("graphics.off()"); figures(plot)
+    w, h = pages[-1].pin
+    seen.clear()
+    svg = figures(plot + 'arrows(0.3, 0.3, %r, %r, code = %d, col = "red", lwd = 2)' % (0.3 + dx / w, 0.3 + dy / h, code))[-1][0]
+    paths = re.findall(r'<path d="([^"]*)" stroke="#FF0000" stroke-width="2" stroke-linecap="round"', svg)
+    # (the strokes: a shaft, and two for a head)
+    return [sum(d.count("M") for d in paths), len(seen)]
+R = ("1", "par(mfrow = c(2, 2))", "par(mfrow = c(3, 3), mar = c(4, 4, 2, 1))", "par(mar = c(12, 12, 4, 4))")
+print(json.dumps([[[drawn(b, *d) for d in ((n, 0), (0, n))] for n in (0.000999, 0.001001)] for b in R]
+                 + [[drawn("1", n, 0, code) for code in (0, 1, 2, 3)] for n in (0, 1e-9, 0.0005)]))
+`);
+  // (strokes and warnings, as in R 4.5.3's pdf())
+  for (const k of [0, 1, 2, 3]) assert.deepEqual(got[k], [[[1, 1], [1, 1]], [[3, 0], [3, 0]]], `region ${k}`);
+  for (const k of [4, 5, 6]) assert.deepEqual(got[k], [[1, 0], [1, 1], [1, 1], [1, 1]], `length ${k}`);
+});
+
+test("R graphics: each arrow shorter than 1/1000 inch gives a warning, and length = 0 gives neither warning nor head", () => {
+  const got = run(SHOW + `
+import re
+W = "  zero-length arrow is of indeterminate angle and so skipped\\n"
+def warned(src):
+    return _rill.run_cases([["x", "plot(1:2); " + src]])[0]["stderr"].count(W)
+def strokes(src):
+    svg = figures('plot(1:2, type = "n"); ' + src)[-1][0]
+    return sum(d.count("M") for d in re.findall(r'<path d="([^"]*)" stroke="#FF0000"', svg))
+A = ["arrows(c(1, 1.5), 1, c(1, 1.5), 1%s)", "arrows(c(1, 1.2, 1.5), 1, c(1, 1.4, 1.5), 1%s)", "arrows(1, 1, 1, 1%s)", "arrows(1, 1, 2, 2%s)"]
+heads = ["", ", length = 1e-300"] + [", length = 0, code = %d" % k for k in (1, 2, 3)]
+print(json.dumps([[[warned(a % h), strokes(a % (h + ', col = "red"'))] for a in A] for h in heads]))
+`);
+  // (warnings and strokes in R 4.5.3's pdf(): two short arrows; a long one between two short; one short; one long)
+  const some = [[2, 2], [2, 5], [1, 1], [0, 3]], none = [[0, 2], [0, 3], [0, 1], [0, 1]];
+  assert.deepEqual(got, [some, some, none, none, none]);
 });

@@ -30,10 +30,6 @@ from .values import NULL, Lang, RList, RVector, Sym, has_class, sym
 
 # the page size, in pixels: R's default device is 7 inches square
 _SIZE = 504
-# (type "b": the gap left at each end of a segment, in inches, and R's default plot region, 7 inches less its
-# default margins, in inches, par("pin"))
-_GAP_IN = 0.1
-_PLOT_IN = (5.76, 5.16)
 
 
 def _call(text):
@@ -91,6 +87,10 @@ class Page:
         # margin line's height in inches, par("csi") times mex)
         self.margins = margins or (1.02, 0.82, 0.82, 0.42)
         self.line_in = 0.2
+        # (when the plot started: the plot region's width and height in inches, par("pin"), and par("cex"), which
+        # par(mfrow =) sets and the size of symbols and text is a multiple of: ?points, ?text)
+        self.pin = (5.76, 5.16)
+        self.cex = 1.0
 
 
 def _page(sess):
@@ -171,6 +171,8 @@ def _new_page(sess, page):
     if sess.graphics_panels:
         page.panel = sess.graphics_panels[len(sheet)][2]
     sheet.append(page)
+    page.pin = tuple(_geometry(sess, "pin").data)
+    page.cex = p["cex"].data[0]
     sess.graphics_page = page
     sess.graphics_shown = False
 
@@ -1137,7 +1139,7 @@ def _panel(page):
             continue
         if item[0] == "xy":
             _, pairs, t, style = item
-            prims.extend(_xy_prims(G, pairs, t, style, usr))
+            prims.extend(_xy_prims(G, pairs, t, style, usr, page.pin, page.cex))
         elif item[0] == "line":
             _, line, style = item
             prims.append(_line_prim(G, line, style, usr))
@@ -1158,6 +1160,8 @@ def _panel(page):
         opts["yticks"], opts["yticklabels"] = page.yaxis
     if page.main is not None and not page.bare:
         opts["title"] = page.main
+    # (the renderer's own sizes at par("cex") 1)
+    opts.update(tick_size=10.5 * page.cex, label_size=12 * page.cex, title_size=14 * page.cex)
     # (R's titles and labels are plain text: "$x$" keeps its dollars)
     opts["markup"] = _Literal()
     # (the plot region at least par("mai")'s margins in from the figure's edges, as R's: what is drawn in a margin
@@ -1169,6 +1173,8 @@ def _panel(page):
 
 # (pixels per inch: R's 7-inch page drawn 504 pixels across)
 _PX_PER_IN = _SIZE / 7.0
+# (text at cex = 1, in pixels)
+_TEXT_PX = 12.0
 
 
 class _MarginText(_graphics.Text):
@@ -1231,8 +1237,9 @@ class _Axis(_graphics.Primitive):
     par("tcl")) and their labels a line out (par("mgp")[2])."""
     kind = "axis"
 
-    def __init__(self, side, ticks, words, line_px, extent=None):
+    def __init__(self, side, ticks, words, line_px, extent=None, fontsize=_TEXT_PX):
         super().__init__(clip=False)
+        self.fontsize = fontsize
         self.side, self.ticks, self.words, self.line_px = side, ticks, words, line_px
         # (the line's ends along the side, data coordinates; None: from the first tick to the last)
         self.extent = extent
@@ -1265,7 +1272,7 @@ class _Axis(_graphics.Primitive):
         out = ['<path d="%s" stroke="currentColor" stroke-width="0.8" fill="none"/>' % "".join(path)] if path else []
         for t, w in zip(self.ticks, self.words):
             if w:
-                out.append(_MarginText(w, self.side, 1.0, self.line_px, at=t, fontsize=_TEXT_PX).svg(P))
+                out.append(_MarginText(w, self.side, 1.0, self.line_px, at=t, fontsize=self.fontsize).svg(P))
         return "<g>%s</g>" % "".join(out)
 
     def describe(self):
@@ -1327,28 +1334,32 @@ class _Box(_graphics.Primitive):
         return "box"
 
 
-def _xy_prims(G, pairs, t, style, usr):
+def _xy_prims(G, pairs, t, style, usr, pin, base):
+    """The primitives of points or lines; pin: the plot region in inches, base: the plot's par("cex")."""
     color = style["col"]
     out = []
     width = _stroke(style["lwd"])
     lty = style.get("lty", 1)
     dash = ",".join("%g" % (d * width) for d in _DASHES[lty])
     if t == "b" and lty:
-        # (type "b", R 4.5.3 read from its PDF output: each segment stops 0.1 inch short of both points, whatever
-        # the symbols' size; one shorter than 0.2 inch isn't drawn, and one of exactly 0.2 inch is a stroke of no
-        # length (a dot, with round ends); inches on R's default plot region. The ends' and the window's
-        # numbers are each rounded by up to 2^-53 of their size: a length short of 0.2 by no more than that counts as
-        # 0.2. R's output has no segment at 0.2 * (1 - 1e-12) inch and has one at 0.2 * (1 + 1e-12))
+        # (type "b", measured in the PDF files R 4.5.3 writes: each segment stops short of both points by half the
+        # height of a character, par("cin")[2] times par("cex") (?par), whatever the symbols: so at cex 0.5, 0.66, 0.83,
+        # 1 and 2 and for text of 6, 12 and 24 points; one shorter than two gaps isn't drawn: none at 1 - 1e-9 times that length, one at
+        # 1 + 1e-9 times. At exactly two gaps R draws some and leaves out others, as its rounding falls; here each is
+        # drawn, a stroke of no length (a dot, with round ends), our own choice. So a length short of two gaps by no
+        # more than rounding counts as two gaps: the ends' and the window's numbers are each off by up to 2^-53 of their
+        # size)
+        gap = 0.5 * _PAR_FIXED["cin"].data[1] * base
         sx, sy = usr[1] - usr[0], usr[3] - usr[2]
         for (x0, y0), (x1, y1) in zip(pairs, pairs[1:]):
             if None in (x0, y0, x1, y1):
                 continue
-            length = math.hypot((x1 - x0) / sx * _PLOT_IN[0], (y1 - y0) / sy * _PLOT_IN[1])
-            rounded = 2.0 ** -53 * ((abs(x0) + abs(x1) + abs(usr[0]) + abs(usr[1])) / sx * _PLOT_IN[0]
-                                    + (abs(y0) + abs(y1) + abs(usr[2]) + abs(usr[3])) / sy * _PLOT_IN[1])
-            if length < 2 * _GAP_IN - rounded:
+            length = math.hypot((x1 - x0) / sx * pin[0], (y1 - y0) / sy * pin[1])
+            rounded = 2.0 ** -53 * ((abs(x0) + abs(x1) + abs(usr[0]) + abs(usr[1])) / sx * pin[0]
+                                    + (abs(y0) + abs(y1) + abs(usr[2]) + abs(usr[3])) / sy * pin[1])
+            if length < 2 * gap - rounded:
                 continue
-            f = _GAP_IN / length
+            f = gap / length
             out.append(G.Line([x0 + f * (x1 - x0), x1 - f * (x1 - x0)], [y0 + f * (y1 - y0), y1 - f * (y1 - y0)],
                               color=color, thickness=width, dash=dash))
     if t in ("l", "o") and lty:
@@ -1364,12 +1375,12 @@ def _xy_prims(G, pairs, t, style, usr):
     if t in ("p", "b", "o") and style["cex"] > 0 and style["pch"] is not None:
         kept = [(x, y) for x, y in pairs if x is not None and y is not None]
         if isinstance(style["pch"], str):
-            out.extend(G.Text(style["pch"], x, y, color=color, fontsize=_TEXT_PX * style["cex"], no_bbox=True)
+            out.extend(G.Text(style["pch"], x, y, color=color, fontsize=_TEXT_PX * base * style["cex"], no_bbox=True)
                        for x, y in kept)
             return out
         ink = color or "currentColor"
         out.append(G.Points([p[0] for p in kept], [p[1] for p in kept],
-                            **_symbol(style["pch"], style["cex"], style["lwd"], ink, style.get("bg"))))
+                            **_symbol(style["pch"], base * style["cex"], style["lwd"], ink, style.get("bg"))))
     return out
 
 
@@ -1955,7 +1966,6 @@ def graphics_off(sess, call, args):
 # return NULL invisibly (axis() its tick positions); with no plot, each is R's "plot.new has not been called yet"
 # (R 4.5.3, a black box), after the device opened.
 
-_TEXT_PX = 12.0
 
 
 def _current(sess, call):
@@ -2279,15 +2289,22 @@ def arrows(sess, call, args):
     quads = _pairs(args, "arrows", call)
     col = _plain_col(args, "arrows", fmt.deparse(call), ["arrows"])
     lwd = _lwd(args, "arrows")
+    if not length:
+        code = 0  # (no heads and no warning, however short the arrow: R 4.5.3)
     if code:
         # (?arrows, Details: no heads, with a warning, on an arrow shorter than 1/1000 inch, whose direction rounding
-        # can hide. R 4.5.3 warns at 0.000999 inch and not at 0.001001: graphics/test_10 arrows-shortest. Measured in
-        # inches on the plot region)
+        # can hide; its shaft is drawn, a dot. R 4.5.3 warns at 0.000999 inch and not at 0.001001, in one plot
+        # (graphics/test_10 arrows-shortest), in par(mfrow =)'s and with wide margins. Inches on the plot region)
         sx, sy = page.usr[1] - page.usr[0], page.usr[3] - page.usr[2]
-        kept = [q for q in quads if math.hypot((q[2] - q[0]) / sx * _PLOT_IN[0], (q[3] - q[1]) / sy * _PLOT_IN[1]) > 1e-3]
-        if len(kept) < len(quads):
-            sess.warn("zero-length arrow is of indeterminate angle and so skipped", call)
-        quads = kept
+        long = [math.hypot((q[2] - q[0]) / sx * page.pin[0], (q[3] - q[1]) / sy * page.pin[1]) > 1e-3 for q in quads]
+        if not all(long):
+            # (one warning for each, R 4.5.3)
+            for _ in range(long.count(False)):
+                sess.warn("zero-length arrow is of indeterminate angle and so skipped", call)
+            _drawn(sess, page, ("segments", [q for q, k in zip(quads, long) if not k], col, 0, lwd, 0.0, 0.0))
+            quads = [q for q, k in zip(quads, long) if k]
+            if not quads:
+                return NULL
     return _drawn(sess, page, ("segments", quads, col, code, lwd, length, angle))
 
 
@@ -2533,20 +2550,21 @@ def _annotation_prims(G, item, page):
         vadj = item[5] if len(item) > 5 else 0.5
         align = "left" if adj <= 0.25 else "right" if adj >= 0.75 else "center"
         if vadj != 0.5:
-            return [_AdjText(s, x, y, vadj, color=col, fontsize=_TEXT_PX * cex, horizontal_alignment=align,
+            return [_AdjText(s, x, y, vadj, color=col, fontsize=_TEXT_PX * page.cex * cex, horizontal_alignment=align,
                              no_bbox=True) for x, y, s in pts if x is not None and y is not None]
-        return [G.Text(s, x, y, color=col, fontsize=_TEXT_PX * cex, horizontal_alignment=align, no_bbox=True)
+        return [G.Text(s, x, y, color=col, fontsize=_TEXT_PX * page.cex * cex, horizontal_alignment=align, no_bbox=True)
                 for x, y, s in pts if x is not None and y is not None]
     if kind == "mtext":
         _, words, side, line, adj, col = item[:6]
-        size, font = item[6:] if len(item) > 6 else (1, 1)
+        # (a title's size is a multiple of par("cex"), mtext()'s isn't: ?mtext)
+        size, font = (page.cex * item[6], item[7]) if len(item) > 6 else (1, 1)
         align = "left" if adj <= 0.25 else "right" if adj >= 0.75 else "center"
         return [_MarginText(s, side, line, lh, adj=adj, color=col, fontsize=_TEXT_PX * size, font=font,
                             horizontal_alignment=align)
                 for s in words if s is not None]
     if kind == "axis":
         _, side, ticks, words, extent = item
-        return [_Axis(side, ticks, words, lh, extent)]
+        return [_Axis(side, ticks, words, lh, extent, _TEXT_PX * page.cex)]
     if kind == "box":
         return [_Box()]
     if kind == "segments":
