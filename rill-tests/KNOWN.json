@@ -1289,6 +1289,11 @@
    "class": "file-safety",
    "reason": "two append connections: written in call order; R writes each one's buffer at close() (design section 14, RILL-SEC-1)",
    "sha256": "965b9cc73139b281e0dec1de8827e5bd0254994c47859fa810b825c8ec54faf0"
+  },
+  "rill-tests/mat/test_10.R#matprod-integers-near-the-limit": {
+   "class": "r-inexact",
+   "reason": "documented deviation (design/rill.md section 14): M * M + M * -M with M = 2147483647 is exactly 0, R's sum has a rounding error of -1 (#16044)",
+   "sha256": "1b26fffcb6673ffece00fff45ebe3f94e1450972bd1568fbf6b7428005348c11"
   }
  },
  "format": 1

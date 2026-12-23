@@ -616,6 +616,7 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)` | `1` | `0` |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
 | `formatC` with the `0` flag and a negative width (#22297) | `formatC(5, width = -8, flag = "0")` | `"50000000"` | `"5       "` (spaces) |
+| `%*%` of integers near `.Machine$integer.max` (#16044) | `m <- matrix(c(2147483647L, -2147483647L, 2147483647L, -2L), 2L); (m %*% m)[1, 1]` | `-1` (a rounding error) | `0` (exact) |
 | `merge()`: rows with the same key (#23097) | `merge(data.frame(k = rep(1:3, 3), v = 1:9), data.frame(k = 1:3, w = 4:6))$v` | `1 7 4 2 5 8 6 3 9` | `1 4 7 2 5 8 3 6 9` (they keep their order) |
 | `cat()` to a file its own arguments read, or whose arguments fail (R-80 #9) | `writeLines("keep", "x"); try(cat("a", stop("no"), file = "x")); readLines("x")` | `character(0)` (emptied before the arguments run) | `"keep"` |
 | `cat()` and `writeLines()` to a path that can't be opened (R-80 #9): the error comes when the output is ready, after all arguments ran | `tryCatch(writeLines("a", "/no/dir/x", sep = {cat("S"); "\n"}), error = function(e) 0)` | prints nothing, `0` | prints `S`, `0` |

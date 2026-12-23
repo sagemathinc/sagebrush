@@ -185,3 +185,8 @@ m[integer(0), ]
 h <- matrix(1:6, 2, dimnames = list(rows = c("a", "b"), NULL))
 h[2, , drop = FALSE]
 h[, 1]
+#-- matprod-integers-near-the-limit
+# ([1, 1] is exactly 0: M * M + M * -M)
+m <- matrix(c(2147483647L, -2147483647L, 2147483647L, -2L), 2L)
+print(m %*% m)
+print((m %*% m)[1, 1])
