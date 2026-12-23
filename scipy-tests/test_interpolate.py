@@ -108,3 +108,11 @@ for _q in ([0., 6., 2.], [0., 6., 2.] + [2.] * 14, [0., -6., 2.], [0., -6., 2.] 
            [6., 0.5], [6., 2.5, -1., 2.]):
     show("nan knot fills %r" % (_q[:4],) + (" +%d" % (len(_q) - 4) if len(_q) > 4 else ""), lambda: _fn(np.array(_q)))
     show("nan knot fills list %d" % len(_q), lambda: _fn(_q))
+# x taken as sorted when it is not, or with NaNs inside: np.searchsorted's index, for a few points and for many
+for _x, _q in (([1., 3., 5., 3., 1., 0., 3., 1., 3.], [3.3, 1.5, 6.5]), ([2., 2., np.nan, 4., 4., 5., 6.5, 1., np.nan], [0., 5.2, 1.]),
+               ([2., 1., 4., 6.5, 2., np.nan, 4., 3., 5.], [3.3, 5.2, 0.])):
+    for kind in ("linear", "nearest", "nearest-up", "previous", "next"):
+        _f = interp1d(_x, np.arange(18.).reshape(9, 2) ** 2, kind=kind, axis=0, assume_sorted=True, fill_value="extrapolate")
+        for _m in (1, 12):
+            with np.errstate(all="ignore"):
+                show("taken as sorted %s x%d" % (kind, _m), lambda: _f(_q * _m)[:3])

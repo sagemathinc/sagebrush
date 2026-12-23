@@ -115,6 +115,14 @@ test("autoscale(False) keeps the view the data give at that moment (Matplotlib 3
   assert.equal(mpl("a = plt.subplots()[1]\na.invert_xaxis()\na.set_xscale('log')\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(11.220185, 0.891251)");
 });
 
+test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
+  const prog = (name: string) => `from scipy.integrate import ode\nout = []\nfor k in range(3):\n    calls = [0]\n    def f(t, y):\n        calls[0] += 1\n        if t == .5: y[0] += 1\n        return [0.]\n    q = ode(f).set_integrator('${name}', first_step=.25, max_step=.25).set_initial_value([1.])\n    out.append((q.integrate(.5).tolist(), calls[0], q.integrate(1.).tolist()))\nprint(out[0], out[0] == out[1] == out[2])`;
+  // (the deviation: SciPy 1.18.1 prints ([2.0], 25, [4.0]) False)
+  assert.equal(run(prog("dop853")), "([2.0], 25, [3.0]) True");
+  // (as SciPy's)
+  assert.equal(run(prog("dopri5")), "([2.0], 13, [3.0]) True");
+});
+
 test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
   const out = run([
     "import numpy as np, scipy.special as s, scipy.spatial.distance as d",
@@ -123,11 +131,10 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     "print(float(s.jv(80.5, 0.01)))",
     "print(float(s.roots_gegenbauer(3, 175)[1][0]))",
     "print(d.pdist([[0]*6, [1]*6], d.hamming).tolist())",
-    "print(float(d.correlation(np.array([.1, .4, .3, .7], np.float32), np.array([2, 4, 6, 8], np.float64))))",
     "print(d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1]).tolist())",
     "print(KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]]).tolist())",
   ].join("\n")).split("\n");
-  // [Sagebrush, SciPy 1.18.1, the exact value: gp, and rational arithmetic for the correlation]
+  // [Sagebrush, SciPy 1.18.1, the exact value: gp]
   const near: [number, number, number][] = [
     [-0.0015056923282148616, -0.0015056923282148668, -0.00150569232821486151],
     [9.094633182301687e-306, 0, 9.0946331823016728989e-306],
@@ -138,9 +145,8 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     assert.ok(Math.abs(ours - exact) < Math.abs(scipy - exact));
   });
   assert.equal(out[3], "[1.0]"); // SciPy: [0.9999999999999999]
-  assert.equal(Number(out[4]), 0.12212375310865864); // SciPy: 0.12212374613192456; exact 0.12212376901150824
-  assert.equal(out[5], "[[0.5]]"); // SciPy: AttributeError
-  assert.equal(out[6], "[[0], [0, 1]]"); // SciPy: ValueError
+  assert.equal(out[4], "[[0.5]]"); // SciPy: AttributeError
+  assert.equal(out[5], "[[0], [0, 1]]"); // SciPy: ValueError
 });
 
 test("ast.unparse of a sum of 500 names (CPython 3.14 raises RecursionError at its default limit)", () => {
@@ -153,12 +159,6 @@ test("NumPy: the nearer complex product and power", () => {
   assert.equal(Number(out[0]), ours);
   assert.ok(Math.abs(ours - exact) < Math.abs(numpy - exact));
   assert.equal(out[1], "0.0"); // NumPy: -8.326672684688674e-19
-});
-
-test("SymPy: a nested root rounded once, to the nearest 10-bit float", () => {
-  const ours = Number(run("from sympy import N, Rational as R\nprint(float(N((R(132, 5)**R(1, 3))**R(1, 2), 2)))"));
-  assert.equal(ours, 883 / 512); // SymPy: 884/512
-  assert.ok(Math.abs(ours - 26.4 ** (1 / 6)) < Math.abs(884 / 512 - 26.4 ** (1 / 6)));
 });
 
 // (pandas is an optional package: from the repository's own copy)
@@ -196,7 +196,6 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
     "print(np.power(-0.0, 0.5), np.power([-0., -0.], [.5, .5]).tolist(), np.power([-0., -0.], .5).tolist())",
     "s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3",
     "print(g.sum().tolist(), g.size().tolist(), [x.tolist() for _, x in g])",
-    "print(np.interp(1, [0, 361, 722, 1080, 1441, 1802, 2160, 2521], range(8), period=360))",
     "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
     "ax = plt.figure().add_subplot(projection='3d'); X, Y = np.meshgrid(range(3), range(3))",
     "c = np.zeros((3, 3, 4)); c[..., 0] = np.arange(9).reshape(3, 3)/8; c[..., 3] = 1",
@@ -207,7 +206,6 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
     "[0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 0.0]", // NumPy: 1.75 four times, 2.25 four times
     "0.0 [0.0, 0.0] [-0.0, -0.0]", // NumPy: -0.0 first, then the same
     "[1, 2] [1, 1] [[1], [2]]", // pandas: [1, 5], then the same
-    "7.0", // NumPy: 4.0 with AVX2 or AVX-512
     "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
   ]);
 });

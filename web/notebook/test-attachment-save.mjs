@@ -3,7 +3,10 @@
 // Chromium (IndexedDB), released and loaded again: the saved record and the reloaded notebook hold exactly the
 // attachments submitted (Codex B06: the history's record comparison dropped every nested key, so such an edit was
 // reported saved but kept the previous bytes). Cases: an attachment's bytes replaced in place, its MIME type changed, a
-// second one added, one of two removed, and one of two replaced while the other stays.
+// second one added, one of two removed, and one of two replaced while the other stays. Then a raw cell's PNG through
+// the editor (#21909): a save that doesn't touch it, a save of its own text, the history's latest version and a revert
+// (history.docAt, then the editor's replace) each keep it byte for byte, in the stored record and after a reload.
+// Then a notebook with such a PNG opened in the artifact pane and closed unchanged (#21920): no copy is left beside it.
 //   CHROME=google-chrome bun web/notebook/test-attachment-save.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,6 +23,17 @@ const fails = [];
 const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 400))); };
 try {
   writeFileSync(join(site, "entry.js"), [
+    `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
+    `export { browserLocation } from ${J(join(web, "workspace/location-browser.ts"))};`,
+    `export { fileTools } from ${J(join(web, "agents/om/file-tools.ts"))};`,
+    `export { mountNotebook } from ${J(join(web, "agents/notebook-artifact.ts"))};`,
+    `export { docValue } from ${J(join(web, "workspace/notebook-form.ts"))};`,
+    // (what the pane takes from the site's own bundles, below)
+    `export * from ${J(join(web, "notebook/history.js"))};`,
+    `export { journalClasses, pageControls } from ${J(join(web, "notebook/journal.js"))};`,
+    `export { toIpynb } from ${J(join(web, "notebook/ipynb.js"))};`,
+    `export { IdbStore, IdbPatchStore, openHistoryDb } from ${J(join(web, "workspace/index.ts"))};`,
     `export * as W from ${J(join(web, "workspace/index.ts"))};`,
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
@@ -28,7 +42,9 @@ try {
   if (!b.success) throw new Error(String(b.logs));
   copyFileSync(join(here, "test-attachment-save.page.js"), join(site, "page.js"));
   writeFileSync(join(site, "index.html"), '<script type="module" src="/page.js"></script>');
-  const files = { "/": "index.html", "/all.js": "all.js", "/page.js": "page.js" };
+  // (the pane loads these two of the site's bundles by name: here the same modules, so one copy of the stores)
+  for (const f of ["sagebrush-notebook.js", "sagebrush-history.js"]) writeFileSync(join(site, f), 'export * from "/all.js";');
+  const files = { "/": "index.html", "/all.js": "all.js", "/page.js": "page.js", "/sagebrush-notebook.js": "sagebrush-notebook.js", "/sagebrush-history.js": "sagebrush-history.js" };
   server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
     const f = files[new URL(req.url).pathname];
     return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : "text/javascript" } }) : new Response(null, { status: 404 });
@@ -51,6 +67,10 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  // (first: nothing here has turned sync's journal on yet)
+  const off = await ev("window.runCloseOff()", 60000), os = off?.saved, or = off?.refused;
+  check(os?.marked && !os.writer && os.closed && J(os.codes) === J(["x = 2"]) && os.files.length === 1 && os.said.length === 0, "saved without sync's journal, a change its autosave stored, then closed: no copy kept beside it (#22281)", off);
+  check(or?.marked && or.closed && J(or.codes) === J(["x = 3"]) && or.files.length === 2 && J(or.copy) === J([["code", "x = 4"]]) && !or.copyMarked && or.said.length > 0, "the same, a later change's save refused, closed: that change kept as a copy, without the store's own mark", or);
   const results = await ev("window.run()", 120000);
   check(Array.isArray(results) && results.length === 5, "five attachment-only edits saved and reloaded", results);
   for (const r of results ?? []) {
@@ -58,6 +78,69 @@ try {
     check(J(r.saved) === J(r.want), `${r.what}: the saved record holds the attachments submitted`, { want: r.want, saved: r.saved });
     check(J(r.reloaded) === J(r.want), `${r.what}: reloaded by a new store, the same attachments`, { want: r.want, reloaded: r.reloaded });
   }
+  const raw = await ev("window.rawResults");
+  check(raw.writer && raw.png, "editor holds the journal lock with a raw PNG in storage", raw);
+  for (const how of ["edit", "write"]) {
+    const r = raw[how];
+    check(r.error && /journal.*raw cell attachments|TimeTravel.*raw cell attachments/.test(r.text) && r.unchanged,
+      `${how} refused without changing the open notebook or its revision`, r);
+  }
+  if ("retry" in raw) check(raw.retry, "retry after closing the editor keeps the PNG", raw.reply);
+  check(raw.requests === 0, "no write offered to the editor", raw);
+  // (a raw cell's attachments through the editor, its history and a revert: the PNG byte for byte, #21909)
+  const re = await ev("window.runRawEditor()", 120000);
+  check(re?.start === true, "raw editor: the PNG is stored before the editor opens", re);
+  for (const k of ["markdown", "rawText", "revert"]) {
+    const r = re?.[k];
+    check(r?.saved === true, `${r?.what ?? k}: saved`, r);
+    check(r?.kept === true, `${r?.what ?? k}: the stored raw cell keeps its PNG byte for byte`, r?.raw);
+    check(r?.reloaded === true, `${r?.what ?? k}: a new store's load keeps the PNG`, r);
+  }
+  check(re?.revert?.restored === true, "a revert to an earlier version: the raw cell's text is the version's", re?.revert);
+  check(re?.version?.versions > 0 && re?.version?.kept === true, "the history's latest version keeps the raw cell's PNG byte for byte", re?.version);
+  check(re?.older?.found === true, "the history holds the version with the earlier PNG", re?.older);
+  check(re?.older?.saved === true, "a revert to the version with the earlier PNG: the stored raw cell holds that PNG byte for byte", re?.older?.raw);
+  check(re?.older?.reloaded === true, "a revert to the version with the earlier PNG: a new store's load holds it", re?.older);
+  check(re?.fewer?.found === true && re?.fewer?.saved === true, "a revert from attachments x and y to the version with x only: only x is stored", re?.fewer);
+  check(re?.fewer?.reloaded === true, "a revert to the version with x only: a new store's load holds only x", re?.fewer);
+  check(re?.lag?.saved === true && re?.lag?.kept === true, "a lagging editor's save of another cell keeps the journal's newer raw attachment", re?.lag);
+  check(re?.lag?.reloaded === true, "a lagging editor's save: a new store's load holds the heading and the newer attachment", re?.lag);
+  // (the clipboard and Shift+M, #21932 #21933)
+  const cb = await ev("window.runClipboard()", 120000);
+  check(cb?.copyTwice?.saved === true && cb.copyTwice.kept === true && cb.copyTwice.ids === 3, "copy a raw cell and paste it twice: three raw cells, each with its own id, each keeping the PNG (autosaved)", cb?.copyTwice);
+  check(cb?.copyTwice?.reloaded === true, "copy and paste twice: a reload keeps all three PNGs", cb?.copyTwice);
+  check(cb?.cutPaste?.saved === true && cb.cutPaste.kept === true && cb.cutPaste.reloaded === true, "cut a Markdown cell and paste it elsewhere: its attachment kept, autosaved and reloaded", cb?.cutPaste);
+  check(cb?.undoCut?.saved === true && cb.undoCut.kept === true, "cut, then Z: the restored cell keeps its attachment", cb?.undoCut);
+  check(cb?.merge?.saved === true && cb.merge.kept === true && cb.merge.rawText === true, "Shift+M on two raw cells whose attachments share a name: both kept, the lower renamed image-2.png, the raw text kept exactly", cb?.merge);
+  check(cb?.merge?.reloaded === true, "Shift+M: a reload keeps both attachments", cb?.merge);
+  check(cb?.mdMerge?.saved === true && cb.mdMerge.text === true, "Shift+M on two Markdown cells with clashing names: only the lower cell's image references renamed (an escaped one too); code spans, a fenced block and prose untouched", cb?.mdMerge);
+  check(cb?.mdMerge?.attachments === true, "Shift+M on Markdown cells: all four attachments kept, the lower two renamed", cb?.mdMerge);
+  check(cb?.mdMerge?.shown === true, "Shift+M on Markdown cells: each image shown is the right attachment", cb?.mdMerge);
+  check(cb?.mdMerge?.reloaded === true, "Shift+M on Markdown cells: a reload keeps the text and the attachments", cb?.mdMerge);
+  check(cb?.mdPlaces?.text === true, "Shift+M, the same image in two list items and two table cells, and a table's code cell beside an image: each reference renamed in its own place, the code cell untouched", cb?.mdPlaces);
+  check(cb?.mdPlaces?.attachments === true && cb.mdPlaces.reloaded === true, "Shift+M, list items and table cells: both attachments kept, saved and reloaded", cb?.mdPlaces);
+  check(cb?.mdPlaces?.shown === true, "Shift+M, list items and table cells: each image shown is the right attachment", cb?.mdPlaces);
+  for (const [k, what] of [["mdOverRaw", "a Markdown cell over a raw cell"], ["rawOverMd", "a raw cell over a Markdown cell"]]) {
+    check(cb?.[k]?.refused === true, `Shift+M, ${what} whose attachments share a name: refused, with a message`, cb?.[k]);
+    check(cb?.[k]?.kept === true && cb[k].reloaded === true, `Shift+M refused, ${what}: both cells as they were, saved and reloaded`, cb?.[k]);
+  }
+  check(cb?.mixedOk?.text === true && cb.mixedOk.attachments === true && cb.mixedOk.reloaded === true, "Shift+M, a Markdown cell over a raw cell with no clashing names: merged, the raw text kept exactly, both attachments kept and reloaded", cb?.mixedOk);
+  check(cb?.stepBack?.found === true && cb.stepBack.saved === true && cb.stepBack.kept === true && cb.stepBack.reloaded === true, "a TimeTravel step back over the merge: both cells, each with its own image, saved and reloaded", cb?.stepBack);
+  // (opened in the artifact pane and closed unchanged, #21920)
+  const cl = await ev("window.runClose()", 120000);
+  for (const [k, what] of [["written", "a raw PNG written directly"], ["fresh", "a notebook made with a raw PNG, its first journal open"]]) {
+    const c = cl?.[k], all = (f) => c?.cycles?.length === 3 && c.cycles.every(f);
+    check(all((x) => x.shown && x.writer && x.closed) && c.files.length === 1 && c.said.length === 0, `opened in the pane and closed unchanged three times (${what}): no copy kept beside it`, c);
+    check(all((x) => x.kept && x.same) && c.reloaded === true, `opened in the pane and closed unchanged three times (${what}): the content as it was, its PNG too, and after a reload`, c);
+  }
+  const un = cl?.untouched, ty = cl?.typed;
+  check(un?.shown === 1 && un.writer && un.closed && un.files.length === 1 && un.said.length === 0 && un.cells === 0, "a notebook just made, closed untouched in the pane: no copy kept beside it (#21857)", un);
+  check(ty?.shown === 1 && ty.writer && ty.closed && ty.files.length === 2 && ty.said.length === 1 && J(ty.copy) === J([["code", "x = 1"]]), "a notebook just made, typed in, its save refused, closed: what was typed kept as a copy", ty);
+  const keptAs = (v, cells) => v?.writer && v.closed && v.files.length === 2 && v.said.length === 1 && J(v.copy) === J(cells);
+  check(keptAs(cl?.retyped, [["markdown", ""]]), "a notebook just made, its blank cell made Markdown, the save refused, closed: kept as a copy", cl?.retyped);
+  check(cl?.crlf?.writer && cl.crlf.closed && cl.crlf.shown === 2 && cl.crlf.files.length === 1 && cl.crlf.said.length === 0, "a notebook with Windows line endings, closed untouched: no copy kept beside it", cl?.crlf);
+  check(keptAs(cl?.crlfTyped, [["markdown", "One\nTwo"], ["code", "x = 1\ny = 2\nz = 3"]]), "the same, typed in, its save refused, closed: what was typed kept as a copy", cl?.crlfTyped);
+  check(keptAs(cl?.emptied, [["code", ""]]), "every cell deleted, the save refused, closed: kept as a copy, and said", cl?.emptied);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

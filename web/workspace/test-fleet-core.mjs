@@ -185,7 +185,8 @@ const coreImportOk = (t, up = "\\.\\./\\.\\./") => {
 };
 /** A directory the module scans below never enter: dependencies, build caches, and web/site/public/, the site's built
  *  output (git-ignored; web-runner builds it before the tests run, and its bundles inline the very modules scanned). */
-const skipDir = (webDir, p, name) => ["node_modules", "dist", ".cache"].includes(name) || relative(webDir, p) === join("site", "public");
+// (generated output: web/dist and its dist-* siblings, the test build's web/dist-hooks among them)
+const skipDir = (webDir, p, name) => ["node_modules", ".cache"].includes(name) || /^dist(-[\w-]+)?$/.test(name) || relative(webDir, p) === join("site", "public");
 /** The page modules under `webDir` (a web/ tree) that reach the fleet core other than N-1 allows. */
 const coreUsers = (webDir) => {
   const fleetDir = join(webDir, "workspace", "fleet"), e2eDir = join(webDir, "workspace", "e2e"), coreDir = join(e2eDir, "core");

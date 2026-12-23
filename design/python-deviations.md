@@ -296,6 +296,71 @@ Ruling: December 19, 2026 (issue #7354): no change to the limits model before la
 resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
 `test/python-deviations.test.ts`.
 
+## scipy.spatial.distance: integer vectors do not wrap around
+
+SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own type, so `uint8`, `int8` and the
+other narrow or unsigned types wrap around, and the products of boolean vectors are booleans.  Its `pdist` and
+`cdist` convert the same rows to `float64` first and give the right distance.  Sagebrush's scalar metrics subtract as
+`int64` (`cityblock`, `chebyshev`, `euclidean`, `minkowski`, `seuclidean`, `mahalanobis`) or convert to `float64`
+(`cosine`, `canberra`), so they agree with `cdist`.  Two `uint64` vectors subtract the smaller entry from the larger.
+`int64` differences of 2**63 and above still wrap around, as SciPy's do, and so do `cityblock` sums past 64 bits and the
+products in `russellrao` and `sokalsneath`.  Where nothing wraps, values and dtypes are SciPy's;
+`chebyshev` returns `np.int64` when the largest difference doesn't fit the vectors' type.
+
+With `u, v = np.array([[10, 250], [20, 240]], np.uint8)`, `p, q = np.array([[100, -100], [-100, 100]], np.int8)` and
+`x, y = np.array([[1, 1, 0, 0], [1, 0, 1, 1]], bool)`:
+
+| Input | SciPy 1.18.1 | SciPy's `cdist` | Sagebrush |
+|---|---|---|---|
+| `cityblock(u, v)` | `np.uint64(256)` | `20.0` | `np.uint64(20)` |
+| `chebyshev(u, v)` | `np.uint8(246)` | `10.0` | `np.uint8(10)` |
+| `euclidean(u, v)` | `246.20316813558676` | `14.142135623730951` | `14.142135623730951` |
+| `cosine(u, v)` | `0.0` | `0.0009313580280889688` | `0.0009313580280889688` |
+| `chebyshev(p, q)` | `np.int8(56)` | `200.0` | `np.int64(200)` |
+| `cosine(x, y)` | `0.0` | `0.5917517095361371` | `0.5917517095361369` |
+| `canberra(np.int8([-128, 5]), [1, 2])` | `-0.5871766029246344` | `1.4285714285714286` | `1.4285714285714286` |
+
+Checked against exact integer arithmetic by `test/scipy-deviations.test.ts`.
+
+## Undefined scipy statistics and distances are NaN, not 0
+
+In two places SciPy returns 0 for a value that has no definition, and its own neighbouring path returns NaN for the
+same data.  Sagebrush returns NaN in both.
+
+- `pdist` and `cdist` with `'jensenshannon'`, for two rows that each hold a NaN: SciPy's kernel skips every term that
+  isn't positive, all of them once both sums are NaN, and an empty sum is distance 0, that of identical rows.  SciPy's
+  `jensenshannon(u, v)` returns NaN.
+- `stats.spearmanr(..., nan_policy='omit')` where one sample is constant once the NaNs are dropped: the ranks have
+  zero variance, so the coefficient is 0/0.  SciPy's masked path reads the data under the mask, 0.0, and tests it as a
+  correlation of 0.  The same samples without the NaN give NaN and a `ConstantInputWarning`.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `pdist([[nan, 1, 2], [5, nan, 0]], 'jensenshannon')` | `[0.0]` | `[nan]` |
+| `jensenshannon([nan, 1, 2], [5, nan, 0])` | `nan` | the same |
+| `spearmanr([1, nan, 3, 4, 6], [2, 5, 2, 2, 2], nan_policy='omit')` | statistic `0.0`, p-value `1.0` | `nan`, `nan` |
+| `spearmanr([1, 3, 4, 6], [2, 2, 2, 2])` | `nan`, `nan` | the same |
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+## ode's dop853 calls f once per stage
+
+SciPy 1.18.1's `dop853` calls `f` again at the start of a step when its flag `irtrn` is at least 2. That flag is the
+return value of a `solout` callback, and without one the code never sets it (`scipy/integrate/src/dop.c`: `dopri5` has
+the missing `else { irtrn = 0; }`), so SciPy reads an uninitialised variable. In one process the first run makes 25
+calls and every later run of the same problem makes 27. Sagebrush never makes the extra call.
+
+It shows only when `f` counts its calls or changes the state in place:
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| calls of `f` for `ode(f).set_integrator('dop853', first_step=.25, max_step=.25)`, `y' = 0` from 0 to 0.5 | 25 in a new process, then 27 | 25 |
+| the same with `if t == .5: y[0] += 1` in `f`: `integrate(.5)`, then `integrate(1.)` | `[2.]`, `[4.]` | `[2.]`, `[3.]` |
+
+**Proof.** The two integrations evaluate `f` at the state for t = 0.5 twice: at the end of the first and at the start of
+the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
+`test/python-deviations.test.ts`.
+
 ## SciPy: the more accurate value, and input it refuses
 
 In these cases SciPy 1.18.1 is less accurate, or refuses input that has only one sensible meaning.  The exact values
@@ -307,7 +372,6 @@ come from rational or high-precision arithmetic.
 | `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
 | `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
 | `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |
-| `d.correlation` of `[.1, .4, .3, .7]` (float32) and `[2, 4, 6, 8]` | `0.12212374613192456` | `0.12212375310865864` | The exact value for these inputs is `0.1221237690115...` |
 | `d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1])` | `AttributeError` | `[[0.5]]` | SciPy's value for `w=np.array([1, 1])` |
 | `KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]])` | `ValueError` | `[[0], [0, 1]]` | SciPy's value for the radii as an array |
 
@@ -334,18 +398,6 @@ In these two cases NumPy 2.5.1's result is not the nearest one, and Sagebrush's 
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
 
-## SymPy: a nested root rounded once
-
-`evalf` to 2 digits is a float of 10 bits. SymPy 1.14 rounds the inner root first and then the outer one; Sagebrush
-rounds the exact value once, so it gives the nearest 10-bit float.
-
-| Input | SymPy 1.14 | Sagebrush | Exact value |
-|---|---|---|---|
-| `float(N((Rational(132, 5)**Rational(1, 3))**Rational(1, 2), 2))` | `1.7265625` (884/512) | `1.724609375` (883/512) | $26.4^{1/6} = 1.7255755868\ldots$, which is $883.4947\ldots/512$ |
-
-Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
-`test/python-deviations.test.ts`.
-
 ## NumPy and pandas: more values nearer to the exact one
 
 | Input | Reference | Sagebrush | Exact value |
@@ -370,10 +422,9 @@ Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps
 | `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
 | `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
-| `np.interp(1, [0, 361, 722, 1080, 1441, 1802, 2160, 2521], range(8), period=360)` | `4.0`, or `7.0` with the AVX2 and AVX-512 code turned off | `7.0` | Three knots coincide at 1, so the sort decides which one counts |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 
-The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows no order is more right than
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last row neither order is more right than
 the other; Sagebrush's doesn't depend on the CPU.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
