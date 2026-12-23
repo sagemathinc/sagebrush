@@ -1622,7 +1622,7 @@
   },
   "rill-tests/distributions/test_9.R#d9-dnorm-scaled": {
    "class": "r-inexact",
-   "reason": "R's densities are up to z^2 ulps off for an sd other than 1; exact 2.10520876411209067e-196, 6.52907606020840417e-141, 5.12446552383868091e-228, 8.27396741166713996e-79, 3.01928359587538048e-19 (200 bits)",
+   "reason": "R's densities are up to z^2 ulps off for an sd other than 1; exact 2.105208764112090e-196, 6.529076060208404e-141, 5.124465523838681e-228, 8.273967411667140e-79, 3.019283595875380e-19",
    "sha256": "e4c47633885ec2b78b49ce42edaf38e26564a5030cd325ab5eae2728422ec6e0"
   },
   "rill-tests/distributions/test_9.R#d9-dnorm-smallest-sd": {
@@ -1642,7 +1642,7 @@
   },
   "rill-tests/distributions/test_9.R#d9-dnorm-end": {
    "class": "r-inexact",
-   "reason": "R's density is 0 from z = 38.57 on whatever sd; exact 4.54366474701262891e-53, 2.54777747178159243e-53, 1.42829853391357572e-53, 6.59999566639004014e-54, 1.17820171897917061e-322, 8.108472438464496e-324, 5.56637808322559471e-325 (200 bits)",
+   "reason": "R's density is 0 from z = 38.57 on whatever sd; exact 4.5437e-53, 2.5478e-53, 1.4283e-53, 6.6000e-54, 1.178e-322, 8.108e-324, 5.57e-325 (mpmath, 200 bits)",
    "sha256": "da23d01e7be76519df0a355e11afb7f3194ef8fcd0d75fb812bb80600b351ac0"
   },
   "rill-tests/dist-inexact/test_1.R#r-matched-dnorm-9": {
@@ -1652,7 +1652,7 @@
   },
   "rill-tests/distributions/test_10.R#d10-exp-upper": {
    "class": "r-inexact",
-   "reason": "R's exponent rate * x is off in its last bit, which counts rate * x times in the result: exact 1.88486415337185328e-92, 6.28288051123951116e-92, 1.91303759755611245e-22, 3.90415836235941316e-24 and, for the log, -3.90415836235941316e-24 (200 bits)",
+   "reason": "R's exponent rate * x is off in its last bit, which counts rate * x times in the result; exact, the first and the third: 1.88486415337185328e-92, 1.91303759755611245e-22 (mpmath, 200 bits)",
    "sha256": "709de0bccb4558cc91db44c962aa7e0758292d78bffc4429115e51bfe0d0a7b8"
   },
   "rill-tests/distributions/test_10.R#d10-qexp-quotient": {
@@ -1692,7 +1692,7 @@
   },
   "rill-tests/distributions/test_11.R#d11-qunif-halves": {
    "class": "r-inexact",
-   "reason": "R is within 2 ulps of the larger end, Rill within 1; exact -0.744000000000000105, -0.654700000000000026, -0.650000000000000022, -0.645300000000000018, -0.55599999999999994, -0.55599999999999994, -0.645300000000000018, -0.650000000000000022, -0.654700000000000026, -0.744000000000000105 (200 bits)",
+   "reason": "R is within 2 ulps of the larger end, Rill within 1; exact -0.744000000000000105, -0.654700000000000026, -0.650000000000000022, -0.645300000000000018, -0.55599999999999994, and the same back",
    "sha256": "12d57915da30e72f626c391e923a12b51017c9f403df32a4a21c07f865fe0baf"
   },
   "rill-tests/tails/test_1.R#t17": {

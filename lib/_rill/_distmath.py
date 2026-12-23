@@ -4,8 +4,9 @@ The beta integral uses NIST DLMF 8.17.22. Probabilities are kept as logs until t
 range of binary64. The incomplete gamma functions use 8.7.1 and 8.9.2, log Gamma 5.5.1 and 5.11.1.
 """
 
+import fractions
+import functools
 import math
-from functools import lru_cache
 
 from .eval import NotSupported
 
@@ -134,7 +135,7 @@ def _prob(log_value, invert, log_p):
 _STIRLING_MIN = 32
 
 
-@lru_cache(maxsize=2)
+@functools.lru_cache(maxsize=2)
 def _stirling(bits):
     """The least argument z0 and the coefficients B_2k / (2k (2k-1)) of DLMF 5.11.1, in fixed point.
 
@@ -142,13 +143,12 @@ def _stirling(bits):
     the first term below 2^-bits at z = z0. The Bernoulli numbers come from t = (e^t - 1) sum B_n t^n / n!, whose
     coefficient of t^(n+1) is sum_(j<=n) C(n+1, j) B_j = 0."""
     z0 = _STIRLING_MIN if bits <= _BITS else 2 * _STIRLING_MIN
-    from fractions import Fraction
-    bernoulli = [Fraction(1), Fraction(-1, 2)]
+    bernoulli = [fractions.Fraction(1), fractions.Fraction(-1, 2)]
     out = []
     # (the terms fall until 2k is near 2 pi z)
     for n in range(2, 6 * z0, 2):
         b = -sum(math.comb(n + 1, j) * bernoulli[j] for j in range(n) if bernoulli[j]) / (n + 1)
-        bernoulli += [b, Fraction(0)]
+        bernoulli += [b, fractions.Fraction(0)]
         c = b / (n * (n - 1))
         if abs(c) * (1 << bits) < z0 ** (n - 1):
             return z0, out[::-1]
@@ -157,7 +157,7 @@ def _stirling(bits):
 
 
 # (a density or a probability needs three values, and a quantile asks for the same ones at every step)
-@lru_cache(maxsize=16)
+@functools.lru_cache(maxsize=16)
 def _lgamma(x, bits=_BITS):
     """log(Gamma(x)) for x > 0, both in fixed point with that many bits.
 
