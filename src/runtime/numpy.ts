@@ -26,6 +26,7 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
+import { zetaArray } from "./zeta";
 import * as OD from "./odeint";
 import * as RKO from "./rkode";
 
@@ -110,9 +111,9 @@ const ALIASES: Record<string, string> = Obj.table({
   uint8: "uint8", u1: "uint8", ubyte: "uint8", B: "uint8", uint16: "uint16", u2: "uint16", uint32: "uint32", u4: "uint32", uint: "uint64",
   uint64: "uint64", u8: "uint64", uintp: "uint64", float16: "float16", half: "float16", f2: "float16", e: "float16",
   float32: "float32", f4: "float32", single: "float32", f: "float32", float64: "float64", f8: "float64", float: "float64", double: "float64", d: "float64",
-  float_: "float64", longdouble: "longdouble", float128: "longdouble", g: "longdouble", f16: "longdouble", clongdouble: "clongdouble",
+  longdouble: "longdouble", float128: "longdouble", g: "longdouble", f16: "longdouble", clongdouble: "clongdouble",
   complex256: "clongdouble", G: "clongdouble", c32: "clongdouble", complex64: "complex64", c8: "complex64", F: "complex64", csingle: "complex64",
-  complex128: "complex128", c16: "complex128", complex: "complex128", D: "complex128", cdouble: "complex128", complex_: "complex128",
+  complex128: "complex128", c16: "complex128", complex: "complex128", D: "complex128", cdouble: "complex128",
 });
 const RANGE: Record<string, [number, number]> = Obj.table({
   int8: [-128, 127], int16: [-32768, 32767], int32: [-2147483648, 2147483647], uint8: [0, 255], uint16: [0, 65535], uint32: [0, 4294967295],
@@ -121,7 +122,109 @@ const RANGE: Record<string, [number, number]> = Obj.table({
 // Python type objects that name dtypes (float -> float64, np.float64 -> float64, ...).
 const typeDtypes = new Map<any, DType>();
 
+// NumPy's dtype() argument parser (one required argument).
+function constructorArgs(name: string, params: string[], pos: any[], names: string[], values: any[]): any[] {
+  const args = pos.slice();
+  if (pos.length + names.length > params.length) raise(T.TypeError, `${name}() takes at most ${params.length} arguments (${pos.length + names.length} given)`);
+  if (!pos.length && !names.includes(params[0])) raise(T.TypeError, `${name}() missing required argument '${params[0]}' (pos 1)`);
+  names.forEach((key, i) => {
+    const k = params.indexOf(key);
+    if (k < 0) raise(T.TypeError, `${name}() got an unexpected keyword argument '${key}'`);
+    if (k < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${key}') and position (${k + 1})`);
+    args[k] = values[i];
+  });
+  return args;
+}
+
+// Interpret text before looking for a scalar's dtype attribute (np.str_).
+function dtypeSpelling(x: any): any {
+  // (a dtype with an empty shape, ('f8', ()), is that dtype)
+  while (Array.isArray(x) && x.length === 2 && Obj.typeOf(x) === T.tuple && Obj.typeOf(x[1]) === T.tuple && !(x[1] as any).length) x = x[0];
+  if (strLike(x)) return Obj.unbox(x);
+  if (x instanceof Obj.PyBytes && !(x instanceof Obj.PyByteArray)) {
+    try {
+      return Ty.decode(x, "ascii");
+    } catch (e) {
+      if (Obj.isinstance(e, T.UnicodeDecodeError)) raise(T.TypeError, "data type not understood");
+      throw e;
+    }
+  }
+  return x;
+}
+
+// The size and alignment of valid spellings the scalar reader cannot
+// store. Use the same checks for a standalone dtype and a record field.
+function extraLayout(x: string): [number, number, string] | undefined {
+  const s = /^[<>=|]/.test(x) ? x.slice(1) : x;
+  // A signed decimal C int after the type code. Negative sizes, overflow
+  // and trailing junk are invalid, even for types we don't implement.
+  const width = /^([SVU])(?:[ \t-\r]*([+-]?\d+))?$/.exec(s);
+  if (width) {
+    const unit = width[1] === "U" ? 4 : 1;
+    const size = Number(width[2] ?? 0) * unit;
+    if (size >= 0 && size <= 0x7fffffff) return [size, unit, width[1]];
+  }
+  if (s === "c") return [1, 1, "S"];
+  if (x === "bytes" || x === "bytes_") return [0, 1, "S"];
+  if (x === "void") return [0, 1, "V"];
+  if (/^((bytes|void|str|object|u?int)0|bool8)$/.test(x)) raise(T.TypeError, `Alias '${x}' was removed in NumPy 2.0. Use a name without a digit at the end.`);
+  if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|\u03bcs|ns|ps|fs|as|generic)\])?$/.test(x)) return [8, 8, "M"];
+  const metadata = /^(?:M8?|m8?|datetime64|timedelta64)(\[([^\]]*)\])$/.exec(s);
+  if (metadata) {
+    const [, text, unit] = metadata;
+    if (/^\d*$/.test(unit)) raise(T.TypeError, `Invalid datetime metadata string "${text}"${unit ? " at position " + (unit.length + 1) : ""}`);
+    raise(T.TypeError, `Invalid datetime unit in metadata string "${text}"`);
+  }
+  // Type codes only after an order prefix, never a name like '>int32'.
+  if (s === "b") return [1, 1, s];
+  if (/^[hH]$/.test(s) || x === "ushort") return [2, 2, s];
+  if (/^[iI]$/.test(s) || x === "uintc") return [4, 4, s];
+  if (/^([LQnNpP]|O(?:[ \t-\r]*\+?0*[48])?)$/.test(s) || x === "ulong" || x === "ulonglong") return [8, 8, s];
+  if (s === "T") return [16, 8, s];
+  const code = /^([iufcb])[ \t-\r]*\+?(\d+)$/.exec(s);
+  if (code && ALIASES[code[1] + Number(code[2])]) {
+    const size = Number(code[2]);
+    return [size, code[1] === "c" ? size / 2 : size, code[1]];
+  }
+}
+
+// For validation only. Never expose a native dtype for a non-native field.
+function scalarLayout(x: any) {
+  if (anyArray(x)) raise(T.TypeError, "Cannot construct a dtype from an array");
+  if (x === T.bytes || x === T.memoryview) return tuple([0, 1, false]);
+  if (float16Type !== null && x === float16Type) return tuple([2, 2, false]);
+  if (typeof x === "string") {
+    const extra = extraLayout(x);
+    if (extra) return tuple([extra[0], extra[1], extra[2].startsWith("O") || extra[2] === "T"]);
+    if (/^([<>=|]?e|half|float16)$/.test(x)) return tuple([2, 2, false]);
+    if (/^([<>=|]?g|longdouble|float128)$/.test(x)) return tuple([16, 16, false]);
+    if (/^([<>=|]?G|clongdouble|complex256)$/.test(x)) return tuple([32, 16, false]);
+  }
+  const dt = typeof x === "string" && x.startsWith(">") ? toDtype(x, null, true) : anySpec(x);
+  return tuple([dt.itemsize, dt.kind === "U" ? 4 : dt.kind === "c" ? dt.itemsize / 2 : dt.itemsize, dt.kind === "O"]);
+}
+
+function refuseFlexible(spec: string, bytes: boolean): never {
+  return raise(T.NotImplementedError, `dtype '${spec}': ${bytes ? "bytes" : "void"} arrays are not supported by sagebrush's numpy yet`);
+}
+
+// A field can itself be a valid but unsupported dtype (S7, >i2, ...). Check the
+// whole description, including later fields and offsets, before refusing it.
+function compoundSpec(x: any): boolean {
+  return Array.isArray(x) || x instanceof Obj.PyDict || (typeof x === "string" && (x.includes(",") || /^[<>=|]?(?:[0-9]|\(\))/.test(x)));
+}
+function dtypeLayout(x: any, align = false): [number, number, boolean] {
+  return Obj.callObj(Obj.getattr(Obj.hooks.importModule("numpy._dtype_checks"), "layout"), [x, align]);
+}
+function refuseCompound(x: any, align = false): never {
+  dtypeLayout(x, align);
+  const subarray = Obj.typeOf(x) === T.tuple || (typeof x === "string" && !x.replace(/\([^)]*\)/g, "").includes(","));
+  const what = subarray ? "subarray dtype" : "structured dtype";
+  return raise(T.NotImplementedError, `${what}${align ? " with align=True" : ""} is not supported yet`);
+}
+
 export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false): DType {
+  x = dtypeSpelling(x);
   if (x === null || x === undefined) {
     if (dflt) return dflt;
     return D.float64;
@@ -142,17 +245,20 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
     // (NumPy's longdouble is x87 extended precision, 80 bits: not float64)
     if (n === "longdouble" || n === "clongdouble") return raise(T.NotImplementedError, `dtype '${x}': ${n} (extended precision) is not supported yet`) as never;
     if (n) return D[n];
-    if (strSpec(x) !== null || /^>U *\d*$/.test(x)) strRefuse();
+    if (strSpec(x) !== null) strRefuse();
+    if (compoundSpec(x)) refuseCompound(x);
     if (objSpec(x)) objRefuse();
-    // (a datetime64 or timedelta64 dtype, which NumPy has and this numpy doesn't: refused, never "not understood";
-    // the micro sign written as an escape, so the file stays one-byte Latin-1 in V8, test/runtime-source-latin1)
-    if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|\u03bcs|ns|ps|fs|as)\])?$/.test(x)) {
-      raise(T.NotImplementedError, `dtype '${x}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet`);
+    const extra = extraLayout(x);
+    if (extra) {
+      const kind = extra[2];
+      if (kind === "U") strRefuse();
+      if (kind === "S" || kind === "V") refuseFlexible(x, kind === "S");
+      if (kind === "M") raise(T.NotImplementedError, `dtype '${x}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet`);
+      raise(T.NotImplementedError, `dtype '${x}' is not supported yet`);
     }
-    // (bytes and void dtypes: refused too)
-    if (/^[<>=|]?[SV]\d*$/.test(x)) raise(T.NotImplementedError, `dtype '${x}': ${x.includes("S") ? "bytes" : "void"} arrays are not supported by sagebrush's numpy yet`);
-    raise(T.TypeError, `data type '${x}' not understood`);
+    raise(T.TypeError, `data type ${F.repr(x)} not understood`);
   }
+  if (compoundSpec(x)) refuseCompound(x);
   const t = typeDtypes.get(x);
   if (t) return t;
   // (a class: NumPy's _convert_from_type, its dtype attribute read once)
@@ -1647,7 +1753,9 @@ function bufferNoCopy(x: any, dtype: any) {
 // strings in it or a string dtype; any other caller gets none: refused)
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
   const shape: number[] & { leaf?: number } = [];
+  dtype = dtypeSpelling(dtype);
   const given = dtype !== null && dtype !== undefined;
+  if (given && compoundSpec(dtype)) refuseCompound(dtype);
   // (objOK: a caller that takes an object array, given no dtype: a value that is no number becomes an element of one)
   const kinds = { dt: null as DType | null, objOK: strOK && !given };
   if (x instanceof ObjArray) objRefuse();
@@ -2932,8 +3040,8 @@ function complexAxes(shape: number[], strides: number[][], order?: string) {
   return axes.reverse();
 }
 
-// Write a new complex result in iterator order. Permute the loop metadata,
-// so the kernel can keep writing consecutive pairs without a second buffer.
+// Write a new result in iterator order. Permute the loop metadata,
+// so the kernel can keep writing consecutive elements without a second buffer.
 function complexLayout(out: NDArray, strides: number[][], call: ComplexLoop) {
   const shape = out.shape;
   if (out.ndim < 2 || !out.size || call.target) return [shape, ...strides];
@@ -3905,7 +4013,11 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       if (!wide || (allSafe(res) && allSafe(a) && allSafe(b))) return res;
     } else if (shape.length >= 1 && n > 0) {
       const res = out ?? empty(shape, rt);
-      stridedKernel(kop)(a.data, a.offset, bstrides(a, shape), b.data, b.offset, bstrides(b, shape), res.data, shape);
+      // Keep float32's iterator layout: reducing a transposed result along
+      // its slow axis sums in a different order from a contiguous row.
+      const sa = bstrides(a, shape), sb = bstrides(b, shape);
+      const [dims, left, right] = rt === D.float32 && !out ? complexLayout(res, [sa, sb], call) : [shape, sa, sb];
+      stridedKernel(kop)(a.data, a.offset, left, b.data, b.offset, right, res.data, dims);
       if (!wide || (allSafe(res) && allSafe(a) && allSafe(b))) return res;
     }
   }
@@ -8053,10 +8165,10 @@ function strSpec(x: any): StrDType | null {
     return s instanceof StrDType ? s : null;
   }
   if (x === "str" || x === "str_" || x === "unicode") return strDtype(0);
-  const m = /^[<=|]?U *(\d*)$/.exec(x);
+  const m = /^[<=|]?U(?:[ \t-\r]*([+-]?\d+))?$/.exec(x);
   if (m === null) return null;
   const n = m[1] ? Number(m[1]) : 0;
-  return n < 2 ** 29 ? strDtype(n) : null;
+  return n >= 0 && n < 2 ** 29 ? strDtype(n) : null;
 }
 
 // Code points, as NumPy counts and orders them (a JS string's length and
@@ -8559,6 +8671,7 @@ function objSpec(x: any): boolean {
 // What np.dtype(x) gives: a number dtype, a string or the object dtype (toDtype refuses the last two); a class
 // (classSpec) or another object with a dtype attribute as NumPy's
 function anySpec(x: any): DType | StrDType | ObjDType {
+  if (Array.isArray(x)) x = dtypeSpelling(x);
   if (x instanceof DType || x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray || typeof x === "string" || x === null || x === undefined) return objSpec(x) ? OBJ_DT : strSpec(x) ?? toDtype(x);
   if (x instanceof StrDType || x instanceof ObjDType) return x;
   if (Obj.isType(x)) return classSpec(x);
@@ -9323,7 +9436,22 @@ newBuiltinModule("_numpy", (m) => {
   });
 
   // dtype
-  const DT = Ty.builtinTypeFor("dtype", DType, "numpy", (x: any) => dtypeScope(() => anySpec(x)));
+  fn("_scalar_layout", scalarLayout);
+  fn("_dtype_spelling", dtypeSpelling);
+  const makeDtype = (pos: any[], names: string[] = [], values: any[] = []) => dtypeScope(() => {
+    const [spec, align = false, copy = false, metadata] = pos.length === 1 && !names.length ? pos :
+      constructorArgs("dtype", ["dtype", "align", "copy", "metadata"], pos, names, values);
+    const x = dtypeSpelling(spec);
+    const aligned = O.truth(align);
+    if (metadata !== undefined && !(metadata instanceof Obj.PyDict)) raise(T.TypeError, `dtype() argument 4 must be dict, not ${metadata === null ? "None" : typeName(metadata)}`);
+    if (aligned && compoundSpec(x)) refuseCompound(x, true);
+    const dt = anySpec(x);
+    if (aligned) raise(T.NotImplementedError, "dtype with align=True is not supported yet");
+    if (O.truth(copy) || metadata !== undefined) raise(T.NotImplementedError, "dtype with copy=True or metadata is not supported yet");
+    return dt;
+  });
+  const DT = Ty.builtinTypeFor("dtype", DType, "numpy", (...pos: any[]) => makeDtype(pos));
+  DT.$kw = makeDtype;
   Ty.bindClass(StrDType, DT);
   Ty.bindClass(ObjDType, DT);
   const DM = (name: string, f: any) => Ty.method(DT, name, f);
@@ -10416,12 +10544,12 @@ newBuiltinModule("_numpy", (m) => {
   fn("copy_k", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copyK(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
   fn("frombuffer", (buffer: any, dtype: any = null, count: any = -1, offset: any = 0) => {
-    const spec = typeof dtype === "string" ? dtype : null;
+    const spec = dtypeSpelling(dtype);
     // (big-endian data read into a native array: its dtype and tobytes are native, a documented deviation from NumPy,
     // whose result keeps the '>' order. The whole string is read as a dtype, so only a valid one is: '><i4' is not
     // understood, as NumPy's)
-    const dt = toDtype(dtype, D.float64, true);
-    const big = spec !== null && spec.startsWith(">");
+    const dt = toDtype(spec, D.float64, true);
+    const big = typeof spec === "string" && spec.startsWith(">");
     // (count and offset as C ssize_t, then NumPy's PyArray_FromBuffer checks in its order, exactly: the offset within
     // the buffer, then the count, its count * itemsize C's, wrapping past intp, before the array's own limit)
     const ssize = (v: any): bigint => {
@@ -10493,6 +10621,11 @@ newBuiltinModule("_numpy", (m) => {
     }
     return new Obj.PyBytes(view);
   });
+  // (a string or object array has no raw bytes in this layout: refused, never read item by item)
+  O.ndarrayBytes.of = (x, simple) => {
+    if (x instanceof NDArray) return simple && !cContig(x) ? null : m._tobytes(x).a;
+    return x instanceof StrArray || x instanceof ObjArray ? null : undefined;
+  };
   fn("astype", (a: any, dtype: any, order: any = "K") => dtypeScope(() => {
     if (a instanceof ObjArray) return objAstype(a, dtype);
     if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
@@ -10619,7 +10752,13 @@ newBuiltinModule("_numpy", (m) => {
     return v;
   });
   // (a shape's dimensions as NumPy reads them, exact Python ints: lib/numpy's broadcast_to and broadcast_shapes)
-  fn("shape_dims", (s: any) => tuple(shapeBig(s).map((b) => O.normBig(b))));
+  fn("shape_dims", (s: any) => {
+    if (!Array.isArray(s) && isSeq(s)) {
+      if (seqLen(s) > MAX_DIMS) tooManyDims(seqLen(s));
+      s = seqItems(s);
+    }
+    return tuple(shapeBig(s).map((b) => O.normBig(b)));
+  });
   // (lib/numpy's full: whether a list fill holds an item NumPy discovers as an object, and that list as the object
   // array NumPy's discovery makes of it, ragged data refused)
   fn("holds_object_item", (x: any) => holdsObjectItem(x, 0));
@@ -11216,6 +11355,15 @@ newBuiltinModule("_numpy", (m) => {
   fn("register_float64_fast", (cls: any, t: any, f: any) => {
     O.registerFloat64Fast(cls, t, f);
     return null;
+  });
+  fn("_zeta_array", (x: NDArray, q: NDArray | null) => {
+    // ravel() supplies dense columns, already rounded to the loop dtype.
+    for (const a of q === null ? [x] : [x, q]) {
+      if (!(a instanceof NDArray) || a.ndim !== 1 || !cContig(a) || a.offset < 0 || a.offset + a.size > a.data.length ||
+          (a.dt !== D.float64 && a.dt !== D.float32) || a.dt !== x.dt || a.size !== x.size) return null;
+    }
+    const out = empty(x.shape, x.dt);
+    return zetaArray(x.data, q === null ? null : q.data, out.data, x.offset, q === null ? 0 : q.offset) ? out : null;
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
   fn("_rk_stage", RK.rkStage);

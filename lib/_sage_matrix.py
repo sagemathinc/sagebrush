@@ -189,6 +189,8 @@ class Vector(list):
     # vector over another field (an FFVector), in the ring where the two
     # meet (_sage_ffmat._vector_op); over QQ when either vector is over QQ
     def __add__(self, other):
+        if getattr(type(other), "_milp_vector", False):
+            return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if len(other) != len(self):
@@ -196,6 +198,8 @@ class Vector(list):
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
 
     def __sub__(self, other):
+        if getattr(type(other), "_milp_vector", False):
+            return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
         if len(other) != len(self):
@@ -223,6 +227,10 @@ class Vector(list):
         return _sa().vector(F, list(self))
 
     def __mul__(self, other):
+        # A vector times a linear function gives a componentwise MILP
+        # expression. Keep its comparison operators for vector constraints.
+        if hasattr(type(other), "_milp_vector_product"):
+            return other._milp_vector_product(self)
         L = self._inexact_lift(other)
         if L is not None:
             return L * other

@@ -904,7 +904,8 @@ def issubdtype(arg1, arg2):
 def result_type(*arrays_and_dtypes):
     if not arrays_and_dtypes:
         raise ValueError("at least one array or dtype is required")
-    return _np.result_type(*arrays_and_dtypes)
+    # (an np.str_ is a string of its own length, never the name of a dtype)
+    return _np.result_type(*[x.dtype if isinstance(x, str_) else x for x in arrays_and_dtypes])
 
 
 def promote_types(type1, type2):
@@ -931,7 +932,7 @@ def can_cast(from_, to, casting="safe"):
     if mode not in _CASTINGS:
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     casting = mode
-    a = from_.dtype if isinstance(from_, ndarray) else dtype(from_)
+    a = from_.dtype if isinstance(from_, (ndarray, str_)) else dtype(from_)
     if a == b or casting == "unsafe":
         return True
     # (an unsized string target, str or 'U0', takes any string of its kind, in every mode)
@@ -944,6 +945,9 @@ def can_cast(from_, to, casting="safe"):
         return True
     if a.kind == b.kind == "U":
         return casting == "same_kind" or a.itemsize <= b.itemsize
+    # (a string to a number only by "unsafe")
+    if a.kind == "U":
+        return False
     if _np.result_type(a, b) == b:
         return True
     if casting == "same_kind":
@@ -960,8 +964,10 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
+    if isinstance(copy, str):
+        raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
     if not copy:
-        return _np.asarray(a, dtype, copy, order)
+        return _np.asarray(a, dtype, None if copy is None else False, order)
     if isinstance(a, ndarray) and a.ndim > 1:
         o = "K" if order is None else _array_order(order)
         # A chooses a contiguous layout for a plain copy. A cast keeps
@@ -3542,6 +3548,11 @@ def around(a, decimals=0, out=None):
 
 
 def _round_float(a, decimals):
+    if a.dtype.kind == "c":
+        result = empty_like(a)
+        result.real[...] = _round_float(a.real, decimals)
+        result.imag[...] = _round_float(a.imag, decimals)
+        return result
     if decimals == 0:
         return rint(a)
     f = _round_scale(abs(decimals))
@@ -9278,7 +9289,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
     numbers and booleans, either byte order, C or Fortran order; and arrays
     of strings ('<Un'), read only."""
     if isinstance(file, (bytes, bytearray)):
-        data = bytes(file)
+        data = bytes(memoryview(file))
     elif hasattr(file, "read"):
         data = file.read()
     else:
