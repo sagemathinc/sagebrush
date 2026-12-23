@@ -16,11 +16,66 @@ import sage_all as _sa
 from sage_all import Rational as _Rational, _intdiv
 import _memguard
 import _sage_poly as _sp
-import _sage_ff as _sff
-import _sage_ffsub as _ffsub
 import _sage_frac as _sfrac
 
 __all__ = []  # filled at the end: every intrinsic
+
+
+class _OnUse:
+    """A module imported at the first read of one of its names, which binds
+    the global `alias` to it: Magma mode starts without finite fields,
+    number fields, elliptic curves and modular forms."""
+
+    def __init__(self, name, alias):
+        self._name, self._alias = name, alias
+
+    def __getattr__(self, attr):
+        m = globals()[self._alias] = __import__(self._name)
+        return getattr(m, attr)
+
+
+_sff = _OnUse("_sage_ff", "_sff")
+_ffsub = _OnUse("_sage_ffsub", "_ffsub")
+_sffmat = _OnUse("_sage_ffmat", "_sffmat")
+_smod = _OnUse("_sage_modular", "_smod")
+_snf = _OnUse("_sage_nf", "_snf")
+
+
+class _ClassOnUse(type):
+    """isinstance with a class of a module not imported yet is False: no such
+    object exists.  Once anything has imported the module, the first check
+    binds the global of its name to the class itself."""
+
+    def __instancecheck__(cls, x):
+        real = getattr(_sys.modules.get(cls._module), cls._attr, None)
+        if real is None:
+            return False
+        globals()[cls.__name__] = real
+        return isinstance(x, real)
+
+
+class _FFElt(metaclass=_ClassOnUse):
+    _module, _attr = "_sage_ff", "FiniteFieldElement"
+
+
+class _FFMod(metaclass=_ClassOnUse):
+    _module, _attr = "_sage_ff", "IntegerMod"
+
+
+class _NFElt(metaclass=_ClassOnUse):
+    _module, _attr = "_sage_nf", "NumberFieldElement"
+
+
+class _NFField(metaclass=_ClassOnUse):
+    _module, _attr = "_sage_nf", "NumberField_absolute"
+
+
+class _ECurveQ(metaclass=_ClassOnUse):
+    _module, _attr = "_sage_modular", "EllipticCurve_rational_field"
+
+
+class _ECPointQ(metaclass=_ClassOnUse):
+    _module, _attr = "_sage_modular", "EllipticCurvePoint"
 
 WIDTH = 80
 
@@ -836,7 +891,7 @@ def _product_ring(R, S, pos):
     for u, v in ((R, S), (S, R)):
         if v is _ZZ:
             return u
-        if v is _QQ and isinstance(u, (RealField_, _snf.NumberField_absolute)):
+        if v is _QQ and isinstance(u, (RealField_, _NFField)):
             return u
         if _udesc(u) == ("QX",) and _udesc(v) in (("Q",), ("ZX",)):
             return u
@@ -864,7 +919,7 @@ class _MPairUniverse:
         # Match parent equality even for separately made matrix spaces,
         # polynomial rings and quadratic fields.
         def key(R):
-            if isinstance(R, _snf.NumberField_absolute) and getattr(R, "_quadratic", False):
+            if isinstance(R, _NFField) and getattr(R, "_quadratic", False):
                 return tuple(R._f)
             if isinstance(R, RealField_):
                 return R.prec
@@ -876,7 +931,7 @@ class _MPairUniverse:
         if not isinstance(x, MTuple) or len(x) != len(self.rings):
             return _NOCOERCE
         if budget is None:
-            budget = [_ffsub.WORK]
+            budget = []
         out = []
         for R, v in zip(self.rings, x):
             if isinstance(v, (MSeq, MRange, MSet, MTuple)):
@@ -915,7 +970,7 @@ class _MPairUniverse:
                 entries += made * R.nrows() * R.ncols()
                 if entries > _COLLECT_MAX:
                     raise _collect_refusal()
-        budget = [_ffsub.WORK]
+        budget = []
 
         def pair(x):
             y = x if x is _UNDEF else self.coerce(x, budget)
@@ -1374,7 +1429,10 @@ def _ff_into(U, x, budget=None, where="'!'"):
         # element of the prime field from a field neither in the other)
         refuse = _ff_refuse("coercion", Kx, U, where)
         if budget is None:
-            budget = [_ffsub.WORK]
+            budget = []
+        if not budget:
+            # (a collection's one budget, passed empty until an element needs it)
+            budget.append(_ffsub.WORK)
         if U.n % Kx.n == 0:
             return _ff_up(x, U, budget, refuse)
         if U.n == 1:
@@ -1429,7 +1487,7 @@ def _into_universe(items, universe, kind):
         return _res_items(items, universe, kind)
     if isinstance(universe, (_MFFMatSpace, _MFFVecSpace)):
         raise MagmaError("a collection over a matrix or vector space over a finite field is not supported yet", _UNIVERSE_FAIL[kind])
-    if isinstance(universe, _snf.NumberField_absolute) and any(_num(x) or isinstance(x, _MNFElt) for x in items):
+    if isinstance(universe, _NFField) and any(_num(x) or isinstance(x, _MNFElt) for x in items):
         # (each item coerced as Magma's: [K | w] of another field's w is
         # its error, or w in K where its field is in K; the correctness review CORR-E65-1)
         return _nf_items(items, universe, kind)
@@ -1440,7 +1498,7 @@ def _into_universe(items, universe, kind):
             _vspace_admit(universe, len(items), _UNIVERSE_FAIL[kind])
         coerce = universe._magma_coerce
         if isinstance(universe, _MPairUniverse):
-            budget = [_ffsub.WORK]
+            budget = []
             coerce = lambda x: universe._magma_coerce(x, budget)
         out = []
         for k, x in enumerate(items):
@@ -1451,7 +1509,7 @@ def _into_universe(items, universe, kind):
                     raise
                 raise MagmaError("Coerce failed for sequence element" if kind == "seq" else "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
         return out
-    if isinstance(universe, (_sp.PolynomialRing_, RealField_, _snf.NumberField_absolute, _smat.MatrixSpace_)) and any(_num(x) for x in items):
+    if isinstance(universe, (_sp.PolynomialRing_, RealField_, _NFField, _smat.MatrixSpace_)) and any(_num(x) for x in items):
         # (a number in [Q[x] | 2] is a constant polynomial, as Magma's; one
         # not integral doesn't go into Z[x]; in a real field a real, in a
         # number field the field's element, in a square matrix space the
@@ -1756,7 +1814,7 @@ def _tuple_product(items, pos=None, cat=False):
             continue
         if not isinstance(x, MTuple) or not all(
                 _num(v) or _is_ff(v) or isinstance(v, (_MFFPoly, _sp.Polynomial)) or
-                cat and isinstance(v, (MReal, _snf.NumberFieldElement, _smat.Matrix)) for v in x):
+                cat and isinstance(v, (MReal, _NFElt, _smat.Matrix)) for v in x):
             return None, False
         row = _MPairUniverse(tuple(Parent(v) for v in x))
         if target is None:
@@ -2337,7 +2395,7 @@ def _remember(s):
     for y in (s.items if isinstance(s, MSet) else s):
         if y is _UNDEF:
             continue
-        if isinstance(y, (_snf.NumberFieldElement, MReal, _sp.Polynomial, _MFFPoly, _smat.Matrix, _MResElt) + _FFLIN) or _is_ff(y):
+        if isinstance(y, (_NFElt, MReal, _sp.Polynomial, _MFFPoly, _smat.Matrix, _MResElt) + _FFLIN) or _is_ff(y):
             s._wit = y
         return
 
@@ -2594,7 +2652,7 @@ def _iter(s, line=None, col=None):
         raise MagmaError("Iteration is not possible over this object", "for", line is None, None if line is None else (line, col))
     t = _type_name(s)
     if (isinstance(s, (int, _Fraction, MReal, _sp.Polynomial, _sp.PolynomialRing_, _MFFPolyRing, _IntegerRing, _RationalField,
-                       RealField_, _snf.NumberField_absolute, _MFunRat))
+                       RealField_, _NFField, _MFunRat))
             or (t and t.endswith("Elt")) or t in _NO_ITERATION or isinstance(s, MMap) or _program_type(s)):
         # (an element (a number, a polynomial, a finite field's or a residue ring's), an infinite structure, a map or a
         # function: Magma's words, as Magma 2.18-5 says them)
@@ -2771,7 +2829,7 @@ def _elt_ring(c):
     """The structure the element c belongs to, for _into: a polynomial's
     or a number field element's parent, a real's field (its precision);
     None for others."""
-    if isinstance(c, (_sp.Polynomial, _snf.NumberFieldElement)):
+    if isinstance(c, (_sp.Polynomial, _NFElt)):
         return c.parent()
     if isinstance(c, MReal):
         return RealField_(c.prec)
@@ -2856,7 +2914,7 @@ def _like(c, val, refuse, depth=2):
             raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
         u = _fixed_universe(c)
         known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse)) or _is_perm_group(u))
-        budget = [_ffsub.WORK] if isinstance(u, _MPairUniverse) else None
+        budget = [] if isinstance(u, _MPairUniverse) else None
         # (else the elements are made like c's first defined element; an
         # emptied c keeps its sample, CORR-9348-FU1)
         inner = None
@@ -4195,11 +4253,11 @@ def _arith(op, args, pos):
         if isinstance(a, MTuple) and isinstance(b, MTuple) and o == "+":
             raise MagmaError("arithmetic of tuples is not supported yet", "'%s'" % o, True, pos)
         if o == "*" and any(isinstance(x, _MOrder) for x in (a, b)) and any(
-                _num(x) or isinstance(x, _snf.NumberFieldElement) for x in (a, b)):
+                _num(x) or isinstance(x, _NFElt) for x in (a, b)):
             # (an ideal of the order, Magma's n * O: not modelled)
             raise MagmaError("ideals of an order (n * O) are not supported yet", "'*'", True, pos)
         if o == "*" and isinstance(b, MSeq) and not len(b) and not isinstance(a, (bool, str, MSeq, MSet, MTuple, MRange)):
-            if _value_base(a) in ("Z", "Q") and not isinstance(a, _snf.NumberFieldElement):
+            if _value_base(a) in ("Z", "Q") and not isinstance(a, _NFElt):
                 raise MagmaError("a number times the empty sequence is not supported yet", "'*'", True, pos)
             k = _ak(a)
             if k is not None and (k[0] in ("N", "P", "F") or (k[0] == "M" and k[1] == k[2])):
@@ -4231,7 +4289,7 @@ def _ak(x):
     if isinstance(x, _sp.Polynomial):
         b = _base(x.parent().base_ring())
         return ("P", b) if b else None
-    if isinstance(x, _snf.NumberFieldElement):
+    if isinstance(x, _NFElt):
         return ("F", id(x.parent()))
     if isinstance(x, _smat.Matrix):
         return ("M", x.nrows(), x.ncols(), _base(x.base_ring()))
@@ -4245,7 +4303,7 @@ def _ak(x):
 def _value_base(x):
     """The smallest of Z, Q a number lies in, by value (2/1 and K!1 are
     integers), or R."""
-    v = _rational(x) if isinstance(x, _snf.NumberFieldElement) else x
+    v = _rational(x) if isinstance(x, _NFElt) else x
     if isinstance(v, MReal):
         return "R"
     if isinstance(v, (int, _Fraction)):
@@ -4332,7 +4390,7 @@ def _ff_check(op, a, b, pos):
         return True
     if isinstance(y, _smat.Matrix):
         raise MagmaError("arithmetic of a finite field's element and a matrix is not supported yet", "'%s'" % o, True, pos)
-    if isinstance(y, (bool, str, MReal, _sp.Polynomial, _snf.NumberFieldElement)):
+    if isinstance(y, (bool, str, MReal, _sp.Polynomial, _NFElt)):
         raise _bad_types(o, (a, b), pos)
     return False
 
@@ -4944,14 +5002,14 @@ def _rat_pow(a, b, op, pos):
 
 def _is_struct(x):
     """A structure (a ring or field, a polynomial ring, a matrix space)."""
-    return isinstance(x, (_IntegerRing, _RationalField, RealField_, _sp.PolynomialRing_, _snf.NumberField_absolute,
+    return isinstance(x, (_IntegerRing, _RationalField, RealField_, _sp.PolynomialRing_, _NFField,
                           _smat.MatrixSpace_, _MFunRat))
 
 
 def _is_ring(x):
     """A ring Magma mode constructs: the integers, the rationals, a real field, a residue ring, a finite field,
     a number field or its order, a polynomial ring, a rational function field."""
-    return isinstance(x, (_IntegerRing, _RationalField, RealField_, _MResRing, _MFinField, _snf.NumberField_absolute,
+    return isinstance(x, (_IntegerRing, _RationalField, RealField_, _MResRing, _MFinField, _NFField,
                           _MOrder, _sp.PolynomialRing_, _MFFPolyRing, _MFunRat))
 
 
@@ -4959,7 +5017,7 @@ def _struct_cat(x):
     """A structure's category: structures of one category go in one
     sequence, and compare by their defining data."""
     for cls, cat in ((_IntegerRing, "RngInt"), (_RationalField, "FldRat"), (RealField_, "FldRe"),
-                     (_sp.PolynomialRing_, "RngUPol"), (_snf.NumberField_absolute, "FldNum"),
+                     (_sp.PolynomialRing_, "RngUPol"), (_NFField, "FldNum"),
                      (_smat.MatrixSpace_, "ModMat"), (_MFunRat, "FldFunRat")):
         if isinstance(x, cls):
             return cat
@@ -5028,7 +5086,7 @@ def _desc(x):
     if isinstance(x, _sp.Polynomial):
         b = _base(x.parent().base_ring())
         return ("ZX",) if b == "Z" else ("QX",) if b == "Q" else ("poly", id(x.parent()))
-    if isinstance(x, _snf.NumberFieldElement):
+    if isinstance(x, _NFElt):
         return ("NF", id(x.parent()))
     if isinstance(x, _smat.Matrix):
         return ("Mat", x.nrows(), x.ncols(), _base(x.base_ring()))
@@ -5049,7 +5107,7 @@ def _udesc(u):
     if isinstance(u, _sp.PolynomialRing_):
         b = _base(u.base_ring())
         return ("ZX",) if b == "Z" else ("QX",) if b == "Q" else None
-    if isinstance(u, _snf.NumberField_absolute):
+    if isinstance(u, _NFField):
         return ("NF", id(u))
     if isinstance(u, _smat.MatrixSpace_):
         return ("Mat", u.nrows(), u.ncols(), _base(u.base_ring()))
@@ -5106,7 +5164,7 @@ def _scalar(x):
     if isinstance(x, _sp.Polynomial):
         c = list(x.list())
         return (_m_num(c[0]) if c else 0) if len(c) <= 1 else None
-    if isinstance(x, _snf.NumberFieldElement):
+    if isinstance(x, _NFElt):
         c = list(x.list())
         return _m_num(c[0]) if all(v == 0 for v in c[1:]) else None
     return None
@@ -5195,7 +5253,7 @@ def _struct_eq(a, b, op, pos):
 
 def _is_curve(x):
     """An elliptic curve over the rationals, or a curve ChangeRing made over a finite field (lib/_magma_classes.py)."""
-    return isinstance(x, _smod.EllipticCurve_rational_field) or getattr(type(x), "_lazy_magma_type", None) in ("CrvEll", "CrvPln")
+    return isinstance(x, _ECurveQ) or getattr(type(x), "_lazy_magma_type", None) in ("CrvEll", "CrvPln")
 
 
 def _resolved(x):
@@ -5452,7 +5510,7 @@ def _universe(s, fixed=False):
 def _rational(x):
     """A rational element of a number field as the number it is (Magma
     coerces such an element by value); anything else unchanged."""
-    if isinstance(x, _snf.NumberFieldElement):
+    if isinstance(x, _NFElt):
         v = _scalar(x)
         if v is not None:
             return int(v) if _Fraction(v).denominator == 1 else _Fraction(v)
@@ -5888,7 +5946,7 @@ def _wit_key(x):
     """What identifies the structure of the element x, for comparing the
     witnesses of emptied sets: a polynomial ring or number field itself, a
     real field's precision, else how its parent prints."""
-    if isinstance(x, (_sp.Polynomial, _snf.NumberFieldElement)):
+    if isinstance(x, (_sp.Polynomial, _NFElt)):
         return ("P", id(x.parent()))
     if isinstance(x, MReal):
         return ("R", x.prec)
@@ -5909,7 +5967,7 @@ def _wit_set_result(t, op, a, b, pos, message, mode):
     wa, wb = (getattr(x, "_wit", None) if not x.items else None for x in (a, b))
     if wa is None and wb is None:
         return None
-    nf = lambda x: isinstance(x, _snf.NumberFieldElement)
+    nf = lambda x: isinstance(x, _NFElt)
 
     def incompatible(w, r):
         # (only what Magma was seen to reject: another number field, a
@@ -6499,7 +6557,7 @@ def _empty_identity(op, s, pos):
     if u is not None:
         if u is _QQ:
             return _qelt(k)
-        if isinstance(u, (RealField_, _snf.NumberField_absolute, _sp.PolynomialRing_)):
+        if isinstance(u, (RealField_, _NFField, _sp.PolynomialRing_)):
             return u(k)
         if isinstance(u, (_MFinField, _MFFPolyRing, _MResRing)) or (k and _is_perm_group(u)):
             return _coerce(u, k, pos)
@@ -6547,7 +6605,7 @@ def _gen_sequence(R, name, pos):
         if n > _COLLECT_MAX:
             raise _collect_refusal()
         return MSeq([_gen(R, i, pos) for i in range(1, n + 1)], R)
-    if isinstance(R, (_MFinField, _snf.NumberField_absolute, _sp.PolynomialRing_, _MPolyVariable, _MFunRat)):
+    if isinstance(R, (_MFinField, _NFField, _sp.PolynomialRing_, _MPolyVariable, _MFunRat)):
         _assign_gen_names(R, [name + "[1]"], pos)
         return MSeq([_gen(R, 1, pos)], R)
     raise MagmaError("a generator sequence for this structure is not supported yet", "'AssignNames'", True, pos)
@@ -6572,7 +6630,7 @@ def _gen_name(R, k, pos):
 
 
 def _gen(R, i, pos=None):
-    if isinstance(R, (_MFinField, _snf.NumberField_absolute, _MFFPolyRing, _MFunRat)):
+    if isinstance(R, (_MFinField, _NFField, _MFFPolyRing, _MFunRat)):
         # (one generator: an index that isn't an integer is Bad argument types, another integer Magma's own
         # words for the structure, checked against Magma 2.18)
         if isinstance(i, bool) or not isinstance(i, int):
@@ -6581,7 +6639,7 @@ def _gen(R, i, pos=None):
             raise MagmaError("Argument 2 (%d) is too large" % i, "'.'", True, pos)
         if i != 1 and isinstance(R, _MFinField):
             raise MagmaError("Argument 2 (%d) should be in the range [1 .. 1]" % i, "'.'", True, pos)
-        if i != 1 and isinstance(R, _snf.NumberField_absolute):
+        if i != 1 and isinstance(R, _NFField):
             raise MagmaError("Value for name index (%d) should be in the range [1..1]" % i, "'.'", True, pos)
     if hasattr(R, "_magma_gen"):
         try:
@@ -7046,7 +7104,7 @@ def _atomic(v):
         return True
     if isinstance(v, MTuple):
         return _nested(v, lambda: all(_atomic(x) for x in v))
-    if isinstance(v, _smod.EllipticCurvePoint):
+    if isinstance(v, _ECPointQ):
         # (a rational point, (x : y : 1): Magma lists them on lines of 80, as [ P, Q ], not one to a line)
         return True
     return False
@@ -8144,7 +8202,7 @@ def _type_name(x):
         return "GrpPermElt"
     if isinstance(x, (_MSymGroup, _MDihedralGroup)):
         return "GrpPerm"
-    if isinstance(x, _smod.EllipticCurve_rational_field):
+    if isinstance(x, _ECurveQ):
         return "CrvEll"
     if getattr(type(x), "_lazy_magma_type", None) is not None:
         # (a curve ChangeRing made: lib/_magma_classes.py's, not imported here)
@@ -8316,7 +8374,7 @@ def _ext_type(x):
         return "Rec"
     if getattr(type(x), "_lazy_magma_type", None) is not None:
         return getattr(type(x), "_lazy_ext_type", None) or "%s[FldFin]" % _type_name(x)
-    if isinstance(x, _smod.EllipticCurve_rational_field):
+    if isinstance(x, _ECurveQ):
         return "CrvEll[FldRat]"
     return str(_type_of(x))
 
@@ -9391,7 +9449,7 @@ def Coefficients(f):
         return MSeq(f.cs, f.R.base)
     if isinstance(f, _MFFPoly):
         return MSeq(f.p._c) if f.p._c else _null_coefficients(f)
-    if not isinstance(f, (_sp.Polynomial, _sff.FiniteFieldElement)):
+    if not isinstance(f, (_sp.Polynomial, _FFElt)):
         raise _bad_types("Coefficients", (f,))
     if f.is_zero():
         # (the zero polynomial's are [], in its coefficient ring, as Magma's:
@@ -10888,7 +10946,7 @@ def IsSquare(n):
         if a * a == n.numerator and b * b == n.denominator:
             return _multi([True, _sa._q(_Fraction(a, b))])
         return _no_root()
-    if isinstance(n, _snf.NumberFieldElement):
+    if isinstance(n, _NFElt):
         return _nf_is_square(n)
     if isinstance(n, _MResElt):
         r = _res_sqrt(n.v, n.R.m)
@@ -11958,7 +12016,7 @@ def IsUnit(x):
         return bool(x)  # (every nonzero element of a field)
     if isinstance(x, _Fraction):
         return x != 0  # (a rational field element, Q!2 too: its field's rule)
-    if isinstance(x, _snf.NumberFieldElement):
+    if isinstance(x, _NFElt):
         return x != 0  # (in a number field every nonzero element is a unit)
     if isinstance(x, _sp.Polynomial):
         # (the units of a polynomial ring are its coefficient ring's: a
@@ -12381,9 +12439,9 @@ def Sprintf(fmt, *args):
 
 def _is_ff(x):
     """An element of a finite field (lib/_sage_ff.py)."""
-    if isinstance(x, _sff.FiniteFieldElement):
+    if isinstance(x, _FFElt):
         return True
-    return isinstance(x, _sff.IntegerMod) and getattr(x.parent(), "_prime", False)
+    return isinstance(x, _FFMod) and getattr(x.parent(), "_prime", False)
 
 
 _FF = {}  # id(_sage_ff field) -> its _MFinField
@@ -12803,7 +12861,7 @@ def _into(x, d, ring):
             # (an element of the field, as Magma's: 2 in [K | 2] is a
             # FldNumElt, never an integer, the correctness review WA-012)
             # (without the field to build it in: refused, never the number)
-            return ring(_qelt(x)) if isinstance(ring, _snf.NumberField_absolute) else _NOCOERCE
+            return ring(_qelt(x)) if isinstance(ring, _NFField) else _NOCOERCE
         return x if dx == d else _NOCOERCE
     if t == "Mat":
         n, m, base = d[1], d[2], d[3]
@@ -13256,7 +13314,6 @@ def Random(s, b=None):
 
 # ------------------------------------------------------------------ modular forms
 
-import _sage_modular as _smod
 from _sagebrush_lib import mf as _mf
 
 
@@ -13675,121 +13732,15 @@ def TorsionSubgroup(E):
 # ------------------------------------------------------------------ number fields, matrices
 # (engine/classgroup through _sage_nf and _sage_matrix, printed as Magma does)
 
-import _sage_nf as _snf
 import _sage_matrix as _smat
-import _sage_ffmat as _sffmat
+
+# Empty isinstance targets until _magma_nf registers its classes.
+_MNFElt = _MNumberField = _MCycField = ()
 
 
-class _MNFElt(_snf.NumberFieldElement):
-    __slots__ = ()
-
-    def __repr__(self):
-        # Magma: a common denominator in front, 1/2*(b^2 + b) (on the generator's powers)
-        c = self._K._to_user(self._c)
-        d = 1
-        for x in c:
-            d = d * x.denominator // _math.gcd(d, x.denominator)
-        v = self._K._magma_var()
-        if d == 1 or sum(1 for x in c if x) <= 1:
-            return _snf._repr_poly(c, v)
-        num = [x * d for x in c]
-        return "1/%d*(%s)" % (d, _snf._repr_poly(num, v))
-
-    def _magma_parent(self):
-        return self._K
-
-
-class _MNumberField(_snf.NumberField_absolute):
-    _element_class = _MNFElt
-    # (not a block: after other values it prints on their line, print 1, K; is "1 Quadratic Field with ...", as
-    # Magma 2.18-5 prints it; a value after it starts a new line, as after any structure)
-
-    def __init__(self, f, quadratic=False, irreducible=False):
-        super().__init__(f, "$.1", irreducible=irreducible)
-        # (as Magma 2.18-5 has it: a polynomial over the rationals defines the field made monic, NumberField(3*x^2
-        # + 1) is x^2 + 1/3; one over the integers made primitive with a positive leading coefficient, 2*y^2 - 3
-        # as given, 6*y^2 + 2 as 3*y^2 + 1 (below); either way the generator is its root, which the core's
-        # coordinates are on)
-        over_z = getattr(getattr(f, "parent", lambda: None)(), "base_ring", lambda: None)() is _sp.ZZ
-        if not over_z and self._uf[-1] != 1:
-            self._uf = tuple(_Fraction(a) / _Fraction(self._uf[-1]) for a in self._uf)
-        if over_z:
-            # (made primitive with a positive leading coefficient: 6*y^2 + 2 is 3*y^2 + 1, -2*y^2 + 3 is 2*y^2 - 3)
-            g = 0
-            for a in self._uf:
-                g = _math.gcd(g, int(a))
-            g = -g if self._uf[-1] < 0 else g
-            self._uf = tuple(int(a) // g for a in self._uf)
-        # (the primitive integral polynomial of the field's: its equation order's, whose discriminant is
-        # Discriminant(K); 3*x^2 + 1 for x^2 + 1/3)
-        L = 1
-        for a in self._uf:
-            L = L * _Fraction(a).denominator // _math.gcd(L, _Fraction(a).denominator)
-        zf = [int(_Fraction(a) * L) for a in self._uf]
-        g = 0
-        for a in zf:
-            g = _math.gcd(g, a)
-        self._zf = [a // g for a in zf] if not over_z else [int(a) for a in self._uf]
-        self._quadratic = quadratic
-        self._order = None
-        self._fring = getattr(f, "_ring", None)  # the defining polynomial's ring
-
-    def _fvar(self):
-        # the defining polynomial's variable as its ring prints it now (P.1
-        # for the global P holding an unnamed ring, as Magma prints it)
-        r = _zz_poly_ring_named() if isinstance(self._fring, str) else self._fring
-        return r._repr_name() if hasattr(r, "_repr_name") else self._var
-
-    def _magma_names(self, names):
-        self._name = names[0]
-
-    def _magma_var(self):
-        # (its generator unnamed: K.1 for the variable K holding the field,
-        # as Magma prints it, $.1 when none does)
-        if self._name != "$.1":
-            return self._name
-        v = _global_name(self)
-        return "%s.1" % v if v is not None else "$.1"
-
-    def _magma_gen(self, i):
-        return self.gen()
-
-    def _magma_degree(self):
-        return self.degree()
-
-    def _magma_discriminant(self):
-        # Magma's Discriminant(K) is its defining polynomial's (its equation
-        # order's), not the maximal order's: 729 for x^3 - 9*x - 9, whose
-        # maximal order's is 81; but a field made by QuadraticField (FldQuad)
-        # gives the field's, 5 for QuadraticField(5) (checked against Magma
-        # 2.18)
-        if self._quadratic:
-            # Q(sqrt(s)), s squarefree: s or 4s, without the general route
-            # (which could factor s again)
-            s = -int(self._f[0])
-            return s if s % 4 == 1 else 4 * s
-        return _m_num(_sp.PolynomialRing_(_sp.QQ, "x")(self._zf).discriminant())
-
-    def _magma_coerce(self, x):
-        try:
-            return self(x)
-        except TypeError as e:
-            if isinstance(x, _MNFElt) and x.parent() is not self:
-                # (an element of another number field: Magma's words)
-                raise MagmaError("Arguments are not compatible\nLHS: %s\nRHS: %s" % (_type_of(self), _type_of(x)), "'!'", False)
-            raise MagmaError("coercion of a %s into this number field is not supported yet" % _type_of(x), "'!'", False)
-
-    def _parts(self):
-        kind = "Quadratic Field" if self._quadratic else "Number Field"
-        return kind + " with defining polynomial", _snf._repr_poly(self._uf, self._fvar()), "over the Rational Field"
-
-    def __repr__(self):
-        return "%s %s %s" % self._parts()
-
-    def _maximal_order(self):
-        if self._order is None:
-            self._order = _MOrder(self)
-        return self._order
+def _number_fields():
+    import _magma_nf
+    return _magma_nf
 
 
 def _defining_poly_str(v, col, indent, tail):
@@ -13868,7 +13819,7 @@ def _field(x, name, args=None):
     order's; ClassNumber(n)), refused in words, as is the rest."""
     if isinstance(x, _MOrder):
         return x.K
-    if isinstance(x, _snf.NumberField_absolute):
+    if isinstance(x, _NFField):
         return x
     args = (x,) if args is None else args
     poly = isinstance(x, (_sp.Polynomial, _MFFPoly))
@@ -13897,7 +13848,7 @@ def NumberField(f, *, Check=True):
     if not isinstance(f, _sp.Polynomial):
         raise _bad_types("NumberField", (f,))
     try:
-        return _MNumberField(f)
+        return _number_fields()._MNumberField(f)
     except (ValueError, NotImplementedError) as e:
         raise MagmaError("NumberField: %s" % e)
 
@@ -13960,7 +13911,7 @@ def QuadraticField(d):
     K = _QUADRATIC_FIELDS.get(s)
     if K is not None:
         return K
-    K = _QUADRATIC_FIELDS[s] = _MNumberField([-s, 0, 1], quadratic=True)
+    K = _QUADRATIC_FIELDS[s] = _number_fields()._MNumberField([-s, 0, 1], quadratic=True)
     # (its defining polynomial is in the session's polynomial ring over the integers, as Magma 2.18-5 has it: it
     # prints as $.1^2 - 5, P.1^2 - 5 for an unnamed ring a global P holds, w^2 - 5 once the ring is named w, even
     # later: the ring is found when it prints, _zz_poly_ring_named, and never remembered here; a function
@@ -13987,45 +13938,6 @@ _CYCLO_SMALL = 1 << 30
 # 18 about 40 s, of degree 20 and 24 more than 60 s; Magma 2.18 took more
 # than 60 s for CyclotomicField(23) and those of degree 24)
 _CYCLO_CLASS_MAX = 12
-
-
-class _MCycField(_MNumberField):
-    """CyclotomicField(n): Q(zeta_n), defined by the n-th cyclotomic
-    polynomial, its generator printed zeta_n until named; one field for
-    each n, as Magma's (a name given to one is the generator's of every
-    CyclotomicField(n)).  Checked against Magma 2.18."""
-
-    def __init__(self, n, f):
-        super().__init__(f, irreducible=True)
-        self._cyclotomic_order = n
-        self._name = "zeta_%d" % n
-
-    def _magma_gen(self, i):
-        # (of degree 1, n = 1 or 2, the generator is the root, 1 or -1)
-        return self(-self._f[0]) if self._n == 1 else self.gen()
-
-    def __repr__(self):
-        return "Cyclotomic Field of order %d and degree %d" % (self._cyclotomic_order, self._n)
-
-    def _class_admit(self):
-        if self._n > _CYCLO_CLASS_MAX:
-            raise MagmaError("the class group or units of a cyclotomic field of degree more than %d are not supported yet" % _CYCLO_CLASS_MAX)
-
-    def _bnfdata(self):
-        self._class_admit()
-        return super()._bnfdata()
-
-    def _proven_bnf(self, what):
-        self._class_admit()
-        return super()._proven_bnf(what)
-
-    def _magma_coerce(self, x):
-        if isinstance(x, _MNFElt) and x.parent() is not self:
-            if isinstance(x.parent(), _MCycField):
-                # (Magma's has it where zeta_m is in Q(zeta_n))
-                raise MagmaError("coercion of an element of another cyclotomic field is not supported yet", "'!'", False)
-            raise MagmaError("Illegal coercion\nLHS: FldCyc\nRHS: %s" % _type_of(x), "'!'", False)
-        return super()._magma_coerce(x)
 
 
 _CYC = {}
@@ -14141,7 +14053,7 @@ def CyclotomicField(n):
     if d > _CYCLO_DEGREE_MAX:
         raise MagmaError("CyclotomicField of degree more than %d is not supported yet" % _CYCLO_DEGREE_MAX, "'CyclotomicField'")
     f = [-1, 1] if n == 1 else [1, 1] if n == 2 else _cyclotomic_poly(n, ps)
-    K = _CYC[n] = _MCycField(n, f)
+    K = _CYC[n] = _number_fields()._MCycField(n, f)
     _CYC_IDS.add(id(K))
     return K
 
@@ -14203,7 +14115,7 @@ def _base_ring(name, x):
         r = x.F
     elif isinstance(x, _MFFPoly):
         r = x.R.F
-    elif x is _QQ or isinstance(x, _snf.NumberField_absolute):
+    elif x is _QQ or isinstance(x, _NFField):
         r = _QQ
     elif isinstance(x, _MOrder):
         r = _ZZ
@@ -14247,7 +14159,7 @@ def Basis(K):
     as Magma's (checked against Magma 2.18); of an integer Magma's error;
     of anything else refused (an order's prints in names Sagebrush doesn't
     give)."""
-    if isinstance(K, _snf.NumberField_absolute):
+    if isinstance(K, _NFField):
         g = K._magma_gen(1)
         out, y = [], K(1)
         for i in range(K.degree()):
@@ -14419,10 +14331,10 @@ def Norm(x, sub=None):
         return x._magma_norm()
     if _is_ff(x):
         return _ff_absolute("Norm", x)
-    if isinstance(x, _snf.NumberFieldElement):
+    if isinstance(x, _NFElt):
         # (a rational: of an element of a field over the rationals, a
         # FldRatElt even when integral, as Magma's)
-        return _in_ring(_sp.QQ, x.norm()) if isinstance(x.parent(), _snf.NumberField_absolute) else _m_num(x.norm())
+        return _in_ring(_sp.QQ, x.norm()) if isinstance(x.parent(), _NFField) else _m_num(x.norm())
     if isinstance(x, (int, _Fraction)) and not isinstance(x, bool):
         return x  # (the norm of an integer or rational is itself, as Magma's)
     return x * x
@@ -14446,7 +14358,7 @@ def _trace_ff_relative(x, F):
 
 @_signature("Trace", "FldAlgElt", ret="RngElt")
 def _trace_nf(x):
-    return _in_ring(_sp.QQ, x.trace()) if isinstance(x.parent(), _snf.NumberField_absolute) else _m_num(x.trace())
+    return _in_ring(_sp.QQ, x.trace()) if isinstance(x.parent(), _NFField) else _m_num(x.trace())
 
 
 @_signature("Trace", "MtrxS", ret="RngElt")
@@ -14467,7 +14379,7 @@ def MinimalPolynomial(x, sub=None):
         return _ff_absolute("MinimalPolynomial", x) if sub is None else _ff_relative("MinimalPolynomial", x, sub)
     if sub is not None:
         raise MagmaError("MinimalPolynomial of these arguments is not supported yet", "'MinimalPolynomial'")
-    if isinstance(x, _snf.NumberFieldElement):
+    if isinstance(x, _NFElt):
         f = x.minpoly()
         # (in the session's one ring over Q, as Magma's: printed in the name that ring has now, _<x> := ...)
         return _zq_ring(_sp.QQ)(f.list())

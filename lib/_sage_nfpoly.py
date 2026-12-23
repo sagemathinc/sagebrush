@@ -546,7 +546,7 @@ class Polynomial_nf:
 
     # ---- printing
     def __repr__(self):
-        from _sage_modular import _poly_repr
+        from _sage_poly import _poly_repr
         return _poly_repr([repr(c) if c else 0 for c in self._c], self._ring._name, atomic=False)
 
     __str__ = __repr__
