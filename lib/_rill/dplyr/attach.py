@@ -461,7 +461,24 @@ ENTRIES = {
     "as_tibble": as_tibble_,
 }
 
-from . import across, glimpse, groups, vecs
+from . import glimpse, groups, vecs
+
+
+# (across.py is read at the first use of one of these, or by a selection's where(): a chunk of its own,
+# web/lib-chunks.mts)
+def _across(name, unevaluated=True):
+    def f(sess, call, args):
+        from . import across
+        return across.ENTRIES[name](sess, call, args)
+    f.unevaluated = unevaluated
+    return f
+
+
+def _by_group(name):
+    def f(sess, call, args):
+        from . import across
+        return across.STEPS[name](sess, call, args)
+    return f
 
 
 # (cases.py and verbs.py are read at the first use of one of these: a chunk of their own, web/lib-chunks.mts)
@@ -498,7 +515,10 @@ ENTRIES.update({
     "n_distinct": groups.n_distinct_,
     "glimpse": glimpse.glimpse_,
 })
-ENTRIES.update(across.entries(_trampolined))
+ENTRIES.update({k: _across(k) for k in ("across", "pick", "where", "if_any", "if_all")})
+ENTRIES["cur_column"] = _across("cur_column", False)
+ENTRIES.update({k: _trampolined(_by_group(k), preserve_visibility=k == "group_walk")
+                for k in ("group_modify", "group_map", "group_walk")})
 ENTRIES.update({k: _verb(k) for k in VERBS})
 
 METHODS = {

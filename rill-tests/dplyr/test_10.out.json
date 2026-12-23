@@ -395,6 +395,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "ℹ In argument: `z = +...`.\nCaused by error in `ifelse(x > 1, \"a long string constant here\", \"another long string constant!!\") +\n    ifelse(x > 1, \"a long string constant here\", \"another long string constant!!\")`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "across-function-from-a-call-sees-the-global-variables",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 101 105 103 104\n[1] 2 6 4 5\n[1] 2 6 4 5\n[1] 202 210 206 208\n  x_1 x_b\n1   6 105\n[1] 101 105 103 104\n[1] 101 105 103 104\n[1] 0\n[1] 1\n[1] 102 106 104 105\n"
+  },
+  {
+   "id": "across-function-from-a-call-names-a-local-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(x, h(j))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error:\n! object 'j' not found \nℹ In argument: `z = across(x, h(j))$x`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error:\n! object 'j' not found \nℹ In argument: `across(x, h(x))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error:\n! object 'x' not found \n"
+  },
+  {
+   "id": "summarise-of-no-groups-then-a-selection",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] g n x\n<0 rows> (or 0-length row.names)\n[1] 0 4\n          g           x           n           k \n\"character\"   \"numeric\"   \"integer\"   \"numeric\" \n          g           x           m \n\"character\"   \"integer\" \"character\" \n"
   }
  ],
  "file": "rill-tests/dplyr/test_10.R",

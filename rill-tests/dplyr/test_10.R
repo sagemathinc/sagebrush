@@ -340,3 +340,39 @@ P(mutate(d, z = -c("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa
 library(dplyr, warn.conflicts = FALSE)
 d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
 tryCatch(mutate(d, z = ifelse(x > 1, "a long string constant here", "another long string constant!!") + ifelse(x > 1, "a long string constant here", "another long string constant!!")), error = function(e) cat(conditionMessage(e), "\n"))
+#-- across-function-from-a-call-sees-the-global-variables
+library(dplyr, warn.conflicts = FALSE)
+h <- function(k) function(v) v + k
+h1 <- function(k) { k; function(v) v + k }
+h2 <- function(k) function(v) v > k
+two <- function(f) function(v) f(v) * 2
+d <- data.frame(g = c("a", "a", "b", "b"), x = c(1, 5, 3, 4))
+k <- 100
+(function(d, k) mutate(d, across(x, h(k))))(d, 1)$x
+(function(d, k) mutate(d, across(x, h1(k))))(d, 1)$x
+(function(d, k) mutate(d, across(x, ~ .x + k)))(d, 1)$x
+(function(d, k) mutate(d, across(x, two(function(v) v + k))))(d, 1)$x
+(function(d, k) summarise(d, across(x, list(function(v) sum(v) + k, b = h(k)))))(d[2, ], 1)
+(function(d, k) mutate(d, z = across(x, h(k))$x))(d, 1)$z
+(function(d, k) mutate(group_by(d, g), across(x, h(k))))(d, 1)$x
+nrow((function(d, k) filter(d, if_any(x, h2(k))))(d, 1))
+ncol((function(d, k) select(d, where(function(v) is.numeric(v) && k < 50)))(d, 1))
+(function(d) { k <- 1; mutate(d, across(x, h(k + 1))) })(d)$x
+#-- across-function-from-a-call-names-a-local-variable
+library(dplyr, warn.conflicts = FALSE)
+h <- function(k) function(v) v + k
+g <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+d <- data.frame(x = c(1, 5, 3, 4))
+g((function(d, j) mutate(d, across(x, h(j))))(d, 1))
+g((function(d, j) mutate(d, z = across(x, h(j))$x))(d, 1))
+g(mutate(d, across(x, h(x))))
+#-- summarise-of-no-groups-then-a-selection
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "a", "b"), x = 1:3)
+e <- group_by(filter(d, x > 5), g)
+as.data.frame(summarise(e, n = n(), across(where(is.numeric), sum)))
+r <- summarise(e, across(x, mean), n = n(), k = n * 2, across(where(is.numeric), sum))
+dim(r)
+sapply(r, class)
+r <- mutate(e, m = "a", across(where(is.character), toupper), across(where(is.numeric), sum))
+sapply(r, class)
