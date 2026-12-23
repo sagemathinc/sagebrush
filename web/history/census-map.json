@@ -33,7 +33,7 @@
    "class": "TOKEN",
    "why": "write: log()"
   },
-  "workspace/api.ts|1|entry = await inTx(this.ws, withSync(\"entries\", \"ops\", \"fileBytes\", ...(version || oldMark || pinnedVersion ? VERSION_STORES : []), ...RELEASE_STORES), \"readwrite\", async (tx) => {": {
+  "workspace/api.ts|1|entry = await inTx(this.ws, withSync(\"entries\", \"ops\", \"fileBytes\", ...(version || oldMark || pinnedVersion || result ? VERSION_STORES : []), ...RELEASE_STORES), \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "a data file's write: its bytes and log() in one transaction"
   },
