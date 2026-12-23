@@ -373,10 +373,17 @@ try {
       r.push((await nb.verify()).same.length);
       load([{ ...outs[0], data: { "text/plain": "41" } }]);
       const { same, changed } = await nb.verify();
-      return [...r, same.length, changed.map((x) => [x.before.trim(), x.after.trim()])];
+      r.push(same.length, changed.map((x) => [x.before.trim(), x.after.trim()]));
+      // (as Jupyter writes a file: a text as a list of its lines)
+      load([{ ...outs[0], data: { "text/plain": ["42"] } }]);
+      r.push((await nb.verify()).same.length);
+      c.ta.value = "print(1); print(2)\n6 * 7";
+      load([{ output_type: "stream", name: "stdout", text: ["1\n", "2\n"] }, { ...outs[0], data: { "text/plain": ["42"] } }]);
+      r.push((await nb.verify()).same.length);
+      return r;
     } finally { nb.setReactive(true); }
   })()`);
-  ok(JSON.stringify(v22873) === '["execute_result",1,1,0,[["41","42"]]]', `verify: a loaded result's execution count is no difference, its value is (${JSON.stringify(v22873)})`);
+  ok(JSON.stringify(v22873) === '["execute_result",1,1,0,[["41","42"]],1,1]', `verify: a loaded result's execution count is no difference, nor a text in lines; its value is (${JSON.stringify(v22873)})`);
 
   // second review: var('_x') is the cell's own; tracebacks keep longer names; verify does not hide text
   await fileNew();

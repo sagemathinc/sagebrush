@@ -601,6 +601,7 @@ export function createNotebook(root, opts = {}) {
     el.sbBundle = { ...b };
     el.sbOutputs = outputs;
     box.appendChild(el);
+    return el;
   }
   // Markdown output (mo.md, IPython.display.Markdown): drawn as Markdown cells are
   function appendMarkdown(box, b) {
@@ -617,7 +618,8 @@ export function createNotebook(root, opts = {}) {
   // other sites
   function appendHtml(box, b, safe = null) {
     // (sanitized here as a string, never put in this DOM, with this document's pixels; the shell sanitizes it again)
-    if (drawingHost) return appendHostOutput(box, b, "html", safe ?? safeHtml(b["text/html"], { remote: false, pixels }));
+    // (sbHtml: its text counts in the cell's limit, outputText; Markdown, drawn as HTML there too, doesn't)
+    if (drawingHost) return void (appendHostOutput(box, b, "html", safe ?? safeHtml(b["text/html"], { remote: false, pixels })).sbHtml = true);
     const el = h("div", "html-out");
     el.sbBundle = { ...b };
     el.innerHTML = safe ?? safeHtml(b["text/html"], { remote: false, pixels });
@@ -4179,8 +4181,15 @@ export function createNotebook(root, opts = {}) {
       }
       return new XMLSerializer().serializeToString(doc);
     };
+    // (a text as a file may have it, a list of its lines, joined)
+    const joined = (o) => {
+      const r = { ...o };
+      if (Array.isArray(o.text)) r.text = joinText(o.text);
+      if (o.data) r.data = Object.fromEntries(Object.entries(o.data).map(([k, v]) => [k, Array.isArray(v) && !isJsonMime(k) ? joinText(v) : v]));
+      return r;
+    };
     // (without execution counts: a loaded result has the file's, one computed here none)
-    const whole = (c) => outputKey(saveOutputs(c.out).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)), true);
+    const whole = (c) => outputKey(saveOutputs(c.out).map(joined).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)), true);
     const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, HTML_TEXT_MAX, false), outputText(c.out, Infinity, false)]]));
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
@@ -4211,11 +4220,10 @@ export function createNotebook(root, opts = {}) {
       }
       // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
       // (a host's output: its text form; a math one with none, its TeX, as a page-drawn one's text was before #3601)
-      // (its HTML's text form in the cell's same limit)
+      // (its HTML's text form in the cell's same limit; a text sent as a list of lines, joined)
       else if (el.classList.contains("host-out")) {
-        const t = el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "[output from a remote kernel]";
-        if (typeof t === "string" && el.sbBundle?.["text/html"] != null && el.sbOutputs?.some((o) => o.kind === "html")) parts.push(inRoom(t.replace(/\n$/, ""), room));
-        else parts.push(t + "\n");
+        const t = String(joinText(el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "[output from a remote kernel]"));
+        parts.push(el.sbHtml ? inRoom(t.replace(/\n$/, ""), room) : t + "\n");
       }
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);

@@ -100,6 +100,8 @@ try {
   check(hl.plain?.hosts === 1 && hl.plain.text === lt.plain?.[0] && hl.plain.full === all && hl.plain.saved, "a remote kernel's HTML output: the same limit for its text, the notebook keeping all of it", [hl.plain?.hosts, hl.plain?.text.length, hl.plain?.full.length, hl.plain?.saved]);
   check(hl.many?.hosts === 30 && hl.many.text === lt.many?.[0], "...one limit for all of the cell's", hl.many?.text.slice(-80));
   check(hl.short?.text === "one\ntwo\n[output from a remote kernel]\n", "...a short one whole, one with no text form named", hl.short);
+  check(hl.fallback?.text === "m".repeat(12000) + "\nEND\n", "...Markdown drawn for HTML that shows nothing: whole, and none of the limit taken", hl.fallback?.text.slice(-160));
+  check(hl.list?.[0] === 1 && hl.list[1] === "x".repeat(5000) + "\n[... 2000 of 12000 characters left out: print the part you need ...]\n" + "y".repeat(5000) + "\n" && J(hl.listMarkdown) === J([1, "a\nb\n"]), "...a text sent as a list of lines: joined, in the same limit", [hl.list?.[0], hl.list?.[1].slice(4990, 5080), hl.listMarkdown]);
   check(hl.markdown?.hosts === 1 && hl.markdown.text === "m".repeat(12000) + "\n", "...its Markdown whole, as this page's is", [hl.markdown?.hosts, hl.markdown?.text.length]);
   check(r?.mathText === "\\frac{1}{2}\n", "the text API reads a host's math output with no text/plain as its TeX (#3601)", r?.mathText);
   check(r?.lag && r.lag.other === "x = 2" && r.lag.hosts === 1 && r.lag.inline === 0 && r.lag.cellMd?.sagebrush?.hostOutputs === true && r.lagReopened?.hosts === 1 && r.lagReopened.inline === 0 && r.lagReopened.cellMd?.sagebrush?.hostOutputs === true,
