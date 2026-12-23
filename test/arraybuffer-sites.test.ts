@@ -807,9 +807,10 @@ test("E1.1: typescript-api is named only by the gates' scripts and their tests (
   // and, in the MS-RSL tree (CLOUD; this MIT file may not spell its path), the keys Worker's test-session-lookup-census.mjs
   // and test-signer-gate-census.mjs: test-only too, the signer gate's two static censuses (the one session lookup and its
   // kind sets; SignerGate's binding and its context's maker and sinks), which read every SQL statement and config whole
-  // with the parser)
+  // with the parser; and there too, auth/test-sensitive.mjs: test-only, the census of the routes that change something,
+  // each either behind the fresh sign-in gate or listed with its reason)
   assert.deepEqual(out.filter((p) => !CLOUD.test(p)), ["scripts/arraybuffer-sites.mjs", "scripts/site-asset-budget.mjs", "scripts/test-blob-census.mjs", "scripts/test-line3-measure.mjs", "scripts/test-line3-size.mjs", "test/arraybuffer-sites.test.ts", "test/local-gateway.test.ts", "test/magma-malformed.test.ts", "web/preview/test-preview.mjs"]);
-  assert.deepEqual(out.filter((p) => CLOUD.test(p)).map((p) => p.split("/").slice(2).join("/")), ["keys/test-session-lookup-census.mjs", "keys/test-signer-gate-census.mjs"]);
+  assert.deepEqual(out.filter((p) => CLOUD.test(p)).map((p) => p.split("/").slice(2).join("/")), ["auth/test-sensitive.mjs", "keys/test-session-lookup-census.mjs", "keys/test-signer-gate-census.mjs"]);
   const pkg = JSON.parse(readFileSync(join(ROOT, "node_modules/typescript-api/package.json"), "utf8"));
   assert.equal(pkg.version, "5.9.3");
   for (const k of ["preinstall", "install", "postinstall", "prepare"]) assert.equal(pkg.scripts?.[k], undefined, k);
