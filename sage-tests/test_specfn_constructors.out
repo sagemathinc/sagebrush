@@ -226,6 +226,45 @@ symbolic quotient TypeError
 symbolic reflected quotient TypeError
 symbolic number TypeError
 symbolic equal (False, False, True)
+converted other False
+converted own t
+converted both False
+converted denominator False
+converted own denominator 1/(t + 1)
+converted constant 0
+converted other False
+converted own t
+converted both False
+converted denominator False
+converted own denominator 1/(t + 1)
+converted constant 0
+converted other False
+converted own t
+converted both False
+converted denominator False
+converted own denominator 1/(t + 1)
+converted constant 0
+converted other False
+converted own t
+converted both False
+converted denominator False
+converted own denominator 1/(t + 1)
+converted constant 0
+explicit field two False
+explicit field one False
+explicit field sum False
+explicit field dictionary False
+explicit field own (t, t^2 + 1)
+explicit field field's (t, 1)
+explicit field two False
+explicit field one False
+explicit field sum False
+explicit field dictionary False
+explicit field own (t, t^2 + 1)
+explicit field field's (t, 1)
+over GF(9) other False
+over GF(9) both False
+over GF(9) denominator False
 symbols refused refused refused refused (T^2 + 3, T + 1/3, 3) (2*g + 1, 2*g + 1) 2*T + 1
 symbols refused refused refused refused (T^2 + 3, T + 1/3, 3) (2*a + 1, 2*a + 1) 2*T + 1
 symbols refused refused refused refused (T^2 + 3, T + 5, 3) refused 2*T + 1
