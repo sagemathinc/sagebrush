@@ -1,14 +1,17 @@
 // The questions a conversation's agent asked the person (its ask_person tool), and which of them are still open. Asking
 // never waits: the agent goes on, and an answer comes to it as a message.
 //   - The log is the only record: "chat.ask" {id, text, title?, options?, multiple?, turn_id?}, a "chat.message" with
-//     `answers` (the question it answers), and "chat.dismiss" {question, by?} (by "agent": it took it back). What's open is worked out from it when the
-//     conversation is opened, so it can't disagree with the log after a restart.
+//     `answers` (the question it answers), and "chat.dismiss" {question, by?} (by "agent": it took it back). What's open
+//     is worked out from it one event at a time (apply), the same way as events are written and when a conversation is
+//     opened, so the two can't disagree.
 //   - A question stays open until its answer is taken, the person dismisses it, or the agent takes it back; no other
 //     message closes it.
-//   - An answer that never reached the agent (its message was dropped, or not taken) leaves its question open again.
+//   - An answer is with the agent once its turn completed, or said or did something after it. One that never was (its
+//     message dropped, its turn over before that) leaves its question open again. So does the note of a dismissal: it's
+//     given again.
 //   - Ids are q1, q2, … in the order asked, never used twice in a conversation.
 // (A question from a host before ids were kept has none in the log: it's given its number, and, as it was then, the
-//  person's next message closes it.)
+//  person's next message closes it, or the next question.)
 
 export type QuestionOption = { label: string; description?: string };
 export type Asked = { text: string; title?: string; options?: QuestionOption[]; multiple?: boolean };
@@ -60,72 +63,110 @@ export const answerText = (q: Question, answer: string) => `[The person's answer
 export const dismissedNote = (qs: readonly Question[]) => (qs.length ? `\n\n[The person closed ${qs.length === 1 ? "your question" : "your questions"} ${qs.map((q) => `${q.id}, "${inShort(q, 80)}"`).join("; ")}, without an answer: use your own judgement there.]` : "");
 
 type Ev = { t: number; method: string; params: Record<string, unknown> };
-/** What became of a message: whether the agent had it (or may have). */
-type Reached = (message: string) => boolean;
+/** the events of a turn that show its agent at work (so it has what it was given before them) */
+const WORK = new Set(["text_delta", "thinking_delta", "message_revised", "tool_call_started", "tool_call_finished", "artifact"]);
+const num = (id: string) => Number(id.slice(1));
+const pick = (p: Record<string, unknown>, id: string, at: number): Question => ({
+  id, text: String(p.text), ...(p.title ? { title: p.title as string } : {}), ...(p.options ? { options: p.options as QuestionOption[] } : {}), ...(p.multiple ? { multiple: true } : {}), at,
+  ...(typeof p.turn_id === "string" ? { turn: p.turn_id } : {}),
+});
 
 export class Questions {
   private n = 0;
   private openQs: Question[] = [];
-  /** answers taken but not yet with the agent (queued): their questions, by the message's id */
+  /** ones without an id of their own in the log (an older host's) */
+  private old = new Set<string>();
+  /** answers on their way: their questions, by the message's id */
   private sent = new Map<string, Question>();
-  /** closed without an answer, and the agent not told yet */
-  private untold: Question[] = [];
+  /** closed by the person without an answer, and the agent not known to have heard it (by: the message it goes with) */
+  private untold: { q: Question; by?: string }[] = [];
+  /** the messages a turn was given, not yet known to be with its agent */
+  private given = new Map<string, Set<string>>();
+  /** the last turn that ended, and whether it completed (a message's receipt can come after its turn's last event) */
+  private ended: { turn: string; completed: boolean } | null = null;
 
-  /** From the log's events, in order; `reached`: what became of its messages. */
-  static from(events: Iterable<Ev>, reached: Reached): Questions {
-    const s = new Questions();
-    const old = new Set<string>();
-    for (const e of events) {
-      const p = e.params;
-      if (e.method === "chat.ask" && typeof p.text === "string") {
-        const q: Question = { ...(p as unknown as Asked), id: "", text: p.text, at: e.t };
-        s.n++;
-        q.id = typeof p.id === "string" ? p.id : `q${s.n}`;
-        if (typeof p.id !== "string") { for (const x of s.openQs.filter((y) => old.has(y.id))) s.close(x.id); old.add(q.id); }
-        s.openQs.push(pick(q, typeof p.turn_id === "string" ? p.turn_id : undefined));
-      } else if (e.method === "chat.dismiss" && typeof p.question === "string") {
-        const q = s.close(p.question);
-        if (q && p.by !== "agent") s.untold.push(q);
-      } else if (e.method === "chat.message" && typeof p.id === "string" && reached(p.id)) {
-        s.untold = [];
-        if (typeof p.answers === "string") s.close(p.answers);
-        else if (p.author === "person") for (const id of old) s.close(id);
-      }
+  /** `changed`: what's open changed. */
+  constructor(private changed: () => void = () => {}) {}
+
+  /** One event of the log, in its order. */
+  apply(e: Ev) {
+    const p = e.params, id = typeof p.id === "string" ? p.id : undefined, turn = typeof p.turn_id === "string" ? p.turn_id : undefined;
+    if (e.method === "turn.event") {
+      const ev = p.event as { type?: string; outcome?: string } | undefined;
+      if (!turn || !ev) return;
+      if (WORK.has(ev.type ?? "")) this.verdict(turn, true);
+      else if (ev.type === "turn_finished") this.turnOver(turn, ev.outcome === "completed");
+    } else if (e.method === "chat.ask" && typeof p.text === "string") {
+      this.n++;
+      const q = id !== undefined && QUESTION_ID_RE.test(id) ? id : `q${this.n}`;
+      if (q !== id) { this.closeOld(); this.old.add(q); }
+      this.openQs.push(pick(p, q, e.t));
+      this.changed();
+    } else if (e.method === "chat.dismiss" && typeof p.question === "string") {
+      const q = this.close(p.question);
+      if (q && p.by !== "agent") this.untold.push({ q });
+    } else if (e.method === "chat.message" && id !== undefined) {
+      if (typeof p.answers === "string") { const q = this.close(p.answers); if (q) this.sent.set(id, q); }
+      else if (p.author === "person") this.closeOld();
+      if (turn) this.give(id, turn);
+    } else if (e.method === "chat.receipt" && id !== undefined) {
+      if (p.state === "dropped") this.lost(id);
+      else if (p.state === "queued") this.back(id);
+      else if (turn) this.give(id, turn);
     }
-    return s;
   }
+  /** A turn is over: what it was given and isn't known to have had, it had if it completed; else it's given again. */
+  turnOver(turn: string, completed: boolean) { this.ended = { turn, completed }; this.verdict(turn, completed); }
+  /** No turn runs, and none will take what's on its way (the conversation was just opened). */
+  settle() { for (const id of [...this.sent.keys()]) this.lost(id); for (const x of this.untold) delete x.by; this.given.clear(); }
 
   /** The open ones, in the order asked. */
   open(): Question[] { return [...this.openQs]; }
   find(id: string): Question | undefined { return this.openQs.find((q) => q.id === id); }
   /** Whether there was ever one by that id. */
-  wasAsked(id: string) { return QUESTION_ID_RE.test(id) && Number(id.slice(1)) <= this.n; }
+  wasAsked(id: string) { return QUESTION_ID_RE.test(id) && num(id) <= this.n; }
   /** The id the next one gets. */
   nextId() { return `q${this.n + 1}`; }
-  add(q: Question) { this.n++; this.openQs.push(q); }
+  /** The dismissals to tell the agent of with these messages. */
+  toTell(messages: readonly string[]): Question[] { return this.untold.filter((x) => x.by === undefined || messages.includes(x.by)).map((x) => x.q); }
+  /** A message that won't reach the agent (its receipt may be written later): its question is open again. */
+  lost(id: string) {
+    this.back(id);
+    const q = this.sent.get(id);
+    if (!q) return;
+    this.sent.delete(id);
+    this.openQs.push(q);
+    this.openQs.sort((a, b) => num(a.id) - num(b.id));
+    this.changed();
+  }
+
   private close(id: string): Question | undefined {
     const i = this.openQs.findIndex((q) => q.id === id);
-    return i < 0 ? undefined : this.openQs.splice(i, 1)[0];
+    if (i < 0) return undefined;
+    const [q] = this.openQs.splice(i, 1);
+    this.changed();
+    return q;
   }
-  /** Its answer is logged, as `message`: no longer open, unless that message turns out not to be taken. */
-  answered(id: string, message: string) { const q = this.close(id); if (q) this.sent.set(message, q); }
-  /** The agent has the message (or may have). */
-  reached(message: string) { this.sent.delete(message); }
-  /** The message won't reach the agent: its question is open again, where it was. True if there was one. */
-  lost(message: string): boolean {
-    const q = this.sent.get(message);
-    if (!q) return false;
-    this.sent.delete(message);
-    this.openQs.push(q);
-    this.openQs.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
-    return true;
+  private closeOld() { for (const id of this.old) this.close(id); this.old.clear(); }
+  /** A message given to a turn, with what the agent hasn't been told. */
+  private give(id: string, turn: string) {
+    for (const x of this.untold) x.by ??= id;
+    this.given.set(turn, (this.given.get(turn) ?? new Set()).add(id));
+    if (this.ended?.turn === turn) this.verdict(turn, this.ended.completed);
   }
-  dismissed(id: string, by: "person" | "agent") { const q = this.close(id); if (q && by === "person") this.untold.push(q); }
-  /** Those closed without an answer that the agent hasn't been told of. */
-  toTell(): readonly Question[] { return this.untold; }
-  told(qs: readonly Question[]) { this.untold = this.untold.filter((q) => !qs.includes(q)); }
+  /** Not with a turn after all. */
+  private back(id: string) {
+    for (const x of this.untold) if (x.by === id) delete x.by;
+    for (const [t, ids] of this.given) if (ids.delete(id) && !ids.size) this.given.delete(t);
+  }
+  private verdict(turn: string, had: boolean) {
+    const ids = this.given.get(turn);
+    if (!ids) return;
+    this.given.delete(turn);
+    for (const id of ids) {
+      if (!had) { this.lost(id); continue; }
+      this.sent.delete(id);
+      this.untold = this.untold.filter((x) => x.by !== id);
+    }
+  }
 }
-
-const pick = (q: Question, turn?: string): Question => ({
-  id: q.id, text: q.text, ...(q.title ? { title: q.title } : {}), ...(q.options ? { options: q.options } : {}), ...(q.multiple ? { multiple: true } : {}), at: q.at, ...(turn ? { turn } : {}),
-});

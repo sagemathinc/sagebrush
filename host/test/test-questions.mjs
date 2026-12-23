@@ -7,7 +7,7 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Chats } from "../src/chats/chats.ts";
-import { askedOf, inShort } from "../src/chats/questions.ts";
+import { askedOf, inShort, Questions } from "../src/chats/questions.ts";
 import { registerChatTools } from "../src/tools/chat-tools.ts";
 import { ToolTable } from "../src/tools/table.ts";
 import { registerChatVerbs } from "../src/verbs/chat.ts";
@@ -22,10 +22,10 @@ process.env.STUB_REQUESTS = join(home, "requests.log");
 const given = () => (existsSync(process.env.STUB_REQUESTS) ? readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).text) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(25); } return !!f(); };
-let lists = 0;
+let lists = 0, broken = false;
 const make = () => new Chats({
   dir: join(home, "chats"),
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x" },
+  claude: { cwd: join(home, "work"), bin: () => (broken ? "/no/such/claude" : join(STUBS, "claude")), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x" },
   codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
   account: () => ({ id: "default", configDir: join(home, "codex-home") }),
   onList: () => { lists++; },
@@ -38,7 +38,15 @@ const verb = async (name, params) => { const r = await verbs.call(name, params, 
 const ask = (chat, questions) => tools.call(chat, "ask_person", { questions });
 const open = (chat) => C.openQuestions(chat).map((q) => q.id).join(" ");
 const inList = (chat) => (C.list().find((c) => c.id === chat).questions ?? []).map((q) => q.id).join(" ");
-const idle = (chat) => until(() => !C.isRunning(chat));
+/** what the log alone says: the open questions, and the dismissals the agent hasn't heard of */
+const fromLog = (chat) => { const q = new Questions(); for (const e of C.get(chat).after(0, 1e9)) q.apply(e); q.settle(); return JSON.stringify([q.open(), q.toTell([]).map((x) => x.id)]); };
+let differed = null;
+/** The turn over; and what the host holds is what a restart would read. */
+const idle = async (chat) => {
+  await until(() => !C.isRunning(chat));
+  const q = C.questions.get(chat), live = JSON.stringify([q.open(), q.toTell([]).map((x) => x.id)]);
+  if (live !== fromLog(chat)) differed ??= [chat, live, fromLog(chat)];
+};
 const evs = (chat, method) => C.get(chat).after(0, 1e9).filter((e) => e.method === method);
 
 const m = C.create("claude", "asks"), id = m.id;
@@ -192,8 +200,59 @@ const m = C.create("claude", "asks"), id = m.id;
   ok(open(k) === "q2" && C.openQuestions(k)[0].text === "Second?", "an older host's question: the last one is open, with an id of its own", open(k));
   ok((await ask(k, [{ question: "Third?" }])).text.startsWith("Asked (q3)"), "…and the next one's id follows");
   C.send(k, { id: "o1", text: "blue" }); await idle(k);
-  ok(open(k) === "q2 q3", "(an ordinary message closes neither while the host runs)");
-  ok((await verb("chat.dismiss", { conversation: k, question: "q2" })).dismissed && open(k) === "q3", "…and it can be dismissed like any other");
+  ok(open(k) === "q3", "…the person's next message closes the older host's, as it was then, and not the new one");
+  restart();
+  ok(open(k) === "q3", "…also after a restart");
 }
+{
+  // ---- its turn ended before the agent had it: the question is open again, and a dismissal is told again
+  const k = C.create("claude", "broken").id;
+  C.send(k, { id: "s0", text: "hello" }); await idle(k);
+  await ask(k, [{ question: "One?" }, { question: "Two?" }]);
+  C.claude.drop(k); broken = true;
+  await verb("chat.dismiss", { conversation: k, question: "q2" });
+  const r = await verb("chat.answer", { conversation: k, question: "q1", id: "z1", text: "yes" });
+  await idle(k);
+  ok(open(k) === "q1" && evs(k, "turn.event").some((e) => e.params.event.type === "turn_error"), "the agent couldn't start: the answered question is open again", [r, open(k)]);
+  restart();
+  ok(open(k) === "q1", "…also after a restart");
+  broken = false;
+  ok((await verb("chat.answer", { conversation: k, question: "q1", id: "z1", text: "yes" })).state === "started", "…and the same answer can be sent again");
+  await idle(k);
+  ok(open(k) === "" && given().at(-1).includes('"One?"]\nyes') && given().at(-1).includes("The person closed your question q2"), "…the agent has it now, and hears of the one dismissed before", given().at(-1));
+}
+{
+  // ---- a message queued before a dismissal carries it; told once, also over a restart
+  const k = C.create("claude", "order").id;
+  C.send(k, { id: "s0", text: "hello" }); await idle(k);
+  await ask(k, [{ question: "One?" }, { question: "Two?" }]);
+  C.send(k, { id: "s1", text: "slow" }); await sleep(200);
+  C.send(k, { id: "n1", text: "next" });
+  await verb("chat.dismiss", { conversation: k, question: "q1" });
+  await until(() => given().at(-1).startsWith("next")); await idle(k);
+  restart();
+  C.send(k, { id: "n2", text: "after" }); await idle(k);
+  ok(given().at(-2).includes("The person closed your question q1") && given().at(-1) === "after", "told with the queued message, and not again after a restart", given().slice(-2));
+  // (an answer dropped, then its id sent as an ordinary message: that isn't the answer)
+  C.send(k, { id: "s2", text: "slow" }); await sleep(200);
+  C.running.get(k).canSteer = () => false;
+  await verb("chat.answer", { conversation: k, question: "q2", id: "same", text: "yes" });
+  C.interrupt(k); await idle(k);
+  C.send(k, { id: "same", text: "yes" }); await idle(k);
+  restart();
+  ok(open(k) === "q2", "a dropped answer sent again as an ordinary message closes nothing, before or after a restart", open(k));
+}
+{
+  // ---- the host's computer stopped in the middle of an answer's turn: open again unless the agent had begun on it
+  const k = C.create("claude", "crash").id, j = C.create("claude", "crash2").id;
+  C.stopAll();
+  const log = (chat, more) => writeFileSync(join(home, "chats", chat, "live.jsonl"), [
+    ["chat.ask", { id: "q1", text: "One?" }], ["chat.message", { id: "a", author: "person", text: "yes", answers: "q1", turn_id: "t1" }], ["turn.event", { turn_id: "t1", agent: "claude", event: { type: "turn_started" } }], ...more,
+  ].map(([method, params], i) => JSON.stringify({ seq: i + 1, t: i + 1, method, params: { ...params, conversation: chat } }) + "\n").join(""));
+  log(k, []); log(j, [["turn.event", { turn_id: "t1", agent: "claude", event: { type: "text_delta", message: "m", revision: 0, text: "Right" } }]]);
+  wire();
+  ok(open(k) === "q1" && open(j) === "", "stopped before the agent did anything: open again; after it began: closed", [open(k), open(j)]);
+}
+ok(differed === null, "after every turn, what the host held was what a restart would read from the log", differed);
 C.stopAll();
 done();

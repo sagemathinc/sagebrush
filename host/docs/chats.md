@@ -81,6 +81,9 @@ chat.create {agent: "claude"|"codex", title?}               -> {conversation}
 chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
 chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
+chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
+chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
+chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation}                               -> {interrupted}
 chat.set {conversation, title?, model?, effort?, agent?}    -> {conversation}
 chat.remove {conversation}                                  -> {removed}

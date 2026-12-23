@@ -175,15 +175,17 @@ export function startHost(o: HostOptions) {
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
-  const home = o.home ?? homedir(), paths = agentPaths({ work, home, place: () => placeOf(o.name) });
+  const home = o.home ?? homedir(), paths = agentPaths({ work: o.work, home, place: () => placeOf(o.name) });
   const standingText = systemText({ place: placeOf(o.name), home, work, found: PROGRAMS.filter((n) => !!Bun.which(n)) });
+  // (an open model has file tools of its own, which take plain paths, and its provider needn't hear what's on this computer)
+  const openText = systemText(null);
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
   let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], known: knownSecrets, log });
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
@@ -233,7 +235,7 @@ export function startHost(o: HostOptions) {
         onRateLimit: (account, info) => accounts.report("codex", account, info),
       },
       open: {
-        models, standing: standingText, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
+        models, standing: openText, hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
         tools: (chat, isStrict, m) => {
           const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets };

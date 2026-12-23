@@ -183,6 +183,8 @@ export type MemoryOptions = {
   dir: string;
   host: string;
   checker?: Checker;
+  /** a file check's path, as an agent names it (files/agent-path.ts) */
+  showPath?: (path: string) => string;
   /** the key of the notes' MACs (the host's derived key); without one, every note counts as the host's (tests) */
   macKey?: Uint8Array;
   log?: (s: string) => void;
@@ -528,7 +530,7 @@ export function openMemory(o: MemoryOptions) {
   const briefState = (n: Note) => (n.kind !== "brief" ? "" : n.approved && n.approved.fingerprint === fingerprint(n) ? (n.superseded_by ? `, APPROVED (a newer draft ${n.superseded_by} waits)` : ", APPROVED") : n.superseded_by ? ", old draft, never approved" : ", DRAFT: not approved");
   /** A note's one line, as agents and the person read it. */
   const line = (n: Note, withAge = true) => `[${n.id}] ${n.kind}${n.to ? ` for @${n.to}${n.from ? ` from @${n.from}` : n.author.by === "person" ? " from the person" : ""}` : ""}${n.name ? ` "${n.name}"` : ""}${n.pr ? ` for ${n.pr.repo}#${n.pr.number}` : ""}${briefState(n)}${n.superseded_by && n.kind !== "brief" ? ", SUPERSEDED by " + n.superseded_by : ""} (${prov(n)}${withAge ? `, ${age(n.created)}` : ""}${n.private ? "; PRIVATE: never quote it in a PR, commit, issue or anything that leaves this host" : ""}): ${oneLine(n.description)}`;
-  const checkLines = (n: Note, results?: Map<string, CheckResult>) => checksOf(n).map((c) => "\n" + renderCheck(c, results?.get(checkKey(c)) ?? o.checker?.last(c), "  ")).join("");
+  const checkLines = (n: Note, results?: Map<string, CheckResult>) => checksOf(n).map((c) => "\n" + renderCheck(c, results?.get(checkKey(c)) ?? o.checker?.last(c), "  ", o.showPath)).join("");
 
   /** A brief by name, exactly as the person approved it (a newer draft waits; it's said so). */
   function brief(name: string, scopes: Set<string>): R<{ note: Note; text: string }> {

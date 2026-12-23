@@ -104,6 +104,8 @@ try {
     ok(!n.includes(`[${one}]`), "…even when only the old one has the word", n);
     const wf = await H.tools.call(c1, "memory_write", { kind: "fact", description: "Where the echidna list is", checks: [{ kind: "file-exists", path: "no-such/echidna.txt" }] });
     ok(!wf.isError && /There's no file now at \S+:\S*no-such\/echidna\.txt\./.test(wf.text), "a file check by its name in the folder: kept, and said to be missing now", wf.text);
+    const rf = (await H.tools.call(c2, "memory_read", { id: /Kept as (\S+)/.exec(wf.text)[1] })).text;
+    ok(/check `file-exists \S+:\S*no-such\/echidna\.txt`/.test(rf), "…read back with the file's address", rf);
     ok((await H.tools.call(c1, "memory_write", { kind: "fact", description: "Bad place", checks: [{ kind: "file-exists", path: "/etc/passwd" }] })).isError, "…outside the folder: refused");
   }
   // (a conversation removed: what it was shown is forgotten)

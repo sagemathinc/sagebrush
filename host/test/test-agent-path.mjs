@@ -35,6 +35,22 @@ const same = (r, path, missing = false) => r.ok && r.path === path && r.missing 
   ok(same(P.take(`${via}/outside.txt`), "/outside.txt") && same(P.take(`${home}/outside.txt`), "/outside.txt") && same(P.take("lite:~/outside.txt"), "/outside.txt"), "a home folder reached through a link: either name", [P.take(`${via}/outside.txt`), P.take("lite:~/outside.txt")]);
 }
 {
+  // (the working folder by its real name, in a home folder reached through a link)
+  const L = agentPaths({ work, home: join(top, "link"), place: () => "lite" });
+  ok(same(L.take(join(top, "link/work/logs/a.log")), "/logs/a.log") && same(L.take("~/work/logs/a.log"), "/logs/a.log"), "a file named through the linked home folder: the same file", L.take(join(top, "link/work/logs/a.log")));
+  // (a folder of the same name in both places: "/x" is still the absolute path)
+  const other = realpathSync(tempHome()); // (under the system's temp folder)
+  const topName = other.split("/")[1];
+  mkdirSync(join(home, topName), { recursive: true });
+  writeFileSync(join(other, "build.log"), "x\n");
+  const P = agentPaths({ work: home, home, place: () => "lite" });
+  const r = P.take(join(other, "build.log"));
+  ok(home.startsWith(other) || (!r.ok && /is outside lite:~/.test(r.why)), "an absolute path outside, with a folder of its top name inside: refused, never taken for the one inside", r);
+  ok(P.take(`~/${topName}/build.log`).path === `/${topName}/build.log` && P.take(`${topName}/build.log`).path === `/${topName}/build.log`, "…which its own names still reach");
+}
+{
+  const o = systemText(null);
+  ok(!/address|This computer is called|Found on the PATH|sensor_propose|chat_read/.test(o) && /ask_person/.test(o) && /memory_search/.test(o), "an open model is told nothing of this computer, nor of addresses its own file tools don't take", o);
   const t = systemText({ place: "lite", home: "/home/me", work: "/home/me", found: ["sage", "R"] });
   ok(/called lite\b/.test(t) && t.includes("lite:~/notes.txt") && t.includes("sage, R.") && !t.includes("You start in"), "told: the computer's name, how a file is named, the programs found");
   ok(["ask_person", "withdraw_question", "memory_search", "watch", "sensor_propose", "chat_read", "send_message"].every((n) => t.includes(n)), "…and each of the host's kinds of tools");
