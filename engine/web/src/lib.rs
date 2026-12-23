@@ -2119,6 +2119,11 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                 Ok(json!(typed(miller::is_prime_proven(&n))?))
             }
         }
+        // the x in [0, q) with g^x = h modulo the prime p, g of prime order q
+        "dlog" => {
+            let (h, g, p, q) = (big1(v.get("h"))?, big1(v.get("g"))?, big1(v.get("p"))?, big1(v.get("q"))?);
+            Ok(json!(sagebrush_classgroup::api::dlog(&h, &g, &p, &q)?.to_string()))
+        }
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
         // ---- integer gcd, extended gcd and inverse (the Sage and Magma layers' route above their crossovers) ----
         "zz_gcd" | "zz_xgcd" | "zz_invmod" => zz_gcd_op(f, v),
