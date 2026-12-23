@@ -2782,7 +2782,7 @@ async function localRename() {
 // that cannot be read or is not a notebook is shown as an error and never
 // saved over.
 class TextFileStore {
-  constructor(name, read, write, label) { this.name = name; this.read = read; this.write = write; this.label = label; this.last = null; this.failed = null; }
+  constructor(name, read, write, label) { this.name = name; this.read = read; this.write = write; this.label = label; this.last = this.known = null; this.failed = null; }
   async load() {
     const name = this.name.replace(/\.ipynb$/i, "");
     try {
@@ -2790,12 +2790,18 @@ class TextFileStore {
       this.failed = null;
       if (text == null) return { name, mode: "sage", cells: [{ id: cellId(), code: "" }] };
       const doc = fromFile(this.name, text, "sage");
-      this.last = text;
+      this.last = this.known = text;
       return doc;
     } catch (e) {
       this.failed = `could not read ${this.label}: ${e?.message ?? e}`;
       return { name, mode: "sage", cells: [{ id: cellId(), type: "markdown", code: `**${this.failed.replace(/[*_`\\[\]<>]/g, "\\$&")}**\n\nThe file is left as it is: nothing here is saved to it.` }] };
     }
+  }
+  /** Whether the file now holds what this store neither read nor wrote (nor part of a write of it that failed): another
+   *  program's, or another notebook's. */
+  async replaced() {
+    const now = await this.read();
+    return now != null && now !== this.known && !(this.tried ?? "").startsWith(now);
   }
   save(doc) {
     // one write at a time, in order: a slow earlier write never lands after
@@ -2804,8 +2810,11 @@ class TextFileStore {
       if (this.failed) throw new Error(this.failed + " (not saved, so as not to overwrite it)");
       const text = toIpynb(doc);
       if (text === this.last) return "saved to " + this.label;
+      // (a write that fails may leave part of it: nothing counts as saved until one succeeds; `known`, what it held before)
+      this.last = null;
+      this.tried = text;
       await this.write(text);
-      this.last = text;
+      this.last = this.known = text;
       return "saved to " + this.label;
     };
     const p = (this.queue ?? Promise.resolve()).then(run, run);
@@ -2885,6 +2894,8 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
 //  opened or a sign-out meanwhile would lose it (#15451). Another navigation lets the hold go before its own detach, so
 //  the notebook it opens is editable at once)
 let reopenHold = null;
+// (Save As's, until the file is written and opened, or another notebook is: let go the same way; opensAsked counts those)
+let saveAsHold = null, opensAsked = 0;
 let nameHold = null; // (the title's lock while a notebook opens: the latest open's, { was })
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
@@ -2918,7 +2929,10 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   const restoreView = viewKey ? viewToRestore(viewKey, document) : null;
   if (ENTRY_WRITES && current.kind === "cocalc") nb.store?.detachHistory?.();
   reopenHold?.();
-  if (intent && kind === "cocalc") {
+  saveAsHold?.();
+  opensAsked++;
+  // (a file's read, too: a slow disk's)
+  if ((intent && kind === "cocalc") || kind === "file") {
     let on = true;
     nb.lockEdits(true);
     myHold = reopenHold = () => { if (!on) return; on = false; nb.lockEdits(false); if (reopenHold === myHold) reopenHold = null; };
@@ -3347,11 +3361,15 @@ let diskFile = null, diskFiles = [];
 // (each disk notebook's own file, by its document: a cell still running once another notebook is shown writes into its own
 // notebook's folder)
 const diskFileOf = new Map();
-// (one kept in the browser and saved as a file while its cell runs: that file's, until it is itself shown again)
+// (one kept in the browser and saved as a file while its cells run: that file's, until those runs have settled)
 const folderOf = (owner) => (owner === null ? diskFile : diskFileOf.get(owner) ?? null);
 // (the file of the notebook shown, set as it is shown, null for one kept in the browser: never that of another opened
 // while this one waited for its saves or its read)
-nb.on("attached", (s) => { diskFile = s?.disk ?? null; if (!diskFile && s?.id !== undefined) diskFileOf.delete(s.id); });
+nb.on("attached", (s) => { diskFile = s?.disk ?? null; });
+// (asked of its interpreter, not counted by cell: a cell still queued when its notebook is left never runs nor settles)
+let savingAs = null; // the notebook kept in the browser a Save As is writing: its folder kept until that is answered
+const running = (id) => !!kernels.get(id)?.kernel.pending?.size;
+nb.on("running", (_, s) => { if (s?.id !== undefined && s.id !== savingAs && !running(s.id)) diskFileOf.delete(s.id); });
 const splitPath = (p) => { const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")); return { dir: p.slice(0, i), sep: p[i] || "/", name: p.slice(i + 1) }; };
 // The computer's files, the notebook's own and the ones beside it in its folder.  The desktop app: through its own
 // commands, by a grant it made for a file the person picked in its Open or Save dialog (or the system handed it), the
@@ -3389,7 +3407,7 @@ const hostFile = (f) => (f.grant ? {
 async function bindDiskFile(o, doc = null) {
   const end = await navLease();
   try {
-  let held = false;
+  let hold = null;
   try {
     const f = await namedDiskFile(o), { path, name } = f, io = hostFile(f);
     // (what is written there is a notebook, whatever the file is called: read again as one)
@@ -3398,19 +3416,32 @@ async function bindDiskFile(o, doc = null) {
     diskFileOf.set("file:" + path, f);
     store.saveKey = "file:" + path; // (a new store each time the file is opened: its saves still in one order)
     if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave();
+      // (nothing is shown while a notebook is being opened: what is on screen is the one left, its interpreter another's)
+      if (nameHold) throw new Error("a notebook is being opened: save it once it is shown");
       // (the notebook shown keeps its own store until the file is written and opened: a write refused loses nothing)
       // (what is shown now is what is written, whatever is opened while the file's earlier saves finish; and it is
-      // read-only until the file is open: nothing typed meanwhile would be in it)
+      // read-only, its title too, until the file is open or another notebook is: nothing typed meanwhile would be in it)
       const shown = { ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") };
-      nb.lockEdits(held = true);
-      const from = current.id;
-      await nb.replaceStored(store, () => store.save(shown));
-      if (from !== null && !diskFileOf.has(from)) diskFileOf.set(from, f);
+      saveAsHold?.(); // (an earlier Save As's, still waiting)
+      const from = current.kind === "browser" ? current.id : null, asked = opensAsked, was = nbName.readOnly;
+      nb.lockEdits(true);
+      nbName.readOnly = true;
+      hold = saveAsHold = () => { if (saveAsHold === hold) saveAsHold = null; if (!hold) return; hold = null; nbName.readOnly = was; nb.lockEdits(false); };
+      // (a cell running now writes beside the file from here on)
+      if (from !== null) { savingAs = from; diskFileOf.set(from, f); }
+      let written = false;
+      try { await nb.replaceStored(store, () => store.save(shown)); written = true; }
+      finally {
+        if (savingAs === from) savingAs = null;
+        if (from !== null && !(written && running(from)) && diskFileOf.get(from) === f) diskFileOf.delete(from);
+      }
+      // (another notebook opened meanwhile stays on screen, its typing undisturbed: the file is written, and said)
+      if (asked !== opensAsked) { statusEl.textContent = `saved as ${name}`; return; }
     }
     await open(store, "file:" + path, "file");
     try { await TAURI.window.getCurrentWindow().setTitle(name + " — Sagebrush"); } catch {}
   } finally {
-    if (held) nb.lockEdits(false);
+    hold?.();
   }
   } finally {
     end();
