@@ -1777,6 +1777,7 @@ const NO_COPY_ERROR =
 // sequence, a limit the array would pass) gives null at once: the general
 // path, from the start, as before (nothing is allocated here before every
 // element is checked)
+const F32_MAX = 3.4028234663852886e38;
 function flatFromPy(x: any, dtype: any): NDArray | null {
   if (!Array.isArray(x)) return null;
   const t = Obj.typeOf(x), n = x.length;
@@ -1785,7 +1786,8 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
   if (want === undefined) return null;
   const v0 = x[0];
   const ints = typeof v0 === "number" && Number.isInteger(v0);
-  const dt = ints ? D.int64 : D.float64;
+  // (float32: Python floats in its range, rounded once as they are stored)
+  const dt = ints ? D.int64 : want === D.float32 ? want : D.float64;
   if (want !== null && want !== dt) return null;
   // (every element checked before the array is made: a list the general path takes costs no allocation here)
   if (ints) {
@@ -1803,6 +1805,7 @@ function flatFromPy(x: any, dtype: any): NDArray | null {
       if (typeof v === "number" ? Number.isInteger(v)
         : !((v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float)
           || (f64 !== undefined && v instanceof Obj.PrimBox && Obj.typeOf(v) === f64 && (v as any).$f32 === undefined))) return null;
+      if (dt === D.float32 && !(typeof v === "number" ? Math.abs(v) <= F32_MAX : v instanceof Obj.FloatBox && Math.abs(v.v) <= F32_MAX)) return null;
     }
   }
   const out = empty([n], dt), d = out.data;
@@ -1828,7 +1831,7 @@ function flatDtype(x: any): DType | null | undefined {
   else if (typeDtypes.has(x)) dt = typeDtypes.get(x);
   else if (x === T.float) dt = D.float64;
   else if (x === T.int) dt = D.int64;
-  return dt === D.float64 || dt === D.int64 ? dt : undefined;
+  return dt === D.float64 || dt === D.int64 || dt === D.float32 ? dt : undefined;
 }
 
 // (a memoryview's struct format's dtype, as NumPy reads a buffer's: 'c' (bytes) and 'e' (float16) have none here)
@@ -10192,7 +10195,7 @@ newBuiltinModule("_numpy", (m) => {
     // (a slice, a.flat[:] and a.flat = v among them, into a numeric array that shares no memory with the values: a run
     // along the last axis at a time, the whole of it at once where both are contiguous)
     if (a instanceof NDArray && !indices && !sel.mask && sel.strides[0] === 1 && a.ndim > 0 && (values as NDArray).isC() && src.buffer !== dst.buffer) {
-      const m = sel.shape[0], w = a.dt.cplx ? 2 : 1, last = a.ndim - 1, L = a.shape[last], s = a.strides[last], whole = a.isC();
+      const m = sel.shape[0], w = a.dt.cplx ? 2 : 1, last = a.ndim - 1, L = a.shape[last], whole = a.isC(), s = whole ? 1 : a.strides[last];
       const vo = values.offset;
       // (one value: read again at each element, so its run is as long as the target's)
       const step = n === 1 ? 0 : 1;
@@ -10715,6 +10718,11 @@ newBuiltinModule("_numpy", (m) => {
   // array and asarray share the copy rules. A dtype conversion requires
   // storage, while a matching input can be reused when copy is None or False.
   function construct(obj: any, dtype: any, copyKw: any, order: string) {
+    // (a list or tuple of numbers into a numeric dtype, the common small call: nothing below applies to it)
+    if (dtype instanceof DType && (copyKw === null || copyKw === true) && (Obj.typeOf(obj) === T.list || Obj.typeOf(obj) === T.tuple)) {
+      const flat = flatFromPy(obj, dtype);
+      if (flat !== null) return flat;
+    }
     if (typeof Obj.unbox(copyKw) === "string") raise(T.ValueError, "strings are not allowed for 'copy' keyword. Use True/False/None instead.");
     const mode = copyKw === null ? null : O.truth(copyKw);
     if (obj instanceof FlatIter) return arrayFromArray(flatArray(obj), dtype, mode === false ? false : null, order);
@@ -11346,12 +11354,28 @@ newBuiltinModule("_numpy", (m) => {
   fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(asarray(a), opt(axis), !!keepdims, false, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
   fn("argmax", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : asarray(a), opt(axis), true));
   fn("argmin", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : asarray(a), opt(axis), false));
+  // (all's or any's answer for a whole real C-contiguous array: the first element that decides it ends the search)
+  const wholeTruth = (x: NDArray, all: boolean): any => {
+    const d = x.data, end = x.offset + x.size;
+    let r = all;
+    for (let p = x.offset; p < end && r === all;) {
+      O.pollInterrupt();
+      const stop = Math.min(end, p + 65536);
+      while (p < stop && (d[p] !== 0) === all) p++;
+      if (p < stop) r = !all;
+    }
+    const out = empty([], D.bool);
+    out.data[0] = +r;
+    return finish(out, null, false);
+  };
   fn("all", (a: any, axis: any = null, keepdims: any = false) => {
     const x = asarray(a);
+    if (axis === null && !keepdims && !x.dt.cplx && x.isC()) return wholeTruth(x, true);
     return finish(reduceAxes(x.dt.cplx ? unary("logical_not", unary("logical_not", x)) : x, axesArg(axis, x.ndim), !!keepdims, D.bool, 1, (p, v) => +(p !== 0 && v !== 0)), axis, !!keepdims);
   });
   fn("any", (a: any, axis: any = null, keepdims: any = false) => {
     const x = asarray(a);
+    if (axis === null && !keepdims && !x.dt.cplx && x.isC()) return wholeTruth(x, false);
     return finish(reduceAxes(x.dt.cplx ? unary("logical_not", unary("logical_not", x)) : x, axesArg(axis, x.ndim), !!keepdims, D.bool, 0, (p, v) => +(p !== 0 || v !== 0)), axis, !!keepdims);
   });
   fn("cumsum", (a: any, axis: any = null, dtype: any = null) => cumulative(asarray(a), opt(axis), false, opt(dtype)));

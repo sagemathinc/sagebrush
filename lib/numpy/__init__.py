@@ -439,7 +439,7 @@ class float64(float, floating):
     __hash__ = float.__hash__
 
     def __new__(cls, v=0.0):
-        if not isinstance(v, float) and not isinstance(v, int) and isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
+        if not isinstance(v, float) and not isinstance(v, int) and type(v) is not str and isinstance(v, (list, tuple, range, ndarray, _np.flatiter)):
             # (as NumPy: a sequence gives an array, a 0-d array a scalar, of the subclass asked for)
             r = asarray(v, float64)
             if r.ndim:
@@ -1165,18 +1165,28 @@ def _array_order(order, default="K"):
     return o
 
 
+_ORDER_K, _UNSAFE = "K", "unsafe"
+
+
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
     # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
     # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok has nothing to keep, as there are
     # no ndarray subclasses here)
-    return _np.array(object, None if dtype is None else _array_dtype(dtype), copy, ndmin,
-                     "K" if type(order) is str and order == "K" else _array_order(order))
+    if dtype is not None:
+        t = type(dtype)
+        d = _QUICK_DTYPES.get(dtype) if t is type or t is str else None
+        dtype = d if d is not None else _array_dtype(dtype)
+    return _np.array(object, dtype, copy, ndmin, order if order is _ORDER_K else _array_order(order))
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    if dtype is None and order is None:
-        return _np.asarray(a, None, copy)
-    return _np.asarray(a, _array_dtype(dtype), copy, _array_order(order))
+    if dtype is not None:
+        t = type(dtype)
+        d = _QUICK_DTYPES.get(dtype) if t is type or t is str else None
+        dtype = d if d is not None else _array_dtype(dtype)
+    if order is None:
+        return _np.asarray(a, dtype, copy)
+    return _np.asarray(a, dtype, copy, _array_order(order))
 
 
 asanyarray = asarray
@@ -1481,9 +1491,9 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
 
 
 def _new_like(make, a, dtype, order, subok, shape, device, *args):
-    if dtype is None and shape is None and device is None and order == "K" and subok is True and not args \
-            and type(a) is ndarray and a.ndim == 1 and a.dtype.kind in "biufc":
-        return make(a.shape, dtype=a.dtype)
+    if shape is None and device is None and order == "K" and subok is True and type(a) is ndarray and a.ndim == 1 \
+            and a.dtype.kind in "biufc" and (not args or type(args[0]) is float or type(args[0]) is int):
+        return make(a.shape, *args, dtype=a.dtype if dtype is None else dtype)
     a = asarray(a)
     if args and isinstance(args[0], _np.flatiter):
         args = (asarray(args[0]),)
@@ -2694,6 +2704,8 @@ def _ufunc_result(func, args, result, subok=True, scalar=True, index=0):
 
 
 def _method_result(a, result):
+    if type(a) is ndarray:
+        return result
     return _wrapped(_array_wrap(a), result)
 
 
@@ -5214,6 +5226,8 @@ def ptp(a, axis=None, out=None, keepdims=False):
 
 def _logical_where(a, axis, out, keepdims, where, fill):
     # (all's (fill True) or any's, B74: a lane where= leaves out given the identity)
+    if out is None and where is True and type(a) is ndarray and a.dtype.kind != "U":
+        return (_np.all if fill else _np.any)(a, axis, keepdims)
     if out is not None:
         _high_out(out)
     if where is not True:
@@ -7472,17 +7486,17 @@ def union1d(a, b):
 
 
 def setdiff1d(a, b, assume_unique=False):
+    if assume_unique:
+        a = asarray(a).ravel()
+        return a[isin(a, b, assume_unique=True, invert=True)]
     a = asarray(a)
-    if assume_unique is False and a.size < 1000 and a.dtype.kind in "biuf":
+    if a.size < 1000 and a.dtype.kind in "biuf":
         b = asarray(b)
         if a.size + b.size < 1000 and a.dtype is b.dtype:
             # (small arrays of one real dtype: a set of the values; a NaN equals nothing, so it is kept)
             held = set(b.ravel().tolist())
             return unique(array([v for v in a.ravel().tolist() if v != v or v not in held], dtype=a.dtype))
-    if assume_unique:
-        a = a.ravel()
-    else:
-        a, b = unique(a), unique(b)
+    a, b = unique(a), unique(b)
     return a[isin(a, b, assume_unique=True, invert=True)]
 
 
@@ -8245,8 +8259,7 @@ def matmul(*args, out=_NoValue, **kw):
                         % (len(args), "was" if len(args) == 1 else "were"))
     if out is _NoValue and not kw and len(args) == 2 and type(args[0]) is ndarray and type(args[1]) is ndarray:
         r = _np.matmul(args[0], args[1])
-        p = _np.plain_result(args, r)
-        return p if p is not NotImplemented else _ufunc_result(matmul, args, r)
+        return r if type(r) is not ndarray or r.ndim else _ufunc_result(matmul, args, r)
     subok, axes = kw.pop("subok", _omitted), kw.pop("axes", _omitted)
     if kw:
         raise TypeError("matmul() got an unexpected keyword argument '%s'" % next(iter(kw)))
@@ -9368,9 +9381,9 @@ def _same_value(a, dt):
     src = a.dtype
     if src.kind not in "biufc" or dt.kind not in "biufc":
         raise TypeError("Cannot cast %s from %r to %r according to the rule 'same_value'" % ("array data" if a.ndim else "scalar", src, dt))
-    if src == dt or "b" in (src.kind, dt.kind) or not a.size:
+    if src == dt or "b" in (src.kind, dt.kind):
         return
-    if _np.holds_values(a, dt):
+    if not a.size or _np.holds_values(a, dt):
         if src.kind == "c" and dt.kind != "c":
             import warnings
             warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=3)
@@ -9411,15 +9424,12 @@ def _astype_check(self, dtype, casting):
     return dtype
 
 
-_ORDER_K, _UNSAFE = "K", "unsafe"
-
-
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
     # (dtype is converted once, and before order and casting are looked at: it may be an object with a dtype attribute)
     t = type(dtype)
     if t is type or t is str:
         d = _QUICK_DTYPES.get(dtype)
-        dtype = d if d is not None else _np_dtype(_array_dtype(dtype))
+        dtype = d if d is not None else _np_dtype(dtype if t is str else _array_dtype(dtype))
     elif not isinstance(dtype, _dtype_of):
         dtype = _np_dtype(_array_dtype(dtype) if isinstance(dtype, type) else dtype)
     if order is not _ORDER_K:
@@ -9492,9 +9502,13 @@ def _m_repeat(self, repeats, axis=None):
 
 def _m_take(self, indices, axis=None, out=None, mode="raise"):
     if axis is None and out is None and mode == "raise" and self.ndim and self.size:
-        ind = asarray(indices, dtype=int64) if type(indices) is list else indices
-        if type(ind) is ndarray and ind.dtype.kind == "i" and ind.ndim or type(ind) is int and -2 ** 63 <= ind < 2 ** 63:
-            return (self if self.ndim == 1 else self.ravel())[ind]
+        t = type(indices)
+        if t is list:
+            ind = asarray(indices, dtype=int64)
+            if ind.ndim:
+                return (self if self.ndim == 1 else self.ravel())[ind]
+        elif t is ndarray and indices.ndim and indices.dtype.kind == "i" or t is int and -2 ** 63 <= indices < 2 ** 63:
+            return (self if self.ndim == 1 else self.ravel())[indices]
     # A rank-zero operand is treated as a length-one vector, even with an explicit axis.
     a = self.ravel() if axis is None or not self.ndim else self
     ax = 0 if axis is None else _normalize_axis_index(_axis_arg(axis), a.ndim)

@@ -277,3 +277,68 @@ a=np.zeros(4); a.flat=np.nan; print(a); a.flat[1:3]=-0.0; print(a); a=np.zeros(2
 for v in (0.0,-0.0,1.0,2,True,1.5,float("inf"),float("nan"),np.float64(3.0),np.float32(.1),10**20,2**63,"4"):
     def f(): a=np.zeros((2,3)); a.flat=v; b=np.zeros(5); b[1:4].flat[1:]=v; c=np.arange(6.).reshape(2,3); c.flat[2:4]=v; print(a.tolist(),b.tolist(),c.tolist()); return np.signbit(a[0])
     shown(f)
+
+
+# .flat of targets whose last axis has length 1 (its stride says nothing), inside a larger array that must stay as it is
+for dt in ("f8", "f4", "i8", "i2", "c16", "c8", "?", "u1"):
+    for name, view in (("b[:1].T", lambda b: b[:1].T), ("b[0][:, None]", lambda b: b[0][:, None]), ("b[:, :1]", lambda b: b[:, :1]),
+                       ("b[:3, None]", lambda b: b[:3, None]), ("b.T[1:2].T", lambda b: b.T[1:2].T), ("b[1:2, :1]", lambda b: b[1:2, :1]),
+                       ("b[1][None, :, None]", lambda b: b[1][None, :, None]), ("b[:, None, :1]", lambda b: b[:, None, :1])):
+        for shape in ((4, 3), (3, 40)):
+            for v in (1, [1, 0], [1, 1, 0], list(range(2)) * 12, 2.5, np.arange(3)):
+                b = np.zeros(shape, dt)
+                view(b).flat = v
+                print(dt, name, shape, b.astype("c16").ravel().tolist() if v is not None else None)
+                b = np.zeros(shape, dt)
+                view(b).flat[1:] = v
+                print(b.ravel().tolist())
+
+
+class Unreadable:
+    def __array__(self, dtype=None, copy=None):
+        raise RuntimeError("read")
+
+
+shown(lambda: np.setdiff1d(Unreadable(), [1], np.array([1, 2])))
+shown(lambda: np.setdiff1d(Unreadable(), [1], True))
+for v in ([1, 2], [], [[0, 1], [2, 0]], [-1], [9], [1.0], [True]):
+    shown(lambda: np.arange(5.).take(v))
+    shown(lambda: np.arange(6).reshape(2, 3).T.take(v))
+
+import warnings
+for d in (float, "i4", complex, bool, "f4"):
+    for n in (0, 2):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            print(n, np.zeros(n, complex).astype(d, casting="same_value").dtype, [str(x.message) for x in w])
+for a in (np.arange(3), np.arange(3.)[::2], np.zeros(0), np.arange(4, dtype="f4")[::-1]):
+    for d in (None, int, "f4", complex, np.dtype("i2"), bool, "U3", object):
+        for v in (0, 2.5, 7, True, -1):
+            shown(lambda: np.full_like(a, v, dtype=d))
+        shown(lambda: np.ones_like(a, dtype=d))
+        shown(lambda: np.zeros_like(a, dtype=d))
+for a, b in ((np.arange(3), np.arange(3)), (np.ones((2, 3)), np.ones((3, 2))), (np.ones((2, 2)), np.ones(2)),
+             (np.ones(2), np.ones(3)), (np.ones(0), np.ones(0)), (np.ones(2, "c8"), np.ones(2, "f4")), (np.array([True, False]), np.array([True, True]))):
+    shown(lambda: a @ b)
+    shown(lambda: type(a @ b).__name__)
+for o in ("K", "C", "F", "A", "k", "f", b"C", "Z", None, 1):
+    for x in ([1, 2], [[1, 2], [3, 4]], np.arange(6).reshape(2, 3).T):
+        shown(lambda: np.array(x, order=o))
+        shown(lambda: np.asarray(x, order=o))
+        shown(lambda: np.asarray(x, dtype="f4", order=o))
+
+for dt in ("f8", "f4", "i8", "u1", "?", "c16"):
+    for sh in ((), (0,), (5,), (2, 3), (0, 3), (70000,)):
+        for k in (None, 0, -1):
+            x = np.zeros(sh, dt)
+            if k is not None and x.size:
+                x.reshape(-1)[k] = 1
+            for y in (x, 1 - x.real.astype("f8")):
+                print(np.any(y), np.all(y), type(np.any(y)).__name__, y.any(keepdims=True).shape, np.all(y.T[::-1]) if y.ndim else None)
+print(np.any([np.nan]), np.all(np.array([np.nan, np.inf])), np.any(np.array([-0.0])), np.any(np.array(["", "a"])), np.all(np.array([""])))
+for l in ([0.1, 2.0], [1, 2], [1.5, 2], [1e39], [3.4028235e38], [3.4028235677973366e38], [np.nan, -np.inf], [-0.0, 1e-46], [True, 1.5], (0.1, 0.2), [np.float64(0.1), 0.3], [np.float32(0.1)], []):
+    for d in ("f4", np.float32, np.dtype("f4"), "f8", float, "i4", "c8", bool, int):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            shown(lambda: np.array(l, dtype=d))
+            shown(lambda: np.asarray(l, d))
