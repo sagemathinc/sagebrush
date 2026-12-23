@@ -9,8 +9,9 @@ import { startKernel } from "./kernel-harness";
 
 // A notebook or kernel cell whose lines all start with the same indent runs with that indent removed, as IPython's
 // leading_indent cleanup does (textwrap.dedent's margin: the spaces and tabs every non-blank line starts with; a line
-// of only whitespace becomes empty); a cell with a line not indented keeps its IndentationError.  Line numbers stay
-// the cell's (the leading blank lines IPython drops are kept).  A script and `-c` keep CPython's IndentationError.
+// of only whitespace becomes empty); a cell with a line not indented keeps its IndentationError.  A cell's
+// line numbers count from its first line that isn't blank, as IPython's (leading_empty_lines, #15968).  A script and
+// `-c` keep CPython's IndentationError.
 // Cases checked against IPython 9.17.1 on CPython 3.14.8 (TransformerManager.transform_cell and run_cell).
 
 test("leadingIndent: the margin every non-blank line has is removed, as IPython's transform_cell", () => {
@@ -28,7 +29,7 @@ test("leadingIndent: the margin every non-blank line has is removed, as IPython'
     ["  x=1\n  y=2\n", "x=1\ny=2\n"],
     ["  x=1\n  y=2\n   ", "x=1\ny=2\n"],
     ['  x="""\n     \n  """', 'x="""\n\n"""'],
-    // (IPython drops the leading blank lines: here they stay, so line numbers are the cell's)
+    // (leadingIndent alone keeps the leading blank lines: ipythonCleanup drops a cell's)
     ["\n  x=1\n  y=2", "\nx=1\ny=2"],
     ["   \n  x=1", "\nx=1"],
     // (line ends kept as they are; as textwrap.dedent, a line ends at \n only: a lone \r is inside its line, Codex round 1)
@@ -77,7 +78,7 @@ test("notebook: a cell with a common leading indent runs; its errors are at the 
   const r = await run("  x = 1\n  y = 1 +");
   assert.deepEqual([r.ename, r.evalue], ["SyntaxError", "invalid syntax (<cell>, line 2)"]);
   const inc = await run("\n  x = 1\n  def f():");
-  assert.deepEqual([inc.ename, inc.evalue], ["_IncompleteInputError", "incomplete input (<cell>, line 3)"]);
+  assert.deepEqual([inc.ename, inc.evalue], ["_IncompleteInputError", "incomplete input (<cell>, line 2)"]);
   assert.deepEqual(inc.text.trimEnd().split("\n").slice(-3), ["    def f():", " ".repeat(4 + 8) + "^", "_IncompleteInputError: incomplete input"]);
   const z = await run("  def g():\n      return 1/0\n  g()");
   assert.equal(z.ename, "ZeroDivisionError");
