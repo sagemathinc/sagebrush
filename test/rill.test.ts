@@ -7347,7 +7347,8 @@ s.evaluate(parse("set.seed(1)")[0])
 real = mem._allowance
 mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
 r = {}
-for code in ("sample.int(100000, 0)", "sample.int(100000, 1)", "sample.int(10000001, 4000)", "sample.int(100000, 2)"):
+for code in ("sample.int(100000, 0)", "sample.int(100000, 1)", "sample.int(100000, 2)", "sample.int(10000001, 40000)", "sample.int(100000, 50000)",
+             "sample.int(1000000, 40000)"):
     try:
         v = s.evaluate(parse(code)[0])
         r[code] = len(v.data)
@@ -7357,8 +7358,9 @@ mem._allowance = real
 r["open"] = mem.open_bytes()
 print(json.dumps(r))
 `);
-  assert.deepEqual(got, { "sample.int(100000, 0)": 0, "sample.int(100000, 1)": 1, "sample.int(10000001, 4000)": "SagebrushMemoryError",
-    "sample.int(100000, 2)": "SagebrushMemoryError", open: 0 });
+  assert.deepEqual(got, { "sample.int(100000, 0)": 0, "sample.int(100000, 1)": 1, "sample.int(100000, 2)": 2,
+    "sample.int(10000001, 40000)": "SagebrushMemoryError", "sample.int(100000, 50000)": "SagebrushMemoryError",
+    "sample.int(1000000, 40000)": "SagebrushMemoryError", open: 0 });
 });
 
 // (the TESTS HOLD on #12403) zero and one draw build no copy of the population at all, on the host's CPython, whose
