@@ -3,6 +3,7 @@
 // (lib/_pyjs_help.py).  Such a line is never valid Python; lines inside a
 // triple-quoted string are left alone.
 import { magicSyntax } from "./magic-syntax";
+import { dropLeadingLines } from "./leading-lines";
 
 const HELP_LINE = /^(\s*)(\?{1,2})?([A-Za-z_][\w.]*(?:\[[^\]\n]*\])?(?:\(\))?)(\?{1,2})?\s*$/;
 export function helpSyntax(src: string): string {
@@ -28,8 +29,8 @@ export function helpSyntax(src: string): string {
 // IPython's leading_indent cleanup: the spaces and tabs every non-blank line
 // starts with are removed (textwrap.dedent's margin), so a cell pasted with
 // its surrounding indent runs; a line that is only whitespace becomes empty.
-// A cell with a line not indented has no margin and keeps its error.  Unlike
-// IPython, leading blank lines are kept, so line numbers stay the cell's.
+// A cell with a line not indented has no margin and keeps its error.  Leading
+// blank lines are kept here: ipythonCleanup drops a notebook cell's.
 // As textwrap.dedent: lines end at \n only (a lone \r stays inside its line),
 // and a line is blank when Python's str.isspace() says so (U+0085 and
 // U+001C-U+001F are whitespace there, U+FEFF is not, unlike JS's \s).
@@ -84,9 +85,11 @@ export const BLANK_LINE = /^[\t\v\f\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\
 
 // IPython 9's cleanup of a notebook cell (or a Jupyter kernel's input) on CPython 3.14: a line of only whitespace
 // is made empty (textwrap.dedent), inside a string too, so `def f():` and a line of U+00A0 is incomplete input, not
-// an invalid non-printable character.  A cell only: the Python prompt keeps the line, as CPython's does.
+// an invalid non-printable character; and its leading blank lines are dropped (src/leading-lines.ts), so an error's
+// line numbers count from the first line that isn't blank.  A cell only: the Python prompt keeps the line, as
+// CPython's does.
 export function ipythonCleanup(src: string): string {
-  const lines = src.split("\n");
+  const lines = dropLeadingLines(src).split("\n");
   // (IPython ends the cell with a line break before it blanks the last line: `def f():` and a line of spaces is
   //  incomplete input at line 2, as a cell ending in an empty line is, not at line 1)
   if (BLANK_LINE.test(lines[lines.length - 1])) lines.push("");
