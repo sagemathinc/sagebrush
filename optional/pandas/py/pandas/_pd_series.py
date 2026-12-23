@@ -10,7 +10,7 @@ import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
 from ._pd_column import Column, column_from, set_values, check_hold, astype_column, refuse_complex_column, enlarge_column, enlarge_empty, enlarge_warn
-from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed
+from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype, listed, unzero
 from ._pd_datetime import DT, NaT, FIELDS, Timestamp
 from .errors import _INPLACE, inplace_given
 from ._pd_index import Index, RangeIndex, DatetimeIndex, default_index, ensure_index, appended, reindexer, join_positions, positions_of, same_labels, \
@@ -124,7 +124,7 @@ def _string_us(v):
     reads holds, _never_a_time, and has no digits on both sides of a date
     or time separator; a D/M/YYYY whose day can't be a month is
     read day first, a YYYY/MM/DD as ISO).  Any other string Sagebrush
-    doesn't read ("Jan 1 2024", "2024-01", "2024Q1", "12 a.m.", "1hour",
+    doesn't read ("Jan 1 2024", "2024Q1", "12 a.m.", "1hour",
     "today") is its NotImplementedError: pandas may read it, and counting
     it as no time would silently match nothing."""
     import re
@@ -373,6 +373,7 @@ class Series(object):
     __slots__ = ("_pd_col", "_pd_index", "_pd_name")
 
     def __init__(self, data=None, index=None, dtype=None, name=None, copy=None):
+        data = unzero(data)
         from ._pd_frame import DataFrame
         from . import _pd_category as CT
         if isinstance(data, np.ndarray) and copy is False:
@@ -599,7 +600,8 @@ class Series(object):
                      "remainder": (S.__mod__, S.__rmod__), "power": (S.__pow__, S.__rpow__),
                      "equal": (S.__eq__, S.__eq__), "not_equal": (S.__ne__, S.__ne__), "less": (S.__lt__, S.__gt__),
                      "less_equal": (S.__le__, S.__ge__), "greater": (S.__gt__, S.__lt__),
-                     "greater_equal": (S.__ge__, S.__le__), "matmul": (S.__matmul__, S.__rmatmul__)}
+                     "greater_equal": (S.__ge__, S.__le__), "bitwise_and": (S.__and__, S.__rand__),
+                     "bitwise_or": (S.__or__, S.__ror__), "bitwise_xor": (S.__xor__, S.__rxor__), "matmul": (S.__matmul__, S.__rmatmul__)}
         if method == "__call__" and not kwargs and len(inputs) == 2:
             pair = operators.get(ufunc.__name__)
             if pair is not None:
@@ -649,6 +651,7 @@ class Series(object):
         return zip(self._pd_index.tolist(), self.tolist())
 
     def __contains__(self, key):
+        key = unzero(key)
         return key in self._pd_index
 
     def __bool__(self):
@@ -776,7 +779,7 @@ class Series(object):
             raise _unsupported("Series.take(**kwargs)")
         if axis not in (0, "index", "rows"):
             raise ValueError("No axis named %s for object type Series" % (axis,))
-        return self._pd_take(take_positions(indices, len(self)))
+        return self._pd_take(take_positions(indices, self._pd_index))
 
     # --- comparisons ---------------------------------------------------------
 
@@ -895,9 +898,16 @@ class Series(object):
             if not self._pd_index.equals(other._pd_index):
                 raise _unsupported("Series logical operators on differently-labeled Series")
             right = other._pd_col
-        elif isinstance(other, (bool, np.bool_)):
+        elif isinstance(other, (bool, np.bool_)) and self._pd_col.dtype not in INTS:
             right = other
         else:
+            other = unzero(other)
+            if isinstance(other, np.ndarray) and other.ndim == 1:
+                kind = other.dtype.kind
+            else:
+                kind = "b" if isinstance(other, (bool, np.bool_)) else "i" if isinstance(other, (int, np.integer)) else ""
+            if kind in ("b", "i", "u") and self._pd_col.dtype in INTS + ("bool",):
+                return Series(bits(np.asarray(self), other, kind, op), index=self._pd_index.copy(), name=self._pd_name)
             raise _unsupported("Series logical operators with a %s" % type(other).__name__)
         return Series._pd_new(R.logical(self._pd_col, right, op), self._pd_index.copy(), self._pd_name)
 
@@ -909,6 +919,8 @@ class Series(object):
 
     def __xor__(self, other):
         return self._pd_logical(other, "xor")
+
+    __rand__, __ror__, __rxor__ = __and__, __or__, __xor__
 
     def __invert__(self):
         if self._pd_col.dtype != "bool":
@@ -1306,10 +1318,13 @@ class Series(object):
         return X.loc_positions(self._pd_index, key)
 
     def __getitem__(self, key):
+        key = unzero(key)
         return self._pd_select(*self._pd_getitem_positions(key))
 
     def __setitem__(self, key, value):
+        key, value = unzero(key), unzero(value)
         if X.is_scalar_key(key):
+            X.refuse_bool_setter(self._pd_index, key)
             self._pd_set_labels(key, value)
             return
         if not isinstance(key, slice) and X.is_bool_key(key):
@@ -1319,6 +1334,13 @@ class Series(object):
         self._pd_set_positions(positions, value)
 
     def _pd_set_labels(self, key, value, align=False):
+        if isinstance(key, (int, float, np.integer, np.floating)) and key in (0, 1) and \
+                not isinstance(self._pd_index, RangeIndex) and self._pd_index.dtype == "bool" and bool(key) in self._pd_index:
+            # (set by 1, a bool index's True is found; where it has none, or repeats a label, 1 is a new label)
+            if not self._pd_index.is_unique and not isinstance(key, (bool, np.bool_)):
+                self._pd_enlarge(key, value)
+                return
+            key = bool(key)
         try:
             positions, scalar = X.loc_positions(self._pd_index, key)
         except KeyError:
@@ -1417,23 +1439,8 @@ class Series(object):
             refuse_complex([value])
         # (an empty Series takes the value's own dtype where its dtype can't hold it: enlarge_empty)
         col, warn = (enlarge_column if len(self) else enlarge_empty)(self._pd_col, value, False)
-        datetime_label = False
-        if isinstance(self._pd_index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
-            from ._pd_datetime import Timestamp
-            try:
-                parsed = Timestamp(label)
-                # Padded NaT tokens are literal labels, unlike padded date strings or the empty token.
-                if parsed is not NaT or label == label.strip():
-                    label = parsed
-                    datetime_label = True
-            except (TypeError, ValueError):
-                pass
         self._pd_col = col
-        if datetime_label:
-            # (a date string on a DatetimeIndex is a Timestamp label, the index still datetime64)
-            self._pd_index = Index(column_from(self._pd_index.tolist() + [label], DT), name=self._pd_index.name)
-        else:
-            self._pd_index = appended(self._pd_index, label, "insert")
+        self._pd_index = appended(self._pd_index, label, "insert")
         if warn:
             enlarge_warn(str(dtype_object(old)), warn)
 
@@ -1515,20 +1522,23 @@ class Series(object):
     def fillna(self, value=RS.NO_VALUE, *, axis=None, inplace=_INPLACE, limit=None):
         """The missing values replaced by value (a scalar, or a dict of
         label -> value); see _pd_reshape.fill_column for the dtype."""
+        value = unzero(value)
         if value is RS.NO_VALUE:
             raise TypeError("NDFrame.fillna() missing 1 required positional argument: 'value'")
-        inplace = inplace_given(inplace, "Series.fillna")
+        inplace = RS.fill_inplace(inplace)
         if axis not in (None, 0, "index", "rows") or limit is not None:
             raise _unsupported("Series.fillna(axis=, limit=)")
         if isinstance(value, dict):
-            col = RS.fill_mapped(self._pd_col, self._pd_index.tolist(), value)
+            col = RS.fill_mapped(self._pd_col, self._pd_index, value, inplace)
         elif value is not None and not _is_scalar(value):
             raise _unsupported("Series.fillna(a %s)" % type(value).__name__)
         else:
-            col = RS.fill_column(self._pd_col, value)
+            col = RS.fill_column(self._pd_col, value, inplace)
         if inplace:
+            if not isinstance(value, dict):
+                RS.check_filled([self._pd_col], [col], value)
             self._pd_col = col
-            return None
+            return self
         return Series._pd_new(col, self._pd_index.copy(), self._pd_name)
 
     def rename(self, index=None, *, axis=None, copy=None, inplace=_INPLACE, level=None, errors="ignore"):
@@ -1818,7 +1828,7 @@ class Series(object):
     def to_string(self, *args, **kwargs):
         if args or kwargs:
             raise _unsupported("Series.to_string arguments")
-        return _pd_repr.series_repr(self)
+        return _pd_repr.series_repr(self, whole=True)
 
 
 def _check_name(name, cls):
@@ -1897,26 +1907,40 @@ def _export(col, what, readonly=True):
     return a
 
 
-def take_positions(indices, n):
+def bits(values, other, kind, op):
+    """&, | or ^ of an array of integers or booleans with an array or a number of dtype kind `kind`: integers for two
+    integers, booleans for any other pair, as pandas."""
+    r = {"and": np.bitwise_and, "or": np.bitwise_or, "xor": np.bitwise_xor}[op](values, other)
+    return r if kind != "b" and values.dtype.kind != "b" else r.astype(bool)
+
+
+def take_positions(indices, index):
     """take's positions: numbers as integers (a float truncated), negative
-    ones from the end, each within n (pandas' IndexError otherwise)."""
-    from ._pd_index import Index
-    if isinstance(indices, (Series, Index)):
+    ones from the end, each within the selected axis."""
+    n = len(index)
+    if isinstance(indices, (Series, Index, np.ndarray)):
         indices = indices.tolist()
-    if isinstance(indices, np.ndarray):
-        vals = indices.tolist()
-    elif isinstance(indices, (list, tuple, range)):
-        vals = list(indices)
-    else:
-        # (a scalar: pandas casts it with numpy, whose 0-d result has no length)
-        _intp(indices)
-        raise TypeError("len() of unsized object")
+    scalar = not isinstance(indices, (list, tuple, range))
     out = []
-    for i in vals:
-        i = _intp(i)
+    for i in ([indices] if scalar else indices):
+        i = _intp(unzero(i))
         if i < -n or i >= n:
             raise IndexError("indices are out-of-bounds")
         out.append(i + n if i < 0 else i)
+    if scalar:
+        # pandas 3.1 checks bounds first, then fails to build an index from
+        # the single label. A RangeIndex needs no materialized labels.
+        if isinstance(index, RangeIndex):
+            raise TypeError("len() of unsized object")
+        from ._pd_interval import IntervalIndex
+        label = index[out[0]]
+        if isinstance(index, IntervalIndex):
+            raise TypeError("Index(...) must be called with a collection of some kind, %s was passed" % label.left)
+        dtype = index._pd_column().dtype
+        if dtype is STR or dtype is DT:
+            name = "numpy.datetime64" if dtype is DT else type(label).__name__
+            raise TypeError("Argument 'values' has incorrect type (expected numpy.ndarray, got %s)" % name)
+        raise AssertionError(type(label))
     return out
 
 
@@ -2299,7 +2323,7 @@ def aligned(value, labels):
     if isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
         # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none (' ' none), a
         # missing one NaT, so it takes the value at NaT; s[mask] = value joins without parsing, _mask_aligned.  A
-        # date format Sagebrush doesn't parse ('2024-01', '2024/01/01') stays refused (DatetimeIndex's
+        # date format Sagebrush doesn't parse ('2024/01/01') stays refused (DatetimeIndex's
         # NotImplementedError), never looked up as a string)
         if not any(_reads_nat_alone(v) for v in labels.tolist()):
             try:
@@ -2462,6 +2486,7 @@ def _tail_positions(n, k):
 
 
 def _sample_positions(n, k, frac, replace, weights, random_state, axis, ignore_index, owner):
+    k, random_state = unzero(k), unzero(random_state)
     if frac is not None or replace or weights is not None or ignore_index or axis not in (None, 0, "index", "rows"):
         raise _unsupported("%s.sample(frac=, replace=, weights=, axis=, ignore_index=)" % owner)
     if k is None:
@@ -2483,10 +2508,12 @@ class _SeriesILoc(object):
         self._pd_obj = obj
 
     def __getitem__(self, key):
+        key = unzero(key)
         s = self._pd_obj
         return s._pd_select(*X.iloc_positions(key, len(s)))
 
     def __setitem__(self, key, value):
+        key, value = unzero(key), unzero(value)
         s = self._pd_obj
         positions, scalar = X.iloc_set_positions(key, len(s))
         if X.is_bool_key(key) and _is_listlike(value) and len(value) == len(s) != len(positions):
@@ -2503,12 +2530,15 @@ class _SeriesLoc(object):
         self._pd_obj = obj
 
     def __getitem__(self, key):
+        key = unzero(key)
         s = self._pd_obj
-        return s._pd_select(*X.loc_positions(s._pd_index, key))
+        return s._pd_select(*X.loc_positions(s._pd_index, key, True))
 
     def __setitem__(self, key, value):
+        key, value = unzero(key), unzero(value)
         s = self._pd_obj
         if X.is_scalar_key(key):
+            X.refuse_bool_setter(s._pd_index, key)
             s._pd_set_labels(key, value, align=True)
             return
         positions, scalar = X.loc_positions(s._pd_index, key)
