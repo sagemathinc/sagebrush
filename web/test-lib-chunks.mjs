@@ -252,5 +252,7 @@ ok(["sprig", "sprig-more", "sprig-plot"].every((g) => itemOfGroup(g) === "sprig"
 // own group, neither numpy's other lazy files' (mod-numpy) nor, while sci's start doesn't import it, sci's)
 ok(groupOf("numpy/_ufunc_loops.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-ufunc-loops" && groupOf("numpy/_linalg_complex.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy",
   "numpy._ufunc_loops is mod-numpy-ufunc-loops, numpy's other lazy files mod-numpy");
+// (numpy._geev_wasm, the compiled kernel of numpy.linalg.eig, imported by its first call: its own group too)
+ok(groupOf("numpy/_geev_wasm.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-geev-wasm", "numpy._geev_wasm is mod-numpy-geev-wasm");
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

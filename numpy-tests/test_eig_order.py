@@ -68,8 +68,8 @@ def each(name, a):
     a = np.array(a, dtype=float)
     u, w = np.linalg.eigvals(a), np.linalg.eig(a)[0]
     # (a part of rounding residue beside the other prints as 0)
-    parts = [(x if abs(x) > 1e-9 * abs(z) else 0.0 for x in (z.real, z.imag)) for z in u.astype(complex)]
-    print(name, " ".join("%.6g%+.6gj" % tuple(z) for z in parts), u.tobytes() == w.tobytes())
+    parts = [tuple([x if abs(x) > 1e-9 * abs(z) else 0.0 for x in (z.real, z.imag)]) for z in u.astype(complex)]
+    print(name, " ".join("%.6g%+.6gj" % z for z in parts), u.tobytes() == w.tobytes())
 
 
 # the QR algorithm for small matrices gives up here, and LAPACK's other one goes on
