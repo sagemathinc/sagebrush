@@ -534,3 +534,90 @@ ff x/y==X False :: <class 'bool'>
 ff X^2%x 0 :: Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 7
 ff S(X) x :: Multivariate Polynomial Ring in x, y over Finite Field of size 7
 ff t+x TypeError
+--- rational numbers in characteristic p
+7 x+1/2 True :: <class 'bool'>
+7 1/2+x True :: <class 'bool'>
+7 x-1/2 True :: <class 'bool'>
+7 1/2-x True :: <class 'bool'>
+7 1/2*x True :: <class 'bool'>
+7 x/(1/2) True :: <class 'bool'>
+7 x+QQ(3) True :: <class 'bool'>
+7 p(1/2,1) True :: <class 'bool'>
+7 p(t,1/2) True :: <class 'bool'>
+7 subs True :: <class 'bool'>
+7 parent True :: <class 'bool'>
+7 sum True :: <class 'bool'>
+7 R(h)==1/2 True :: <class 'bool'>
+7 1/2==R(h) True :: <class 'bool'>
+7 R(h)==1/5 False :: <class 'bool'>
+7 in True :: <class 'bool'>
+7 R(1/2) True :: <class 'bool'>
+7 x/y+1/2 True :: <class 'bool'>
+7 (x/y)(1/2,1) True :: <class 'bool'>
+7 x==1/2 False :: <class 'bool'>
+9 x+1/2 True :: <class 'bool'>
+9 1/2+x True :: <class 'bool'>
+9 x-1/2 True :: <class 'bool'>
+9 1/2-x True :: <class 'bool'>
+9 1/2*x True :: <class 'bool'>
+9 x/(1/2) True :: <class 'bool'>
+9 x+QQ(3) True :: <class 'bool'>
+9 p(1/2,1) True :: <class 'bool'>
+9 p(t,1/2) True :: <class 'bool'>
+9 subs True :: <class 'bool'>
+9 parent True :: <class 'bool'>
+9 sum True :: <class 'bool'>
+9 R(h)==1/2 True :: <class 'bool'>
+9 1/2==R(h) True :: <class 'bool'>
+9 R(h)==1/5 True :: <class 'bool'>
+9 in True :: <class 'bool'>
+9 R(1/2) True :: <class 'bool'>
+9 x/y+1/2 True :: <class 'bool'>
+9 (x/y)(1/2,1) True :: <class 'bool'>
+9 x==1/2 False :: <class 'bool'>
+7s x+1/2 True :: <class 'bool'>
+7s 1/2+x True :: <class 'bool'>
+7s x-1/2 True :: <class 'bool'>
+7s 1/2-x True :: <class 'bool'>
+7s 1/2*x True :: <class 'bool'>
+7s x/(1/2) True :: <class 'bool'>
+7s x+QQ(3) True :: <class 'bool'>
+7s p(1/2,1) True :: <class 'bool'>
+7s p(t,1/2) True :: <class 'bool'>
+7s subs True :: <class 'bool'>
+7s parent True :: <class 'bool'>
+7s sum True :: <class 'bool'>
+7s R(h)==1/2 True :: <class 'bool'>
+7s 1/2==R(h) True :: <class 'bool'>
+7s R(h)==1/5 False :: <class 'bool'>
+7s in True :: <class 'bool'>
+7s R(1/2) True :: <class 'bool'>
+7s x/y+1/2 True :: <class 'bool'>
+7s (x/y)(1/2,1) True :: <class 'bool'>
+7s x==1/2 False :: <class 'bool'>
+big x+1/2 True :: <class 'bool'>
+big 1/2+x True :: <class 'bool'>
+big x-1/2 True :: <class 'bool'>
+big 1/2-x True :: <class 'bool'>
+big 1/2*x True :: <class 'bool'>
+big x/(1/2) True :: <class 'bool'>
+big x+QQ(3) True :: <class 'bool'>
+big p(1/2,1) True :: <class 'bool'>
+big p(t,1/2) True :: <class 'bool'>
+big subs True :: <class 'bool'>
+big parent True :: <class 'bool'>
+big sum True :: <class 'bool'>
+big R(h)==1/2 True :: <class 'bool'>
+big 1/2==R(h) True :: <class 'bool'>
+big R(h)==1/5 False :: <class 'bool'>
+big in True :: <class 'bool'>
+big R(1/2) True :: <class 'bool'>
+big x/y+1/2 True :: <class 'bool'>
+big (x/y)(1/2,1) True :: <class 'bool'>
+big x==1/2 False :: <class 'bool'>
+--- 1/p in characteristic p: no such number (Sage 10.10 crashes on these)
+x+1/7 ZeroDivisionError
+==1/7 False :: <class 'bool'>
+1/7 in False :: <class 'bool'>
+R(1/7) ZeroDivisionError
+p(1/7,1) ZeroDivisionError

@@ -1308,7 +1308,7 @@ def _nested_base(B, P):
         return None
     if p is None:
         k = D.base_ring()
-        C = k if fractions and P is _sa().QQ and not k.characteristic() else _common_base(k, P)
+        C = k if fractions and P is _sa().QQ else _common_base(k, P)
         if C is None:
             return None
         if C == k:

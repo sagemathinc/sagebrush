@@ -54,3 +54,15 @@ for a, A in N[:3]:
                      ("X+y", lambda: X + y), ("y+X", lambda: y + X), ("X*x", lambda: X*x), ("X-x", lambda: X - x), ("t*X+y", lambda: T*X + y), ("gcd(X,x)", lambda: gcd(X, x)), ("gcd(x,X)", lambda: gcd(x, X)),
                      ("X/y", lambda: X/y), ("y/X", lambda: y/X == 1/(X/y)), ("x/y+X", lambda: x/y + X), ("X*(x/y)", lambda: X*(x/y)), ("x/y==X", lambda: x/y == X), ("X^2%x", lambda: (X^2) % x), ("S(X)", lambda: S(X)), ("t+x", lambda: T + x)):
             t(a + d + " " + m, f)
+print("--- rational numbers in characteristic p")
+for n, P in (("7", GF(7)['t']), ("9", GF(9, 'a')['t']), ("7s", GF(7)['s,t']), ("big", GF(10007)['t'])):
+    F = P.fraction_field(); T = F.gen(0); R = F['x,y']; x, y = R.gens(); p = T*x + 3*y + 5; h = P.base_ring()(1/2)
+    for m, f in (("x+1/2", lambda: x + 1/2 == x + h), ("1/2+x", lambda: 1/2 + x == x + h), ("x-1/2", lambda: x - 1/2 == x - h), ("1/2-x", lambda: 1/2 - x == h - x), ("1/2*x", lambda: 1/2*x == h*x), ("x/(1/2)", lambda: x/(1/2) == 2*x),
+                 ("x+QQ(3)", lambda: x + QQ(3) == x + 3), ("p(1/2,1)", lambda: p(1/2, 1) == h*T + 8), ("p(t,1/2)", lambda: p(T, 1/2) == T^2 + 3*h + 5), ("subs", lambda: p.subs(x=1/2) == h*T + 3*y + 5), ("parent", lambda: (x + 1/2).parent() is R),
+                 ("sum", lambda: sum([x, 1/2, y]) == x + y + h), ("R(h)==1/2", lambda: R(h) == 1/2), ("1/2==R(h)", lambda: 1/2 == R(h)), ("R(h)==1/5", lambda: R(h) == 1/5), ("in", lambda: 1/2 in R), ("R(1/2)", lambda: R(1/2) == R(h)),
+                 ("x/y+1/2", lambda: x/y + 1/2 == (x + h*y)/y), ("(x/y)(1/2,1)", lambda: (x/y)(1/2, 1) == h), ("x==1/2", lambda: x == 1/2)):
+        t(n + " " + m, f)
+print("--- 1/p in characteristic p: no such number (Sage 10.10 crashes on these)")
+F = GF(7)['t'].fraction_field(); T = F.gen(); R = F['x,y']; x, y = R.gens(); p = T*x + 3*y + 5
+for m, f in (("x+1/7", lambda: x + 1/7), ("==1/7", lambda: R(1) == 1/7), ("1/7 in", lambda: 1/7 in R), ("R(1/7)", lambda: R(1/7)), ("p(1/7,1)", lambda: p(1/7, 1))):
+    t(m, f)
