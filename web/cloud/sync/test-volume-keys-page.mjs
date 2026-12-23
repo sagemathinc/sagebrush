@@ -177,6 +177,10 @@ try {
   r = await run(`const t = via(async (m, p) => { if (m !== "GET") return; const a = await K.sameOrigin(m, p); return { status: 200, json: { ...a.json, keys: a.json.keys.map((x) => ({ ...x, recipient_id: "9" })) } }; }); let code; try { await opened("d", t); } catch (e) { code = e.code; } return { code, get: t.n.GET }`);
   ok(r.ok?.code === "stale" && r.ok.get === 3, "rows for an epoch the verified chain hasn't started: never opened, whatever the server says", r);
 
+  // ---- a caller that clears its key while it is being stored
+  r = await run(`const v = await vk(), mine = K2.slice(), doing = v.store(vol("f"), mine); mine.fill(0); return { mk: hex(await doing), o: await opened("f") }`);
+  ok(r.ok?.mk === K2 && r.ok.o.mk === K2, "a key cleared by its caller while it is stored: the volume's key is the one that was given", r);
+
   // ---- not answers, refusals, and keys this device can't read
   const answers = { "a 500": { status: 500, json: { vid: vol("d"), keys: [] } }, "no list": { status: 200, json: { vid: vol("d") } }, "another volume's": { status: 200, json: { vid: vol("a"), keys: [] } }, "a row that isn't one": { status: 200, json: { vid: vol("d"), keys: [{ key_gen: 1 }] } }, "a null row": { status: 200, json: { vid: vol("d"), keys: [null] } } };
   r = await run(`const out = {}; for (const [k, a] of Object.entries(${J(answers)})) try { await opened("d", via(() => a)); out[k] = "opened"; } catch (e) { out[k] = e.code; } return out`);

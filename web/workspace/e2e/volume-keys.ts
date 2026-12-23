@@ -79,11 +79,15 @@ export class VolumeKeys {
    * that key may be written with. `fresh_auth_required` (the error's code): sign in again first.
    */
   async store(vid: string, mk: Uint8Array): Promise<Uint8Array> {
-    return this.#onChain(async (epoch, chainGeneration) => {
-      const keys = await this.#keys.epochKeys(epoch);
-      if (!keys) throw new DeviceKeysError("no_epoch", "this device can't read the current epoch");
-      return storeVolumeKey({ keys, vid, mk, seen: this.#seen, chainGeneration, signer: this.#keys.device, server: this.#server });
-    });
+    // (copied before anything is awaited: a caller that clears its key meanwhile would have a key of zeros stored, for good)
+    const own = mk.slice();
+    try {
+      return await this.#onChain(async (epoch, chainGeneration) => {
+        const keys = await this.#keys.epochKeys(epoch);
+        if (!keys) throw new DeviceKeysError("no_epoch", "this device can't read the current epoch");
+        return storeVolumeKey({ keys, vid, mk: own, seen: this.#seen, chainGeneration, signer: this.#keys.device, server: this.#server });
+      });
+    } finally { own.fill(0); }
   }
 
   async #onChain<T>(f: (currentEpoch: number, generation: string) => Promise<T>): Promise<T> {
