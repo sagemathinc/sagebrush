@@ -1424,11 +1424,6 @@ def _is_rational_polynomial(f):
     return isinstance(f, Polynomial)
 
 
-def _is_expression(x):
-    m = _sys.modules.get("_sage_expr")
-    return m is not None and isinstance(x, m.Expression)
-
-
 def _is_algebraic(x):
     m = _sys.modules.get("_sage_qqbar")
     return m is not None and isinstance(x, m.AlgebraicNumber)

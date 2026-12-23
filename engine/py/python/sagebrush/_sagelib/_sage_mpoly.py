@@ -3981,9 +3981,6 @@ class _FractionField:
         """
         return self._R.characteristic()
 
-    def gen(self, i=0):
-        return self(self._R.gen(i))
-
     def __call__(self, num, den=None):
         """The fraction num/den.
 
@@ -4033,16 +4030,6 @@ class _FractionField:
             (x, y)
         """
         return tuple(self(g) for g in self._R.gens())
-
-    def ngens(self):
-        """The number of variables.
-
-        EXAMPLES::
-
-            sage: QQ['x,y'].fraction_field().ngens()
-            2
-        """
-        return self._R.ngens()
 
     def gen(self, i=0):
         """The i-th variable.
