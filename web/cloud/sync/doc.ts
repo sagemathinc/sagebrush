@@ -1130,12 +1130,11 @@ export class SyncDoc extends DurableObject<SyncEnv> {
   private expiryNow(now = Date.now()): number {
     return this.frozenExpiry ?? now;
   }
-  /** Tests only (SYNC_TEST_PIN_MS bound): this object's expiry decisions use the time this was called, held, until
-   * it is called with on: false.  Calls and forwards made after the freeze can't expire meanwhile; nothing else
-   * this object times (fences, alarms, sessions) is affected. */
-  async testFreezeExpiry(a: { on: boolean }): Promise<void> {
+  /** Tests only (SYNC_TEST_PIN_MS bound): freeze expiry at the given instant or the time of this call.
+   * Fences, alarms and sessions keep their own clocks. Pass on: false to resume. */
+  async testFreezeExpiry(a: { on: boolean; at?: number }): Promise<void> {
     if (!testMode(this.env)) return;
-    this.frozenExpiry = a.on ? Date.now() : null;
+    this.frozenExpiry = a.on ? (a.at ?? Date.now()) : null;
   }
 
   // ---- test seams (SYNC_TEST_PIN_MS bound, in web/cloud/sync/test-sync.mjs only): gates that hold one
