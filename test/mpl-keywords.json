@@ -259,6 +259,7 @@
 "Figure.suptitle": {"names": "agg_filter alpha animated antialiased axes backgroundcolor bbox c clip_box clip_on clip_path color family figure font font_properties fontdict fontfamily fontfeatures fontname fontproperties fontsize fontstretch fontstyle fontvariant fontweight gid ha horizontalalignment in_layout label language linespacing ma math_fontfamily mouseover multialignment name parse_math path_effects picker position rasterized rotation rotation_mode size sketch_params snap stretch style t transform transform_rotates_text url usetex va variant verticalalignment visible weight wrap x y zorder"},
 "Figure.tight_layout": {"names": "h_pad pad rect w_pad"},
 "FuncAnimation": {"names": "blit cache_frame_data event_source fargs fig frames func init_func interval repeat repeat_delay save_count"},
+"Grid.subplots": {"names": "sharex sharey squeeze subplot_kw"},
 "GridSpec": {"names": "bottom figure height_ratios hspace left ncols nrows right top width_ratios wspace"},
 "GridSpec.update": {"names": "bottom hspace left right top wspace"},
 "GridSpecFromSubplotSpec": {"names": "height_ratios hspace ncols nrows subplot_spec width_ratios wspace"},

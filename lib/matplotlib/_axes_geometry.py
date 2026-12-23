@@ -53,16 +53,26 @@ def _uses_grid(ax, bounds=True):
 
 
 def back_to_cell(ax):
-    """An Axes on a grid put back where its cell is now, a position set on it before gone."""
+    """An Axes on a grid put back where its cell is now, a position set on it before gone. A colorbar made with
+    use_gridspec=False stays where it was made, its parent in the whole cell, as matplotlib's."""
+    if "_ss" in ax.__dict__:
+        ax._ss._place(ax)  # (first: spacing that leaves no room raises here, the Axes as it was)
+    for g in getattr(ax, "_cbs", None) or ():
+        if g.get("frozen") is not None:
+            g["released"] = True
+        g["cell"] = ax.__dict__.get("_ss_box")
+    ax.__dict__.pop("_active", None)
+    if getattr(ax, "_square", None) is not None:
+        ax._square = None  # (a 3-D one: square again when drawn)
     cell = getattr(ax, "_grid_cell", None)
     if cell is not None:
-        ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
+        ax._bounds = ax._grid_cell = None
+        if "_ss" not in ax.__dict__ or getattr(ax, "_cbs", None):
+            ax._rect = cell[0]
         if cell[1]:
             ax._opts["exact"] = cell[1]
         else:
             ax._opts.pop("exact", None)
-    if "_ss" in ax.__dict__ and not getattr(ax, "_cbs", None):
-        ax._rect = ax._ss._top_down(ax.figure)
 
 
 def _cell(ax, bounds=True):
@@ -82,7 +92,7 @@ def _cell(ax, bounds=True):
         l, t, w, h = rect
         return Bbox.from_bounds(l, 1 - t - h, w, h)
     if "_ss" in ax.__dict__:
-        return ax._ss.get_position(ax.figure)
+        return ax._ss_box
     nrows, ncols = ax._grid
     x, y = rect[0], rect[1]
     fig = ax.figure
@@ -226,6 +236,8 @@ def position(ax, original=False):
     # a colorbar's own box from the parent's cell as it was)
     before = getattr(parent, "_bounds_cbs", 0) if getattr(parent, "_bounds", None) is not None else 0
     pb = _cell(parent, bounds=k is None or k >= before)
+    if k is not None and cbs[k].get("cell") is not None and _uses_grid(parent, k >= before):
+        pb = cbs[k]["cell"]  # (the GridSpec's cell as it was when this colorbar was placed)
     for i, g in enumerate(cbs if k is None else cbs[:k + 1]):
         if k is None and i < before:
             continue
@@ -701,6 +713,7 @@ def set_position(ax, pos):
     # (the colorbars made before: their room taken from the box this replaces)
     ax._bounds_cbs = len(getattr(ax, "_cbs", []))
     ax._opts["exact"] = True
+    ax.__dict__.pop("_active", None)
 
 
 def _autoscale_now(ax, a):

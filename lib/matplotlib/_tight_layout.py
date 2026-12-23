@@ -453,9 +453,11 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
         if ss is None:
             x, y, w, h = ax._rect if getattr(ax, "_bounds", None) is None else ax._grid_cell[0]
             r0, c0 = min(nr - 1, int(round(y * nr))), min(nc - 1, int(round(x * nc)))
-            r1, c1, key = r0, c0, (nr, nc, r0, c0)
+            r1, c1 = r0, c0
         else:
-            r0, r1, c0, c1, key = ss.rowspan[0], ss.rowspan[-1], ss.colspan[0], ss.colspan[-1], ss
+            r0, r1, c0, c1 = ss.rowspan[0], ss.rowspan[-1], ss.colspan[0], ss.colspan[-1]
+        # (Axes on the same cells of one grid count together, as matplotlib's equal subplot specs)
+        key = ax._spec if ss is None or ss is ax._ss else (ss.get_gridspec(), ss.num1, ss.num2)
         dr, dc = rows // nr, cols // nc
         if key not in cells:
             cb = _cell(ax, bounds=False) if ss is None else ss.get_position(fig)

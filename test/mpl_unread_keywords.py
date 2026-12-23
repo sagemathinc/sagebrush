@@ -105,7 +105,6 @@ NOT_IN_REFERENCE = {
     "Style": "a style's parameters, checked by matplotlib._annotations._style",
     "ConnectionStyle": "the same",
     "pyplot.GridSpec": "hands them to matplotlib.gridspec.GridSpec, which takes no **kw",
-    "Grid.subplots": "GridSpec.subplots, the one the base class of the two grids has: it checks their names",
     "GridSpecFromSubplotSpec.update": "always raises: Matplotlib's has no update",
 }
 

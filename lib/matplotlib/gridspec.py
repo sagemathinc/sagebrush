@@ -42,8 +42,13 @@ class _Grid:
         return self.nrows, self.ncols
 
     def get_grid_positions(self, fig=None):
-        """(bottoms, tops, lefts, rights) of the cells, in fractions of the figure fig (None: rcParams' subplot
-        parameters), by matplotlib's sums."""
+        """(bottoms, tops, lefts, rights) of the cells, arrays, in fractions of the figure fig (None: rcParams' subplot
+        parameters)."""
+        import numpy as np
+        return tuple(np.array(v) for v in self._edges(fig))
+
+    def _edges(self, fig):
+        """get_grid_positions as lists, by matplotlib's sums"""
         from matplotlib._axes_geometry import _cumsum
         p = self._pars(fig)
         t0, t1 = _cumsum(self.height_ratios, p["hspace"], p["top"] - p["bottom"])
@@ -102,6 +107,7 @@ class GridSpec(_Grid):
             setattr(self, k, v)
         from matplotlib import pyplot
         from matplotlib._axes_geometry import back_to_cell
+        # (those of pyplot's figures, as matplotlib's: one closed, or made without pyplot, stays as it is)
         for fig in list(pyplot._figs):
             for ax in fig.axes:
                 ss = ax.__dict__.get("_ss")
@@ -119,6 +125,11 @@ class GridSpec(_Grid):
     def _own(self):
         """whether it has parameters of its own, which tight_layout leaves alone (locally_modified_subplot_params)"""
         return any(getattr(self, k) for k in _PARAMS)
+
+
+def _top_down(b):
+    """a Bbox as (left, distance from the top, width, height), as the panels are placed"""
+    return (b.x0, 1 - b.y1, b.x1 - b.x0, b.y1 - b.y0)
 
 
 class SubplotSpec:
@@ -152,10 +163,10 @@ class SubplotSpec:
         inside = getattr(self._gs, "_subplot_spec", None)
         return self if inside is None else inside.get_topmost_subplotspec()
 
-    def get_position(self, fig=None):
+    def get_position(self, figure=None):
         """Its box in the figure, a Bbox in figure coordinates."""
         from matplotlib._axes_geometry import Bbox
-        bottoms, tops, lefts, rights = self._gs.get_grid_positions(fig)
+        bottoms, tops, lefts, rights = self._gs._edges(figure)
         n = self._gs.ncols
         rows, cols = (self.num1 // n, self.num2 // n), (self.num1 % n, self.num2 % n)
         return Bbox.from_extents(min(lefts[c] for c in cols), min(bottoms[r] for r in rows),
@@ -165,10 +176,13 @@ class SubplotSpec:
         """A grid inside this place: GridSpecFromSubplotSpec(nrows, ncols, self, ...)."""
         return GridSpecFromSubplotSpec(nrows, ncols, self, **kwargs)
 
-    def _top_down(self, fig):
-        """(left, top from the top, width, height) in figure fractions, as the panels are placed"""
-        b = self.get_position(fig)
-        return (b.x0, 1 - b.y1, b.x1 - b.x0, b.y1 - b.y0)
+    def _place(self, ax):
+        """ax put in its box as the grid is now. It stays there, whatever the grid's ratios or parameters become, until
+        something places it again, as matplotlib's Axes do."""
+        b = self.get_position(ax.figure)
+        ax._ss, ax._ss_box = self, b
+        if not getattr(ax, "_cbs", None):  # (less the room colorbars took, otherwise)
+            ax._rect = _top_down(b)
 
 
 class GridSpecFromSubplotSpec(_Grid):
