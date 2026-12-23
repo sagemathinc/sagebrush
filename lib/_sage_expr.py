@@ -1090,6 +1090,9 @@ class Expression:
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
             # SR(I) < QQbar(2) are True, as in Sage)
             return NotImplemented
+        if _unembedded(other):
+            # (a field without an embedding doesn't meet SR, as Sage)
+            return op == "!=" if op in ("==", "!=") else NotImplemented
         if op in ("==", "!=") and isinstance(other, complex) and type(other).__name__ == "ComplexNumber":
             # (I == CC(0, 1) is True, as CC(0, 1) == I: _cc_of_nonreal_number)
             from _sage_matrix import _cc_of_nonreal_number

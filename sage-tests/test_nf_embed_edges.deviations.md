@@ -26,7 +26,6 @@ Every line of the two .out files is Sage 10.10's output. The rows below differ, 
 | Input | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
 | `matrix([[c]])/matrix([[r]])`, `matrix([[c]]).inverse()` | `[1/2*r*c]`, `[1/3*c]` | `TypeError` |
-| `matrix(RR,[[1]])*matrix([[x]])` | `[x]` | `NotImplementedError` |
 | `matrix(AA,[[1]])*matrix([[x]])`, `matrix(GF(5),[[1]])+matrix([[ZZ['t'].gen()]])` | `[x]`, `[t + 1]` | `TypeError` |
 | `AA(2)/matrix(QQ,[[2]])` | `[1]` | `TypeError` |
 | `vector(QQ,[[1]])` | `(1)` | `TypeError` |

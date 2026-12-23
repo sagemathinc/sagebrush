@@ -950,6 +950,20 @@ def _loose_op_matrices(A, B, op):
     a, b = A.dimensions(), B.dimensions()
     if a[1] != b[0] if op == "*" else a != b:
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, A.parent(), B.parent()))
+    L, M = (A, B) if _loose(A) else (B, A)
+    P = None
+    if not _loose(M) and not M.base_ring().is_exact():
+        # (polynomials beside numbers: over the numbers' polynomial ring)
+        es = [x for x in _entries(L._rows) if not isinstance(x, (int, _F))]
+        if all(_sage_matrix._poly_scalar(x) for x in es):
+            P = _vector_pushout(M.base_ring(), es[0].parent())
+    if P is not None:
+        A, B = ([[P(x) for x in r] for r in N._rows] for N in (A, B))
+        if op == "*":
+            rows = [[sum((x * y for x, y in zip(r, c)), P(0)) for c in zip(*B)] for r in A]
+        else:
+            rows = [[x + y if op == "+" else x - y for x, y in zip(r, s)] for r, s in zip(A, B)]
+        return _sage_matrix.Matrix(_sa().SR, rows, b[1])
     _loose_meet(A, B)
     if op == "*":
         _sage_matrix._shape(a[0], b[1])
@@ -1223,6 +1237,10 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and nf._is_tower_element(y):
+            # (a tower's ring isn't recorded: the entries themselves)
+            return all(_raw_eq([[e]], [[y if i == j else 0]]) for i, r in enumerate(rows) for j, e in enumerate(list.__iter__(r)))
         P = _vector_pushout(R, b[1])
         if P is None:
             # (Sage meets a ring of positive characteristic and the symbolic
@@ -1848,6 +1866,8 @@ class FFVector:
                 # (by shape: a matrix with no rows keeps its columns; over QQ
                 # into a field of characteristic 0, a number field)
                 return matrix(self._base, o.nrows(), o.ncols(), [x for r in o._rows for x in r])._vecmat(self)
+            if _loose(o) and o.nrows() == len(self._e):
+                return _loose_vector([sum((a * r[j] for a, r in zip(self._e, o._rows)), 0) for j in range(o.ncols())])
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), o.parent()))
         c = _admit(self._base, o)
         if c is None:
@@ -2954,9 +2974,17 @@ class FFMatrix:
 
     def _poly_product(self, o, left):
         """self * o (o * self when left) for a matrix over a number field and
-        a polynomial or fraction o, entry by entry; None for another o."""
+        a polynomial, a fraction or an element o of a tower over the field,
+        entry by entry; None for another o."""
         import _sage_matrix
-        if not _nf_base(self._base) or not _sage_matrix._poly_scalar(o):
+        if not _nf_base(self._base):
+            return None
+        nf = _sys.modules["_sage_nf"]
+        if nf._is_tower_element(o):
+            from _sage_nf_relative import _below
+            if not _below(o.parent(), self._base):
+                return None
+        elif not _sage_matrix._poly_scalar(o):
             return None
         return _sage_matrix.Matrix(_sa().SR, [[o * a if left else a * o for a in r] for r in self._rows], self._ncols)
 

@@ -358,6 +358,8 @@ class Vector(list):
         other = _symbolic_scalar(self, other, "*")
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
+        if _sr_operand(self) and _poly_scalar(other):
+            other = other * _sa().SR(1)
         if poly:
             other = _poly_action(self, other)
             if other is NotImplemented:
@@ -381,7 +383,9 @@ class Vector(list):
                 return _over_polynomials(w, self._ring, other._base)
             # (over QQ when either factor is, integral entries too, as in
             # Sage: the correctness review's CORR-DE2-2)
-            if other._base is _sa().QQ or self.base_ring() is _sa().QQ:
+            if _sr_operand(self) or other._base is _sa().SR and not _ffmat()._loose(other):
+                w._ring = _sa().SR
+            elif (other._base is _sa().QQ or self.base_ring() is _sa().QQ) and _rational_entries(w):
                 w._ring = _sa().QQ
             return w
         if isinstance(other, (list, tuple)):
@@ -462,7 +466,7 @@ class Vector(list):
             if _is_symbolic_function(other):
                 return NotImplemented
             w = Vector(_norm(a / other) for a in self)
-            return _over_qq(w, self, other) if _poly_base(self._ring) else w
+            return _over_qq(w, self, other) if _poly_base(self._ring) or _sr_operand(self) else w
 
     def __rtruediv__(self, other):
         if type(other) is int and other == 0:
@@ -885,6 +889,10 @@ def _qq_operand(o):
     if isinstance(o, Vector):
         return not isinstance(o, SeriesVector) and o.base_ring() is sa.QQ
     return isinstance(o, _F) or type(o).__name__ == "Rational"
+
+
+def _rational_entries(v):
+    return all(isinstance(x, (int, _F)) or type(x).__name__ == "Rational" for x in list.__iter__(v))
 
 
 def _sr_operand(o):
@@ -2413,6 +2421,8 @@ class Matrix:
                     and other._base.characteristic() == 0 and self.ncols() == len(other)):
                 # (a number field's vector: in its field)
                 return self.change_ring(other._base) * other
+            if _ffmat()._loose(self) and self.ncols() == len(other):
+                return _ffmat()._loose_vector([sum((a * b for a, b in zip(r, other._e)), 0) for r in self._rows])
             raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), other.parent()))
         if isinstance(other, Vector):
             if self.ncols() != len(other):
@@ -2431,12 +2441,14 @@ class Matrix:
             if self._base is _sa().SR and _poly_base(other._ring) and not _ffmat()._loose(self):
                 v._ring = _sa().SR
                 return v
-            return _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
+            return _over_qq(v, other) if self._base is not _sa().QQ or not _rational_entries(v) else self._vector(v)
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
-        base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
+        base, other = self._times_base(other)
+        if base is None:
+            return self.change_ring(other.parent()) * other
         return Matrix(base, [[a * other for a in r] for r in self._rows], self.ncols())
 
     def __rmul__(self, other):
@@ -2446,8 +2458,33 @@ class Matrix:
             return other * L
         if isinstance(other, (list, tuple)):
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
-        base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
+        base, other = self._times_base(other)
+        if base is None:
+            return other * self.change_ring(other.parent())
         return Matrix(base, [[other * a for a in r] for r in self._rows], self.ncols())
+
+    def _times_base(self, other):
+        """(the base of this matrix times the scalar other, other in it); None
+        for a matrix over ZZ and an element of a finite field or Z/n.
+
+        TESTS::
+
+            sage: x = polygen(QQ); r = QuadraticField(2, 'r').gen(); M = matrix(ZZ, [[1, 2]])
+            sage: x*M, (x*M).base_ring() is QQ, (pi*matrix(SR, [[1, pi]]))[0, 0].parent(), (r*x)*matrix(SR, [[pi, 1]])
+            ([  x 2*x], False, Symbolic Ring, [sqrt(2)*pi*x    sqrt(2)*x])
+        """
+        sa = _sa()
+        if isinstance(other, int):
+            return self._base, other
+        if self._base is sa.SR:
+            # (a polynomial in SR beside symbolic entries)
+            return sa.SR, other * sa.SR(1) if _poly_scalar(other) and not _ffmat()._loose(self) else other
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and self._base is sa.ZZ and ff.is_exact_algebraic(other) and _sa_ff_base(other.parent()):
+            return None, other
+        # (over QQ for a rational number only; SR stands for a ring that
+        # isn't recorded, as for x*M: _loose)
+        return sa.QQ if isinstance(other, _F) or type(other).__name__ == "Rational" else sa.SR, other
 
     def __xor__(self, other):
         # plain Python (sagebrush.sage under CPython): ^ is xor, with the
