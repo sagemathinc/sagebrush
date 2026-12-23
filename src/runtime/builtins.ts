@@ -337,6 +337,12 @@ export class SumAcc {
             }
           }
         } else if (typeof v === "bigint") this.big += v;
+        else if (v === true) {
+          if (++this.small > HALF_SAFE) {
+            this.big += BigInt(this.small);
+            this.small = 0;
+          }
+        } else if (v === false) return;
         else this.enter(O.add(this.total(), v), 1);
         return;
       case 1: {
