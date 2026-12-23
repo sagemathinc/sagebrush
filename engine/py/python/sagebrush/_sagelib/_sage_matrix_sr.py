@@ -22,7 +22,9 @@ symbolic workspace), and the total size of the working expressions is
 checked after each row operation (_SR_MAX_CHARS).
 """
 
-from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry
+from fractions import Fraction as _F
+
+from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry, _binary_value, _decimal_parts, _sr_rational
 
 # the most rows or columns of a workspace the symbolic paths admit (the
 # augmented width included: inverse admits n <= 8, its n x 2n workspace)
@@ -128,6 +130,8 @@ def _nonzero(e):
     so nonzero (as in Sage); any other error propagates.  This bounds the
     size of what is tested, not the time or peak memory of the reduction:
     no such bound is claimed."""
+    if type(e) is _Tracked:
+        e = e.v
     if not bool(e):
         return False
     s = getattr(e, "_s", None)
@@ -149,10 +153,106 @@ def _identity_rows(n):
     return [[1 if i == j else 0 for j in range(n)] for i in range(n)]
 
 
+def _coarser(R, S):
+    """The real field of the two where their numbers meet: the less precise one, RDF of RDF and RR."""
+    p, q = R.precision(), S.precision()
+    return R if p < q or p == q and R is _sa().RDF else S
+
+
+class _Tracked:
+    """An entry of an elimination with decimals: its exact value (a decimal's is the binary fraction it stands for, so an
+    entry is zero only when it is), and the real field of the least precise decimal it came from (RDF before RR), None
+    when it came from none.  An exact zero times a decimal is exact, as in SR."""
+
+    __slots__ = ("v", "p")
+
+    def __init__(self, v, p=None):
+        self.v, self.p = _sr_rational(v), p
+
+    @classmethod
+    def of(cls, x):
+        parts = _decimal_parts(x)
+        if parts is None:
+            return cls(x)
+        S = _sa()
+        v = [_binary_value(a) for a in parts]
+        p = None
+        for a in parts:
+            if not isinstance(a, (int, _F)):
+                R = a.parent() if hasattr(a, "parent") else S.RR
+                p = R if p is None else _coarser(p, R)
+        if not any(v):
+            # (SR(3) + SR(0.0) is the exact 3)
+            return cls(0)
+        return cls(v[0] if len(v) == 1 or not v[1] else S.SR(v[0]) + v[1] * S.SR(S.I), p)
+
+    def entry(self):
+        """The entry as an expression: a decimal when it came from one."""
+        S = _sa()
+        if self.p is None:
+            return self.v
+        if not hasattr(self.v, "_s"):
+            return S.SR(self.p(self.v))
+        a, b = self.v.real_part(), self.v.imag_part()
+        return S.SR(self.p.complex_field()(a, b)) if bool(b != 0) else S.SR(self.p(a))
+
+    @property
+    def _s(self):
+        return getattr(self.v, "_s", None)
+
+    def __repr__(self):
+        return repr(self.v)
+
+    def __bool__(self):
+        return bool(self.v)
+
+    def _with(self, o, v):
+        return _Tracked(v, o.p if self.p is None else self.p if o.p is None else _coarser(self.p, o.p))
+
+    def __neg__(self):
+        return _Tracked(_norm(-self.v), self.p)
+
+    def __add__(self, o):
+        if not hasattr(o.v, "_s") and o.v == 0:
+            return self
+        return self._with(o, _norm(self.v + o.v))
+
+    def __mul__(self, o):
+        for t in (self, o):
+            if t.p is None and not hasattr(t.v, "_s") and t.v == 0:
+                return t
+        return self._with(o, _norm(self.v * o.v))
+
+    def inverse(self):
+        return _Tracked(_norm(1 / _entry(self.v)), self.p)
+
+
+def _all_numbers(rows):
+    """Whether the entries are rational numbers and decimals, complex ones too, with a decimal: the elimination is then
+    exact on _Tracked entries.  Beside a symbolic entry, a sqrt(2) too, the decimals stay in SR's own arithmetic."""
+    found = False
+    for r in rows:
+        for x in r:
+            x = _sr_rational(x)
+            if not isinstance(x, (int, _F)):
+                if _decimal_parts(x) is None:
+                    return False
+                found = True
+    return found
+
+
 def _echelon(rows, ncols):
     """Sage's classical Gauss-Jordan on a copy of rows (r x ncols, already
     admitted): (the reduced rows, the pivot columns)."""
     A = [list(r) for r in rows]
+    if _all_numbers(A):
+        A, pivots = _eliminate([[_Tracked.of(x) for x in r] for r in A], ncols)
+        return [[x.entry() for x in r] for r in A], pivots
+    return _eliminate(A, ncols)
+
+
+def _eliminate(A, ncols):
+    norm = (lambda x: x) if A and A[0] and type(A[0][0]) is _Tracked else _norm
     nr = len(A)
     pivots = []
     start = 0
@@ -160,14 +260,14 @@ def _echelon(rows, ncols):
         for r in range(start, nr):
             if _nonzero(A[r][c]):
                 pivots.append(c)
-                inv = 1 / _entry(A[r][c])
-                A[r] = A[r][:c] + [_norm(x * inv) for x in A[r][c:]]
+                inv = A[r][c].inverse() if type(A[r][c]) is _Tracked else 1 / _entry(A[r][c])
+                A[r] = A[r][:c] + [norm(x * inv) for x in A[r][c:]]
                 A[r], A[start] = A[start], A[r]
                 _size_check(A)
                 for i in range(nr):
                     if i != start and _nonzero(A[i][c]):
                         mb = -A[i][c]
-                        A[i] = A[i][:c] + [_norm(x + mb * y) for x, y in zip(A[i][c:], A[start][c:])]
+                        A[i] = A[i][:c] + [norm(x + mb * y) for x, y in zip(A[i][c:], A[start][c:])]
                         _size_check(A)
                 start += 1
                 break
@@ -299,6 +399,13 @@ def solve_right(a, B):
         v._ring = _sa().SR
         return v
     return _sr_matrix(X, k)
+
+
+def row_space(a):
+    """The span of the rows, with the echelon form's nonzero rows as its basis."""
+    _sr_guard(a.nrows(), a.ncols())
+    E, piv = _echelon(a._rows, a.ncols())
+    return FreeModule_(_sa().SR, a.ncols(), E[:len(piv)])
 
 
 def right_kernel(a):

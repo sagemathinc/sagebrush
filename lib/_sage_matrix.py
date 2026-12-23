@@ -37,13 +37,120 @@ def _norm(c):
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
 
 
+def _sr_inexact(x):
+    """x in SR when it is an inexact number (0.3, RDF(0.3), a Python float), which stays a decimal there; else x."""
+    if type(x) is int:
+        return x
+    if _inexact_parent(x) is not None and type(x) is not float and type(x) is not complex:
+        return _sa().SR(x)
+    if isinstance(x, (float, complex)):
+        # (a Python float, NumPy's float64 too, by way of RDF, as Sage prints it)
+        return _sa().SR(_sa().RDF(float(x)) if isinstance(x, float) else _sa().CDF(complex(x)))
+    return x
+
+
+def _decimal_parts(x):
+    """The value of a symbolic decimal, 0.3 or 0.3 + 2*I, as ([real part] or [real part, imaginary part]), numbers of
+    which one at least is inexact; None for anything else, 0.5*sqrt(2), an infinity and NaN too."""
+    if not _is_sr_scalar(x) or "." not in str(x) or x.variables():
+        return None
+    from _sage_expr import _py_number
+    v = _py_number(x._s)
+    if v is None or _is_complex_number(v):
+        re, im = x.real_part(), x.imag_part()
+        if v is None and str(re + im * _sa().SR(_sa().I)) != str(x):
+            # (0.5*sqrt(2) is no literal: its parts are numbers all the same)
+            return None
+        parts = [_py_number(re._s), _py_number(im._s)]
+    else:
+        parts = [v]
+    if None in parts or not all(isinstance(v, (int, _F)) or abs(v) < float("inf") for v in parts):
+        return None
+    return parts
+
+
+def _is_complex_number(v):
+    return type(v) is complex or type(_inexact_parent(v)).__name__ in ("ComplexField_", "ComplexDoubleField_")
+
+
+def _binary_value(v):
+    """The rational number that a real number is exactly: 0.5 is 1/2, and 0.1 is 3602879701896397/2^55."""
+    if isinstance(v, (int, _F)):
+        return v
+    return _norm(v.exact_rational()) if hasattr(v, "exact_rational") else _norm(_F(*float(v).as_integer_ratio()))
+
+
+def _near_rational(v):
+    """The first convergent of v's continued fraction, computed in doubles, within 2e-15 of v relatively: the exact number
+    Sage's eigenvalues have for a decimal over SR (0.3 is 3/10, 1.23456789 is 12210011/9890109)."""
+    if isinstance(v, (int, _F)):
+        return v
+    t = float(v)
+    if t < 0:
+        # (of -v: the steps below are rounded, and from a negative number they can miss the bound for ever)
+        return -_near_rational(-v)
+    if t != 0 and not 1e-300 < t < 1e300:
+        return _binary_value(v)
+    y = t
+    h, k, p, q = 0, 1, 1, 0
+    for _ in range(100):
+        # (at most 27 steps in 400,000 random numbers)
+        a = _math.floor(y)
+        h, k, p, q = p, q, a * p + h, a * q + k
+        if y == a or abs(t - p / q) <= 2e-15 * t:
+            return _norm(_F(p, q))
+        y = 1 / (y - a)
+    return _binary_value(v)
+
+
+def _exact_value(x, value=None):
+    """The exact number of a symbolic decimal, by value (QQ by default: SR(0.3) is 3/10), a complex one by its real and
+    imaginary parts; anything else, an infinity or NaN too, as it is."""
+    parts = _decimal_parts(x)
+    if parts is None:
+        return x
+    vals = [(value or _sa().QQ)(v) for v in parts]
+    return vals[0] if len(vals) == 1 or not vals[1] else _sa().SR(vals[0]) + vals[1] * _sa().SR(_sa().I)
+
+
+def _exact_expression(x, value, depth=0):
+    """x with _exact_value of each decimal in it (0.5*sqrt(2) is 1/2*sqrt(2)), or as it is where it can't be rebuilt."""
+    if not _is_sr_scalar(x) or "." not in str(x):
+        return x
+    v = _exact_value(x, value)
+    ops = x.operands() if v is x and depth < 64 else []
+    if not ops:
+        return v
+    new = [_sa().SR(_exact_expression(o, value, depth + 1)) for o in ops]
+    op = x.operator()
+    if op in (_operator.add, _operator.mul):
+        return _ft.reduce(op, new)
+    try:
+        return op(*new)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return x
+
+
+def _exactly(value=None):
+    """A Matrix method on the exact values of a symbolic matrix's decimals (_exact_value by value): factoring needs exact
+    entries (as Sage, whose eigenvalues of matrix(SR, [[0.5, 1], [2, 3]]) are exact too, by _near_rational, and its
+    eigenvectors by _binary_value)."""
+    def of(method):
+        def run(self, *args, **kwds):
+            return method(self._exact_decimals(value) or self, *args, **kwds)
+        run.__name__, run.__qualname__, run.__doc__, run.__wrapped__ = method.__name__, method.__qualname__, method.__doc__, method
+        return run
+    return of
+
+
 def _exact_entry(base, x):
     """x as an entry of a matrix or vector over base (ZZ or QQ), for the
     entries a constructor converts itself: a string as QQ(s) or ZZ(s) read
     it (their TypeError if not), None as 0, anything else as it is."""
     if x is None:
         return 0
-    if isinstance(x, str):
+    if isinstance(x, str) or _is_sr_scalar(x) or hasattr(x, "is_relational") and x.is_relational():
+        # (a symbolic entry by its value too: an irrational one was kept, matrix(QQ, [[pi]]))
         return base(x)
     return x
 
@@ -52,6 +159,7 @@ def _symbolic_entry(x):
     """x as an entry over SR (a number field's element by its embedding, a
     polynomial as an expression in its variable). An irrational algebraic
     number SR doesn't take stays as it is, as Sage prints it."""
+    x = _sr_inexact(x)
     if type(x).__name__ == "Expression":
         return x
     try:
@@ -208,7 +316,11 @@ def _meet_symbolic(cls):
         if p is not None:
             return p[0] / other
         p = _symbolic_and_number(self, other)
-        return divide(self, other) if p is None else p[0] * (1 / p[1])
+        if p is None:
+            return divide(self, other)
+        # (by the inverse in its own field: vector(SR, [0, 1])/0.0 is (0, +infinity), as Sage)
+        R = _inexact_parent(other)
+        return p[0] * (_symbolic_entry(R(1) / other) if R is not None and other == 0 else 1 / p[1])
     cls.__truediv__ = __truediv__
     return cls
 
@@ -276,6 +388,34 @@ class Vector(list):
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
         list.__init__(self, _bounded_list(entries))
+
+    def __bool__(self):
+        """Whether an entry is nonzero (as a list, every vector with entries was true).
+
+        EXAMPLES::
+
+            sage: bool(vector([0, 0])), bool(vector(QQ, [0, 1/2])), bool(vector(SR, [0])), bool(vector(QQ, 0))
+            (False, True, False, False)
+        """
+        for a in list.__iter__(self):
+            if hasattr(a, "is_relational"):
+                # (a relation is no zero, though bool(x > 0) is False; sin(2*x) - 2*sin(x)*cos(x) is one)
+                import _sage_matrix_sr
+                if a.is_relational() or _sage_matrix_sr._nonzero(a):
+                    return True
+            elif a:
+                return True
+        return False
+
+    def is_zero(self):
+        """Whether every entry is zero.
+
+        EXAMPLES::
+
+            sage: vector([0, 0]).is_zero(), vector(QQ, [0, 1/2]).is_zero()
+            (True, False)
+        """
+        return not self
 
     def __eq__(self, o):
         """Equality through coercion, as Sage (_sage_ffmat._coerced_eq): a
@@ -402,8 +542,8 @@ class Vector(list):
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
-        if self._ring is not None and self._ring is _sa().SR:
-            other = _ffmat()._sr_entry(other)
+        if _sr_operand(self):
+            other = _sr_inexact(_ffmat()._sr_entry(other))
         L = self._inexact_lift(other)
         if L is not None:
             return L * other
@@ -437,8 +577,8 @@ class Vector(list):
         return _over_qq(Vector(_norm(a * other) for a in self), self, other)
 
     def __rmul__(self, other):
-        if self._ring is not None and self._ring is _sa().SR:
-            other = _ffmat()._sr_entry(other)
+        if _sr_operand(self):
+            other = _sr_inexact(_ffmat()._sr_entry(other))
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
@@ -461,10 +601,19 @@ class Vector(list):
         L = self._nf_lift(other)
         if L is not None:
             return L * ~other
-        if self._ring is not None and self._ring is _sa().SR:
-            other = _ffmat()._sr_entry(other)
+        if _sr_operand(self):
+            R = _inexact_parent(other)
+            if R is not None and other == 0:
+                # (by the inverse, an infinity: vector(SR, [0, 1])/0.0 is (0, +infinity), as Sage)
+                return self * _sa().SR(R(1) / other)
+            other = _sr_inexact(_ffmat()._sr_entry(other))
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
+        if _sr_operand(self) and _is_sr_scalar(other):
+            # (entries over other in SR: the decimal 1/0.3, not the exact quotient of its binary value)
+            w = Vector(_norm(_symbolic_entry(a) / other) for a in self)
+            w._ring = _sa().SR
+            return w
         try:
             w = Vector(_norm(_F(a) / _F(other)) for a in self)
         except (TypeError, ValueError):
@@ -477,7 +626,9 @@ class Vector(list):
         else:
             if _is_symbolic_function(other):
                 return NotImplemented
-            return _over_qq(Vector(_norm(a / other) for a in self), self)
+            # (each entry by itself: 1/3 beside x/3 is exact)
+            exact = isinstance(other, (int, _F))
+            return _over_qq(Vector(_norm(_F(a) / _F(other) if exact and isinstance(a, (int, _F)) else a / other) for a in self), self)
 
     def __rtruediv__(self, other):
         if type(other) is int and other == 0:
@@ -614,6 +765,19 @@ class Vector(list):
             raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (len(a), len(b)))
         return _over_qq(Vector(_norm(x) for x in _ffmat()._cross(a, b)), self, other)
 
+    def change_ring(self, R):
+        """The vector with its entries converted to the ring R.
+
+        EXAMPLES::
+
+            sage: vector([1, 2]).change_ring(RDF), vector(QQ, [1/2, 3]).change_ring(GF(7)), vector(SR, [0.5, 2]).change_ring(QQ)
+            ((1.0, 2.0), (4, 3), (1/2, 2))
+        """
+        entries = list(self)
+        if _sr_operand(self) and type(R).__name__.startswith("NumberField"):
+            entries = [_exact_value(x) for x in entries]
+        return _in_ring(R, vector(R, entries))
+
     def base_ring(self):
         """ZZ, QQ or QQbar, from the entries.
 
@@ -717,8 +881,9 @@ class Vector(list):
             # Sage's norm over SR: sqrt(sum |a|^2)
             sa = _sa()
             from _sage_expr import _expr
-            return sa.sqrt(sum(_norm(abs(_expr(a))) ** 2 for a in self)).simplify_rational() if False else \
-                _sqrt_content(sum(abs(_expr(a)) ** 2 for a in self))
+            s = sum(abs(_expr(a)) ** 2 for a in self)
+            # (no square factor is taken out of a decimal: sqrt(abs(x)^2 + 1.25))
+            return sa.sqrt(s) if "." in str(s) else _sqrt_content(s)
         return _sa().sqrt(sum(a * a for a in self))
 
     def _rational_norm(self, p):
@@ -729,7 +894,7 @@ class Vector(list):
         sa = _sa()
         R = self.base_ring()
         ff = _ffmat()
-        if not self:
+        if not len(self):
             # (Sage's identities for an empty vector: 0 in QQ, before any
             # ring's own norm; vector(SR, []).norm() is 0 in QQ)
             return ff._p_norm([], p, None)
@@ -1427,6 +1592,8 @@ class Matrix:
             # an unconvertible one is Sage's TypeError; it was kept as a
             # string entry.  None is 0, as in Sage)
             rows = [[_exact_entry(base, x) for x in r] for r in rows]
+        elif base is _sa().SR:
+            rows = [[_sr_inexact(x) for x in r] for r in rows]
         self._rows = [[_norm(x) for x in r] for r in rows]
         if base is _sa().QQ or base is _sa().ZZ:
             # (entries in QQ: SR(2) is 2 there, as Sage converts it; kept
@@ -2027,7 +2194,10 @@ class Matrix:
             [0.3333333333333333               0.25]
         """
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
-            return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
+            rows = self._rows
+            if self._base is _sa().SR and type(R).__name__.startswith("NumberField"):
+                rows = [[_exact_value(x) for x in r] for r in rows]
+            return matrix(R, self.nrows(), self._nc, [x for r in rows for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
         return Matrix(R, self._rows, self._nc)
@@ -2080,10 +2250,19 @@ class Matrix:
             return None
         return self.change_ring(F)
 
+    def _exact_decimals(self, value=None):
+        """self with the exact values of its decimal entries (_exact_value by value) when it is over SR and has some, else None."""
+        if self._base is not _sa().SR:
+            return None
+        rows = [[_exact_expression(x, value) for x in r] for r in self._rows]
+        if all(a is b for r, q in zip(rows, self._rows) for a, b in zip(r, q)):
+            return None
+        return Matrix(self._base, rows, self._nc)
+
     def _sr_number(self, other):
-        """other, a Python float or complex made symbolic when self is over SR
-        (as Sage keeps it in SR: 1.5r*M is 1.5*x, not the exact 3/2)."""
-        return _sa().SR(other) if (type(other) is float or type(other) is complex) and self._base is _sa().SR else other
+        """other, an inexact number made symbolic when self is over SR
+        (as Sage keeps it in SR: 1.5*M is 1.5*x, not the exact 3/2)."""
+        return _sr_inexact(other) if self._base is _sa().SR else other
 
     def __truediv__(self, other):
         """Each entry over a number: an integer or a rational over QQ, a symbolic
@@ -2109,9 +2288,11 @@ class Matrix:
             return L * ((_inexact_parent(other) or _number_field_of(other))(1) / other)
         if isinstance(other, bool):
             return NotImplemented
-        if (type(other) is float or type(other) is complex):
+        if self._base is _sa().SR and _inexact_parent(other) is not None:
             # (over SR: the symbolic entries times its inverse)
-            return self * _sa().SR(1 / other) if self._base is _sa().SR else NotImplemented
+            return self * _sr_inexact(1 / other)
+        if type(other) is float or type(other) is complex:
+            return NotImplemented
         QQ = _sa().QQ
         if isinstance(other, (int, _F)):
             if other == 0:
@@ -2481,6 +2662,7 @@ class Matrix:
         from _sagebrush_lib import linalg
         return Matrix(_sa().QQ, linalg.inverse(self._rows))
 
+    @_exactly()
     def charpoly(self, var="x", algorithm=None):
         """The characteristic polynomial det(x I - self).
 
@@ -2497,6 +2679,7 @@ class Matrix:
 
     characteristic_polynomial = charpoly
 
+    @_exactly()
     def minpoly(self, var="x"):
         """The minimal polynomial: the monic polynomial of least degree that
         self satisfies, over the base ring (ZZ[x] for an integer matrix, as
@@ -2571,6 +2754,9 @@ class Matrix:
         """
         if self._base is _sa().ZZ:
             rows = self.hermite_form()._rows
+        elif self._base is _sa().SR:
+            import _sage_matrix_sr
+            return _sage_matrix_sr.row_space(self)
         else:
             rows = self._rref()[0]
         return FreeModule_(self._base, self.ncols(), [list(r) for r in rows if any(x != 0 for x in r)])
@@ -2655,6 +2841,8 @@ class Matrix:
         """
         if not self.is_square():
             return False
+        if self._base is _sa().SR:
+            return self.rank() == self.nrows()
         d = self.det()
         if self._base is _sa().ZZ:
             return d in (1, -1)
@@ -3224,6 +3412,8 @@ class Matrix:
             sage: matrix(QQ, [[1, 2], [2, 4]]).is_singular(), matrix(QQ, [[1, 2], [3, 4]]).is_singular()
             (True, False)
         """
+        if self._base is _sa().SR and self.is_square():
+            return self.rank() < self.nrows()
         return self.det() == 0
 
     def trace(self):
@@ -3246,6 +3436,7 @@ class Matrix:
         return self._out(sum(self._rows[i][i] for i in range(self.nrows())))
 
     # ---- eigenvalues and eigenvectors (exact: QQ and QQbar)
+    @_exactly(_near_rational)
     def _eigen_factors(self):
         """[(g, e)]: the irreducible factors of the characteristic polynomial
         (primitive integer coefficients, constant first) in Sage's order."""
@@ -3258,6 +3449,7 @@ class Matrix:
                 out.append((_primitive(g.list()), int(e)))
         return out
 
+    @_exactly(_near_rational)
     def eigenvalues(self, extend=True):
         """The eigenvalues with multiplicity, in QQ or QQbar (as Sage orders
         them: by the factors of the characteristic polynomial, each factor's
@@ -3325,6 +3517,7 @@ class Matrix:
                     out.append((r, [Vector(_sage_qqbar._embed_nf(c, r) for c in v) for v in kb], e))  # (a plain list here, as Sage's)
         return out
 
+    @_exactly(_binary_value)
     def eigenvectors_right(self, other=None, extend=True):
         """[(eigenvalue, [eigenvectors], multiplicity)] for self v = lambda v:
         an echelonized basis of each eigenspace.
@@ -3343,6 +3536,7 @@ class Matrix:
 
     right_eigenvectors = eigenvectors_right
 
+    @_exactly(_binary_value)
     def eigenvectors_left(self, other=None, extend=True):
         """[(eigenvalue, [eigenvectors], multiplicity)]: v self = lambda v.
 
@@ -3391,6 +3585,7 @@ class Matrix:
             out.append((lam, sp, e) if algebraic_multiplicity else (lam, sp))
         return out
 
+    @_exactly(_binary_value)
     def eigenspaces_right(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, eigenspace)]: the right eigenspaces, over QQ or QQbar
         (format='all') or one per irreducible factor over its number field
@@ -3415,6 +3610,7 @@ class Matrix:
 
     right_eigenspaces = eigenspaces_right
 
+    @_exactly(_binary_value)
     def eigenspaces_left(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, eigenspace)] for v self = lambda v.
 
@@ -3451,8 +3647,10 @@ class Matrix:
         if alg:
             Q = _sage_qqbar.QQbar
             return _sage_ffmat.FFMatrix(Q, D), _sage_ffmat.FFMatrix(Q, P)
-        return Matrix(_sa().QQ, D), Matrix(_sa().QQ, P)
+        B = _sa().SR if self._base is _sa().SR else _sa().QQ
+        return Matrix(B, D), Matrix(B, P)
 
+    @_exactly(_binary_value)
     def eigenmatrix_right(self, other=None):
         """(D, P) with D diagonal (the eigenvalues) and self P = P D; P's
         columns are eigenvectors (zero columns where self is not
@@ -3475,6 +3673,7 @@ class Matrix:
         _no_generalized(self, other)
         return self._eigenmatrix("right")
 
+    @_exactly(_binary_value)
     def eigenmatrix_left(self, other=None):
         """(D, P) with D diagonal and P self = D P; P's rows are eigenvectors.
 
@@ -3535,6 +3734,7 @@ class Matrix:
         evals = sorted(A.charpoly().roots(), key=lambda t: (t[1], -t[0]))
         return A, evals
 
+    @_exactly(_binary_value)
     def is_diagonalizable(self, base_field=None):
         """Whether self is diagonalizable over its base field (or base_field):
         the eigenvalues' algebraic multiplicities fill the dimension and each
@@ -3560,6 +3760,7 @@ class Matrix:
                 return False
         return True
 
+    @_exactly(_binary_value)
     def diagonalization(self, base_field=None):
         """(D, P) with D diagonal and P^-1 self P = D: the eigenvalues in the
         order of Sage's roots(), each eigenspace's echelon basis as P's
@@ -3593,6 +3794,7 @@ class Matrix:
             bas += list(b)
         return _sa().diagonal_matrix(dia), _sa().matrix(bas).transpose()
 
+    @_exactly(_binary_value)
     def jordan_form(self, base_ring=None, sparse=False, subdivide=True, transformation=False, eigenvalues=None, check_input=True):
         """The Jordan form over QQ (an integer matrix's too), its blocks
         subdivided when there are several (subdivide=True); with
@@ -4340,8 +4542,55 @@ def _matrix_data(entries, m, n, admit):
 
 
 
+def _in_ring(R, v):
+    """v, a vector over R; refused where the vectors over R are not available and v's ring is another one."""
+    if v.base_ring() is not R and v.base_ring() != R:
+        raise NotImplementedError("vectors over %r are not available in sagebrush yet" % (R,))
+    return v
+
+
+def _vector_by_degree(ring, *rest):
+    """vector's arguments (ring, entries) from Sage's other forms: (ring, degree) and (ring, degree, entries).  The
+    degree is checked before a list is made."""
+    if isinstance(ring, (int, _F)):
+        # (vector(2, QQ) went through the elements of QQ)
+        raise TypeError("'%s' object is not iterable" % type(ring).__name__)
+    n = None
+    if isinstance(rest[0], int) and not isinstance(rest[0], bool):
+        n, rest = int(rest[0]), rest[1:]
+        if n < 0:
+            raise ValueError("rank (=%d) must be nonnegative" % n)
+        _shape(1, n)
+    if len(rest) > 1:
+        raise TypeError("vector() takes a ring, a degree and the entries")
+    e = rest[0] if rest else None
+    if type(e) is dict:
+        _no_sparse()
+    if n is None:
+        return ring, e
+    if e is None:
+        e = [0] * n
+    if isinstance(e, int):
+        raise TypeError("the entries of a vector are a list")
+    e = _bounded_list(e)
+    if len(e) != n:
+        raise ValueError("incompatible degrees in vector constructor")
+    return ring, e
+
+
+def _no_sparse():
+    raise NotImplementedError("vectors from a dictionary, sparse vectors in Sage, are not available in sagebrush yet: give a list")
+
+
+def _finite_characteristic(x):
+    try:
+        return x.parent().characteristic() > 0
+    except (AttributeError, NotImplementedError, TypeError):
+        return False
+
+
 def vector(*args):
-    """vector([1, 2, 3]) or vector(QQ, [1/2, 1]).
+    """vector([1, 2, 3]), vector(QQ, [1/2, 1]), vector(QQ, 3) (zeros) or vector(QQ, 2, [1/2, 1]).
 
     EXAMPLES::
 
@@ -4349,6 +4598,8 @@ def vector(*args):
         ((1, 2/3), (1, 2), (1/2, 3))
         sage: vector(QQ, [1, None]), vector(ZZ, [None, 2])
         ((1, 0), (0, 2))
+        sage: vector(QQ, 2), vector(ZZ, 2, [3, 4]), vector(SR, [0.5, 1])
+        ((0, 0), (3, 4), (0.500000000000000, 1))
         sage: vector(QQ, [1, "a"])
         Traceback (most recent call last):
         ...
@@ -4359,6 +4610,15 @@ def vector(*args):
         TypeError: unable to find a common ring for all elements
     """
     import _sage_ffmat
+    if len(args) == 2 and isinstance(args[0], (list, tuple)) and not isinstance(args[1], (list, tuple)):
+        args = args[1], args[0]  # (vector([1, 2], QQ), as Sage)
+    if args and type(args[0]) is dict:
+        _no_sparse()
+    if len(args) > 1:
+        R, degree = args[0], len(args) > 2 or isinstance(args[1], int)
+        args = _vector_by_degree(*args)
+        if degree:
+            return _in_ring(R, vector(*args))
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.vector(args[0], args[1])
     if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
@@ -4381,20 +4641,19 @@ def vector(*args):
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic
         return SeriesVector(ring, entries)
-    if any(isinstance(x, str) or x is None for x in entries):
-        if ring is sa.QQ or ring is sa.ZZ:
-            # (converted as QQ(s) and ZZ(s) do, None as 0, else Sage's
-            # TypeError; a string or None was kept as an entry)
-            conv = []
-            for x in entries:
-                try:
-                    conv.append(_exact_entry(ring, x) if isinstance(x, str) or x is None else x)
-                except TypeError:
-                    raise TypeError("unable to convert %s to an element of %r"
-                                    % (_sa()._str_preview(x, quote=False) if isinstance(x, str) else x, ring))
-            entries = conv
-        elif ring is None:
-            raise TypeError("unable to find a common ring for all elements")
+    if (ring is sa.QQ or ring is sa.ZZ) and not all(isinstance(x, (int, _F)) for x in entries):
+        # (converted as QQ(x) and ZZ(x) do, None as 0, else Sage's TypeError: a string, None, a decimal, a polynomial
+        # or a relation was kept as an entry)
+        conv = []
+        for x in entries:
+            try:
+                conv.append(x if isinstance(x, (int, _F)) else 0 if x is None else ring(x))
+            except TypeError:
+                raise TypeError("unable to convert %s to an element of %r"
+                                % (_sa()._str_preview(x, quote=False) if isinstance(x, str) else x, ring))
+        entries = conv
+    if ring is None and any(isinstance(x, str) or x is None for x in entries):
+        raise TypeError("unable to find a common ring for all elements")
     if ring is None:
         ring = _inferred_field([entries])
         if _sage_ffmat._is_ff(ring):
@@ -4408,10 +4667,13 @@ def vector(*args):
             v._ring = ring
             return v
     if ring is sa.SR:
+        for x in entries:
+            if not isinstance(x, (int, _F)) and _finite_characteristic(x):
+                raise TypeError("unable to convert %s to an element of Symbolic Ring" % (x,))
         entries = [_symbolic_entry(x) for x in entries]
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
         # (an element of a number field beside symbolic entries: in SR, by the field's embedding)
-        entries = [_sage_ffmat._sr_entry(x) for x in entries]
+        entries = [_sr_inexact(_sage_ffmat._sr_entry(x)) for x in entries]
     v = Vector(_norm(x) for x in entries)
     sa = _sa()
     if ring is None and v.base_ring() is sa.QQ:

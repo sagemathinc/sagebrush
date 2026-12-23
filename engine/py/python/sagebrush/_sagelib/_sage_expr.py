@@ -1954,12 +1954,20 @@ class Expression:
         v = _py_number(self._s)
         if isinstance(v, int):
             return v
+        if v is not None and _inexact(v):
+            # (a decimal by its value: ZZ(SR(2.0)) is 2, and ZZ(SR(0.5)) the TypeError of ZZ(0.5))
+            import sage_all as sa
+            return sa.ZZ(v)
         raise TypeError("unable to convert %s to an integer" % self)
 
     def _rational_(self):
         v = _py_number(self._s)
-        if v is None or _inexact(v):
+        if v is None:
             raise TypeError("unable to convert %s to a rational" % self)
+        if _inexact(v):
+            # (as QQ(0.3), 3/10)
+            import sage_all as sa
+            return sa.QQ(v)
         return v
 
     def pyobject(self):

@@ -1618,6 +1618,17 @@ class FFVector:
         # (None is 0 in a number field, as Sage; elsewhere the ring decides)
         return self._base(0) if x is None and _nf_ring(self._base) else self._base(x)
 
+    def change_ring(self, R):
+        """The vector with its entries converted to the ring R.
+
+        EXAMPLES::
+
+            sage: vector(GF(7), [1, 9]).change_ring(ZZ), vector(RDF, [0.5, 2]).change_ring(QQ)
+            ((1, 2), (1/2, 2))
+        """
+        from _sage_matrix import _in_ring, vector
+        return _in_ring(R, vector(R, list(self._e)))
+
     def set_immutable(self):
         """Prevent changes to the entries of this vector, which makes it hashable.
 
