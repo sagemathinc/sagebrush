@@ -242,6 +242,19 @@ window.run = async () => {
   mathEl.sbOutputs = [{ id: "o1", kind: "math", body: "\\frac{1}{2}" }];
   mathBox.append(mathEl);
   const mathText = nb2.outputText(mathBox);
+  // (a remote kernel's HTML outputs: their text forms in one limit, as those drawn in this page; its Markdown, no limit)
+  const hostTextOf = async (...bundles) => {
+    nb2.load({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "t", metadata: { sagebrush: { hostOutputs: true } }, outputs: bundles.map((data) => ({ output_type: "display_data", data, metadata: {} })) }] });
+    await sleep(50);
+    const box = nb2.cells()[0].out;
+    return { hosts: box.querySelectorAll("sb-host-output").length, text: nb2.outputText(box), full: nb2.outputText(box, Infinity), saved: J(nb2.snapshot().cells[0].outputs.map((o) => o.data)) === J(bundles) };
+  };
+  const hostLong = {
+    plain: await hostTextOf({ "text/html": "<b>t</b>", "text/plain": rows.join("\n") }),
+    many: await hostTextOf(...Array.from({ length: 30 }, (_, i) => ({ "text/html": "<b>t</b>", "text/plain": `${i}:`.padEnd(1000, "x") }))),
+    short: await hostTextOf({ "text/html": "<b>t</b>", "text/plain": "one\ntwo" }, { "text/html": "<b>t</b>" }),
+    markdown: await hostTextOf({ "text/markdown": "**m**", "text/plain": "m".repeat(12000) }),
+  };
   nb2.destroy?.();
   root2.remove();
   k.close();
@@ -249,6 +262,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, texts, htmlText, longText, hidden, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened, mathText };
+  return { html: HTML, shown, texts, htmlText, longText, hidden, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened, mathText, hostLong };
 };
 window.ready = true;

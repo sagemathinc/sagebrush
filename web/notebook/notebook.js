@@ -114,6 +114,14 @@ function shortText(t, n, max) {
   if (j >= 0 && j < b.length / 2) b = b.slice(j + 1);
   return `${a}\n[... ${n - chars(a) - chars(b)} of ${n} characters left out: print the part you need ...]\n${b}`;
 }
+// An HTML output's text, in the room its cell's have left (too little for a useful part of it: "", only counted).
+function inRoom(t, room) {
+  const n = chars(t);
+  if (n > room.left && room.left < 200) { room.skipped++; return ""; }
+  const s = shortText(t, n, room.left) + "\n";
+  room.left -= Math.min(n, room.left);
+  return s;
+}
 // (a text form that only names the object: IPython's "<IPython.core.display.HTML object>", "<__main__.f.<locals>.T at 0x7f..>")
 const NAMES_OBJECT = /^<(?:[\p{L}\p{M}\p{N}\p{Pc}.]|<locals>|<lambda>)+(?: object| at 0x[\da-f]+| object at 0x[\da-f]+)>$/iu;
 // An HTML output's text as shown, a table's rows as lines: of a copy laid out off screen, so it is the same while the
@@ -4171,7 +4179,8 @@ export function createNotebook(root, opts = {}) {
       }
       return new XMLSerializer().serializeToString(doc);
     };
-    const whole = (c) => outputKey(saveOutputs(c.out).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)));
+    // (without execution counts: a loaded result has the file's, one computed here none)
+    const whole = (c) => outputKey(saveOutputs(c.out).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)), true);
     const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, HTML_TEXT_MAX, false), outputText(c.out, Infinity, false)]]));
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
@@ -4198,15 +4207,16 @@ export function createNotebook(root, opts = {}) {
       // object, as IPython's HTML has ("<IPython.core.display.HTML object>"), says nothing of what is shown)
       else if (el.classList.contains("html-out")) {
         const plain = el.sbBundle?.["text/plain"];
-        const t = (typeof plain === "string" && plain.trim() && !NAMES_OBJECT.test(plain.trim()) ? plain : shownText(el)).replace(/\n$/, ""), n = chars(t);
-        // (too little room left for a useful part of it: only counted)
-        if (n > room.left && room.left < 200) { room.skipped++; continue; }
-        parts.push(shortText(t, n, room.left) + "\n");
-        room.left -= Math.min(n, room.left);
+        parts.push(inRoom((typeof plain === "string" && plain.trim() && !NAMES_OBJECT.test(plain.trim()) ? plain : shownText(el)).replace(/\n$/, ""), room));
       }
       // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
       // (a host's output: its text form; a math one with none, its TeX, as a page-drawn one's text was before #3601)
-      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "[output from a remote kernel]") + "\n");
+      // (its HTML's text form in the cell's same limit)
+      else if (el.classList.contains("host-out")) {
+        const t = el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "[output from a remote kernel]";
+        if (typeof t === "string" && el.sbBundle?.["text/html"] != null && el.sbOutputs?.some((o) => o.kind === "html")) parts.push(inRoom(t.replace(/\n$/, ""), room));
+        else parts.push(t + "\n");
+      }
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
         parts.push(`[interact ${it?.name ?? ""} id=${ids ? el.dataset.key : ""} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout"), htmlMax, ids, room));

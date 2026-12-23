@@ -363,6 +363,20 @@ try {
     return { loaded, changed: (await nb.verify()).changed.length };
   })()`);
   ok(v15134.loaded && v15134.changed === 0, `verify: an unchanged output whose keys were in another order is the same (${JSON.stringify(v15134)})`);
+  // (#22873: a result loaded with its execution count, in a classic notebook: recomputed the same, it is the same)
+  const v22873 = await ev(`(async () => {
+    const nb = sagebrush.notebook, c = nb.cells()[0], load = (outs) => { c.out.replaceChildren(); nb.loadOutputs(c.out, outs); };
+    nb.setReactive(false);
+    try {
+      const outs = nb.saveOutputs(c.out, 1), r = [outs[0].output_type, outs[0].execution_count];
+      load(outs);
+      r.push((await nb.verify()).same.length);
+      load([{ ...outs[0], data: { "text/plain": "41" } }]);
+      const { same, changed } = await nb.verify();
+      return [...r, same.length, changed.map((x) => [x.before.trim(), x.after.trim()])];
+    } finally { nb.setReactive(true); }
+  })()`);
+  ok(JSON.stringify(v22873) === '["execute_result",1,1,0,[["41","42"]]]', `verify: a loaded result's execution count is no difference, its value is (${JSON.stringify(v22873)})`);
 
   // second review: var('_x') is the cell's own; tracebacks keep longer names; verify does not hide text
   await fileNew();
