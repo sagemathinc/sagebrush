@@ -77,8 +77,8 @@ test("write.table and write.csv refuse text beyond the memory budget, leaving no
     assert.equal(r.status, 0, r.stderr);
     const [cases, left] = JSON.parse(r.stdout) as [[string, string, number][], boolean];
     for (const [i, [out, err, status]] of cases.entries()) {
-      // the header is written before `na` is looked at, as in R
-      assert.equal(out, i === 2 ? '"","a"\n' : "", forms[i]);
+      // (`s` is known without running anything, so not even the header is written)
+      assert.equal(out, "", forms[i]);
       assert.equal(status, 1, forms[i]);
       assert.ok(err.includes("Not enough memory for this computation."), forms[i] + ": " + err);
     }

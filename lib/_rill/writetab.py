@@ -372,26 +372,26 @@ def _appended(v):
 
 # ---------------------------------------------------------------- the calls
 
-def _known(promise):
+def _known(sess, promise):
     """promise's value where it is known without running anything (a constant, or a variable that holds a value), or None."""
     if not isinstance(promise, _Promise):
         return promise
     expr, frame = promise.expr, promise.env
     if isinstance(expr, Sym):
-        while frame is not None:
-            v = frame.bindings.get(expr.name)
-            if v is not None:
-                return v if isinstance(v, RVector) else None
+        if sess.scopes or sess.data_columns is not None:
+            return None     # (with()'s names come first)
+        while frame is not None and expr.name not in frame.bindings:
             frame = frame.parent
-        return None
+        v = (sess.globals if frame is None else frame.bindings).get(expr.name)
+        return v if isinstance(v, RVector) else None
     return expr if isinstance(expr, RVector) else None
 
 
-def _foreseen(given, formal, default):
+def _foreseen(sess, given, formal, default):
     """The text formal will have, as far as it is known now ("" where it isn't)."""
     if formal not in given:
         return default
-    v = _known(given[formal])
+    v = _known(sess, given[formal])
     return v.data[0] or "NA" if v is not None and v.type == "character" and v.data else ""
 
 
@@ -463,7 +463,7 @@ def _write_columns(sess, call, given, name, table, quote, double, header_na, sep
         if "append" in given:
             append = _appended((yield from value(given["append"], name)))
     # (a size that is refused whatever the unread arguments are is refused here, the file as it was)
-    ahead = [_foreseen(given, f, d) for f, d in (("sep", sep), ("eol", "\n"), ("na", "NA"))]
+    ahead = [_foreseen(sess, given, f, d) for f, d in (("sep", sep), ("eol", "\n"), ("na", "NA"))]
     with _header_room(heads, ahead[0], ahead[1]):
         pass
     with _rows_room(sess, table, rows, *ahead):
