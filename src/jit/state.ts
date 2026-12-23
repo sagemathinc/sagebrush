@@ -32,6 +32,8 @@ export interface Dispatcher {
   undoing: boolean;
   /** Why calls had arguments no specialization can take. */
   unfit: Set<string>;
+  /** Compiled without the person having marked it: a NaN's object is then part of the result (see exactNaN). */
+  exact: boolean;
   bigints: number;
   why: Map<string, number>;
 }

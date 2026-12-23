@@ -50,7 +50,7 @@ function dispatcher(py: any) {
   if (typeof py !== "function" || !py.$pyfn || py.$self !== undefined)
     return Obj.raise(Obj.T.TypeError, "njit() takes a Python function");
   if (disabled()) return py;
-  const d: Dispatcher = { py, specs: new Map(), quick: new Map(), jit: 0, python: 0, deopts: 0, undoing: false, unfit: new Set(), bigints: 0, why: new Map() };
+  const d: Dispatcher = { py, specs: new Map(), quick: new Map(), jit: 0, python: 0, deopts: 0, undoing: false, exact: false, unfit: new Set(), bigints: 0, why: new Map() };
   const ref = new WeakRef(d);
   all.add(ref);
   remove.register(d, ref);
@@ -146,6 +146,7 @@ newBuiltinModule("_njit", m => {
     return null;
   }, "register_range");
   m.always = Obj.builtin((on: any) => { always.on = truth(on); return null; }, "always");
+  m.exact = Obj.builtin((f: any, on: any) => { get(f).exact = truth(on); return null; }, "exact");
   m.signatures = Obj.builtin((f: any) => signatures(get(f)), "signatures");
   m.bigints = Obj.builtin((f: any) => get(f).bigints, "bigints");
   m.stats = Obj.builtin((f: any) => {

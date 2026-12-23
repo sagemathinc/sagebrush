@@ -25,9 +25,10 @@ Each generated case checks both the result and the expected execution path.
 | Refusal, store log, random stream and Stop | njit tests and the differential gate's rollback reasons, including a nested call across the snapshot threshold |
 | njit, jit, jit_module and config | optional numba tests test_api, test_jit and test_module |
 | Checked integers, floor, modulo, power and canonical boxing | njit overflow test and differential edge cases. The small loop records zero wide operations. The crossing loop requires wide operations and zero deopts. |
-| Result bits, representations, output, errors, arrays, RNG and aliasing | jit-differential compares both executions and writes through every returned element. Includes a tail view and two overlapping views of a private copy. |
+| Result bits, representations, output, errors, arrays, RNG and shared arrays | jit-differential compares both executions and writes through every returned element. Includes a tail view and two overlapping views of a private copy. |
 | Wide integers and NumPy promotion | njit and jit-differential cover division after a join, changing exponents, wide comparisons, shifts, pairwise means and boolean sums. |
-| Argument identity and nested arrays | jit-differential compares references within the return and back to the inputs. Generated tuple arguments exercise array ranks 0 through 3. |
+| Array identity and nested arrays | jit-differential compares which arrays are one object, within the return and back to the inputs. Generated tuple arguments exercise array ranks 0 through 3. |
+| Helpers that return tuples | jit-differential generates 300 functions (6,000 with `JIT_LONG=1`) that unpack, swap and keep what one or two compiled helpers return, always compiled and as ordinary calls. |
 | Dispatcher lifetime and fallback | njit counts weakly held captures after five collections and checks shadowing, recursion, changed bindings, range registration and decoration after import. |
 | Random programs and prototype cases | jit-differential reuses the NumPy corpus and generates 300 programs by default, seeded with `0x1a51`. |
 
@@ -47,6 +48,13 @@ out (the body is repeated for each item), `assert`, default and keyword argument
 `np.array([x, y])`, and draws from NumPy's normal, uniform and exponential distributions. A variable that some path leaves
 without a value carries a flag, and the call is rolled back if it is read then. If a global or a called function is
 rebound, the signature is compiled again.
+
+What a compiled function promises is equal values of the same types. It does not promise that two equal numbers, or
+tuples, are one object: `y = x + 1.0; return y, y` can give two equal floats, and `return x` a float equal to the
+argument. Only `is` and `id()` show this, and an `np.float64` NaN, which is found by `in` only as the same object:
+`r[0] in [r[1]]` can be False where the interpreter says True. (`_njit.exact(f, True)` rolls such a call back
+instead. It is for functions compiled without a marker, which this release does not do.) An array is always the
+array itself.
 
 Rules that keep marking free of cost:
 

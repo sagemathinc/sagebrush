@@ -546,7 +546,7 @@ print(make(2).shape)
     "TypeError 'tuple' object cannot be interpreted as an integer", "(2,)"]);
 });
 
-test("returning the same argument twice preserves both aliases", () => {
+test("numbers a call returns are equal, not promised to be one object; an array is the array itself", () => {
   assert.deepEqual(regression(`
 @njit
 def twice(t):
@@ -558,11 +558,75 @@ def choose(t, b):
 x, y = np.float64(3.), np.float64(3.)
 for flag in (True, False):
     a, b = choose((x, y), flag)
-    print(a is (x if flag else y), a is b)
+    print(a == (x if flag else y), a == b, type(a).__name__)
 for t in ((0, 1), np.float64(1.), np.int64(4), 1.0):
     a, b = twice(t)
-    print(a is t, a is b)
-`), Array(6).fill("True True"));
+    print(a == t, a == b, type(a) is type(t))
+m = np.arange(3.)
+a, b = twice(m)
+print(a is m, b is m)
+a, b = twice((m, 2.))
+print(a[0] is m, b[0] is m, a == b)
+@njit
+def pair(i):
+    y = i*1.
+    return y, y
+@njit
+def half(i): return i*2.
+@njit
+def total(n):
+    s = 0.
+    for i in range(n):
+        a, b = pair(i)
+        s += a + b
+    return s
+@njit
+def bounds(n):
+    lo = hi = 0.
+    for i in range(n):
+        v = half(i)
+        if i < 4: lo, hi = v, v
+        else: hi = v
+    return lo, hi
+@njit
+def last(a):
+    x = y = 0
+    for i in range(len(a)):
+        v = +a[i]
+        x, y = v, v
+    return int(x), int(y)
+for i in range(2): print(total(4), bounds(5), last(np.array([1, 2, 3])))
+`), [...Array(2).fill("True True float64"), ...Array(4).fill("True True True"), "True True", "True True True", ...Array(2).fill("12.0 (6.0, 8.0) (3, 3)")]);
+});
+
+test("a function compiled without a marker: an np.float64 NaN is the object the interpreter gives", () => {
+  assert.deepEqual(regression(`
+nan, plain = np.float64("nan"), float("nan")
+@njit
+def made(a, x): return a[0]
+@njit
+def twin(a, x):
+    y = a[0]
+    return y, y
+@njit
+def kept(a, x): return a[1], x
+@njit
+def glob(a, x): return a[1], nan
+@njit
+def inner(a, x): return (twin(a, x)[0], 1.0)
+@njit
+def python(a, x): return a[1], plain, plain
+bad, good = np.array([nan, 1.]), np.array([2., 1.])
+for f in (made, twin, kept, glob, inner, python):
+    for on in (False, True):
+        _njit.exact(f, on)
+        was = _njit.stats(f)
+        r, s = f(bad, np.float64(1.)), f(good, nan)
+        now = _njit.stats(f)
+        found = r[0] in r[1:] if f is twin else s[1] in [nan] if f in (kept, glob) else s[1] in [plain] if f is python else True
+        print(f.__name__, on, now[0] - was[0], now[2] - was[2], found if on or f is python else "-")
+`), ["made False 2 0 -", "made True 2 0 True", "twin False 2 0 -", "twin True 1 1 True", "kept False 2 0 -", "kept True 1 1 True",
+    "glob False 2 0 -", "glob True 0 2 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 2 0 True"]);
 });
 
 test("discarded decorated closures release their captured lists", () => {
@@ -889,8 +953,8 @@ for f in one_more, floats:
     try: print(f(3.0, 4.0))
     except TypeError as e: print(e)
 v = 2.5
-print(itself(v) is v)
-`), ["13.0 13.0", "sin() takes exactly one argument (2 given)", "'float' object cannot be interpreted as an integer", "True"]);
+print(itself(v))
+`), ["13.0 13.0", "sin() takes exactly one argument (2 given)", "'float' object cannot be interpreted as an integer", "2.5"]);
 });
 
 test("what Codex's review of a marked function found: the interpreter's answer in every case", () => {
@@ -930,16 +994,20 @@ def swapped(x, n):
     return a, b, c
 def plus(x): return +x
 for x in (1.0, 1.5):
-    for f in (twice, njit(twice)): r = f(x); print(r[0] is r[1], r[2][0] is r[0], r[2][1] is x)
+    for f in (twice, njit(twice)): print(f(x))
     for f in (swapped, njit(swapped)):
-        for n in (0, 1, 2): r = f(x, n); print(r[0] is r[2], r[1] is r[2], r[0] is r[1], end="; ")
-    print(plus(x) is x, njit(plus)(x) is x)
+        for n in (0, 1, 2): print(f(x, n), end="; ")
+    print(plus(x), njit(plus)(x))
 `), ["low_and 16", "low_mod 16", "one_argument 'TypeError'", "no_sqrt 'AttributeError'", "no_isfinite 'AttributeError'",
     "np_copy np.float64(1.0)", "copy_method np.float64(2.0)", "(8, 16) (16, 8)",
     "total 'FloatingPointError'", "average 'FloatingPointError'", "total 'FloatingPointError'", "average 'FloatingPointError'",
     "total np.float64(inf)", "average np.float64(inf)", "total np.float64(nan)", "average np.float64(nan)",
-    "True True True", "True True True", "False True False; True False False; True False False; False True False; True False False; True False False; True True",
-    "True True True", "True True True", "False True False; True False False; True False False; False True False; True False False; True False False; True True"]);
+    "(3.0, 3.0, (3.0, 1.0))",
+    "(3.0, 3.0, (3.0, 1.0))",
+    "(2.0, 3.0, 3.0); (3.0, 2.0, 3.0); (2.0, 3.0, 2.0); (2.0, 3.0, 3.0); (3.0, 2.0, 3.0); (2.0, 3.0, 2.0); 1.0 1.0",
+    "(3.5, 3.5, (3.5, 1.5))",
+    "(3.5, 3.5, (3.5, 1.5))",
+    "(2.5, 3.5, 3.5); (3.5, 2.5, 3.5); (2.5, 3.5, 2.5); (2.5, 3.5, 3.5); (3.5, 2.5, 3.5); (2.5, 3.5, 2.5); 1.5 1.5"]);
 });
 
 test("a global array that became read-only, or of another shape, is not used as it was", () => {

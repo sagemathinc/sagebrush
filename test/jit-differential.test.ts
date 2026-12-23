@@ -77,13 +77,14 @@ function observe(m: any, f: any, args: any[], on: boolean) {
     const [r, error, output, rng] = m.run(f, args, on);
     const results = arrays(r);
     const state = () => [...results, ...inputs].map(snapshot);
-    // Compare aliases within the result and back to arguments, including
-    // immutable tuples. Object numbers are local to this execution.
+    // Compare which arrays are one object, within the result and back to
+    // arguments. Numbers and tuples promise only equal values and types.
     const ids = new Map<object, number>();
     function aliases(x: any): unknown {
-      if (x === null || typeof x !== "object") return null;
+      if (Array.isArray(x)) return x.map(aliases);
+      if (x === null || typeof x !== "object" || x instanceof Obj.FloatBox || "$v" in x) return null;
       if (!ids.has(x)) ids.set(x, ids.size);
-      return Array.isArray(x) ? [ids.get(x), x.map(aliases)] : ids.get(x);
+      return ids.get(x);
     }
     const before = [aliases(args), aliases(r), snapshot(r), snapshot(error), output, snapshot(args), snapshot(rng)];
     const writes: unknown[] = [];
@@ -163,9 +164,9 @@ function edges(): Row[] {
     ["for i in range(y):\n    x *= 3\nreturn x, x / 2., -x, abs(x), bool(x)", "np.zeros(0), -2**52, 5", "wide"],
     ["print(x, y)\nreturn x", "np.zeros(0), 1, 2", "refuse"],
     ["return ~x, x << y, y << 60, 1 << 1100", "None, 2**53-2, 2"],
-// numbers that are in a result more than once: the same object as often as in the interpreter
+    // numbers that are in a result more than once
     ["z = x + 2.0\nreturn z, z, (z, x), x", "None, 1.0, 2"],
-    ["z = x + 2.0\nw = z\nfor i in range(y): w = w + 0.0 if i else z\nreturn z, w", "None, 1.0, 0", "undo"],
+    ["z = x + 2.0\nw = z\nfor i in range(y): w = w + 0.0 if i else z\nreturn z, w", "None, 1.0, 0"],
     ["z = x + 2.0\nw = z\nfor i in range(y): w = w + 0.0 if i else z\nreturn z, w", "None, 1.0, 2", "any"],
     ["z = x + 2.5\nw = z\nfor i in range(y): w = w + 1.0 if i else z\nreturn z, w, +w", "None, 1.0, 3"],
     ["u, v = x + 1.0, x + 2.0\nfor i in range(y): u, v = v, u\nreturn u, v, u", "None, 1.0, 3"],
@@ -451,6 +452,54 @@ function generate(n: number): Row[] {
   });
 }
 
+/**
+ * Functions that call compiled helpers which return tuples: of 1, 2 or 3 members, the same number several times among
+ * them, from a branch or a loop, through a second helper; unpacked, swapped, kept from one round to the next.
+ */
+function helperPrograms(n: number, first = 0): string {
+  let seed = 0x7e1 + first;
+  const pick = <T>(xs: T[]) => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return xs[Math.floor(seed * xs.length / 2 ** 32)];
+  };
+  const list = (k: number, from: string[]) => Array.from({ length: k }, () => pick(from));
+  const tuple = (xs: string[]) => `(${xs.join(", ")}${xs.length === 1 ? "," : ""})`;
+  const names = (k: number, p: string) => Array.from({ length: k }, (_, j) => p + j);
+  const expr = (of: string[]) => pick([
+    () => `${pick(of)} * ${pick(["2.0", "0.5", "1.25"])}`, () => `${pick(of)} + ${pick(of)}`, () => `${pick(of)} - ${pick(["1", "0.25", "2.0"])}`,
+    () => `+${pick(of)}`, () => pick(of), () => `float(${pick(of)})`, () => `math.sqrt(abs(${pick(of)}))`, () => `a[${pick(["0", "-1", "1"])}]`, () => `+a[${pick(["0", "-1"])}]`,
+  ])();
+  const out: string[] = [];
+  for (let k = first; k < first + n; k++) {
+    const m = pick([1, 2, 2, 2, 3, 3]), lines: string[] = [];
+    // The first helper: one value, returned m times or beside others.
+    const values = pick([["v"], ["v"], ["v", "u"], ["v", "w"], ["v", "+v", "float(v)"], ["u"]]);
+    lines.push("@njit", `def p${k}(a, u, w):`, `    v = ${expr(["u", "w"])}`);
+    const shape = pick(["plain", "branch", "loop", "loop"]);
+    if (shape === "branch") lines.push(`    if u > ${pick(["1", "2.5", "w"])}:`, `        return ${tuple(list(m, values))}`);
+    if (shape === "loop") lines.push(`    for j in range(${pick(["2", "3", "len(a)"])}):`, `        ${pick(["v = v + j", "v, u = u, v", "v = +v", "u = v", "v = a[j % len(a)]"])}`);
+    lines.push(`    return ${tuple(list(m, values))}`);
+    // The second helper hands on what the first returned.
+    const q = names(m, "q"), deep = pick([true, false]), called = deep ? "g" + k : "p" + k;
+    if (deep) {
+      lines.push("@njit", `def g${k}(a, u, w):`, `    ${q.join(", ")}, = p${k}(a, u, w)`);
+      if (pick([true, false])) lines.push(`    for j in range(${pick(["1", "2"])}):`, `        ${q.join(", ")}, = ${pick([[...q].reverse().join(", ") + ",", `p${k}(a, ${q[0]}, w)`])}`);
+      if (pick([true, false])) lines.push(`    if u < w: return ${tuple(list(m, q))}`);
+      lines.push(`    return ${pick([tuple(q), tuple(list(m, q)), `p${k}(a, u, ${q[0]})`])}`);
+    }
+    // The function: what came back, in a loop.
+    const b = names(m, "b");
+    lines.push("@njit", `def f${k}(a, x, y):`, `    s = ${pick(["0.0", "0.0", "x"])}`, "    lo = hi = x", `    ${b.join(" = ")} = x`,
+      `    for i in range(${pick(["y", "len(a)", "3", "5"])}):`, `        ${b.join(", ")}, = ${called}(a, ${pick(["x", "s", "0.5*i", "0.5*i", "lo", "i"])}, ${pick(["x", "hi", "2.0", "2.0", "i"])})`,
+      `        ${pick(["lo, hi = b0, b0", "lo, hi = hi, b0", `if i % 2: lo, hi = b0, ${b[m - 1]}`, "v = +a[i % len(a)]; lo, hi = v, v", `v = b0; lo, hi = v, v`, `lo = ${b[m - 1]}`])}`,
+      `        s ${pick(["+=", "-="])} ${b.join(" + ")}`);
+    if (pick([true, false, false])) lines.push(`        if s > ${pick(["20", "3"])}: ${pick(["break", "return lo, hi, s"])}`);
+    lines.push(`    return ${pick(["s", "lo, hi, s", "lo, hi, s", `${b.join(", ")}, s`, "(lo, hi), (hi, s), s", `${called}(a, lo, hi), s, lo`, "s, s, lo"])}`);
+    out.push(lines.join("\n"), `cases.append((f${k}, (${pick(["np.arange(4.)", "np.arange(4.)", "np.arange(1, 5)", "np.array([0.5, -0.0, 1.5])"])}, ${pick(["1.0", "1.0", "2.5", "2.5", "3", "-0.0", "np.float64(1.5)", "float('nan')"])}, ${pick(["0", "1", "4", "5"])})))`);
+  }
+  return out.join("\n") + "\n";
+}
+
 test("Python differential gate", async () => {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());
@@ -559,7 +608,6 @@ a = np.ones(1)
     "randint bounds",
     "shapes that do not broadcast",
     "sqrt of a negative number or NaN",
-    "two equal results that may be the same object",
     "wide integer comparison",
     "zero median element",
     "zero range step",
@@ -570,4 +618,25 @@ a = np.ones(1)
   const programs = generate(total), before = deopts, firstWide = wide, ran = compiled, skipped = refused;
   for (let i = 0; i < total; i += 100) batch(programs.slice(i, i + 100));
   console.log(`seed 0x1a51, ${total}/${total} identical, ${compiled - ran} compiled, ${refused - skipped} refused, ${wide - firstWide} used BigInt, ${deopts - before} deopts`);
+});
+
+test("helpers that return tuples: always compiled, and as an ordinary call", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const total = process.env.JIT_LONG ? 6000 : 300;
+  for (const mode of ["True", "False"]) {
+    const was = [compiled, deopts, refused];
+    for (let k = 0; k < total; k += 100) {
+      const source = `_njit.always(${mode})\n` + helperPrograms(100, k);
+      const m = moduleOf(source);
+      for (const [f, args] of m.cases) for (let again = 0; again < 3; again++) {
+        try { compare(m, f, args, "any"); }
+        catch (e) { console.error(mode, args.map((x: any) => snapshot(x)), source.split("@njit\n").filter(x => new RegExp(`^def [pgf]${f.__name__.slice(1)}\\(`).test(x)).join("\n")); throw e; }
+      }
+    }
+    const [ran, undone, not] = [compiled - was[0], deopts - was[1], refused - was[2]];
+    console.log(`helpers with tuples, always(${mode}): ${total} functions, 3 calls each, ${ran} compiled, ${undone} deopts, ${not} interpreted`);
+    if (mode === "True") assert.ok(ran > total * 1.5, "most of the calls ran compiled");
+  }
+  C.R.importModule("_njit").always(true);
 });
