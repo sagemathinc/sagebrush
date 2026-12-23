@@ -2434,6 +2434,31 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("math-real-katex-error-still-said", bad.problems.some((p) => p.kind === "math"), bad.problems);
 }
 
+// (#9164: two titles, each with its own \maketitle: each as its fields are there. Expected values are pdfLaTeX's; what
+//  follows the first title is by class: a second title in beamer, memoir, KOMA's and llncs; its words as text in article,
+//  report, book and the AMS classes, whose \maketitle ends the title commands; nothing in IEEEtran and proc)
+{
+  const two = "\\title{First\\thanks{t1}}\\author{A. One\\thanks{a1}}\\date{May 1}\\maketitle Body one.\\footnote{f1} \\title{Second\\thanks{t2}}\\author{B. Two}\\date{May 2}\\maketitle Body two.\\footnote{f2}";
+  const R = (cls, body, opt = "") => new Engine().update("\\documentclass" + opt + "{" + cls + "}\n\\begin{document}\n" + body + "\n\\end{document}\n");
+  const words = (r) => r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), blocks = (r) => r.chunks.join("").split('class="titleblock"').length - 1;
+  for (const c of ["memoir", "scrartcl", "llncs"]) {
+    const r = R(c, two), w = words(r);
+    check("two-titles-" + c, blocks(r) === 2 && w === "First ∗ A. One † May 1 Body one. 1 ∗ t1 † a1 1 f1 Second ∗ B. Two May 2 Body two. 1 ∗ t2 1 f2", w);
+  }
+  for (const [c, o] of [["article", ""], ["article", "[titlepage]"], ["report", ""], ["book", ""]]) {
+    const r = R(c, "\\title{First}\\author{A. One}\\date{May 1}\\maketitle Body one. \\title{Second\\thanks{t2}}\\author{B\\and C}\\date{May 2}\\maketitle Body two.", o), w = words(r);
+    check("two-titles-words-as-text-" + c + o, blocks(r) === 1 && w === "First A. One May 1 Body one. Secondt2BCMay 2Body two." && !r.problems.length, [w, r.problems]);
+  }
+  const am = R("amsart", "\\title{First}\\author{A}\\maketitle Body. \\keywords{kw}\\subjclass{11A}\\thanks{late}\\date{May 3} More.");
+  check("amsart-title-commands-after-maketitle", words(am) === "First A Body. kw11Alate More.", words(am));
+  for (const c of ["IEEEtran", "proc"]) { const r = R(c, two); check("two-titles-first-only-" + c, blocks(r) === 1 && /First/.test(words(r)) && !/Second|B\. Two/.test(words(r)) && /Body two/.test(words(r)), words(r)); }
+  const bm = R("beamer", "\\title{First}\\author{A. One}\\date{May 1}\\maketitle\\title{Second}\\maketitle\\begin{frame}\\titlepage\\end{frame}");
+  const bt = [...bm.chunks.join("").matchAll(/class="title">([^<]*)<\/div><div class="author"><span class="auth">([^<]*)/g)].map((m) => m[1] + "/" + m[2]).join();
+  check("two-titles-beamer-a-field-not-given-again-is-kept", bt === "First/A. One,Second/A. One,Second/A. One", bt);
+  const one = words(R("article", "\\title{T\\thanks{n}}\\author{A}\\date{}\\maketitle Body.\\footnote{f}"));
+  check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);
