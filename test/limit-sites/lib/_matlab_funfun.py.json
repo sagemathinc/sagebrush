@@ -4,6 +4,36 @@
   "owner": "MATLAB numerical methods",
   "row": "inv-23"
  },
+ "lib/_matlab_funfun.py :: _integrate :: Q, E = _integrate_panels(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol, rtol, maxint, solver, solver == \"integral\") #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: def _integrate_panels(F, breaks, xmap, atol, rtol, max_panels, solver, name_in_warning, warn=None): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: if 2 * len(lo) > max_panels: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: short = abs(v - u) <= 100 * _EPS * np.maximum(abs(u), abs(v)) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: text = (\"Reached the limit on the maximum number of intervals in use. \" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: tol = np.maximum(atol, rtol * abs(Q)) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
  "lib/_matlab_funfun.py :: quad_ :: At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson #0": {
   "class": "3",
   "owner": "MATLAB numerical methods",
@@ -15,11 +45,6 @@
   "row": "inv-23"
  },
  "lib/_matlab_funfun.py :: quad_ :: if count[0] + 2 > _QUAD_MAX_EVALS: #0": {
-  "class": "3",
-  "owner": "MATLAB numerical methods",
-  "row": "inv-23"
- },
- "lib/_matlab_funfun.py :: quad_ :: otherwise its halves are integrated in turn. There is no limit on the #0": {
   "class": "3",
   "owner": "MATLAB numerical methods",
   "row": "inv-23"
