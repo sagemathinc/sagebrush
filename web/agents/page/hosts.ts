@@ -7,10 +7,11 @@
 //   this module runs, before anything else can read or report the URL.
 // - Pairing is never automatic: the person confirms, told plainly that a pairing link comes only from the host's own
 //   terminal or panel, never from a message.
+import { knowOwner } from "../../workspace/account";
 import { askNote } from "../../workspace/hostlink/loopback";
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
-import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerLeft } from "../../workspace/hostlink/sign-out";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 
@@ -41,6 +42,8 @@ if (typeof location !== "undefined" && !("none" in found)) {
   try { history.replaceState(history.state, "", scrubbed(location.href)); } catch { /* (the code is single use and short-lived either way) */ }
 }
 
+const UNSURE = "This browser couldn't make sure whose hosts these are. Close this site's other tabs, then try again.";
+
 function dialog(): HTMLDialogElement {
   const d = document.createElement("dialog");
   d.className = "arts-dlg sb-hosts-dlg";
@@ -50,9 +53,18 @@ function dialog(): HTMLDialogElement {
 }
 
 function hostsList(d: HTMLDialogElement) {
-  const list = hostRecords();
   const box = d.querySelector(".sb-hosts-list") as HTMLElement | null;
   if (!box) return;
+  const list = hostRecords();
+  // (whose they are comes first: the last person here may have been somebody else)
+  if (list.length) {
+    const known = knowOwner();
+    if (ownerAsked()) {
+      box.textContent = "Looking…";
+      void known.then((w) => { if (!d.isConnected) return; if (w === "unsure") box.textContent = UNSURE; else hostsList(d); });
+      return;
+    }
+  }
   box.innerHTML = list.length
     ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span>🖥</span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(h.relay ? `through ${h.relay}` : `on this computer, port ${h.port}`)}</small></span><button type="button" class="sb-forget">Forget</button></div>`).join("")
     : `<p class="muted">This browser isn't paired with any host yet.</p>`;
@@ -112,11 +124,18 @@ function askToPair(link: Pairing) {
   //  gets that only once it's looked at. A code already sent leaves nothing to wait for: the host's answer isn't kept)
   let dropped = false;
   const drop = () => { dropped = true; sent = false; stop.abort(); d.close(); d.remove(); toast("Sign out was chosen in this browser, so this pairing was stopped. To pair, open a new link from the host.", 5000); };
-  window.addEventListener(HOSTS_FORGOTTEN, drop, { once: true });
-  d.addEventListener("close", () => { if (!d.isConnected || dropped) window.removeEventListener(HOSTS_FORGOTTEN, drop); });
+  // (the hosts of somebody who used this browser before are forgotten as the page learns who is signed in now: this link
+  //  is that person's own, and Pair waits for it. Asked as the link is shown, so it's known whose link this is)
+  void knowOwner();
+  const forgotten = (e: Event) => { if ((e as CustomEvent).detail !== "other") drop(); };
+  window.addEventListener(HOSTS_FORGOTTEN, forgotten);
+  d.addEventListener("close", () => { if (!d.isConnected || dropped) window.removeEventListener(HOSTS_FORGOTTEN, forgotten); });
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
+    const whose = await knowOwner(true), settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
+    if (dropped || stop.signal.aborted) return;
+    if (!settled) { msg.textContent = UNSURE; yes.disabled = false; yes.textContent = "Try again"; return; }
     // (as in Forget: stopped, or signed out, while the site is asked for its relays, and nothing is begun after)
     const at = linkEpoch(), relays = await relaysFor(link.relay);
     if (stop.signal.aborted || linkEpoch() !== at) return;
@@ -164,7 +183,11 @@ hooks.headerRender.push(() => {
 const show = (f: ReturnType<typeof readPairing>) => { if ("refused" in f) refused(f.refused); else if ("pairing" in f) askToPair(f.pairing); };
 if (typeof document !== "undefined" && !("none" in found)) {
   // (a sign-out in another tab while this page was still loading: the link is dropped, as an open dialog's is)
-  const at = linkEpoch(), up = () => { if (linkEpoch() === at) show(found); };
+  // (not somebody else's hosts forgotten as this person's page loads: the link stays theirs)
+  let left = false;
+  const leave = (e: Event) => { if ((e as CustomEvent).detail !== "other") left = true; };
+  window.addEventListener(HOSTS_FORGOTTEN, leave);
+  const up = () => { window.removeEventListener(HOSTS_FORGOTTEN, leave); if (!left) show(found); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", up, { once: true }); else queueMicrotask(up);
 }
 // (a pairing link opened in a tab already on this page changes only the fragment: no load, so it's read here, taken

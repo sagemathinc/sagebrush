@@ -4,7 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { deleteDb, forgetHosts } from "./hostlink/sign-out";
+import { askOwner, deleteDb, forgetHosts, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -17,7 +17,8 @@ export type AccountState = { state: "none" } | { state: "out" } | { state: "in";
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
   try {
-    const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", signal });
+    // (never from a cache, nor waiting for another tab's same question, which may have been asked for somebody else)
+    const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", cache: "no-store", signal });
     if (r.status === 401) return { state: "out" };
     if (!r.ok) return { state: "none" };
     return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown } | null);
@@ -25,6 +26,13 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
     return { state: "none" };
   }
 }
+
+/** Whose this browser's paired hosts are: the last signed-in account's; another one's are forgotten (hostlink/sign-out.ts).
+ *  Signed out, or no answer: they stay, for the same person usually comes back. The account control has asked where the
+ *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
+ *  every time (a sign-in can end, and another begin, while a page stays open). */
+export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
+const askSite = () => readAccount(AbortSignal.timeout(10_000));
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
@@ -266,6 +274,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     if (!gone) draw(a);
     return a;
   });
+  void askOwner(askSite, ready);
   return {
     ready,
     destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },
