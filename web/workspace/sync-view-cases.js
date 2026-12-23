@@ -827,29 +827,28 @@ async function rebuildBases() {
 }
 
 const shaOf = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-/** (#22836) A file another device deleted for good, kept here by a rebuild: what the person then does with it (a rename,
- * Trash, both) the server has nothing to do with, and its echo doesn't delete the file here. */
+/** (#22836) A file another device deleted for good, kept here by a rebuild: what the person then does with it, or with its
+ * folder (a rename, Trash, and back), has an echo, which doesn't delete it here.  The folder deleted too, or still there. */
 async function keptThenMoved() {
-  for (const how of ["renamed", "in Trash", "in Trash and back"]) {
+  for (const at of ["alone", "its folder gone too", "its folder still there"]) for (const how of ["renamed", "in Trash", "in Trash and back"]) {
     const t = await setup(), { w, ns, ob } = t;
-    const f = await w.create("/f.txt", { content: "X" });
-    await ob.scan();
-    const [c] = await ob.records(), made = t.echo(c);
-    await ob.confirmed([c.dseq]);
-    await t.apply([made]);
-    t.op({ op: "forget", path: "/f.txt", kind: "file", fid: f.fid });
+    const go = async () => { await ob.scan(); const rs = await ob.records(), ops = rs.map((r) => t.echo(r)); await ob.confirmed(rs.map((r) => r.dseq)); await t.apply(ops); return ops.map((o) => o.op); };
+    const inside = at !== "alone", folder = inside ? await w.mkdir("/d") : undefined, path = inside ? "/d/f.txt" : "/f.txt";
+    const f = await w.create(path, { content: "X" });
+    await go();
+    if (at === "its folder gone too") t.op({ op: "forget", path: "/d", kind: "folder", fid: folder.fid });
+    else t.op({ op: "forget", path, kind: "file", fid: f.fid });
     await obligateNow(w, ns);
     const next = (await ob.status()).nextDseq, d = await pass(w, ns, next, t.log.slice()), a = await W.rebuiltAcked(w, ns, next);
-    check(d === "committed" && a === "resumed" && (await ident(w, f.fid))?.path === "/f.txt", `#22836: a file deleted elsewhere is kept by a rebuild (${J([d, a])})`);
-    if (how === "renamed") await w.rename("/f.txt", "/g.txt");
-    else await w.remove("/f.txt");
-    if (how === "in Trash and back") await w.restore((await ident(w, f.fid)).path);
-    await ob.scan();
-    const rs = await ob.records(), ops = rs.map((r) => t.echo(r));
-    await ob.confirmed(rs.map((r) => r.dseq));
-    await t.apply(ops);
-    const e = await ident(w, f.fid);
-    check(rs.length > 0 && e?.sha256 === (await shaOf("X")) && !!e.trashed === (how === "in Trash") && (await w.contents(e)) !== undefined, `#22836: …and still here once ${how} (${J([ops.map((o) => o.op), e])})`);
+    check(d === "committed" && a === "resumed" && (await ident(w, f.fid))?.path === path, `#22836: a file deleted elsewhere (${at}) is kept by a rebuild (${J([d, a])})`);
+    // (what is moved: the file, or the folder it is in)
+    const top = inside ? folder.fid : f.fid, from = inside ? "/d" : "/f.txt";
+    if (how === "renamed") await w.rename(from, inside ? "/e" : "/g.txt");
+    else await w.remove(from);
+    if (how === "in Trash and back") await w.restore((await ident(w, top)).path);
+    const sent = await go();
+    const e = await ident(w, f.fid), want = how === "renamed" ? (inside ? "/e/f.txt" : "/g.txt") : how === "in Trash" ? "/Trash/" + path.split("/").slice(1).join("/") : path;
+    check(sent.length > 0 && e?.path === want && e.sha256 === (await shaOf("X")) && (await w.contents(e)) !== undefined, `#22836: …(${at}) and still here once ${inside ? "that folder is " : ""}${how} (${J([sent, e?.path, want])})`);
     w.close();
   }
 }
