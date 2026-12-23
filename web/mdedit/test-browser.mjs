@@ -60,7 +60,7 @@ export async function openPage(url) {
   }, sel);
   const hover = async (sel) => { const b = await boxOf(sel); await mouse.move(b.x + b.width / 2, b.y + b.height / 2); };
   const pg = {
-    evaluate, mouse, hover, waitForTimeout: sleep, waitForFunction: until,
+    cdp: send, evaluate, mouse, hover, waitForTimeout: sleep, waitForFunction: until,
     keyboard: {
       async press(combo) {
         const ks = combo.split(/\+(?=.)/), k = ks.pop();

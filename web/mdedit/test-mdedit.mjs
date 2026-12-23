@@ -225,12 +225,16 @@ if (!part || part === "api") {
   eq("pasted another way", await ev(() => { __e2.load("one "); const p = { text: "x\ny", md: "", lang: "", n: 2 }; __e2.m.a = __e2.m.f = 4; __e2.edit("type", (m) => m.insert("w")); __e2.pasteAs("text", p); __e2.pasteAs("code", p, true); __e2.pasteAs("text", p, true); const a = __e2.value; __e2.undo(); return JSON.stringify([a, __e2.value]); }), JSON.stringify(["one wx\ny", "one w"]));
   // two editors from one state don't share their history
   eq("a state is a copy", await ev(() => { __e2.load("abc def"); __e2.edit("cut", (m) => { m.a = 3; m.f = 7; m.erase(); }); const s = __e2.state(), was = JSON.stringify(s), D = document.createElement("div"); document.body.append(D); const A = new __e2.constructor(D, { state: s }), B = new __e2.constructor(D, { state: s }); A.edit("cut", (m) => { m.a = 0; m.f = 2; m.erase(); }); B.undo(); const o = [A.value, B.value, JSON.stringify(s) === was].join(); A.destroy(); B.destroy(); D.remove(); return o; }), "c,abc def,true");
-  // changes from outside while an input method is at work: the last of them counts, and what is composed goes in too
-  for (const [name, T0, outs, want] of [["two", "ab", [["set", "Xab"], ["set", "XYab"]], "XYabか"], ["there and back", "ab", [["set", "Xab"], ["set", "ab"]], "abか"], ["CRLF", "a\r\nb", [["apply", 0, 0, "X"], ["apply", 1, 1, "Y"]], "XYa\r\nbか"], ["ranges", "ab", [["apply", 0, 0, "X"], ["apply", 0, 1, "\r\nZ"]], "\nZabか"]])
-    eq("composing, " + name, await ev(([T0, outs]) => { __e2.load(T0); __e2.focus("end"); __e2.c.dispatchEvent(new CompositionEvent("compositionstart")); for (const [k, ...x] of outs) k === "set" ? __e2.setFromOutside(...x) : __e2.apply(...x); __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }, [T0, outs]), name === "ranges" ? want.replace("\n", "\r\n") : want);
-  for (const [name, from, to, want] of [["at its place", 1, 1, "XaかbY"], ["over a selection", 0, 1, "XかbY"]]) eq("composing, changes on both sides, " + name, await ev(([a, f]) => {
-    __e2.load("ab"); __e2.focus(); __e2.m.a = a; __e2.m.f = f; __e2.select(); __e2.c.dispatchEvent(new CompositionEvent("compositionstart"));
-    __e2.apply(0, 0, "X"); __e2.apply(3, 3, "Y"); __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }, [from, to]), want);
+  // changes from outside while an input method is at work wait: the last of them counts, and what is composed goes in too
+  for (const [name, T0, outs, want] of [["two", "ab", ["Xab", "XYab"], "XYabか"], ["there and back", "ab", ["Xab", "ab"], "abか"], ["CRLF", "a\r\nb", ["Xa\r\nb"], "Xa\r\nbか"]])
+    eq("composing, " + name, await ev(([T0, outs]) => { __e2.load(T0); __e2.focus("end"); __e2.c.dispatchEvent(new CompositionEvent("compositionstart")); for (const x of outs) __e2.setFromOutside(x); __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }, [T0, outs]), want);
+  eq("composing over a selection changed elsewhere", await ev(() => { __e2.load("old"); __e2.focus(); __e2.m.a = 0; __e2.m.f = 3; __e2.select(); __e2.c.dispatchEvent(new CompositionEvent("compositionstart")); __e2.setFromOutside("XoldY"); __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }), "XoldYか");
+  // another text put here while an input method is at work (Chrome's own protocol for one): typing goes on in the new text
+  if (pg.cdp) for (const how of ["load('KEEP')", "value = 'KEEP'", "clear()", "restore({ text: 'KEEP', a: 4, f: 4 })"]) {
+    await over("‹old›"); await pg.cdp("Input.imeSetComposition", { text: "k", selectionStart: 1, selectionEnd: 1 }); await tick();
+    await ev((how) => { new Function("e", "e." + how)(__e2); }, how); await pg.cdp("Input.insertText", { text: "か" }); await tick(); await keys("~abc");
+    const [v, page, comp] = await ev(() => [__e2.value, __e2.c.innerText.trim(), !!__e2.comp]); eq("composing, then " + how, [v.endsWith("abc"), v.includes("old"), page === v, comp].join(), "true,false,true,false");
+  }
   // a file's text put back late: into its own link, wherever that is by then, or nowhere
   const late = (md, meanwhile) => ev(([md, meanwhile]) => { let back; const was = __e2.o.openFile; __e2.o.openFile = (id, el, b) => { if (el instanceof HTMLElement) back = b; }; __e2.load(md); __e2.c.querySelector(".me-file").click(); __e2.o.openFile = was; new Function("e", meanwhile)(__e2); back("ok"); back("twice"); return __e2.value; }, [md, meanwhile]);
   eq("late, another text", await late("see [x](attachment:x)", 'e.load("new important message")'), "new important message");
@@ -238,7 +242,7 @@ if (!part || part === "api") {
   eq("late, changed", await late("[x](attachment:x) y", 'e.edit("fix", (m) => { m.T = m.T.replace("[x]", "[z]"); })'), "[z](attachment:x) y");
   eq("late, right before it", (await late("[x](attachment:x)", 'e.edit("fix", (m) => { m.T = "Today " + m.T; })')).includes("Today"), true);
   await over("‹keep› this"); eq("a file nobody takes", await ev(async () => { const was = __e2.o.addFile; __e2.o.addFile = undefined; await __e2.pasted({ files: [new File(["x"], "f")], getData: () => "" }); __e2.o.addFile = was; return __e2.value; }), "keep this");
-  eq("alignment changed elsewhere", await ev(() => { __e2.load("| a | b |\n|:---|---|\n| c | d |"); __e2.apply(11, 15, "---:"); return [...__e2.c.querySelectorAll("th, td")].map((x) => x.style.textAlign || "-").join(); }), "right,-,right,-");
+  eq("alignment changed elsewhere", await ev(() => { __e2.load("| a | b |\n|:---|---|\n| c | d |"); __e2.setFromOutside("| a | b |\n|---:|---|\n| c | d |"); return [...__e2.c.querySelectorAll("th, td")].map((x) => x.style.textAlign || "-").join(); }), "right,-,right,-");
   await at("a¦ \u05d0\u05d1\u05d2"); const went = []; for (let i = 0; i < 5; i++) { await keys("ArrowRight"); went.push(await ev(() => __e2.m.f)); } eq("right, into Hebrew", went.join(), "2,3,4,5,5");
   await at("\u05d0\u05d1¦\u05d2 a"); await keys("ArrowLeft"); eq("left, in a Hebrew line", await ev(() => __e2.m.f), 3);
   // the source view's own caret and undo steps, and line ends
@@ -247,7 +251,7 @@ if (!part || part === "api") {
   await ev(() => { __e2.load("a"); __e2.ta.focus(); __e2.ta.setSelectionRange(1, 1); }); await keys("~b"); await ev(() => __e2.replace(2, 2, "X")); await keys("Control+z"); eq("a replacement in the source is a step", await ev(() => __e2.value), "ab");
   eq("CRLF put in the source", await ev(() => { __e2.load("a\r\nb"); __e2.ta.setSelectionRange(3, 3); __e2.m.a = __e2.m.f = 3; __e2.insert("\r\nx"); return JSON.stringify([__e2.value, __e2.m.f, __e2.ta.selectionEnd]); }), JSON.stringify(["a\r\nb\r\nx", 5, 5])); await ev(() => __e2.setRaw(false));
   eq("CRLF after clearing", await ev(() => { __e2.load("a\r\nb"); __e2.clear(); const s = __e2.state(); __e2.undo(); const x = __e2.value; __e2.restore(s); __e2.undo(); return JSON.stringify([x, __e2.value]); }), JSON.stringify(["a\r\nb", "a\r\nb"]));
-  eq("CR LF from outside", await ev(() => { __e2.load("a\nb"); __e2.apply(1, 1, "\r\nX"); return JSON.stringify([__e2.m.T, __e2.value]); }), JSON.stringify(["a\nX\nb", "a\r\nX\nb"]));
+  eq("CR LF from outside", await ev(() => { __e2.load("a\nb"); __e2.setFromOutside("a\r\nX\nb"); const o = [__e2.m.T, __e2.value]; __e2.undo(); return JSON.stringify([...o, __e2.value]); }), JSON.stringify(["a\nX\nb", "a\r\nX\nb", "a\nb"]));
   eq("line ends come back", await ev(() => { __e2.load("a\r\nb"); __e2.value = "c\nd"; const x = __e2.value; __e2.undo(); const y = __e2.value; __e2.redo(); return JSON.stringify([x, y, __e2.value]); }), JSON.stringify(["c\nd", "a\r\nb", "c\nd"]));
   // the language field changes the first word of what the line says, and Escape nothing
   for (const [key, typed, want] of [["Escape", "zz", "```{r, echo=FALSE}"], ["Enter", null, "```{r, echo=FALSE}"], ["Enter", "py", "```py echo=FALSE}"]])
@@ -278,8 +282,6 @@ if (!part || part === "api") {
     for (const s of ["https://good.example\n@other.example/a.png", "https:/\t/other.example/a", " https://o.example/a", "h\tttps://o.example/a", "//o.example/a", "https://", "a.png"]) { __e2.load(""); __e2.load(`<img src="${s}">`); const i = __e2.c.querySelector(".me-im"); if (i) o.push([i.querySelector("button")?.textContent ?? "-", i.querySelector("img").getAttribute("src")].join()); }
     __e2.o.picture = was; return JSON.stringify(o); }), JSON.stringify(["Show the picture from other.example,", "Show the picture from other.example,", "Show the picture from o.example,", "Show the picture from o.example,", "Show the picture from o.example,", "-,", "asked a.png", "-,"]));
   eq("a page that can't be read", await ev(async () => { __e2.load(""); await __e2.pasted({ files: [], getData: (t) => t === "text/html" ? "<form><input name=childNodes><input name=classList></form><b>x</b>" : t === "text/plain" ? "plain x" : "" }); return __e2.value; }), "plain x");
-  eq("composing, the same text put before", await ev(() => { __e2.load("- x\n- "); __e2.focus(); __e2.c.dispatchEvent(new CompositionEvent("compositionstart")); __e2.apply(0, 0, "- x\n"); __e2.c.dispatchEvent(new CompositionEvent("compositionend", { data: "か" })); return __e2.value; }), "- x\n- x\n- か");
-  eq("CRLF, the same text put before", await ev(() => { __e2.load("x\r\nx\r\n"); __e2.m.set(0); __e2.m.a = __e2.m.f = 0; __e2.apply(3, 3, "x\r\n"); return JSON.stringify([__e2.value, __e2.m.f]); }), JSON.stringify(["x\r\nx\r\nx\r\n", 0]));
   eq("a file put back in the source", await ev(() => { let back; const was = __e2.o.openFile; __e2.o.openFile = (id, el, b) => { back = b; }; __e2.load("see [x](attachment:x) end"); __e2.c.querySelector(".me-file").click(); __e2.o.openFile = was; __e2.setRaw(true); back("# a\nx = a*b*c"); const v = __e2.value; __e2.setRaw(false); return v; }), "see\n\n```\n# a\nx = a*b*c\n```\n\nend");
   eq("the history of a long CRLF text", await ev(() => { const x = "ab\r\n".repeat(5e4); __e2.load(x); for (let i = 0; i < 20; i++) __e2.value = x + "c".repeat(i); const s = JSON.stringify(__e2.state()).length; __e2.undo(); return [s < 1.5 * JSON.stringify(x).length, __e2.value === x + "c".repeat(18)].join(); }), "true,true");
   await ev(() => { __e2.load("\u05d0\u05d1\u05d2"); __e2.focus(); __e2.go(1, 2); }); await keys("ArrowRight"); eq("right, from a selection in Hebrew", await ev(() => __e2.m.f), 1);
@@ -292,7 +294,7 @@ if (!part || part === "api") {
   for (const [h, want] of [
     ["<p># Section <b>one</b></p>", "\\# Section **one**"], ["<p>- <b>a</b><br>+ b<br>1. c<br>2) d<br>&gt; e<br>---<br>f - g # h 3. i</p>", "\\- **a**\\\n\\+ b\\\n1\\. c\\\n2\\) d\\\n\\> e\\\n\\---\\\nf - g # h 3. i"],
     ["<ul><li># a</li><li><b>b</b></li></ul>", "- \\# a\n- **b**"], ["<b style='font-weight:normal'><ul><li>x</li></ul><p>y <i>z</i></p></b>", "- x\n\ny *z*"],
-    ["<p><b>one</b><b>two</b></p>", "**onetwo**"], ["<b><i>a</i></b><b><i>b</i></b>", "***ab***"], ["<b>a</b><i>b</i> c", "<strong>a</strong><em>b</em> c"], ["<b>(a)</b>b", "<strong>(a)</strong>b"], ["a<i>b</i>c", "a*b*c"], ["<span class=katex><annotation>x$\n\n# y$z</annotation></span>", "$x # y z$"], ["Party <b>now 🎉</b>today", "Party <strong>now 🎉</strong>today"], ["🎉<b>(a)</b> b", "🎉**(a)** b"], ["word<b>- x</b>", "word<strong>- x</strong>"], ["word<b>&gt; 5</b> end", "word<strong>> 5</strong> end"], ["<b>a <strong>b</strong> <i>c</i></b>", "**a b *c***"], ["x <del>a</del>, <b>`</b>", "x ~~a~~, **\\`**"],
+    ["<p><b>one</b><b>two</b></p>", "**onetwo**"], ["<b><i>a</i></b><b><i>b</i></b>", "***ab***"], ["<b>a</b><i>b</i> c", "<strong>a</strong><em>b</em> c"], ["<b>(a)</b>b", "<strong>(a)</strong>b"], ["a<i>b</i>c", "a*b*c"], ["<s>~10</s>", "<del>~10</del>"], ["<span class=katex><annotation>x$\n\n# y$z</annotation></span>", "$x # y z$"], ["Party <b>now 🎉</b>today", "Party <strong>now 🎉</strong>today"], ["🎉<b>(a)</b> b", "🎉**(a)** b"], ["word<b>- x</b>", "word<strong>- x</strong>"], ["word<b>&gt; 5</b> end", "word<strong>> 5</strong> end"], ["<b>a <strong>b</strong> <i>c</i></b>", "**a b *c***"], ["x <del>a</del>, <b>`</b>", "x ~~a~~, **\\`**"],
     ["<pre>a  \nb  \n\n\nc\\\n\nd</pre>", "```\na  \nb  \n\n\nc\\\n\nd\n```"], ["<b style='font-weight:normal'><span>q</span><pre>a \n\n\n\nb</pre></b>", "q\n\n```\na \n\n\n\nb\n```"], ["<b>a\ufdd3\ufdd0</b> <code>\ufdd1c</code>", "**a** `c`"],
   ]) eq("from " + h, await from(h), want);
   for (const h of ["<b>one</b><i>two</i>three", "<b>(a)</b>b <i>x</i><b>y</b>", "<i>a<b>b</b></i><b>c</b> # d", "<p># x</p><p>1. y <b>z</b></p>"]) eq("shown as " + h, await ev((h) => { __e2.load(__me.editor.o.fromHtml(h)); return __e2.m.leaves.map((L) => L.type + ":" + __e2.m.plain(L)).join("|"); }, h), await ev((h) => { const d = document.createElement("div"); d.innerHTML = h; return [...(d.querySelector("p") ? d.children : [d])].map((x) => "p:" + x.textContent).join("|"); }, h));
@@ -303,27 +305,12 @@ if (!part || part === "api") {
     for (const u of ["\n", " ", "\u00a0", "a) ", "= ", "```a\n", "\\[a\n"]) { await time("pasted " + JSON.stringify(u), () => { __e2.load("a"); return __e2.pasted({ files: [], getData: (k) => (k === "text/plain" ? "A" + u.repeat(N / u.length) + "x\nb" : "") }); }); }
     for (const u of ["\n", "\u00a0", "<br>", "<i> </i>"]) await time("formatted " + u, () => __me.editor.o.fromHtml("<b>a" + u.repeat(N / 4) + "b</b><table><tr><td>a" + u.repeat(N / 4) + "b</td></tr></table>"));
     __e2.load("x"); return slow.join(); }), "");
-  // changes from outside: the caret stays at its text, and undo takes back only what was done here
-  await at("one two¦ three"); await keys("~X"); await ev(() => __e2.apply(0, 3, "ONE and")); eq("outside, before", await v2(), "ONE and twoX¦ three"); await ev(() => __e2.apply(__e2.value.length, __e2.value.length, "\n\n- end")); await keys("~Y"); eq("outside, after", await v2(), "ONE and twoXY¦ three\n\n- end");
-  await keys("Control+z"); await keys("Control+z"); await keys("Control+z"); eq("undo leaves it", await v2(), "ONE and two¦ three\n\n- end"); await keys("Control+y", "Control+y"); eq("redo", await v2(), "ONE and twoXY¦ three\n\n- end");
-  eq("outside, CRLF", await ev(() => { __e2.load("a\r\nb\r\nc"); __e2.apply(3, 4, "B"); return JSON.stringify(__e2.value); }), JSON.stringify("a\r\nB\r\nc"));
-  eq("outside, random", await ev(() => {
-    let x = 77; const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; }, W = ["z", "ab ", "\n\n", "- q\n", "**b**", "\`c\`"];
-    for (let k = 0; k < 250; k++) {
-      const T0 = "one two three\n\n- a\n- b\n\nend"; let ref = T0; __e2.load(T0); const outs = [], log = [];
-      for (let i = 0; i < 14; i++) {
-        const n = __e2.m.T.length;
-        if (rnd(3)) { const a = rnd(n + 1), f = rnd(4) ? a : Math.min(n, a + rnd(6)), w = rnd(4) ? W[rnd(W.length)] : ""; __e2.edit("fix", (m) => { m.T = m.T.slice(0, a) + w + m.T.slice(f); m.a = m.f = a + w.length; }); log.push(["in", a, f, w]); }
-        else if (rnd(5) === 0) { __e2.undo(); log.push("undo"); }
-        else { const a = rnd(n + 1), f = rnd(3) ? a : Math.min(n, a + rnd(4)), w = "\u27e6" + i + "\u27e7", lost = outs.filter((o) => !__e2.m.T.slice(0, a).concat("\0", __e2.m.T.slice(f)).includes(o)); const before = __e2.m.T; __e2.apply(a, f, w); if (__e2.m.T !== before.slice(0, a) + w + before.slice(f)) return "wrong text " + JSON.stringify(log); outs.push(w); log.push(["out", a, f, w]); }
-      }
-      const all = __e2.m.T, had = outs.filter((o) => all.includes(o)), us = __e2.undos.length;
-      let c = 0; while (__e2.undos.length && c++ < 50) { const l = __e2.undos.length; __e2.undo(); if (__e2.undos.length !== l - 1) return "an undo that doesn't fit " + JSON.stringify(log); }
-      if (had.some((o) => !__e2.m.T.includes(o))) return "undo took what came from outside " + JSON.stringify([log, __e2.m.T]);
-      for (let j = 0; j < us; j++) { const l = __e2.redos.length; __e2.redo(); if (__e2.redos.length !== l - 1) return "a redo that doesn't fit"; }
-      if (__e2.m.T !== all) return "undo and redo: " + JSON.stringify([log, all, __e2.m.T]);
-    }
-    return "ok"; }), "ok");
+  await ev(() => { __e2.load("abc"); __e2.setRaw(true); __e2.ta.focus(); __e2.ta.setSelectionRange(1, 1); __e2.ta.onkeyup(); globalThis.__s = __e2.state(); }); await keys("~x"); await ev(() => __e2.restore(__s)); await keys("~y"); eq("the source restored where one types", await ev(() => __e2.value), "aybc"); await ev(() => __e2.setRaw(false));
+  // changes from outside: the caret stays at its text, the page isn't told, and each is a step to undo
+  const out = (v) => ev((v) => { let told = 0; const was = __e2.o.onChange; __e2.o.onChange = () => told++; __e2.setFromOutside(v); __e2.o.onChange = was; return told; }, v);
+  await at("one two¦ three"); await keys("~X"); eq("outside: not told", await out("ONE and twoX three"), 0); eq("outside, before", await v2(), "ONE and twoX¦ three"); await out("ONE and twoX three\n\n- end"); await keys("~Y"); eq("outside, after", await v2(), "ONE and twoXY¦ three\n\n- end");
+  await keys("Control+z", "Control+z", "Control+z"); eq("undone, step by step", (await v2()).replace("¦", ""), "one twoX three"); await keys("Control+y", "Control+y", "Control+y"); eq("redo", (await v2()).replace("¦", ""), "ONE and twoXY three\n\n- end");
+  eq("outside, in the source", await ev(() => { __e2.load("a\r\nb\r\nc"); __e2.setRaw(true); __e2.m.a = __e2.m.f = 3; __e2.setFromOutside("Xa\r\nb\r\nc"); const o = JSON.stringify([__e2.value, __e2.ta.value, __e2.m.f]); __e2.setRaw(false); return o; }), JSON.stringify(["Xa\r\nb\r\nc", "Xa\nb\nc", 4]));
   // on a board zoomed by 2 and by 1/2: the line between blocks, a formula's preview
   for (const z of [2, 0.5]) { await ev((z) => { const p = __e2.el.parentNode; p.style.cssText = `position:absolute;left:60px;top:90px;width:300px;transform-origin:0 0;transform:scale(${z});z-index:9;background:#fff`; }, z);
     await at("\`\`\`\na¦\n\`\`\`\n\n$$\nx\n$$"); await keys("ArrowDown"); eq("line, zoom " + z, await ev((z) => { const g = __e2.gap.getBoundingClientRect(), b = __e2.m.slot?.n.view.el.getBoundingClientRect(); return b ? Math.abs(g.left - b.left) < 2 && Math.abs(g.width - b.width) < 2 && g.top > b.bottom - 2 * z - 1 && g.top < b.bottom + 14 * z : "no slot"; }, z), true);
