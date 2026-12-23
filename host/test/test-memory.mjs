@@ -155,6 +155,11 @@ const ft = (M, c, q, sc, opts) => { const r = M.forTurn(c, q, sc, opts); M.start
     M8.change(b2, { approve: true }, P);
     const now2 = [M8.index(S, undefined, { kind: "brief" }), M8.index(S, undefined)];
     ok(waits.includes(`[${b1}] ("care"; approved)`) && waits.includes(`[${b2}] ("care"; a draft, not approved)`) && now2[0].includes(`[${b2}] ("care"; approved)`) && now2.every((x) => !x.includes(b1)), "a brief: the approved one while a draft waits, and only the new one once that is approved", [waits, now2]);
+    // (an agent's new version, approved: the same)
+    t += 1000; const b3 = M8.write({ kind: "brief", name: "route", description: "shipping route A", body: "A" }, A).note.id; M8.change(b3, { approve: true }, P);
+    t += 1000; const b4 = M8.write({ kind: "brief", name: "route", description: "shipping route B", body: "B" }, A).note.id; M8.change(b4, { approve: true }, P);
+    const seen4 = [M8.index(S, undefined), M8.index(S, undefined, { kind: "brief" }), M8.forTurn("iiiiiiiiiiiiiiii", "shipping route", S, { open: true })];
+    ok(seen4.every((x) => !x.includes(b3)) && seen4[1].includes(b4) && seen4[2].includes(b4) && M8.standing(S).includes("route B"), "…also when an agent wrote both", seen4);
     // (an open model's provider reads what it's given: none of the person's private notes, its own neither)
     const M7 = open(join(home, "ix7")), long = M7.write({ kind: "decision", description: "The wombat gateway is behind the third door", body: "w ".repeat(4500), private: true }, P).note, own = M7.write({ kind: "fact", description: "The wombat gateway is internal", private: true }, A).note;
     const free = M7.write({ kind: "fact", description: "The wombat gateway has a manual" }, B).note, to = M7.write({ kind: "handoff", description: "Reboot it", to: "helper", private: true }, P).note, ask = "where is the wombat gateway?";

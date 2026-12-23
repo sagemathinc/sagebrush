@@ -337,13 +337,13 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   //  of the memory tools it has)
   const priv = H.memory.write({ kind: "decision", description: "The wombat gateway is internal", body: "w ".repeat(4500), private: true }, { by: "person" }).note.id;
   const free = H.memory.write({ kind: "fact", description: "The wombat gateway has a manual" }, { by: "person" }).note.id;
-  const said = H.memory.write({ kind: "decision", description: "The wombat gateway stays closed on Sundays" }, { by: "person" }).note.id;
+  const said = H.memory.write({ kind: "decision", description: "The wombat gateway stays closed on Sundays", checks: [{ kind: "file-exists", path: "/off-limits/rollout-plan.txt" }, { kind: "gh-pr", repo: "acme/quiet", number: 7 }] }, { by: "person" }).note.id;
   const brief = H.memory.write({ kind: "brief", name: "wombat", description: "wombat care", body: "secret-care", private: true }, { by: "person" }).note.id;
   H.memory.change(brief, { approve: true }, { by: "person" });
   script = () => ({ text: "ok" });
   const c = H.chats.create("claude", "was Claude's"), L = H.chats.get(c.id), use = async (n, a) => (await H.tools.call(c.id, n, a)).text;
   const all = async () => [await use("memory_search", { query: "wombat" }), await use("memory_index", {}), await use("memory_index", { kind: "decision" }), await use("memory_index", { kind: "brief" }), await use("memory_read", { id: priv }), await use("memory_brief", { name: "wombat" })];
-  const asClaude = await all();
+  const asClaude = await all(), checked = await use("memory_read", { id: said });
   H.chats.send(c.id, { id: "w1", text: "where is the wombat gateway?" });
   ok(await until(() => finished(L).length === 1), "(a turn of Claude Code's)");
   H.chats.set(c.id, { agent: "open", model: m.id });
@@ -353,6 +353,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(asClaude.join().includes(priv) && asClaude[5].includes("secret-care") && events(L).some((e) => e.type === "text_delta" && e.text.includes(priv)), "(Claude Code has the private notes)", asClaude);
   ok([free, said].every((n) => lastUser(seen.at(-1).body).includes(n)) && !body.includes("gateway is internal"), "a conversation switched to an open model: the matching notes come again (the person's decisions too, which it has nowhere else), without the private ones", lastUser(seen.at(-1).body));
   ok(asOpen[0].includes(free) && !/gateway is internal|wombat care|secret-care/.test(asOpen.join()) && !asOpen[1].includes(priv), "…nor do its memory tools give them", asOpen);
+  ok(/rollout-plan/.test(checked) && /acme\/quiet/.test(checked) && !/rollout-plan|acme\/quiet/.test(body + await use("memory_read", { id: said })), "…nor what a note's checks found, of a file or a PR it may not read", checked);
   const wrote = [];
   for (const path of ["~/no-such.txt", "/etc/no-such"]) wrote.push(await use("memory_write", { kind: "fact", description: `a file ${path}`, checks: [{ kind: "file-exists", path }] }));
   ok(!/test-host:|There's no file now/.test(wrote.join()), "…nor of this computer's folders, when a note it writes has a file's check", wrote);

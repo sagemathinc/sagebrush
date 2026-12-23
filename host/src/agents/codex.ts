@@ -251,7 +251,7 @@ export class CodexDriver {
     const followUps: { n: number; text: string; read?: () => void }[] = [];
     // (a steer Codex took goes in with its next request: after a tool it ran, or as the person's message in its items)
     const reads = steerReads();
-    let steerN = 0, sawFull = false;
+    let steerN = 0, sawFull = false, asked = "", prompted = false;
     const used = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
     let usedAny = false;
 
@@ -327,11 +327,20 @@ export class CodexDriver {
         if (!codexTurn) { early.push(m); return; }
         if (pr.turnId && pr.turnId !== codexTurn) return;
         const it = pr.item;
+        // (a call the model makes is an answer to a request, also when it says nothing with it)
+        if (m.method === "item/started" && it && TOOLISH.has(it.type)) reads.work();
         if (m.method === "item/started" && it && TOOLISH.has(it.type) && it.type !== "webSearch") toolStarted(it.id, label(it), what(it));
         else if (m.method === "item/completed" && it) {
           if (it.type === "agentMessage" || it.type === "reasoning") { reads.request(); reads.work(); }
           // (not a web search: that runs within one answer of the model's)
-          else if ((TOOLISH.has(it.type) && it.type !== "webSearch") || it.type === "userMessage") reads.step();
+          else if (it.type === "userMessage") {
+            // (what the person sent, as it goes into the conversation: the turn's own first, then each steer)
+            const said = textOf(it.content);
+            if (!prompted && said === asked) prompted = true;
+            else if (!said) { reads.step(); reads.request(); }
+            else if (!reads.took(said)) reads.step();
+          }
+          else if (TOOLISH.has(it.type)) { if (!calls.has(it.id)) reads.work(); if (it.type !== "webSearch") reads.step(); }
           if (it.type === "agentMessage" && it.text) text(`codex:${mine?.thread ?? "t"}:${it.id}`, it.text);
           else if (it.type === "contextCompaction") compacted();
           else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) emit({ type: "thinking_delta", text: r }); }
@@ -358,14 +367,14 @@ export class CodexDriver {
       if (ended.status === "completed" && followUps.length) {
         ended = null;
         const next = followUps.splice(0).sort((a, b) => a.n - b.n);
-        for (const f of next) reads.add(f.read);
+        for (const f of next) reads.add(f.read, undefined, true);
         void start(next.map((f) => f.text).join("\n\n")).then(() => reads.step());
         return;
       }
       finish(ended.status, ended.err, ended.limit || st.limited);
     };
     const start = async (t: string) => {
-      codexTurn = null; early = [];
+      codexTurn = null; early = []; asked = t; prompted = false;
       const o = this.o.opts?.(chat) ?? {};
       const r = await mine!.req("turn/start", { threadId: mine!.thread, input: [{ type: "text", text: t }], ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
       if (st.ended) return;
@@ -427,7 +436,7 @@ export class CodexDriver {
         if (!mine || !canSteer()) return false;
         const n = ++steerN;
         steering++;
-        void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: [{ type: "text", text: t }] }).then((r) => { steering--; if (r.error) followUps.push({ n, text: t, read }); else reads.add(read); settle(); });
+        void mine.req("turn/steer", { threadId: mine.thread, expectedTurnId: codexTurn, input: [{ type: "text", text: t }] }).then((r) => { steering--; if (r.error) followUps.push({ n, text: t, read }); else reads.add(read, t); settle(); });
         return true;
       },
       done,

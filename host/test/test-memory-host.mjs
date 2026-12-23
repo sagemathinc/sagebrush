@@ -149,6 +149,16 @@ try {
     H.memory.change(b2, { approve: true }, { by: "person" });
     const s2 = (await H.tools.call(c2, "memory_search", { query: "bilby" })).text;
     ok(s1.includes(`[${b1}]`) && !s2.includes(`[${b1}]`) && s2.includes(`[${b2}]`) && !/waits/.test(s2), "a brief's newer version approved: only that one is current", [s1, s2]);
+    // (the same when an agent wrote the new version: approving it is enough)
+    const find = async (q) => (await H.tools.call(c2, "memory_search", { query: q })).text, by = { by: "person" };
+    const d1 = H.memory.write({ kind: "brief", name: "dingo", description: "dingo day", body: "Monday" }, by).note.id;
+    H.memory.change(d1, { approve: true }, by);
+    const kept = (x) => { const m = /Kept as (\S+)/.exec(x.text); if (!m) throw new Error(x.text); return m[1]; }, redo = async (body, replaces) => kept(await H.tools.call(c1, "memory_write", { kind: "brief", name: "dingo", description: `dingo day, ${body}`, body, replaces }));
+    const d2 = await redo("Friday", d1), w1 = await find("dingo"), d3 = await redo("Sunday", d2), w2 = await find("dingo"), br = (await H.tools.call(c2, "memory_brief", { name: "dingo" })).text;
+    ok(w1.includes(`a newer draft ${d2} waits`) && w2.includes(`a newer draft ${d3} waits`) && !w2.includes(`draft ${d2} waits`) && br.includes(`A newer draft, ${d3},`), "a brief's draft replaced by another draft: search names the one that waits, as memory_brief does", [w1, w2, br]);
+    H.memory.change(d3, { approve: true }, by);
+    const w3 = await find("dingo"), b3 = (await H.tools.call(c2, "memory_brief", { name: "dingo" })).text;
+    ok(!w3.includes(`[${d1}]`) && w3.includes(`[${d3}]`) && !/waits/.test(w3) && /Sunday/.test(b3), "an agent's new version, approved: only that one is current", [w3, b3]);
     mkdirSync(join(home, "beyond"), { recursive: true }); symlinkSync(join(home, "beyond"), join(home, "work", "way-out"));
     const wo = await H.tools.call(c1, "memory_write", { kind: "fact", description: "A file beyond", checks: [{ kind: "file-exists", path: "way-out/x.txt" }] });
     ok(wo.isError && /outside/.test(wo.text), "a file check through a link out of the folder: refused", wo.text);
