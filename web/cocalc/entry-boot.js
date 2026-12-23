@@ -19,7 +19,7 @@
 // Tests only: on a loopback page (127.0.0.1, localhost), never an entry's own origin (p-<k>.sagebrushusercontent.com or
 // .dev), a test may give the hub's fetch and the host connection as globalThis.__SAGEBRUSH_TEST_COCALC__ = {fetch,
 // connect} before the page script runs (web/test-cocalc-entry-page.mjs), as the preview mocks are bound to their hosts.
-import { openSession } from "./session.js";
+import { openSession, readFragment } from "./session.js";
 import { CocalcProjectStore } from "./store.js";
 import { isCocalcEntry, trustBar } from "./trust-bar.js";
 import { connect as defaultConnect } from "./connect.js";
@@ -91,7 +91,18 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
   });
   // (handled by finishCocalcEntry; never an unhandled rejection while the page loads)
   ready.catch(() => {});
-  return { hub, ready, shared, channel: (name) => new win.BroadcastChannel(name) };
+  const entry = { hub, ready, shared, channel: (name) => new win.BroadcastChannel(name), keepOpen: null };
+  // (a landing link opened in this tab while the page is already open (pasted into the address bar, #6243): only the
+  //  fragment changes, so the page is loaded again and lands as from any link: the code read, removed and exchanged at
+  //  load, and nowhere else. With changes here not saved to CoCalc it is said instead, and the link kept, so reloading
+  //  opens it. A re-auth's link is for the tab that waits for it, never this one's to open)
+  win.addEventListener?.("hashchange", async () => {
+    const hash = win.location.hash, link = readFragment(hash);
+    if (!link || link.reauth) return;
+    if (await entry.keepOpen?.()) return;
+    if (win.location.hash === hash) win.location.reload();
+  });
+  return entry;
 }
 
 /**
@@ -124,6 +135,17 @@ export async function finishCocalcEntry(entry, { open, shown = () => true, root,
     const tabs = writes && path ? await entryDrafts({ session, path, channel: entry.channel ?? (() => null), ...(kv ? { kv } : {}) }) : null;
     const store = path ? createStore({ files, session: writes ? session : readOnlyView(session), path, writes, ...(tabs ? { drafts: tabs.drafts, isLive: tabs.isLive } : {}) }) : null;
     const bar = trustBar({ session, store, root, doc, path, shared: entry.shared, onDownload, flushEdits, lockEdits, onSignedOut });
+    // (startCocalcEntry's hashchange: whether this notebook must stay open; the editor's edits flushed first, as sign-out does)
+    if (store) entry.keepOpen = async () => {
+      if (flushEdits) {
+        let timer;
+        await Promise.race([Promise.resolve().then(flushEdits).catch(() => {}), new Promise((r) => { timer = setTimeout(r, flushWait); })]);
+        clearTimeout(timer);
+      }
+      if (store.closed || !store.unsynced()) return false;
+      status("This link opens a notebook from CoCalc, but the one open here has changes not saved to CoCalc. Download it to keep them, then reload this page to open the link.");
+      return true;
+    };
     if (store) {
       if (writes) store.historyStatus = bar.setHistory;
       // (saving wired before the file opens, so the offers its first read finds are shown: the notebook's edits and

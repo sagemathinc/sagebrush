@@ -81,8 +81,8 @@ try {
       cells: [{ id: "c1", cell_type: "code", source: "print(6 * 7)", metadata: {}, outputs: [], execution_count: null }] });
     const bytes = new TextEncoder().encode(nb), version = { size: bytes.length, mtime_ns: "1", ino: 1 };
     globalThis.__SAGEBRUSH_TEST_COCALC__ = {
-      fetch: async () => new Response(JSON.stringify({ token: "tok-entry-test", exp: Date.now() + 900000, sid: "sid-t", project: { id: "6a1d2c3b-0000-4000-8000-000000000001", title: "Entry test" },
-        account: { account_id: "11111111-1111-4111-8111-111111111111", name: "Tester" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: "lab.ipynb" }), { status: 200, headers: { "content-type": "application/json" } }),
+      fetch: async (_url, init) => new Response(JSON.stringify({ token: "tok-entry-test", exp: Date.now() + 900000, sid: "sid-t", project: { id: "6a1d2c3b-0000-4000-8000-000000000001", title: "Entry test" },
+        account: { account_id: "11111111-1111-4111-8111-111111111111", name: "Tester" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: JSON.parse(init?.body ?? "{}").code === "SECOND" ? "two.ipynb" : "lab.ipynb" }), { status: 200, headers: { "content-type": "application/json" } }),
       connect: () => ({ close() {}, versions: async (ps) => ps.map((path) => ({ path, ...version })), read: async () => ({ bytes, version, sha256: "s1" }), list: async () => ({ entries: [] }) }),
     };
   })();` });
@@ -93,6 +93,14 @@ try {
   ok((await ev("globalThis.crossOriginIsolated")) === true, "the page is cross-origin isolated");
   ok((await ev(`document.querySelector('meta[name="sagebrush-entry"]')?.content`)) === "cocalc", "…and says it is the entry");
   ok((await ev("location.hash")) === "" && /Files in CoCalc project Entry test · signed in as Tester\./.test(await ev("document.querySelector('.sb-trust-bar')?.textContent ?? ''")), "the landing fragment gone, the trust bar naming the project");
+
+  // (#6243: a second landing link in this same tab: only the fragment changes, and the page opens that link too. The hub
+  //  here names the notebook by the code it is given)
+  at = "a second landing link in the same tab";
+  await ev(`(globalThis.__firstPage = true, location.hash = "#code=SECOND&project=6a1d2c3b-0000-4000-8000-000000000001&path=two.ipynb", true)`);
+  await until("!globalThis.__firstPage && window.sagebrush && sagebrush.notebook?.store?.path === 'two.ipynb' && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready", 120000,
+    "({ first: !!globalThis.__firstPage, path: sagebrush.notebook?.store?.path, hash: location.hash.length })");
+  ok((await ev("location.hash")) === "", "a second landing link pasted into the open tab opens its notebook, its fragment gone (#6243)");
 
   at = "running Python";
   // (#6276: the cell's text locked while the entry can't write, and the cell run by its own Run button, a real hover and

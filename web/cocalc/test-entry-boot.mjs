@@ -61,6 +61,38 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   return w;
 }
 
+// #6243: a landing link pasted into the open entry tab (only the fragment changes) loads the page again, which reads the
+// link as at any landing; other fragments and a re-auth's don't, nor does a link while something here isn't saved
+{
+  const link = `#code=C2&project=${PROJECT}&path=hw%2Flab2.ipynb`;
+  const withHash = () => {
+    const w = fakeWin(), cbs = [];
+    w.reloads = 0;
+    w.location.reload = () => { w.reloads++; };
+    w.addEventListener = (ev, cb) => { if (ev === "hashchange") cbs.push(cb); };
+    w.go = async (h) => { w.location.hash = h; for (const cb of cbs) await cb(); return w.reloads; };
+    return w;
+  };
+  const w = withHash(), doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  const started = startCocalcEntry({ doc, win: w, connect: w.connect });
+  let flushes = 0;
+  const e = await finishCocalcEntry(started, { doc, root, status: (t) => statuses.push(t), flushEdits: async () => { flushes++; }, open: async (store) => { await store.load(); } });
+  const none = [await w.go("#section"), await w.go(""), await w.go(`${link}&reauth=1`)];
+  ok(none.every((n) => n === 0) && !statuses.length, `#6243: no reload for a fragment that is no landing link, nor for a re-auth's (${none})`);
+  const fetched = w.log.length, reloads = await w.go(link);
+  ok(reloads === 1 && flushes === 1 && w.location.hash === link && w.log.length === fetched, "#6243: a landing link: the edits flushed, one reload, the link left for it, no request made here");
+  await e.store.save({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "mine" }] }).catch(() => {});
+  ok(await w.go(link) === 1 && /has changes not saved to CoCalc\. Download it to keep them, then reload/.test(statuses.at(-1)) && w.location.hash === link && e.store.unsynced(), "#6243: …not while something here isn't saved: said, the changes and the link kept");
+  e.store.discardUnsaved();
+  ok(await w.go(link) === 2, "#6243: …and once nothing is unsaved, it is opened");
+  e.store.close();
+  const v = withHash();
+  startCocalcEntry({ doc: fakeDoc(true), win: v, connect: v.connect }).ready.catch(() => {});
+  ok(await v.go(link) === 1, "#6243: a link pasted while the first notebook is still opening is opened too");
+  const x = withHash();
+  startCocalcEntry({ doc: fakeDoc(false), win: x, connect: x.connect });
+  ok(await x.go(link) === 0, "#6243: off the entry, no such listener");
+}
 // off the entry: nothing starts, nothing is read or removed
 {
   const w = fakeWin();
