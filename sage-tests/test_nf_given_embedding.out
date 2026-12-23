@@ -1,0 +1,261 @@
+-1 QuadraticField no embedding: QQbar | (I, True, True)
+-1 QuadraticField no embedding: == | (True, False, False, True)
+-1 QuadraticField no embedding: + | True
+-1 QuadraticField no embedding: * | True
+-1 QuadraticField no embedding: 3 | I + 3
+-1 QuadraticField None: QQbar | (I, True, True)
+-1 QuadraticField None: == | (False, False, True, False)
+-1 QuadraticField None: + | TypeError
+-1 QuadraticField None: * | TypeError
+-1 QuadraticField None: 3 | TypeError
+-1 QuadraticField I: QQbar | (I, True, True)
+-1 QuadraticField I: == | (True, False, False, True)
+-1 QuadraticField I: + | True
+-1 QuadraticField I: * | True
+-1 QuadraticField I: 3 | I + 3
+-1 QuadraticField -I: QQbar | (-I, True, True)
+-1 QuadraticField -I: == | (False, True, True, False)
+-1 QuadraticField -I: + | True
+-1 QuadraticField -I: * | True
+-1 QuadraticField -I: 3 | I + 3
+-1 QuadraticField CC(I): QQbar | (I, True, True)
+-1 QuadraticField CC(I): == | (True, False, False, True)
+-1 QuadraticField CC(I): + | True
+-1 QuadraticField CC(I): * | True
+-1 QuadraticField CC(I): 3 | I + 3
+-1 QuadraticField -CC(I): QQbar | (-I, True, True)
+-1 QuadraticField -CC(I): == | (False, True, True, False)
+-1 QuadraticField -CC(I): + | True
+-1 QuadraticField -CC(I): * | True
+-1 QuadraticField -CC(I): 3 | I + 3
+-1 QuadraticField QQbar(-I): QQbar | (-I, True, True)
+-1 QuadraticField QQbar(-I): == | (False, True, True, False)
+-1 QuadraticField QQbar(-I): + | True
+-1 QuadraticField QQbar(-I): * | True
+-1 QuadraticField QQbar(-I): 3 | I + 3
+-1 QuadraticField 1.3 | ValueError
+-1 QuadraticField -1.3 | ValueError
+-1 NumberField no embedding: QQbar | (I, True, True)
+-1 NumberField no embedding: == | (False, False, True, False)
+-1 NumberField no embedding: + | TypeError
+-1 NumberField no embedding: * | TypeError
+-1 NumberField no embedding: 3 | TypeError
+-1 NumberField None: QQbar | (I, True, True)
+-1 NumberField None: == | (False, False, True, False)
+-1 NumberField None: + | TypeError
+-1 NumberField None: * | TypeError
+-1 NumberField None: 3 | TypeError
+-1 NumberField I: QQbar | (I, True, True)
+-1 NumberField I: == | (True, False, False, True)
+-1 NumberField I: + | True
+-1 NumberField I: * | True
+-1 NumberField I: 3 | I + 3
+-1 NumberField -I: QQbar | (-I, True, True)
+-1 NumberField -I: == | (False, True, True, False)
+-1 NumberField -I: + | True
+-1 NumberField -I: * | True
+-1 NumberField -I: 3 | I + 3
+-1 NumberField CC(I): QQbar | (I, True, True)
+-1 NumberField CC(I): == | (True, False, False, True)
+-1 NumberField CC(I): + | True
+-1 NumberField CC(I): * | True
+-1 NumberField CC(I): 3 | I + 3
+-1 NumberField -CC(I): QQbar | (-I, True, True)
+-1 NumberField -CC(I): == | (False, True, True, False)
+-1 NumberField -CC(I): + | True
+-1 NumberField -CC(I): * | True
+-1 NumberField -CC(I): 3 | I + 3
+-1 NumberField QQbar(-I): QQbar | (-I, True, True)
+-1 NumberField QQbar(-I): == | (False, True, True, False)
+-1 NumberField QQbar(-I): + | True
+-1 NumberField QQbar(-I): * | True
+-1 NumberField QQbar(-I): 3 | I + 3
+-1 NumberField 1.3 | ValueError
+-1 NumberField -1.3 | ValueError
+-4 QuadraticField no embedding: QQbar | (2*I, True, True)
+-4 QuadraticField no embedding: == | (False, False, True, False)
+-4 QuadraticField no embedding: + | True
+-4 QuadraticField no embedding: * | True
+-4 QuadraticField no embedding: 3 | I + 3
+-4 QuadraticField None: QQbar | ValueError
+-4 QuadraticField None: == | (False, False, True, False)
+-4 QuadraticField None: + | TypeError
+-4 QuadraticField None: * | TypeError
+-4 QuadraticField None: 3 | TypeError
+-4 QuadraticField I: QQbar | (2*I, True, True)
+-4 QuadraticField I: == | (False, False, True, False)
+-4 QuadraticField I: + | True
+-4 QuadraticField I: * | True
+-4 QuadraticField I: 3 | I + 3
+-4 QuadraticField -I: QQbar | (-2*I, True, True)
+-4 QuadraticField -I: == | (False, False, True, False)
+-4 QuadraticField -I: + | True
+-4 QuadraticField -I: * | True
+-4 QuadraticField -I: 3 | I + 3
+-4 QuadraticField CC(I): QQbar | (2*I, True, True)
+-4 QuadraticField CC(I): == | (False, False, True, False)
+-4 QuadraticField CC(I): + | True
+-4 QuadraticField CC(I): * | True
+-4 QuadraticField CC(I): 3 | I + 3
+-4 QuadraticField -CC(I): QQbar | (-2*I, True, True)
+-4 QuadraticField -CC(I): == | (False, False, True, False)
+-4 QuadraticField -CC(I): + | True
+-4 QuadraticField -CC(I): * | True
+-4 QuadraticField -CC(I): 3 | I + 3
+-4 QuadraticField QQbar(-I): QQbar | (-2*I, True, True)
+-4 QuadraticField QQbar(-I): == | (False, False, True, False)
+-4 QuadraticField QQbar(-I): + | True
+-4 QuadraticField QQbar(-I): * | True
+-4 QuadraticField QQbar(-I): 3 | I + 3
+-4 QuadraticField 1.3 | ValueError
+-4 QuadraticField -1.3 | ValueError
+-4 NumberField I: QQbar | (2*I, True, True)
+-4 NumberField I: == | (False, False, True, False)
+-4 NumberField I: + | True
+-4 NumberField I: * | True
+-4 NumberField I: 3 | I + 3
+-4 NumberField -I: QQbar | (-2*I, True, True)
+-4 NumberField -I: == | (False, False, True, False)
+-4 NumberField -I: + | True
+-4 NumberField -I: * | True
+-4 NumberField -I: 3 | I + 3
+-4 NumberField CC(I): QQbar | (2*I, True, True)
+-4 NumberField CC(I): == | (False, False, True, False)
+-4 NumberField CC(I): + | True
+-4 NumberField CC(I): * | True
+-4 NumberField CC(I): 3 | I + 3
+-4 NumberField -CC(I): QQbar | (-2*I, True, True)
+-4 NumberField -CC(I): == | (False, False, True, False)
+-4 NumberField -CC(I): + | True
+-4 NumberField -CC(I): * | True
+-4 NumberField -CC(I): 3 | I + 3
+-4 NumberField QQbar(-I): QQbar | (-2*I, True, True)
+-4 NumberField QQbar(-I): == | (False, False, True, False)
+-4 NumberField QQbar(-I): + | True
+-4 NumberField QQbar(-I): * | True
+-4 NumberField QQbar(-I): 3 | I + 3
+-4 NumberField 1.3 | ValueError
+-4 NumberField -1.3 | ValueError
+-3 QuadraticField no embedding: QQbar | (1.732050807568878?*I, True, True)
+-3 QuadraticField no embedding: == | (False, False, True, False)
+-3 QuadraticField no embedding: + | True
+-3 QuadraticField no embedding: * | True
+-3 QuadraticField no embedding: 3 | I + 3
+-3 QuadraticField None: QQbar | ValueError
+-3 QuadraticField None: == | (False, False, True, False)
+-3 QuadraticField None: + | TypeError
+-3 QuadraticField None: * | TypeError
+-3 QuadraticField None: 3 | TypeError
+-3 QuadraticField I: QQbar | (1.732050807568878?*I, True, True)
+-3 QuadraticField I: == | (False, False, True, False)
+-3 QuadraticField I: + | True
+-3 QuadraticField I: * | True
+-3 QuadraticField I: 3 | I + 3
+-3 QuadraticField -I: QQbar | (-1.732050807568878?*I, True, True)
+-3 QuadraticField -I: == | (False, False, True, False)
+-3 QuadraticField -I: + | True
+-3 QuadraticField -I: * | True
+-3 QuadraticField -I: 3 | I + 3
+-3 QuadraticField CC(I): QQbar | (1.732050807568878?*I, True, True)
+-3 QuadraticField CC(I): == | (False, False, True, False)
+-3 QuadraticField CC(I): + | True
+-3 QuadraticField CC(I): * | True
+-3 QuadraticField CC(I): 3 | I + 3
+-3 QuadraticField -CC(I): QQbar | (-1.732050807568878?*I, True, True)
+-3 QuadraticField -CC(I): == | (False, False, True, False)
+-3 QuadraticField -CC(I): + | True
+-3 QuadraticField -CC(I): * | True
+-3 QuadraticField -CC(I): 3 | I + 3
+-3 QuadraticField QQbar(-I): QQbar | (-1.732050807568878?*I, True, True)
+-3 QuadraticField QQbar(-I): == | (False, False, True, False)
+-3 QuadraticField QQbar(-I): + | True
+-3 QuadraticField QQbar(-I): * | True
+-3 QuadraticField QQbar(-I): 3 | I + 3
+-3 QuadraticField 1.3 | ValueError
+-3 QuadraticField -1.3 | ValueError
+-3 NumberField I: QQbar | (1.732050807568878?*I, True, True)
+-3 NumberField I: == | (False, False, True, False)
+-3 NumberField I: + | True
+-3 NumberField I: * | True
+-3 NumberField I: 3 | I + 3
+-3 NumberField -I: QQbar | (-1.732050807568878?*I, True, True)
+-3 NumberField -I: == | (False, False, True, False)
+-3 NumberField -I: + | True
+-3 NumberField -I: * | True
+-3 NumberField -I: 3 | I + 3
+-3 NumberField CC(I): QQbar | (1.732050807568878?*I, True, True)
+-3 NumberField CC(I): == | (False, False, True, False)
+-3 NumberField CC(I): + | True
+-3 NumberField CC(I): * | True
+-3 NumberField CC(I): 3 | I + 3
+-3 NumberField -CC(I): QQbar | (-1.732050807568878?*I, True, True)
+-3 NumberField -CC(I): == | (False, False, True, False)
+-3 NumberField -CC(I): + | True
+-3 NumberField -CC(I): * | True
+-3 NumberField -CC(I): 3 | I + 3
+-3 NumberField QQbar(-I): QQbar | (-1.732050807568878?*I, True, True)
+-3 NumberField QQbar(-I): == | (False, False, True, False)
+-3 NumberField QQbar(-I): + | True
+-3 NumberField QQbar(-I): * | True
+-3 NumberField QQbar(-I): 3 | I + 3
+-3 NumberField 1.3 | ValueError
+-3 NumberField -1.3 | ValueError
+2 QuadraticField None: QQbar | ValueError
+2 QuadraticField None: == | (False, False, True, False)
+2 QuadraticField None: + | TypeError
+2 QuadraticField None: * | TypeError
+2 QuadraticField None: 3 | TypeError
+2 QuadraticField 1.3: QQbar | (1.414213562373095?, True, True)
+2 QuadraticField 1.3: == | (False, False, True, False)
+2 QuadraticField 1.3: + | True
+2 QuadraticField 1.3: * | True
+2 QuadraticField 1.3: 3 | I + 3
+2 QuadraticField -1.3: QQbar | (-1.414213562373095?, True, True)
+2 QuadraticField -1.3: == | (False, False, True, False)
+2 QuadraticField -1.3: + | True
+2 QuadraticField -1.3: * | True
+2 QuadraticField -1.3: 3 | I + 3
+2 NumberField None: QQbar | ValueError
+2 NumberField None: == | (False, False, True, False)
+2 NumberField None: + | TypeError
+2 NumberField None: * | TypeError
+2 NumberField None: 3 | TypeError
+2 NumberField I: QQbar | (-1.414213562373095?, True, True)
+2 NumberField I: == | (False, False, True, False)
+2 NumberField I: + | True
+2 NumberField I: * | True
+2 NumberField I: 3 | I + 3
+2 NumberField -I: QQbar | (-1.414213562373095?, True, True)
+2 NumberField -I: == | (False, False, True, False)
+2 NumberField -I: + | True
+2 NumberField -I: * | True
+2 NumberField -I: 3 | I + 3
+2 NumberField CC(I): QQbar | (-1.414213562373095?, True, True)
+2 NumberField CC(I): == | (False, False, True, False)
+2 NumberField CC(I): + | True
+2 NumberField CC(I): * | True
+2 NumberField CC(I): 3 | I + 3
+2 NumberField -CC(I): QQbar | (-1.414213562373095?, True, True)
+2 NumberField -CC(I): == | (False, False, True, False)
+2 NumberField -CC(I): + | True
+2 NumberField -CC(I): * | True
+2 NumberField -CC(I): 3 | I + 3
+2 NumberField QQbar(-I): QQbar | (-1.414213562373095?, True, True)
+2 NumberField QQbar(-I): == | (False, False, True, False)
+2 NumberField QQbar(-I): + | True
+2 NumberField QQbar(-I): * | True
+2 NumberField QQbar(-I): 3 | I + 3
+2 NumberField 1.3: QQbar | (1.414213562373095?, True, True)
+2 NumberField 1.3: == | (False, False, True, False)
+2 NumberField 1.3: + | True
+2 NumberField 1.3: * | True
+2 NumberField 1.3: 3 | I + 3
+2 NumberField -1.3: QQbar | (-1.414213562373095?, True, True)
+2 NumberField -1.3: == | (False, False, True, False)
+2 NumberField -1.3: + | True
+2 NumberField -1.3: * | True
+2 NumberField -1.3: 3 | I + 3
+Number Field in j with defining polynomial x^2 + 1 with j = -I j False
+Number Field in j with defining polynomial x^2 + 1 with j = 1*I j False
+Number Field in j with defining polynomial x^2 - 2 with j = -1.414213562373095? j False
+Number Field in j with defining polynomial x^2 + 3 with j = 1.732050807568878?*I j False

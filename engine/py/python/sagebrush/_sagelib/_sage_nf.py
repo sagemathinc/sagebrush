@@ -409,6 +409,7 @@ class NumberField_absolute(_ParentMethods):
         # NumberField of the cyclotomic polynomial)
         return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
+                and getattr(other, "_emb_given", False) == getattr(self, "_emb_given", False)
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
@@ -1208,7 +1209,7 @@ def _latex_name(K):
     """The generator's name in LaTeX, as Sage writes it."""
     f = K._f
     emb = getattr(K, "_emb", None)
-    if emb and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
+    if emb and not getattr(K, "_emb_given", False) and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
         # QuadraticField(D), embedded at the positive (or upper) root; a
         # field embedded at -sqrt(D) (QQ[-sqrt(2)], QQ[-I]) keeps its name
         return "\\sqrt{%d}" % (-f[0])
@@ -2275,7 +2276,27 @@ def NumberField(polynomial, name=None, names=None, **kwds):
     mpoly = _sys.modules.get("_sage_mpoly")
     if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
         raise ValueError("var must be one of the generators of the parent polynomial ring")
-    return _unique(NumberField_absolute(polynomial, str(name)))
+    K = NumberField_absolute(polynomial, str(name))
+    if kwds.get("embedding") is not None and K._n == 2 and K._f[1] == 0 and K._f[2] == 1 and _F(K._f[0]).denominator == 1:
+        # (another polynomial's embedding is not kept: its elements' conversion to QQbar is refused)
+        K._emb = _quadratic_embedding(int(-K._f[0]), kwds["embedding"])
+        K._emb_given = True
+    return _unique(K)
+
+
+def _quadratic_embedding(D, embedding):
+    """The root of x^2 - D nearest to embedding, as Sage prints it; at the same distance, the smaller root."""
+    if D < 0 and (_sa()._real_kind(embedding) is not None or isinstance(embedding, (int, _F))
+                  or type(embedding).__name__ in ("Integer", "Rational", "AlgebraicReal")):
+        raise ValueError("x^2 + %d has no real roots" % -D)
+    part = getattr(embedding, "real" if D > 0 else "imag", embedding)
+    part = part() if callable(part) else part
+    if D == -1 and not _inexact_number(embedding):
+        root = "I"  # (Sage: an exact I prints as I, an approximate one as 1*I)
+    else:
+        r = _sa().isqrt(abs(D))
+        root = (str(r) if r * r == abs(D) else _interval_repr_sqrt(abs(D))) + ("*I" if D < 0 else "")
+    return root if part > 0 else "-" + root
 
 
 # one field per (defining polynomial, name, embedding), as in Sage: two calls
@@ -2285,7 +2306,7 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_emb_given", False), getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old

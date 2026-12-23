@@ -1059,6 +1059,9 @@ class AlgebraicNumber:
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
+        K = getattr(o, "_K", None)
+        if K is not None and getattr(K, "_emb", K) is None and getattr(K, "_cyclotomic_order", None) is None and getattr(K, "_qqbar_embedding", None) is None:
+            return None  # (a number field without an embedding: QQbar(j) converts, j + QQbar(I) has no common parent, as in Sage)
         try:
             c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
