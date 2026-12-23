@@ -1709,6 +1709,9 @@ class MPolynomial:
                 return None
         if type(o).__name__ == "Series":
             return None  # (the series decides: read as a number it lost its other terms)
+        if type(o).__name__ == "Polynomial_nf" and not (o._ring._base is R._base and o._ring._name in R._names):
+            # (R(o) converts a rational constant, but K[t] has no canonical map to QQ[x, y])
+            return None
         ff = _sys.modules.get("_sage_ff")
         if ff is not None and isinstance(o, ff.Polynomial_ff) and R._base in (_sa().ZZ, _sa().QQ):
             # (R(o) lifts the coefficients; GF(5)[t] has no canonical map to
@@ -1724,7 +1727,7 @@ class MPolynomial:
         and a rational scalar (x + 1/2 is in QQ[x, y], as in Sage) or a
         polynomial over a larger base; None otherwise."""
         R = self._ring
-        if R._base is not _sa().ZZ or type(o).__name__ == "Series":
+        if R._base is not _sa().ZZ or type(o).__name__ in ("Series", "Polynomial_nf"):
             return None
         try:
             if isinstance(o, MPolynomial):
@@ -1843,6 +1846,8 @@ class MPolynomial:
             return R.fraction_field()(self) / o
         o2 = self._coerce(o)
         if o2 is None:
+            if type(o).__name__ == "Polynomial_nf" and not o and o._ring._name in R._names:
+                raise ZeroDivisionError()
             return NotImplemented
         if not o2._d:
             raise ZeroDivisionError("rational division by zero")
@@ -1858,6 +1863,8 @@ class MPolynomial:
     def __rtruediv__(self, o):
         if not self._d:
             raise ZeroDivisionError()
+        if type(o).__name__ == "Polynomial_nf" and self._coerce(o) is None:
+            return NotImplemented
         return self._ring.fraction_field()(self._ring(o), self)
 
     def __floordiv__(self, o):
