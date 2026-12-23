@@ -16,6 +16,10 @@ def seeded(name, data=b"xy"):
     return p
 def got(p):
     return open(p, "rb").read()
+def other(p, data):
+    # (another writer's append, by a descriptor: an open() to append first writes what a held appender holds, a
+    # documented divergence, test/file-once.test.ts's row 10)
+    fd = os.open(p, os.O_WRONLY | os.O_APPEND); os.write(fd, data); os.close(fd)
 
 MODES = (("a", str), ("a+", str), ("ab", str.encode), ("ab+", str.encode))
 for m, enc in MODES:
@@ -359,8 +363,7 @@ def empty_reads_write_nothing():
             h = open(p, "ab+")
             h.write(b"abc")
             r = getattr(h, how)(0)
-            with open(p, "ab") as g:
-                g.write(b"X")
+            other(p, b"X")
             h.close()
             rows.append((name, how, r, got(p)))
             # (the other writer truncating: the appends written at close come after its bytes)
@@ -413,7 +416,7 @@ def bad_arguments_first():
             else: a.readinto(b"x")
         except TypeError:
             out.append(what + " TypeError")
-        b = open(p, "ab"); b.write(b"B"); b.close()
+        other(p, b"B")
         out.append(a.tell()); a.close(); out.append(got(p))
     return out
 show("append ab+: write, a bad seek/read/readline/readinto argument, another appender", bad_arguments_first)
@@ -501,7 +504,7 @@ def own_append_then_eof_reads():
     # file's end, so the reads read nothing and truncate() cuts nothing; TESTS at 10dc5d53)
     p = seeded("oa", b"xy\n")
     h = open(p, "ab+"); h.read(); h.write(b"own\n")
-    g = open(p, "ab"); g.write(b"O" * 9000); g.close()
+    other(p, b"O" * 9000)
     x = h.read(2); y = h.read(2); t = h.tell(); r = h.truncate(); h.close()
     b = got(p)
     return x, y, t, r, len(b), b[-6:]
@@ -555,14 +558,15 @@ def pending_after_buffered_read():
     # this appender's at its close; TESTS at 38a37004)
     out = []
     for how in ("read", "seek", "readinto", "readline"):
-        for other in ("wb", "ab"):
-            p = seeded("pb" + how + other, b"ab\ncdef")
+        for mode in ("wb", "ab"):
+            p = seeded("pb" + how + mode, b"ab\ncdef")
             h = open(p, "ab+"); h.seek(0); h.read(2); h.write(b"Q")
             if how == "read": h.read(1)
             elif how == "seek": h.seek(1)
             elif how == "readinto": h.readinto(bytearray(1))
             else: h.readline()
-            g = open(p, other); g.write(b"new"); g.close()
+            if mode == "ab": other(p, b"new")
+            else: g = open(p, mode); g.write(b"new"); g.close()
             h.close(); out.append(got(p))
     return out
 show("append ab+: read(2), write, a read or seek the buffer serves, another handle writes, close", pending_after_buffered_read)
@@ -600,12 +604,14 @@ def read1_all_defers():
     # (read1() and read1(-1) serve what is buffered and write nothing pending)
     out = []
     for sz in (None, -1):
-        for other in ("wb", "ab"):
-            p = seeded("rd%s%s" % (sz, other), b"abcdef")
+        for mode in ("wb", "ab"):
+            p = seeded("rd%s%s" % (sz, mode), b"abcdef")
             h = open(p, "ab+"); h.seek(0); h.read(2); h.write(b"Q")
             if sz is None: h.read1()
             else: h.read1(-1)
-            g = open(p, other); g.write(b"P" if other == "ab" else b"new"); g.close(); h.close(); out.append(got(p))
+            if mode == "ab": other(p, b"P")
+            else: g = open(p, mode); g.write(b"new"); g.close()
+            h.close(); out.append(got(p))
     return out
 show("append ab+: read(2), write, read1() or read1(-1), another handle writes, close", read1_all_defers)
 def codex_16_17_18():

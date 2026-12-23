@@ -36,6 +36,9 @@ Copyright (c) 2001 Python Software Foundation. See
   `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
   clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
   no thread locks, and codecs over `bytes.decode`).
+- `lib/_pyjs_open.py`: `BufferedWriter` and `BufferedRandom` are CPython 3.14.10's `Modules/_io/bufferedio.c`, ported
+  to Python over a descriptor and changed (the PSF License's clause 3 on derivative works: no thread locks, and
+  unwritten files are remembered and written before their file is opened again).
 - `lib/_codecs_stream.py`: CPython 3.14.10's `Lib/codecs.py` `StreamReader`, `StreamWriter` and `StreamReaderWriter`,
   changed (the PSF License's clause 3 on derivative works): docstrings dropped, and each encoding's reader and writer
   made over `lib/_io_text.py`'s incremental codecs.

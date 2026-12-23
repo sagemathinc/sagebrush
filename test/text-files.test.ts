@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Files open for writing (lib/_pyjs_open.py over lib/_io_text.py's TextIOWrapper): positions and sizes in bytes, a write
@@ -35,8 +36,7 @@ test("a flush writes what changed, and telling after each line decodes the file 
     "W = [0]",
     "class F:",
     "    def __getattr__(self, k): return getattr(_fs, k)",
-    "    def write(self, p, d, a): W[0] += len(d); return _fs.write(p, d, a)",
-    "    def write_at(self, p, d, n): W[0] += len(d); return _fs.write_at(p, d, n)",
+    "    def hwrite(self, h, d): W[0] += len(d); return _fs.hwrite(h, d)",
     "M._fs = F()",
     "for m in ('w', 'a', 'r+', 'wb'):",
     "    W[0] = n = 0",
@@ -55,4 +55,31 @@ test("a flush writes what changed, and telling after each line decodes the file 
     "    print(m, n, last == size, R[0] < 6 * size)",
   ].join("\n");
   assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "w True\na True\nr+ True\nwb True\nr 20000 True True\nr+ 20000 True True");
+});
+
+// (the links are made here: the os module has no link or symlink)
+test("an open file is the file, not its path: a folder reached through a symbolic link and renamed, a hard link's other name, names that are no UTF-8", () => {
+  const src = [
+    "import os",
+    "f = open('ln/x', 'w'); f.write('1'); f.flush(); os.rename('dd', 'ee'); f.write('2'); f.close(); print(open('ee/x').read())",
+    "f = open('h1', 'w'); f.write('1'); os.remove('h1'); f.close(); print(open('h2').read(), os.path.exists('h1'))",
+    "f = open('k1', 'w'); f.write('ab'); f = None; g = open('k2', 'a'); g.write('c'); g.close(); print(open('k1').read())",
+    "open(b'n\\xff', 'wb').write(b'1'); f = open('n\\ufffd', 'wb'); f.write(b'2'); f.close(); print(open(b'n\\xff', 'rb').read(), open('n\\ufffd', 'rb').read())",
+  ].join("\n");
+  const run = (cmd: string, args: string[]) => {
+    const d = mkdtempSync(join(tmpdir(), "text-files-"));
+    try {
+      mkdirSync(join(d, "dd"));
+      symlinkSync("dd", join(d, "ln"));
+      for (const n of ["h", "k"]) {
+        writeFileSync(join(d, `${n}1`), "");
+        linkSync(join(d, `${n}1`), join(d, `${n}2`));
+      }
+      return execFileSync(cmd, [...args, src], { encoding: "utf8", cwd: d, stdio: ["ignore", "pipe", "ignore"] });
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  };
+  // (CPython 3.14.10's lines)
+  assert.equal(run(process.execPath, [CLI, "-c"]), "12\n1 False\nabc\nb'1' b'2'\n");
 });

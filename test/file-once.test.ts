@@ -22,7 +22,7 @@ const cases = (name: string) => {
   for (let i = 0; i < Math.max(w.length, g.length); i++) assert.equal(g[i], w[i], `${name} line ${i + 1}`);
 };
 // a pyjs program's output; its directory is D (a fresh one), and COUNT
-// counts TextFile and BinaryFile constructions (a file object made: the
+// counts TextFile, BinaryFile and FileIO constructions (a file object made: the
 // site declined), patched in before the program runs
 const PRELUDE = `
 import os, sys, _pyjs_open
@@ -44,6 +44,7 @@ def _counting(cls):
     cls.__init__ = counted
 _counting(_pyjs_open.TextFile)
 _counting(_pyjs_open.BinaryFile)
+_counting(_pyjs_open.FileIO)
 `;
 function py(src: string, args: string[] = []): string {
   const d = mkdtempSync(join(tmpdir(), "file-once-"));
@@ -406,17 +407,17 @@ class Keeping(dict):
     def __setitem__(self, k, v):
         called.append("_unwritten")
         dict.__setitem__(self, k, v)
-saved = (_pyjs_open.open, _pyjs_open.TextFile.write, _pyjs_open._Mixin._write, _pyjs_open._Mixin.flush, _pyjs_open._unwritten, _fs.write, _fs.isdir)
+saved = (_pyjs_open.open, _pyjs_open.TextFile.write, _pyjs_open.FileIO.write, _pyjs_open.BufferedWriter.flush, _pyjs_open._unwritten, _fs.hwrite, _fs.hold)
 _pyjs_open.open = never("_pyjs_open.open")
 _pyjs_open.TextFile.write = never("TextFile.write")
-_pyjs_open._Mixin._write = never("_Mixin._write")
-_pyjs_open._Mixin.flush = never("_Mixin.flush")
+_pyjs_open.FileIO.write = never("FileIO.write")
+_pyjs_open.BufferedWriter.flush = never("BufferedWriter.flush")
 _pyjs_open._unwritten = Keeping()
-_fs.write = never("_fs.write")
-_fs.isdir = never("_fs.isdir")
+_fs.hwrite = never("_fs.hwrite")
+_fs.hold = never("_fs.hold")
 F = P("dep"); M = "w"; S = "dep"
 n = open(F, M).write(S)
-(_pyjs_open.open, _pyjs_open.TextFile.write, _pyjs_open._Mixin._write, _pyjs_open._Mixin.flush, _pyjs_open._unwritten, _fs.write, _fs.isdir) = saved
+(_pyjs_open.open, _pyjs_open.TextFile.write, _pyjs_open.FileIO.write, _pyjs_open.BufferedWriter.flush, _pyjs_open._unwritten, _fs.hwrite, _fs.hold) = saved
 print(n, sz(F), called)
 real = builtins.open
 def replaced(f, m):
@@ -567,6 +568,62 @@ test("the web build's fs holds the opened file: S renaming it and recreating the
   assert.deepEqual(r.changes, [["/n", ""], ["/n", "hi"]]);
 });
 
+// (open()'s descriptors in the browser: in its memory, and a workspace's, whose page answers each request here from a map
+// of files with an identity and a revision)
+for (const where of ["memory", "workspace"])
+  test(`open()'s held descriptors in the web build's fs (${where}): a rename followed, a removed or replaced file still read and written, truncation, another's writes`, () => {
+    const r = shimRun(`
+      const F = new Map(); let ids = 0;
+      const bad = (code) => { const e = new Error(code); e.code = code; throw e; };
+      const at = (a) => { const f = F.get(a.path); return !f || (a.fid && f.fid !== a.fid) ? bad(f ? "ECONFLICT" : "ENOENT") : f; };
+      const put = (f, d) => { f.d = d; f.rev++; return { fid: f.fid, rev: f.rev, size: d.length }; };
+      const page = {
+        openw: (a) => { let f = F.get(a.path); if (!f) { if (!a.create) bad("ENOENT"); F.set(a.path, f = { fid: "f" + ids++, rev: 1, d: Buffer.alloc(0) }); } else if (a.trunc) put(f, Buffer.alloc(0)); return { fid: f.fid, rev: f.rev, size: f.d.length }; },
+        open: (a) => { const f = at(a); return { fid: f.fid, rev: f.rev, size: f.d.length }; },
+        stat: (a) => { const f = at(a); return { kind: "file", size: f.d.length, mtime: 1, fid: f.fid, rev: f.rev }; },
+        read: (a) => at(a).d.subarray(a.pos, a.pos + a.max),
+        write: (a, b) => {
+          const body = Buffer.from(b);
+          if (a.mode === "replace" && !F.has(a.path)) F.set(a.path, { fid: "f" + ids++, rev: 0, d: body });
+          const f = at(a);
+          if (a.mode === "append") return put(f, Buffer.concat([f.d, body]));
+          if (a.mode === "replace") return put(f, body);
+          if (a.rev !== f.rev) bad("ECONFLICT");
+          const out = Buffer.alloc(Math.max(f.d.length, a.pos + body.length)); f.d.copy(out); body.copy(out, a.pos); return put(f, out);
+        },
+        remove: (a) => { at(a); F.delete(a.path); return {}; },
+        rename: (a) => { const f = F.get(a.from); if (!f) bad("ENOENT"); F.delete(a.from); F.set(a.to, f); return {}; },
+      };
+      if (${JSON.stringify(where)} === "workspace") shim.mediate({ request: (h, o) => { const v = page[h.op](h.args, o?.body); return v instanceof Uint8Array ? { bytes: v } : { json: v }; } }, () => { throw new Error("stopped"); });
+      else shim.mkdirSync("/w");
+      const out = {}, b = (t) => new TextEncoder().encode(t), RW = 2, CREAT = 64, TRUNC = 512, APPEND = 1024;
+      const open = (p, fl) => { const fd = shim.openSync(p, fl); shim.holdFd(fd); return fd; };
+      const all = (fd) => { const was = shim.seekFd(fd, 0, 1); shim.seekFd(fd, 0, 0); const t = new TextDecoder().decode(shim.readFd(fd, 1000)); shim.seekFd(fd, was, 0); return t; };
+      let h = open("/w/a", RW | CREAT | TRUNC);
+      shim.writeSync(h, b("one")); shim.renameSync("/w/a", "/w/b"); shim.writeSync(h, b("two"));
+      out.renamed = [txt("/w/b"), shim.existsSync("/w/a")];
+      shim.unlinkSync("/w/b"); shim.writeSync(h, b("!")); shim.writeFileSync("/w/b", b("new"));
+      out.removed = [all(h), txt("/w/b")];
+      shim.closeSync(h);
+      h = open("/w/b", RW); shim.writeFileSync("/w/c", b("cc")); shim.renameSync("/w/c", "/w/b"); shim.writeSync(h, b("N"));
+      out.replaced = [all(h), txt("/w/b")];
+      shim.closeSync(h);
+      h = open("/w/b", RW); const g = open("/w/b", RW | APPEND);
+      const s0 = shim.stampFd(h, true);
+      shim.writeSync(g, b("GG")); out.stamp = s0 !== shim.stampFd(h, true);
+      shim.writeSync(h, b("H")); out.both = txt("/w/b");
+      shim.ftruncateSync(h, 2); shim.ftruncateSync(h, 4); shim.writeSync(g, b("e")); shim.writeSync(h, b("I"));
+      out.cut = Array.from(shim.readFileSync("/w/b"));
+      console.log(JSON.stringify(out));
+    `);
+    assert.deepEqual(r.renamed, ["onetwo", false]);
+    assert.deepEqual(r.removed, ["onetwo!", "new"]);
+    assert.deepEqual(r.replaced, ["New", "cc"]);
+    assert.equal(r.stamp, true);
+    assert.equal(r.both, "HcGG");
+    assert.deepEqual(r.cut, [72, 73, 0, 0, 101]);
+  });
+
 test("S may not suspend the frame while the file is held: a yield in a lambda's default (positional or keyword-only) is no site; one in its body is (CORR-FV-R3-2)", () => {
   const { compile } = require(__dirname + "/../src/compile.js");
   const site = (line: string) => compile(`def g():\n    ${line}\n`, "t.py", "__main__").code.includes("fileOnceBegin");
@@ -647,7 +704,7 @@ M = "w"
 # a held file's flush writes what it holds where it was written, and no more (CPython: 'ABBB', the same)
 F = P("whole"); f = open(F, "w"); f.write("A"); open(F, M).write("BBBB"); f.close()
 print(1, repr(open(F).read()))
-# a file released by rebinding is still pending (CPython: 'AB')
+# a file released by rebinding is written at the next open() to append or read (CPython: 'AB', the same)
 F = P("rebind"); f = open(F, "a"); f.write("A"); f = None; open(F, "a").write("B"); _pyjs_open._flush_all()
 print(2, repr(open(F).read()))
 # a write inside a larger expression is not a site: its file is written at the next open() of its path, as CPython's
@@ -661,6 +718,8 @@ print(4, repr(open(P("lam")).read()))
 F = P("held"); h = open(F, "w"); h.write("x"); print(8, repr(open(F).read())); h.close()
 # so is a held appender (CPython: '')
 F = P("happ"); h = open(F, "a"); h.write("x"); print(9, repr(open(F).read())); h.close()
+# so is one still held, before what a later append writes, where CPython's buffer writes it after (CPython: 'BA')
+F = P("order"); h = open(F, "a"); h.write("A"); open(F, "a").write("B"); h.close(); print(10, repr(open(F).read()))
 _pyjs_open._flush_all()
 print(5, repr(open(P("nested")).read()), repr(open(P("lam")).read()))
 # a declined site's write method is looked up after S is evaluated, as any
@@ -687,5 +746,5 @@ try:
 except FileNotFoundError:
     print(6, "refused")
 `);
-  assert.deepEqual(out.split("\n"), ["1 'ABBB'", "2 'BA'", "3 1 'x'", "4 'x'", "8 'x'", "9 'x'", "5 'x' 'x'", "7 installed by S", "6 refused"]);
+  assert.deepEqual(out.split("\n"), ["1 'ABBB'", "2 'AB'", "3 1 'x'", "4 'x'", "8 'x'", "9 'x'", "10 'AB'", "5 'x' 'x'", "7 installed by S", "6 refused"]);
 });

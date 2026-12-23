@@ -65,9 +65,6 @@ import fvmod
 print("12 then imported:", fvmod.VALUE)
 
 # --- held files: visible at close, as CPython's buffer
-p = P("a"); open(p, "w").close()
-g = open(p, "a"); g.write("A"); open(p, "a").write("B"); g.close()
-print("13 held appender, temporary append, close:", repr(open(p).read()))
 p = P("r"); h = open(p, "w"); h.write("x"); h.close()
 print("14b after close:", repr(open(p).read()))
 # (a held writer read back before its close: Sagebrush writes it at the open, as it does a dropped file's; the

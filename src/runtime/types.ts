@@ -4408,7 +4408,8 @@ const grow = (b: PyByteArray, extra: number) => {
 // (b += x is in place, as CPython's bytearray_iconcat: every name of b sees it, and a loop of them is linear)
 method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
   const add = O.bufferOf(x);
-  if (add === undefined) raise(T.TypeError, `can't concat ${typeName(x)} to ${typeName(b)}`);
+  // (x's own __radd__ is asked before the concatenation is refused, as CPython's +=)
+  if (add === undefined) return NotImplemented;
   const n = add.length;
   if (n === 0) return b;
   checkResizable(b);

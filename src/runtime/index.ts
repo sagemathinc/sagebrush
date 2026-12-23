@@ -840,10 +840,10 @@ B.builtins.open = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importM
 B.builtins.open.$kw = (pos: any[], names: string[], values: any[]) => Obj.callKw(Obj.getattr(M.importModule("_pyjs_open"), "open"), pos, names, values);
 // (open(F, M).write(S) with plain operands checks open by this identity: file-once.ts)
 FO.setCanonicalOpen(B.builtins.open);
-// (an open(F, "w").write(S) site's truncation, counted by _pyjs_open once that module is loaded: before, no writer exists)
-FO.setTruncated((f: string): void => {
+// (an open(F, M).write(S) site, told to _pyjs_open once that module is loaded: before, no writer exists)
+FO.setStatement((f: string, append: boolean): void => {
   const m = Obj.dictGet(M.sysModules, "_pyjs_open");
-  if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_truncated"), [f]);
+  if (m !== undefined && m !== null) Obj.callObj(Obj.getattr(m, "_statement"), [f, append]);
 });
 // help(obj), and obj? / obj?? in interactive input: lib/_pyjs_help.py
 B.builtins.help = Obj.builtin((...a: any[]) => Obj.callObj(Obj.getattr(M.importModule("_pyjs_help"), "help"), a), "help");

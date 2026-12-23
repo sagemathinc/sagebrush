@@ -2432,7 +2432,16 @@ newBuiltinModule("gc", (m) => {
 let virtualCwd: string | null = null;
 const cwd = (): string => virtualCwd ?? process.cwd();
 const atCwd = (p: any): any => (virtualCwd !== null && typeof p === "string" && !p.startsWith("/") ? (p === "." || p === "" ? virtualCwd : virtualCwd.replace(/\/$/, "") + "/" + p) : p);
-const at = (p: any): any => (confineRoots === null ? atCwd(p) : confined(atCwd(p)));
+const pathAt = (p: any): any => (confineRoots === null ? atCwd(p) : confined(atCwd(p)));
+// (a name that isn't UTF-8, its odd bytes as os.fsdecode's surrogates: the bytes themselves, which node would write as
+// U+FFFD, one file for all such names. A browser's names are strings)
+const ODD_NAME = /[\udc80-\udcff]/u;
+const at = (p: any): any => {
+  const q = pathAt(p);
+  if (typeof q !== "string" || !ODD_NAME.test(q) || typeof require("fs").seekFd === "function") return q;
+  const B = (globalThis as any).Buffer;
+  return B.concat(q.split(/([\udc80-\udcff]+)/u).map((t: string, i: number) => (i % 2 ? B.from([...t].map((c) => c.charCodeAt(0) - 0xdc00)) : B.from(t))));
+};
 
 // ------------------------------------------------------------------ confinement (`notebook run --confine`)
 // A run confined to its roots (an agent's Delegate task: its work folder and its run's temporary folder).  Every path
@@ -2521,13 +2530,13 @@ export function confinedPath(roots: string[], base: string, p: string): string {
   return inRoot(end) ? end : refuse(p);
 }
 // (open(F, M).write(S)'s native step, file-once.ts, opens the path _fs would)
-export const hostPath = (p: string): string => at(p);
+export const hostPath = (p: string): any => at(p);
 // (a path as this working directory resolves it: the importer's too,
 // compile.ts, so that sys.path's relative entries follow os.chdir)
-export const cwdPath = (p: string): string => at(p);
+export const cwdPath = (p: string): string => pathAt(p);
 function chdir(p: string) {
   try {
-    process.chdir(at(p));
+    process.chdir(pathAt(p));
     if (virtualCwd !== null) virtualCwd = process.cwd();
   } catch (e: any) {
     if (e?.code !== "ERR_WORKER_UNSUPPORTED_OPERATION") throw e;
@@ -2573,91 +2582,234 @@ export const oserr = (e: any, path: string): never => {
   throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, e.code === "ENOENT" ? "No such file or directory" : STRERROR[e.code] ?? String(e.message), path]));
 };
 
-// The files open() has writers on: each writer's [path, key], its path absolute, its key the file's device and inode.
-// A writer writes by path, so os.rename and os.replace give the writers of the file they move its new path, and one
-// removed or replaced leaves its writers no path (null): as CPython's descriptors, which stay with the file (#14444).
-const writers = new Map<string, Set<any[]>>();
-const fileKey = (p: string, follow = false): string | null => {
+// (the CLI's descriptors are the host's; their positions are kept here, as node has no lseek: reads and writes at the
+// position, an O_APPEND descriptor's writes at the end, as the kernel puts them: os.open's, and open()'s of one of them)
+interface FdPos { pos: number; append: boolean }
+const cliPos = new Map<number, FdPos>();
+
+// open()'s files that can write (lib/_pyjs_open.py's FileIO): each holds a descriptor from its open to its close, or
+// until it is collected, as CPython's do, so a rename, a removal or a change of permissions leaves it its file (#14444).
+// A program that drops thousands of them before any is collected would run out of descriptors: past HELD_MAX, the one used
+// longest ago is closed while its path still names its file, and opened again at its next use
+interface HeldFile {
+  fd: number;
+  path: any;
+  flags: number;
+  key: [number, number, number] | null; // (device, inode, permissions; null for what isn't a regular file)
+  at: FdPos | null; // (null: a stream, no position)
+  seq: boolean; // (a descriptor another program or the host opened: its position is the kernel's until a seek)
+  lent: boolean;
+}
+const HELD_MAX = 200;
+const heldFiles = new Map<number, HeldFile>();
+const heldOpen = new Set<number>(); // (the handles with a descriptor that may be closed and opened again, by last use)
+let nextHeld = 1;
+const heldGone = new FinalizationRegistry<number>((h) => letGo(h, true));
+function letGo(h: number, close: boolean): any {
+  const f = heldFiles.get(h);
+  heldFiles.delete(h);
+  heldOpen.delete(h);
+  if (f === undefined || f.fd < 0 || (f.lent && !close)) return null;
+  cliPos.delete(f.fd);
+  checkedFds.delete(f.fd);
+  require("fs").closeSync(f.fd);
+  return null;
+}
+function lendDescriptors(most: number): void {
   const fs = require("fs");
+  for (const h of heldOpen) {
+    if (heldOpen.size <= most) return;
+    const f = heldFiles.get(h)!;
+    heldOpen.delete(h);
+    let st: any;
+    try { st = fs.statSync(f.path); } catch { continue; } // (no name for it now: kept open)
+    if (st.dev !== f.key![0] || st.ino !== f.key![1] || st.mode !== f.key![2]) continue;
+    fs.closeSync(f.fd);
+    f.fd = -1;
+  }
+}
+function openHeld(path: any, flags: number): number {
+  const fs = require("fs");
+  if (heldOpen.size >= HELD_MAX) lendDescriptors(HELD_MAX - 1);
   try {
-    const st = follow || typeof fs.lstatSync !== "function" ? fs.statSync(p) : fs.lstatSync(p);
-    return st.ino ? `${st.dev}:${st.ino}` : null;
-  } catch {
-    return null;
+    return fs.openSync(path, flags, 0o666);
+  } catch (e: any) {
+    if ((e?.code !== "EMFILE" && e?.code !== "ENFILE") || heldOpen.size === 0) throw e;
+    lendDescriptors(heldOpen.size >> 1);
+    return fs.openSync(path, flags, 0o666);
   }
-};
-const fileGone = (key: string | null, p: string, links: number) => {
-  if (key === null) return;
-  // (with another hard link the file is still there: only a writer that opened it as p has no name for it now)
-  const at = links > 1 ? require("path").resolve(cwd(), p) : null;
-  for (const w of writers.get(key) ?? []) if (at === null || w[0] === at) w[0] = null;
-  // (no longer looked for: a new file may be given the same inode)
-  if (at === null) writers.delete(key);
-};
-const linksOf = (p: string): number => {
-  try { return require("fs").lstatSync(p).nlink ?? 1; } catch { return 1; }
-};
-const moveFile = (a: string, b: string) => {
-  const fs = require("fs");
-  if (writers.size === 0) return fs.renameSync(a, b);
-  const from = fileKey(a), over = fileKey(b), links = linksOf(b);
-  fs.renameSync(a, b);
-  // (two links of one file: rename does nothing)
-  if (from !== null && from === over) return;
-  fileGone(over, b, links);
-  const path = require("path"), A = path.resolve(cwd(), a), B = path.resolve(cwd(), b);
-  for (const [key, ws] of writers) for (const w of ws) {
-    if (key === from) w[0] = B;
-    else if (typeof w[0] === "string" && w[0].startsWith(A + "/")) w[0] = B + w[0].slice(A.length);
-  }
-};
-const removeFile = (p: string) => {
-  const key = writers.size === 0 ? null : fileKey(p), links = key === null ? 1 : linksOf(p);
-  require("fs").unlinkSync(p);
-  fileGone(key, p, links);
+}
+function heldFile(h: any): HeldFile {
+  const n = Number(h), f = heldFiles.get(n);
+  if (f === undefined) throw Object.assign(new Error("EBADF"), { code: "EBADF", errno: -9 });
+  if (f.fd < 0) {
+    const fs = require("fs"), c = fs.constants;
+    const fd = openHeld(f.path, f.flags & ~(c.O_CREAT | c.O_EXCL | c.O_TRUNC));
+    const st = fs.fstatSync(fd);
+    if (st.dev !== f.key![0] || st.ino !== f.key![1]) {
+      fs.closeSync(fd);
+      throw Object.assign(new Error("EBADF"), { code: "EBADF", errno: -9 });
+    }
+    f.fd = fd;
+    heldOpen.add(n);
+  } else if (heldOpen.size > HELD_MAX / 2 && heldOpen.delete(n)) heldOpen.add(n);
+  return f;
+}
+// (a failed read or write of an open file: no name in it, as CPython's)
+const fderr = (e: any): never => {
+  if (e?.$cls !== undefined) throw e;
+  if (e?.memory) raise(T.MemoryError);
+  if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0]]));
+  if (e?.code === undefined || e.errno === undefined) throw e;
+  throw markRaised(callObj(e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : T.OSError, [-e.errno, STRERROR[e.code] ?? String(e.message)]));
 };
 
 newBuiltinModule("_fs", (m) => {
   const fs = require("fs");
-  // (a writer's file, as open() finds it: see writers)
-  fn(m, "track", (path: any) => {
-    if (typeof path !== "string") return [path, null];
-    let p: string = require("path").resolve(cwd(), at(path));
-    // (a symbolic link is followed at the open)
-    try { if (fs.lstatSync?.(p).isSymbolicLink()) p = fs.realpathSync(p); } catch {}
-    const w = [p, fileKey(p, true)];
-    if (w[1] !== null) (writers.get(w[1]) ?? writers.set(w[1], new Set()).get(w[1])!).add(w);
-    return w;
-  });
-  fn(m, "untrack", (w: any) => {
-    const ws = writers.get(w[1]);
-    if (ws?.delete(w) && ws.size === 0) writers.delete(w[1]);
-    return null;
-  });
-  // (data over the file's bytes at pos, the rest as it is, as a descriptor's write: a flush writes only what changed)
-  fn(m, "write_at", (path: string, data: any, pos: any) => {
+  const shim = typeof fs.seekFd === "function";
+  // (the file a path names, (device, inode), or None)
+  fn(m, "ident", (path: any) => {
     try {
-      const b = O.bufferOf(data)!, q = at(path), o = Number(pos);
-      if (typeof fs.seekFd === "function") {
-        // (the browser's file system: whole files)
-        const old: Uint8Array = fs.readFileSync(q);
-        if (o === old.length) return fs.appendFileSync(q, b), null;
-        const out = new Uint8Array(Math.max(old.length, o + b.length));
-        out.set(old);
-        out.set(b, o);
-        fs.writeFileSync(q, out);
-        return null;
-      }
-      const fd = fs.openSync(q, "r+");
-      try {
-        for (let k = 0; k < b.length; ) k += fs.writeSync(fd, b, k, b.length - k, o + k);
-      } finally {
-        fs.closeSync(fd);
-      }
+      const st = fs.statSync(at(typeof path === "string" ? path : unbox(path)));
+      return tuple([st.dev, st.ino]);
     } catch (e: any) {
-      return oserr(e, path);
+      if (e?.$cls !== undefined) throw e;
+      return null;
     }
+  });
+  // (s's size in UTF-8; -1 when a lone surrogate leaves it none)
+  fn(m, "utf8_size", (s: string) => {
+    let n = s.length;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c < 0x80) continue;
+      if (c < 0x800) n += 1;
+      else if (c < 0xd800 || c > 0xdfff) n += 2;
+      else if (c < 0xdc00 && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) (n += 2), i++;
+      else return -1;
+    }
+    return n;
+  });
+  const op = (name: string, f: (h: HeldFile, ...a: any[]) => any) =>
+    fn(m, name, (h: any, ...a: any[]) => {
+      try {
+        return f(heldFile(h), ...a);
+      } catch (e: any) {
+        return fderr(e);
+      }
+    });
+  // (file opened as mode says, owner the Python file that has it: its handle, whether it seeks, whether it is a terminal,
+  // and its (device, inode), None for what isn't a regular file)
+  fn(m, "hold", (file: any, mode: string, owner: any) => {
+    if (isinstance(file, T.str)) file = unbox(file);
+    const lent = typeof file !== "string";
+    try {
+      const up = mode.includes("+"), k = mode.includes("r") ? "r" : mode.includes("w") ? "w" : mode.includes("a") ? "a" : "x";
+      // (the browser's takes Linux's numbers)
+      const c = shim ? { O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024 } : fs.constants;
+      const flags = (up ? c.O_RDWR : c.O_WRONLY) | (k === "r" ? 0 : c.O_CREAT | (k === "w" ? c.O_TRUNC : k === "a" ? c.O_APPEND : c.O_EXCL));
+      const p = at(lent ? Number(O.index(file)) : file), node = require("path");
+      const path = lent ? null : typeof p === "string" ? node.resolve(cwd(), p) : p[0] === 47 ? p : (globalThis as any).Buffer.concat([(globalThis as any).Buffer.from(cwd() + "/"), p]);
+      if (shim && !lent && fs.existsSync(path) && fs.statSync(path).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
+      const fd: number = lent ? p : openHeld(path, flags);
+      if (shim && !lent) fs.holdFd(fd);
+      let st: any = null;
+      try { st = fs.fstatSync(fd); } catch (e: any) {
+        if (!shim || fd > 2) throw e; // (the page's standard streams have no stat)
+      }
+      const file1 = st !== null && st.isFile(), chr = st !== null && !!st.isCharacterDevice?.();
+      const tty = chr && isatty(fd);
+      const known = lent ? cliPos.get(fd) : undefined;
+      const h = nextHeld++;
+      heldFiles.set(h, {
+        fd, path, flags, lent, key: file1 ? [st.dev, st.ino, st.mode] : null, seq: lent && known === undefined,
+        at: file1 || (chr && !tty) ? known ?? { pos: k === "a" || (lent && !shim) ? st.size : 0, append: k === "a" } : null,
+      });
+      if (file1 && !lent && !shim) heldOpen.add(h);
+      heldGone.register(owner, h, owner);
+      const f = heldFiles.get(h)!;
+      if (shim && f.at !== null && k === "a") fs.seekFd(fd, 0, 2);
+      return tuple([h, f.at !== null, tty, file1 ? tuple([st.dev, st.ino]) : null]);
+    } catch (e: any) {
+      return lent ? fderr(e) : oserr(e, file);
+    }
+  });
+  fn(m, "unhold", (h: any, close: any) => {
+    try {
+      return letGo(Number(h), O.truth(close));
+    } catch (e: any) {
+      return fderr(e);
+    }
+  });
+  // (all of b at pos, or at the file's position; how much was written: less than all only when the rest failed)
+  const put = (f: HeldFile, b: Uint8Array, pos: number | null): number => {
+    let k = 0;
+    while (k < b.length) {
+      try {
+        const n = fs.writeSync(f.fd, b, k, b.length - k, pos === null ? null : pos + k);
+        if (!(n > 0)) throw Object.assign(new Error("EIO"), { code: "EIO", errno: -5 });
+        k += n;
+      } catch (e: any) {
+        // (a pipe or a terminal that is full, its descriptor non-blocking: waited for, as a blocking one is)
+        if (e?.code === "EAGAIN" && f.at === null) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
+        else if (k > 0) return k;
+        else throw e;
+      }
+    }
+    return k;
+  };
+  op("hwrite", (f, data: any) => {
+    const b = O.bufferOf(data)!, c = f.at;
+    if (shim) return fs.writeSync(f.fd, b), b.length;
+    const n = put(f, b, c === null || c.append || f.seq ? null : c.pos);
+    if (c !== null) c.pos = c.append ? fs.fstatSync(f.fd).size : f.key === null ? 0 : c.pos + n;
+    return n;
+  });
+  // (data at pos, the file's position as it was)
+  op("hput", (f, data: any, pos: any) => {
+    const b = O.bufferOf(data)!, o = Number(pos);
+    if (shim) {
+      const was = fs.seekFd(f.fd, 0, 1);
+      fs.seekFd(f.fd, o, 0);
+      try { fs.writeSync(f.fd, b); } finally { fs.seekFd(f.fd, was, 0); }
+    } else put(f, b, o);
     return null;
+  });
+  // (at most n bytes from the position, -1: all that are left)
+  op("hread", (f, n: any) => {
+    const c = f.at, size = fs.fstatSync(f.fd).size, want = Number(n);
+    const pos = shim ? fs.seekFd(f.fd, 0, 1) : c === null ? 0 : c.pos;
+    // (a file of size 0 may still have bytes, as /proc's do)
+    const most = want < 0 || want > size - pos ? Math.max(size - pos, want < 0 ? 4096 : Math.min(want, 4096)) : want;
+    if (shim) return new PyBytes(fs.readFd(f.fd, most));
+    const buf = new Uint8Array(most);
+    const got = fs.readSync(f.fd, buf, 0, most, c === null || f.seq ? null : c.pos);
+    if (c !== null && f.key !== null) c.pos += got;
+    return new PyBytes(got === most ? buf : buf.slice(0, got));
+  });
+  op("hseek", (f, off: any, whence: any) => {
+    if (f.at === null) throw Object.assign(new Error("ESPIPE"), { code: "ESPIPE", errno: -29 });
+    const o = Number(off), w = Number(whence), c = f.at;
+    if (shim) return fs.seekFd(f.fd, o, w);
+    if (f.key === null) return 0; // (a device, always at 0)
+    if (w === 1 && o === 0) return c.pos;
+    const to = o + (w === 0 ? 0 : w === 1 ? c.pos : fs.fstatSync(f.fd).size);
+    if (to < 0 || !Number.isSafeInteger(to)) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    f.seq = false;
+    return (c.pos = to);
+  });
+  op("htruncate", (f, size: any) => {
+    const n = Number(size);
+    if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    fs.ftruncateSync(f.fd, n);
+    return null;
+  });
+  // (what tells that the file has been written since: its size and time of change. now: as the page has it, in a
+  // workspace)
+  op("stamp", (f, now: any = false) => {
+    if (shim) return fs.stampFd(f.fd, O.truth(now));
+    const st = fs.fstatSync(f.fd, { bigint: true });
+    return `${st.size}:${st.mtimeNs}`;
   });
   fn(m, "read", (path: string) => {
     try {
@@ -2980,11 +3132,11 @@ newBuiltinModule("os", (m) => {
     return null;
   });
   m.makedirs.$sig = { args: ["name", "mode", "exist_ok"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
-  wrap("remove", (p: any) => (removeFile(at(pathStr(p))), null));
-  wrap("unlink", (p: any) => (removeFile(at(pathStr(p))), null));
+  wrap("remove", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
+  wrap("unlink", (p: any) => (fs.unlinkSync(at(pathStr(p))), null));
   wrap("rmdir", (p: any) => (fs.rmdirSync(at(pathStr(p))), null));
-  wrap("rename", (a: any, b: any) => (moveFile(at(pathStr(a)), at(pathStr(b))), null));
-  wrap("replace", (a: any, b: any) => (moveFile(at(pathStr(a)), at(pathStr(b))), null));
+  wrap("rename", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
+  wrap("replace", (a: any, b: any) => (fs.renameSync(at(pathStr(a)), at(pathStr(b))), null));
   // (os.stat_result: CPython's ten fields as the tuple, and the nanosecond times as attributes beyond it)
   // (os.stat_result as CPython's on Linux: ten fields as the tuple, its times whole seconds; the attributes st_atime,
   // st_mtime and st_ctime floats, and the nanosecond times, st_blksize, st_blocks and st_rdev beyond it: 19 fields)
@@ -3073,9 +3225,6 @@ newBuiltinModule("os", (m) => {
     if (i > 9223372036854775807n || i < -9223372036854775808n) raise(T.OverflowError, `Python int too large to convert to C ${c}`);
     return i;
   };
-  // (the CLI's descriptors are the host's; their positions are kept here, as node has no lseek: reads and writes
-  // at the position, an O_APPEND descriptor's writes at the end, as the kernel puts them)
-  const cliPos = new Map<number, { pos: number; append: boolean }>();
   wrap("open", (p: any, flags: any, mode: any = 0o777, dir_fd: any = null) => {
     noDirFd(dir_fd);
     const q = pathStr(p), fl = cInt(flags), md = cInt(mode);

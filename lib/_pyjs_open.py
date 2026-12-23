@@ -1,16 +1,19 @@
-"""open() for the pyjs runtime: whole-file reads, writes on flush/close; a FIFO
-or a character device is read as its bytes come (_StreamRaw).
+"""open() for the pyjs runtime: a file opened only to read is read whole at the
+open; one that can write holds a descriptor (FileIO) under CPython's buffers
+(BufferedWriter, BufferedRandom, a TextIOWrapper); a FIFO or a character device
+is read as its bytes come (_StreamRaw).
 
 Without reference counting a file object is not closed when the last
 reference goes, so files with unwritten data are remembered and _flush_all()
 writes them: after each notebook cell and when a program ends. Before a file
-is opened for reading, the unwritten files that would write it show what they
-hold (_show), so a dropped file reads back as CPython's does.
+is opened to read, update or append, the unwritten files that would write it show
+what they hold (_show), so a dropped file reads back as CPython's does.
 (`open(f, "w").write(s)` with plain operands makes no file object: the
 compiler writes and closes it at the statement, src/runtime/file-once.ts)"""
 
 import io
 import _fs
+from _fs import utf8_size as _utf8_size
 
 _unwritten = {}
 # (the same files by (appends, the file's _ident), for _show: thousands of dropped files cost an open nothing)
@@ -21,14 +24,14 @@ def _add(f):
     i = id(f)
     if i not in _unwritten:
         _unwritten[i] = f
-        _by_file.setdefault((f._append, f._ino), {})[i] = f
+        _by_file.setdefault((f._append, f._key), {})[i] = f
 
 
 def _done(f):
     f._hot = False
     i = id(f)
     if _unwritten.pop(i, None) is not None:
-        k = (f._append, f._ino)
+        k = (f._append, f._key)
         d = _by_file.get(k)
         if d is not None:
             d.pop(i, None)
@@ -38,25 +41,28 @@ def _done(f):
 
 # (each file's truncations, by _ident: how many there have been, and [number, size] of each that no later one was
 # smaller than, so the first numbered n or more has the smallest size since the n-th: a writer opened before one shows only
-# what the smallest left, _show)
+# what the smallest left, _show. Forgotten at the end of a cell, _flush_all, when no file is unwritten)
 _truncs = {}
 
 
 def _cut(k, size=0):
     # (a file truncated to size bytes, by open(F, "w") or a write statement (0) or a truncate() call: a writer opened
     # before shows only its first size bytes, as CPython's dropped writer, written before, is cut to them)
-    if k is not None:
-        t = _truncs.setdefault(k, [0, []])
-        while t[1] and t[1][-1][1] >= size:
-            t[1].pop()
-        t[1].append((t[0], size))
-        t[0] += 1
-        for f in list(_by_file.get((False, k), {}).values()):
-            if size == 0:
-                # (nothing is left of what it holds, now or at the end: only its own flush() or close() writes it)
-                _done(f)
-            else:
-                f._hot = False
+    if k is None or not _unwritten:
+        return
+    t = _truncs.setdefault(k, [0, []])
+    while t[1] and t[1][-1][1] >= size:
+        t[1].pop()
+    t[1].append((t[0], size))
+    t[0] += 1
+    for f in list(_by_file.get((False, k), {}).values()):
+        if size == 0:
+            # (nothing is left of what it holds, now or at the end: only its own flush() or close() writes it)
+            _done(f)
+        else:
+            f._hot = False
+            if f._stamp is not None:
+                f._stamp = _fs.stamp(f._raw._h)
 
 
 def _cuts(k):
@@ -64,272 +70,579 @@ def _cuts(k):
     return 0 if t is None else t[0]
 
 
-def _truncated(file):
-    # (an open(F, "w").write(S) statement truncated F, src/runtime/file-once.ts: counted as a truncating open() is, while
-    # a writer is unwritten)
+def _statement(file, append):
+    # (an open(F, M).write(S) statement, src/runtime/file-once.ts: "a" shows what is unwritten before it opens F, as an
+    # open() does, and "w" has truncated F)
     if _unwritten:
-        _cut(_ident(file))
+        if append:
+            _show(file)
+        else:
+            _cut(_ident(file))
 
 
 def _ident(p):
     # (the file a path names now, as (device, inode); None when there is none)
-    import os
-    try:
-        st = os.stat(p)
-    except (OSError, TypeError, ValueError):
-        return None
-    return (st.st_dev, st.st_ino)
+    return _fs.ident(p) if isinstance(p, str) else None
 
 
-def _show(file, append=False):
+def _show(file):
     # (a file dropped without close() is closed at once by CPython's reference counting, so json.dump(x, open(p, "w"))
     # then json.load(open(p)) reads x. Without reference counts, before a file is opened for reading, updating or
-    # appending, each unclosed writer that would write it writes what it holds there. An appender's is written for good, as
-    # its flush() does, except for another appender's open, since appenders write in turn anyway; another's stays unwritten, _shown, so its own flush() or close() writes it again as CPython's held
+    # appending, each unclosed writer of it writes what it holds. An appender's is written for good, as its flush()
+    # does; another's stays unwritten, _shown, so its own flush() or close() writes it again as CPython's held
     # file does, but the end of the cell or program doesn't, over what was written since (_flush_all). A held file shows
     # too, where CPython's buffer would hold it back: the documented divergence, design/python-deviations.md)
-    # (only a writer of the very file opened, the one it opened, by device and inode; only what the file's truncations
-    # since its open left of it (_truncs: an open for writing, "w", leaves nothing), as CPython's dropped writer would
-    # have been written before and cut by them; and, for one that doesn't append, only while the file holds what that
-    # writer last left there (_left): a file removed or replaced since is not written by a read, nor is another file now at
-    # the writer's name, nor a file another writer or statement has written since, whose data is newer than what this
-    # one holds)
+    # (only what the file's truncations since its open left of it (_truncs: an open for writing, "w", leaves nothing),
+    # as CPython's dropped writer would have been written before and cut by them; and, for one that doesn't append,
+    # only while nothing else has written the file since this writer's last write (_stamp), whose data is newer)
     if not _by_file:
         return
     k = _ident(file)
     if k is None:
         return
-    cur = None
-    fs = list(_by_file.get((False, k), {}).values())
-    if not append:
-        fs += _by_file.get((True, k), {}).values()
-    for f in fs:
-        if not f._dirty or f._shown:
-            continue
-        w = f._where()
-        if w is None or _ident(w) != k:
-            continue
+    for f in list(_by_file.get((False, k), {}).values()):
         lim = f._lim()
-        if f._append:
-            # (an appender's bytes go to the file's end, whoever has written it since; two live appenders keep the order of
-            # their own flushes, as CPython's)
-            if lim is None or f._at < lim:
-                try:
-                    f.flush()
-                    cur = None
-                except Exception:
-                    pass
-            continue
-        if lim == 0:
-            continue
-        if cur is None:
-            try:
-                cur = _fs.read(file)
-            except Exception:
-                return
-        if not f._left(cur):
-            continue
         # (a writer whose write fails is not shown: its own flush() raises it, never a reader's open())
         try:
-            data = f.getvalue()
-            if lim is not None:
-                data = data[:lim]
-            _fs.write(w, data, False)
+            if f._shown or lim == 0 or f._stamp is None or f._stamp != _fs.stamp(f._raw._h, True):
+                continue
+            f._put(lim)
+            f._shown = True
+            f._hot = False
+            f._stamp = _fs.stamp(f._raw._h)
         except Exception:
-            continue
-        f._disk = cur = data
-        f._shown = True
-        f._hot = False
+            pass
+    for f in list(_by_file.get((True, k), {}).values()):
+        lim = f._lim()
+        if lim is None or f._at < lim:
+            try:
+                f._sync()
+            except Exception:
+                pass
 
 
 def _flush_all():
     # (the writers left at the end of a cell or program are most often dropped ones, json.dump(x, open(p, "w")), which
     # CPython wrote and closed long before: so one shown to a later open (_show) is not written again over what has been
     # written since, and of another's bytes only those the file's later truncations left are written, #14351. (An
-    # appender's are always written: f = open(p, "w") drops the appender f was only after the truncation.) It stays
-    # dirty: if it is held after all, its own flush() or close() in a later cell writes all it holds, as CPython's)
+    # appender's are always written: f = open(p, "w") drops the appender f was only after the truncation.) It keeps
+    # what it holds: if it is held after all, its own flush() or close() in a later cell writes all of it, as CPython's.
+    # In the order they were first written to: an appender, then a newer open(p, "w"), which writes over it from the
+    # start, as CPython's f = open(p, "w") over the appender f)
     for f in list(_unwritten.values()):
         try:
             lim = f._lim()
-            if f._append:
-                f.flush()
-            elif f._shown or lim == 0:
-                pass
-            elif lim is None:
-                f.flush()
-            elif f._where() is not None:
-                f._put(f._where(), lim)
+            if f._append or not f._shown and lim is None:
+                f._sync()
+            elif not f._shown and lim:
+                f._put(lim)
         except Exception:
             pass
         _done(f)
+    _truncs.clear()
 
 
-class _Mixin:
-    def _setup(self, name, mode, append):
+def _index(v):
+    # (an offset or a size, as CPython's file takes it: an int or an __index__, within 64 bits)
+    try:
+        n = v.__index__()
+    except AttributeError:
+        raise TypeError("'%s' object cannot be interpreted as an integer" % type(v).__name__) from None
+    if not -(1 << 63) <= n < 1 << 63:
+        raise OverflowError("Python int too large to convert to C long")
+    return n
+
+
+class FileIO(io.RawIOBase):
+    # (a file that can write: its descriptor, held from the open until close() or, dropped, until it is collected, so
+    # that a rename, a removal or a change of its permissions leaves it the file it opened, src/runtime/modules.ts's
+    # _fs.hold)
+    def __init__(self, file, name, mode, closefd):
         self.name = name
-        self.mode = mode
-        self._append = append
-        self._dirty = False
-        # (what it holds has been written for a later open, _show, and nothing written to it since)
-        self._shown = False
-        # (it is unwritten, and its last write ended where its bytes end: the next one is appended as it is, _writer)
-        self._hot = False
-        # (the file a writer opened, its truncating opens then, and what it holds as far as this writer knows, for
-        # _show: set by open())
-        self._ino = _ident(name) if ("r" not in mode or "+" in mode) else None
-        self._trunc = 0
-        # (what the writer last left in its file: _disk, or where that is None the buffer's first _dn bytes, _left)
-        self._disk = None
-        self._dn = 0
-        # (an appender's writes, in order, as O_APPEND puts them in the file, #14217; None for another mode, whose unwritten
-        # bytes are its buffer's from _lo to _hi)
-        self._pend = None
-        self._lo = self._hi = None
-        # (its path, absolute, kept right by os.rename and os.replace, None once the file is removed or replaced, and the
-        # file's key: _fs.track, set by open())
-        self._slot = [name, None]
-        self._bufsize = _BUFFER
+        self.closefd = closefd
+        self._can_read = "r" in mode or "+" in mode
+        c = "x" if "x" in mode else "a" if "a" in mode else "r" if self._can_read else "w"
+        self.mode = c + ("b+" if "+" in mode else "b")
+        # (its handle, whether it seeks, whether it is a terminal, and the regular file it is, as _ident has it)
+        self._h, self._seeks, self._tty, self._key = _fs.hold(file, mode, self)
 
-    def _where(self):
-        # (the path to write: the file's, wherever it has been moved, #14444; None when it has no name any more, where what is
-        # written is lost, as CPython's to a removed file)
-        return self._slot[0]
+    def _closed_check(self):
+        if self.closed:
+            raise ValueError(_PLAIN)
+
+    def readable(self):
+        self._closed_check()
+        return self._can_read
+
+    def writable(self):
+        self._closed_check()
+        return True
+
+    def seekable(self):
+        self._closed_check()
+        return self._seeks
+
+    def isatty(self):
+        self._closed_check()
+        return self._tty
+
+    def _read(self, n):
+        if not self._can_read:
+            raise io.UnsupportedOperation("File not open for reading")
+        return _fs.hread(self._h, n)
+
+    def read(self, size=-1):
+        self._closed_check()
+        size = -1 if size is None else _index(size)
+        return self.readall() if size < 0 else self._read(size)
+
+    def readall(self):
+        self._closed_check()
+        parts = []
+        while True:
+            data = self._read(-1)
+            if not data:
+                return b"".join(parts)
+            parts.append(data)
+
+    def readinto(self, b):
+        self._closed_check()
+        m = memoryview(b).cast("B")
+        data = self._read(len(m))
+        m[:len(data)] = data
+        return len(data)
+
+    def write(self, b):
+        b = io._bytes_like(b)
+        self._closed_check()
+        n = _fs.hwrite(self._h, b)
+        # (what another writer of the file wrote before is older than this: it doesn't show until it writes again)
+        for f in _by_file.get((False, self._key), {}).values():
+            if f._raw is not self:
+                f._hot = False
+                f._stamp = None
+        return n
+
+    def seek(self, pos, whence=0):
+        self._closed_check()
+        return _fs.hseek(self._h, _index(pos), _index(whence))
+
+    def tell(self):
+        return self.seek(0, 1)
+
+    def truncate(self, size=None):
+        self._closed_check()
+        size = self.tell() if size is None else _index(size)
+        _fs.htruncate(self._h, size)
+        _cut(self._key, size)
+        return size
+
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            _fs.unhold(self._h, self.closefd)
+
+    def __repr__(self):
+        if self.closed:
+            return "<_io.FileIO [closed]>"
+        return "<_io.FileIO name=%r mode=%r closefd=%r>" % (self.name, self.mode, self.closefd)
+
+
+class BufferedWriter(io.BufferedIOBase):
+    # (CPython's buffered file, Modules/_io/bufferedio.c, field for field: _b the buffer, _pos the position in it, _rp
+    # where the raw file's position is in it, _wp to _we what is unwritten in it (_we -1: nothing), _re where what was
+    # read into it ends (-1: nothing was). A write goes over what was read, so what a program sees of the file, and
+    # when, is CPython's)
+    def __init__(self, raw, size):
+        self._raw = raw
+        self._bufsize = _BUFFER if size is None else size
+        self._b = bytearray()
+        self._pos = self._rp = self._wp = 0
+        self._we = self._re = -1
+        self._key = raw._key
+        self._append = raw.mode[0] == "a"
+        # (the text file over it, whose text not yet handed to it is unwritten too, _writer)
+        self._text = None
+        # (_hot: a write needs only to be stored; _shown, _stamp, _trunc: _show's, set by _touch. _at: an appender's end
+        # of the file at its open or last write)
+        self._hot = self._shown = False
+        self._stamp = None
+        self._trunc = _cuts(self._key)
+        self._at = raw.seek(0, 1) if self._append and raw._seeks else 0
+
+    @property
+    def raw(self):
+        return self._raw
+
+    @property
+    def closed(self):
+        return self._attached().closed
+
+    @property
+    def name(self):
+        return self._attached().name
+
+    @property
+    def mode(self):
+        return self._attached().mode
+
+    def _attached(self):
+        if self._raw is None:
+            raise ValueError("raw stream has been detached")
+        return self._raw
+
+    def _open(self, what):
+        if self._attached().closed:
+            raise ValueError(what + " of closed file")
+
+    def readable(self):
+        self._attached()
+        return False
+
+    def writable(self):
+        return self._attached().writable()
+
+    def seekable(self):
+        return self._attached().seekable()
+
+    def isatty(self):
+        return self._attached().isatty()
+
+    def __repr__(self):
+        return "<_io.%s name=%r>" % (type(self).__name__, self.name)
+
+    # -- what is unwritten, and showing it (_show)
+
+    def _touch(self):
+        # (written to: unwritten, not shown, held since the file was last cut, so its bytes go in after that cut)
+        if self._key is not None:
+            self._shown = False
+            self._trunc = _cuts(self._key)
+            if self._stamp is None:
+                self._stamp = _fs.stamp(self._raw._h)
+        _add(self)
+        self._hot = True
 
     def _lim(self):
         # (the smallest size the file has been cut to since this writer opened it, None if it hasn't been)
-        t = _truncs.get(self._ino)
+        t = _truncs.get(self._key)
         if t is not None and t[0] > self._trunc:
             for n, size in t[1]:
                 if n >= self._trunc:
                     return size
         return None
 
-    def _left(self, cur):
-        # (cur, the file's bytes, are what this writer last left there)
-        return cur == (self._disk if self._disk is not None else self.getvalue()[:self._dn])
+    def _put(self, lim):
+        # (what is unwritten put in the file, its first lim bytes only (None: all of it), nothing here changed)
+        raw = self._raw
+        at = raw.seek(0, 1) - self._offset()
+        parts = []
+        if self._we > self._wp:
+            parts.append((at - self._pos + self._wp, bytes(self._b[self._wp:self._we])))
+        if self._text is not None and self._text._held:
+            parts.append((at, self._text._joined()))
+        for p, data in parts:
+            data = data if lim is None else data[:max(0, lim - p)]
+            if data:
+                _fs.hput(raw._h, data, p)
 
-    def _put(self, w, lim=None):
-        # (the unwritten bytes, written where they are in the file, w, and nothing else, as CPython's flush: what another
-        # writer has put elsewhere in it stays, and a flush costs what was written since the last)
-        if self._slot[1] is None or _ident(w) != self._ino:
-            # (a descriptor; or a file removed or replaced by another program: made again, whole)
-            _fs.write(w, self.getvalue()[:lim], False)
-        elif self._lo is not None:
-            data = bytes(self.getbuffer()[self._lo:self._hi if lim is None else min(self._hi, lim)])
-            if not data:
-                return
-            if self._lo == _size(w):
-                _fs.write(w, data, True)
-            else:
-                _fs.write_at(w, data, self._lo)
+    def _sync(self):
+        if self._text is not None:
+            self._text._hand()
+        self.flush()
 
-    def _wrote(self):
-        self._hot = False
-        self._lo = self._hi = None
-        self._dirty = False
-        self._disk = None
-        self._dn = self._buflen()
+    # -- the buffer
 
-    def _reshow(self, n=None):
-        # (a writer that is truncated: what it holds is written, and the file cut or extended to n bytes, at once, as
-        # CPython's truncate does, #14252. Only the file it opened, by device and inode)
-        w = self._where()
-        if self._append or self._ino is None or w is None or _ident(w) != self._ino:
-            return
-        try:
-            if self._dirty:
-                self._put(w)
-            cur = _fs.read(w)
-            data = bytes(cur[:n]) + b"\0" * max(0, n - len(cur))
-            _fs.write(w, data, False)
-        except Exception:
-            return
-        self._wrote()
-        self._disk = data
-        _done(self)
+    def _offset(self):
+        # (how far the raw file's position is past this one's)
+        return self._rp - self._pos if self._re != -1 or self._we != -1 else 0
+
+    def _out(self):
+        # (what is unwritten in the buffer, written)
+        raw = self._raw
+        if self._we != -1:
+            if self._wp < self._we:
+                back = self._offset() + self._pos - self._wp
+                if back:
+                    raw.seek(-back, 1)
+                    self._rp -= back
+                self._stamp = None
+                self._hot = False
+                while self._wp < self._we:
+                    self._wp += raw.write(self._b[self._wp:self._we])
+                    self._rp = self._wp
+                if self._append:
+                    self._at = raw.seek(0, 1) if raw._seeks else 0
+            self._wp = 0
+            self._we = -1
+        if self._text is None or not self._text._held:
+            _done(self)
+
+    def _back(self):
+        # (nothing read ahead: the raw file's position is this one's)
+        if self._re != -1:
+            off = self._offset()
+            if off:
+                self._raw.seek(-off, 1)
+            self._re = -1
+
+    def write(self, b):
+        b = io._bytes_like(b)
+        if self._attached().closed:
+            raise ValueError("write to closed file")
+        n = len(b)
+        if not n:
+            return 0
+        if self._re == -1 and self._we == -1:
+            self._pos = self._rp = 0
+        p = self._pos
+        if n < self._bufsize and p + n <= self._bufsize:
+            self._b[p:p + n] = b
+            if self._we == -1 or self._wp > p:
+                self._wp = p
+            self._pos = p = p + n
+            if -1 != self._re < p:
+                self._re = p
+            if self._we < p:
+                self._we = p
+            if not self._hot:
+                self._touch()
+            return n
+        raw = self._raw
+        self._out()
+        off = self._offset()
+        if off:
+            raw.seek(-off, 1)
+            self._rp -= off
+        k = 0
+        while n - k >= self._bufsize:
+            k += raw.write(b[k:] if k else b)
+        if self._append and k and raw._seeks:
+            self._at = raw.seek(0, 1)
+        self._re = -1
+        self._b = bytearray(b[k:])
+        self._pos = self._we = n - k
+        self._wp = self._rp = 0
+        if n > k:
+            self._touch()
+        return n
 
     def flush(self):
-        if self._dirty:
-            w = self._where()
-            if self._pend is None:
-                if w is not None:
-                    self._put(w)
-                self._wrote()
-            else:
-                if w is not None:
-                    _fs.write(w, self._pending_bytes(), True)
-                    # (where O_APPEND left the appender: the file's end after its write)
-                    self._at = _size(w)
-                else:
-                    self._at += len(self._pending_bytes())
-                self._disk = None
-                self._reset()
-                self._dirty = False
-        _done(self)
+        self._open("flush")
+        self._out()
+        self._back()
 
-    def _write(self, s):
-        n = len(s)
-        if self._pend is not None:
-            # (a binary appender's write goes to the end of the file whatever its position, as O_APPEND does, #14217;
-            # its buffer still shows it where it was written, as CPython's buffered reader and tell() do, until a seek,
-            # truncate or flush writes it: _refresh)
-            self._dirty = True
-            _add(self)
-            r = super().write(s)
-            if n:
-                self._pend.append(bytes(s))
-            return r
-        # (CPython's buffer: a write it has room for is held; else what it holds is written, and the write too if it is as
-        # large as the buffer)
-        held = self._hi - self._lo if self._dirty else 0
-        full = held + n > self._bufsize or not held and n >= self._bufsize
-        if full and held:
-            self.flush()
-        p = io.BytesIO.tell(self)
-        if self._disk is None and p < self._dn:
-            self._disk = self.getvalue()[:self._dn]
-        # (written since the file was last cut: held then, so its bytes go in after that cut)
-        self._trunc = _cuts(self._ino)
-        self._dirty = True
-        self._shown = False
-        _add(self)
-        self._lo = p if self._lo is None else min(self._lo, p)
-        self._hi = p + n if self._hi is None else max(self._hi, p + n)
-        r = super().write(s)
-        if full and n >= self._bufsize:
-            self.flush()
-        else:
-            self._hot = self._hi == self._pos == len(self._buf)
-        return r
+    def seek(self, pos, whence=0):
+        whence = _index(whence)
+        if whence not in (0, 1, 2):
+            raise ValueError("whence value %d unsupported" % whence)
+        self._open("seek")
+        raw = self._raw
+        if not raw._seeks:
+            raise io.UnsupportedOperation("File or stream is not seekable.")
+        pos = _index(pos)
+        if whence != 2 and self._re > self._pos:
+            # (within what was read: nothing written, nothing read)
+            now = raw.seek(0, 1) - self._offset()
+            by = pos if whence else pos - now
+            if -self._pos <= by <= self._re - self._pos:
+                self._pos += by
+                return now + by
+        self._out()
+        if whence == 1:
+            pos -= self._offset()
+        n = raw.seek(pos, whence)
+        self._re = -1
+        return n
+
+    def tell(self):
+        self._attached()
+        return self._raw.seek(0, 1) - self._offset()
+
+    def truncate(self, pos=None):
+        self._open("truncate")
+        self._out()
+        self._back()
+        return self._raw.truncate(pos)
+
+    def detach(self):
+        self._attached()
+        self.flush()
+        raw, self._raw = self._raw, None
+        return raw
 
     def close(self):
-        if not self.closed:
+        raw = self._attached()
+        if not raw.closed:
             try:
                 self.flush()
             finally:
-                super().close()
-                if self._slot[1] is not None:
-                    _fs.untrack(self._slot)
+                _done(self)
+                raw.close()
 
-    def _r(self):
-        return "r" in self.mode or "+" in self.mode
 
-    def _w(self):
-        return "r" not in self.mode or "+" in self.mode
+class BufferedRandom(BufferedWriter):
+    def __init__(self, raw, size):
+        if not raw._seeks:
+            raise io.UnsupportedOperation("File or stream is not seekable.")
+        BufferedWriter.__init__(self, raw, size)
 
-    # (readable() and writable() answer False for what the mode does not
-    # allow, closed or not, and refuse on a closed file otherwise, as CPython's)
     def readable(self):
-        if not self._r():
-            return False
+        return self._attached().readable()
+
+    def _fill(self):
+        # (one read of the raw file into what is left of the buffer; how much came)
+        s = self._re if self._re != -1 else 0
+        data = self._raw._read(self._bufsize - s)
+        n = len(data)
+        if n:
+            self._b[s:s + n] = data
+            self._re = self._rp = s + n
+        return n
+
+    def _take(self, n):
+        p = self._pos
+        self._pos = p + n
+        return bytes(self._b[p:p + n])
+
+    def _ahead(self):
+        return self._re - self._pos if self._re != -1 else 0
+
+    def read(self, size=-1):
+        size = -1 if size is None else _index(size)
+        if size < -1:
+            raise ValueError("read length must be non-negative or -1")
+        self._open("read")
+        a = self._ahead()
+        if 0 <= size <= a:
+            return self._take(size)
+        out = [self._take(a)] if a > 0 else []
+        self._out()
+        self._back()
+        if size == -1:
+            out.append(self._raw.readall())
+            return b"".join(out)
+        left = size - a
+        B = self._bufsize
+        while left >= B:
+            # (whole blocks straight from the file)
+            data = self._raw._read(left - left % B)
+            if not data:
+                return b"".join(out)
+            out.append(data)
+            left -= len(data)
+        self._pos = self._rp = self._re = 0
+        while left > 0 and self._re < B:
+            n = self._fill()
+            if not n:
+                break
+            n = min(n, left)
+            out.append(self._take(n))
+            left -= n
+        return b"".join(out)
+
+    def read1(self, size=-1):
+        size = _index(size)
+        if size < 0:
+            size = self._bufsize
+        self._open("read")
+        if not size:
+            return b""
+        a = self._ahead()
+        if a > 0:
+            return self._take(min(a, size))
+        self._out()
+        self._back()
+        return self._raw._read(size)
+
+    def peek(self, size=0):
+        self._open("peek")
+        self._out()
+        self._back()
+        self._pos = 0
+        self._fill()
+        return bytes(self._b[:max(self._re, 0)])
+
+    def readinto(self, b):
+        return self._into(b, False)
+
+    def readinto1(self, b):
+        return self._into(b, True)
+
+    def _into(self, b, once):
+        try:
+            m = memoryview(b)
+        except TypeError:
+            m = None
+        if m is None or m.readonly:
+            raise TypeError("readinto%s() argument must be read-write bytes-like object, not %s"
+                            % ("1" if once else "", type(b).__name__))
+        m = m.cast("B")
+        self._open("readinto")
+        n = len(m)
+        a = max(self._ahead(), 0)
+        k = min(a, n)
+        m[:k] = self._take(k)
+        if k == n:
+            return n
+        self._out()
+        self._back()
+        self._pos = 0
+        while k < n:
+            if n - k > self._bufsize:
+                data = self._raw._read(n - k)
+                got = len(data)
+            elif once and k:
+                break
+            else:
+                # (read into the buffer after what it has: it is empty at the first)
+                got = min(self._fill(), n - k)
+                data = self._take(got)
+            if not got:
+                break
+            m[k:k + got] = data
+            k += got
+            if once:
+                break
+        return k
+
+    def readline(self, size=-1):
+        size = -1 if size is None else _index(size)
+        self._open("readline")
+        out = []
+        a = max(self._ahead(), 0)
+        while True:
+            lim = a if size < 0 else min(a, size)
+            p = self._pos
+            i = self._b.find(b"\n", p, p + lim) + 1
+            if i:
+                out.append(self._take(i - p))
+                break
+            if out or lim:
+                out.append(self._take(lim))
+            if size >= 0:
+                size -= lim
+                if not size:
+                    break
+            if len(out) < 2:
+                self._out()
+                self._back()
+            self._re = -1
+            self._pos = 0
+            a = self._fill()
+            if not a:
+                break
+        return out[0] if len(out) == 1 else b"".join(out)
+
+
+class _Mixin:
+    # (what a file opened only to read shares: TextFile and BinaryFile)
+    def readable(self):
         self._closed_check(_PLAIN)
         return True
 
     def writable(self):
-        if not self._w():
-            return False
-        self._closed_check(_PLAIN)
-        return True
+        return False
 
     def seekable(self):
         self._closed_check(_PLAIN)
@@ -365,9 +678,6 @@ class _Mixin:
         for line in lines:
             self.write(line)
 
-    def __repr__(self):
-        return "<_io.BufferedReader name=%r mode=%r>" % (self.name, self.mode)
-
     def __del__(self):
         pass
 
@@ -392,13 +702,19 @@ class TextFile(_Mixin, io.StringIO):
         self._telling = True
         self._data, self._raw, self._newline = data, raw, newline
         self._idx = self._wrapped = None
+        # (a "\r" alone read as "\n": CPython's decoder holds each until it sees what follows, and tell() says so)
+        self._lone = False
         if newline is None and "\r" in raw:
-            raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+            raw = raw.replace("\r\n", "\n")
+            if "\r" in raw:
+                self._lone = True
+                raw = raw.replace("\r", "\n")
         io.StringIO.__init__(self, raw)
         if newline == "" or newline == "\r" or newline == "\r\n":
             # (a line ends at newline, or for "" at any of "\r\n", "\r" and "\n")
             self._readnl = newline
-        self._setup(name, mode, False)
+        self.name = name
+        self.mode = mode
 
     def __repr__(self):
         return "<_io.TextIOWrapper name=%r mode=%r encoding=%r>" % (self.name, self.mode, self.encoding)
@@ -411,6 +727,17 @@ class TextFile(_Mixin, io.StringIO):
             raise StopIteration
         return line
 
+    def read(self, size=-1):
+        size = -1 if size is None else _index(size)
+        self._closed_check()
+        return super().read(size)
+
+    def readline(self, size=-1):
+        size = _index(size)
+        if self.closed:
+            raise ValueError(_DOT)
+        return super().readline(size)
+
     def write(self, s):
         # (the argument first, as CPython's TextIOWrapper)
         if not isinstance(s, str):
@@ -421,7 +748,7 @@ class TextFile(_Mixin, io.StringIO):
     def readlines(self, hint=None):
         self._telling = False
         lines = super().readlines(hint)
-        self._telling = hint is None or hint <= 0 or sum(map(len, lines)) < hint
+        self._telling = not hint or not hint.__index__() > 0 or sum(len(list(s)) for s in lines) <= hint.__index__()
         return lines
 
     def truncate(self, size=None):
@@ -491,9 +818,9 @@ class TextFile(_Mixin, io.StringIO):
             return p
         if p >= n:
             return size + p - n
-        if n == size:
+        if n == size and not self._lone:
             return p  # (a byte for each character)
-        if not self._index():
+        if self._lone or not self._index():
             w = self._wrapper()
             if p < self._wpos:
                 w.seek(0)
@@ -542,11 +869,11 @@ class TextFile(_Mixin, io.StringIO):
 
     def _pos_of(self, c):
         data, n = self._data, self._len
-        if c == 0 or n == len(data):
+        if c == 0 or n == len(data) and not self._lone:
             return c
         if len(data) <= c < 1 << 64:
             return n + c - len(data)
-        if c < 1 << 64 and self._index():
+        if c < 1 << 64 and not self._lone and self._index():
             q, i, b = self._point(2, c)
             if c <= b:
                 return q
@@ -569,128 +896,36 @@ class TextFile(_Mixin, io.StringIO):
         return p
 
 
-def _has_nl(buf, i, j):
-    # (a b"\n" in buf[i:j], buf a BytesIO's getbuffer(): looked for in windows from i, doubling, so a line costs about
-    # its own length, not the buffer's (the runtime's bytearray.find reads the whole bytearray, whatever its range))
-    if isinstance(buf, memoryview):
-        with buf:
-            return b"\n" in bytes(buf[i:j])
-    w = 256
-    while i < j:
-        k = min(j, i + w)
-        if b"\n" in bytes(buf[i:k]):
-            return True
-        i, w = k, w * 2
-    return False
-
-
 class BinaryFile(_Mixin, io.BytesIO):
-    # (a binary file: what the mode allows first, then closed, in the
-    # buffered classes' own words)
-    def _readcheck(self, what):
-        if not self._r():
-            raise io.UnsupportedOperation("read")
-        self._closed_check(what + " of closed file")
+    # (a binary file opened only to read: what the mode allows first, then closed, in the buffered classes' own words)
+    def __init__(self, name, mode, data):
+        io.BytesIO.__init__(self, data)
+        self.name = name
+        self.mode = mode
+
+    def __repr__(self):
+        return "<_io.BufferedReader name=%r>" % (self.name,)
 
     def read(self, size=-1):
-        self._readcheck("read")
-        # (a read of nothing reads nothing: CPython's buffered read(0) writes nothing pending, nor does readline(0); a
-        # bad size raises before anything is written)
-        if size != 0 and (size is None or _intarg(size)):
-            kind = "all" if size is None or size < 0 else "read"
-            if self._served(kind, size):
-                return super().read(size)
-            self._before_read(past=True, whole=kind == "all")
-            r = super().read(size)
-            self._filled(kind, size, len(r))
-            return r
+        self._closed_check("read of closed file")
+        if size is not None and _index(size) < -1:
+            raise ValueError("read length must be non-negative or -1")
         return super().read(size)
 
     def read1(self, size=-1):
-        self._readcheck("read1")
-        if size != 0 and (size is None or _intarg(size)):
-            # (read1() is read1 of a buffer's size, as CPython's: what is buffered, else one read of the file)
-            n = _BUFFER if size is None or size < 0 else size
-            if self._served("read1", n):
-                return super().read(min(n, self._rend - io.BytesIO.tell(self)))
-            self._before_read()
-            r = super().read(n)
-            self._filled("read1", n, len(r))
-            return r
-        return super().read(size)
+        self._closed_check("read of closed file")
+        # (read1() is read1 of a buffer's size, as CPython's)
+        return super().read(_BUFFER if _index(size) < 0 else size)
 
     def readinto(self, b):
-        self._readcheck("readinto")
+        self._closed_check("readinto of closed file")
         if isinstance(b, (bytes, str)) or not hasattr(b, "__setitem__"):
-            # (a buffer it cannot write into raises before anything is written, its position as it was, CPython's
-            # error)
             raise TypeError("readinto() argument must be read-write bytes-like object, not %s" % type(b).__name__)
-        if self._served("read", len(b)):
-            return super().readinto(b)
-        self._before_read(past=True)
-        n = super().readinto(b)
-        self._filled("read", len(b), n or 0)
-        return n
+        return super().readinto(b)
 
     def readline(self, size=-1):
-        self._readcheck("readline")
-        if size != 0 and (size is None or _intarg(size)):
-            if self._served("line", size):
-                return super().readline(size)
-            self._before_read(past=True)
-            # (at the end of what it holds a line is empty, without searching the buffer)
-            r = b"" if io.BytesIO.tell(self) >= self._buflen() else super().readline(size)
-            self._filled("line", size, len(r))
-            return r
+        self._closed_check("readline of closed file")
         return super().readline(size)
-
-    def _served(self, kind, n):
-        # (a read the live read buffer can serve whole: CPython's buffered reader then writes nothing pending and reads
-        # nothing from the file)
-        if self._pend is None or not self._rbuf:
-            return False
-        p = io.BytesIO.tell(self)
-        a = self._rend - p
-        if a <= 0:
-            return False
-        if kind in ("read", "read1"):
-            ok = kind == "read1" or (n is not None and 0 <= n <= a)
-        elif kind == "line":
-            # (a line's end looked for in the lim bytes ahead, _has_nl: the buffer is not copied for each line)
-            lim = a if n is None or n < 0 else min(a, n)
-            ok = (n is not None and 0 <= n <= a) or _has_nl(self.getbuffer(), p, p + lim)
-        else:
-            ok = False
-        return ok
-
-    def _filled(self, kind, n, got):
-        # (where CPython's read buffer ends after the read, _rend: a read of n past what the buffer holds reads whole
-        # buffer-sized blocks from the file itself and fills the buffer only for the rest; a read to the end leaves it
-        # empty; read1 and readline fill it a block at a time. A buffer with nothing ahead is empty)
-        if self._pend is None:
-            return
-        B = _BUFFER
-        end = self._buflen()
-        q, a = self._rq, self._ra
-        if kind == "all":
-            rend = q + got
-        elif kind == "read1":
-            # (an empty buffer: one read of the file, the buffer left empty)
-            rend = q + a if a > 0 else q + got
-        elif kind == "read":
-            if n <= a:
-                rend = q + a
-            else:
-                m = n - a
-                k = m - m % B
-                rend = q + a + k + (B if m % B else 0)
-        else:
-            if got <= a:
-                rend = q + a
-            else:
-                need = got - a
-                rend = q + a + B * (-(-need // B))
-        self._rend = min(rend, end)
 
     def __next__(self):
         line = self.readline()
@@ -699,306 +934,31 @@ class BinaryFile(_Mixin, io.BytesIO):
         return line
 
     def write(self, b):
-        if not self._w():
-            raise io.UnsupportedOperation("write")
-        b = io._bytes_like(b)  # (then closed, as CPython's BufferedWriter)
-        self._closed_check("write to closed file")
-        if not len(b):
-            return 0  # (nothing written: a position past the end extends nothing)
-        return self._store(b)
-
-    def _store(self, b):
-        held = self._pn if self._pend is not None else 0
-        full = self._pend is not None and (held + len(b) > self._bufsize or not held and len(b) >= self._bufsize)
-        if full and held:
-            self.flush()
-        st = io.BytesIO.tell(self)
-        r = self._write(b)
-        if self._pend is not None and len(b):
-            # (the writes held are one span of the buffer, as CPython's write buffer: from the first byte written to
-            # the last, _wstart to _wend; a later write inside it overwrites, and what is written is the span's bytes)
-            e = io.BytesIO.tell(self)
-            self._wend = e if self._wend is None else max(self._wend, e)
-            self._wstart = st if self._wstart is None else min(self._wstart, st)
-            self._pn += len(b)
-            if full and len(b) >= self._bufsize:
-                self.flush()
-        return r
-
-    def seek(self, pos, whence=0):
-        self._closed_check("seek of closed file")
-        if not _intarg(pos) or not _intarg(whence) or whence not in (0, 1, 2):
-            # (a bad argument raises before anything is written, as CPython's checks come first)
-            return super().seek(pos, whence)
-        if (self._pend is not None and self._rbuf and whence in (0, 1) and super().tell() < self._rend
-                and self._same()):
-            # (with no writes pending too: the read buffer stays, and still starts where it was filled)
-            # (writes pending since a read, the read buffer not used up, and a target within what it holds: CPython's
-            # seek moves within the buffer, its writes written at the file's end, and the file position stays where
-            # O_APPEND left it: _skew, the file's position less the buffer's, so a later truncate() cuts there. A write
-            # that reached the buffer's end leaves nothing ahead in it: CPython then flushes and seeks the file)
-            try:
-                target = (0 if whence == 0 else super().tell()) + pos.__index__()
-            except (AttributeError, TypeError):
-                target = -1
-            # (the read buffer starts where the read that filled it began, _rstart: a target before it is not in it)
-            if self._rstart <= target <= self._rend:
-                # (the writes stay pending, as CPython's seek within its buffer writes nothing)
-                return super().seek(target)
-        if self._pend is None and self._dirty and "+" in self.mode and whence in (0, 1):
-            # (a seek back within what it holds stays in CPython's buffer)
-            p = super().tell()
-            if self._lo <= (0 if whence == 0 else p) + pos.__index__() <= p == self._hi:
-                return super().seek(pos, whence)
-        self._refresh()
-        if self._pend is not None and self._whole and whence in (0, 1, 2):
-            # (a position before the file's start is refused, as CPython's raw seek: OSError, the file and position
-            # as they were)
-            base = 0 if whence == 0 else super().tell() if whence == 1 else self._buflen()
-            try:
-                target = base + pos.__index__()
-            except (AttributeError, TypeError):
-                target = 0
-            if target < 0:
-                raise OSError(22, "Invalid argument")
-        return super().seek(pos, whence)
-
-    def _refresh(self):
-        # (a binary appender before a seek or truncate, as CPython's buffered file is: its writes are written, at the
-        # file's end, and it then holds the file itself, so a position is the file's offset. After a write it is at the
-        # end O_APPEND left it at)
-        if self._pend is None:
-            if self._dirty:
-                self.flush()
-            self._reread()
-            return
-        if not self._same():
-            return
-        moved = self._write_pending()
-        data = self._file_now()
-        if data is None:
-            return
-        q = super().tell()
-        p = q + self._skew
-        self._skew = 0
-        io.BytesIO.__init__(self, data)
-        # (holding none of the file yet, it is where it was opened or last flushed, _at: CPython's position, even if
-        # another writer has changed the file since)
-        super().seek(q + self._wskew if moved else self._at if not self._whole else p)
-        self._whole = True
-        self._rbuf = False
-        self._rstart = 0
-        self._rend = 0
-
-    def _reread(self):
-        # (a writer, nothing unwritten, before a seek, a truncate or a read past what it holds: where another writer has made
-        # its file longer or shorter, it holds the file as it is now)
-        w = self._where()
-        if self._slot[1] is None or w is None or _size(w) == self._buflen() or _ident(w) != self._ino:
-            return
-        p = io.BytesIO.tell(self)
-        io.BytesIO.__init__(self, _fs.read(w))
-        io.BytesIO.seek(self, p)
-        self._disk = None
-        self._dn = self._buflen()
-
-    def _before_read(self, past=False, whole=False):
-        # (CPython's buffered appender writes what it holds before it reads. Its read buffer, filled by a read since its
-        # last seek or truncate (_rbuf), still shows what it read, and its file position is then where O_APPEND left it,
-        # the file's end, moved on by what is read from the buffer: _skew, the file's position less the buffer's.
-        # Without a read buffer it reads on from the file's end)
-        if self._pend is None:
-            if self._dirty:
-                self.flush()
-            if self._slot[1] is not None and (whole or io.BytesIO.tell(self) >= self._buflen()):
-                self._reread()
-            return
-        p = super().tell()
-        # (a read buffer is live while it holds bytes ahead of the position, _rend)
-        live = self._rbuf and p < self._rend
-        self._rq, self._ra = p, (self._rend - p if live else 0)
-        if live and past and not self._pend and self._whole and self._same():
-            # (a read past what the live buffer holds reads the rest from the file, as CPython's does after copying what
-            # is buffered: the bytes after the buffer's end are the file's as it is now, another writer's included)
-            data = self._file_now()
-            if data is not None:
-                at = self._rend + self._skew
-                io.BytesIO.__init__(self, self.getvalue()[:self._rend] + data[at:])
-                io.BytesIO.seek(self, p)
-        wrote = self._write_pending()
-        if wrote and live:
-            self._skew = self._wskew
-        elif (wrote or not self._whole or not live) and self._same():
-            # (a read buffer read to its end is empty, as CPython's after a read at EOF: the next read reads the file)
-            # (it reads the file itself: from where O_APPEND left it after a write, or, holding none of the file yet,
-            # from where it was opened or last flushed. Holding the file since a seek or truncate but no read buffer,
-            # as CPython's buffer is then empty, it reads the file as it is now, from its position: another writer's
-            # bytes since are read, not missed)
-            n = self._buflen()
-            if (not wrote and self._whole and self._rbuf and not self._skew and p >= n and self._fid is not None
-                    and _size(self._where()) <= n):
-                # (at the end of what it holds, and the file no longer than that: CPython's read reads nothing new
-                # from there, so the file need not be read again)
-                data = None
-            else:
-                data = self._file_now()
-            if data is not None:
-                # (where the file position is: O_APPEND's end after a write, where it was opened or flushed before it
-                # holds the file, else the buffer's position moved on by _skew, what pending writes made with a read
-                # buffer left)
-                pos = p + self._wskew if wrote else self._at if not self._whole else p + self._skew
-                self._rstart = pos
-                io.BytesIO.__init__(self, data)
-                self._whole = True
-                self._skew = 0
-                super().seek(pos)
-                self._rq, self._ra = pos, 0
-            elif not live:
-                self._rq, self._ra = super().tell(), 0
-        self._rbuf = True
-
-    def _buflen(self):
-        # (the buffer's length, without copying it)
-        p = io.BytesIO.tell(self)
-        n = io.BytesIO.seek(self, 0, 2)
-        io.BytesIO.seek(self, p)
-        return n
-
-    def _file_now(self):
-        # (the file's bytes; a file that does not exist and never has for this appender is empty: CPython's open made
-        # it, so a truncate extends it with zero bytes. None if it cannot be read)
-        try:
-            return _fs.read(self._where())
-        except Exception:
-            if self._fid is None and _fileid(self._where()) is None:
-                return b""
-            return None
-
-    def _same(self):
-        # (its path still names the file it opened, by device and inode, _where; not where it was removed or replaced. A file that did not
-        # exist at its open is its own (CPython's open made it): this appender's first write makes it, and it is that
-        # file from then on)
-        w = self._where()
-        fid = None if w is None else _fileid(w)
-        if w is None:
-            return False
-        if self._fid is None:
-            self._fid = fid
-            return True
-        return fid is not None and fid == self._fid
-
-    def _pending_bytes(self):
-        # (what the held writes put in the file: the buffer's bytes over their span, while the buffer is the file's;
-        # else each write in turn, as O_APPEND puts them)
-        if self._whole and self._wstart is not None and self._wend is not None:
-            return bytes(self.getvalue()[self._wstart:self._wend])
-        return b"".join(self._pend)
-
-    def _write_pending(self):
-        # (a binary appender's pending writes, written at the file's end as CPython's buffer is before a read, seek or
-        # truncate; _at: the end they leave. True when there were any)
-        if not self._pend or not self._same():
-            return False
-        _fs.write(self._where(), self._pending_bytes(), True)
-        if self._fid is None:
-            self._fid = _fileid(self._where())
-        self._at = _size(self._where())
-        # (CPython's flush leaves the file position at O_APPEND's end less how far the buffer's position is from the
-        # end of the writes it held, _wend: the buffer's position plus _wskew)
-        self._wskew = self._at - (self._wend if self._wend is not None else io.BytesIO.tell(self))
-        self._wend = self._wstart = None
-        self._pend = []
-        self._pn = 0
-        self._dirty = False
-        _done(self)
-        return True
-
-    def tell(self):
-        self._closed_check(_PLAIN)
-        p = super().tell()
-        if self._pend is not None and self._skew and not (self._rbuf and p < self._rend):
-            # (its read buffer used up, CPython's appender reports its file position, _before_read)
-            return p + self._skew
-        if self._pend is not None and not self._whole:
-            # (holding none of the file yet: its buffer starts at the end it opened at)
-            return self._at + p
-        return p
+        raise io.UnsupportedOperation("write")
 
     def truncate(self, size=None):
         self._closed_check("truncate of closed file")
-        if not self._w():
-            raise io.UnsupportedOperation("truncate")
-        self._refresh()
-        n = size if size is not None else super().tell()
-        if self._pend is None or not self._whole or not self._same():
-            # (a file renamed, replaced or removed since: CPython cuts the file it opened, no longer at this name, so
-            # the name's file is left alone; the buffer is cut)
-            r = super().truncate(size)
-            if self._pend is None:
-                # (a writer: the buffer is extended with zero bytes too, and the file cut or extended at once, _reshow)
-                e = self._buflen()
-                if r > e:
-                    p = super().tell()
-                    super().seek(e)
-                    super().write(bytes(r - e))
-                    super().seek(p)
-        else:
-            # (an appender's truncate cuts or extends the file itself, at once, as CPython's does; its position stays)
-            p = super().tell()
-            old = self.getvalue()
-            r = super().truncate(size)
-            new = old[:r] + bytes(max(0, r - len(old)))
-            _fs.write(self._where(), new, False)
-            if self._fid is None:
-                self._fid = _fileid(self._where())
-            io.BytesIO.__init__(self, new)
-            super().seek(p)
-        if _unwritten and self._ino is not None:
-            _cut(self._ino, n)
-            self._trunc = _truncs[self._ino][0]
-        self._reshow(n)
-        return r
+        raise io.UnsupportedOperation("truncate")
 
     def flush(self):
-        self._closed_check("flush of closed file" if self._w() else None)
-        if self._pend is not None and self._whole and self._same():
-            # (holding the file, a flush writes what is held and keeps the position, as CPython's: the read buffer is
-            # emptied, and the file position is the buffer's moved on by _wskew)
-            if self._write_pending():
-                self._skew = self._wskew
-            self._rbuf = False
-            self._dirty = False
-            _done(self)
-            return
-        _Mixin.flush(self)
+        self._closed_check()
 
-    def __init__(self, name, mode, initial, append, bufsize=None):
-        io.BytesIO.__init__(self, initial)
-        self.encoding = None
-        self._setup(name, mode, append)
-        if bufsize is not None:
-            self._bufsize = bufsize
-        if append:
-            self._reset()
+    def seek(self, pos, whence=0):
+        whence = _index(whence)
+        if whence not in (0, 1, 2):
+            raise ValueError("whence value %d unsupported" % whence)
+        self._closed_check("seek of closed file")
+        pos = _index(pos)
+        # (before the file's start: OSError, the position as it was, as lseek's)
+        if whence:
+            pos += self._pos if whence == 1 else len(self._buf)
+        if pos < 0:
+            raise OSError(22, "Invalid argument")
+        return super().seek(pos)
 
-    def _reset(self):
-        io.BytesIO.__init__(self, b"")
-        self._pend = []
-        self._pn = 0
-        # (_whole: it holds the file itself, since a seek or truncate, _refresh; _at: its file offset until then)
-        self._whole = False
-        self._rbuf = False
-        self._skew = 0
-        self._rstart = 0
-        self._rend = 0
-        self._rq = self._ra = 0
-        self._wend = None
-        self._wstart = None
-        self._wskew = 0
-        if not hasattr(self, "_fid"):
-            self._fid = None
-        if not hasattr(self, "_at"):
-            self._at = 0
+    def tell(self):
+        self._closed_check(_PLAIN)
+        return super().tell()
 
 
 # (CPython 3.14's buffer size for a file, io.DEFAULT_BUFFER_SIZE: what a buffered read fills at a time)
@@ -1012,23 +972,6 @@ def _intarg(x):
         return True
     except (AttributeError, TypeError):
         return False
-
-
-def _fileid(file):
-    try:
-        import os
-        st = os.stat(file)
-        return (st.st_dev, st.st_ino)
-    except (OSError, TypeError, ValueError):
-        return None
-
-
-def _size(file):
-    try:
-        import os
-        return os.stat(file).st_size
-    except (OSError, TypeError, ValueError):
-        return 0
 
 
 class _StreamRaw(io.RawIOBase):
@@ -1158,18 +1101,35 @@ def _stream(s, file, mode, buffering, encoding, errors, newline, closefd):
         raise
 
 
-def _update(file, mode, data, append, encoding, errors, newline, bufsize=None, line=False):
-    # (a text file that can write: CPython's TextIOWrapper on the binary file. Its position is the file's, a
-    # write changes only the bytes it covers, whatever line endings the rest has, #22486, and a read after a seek is of
-    # the file, an appender's too, #14316)
-    b = _opened(BinaryFile(file, mode.replace("t", "").replace("+", "") + ("b+" if "+" in mode else "b"), data, append, bufsize), file, data, append)
+def _update(file, name, mode, buffering, encoding, errors, newline, closefd):
+    # (open() of a file that can write: CPython's layers. A text file's position is the file's, a write changes only the
+    # bytes it covers, whatever line endings the rest has, #22486, and a read after a seek is of the file, an
+    # appender's too, #14316)
+    raw = FileIO(file, name, mode, closefd)
+    if raw._key is not None and ("w" in mode or "x" in mode):
+        _cut(raw._key)
+    try:
+        if buffering == 0:
+            return raw
+        b = (BufferedRandom if "+" in mode else BufferedWriter)(raw, buffering if buffering > 1 else None)
+        if "b" in mode:
+            return b
+        return _text(b, mode, encoding, errors, newline, buffering == 1 or buffering < 0 and raw._tty)
+    except BaseException:
+        raw.close()
+        raise
+
+
+def _text(b, mode, encoding, errors, newline, line=False):
     f = _writer()(b, encoding or "UTF-8", errors, newline, line)
     f.mode = mode
-    # (a file only written, in an encoding with no byte-order mark, its line ends as they are: write() encodes and stores)
-    from _io_text import _StatelessEncoder
-    if "+" not in mode and "r" not in mode and not line and newline in (None, "", "\n") and isinstance(
-            f._encoder or f._get_encoder(), _StatelessEncoder):
-        f._plain = True
+    if isinstance(b, BufferedWriter):
+        b._text = f
+        f._held = []
+        # (a file only written, UTF-8, its line ends as they are: the text is kept, and encoded when it is handed over)
+        if "+" not in mode and not line and newline in (None, "", "\n") and errors in (None, "strict") and (
+                encoding is None or encoding.lower() in ("utf-8", "utf8")):
+            f._plain = True
     return f
 
 
@@ -1181,26 +1141,94 @@ def _writer():
     if _Writer is None:
         class TextIOWrapper(io.TextIOWrapper):
             _plain = False
+            # (what is written and not yet handed to the buffered file, bytes (text when _plain), and its size in bytes:
+            # CPython's pending bytes, at most a chunk; None over a file opened only to read)
+            _held = None
+            _size = 0
 
-            def write(self, *args, **kw):
-                if self._plain and len(args) == 1 and type(args[0]) is str and not kw:
-                    b = self._buffer
-                    if b is not None and not b.closed:
-                        s = args[0]
-                        data = s.encode(self._encoding, self._errors)
-                        if b._hot:
-                            h = b._hi
-                            e = h + len(data)
-                            if b._pos == h and e - b._lo <= b._bufsize:
-                                b._buf += data
-                                b._pos = b._hi = e
-                                return len(s)
-                        if data:
-                            b._store(data)
+            def _joined(self):
+                return "".join(self._held).encode() if self._plain else b"".join(self._held)
+
+            def _hand(self):
+                if self._held:
+                    data = self._joined()
+                    self._held = []
+                    self._size = 0
+                    self._buffer.write(data)
+
+            def _hold(self, data, n):
+                if self._size + n > 8192:
+                    self._hand()
+                if n:
+                    self._held.append(data)
+                    self._size += n
+                    if not self._buffer._hot:
+                        self._buffer._touch()
+                    if self._size >= 8192:
+                        self._hand()
+
+            def write(self, s=None, /, *args, **kw):
+                b = self._buffer
+                if self._plain and type(s) is str and b is not None and not b._raw.closed:
+                    n = _utf8_size(s)
+                    if n >= 0 and not args and not kw:
+                        # (_hold, in line: a program may write a line at a time)
+                        size = self._size + n
+                        if n and size < 8192 and b._hot:
+                            self._held.append(s)
+                            self._size = size
+                        else:
+                            self._hold(s, n)
                         return len(s)
-                return super().write(*args, **kw)
+                if self._held is None or args or kw or not isinstance(s, str) or b is None:
+                    return super().write(*((s,) if s is not None or args else ()), *args, **kw)
+                if b.closed:
+                    raise ValueError(_DOT)
+                if self._plain:
+                    # (a str subclass, or text UTF-8 can't hold: raised here)
+                    s.encode(self._encoding, self._errors)
+                    s = "".join([s])
+                    self._hold(s, _utf8_size(s))
+                    return len(s)
+                n = len(s)
+                lf = (self._writetranslate or self._line_buffering) and "\n" in s
+                if lf and self._writetranslate and self._writenl != "\n":
+                    s = s.replace("\n", self._writenl)
+                data = (self._encoder or self._get_encoder()).encode(s)
+                self._hold(data, len(data))
+                if self._write_through:
+                    self._hand()
+                if self._line_buffering and (lf or "\r" in s):
+                    self._hand()
+                    self._buffer.flush()
+                if self._snapshot is not None:
+                    self._set_decoded_chars("", False)
+                    self._snapshot = None
+                if self._decoder:
+                    self._decoder.reset()
+                return n
+
+            def flush(self):
+                if self._held and not self.closed:
+                    self._hand()
+                return super().flush()
+
+            def _read_chunk(self, *args):
+                self._hand()
+                return super()._read_chunk(*args)
+
+            def read(self, *args, **kw):
+                self._hand()
+                return super().read(*args, **kw)
+
+            def detach(self):
+                b = super().detach()
+                if self._held is not None:
+                    b._text = None
+                return b
 
             def reconfigure(self, **kw):
+                self.flush()
                 self._plain = False
                 return super().reconfigure(**kw)
 
@@ -1210,30 +1238,18 @@ def _writer():
     return _Writer
 
 
-def _opened(f, file, data, append):
-    f._disk = data
-    if f._ino is not None:
-        f._slot = _fs.track(file)
-    f._trunc = _cuts(f._ino)
-    if append:
-        # (an appender opens at the file's end, as CPython's)
-        f._at = _size(file)
-        f._fid = _fileid(file)
-    return f
-
-
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):
+    name = file
     if not isinstance(file, str):
-        file = getattr(file, "__fspath__", lambda: file)()
+        name = file = getattr(file, "__fspath__", lambda: file)()
         if isinstance(file, bytes):
             # (a bytes path names the same file, and stays the file's name, #13691)
             import os
-            f = open(os.fsdecode(file), mode, buffering, encoding, errors, newline, closefd, opener)
-            b = f if "b" in mode else getattr(f, "buffer", f)
-            b.name = file
-            return f
+            file = os.fsdecode(file)
     if not isinstance(mode, str) or not set(mode) <= set("rwxabt+"):
         raise ValueError("invalid mode: %r" % (mode,))
+    mode = "".join(mode)
+    buffering = _index(buffering)
     binary = "b" in mode
     # (encoding="locale", io.text_encoding's answer for None: the locale's encoding, UTF-8 here, as
     # locale.getencoding() is CPython's)
@@ -1242,46 +1258,27 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     # (opened for reading or appending: an unclosed file that would write it shows what it holds first, _show; open(f, "w").write(s)
     # with plain operands writes and closes at once, src/emit.ts's fileOnceCall)
     if "r" in mode or "a" in mode:
-        _show(file, "a" in mode)
-    if "x" in mode and _fs.exists(file):
-        raise FileExistsError(17, "File exists", file)
+        _show(file)
     if "r" in mode and "+" not in mode:
         s = _fs.open_stream(file)
         if s is not None:
             return _stream(s, file, mode, buffering, encoding, errors, newline, closefd)
-    # (how much a writer holds before it writes: nothing for buffering=0, #14345)
-    size = None
-    if buffering != -1:
-        if buffering == 1 and binary:
-            import warnings
-            warnings.warn("line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used", RuntimeWarning, 2)
-        elif buffering == 0 and not binary:
-            raise ValueError("can't have unbuffered text I/O")
-        elif buffering == 0 or buffering > 1:
-            size = buffering
-    if "r" in mode:
-        data = _fs.read(file)
-    else:
-        if _fs.isdir(file):
-            raise IsADirectoryError(21, "Is a directory", file)
-        data = b""
-        if "w" in mode or "x" in mode:
-            _fs.write(file, b"", False)
-            _cut(_ident(file))
-        elif "a" in mode:
-            # (an append open makes its file at once, as CPython's: a missing directory or a read-only file raises
-            # here, and a later open of the path finds it; nothing is written, #14113)
-            _fs.write(file, b"", True)
-    append = "a" in mode
-    if binary:
-        return _opened(BinaryFile(file, mode, data, append, size), file, data, append)
+    if buffering == 1 and binary:
+        import warnings
+        warnings.warn("line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used", RuntimeWarning, 2)
+        buffering = -1
+    elif buffering == 0 and not binary:
+        raise ValueError("can't have unbuffered text I/O")
     if "+" in mode or "r" not in mode:
-        return _update(file, mode, data, append, encoding, errors, newline, size, buffering == 1)
+        return _update(file, name, mode, buffering, encoding, errors, newline, closefd)
+    data = _fs.read(file)
+    if binary:
+        return BinaryFile(name, mode, data)
     try:
         text = data.decode(encoding or "utf-8", errors or "strict")
     except UnicodeDecodeError:
         text = ""
     if data and not text:
         # (bytes the encoding cannot decode raise at the read that reaches them, as CPython's, not at the open)
-        return _update(file, mode, data, append, encoding, errors, newline)
-    return TextFile(file, mode, data, text, encoding, errors, newline)
+        return _text(BinaryFile(name, "rb", data), mode, encoding, errors, newline)
+    return TextFile(name, mode, data, text, encoding, errors, newline)

@@ -39,11 +39,9 @@ test("an appender whose file is renamed after a write keeps every appended byte"
   assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "[('rn.new', b'xabcZ')]");
 });
 
-// (a binary appender read line by line copies about the file's size in all, not the buffer once per line: the
-// runtime's BytesIO.getvalue() copies its buffer, so a line's end is looked for in the bytes ahead only (_has_nl).
-// Counted, not timed: the bytes the module copies through getvalue() and bytes() over two passes, against 16 times
-// the file's size; f11d1b4c copied it whole for each line, 5,000 times its size)
-test("an a+b file read line by line copies a bounded number of bytes", () => {
+// (a binary appender read line by line reads the file in buffer-sized blocks, not once per line. Counted, not timed:
+// the bytes read from the file over two passes)
+test("an a+b file read line by line reads a bounded number of bytes", () => {
   const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "append-lines-"));
   const src = [
@@ -51,20 +49,17 @@ test("an a+b file read line by line copies a bounded number of bytes", () => {
     `os.chdir(${JSON.stringify(d)})`,
     "N = 262144",
     'open("big", "wb").write((b"x" * 99 + b"\\n") * (N // 100))',
-    "copied = [0]",
-    "gv = io.BytesIO.getvalue",
-    "def getvalue(self):",
-    "    v = gv(self); copied[0] += len(v); return v",
-    "io.BytesIO.getvalue = getvalue",
-    "def counted(*a):",
-    "    v = bytes(*a); copied[0] += len(v); return v",
-    "_pyjs_open.bytes = counted",
+    "copied = [0]; fs = _pyjs_open._fs",
+    "class F:",
+    "    def __getattr__(self, k): return getattr(fs, k)",
+    "    def hread(self, h, n): v = fs.hread(h, n); copied[0] += len(v); return v",
+    "_pyjs_open._fs = F()",
     "for mode in ('a+b', 'ab+'):",
     "    copied[0] = 0",
     "    f = open('big', mode); f.seek(0); n = 0",
     "    while f.readline(): n += 1",
     "    f.seek(0); m = sum(1 for _ in f); f.close()",
-    "    print(mode, n, m, copied[0] <= 16 * N)",
+    "    print(mode, n, m, 0 < copied[0] <= 3 * N)",
   ].join("\n");
   assert.equal(execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim(), "a+b 2621 2621 True\nab+ 2621 2621 True");
 });

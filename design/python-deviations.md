@@ -210,8 +210,7 @@ CPython's reference counting closes a file object as soon as its last reference 
 counts, so it cannot tell a dropped file from one still held.
 
 Before a file is opened to read, update or append (any mode but `"w"` and `"x"`), each unclosed writer that would write
-it writes what it holds there. (An appender does so before any open but another appender's: appenders write in turn at
-the end anyway.) Only a writer of the very file being opened shows: the file it opened, by device and inode, wherever
+it writes what it holds there. Only a writer of the very file being opened shows: the file it opened, by device and inode, wherever
 `os.rename` has moved it, so a file removed or replaced since is not written, nor is another file now at the
 writer's name. It shows only what the file's truncations since then left of it (nothing, after an open for writing by
 `open()` or an `open(F, "w").write(S)` statement), which CPython's dropped writer would have been written before and
@@ -220,7 +219,10 @@ another writer or statement has written since keeps that newer data.
 
 At the end of the cell or program, a writer that has shown is not written again over what was written since, nor are the
 bytes a later truncation cut from a file: `json.dump(a, open(p, "w"))`, then `json.dump(b, open(p, "w"))`, leaves
-`b` alone, however much longer `a` is (#14351). An unclosed appender's bytes are always written then. A writer still held
+`b` alone, however much longer `a` is (#14351). An unclosed appender's bytes are always written then, before a
+newer writer's: `f = open(p, "a"); f.write("older")`, then `f = open(p, "w"); f.write("new")`, leaves `newer`, as in
+CPython, which closes the first `f` only after the truncation. With `del f` between the two CPython leaves `new`;
+Sagebrush, which cannot see the `del`, still leaves `newer`. A writer still held
 writes all it holds at its own `flush()` or `close()`, as CPython's does.
 
 For a dropped file this is CPython's result. A file still held shows too, where CPython's buffer would hold a small
@@ -232,11 +234,12 @@ write back:
 | `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
 | `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
 | `h = open(p, "a"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+| `h = open(p, "a"); h.write("A"); open(p, "a").write("B"); h.close()` (h held until then) | `'BA'` | `'AB'` |
 
 Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and
 showing the written bytes cannot lose data). A writer dropped only after a later open (`f = open(p, "w")` over an
 unclosed `f`) can still differ; the lifetime design is #14002, with #14006 and #13865. A differential fuzzer
-(test/file-fuzz.test.ts) pins the files random programs leave against CPython's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (rows 8 and 9).
+(test/file-fuzz.test.ts) pins the files random programs leave against CPython's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (rows 8 to 10).
 
 ## Drawing an infinite hist bar adds no "invalid value encountered in dot" warning
 

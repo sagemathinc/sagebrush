@@ -76,6 +76,29 @@ os.rename FileNotFoundError [Errno 2] No such file or directory: 'no-such' -> 'o
 bytearray (bytearray(b'<aXYdtail'), True)
 bytearray += itself BufferError Existing exports of data: object cannot be re-sized
 #12471 (150000, 4, 1, 1, [7, 149999])
+write-only permissions b'1X'
+text then its buffer (0, b'zzABCD')
+dropped, then a statement appends b'AZ'
+two appenders, the first dropped b'AB'
+removed while open (b'el', b'helzz', 5, False)
+a position of a read-only file in one to update ([340282367000166625996085689099021713410, 340282367000166625996085689099021713410], 'b', 'b')
+and in UTF-16 (6, 'éd', 'éd')
+readlines(hint) by __index__ (['ab\n'], 3)
+truncate by __index__, write-only (b'ab', b'a')
+a seek before the start OSError [Errno 22] Invalid argument
+reconfigure at the end ''
+the buffer has what the text gave it (0, ('one\n', 4, 8))
+a+ tells after reading (('one\n', 4, 'two\n', 8, 9), b'one\ntwo\nx')
+bytearray += asks __radd__ 'radd'
+readline(size) [['', 'a', 'b', '\n', 'cde', 'f\n', 'gh', ''], ['', 'a', 'b', '\n', 'cde', 'f\n', 'gh', ''], 'ab', "'NoneType' object cannot be interpreted as an integer", 'ab', "'NoneType' object cannot be interpreted as an integer"]
+closed r [('read', 'ValueError', 'I/O operation on closed file.'), ('readline', 'ValueError', 'I/O operation on closed file.'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', 'ValueError', 'I/O operation on closed file'), ('writable', False), ('tell', 'ValueError', 'I/O operation on closed file.'), ('seek', 'ValueError', 'I/O operation on closed file.'), ('truncate', 'ValueError', 'I/O operation on closed file.'), ('flush', 'ValueError', 'I/O operation on closed file.'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'ValueError', 'I/O operation on closed file.'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'TypeError', 'write() argument must be str, not bytes'), ('write', 'ValueError', 'I/O operation on closed file.'), ('read1', 'AttributeError'), ('readinto', 'AttributeError'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
+closed r+ [('read', 'ValueError', 'I/O operation on closed file.'), ('readline', 'ValueError', 'I/O operation on closed file.'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', 'ValueError', 'I/O operation on closed file'), ('writable', 'ValueError', 'I/O operation on closed file'), ('tell', 'ValueError', 'I/O operation on closed file.'), ('seek', 'ValueError', 'I/O operation on closed file.'), ('truncate', 'ValueError', 'I/O operation on closed file.'), ('flush', 'ValueError', 'I/O operation on closed file.'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'ValueError', 'I/O operation on closed file.'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'TypeError', 'write() argument must be str, not bytes'), ('write', 'ValueError', 'I/O operation on closed file.'), ('read1', 'AttributeError'), ('readinto', 'AttributeError'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
+closed rb [('read', 'ValueError', 'read of closed file'), ('readline', 'ValueError', 'readline of closed file'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', 'ValueError', 'I/O operation on closed file'), ('writable', False), ('tell', 'ValueError', 'I/O operation on closed file'), ('seek', 'ValueError', 'seek of closed file'), ('truncate', 'ValueError', 'truncate of closed file'), ('flush', 'ValueError', 'I/O operation on closed file.'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'ValueError', 'readline of closed file'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'UnsupportedOperation', 'write'), ('write', 'UnsupportedOperation', 'write'), ('read1', 'ValueError', 'read of closed file'), ('readinto', 'ValueError', 'readinto of closed file'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
+closed w [('read', 'ValueError', 'I/O operation on closed file.'), ('readline', 'ValueError', 'I/O operation on closed file.'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', False), ('writable', 'ValueError', 'I/O operation on closed file'), ('tell', 'ValueError', 'I/O operation on closed file.'), ('seek', 'ValueError', 'I/O operation on closed file.'), ('truncate', 'ValueError', 'I/O operation on closed file.'), ('flush', 'ValueError', 'I/O operation on closed file.'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'ValueError', 'I/O operation on closed file.'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'TypeError', 'write() argument must be str, not bytes'), ('write', 'ValueError', 'I/O operation on closed file.'), ('read1', 'AttributeError'), ('readinto', 'AttributeError'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
+closed r+b [('read', 'ValueError', 'read of closed file'), ('readline', 'ValueError', 'readline of closed file'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', 'ValueError', 'I/O operation on closed file'), ('writable', 'ValueError', 'I/O operation on closed file'), ('tell', 'ValueError', 'I/O operation on closed file'), ('seek', 'ValueError', 'seek of closed file'), ('truncate', 'ValueError', 'truncate of closed file'), ('flush', 'ValueError', 'flush of closed file'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'ValueError', 'readline of closed file'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'ValueError', 'write to closed file'), ('write', 'TypeError', "a bytes-like object is required, not 'str'"), ('read1', 'ValueError', 'read of closed file'), ('readinto', 'ValueError', 'readinto of closed file'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
+closed wb [('read', 'UnsupportedOperation', 'read'), ('readline', 'UnsupportedOperation', 'read'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', False), ('writable', 'ValueError', 'I/O operation on closed file'), ('tell', 'ValueError', 'I/O operation on closed file'), ('seek', 'ValueError', 'seek of closed file'), ('truncate', 'ValueError', 'truncate of closed file'), ('flush', 'ValueError', 'flush of closed file'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'UnsupportedOperation', 'read'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'ValueError', 'write to closed file'), ('write', 'TypeError', "a bytes-like object is required, not 'str'"), ('read1', 'UnsupportedOperation', 'read1'), ('readinto', 'UnsupportedOperation', 'read'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
+closed a [('read', 'ValueError', 'I/O operation on closed file.'), ('readline', 'ValueError', 'I/O operation on closed file.'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', False), ('writable', 'ValueError', 'I/O operation on closed file'), ('tell', 'ValueError', 'I/O operation on closed file.'), ('seek', 'ValueError', 'I/O operation on closed file.'), ('truncate', 'ValueError', 'I/O operation on closed file.'), ('flush', 'ValueError', 'I/O operation on closed file.'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'ValueError', 'I/O operation on closed file.'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'TypeError', 'write() argument must be str, not bytes'), ('write', 'ValueError', 'I/O operation on closed file.'), ('read1', 'AttributeError'), ('readinto', 'AttributeError'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
+closed ab+ [('read', 'ValueError', 'read of closed file'), ('readline', 'ValueError', 'readline of closed file'), ('readlines', 'ValueError', 'I/O operation on closed file.'), ('seekable', 'ValueError', 'I/O operation on closed file'), ('readable', 'ValueError', 'I/O operation on closed file'), ('writable', 'ValueError', 'I/O operation on closed file'), ('tell', 'ValueError', 'I/O operation on closed file'), ('seek', 'ValueError', 'seek of closed file'), ('truncate', 'ValueError', 'truncate of closed file'), ('flush', 'ValueError', 'flush of closed file'), ('isatty', 'ValueError', 'I/O operation on closed file'), ('__iter__', 'ValueError', 'I/O operation on closed file.'), ('__next__', 'ValueError', 'readline of closed file'), ('__enter__', 'ValueError', 'I/O operation on closed file.'), ('write', 'ValueError', 'write to closed file'), ('write', 'TypeError', "a bytes-like object is required, not 'str'"), ('read1', 'ValueError', 'read of closed file'), ('readinto', 'ValueError', 'readinto of closed file'), ('writelines', 'ValueError', 'I/O operation on closed file.')]
 positions 0 bc2eaf53 21316dc4 d9abdb00 24384326 210eec36 a5aad429 75c251dc e1e1a584 0eced56d 830d8c35
 positions 10 346f6cc6 a4914199 e645b999 cbd76e52 bc7330b4 7c407613 5256c79c adf49915 eca2bdba 7d843e81
 positions 20 d08cfd30 32198737 b828af72 e583eec1 5c8b2d58 a1f1652a c7c12110 8b4f4798 7150a0f2 bc775bbe
@@ -114,28 +137,28 @@ modes 40 eefdc621 995b490d 2bf04dbf 507462dd e89ebdb0 2c2e8679 6bcea673 85097a2a
 modes 50 07e4ff13 483ffd18 698fd718 5c807b90 da62d0e8 8f5ecb3d 9a0944d7 feff2d1e 71994d20 150ee729
 modes 60 773b2dcd 8c545216 5c4f8b51 93f95919 d9c73805 a6b54e2d b915d087 7eaf366b 968c57b9 2d9b4892
 modes 70 b2d3ec48 f76b26ac 23bfd1e1 6f6d8d57 8a846a52 a3bbeb03 329df8df 496c37b5 cc2a10af f11f1741
-modes 80 c0753b5a a2c56dc4 b0ee64b3 d036d84e 0fad628d 286b5aec 522e8741 df4ce9bc 67329df8 1b784800
-modes 90 49d660e6 f56a402b 34305d18 720eaca8 b5954446 7ccbbcaf e2a4289b 7682862b 7b47b4da f85702e0
-modes 100 ef58cc5b 6c2df4dd 2f0a4ced 36f6f407 0c5da4ac 4d1b92af 7e3afb7c 7f52d514 745a70a6 80c4b779
-modes 110 a11ac44a 624f4b80 d8ce715d c0549958 ae990902 c3b2d165 f62704c1 ab158e5b d21b096e df27aebe
-modes 120 9055719c a5aee0a6 0da07ad8 22dd7aa3 39e6d8b7 17e64308 49e3a3e5 b7fb9e21 74b42f5a fdee1a91
-modes 130 d660bb58 733fc07d 02147934 7b84b9a3 3bfb616b ed6183ca c5fb5f79 e5129191 2b5d6c35 b9538c24
-modes 140 ee2bfe15 e6ee6588 22b30d4a 66b0ba10 41878889 82de97dd 6b5c8133 33797a37 f0191345 889c7498
-modes 150 87bded09 2e29becc 9260ab6d 74197f2d 110f9872 f163d33a ac5faeb3 f0312758 fbbf2b8a e06765d3
-modes 160 2abf3ec3 39d86246 d0897eda 1d58a1bc 321e2fd4 c250fd44 ee0e06f5 4659c402 aa989530 25663aeb
-modes 170 481f21fa f458fce4 d764f75c 7decb457 326c3eb0 35c09875 9619a062 e751ec49 4fcf53d7 b4eaf1cc
-modes 180 7ea00f46 9013fb6e 542616f5 266f7beb 4a2f96da f64c4a03 7bd14986 0f216347 c34237e6 ea2f4742
-modes 190 88c7c60a 2b8199c9 dde27b2b e75ee8b7 2409233b e958cbb5 4197a7c8 8089263f a3a04354 586bae82
-modes 200 fa03a296 92bf47d6 cff0e340 9c359cac 306d6eb1 62bf931c bbc4ccac c2e6f085 aa83fa61 312a3f43
-modes 210 166233e2 28fc6f8a 34052b03 e0858e2f b56da6ac 456f4b92 7bb78542 980d531d 915578b2 2081c484
-modes 220 bf0e39e0 2cd98510 a39a9591 96b8f951 1b5791bb f4a2a3e6 782fbe27 2728a680 ef89f7ed 40e28e64
-modes 230 faf9dd8f d1f62143 097a0833 f09ce6ae 0ee50230 c1b6a8bf fe035119 03c4b3a0 8fdd5729 4f940e58
-modes 240 68fddbc5 fd808f72 26d5f712 f5dface7 73680034 6eb19001 ffe51cfc f86455cd 346f92a7 cdd45d33
-modes 250 a325f472 1f1bf7be e215f293 2fc110c3 dfa9fcad 9cb45719 3bde23fc 8c96f570 db44ada2 79188495
-modes 260 9ea96ce3 d0cd9418 ebc8ca86 9f1575e6 095847ca b4da0339 792958ea ba1a0d89 e3bb346e 47fe69cf
-modes 270 78c75ba6 80ac65cf 4db09898 79874cb5 13f2eef6 f06edfaa 3a7c036f 0ebe648e 155fd33c e5ee9bf8
-modes 280 3591e003 0a17481c 227efff5 8c3e181d 037939ff 30f0d93c 2273bc0f 7015ab25 ce3ae70b 1fd8a394
-modes 290 d3fa3302 24f19287 56f8ba83 0875ccb5 c9e97be6 6bf7a69d
+modes 80 c0753b5a a2c56dc4 b0ee64b3 d036d84e 0fad628d 286b5aec 522e8741 df4ce9bc 2d5999ef 67329df8
+modes 90 1b784800 49d660e6 f56a402b 34305d18 720eaca8 b5954446 7ccbbcaf e2a4289b 7682862b 7b47b4da
+modes 100 f85702e0 ef58cc5b 6c2df4dd 2f0a4ced 36f6f407 0c5da4ac 4d1b92af 7e3afb7c 7f52d514 745a70a6
+modes 110 80c4b779 a11ac44a 624f4b80 d8ce715d c0549958 ae990902 c3b2d165 f62704c1 ab158e5b d21b096e
+modes 120 df27aebe 9055719c a5aee0a6 0da07ad8 22dd7aa3 39e6d8b7 17e64308 49e3a3e5 b7fb9e21 74b42f5a
+modes 130 fdee1a91 d660bb58 733fc07d 02147934 7b84b9a3 3bfb616b ed6183ca c5fb5f79 e5129191 2b5d6c35
+modes 140 b9538c24 ee2bfe15 e6ee6588 22b30d4a 66b0ba10 41878889 82de97dd 6b5c8133 33797a37 f0191345
+modes 150 889c7498 87bded09 2e29becc 9260ab6d 74197f2d 110f9872 f163d33a ac5faeb3 f0312758 fbbf2b8a
+modes 160 e06765d3 2abf3ec3 39d86246 d0897eda 1d58a1bc 321e2fd4 c250fd44 ee0e06f5 4659c402 aa989530
+modes 170 25663aeb 481f21fa f458fce4 d764f75c 7decb457 326c3eb0 35c09875 9619a062 e751ec49 4fcf53d7
+modes 180 b4eaf1cc 7ea00f46 9013fb6e 542616f5 266f7beb 4a2f96da f64c4a03 7bd14986 0f216347 c34237e6
+modes 190 ea2f4742 88c7c60a 2b8199c9 dde27b2b e75ee8b7 2409233b e958cbb5 4197a7c8 8089263f a3a04354
+modes 200 586bae82 fa03a296 92bf47d6 cff0e340 9c359cac 306d6eb1 62bf931c bbc4ccac c2e6f085 aa83fa61
+modes 210 312a3f43 166233e2 28fc6f8a 34052b03 e0858e2f b56da6ac 456f4b92 7bb78542 980d531d 915578b2
+modes 220 2081c484 bf0e39e0 2cd98510 a39a9591 96b8f951 1b5791bb f4a2a3e6 782fbe27 2728a680 ef89f7ed
+modes 230 40e28e64 faf9dd8f d1f62143 097a0833 f09ce6ae 0ee50230 c1b6a8bf fe035119 03c4b3a0 8fdd5729
+modes 240 4f940e58 68fddbc5 fd808f72 26d5f712 f5dface7 73680034 6eb19001 ffe51cfc f86455cd 346f92a7
+modes 250 cdd45d33 a325f472 1f1bf7be e215f293 2fc110c3 dfa9fcad 9cb45719 3bde23fc 8c96f570 db44ada2
+modes 260 79188495 9ea96ce3 d0cd9418 ebc8ca86 9f1575e6 095847ca b4da0339 792958ea ba1a0d89 e3bb346e
+modes 270 47fe69cf 78c75ba6 80ac65cf 4db09898 79874cb5 13f2eef6 f06edfaa 3a7c036f 0ebe648e a4775007
+modes 280 155fd33c e5ee9bf8 3591e003 0a17481c 227efff5 8c3e181d 037939ff 30f0d93c 2273bc0f 7015ab25
+modes 290 ce3ae70b 1fd8a394 d3fa3302 24f19287 56f8ba83 0875ccb5 c9e97be6 6bf7a69d
 codecs_ 0 05717850 26d9d2ba 00a7753c 3fd4fdca da1e91df 7e5d750d 322a8e8c 8fd510c0 77e96dec d53d9c64
 codecs_ 10 ca770eeb 355ec513 8ee8ffe8 2e2ccb25 ccda26e4 8207331e 1696da85 bae94066 fb25b3e2 63a18f92
 codecs_ 20 f9e4d344 f2272ccb 5fea87a9 dec3bdf2 93d6e9ab 4771e619 29d9e3bc dc5913ca c976ccd8 d22b99f3
@@ -167,32 +190,32 @@ codecs_ 270 c075b645 4a8a5a01 06886bde 1b11de3d 4d49f267 a11da36c 3bdeb86b d20ba
 codecs_ 280 2a287ef3 183bdbdd 6889887f d7a75249 2010d15c 4a0e78bb 439f8ed0 92721b35 1265778c e6fb027d
 codecs_ 290 3d21c6af 6205793d 309412ff 0c46e794 2bdf60ee 70cf666b 5125ca3b 945c3ccd 197ebc6e 364014fd
 handles 0 02de5656 31598e24 2dedc854 3a726308 b9d65568 11a86d68 cae50b5e fd44dc38 0bcc194f 61668b3a
-handles 10 8e5f8ac0 c1c50b8f dcfd095d 2417d577 549f1496 fc04f0c8 2955ab4e 9e961a22 99ac49a5 302e7d49
-handles 20 c5249a0c 4234c92f d7c2ab6f c28c28e1 d6bc5c29 0881f32b ccb74a82 f220bdac 44267908 0a051039
-handles 30 ca4933b1 532ccb9d 721b1128 15b59ada 1eff261f a6c72b4e 2cc95c63 31ab8ade e3e5e5d6 74934589
-handles 40 982451c8 0ea579a0 fa95b9b0 23fc5382 86a1b2b6 30fab94b 429d0049 45b95bd9 29c20d8a ff18ee67
-handles 50 6e303f24 2d657889 05939a6f 03c8e2e1 59cb6876 7faed92f 7531239e 368676b5 2ea1b2a0 9014741c
-handles 60 6e43dcaf 801732f2 348105a1 275402ee 3dc590bc b9491dca 11d6b419 88833c1b b36b08c1 bf03b26c
-handles 70 bdf81b97 046295cc b2c54f15 97cc547a eab52894 76b778ef 67325f89 b003049d 32b5070d d2596ed7
-handles 80 abecfd4f 76968fc3 a8b9ef62 388a65da 86b32cb0 955db0c9 5074cfcc 3db99793 42c00a47 3eb63d8b
-handles 90 07822024 299999f5 6d7da406 c0357b34 12ef4d8b 2c1d4561 aabae6b7 a3d493ef f801cf0e 7ce74a82
-handles 100 eb97ae14 dfcdd05c 06e981d0 3dcfd1cc a68bdea4 a4b6b9a5 57225124 5cfe7a48 0e582b70 5c31f293
-handles 110 15d6013b 2a979826 e8d5e6c6 a458c956 641fbe2b f38cddf2 1e61f487 91efb3a1 d815b422 75f77ad9
-handles 120 ce10b42e 0a661028 4d7db63b 78d2eb16 643ad67e 38fa01e1 57ff4a60 a2641984 11ec5920 b9464d46
-handles 130 810ea400 5a0188bf ffcc19c4 3cc7d317 06066e4c ebb4a270 b8e90b9a 7d3f3da2 8ff77a45 d2008b75
-handles 140 380aa8fd 2f58f33b 288b7677 23ade211 4861570b 3b0292a8 177df591 e0222f75 79dbb737 c22479e2
-handles 150 31fd0117 ea4ee093 b1520b0a eaa22529 51598249 9cd56603 1f195b9e 9db3ef09 c7281673 cf96ce43
-handles 160 25a90127 b0f2673d dc40d587 3e899d70 c771c316 38570be9 6169bb1b ab0e8613 ab67bb36 e64433de
-handles 170 fdd0ffa9 36f9dac8 35cec3aa 824bef38 7f3b10e1 c941ce0b dd7ded78 cecc21b2 3c69ea9f 59dc1075
-handles 180 b5f316d5 937ff92b 96a741fb 12a5de42 af9ffa66 87db8e32 280aa53e 6e32c195 cb2bb117 f783bba3
-handles 190 d0b216ee e8e7b9c7 af338e4a dfe97f8c 434879d8 45fcb4a6 55311568 e1ae2721 9b51258b b8ed7df7
-handles 200 c8943f03 ee04a851 6e9291aa 6a3fe9b7 a69bf042 be35f266 2872952b 4e69348a 2598d8c5 9ca5ded0
-handles 210 99ca574a b46be419 152c0a10 2a2d141a f0a1aeb4 ee4e3e77 9cc87f56 b0a26670 1c45e4ad f87587df
-handles 220 05d5ed1e 7ed58cc4 47ad1f6c 6f65f466 f5fdca3c 285187cf 95a9f3ba 760e6606 1fabb163 d0b99b9c
-handles 230 e4a3119b 94c1c1ec 2fe1264c f4041c25 d331622c 70e8d856 72467ddc c6325d2a cd6dba8d 782105bc
-handles 240 713743c1 9e67cf69 00b5ed82 4746ee42 9eb1bfa0 e5ea92fa f594b168 35a206d1 fd39a000 68dea4ec
-handles 250 a92c8333 4c690869 1cf516d6 706bcf83 329f15df c9ea9b55 2a3fdbb7 33bea7ae 6185d1f4 6fed132a
-handles 260 adcee3f2 29cf7ef1 2969af38 e95c1ba6 eb39259e a85efbcb ec32b8ad 88c7af2b 1cbcc5f8 0976bd2c
-handles 270 2c62f655 830be22f b008d552 51109924 6336dd16 5ceae685 2e5d6f91 db2223f0 62d8e21c 7fd80cdb
-handles 280 b940e5f9 b24b13b3 4cfaa7b2 ddbfa70d a255928b 7eb92f52 39af8a75 5a6e3573 082fa841 b13a9e71
-handles 290 e9fdd779 2dc632fa 45572734 5b279081 245d542a
+handles 10 8e5f8ac0 c1c50b8f dcfd095d 2417d577 bb8dfbf0 549f1496 fc04f0c8 2955ab4e 9e961a22 99ac49a5
+handles 20 302e7d49 c5249a0c 4234c92f d7c2ab6f c28c28e1 d6bc5c29 0881f32b ccb74a82 f220bdac 44267908
+handles 30 0a051039 ca4933b1 532ccb9d 721b1128 15b59ada 1eff261f a6c72b4e 2cc95c63 31ab8ade e3e5e5d6
+handles 40 74934589 982451c8 0ea579a0 fa95b9b0 23fc5382 86a1b2b6 30fab94b 429d0049 45b95bd9 29c20d8a
+handles 50 ff18ee67 6e303f24 2d657889 05939a6f 03c8e2e1 59cb6876 7faed92f 7531239e 368676b5 2ea1b2a0
+handles 60 9014741c 6e43dcaf 801732f2 348105a1 275402ee 3dc590bc b9491dca 11d6b419 88833c1b b36b08c1
+handles 70 bf03b26c bdf81b97 046295cc b2c54f15 97cc547a eab52894 76b778ef 67325f89 b003049d 32b5070d
+handles 80 d2596ed7 abecfd4f 76968fc3 a8b9ef62 388a65da 86b32cb0 955db0c9 5074cfcc 3db99793 42c00a47
+handles 90 3eb63d8b de94459e 07822024 299999f5 6d7da406 c0357b34 12ef4d8b 2c1d4561 aabae6b7 a3d493ef
+handles 100 f801cf0e 7ce74a82 eb97ae14 dfcdd05c 06e981d0 3dcfd1cc a68bdea4 a4b6b9a5 57225124 5cfe7a48
+handles 110 0e582b70 5c31f293 15d6013b 2a979826 e8d5e6c6 a458c956 641fbe2b f38cddf2 1e61f487 91efb3a1
+handles 120 d815b422 75f77ad9 ce10b42e 0a661028 4d7db63b 78d2eb16 643ad67e 38fa01e1 57ff4a60 a2641984
+handles 130 11ec5920 b9464d46 810ea400 5a0188bf ffcc19c4 3cc7d317 06066e4c ebb4a270 b8e90b9a 7d3f3da2
+handles 140 8ff77a45 d2008b75 380aa8fd 2f58f33b 288b7677 23ade211 4861570b 3b0292a8 177df591 e0222f75
+handles 150 79dbb737 c22479e2 31fd0117 ea4ee093 b1520b0a eaa22529 51598249 9cd56603 1f195b9e 9db3ef09
+handles 160 c7281673 cf96ce43 25a90127 b0f2673d dc40d587 3e899d70 c771c316 38570be9 6169bb1b ab0e8613
+handles 170 ab67bb36 e64433de fdd0ffa9 36f9dac8 35cec3aa 824bef38 7f3b10e1 c941ce0b dd7ded78 cecc21b2
+handles 180 3c69ea9f 59dc1075 b5f316d5 937ff92b 96a741fb 12a5de42 af9ffa66 87db8e32 280aa53e 6e32c195
+handles 190 cb2bb117 f783bba3 d0b216ee e8e7b9c7 af338e4a dfe97f8c 434879d8 45fcb4a6 55311568 e1ae2721
+handles 200 9b51258b b8ed7df7 c8943f03 ee04a851 6e9291aa 6a3fe9b7 a69bf042 be35f266 2872952b 4e69348a
+handles 210 2598d8c5 9ca5ded0 99ca574a b46be419 152c0a10 2a2d141a f0a1aeb4 ee4e3e77 9cc87f56 b0a26670
+handles 220 1c45e4ad f87587df 05d5ed1e 7ed58cc4 47ad1f6c 6f65f466 f5fdca3c 285187cf 95a9f3ba 760e6606
+handles 230 1fabb163 d0b99b9c e4a3119b 94c1c1ec 2fe1264c f4041c25 d331622c 70e8d856 72467ddc c6325d2a
+handles 240 cd6dba8d 782105bc 713743c1 9e67cf69 00b5ed82 4746ee42 9eb1bfa0 e5ea92fa 05bdf78b f594b168
+handles 250 01f2ec0a 35a206d1 fd39a000 68dea4ec a92c8333 4c690869 1cf516d6 706bcf83 329f15df c9ea9b55
+handles 260 2a3fdbb7 33bea7ae 6185d1f4 6fed132a adcee3f2 29cf7ef1 2969af38 c797b0eb e95c1ba6 eb39259e
+handles 270 a85efbcb ec32b8ad 88c7af2b 1cbcc5f8 0976bd2c 2c62f655 830be22f b008d552 51109924 6336dd16
+handles 280 5ceae685 2e5d6f91 db2223f0 62d8e21c 7fd80cdb b940e5f9 b24b13b3 4cfaa7b2 ddbfa70d a255928b
+handles 290 7eb92f52 39af8a75 5a6e3573 082fa841 b13a9e71 e9fdd779 2dc632fa 45572734 5b279081 245d542a

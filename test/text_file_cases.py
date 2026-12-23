@@ -150,6 +150,77 @@ def text(r,big):
     return "".join(r.choice(["a","b","\n","\r","\r\n","\u00e9","\u20ac","z","\U0001f600"] if not big else ["a","b","\n","\r\n","\u00e9","word "]) for _ in range(n))
 p = 'cf'
 encs=['utf-8','utf-8-sig','utf-16','utf-16-le','utf-32','utf-32-be','latin-1','ascii','cp1252']
+# one file per open file, as one descriptor: its permissions, removal, byte names, the order of what several write
+class Index:
+    def __init__(self, v): self.v = v
+    def __index__(self): return self.v
+class Radd:
+    def __radd__(self, o): return 'radd'
+def a():
+    W(b'x'*3); os.chmod('p', 0o200); f=open('p','wb'); f.write(b'1'); f.close(); f=open('p','ab'); f.seek(0); f.write(b'X'); f.close(); os.chmod('p', 0o600); return B()
+t('write-only permissions', a)
+def a():
+    f=open('p','w',buffering=4); f.write('ABCD'); n=os.path.getsize('p'); f.buffer.write(b'zz'); f.close(); return n,B()
+t('text then its buffer', a)
+def a():
+    f=open('p','w'); f.write('A'); f=None; open('p','a').write('Z'); return B()
+t('dropped, then a statement appends', a)
+def a():
+    W(b''); f=open('p','a'); f.write('A'); f=None; g=open('p','a'); g.write('B'); g.close(); return B()
+t('two appenders, the first dropped', a)
+def a():
+    f=open('p','w+b'); f.write(b'hello'); os.remove('p'); f.seek(1); r=f.read(2); f.write(b'zz'); f.seek(0); return r,f.read(),f.tell(),os.path.exists('p')
+t('removed while open', a)
+def a():
+    W(b'a\rb'); f=open('p'); g=open('p','r+'); r=[]
+    for h in (f,g): h.read(2); r.append(h.tell()); h.seek(0)
+    f.seek(r[1]); g.seek(r[0]); return r,f.read(),g.read()
+t('a position of a read-only file in one to update', a)
+def a():
+    W('ab\u00e9d'.encode('utf16')); f=open('p',encoding='utf16'); f.read(2); c=f.tell(); g=open('p','r+',encoding='utf16'); g.seek(c); return c,f.read(),g.read()
+t('and in UTF-16', a)
+def a():
+    W(b'ab\n'); f=open('p'); r=f.readlines(Index(3)); return r,f.tell()
+t('readlines(hint) by __index__', a)
+def a():
+    W(b'abcdef'); f=open('p','r+'); f.truncate(Index(2)); f.close(); r=B(); os.chmod('p', 0o200); f=open('p','a'); f.truncate(1); f.close(); os.chmod('p', 0o600); return r,B()
+t('truncate by __index__, write-only', a)
+def a():
+    W(b'abc'); f=open('p','r+b')
+    try: f.seek(-6,2)
+    finally: f.close()
+t('a seek before the start', a)
+def a():
+    W(b'abc\n'*5); f=open('p','r+'); f.readlines(); f.reconfigure(newline=''); r=f.read(); f.close(); return r
+t('reconfigure at the end', a)
+def a():
+    f=open('p','w+'); f.write('one\ntwo\n'); n=f.buffer.tell(); f.seek(0); r=f.readline(),f.tell(),f.buffer.tell(); f.close(); return n,r
+t('the buffer has what the text gave it', a)
+def a():
+    W(b'one\ntwo\n'); f=open('p','a+'); f.seek(0); r=f.readline(),f.tell(),f.read(),f.tell(); f.write('x'); r+=f.tell(),; f.close(); return r,B()
+t('a+ tells after reading', a)
+def a():
+    b=bytearray(b'a'); b+=Radd(); return b
+t("bytearray += asks __radd__", a)
+def a():
+    W(b'ab\ncdef\ngh'); r=[]
+    for m in ('r','r+'):
+        with open('p',m) as f: r.append([f.readline(n) for n in (0,1,1,1,Index(3),-1,5,5)])
+    for m in ('r','r+'):
+        with open('p',m) as f:
+            r.append(f.read(Index(2)))
+            try: f.readline(None)
+            except TypeError as e: r.append(str(e))
+    return r
+t('readline(size)', a)
+W(b'abc'); W(b'','p2')
+for m in ('r','r+','rb','w','r+b','wb','a','ab+'):
+    h=open('p2' if 'w' in m else 'p',m); h.close(); out=[]
+    for k,x in (('read',()),('readline',()),('readlines',()),('seekable',()),('readable',()),('writable',()),('tell',()),('seek',(0,)),('truncate',()),('flush',()),('isatty',()),('__iter__',()),('__next__',()),('__enter__',()),('write',(b'x',)),('write',('x',)),('read1',()),('readinto',(bytearray(2),)),('writelines',([],))):
+        try: v=getattr(h,k)(*x); out.append((k,v if v is None or type(v) in (bool,int,str,bytes,list) else type(v).__name__))
+        except Exception as e: out.append((k,type(e).__name__)+(() if isinstance(e,AttributeError) else (str(e),)))
+    print('closed',m,out)
+
 al=['a','b\n','\r\n','\r','é','中','😀','\x0b','\u2028','xyz ','\n']
 def cs(R,n): return ''.join(R.choice(al) for _ in range(R.randrange(n)))
 def tree(d):
@@ -325,8 +396,8 @@ def handles(seed, say):
 
 GENERATORS = {f.__name__: f for f in (positions, modes, codecs_, handles)}
 # (sessions that end in a state where a position is an opaque number and CPython's C decoder and its own Lib/_pyio.py
-# give different ones, or two handles read each other's writes: design/python-deviations.md)
-SKIP = {"modes": (88, 101, 257, 281), "handles": (14, 91, 248, 250, 267)}
+# give different ones: design/python-deviations.md)
+SKIP = {"modes": (101, 257)}
 if sys.argv[1:2] == ["fuzz"]:
     GENERATORS[sys.argv[2]](int(sys.argv[3]), print)
 else:
