@@ -49,6 +49,11 @@
   "owner": "engine binary transport (sagebrush-wire)",
   "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
  },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_resultant\", P, GCD_MAX_LEN, GCD_MAX_LEN), #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Exercise the existing request and allocation bounds for finite-field resultants."
+ },
  "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: assert_eq!((g, first), (wire::ERROR_REPLY_MAX, \"nmod_poly_mul\".len())); #0": {
   "class": "none",
   "owner": "engine binary transport (sagebrush-wire)",
