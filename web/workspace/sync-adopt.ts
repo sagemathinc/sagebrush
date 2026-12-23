@@ -4,12 +4,14 @@
 // (Outbox.drainJournal, the same drain as a rebuild's reissue journal).  In order, each step resumable from
 // `sync:<ns>:adopt`:
 //
-//   start   one transaction: W0, the latest op, recorded, and the scan watermark set to it (ops after it kept);
+//   start   one transaction: W0, the latest op, recorded, and the scan watermark set to it (ops after it kept); and a
+//           first visit's notebook nobody has changed listed to be left out (sync-kept.ts);
 //   walk    by identity, through the entries' byIdent index, 500 a transaction with its position: each record the
 //           entry's state and the pin on its bytes (C2), owned by the journal until it drains;
 //   close   one short transaction holding the workspace's lock: W1, the latest op;
 //   replay  the ops in (W0, W1] only, 500 a transaction: each one's identity assigned from its `after` (an
-//           assignment: an op the walk already saw is harmless), own intents only (wireOf's rule);
+//           assignment: an op the walk already saw is harmless), own intents only (wireOf's rule), none of a
+//           notebook left out;
 //   done    the last replay page sets the watermark to W1 and makes the journal the active one, the tree as of W1.
 //
 // The account socket is opened only then (sync-client.ts), so welcome's `index` is applied with the journal in the
@@ -21,6 +23,7 @@ import { TRASH, nameOf, parentOf, within } from "./paths";
 import { wireOf } from "./sync-outbox";
 import { pendingOf, pinOfCurrent, pinPresent, sameAgain, type Pin } from "./sync-pins";
 import { withBase, type JournalRecord } from "./sync-view";
+import { keepPicked, keptIn, pickKept } from "./sync-kept";
 
 export const ADOPT = {
   /** entries a walk transaction takes at most */
@@ -82,12 +85,15 @@ export async function adopted(w: Workspace, ns: string): Promise<boolean> {
 /** The capture run to its end (each step its own transactions, resumable after a crash). */
 export async function capture(w: Workspace, ns: string): Promise<void> {
   // (start: W0 and the watermark, once)
+  const begun = await inTx(w.ws, META, "readonly", (tx) => req(tx.objectStore(META).getKey(`sync:${ns}:scanned`)));
+  const kept = begun === undefined ? await pickKept(w) : null;
   await inTx(w.ws, [META, "ops"], "readwrite", async (tx) => {
     const meta = tx.objectStore(META);
     if ((await req(meta.get(`sync:${ns}:scanned`))) !== undefined) return;
     const W0 = await new Promise<number>((ok, no) => { const c = tx.objectStore("ops").openKeyCursor(null, "prev"); c.onsuccess = () => ok((c.result?.key as number | undefined) ?? 0); c.onerror = () => no(c.error); });
     meta.put(W0, `sync:${ns}:scanned`);
     meta.put({ step: "walk", W0, at: "" } satisfies State, stateKey(ns));
+    if (kept) await keepPicked(tx, kept);
   });
   const jp = adoptPrefix(ns);
   for (;;) {
@@ -98,7 +104,7 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
       await inTx(w.ws, [META, "entries", "adoptJournal", "pins"], "readwrite", async (tx) => {
         const meta = tx.objectStore(META), st = tx.objectStore("entries"), j = tx.objectStore("adoptJournal");
         // (through the read model: the tree as it is after a large move being applied (D11))
-        const ev = await entriesOf(tx);
+        const ev = await entriesOf(tx), kept = new Set(await keptIn(meta));
         // (by identity: a rename or a move during the walk doesn't change an identity's place in this order, so
         // nothing is hidden or seen twice)
         const list = await new Promise<Entry[]>((ok, no) => {
@@ -113,7 +119,7 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
           c.onerror = () => no(c.error);
         });
         for (const e of list) {
-          if (!e.ident) continue;
+          if (!e.ident || kept.has(e.ident)) continue;
           j.put(await recordOf(ev, jp, e));
           // (its bytes pinned for the journal until it drains: the pin on them now, else a new one)
           if (e.kind === "file" && e.migrated && e.sha256 && e.fid && !e.remote) {
@@ -134,13 +140,15 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
     } else {
       await inTx(w.ws, [META, "ops", "entries", "adoptJournal"], "readwrite", async (tx) => {
         const meta = tx.objectStore(META), j = tx.objectStore("adoptJournal"), st = tx.objectStore("entries");
-        const from = s.at as number;
+        const from = s.at as number, kept = new Set(await keptIn(meta));
         const ops = from < s.W1! ? ((await req(tx.objectStore("ops").getAll(IDBKeyRange.bound(from, s.W1!, true, false), ADOPT.replayPage))) as Op[]) : [];
         let at = from;
         for (const o of ops) {
           at = o.seq!;
           if (wireOf(o, 0) === null) continue;
           const id = (o.after?.id ?? o.fid ?? o.ref)!;
+          // (one kept off sync stays out, whatever a tab of an older build did to it, unless that tab's replay put it in)
+          if (kept.has(id) && (await req(j.getKey([jp, id]))) === undefined) continue;
           if (o.after === null) {
             j.put({ ns: jp, id, parent: "~gone", name: "", kind: o.kind, trashed: false, gone: true } satisfies JournalRecord);
             continue;
