@@ -55,13 +55,13 @@ export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 
 const TEXLIVE_CLASSES = new Set(("article report book letter slides proc minimal ltxdoc ltxguide ltnews l3doc " +
   "amsart amsbook amsproc amsdtx amsldoc scrartcl scrreprt scrbook scrlttr2 memoir beamer standalone subfiles " +
   "extarticle extreport extbook extletter extproc artikel1 artikel2 artikel3 rapport1 rapport3 boek boek3 brief " +
-  "elsarticle revtex4-1 revtex4-2 IEEEtran IEEEconf acmart llncs mnras achemso nature " +
+  "elsarticle revtex4 revtex4-1 revtex4-2 IEEEtran IEEEconf acmart llncs mnras achemso nature " +
   "aomart tufte-book tufte-handout elegantbook elegantpaper elegantnote yathesis moderncv " +
   "exam examdesign flashcards leaflet octavo novel screenplay combine powerdot prosper seminar ffslides tikzposter " +
   "a0poster sciposter beamerswitch dinbrief isodoc newlfm " +
   "ucthesis uwthesis lni ctexart ctexrep ctexbook ctexbeamer jarticle jbook jreport ujarticle ujbook ujreport " +
   "ltjsarticle ltjsbook ltjarticle ltjbook bxjsarticle bxjsbook ltugboat ltugproc").split(" "));
-const ARG_MODES = new Map([["footnote", [S, L]], ["caption", [L, L]], ["thanks", [L, L]],
+const ARG_MODES = new Map([["footnote", [S, L]], ["footnotetext", [S, L]], ["caption", [L, L]], ["thanks", [L, L]],
   ...["newcommand", "renewcommand", "providecommand", "DeclareRobustCommand"].map((n) => [n, [S, S, L]])]);
 function guardRunaway(name, fn) {
   const modes = ARG_MODES.get(name) ?? null;
@@ -138,11 +138,11 @@ let LOCAL_STY = true, STY_READ = [];
 const URL_NAMES = ["url", "href"];
 // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each, and which of
 //  hyperref and url each loads itself (its \listfiles, as implied.mjs has it): classes that load hyperref themselves
-//  (beamer, acmart, mnras, AASTeX) give both, revtex gives both with url alone; achemso loads url (llncs's own \url reads
+//  (beamer, acmart, mnras, AASTeX) give both, revtex4-1 and -2 give both with url alone; revtex4 gives url's \url (its \href reads % as a comment); achemso loads url (llncs's own \url reads
 //  % as a comment, so it isn't this one); among packages, hyperref and doi give both, and url, xurl, biblatex and uri
 //  give \url. A later \usepackage of one it loads is nothing, as in LaTeX, with or without implied.mjs's table)
 const BOTH = ["url", "href"], URL_ONLY = ["url"];
-export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
+export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^revtex4$/, URL_ONLY, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
 export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hyperref", "url"]], [/^(xurl|biblatex|uri)$/, URL_ONLY, ["url"]], [/^url$/, URL_ONLY, []]];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
@@ -171,7 +171,7 @@ const specAt = (g) => +/^tabular[*xy]/.test(g.env);
 const TEXT_CELLS = /^(?:tabular|longtable$)/;
 // (environments that begin a paragraph or a display of their own: a formula left open before one ends there)
 const NOT_IN_MATH = /^(?:itemize|enumerate|description|center|quote|quotation|verse|flushleft|flushright|(?:figure|table|equation|align|alignat|flalign|gather|multline|eqnarray)\*?)$/;
-const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
+const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote", "mpfootnote"]);
 // (one run's clock, TeX's: read once, so \time is the same everywhere in it, an incremental run's too: the pipeline's,
 //  which begins the document again when what it read has changed)
 let CLOCK = null;
@@ -181,6 +181,7 @@ export const clockMoved = (c) => String(new Date()).slice(0, c.n) !== String(c.a
 // (the classes that print today's date for a title without a \date; and those whose title block isn't \maketitle's, or
 //  has fields given once each: theirs are typeset where they are written)
 const NO_DATE = /^(?:ams(?:art|book|proc)|revtex.*|aastex.*|elsarticle|acmart|IEEEtran)$/, FIELDS_AT_ONCE = /^(?:aastex.*|elsarticle)$/;
+const TITLE_COUNTS = /^(?:beamer$|tufte-|acmart$)/, TITLE_ONCE = /^(?:(?:ext)?(?:article|report|book)|ams.*|IEEEtran|proc)$/;
 const DATE = { year: (d) => d.getFullYear(), month: (d) => d.getMonth() + 1, day: (d) => d.getDate(), time: (d) => d.getHours() * 60 + d.getMinutes() };
 const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
 // (one group alone: its inside; a token list's parts between its commas, not those inside a group)
@@ -193,7 +194,7 @@ const commaParts = (l) => {
   }
   return items;
 };
-const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
+const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "mpfootnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 // (the names a document prints, redefined or in another language: docnames.mjs's half of it, installed by the host
 //  through render.mjs installDocNames; null until a document needs it)
 let DOC_NAMES = null;
@@ -921,6 +922,7 @@ export class Machine extends CoreMachine {
 
   installDemoPrimitives() {
     const P = this;
+    this.newCounter("mpfootnote", null);
     // (\<return> and \<tab>, \^^M and \^^I: control spaces, as plain TeX and LaTeX define them, so \ifdefined and \let see them)
     for (const c of ["\r", "\t"]) this.defineMacro(c, meaning("macro", { pre: [], delims: [], body: [this.csTok(" ")], long: false, prot: false }), true);
     const core = (nm) => this.A.get("m:" + nm).fn;
@@ -943,6 +945,8 @@ export class Machine extends CoreMachine {
       if (env !== "document") this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
+      // (a minipage numbers its own notes from 1, by mpfootnote, set globally: the one around it goes on from the last)
+      if (env === "minipage") { this.setS("sb:mpfn", "mpfootnote"); this.regSet(this.counterReg("mpfootnote"), 0, true); }
       // (its name as written, and where it began, for an \end that doesn't match it: the main file's line, read now, as a
       //  marker in the events, so a run that reuses them moves it with the text, as the "pos" markers (pipeline.mjs); in
       //  an \input file, none)
@@ -961,9 +965,11 @@ export class Machine extends CoreMachine {
     P.xprim("today", function () { const [y, m, d] = ["year", "month", "day"].map((n) => this.regGet(n)); const ok = m > 0 && m < 13; this.pushList(this.str2toks((ok && DOC_NAMES?.today(this, new Date(y, m - 1, d))) || (ok ? new Date(0, m, 0).toLocaleString("en-US", { month: "long" }) : "") + " " + d + ", " + y)); });
     for (const nm of ["title", "date"]) P.prim("sb@put@" + nm, function () { this.put(this.csTok(nm)); });
     for (const [nm, cs] of [["maketitle", "maketitle"], ["sb@titlepage", "titlepage"]]) {
-      P.prim("sb@now@" + cs, function () { this.emit(this.csTok(cs)); });
+      // (and the footnotes start again after it, as the renderer's (titleMark): not in the classes whose title's notes are
+      //  counted with the text's, nor where a second \\maketitle does nothing)
+      P.prim("sb@now@" + cs, function () { this.emit(this.csTok(cs)); const c = this.getS("sb:cls"); if (!TITLE_COUNTS.test(c) && (this.getS("sb:titled") < 2 || !TITLE_ONCE.test(c) || this.getS("ld:pkg:titling"))) this.regSet(this.counterReg("footnote"), 0, true); });
       // (LaTeX's \maketitle prints its title once; one in the preamble is an argument of a command that isn't run, a \patchcmd's)
-      P.prim(nm, function () { if (!this.getS("sb:indoc")) { this.put(this.csTok(cs)); return; } const again = this.getS("sb:titled") && this.getS("sb:cls") !== "beamer"; this.setS("sb:titled", 1, true); this.pushList([...(again ? [] : this.titleLate()), this.csTok("sb@now@" + cs)]); });
+      P.prim(nm, function () { if (!this.getS("sb:indoc")) { this.put(this.csTok(cs)); return; } const again = this.getS("sb:titled") && this.getS("sb:cls") !== "beamer"; this.setS("sb:titled", (this.getS("sb:titled") ?? 0) + 1, true); this.pushList([...(again ? [] : this.titleLate()), this.csTok("sb@now@" + cs)]); });
     }
     for (const n of Object.keys(DATE)) P.A = P.A.set("m:" + n, meaning("count", { n }));
     DOC_NAMES?.prims(this);
@@ -1081,7 +1087,7 @@ export class Machine extends CoreMachine {
       const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
-      for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+      for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: k ? [lv[k + 1]] : [lv[1], "footnote"] }), true);
       // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
       //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
       const none = meaning("data", { data: "none" });
@@ -1359,13 +1365,32 @@ export class Machine extends CoreMachine {
       this.mark({ k: "sageunsup", name: nm });
     });
     void PMARK;
+    // (a note's [n] as a number: \footnotemark[\value{footnote}], \footnotetext[\m]; what isn't one as written)
+    const INT = /^\s*[+-]?\d+\s*$/, noteNum = (m, o) => {
+      if (!o) return "";
+      // (\value or \arabic of a counter whose value is known here, \thefootnote too: not one the renderer numbers, but for
+      //  the notes' own; [{3}] is 3)
+      const s = m.toks2str(o), t0 = s.replace(/\\the((?:mp)?footnote)(?![A-Za-z@]) */g, "\\value{$1}").replace(/\\(?:value|arabic) *\{([^{}]*)\}/g, (x, c) => { c = c.trim(); const r = m.counterReg(c); return r < 0 || (m.rendererCounts(c) && !/^(mp)?footnote$/.test(c)) ? x : String(m.regGet(r)); }).replace(/^\{(.*)\}$/, "$1");
+      if (INT.test(t0) || !o.some(isCs)) return t0;
+      const end = m.csTok("relax"); m.pushList((t0 === s ? o : m.tokenizeString(t0)).concat(end));
+      const v = m.scanInt(); let t = m.nextRaw(); if (t === end) return String(v);
+      while (t !== null && t !== end) t = m.nextRaw();
+      return s;
+    };
     // sectioning, captions and footnotes: the title/text is expanded as body text between two markers
     for (const [nm, ctr] of [["part", "part"], ["chapter", "chapter"], ["section", "section"], ["subsection", "subsection"], ["subsubsection", "subsubsection"],
-      ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", "footnote"], ["thanks", null]]) {
+      ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", null], ["footnotetext", null], ["thanks", null]]) {
       P.prim(nm, function (t) {
         if (DOC_NAMES?.first(this, nm, t)) return;
-        const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+        // (\footnotetext has no starred form: a "*" is its text, as LaTeX reads it)
+        const text = nm === "footnotetext", note = text || nm === "footnote";
+        const s = text ? null : this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
+        if (note) {
+          const n = noteNum(this, o);
+          if (!text && !INT.test(n)) this.stepCounterRef(this.getS("sb:mpfn") ?? nm);
+          this.beginGroup("arg"); this.mark({ k: "sec", cmd: nm, star, short: n }); this.pushList(arg.concat([this.csTok("sb@eog")])); return;   // (a group, as below)
+        }
         // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
         //  \ref follow), still in the contents)
         const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
@@ -1373,7 +1398,7 @@ export class Machine extends CoreMachine {
         //  after an unnumbered \section is still 0)
         const lvl = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 }[nm], dr = this.counterReg("secnumdepth");
         if (ctr && !star && !nonum && this.counterReg(ctr) >= 0 && (lvl === undefined || lvl <= (dr >= 0 ? this.regGet(dr) : 3))) this.stepCounterRef(ctr);
-        if (ctr && nm !== "footnote") this.endMath();
+        if (ctr) this.endMath();
         this.beginGroup("arg"); if (nm === "caption") this.top().caption = true;   // (the text is a group, as in LaTeX: what is defined in it ends with it)
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
         this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
@@ -1390,6 +1415,12 @@ export class Machine extends CoreMachine {
         if (g.caption) g.after = [];
       }
       this.mark({ k: "eot" }); this.endGroup("arg"); });
+    // (\footnotemark: the footnote counter stepped, in a minipage too, or its [n], a number, for the renderer to print)
+    P.prim("footnotemark", function () {
+      const o = this.readOptRaw(), n = noteNum(this, o);
+      if (!o) this.stepCounterRef("footnote");
+      this.emit(this.csTok("footnotemark")); if (o) this.pushList([mkChar(CAT.OTHER, 91), ...(INT.test(n) ? this.str2toks(n) : o), mkChar(CAT.OTHER, 93)]);
+    });
     // (book's matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the book class only
     //  (documentclass), so a document's own \frontmatter elsewhere is its own; amsbook, memoir and scrbook number their
     //  matter their own ways: as before)
@@ -1538,8 +1569,16 @@ export class Machine extends CoreMachine {
           this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
           return;
         }
+        // (a counter the machine doesn't have, a theorem's, which the renderer numbers (\newtheorem{claim}{Claim}): said as
+        //  the core says it, and its value passed on, so \setcounter{claim}{4} makes the next claim 5)
+        if (this.counterReg(name) < 0) {
+          this.pushList(this.readArgRaw().concat(this.csTok("relax"))); const v = this.scanInt();
+          this.d("E-NO-COUNTER"); this.mark({ k: "ctr", name, v, op: nm }); return;
+        }
+        const r0 = this.counterReg(name), v0 = name === "footnote" && nm === "addtocounter" && this.regGet(r0);
         this.pushArg(name); f.call(this, t);
-        const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) });
+        // (a footnote's, added to: how much, as a title's notes are counted by the renderer alone)
+        const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) - v0, ...(v0 === false ? {} : { add: true }) });
       });
     }
     // inline verbatim: the text is kept
@@ -1571,7 +1610,7 @@ export class Machine extends CoreMachine {
       const ch = String.fromCodePoint(cp);
       if (m.getS("sv:" + cp) === undefined) {
         m.setS("svcat:" + cp, m.cat(cp), true); m.letTo(m.csTok("sb@sv@" + ch), m.csTok("\u0001" + ch), true);
-        m.setS("svchars", (m.getS("svchars") ?? "") + ch, true);
+        { const s = m.getS("svchars") ?? ""; if (!s.includes(ch)) m.setS("svchars", s + ch, true); }
       }
       m.setS("sv:" + cp, 1, true); m.setS("cat:" + cp, CAT.ACTIVE, true);
       m.letTo(m.csTok("\u0001" + ch), m.csTok("sb@shortverb"), true);
