@@ -2,7 +2,8 @@
 
 > **Status: draft.** The fresh-VM end-to-end script (`vm/e2e.sh`) runs these steps on a fresh Ubuntu 24.04 VM, adapted:
 > scripted, with a local CA trusted by the test's browser in place of public DNS and TLS. It passed 18 of 18 phases with
-> the scripts in cloud main ce3fa8eb. Public DNS, ACME certificates and a real S3 provider weren't covered. Downloads
+> the scripts in cloud main ce3fa8eb. Public DNS, ACME certificates and a real S3 provider weren't covered there; the
+> short way below was also run by hand with public names and Let's Encrypt certificates. Downloads
 > aren't published yet: `EXAMPLE` and `nN` below are placeholders for the release's real URL and number.
 >
 > To try Sagebrush on your own computer first, use the Docker image and its QUICKSTART.md. That setup is for
@@ -350,6 +351,18 @@ sudo systemctl start sagebrush
 
 A new server works the same way: install as in steps 1 to 3 (skip `init`), restore into `/var/lib/sagebrush/site`, and start the service.
 
+### After a restore: people who use sync
+
+Their browsers may hold changes that are newer than the backup. Sagebrush can't bring the two together by itself yet, and there is no way to do it by hand that is safe without downloads:
+
+- A browser that changed something after the backup stops syncing, and says so.
+- A browser that only received changes after the backup doesn't stop. It can say "Synced" and still not get what others change from now on. Reloading the page doesn't help.
+
+So ask everyone who syncs to do this, before they go on working:
+
+1. In every browser they use, download the files that were changed since the backup.
+2. In one of them, use "Delete my synced data", then turn on sync again. The other browsers then start again too. Where two browsers hold different versions of a file, one version can be lost without notice: compare with the downloads.
+
 ### Recovering the data without Sagebrush
 
 If you have a backup and its key file but no working `sagebrush-server`, you can still get at the files with the standard [age](https://age-encryption.org) and `tar` tools. The key file has one line `age` doesn't know (the MAC key), so make a plain identity file first:
@@ -482,3 +495,42 @@ Connections that haven't yet said who they are are also few: at most 64 in all a
 ### Plain HTTP
 
 Outside this computer the relay needs HTTPS. The Agents page uses it over plain HTTP only at `localhost`, `127.0.0.1`, `[::1]` or a name ending in `.localhost`, and a host refuses to send its token over plain HTTP to any other computer. On a LAN address, or for a host in a container, set up HTTPS (section 6). Pairing over plain HTTP in Safari isn't tested.
+
+## 15. Removing the site
+
+Two steps: the program first, then the data. After the first step you can still bring the site back.
+
+People's notebooks and boards are kept in their own browsers, under the site's address. Once the site is gone, a browser may still open them from what it has saved of the site, but nobody should count on that. Ask people to download theirs first. If you may want the site again, take a backup (section 12), and keep it and the backup key on another machine.
+
+### The program
+
+```sh
+sudo systemctl disable --now sagebrush
+sudo rm /etc/systemd/system/sagebrush.service
+sudo systemctl daemon-reload
+sudo sed -i --follow-symlinks '\|^import /etc/caddy/sagebrush\.caddy$|d' /etc/caddy/Caddyfile
+sudo rm -f /etc/caddy/sagebrush.caddy /etc/caddy/sagebrush.crt /etc/caddy/sagebrush.key
+[ -s /etc/caddy/Caddyfile ] || echo "# no sites" | sudo tee /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+sudo rm -r /opt/sagebrush
+```
+
+- If you wrote the site's two names into the Caddyfile yourself (section 6), take them out first, before these commands.
+- Caddy doesn't accept an empty Caddyfile and would go on with the old one: that's why a comment is written into it if nothing is left.
+- Other sites of this Caddy go on. If there are none, `sudo apt-get remove caddy` removes it.
+- Agent hosts on people's computers aren't touched. They can't connect through this site any more.
+
+**To bring the site back:** follow sections 1, 2 and 5 with the release it ran, or a newer one. Then run `install-site.sh` as for an upgrade, for HTTPS. If you gave it `--cert` and `--key`, `--local-ca` or `--agent-host` before, give them again.
+
+### The data
+
+**This deletes every account and every file on the site.** Backups you keep in `/var/lib/sagebrush` go too, and so does the backup key, without which no backup can be restored.
+
+```sh
+sudo rm -r /var/lib/sagebrush
+sudo userdel sagebrush
+```
+
+If you made `/etc/sagebrush/backup.env` (section 12), delete it as well: it holds the bucket's credentials. Backups in a bucket stay there until you delete them.
+
+Then delete the DNS records of the site's two names, and don't give the names to anyone else: browsers still hold people's notebooks under them.

@@ -74,7 +74,7 @@ OLD='' NEW=1 RESUME=''
 if [ -e "$D/site/config.json" ] && [ -z "$RESUME" ]; then
   NEW=
   [ -z "$SITE$FILES$EMAIL" ] || refuse "there's a site here already ($D/site): leave out --site, --files and --admin-email to upgrade it"
-  [ -L "$S/current" ] && [ -d "$S/current/" ] || refuse "there's a site here ($D/site), but $S/current isn't a release: this script upgrades only a site set up as RUNBOOK.md says"
+  [ -L "$S/current" ] && [ -d "$S/current/" ] || refuse "there's a site here ($D/site), but $S/current isn't a release: this script upgrades only a site set up as RUNBOOK.md says. If you removed the program and kept the data, section 15 says how to bring the site back"
   OLD=$(readlink -f "$S/current")
   [ ! -L "$UNIT" ] || refuse "$UNIT is a link, to $(readlink "$UNIT"): this script changes only a service file of its own. Put the file itself there, or upgrade by hand (RUNBOOK.md, section 11)"
   [ "$(grep -c "^ExecStart=" "$UNIT" 2> /dev/null)" = 1 ] && grep -q "^ExecStart=$S/current/bin/sagebrush-server serve --data $D/site\( \|\$\)" "$UNIT" || refuse "$UNIT doesn't run $S/current on $D/site, as RUNBOOK.md, section 5 has it: this script doesn't change it"
