@@ -77,3 +77,23 @@ c(signif(0.35, 1), signif(6.35, 2), signif(1.575, 3), signif(672.55, 4))
 c(signif(0.125, 2), signif(0.375, 2), signif(2.5, 1), signif(3.5, 1), signif(-0.125, 2), signif(45, 1), signif(55, 1), signif(1250, 2))
 #-- signif-no-tie
 c(signif(0.1251, 2), signif(0.1249, 2), signif(1251, 2), signif(1249, 2))
+#-- round-far-decimal
+c(round(1e39, -24) == 1e39, round(7e-32, 33) == 7e-32, round(7e-32, 32) == 7e-32)
+c(round(5.4e30, -30) / 5e30, round(1.2345678901235e35, -23) / 1.234567890124e35)
+round(1.1e-200, 200)
+#-- round-past-308
+round(1e-310, 323) == 1e-310
+round(1e-310, 309)
+round(1e-320, 330) == 1e-320
+#-- round-negative-digits-bits
+sprintf("%.17g", round(-394782.2, -5))
+sprintf("%.17g", round(4.410190842185e18, -18))
+sprintf("%.17g", round(5.332282217982626e22, -22))
+#-- round-fractional-digits
+round(1500000000000000.5, 0.2) == 1500000000000000.5
+round(1500000000000000.5, -0.5) == 1500000000000000.5
+round(1500000000000000.5, 0) == 1500000000000000.5
+round(2.5, c(0.2, -0.2, 0.49, 0.5))
+round(1e308, -308.1)
+round(1e308, -308)
+round(0x1.52d02c7e14af7p+75, -23)
