@@ -777,7 +777,8 @@ def mean(sess, call, args):
                     # (an odd length's middle element, in x's own type: mean(c(FALSE, TRUE, TRUE), trim = 0.5) is
                     # TRUE)
                     return RVector(x.type, [xs[n // 2]])
-                return RVector("double", [_ld_mean(lambda: iter((float(xs[n // 2 - 1]), float(xs[n // 2]))), 2, not exact)])
+                from .stats import _middle_two
+                return RVector("double", [_middle_two(float(xs[n // 2 - 1]), float(xs[n // 2]))])
             lo = int(math.floor(n * trim))
             return RVector("double", [_ld_mean(lambda: (float(xs[i]) for i in range(lo, n - lo)), n - 2 * lo, not exact)])
         return RVector("double", [_ld_mean(lambda: (float(e) for e in data if not dropped(e)), n, not exact)])

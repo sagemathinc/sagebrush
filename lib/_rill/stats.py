@@ -376,6 +376,20 @@ def _sorted_numbers(vals):
     return sorted(vals) if out is None else out
 
 
+def _middle_two(a, b):
+    """The mean of two doubles a <= b, neither NaN, rounded once to nearest even; either may be infinite (-Inf and Inf: NaN).
+
+    The sum of two doubles is a multiple of 2^-1074.  Below 2^-1021 in size it is a double, so exact, and only the halving
+    rounds.  From there on the sum rounds once (Goldberg, "What every computer scientist should know about floating-point
+    arithmetic", IEEE operations), and its half, a normal number, is exact.  If the sum of finite a and b overflows, both are at least
+    2^970 in size, so their halves are exact and only the halves' sum rounds.  A zero mean has the sum's sign: -0 for two
+    -0, and for -2^-1074 and 0, whose mean rounds to it."""
+    s = a + b
+    if math.isinf(s) and not math.isinf(a) and not math.isinf(b):
+        return a / 2 + b / 2
+    return s / 2
+
+
 def _median_values(vals, typ):
     """The median of non-missing values (floats or the type's own elements) as (type, element)."""
     n = len(vals)
@@ -385,8 +399,7 @@ def _median_values(vals, typ):
     half = (n + 1) // 2
     if n % 2:
         return typ, xs[half - 1]
-    a, b = float(xs[half - 1]), float(xs[half])
-    return "double", _ld_mean(lambda: iter((a, b)), 2, typ == "double")
+    return "double", _middle_two(float(xs[half - 1]), float(xs[half]))
 
 
 def median(sess, call, args):
@@ -440,8 +453,8 @@ def _median_other(sess, x, na_rm):
         if n % 2:
             return RVector("complex", [xs[n // 2]])
         a, b = xs[n // 2 - 1], xs[n // 2]
-        return RVector("complex", [cplx_of(_ld_mean(lambda: iter((a.real, b.real)), 2),
-                                           _ld_mean(lambda: iter((a.imag, b.imag)), 2))])
+        return RVector("complex", [cplx_of(_middle_two(min(a.real, b.real), max(a.real, b.real)),
+                                           _middle_two(min(a.imag, b.imag), max(a.imag, b.imag)))])
 
 
 # ---------------------------------------------------------------- var and sd
