@@ -165,6 +165,18 @@ const KEPT = "sb-tt-kept:";
 const lastKept = (id) => { try { const v = JSON.parse(localStorage.getItem(KEPT + id) ?? "null"); return v && typeof v.key === "string" && typeof v.time === "string" ? v : null; } catch { return null; } };
 const setLastKept = (id, v) => { try { localStorage.setItem(KEPT + id, JSON.stringify(v)); } catch {} };
 
+/** How many characters differ between two texts: in each changed place, the longer of what went and what came. */
+export function changedChars(from, to) {
+  if (!from || !to) return from.length + to.length;
+  let n = 0, added = 0, removed = 0;
+  for (const [op, text] of diffMain(from, to)) {
+    if (op === 0) { n += Math.max(added, removed); added = removed = 0; }
+    else if (op > 0) added += text.length;
+    else removed += text.length;
+  }
+  return n + Math.max(added, removed);
+}
+
 export class NotebookHistory extends PatchHistory {
   /** @param store a patchflow PatchStore, with clear() */
   constructor(store) { super(store, codec); }
@@ -401,16 +413,7 @@ export class NotebookHistory extends PatchHistory {
   docOfHead() { const c = this.committed(); return c && (c.get({ type: "settings" }).length || c.get({ type: "cell" }).length) ? fromRecords(c) : NO_VERSIONS; }
   // Count replacements once per changed span, using the same diff and
   // textarea offsets as mergeTextAt. No changed text leaves the history.
-  changedChars(from, to) {
-    if (!from || !to) return from.length + to.length;
-    let n = 0, added = 0, removed = 0;
-    for (const [op, text] of diffMain(from, to)) {
-      if (op === 0) { n += Math.max(added, removed); added = removed = 0; }
-      else if (op > 0) added += text.length;
-      else removed += text.length;
-    }
-    return n + Math.max(added, removed);
-  }
+  changedChars(from, to) { return changedChars(from, to); }
   /** Add journal records (one patch, which is not a version). */
   journal(records, meta) {
     if (!this.session || !records.length) return null;

@@ -249,6 +249,11 @@ export async function othersSaved(session, ms) {
   finally { clearTimeout(timer); }
 }
 
+/** Whether history may be recorded for the project now: its file is there, and this person may write it. */
+export const canRecord = (s, session) => !session.lapsed && session.caps?.write !== false &&
+  s?.writes !== false && !s?.discardingHistory && !s?.closed && !s?.paused && !s?.diskSeen?.()?.missing &&
+  !["readOnly", "refused", "missing"].includes(s?.state);
+
 export class HistoryRecorder {
   constructor({ files, session, path, history, env = globalThis, store = null, onNotice = () => {} }) {
     this.files = files; this.session = session; this.path = path; this.history = history;
@@ -265,12 +270,7 @@ export class HistoryRecorder {
   }
 
   now() { return this.env.now?.() ?? Date.now(); }
-  writable() {
-    const s = this.store;
-    return !this.closed && !this.session.lapsed && this.session.caps?.write !== false &&
-      s?.writes !== false && !s?.discardingHistory && !s?.closed && !s?.paused && !s?.diskSeen?.()?.missing &&
-      !["readOnly", "refused", "missing"].includes(s?.state);
-  }
+  writable() { return !this.closed && canRecord(this.store, this.session); }
   // Size checks run off the editor's change stack. Activity never pushes either deadline back.
   changed() {
     if (this.closed || this.finalPatches || this.overLimit) return;
@@ -737,7 +737,12 @@ export class HistoryRecorder {
       let batch = envs, bytes;
       for (;;) {
         bytes = await this.pack(batch, force);
-        if (bytes && !force && bytes.length >= SEAL_BYTES) { force = true; continue; }
+        if (bytes && !force && bytes.length >= SEAL_BYTES) {
+          force = true;
+          // (a seal for size takes the input typed so far too, as every other seal does: #16223)
+          if (batch === envs && this.input?.rec) { this.input.flush(); batch = envs = this.open.concat(this.fresh()); }
+          continue;
+        }
         if (bytes) break;
         if (batch.length <= Math.max(1, this.open.length)) throw { code: "SEGMENT_LIMIT" };
         force = true;
