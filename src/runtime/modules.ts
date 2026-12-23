@@ -12,6 +12,7 @@ import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
 import * as Ty from "./types";
 import { builtins, stdout, stderr, stdin, sysRef } from "./builtins";
+import { readSource } from "./source-coding";
 import * as FD from "./fdlibm";
 import * as CR from "./crmath";
 import * as PG from "./pygamma";
@@ -334,6 +335,13 @@ newBuiltinModule("_pyjs_ast", (m) => {
     if (typeof src !== "string" || typeof filename !== "string" || (mode !== "exec" && mode !== "eval")) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec' or 'eval')");
     return loader.astTree(src, filename, mode);
   }, "tree");
+  // (the str that compile() reads a bytes source as: its BOM, coding declaration or UTF-8, and their SyntaxErrors)
+  m.source = builtin((src: any, filename: any) => {
+    // (a str subclass is its value, as CPython's compile() takes one)
+    const name = typeof filename === "string" ? filename : isinstance(filename, T.str) ? unbox(filename) : undefined;
+    if (!(src instanceof PyBytes) || typeof name !== "string") raise(T.TypeError, "source(source: bytes, filename: str)");
+    return readSource(src.a.subarray(0, src.n), name, "string");
+  }, "source");
 });
 
 // builtins.__import__, and the import statements, which call a replaced
