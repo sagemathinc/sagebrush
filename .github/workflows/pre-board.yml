@@ -1,0 +1,374 @@
+# The pre-board run (the coordinator, Dec 22 2026).  In 20 of the 34 merge trains lost on Dec 21 and 22, one pull
+# request had its own defect in a job its light CI skips, and the train was the first to run that job.  So before a pull
+# request to master boards a train, the jobs that found those 20 run once on it, merged with master as it is then:
+# node-tests, examples, engine-wasm and web-runner.
+#
+# The queue starts a run by pushing a branch pre-board/<number>-<head> whose commit is that merge: its first parent is
+# master's head and its second the pull request's head.  No other workflow runs for such a branch.  (Not a label: any
+# label restarts ci.yml and cancels the pull request's own run.  Not a dispatch or a comment: those run on master's
+# ref, where a pull request's code could write caches that master's jobs restore.)
+#
+# What each job runs is what a train would run for the same change: scripts/ci-paths.mjs is asked as for a train's pull
+# request, and the steps are ci.yml's own, which scripts/test-pre-board.mjs checks, so the two can't drift apart.
+#
+# It reads the repository and nothing else: no secret, no variable, a read-only token, GitHub's runners.
+name: pre-board
+
+env:
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+  # (as on a train: a passing program not on its expected-pass list is reported, not failed)
+  NUMERIC_CORPUS_GAINS: report
+
+on:
+  push:
+    branches: ["pre-board/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pre-board-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: github.repository == 'sagemathinc/sagebrush' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      wasm_build: ${{ steps.paths.outputs.wasm_build }}
+      engine_smoke: ${{ steps.paths.outputs.engine_smoke }}
+      engine_full: ${{ steps.paths.outputs.engine_full }}
+      full: ${{ steps.paths.outputs.full }}
+      long: ${{ steps.paths.outputs.long }}
+      slow_scope: ${{ steps.paths.outputs.slow_scope }}
+      web_runner: ${{ steps.paths.outputs.web_runner }}
+      node_tests: ${{ steps.paths.outputs.node_tests }}
+      examples_ids: ${{ steps.paths.outputs.examples_ids }}
+      examples_matrix: ${{ steps.paths.outputs.examples_matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      # (the merge of the pull request's head that the branch names into master, as master is now or was a few merges ago:
+      #  it moves while a run waits)
+      - name: the commit is a merge onto master
+        run: |
+          [ "$(git rev-list --parents -n 1 HEAD | wc -w)" = 3 ] || { echo "::error::not a merge of two parents"; exit 1; }
+          base=$(git rev-parse HEAD^1) head=$(git rev-parse HEAD^2)
+          [[ "$GITHUB_REF_NAME" =~ ^pre-board/[0-9]+-([0-9a-f]{12})$ && "$head" == "${BASH_REMATCH[1]}"* ]] || { echo "::error::the second parent, $head, isn't the head that $GITHUB_REF_NAME names"; exit 1; }
+          git rev-list --first-parent -n 20 origin/master | grep -qx "$base" || { echo "::error::the first parent, $base, isn't one of master's last 20"; exit 1; }
+          echo "master $base, pull request head $head" | tee -a "$GITHUB_STEP_SUMMARY"
+      # (the selection of a train's pull request: a head branch batch/*, which has neither the light nor the fast tier.
+      #  Assigned in the script: a workflow's env can't set GITHUB_*)
+      - id: paths
+        name: what a train would select for this change
+        run: GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=master GITHUB_HEAD_REF=batch/pre-board node scripts/ci-paths.mjs >> "$GITHUB_OUTPUT"
+
+  wasm-modules:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.wasm_build == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engine
+          cache-bin: false
+          save-if: "false"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - name: build the five modules, and the pins they need
+        run: |
+          node scripts/build-engine.mjs
+          node scripts/check-engine-module.mjs wasm/sagebrush-engine.wasm
+          node scripts/check-fresh-wasm.mjs
+          node scripts/wasm-artifact.mjs policy
+          node scripts/wasm-artifact.mjs pack "$RUNNER_TEMP/wasm-modules"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wasm-modules-${{ github.sha }}
+          path: ${{ runner.temp }}/wasm-modules
+          if-no-files-found: error
+          retention-days: 30
+
+  engine-wasm:
+    needs: [changes, wasm-modules]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.changes.outputs.engine_smoke == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      # (a push reads the pushed tree's quarantine list; a train reads its base's, so a pull request can't skip its own
+      #  failing test: here, the list of the merge's first parent)
+      - name: master's quarantine list
+        run: |
+          git show HEAD^1:test/quarantine.json > "$RUNNER_TEMP/quarantine-master.json"
+          echo "SB_QUARANTINE_LIST=$RUNNER_TEMP/quarantine-master.json" >> "$GITHUB_ENV"
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engine
+          cache-bin: false
+          save-if: "false"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      - if: needs.wasm-modules.result == 'success'
+        uses: ./.github/actions/wasm-modules
+        with:
+          artifact: "true"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
+          cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
+          cache-dependency-path: .github/requirements-ci.txt
+      - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
+      - run: pnpm install --frozen-lockfile
+      - name: check web tests with their own global allocators
+        working-directory: engine
+        run: |
+          cargo check --target wasm32-unknown-unknown -p sagebrush-web --tests
+      - name: build and smoke-test a fresh WebAssembly engine
+        env:
+          PRODUCED: ${{ needs.wasm-modules.result == 'success' }}
+          SAGEBRUSH_TIME_SCALE: "3"
+          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          [ "$PRODUCED" = true ] || node scripts/build-engine.mjs
+          node scripts/check-engine-module.mjs wasm/sagebrush-engine.wasm
+          (cd engine && cargo build --release -p sagebrush-growth-probe --target wasm32-unknown-unknown)
+          node engine/growth-probe/sweep.mjs engine/target/wasm32-unknown-unknown/release/sagebrush_growth_probe.wasm
+          node engine/web/tests/wasm_designated.mjs
+          node scripts/check-fresh-wasm.mjs
+          node scripts/third-party-notices.mjs --check
+          pnpm run build
+          node scripts/build-cli.mjs
+          node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
+          python3 sage-tests/run_calculus.py
+
+  node-tests:
+    needs: [changes, wasm-modules, engine-wasm]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && needs.changes.outputs.node_tests == 'true' }}
+    # (shard 1 too, though the pull request's own CI ran it: a test file added on master since moves others between shards)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      # (a push reads the pushed tree's quarantine list; a train reads its base's, so a pull request can't skip its own
+      #  failing test: here, the list of the merge's first parent)
+      - name: master's quarantine list
+        run: |
+          git show HEAD^1:test/quarantine.json > "$RUNNER_TEMP/quarantine-master.json"
+          echo "SB_QUARANTINE_LIST=$RUNNER_TEMP/quarantine-master.json" >> "$GITHUB_ENV"
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - name: census parity scope (the PR's changed files)
+        run: |
+          set -euo pipefail
+          git rev-parse --verify HEAD^1 >/dev/null
+          git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/parity-files.txt"
+          echo "SAGEBRUSH_PARITY_FILES_FROM=$RUNNER_TEMP/parity-files.txt" >> "$GITHUB_ENV"
+          echo "census parity scope: $(wc -l < "$RUNNER_TEMP/parity-files.txt") changed files"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
+          cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
+          cache-dependency-path: .github/requirements-ci.txt
+      - run: python3 -m pip install -r .github/requirements-ci.txt
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: node scripts/build-cli.mjs
+      - name: numeric-corpus gains directory
+        if: ${{ env.NUMERIC_CORPUS_GAINS == 'report' }}
+        run: echo "NUMERIC_CORPUS_GAINS_DIR=$RUNNER_TEMP/numeric-gains-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}" >> "$GITHUB_ENV"
+      - name: Node tests, shard ${{ matrix.shard }}/5
+        env:
+          SAGEBRUSH_TIME_SCALE: "2"
+          ENGINE_FULL: ${{ needs.changes.outputs.engine_full }}
+          SAGEBRUSH_FULL_TIER: ${{ needs.changes.outputs.full }}
+          SAGEBRUSH_SLOW_TESTS: ${{ needs.changes.outputs.slow_scope }}
+          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
+          files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
+          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/5 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
+      - name: numeric-corpus gains, for the train lander
+        if: ${{ always() && env.NUMERIC_CORPUS_GAINS == 'report' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: numeric-gains-node-tests-${{ matrix.shard }}
+          path: ${{ env.NUMERIC_CORPUS_GAINS_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: memory telemetry, this job's cgroup
+        if: always()
+        run: |
+          show() { echo "== $1"; if [ -r "$1" ]; then cat "$1"; else echo unavailable; fi; }
+          show /proc/self/cgroup
+          cg=$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)
+          for f in memory.peak memory.max memory.events; do show "/sys/fs/cgroup${cg}/$f"; done
+          echo "== memory.stat anon, file (at this step, not at the peak; bytes)"
+          grep -E '^(anon|file) ' "/sys/fs/cgroup${cg}/memory.stat" 2>/dev/null || echo unavailable
+          echo "== MemTotal"
+          grep '^MemTotal:' /proc/meminfo || echo unavailable
+          echo "== CPU"
+          grep -m1 '^model name' /proc/cpuinfo || echo unavailable
+
+  examples:
+    needs: [changes, wasm-modules]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.changes.outputs.examples_matrix != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.examples_matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - name: shard ${{ matrix.shard }} of ${{ strategy.job-total }}
+        env:
+          EXAMPLES_IDS: ${{ needs.changes.outputs.examples_ids }}
+        run: node scripts/examples.mjs ci --shard ${{ matrix.shard }} --of ${{ strategy.job-total }} --ran "$RUNNER_TEMP/examples-ran/ran-${{ matrix.shard }}.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: examples-ran-${{ matrix.shard }}
+          path: ${{ runner.temp }}/examples-ran/
+          if-no-files-found: ignore
+
+  web-runner:
+    needs: [changes, wasm-modules]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.changes.outputs.web_runner == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      # (a push reads the pushed tree's quarantine list; a train reads its base's, so a pull request can't skip its own
+      #  failing test: here, the list of the merge's first parent)
+      - name: master's quarantine list
+        run: |
+          git show HEAD^1:test/quarantine.json > "$RUNNER_TEMP/quarantine-master.json"
+          echo "SB_QUARANTINE_LIST=$RUNNER_TEMP/quarantine-master.json" >> "$GITHUB_ENV"
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14.10"
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
+      # (a second build, the test build, in its own folder: the workspace's test seams in (web/build.ts
+      # SAGEBRUSH_TEST_HOOKS), for the notebook journal write test (W13b-c), whose header serves web/dist-hooks
+      # (SB_TEST_SITE); web/dist above stays the build that ships, and every other suite uses it)
+      - run: bun web/build.ts
+        env:
+          SAGEBRUSH_TEST_HOOKS: "1"
+          SAGEBRUSH_OUT_DIR: web/dist-hooks
+      - name: runner, workspace and board frame
+        run: |
+          python3 web/serve.py 8765 &
+          server_pid=$!
+          cleanup_server() {
+            kill "$server_pid" 2>/dev/null || true
+            wait "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup_server EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          node scripts/wait-for-port.mjs 8765
+          kill -0 "$server_pid"
+          node scripts/web-tests.mjs run web-runner
+
+  # (the one result the queue reads: a skipped job had nothing to run for this change)
+  pre-board:
+    needs: [changes, wasm-modules, engine-wasm, node-tests, examples, web-runner]
+    if: ${{ always() && github.repository == 'sagemathinc/sagebrush' && !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: every job passed or had nothing to run
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          echo "$RESULTS"
+          [ "$CHANGES" = success ] || exit 1
+          for r in $RESULTS; do case "$r" in success|skipped) ;; *) exit 1 ;; esac; done

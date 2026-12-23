@@ -632,14 +632,24 @@ class _Cartesian:
 
 
 def _count_range(number, name):
-    """(least, most) from an integer or a pair of them; ValueError for
-    anything else (1.5 errors were 1)."""
-    ends = number if isinstance(number, (list, tuple)) else (number, number)
-    least, most = ends[0], ends[1]
+    """(number, number) for an integer, a list or tuple (least, most) as it
+    was given, as in Sage; ValueError for anything else (1.5 errors were 1),
+    a residue such as Mod(1, 4) too."""
+    pair = isinstance(number, (list, tuple))
     try:
-        return (_operator.index(least), _operator.index(most))
+        if pair:
+            _operator.index(number[0]), _operator.index(number[1])
+            return number
+        if type(number).__name__ not in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement"):
+            return (_operator.index(number),) * 2
     except TypeError:
-        raise ValueError("%s must be an integer or a pair of integers, not %r" % (name, number)) from None
+        pass
+    raise ValueError("%s must be an integer or a pair of integers, not %r" % (name, number))
+
+
+def _random_count(ends):
+    """A random number between two ends; more than two are a TypeError."""
+    return _random.randint(*[_operator.index(x) for x in ends])
 
 
 class StaticErrorRateChannel(Channel):
@@ -684,7 +694,7 @@ class StaticErrorRateChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        k = _random.randint(*self._number_errors)
+        k = _random_count(self._number_errors)
         nonzero = [x for x in _elements(F) if x != 0]
         for i in _random.sample(range(n), k):
             w[i] = w[i] + _random.choice(nonzero)
@@ -746,7 +756,7 @@ class ErrorErasureChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        errors, erasures = _random.randint(*self._ne), _random.randint(*self._nr)
+        errors, erasures = _random_count(self._ne), _random_count(self._nr)
         pos = _random.sample(range(n), errors + erasures)
         nonzero = [x for x in _elements(F) if x != 0]
         for i in pos[:errors]:
@@ -1451,12 +1461,12 @@ class HammingCode(AbstractLinearCode):
     def _build_parity_check(self):
         from _sage_ffmat import _admit_size
         F, r = self._base_field, self._order
+        if not r:
+            raise ValueError("n (=-1) must be nonnegative")
         from _sage_frac import QuotientRing_
         if isinstance(F, QuotientRing_):
             # (GF(5)[x]/(x^2 + 2) as a quotient ring; GF(25) has them, as in Sage)
             raise TypeError("unable to enumerate points over %s" % (F,))
-        if not r:
-            raise ValueError("n (=-1) must be nonnegative")
         _admit_size(F, r, self._length, 2)  # columns and the transposed matrix
         q = int(F.order())
         els = _elements(F)
@@ -2556,7 +2566,8 @@ class LinearRankMetricCode(AbstractLinearCode):
         self._dimension = r
         p = int(F.characteristic())
         self._sub = sub_field or _sa().GF(p)
-        if not self._sub.is_finite():
+        if not self._sub.is_finite() or not self._sub.is_field():
+            # (Z/4 has 4 elements and Z/1 has one, but neither is a field)
             raise ValueError("'sub_field' has to be a subfield of 'base_field'")
         q = int(self._sub.order())
         Q = int(F.order())

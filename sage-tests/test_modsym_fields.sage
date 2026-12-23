@@ -1,0 +1,20 @@
+# Codex final round on #19824: spaces of equal characters over different coefficient fields are distinct (outputs from Sage 10.10)
+h = DirichletGroup(35).decomposition()[1].gen()**2
+d = DirichletGroup(7).gen()**2
+A, B = ModularSymbols(h,4), ModularSymbols(d,4)
+print((h == d, A.base_ring() == B.base_ring(), A == B, len({A,B})))
+print((A.cuspidal_submodule() == B.cuspidal_submodule(), len({A.cuspidal_submodule(), B.cuspidal_submodule()})))
+print((ModularForms(h,4) == ModularForms(d,4), CuspForms(h,4) == CuspForms(d,4)))
+C = ModularSymbols(d,4)
+print((B == C, len({B, C}), B.cuspidal_submodule() == C.cuspidal_submodule(), ModularForms(d,4) == ModularForms(d,4)))
+# fields with different generator names (Codex narrow on #19824 at fb9ca166)
+K = CyclotomicField(4, 'i')
+h = DirichletGroup(5, K).gen()
+d = DirichletGroup(5).gen()
+for F in (ModularForms, ModularSymbols, CuspForms):
+    A, B = F(h, 3), F(d, 3)
+    print((h == d, A.base_ring() == B.base_ring(), A == B, len({A, B})))
+A, B = ModularSymbols(h, 3).cuspidal_submodule(), ModularSymbols(d, 3).cuspidal_submodule()
+print((A == B, len({A, B})))
+C = ModularForms(DirichletGroup(5, CyclotomicField(4, 'i')).gen(), 3)
+print((C == ModularForms(h, 3), len({C, ModularForms(h, 3)})))

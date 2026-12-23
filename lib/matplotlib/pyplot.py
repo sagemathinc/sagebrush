@@ -258,6 +258,50 @@ def _parse_fmt(fmt):
     return color, marker, ls
 
 
+def _stem_format(fmt):
+    """A whole color takes precedence over format symbols, except for the reserved digits 0 and 1."""
+    if fmt not in ("0", "1"):
+        try:
+            return _to_rgba(fmt), None, None
+        except ValueError:
+            pass
+
+    def invalid(reason):
+        raise ValueError(f"{fmt!r} is not a valid format string ({reason})")
+
+    color = marker = style = None
+    i = 0
+    while i < len(fmt):
+        ch = fmt[i]
+        if ch in "-: ":
+            if style is not None:
+                invalid("two linestyle symbols")
+            style = fmt[i:i + 2] if fmt[i:i + 2] in ("--", "-.") else ch
+            i += len(style)
+            continue
+        if ch in _MARKERS or ch in "12348":
+            if marker is not None:
+                invalid("two marker symbols")
+            marker = ch
+        elif ch in "bgrcmykw":
+            if color is not None:
+                invalid("two color symbols")
+            color = ch
+        elif ch == "C":
+            cycle = _re.match(r"C[0-9]+", fmt[i:])
+            if not cycle:
+                invalid("'C' must be followed by a number")
+            color = _to_rgba(cycle.group())
+            i += len(cycle.group())
+            continue
+        else:
+            invalid(f"unrecognized character {ch!r}")
+        i += 1
+    if style is None and marker is None:
+        style = rcParams["lines.linestyle"]
+    return color, marker or "None", style or "None"
+
+
 def _step_expand(xs, ys, where):
     """the vertices a step line is drawn through: where 'post' each value holds until the next x, 'mid' from halfway
     to the previous x to halfway to the next, else ('pre') each value holds from the previous x"""
@@ -924,6 +968,9 @@ class Line2D:
             p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in _flat(p._xgiven)],
                                                        [_step_vertex(v) for v in _flat(p._ygiven)])
 
+    def get_visible(self):
+        return not self._prim.options.get("hidden", False)
+
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
 
@@ -965,6 +1012,24 @@ class _AxLine2D(Line2D):
 _AxLine2D.__name__ = _AxLine2D.__qualname__ = "Line2D"
 
 
+class _StemContainer(tuple):
+    def __new__(cls, markerline, stemlines, baseline):
+        self = tuple.__new__(cls, (markerline, stemlines, baseline))
+        self.markerline, self.stemlines, self.baseline = self
+        self._prim = markerline._prim
+        self._prim.options["legend_role"] = "both"
+        return self
+
+    def get_label(self):
+        return self._prim.options.get("stem_label")
+
+    def set_label(self, label):
+        self._prim.options["stem_label"] = None if label is None else str(label)
+
+
+_StemContainer.__name__ = _StemContainer.__qualname__ = "StemContainer"
+
+
 class _LineCollection:
     """What hlines and vlines return, as matplotlib's LineCollection: each segment drawn as a line (one with a
     nonfinite end empty), the first (an undrawn one when there are none) carrying the legend entry."""
@@ -973,11 +1038,19 @@ class _LineCollection:
         self._prims, self._n, self._label = prims, n, label
         self.axes = None
         self._c, self._alpha, self._lw, self._ls, self._visible = rcParams["lines.color"], None, None, ["solid"], True
+        self._mapped_colors = None
+        self._colorbars = []
+
+    def _color_rows(self):
+        # Mapped colors already include alpha, including the colormap's transparent bad color.
+        if self._mapped_colors is not None:
+            return self._mapped_colors.tolist()
+        return _rgba_array(self._c, self._alpha)
 
     def _paint(self):
         # (each segment the colors, widths and styles in turn; a named dash pattern rcParams', scaled by the width;
         # butt caps, as matplotlib's collections)
-        rows, lws = _rgba_array(self._c, self._alpha), self.get_linewidth()
+        rows, lws = self._color_rows(), self.get_linewidth()
         for i, p in enumerate(self._prims):
             css, a = _rgba_css(rows[i % len(rows)]) if rows else ("none", 0.0)
             lw, ls = float(lws[i % len(lws)]) * PT if len(lws) else 0.0, self._ls[i % len(self._ls)]
@@ -995,12 +1068,14 @@ class _LineCollection:
 
     def get_colors(self):
         import numpy as np
-        return np.array(_rgba_array(self._c, self._alpha), dtype=float).reshape(-1, 4)
+        return np.array(self._color_rows(), dtype=float).reshape(-1, 4)
 
     get_color = get_edgecolor = get_colors
 
     def set_color(self, c):
         _rgba_array(c)
+        self._explicit_color = True
+        self._mapped_colors = None
         self._c = c
         self._paint()
 
@@ -1010,7 +1085,13 @@ class _LineCollection:
         return self._alpha
 
     def set_alpha(self, a):
-        self._alpha = _alpha_checked(a)
+        import numpy as np
+        a = _alpha_checked(a)
+        # Matplotlib compares a scalar with the previous alpha (ambiguous for a multi-element array).
+        if isinstance(self._alpha, np.ndarray) and self._alpha.size > 1 and not isinstance(a, np.ndarray):
+            raise ValueError("The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()")
+        self._alpha = a
+        self._mapped_colors = None
         self._paint()
 
     def get_linewidth(self):
@@ -1089,7 +1170,16 @@ class _LineCollection:
         if vmax is None and vmin is not None and hasattr(vmin, "__len__") and len(vmin) == 2:
             vmin, vmax = vmin
         old = getattr(self, "_clim", (None, None))
-        self._clim = tuple(o if v is None else float(v) for v, o in zip((vmin, vmax), old))
+        self._set_clim(tuple(o if v is None else float(v) for v, o in zip((vmin, vmax), old)))
+
+    def _set_clim(self, limits, *, colorbar=False):
+        if colorbar or self._colorbars:
+            # A colorbar widens a constant range on the collection itself, also after autoscale().
+            from _graphics import _mpl_nonsingular
+            limits = (0.0, 1.0) if None in limits else _mpl_nonsingular(*limits, 0.1)
+        self._clim = limits
+        for cb in self._colorbars:
+            cb._update_limits(*limits)
 
     def get_clim(self):
         return getattr(self, "_clim", (None, None))
@@ -2116,6 +2206,10 @@ def _lim_result(log, given, kept, view):
 def _handle_prim(h):
     """The primitive a legend handle (what plot, bar, axhline... returned) draws; a patch not added to an Axes the
     shape it would draw, as matplotlib's legend takes it"""
+    if isinstance(h, _StemContainer):
+        p = _snapshot(h._prim)
+        p.options["entry_label"] = h.get_label()
+        return p
     if isinstance(h, ErrorbarContainer):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
         p = getattr(h, "_prim", None)
@@ -5895,18 +5989,41 @@ class Axes:
             p.marker_xs, p.marker_ys = _markevery_pick(p, [number(v) for v in _flat(p._xgiven)], [number(v) for v in _flat(p._ygiven)])
         return lines
 
-    def stem(self, x, y=None, **kw):
+    def stem(self, x, y=None, *args, **kw):
+        if len(args) > 1:
+            raise TypeError("stem() takes 1-3 positional arguments but %d were given" % (2 + len(args)))
+        if isinstance(y, str):
+            args, y = (y,), None
+        linefmt = kw.get("linefmt")
+        if linefmt is None:
+            linefmt = args[0] if args else "C0-"
         if y is None:
             x, y = list(builtin_range(len(_list(x)))), x
         xs, ys = _list(x), _list(y)
-        col = to_color(kw.get("color")) or self._cycle()[0]  # (matplotlib's stem: C0, not the next color)
-        sx, sy = [], []
-        for xi, yi in zip(xs, ys):
-            sx += [xi, xi, None]
-            sy += [0, yi, None]
-        # (the legend's entry is the StemContainer's, after the other artists)
-        self._add(Line(sx, sy, color=col, thickness=1.2, legend_role="none"))
-        self._add(Points(xs, ys, color=col, marker="o", size=4, label=kw.get("label"), legend_role="container"))
+        orientation = kw.get("orientation", "vertical")
+        if orientation not in ("horizontal", "vertical"):
+            raise ValueError("%r is not a valid value for orientation. Supported values are 'horizontal', 'vertical'" % orientation)
+        horizontal = orientation == "horizontal"
+        line_color, _, style = _stem_format(linefmt)
+        color = kw.get("color") or line_color
+        fmt = kw.get("markerfmt")
+        mc, marker, ms = _stem_format("o" if fmt is None else " " if fmt == "" else fmt)
+        base = kw.get("basefmt")
+        bc, bm, bs = _stem_format("C3-" if base is None else base)
+        bottom = kw.get("bottom", 0)
+        draw = self.hlines if horizontal else self.vlines
+        stems = draw(xs, bottom, ys, colors=color, linestyles=style or rcParams["lines.linestyle"], label="_nolegend_")
+        ends, level = [min(xs), max(xs)], [bottom, bottom]
+        if horizontal:
+            xs, ys, ends, level = ys, xs, level, ends
+        markers, = self.plot(xs, ys, marker=marker or "o", color=mc or color, linestyle=ms or "None", label="_nolegend_")
+        baseline, = self.plot(ends, level, color=bc, marker=bm, linestyle=bs or rcParams["lines.linestyle"], label="_nolegend_")
+        label = kw.get("label")
+        if not label:
+            label = "_container%d" % sum(p.options.get("legend_role") in ("container", "both") for p in self._prims)
+        container = _StemContainer(markers, stems, baseline)
+        container.set_label(label)
+        return container
 
     def axhline(self, y=0, xmin=0, xmax=1, **kw):
         """A horizontal line at y from xmin to xmax (fractions of the axes' width)."""
@@ -7201,8 +7318,10 @@ class Axes:
                     # (an errorbar's container: its own entry, apart from its data line's)
                     q = _eb_entry(p)
                     containers.append((q, q.options.get("label")))
+                elif "stem_label" in p.options:
+                    containers.append((p, p.options["stem_label"]))
                 else:
-                    containers.append((p, label if role == "container" else None))
+                    containers.append((p, p.options.get("entry_label", label) if role == "container" else None))
         return children + containers
 
     def legend(self, *args, loc=None, **kw):
@@ -7891,6 +8010,13 @@ class _AxesArray:
         a = cls.__new__(cls)
         a._init(shape, cells)
         return a
+
+    @property
+    def T(self):
+        """Transpose the grid, retaining the shared Axes cells."""
+        import numpy as np
+        indices = np.arange(len(self._cells)).reshape(self._shape).T.ravel()
+        return _AxesArray._of(self._shape[::-1], [self._cells[i] for i in indices.tolist()])
 
     def _flat(self):
         return [r[c] for r, c in self._cells]
@@ -9099,6 +9225,7 @@ def _ink_box(svg, x, y, w, h, dpi):
     import io
     import numpy as np
     import _sbraster
+    from _graphics import unshift_text
     from matplotlib import image
     if not (w > 0 and h > 0 and math.isfinite(w) and math.isfinite(h) and math.isfinite(x) and math.isfinite(y)):
         return None
@@ -9113,7 +9240,7 @@ def _ink_box(svg, x, y, w, h, dpi):
     region = _re.sub(r'viewBox="[^"]*"', 'viewBox="%s %s %s %s"' % (_svg_num(x), _svg_num(y), _svg_num(pw / k), _svg_num(ph / k)), svg, 1)
     region = _re.sub(r' width="[^"]*"', ' width="%s"' % _svg_num(pw / k), region, 1)
     region = _re.sub(r' height="[^"]*"', ' height="%s"' % _svg_num(ph / k), region, 1)
-    png, _missing = _sbraster.render(region, k, pw, ph, None, float(dpi), [])
+    png, _missing = _sbraster.render(unshift_text(region), k, pw, ph, None, float(dpi), [])
     alpha = image.imread(io.BytesIO(png))[..., 3] > 0
     rows, cols = np.nonzero(alpha.any(axis=1))[0], np.nonzero(alpha.any(axis=0))[0]
     if rows.size == 0:
@@ -10217,7 +10344,10 @@ class Colorbar:
                 if hasattr(mappable, "set_clim"):
                     mappable.set_clim(lo, hi)
             lo, hi = float(lo), float(hi)
-            if not hi > lo:
+            if isinstance(mappable, _LineCollection):
+                mappable._set_clim((lo, hi), colorbar=True)
+                lo, hi = mappable.get_clim()
+            elif not hi > lo:
                 # (one value: on a log axis 10% either side of it, as matplotlib's nonsingular)
                 lo, hi = (lo * 0.9, hi * 1.1) if log else (lo - 0.5, hi + 0.5)
             # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
@@ -10270,6 +10400,24 @@ class Colorbar:
             set_scale("log")
         elif get_scale() != "linear":
             set_scale("linear")
+
+        if isinstance(mappable, _LineCollection):
+            self._strip = cax._prims[0]
+            mappable._colorbars.append(self)
+
+    def _update_limits(self, lo, hi):
+        # Linear scaling changes the strip's extent, not its pixels.
+        self.vmin, self.vmax = lo, hi
+        if self._strip not in self.ax._prims:
+            return
+        a = self._long()
+        self.ax._opts[a + "min"], self.ax._opts[a + "max"] = lo, hi
+        strip = self._strip
+        strip.options["what"] = "colorbar from %s to %s" % (_short(lo), _short(hi))
+        if a == "x":
+            strip.x0, strip.x1, strip.options["first_col_x"] = lo, hi, lo
+        else:
+            strip.y0, strip.y1, strip.options["first_row_y"] = lo, hi, hi
 
     def _long(self):
         # (the axis the values run along: y, x for a horizontal colorbar)

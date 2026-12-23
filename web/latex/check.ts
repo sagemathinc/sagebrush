@@ -16,7 +16,7 @@ export interface CheckResult {
 /** The engine's result, as render.mjs gives it (and the worker passes on). */
 export interface EngineCheck {
   outcome: string; beamer: boolean;
-  problems: { kind: string; name: string; at: number; file?: string; fline?: number }[];
+  problems: { kind: string; name: string; at: number; file?: string; fline?: number; end?: string; bl?: number }[];
   frames: { n: number; title: string; at: number; steps?: number }[];
   /** The code items in order: refused (err), and their state if they were run (s: ok, error, blocked; msg). */
   sage: { mode: string; err?: string | null; at?: number; s?: string; msg?: string }[];
@@ -95,6 +95,9 @@ export function checkResult(file: string, text: string, r: EngineCheck, images: 
     // (a \documentclass whose class is neither TeX Live's nor a file found beside the .tex: a warning, as the list of
     //  TeX Live's classes may miss one installed (#5850))
     if (p.kind === "class") { problems.push({ severity: "warning", kind: "class", name: p.name, line: lineOf(text, p.at), message: `\\documentclass{${p.name}}: ${p.name}.cls ${(p as any).why || "not found"}, and ${p.name} is not a TeX Live class the preview knows: pdfLaTeX stops with "File \`${p.name}.cls' not found" unless it is installed`, ...(f ?? {}) }); continue; }
+    // (an environment ended by another's \end, or still open at \end{document}: LaTeX's own error, with the \begin's line
+    //  when it is in the main file (#19368))
+    if (p.kind === "envend") { const bl = typeof p.bl === "number" ? lineOf(text, p.bl) : null; problems.push({ severity: "error", kind: "envend", name: p.name, line: lineOf(text, p.at), message: `\\begin{${p.name}}${bl ? ` on line ${bl}` : ""} ended by \\end{${p.end}}: LaTeX stops here (${p.end === "document" ? `a missing \\end{${p.name}}` : `\\end{${p.name}} expected`})`, ...(f ?? {}) }); continue; }
     // (a package beside the .tex that took the expansion past a bound: the document shown without it, as before such
     //  packages were read)
     if (p.kind === "localpkg") { problems.push({ severity: "warning", kind: "localpkg", name: p.name, line: pkgLine(text, p.name), message: `\\usepackage{${p.name}}: the preview couldn't follow ${p.name}.sty (${/^E-/.test((p as any).why || "") ? "expansion stopped: " + (p as any).why : (p as any).why || "expansion stopped"}), so it shows the document without it` }); continue; }

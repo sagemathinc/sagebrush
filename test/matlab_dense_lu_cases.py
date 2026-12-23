@@ -8,6 +8,7 @@
 import struct
 import numpy as np
 import _matlab
+import _matlab_linalg
 
 ENGINE = _matlab._lu_engine
 seed = [2026]
@@ -53,7 +54,7 @@ def outputs(M, engine):
     _matlab._lu_engine = ENGINE if engine else (lambda *a, **k: None)
     try:
         x = np.ascontiguousarray(M.T)  # (MATLAB's M as the runtime stores it)
-        out = [_matlab.lu_(1, x)] + list(_matlab.lu_(2, x)) + list(_matlab.lu_(3, x)) + list(_matlab.lu_(3, x, _matlab.Char("vector")))
+        out = [_matlab_linalg.lu_(1, x)] + list(_matlab_linalg.lu_(2, x)) + list(_matlab_linalg.lu_(3, x)) + list(_matlab_linalg.lu_(3, x, _matlab.Char("vector")))
         return [bits(o) for o in out]
     finally:
         _matlab._lu_engine = ENGINE
@@ -74,7 +75,7 @@ print("ok lu below 256 rows: %d matrices, every output form identical bit for bi
 for (n, kind) in [(16, "uniform"), (31, "ties"), (40, "negzero")]:
     M = matrix(n, n, kind)
     x = np.ascontiguousarray(M.T)
-    L, U, P = [np.asarray(v) for v in _matlab.lu_(3, np.ascontiguousarray(M.T))]
+    L, U, P = [np.asarray(v) for v in _matlab_linalg.lu_(3, np.ascontiguousarray(M.T))]
     perm = [int(i) for i in np.argmax(P, axis=1)]
     sign = 1.0
     seen = list(range(n))
@@ -86,9 +87,9 @@ for (n, kind) in [(16, "uniform"), (31, "ties"), (40, "negzero")]:
     d = sign
     for k in range(n):
         d = d * U[k, k]
-    assert _matlab.det_(x) == d, (n, kind)
-assert _matlab.det_(np.ascontiguousarray(matrix(20, 20, "rankdef").T)) == 0.0
-assert _matlab.det_(np.ascontiguousarray(matrix(20, 20, "subnormal").T)) == 1e-309
+    assert _matlab_linalg.det_(x) == d, (n, kind)
+assert _matlab_linalg.det_(np.ascontiguousarray(matrix(20, 20, "rankdef").T)) == 0.0
+assert _matlab_linalg.det_(np.ascontiguousarray(matrix(20, 20, "subnormal").T)) == 1e-309
 print("ok det below 256 rows: the sign times the diagonal in order, 0 when singular, 1e-309 at a subnormal pivot")
 
 # from 256 rows: engine/nd's blocked LU, the row order and det's sign exact, the factors within 1e-13
@@ -97,17 +98,17 @@ for n in (256, 300):
     M = matrix(n, n, "uniform")
     x = np.ascontiguousarray(M.T)
     _matlab._lu_engine = lambda *a, **k: None
-    L0, U0, P0 = [np.asarray(v) for v in _matlab.lu_(3, x, _matlab.Char("vector"))]
-    d0 = _matlab.det_(x)
+    L0, U0, P0 = [np.asarray(v) for v in _matlab_linalg.lu_(3, x, _matlab.Char("vector"))]
+    d0 = _matlab_linalg.det_(x)
     _matlab._lu_engine = ENGINE
-    L1, U1, P1 = [np.asarray(v) for v in _matlab.lu_(3, x, _matlab.Char("vector"))]
-    d1 = _matlab.det_(x)
+    L1, U1, P1 = [np.asarray(v) for v in _matlab_linalg.lu_(3, x, _matlab.Char("vector"))]
+    d1 = _matlab_linalg.det_(x)
     assert np.array_equal(P0, P1), n
     assert np.sign(d0) == np.sign(d1), n
     for a, b in ((L1, L0), (U1, U0)):
         assert np.linalg.norm(a - b) / np.linalg.norm(b) <= 1e-13, n
     # (and the backward error, in MATLAB's orientation: norm(P*A - L*U, 1) / (n * eps * norm(A, 1)) below 10)
-    L, U, P = [_matlab._mat(v) for v in _matlab.lu_(3, x)]
+    L, U, P = [_matlab._mat(v) for v in _matlab_linalg.lu_(3, x)]
     be = np.max(np.sum(np.abs(P @ M - L @ U), axis=0)) / (n * 2.0 ** -52 * np.max(np.sum(np.abs(M), axis=0)))
     worst = max(worst, be)
     assert be < 10, (n, be)
@@ -166,7 +167,7 @@ for top, piv, want in (([2.0 ** 53, 1, -1], 2.0 ** 53, 0.0), ([2.0 ** 54, 1], 2.
     M[128, 0:len(top)] = 1
     M[128, 128] = piv
     x = np.ascontiguousarray(M.T)
-    assert _matlab.det_(x) == old(_matlab.det_, x) == want, (top, _matlab.det_(x))
+    assert _matlab_linalg.det_(x) == old(_matlab_linalg.det_, x) == want, (top, _matlab_linalg.det_(x))
 # (det stops at the first zero pivot: nothing after it is factored)
 M = np.eye(255)
 M[:, 0] = 0
@@ -192,8 +193,8 @@ def recording(A, dt, **k):
 _matlab._lu_engine = recording
 try:
     R = matrix(256, 256, "uniform")
-    _matlab.lu_(3, np.ascontiguousarray(R.T))
-    _matlab.det_(np.ascontiguousarray(R.T))
+    _matlab_linalg.lu_(3, np.ascontiguousarray(R.T))
+    _matlab_linalg.det_(np.ascontiguousarray(R.T))
     E._dense_lu(R[:40, :40])
 finally:
     _matlab._lu_engine = ENGINE

@@ -4,6 +4,7 @@ functions (number_of_partitions, Stirling and Bell numbers).  Objects list
 in Sage's order and print as Sage prints them."""
 
 import itertools as _it
+import math as _math
 from operator import index as _index
 
 
@@ -418,29 +419,39 @@ def stirling_number2(n, k):
             binomial = binomial * (k - j) // (j + 1)
             factorial *= j + 1
         return _Z(total // factorial)
-    return _Z(_stirling_band(n, k, lambda i, j: j, "stirling_number2(%d, %d)" % (n, k)))
+    return _Z(_stirling_band(n, k, True, "stirling_number2(%d, %d)" % (n, k)))
 
 
-def _stirling_band(n, k, factor, what):
-    """The triangle t(i, j) = factor(i, j) t(i - 1, j) + t(i - 1, j - 1) at
-    (n, k), k >= 1: only its diagonals 0 to n - k are read, column by column
-    or diagonal by diagonal, whichever keeps the fewer numbers."""
-    # (t(n, k) <= n^(2 (n - k)), and <= n^n)
-    _admit_numbers(min(k, n - k) + 1, min(2 * (n - k), n) * n.bit_length(), what)
-    if k < n - k:
-        # (row[j] is t(j + d, j), d from 0 to n - k; t(d, 0) = 0 for d > 0)
+def _stirling_band(n, k, second, what):
+    """The Stirling number of the second kind S(n, k), or of the first c(n, k), k >= 1: by the recurrence
+    t(i, j) = f t(i - 1, j) + t(i - 1, j - 1), f = j or i - 1, on the diagonals 0 to n - k when k is the smaller;
+    else by the second-order Eulerian numbers E(d, j), d = n - k (Graham, Knuth, Patashnik, Concrete Mathematics,
+    6.2): S(n, n - d) = sum E(d, j) C(n + d - 1 - j, 2 d) and c(n, n - d) = sum E(d, j) C(n + j, 2 d), j < d."""
+    d = n - k
+    # (t(n, k) <= n^(2 d), and <= n^n)
+    _admit_numbers(min(k, d) + 1, min(2 * d, n) * n.bit_length(), what)
+    if k < d:
+        # (row[j] is t(j + e, j), e from 0 to d; t(e, 0) = 0 for e > 0)
         row = [1] * (k + 1)
-        for d in range(1, n - k + 1):
+        for e in range(1, d + 1):
             row[0] = 0
             for j in range(1, k + 1):
-                row[j] = factor(j + d, j) * row[j] + row[j - 1]
+                row[j] = (j if second else j + e - 1) * row[j] + row[j - 1]
         return row[k]
-    # (diag[d] is t(j + d, j), j from 0 to k)
-    diag = [1] + [0] * (n - k)
-    for j in range(1, k + 1):
-        for d in range(1, n - k + 1):
-            diag[d] += factor(j + d, j) * diag[d - 1]
-    return diag[n - k]
+    if d == 0:
+        return 1
+    euler = [1]
+    for m in range(2, d + 1):
+        # (E(m, j) = (j + 1) E(m - 1, j) + (2 m - 1 - j) E(m - 1, j - 1))
+        euler = [(j + 1) * (euler[j] if j < m - 1 else 0) + ((2 * m - 1 - j) * euler[j - 1] if j else 0) for j in range(m)]
+    # (C(x, 2 d) for x from n on, each from the one before)
+    x, total = n, 0
+    binomial = _math.comb(n, 2 * d)
+    for e in reversed(euler) if second else euler:
+        total += e * binomial
+        x += 1
+        binomial = binomial * x // (x - 2 * d) if x > 2 * d else int(x == 2 * d)
+    return total
 
 
 def stirling_number1(n, k):
@@ -460,7 +471,7 @@ def stirling_number1(n, k):
         return _Z(0)
     if k == 0:
         return _Z(int(n == 0))
-    return _Z(_stirling_band(n, k, lambda i, j: i - 1, "stirling_number1(%d, %d)" % (n, k)))
+    return _Z(_stirling_band(n, k, False, "stirling_number1(%d, %d)" % (n, k)))
 
 
 def bell_number(n):
@@ -1830,7 +1841,8 @@ def _from_cycle_string(s):
         part = part.strip()
         if part[:1] != "(":
             raise ValueError("%r is not a permutation: a cycle has no opening parenthesis" % s)
-        if part[1:].strip():
+        if text != "()":
+            # (an empty cycle is no cycle: "()" alone is the identity)
             cycles.append(tuple(_numerals(part[1:], s)))
     return _from_cycles(cycles)
 
