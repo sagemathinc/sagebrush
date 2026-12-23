@@ -67,11 +67,11 @@ const A = "5ea1ed00-0101-4e2e-8e2e-e2e2e2e2e201"; // the main account
 const N = "5ea1ed00-0102-4e2e-8e2e-e2e2e2e2e202"; // no key chain
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
-const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
+const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET", "CLOUD_BUCKET"] };
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const ratelimits = { SYNC_PREAUTH: { namespace_id: "4301", simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "84301", simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "94301", simple: { limit: 1_000_000, period: 60 } }, SYNC_AGENT_FAIL: { namespace_id: "43019", simple: { limit: 1_000_000, period: 60 } } };
 const mf = new Miniflare(convertV4MiniflareOptions({
-  workers: [{ ...base, name: "on", bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: ["sagebrush.test/*"], ratelimits }],
+  workers: [{ ...base, name: "on", bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: [A, N].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000", CLOUD_VOLUMES: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) }, outboundService: async () => new Response("", { status: 503 }), durableObjects: { SYNC_VOLUME: { className: "SyncVolume", useSQLite: true }, SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } }, routes: ["sagebrush.test/*"], ratelimits }],
 }));
 try {
   const db = await mf.getD1Database("SHARE_DB", "on");
@@ -137,6 +137,10 @@ try {
   const V0 = V.cases[0], VOL = V0.vid;
   // (volume ids for the cases below: a letter, repeated)
   const vol = (c) => c.repeat(26);
+  // (the volumes the rows are for: a key is stored only for a volume of the account's own)
+  const volumes = await mf.getDurableObjectNamespace("SYNC_VOLUME", "on"), volume = (vid) => volumes.get(volumes.idFromName("vol:" + vid));
+  const make = async (vid, id) => { const r = await volume(vid).create({ vid, owner: hashOf(id), device: "one", sealed_meta: "m", config: b64("config"), key_commitment: "kc" }); ok(r.ok?.generation === 0, `(a volume ${vid.slice(0, 3)}…)`); };
+  await Promise.all([VOL, ..."sfergab".split("").map(vol)].map((v) => make(v, A)).concat(make(vol("n"), N)));
   const COMMIT = (vid) => commitOf(ctx.account, vid, V0.mk);
   // The vector's master key sealed under this account's own epochs, for the rows that are opened below.
   const seal = (n) => {
@@ -170,6 +174,20 @@ try {
   ok(p3.status === 409 && p3.error === "conflict" && p3.reason === "key_exists" && JSON.stringify(await keys(VOL)) === JSON.stringify(g1), `a second, different row for the same epoch is refused, the first kept (${p3.status} ${p3.reason})`);
   const p4 = await put(phone, VOL, 0, row0, { commitment: COMMIT(vol("x")) });
   ok(p4.status === 409 && p4.reason === "commit_mismatch" && JSON.stringify(await keys(VOL)) === JSON.stringify(g1), `the same wrap under another commitment is refused (${p4.status} ${p4.reason})`);
+
+  // the volume: the account's own, or nothing is stored, whoever signed
+  {
+    const had = JSON.stringify(await seam(A));
+    const theirs = await put(lap, vol("n"), 0, SEALED(1)), none = await put(lap, vol("m"), 0, SEALED(1));
+    ok(theirs.status === 404 && theirs.error === "missing" && JSON.stringify(theirs) === JSON.stringify(none), `another account's volume and none at all: refused alike (${JSON.stringify(theirs)} ${JSON.stringify(none)})`);
+    await make(vol("d"), A);
+    ok((await put(lap, vol("d"), 0, SEALED(1))).status === 201 && (await keys(vol("d"))).keys.length === 1, "(its control) a volume of the account's: stored");
+    ok(JSON.parse(had).e2e_volume_wraps === 1 && (await seam(A)).e2e_volume_wraps === 2, "and nothing was stored for the two refused");
+    // (a delete that began, whatever R2 answers it: no key for the volume from then on)
+    const del = await volume(vol("d")).purge({ vid: vol("d"), owner: hashOf(A) });
+    const dead = await put(lap, vol("d"), 0, SEALED(1));
+    ok(dead.status === 410 && dead.error === "deleted" && (await keys(vol("d"))).keys.length === 1, `a deleted volume: refused (${dead.status} ${dead.error}; ${JSON.stringify(del)})`);
+  }
 
   // the signature: by a current device, over every column of exactly this row
   const stranger = await device("stranger");
@@ -294,7 +312,7 @@ try {
     const newest = seal(state.epoch.n);
     {
       const bounds = (b) => at("/__test/e2e?account=" + A, { method: "POST", body: JSON.stringify({ bounds: b }) });
-      const have = [VOL, vol("e"), vol("a")];
+      const have = [VOL, vol("d"), vol("e"), vol("a")];
       await bounds({ volumeKeys: have.length });
       const over = await put(nd, vol("b"), state.epoch.n, SEALED(9));
       ok(over.status === 413 && over.limit === "volume_keys" && over.max === have.length && (await keys(vol("b"))).keys.length === 0, `a volume past the bound is refused (${over.status} ${over.limit})`);

@@ -52,6 +52,7 @@ import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
 import { TIERED } from "./manifest.ts";
+import type { VolumeEnv } from "./volume.ts";
 import { Sha256 } from "../../sync/sha256.ts";
 
 export interface RateLimit { limit(o: { key: string }): Promise<{ success: boolean }> }
@@ -489,6 +490,11 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       } catch {
         return err(400, "invalid", { message: "send {key_gen, recipient_kind, recipient_id, alg, sealed, commitment, signer, sig}" });
       }
+      // (a key is kept for the account's own volumes only: one for any other would never open anything, and rows for ids
+      // made up would use up the volumes an account may have keys for. Another account's and none at all read the same)
+      const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
+      const own = CLOUD_VOLUMES === "1" && SYNC_VOLUME ? await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("vol:" + vk[1])).owned({ owner: hash }) : null;
+      if (own === null || "error" in own) return own?.error.status === 410 ? err(410, "deleted", { message: "this volume was deleted" }) : err(404, "missing", { message: "no such volume" });
       return answer(await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
     }
     const mb = p.match(/^\/api\/sync\/v1\/e2e\/enroll\/([a-z2-7]{25}[aeimquy4])\/([1-5])$/);

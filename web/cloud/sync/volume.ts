@@ -137,6 +137,11 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (d && d !== "deciding") return err(410, "deleted", "this volume was deleted");
     return { ok: vid };
   }
+  /** Whether this volume is that account's, and not deleted: a key is stored for no other (server.ts). */
+  async owned(a: { owner: string }): Promise<VolResult<true>> {
+    const o = this.own(a.owner);
+    return "error" in o ? o : { ok: true };
+  }
   /** own(), for a call that writes: refused as well while a sweep decides. */
   private ownToWrite(owner: string): VolResult<string> {
     const o = this.own(owner);
