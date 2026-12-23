@@ -17,7 +17,6 @@ Cantor-Zassenhaus, sagebrush.poly); the others by Cantor-Zassenhaus here.
 
 import array as _array
 import math as _m
-import random as _random
 import collections as _collections
 from fractions import Fraction as _F
 import sys as _sys
@@ -597,6 +596,7 @@ class IntegerModRing_(_ParentMethods):
             sage: GF(7).random_element() in GF(7)
             True
         """
+        import random as _random  # (on use: its import draws entropy)
         return _elt(self, _random.randrange(self._n))
 
     def unit_group_order(self):
@@ -2997,6 +2997,7 @@ class FiniteField_ext(_ParentMethods):
             sage: k.<a> = GF(9); k.random_element() in k
             True
         """
+        import random as _random  # (on use: its import draws entropy)
         return self._make([_random.randrange(self._p) for _ in range(self._n)])
 
     def __getitem__(self, names):
@@ -6697,6 +6698,7 @@ def _edf(f, d, q):
     R = f._ring
     K = R._base
     p = int(K.characteristic())
+    import random as _random  # (on use: its import draws entropy)
     rng = _random.Random(n * 1000003 + d)
     while True:
         a = Polynomial_ff(R, [K(rng.randrange(p)) if isinstance(K, IntegerModRing_) else K._make([rng.randrange(p) for _ in range(K._n)]) for _ in range(n)])
