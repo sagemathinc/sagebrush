@@ -181,6 +181,17 @@ async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
 // #1792: an artifact's tab closed (its ×, or a middle click), its host saved or kept first as when the pane closes: the
 // next tab is shown, or the pane closes with the last. The artifact stays in the chat: its card there, the pane's All
 // artifacts, or the agent's writing it again bring the tab back.
+/** A chat's files closed in another tab of this browser: closed here as their ✕ would (saved first, or asked about); one
+ *  running here stays, and is open again there. */
+export function closedElsewhere(threadId: string) {
+  if (fileMode) return;
+  const t = current(), shut = t.closed ?? [];
+  const here = shut.filter((id) => id === openArtifact || hosts.has(hostKey(threadId, id)));
+  const runs = here.filter((id) => hosts.get(hostKey(threadId, id))?.nb?.isRunning());
+  if (runs.length) { t.closed = shut.filter((id) => !runs.includes(id)); save(); }
+  for (const id of here) if (!runs.includes(id)) void closeTab(threadId, id);
+}
+
 /** The thread's latest artifact whose tab the person hasn't closed (null: none). */
 export const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
 const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));

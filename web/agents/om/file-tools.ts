@@ -38,7 +38,7 @@ import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
-import { imageType } from "../../workspace/image-store";
+import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 import { FALLBACK_BASE, modeOf } from "../../notebook/nbformat.js";
 import { hasRawAttachments } from "../../workspace/notebook-form";
@@ -366,9 +366,10 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (e?.kind === "folder") throw new EditError(`${r.shown} is a folder: list it with ls, and open a file in it`);
       if (!d.open) return `${r.shown} can't be shown in this page.`;
       // (shown is what the page can show: text, a notebook, a board, an image; anything else is said, never claimed)
-      if (!isNotebook(r.path) && !/\.board\.json$/i.test(r.path) && !(e && "size" in e && e.size > PAGE_READ_MAX)) {
+      if (!isNotebook(r.path) && !/\.board\.json$/i.test(r.path)) {
+        if (e && "size" in e && e.size > PAGE_READ_MAX) return `${r.shown} is there, but it's too large for this page to show: the person can download it from Files.`;
         const { bytes } = await r.loc.read(r.path);
-        if (!isText(bytes) && !imageType(bytes)) return `${r.shown} is there, but this page can't show a file of its kind: the person can download it from Files.`;
+        if (IMAGE_NAME.test(r.path) ? !imageType(bytes) : !isText(bytes)) return `${r.shown} is there, but this page can't show a file of its kind: the person can download it from Files.`;
       }
       if (signal?.aborted) throw new EditError(`${r.shown}: stopped before it was shown.`);
       d.open(r.loc, { path: r.path, kind: "file", size: 0, mtime_ms: 0, version: v.version }, r.shown);

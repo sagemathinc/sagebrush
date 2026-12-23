@@ -16,7 +16,7 @@ import { md, typeset } from "./render";
 import { save, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
-import { imageType } from "../../workspace/image-store";
+import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { hosts, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -35,6 +35,7 @@ const extOf = (p: string) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] ?? "").toLowerCas
 /** An artifact's id for a location's file: one tab per file, whichever chat opened it. */
 export const locationArtifactId = (locId: string, path: string) => `loc:${locId}:${path}`;
 
+declare const __SB_LATEX__: boolean | undefined;
 /** The tab a chat (or Home) has of this browser's file at `path`, whichever way it was opened: from the sidebar (its
  *  path) or by address (a location's); one still open before one closed. */
 export function tabHere(t: Thread, path: string): string | null {
@@ -42,6 +43,9 @@ export function tabHere(t: Thread, path: string): string | null {
   const all = t.artifacts.filter((a) => a.path === path && (a.location ? here.has(a.location) : a.id === path));
   return (all.find((a) => !shut.has(a.id)) ?? all[0])?.id ?? null;
 }
+
+/** This browser's files that open in an editor of their own (LaTeX, the 3D view), as the sidebar opens them: by path. */
+export const ownEditor = (path: string) => (!!__SB_LATEX__ && /\.tex$/i.test(path)) || /\.space\.json$/i.test(path);
 
 /** Open a location's file beside a chat: the chat shown (the Files tree's open action, BrowserHost.openLocation), or
  *  `threadId`'s (an agent's open: the chat whose agent asked, even if another is shown by the time it answers; its
@@ -54,10 +58,10 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
   const shown = thread === paneOf();
   const keep = () => (thread === FILES ? saveHome() : save());
   const kind = loc.kind === "browser" ? kindOf(e.path) : "file";
-  if (kind !== "file") {
+  if (kind !== "file" || (loc.kind === "browser" && ownEditor(e.path))) {
     if (!thread.artifacts.some((a) => a.id === e.path)) {
       const title = e.path.split("/").pop()!;
-      thread.artifacts.push(kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body: "notebook", turn_id: "" } : { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" });
+      thread.artifacts.push(kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body: "notebook", turn_id: "" } : kind === "file" ? { id: e.path, kind: "code", title, path: e.path, body: "", turn_id: "", lang: extOf(e.path) } : { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" });
       keep();
     }
     if (threadId === undefined) fileOpened(thread, e.path);
@@ -191,7 +195,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     h.download = () => before && { name: copyName(path), text: before.text, type: "text/plain;charset=utf-8" };
     return;
   }
-  if (/\.(png|jpe?g|gif|webp)$/i.test(path)) { showImage(h, loc, path, saved, box); return; }
+  if (IMAGE_NAME.test(path)) { showImage(h, loc, path, saved, box); return; }
   const toggle = Object.assign(document.createElement("button"), { type: "button", className: "mode-toggle", hidden: true });
   saved.before(toggle);
   let mode: "view" | "edit" = "view";

@@ -64,6 +64,9 @@ const rejection = (params: unknown) => {
 };
 const receiptOk = (v: unknown): v is NonNullable<UserEntry["receipt"]> => v === "steering" || v === "delivered" || v === "queued";
 
+/** How a chat this tab is working in is said to the other tabs, beside its turns' ids (liveIds). */
+export const chatLive = (threadId: string) => `chat:${threadId}`;
+
 export class ChatSession {
   readonly state: Saved;
   /** queued messages, by thread */
@@ -90,16 +93,19 @@ export class ChatSession {
    *  whose agent keeps a log (chat.resume) is away until the page is paired again and the log says how it went; any
    *  other ends interrupted, as it can't go on. `unsent`: told each chat's messages that waited their turn in the page that
    *  went, now notes not sent (without it, they're left as they were). */
-  endInterrupted(skip?: (turnId: string) => boolean, unsent?: (t: Thread, texts: string[]) => void) {
+  endInterrupted(skip?: (id: string) => boolean, unsent?: (t: Thread, texts: string[]) => void) {
     for (const t of this.state.threads) {
       const r = runningTurn(t);
       // (one another tab of this browser is running now: left to it, never ended here)
       if (r && skip?.(r.turn_id)) continue;
+      // (nor what waits in a chat another tab is working in: liveIds)
+      if (!r && skip?.(chatLive(t.id))) continue;
       // (what waited behind it waited in the page that went: behind a turn its agent may still finish, it waits again;
       //  else it's no longer waiting, and its words go back to the person (`unsent`), who may not want it run now)
       const waited = unsent ? t.entries.filter((e): e is UserEntry => e.kind === "user" && e.mode === "queued" && !this.queues.get(t.id)?.includes(e)) : [];
       if (waited.length) {
-        if (r?.agent && t.agent_instance && !this.host.inPage?.(t)) this.queues.set(t.id, [...(this.queues.get(t.id) ?? []), ...waited]);
+        const w = r ?? awayTurn(t); // (one already away: the page was loaded again before its agent was back)
+        if (w?.agent && t.agent_instance && !this.host.inPage?.(t)) this.queues.set(t.id, [...(this.queues.get(t.id) ?? []), ...waited]);
         else { for (const e of waited) { e.mode = "note"; e.unsent = true; } unsent!(t, waited.map((e) => e.text)); this.save(); }
       }
       if (!r) continue;
@@ -279,11 +285,26 @@ export class ChatSession {
     });
   }
 
+  /** What this tab is doing, for the other tabs of this browser: its running turns, and the chats with a turn about to
+   *  start or messages waiting, which are left to it (endInterrupted). */
+  liveIds(): string[] {
+    const out: string[] = [];
+    for (const t of this.state.threads) {
+      const running = this.isRunning(t), r = running ? runningTurn(t) : undefined;
+      if (r) out.push(r.turn_id);
+      if ((running && !r) || this.queues.get(t.id)?.some((e) => e.mode === "queued")) out.push(chatLive(t.id));
+    }
+    return out;
+  }
+
   /** The next queued message, once a turn has ended (after what stopThen waits to do, if anything). */
   next(thread: Thread) {
     const then = this.atEnd.get(thread.id);
     if (then) { this.atEnd.delete(thread.id); then(); }
-    const entry = this.queues.get(thread.id)?.shift();
+    // (one another tab of this browser sent meanwhile, or gave back to the person, isn't waiting any more)
+    const q = this.queues.get(thread.id);
+    let entry = q?.shift();
+    while (entry && entry.mode !== "queued") entry = q!.shift();
     if (entry) {
       entry.mode = "sent";
       this.save();

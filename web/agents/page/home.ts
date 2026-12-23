@@ -50,7 +50,10 @@ export function saveHome() {
   const mine = FILES.artifacts.map(tabOf);
   let theirs: HomeTab[] = [];
   try { const v = JSON.parse(localStorage.getItem(HOME_KEY) ?? "null"); if (Array.isArray(v?.tabs)) theirs = v.tabs.filter((x: any) => typeof x?.id === "string"); } catch {}
-  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs: mergeList3(homeWas, mine, theirs, (x) => x.id), open })); homeWas = mine; } catch {}
+  const tabs = mergeList3(homeWas, mine, theirs, (x) => x.id), shown = mine.find((x) => x.id === open);
+  // (the one shown here stays, though another closed it)
+  if (shown && !tabs.some((x) => x.id === open)) tabs.push(shown);
+  try { localStorage.setItem(HOME_KEY, JSON.stringify({ tabs, open })); homeWas = mine; } catch {}
 }
 if (uiNext()) {
   try {

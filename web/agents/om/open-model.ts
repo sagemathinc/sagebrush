@@ -258,7 +258,7 @@ export function piSpecOf(m: OpenModel): PiSpec {
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
  *  every one of the chat's `answered` turns. */
 export function ownTranscript(kept: { model: string; clears: number; messages: unknown[]; turns?: string[] } | undefined, key: string, clears: number, answered: string[] = []) {
-  const all = !Array.isArray(kept?.turns) || answered.every((id) => kept!.turns!.includes(id));
+  const all = answered.every((id) => !!kept?.turns?.includes(id)); // (one kept before `turns` were: not known to have them)
   return kept && all && kept.model === key && kept.clears === clears && kept.messages.length ? kept.messages as AgentMessage[] : undefined;
 }
 /** The turns answered since the last "Context cleared" line (a failed or stopped one has no answer to know of). */

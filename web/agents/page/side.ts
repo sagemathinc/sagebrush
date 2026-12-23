@@ -6,7 +6,7 @@ import { icon as panelIcon } from "../../workspace/files-toggle";
 import { entryUrl } from "../../workspace/entry-url";
 import { mountBrowser } from "../../workspace/browser";
 import type { FileLocation, LocationEntry } from "../../workspace/locations";
-import { openLocationFile, tabHere } from "./location-file";
+import { openLocationFile, ownEditor, tabHere } from "./location-file";
 import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
@@ -113,7 +113,7 @@ export async function openFromSide(e: Entry, how: "here" | "tab") {
   if (uiNext() && !fileMode && delegateUi.showing() !== null) { await goHome(); if (!fileMode) return; }
   const thread = paneOf();
   // (open already, by its address say: that tab)
-  const id = tabHere(thread, e.path) ?? e.path;
+  const id = (ownEditor(e.path) ? null : tabHere(thread, e.path)) ?? e.path;
   if (!thread.artifacts.some((a) => a.id === id)) {
     // (no copy of the file in the chat's record: the pane reads it from the workspace by its path (mountFile), and a
     //  large file kept in the record would overflow the browser's storage and stop the chat being saved)

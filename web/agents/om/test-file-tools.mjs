@@ -132,6 +132,11 @@ ok(!r.isError && /can't show a file of its kind/.test(r.text) && opened.at(-1) =
 await B.create("/dot.png", Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
 r = await call("open", { path: "browser:/dot.png" });
 ok(!r.isError && opened.at(-1) === "browser:/dot.png", "open on an image shows it", [r.text, opened]);
+await B.create("/plot", (await B.read("/dot.png")).bytes); B.theirs("/words.png", "not an image");
+const shownBefore = opened.length; r = await call("open", { path: "browser:/plot" }); const named = await call("open", { path: "browser:/words.png" });
+ok(/can't show/.test(r.text) && /can't show/.test(named.text) && opened.length === shownBefore, "…an image without an image's name, or a name without the image: said, as the page couldn't show them", [r.text, named.text]);
+B.theirs("/big.txt", "x".repeat(9_000_000)); r = await call("open", { path: "browser:/big.txt" });
+ok(/too large/.test(r.text) && opened.length === shownBefore, "…one too large for the page: said", r.text);
 
 // ---- notebooks: Markdown, never JSON; outputs kept where cells didn't change
 const NB = JSON.stringify({ cells: [

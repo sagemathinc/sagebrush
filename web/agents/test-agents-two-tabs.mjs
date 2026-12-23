@@ -154,6 +154,13 @@ try {
   await one.say(`OPEN browser:${dir}/other.txt`);
   ok("TT-one-side-first", (await of("other.txt")).length === 1 && /Shown beside/.test(words(asked.at(-1).at(-1))), "…the other way around: one tab too", await one.tabs());
 
+  // (a file with an editor of its own, opened by the agent: that editor's tab, the sidebar's)
+  await one.ev(`(() => { const d = new DataTransfer(); d.items.add(new File([String.fromCharCode(92) + "documentclass{article}"], "paper.tex", { type: "text/plain" })); document.querySelector(".composer").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: d })); return true; })()`);
+  await one.until(`/paper\\.tex/.test(document.querySelector("#editor").innerText)`);
+  await one.say(" one more");
+  await one.say(`OPEN browser:${dir}/paper.tex`);
+  ok("TT-own-editor", (await of("paper.tex")).join() === `${dir}/paper.tex`, "a .tex the agent opens: the LaTeX editor's own tab, as the sidebar opens it", [await one.tabs(), words(asked.at(-1).at(-1))]);
+
   // ---- a file closed in one tab: closed in the other, where it was the one shown
   await two.front(); await rowIn(two, "other.txt"); await two.click(row("other.txt"));
   await two.until(`!!document.querySelector('#artifacts .tab.on[data-tab$="other.txt"]')`, 5000); await sleep(400);

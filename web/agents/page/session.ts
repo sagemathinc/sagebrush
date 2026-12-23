@@ -6,10 +6,10 @@ import { NOT_SENT, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
-import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, openArtifact, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { fileMode } from "./home";
-import { lastOpen } from "./pane";
+import { closedElsewhere } from "./pane";
 import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
@@ -26,12 +26,6 @@ export let storeWaiting = false;
 // single key, so it's merged in and left as it is, and going back to the classic page loses nothing (it doesn't see the
 // next UI's newer chats until the next UI is on again; they're kept in the store).
 export const chatStore: ChatStore | null = uiNext() ? chatStoreNow({ keepLegacy: true }) ?? (await openChatStore({ keepLegacy: true }).catch(() => null)) : null;
-/** The turns this tab runs now (its agents', in it): running here, not merely shown as running. */
-function liveTurns(threads: Thread[]): string[] {
-  const out: string[] = [];
-  for (const t of threads) if (session.isRunning(t)) { const r = runningTurn(t); if (r) out.push(r.turn_id); }
-  return out;
-}
 /** A chat another tab changed or deleted, merged into this tab's memory: the page draws what changed. */
 function chatsChanged(ids: string[], removed: string[]) {
   // (a chat deleted in another tab: gone here too, and said, never silently, even if this tab had just written in it)
@@ -39,8 +33,8 @@ function chatsChanged(ids: string[], removed: string[]) {
   // (Home shown keeps its own file open: only a chat's pane closes with its chat)
   if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); renderAll(); return; }
   if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
-  // (the file shown here was closed there: closed here too, never opened again by this tab's having it shown)
-  if (!fileMode && openArtifact && ids.includes(state.current) && (current().closed ?? []).includes(openArtifact)) setOpenArtifact(lastOpen(current()));
+  // (a file closed there is closed here too, as its ✕ here would, never opened again by this tab's having it shown)
+  if (ids.includes(state.current)) closedElsewhere(state.current);
   if (ids.includes(state.current) || removed.length) renderAll();
   else schedule();
 }
@@ -61,7 +55,7 @@ export const session = new ChatSession({
   store(s) {
     // (the next UI: written a moment after the change, merged with what another tab wrote; and the turns this tab runs
     //  said to the other tabs, so one opened meanwhile doesn't end them as interrupted)
-    if (chatStore) { chatStore.setLive(liveTurns(s.threads)); return chatStore.save(s); }
+    if (chatStore) { chatStore.setLive(session.liveIds()); return chatStore.save(s); }
     clearTimeout(saveTimer);
     storeWaiting = true;
     saveTimer = window.setTimeout(() => {
@@ -126,7 +120,7 @@ if (chatStore) {
   });
   chatStore.attach(state);
   // (the turns this tab runs, said again while they run, even with nothing new to save (a long tool run))
-  setInterval(() => { const l = liveTurns(state.threads); if (l.length) chatStore.setLive(l); }, 30_000);
+  setInterval(() => { const l = session.liveIds(); if (l.length) chatStore.setLive(l); }, 30_000);
   // (tests: the chats as stored, after the write under way, and the store's kind)
   (window as unknown as { __sbChatStore: unknown }).__sbChatStore = { read: () => chatStore.read(), flush: () => chatStore.flush(), kind: () => chatStore.kind };
   // (the page shown again: what another tab wrote while it was hidden, merged in now)

@@ -964,6 +964,37 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   s2.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 2, done: true, running: [], events: [{ seq: 2, method: "turn.event", params: { conversation: t.id, turn_id: "T1", event: { type: "turn_finished", outcome: "completed" } } }] });
   check(!back.length && h.pairing.sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text).join() === "TWO", "behind a turn its agent finishes: it waits again, and goes as the turn ends", [back, h.pairing.sent]);
 }
+// …loaded again before that agent is back (its turn is away by then): it still waits; two tabs restored at once: sent by
+// one of them only; a tab with messages waiting, or a turn about to start, says so, and another opened leaves them to it
+{
+  const paired = () => { const x = host({ demo: undefined, mayDemo: () => false }); x.h.pairing = { state: "granted", hello: { agent: { name: "Claude" }, features: ["chat.resume"], log: { instance: "aaaaaaaaaaaaaaaa" } }, link: {}, sent: [], notify(m, p) { this.sent.push([m, p]); }, notifyWhy(m, p) { this.sent.push([m, p]); return "ok"; } }; return x; };
+  const { h, host: hs } = paired(), s = new ChatSession(hs), t = s.current();
+  s.submit("ONE", "sent"); s.onAgent("turn.event", { conversation: t.id, turn_id: "T1", seq: 1, event: { type: "turn_started" } }); s.submit("TWO", "queued");
+  h.kept = JSON.parse(JSON.stringify(h.stored));
+  const back = [], load = (x, skip) => { const n = new ChatSession(x.host); n.endInterrupted(skip, (_t, texts) => back.push(texts)); return n; };
+  load({ host: hs }); h.kept = JSON.parse(JSON.stringify(h.stored));
+  const again = load({ host: hs });
+  check(!back.length && again.current().entries.filter((e) => e.mode === "queued").length === 1 && again.queues.get(t.id)?.length === 1, "loaded again before its agent is back: the message still waits, not given back", back);
+  // (two tabs)
+  const a = paired(), b = paired(); a.h.kept = JSON.parse(JSON.stringify(h.kept)); b.h.kept = JSON.parse(JSON.stringify(h.kept));
+  const A = load(a), B = load(b), end = (x, S) => { S.resume(); x.h.pairing.sent.length = 0; S.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 2, done: true, running: [], events: [{ seq: 2, method: "turn.event", params: { conversation: t.id, turn_id: "T1", event: { type: "turn_finished", outcome: "completed" } } }] }); };
+  const texts = (x) => x.h.pairing.sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text).join();
+  end(a, A);
+  for (const e of B.current().entries) if (e.text === "TWO") e.mode = "sent"; // (A's sending, merged into B: thread-store absorb)
+  end(b, B);
+  check(texts(a) === "TWO" && texts(b) === "", "two tabs that both waited to send it: one does", [texts(a), texts(b)]);
+}
+{
+  const { h, host: hs } = host();
+  const s = new ChatSession(hs), t = s.current(); // (its turn asked for, not started yet: its agent's code still loads)
+  s.submit("ONE", "sent"); s.submit("TWO", "queued");
+  const live = s.liveIds();
+  h.kept = JSON.parse(JSON.stringify(h.stored));
+  const back = [], other = new ChatSession(hs); other.endInterrupted((id) => live.includes(id), (_t, texts) => back.push(texts));
+  check(live.join() === `chat:${t.id}` && !back.length && other.current().entries.find((e) => e.text === "TWO")?.mode === "queued", "a message waiting in another tab before its turn has started: left to that tab", [live, back]);
+  h.demos[0].emit({ type: "turn_started" });
+  check(s.liveIds().length === 2 && s.liveIds().includes(`chat:${t.id}`) && !new ChatSession(hs).liveIds().length, "…its turn said too once it runs; a tab doing nothing says nothing", s.liveIds());
+}
 
 // stopThen (Stop and clear): done as the running turn ends, before a queued message starts; at once with nothing running;
 // not at all, then or later, if the turn doesn't end in time
