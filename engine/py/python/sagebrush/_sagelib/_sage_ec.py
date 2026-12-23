@@ -639,50 +639,6 @@ def _periods(a):
     return w1, w2, (e1,)
 
 
-def _gauss_legendre(f, lo, hi, n=20):
-    # nodes and weights for n = 20 (computed once)
-    global _GL
-    try:
-        nodes = _GL
-    except NameError:
-        nodes = None
-    if nodes is None:
-        xs = []
-        for i in range(1, n + 1):
-            x = _m.cos(_m.pi * (i - 0.25) / (n + 0.5))
-            for _ in range(100):
-                p0, p1 = 1.0, x
-                for k in range(2, n + 1):
-                    p0, p1 = p1, ((2 * k - 1) * x * p1 - (k - 1) * p0) / k
-                dp = n * (x * p1 - p0) / (x * x - 1)
-                dx = p1 / dp
-                x -= dx
-                if abs(dx) < 1e-16:
-                    break
-            xs.append((x, 2 / ((1 - x * x) * dp * dp)))
-        _GL = xs
-        nodes = xs
-    m, h = (lo + hi) / 2, (hi - lo) / 2
-    return h * sum(w * f(m + h * x) for x, w in nodes)
-
-
-def _integrate(f, lo, hi, tol=None, depth=0, whole=None):
-    """Adaptive Gauss-Legendre: an absolute tolerance shared by the halves,
-    never below what double precision can reach on a piece (else rounding
-    noise would split forever)."""
-    if whole is None:
-        whole = _gauss_legendre(f, lo, hi)
-    mid = (lo + hi) / 2
-    left, right = _gauss_legendre(f, lo, mid), _gauss_legendre(f, mid, hi)
-    halves = left + right
-    if tol is None:
-        tol = 1e-15 * max(1.0, abs(halves))
-    if abs(whole - halves) <= max(tol, 8e-16 * abs(halves)) or depth > 30:
-        return halves
-    return (_integrate(f, lo, mid, tol / 2, depth + 1, left) +
-            _integrate(f, mid, hi, tol / 2, depth + 1, right))
-
-
 def _carlson_rf(x, y, z):
     """Carlson's R_F(x, y, z) = 1/2 int_0^oo dt / sqrt((t+x)(t+y)(t+z)), by
     duplication (x, y, z real >= 0 or complex off the negative axis)."""
