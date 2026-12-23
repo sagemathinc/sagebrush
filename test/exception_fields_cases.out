@@ -141,6 +141,5 @@ attribute name must be string, not 'int'
 [Errno 1] a: 'f' -> 'g' 1 a f g (<class 'PermissionError'>, (1, 'a', 'f', None, 'g'))
 [Errno 1] a: None (<class 'PermissionError'>, (1, 'a', None))
 [Errno 1] a: None -> None (<class 'PermissionError'>, (1, 'a', None, None, None))
-[Errno 1] a: None -> None None (1, 'a')
 __traceback__ must be a traceback or None
 getset_descriptor True

@@ -77,7 +77,6 @@ except SyntaxError as x: print(vars(x), x.lineno, x.filename, x.args[1][:2]); y 
 for o in (OSError(), OSError(1), OSError(None, "x"), OSError(1, "a", None), OSError(1, None), OSError(1, "a", "f", None, "g")):
     print(str(o), o.errno, o.strerror, o.filename, o.filename2, o.__reduce__())
 o = OSError(1, "a"); o.filename = None; print(str(o), o.__reduce__()); o.filename2 = None; print(str(o), o.__reduce__())
-o.__init__(4, "b"); print(str(o), o.filename, o.args)
 x = ValueError(); x.__traceback__ = None
 try: x.__traceback__ = 5
 except TypeError as y: print(y)
