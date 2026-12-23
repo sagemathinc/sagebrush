@@ -172,6 +172,14 @@ def _is_poly(x, R):
         return False
 
 
+def _symbolic(x):
+    """Whether x is a symbolic expression (not a user's class of that name)."""
+    if not hasattr(x, "_s"):
+        return False  # (without loading a module)
+    from _sage_ff import _is_symbolic
+    return _is_symbolic(x)
+
+
 def _finite_polynomial(R, x):
     """A finite-coefficient polynomial facing a ZZ or QQ polynomial ring."""
     ff = _sys.modules.get("_sage_ff")
@@ -197,7 +205,7 @@ def _pair(a, b, op, reverse=False):
             # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
             P = K[R.variable_name()]
             return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
-    if fraction and type(b).__name__ == "Expression":
+    if fraction and _symbolic(b):
         # (over SR, by the expression's own operation; SR and characteristic p don't meet)
         if R.characteristic():
             from _sage_ff import _no_coercion
@@ -522,7 +530,7 @@ class FractionFieldElement:
     def __eq__(self, o):
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
-        if type(o).__name__ == "Expression":
+        if _symbolic(o):
             return False if self._num.parent().characteristic() else NotImplemented
         if isinstance(o, QuotientElement):
             return o == self
@@ -1133,7 +1141,7 @@ def _contains(self, x):
                 return True
         except Exception:
             pass
-    symbolic = any(c.__name__ == "Expression" for c in type(x).__mro__)  # (solve's equations, a subclass, too)
+    symbolic = _symbolic(x)  # (solve's equations, a subclass, too; not a user's class of that name)
     try:
         self(x)
     except (TypeError, ValueError, ArithmeticError):

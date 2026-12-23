@@ -1112,7 +1112,8 @@ class Expression:
             raise
         except TypeError:
             # An element of a number field without an embedding is not in SR.
-            if op in ("==", "!=") and hasattr(other, "_K"):
+            # (nor is a fraction of polynomials over one)
+            if op in ("==", "!=") and (hasattr(other, "_K") or type(other).__name__ == "FractionFieldElement"):
                 return op == "!="
             raise
         if o is None:

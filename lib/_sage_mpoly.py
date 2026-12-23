@@ -727,9 +727,11 @@ class MPolynomialRing_(_ParentMethods):
                 return False
         try:
             self(x)
-            return True
         except (TypeError, ValueError):
             return False
+        from _sage_frac import _symbolic
+        # (an equation, or an expression over a base of characteristic p, converts but is not equal to its value)
+        return not (_symbolic(x) and (x.is_relational() or self.characteristic()))
 
     def __getitem__(self, names):
         return _sa().PolynomialRing(self, names)
@@ -879,7 +881,11 @@ class MPolynomialRing_(_ParentMethods):
                 return self(cs[0] if cs else 0)
             raise TypeError("cannot convert %r into %r" % (x, self))
         if hasattr(x, "_s") and hasattr(x, "_op"):
-            # a symbolic expression in the variables
+            # a symbolic expression in the variables (x == 1 is read as x - 1, as Sage reads it)
+            if x._s[:1] == "R":
+                if x._op()[0] != "rel:Eq":
+                    raise ValueError("%s is not a polynomial" % x)
+                return self(x.lhs()) - self(x.rhs())
             return _eval_string(self, repr(x))
         if isinstance(x, MFraction):
             if x._den.is_constant():
