@@ -15,7 +15,6 @@ Integer(5*tanh(log(2))) -> 3
 Integer(5*tanh(log(3))) -> 4
 DihedralGroup(log(243)/log(3)).order() -> 10
 ZZ(log(243)/log(3)) -> 5
-ZZ(SR(2.0)) -> 2
 Integer(SR(2.5)) !! TypeError
 Integer(3*log(4)/log(8)) -> 2
 Integer(log(4)/log(8)) !! TypeError
@@ -1043,4 +1042,3 @@ Integer(factorial(abs(floor(imag_part(zeta(1/2+I))*10)))) -> 40320
 Integer(max_symbolic(floor(imag_part(zeta(1/2+I))*10),1)) -> 1
 len(range(abs(Integer(floor(imag_part(zeta(1/2+I))*10))))) -> 8
 Zmod(floor(imag_part(zeta(1/2+I))*10)^2+2).order() -> 66
-ZZ(floor(imag_part(zeta(1/2+I))*10)^2) -> 64

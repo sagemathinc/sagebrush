@@ -2027,8 +2027,9 @@ class Expression:
         v = _py_number(self._s)
         if v is None:
             v = _exact_integer(self)
-        if isinstance(v, int) or isinstance(v, float) and v % 1 == 0:
-            return int(v)
+        if isinstance(v, int):
+            return v
+        # (a float too: floor(imag_part(z)) is the floor of a rounded part)
         raise TypeError("unable to convert %s to an integer" % self)
 
     def _rational_(self):

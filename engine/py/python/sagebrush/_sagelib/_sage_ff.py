@@ -701,7 +701,11 @@ def _proved_order(order):
     try:
         if not _is_number(order):
             raise TypeError
-        return int(_Integer(order))
+        q = int(_Integer(order))
+        if isinstance(order, _sa()._Expr) and q != order:
+            # (the floor of a double, say)
+            raise TypeError
+        return q
     except TypeError:
         raise TypeError("the order of a finite field must be an integer, not %s" % (order,)) from None
 
@@ -1017,7 +1021,8 @@ class IntegerMod:
     def _reduce_mod(self, modulus):
         if isinstance(modulus, (str, bytes)):
             raise TypeError("unsupported modulus: %s" % type(modulus).__name__)
-        n = abs(_Integer(modulus))
+        from _sage_nt_more import _proved_integer
+        n = abs(_proved_integer(modulus))
         if n == 0:
             raise TypeError("unsupported operand parent(s) for %: 'The Infinity Ring' and 'The Infinity Ring'")
         if self._parent._n % n:

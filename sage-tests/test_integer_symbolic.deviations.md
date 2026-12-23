@@ -9,6 +9,10 @@ zero; the numerical value only proposes n. An unproved integer is a
 TypeError, with two exceptions that use a double, as `int(float(x))` did:
 a `floor`, `ceil` or `sgn` of a constant that has no enclosure here
 (`Integer(floor(Ei(SR(2)))^2)` is 16), and a constant that contains a float.
+When the rounding error of such a double could change its floor, ceiling or
+sign, the input is converted as a whole, by the same `int(float(x))`.
+`ZZ(x)`, and a symbolic exponent or modulus of `power_mod`, `inverse_mod` and
+`%`, never use a double: `ZZ(SR(2.0))` is a TypeError, and 2 in Sage.
 
 | input | Sage 10.10 | Sagebrush | proof |
 |---|---|---|---|
@@ -81,12 +85,18 @@ most of these (it stops at 256 bits, or cannot compute them), and rounds:
 | `floor(5*tanh(SR(10^30)))` | 0 | 4 |
 | `int(erfc(-pi)+erfc(pi)-2)` | 1 | 0 |
 
-The same holds for `math.floor`, `math.ceil` and `int`, where Sage rounds a
-double: `math.floor(log((9/7)^2)/log(9/7))` is 2 (Sage 1),
-`math.ceil(log((6/5)^2)/log(6/5))` is 2 (Sage 3), `math.ceil(coth(SR(27)))`
-and `math.ceil(zeta(SR(81)))` are 2 (Sage 1), `int(3+erf(SR(9)))` is 3
-(Sage 4), and `math.floor(arg(sinh(conjugate(log(SR(-2))))))` is 3 (Sage -4):
-sinh(log(2) - I*pi) = -sinh(log(2)) = -3/4, whose argument is pi.
+`math.floor`, `math.ceil` and `int` of a constant are decided by proof too,
+where Sage rounds a double and is off by one:
+
+| input | Sage 10.10 | Sagebrush | proof |
+|---|---|---|---|
+| `math.floor(log((SR(9)/7)^2)/log(SR(9)/7))` | 1 | 2 | log(b^2) = 2*log(b) for b > 0, and log(b) is not 0: the quotient is 2 |
+| `math.ceil(log((SR(6)/5)^2)/log(SR(6)/5))` | 3 | 2 | the same |
+| `int(3+erf(SR(9)))`, `math.floor(3+erf(SR(9)))`, `floor(3+erf(SR(9)))` | 4 | 3 | 0 < erf(x) < 1 for x > 0, since erfc(x) is an integral of a positive function |
+| `math.ceil(coth(SR(27)))` | 1 | 2 | 1 < coth(x) < 2 for x >= 1: coth(x) = 1 + 2/(exp(2*x) - 1) |
+| `math.ceil(zeta(SR(81)))` | 1 | 2 | zeta(s) = 1 + 2^-s + ... > 1, and zeta(s) < 2 for s >= 2 |
+| `math.floor(arg(sinh(conjugate(log(SR(-2))))))` | -4 | 3 | log(-2) = log(2) + I*pi, and sinh(log(2) - I*pi) = -sinh(log(2)) = -3/4, whose argument is pi |
+| `math.ceil(arg(sinh(conjugate(log(SR(-2))))))` | -3 | 4 | the same |
 
 ## The parts of a complex constant
 
@@ -103,6 +113,8 @@ from them is a double too, with its error:
 | `Integer(real_part(tanh(SR(60))))` | TypeError | 1 |
 | `floor(imag_part(log(SR(-1)))/pi)` | 1 | `floor(3.14159265358979/pi)` |
 | `round(imag_part(log(I))/arg(I))`, `round(SR(2.5))` | 1, 2 | TypeError |
+| `Integer(floor(imag_part(tanh(log(SR(-5)))))^2)` (the part is 0) | 0 | 1 |
+| `ZZ(floor(imag_part(tanh(log(SR(-5)))))^2)`, `ZZ(floor(imag_part(zeta(1/2+I))*10)^2)` | 0, 64 | TypeError |
 | `real_part(I^I)`, `Integer(imag_part(I^I))` | e^(-1/2*pi), 0 | NotImplementedError |
 
 `bool(real_part(gamma(1+I)) > 0)` is True (the value is 0.498...); Sage 10.10

@@ -120,13 +120,16 @@ def _from_double(x):
     None: x with each undecided floor, ceil and sgn taken from the double of
     its argument; an integer by its form, at any size; a constant with a float
     in it, next to an integer.  Nothing else is one without a proof."""
-    inexact = _has_float(x._s)
+    inexact, near = _has_float(x._s), False
     if not inexact and any(t in x._s for t in ("floor", "ceil", "sgn", "sign", "heaviside")):
-        n = _exact_integer(x, _DoubleReader())
-        if n is not None:
+        reader = _DoubleReader()
+        n = _exact_integer(x, reader)
+        near = reader.near_jump
+        if n is not None and not near:
             return n
-    integral = _integral(x)
-    if not integral and not inexact:
+        if n is None and not _integral(x):
+            return None
+    elif not inexact and not _integral(x):
         return None
     try:
         v = float(x)
@@ -134,8 +137,13 @@ def _from_double(x):
         return None
     if not math.isfinite(v):
         return None
-    n = round(v) if integral else int(v)
-    return n if integral or abs(v) < 1 << 40 and abs(v - n) <= 2.0 ** -40 * max(1, abs(n)) else None
+    if near:
+        # (a rounding error can decide one of them: int(float(x)), as before)
+        return int(v)
+    if _integral(x):
+        return round(v)
+    n = int(v)
+    return n if abs(v) < 1 << 40 and abs(v - n) <= 2.0 ** -40 * max(1, abs(n)) else None
 
 
 def _real_throughout(x):
@@ -1463,13 +1471,88 @@ class _Reader:
         return self.mul(s, self.invert(c)) if name == "tan" else self.mul(c, self.invert(s))
 
 
+def _jumps(f, v, x):
+    """Whether f (floor, ceil or the sign) of the double v of the constant x
+    changes within the error of v, or that error has no bound here."""
+    try:
+        w, d, _ = _with_error(x, {})
+        d += abs(v - w.real)
+        return not math.isfinite(d) or f(v - d) != f(v) or f(v + d) != f(v)
+    except _ERRORS:
+        return True
+
+
+# Errors of one evaluation, in units of 2^-53 of its value (of at least 1 for
+# a special function, which has zeros).  The largest in 18,720 values against
+# 60 digits were 43, for arctanh near 1, and 178, for gamma of complex numbers.
+_UNIT, _UNITS, _SPECIAL_UNITS = 2.0 ** -53, 256, 4096
+
+
+def _with_error(e, memo):
+    """(z, a, b): the constant e in double arithmetic, operation by
+    operation, and bounds of the errors of its real and imaginary parts.  An
+    error goes through a function as the change of its double between the ends
+    of the argument's error."""
+    if e._s in memo:
+        return memo[e._s]
+    tag, ops = e._op()[0], e.operands()
+    parts = [_with_error(o, memo) for o in ops]
+    if not ops:
+        z = complex(e)
+        q = _py_number(e._s)
+        exact = isinstance(q, (int, Fraction)) and Fraction(z.real) == q
+        r = z, 0.0 if exact else _UNIT * abs(z.real), _UNIT * abs(z.imag)
+    elif tag == "add":
+        z = sum(p[0] for p in parts)
+        u = len(parts) * _UNIT
+        r = (z, sum(p[1] + u * abs(p[0].real) for p in parts), sum(p[2] + u * abs(p[0].imag) for p in parts))
+    elif tag == "mul":
+        r = parts[0]
+        for p in parts[1:]:
+            r = _times(r, p)
+    else:
+        def value(zs):
+            return complex(_build(e, tag, [_expr(z.real if z.imag == 0 else z) for z in zs]))
+
+        zs = [p[0] for p in parts]
+        v, a, b = value(zs), 0.0, 0.0
+        for i, (z, da, db) in enumerate(parts):
+            steps = [t for t in (max(da, 2 * math.ulp(z.real)) if da else 0, 1j * max(db, 2 * math.ulp(z.imag)) if db else 0) if t]
+            ends = [value(zs[:i] + [z + t] + zs[i + 1:]) - v for s in steps for t in (s, -s)]
+            a += 2 * max((abs(t.real) for t in ends), default=0.0)
+            b += 2 * max((abs(t.imag) for t in ends), default=0.0)
+        if tag not in ("fun:floor", "fun:ceil", "fun:sgn", "fun:sign", "fun:heaviside"):
+            basic = tag == "pow" or tag[4:] in _TRIGONOMETRIC or tag[4:] in _INVERSE or tag[4:] in _BASIC
+            d = _UNIT * (_UNITS * abs(v) if basic else _SPECIAL_UNITS * max(1, abs(v)))
+            a += d
+            if v.imag or b or any(p[2] or p[0].imag for p in parts):
+                b += d
+        r = v, a, b
+    memo[e._s] = r
+    return r
+
+
+_BASIC = frozenset(("log", "exp", "sqrt", "abs", "max", "min", "conjugate", "real_part", "imag_part", "arg", "arctan2"))
+
+
+def _times(x, y):
+    (p, a, b), (q, c, d) = x, y
+    pr, pi, qr, qi = abs(p.real), abs(p.imag), abs(q.real), abs(q.imag)
+    u = 4 * _UNIT
+    return (p * q, pr * c + qr * a + a * c + pi * d + qi * b + b * d + u * (pr * qr + pi * qi),
+            pr * d + qi * a + a * d + pi * c + qr * b + b * c + u * (pr * qi + pi * qr))
+
+
 def _signum(v):
     return (v > 0) - (v < 0)
 
 
 class _DoubleReader(_Reader):
     """A reader that takes an undecided floor, ceil or sgn of a real constant
-    from its double, as int(float(x)) did."""
+    from its double, as int(float(x)) did.  near_jump: the rounding error of
+    one of these doubles could change what was taken from it."""
+
+    near_jump = False
 
     def read(self, e):
         try:
@@ -1493,7 +1576,10 @@ class _DoubleReader(_Reader):
         if r is None:
             try:
                 v = float(x)
-                r = _const(f(v)) if math.isfinite(v) else None
+                if not math.isfinite(v):
+                    return None
+                r = _const(f(v))
+                self.near_jump |= _jumps(f, v, x)
             except _ERRORS:
                 pass
         return r

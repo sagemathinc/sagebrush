@@ -204,6 +204,12 @@ def _check_modulus(a, m):
     elif isinstance(m, (str, bytes, _Expr)) or (_real_kind(m) is not None and isinstance(a, Polynomial_ff)):
         _no_parent(a, m)
 
+def _proved_integer(x):
+    # (a symbolic number by proof only, as ZZ takes it: Integer also takes the
+    # floor of a double, and pow() had a TypeError for each of them)
+    return Integer(x._integer_() if isinstance(x, _Expr) else x)
+
+
 def _is_modulus_one(m):
     # (Sage compares the modulus, of any type but str and bool, with 1 first)
     if isinstance(m, _Expr):
@@ -245,7 +251,7 @@ def _inverse_mod_general(a, m):
         raise TypeError("inverse_mod: unsupported modulus %s for a rational" % (m,))
     if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
         return a.inverse_mod(m)
-    a, m = Integer(a), Integer(m)
+    a, m = Integer(a), _proved_integer(m)
     if m != 0:
         return inverse_mod(a, m)
     if abs(a) == 1:
@@ -297,7 +303,7 @@ def power_mod(a, k, m):
         raise TypeError("power_mod: unsupported base of type %s" % type(a).__name__)
     if not m:
         raise ZeroDivisionError("modulus must be nonzero")
-    k = Integer(k)
+    k = _proved_integer(k)
     if isinstance(m, IntegerMod) and isinstance(a, int):
         a = m.parent()(a)
     if isinstance(a, IntegerMod):
@@ -309,7 +315,7 @@ def power_mod(a, k, m):
         a = inverse_mod(b, m)
         return a if k == -1 else power_mod(a, -k, m)
     if isinstance(a, (int, _Fraction)) and isinstance(m, (int, _Fraction)):
-        m = int(Integer(m))
+        m = int(_proved_integer(m))
         if m == 1 or (k == 0 and not isinstance(a, _Fraction)):
             return Integer(m != 1)
         a = (QQ(a) if isinstance(a, _Fraction) else a) % m
@@ -492,7 +498,7 @@ def _cyclotomic_coeffs(n):
             return [0]
         _guard_modular_memory("A cyclotomic polynomial of degree %s" % degree, 96 * (degree + 1))
         return [1] + [0] * (degree - 1) + [-1]
-    n = int(Integer(n))
+    n = int(_proved_integer(n))
     if n == 1:
         return [-1, 1]
     if n.bit_length() > 40:

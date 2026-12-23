@@ -439,6 +439,24 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     // (an integer by its form is the nearest one to its double, 23.999999999999996)
     ["Integer(factorial(abs(floor(Ei(SR(2))))))", 24],
     ["int(factorial(abs(floor(Ei(SR(2))))))", 24],
+    // (int, math.floor and math.ceil by proof, where Sage 10.10 rounds: 1, 3, 4, 4, 4, 1, 1, -4, -3)
+    ["math.floor(log((SR(9)/7)^2)/log(SR(9)/7))", 2],
+    ["math.ceil(log((SR(6)/5)^2)/log(SR(6)/5))", 2],
+    ["int(3+erf(SR(9)))", 3],
+    ["math.floor(3+erf(SR(9)))", 3],
+    ["floor(3+erf(SR(9)))", 3],
+    ["math.ceil(coth(SR(27)))", 2],
+    ["math.ceil(zeta(SR(81)))", 2],
+    ["math.floor(arg(sinh(conjugate(log(SR(-2))))))", 3],
+    ["math.ceil(arg(sinh(conjugate(log(SR(-2))))))", 4],
+    // (0, but its double is -1.2e-17: ZZ and power_mod take no floor of a double)
+    ["ZZ(floor(imag_part(tanh(log(SR(-5)))))^2)", "TypeError"],
+    ["ZZ(floor(imag_part(coth(log(SR(-5))))))", "TypeError"],
+    ["ZZ(SR(2.0))", "TypeError"],
+    ["power_mod(3, abs(floor((psi(pi+1)-psi(pi))*pi)), 11)", "TypeError"],
+    ["inverse_mod(5, floor(lambert_w(7*exp(SR(7)))))", "TypeError"],
+    ["Mod(3, 12) % floor(Ei(SR(2)))", "TypeError"],
+    ["GF(floor(Ei(SR(2))), 'a')", "TypeError"],
   ];
   // (the first two ran for minutes, the others are near misses and values without a proof;
   // the parts in the third and fourth are the double 3.0)
