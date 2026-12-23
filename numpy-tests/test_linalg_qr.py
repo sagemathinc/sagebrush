@@ -109,4 +109,5 @@ for m, n in ((200, 100), (100, 200), (400, 64), (64, 400), (161, 100), (150, 100
         print("lstsq", m, n, scale, x.shape, digits(x), digits(res / scale / scale), rank, digits(s / scale))
     A[:, 1::2] = A[:, ::2]
     x, res, rank, s = L.lstsq(A, b[:, 0], rcond=None)
-    print("lstsq deficient", m, n, digits(x), res.shape, rank)
+    # (repeated columns: the last digits are rounding noise, a build's own)
+    print("lstsq deficient", m, n, digits(x, 6), res.shape, rank)
