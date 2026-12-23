@@ -1,82 +1,94 @@
-# Rill corpus: tables beside data frames in data.frame(), cbind() and rbind(). Each case runs in a fresh R session;
-# its recorded output is test_7.out.json (run.py --regen).
-#-- frame-1
-data.frame(a = 1:2, table(c("u", "v")))
-data.frame(a = 1:2, n = table(c("u", "v")))
-data.frame(table(c("u", "v")))
-data.frame(n = table(c("u", "v")))
-#-- frame-2
-data.frame(table(c("u", "v")), a = 1:2)
-cbind(data.frame(a = 1:2), table(c("u", "v")))
-cbind(data.frame(a = 1:2), n = table(c("u", "v")))
-cbind(table(c("u", "v")), data.frame(a = 1:2))
-#-- frame-3
-cbind(data.frame(a = 1:4), table(c("u", "v"), c("p", "q")))
-cbind(data.frame(a = 1:4), table(x = c("u", "v"), y = c("p", "q")))
-cbind(data.frame(a = 1:2), table(c(1, 1, 2)) / 3)
-cbind(data.frame(a = 1:2), prop.table(table(c(1, 1, 2))))
-#-- frame-4
-cbind(data.frame(a = 1:4), n = table(x = c("u", "v"), y = c("p", "q")))
-d <- data.frame(a = 1:2); transform(d, n = table(c("u", "v")))
-rbind(data.frame(a = 1L, b = 2L), table(c("u", "v")))
-cbind(data.frame(a = 1:2), table(c("u", "v"))[2:1])
-#-- frame-5
-cbind(data.frame(a = 1:2), as.vector(table(c("u", "v"))))
-cbind(data.frame(a = 1:2), names(table(c("u", "v"))))
-x <- table(c("u", "v")); cbind(data.frame(a = 1:2), x)
-x <- table(g = c("u", "v")); cbind(data.frame(a = 1:2), x)
-#-- frame-6
-cbind(data.frame(a = 1:6), table(c("u", "v")))
-data.frame(k = names(table(c("u", "v"))), n = as.vector(table(c("u", "v"))))
-data.frame(a = 1, table(c("u", "v")), stringsAsFactors = FALSE)
-aggregate(a ~ n, transform(data.frame(a = 1:2), n = c("x", "y")), sum)
-#-- frame-7
-sapply(data.frame(a = c(1, 1, 2), b = c(1, 2, 2)), table)
-rbind(data.frame(p = 5L, q = 2L), table(x = c("u", "v"), y = c("p", "q")))
-rbind(data.frame(u = 5L, v = 2L), table(c("u", "v")), table(c("u", "v", "v")))
-rbind(table(c("u", "v")), data.frame(u = 5L, v = 2L))
-#-- frame-8
-rbind(data.frame(p = 1L, q = 2L), k = table(c("u", "v")))
-cbind(data.frame(a = 1:8), table(c(1, 2), c(1, 2), c(1, 2)))
-cbind(data.frame(a = 1:2), as.matrix(table(c("u", "v"))))
-cbind(data.frame(a = 1:2), as.data.frame.matrix(table(c("u", "v"), c("p", "q"))))
-#-- frame-9
-cbind(data.frame(a = 1:2), unclass(table(c("u", "v"))))
-cbind(data.frame(a = 1:2), tapply(c(1, 2, 3), c("x", "x", "y"), sum))
-cbind(data.frame(a = 1:2), cut = table(cut(c(1, 5), c(0, 2, 6))))
-cbind(a = 1:2, table(c("u", "v")))
-#-- frame-10
-cbind(table(c("u", "v")), table(c("u", "v", "v")))
-cbind(table(c("u", "v"), c("p", "q")), Sum = 1:2)
-data.frame(xtabs(~ cyl + am, mtcars), z = 1)
-cbind(data.frame(z = 1:6), xtabs(~ cyl + am, mtcars))
-#-- frame-11
-cbind(data.frame(z = 1:3), xtabs(mpg ~ cyl, mtcars))
-#-- frame-errors
-e <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n"))
-e(cbind(data.frame(a = 1:3), table(c("u", "v"))))
-e(rbind(data.frame(p = 1L, q = 2L), table(c("u", "v"), c("p", "q"))))
-e(rbind(data.frame(p = 1, q = 2), prop.table(table(c("u", "v"), c("p", "q")), 1)))
-e(rbind(data.frame(p = 1L, q = 2L), k = table(c("u", "v"), c("p", "q"))))
-#-- summary-bits-1
-for (x in list(c(11, 28, 26, 14, 5, 20), c(11, 29, 27, 28, 25, 30), c(2, 27, 26, 2, 3, 26))) {
-  s <- summary(xtabs(x ~ a + b, expand.grid(a = 1:2, b = 1:3)))
-  print(s$statistic, digits = 17)
-  print(s$p.value)
-}
-#-- summary-bits-2
-for (x in list(c(3, 8, 3, 2, 4, 8, 1, 2), c(9, 6, 2, 5, 9, 9, 1, 6), c(6, 8, 8, 1, 1, 4, 9, 7))) {
-  s <- summary(xtabs(x ~ a + b + c, expand.grid(a = 1:2, b = 1:2, c = 1:2)))
-  print(s$statistic, digits = 17)
-  print(s$p.value, digits = 10)
-}
-#-- summary-approx-limit
-d <- expand.grid(a = 1:2, b = 1:2)
-summary(xtabs(c(5, 5, 5, 5) ~ a + b, d))$approx.ok
-summary(xtabs(c(5, 5, 5, 4) ~ a + b, d))$approx.ok
-#-- summary-no-cases
-s <- summary(xtabs(c(0, 0, 0, 0) ~ a + b, expand.grid(a = 1:2, b = 1:2)))
-s$approx.ok
-s$statistic
-s$p.value
-summary(xtabs(c(1, 0, 2, 0) ~ a + b, expand.grid(a = 1:2, b = 1:2)))$approx.ok
+#-- tab7-label-na
+as.table(matrix("a", dimnames = list(NA_character_, "z")))
+as.table(matrix(c("a", NA), 2, dimnames = list(c(NA, "b"), NA_character_)))
+as.table(matrix(c("a", "b"), 2, dimnames = list(g = c(NA, "b"), h = NA_character_)))
+print(as.table(matrix(NA_character_, dimnames = list(NA_character_, "z"))), na.print = "-")
+as.table(array(c("a", "b"), c(1, 1, 2), dimnames = list(NA_character_, "", c(NA, "b"))))
+#-- tab7-label-repeated
+as.table(matrix(1:4, 2, dimnames = list(c("a", "a"), c("", "b"))))
+as.table(matrix(c("a", NA), 2, dimnames = list(c("", "b"), "")))
+#-- tab7-width
+print(as.table(matrix(letters[1:5], 1)), width = 10)
+print(summary(data.frame(a = 1:3, b = 2:4)), width = 20)
+print(as.table(matrix(1:5, 1)), width = 10)
+#-- tab7-direct
+`dimnames<-`(matrix(1), list("a", "b"))
+`dimnames<-`(x = matrix(1), x = list("a", "b"))
+`dimnames<-`(value = matrix(1), value = list("a", "b"))
+`dimnames<-`(foo = matrix(1), x = list("a", "b"))
+#-- tab7-direct-error
+`dimnames<-`(value = list("a", "b"), x = matrix(1))
+#-- tab7-direct-error-null
+`dimnames<-`(value = NULL, x = matrix(1))
+#-- tab7-direct-error-called
+f <- function(x) `dimnames<-`(x, list("a"))
+f(1)
+#-- tab7-direct-error-docall-refused
+do.call("dimnames<-", list(value = list("a", "b"), x = matrix(1)))
+#-- tab7-other-argument
+Summary.table <- function(..., na.rm = FALSE) 100
+sum(1, table(1))
+mean.table <- function(x, ...) 99
+mean(1:3, na.rm = table(1))
+Ops.table <- function(e1, e2) 99
+mean(1:3, na.rm = table(1))
+#-- tab7-unused-methods
+anyNA.table <- function(x, ...) 99
+mean(table(c(1, 1, 2)))
+names.table <- function(x) "n"
+order(table(c(1, 1, 2)))
+Ops.table <- function(e1, e2) 99
+mean(table(c(1, 1, 2)), na.rm = TRUE)
+seq(table(c("a", "b", "a")))
+as.vector.table <- function(x, ...) 99
+outer(table(g = c("a", "b", "a")), 1, "+")
+#-- tab7-local-methods
+f <- function(t) { as.character.table <- function(x, ...) "hi"; paste(t) }
+f(table(1:3))
+f <- function(t) { length.table <- function(x) 9L; mean(t) }
+f(table(1:3))
+f <- function(t) { xtfrm.table <- function(x) 3:1; order(t) }
+f(table(1:3))
+f <- function(t) { dim.table <- function(x) NULL; print(t) }
+f(table(1:3))
+f <- function(t) { as.vector.table <- function(x, mode) 1; outer(t, 1:2) }
+f(table(1:3))
+#-- tab7-local-primitive-refused
+f <- function(t) { length.table <- function(x) 9L; seq_along(t) }
+f(table(1:3))
+#-- tab7-as-numeric-table
+as.numeric.table <- function(x, ...) 99
+as.numeric(table(1))
+#-- tab7-own-as-double-refused
+as.double.table <- function(x, ...) 99
+as.numeric(table(1))
+#-- tab7-own-match-refused
+as.character.table <- function(x, ...) "hi"
+match("hi", as.table(1))
+#-- tab7-own-in-refused
+as.character.table <- function(x, ...) "hi"
+"hi" %in% as.table(1)
+#-- tab7-own-outer-refused
+as.vector.table <- function(x, ...) c(7, 9)
+as.table(1:2) %o% 1
+#-- tab7-own-outer-rep-refused
+rep.table <- function(x, ...) 99
+outer(as.table(1:2), 1, "+")
+#-- tab7-own-math-refused
+Math.table <- function(x, ...) 99
+sin(as.table(1))
+#-- tab7-own-prop-refused
+Ops.table <- function(e1, e2) 99
+prop.table(as.table(1:2))
+#-- tab7-own-order-refused
+xtfrm.table <- function(x) 3:1
+order(as.table(1:3))
+#-- tab7-own-table-refused
+as.character.table <- function(x, ...) c("u", "v")
+table(as.table(1:2))
+#-- tab7-own-pretty-refused
+pretty.table <- function(x, ...) 99
+pretty(as.table(1:2))
+#-- tab7-own-print-dim-refused
+dim.table <- function(x) NULL
+print(as.table(1:2))

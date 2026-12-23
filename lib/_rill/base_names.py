@@ -6,14 +6,14 @@ BASE = frozenset("""
 Exec F Filter I Im LETTERS Map Mod R.Version R.home R.version R.version.string RNGkind Re Recall Reduce Sys.Date
 Sys.getenv Sys.getlocale Sys.setenv Sys.time Sys.unsetenv T Tailcall [ [<- [[ [[<- ^ abs acos all all.equal all.vars
 any apply array as.Date as.character as.complex as.double as.environment as.integer as.list as.logical as.numeric
-as.raw as.vector asin assign atan attach attr baseenv basename break bzfile c capabilities cat cbind ceiling
+as.raw as.table as.vector asin assign atan attach attr baseenv basename break bzfile c capabilities cat cbind ceiling
 character chol chol2inv choose class close colMeans colSums colnames colnames<- commandArgs complex conditionMessage
 cos cospi crossprod cummax cummin cumprod cumsum cut data.frame delayedAssign det detach diag diff difftime dim
-dim<- dimnames dirname do.call double droplevels duplicated eapply emptyenv endsWith environment environmentName
+dim<- dimnames dimnames<- dirname do.call double droplevels duplicated eapply emptyenv endsWith environment environmentName
 exists exp expm1 factor factorial fifo file file.exists floor for format format.Date format.pval formatC function
 gamma get get0 gl globalenv gzcon gzfile identical if ifelse inherits integer interactive invisible is.array
 is.character is.complex is.double is.environment is.factor is.finite is.function is.infinite is.integer is.list
-is.logical is.na is.nan is.null is.numeric is.ordered is.vector isFALSE isTRUE julian l10n_info labels lapply length
+is.logical is.na is.nan is.null is.numeric is.ordered is.table is.vector isFALSE isTRUE julian l10n_info labels lapply length
 letters levels library list list2env local log log10 log1p log2 logical ls mapply match match.arg match.call matrix
 max mean merge message mget min missing month.abb month.name months names names<- nargs nchar ncol new.env next
 nlevels nrow numeric on.exit options order ordered outer parent.env parent.frame paste paste0 path.expand pi pipe

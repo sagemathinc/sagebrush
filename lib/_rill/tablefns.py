@@ -3,7 +3,7 @@
 (rill-tests/table/).
 
 A table reaches the builtin itself where that knows tables (base.TABLE_BUILTINS); any other call comes here
-(eval._table_checked).  Most of R's functions see the array its counts are, so theirs is the builtin's answer for that
+(tables.check_builtin).  Most of R's functions see the array its counts are, so theirs is the builtin's answer for that
 array; those that keep a table make the answer one again.  What isn't checked is refused."""
 
 from . import mem
@@ -65,10 +65,31 @@ def titles_of(v):
 
 # ---------------------------------------------------------------- one call
 
+def refuse_any_method(sess, v):
+    """Refuse a call here with table v where the program defines a method for one of its classes: which of them R's
+    own function would run isn't known for these (tables.CONSULTED has those of the others)."""
+    from .dispatch import refuse_own_method
+    from .s3 import DISPATCHES, GROUP
+    generics = None if sess.scopes or sess.attached else set()
+    if generics is not None:
+        frame = sess.frame
+        while frame is not None:
+            generics.update(n.rpartition(".")[0] for n in frame.bindings if "." in n)
+            frame = frame.parent
+        generics.update(n.rpartition(".")[0] for n in sess.globals if "." in n)
+    for g in DISPATCHES | set(GROUP.values()) if generics is None else generics:
+        if g in DISPATCHES or g in GROUP.values() or g in sess.builtins:
+            refuse_own_method(sess, g, v.attrs["class"].data)
+
+
 def call_of(sess, f, e, args, table):
     """The function and arguments eval._apply() calls for f and args, one of which is a table (table) or an array of
     three dimensions or more."""
     known = _known(sess, f)
+    if table:
+        for _, v in args:
+            if is_table(v):
+                refuse_any_method(sess, v)
     from .frames import is_df
     if known & {"$<-", "[[<-", "assign"} and isinstance(args[0][1], (RList, REnv)) and not is_df(args[0][1]) or "assign" in known:
         # (a table stored in a list or an environment)
@@ -117,7 +138,7 @@ def _plain(sess, f, call, args, known=frozenset()):
         from .frames import is_df
         if any(is_df(v) for _, v in args):
             # (beside a data frame a table is the data frame of its counts, Var1 and Freq; one row for rbind() when it
-            # has one dimension, R 4.5.3: rill-tests/table/test_7.R)
+            # has one dimension, R 4.5.3: rill-tests/table/test_11.R)
             from .dfops import table_frame
             args = [(name, table_frame(standard(v)) if is_table(v) and v.attrs.get("dim") is not None and (
                 "cbind" in known or len(dim_of(v)) > 1) else v) for name, v in args]
@@ -774,11 +795,6 @@ def _through(sess, f, call, args, known=()):
     return f(sess, call, args)
 
 
-def _is_table_(sess, call, args):
-    """is.table(x)."""
-    return RVector("logical", [is_table(args[0][1])])
-
-
 def _is_matrix(sess, call, args):
     """is.matrix(x): whether it has two dimensions (a data frame has none of its own, R 4.5.3)."""
     x = args[0][1]
@@ -798,7 +814,7 @@ def _unnamed(sess, call, args):
     return RList(x.data, attrs) if isinstance(x, RList) else RVector(x.type, x.data, attrs)
 
 
-ENTRIES = {"is.table": _is_table_, "is.matrix": _is_matrix, "unname": _unnamed}
+ENTRIES = {"is.matrix": _is_matrix, "unname": _unnamed}
 
 
 _HANDLERS = {
