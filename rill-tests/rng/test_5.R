@@ -88,3 +88,5 @@ for (k in c(10403L, 403L)) for (n in c(0.2, 0.999, 1)) {
 set.seed(1)
 .Random.seed[3:626] <- c(1L, rep(0L, 623))
 sample.int(1e8, 2)
+#-- small-samples-of-a-population-in-memory
+set.seed(4); sample(40, 2); sample.int(1000, 62); sample.int(1000, 63); sample.int(1e7, 2); sample(5)

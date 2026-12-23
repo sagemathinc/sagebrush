@@ -397,9 +397,14 @@ def draw(sess, call, n, size, replace, hashed):
     up to 4.5e15, the population's whole part (0 for one below 1); size: at most n unless replace; hashed: the way of
     useHash = TRUE, for size at most n / 2 without replace.  The caller has checked all of it and holds the result's
     reservation; call is for .Random.seed's own errors."""
-    # (the population's pool only when it is drawn from twice or more; the hashed way's taken set, a set entry
-    # and its integer per draw)
-    temps = [(8 * size, "double")] if hashed else [] if replace or size <= 1 else [(n, "integer")]
+    # (the population's pool only when it is drawn from twice or more, and for a small sample only the places whose
+    # element was moved, at most one per draw: a matter of memory alone.  An entry of that dictionary or of the
+    # hashed way's taken set, with its integers, is at most 157 bytes, measured at 40 sizes to 360,000: 3 doubles as
+    # reserve() counts them)
+    few = size < n // 16
+    temps = [(3 * size, "double")] if hashed or few else [(n, "integer")]
+    if replace or size <= 1 and not hashed:
+        temps = []
     with mem.reserve(0, "integer", *temps):
         st = _State(sess, call)
         out = []
@@ -427,13 +432,21 @@ def draw(sess, call, n, size, replace, hashed):
         else:
             # (each draw from the population left, the last element moved into the drawn one's place: Devroye, 1986,
             # XII.2.1, p. 612; closing the gap instead gives other samples: rill-tests/rng/test_3.R, permutation)
-            pool = list(range(n))
             m = n
-            for _ in range(size):
-                j = st.index(m)
-                out.append(pool[j] + 1)
-                m -= 1
-                pool[j] = pool[m]
+            if few:
+                moved = {}
+                for _ in range(size):
+                    j = st.index(m)
+                    out.append(moved.get(j, j) + 1)
+                    m -= 1
+                    moved[j] = moved.get(m, m)
+            else:
+                pool = list(range(n))
+                for _ in range(size):
+                    j = st.index(m)
+                    out.append(pool[j] + 1)
+                    m -= 1
+                    pool[j] = pool[m]
         st.put()
         return out
 
