@@ -920,3 +920,39 @@ print(json.dumps([pairs, months, sizes]))
   // (R's 12, 12, 10 and 8 points: design/rill.md section 14)
   assert.deepEqual(got[2], [12, 12, 9.96, 7.92]);
 });
+
+test("R graphics: legend()'s text, title, symbols and box follow the size of the page in a layout", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (new_page(sess, page), pages.append(page))[0]
+def keys(before, args):
+    figures(before + '; par(mar = c(4, 4, 2, 1)); plot(1:10, type = "n"); legend(%s)' % args)
+    page = pages[-1]
+    x0, x1, y0, y1 = page.usr
+    wide, high = (72 * inches for inches in page.pin)
+    sizes = [12 * page.cex * i[3] for i in page.items if i[0] == "text"]
+    radii = [2.7 * page.cex * i[3]["cex"] for i in page.items if i[0] == "xy" and i[2] == "p"]
+    left, bottom, right, top = [i for i in page.items if i[0] == "rect"][0][1][0]
+    return [sizes, radii, [(right - left) / (x1 - x0) * wide, (top - bottom) / (y1 - y0) * high]]
+befores = ("par(mfrow = c(1, 1))", "par(mfrow = c(1, 2))", "par(mfrow = c(2, 2))", "layout(matrix(1:4, 2))", "par(mfrow = c(3, 3))",
+           "par(mfcol = c(3, 1))", "graphics.off()")
+print(json.dumps([[keys(b, a) for a in (
+    '"bottomright", c("alpha", "bb"), fill = 2:3, lty = 1, pch = 1, title = "Title", inset = 0.05',
+    '3, 8, c("alpha", "bb"), pch = 1, pt.cex = c(2, 0.5), cex = 0.8')] for b in befores]))
+`);
+  // (R 4.5.3's pdf(compress = FALSE), in points: the texts' size, the symbols' radii, the box's width and height. R rounds
+  // text to whole points; in a layout Rill doesn't: design/rill.md, "Sizes in a layout")
+  const one = [[12, [2.7, 2.7], [79.03, 57.6]], [10, [5.4, 1.35], [46.06, 34.56]]];
+  const two = [[10, [2.24, 2.24], [65.69, 47.81]], [8, [4.48, 1.12], [37.5, 28.68]]];
+  const three = [[8, [1.78, 1.78], [52.36, 38.02]], [6, [3.56, 0.89], [28.93, 22.81]]];
+  [one, one, two, two, three, three, one].forEach((want, k) => want.forEach(([size, radii, box], j) => {
+    const [sizes, r, b] = got[k][j];
+    assert.equal(sizes.length, 3 - j);
+    const layout = want === one ? 1 : want === two ? 0.83 : 0.66;
+    const drawn = layout === 1 ? size as number : 12 * layout * (j ? 0.8 : 1);
+    sizes.forEach((s: number) => assert.ok(Math.abs(s - drawn) < 0.01 && Math.abs(s - (size as number)) <= 0.5, `${k}, ${j}: ${sizes}`));
+    (radii as number[]).forEach((e, i) => assert.ok(Math.abs(r[i] - e) <= 0.011, `${k}, ${j}: ${r}`));
+    (box as number[]).forEach((e, i) => assert.ok(Math.abs(b[i] - e) <= 0.02, `${k}, ${j}: ${b}`));
+  }));
+});

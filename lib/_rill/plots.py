@@ -475,7 +475,10 @@ def _legend(sess, call, args, read, heading, labels):
     has_fill = _arg(args, "fill") is not MISSING
     char_w, char_h, across_in, up_in = _legend_window(sess, page)
     char_w, char_h = char_w * cex, char_h * cex
-    scale = cex * sess.graphics_par["cex"].data[0]
+    # (the page's own size, 0.83 or 0.66 in a layout: ?par on mfrow; the box and the labels' widths go with it, and with
+    # its product with cex: legend-sizes-shrinking-layouts, legend-sizes-other-layouts)
+    size = sess.graphics_par["cex"].data[0]
+    scale = cex * size
     to_line = _LEG_EDGE + (_LEG_FILL[0] if has_fill else 0) - (_LEG_MERGED if merge and has_lines else 0)
     to_text = to_line + (seg_len if has_lines else 0) + x_gap
     # (an NA label is as wide as an empty one: legend-na-label)
@@ -536,7 +539,7 @@ def _legend(sess, call, args, read, heading, labels):
         with mem.reserve(n, "double", extra_bytes=n * sum(b for b, there in zip(_LEG_BYTES, parts) if there)):
             _legend_draw(sess, call, read, page, dict(
                 left=left, top=top, w=w, h=h, text_x=text_x, text_y=text_y, labels=labels, heading=heading, cex=cex,
-                scale=scale, char_w=char_w, char_h=char_h, up_in=up_in, to_text=to_text, to_line=to_line,
+                size=size, scale=scale, char_w=char_w, char_h=char_h, up_in=up_in, to_text=to_text, to_line=to_line,
                 seg_len=seg_len, merge=merge, has_lines=has_lines, has_fill=has_fill, symbols=symbols))
     else:
         # (what R 4.5.3 still reads: legend-reading-order)
@@ -589,6 +592,12 @@ def _legend_draw(sess, call, read, page, g):
     # (text is drawn in whole points, as _text_width measures it: legend-text-whole-points; in R 4.5.3's pdf() 8 for 8.49
     # points, 9 for 8.51 and 11 for 10.5)
     size = math.floor(_TEXT_PX * g["scale"] + 0.5) / _TEXT_PX
+    if g["size"] != 1:
+        # (in a layout the size isn't rounded, as that of no other text is there: 9.96 and 7.92 points where R 4.5.3's
+        # pdf() has 10 and 8 (design/rill.md, "Sizes in a layout"); the box has room for R's whole points)
+        size = g["scale"]
+    # (the page draws a text item's size times page.cex, which g["scale"] has in it already)
+    drawn = size / page.cex
     bty = _string1(read("bty"), "legend(bty =)") if read("bty") is not NULL else ""
     # (?legend: the allowed values are "o" and "n")
     if bty not in (None, "o", "n"):
@@ -610,7 +619,7 @@ def _legend_draw(sess, call, read, page, g):
         if g["symbols"]:
             read("pt.bg", "pt.cex")
             _legend_not_null(read, "pt.bg", "pt.cex")
-        styles = [_legend_style(read, i, g) for i in range(n)]
+        styles = [_legend_style(read, i, g, page.cex) for i in range(n)]
     heading = None
     if g["heading"] is not None:
         # (?legend: title.col defaults to text.col[1])
@@ -627,7 +636,7 @@ def _legend_draw(sess, call, read, page, g):
         # item's y is the middle of a capital, 0.359 of the size drawn above it, in points of 1/72 inch)
         x = left + g["w"] / 2
         y = top - char_h + _CAP_EM / 2 * _TEXT_PX * size / 72 * g["up_in"]
-        _legend_add(sess, page, ("text", [(x, y, g["heading"][0])], 0.5, size, heading), (x, y))
+        _legend_add(sess, page, ("text", [(x, y, g["heading"][0])], 0.5, drawn, heading), (x, y))
     for i, (x, y, label) in enumerate(zip(g["text_x"], g["text_y"], g["labels"])):
         if x is None:
             continue
@@ -650,10 +659,10 @@ def _legend_draw(sess, call, read, page, g):
                 _legend_add(sess, page, ("xy", [(at, y)], "p", style), (at, y))
         if label:
             # (an NA label isn't drawn)
-            _legend_add(sess, page, ("text", [(x, y, label)], 0, size, inks[i]), (x, y))
+            _legend_add(sess, page, ("text", [(x, y, label)], 0, drawn, inks[i]), (x, y))
 
 
-def _legend_style(read, i, g):
+def _legend_style(read, i, g, page_cex):
     """Key i's style and whether its line is drawn; None for a key with neither line nor symbol. ?legend: lty 0 or lwd NA
     suppresses the line; the symbol's outline is 1 wide then (R 4.5.3's pdf())."""
     lty, lwd = read("lty"), read("lwd")
@@ -677,7 +686,9 @@ def _legend_style(read, i, g):
     if g["symbols"]:
         # (pt.bg is checked for every symbol, also one without a fill, R 4.5.3)
         _legend_colour(_series_colour, read("pt.bg"), i, "legend")
-    style["cex"] *= g["scale"] / g["cex"]  # (the page's own size, par("cex"), smaller in a layout)
+    # (par("cex") over the size the page draws symbols at: 1, unless par(mfrow =) or layout() came after the plot. pt.cex
+    # is relative to it: radii 2.70, 2.24 and 1.78 in one panel, 2 by 2 and 3 by 3, R 4.5.3's pdf())
+    style["cex"] *= g["size"] / page_cex
     return style, line
 
 

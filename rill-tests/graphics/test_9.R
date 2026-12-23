@@ -101,3 +101,12 @@ plot(c(-5, 5), c(-5, 5)); print(legend("left", letters[1:7], pch = 1)$text$y); p
 par(mfrow = c(2, 2)); plot(c(-2, 2)); print(legend("right", c("a", "b", "c"), lty = 1)$text$y)
 #-- legend-window-overflow
 plot(1:2); par(usr = c(0, 1, -1e308, 1e308)); print(legend("top", "a")$rect$w)
+#-- legend-sizes-shrinking-layouts
+w <- function(...) { plot(1:10); r <- legend(...); cat(signif(unlist(r$rect), 5), "|", signif(r$text$x, 5), "|", signif(r$text$y, 5), "\n") }
+f <- function() { w("bottomright", c("alpha", "bb"), fill = 2:3, lty = 1, pch = 1, title = "Title", inset = 0.05); w(3, 8, c("alpha", "bb"), pch = 1, pt.cex = 2, cex = 0.8) }
+m <- c(4, 4, 2, 1); par(mfrow = c(2, 2), mar = m); f(); par(mfcol = c(2, 2), mar = m); f(); par(mfrow = c(3, 3), mar = m); f(); par(mfcol = c(3, 1), mar = m); f()
+layout(matrix(c(1, 1, 2, 3), 2)); f(); invisible(dev.off()); par(mar = m); f()
+#-- legend-sizes-other-layouts
+w <- function(...) { plot(1:10); r <- legend(...); cat(signif(unlist(r$rect), 5), "|", signif(r$text$x, 5), "|", signif(r$text$y, 5), "\n") }
+f <- function() { w("bottomright", c("alpha", "bb"), fill = 2:3, lty = 1, pch = 1, title = "Title", inset = 0.05); w(3, 8, c("alpha", "bb"), pch = 1, pt.cex = 2, cex = 0.8) }
+m <- c(4, 4, 2, 1); par(mfrow = c(1, 1), mar = m); f(); par(mfrow = c(1, 2), mar = m); f(); par(mfcol = c(2, 1), mar = m); f(); layout(matrix(1:2, 1)); f()
