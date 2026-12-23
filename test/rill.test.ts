@@ -7416,6 +7416,30 @@ print(json.dumps(out))
     "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "ran"]);
 });
 
+// errors that arise inside R's own functions: Rill names no call ("Error: message"; the corpus holds the messages,
+// stats/test_21 and test_25)
+test("cor()'s, cov()'s, var()'s and sd()'s errors for na.rm, method and an empty use stand without a call", () => {
+  const got = py(`
+import json, _rill
+out = []
+for src in ("cor(1:2, 1:2, use = character(0))", "cov(1:2, 1:2, use = c('e', 'c'))", "cor(1:2, 1:2, method = c('pearson', 'kendall'))",
+            "cov(1:2, 1:2, method = 1)", "cor(1:2, 1:3, use = 'p', method = 'k')", "var(1:2, na.rm = NA)", "sd(1:2, na.rm = 'yes')"):
+    e = []
+    _rill.run(src, lambda t: None, e.append)
+    out.append("".join(e).split("\\n")[0])
+# (the recycling warning says which argument, R 4.5.3)
+for src in ("cor(c(1, 2), c(3, 1, NA), use = 'c', method = 'k')", "cov(c(3, 1, NA), c(1, 2), use = 'n', method = 's')"):
+    e = []
+    _rill.run(src, lambda t: None, e.append)
+    out.append("".join(e).strip().split("\\n")[-1].strip().split("vector ")[-1])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, ["Error: argument is of length zero", "Error: the condition has length > 1", "Error: 'arg' must be of length 1",
+    "Error: 'arg' must be NULL or a character vector", "Error: not all arguments have the same length",
+    "Error: missing value where TRUE/FALSE needed", "Error: argument is not interpretable as logical",
+    "length (arg 1)", "length (arg 2)"]);
+});
+
 // the time limit of cor(), cov(), var() and sd() is an estimate made before the work, so both sides of it are tested on
 // the estimate; ordinary data that takes under a minute is not refused, and a refusal comes at once
 test("cor(), cov() and sd() are refused above an estimated minute, not below", () => {
