@@ -4,7 +4,7 @@ A Series is one column (_pd_column), an Index and a name.  Everything
 derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 """
 
-from datetime import date
+from datetime import date, datetime
 
 import numpy as np
 
@@ -87,7 +87,7 @@ def _compare_values(values, n, broadcast):
         raise ValueError("Lengths must match to compare", (n,), (m,))
     if isinstance(values, Index):
         values = values.tolist()
-    return column_from(values.copy() if isinstance(values, np.ndarray) else list(values))
+    return column_from(list(values))
 
 
 _HINT = hint("pandas.Series")
@@ -619,7 +619,7 @@ class Series(object):
                 left, right, index, name = series[0]._pd_operand(series[1], "numpy.%s" % ufunc.__name__)
                 aligned = iter([Series._pd_new(left, index, None), Series._pd_new(right, index, None)])
                 values = [next(aligned) if isinstance(x, Series) else x for x in inputs]
-            values = [np.asarray(x) if isinstance(x, Series) else x for x in values]
+            values = [np.asarray(x) if isinstance(x, (Series, Index)) else x for x in values]
             r = ufunc(*values, **kwargs)
 
             def wrap(v):
@@ -631,7 +631,7 @@ class Series(object):
                "at": ufunc.at}.get(method)
         if run is None:
             return NotImplemented
-        return run(*[np.asarray(x) if isinstance(x, Series) else x for x in inputs], **kwargs)
+        return run(*[np.asarray(x) if isinstance(x, (Series, Index)) else x for x in inputs], **kwargs)
 
     def __len__(self):
         return len(self._pd_col)
@@ -790,25 +790,39 @@ class Series(object):
         from ._pd_frame import DataFrame
         if isinstance(other, DataFrame):
             return NotImplemented
-        if not warned:
+        if not warned and not (self._pd_col.dtype == "object" and isinstance(other, (tuple, range))):
             other = A.operand(A.zerodim(other), "Series.%s" % op, False)
         if isinstance(other, Series):
             if not self._pd_index.equals(other._pd_index):
                 raise ValueError("Can only compare identically-labeled Series objects")
             right = other._pd_col
+            return Series._pd_new(R.compare(self._pd_col, right, op, R.array_name_of(right)), self._pd_index.copy(),
+                                  self._pd_name if self._pd_name == other._pd_name else None)
         elif isinstance(other, (range, tuple)):
-            # (pandas passes a range or a tuple to the array's own comparison, without its length check)
-            right = _array_op_values(self._pd_col, list(other), len(self))
+            # (pandas passes a range or a tuple to the array's own comparison, without its length check; to an object
+            # column's as one value)
+            right = other if self._pd_col.dtype == "object" else _array_op_values(self._pd_col, list(other), len(self))
+            if self._pd_col.dtype is DT and any(isinstance(x, date) and not isinstance(x, datetime) for x in other):
+                # (a tuple with a date isn't read as times: each value compared by itself, a time equal to no date)
+                return Series._pd_new(R.compare_each(self._pd_col, other, op), self._pd_index.copy(), self._pd_name)
             return Series._pd_new(R.compare(self._pd_col, right, op, type(other).__name__), self._pd_index.copy(),
                                   self._pd_name)
         elif isinstance(other, Index):
             # (an Index compares as its own array: an empty object or str one, element by element, has no order
             # error with times; an empty numeric one does, as an empty list does)
-            _compare_values(other.tolist(), len(self), False)
+            if len(other) != len(self):
+                raise ValueError("Lengths must match to compare", (len(self),), (len(other),))
             right = other._pd_column().copy()
-            name = "ndarray" if right.dtype in INTS or right.dtype in FLOATS or right.dtype == "bool" else None
-            return Series._pd_new(R.compare(self._pd_col, right, op, name), self._pd_index.copy(), self._pd_name)
-        elif isinstance(other, (list, np.ndarray)):
+            return Series._pd_new(R.compare(self._pd_col, right, op, R.array_name_of(right)), self._pd_index.copy(),
+                                  self._pd_name if self._pd_name == other._pd_name else None)
+        elif isinstance(other, np.ndarray):
+            if len(other) != len(self):
+                raise ValueError("Lengths must match to compare", (len(self),), tuple(other.shape))
+            r = R.compare_array(self._pd_col, other, op)
+            if r.ndim != 1:
+                raise ValueError("Data must be 1-dimensional, got ndarray of shape %r instead" % (tuple(r.shape),))
+            return Series._pd_new(Column("bool", r), self._pd_index.copy(), self._pd_name)
+        elif isinstance(other, list):
             right = _compare_values(other, len(self), False)
         elif _is_scalar(other):
             right = other
