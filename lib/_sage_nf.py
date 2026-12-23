@@ -110,7 +110,7 @@ def _q(c):
 
 
 def _repr_poly(coeffs, name):
-    from _sage_modular import _poly_repr
+    from _sage_poly import _poly_repr
     c = [_q(x) for x in coeffs]
     while c and c[-1] == 0:
         c.pop()
@@ -1435,6 +1435,18 @@ class NumberFieldElement:
             return hash(_sa().I)
         return hash(tuple(self._c))
 
+    def multiplicative_order(self):
+        """Order as a root of unity, or +Infinity."""
+        from _sage_modular import _lcm, _factor
+        n = getattr(self._K, "_cyclotomic_order", None)
+        w = _lcm(n, 2) if n else self._K.number_of_roots_of_unity()
+        if self ** w != 1:
+            return _sa().Infinity
+        for p, _ in _factor(w):
+            while w % p == 0 and self ** (w // p) == 1:
+                w //= p
+        return _sa().Integer(w)
+
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
@@ -1447,10 +1459,19 @@ class NumberFieldElement:
         if isinstance(other, NumberFieldElement):
             if other._K is self._K or other._K == self._K:
                 return other._c == self._c
-            # in different fields only rational numbers compare, as the
-            # rationals they are (K(1) == 1 == L(1); hashes agree)
-            if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
-                return self._c[0] == other._c[0]
+            rational = not any(self._c[1:])
+            other_rational = not any(other._c[1:])
+            if rational or other_rational:
+                return rational and other_rational and self._c[0] == other._c[0]
+            m = getattr(self._K, "_cyclotomic_order", None)
+            n = getattr(other._K, "_cyclotomic_order", None)
+            if m and n:
+                # Canonical inclusions send zeta_m to zeta_lcm^(lcm/m).
+                from _sage_modular import _Cyc, _lcm
+                from _sage_modsym import _charge, _reserve
+                h = _lcm(m, n)
+                _reserve(_charge(), 4 * h, h.bit_length())
+                return _Cyc(m, self._c).to_field(h) == _Cyc(n, other._c).to_field(h)
             return False
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):

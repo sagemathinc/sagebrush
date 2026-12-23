@@ -49,15 +49,30 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: a colon range with an infinite end point, as MATLAB refuses it with this message; the census matches 'Maximum' in MATLAB's text"
  },
+ "lib/_matlab.py :: _cum :: elif name in (\"cummax\", \"cummin\"): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "cummax and cummin's names and an output count: refuses no work"
+ },
  "lib/_matlab.py :: _cum :: f = (lambda A, ax: np.fmax.accumulate(A, axis=ax)) if name == \"cummax\" else (lambda A, ax: np.fmin.accumulate(A, axis=ax)) #0": {
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
  },
- "lib/_matlab.py :: _cum :: if name in (\"cummax\", \"cummin\"): #0": {
+ "lib/_matlab.py :: _cum :: f = lambda A, ax: _cumext_complex(A, ax, name == \"cummax\", include) #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
+  "owner": "MATLAB front end",
+  "reason": "cummax and cummin's names and an output count: refuses no work"
+ },
+ "lib/_matlab.py :: _cum :: if name in (\"cummax\", \"cummin\") and A.dtype.kind == \"c\": #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "cummax and cummin's names and an output count: refuses no work"
+ },
+ "lib/_matlab.py :: _cumext_complex :: \"\"\"cummax or cummin of complex values along axis ax: by magnitude, then by phase angle, as max and min compare #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "cummax and cummin's names and an output count: refuses no work"
  },
  "lib/_matlab.py :: _made._report :: \"MATLAB:array:SizeLimitExceeded\") #0": {
   "class": "2",
@@ -98,6 +113,11 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' and 'maximum' in MATLAB's own message; the line raises MATLAB:pmaxsize, as MATLAB R2026b does, for an array of 2^48 bytes or more, before anything is allocated"
+ },
+ "lib/_matlab.py :: _setfn :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "cummax and cummin's names and an output count: refuses no work"
  },
  "lib/_matlab.py :: _ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
   "class": "none",
