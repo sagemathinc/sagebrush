@@ -123,10 +123,11 @@ async function prefetchIds(tx: IDBTransaction, ns: string, prefix: string, journ
 }
 
 /** One identity's local intents (C3's layers, by key): its outbox records, its journal record, its pending state. */
-async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number) {
+async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number, coming?: SyncOp[]) {
   const here = inRange(pre, id);
   const out0 = here ? (pre!.out.get(id) ?? []) : ((await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[]);
-  const out = replacedBelow === undefined ? out0 : out0.filter((r) => r.dseq >= replacedBelow);
+  const out: Pick<OutboxRecord, "dseq" | "op">[] = replacedBelow === undefined ? [...out0] : out0.filter((r) => r.dseq >= replacedBelow);
+  if (coming) for (const op of coming) if (!out.some((r) => r.dseq === op.dseq)) out.push({ dseq: op.dseq, op: op as unknown as OutboxRecord["op"] });
   const j = here ? pre!.j.get(id) : ((await req(tx.objectStore("adoptJournal").get([journalNs, id]))) as JournalRecord | undefined);
   const p = here ? pre!.pend.get(id) : ((await req(tx.objectStore("pending").get(id))) as Pending | undefined);
   const st = p?.byNs?.[ns];
@@ -150,6 +151,9 @@ export type ViewContext = {
   /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's), if not the one
    * draining now */
   journalNs?: string;
+  /** this device's own ops still to come in the read this page is of (sync-confirmed.ts): their records left the outbox as
+   * the read came, and until their own page they are what they were there, intents */
+  coming?: SyncOp[];
   /** the pins' cap, read before the transaction (capNow) */
   cap: number;
   /** a rebuild's view (D6 r4): nothing is deleted, an entry the view names gone is kept and listed too */
@@ -192,9 +196,10 @@ export async function viewer(c: ViewContext) {
   let synthSeq = 2 ** 52;
   const pre = c.range ? await prefetch(tx, ns, c.range.prefix, journalNs, c.range.lo, c.range.hi, ev) : c.prefetch ? await prefetchIds(tx, ns, c.prefetch.prefix, journalNs, c.prefetch.ids, ev, c.prefetch.rows) : undefined;
   // (an identity's intents read once a page: a folder's are asked for by each of its entries' reductions)
-  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>();
+  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>(), coming = new Map<string, SyncOp[]>();
+  for (const o of c.coming ?? []) { const id = o.fid ?? o.ref; if (id) coming.set(id, [...(coming.get(id) ?? []), o]); }
   const intents = async (tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, below?: number) => {
-    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below));
+    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below, coming.get(id)));
     return seen.get(id)!;
   };
   // (the confirmed index doesn't change while a view is applied (the view writes entries): what it answers is kept

@@ -193,6 +193,9 @@ export const unsentOf = (db: IDBDatabase, fid: string): Promise<string | undefin
 });
 /** Whether op `o`, of the bytes its file already had, sends them all the same: they never went up (refused). */
 export const again = (st: NsState | undefined, o: { sha256?: string }) => st?.unsent !== undefined && st.unsent.sha256 === o.sha256;
+/** Whether op `o`, not scanned yet, has a text the scan sends: not the bytes its file already had, nor one that a later
+ * record's bytes stand for. */
+export const sendsText = (st: NsState, o: Op) => ["create", "write", "adopt"].includes(o.op) && (!sameAgain(o) || again(st, o)) && o.seq! > Math.max(st.collapsed ?? -1, st.cutoff ?? -1);
 
 /** The op `rec` (just added, its seq known) noted as its identity's latest, in its change's transaction, and,
  * for a data file's new bytes (`pin`), those bytes pinned, tagged with the epoch.  Nothing if sync is off. */
