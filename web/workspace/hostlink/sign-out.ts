@@ -41,7 +41,9 @@ export type Whose = "in" | "out" | "none" | "unsure";
 export type Answer = { state: "none" | "out" } | { state: "in"; id: string };
 type Links = { open: Set<() => void>; undo: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
   /** whose hosts these are, asked or known; still being asked; the account this tab knows itself to be; the storage's owner as the page loaded */
-  owner?: Promise<Whose>; asking?: boolean; me?: string; loaded?: string };
+  owner?: Promise<Whose>; asking?: boolean; me?: string; loaded?: string;
+  /** the last word of another tab's that was heard (it comes twice, by the channel and by the storage) */
+  word?: string };
 // (one set per page: a chunk with its own copy of this module shares it, by this key)
 const KEY = Symbol.for("sagebrush.hostLinks");
 const g = globalThis as any;
@@ -80,11 +82,13 @@ function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
 
 /** Another tab forgot the hosts, and says why in `word` (forgetNow): a sign-out, or an account that is signed in now. */
 function heard(word: unknown) {
-  const id = /^other \d+ (.*)$/s.exec(String(word))?.[1];
+  if (/^(other|forget) /.test(String(word))) { if (word === links.word) return; links.word = String(word); }
+  const id = /^other \S+ (.*)$/s.exec(String(word))?.[1];
   // (this tab's own account, and this tab already knows it: what's here is that person's)
   if (id && id === links.me) return;
-  // (still being asked: the answer says whose this tab is. Else it's somebody else's, left open)
-  dropLinks(true, id !== undefined && links.asking ? "other" : "signed out");
+  // (nobody's in particular (ownerLeft), or still being asked: the answer says whose this tab is. Else it's somebody
+  //  else's, left open)
+  dropLinks(true, id === "" || (id !== undefined && links.asking) ? "other" : "signed out");
 }
 
 function listen() {
@@ -130,7 +134,7 @@ function forgetNow(id?: string) {
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   if (!other) try { localStorage.removeItem(OWNER_KEY); } catch {}
   dropLinks(false, other ? "other" : "signed out");
-  const word = other ? `other ${Date.now()} ${id}` : `forget ${Date.now()}`;
+  const when = `${Date.now()}-${Math.random()}`, word = other ? `other ${when} ${id}` : `forget ${when}`;
   // (on this tab's own channel, which doesn't hear its own message: this tab has dropped its links already)
   try { links.chan?.postMessage(word); } catch {}
   try { localStorage.setItem(FORGET_MARK, word); localStorage.removeItem(FORGET_MARK); } catch {}
@@ -191,15 +195,16 @@ export const ownerLeft = (): Promise<boolean> => inTurn(async () => {
 
 async function settle(read: () => Promise<Answer>, first?: Promise<Answer>): Promise<Whose> {
   // (`first` may have been asked for at any time since the page loaded)
-  let at = first ? links.loaded! : stamp(), me: string | undefined;
+  // (asked again in a page that knew: whose it was)
+  let at = first ? links.loaded! : stamp(), me = links.me;
   for (let i = 0; i < 4; i++) {
     const a = await (i === 0 && first ? first : read());
     const id = a.state === "in" ? a.id : "";
-    // (this tab was somebody's a moment ago, and isn't now: what they had open goes)
-    if (me && a.state !== "none" && id !== me) { const was = stamp(); dropLinks(false); if (at === was) at = stamp(); }
+    // (this tab was somebody else's a moment ago: what they had open goes)
+    if (me && id && id !== me) { const was = stamp(); dropLinks(false); if (at === was) at = stamp(); }
     me = id || me;
     if (stamp() === at) {
-      if (!id) return a.state === "out" ? "out" : "none";
+      if (!id) { if (a.state === "out") links.me = undefined; return a.state === "out" ? "out" : "none"; }
       const r = await ownerSeen(id, at);
       if (r === true) links.me = id;
       if (r !== "changed") return r ? "in" : "unsure";

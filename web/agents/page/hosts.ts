@@ -133,7 +133,7 @@ function askToPair(link: Pairing) {
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
-    const whose = await knowOwner(), settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
+    const whose = await knowOwner(true), settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
     if (dropped || stop.signal.aborted) return;
     if (!settled) { msg.textContent = UNSURE; yes.disabled = false; yes.textContent = "Try again"; return; }
     // (as in Forget: stopped, or signed out, while the site is asked for its relays, and nothing is begun after)

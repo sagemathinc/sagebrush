@@ -4,7 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, ownerKnown, type Whose } from "./hostlink/sign-out";
+import { askOwner, deleteDb, forgetHosts, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -29,8 +29,9 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
 
 /** Whose this browser's paired hosts are: the last signed-in account's; another one's are forgotten (hostlink/sign-out.ts).
  *  Signed out, or no answer: they stay, for the same person usually comes back. The account control has asked where the
- *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time. */
-export const knowOwner = (): Promise<Whose> => ownerKnown() ?? askOwner(askSite);
+ *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
+ *  every time (a sign-in can end, and another begin, while a page stays open). */
+export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
 const askSite = () => readAccount(AbortSignal.timeout(10_000));
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } | null): AccountState => {
