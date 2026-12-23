@@ -89,6 +89,8 @@ for v in (np.int64(5), np.int8(-3), np.uint16(7), np.bool_(True), np.float32(1.5
     show(n + " int()", lambda: int(v))
     show(n + " mp.sqrt", lambda: mp.sqrt(v))
     show(n + " fp.sqrt", lambda: fp.sqrt(v))
+# (the control for complex64 mpf<v above: a Python complex, which mpf's comparison takes as an mpc)
+show("complex mpf<v control", lambda: mpf(1) < (1 + 2j))
 # (np.str_, a str subclass in NumPy too, where mpmath's convert takes NumPy's types before strings)
 for f in ("mpf", "mp.convert", "mp.mpmathify", "iv.convert", "fp.convert"):
     show("str_ " + f, lambda: eval(f)(np.str_("1.5")))

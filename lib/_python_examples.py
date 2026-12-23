@@ -271,6 +271,8 @@ SUMMARIES = {
     "numpy.int16": "NumPy's 16-bit integer scalar type.",
     "numpy.int8": "NumPy's 8-bit integer scalar type.",
     "numpy.uint64": "NumPy's 64-bit unsigned integer scalar type.",
+    "numpy.longlong": "NumPy's C long long scalar type, a signed integer of 64 bits.",
+    "numpy.ulonglong": "NumPy's C unsigned long long scalar type, an unsigned integer of 64 bits.",
     "numpy.uint32": "NumPy's 32-bit unsigned integer scalar type.",
     "numpy.uint16": "NumPy's 16-bit unsigned integer scalar type.",
     "numpy.uint8": "NumPy's 8-bit unsigned integer scalar type.",

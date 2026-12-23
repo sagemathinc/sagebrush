@@ -2228,7 +2228,7 @@ test("sum and prod 'native' of logical, sprintf's %s of character codes, strspli
     "disp(sprintf('%s', [72 105]))", "disp(sprintf('%s|', [65 66 67]))", "disp(sprintf('%s', 65.5))", "disp(sprintf('%c', 65.5))",
     "disp(sprintf('%c%c', 72, 105))", "disp(sprintf('%s:%d', [72 105], 7))", "disp(sprintf('%s-%s', 65, 66))", "disp(sprintf('[%3s|%d]', 65, 66))", "disp(sprintf('%s and %d', [72 105], 3.5))", "disp(sprintf('[%5s]', 65))", "disp(sprintf('%d %s', 1, 'x'))",
     tryIt("sprintf('%s', -1)"), tryIt("sprintf('%a', 1)"), tryIt("sprintf('%bx', 1)"), tryIt("sprintf('%y')"),
-  ].join("\n")), ["Hi", "ABC|", "6.550000e+01", "6.550000e+01", "Hi", "Hi:7", "A-B", "[  A|66]", "Hi and 3.500000e+00", "[    A]", "1 x", "refused", "refused", "refused", "refused"]);
+  ].join("\n")), ["Hi", "ABC|", "6.550000e+01", "6.550000e+01", "Hi", "Hi:7", "A-B", "[  A|66]", "Hi and 3.500000e+00", "[    A]", "1 x", "refused", "refused", "ran", "refused"]);
   assert.deepEqual(run([
     "disp(strjoin(strsplit('a,,b', ',', 'DelimiterType', 'Simple'), '|'))",
     "disp(strjoin(strsplit('a,,b', ',', 'CollapseDelimiters', false), '|'))",
