@@ -1576,7 +1576,7 @@ class Session:
         if st["cur"] is None:
             return None
         k = st["cur"][1]
-        if st["pending"] and st["args"] and st["levels"][k].fn.name == "regmatches":
+        if st["pending"] and st["args"] and _regmatches(self, st):
             from .textfns import other_lengths
             m = st["args"][0][1]  # (it comes first)
             if (st["cur"][0] == "get" or isinstance(m, RList)) and other_lengths(st["objs"][k], m):
@@ -2217,14 +2217,24 @@ def _as_method(e, err):
     err.frames = frames
 
 
+def _regmatches(sess, st):
+    """Whether a replacement's current step calls regmatches or `regmatches<-`, under whatever name (replace.py's _enter
+    has looked it up; Session._replace takes only functions under their own)."""
+    what, k = st["cur"]
+    if "written" not in st:
+        return st["levels"][k].fn.name == "regmatches"
+    return st["getter"] == "regmatches" if what == "get" else st["setter"] is sess.builtins["regmatches<-"]
+
+
 def _pending(sess, st):
     """The arguments of a replacement's current step (Session._replace, replace.py) in the order they are evaluated."""
     what, k = st["cur"]
     lv = st["levels"][k]
-    if lv.fn.name == "regmatches":
+    if _regmatches(sess, st):
         from .textfns import target_order
         written = st["written"][k] if "written" in st else lv.args
-        return target_order(sess, lv.args, written, st["objs"][k], st["new"] if what == "set" else None)
+        return target_order(sess, lv.args, written, st["objs"][k], st["new"] if what == "set" else None,
+                            lv.fn.name)
     return list(range(1, len(lv.args)))
 
 

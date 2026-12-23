@@ -151,6 +151,8 @@ def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False, wide=False
     if fixed or p is None or not fold and SPECIAL.isdisjoint(p):
         if not fixed and p is not None:
             _check_long(p, fn, perl)
+        elif p is not None and fn == "regexec" and len(p) > PLAIN_LONGEST:
+            raise NotSupported("regexec() with a pattern this long")  # (R 4.5.3's limit here, fixed = TRUE or not)
         return None
     if not p:
         return None
@@ -774,11 +776,11 @@ def _pieces(s, at, lengths, invert):
         yield None if s is None else _cut(s, after, len(s))
 
 
-def target_order(sess, args, written, x, value):
+def target_order(sess, args, written, x, value, called):
     """The places in args, regmatches(x, ...)'s in an assignment's target, in the order R 4.5.3 evaluates them (m, then
     invert, however they are written); written: args with the `...` they were given; value: what `regmatches<-` stores,
-    None for regmatches itself.  R matches the arguments first, and reads nothing more where the x of `regmatches<-` is
-    empty."""
+    None for regmatches itself; called: the function's name in the target, which may be another.  R matches the
+    arguments first, and reads nothing more where the x of `regmatches<-` is empty."""
     from .args import match
     from .callfns import deparse_args
     from .eval import _Literal, _LoopJump, _Promise
@@ -805,7 +807,7 @@ def target_order(sess, args, written, x, value):
                 raise NotSupported("the error for unused arguments this long")
             err.message = "unused argument%s %s" % ("s" if len(unused) > 1 else "", args_)
         end = shown[len(args):]
-        err.call = values_call(name, [(None, sym("*tmp*"))] + written[1:] + end)
+        err.call = values_call(called if value is None else called + "<-", [(None, sym("*tmp*"))] + written[1:] + end)
         raise
     if plan[0] != "x" or any(k not in (None, "m", "invert") for k, _ in args[1:]):
         raise NotSupported("regmatches() <- with these argument names")
@@ -826,8 +828,11 @@ def _bare(v):
     if isinstance(v, RVector) and v.type in ("logical", "integer", "double", "character"):
         d = v.data
         if v.type == "integer":
-            run = len(d) > 1 and None not in d and all(b == a + 1 for a, b in zip(d, d[1:]))
-            return RVector("logical" if set(d) == {None} else "integer" if run else "double", d)
+            run = None not in d and any(all(b - a == by for a, b in zip(d, d[1:])) for by in (1, -1))
+            if not d or run and len(d) > 1:
+                return RVector("integer", d)
+            if all(e is None or abs(e) < 100000 for e in d):  # (100000L is shown as 100000, the double as 1e+05)
+                return RVector("logical" if set(d) == {None} else "double", d)
         if None not in d or v.type == "logical":
             return RVector(v.type, d)
     raise NotSupported("the error for an unused argument of this kind")

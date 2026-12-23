@@ -101,3 +101,12 @@ q(f("a", 1, FALSE, 2L)); q(f("a", 1, FALSE, 1:3, k = c(b = 1.5))); q(f("a", 1, F
 f("a", m = {cat("not read"); 1}, FALSE, {cat("read "); c("j", "k")})
 #-- regmatches-element-assign-unused-through-dots
 f <- function(x, ...) regmatches(x, ...)[1] <- "Z"; m <- regexpr("a", "a"); f("a", m, m = 1, invert = FALSE, k = 1 + 1)
+#-- regmatches-assign-under-another-name
+L <- function(n, v) { cat(n, ""); v }; q <- function(e) tryCatch({ v <- e; print(v) }, error = function(e) cat("|", conditionMessage(e), "\n"))
+x <- "abc"; h <- regmatches; `h<-` <- `regmatches<-`; two <- c("b", "b"); q({h(x, L("m", gregexpr("b", two)), L("invert", FALSE)) <- L("value", "1"); x}); q({h(x, L("m", regexpr("b", two)), L("invert", FALSE))[1] <- L("value", "1"); x})
+q({h(x, invert = L("invert", FALSE), m = L("m", regexpr("b", x)))[1] <- L("value", "1"); x}); f <- function(x, ...) { h(x, ...)[1] <- "Z"; x }; f("abc", regexpr("b", "abc")); h(x, m = 1, m = 2) <- "Z"
+#-- regmatches-assign-unused-whole-numbers
+q <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); f <- function(x, ...) regmatches(x, ...) <- "Z"
+q(f("a", 1, FALSE, 3:1, k = 5:4)); q(f("a", 1, FALSE, integer(0))); q(f("a", 1, FALSE, 99999L, c(2L, 4L)))
+#-- regexec-fixed-longest
+p <- strrep("a", 1463); length(regexec(p, p, fixed = TRUE)[[1]])

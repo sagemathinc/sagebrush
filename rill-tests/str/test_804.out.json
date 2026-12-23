@@ -221,6 +221,24 @@
    "status": 1,
    "stderr": "Error in regmatches(`*tmp*`, ...) : unused arguments (1, k = 2)\nCalls: f\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "regmatches-assign-under-another-name",
+   "status": 1,
+   "stderr": "Error in `h<-`(`*tmp*`, m = 1, m = 2, value = \"Z\") : \n  formal argument \"m\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": "value m | ‘x’ and ‘m’ must have the same length \nvalue m | ‘x’ and ‘m’ must have the same length \nvalue m invert m invert [1] \"a1c\"\n[1] \"aZc\"\n"
+  },
+  {
+   "id": "regmatches-assign-unused-whole-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused arguments (3:1, k = 5:4) \nunused argument (integer(0)) \nunused arguments (99999, c(2, 4)) \n"
+  },
+  {
+   "id": "regexec-fixed-longest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
   }
  ],
  "file": "rill-tests/str/test_804.R",
