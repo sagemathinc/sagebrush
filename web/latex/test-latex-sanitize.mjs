@@ -14,13 +14,14 @@ import katex from "katex";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer, installFigures } from "./engine/render.mjs";
+import { setKatex, installBeamer, installFigures, installFrontmatter } from "./engine/render.mjs";
 import { splitChunk } from "./split.ts";
 import { safePreviewHtml, CACHE_LIMITS, cacheSizes } from "../safe-preview.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 installBeamer(await import("./engine/beamer.mjs"));
 installFigures(await import("./engine/figures.mjs"));
+installFrontmatter(await import("./engine/frontmatter.mjs"));
 const root = new URL("../../", import.meta.url).pathname;
 let failures = 0, checks = 0;
 const check = (name, ok, detail) => { checks++; if (!ok) { failures++; console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 900)); } };

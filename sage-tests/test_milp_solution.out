@@ -1,0 +1,509 @@
+copies
+6.0 1.0 6.0 1.0
+2 1 5.0 6.0
+5.0 2.0 2.0
+False True 2.0 1.0
+1 1
+x_2 2 3
+4 3
+2 1 5.0 6.0
+5.0 2.0 2.0
+False True 2.0 1.0
+1 1
+x_2 2 3
+4 3
+[0.0, 3.0] 2.0 6.0 [0.0, 3.0]
+2 3 x_1 x_0 x_2
+2 2
+Linear Program (minimization, 2 variables, 1 constraint) 0.0
+6 13/21 Rational Field
+lookups
+TypeError Not a MIPVariable: x_0
+ValueError Variable MIPVariable with 2 real components, >= 0 is a variable from a different problem
+TypeError Not a MIPVariable: 2*x_0
+TypeError Not a MIPVariable: 1 + x_0
+TypeError Not a MIPVariable: x_0 + x_1
+TypeError Not a MIPVariable: 5
+TypeError Not a MIPVariable: 'a'
+TypeError Not a MIPVariable: (x_0,)
+TypeError Not a MIPVariable: x_0
+TypeError unhashable type: 'dict'
+[] [] {0: 0.0, 1: 3.0} [3.0, [0.0, [{0: 0.0, 1: 3.0}]]]
+TypeError Not a MIPVariable: x_0
+conversion
+4.0 False
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+4 True
+4 True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+TypeError for converting to integers, a tolerance must be provided
+RuntimeError variable x_0 is 4 but should be 0 or 1
+RuntimeError variable x_0 is 4 but should be 0 or 1
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+4.0 False
+4.0 False
+4.0 False
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+1.0 False
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+1 True
+1 True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+TypeError for converting to integers, a tolerance must be provided
+True False
+True False
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+1.0 False
+1.0 False
+1.0 False
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+2.5 
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+RuntimeError variable x_0 exceeds integrality tolerance 1/1000
+2 True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+TypeError for converting to integers, a tolerance must be provided
+RuntimeError variable x_0 exceeds integrality tolerance 1/1000
+RuntimeError variable x_0 is 2 but should be 0 or 1
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+2.5 
+2.5 
+2.5 
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+4.0 False
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+4 True
+4 True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+TypeError for converting to integers, a tolerance must be provided
+RuntimeError variable x_0 is 4 but should be 0 or 1
+RuntimeError variable x_0 is 4 but should be 0 or 1
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+TypeError for converting to integers, a tolerance must be provided
+4 True
+4 True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+1.0 False
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+1 True
+1 True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+TypeError for converting to integers, a tolerance must be provided
+True False
+True False
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+TypeError for converting to integers, a tolerance must be provided
+1 True
+1 True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an inexact base_ring, tolerance must be positive
+ValueError for an inexact base_ring, tolerance must be positive
+4 False
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+4 True
+4 True
+4 True
+ValueError for an exact base_ring, tolerance must be nonnegative
+TypeError for converting to integers, a tolerance must be provided
+RuntimeError variable x_0 is 4 but should be 0 or 1
+RuntimeError variable x_0 is 4 but should be 0 or 1
+RuntimeError variable x_0 is 4 but should be 0 or 1
+ValueError for an exact base_ring, tolerance must be nonnegative
+4 False
+4 False
+4 False
+4 False
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+1 False
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+1 True
+1 True
+1 True
+ValueError for an exact base_ring, tolerance must be nonnegative
+TypeError for converting to integers, a tolerance must be provided
+True False
+True False
+True False
+ValueError for an exact base_ring, tolerance must be nonnegative
+1 False
+1 False
+1 False
+1 False
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+5/2 
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+RuntimeError variable x_0 exceeds integrality tolerance 1/1000
+2 True
+RuntimeError variable x_0 exceeds integrality tolerance 0
+ValueError for an exact base_ring, tolerance must be nonnegative
+TypeError for converting to integers, a tolerance must be provided
+RuntimeError variable x_0 exceeds integrality tolerance 1/1000
+RuntimeError variable x_0 is 2 but should be 0 or 1
+RuntimeError variable x_0 exceeds integrality tolerance 0
+ValueError for an exact base_ring, tolerance must be nonnegative
+5/2 
+5/2 
+5/2 
+5/2 
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+4 False
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+4 True
+4 True
+4 True
+ValueError for an exact base_ring, tolerance must be nonnegative
+TypeError for converting to integers, a tolerance must be provided
+RuntimeError variable x_0 is 4 but should be 0 or 1
+RuntimeError variable x_0 is 4 but should be 0 or 1
+RuntimeError variable x_0 is 4 but should be 0 or 1
+ValueError for an exact base_ring, tolerance must be nonnegative
+TypeError for converting to integers, a tolerance must be provided
+4 True
+4 True
+4 True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+1 False
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError cannot use tolerance if convert is None
+TypeError for converting to integers, a tolerance must be provided
+1 True
+1 True
+1 True
+ValueError for an exact base_ring, tolerance must be nonnegative
+TypeError for converting to integers, a tolerance must be provided
+True False
+True False
+True False
+ValueError for an exact base_ring, tolerance must be nonnegative
+TypeError for converting to integers, a tolerance must be provided
+1 True
+1 True
+1 True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError convert should be one of None, ZZ, boolean, True
+ValueError for an exact base_ring, tolerance must be nonnegative
+{0: False, 1: True} [{0: 0, 1: 1}, [1]]
+1/3
+base rings
+None None (0.3333333333333333, 0.3333333333333333, Real Double Field)
+None GLPK (0.3333333333333333, 0.3333333333333333, Real Double Field)
+None HiGHS (0.3333333333333333, 0.3333333333333333, Real Double Field)
+None PPL (100000000000000000001/300000000000000000000, 100000000000000000001/300000000000000000000, Rational Field)
+Real Double Field None (0.3333333333333333, 0.3333333333333333, Real Double Field)
+Real Double Field GLPK (0.3333333333333333, 0.3333333333333333, Real Double Field)
+Real Double Field HiGHS (0.3333333333333333, 0.3333333333333333, Real Double Field)
+Real Double Field PPL TypeError The PPL backend only supports rational data.
+Rational Field None (100000000000000000001/300000000000000000000, 100000000000000000001/300000000000000000000, Rational Field)
+Rational Field GLPK (0.3333333333333333, 0.3333333333333333, Real Double Field)
+Rational Field HiGHS (0.3333333333333333, 0.3333333333333333, Real Double Field)
+Rational Field PPL (100000000000000000001/300000000000000000000, 100000000000000000001/300000000000000000000, Rational Field)
+Integer Ring None (100000000000000000001/300000000000000000000, 100000000000000000001/300000000000000000000, Rational Field)
+Integer Ring GLPK (0.3333333333333333, 0.3333333333333333, Real Double Field)
+Integer Ring HiGHS (0.3333333333333333, 0.3333333333333333, Real Double Field)
+Integer Ring PPL TypeError The PPL backend only supports rational data.
+MIPSolverException PPL : Solution is unbounded
+MIPSolverException PPL : There is no feasible solution
+MIPSolverException PPL : There is no feasible solution
+MIPSolverException PPL : Solution is unbounded
+1 {0: 3}
+MIPSolverException PPL : There is no feasible solution
+row names in show
+Maximization:
+  x_0 + 2.0 x_1
+Constraints:
+  constraint_0: x_0 + x_1 <= 3.0
+  low: - x_0 + x_1 <= 1.0
+  constraint_2: 0.0 <= x_0 + x_1 <= 5.0
+Variables:
+  x_0 is a continuous variable (min=0.0, max=2.0)
+  x_1 is a continuous variable (min=0.0, max=+oo)
+Maximization:
+  x_0 + 2.0 x_1
+Constraints:
+  low: - x_0 + x_1 <= 1.0
+  constraint_1: 0.0 <= x_0 + x_1 <= 5.0
+Variables:
+  x_0 is a continuous variable (min=0.0, max=2.0)
+  x_1 is a continuous variable (min=0.0, max=+oo)
+Maximization:
+  x_0 + 2.0 x_1
+Constraints:
+  x_0 + x_1 <= 3.0
+  low: - x_0 + x_1 <= 1.0
+  0.0 <= x_0 + x_1 <= 5.0
+Variables:
+  x_0 is a continuous variable (min=0.0, max=2.0)
+  x_1 is a continuous variable (min=0.0, max=+oo)
+Maximization:
+  x_0 + 2.0 x_1
+Constraints:
+  low: - x_0 + x_1 <= 1.0
+  0.0 <= x_0 + x_1 <= 5.0
+Variables:
+  x_0 is a continuous variable (min=0.0, max=2.0)
+  x_1 is a continuous variable (min=0.0, max=+oo)
+families, and variables the program does not have
+0.0 3 3
+ValueError invalid variable index 2
+ValueError invalid variable index 2
+ValueError invalid variable index 1
+ValueError invalid variable index 1
+0
+0.0 3 3
+ValueError invalid variable index 2
+ValueError invalid variable index 2
+ValueError invalid variable index 1
+ValueError invalid variable index 1
+0
+6.0 [0.0, 3.0] False True
+2 3 3 2
+KeyError x_3

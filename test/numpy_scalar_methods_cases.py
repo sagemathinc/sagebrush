@@ -1,9 +1,11 @@
 # NumPy scalars have the ndarray methods (np.int64(10).sum() was an AttributeError, #4153): as a 0-d array of their
 # value, a 0-d result the scalar. Compared with CPython's NumPy (test/numpy-scalar-methods.test.ts).
+import sys
 import warnings
 
 import numpy as np
 
+sys.tracebacklimit = 0
 warnings.simplefilter("ignore")
 
 # (a statistics course's helper: a chi-square statistic as table.sum(axis=0).sum(), then .sum() on that scalar)
@@ -18,6 +20,15 @@ def show(r):
     return "%s %r" % (type(r).__name__, r.item() if isinstance(r, np.generic) else r)
 
 
+for label, f in [("sum initial", lambda: np.int64(5).sum(initial=1)),
+                 ("complex128 prod", lambda: np.complex128(1 + 2j).prod()),
+                 ("complex64 prod", lambda: np.complex64(1 + 2j).prod())]:
+    try:
+        print(label, show(f()))
+    except Exception as e:
+        print(label, type(e).__name__, str(e))
+
+
 VALUES = [np.int64(10), np.float64(2.5), np.float32(1.5), np.int32(-3), np.uint8(7), np.bool_(True), np.int8(5),
           np.complex128(1 + 2j), np.array([1.5, 2.5]).mean(), np.array([1, 2]).max(), np.float64(-0.5), np.float64(np.nan)]
 CALLS = [("sum", ()), ("mean", ()), ("max", ()), ("min", ()), ("prod", ()), ("std", ()), ("var", ()), ("any", ()),
@@ -25,8 +36,6 @@ CALLS = [("sum", ()), ("mean", ()), ("max", ()), ("min", ()), ("prod", ()), ("st
          ("tolist", ()), ("sum", (None,)), ("mean", (None, np.float32)), ("max", (0,)), ("argmin", (-1,))]
 for v in VALUES:
     for name, args in CALLS:
-        if isinstance(v, np.complexfloating) and name in ("prod", "cumprod"):
-            continue  # (left out: NumPy multiplies by 1+0j, a 0-d array's product here doesn't)
         try:
             out = show(getattr(v, name)(*args))
         except Exception as e:

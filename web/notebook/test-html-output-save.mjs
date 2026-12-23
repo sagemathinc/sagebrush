@@ -83,6 +83,19 @@ try {
     check(v && v.now.before === false && v.now.tex && v.now.hosts === 0 && v.now.outs === 1 && !(v.now.cellMd?.sagebrush?.hostOutputs) && J(v.now.cellMd?.tags) === J(tags) && v.reopened.tex && !(v.reopened.cellMd?.sagebrush?.hostOutputs),
       `a collaborator's rerun with the same outputs, their mark cleared (${tags ? "a tag kept" : "no metadata left"}), received: the mark cleared here, the math drawn again typeset, also reopened`, v);
   }
+  check(J(r?.texts) === J(["KEEP\n", r?.html?.[1]["text/plain"] + "\n"]), "the text API reads an HTML output: as shown when its text form only names the object, else its text form", r?.texts);
+  const table = "\u03b1\t\u03b2\n\u03a9 1\t\u2713 2\n";
+  check(J(r?.htmlText) === J([table, table, table, table, table, table, "<b> object>\n"]), "...HTML with no text form: its text as shown, a table's rows as lines", r?.htmlText);
+  // (at most 10,000 characters of a cell's HTML outputs, then what was left out; the notebook itself keeps everything)
+  const lt = r?.longText ?? {}, all = Array.from({ length: 5000 }, (_, i) => `row ${i}`).join("\n") + "\n";
+  for (const k of ["plain", "shown"]) {
+    const [t, full] = lt[k] ?? ["", ""], [head, tail] = t.split(/\n\[\.\.\. \d+ of \d+ characters left out: print the part you need \.\.\.\]\n/), n = +t.match(/\[\.\.\. (\d+) of/)?.[1];
+    check(t.length > 9000 && t.length < 10200 && all.startsWith(head + "\n") && all.endsWith("\n" + tail) && head.length + tail.length - 1 + n === all.length - 1 && full === all, `a large table's text (${k}) is its first and last lines and how much was left out`, [t.length, head?.slice(-30), tail?.slice(0, 30), n]);
+  }
+  check((lt.many?.[0] ?? "").length < 10200 && lt.many?.[0].startsWith("0:x") && lt.many?.[0].endsWith("x\n[... 20 more HTML outputs left out ...]\n"), "...one limit for all of a cell's HTML outputs", lt.many?.[0].slice(-80));
+  check(lt.line?.[0].isWellFormed() && [...lt.line[0]].length < 10200 && [...lt.line[0]].length > 9990 && lt.line[0].includes(" of 12002 characters left out") && lt.line?.[0].endsWith("b\n") && lt.exact?.[0] === "y".repeat(10000) + "\n", "...a long line is cut between characters, and a text of exactly the limit is whole", [lt.line?.[0].length, lt.exact?.[0].length]);
+  check(lt.emoji?.[0] === "\u{1f600}".repeat(10000) + "\n", "...an emoji is one character", lt.emoji?.[0].slice(-80));
+  check(r?.hidden?.[0].startsWith(table) && r.hidden[0].endsWith("A\nB\n") && !r.hidden[0].includes("omitted") && r.hidden[1] === r.hidden[0] && r.hidden[2] === r.hidden[0], "...the same text while the output is hidden or out of the page", r?.hidden);
   check(r?.mathText === "\\frac{1}{2}\n", "the text API reads a host's math output with no text/plain as its TeX (#3601)", r?.mathText);
   check(r?.lag && r.lag.other === "x = 2" && r.lag.hosts === 1 && r.lag.inline === 0 && r.lag.cellMd?.sagebrush?.hostOutputs === true && r.lagReopened?.hosts === 1 && r.lagReopened.inline === 0 && r.lagReopened.cellMd?.sagebrush?.hostOutputs === true,
     "a merge arriving after a remote run here has ended but before its save (the copy: older outputs, no metadata): the run's outputs kept with their host mark, also reopened", { lag: r?.lag, reopened: r?.lagReopened });

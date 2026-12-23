@@ -295,3 +295,68 @@ axes, x, y; read by `get_xlim`, `get_ylim` or `axis()`).  These differ:
 Ruling: December 19, 2026 (issue #7354): no change to the limits model before launch, as keeping Matplotlib's last
 resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
 `test/python-deviations.test.ts`.
+
+## scipy.spatial.distance: integer vectors do not wrap around
+
+SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own type, so `uint8`, `int8` and the
+other narrow or unsigned types wrap around, and the products of boolean vectors are booleans.  Its `pdist` and
+`cdist` convert the same rows to `float64` first and give the right distance.  Sagebrush's scalar metrics subtract as
+`int64` (`cityblock`, `chebyshev`, `euclidean`, `minkowski`, `seuclidean`, `mahalanobis`) or convert to `float64`
+(`cosine`, `canberra`), so they agree with `cdist`.  Two `uint64` vectors subtract the smaller entry from the larger.
+`int64` differences of 2**63 and above still wrap around, as SciPy's do, and so do `cityblock` sums past 64 bits and the
+products in `russellrao` and `sokalsneath`.  Where nothing wraps, values and dtypes are SciPy's;
+`chebyshev` returns `np.int64` when the largest difference doesn't fit the vectors' type.
+
+With `u, v = np.array([[10, 250], [20, 240]], np.uint8)`, `p, q = np.array([[100, -100], [-100, 100]], np.int8)` and
+`x, y = np.array([[1, 1, 0, 0], [1, 0, 1, 1]], bool)`:
+
+| Input | SciPy 1.18.1 | SciPy's `cdist` | Sagebrush |
+|---|---|---|---|
+| `cityblock(u, v)` | `np.uint64(256)` | `20.0` | `np.uint64(20)` |
+| `chebyshev(u, v)` | `np.uint8(246)` | `10.0` | `np.uint8(10)` |
+| `euclidean(u, v)` | `246.20316813558676` | `14.142135623730951` | `14.142135623730951` |
+| `cosine(u, v)` | `0.0` | `0.0009313580280889688` | `0.0009313580280889688` |
+| `chebyshev(p, q)` | `np.int8(56)` | `200.0` | `np.int64(200)` |
+| `cosine(x, y)` | `0.0` | `0.5917517095361371` | `0.5917517095361369` |
+| `canberra(np.int8([-128, 5]), [1, 2])` | `-0.5871766029246344` | `1.4285714285714286` | `1.4285714285714286` |
+
+Checked against exact integer arithmetic by `test/scipy-deviations.test.ts`.
+
+## Undefined scipy statistics and distances are NaN, not 0
+
+In two places SciPy returns 0 for a value that has no definition, and its own neighbouring path returns NaN for the
+same data.  Sagebrush returns NaN in both.
+
+- `pdist` and `cdist` with `'jensenshannon'`, for two rows that each hold a NaN: SciPy's kernel skips every term that
+  isn't positive, all of them once both sums are NaN, and an empty sum is distance 0, that of identical rows.  SciPy's
+  `jensenshannon(u, v)` returns NaN.
+- `stats.spearmanr(..., nan_policy='omit')` where one sample is constant once the NaNs are dropped: the ranks have
+  zero variance, so the coefficient is 0/0.  SciPy's masked path reads the data under the mask, 0.0, and tests it as a
+  correlation of 0.  The same samples without the NaN give NaN and a `ConstantInputWarning`.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `pdist([[nan, 1, 2], [5, nan, 0]], 'jensenshannon')` | `[0.0]` | `[nan]` |
+| `jensenshannon([nan, 1, 2], [5, nan, 0])` | `nan` | the same |
+| `spearmanr([1, nan, 3, 4, 6], [2, 5, 2, 2, 2], nan_policy='omit')` | statistic `0.0`, p-value `1.0` | `nan`, `nan` |
+| `spearmanr([1, 3, 4, 6], [2, 2, 2, 2])` | `nan`, `nan` | the same |
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+## ode's dop853 calls f once per stage
+
+SciPy 1.18.1's `dop853` calls `f` again at the start of a step when its flag `irtrn` is at least 2. That flag is the
+return value of a `solout` callback, and without one the code never sets it (`scipy/integrate/src/dop.c`: `dopri5` has
+the missing `else { irtrn = 0; }`), so SciPy reads an uninitialised variable. In one process the first run makes 25
+calls and every later run of the same problem makes 27. Sagebrush never makes the extra call.
+
+It shows only when `f` counts its calls or changes the state in place:
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| calls of `f` for `ode(f).set_integrator('dop853', first_step=.25, max_step=.25)`, `y' = 0` from 0 to 0.5 | 25 in a new process, then 27 | 25 |
+| the same with `if t == .5: y[0] += 1` in `f`: `integrate(.5)`, then `integrate(1.)` | `[2.]`, `[4.]` | `[2.]`, `[3.]` |
+
+**Proof.** The two integrations evaluate `f` at the state for t = 0.5 twice: at the end of the first and at the start of
+the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
+`test/python-deviations.test.ts`.
