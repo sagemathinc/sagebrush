@@ -4451,6 +4451,9 @@ const NO_RELEASE = () => {};
 // KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
 const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
 function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
+  // (an ndarray's raw bytes, when it is C-contiguous)
+  const raw = O.ndarrayBytes.of?.(s, true);
+  if (raw !== undefined) return raw === null ? undefined : [raw, NO_RELEASE];
   if (!pyExporter(s)) {
     // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
     if (s instanceof PyByteArray) {
@@ -4612,7 +4615,8 @@ method(bytearray, "resize", (b: PyByteArray, size: any) => {
 // b += x in place, so that every name of b sees it, as CPython's bytearray_iconcat: x a C-contiguous buffer, any
 // failure to have one a TypeError; b itself is a buffer exported while b is re-sized
 method(bytearray, "__iadd__", (b: PyByteArray, x: any) => {
-  const buf = isBuffer(x) ? simpleBuffer(x) : undefined;
+  // (never an ndarray's: NumPy adds the items there)
+  const buf = isBuffer(x) && O.ndarrayBytes.of?.(x, true) === undefined ? simpleBuffer(x) : undefined;
   if (buf === undefined) return raise(T.TypeError, `can't concat ${typeName(x)} to ${typeName(b)}`);
   try {
     const n = buf[0].length;

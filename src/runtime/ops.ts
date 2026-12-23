@@ -1592,6 +1592,9 @@ export function bytesContains(c: PyBytes, x: any): boolean {
     }
     if (v !== null) return c.a.subarray(0, c.n).includes(byteValue(v));
   }
+  const raw = ndarrayBytes.of?.(x, true);
+  if (raw) return holds(c, raw);
+  if (raw === null && ndarrayBytes.of?.(x, false)) raise(T.ValueError, "ndarray is not C-contiguous");
   const b = bytesHooks.take(x) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(x)}'`);
   try {
     return holds(c, b[0]);
@@ -3365,6 +3368,7 @@ function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
   // (the slice itself first)
   if (!(v instanceof PyByteArray)) sliceIndices(k, o.n);
   const refuse = () => raise(T.TypeError, "can assign only bytes, buffers, or iterables of ints in range(0, 256)");
+  if (ndarrayBytes.of?.(v, true) !== undefined) refuse(); // (NumPy's arrays are numbers here, and refused)
   if (typeof v === "string" || v instanceof StrLayout) refuse();
   let src: Uint8Array;
   const b = bytesHooks.take(v, true);
