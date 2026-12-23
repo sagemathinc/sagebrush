@@ -1,0 +1,61 @@
+// The commitment this device first saw for each volume's key (volume-wrap.ts, FirstSeen), kept in this origin's
+// IndexedDB: a volume has one key in this version, so an answer with another is refused, on every later visit too.
+//
+// - Never replaced and never removed: the first one kept stays, for whichever tab came first. "Reset this device" leaves
+//   it as well: the volume's key doesn't change with the device's own keys, so forgetting it could only let another in.
+// - Nothing secret: a commitment is a hash of the key's 64 random bytes, which the server holds as well.
+// - A store that can't be read or written throws, and then no volume key opens: "not seen" is only ever an answer.
+// - Its own database, not a store of device-keys.ts's: adding one there is an upgrade, which an older open tab blocks.
+import type { FirstSeen } from "./volume-wrap.ts";
+import { VOLUME_ID } from "./volume-key.mjs";
+
+const DB = "sagebrush-volume-seen-v1", STORE = "commitments";
+/** an E2E account id (e2e-here.ts, e2eAccountOf) */
+const ACCOUNT = /^[a-z2-7]{26}$/;
+/** a base64url SHA-256: 43 characters, the last carrying 4 bits and 2 zero ones */
+const COMMITMENT = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+
+let db: Promise<IDBDatabase> | undefined;
+const open = (): Promise<IDBDatabase> => (db ??= new Promise((ok, no) => {
+  const r = indexedDB.open(DB, 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore(STORE); };
+  r.onsuccess = () => {
+    // (closed by the browser, or for another tab's newer version: the next call opens it afresh)
+    r.result.onversionchange = () => { r.result.close(); db = undefined; };
+    r.result.onclose = () => { db = undefined; };
+    ok(r.result);
+  };
+  r.onerror = () => { db = undefined; no(r.error); };
+}));
+
+const checked = (v: unknown): string | null => {
+  if (v === undefined) return null;
+  if (typeof v !== "string" || !COMMITMENT.test(v)) throw new Error("This browser's record of a volume's key can't be read.");
+  return v;
+};
+
+/** The first-seen commitments of one account's volumes. */
+export function firstSeen(account: string): FirstSeen {
+  if (typeof account !== "string" || !ACCOUNT.test(account)) throw new Error("not an account's id");
+  const slot = (vid: string) => {
+    if (typeof vid !== "string" || !VOLUME_ID.test(vid)) throw new Error("not a volume's id");
+    return `${account}/${vid}`;
+  };
+  return {
+    async get(vid) {
+      const k = slot(vid), r = (await open()).transaction(STORE, "readonly").objectStore(STORE).get(k);
+      await new Promise<void>((ok, no) => { r.onsuccess = () => ok(); r.onerror = () => no(r.error); });
+      return checked(r.result);
+    },
+    async keep(vid, commitment) {
+      const k = slot(vid);
+      if (checked(commitment) === null) throw new Error("not a commitment");
+      // (read and written in one transaction, which no other tab's can come between. "strict": on the disk before the
+      // volume is written under this key)
+      const tx = (await open()).transaction(STORE, "readwrite", { durability: "strict" }), s = tx.objectStore(STORE), r = s.get(k);
+      r.onsuccess = () => { if (r.result === undefined) s.put(commitment, k); };
+      await new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error ?? new Error("aborted")); });
+      return checked(r.result) ?? commitment;
+    },
+  };
+}
