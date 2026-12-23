@@ -379,3 +379,163 @@ h(seq(as.Date(10000),as.Date(10000+1e-13),by=1))
 #-- p151
 h <- function(x) cat(typeof(x), sprintf("%.17g", as.numeric(x)), names(x), "\n")
 h(seq(as.Date(1000),as.Date(1000.9999999),by=1))
+#-- length00
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(length.out=3, from=as.Date(0), to=as.Date(1)))
+k(seq(length.out=3, from=as.Date(0), to=as.Date(-1)))
+k(seq(length.out=3, from=as.Date(-1), to=as.Date(0)))
+k(seq(length.out=3, from=as.Date(-1), to=as.Date(-2)))
+k(seq(length.out=3, from=as.Date(-2), to=as.Date(-1)))
+k(seq(length.out=3, from=as.Date(-3), to=as.Date(-2)))
+k(seq(length.out=3, from=as.Date(3), to=as.Date(4)))
+k(seq(length.out=3, from=as.Date(4), to=as.Date(5)))
+#-- length01
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(length.out=11, from=as.Date(0), to=as.Date(5)))
+k(seq(length.out=11, from=as.Date(5), to=as.Date(0)))
+k(seq(length.out=11, from=as.Date(0), to=as.Date(-5)))
+k(seq(length.out=11, from=as.Date(-5), to=as.Date(0)))
+k(seq(length.out=11, from=as.Date(-5), to=as.Date(5)))
+k(seq(length.out=4, from=as.Date(.25), to=as.Date(3.25)))
+k(seq(length.out=4, from=as.Date(.5), to=as.Date(3.5)))
+k(seq(length.out=6, from=as.Date(.5), to=as.Date(3)))
+#-- length02
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(length.out=7, from=as.Date(-.5), to=as.Date(.5)))
+k(seq(length.out=5, from=as.Date(1e10), to=as.Date(1e10+2)))
+k(seq(length.out=5, from=as.Date(0), to=as.Date(.1)))
+k(seq(length.out=11, from=as.Date(0), to=as.Date(1)))
+k(seq(as.Date(0), as.Date(1), length.out=3))
+k(seq(as.Date(1), as.Date(9), length.out=4))
+k(seq(as.Date(1), as.Date(4), length.out=5))
+k(seq(length.out=3L, from=as.Date(2L), to=as.Date(1)))
+#-- length03
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(length.out=3, from=as.Date(2L), to=as.Date(1)))
+k(seq(length.out=3, from=as.Date(2L), to=as.Date(1L)))
+k(seq(length.out=3, from=as.Date(2), to=as.Date(1L)))
+k(seq(length.out=3, from=as.Date(2), to=as.Date(1)))
+k(seq(length.out=5, from=as.Date(1L), to=as.Date(4L)))
+k(seq(length.out=5L, from=as.Date(1L), to=as.Date(4L)))
+k(seq(length.out=5L, from=as.Date(1L), to=as.Date(4)))
+k(seq(length.out=4L, from=as.Date(1L), to=as.Date(9)))
+#-- length04
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(length.out=4L, from=as.Date(9L), to=as.Date(1)))
+k(seq(length.out=3L, from=as.Date(1L), to=as.Date(9.5)))
+k(seq(along.with=1:4, from=as.Date(1L), to=as.Date(9L)))
+k(seq(along.with=1:4, length.out=4, from=as.Date(1L), to=as.Date(9L)))
+k(seq(along.with=1:4, length.out=4L, from=as.Date(1L), to=as.Date(9L)))
+k(seq(length.out=4L, from=as.Date(1L)))
+k(seq(length.out=4L, from=as.Date(1)))
+k(seq(length.out=4L, to=as.Date(1L)))
+#-- mixed00
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(from=NA, zz=as.Date(1.5), by=matrix(1), to=c(a=2)))
+k(seq(to=as.Date(1), length.out=2, from=as.Date(2L)))
+k(seq(by=-1, from=as.Date(2L)))
+k(seq(to=NULL, zz=2.5, length.out=as.Date(3)-as.Date(0)))
+k(seq(length.out="2", by="month", to=1L, from=as.Date(4)))
+k(seq(by=Inf, to="2", zz=as.Date(1.5), from=3))
+k(seq(by="month", to=as.Date(2L), from=TRUE))
+k(seq(from=c(a=2), to=as.Date(4), length.out=NA))
+#-- mixed01
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(by=2L, from=as.Date(0)))
+k(seq(from=as.Date(1), to=as.Date(2L)))
+k(seq(along.with=NULL, from=as.Date(4)))
+k(seq(length.out=as.Date(3)-as.Date(0)))
+k(seq(from=as.Date(2L), length.out=3L, to=1))
+k(seq(to=as.Date(1), by="2 days"))
+k(seq(length.out=as.Date(3)-as.Date(0), from=1L, to=5L))
+k(seq(length.out=3, by=matrix(2L), from=as.Date(4)))
+#-- mixed02
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(along.with=as.Date(1:2), by=Inf, from=as.Date(2)-as.Date(0), to=as.Date(1.5)))
+k(seq(from="2", to="2", along.with=as.Date(1:2)))
+k(seq(length.out=-1, from=as.Date(2L)))
+k(seq(to=as.Date(1.5), from=matrix(1)))
+k(seq(from=as.Date(1), by=0.5, to=as.Date(1.5)))
+k(seq(from=0, to=as.Date(1), length.out=3L, by=1))
+k(seq(length.out=NULL, by="day", from=as.Date(2L)))
+k(seq(from=as.Date(1), length.out=1))
+#-- mixed03
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(from=as.Date(2L), by=2L))
+k(seq(length.out=3L, by=1L, from=as.Date(4), to=NULL))
+k(seq(from=as.Date(4), to=as.Date(2L), length.out=NA))
+k(seq(zz=TRUE, from=as.Date(2L), to=c(a=2)))
+k(seq(from=-2, to=as.Date(0)))
+k(seq(to=5L, length.out="2", from=as.Date(0)))
+k(seq(by=2, length.out=NULL, to=as.Date(1.5), from=as.Date(1.5)))
+k(seq(length.out=NULL, from=as.Date(0)))
+#-- mixed04
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(from=matrix(1), to=as.Date(1)))
+k(seq(to=1, from=as.Date(1)))
+k(seq(length.out=NULL, from=as.Date(1)))
+k(seq(by=matrix(2L), to=as.Date(1), along.with=1:3))
+k(seq(by=matrix(1), length.out=as.Date(3)-as.Date(0), from=TRUE, to="2"))
+k(seq(from=as.Date(1.5), length.out=-1, to=as.Date(4)))
+k(seq(length.out=3, along.with=as.Date(1:2), from=0))
+k(seq(from=as.Date(4), to=as.Date(1), by=matrix(2L), zz=1, length.out=3L))
+#-- mixed05
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(from=as.Date(0), to=as.Date(0), zz=matrix(1), by=0))
+k(seq(length.out=3L, from=NA, zz=as.Date(2L)))
+k(seq(from=as.Date(1), by=Inf))
+k(seq(from=as.Date(0), to=as.Date(0)))
+k(seq(length.out=2.2, from=as.Date(1)))
+k(seq(from=matrix(1), by=matrix(2L), to=matrix(1), length.out=as.Date(3)-as.Date(0)))
+k(seq(from=as.Date(0)))
+k(seq(along.with=1:3, to=as.Date(0), from=c(a=2), by=matrix(1)))
+#-- mixed06
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(by=2L, length.out=as.Date(3)-as.Date(0), from=5L))
+k(seq(by=matrix(1), from=as.Date(4), length.out=0))
+k(seq(from=TRUE, zz=as.Date(0), to=-2))
+k(seq(by=matrix(1), from=as.Date(1.5)))
+k(seq(to=1L, length.out=3L, by=-1, from=as.Date(1.5)))
+k(seq(length.out=3, from=TRUE, zz=as.Date(2L)))
+k(seq(from=as.Date(4), length.out=3))
+k(seq(by=2, from=1, length.out=3, zz=as.Date(2L)))
+#-- mixed07
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(by=Inf, to=as.Date(0), from=as.Date(0)))
+k(seq(by=-1, to=5L, length.out=-1, along.with=as.Date(1:2)))
+k(seq(to=as.Date(0), by=matrix(1), from=c(a=2)))
+k(seq(from=2.5, by="2 days", to=as.Date(2L), length.out=0))
+k(seq(from=-2, along.with=as.Date(1:2)))
+k(seq(to=as.Date(0), from=0))
+k(seq(length.out=3, from=TRUE, to=as.Date(2L)))
+k(seq(by=2, along.with=NULL, to=as.Date(4)))
+#-- mixed08
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(from=2.5, to=NA, zz=as.Date(4)))
+k(seq(to=as.Date(2L), by=1L, from=5L))
+k(seq(zz=as.Date(2L), from=1L))
+k(seq(to=-2, from=as.Date(2L), length.out=3, by="day"))
+k(seq(from=as.Date(4), by=-2L, zz=as.Date(1.5)))
+k(seq(to=0, by=0, length.out=as.Date(3)-as.Date(0)))
+k(seq(length.out=3L, to=NULL, from=as.Date(1.5)))
+k(seq(from=as.Date(4), by=NA, length.out=NULL))
+#-- mixed09
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(length.out=3, by=1, to=as.Date(0), along.with=NULL))
+k(seq(from=as.Date(1), by="month"))
+k(seq(length.out="2", from=as.Date(1.5), to=-2, by="month"))
+k(seq(by=2L, length.out=-1, from=as.Date(0)))
+k(seq(from=as.Date(2L), by=1L, along.with=NULL))
+k(seq(by=2L, from=2.5, to=as.Date(1)))
+k(seq(along.with=as.Date(1:2), from=NULL, length.out=1, by=-2L, to=c(a=2)))
+k(seq(length.out=0, by=NA, to=as.Date(2L), from="2"))
+#-- mixed10
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) conditionMessage(e)); if (is.character(r)) cat("E", r, "\n") else {cat(typeof(r), class(r), dim(r), sprintf("%.17g", as.numeric(r)), "|", names(r), "\n")}}
+k(seq(along.with=1:3, to=as.Date(1), from=as.Date(2L), length.out=3L))
+k(seq(length.out=2.2, zz=as.Date(4), from=NULL, to=as.Date(1.5)))
+k(seq(by=0.5, from=as.Date(2L), to=as.Date(1.5), length.out="2"))
+k(seq(to=0, zz=as.Date(0), length.out=NA, from=c(a=2)))
+k(seq(length.out=1, from=as.Date(1.5), to=1))
+k(seq(zz=as.Date(0), by=Inf, from=as.Date(0), length.out=as.Date(3)-as.Date(0)))
+k(seq(length.out=as.Date(3)-as.Date(0), from=2.5, to=1L))
+k(seq(by=0, from=as.Date(2L)))

@@ -210,9 +210,9 @@
    "r_sha256": "858a81da871f723ac0130ae48df9fc7a5e1093cd59a72311895d30963cf16128"
   },
   "rill-tests/dates/test_22748.R": {
-   "cases": 135,
-   "out_sha256": "f0e8aba79543f1e16d099689ce3fca495dbf9019786d328f3199f2f74e9448aa",
-   "r_sha256": "4bd49c03901fc8b5aeecd0360a8a158c311695f12e86de7c8abbbdf45c2be500"
+   "cases": 151,
+   "out_sha256": "e6a3877f1723b8cbe49b32ba597a74a8fcd77f639348e34df94e4cd8488dceae",
+   "r_sha256": "86dc98bce09c0502f17ee24f97ccf22d122f6a0a6b70750f30b94ff198e57af1"
   },
   "rill-tests/dates/test_41.R": {
    "cases": 30,
@@ -445,9 +445,9 @@
    "r_sha256": "b78ae146bf65988dd61cc650a351d226c0a4dd614865c7e7b24835598f87b3fd"
   },
   "rill-tests/errfmt/test_22748.R": {
-   "cases": 54,
-   "out_sha256": "28708cb36d3170cf7cc7497355fff1d7b5d8cb97871e06ee1e09c6811a66f9f1",
-   "r_sha256": "09cece0a72b9d7d61d44d7b089cae95d8a077408760cea705c4245b858b3d98d"
+   "cases": 69,
+   "out_sha256": "7432a4902eab6e9cfa59d6dd30de1c0e182f38fa440288aa84aab99d52ab670a",
+   "r_sha256": "71241952b1848e28040262899162e8631b14976247fca69acea7331773e633bb"
   },
   "rill-tests/errfmt/test_3.R": {
    "cases": 18,
@@ -746,9 +746,9 @@
    "r_sha256": "3cc8b32d46da63e2b6c8f6c6f6199ada4ca2e016a85cf8bb802d85c0d9f6bbe5"
   },
   "rill-tests/list/test_22748.R": {
-   "cases": 7,
-   "out_sha256": "dae2b833f99a9bbab1c1eb97dc24618330e2bdbca2526954a84c4e03760cb777",
-   "r_sha256": "a56986aa3d5277f85f0fcf35e5469a310b71d7429945117f91029d2695b140a0"
+   "cases": 29,
+   "out_sha256": "e8d984a4632599541ed97e3efb2d31b6f99718db689650ec17492434238f9b1d",
+   "r_sha256": "3a99cf533d9209924f77f2a67339e9a7d304f327efd44d76e627e31c4e149507"
   },
   "rill-tests/list/test_3.R": {
    "cases": 8,
@@ -1241,9 +1241,9 @@
    "r_sha256": "62fd5a894025dc5cb65b969e414aa2c8b3daecfe7268af10c0fecb929146251d"
   },
   "rill-tests/vec/test_22748.R": {
-   "cases": 50,
-   "out_sha256": "1ecc6c9ea8e585612c43a9a538b47c1c76e02d1b5305fd10d7a3a344700bb8cf",
-   "r_sha256": "6599edd226d0352d4ee48e550c3b13c7300095b3589c279a19adf5cea367c0ae"
+   "cases": 90,
+   "out_sha256": "32a5f4f381d6b001817916b80bc0cb9e00065f8fa6bc7d5aca27f66d3d92003e",
+   "r_sha256": "9c77001165cd4efd884f331d6d3109f36ccc4d254d4804e71ee0480da19041cc"
   },
   "rill-tests/vec/test_3.R": {
    "cases": 52,

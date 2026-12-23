@@ -299,6 +299,246 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"invalid 'times' argument\"\n[1] \"'list' object cannot be coerced to type 'double'\"\n[1] \"'list' object cannot be coerced to type 'double'\"\n[1] \"invalid 'times' argument\"\n[1] 1 1\n[1] \"cannot coerce type 'builtin' to vector of type 'double'\"\n[1] \"cannot coerce type 'closure' to vector of type 'double'\"\n[1] \"'list' object cannot be coerced to type 'double'\"\n[1] \"invalid 'times' argument\"\n[1] \"invalid 'times' argument\"\n[1] \"'list' object cannot be coerced to type 'double'\"\n"
+  },
+  {
+   "id": "mixed00",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric 1 3.6666666666666665 6.333333333333333 9 | \ndouble numeric 1 3.6666666666666665 6.333333333333333 9 | \ndouble numeric 1 2 3 | \ndouble numeric 1 2 3 | \ninteger integer  | \ndouble numeric 1 2 3 | \ndouble matrix array 1 1 1 | \ndouble matrix array 1 1 1 | \n"
+  },
+  {
+   "id": "mixed01",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double matrix array 1 1 0 | \ndouble numeric 1 | \ndouble matrix array 1 1 0 | \ndouble matrix array 1 1 1 | \ndouble numeric 1 1 1 | \ndouble numeric 1 | \ninteger integer 1 | \nE 'length.out' must be a non-negative number \n"
+  },
+  {
+   "id": "mixed02",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E non-numeric argument to binary operator \nE 'length.out' must be a non-negative number \nE 'from' must be a finite number \nE 'from' must be a finite number \nE wrong sign in 'by' argument \nE too many arguments \nE 'from' must be a finite number \nE non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "mixed03",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E 'from' must be of length 1 \nE 'from' must be of length 1 \ndouble numeric -2 | \ninteger integer 0 1 | \nE non-numeric argument to binary operator \ninteger integer 1 | \ndouble numeric 1 2 3 | \nE 'length.out' must be a non-negative number \n"
+  },
+  {
+   "id": "mixed04",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E 'length.out' must be a non-negative number \ndouble numeric -1 0 1 | \ndouble numeric 3 2.5 2 | \nE non-numeric argument to mathematical function \nE non-numeric argument to mathematical function \nE 'length.out' must be a non-negative number \ndouble numeric 1 | \ndouble numeric 1 1.5 2 | \n"
+  },
+  {
+   "id": "mixed05",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E non-numeric argument to binary operator \nE 'to' must be a finite number \ninteger integer  | \ndouble numeric 1 3 5 | \ndouble numeric 2 | \ninteger integer 1 2 | \nE too many arguments \ninteger integer  | \n"
+  },
+  {
+   "id": "mixed06",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer integer  | \ninteger integer  | \nE invalid '(to - from)/by' \ninteger integer 1 | \ndouble numeric 1 | \nE too many arguments \ninteger integer 1 | \nE 'length.out' must be a non-negative number \n"
+  },
+  {
+   "id": "mixed07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E 'length.out' must be of length 1 \nE non-numeric argument to mathematical function \ndouble numeric -2 | \ninteger integer 3 2 1 | \nE non-numeric argument to mathematical function \ninteger integer 1 | \nE invalid '(to - from)/by' \nE non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "mixed08",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E invalid '(to - from)/by' \ninteger integer  | \nE invalid '(to - from)/by' \nE 'length.out' must be a non-negative number \nE 'length.out' must be of length 1 \nE non-numeric argument to binary operator \nE 'from' must be a finite number \nE non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "mixed09",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer integer 1 2 | \ninteger integer 2 1 | \nE non-numeric argument to mathematical function \ninteger integer 1 2 3 | \ndouble numeric 1 3 5 | \nE non-numeric argument to binary operator \ndouble numeric 2 3 | \ndouble numeric 1 | \n"
+  },
+  {
+   "id": "mixed10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E 'from' must be a finite number \ninteger integer 1 | \nE 'from' must be a finite number \nE 'from' must be a finite number \nE 'to' must be a finite number \ninteger integer 1 0 -1 -2 | \nE wrong sign in 'by' argument \nE invalid '(to - from)/by' \n"
+  },
+  {
+   "id": "mixed11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E 'length.out' must be a non-negative number \ndouble numeric 1 | \ndouble numeric 1 2 3 | \ndouble numeric 2 4 6 | \ndouble numeric NaN | \nE 'length.out' must be a non-negative number \ndouble numeric 2 3 4 | \n"
+  },
+  {
+   "id": "rep00",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 4 \n1 ;z ;1 ;z ;\ncharacter character  | \nlist 2 \n ; ;\nlist 2 \nE ;invalid 'each' argument ;\nlogical logical TRUE TRUE | \ncharacter character NA NA | \nlogical logical TRUE TRUE | \ncharacter character NA NA |   \n"
+  },
+  {
+   "id": "rep01",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \n1 ;1 ;\ninteger integer 1 2 1 2 | \nlist 2 \nE ;invalid 'length.out' argument ;\ncomplex complex 0+1i | \ncharacter character  | \nlist 4 \n1 ;z ;1 ;z ;\nlist 2 \nE ;invalid 'times' argument ;\nlist 2 \n1 ;z ;\n"
+  },
+  {
+   "id": "rep02",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;invalid 'length.out' argument ;\nlogical logical TRUE | \ninteger Date 1970-01-02 1970-01-03 | \nlist 6 \n1 ;z ;1 ;z ;1 ;z ;\ncharacter character  | \nlist 2 \nE ;invalid 'times' argument ;\ndouble Date 1970-01-02 1970-01-02 | a a \ncomplex complex 0+1i 0+1i | \n"
+  },
+  {
+   "id": "rep03",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 0 \n\ninteger integer  | \nlist 2 \nE ;invalid 'times' argument ;\ndouble numeric 1 2 | a b \nlist 1 \n1 ;\ndouble numeric 1 2 1 2 | a b a b \ncharacter character  |  \ninteger integer 1 2 1 2 | \n"
+  },
+  {
+   "id": "rep04",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character character  |  \nlist 2 \nE ;invalid 'length.out' value ;\ninteger integer 1 2 | \ninteger factor u v u v | \nlist 2 \nE ;invalid 'times' argument ;\nlist 0 \n\ncomplex complex 0+1i 0+1i | \ninteger factor u v | \n"
+  },
+  {
+   "id": "rep05",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric  | \nlist 2 \nE ;cannot replicate NULL to a non-zero length ;\nNULL NULL  | \nlist 2 \nE ;invalid 'each' argument ;\nlogical logical TRUE | \nlist 2 \n1 ;z ;\nNULL NULL  | \ninteger integer 1 2 | \n"
+  },
+  {
+   "id": "rep06",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;invalid 'length.out' argument ;\nlist 2 \nE ;invalid 'length.out' value ;\ncomplex complex 0+1i | \nlist 1 \n ;\ncomplex complex 0+1i 0+1i | \nNULL NULL  | \nlogical logical TRUE | \nlist 2 a a \n1 ;1 ;\n"
+  },
+  {
+   "id": "rep07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric 1 1 | a a \nlist 0  \n\ncharacter character NA |  \ninteger integer 1 2 | \nlist 2 \nE ;invalid 'times' argument ;\nlist 2 \nE ;invalid 'length.out' value ;\ndouble numeric  |  \ncharacter character  | \n"
+  },
+  {
+   "id": "rep08",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 0  \n\nlist 2 \nE ;invalid 'length.out' value ;\nlist 2 \nE ;invalid 'times' argument ;\nNULL NULL  | \nlist 2 \nE ;invalid 'each' argument ;\nlist 1 a \n1 ;\nlist 2 \nE ;invalid 'length.out' value ;\nlist 2 \nE ;invalid 'times' argument ;\n"
+  },
+  {
+   "id": "rep09",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric 1 1 | \nlist 0 \n\ndouble numeric  | \ncharacter character  |  \ninteger Date 1970-01-02 1970-01-03 | \nlist 6 \n1 ;z ;1 ;z ;1 ;z ;\nlist 2 \nE ;invalid 'times' argument ;\nlist 2 \nE ;'list' object cannot be coerced to type 'double' ;\n"
+  },
+  {
+   "id": "rep10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;invalid 'length.out' value ;\nlist 2 \nE ;invalid 'times' argument ;\ndouble numeric 1 | \nlist 2 \nE ;invalid 'length.out' argument ;\ninteger integer 1 2 3 4 | \nlist 2 \nE ;invalid 'length.out' value ;\nlist 0  \n\ncharacter character  | \n"
+  },
+  {
+   "id": "rep11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character character NA NA |   \nlist 2 \nE ;invalid 'times' argument ;\ncharacter character NA NA |   \ninteger integer 1 2 | \nlist 0  \n\nlist 2 \nE ;invalid 'times' argument ;\nlist 1 a \n1 ;\ncharacter character  |  \n"
+  },
+  {
+   "id": "rep12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric 1 1 | a a \nlist 0 \n\nlist 2 \n ; ;\ndouble numeric 1 1 | \nlist 2 \nE ;invalid 'each' argument ;\nlist 0 \n\nlist 2 \nE ;cannot replicate NULL to a non-zero length ;\nlist 2 \nE ;invalid 'length.out' value ;\n"
+  },
+  {
+   "id": "rep13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;invalid 'times' argument ;\nlist 2 \nE ;invalid 'length.out' value ;\nlist 2 \nE ;invalid 'each' argument ;\nlist 2 \nE ;invalid 'times' argument ;\ndouble numeric  |  \nNULL NULL  | \nlist 0 \n\nlist 2 a a \n1 ;1 ;\n"
+  },
+  {
+   "id": "rep14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "complex complex 0+1i 0+1i | \ninteger Date 1970-01-02 1970-01-03 | \nlist 4 \n1 ;z ;1 ;z ;\ncharacter character  |  \nlist 0  \n\ninteger integer 1 2 | \nlist 2 \nE ;invalid 'length.out' value ;\ninteger Date 1970-01-02 1970-01-03 | \n"
+  },
+  {
+   "id": "rep15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \n1 ;z ;\nlist 2 \nE ;'list' object cannot be coerced to type 'double' ;\nlogical logical TRUE | \nNULL NULL  | \nlist 2 \nE ;invalid 'times' argument ;\nlist 2   \n ; ;\nlist 0  \n\nlist 1  \n ;\n"
+  },
+  {
+   "id": "rep16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double Date  |  \nlist 2 \nE ;invalid 'length.out' value ;\nlist 2 \nE ;invalid 'each' argument ;\ncharacter character  |  \ncomplex complex 0+1i | \nlist 2 \nE ;invalid 'length.out' value ;\nlogical logical  | \ncharacter character  | \n"
+  },
+  {
+   "id": "rep17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;invalid 'length.out' value ;\ncharacter character  | \nlist 1 a \n1 ;\ninteger integer 1 1 2 2 | \ncharacter character NA NA | \nlist 1  \n ;\nNULL NULL  | \nlist 2 \nE ;invalid 'times' argument ;\n"
+  },
+  {
+   "id": "rep18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 0  \n\nlist 2 \nE ;invalid 'length.out' value ;\ndouble Date 1970-01-02 | a \nlist 2 \nE ;'list' object cannot be coerced to type 'double' ;\nlogical logical TRUE TRUE | \nlist 0  \n\nlist 2 \nE ;invalid 'times' argument ;\nlist 2   \n ; ;\n"
+  },
+  {
+   "id": "rep19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer factor u v | \nlist 2 \nE ;invalid 'each' argument ;\nlist 0 \n\nlist 2 \nE ;invalid 'times' argument ;\nlist 2 \nE ;invalid 'times' argument ;\nlogical logical TRUE | \nlist 2 \nE ;invalid 'times' argument ;\ninteger integer 1 2 | \n"
+  },
+  {
+   "id": "complex00",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2 0 FALSE FALSE \n0.54030230586814 0.54030230586814 0.54030230586814 0.841470984807897 0.841470984807897 0.841470984807897 FALSE FALSE FALSE FALSE FALSE FALSE \n1 1 0 0 FALSE FALSE FALSE FALSE \nE cannot replicate NULL to a non-zero length \nNA NA TRUE FALSE \nE invalid length \nE non-numeric argument to binary operator \nNA NA TRUE FALSE \n"
+  },
+  {
+   "id": "complex01",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E cannot replicate NULL to a non-zero length \nE non-numeric argument to binary operator \nInf -Inf Inf Inf FALSE FALSE FALSE FALSE \n-0.416146836547142 0.909297426825682 FALSE FALSE \nE non-numeric argument to binary operator \nNaN NaN TRUE TRUE \nNaN NaN TRUE TRUE \nE non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "complex02",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E attempt to replicate non-vector \nE non-numeric argument to binary operator \nNA NA TRUE FALSE \nE attempt to replicate non-vector \nE non-numeric argument to binary operator \nInf -Inf FALSE FALSE \nNA NA NA NA TRUE TRUE FALSE FALSE \nE cannot replicate NULL to a non-zero length \n"
+  },
+  {
+   "id": "complex03",
+   "status": 0,
+   "stderr": "",
+   "stdout": "-0.54030230586814 0.841470984807897 FALSE FALSE \nE non-numeric argument to binary operator \nNaN NaN TRUE TRUE \n0 -0 0 0 FALSE FALSE FALSE FALSE \nNaN NaN TRUE TRUE \nE attempt to replicate non-vector \nE non-numeric argument to binary operator \nNA NA TRUE FALSE \n"
+  },
+  {
+   "id": "complex04",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NA NA NA NA NA NA TRUE TRUE TRUE FALSE FALSE FALSE \nE non-numeric argument to binary operator \nE attempt to replicate non-vector \n-0.54030230586814 -0.54030230586814 -0.841470984807897 -0.841470984807897 FALSE FALSE FALSE FALSE \nE cannot replicate NULL to a non-zero length \nE attempt to replicate non-vector \n-0.832293673094285 1.81859485365136 FALSE FALSE \nE cannot replicate NULL to a non-zero length \n"
+  },
+  {
+   "id": "complex05",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 0 0 FALSE FALSE FALSE FALSE \nE cannot replicate NULL to a non-zero length \n1.08060461173628 1.68294196961579 FALSE FALSE \nNA NA TRUE FALSE \n0.54030230586814 -0.416146836547142 0.841470984807897 0.909297426825682 FALSE FALSE FALSE FALSE \n1 0 FALSE FALSE \nNA NA NA NA NA NA TRUE TRUE TRUE FALSE FALSE FALSE \nE cannot replicate NULL to a non-zero length \n"
+  },
+  {
+   "id": "complex06",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NA NA TRUE FALSE \nE attempt to replicate non-vector \nE non-numeric argument to binary operator \nE non-numeric argument to binary operator \nE non-numeric argument to binary operator \nNA NA NA NA TRUE TRUE FALSE FALSE \nNA NA TRUE FALSE \nE non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "complex07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NA NA NA NA NA NA TRUE TRUE TRUE FALSE FALSE FALSE \nE non-numeric argument to binary operator \n-0.832293673094285 1.81859485365136 FALSE FALSE \nE non-numeric argument to binary operator \nE invalid length \nNaN NaN NaN NaN TRUE TRUE TRUE TRUE \nE attempt to replicate non-vector \nNA NA TRUE FALSE \n"
   }
  ],
  "file": "rill-tests/vec/test_22748.R",

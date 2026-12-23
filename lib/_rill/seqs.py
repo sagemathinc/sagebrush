@@ -223,9 +223,9 @@ def seq(sess, call, args):
             one = RVector("integer", [1])
             return _colon(sess, None, from_ if from_ is not None else one, to if to is not None else one, call)
         return _seq_by(from_, to, by, call, sess)
-    if along is not None and lo is not None and n and from_ is None and to is None and by is None:
-        # (any length.out beside along.with gives doubles, R 4.5.3: typeof(seq(length.out = NULL, along.with = 1L))
-        # is "double"; none is integer(0))
+    if (along is not None and lo is not None or extra) and n and from_ is None and to is None and by is None:
+        # (any other argument beside length.out or along.with gives doubles, R 4.5.3: typeof(seq(length.out = NULL,
+        # along.with = 1L)) and typeof(seq(length.out = 3, zz = 1)) are "double"; none is integer(0))
         with mem.reserve(n, "double"):
             return RVector("double", [float(i) for i in range(1, n + 1)])
     return _seq_length(from_, to, by, lo if along is None else None, n, call, sess)
@@ -267,7 +267,7 @@ def _dated(sess, call, date_from, date_to, by, lo, n, dated):
 
 def _dated_ends(sess, call, date_from, from_, to, n, dated):
     """seq.default(from, to, length.out = n) and its kin, n past 2, with no by and an end that is a Date, not the first
-    argument: the days, as doubles, or where the ends are equal n copies of from (R 4.5.3)."""
+    argument: whole days from from, as doubles, or where the ends are equal n copies of from (R 4.5.3)."""
     from .dates import restore
     if from_ is not None and to is not None:
         mc = _method_call(call, "seq.default")
@@ -282,6 +282,13 @@ def _dated_ends(sess, call, date_from, from_, to, n, dated):
                 return restore(out, date_from)
         if not all(dated):
             raise plain_error(NO_DATE_FROM if dated[0] else NO_DATE_DIVIDE)
+        if n <= LONGEST:
+            # (each date between is from plus a time, which is rounded to days, halves to even: R 4.5.3, from day 1 to
+            # day 4 in five dates is 1 2 3 3 4)
+            a, b = float(from_.data[0]), float(to.data[0])
+            step = (b - a) / (n - 1)
+            with mem.reserve(n, "double"):
+                return RVector("double", [a, *(a + round(i * step) for i in range(1, n - 1)), b])
     ends = (v if v is None else RVector("double", [float(e) if e is not None else None for e in v.data])
             for v in (from_, to))
     return _seq_length(*ends, None, None, n, call, sess)
@@ -428,10 +435,14 @@ _CONV = {"logical": bool, "integer": int, "double": float}
 
 
 def _end(v):
-    """A copy of a seq end (one element), with its name."""
+    """A copy of a seq end (one element), with its name or its shape."""
     nm = _names(v)
     with mem.reserve(1, v.type, *([(1, "character")] if nm is not None else [])):
         out = RVector(v.type, list(v.data))
+        if v.attrs and "dim" in v.attrs:
+            # (a one-cell matrix stays one: seq(matrix(1), 1, by = 1), R 4.5.3)
+            out.attrs = {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}
+            return out
         if nm is not None:
             out.attrs = {"names": RVector("character", list(nm.data))}
         return out

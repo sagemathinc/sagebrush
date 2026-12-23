@@ -137,3 +137,149 @@ f<-function(d) stop("x",domain={cat("in\n");d}); M(f(NA))
 f<-function() stop("x",domain=NA); f()
 #-- p073
 f<-function() stop("x",domain="R-base"); f()
+#-- domain00
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(TRUE, domain=c(NA,1)))
+k(stop(domain=NaN))
+k(stop(domain=""))
+k(stop(c("p",NA), c("p",NA), c("p",NA), call.=TRUE))
+k(stop("a", c("p",NA)))
+k(stop(domain=NA_character_))
+k(stop(domain=list(2)))
+k(stop("", domain=NA, "a", as.Date(1)))
+#-- domain01
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(1:2, TRUE, domain=NA_character_))
+k(stop(TRUE, factor("q"), TRUE, domain=NaN))
+k(stop(domain=NULL, factor("q")))
+k(stop(c("p",NA), character(), character()))
+k(stop(character(), c(a="x"), domain=character()))
+k(stop(domain=c(NA,1), 1.5))
+k(stop(as.Date(1), domain=NA, call.=TRUE))
+k(stop(TRUE, c(a="x"), ""))
+#-- domain02
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(domain=c(NA,1), c("p",NA)))
+k(stop(as.Date(1), "a"))
+k(stop(domain="R", TRUE, factor("q"), call.=0))
+k(stop(c(a="x"), domain=c(NA,1), call.=NA, ""))
+k(stop(domain="R"))
+k(stop(c("p",NA), domain=NA, c("p",NA)))
+k(stop("a", "a"))
+k(stop(call.=TRUE, c(a="x"), NA, NA))
+#-- domain03
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(NULL, character(), domain=""))
+k(stop(domain="", c(a="x"), 1.5))
+k(stop(call.="F"))
+k(stop(domain=character(), c("p",NA), call.=NA, character()))
+k(stop(1:2, domain=""))
+k(stop(call.=TRUE, domain=NA_character_, ""))
+k(stop(c("p",NA), NA, as.Date(1)))
+k(stop(call.=TRUE, 1:2, c("p",NA), domain=NULL))
+#-- domain04
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(call.=FALSE, domain=1))
+k(stop(TRUE, factor("q"), domain=FALSE))
+k(stop(c(a="x"), NULL))
+k(stop(as.Date(1), c("p",NA), call.=TRUE))
+k(stop(domain=c(NA,1), c("p",NA), c("p",NA), "a"))
+k(stop(NA, 1:2, "", domain=NaN))
+k(stop("a", domain=NA_character_))
+k(stop("", NA, NULL))
+#-- domain05
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(NULL, c("p",NA), domain="", "a"))
+k(stop(domain=c(NA,1), 1:2, 1.5, c(a="x")))
+k(stop(as.Date(1), "a", call.=TRUE))
+k(stop(c("p",NA)))
+k(stop(domain=NA, 1.5, 1.5))
+k(stop(character(), factor("q"), call.=TRUE, TRUE))
+k(stop(call.=0, c("p",NA), "", factor("q"), domain=NaN))
+k(stop(1.5, domain=FALSE, TRUE))
+#-- domain06
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(c(a="x"), c(a="x"), TRUE))
+k(stop(domain=c(NA,1), "", call.=TRUE))
+k(stop(call.=TRUE, domain=FALSE))
+k(stop(call.="F", domain=1))
+k(stop(factor("q"), ""))
+k(stop(character(), TRUE, ""))
+k(stop(call.=TRUE, as.Date(1)))
+k(stop())
+#-- domain07
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop("", domain=NaN))
+k(stop(c("p",NA), c("p",NA), domain=character()))
+k(stop(domain=FALSE))
+k(stop(character(), call.=FALSE, domain="R"))
+k(stop(domain=NULL, TRUE, 1.5, 1:2))
+k(stop(NA))
+k(stop(c(a="x"), domain="R"))
+k(stop(TRUE, call.="F"))
+#-- domain08
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(domain=1))
+k(stop(c("p",NA), character(), call.=TRUE, 1.5, domain=NULL))
+k(stop(domain=character(), "a", character(), as.Date(1)))
+k(stop(domain=NA_character_, NULL))
+k(stop(c(a="x"), domain=""))
+k(stop(factor("q"), NULL, domain=character(), call.=TRUE))
+k(stop(domain=c(NA,1)))
+k(stop(factor("q"), "", c(a="x")))
+#-- domain09
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(NULL, c(a="x")))
+k(stop(call.=NA, domain=NaN))
+k(stop(domain=c(NA,1), TRUE, "", factor("q")))
+k(stop(TRUE, 1.5, TRUE))
+k(stop(domain=NULL, TRUE))
+k(stop(domain=character()))
+k(stop(domain=c(NA,1), character()))
+k(stop(domain=1, call.=FALSE))
+#-- domain10
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop("", domain=1))
+k(stop(NA, factor("q"), domain=NULL, c("p",NA)))
+k(stop(domain=NULL))
+k(stop("a"))
+k(stop(factor("q"), "a", domain=NULL, c("p",NA)))
+k(stop(factor("q"), "a", as.Date(1), domain=""))
+k(stop(domain=c(NA,1), call.=TRUE))
+k(stop(call.=NA, as.Date(1)))
+#-- domain11
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(call.=TRUE, domain="", 1:2))
+k(stop(1.5, domain="", call.=FALSE))
+k(stop(TRUE, c(a="x"), c(a="x"), domain=NULL))
+k(stop(1:2, 1.5, 1.5, domain=""))
+k(stop(character(), domain=NA_character_, "a", call.=NA))
+k(stop(domain=NA_character_, call.=0))
+k(stop(1:2, 1:2, as.Date(1)))
+k(stop(domain=NA, NA))
+#-- domain12
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(call.=FALSE, domain=list(2)))
+k(stop(call.=0, domain="R"))
+k(stop(domain="", character(), "", "a"))
+k(stop("", factor("q"), domain="R", ""))
+k(stop(domain=character(), call.=TRUE))
+k(stop(domain=character(), NULL))
+k(stop(domain="", 1:2, call.=FALSE, 1.5, c("p",NA)))
+k(stop("a", "a", domain=character()))
+#-- domain13
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(character()))
+k(stop(NULL, "a", NA, domain=NA))
+k(stop(1.5, domain=FALSE))
+k(stop(domain=NA))
+k(stop(domain=1, call.="F"))
+k(stop(TRUE, c(a="x"), NULL))
+k(stop(1:2, domain=c(NA,1), "a"))
+k(stop(as.Date(1), call.=NA, 1.5, NULL, domain="R"))
+#-- domain14
+k <- function(x) {r <- tryCatch(suppressWarnings(x), error=function(e) list("E", conditionMessage(e))); if (is.list(r)) {cat("list", length(r), names(r), "\n"); for (i in seq_along(r)) cat(as.character(r[[i]]), ";"); cat("\n")} else cat(typeof(r), class(r), dim(r), as.character(r), "|", names(r), "\n")}
+k(stop(call.="F", as.Date(1), "a"))
+k(stop(domain=NULL, 1:2, character(), factor("q")))
+k(stop(domain=FALSE, call.=TRUE, as.Date(1), factor("q")))
+k(stop(domain=NA, as.Date(1), c("p",NA)))

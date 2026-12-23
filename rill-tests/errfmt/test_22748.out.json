@@ -323,6 +323,96 @@
    "status": 1,
    "stderr": "Error in f() : x\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "domain00",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ; ;\nlist 2 \nE ; ;\nlist 2 \nE ;pNApNApNA ;\nlist 2 \nE ;apNA ;\nlist 2 \nE ; ;\nlist 2 \nE ; ;\nlist 2 \nE ;a1970-01-02 ;\n"
+  },
+  {
+   "id": "domain01",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;c(\"1\", \"2\")TRUE ;\nlist 2 \nE ;TRUEqTRUE ;\nlist 2 \nE ;q ;\nlist 2 \nE ;pNA ;\nlist 2 \nE ;missing value where TRUE/FALSE needed ;\nlist 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ;1970-01-02 ;\nlist 2 \nE ;TRUEx ;\n"
+  },
+  {
+   "id": "domain02",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ;1970-01-02a ;\nlist 2 \nE ;TRUEq ;\nlist 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ; ;\nlist 2 \nE ;c(\"p\", NA)c(\"p\", NA) ;\nlist 2 \nE ;aa ;\nlist 2 \nE ;xNANA ;\n"
+  },
+  {
+   "id": "domain03",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ; ;\nlist 2 \nE ;x1.5 ;\nlist 2 \nE ; ;\nlist 2 \nE ;missing value where TRUE/FALSE needed ;\nlist 2 \nE ;12 ;\nlist 2 \nE ; ;\nlist 2 \nE ;pNANA1970-01-02 ;\nlist 2 \nE ;12pNA ;\n"
+  },
+  {
+   "id": "domain04",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ; ;\nlist 2 \nE ;invalid 'domain' value ;\nlist 2 \nE ;x ;\nlist 2 \nE ;1970-01-02pNA ;\nlist 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ;NAc(\"1\", \"2\") ;\nlist 2 \nE ;a ;\nlist 2 \nE ;NA ;\n"
+  },
+  {
+   "id": "domain05",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;pNAa ;\nlist 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ;1970-01-02a ;\nlist 2 \nE ;pNA ;\nlist 2 \nE ;1.51.5 ;\nlist 2 \nE ;qTRUE ;\nlist 2 \nE ;c(\"p\", NA)q ;\nlist 2 \nE ;invalid 'domain' value ;\n"
+  },
+  {
+   "id": "domain06",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;xxTRUE ;\nlist 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ; ;\nlist 2 \nE ; ;\nlist 2 \nE ;q ;\nlist 2 \nE ;TRUE ;\nlist 2 \nE ;1970-01-02 ;\nlist 2 \nE ; ;\n"
+  },
+  {
+   "id": "domain07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ; ;\nlist 2 \nE ;missing value where TRUE/FALSE needed ;\nlist 2 \nE ; ;\nlist 2 \nE ; ;\nlist 2 \nE ;TRUE1.512 ;\nlist 2 \nE ;NA ;\nlist 2 \nE ;x ;\nlist 2 \nE ;TRUE ;\n"
+  },
+  {
+   "id": "domain08",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ; ;\nlist 2 \nE ;pNA1.5 ;\nlist 2 \nE ;missing value where TRUE/FALSE needed ;\nlist 2 \nE ;character(0) ;\nlist 2 \nE ;x ;\nlist 2 \nE ;missing value where TRUE/FALSE needed ;\nlist 2 \nE ; ;\nlist 2 \nE ;qx ;\n"
+  },
+  {
+   "id": "domain09",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;x ;\nlist 2 \nE ; ;\nlist 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ;TRUE1.5TRUE ;\nlist 2 \nE ;TRUE ;\nlist 2 \nE ; ;\nlist 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ; ;\n"
+  },
+  {
+   "id": "domain10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;invalid 'domain' value ;\nlist 2 \nE ;NAqpNA ;\nlist 2 \nE ; ;\nlist 2 \nE ;a ;\nlist 2 \nE ;qapNA ;\nlist 2 \nE ;qa1970-01-02 ;\nlist 2 \nE ; ;\nlist 2 \nE ;1970-01-02 ;\n"
+  },
+  {
+   "id": "domain11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;12 ;\nlist 2 \nE ;1.5 ;\nlist 2 \nE ;TRUExx ;\nlist 2 \nE ;121.51.5 ;\nlist 2 \nE ;character(0)a ;\nlist 2 \nE ; ;\nlist 2 \nE ;12121970-01-02 ;\nlist 2 \nE ;NA ;\n"
+  },
+  {
+   "id": "domain12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ; ;\nlist 2 \nE ; ;\nlist 2 \nE ;a ;\nlist 2 \nE ;q ;\nlist 2 \nE ; ;\nlist 2 \nE ;missing value where TRUE/FALSE needed ;\nlist 2 \nE ;121.5pNA ;\nlist 2 \nE ;missing value where TRUE/FALSE needed ;\n"
+  },
+  {
+   "id": "domain13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ; ;\nlist 2 \nE ;character(0)aNA ;\nlist 2 \nE ;invalid 'domain' value ;\nlist 2 \nE ; ;\nlist 2 \nE ; ;\nlist 2 \nE ;TRUEx ;\nlist 2 \nE ;'length = 2' in coercion to 'logical(1)' ;\nlist 2 \nE ;1970-01-021.5 ;\n"
+  },
+  {
+   "id": "domain14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list 2 \nE ;1970-01-02a ;\nlist 2 \nE ;12q ;\nlist 2 \nE ;invalid 'domain' value ;\nlist 2 \nE ;1970-01-02c(\"p\", NA) ;\n"
   }
  ],
  "file": "rill-tests/errfmt/test_22748.R",

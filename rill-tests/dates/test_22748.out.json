@@ -809,6 +809,102 @@
    "status": 0,
    "stderr": "",
    "stdout": "integer 1000 1001 \n"
+  },
+  {
+   "id": "length00",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric 0 0 1 | \ndouble numeric 0 0 -1 | \ndouble numeric -1 -1 0 | \ndouble numeric -1 -1 -2 | \ndouble numeric -2 -2 -1 | \ndouble numeric -3 -3 -2 | \ndouble numeric 3 3 4 | \ndouble numeric 4 4 5 | \n"
+  },
+  {
+   "id": "length01",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric 0 0 1 2 2 2 3 4 4 4 5 | \ndouble numeric 5 5 4 3 3 3 2 1 1 1 0 | \ndouble numeric 0 0 -1 -2 -2 -2 -3 -4 -4 -4 -5 | \ndouble numeric -5 -5 -4 -3 -3 -3 -2 -1 -1 -1 0 | \ndouble numeric -5 -4 -3 -2 -1 0 1 2 3 4 5 | \ndouble numeric 0.25 1.25 2.25 3.25 | \ndouble numeric 0.5 1.5 2.5 3.5 | \ndouble numeric 0.5 0.5 1.5 2.5 2.5 3 | \n"
+  },
+  {
+   "id": "length02",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric -0.5 -0.5 -0.5 -0.5 0.5 0.5 0.5 | \ndouble numeric 10000000000 10000000000 10000000001 10000000002 10000000002 | \ndouble numeric 0 0 0 0 0.10000000000000001 | \ndouble numeric 0 0 0 0 0 0 1 1 1 1 1 | \ndouble Date 0 0.5 1 | \ndouble Date 1 3.6666666666666665 6.333333333333333 9 | \ndouble Date 1 1.75 2.5 3.25 4 | \ndouble numeric 2 2 1 | \n"
+  },
+  {
+   "id": "length03",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric 2 2 1 | \ndouble numeric 2 2 1 | \ndouble numeric 2 2 1 | \ndouble numeric 2 2 1 | \ndouble numeric 1 2 3 3 4 | \ndouble numeric 1 2 3 3 4 | \ndouble numeric 1 2 3 3 4 | \ndouble numeric 1 4 6 9 | \n"
+  },
+  {
+   "id": "length04",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric 9 6 4 1 | \ndouble numeric 1 5 9.5 | \ndouble numeric 1 4 6 9 | \ndouble numeric 1 4 6 9 | \ndouble numeric 1 4 6 9 | \ndouble numeric 1 2 3 4 | \ndouble numeric 1 2 3 4 | \ndouble numeric -2 -1 0 1 | \n"
+  },
+  {
+   "id": "mixed00",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E 'from' must be a finite number \ninteger Date 2 1 | \nE can only subtract from \"Date\" objects \nE 'to' must be of length 1 \nE non-numeric argument to mathematical function \ndouble numeric NaN | \nE / not defined for \"Date\" objects \nE 'length.out' must be a non-negative number \n"
+  },
+  {
+   "id": "mixed01",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E can only subtract from \"Date\" objects \ninteger Date 1 2 | \ninteger integer  | \ninteger integer 1 2 3 | \ndouble Date 2 1.5 1 | \nE given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified \ndouble numeric 1 3 5 | \ndouble Date 4 6 8 | \n"
+  },
+  {
+   "id": "mixed02",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified \ndouble numeric 2 2 | \nE 'length.out' must be a non-negative number \ninteger Date 1 | \ndouble Date 1 1.5 | \nE too many arguments \nE 'length.out' must be of length 1 \ninteger Date 1 | \n"
+  },
+  {
+   "id": "mixed03",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified \nE 'to' must be of length 1 \nE 'length.out' must be a finite number \ninteger integer 2 | \ninteger integer -2 -1 0 | \nE non-numeric argument to mathematical function \nE 'length.out' must be of length 1 \nE 'length.out' must be of length 1 \n"
+  },
+  {
+   "id": "mixed04",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer integer 1 | \ninteger integer 1 | \nE 'length.out' must be of length 1 \ndouble Date -3 -1 1 | \nE too many arguments \nE 'length.out' must be a non-negative number \ndouble numeric 0 1 | \nE given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified \n"
+  },
+  {
+   "id": "mixed05",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double Date 0 | \nE 'from' must be a finite number \nE given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified \ninteger Date 0 | \ndouble numeric 1 2 3 | \nE too many arguments \nE without 'by', when one of 'to', 'from' is missing, 'length.out' / 'along.with' must be specified \nE too many arguments \n"
+  },
+  {
+   "id": "mixed06",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer integer 5 7 9 | \ninteger integer  | \ninteger integer 1 0 -1 -2 | \nE can only subtract from \"Date\" objects \nE too many arguments \ndouble numeric 1 2 3 | \ninteger Date 4 5 6 | \ndouble numeric 1 3 5 | \n"
+  },
+  {
+   "id": "mixed07",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double Date 0 | \ndouble numeric 6 5 | \nE wrong sign in 'by' argument \ninteger integer  | \ndouble numeric -2 -1 | \ninteger Date 0 | \nE / not defined for \"Date\" objects \ninteger integer  | \n"
+  },
+  {
+   "id": "mixed08",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E 'to' must be a finite number \nE wrong sign in 'by' argument \nE without 'by', when one of 'to', 'from' is missing, 'length.out' / 'along.with' must be specified \nE too many arguments \nE given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified \ndouble numeric 0 0 0 | \nE 'to' must be of length 1 \nE given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified \n"
+  },
+  {
+   "id": "mixed09",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer integer  | \nE given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified \nE non-numeric argument to mathematical function \nE 'length.out' must be a non-negative number \ninteger Date  | \nE / not defined for \"Date\" objects \nE given 'by', exactly two of 'to', 'from' and 'length.out' / 'along.with' must be specified \ninteger integer  | \n"
+  },
+  {
+   "id": "mixed10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double numeric 2 2 1 | \nE 'from' must be of length 1 \nE non-numeric argument to mathematical function \nE 'length.out' must be a non-negative number \ndouble numeric 1.5 | \nE 'by' must be a finite number \ndouble numeric 2.5 1.75 1 | \nE can only subtract from \"Date\" objects \n"
   }
  ],
  "file": "rill-tests/dates/test_22748.R",
