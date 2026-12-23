@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
@@ -769,8 +769,8 @@ newBuiltinModule("sys", (m) => {
     if (!isType(t)) raise(T.TypeError, `_clear_type_descriptors() argument must be type, not ${typeName(t)}`);
     // (a builtin type, object's among them, as CPython's: immutable)
     if ((t as any).$heap !== true) raise(T.TypeError, "argument is immutable");
-    t.$dict.delete("__dict__");
-    t.$dict.delete("__weakref__");
+    classDelete(t, "__dict__");
+    classDelete(t, "__weakref__");
     // (and the __dict__ descriptor the class's __dict__ view shows for the first class giving a __dict__: types.ts)
     (t as any).$dictDescrCleared = true;
     bumpVersion(t);

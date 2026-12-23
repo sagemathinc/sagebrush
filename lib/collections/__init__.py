@@ -631,20 +631,16 @@ class defaultdict(dict):
     def __repr__(self):
         f = _factory.__get__(self)
         fr = "None" if f is None else getattr(f, "__qualname__", None) and repr(f) or repr(f)
-        return "%s(%s, %s)" % (self.__class__.__name__, fr, dict.__repr__(self))
+        return "%s(%s, %s)" % (type(self).__name__, fr, dict.__repr__(self))
 
     def copy(self):
-        return self.__class__(_factory.__get__(self), self)
+        return type(self)(_factory.__get__(self), self)
 
     __copy__ = copy
 
-    # (dict | defaultdict: a defaultdict with this one's factory, as CPython's, #10533)
+    # (either way round, a dict of the defaultdict's own type and factory, the left one's if both are, #10533)
     def __ror__(self, other):
-        if not isinstance(other, dict):
-            return NotImplemented
-        new = self.__class__(_factory.__get__(self), other)
-        new.update(self)
-        return new
+        return _union(other, self)
 
     def __reduce__(self, /):
         # CPython's: the factory as the argument, the items after, no state (a subclass's attributes aren't kept)
@@ -669,11 +665,17 @@ class defaultdict(dict):
                 setattr(self, k, v)
 
     def __or__(self, other):
-        if not isinstance(other, dict):
-            return NotImplemented
-        new = self.copy()
-        new.update(other)
-        return new
+        return _union(self, other)
+
+
+# (CPython's defdict_or: by the operands' types, never a __class__ of theirs, and dict's own update)
+def _union(left, right):
+    d, other = (left, right) if issubclass(type(left), defaultdict) else (right, left)
+    if not issubclass(type(other), dict):
+        return NotImplemented
+    new = type(d)(_factory.__get__(d), left)
+    dict.update(new, right)
+    return new
 
 
 _factory = defaultdict.__dict__["default_factory"]

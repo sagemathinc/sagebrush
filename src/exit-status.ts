@@ -36,24 +36,22 @@ export function exitCode(c: any): number {
 // A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
 // exception's MRO defines code or __getattribute__, that is asked (a property, a class attribute, an override);
 // otherwise SystemExit's own member, which is never missing (deleted or never set, it is None: a __getattr__ isn't
-// asked), the status this runtime keeps (exc.$code).  If the lookup raises, that kept status, as before: the runtime's
-// lookup doesn't yet model every case CPython's does (super().code, a descriptor-bound __getattribute__, #16428's
-// review), so a raise isn't taken as the program's own.  src/cli.ts, src/exit-status.ts and
+// asked), the status this runtime keeps (exc.$code).  If the lookup raises, the
+// status is the exception itself, written as text, as CPython's; but where a class has its own __getattribute__, that
+// kept status: the runtime doesn't model every descriptor-bound one (#16428's review).  src/cli.ts, src/exit-status.ts and
 // src/notebook-session.ts (the cell's and the kernel's) each have this rule.
 function systemExitCode(exc: any): any {
-  let asked = false;
+  let asked = false, custom = false;
   for (const c of R.typeOf(exc).$mro) {
     if (c === R.T.SystemExit) break;
-    if (c.$dict.get("code") !== undefined || c.$dict.get("__getattribute__") !== undefined) {
-      asked = true;
-      break;
-    }
+    if (c.$dict.get("code") !== undefined) asked = true;
+    if (c.$dict.get("__getattribute__") !== undefined) asked = custom = true;
   }
   if (!asked) return exc.$code ?? null;
   try {
     return R.getattr(exc, "code");
   } catch {
-    return exc.$code ?? null;
+    return custom ? (exc.$code ?? null) : exc;
   }
 }
 

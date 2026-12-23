@@ -727,6 +727,8 @@ function sourceOf(src: any, fn: string): [string, string] {
   // (a str subclass's own characters, #17766)
   if (src instanceof Obj.PrimBox && typeof src.$v === "string") src = src.$v;
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
+  // (its UTF-8 first, as CPython's: a lone surrogate's UnicodeEncodeError, and nothing runs)
+  if (/\p{Surrogate}/u.test(src)) Ty.encode(src);
   return [src, "<string>"];
 }
 

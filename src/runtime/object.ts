@@ -283,6 +283,25 @@ export function bumpVersion(cls: PyType) {
   for (const s of cls.$subclasses) bumpVersion(s);
 }
 
+// The first name of each class's dict that was added after the class was made: the class's __dict__ view shows its slot
+// for the instances' __dict__ before it, where CPython's type_new puts it (types.ts's ClassMap)
+const firstAdded = new WeakMap<PyType, string>();
+export const firstAddedName = (cls: PyType): string | undefined => firstAdded.get(cls);
+export function classSet(cls: PyType, name: string, value: any): void {
+  if (!cls.$dict.has(name) && !firstAdded.has(cls)) firstAdded.set(cls, name);
+  cls.$dict.set(name, value);
+}
+export function classDelete(cls: PyType, name: string): boolean {
+  if (firstAdded.get(cls) === name) {
+    // (the one added after it, if any, is now the first)
+    const names = [...cls.$dict.keys()];
+    const next = names[names.indexOf(name) + 1];
+    if (next === undefined) firstAdded.delete(cls);
+    else firstAdded.set(cls, next);
+  }
+  return cls.$dict.delete(name);
+}
+
 export function setTypeAttr(cls: PyType, name: string, value: any) {
   if (cls.$ctor === null && cls.$module === "builtins") raise(T.TypeError, `cannot set '${name}' attribute of immutable type '${cls.$name}'`);
   // a data descriptor of the metaclass takes it (type's __name__,
@@ -298,7 +317,7 @@ export function setTypeAttr(cls: PyType, name: string, value: any) {
     // (a data descriptor with no __set__, a delete-only one: CPython's AttributeError, never the class's dict)
     if (lookupType(typeOf(d), "__delete__") !== undefined) raise(T.AttributeError, "__set__");
   }
-  cls.$dict.set(name, value);
+  classSet(cls, name, value);
   bumpVersion(cls);
 }
 
@@ -320,7 +339,7 @@ export function delTypeAttr(cls: PyType, name: string) {
     }
     if (lookupType(typeOf(d), "__set__") !== undefined) raise(T.AttributeError, "__delete__");
   }
-  if (!cls.$dict.delete(name)) raise(T.AttributeError, `type object '${cls.$name}' has no attribute '${name}'`);
+  if (!classDelete(cls, name)) raise(T.AttributeError, `type object '${cls.$name}' has no attribute '${name}'`);
   bumpVersion(cls);
 }
 

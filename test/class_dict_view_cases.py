@@ -73,3 +73,78 @@ t = t"{x:\N{GREATER-THAN SIGN}8}"
 print(repr(t.interpolations[0].format_spec))
 def ann(a: f"{x:\N{GREATER-THAN SIGN}4}"): pass
 print(ann.__annotations__)
+
+# the review's: a class's __dict__ is one live dict, its keys, values, items and iterators too
+class C:
+    a = 1
+    b = 2
+v = vars(C)
+ks, its, vs, rv, it = v.keys(), v.items(), v.values(), reversed(v), iter(v)
+next(it)
+C.x = 99
+print("x" in ks, ("x", 99) in its, 99 in vs, len(ks) == len(v), v == vars(C), next(reversed(v)))
+for f in (lambda: next(it), lambda: next(rv)):
+    try: f()
+    except RuntimeError as e: print(e)
+names = [k for k in v if k in ("a", "b", "x", "y", "__dict__")]
+print(names)
+C.y = 1
+del C.x
+print([k for k in v if k in ("a", "b", "x", "y", "__dict__")])
+C.x = 5
+del C.a
+C.a = 0
+print([k for k in reversed(v) if k in ("a", "b", "x", "y", "__dict__")])
+del C.y, C.x, C.a
+C.z = 0
+print([k for k in v.keys() if k in ("a", "b", "z", "__dict__")], [k for k, _ in v.items()] == list(v), len(list(v.values())) == len(v))
+it = iter(v)
+for k in it: C.b = 3
+print(v["b"], next(it, "end"))
+C.d = vars(C)
+print(repr(C.d).count("mappingproxy({...})"), str(C.d).count("{...}"), repr(vars(C)["__dict__"]))
+class Leak:
+    def __eq__(self, o):
+        self.o = o
+        return True
+leak = Leak()
+vars(C) == leak
+leak.o["q"] = 4
+print(C.q, leak.o.pop("q"), "q" in vars(C))
+class Slots:
+    __slots__ = ("p", "__dict__")
+print([k for k in vars(Slots) if k in ("p", "__dict__", "__slots__")], "__dict__" in vars(C), "__dict__" in vars(type("K", (C,), {})), "__dict__" in vars(int))
+print(vars(C).copy() == dict(vars(C)), type(vars(C).copy()).__name__, len({**vars(C)}) == len(vars(C)), (vars(C) | {"zz": 1})["zz"], ({"zz": 1} | vars(C))["b"])
+
+# defaultdict's | goes by the operands' types and dict's own update, and __ror__ called by name by the other's factory
+D = type("D", (dd,), {"update": lambda *a: None})
+print(dict({"x": 0} | D(int, x=1, y=2)), dict(D(int, x=1, y=2) | {"x": 5}))
+D = type("D", (dd,), {"__class__": property(lambda s: dict)})
+print(dict({} | D(int, a=1)), type({} | D(int, a=1)).__name__, type(D(int).copy()).__name__, repr(D(int, a=1)))
+print(dd(list).__ror__(dd(int)).default_factory.__name__, dd(list).__or__(dd(int)).default_factory.__name__, dd(list).__ror__({}).default_factory.__name__)
+print(type(dd(list).__ror__(DD(int))).__name__, dd(list, a=1).__ror__(dd(int, a=2)))
+
+# SystemExit.code is a member; a second __init__ with no arguments keeps it
+print(type(SystemExit.code).__name__, SystemExit.code)
+e = SystemExit(7)
+e.__init__()
+print(e.code, e.args)
+e.__init__(1, 2)
+print(e.code)
+del e.code
+del e.code
+vars(e)["code"] = 3
+print(e.code, SystemExit.code.__get__(e))
+class E(SystemExit): __slots__ = ("code",)
+try: E(7).code
+except AttributeError as e: print(e)
+
+# source with a lone surrogate, a str's or a str subclass's: its UTF-8 first, so nothing runs
+for T in (str, S, Odd):
+    for f in (exec, eval, lambda s: compile(s, "f", "exec"), ast.parse):
+        try: print("ran", f(T("print('\ud800')")))
+        except UnicodeEncodeError as e: print(e)
+for s in ("a\ud800", "\U0001f600\udfff"):
+    try: eval(S(s))
+    except UnicodeEncodeError as e: print(e.start, e.end)
+print(eval(S("len('\U0001f600')")))
