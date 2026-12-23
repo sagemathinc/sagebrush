@@ -2132,8 +2132,8 @@ class NumberFieldElement(_RationalValue):
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
                 y = self._K._embedded_image(other)
-                if y is not None:
-                    return y
+                if y is not None and (any(other._c[1:]) or self._K.has_coerce_map_from(other._K)):
+                    return y  # (a rational element too only where the fields have a map)
                 if _cyclo_maps(other._K, self._K):
                     return _more()._cyclo_embed(_cyclo_order(other._K), other._c, self._K)
                 raise TypeError("no coercion between different number fields")
