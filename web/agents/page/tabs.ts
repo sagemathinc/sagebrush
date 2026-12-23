@@ -52,7 +52,9 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
     a = was ?? ({ ...art } as TabArt);
     // (the tree's: beside the tab shown, or in the preview tab's place, that tab gone)
     let at = how.preview || how.pin ? thread.artifacts.findIndex((x) => x.id === openArtifact) + 1 : 0;
-    const old = how.preview ? (thread.artifacts as TabArt[]).find((x) => x.preview && x.id !== art.id) : undefined;
+    // (two pages of this chat may each have had a preview tab: this one takes the place of one, any other is kept)
+    const [old, ...more] = how.preview ? (thread.artifacts as TabArt[]).filter((x) => x.preview && x.id !== art.id).sort((x, y) => Number(y.id === openArtifact) - Number(x.id === openArtifact)) : [];
+    for (const x of more) delete x.preview;
     if (old) {
       const i = thread.artifacts.indexOf(old);
       if (await dropPreview(thread, old)) at = thread.artifacts.includes(old) ? i + 1 : i;
