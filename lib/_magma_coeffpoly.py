@@ -4,9 +4,9 @@ their own ring."""
 
 import _magma as _m
 from _magma import (MRange, MSeq, MagmaError, Parent, PolynomialRing, _MFFPoly, _MFFPolyRing,
-                    _MFinField, _MNFElt, _MNumberField, _MPolyRingZQ, _MPolyVariable, _NOCOERCE,
+                    _MFinField, _MPolyRingZQ, _MPolyVariable, _NOCOERCE,
                     _QQ, _ZZ, _admit_poly_ranges, _arg_error, _coefficient_ring, _coerce,
-                    _coerce_struct, _global_name, _int, _smod, _sp)
+                    _coerce_struct, _global_name, _int, _sp)
 
 
 def polynomial_seq(Q):
@@ -21,7 +21,7 @@ def polynomial_ring(R, Q):
     """Polynomial(R, Q) uses R as the coefficient ring, even for R = Z[y]."""
     if R is _ZZ or R is _QQ or isinstance(R, _MFinField):
         P = PolynomialRing(R)
-    elif isinstance(R, (_MNumberField, _MPolyRingZQ, _MFFPolyRing)):
+    elif isinstance(R, (_m._MNumberField, _MPolyRingZQ, _MFFPolyRing)):
         P = coefficient_parent(R)
     else:
         raise MagmaError("Polynomial over this coefficient ring is not supported yet", "'Polynomial'")
@@ -67,7 +67,7 @@ class _MCoeffPolyRing(_MPolyVariable):
 
     def _accepts(self, x):
         return (_int(x) or (isinstance(x, _MCoeffPoly) and x.R is self) or
-                (isinstance(x, (_MNFElt, _sp.Polynomial, _MFFPoly)) and Parent(x) is self.base))
+                (isinstance(x, (_m._MNFElt, _sp.Polynomial, _MFFPoly)) and Parent(x) is self.base))
 
     def _magma_contains(self, x):
         if self._accepts(x):
@@ -111,7 +111,7 @@ class _MCoeffPoly:
         return len(self.cs) - 1
 
     def __repr__(self):
-        return _smod._poly_repr([repr(c) for c in self.cs], self.R._var(), atomic=False)
+        return _sp._poly_repr([repr(c) for c in self.cs], self.R._var(), atomic=False)
 
     def __eq__(self, other):
         return isinstance(other, _MCoeffPoly) and self.R is other.R and self.cs == other.cs

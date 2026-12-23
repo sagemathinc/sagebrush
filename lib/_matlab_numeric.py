@@ -658,7 +658,10 @@ def interp2_(*args):
     single = bool(args) and _m.class_(args[2] if sum(1 for a in args if not _istext(a)) >= 5 else args[0]) == "single"
     method, extrap = "linear", None
     if args and not _istext(args[-1]) and len(args) >= 2 and _istext(args[-2]):
-        extrap = _scalar(args.pop())
+        extrap = args.pop()
+        if _m._numel(extrap) != 1 or _m.class_(extrap) not in ("double", "single"):
+            raise _err("interp2: the extrapolation value must be a double or single scalar.")
+        extrap = _m._farr(extrap).reshape(-1).tolist()[0]
     if args and _istext(args[-1]):
         method = _text(args.pop()).lower().lstrip("*")
     if method not in ("linear", "nearest", "cubic", "spline"):
@@ -699,26 +702,26 @@ def interp2_(*args):
             else:
                 y = y[::-1]
     # (a vector of x queries and one of y queries, of different orientations: their grid)
-    if Xq.shape[0] == 1 and Yq.shape[1] == 1 and Xq.size > 1 and Yq.size > 1:
+    if Xq.size > 1 and Yq.size > 1 and (Xq.shape[0] == 1 and Yq.shape[1] == 1 or Xq.shape[1] == 1 and Yq.shape[0] == 1):
         Xq, Yq = np.meshgrid(Xq.reshape(-1), Yq.reshape(-1))
     shape = Xq.shape
     xq, yq = Xq.reshape(-1).astype(np.float64), Yq.reshape(-1).astype(np.float64)
-    out = np.full(xq.size, np.nan, dtype=V.dtype if V.dtype.kind == "c" else np.float64)
+    out = np.full(xq.size, np.nan, dtype=np.complex128 if V.dtype.kind == "c" or isinstance(extrap, complex) else np.float64)
     inside = (xq >= x[0]) & (xq <= x[-1]) & (yq >= y[0]) & (yq <= y[-1])
     if method == "spline" and extrap is None:
         # (the spline's own extrapolation, where the query is a number)
         inside = ~(np.isnan(xq) | np.isnan(yq))
     if method == "cubic":
-        out[inside] = _cubic_conv2(x, y, V, xq[inside], yq[inside])
+        res = np.zeros(xq.size, dtype=V.dtype)
+        res[inside] = _parts(V, lambda W: _cubic_conv2(x, y, W, xq[inside], yq[inside]))
     elif method == "spline":
         # (along x for each row, then along y)
-        res = np.zeros(xq.size, dtype=out.dtype)
+        res = np.zeros(xq.size, dtype=V.dtype)
         rowsplines = [_spline_pp(_box(np.array(x.reshape((-1, 1)))), _box(np.array(V[i].reshape((-1, 1)))))[:2] for i in range(y.size)]
         for q in range(xq.size):
             col = np.array([_ppval(br, C, 1, np.array([xq[q]]))[0, 0] for br, C in rowsplines])
             br, C, _, _ = _spline_pp(_box(np.array(y.reshape((-1, 1)))), _box(np.array(col.reshape((-1, 1)))))
             res[q] = _ppval(br, C, 1, np.array([yq[q]]))[0, 0]
-        out[inside] = res[inside]
     else:
         i = np.clip(np.searchsorted(x, xq, side="right") - 1, 0, max(x.size - 2, 0))
         j = np.clip(np.searchsorted(y, yq, side="right") - 1, 0, max(y.size - 2, 0))
@@ -737,16 +740,15 @@ def interp2_(*args):
                 # real and imaginary parts each so, observed MATLAB R2026b, 2026-11-24)
                 tx, ty = tx.astype(np.float32), ty.astype(np.float32)
 
-                def lerp(W):
-                    r0 = (1 - tx) * W[j, i] + tx * W[j, i1]
-                    r1 = (1 - tx) * W[j1, i] + tx * W[j1, i1]
-                    return (1 - ty) * r0 + ty * r1
-                res = _by_parts(V, lerp)
-            else:
-                r0 = (1 - tx) * V[j, i] + tx * V[j, i1]
-                r1 = (1 - tx) * V[j1, i] + tx * V[j1, i1]
-                res = (1 - ty) * r0 + ty * r1
-        out[inside] = res[inside]
+            def mix(t, a, b):
+                # (at a grid line, its own values, whatever is beside it)
+                with np.errstate(invalid="ignore", over="ignore"):
+                    return np.where(t == 0, a, np.where(t == 1, b, (1 - t) * a + t * b))
+
+            def lerp(W):
+                return mix(ty, mix(tx, W[j, i], W[j, i1]), mix(tx, W[j1, i], W[j1, i1]))
+            res = _by_parts(V, lerp) if single else _parts(V, lerp)
+    out[inside] = res[inside]
     out[~inside] = _math.nan if extrap is None else extrap
     r = _unmat(out.reshape(shape))
     # (a single V gives a single result, as in MATLAB: linear and nearest computed in single; cubic and spline in
@@ -843,6 +845,17 @@ def _spline_weights(g, q):
     n = g.size
     br, C, dim, _ = _spline_pp(_box(np.array(g.reshape((-1, 1)))), _unmat(np.eye(n)))
     return np.array(_ppval(br, C, dim, q).T)
+
+
+def _parts(V, f):
+    """f of a complex V's real and imaginary parts apart, so that an Inf or NaN in one leaves the other"""
+    if V.dtype.kind != "c":
+        return f(V)
+    re, im = f(V.real), f(V.imag)
+    z = np.zeros(re.shape, dtype=np.complex128)
+    z.real = re
+    z.imag = im
+    return z
 
 
 def _by_parts(V, f):

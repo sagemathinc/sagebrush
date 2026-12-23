@@ -1,4 +1,4 @@
-// ci: checks.3 order=95 chrome env=LATEX_CLI_PNG=1
+// ci: web-browser/latex order=900 chrome env=LATEX_CLI_PNG=1
 // `sagebrush latex check|render` (src/latex-cli.ts, built as build/cli/sagebrush-latex.cjs) on real files in a temp
 // folder, through the CLI's own bundle: what an agent runs to verify a .tex and see it. Check's problems and their
 // lines, frames, images and exit codes; render's HTML (self-contained, no script); beamer frames as slides (titles,
@@ -123,6 +123,13 @@ try {
   // (#5907: a control sequence KaTeX doesn't know, in math, which KaTeX shows in red with no katex-error: a warning at
   //  its line naming it (pdfLaTeX: "! Undefined control sequence."), in display, inline, \text and align, the same
   //  formula again (KaTeX's cache) said again; the formula still shown, the typo in red; KaTeX's own errors still errors)
+  // (#13637, #13829: after a formula over two lines, a command on its last line is on that line)
+  { writeFileSync(join(dir, "typo2.tex"), "\\documentclass{article}\n\\begin{document}\n$a+\nb$ and $\\mbox{ok}+\\textbg{x}$\n\\end{document}\n");
+    const c = await run(dir, "check", "typo2.tex", "--json"), at = (c.json?.problems ?? []).filter((x) => x.kind === "mathcommand").map((x) => x.line + ":" + x.name).join(" ");
+    check("check-math-line-after-a-formula-over-two-lines", at === "4:mbox 4:textbg", c.json?.problems);
+    // (its closing $ alone on the next line)
+    writeFileSync(join(dir, "typo3.tex"), "\\documentclass{article}\n\\begin{document}\n$a+b\n$ and $\\textbg{x}$\n\\end{document}\n");
+    const c3 = await run(dir, "check", "typo3.tex", "--json"); check("check-math-line-after-a-closing-dollar", (c3.json?.problems ?? []).filter((x) => x.kind === "mathcommand").map((x) => x.line + ":" + x.name).join(" ") === "4:textbg", c3.json?.problems); }
   const TYPO = "\\documentclass{article}\n\\begin{document}\n\\[\\textbg{x}\\]\nA $\\textbg{x}$ b $\\text{\\nope{y}}$.\n\\begin{align}a&=\\foo+1\\end{align}\n$\\frac{1}{2}$ $\\textbg{x}$\n$\\frac{1}{$\n\\end{document}\n";
   writeFileSync(join(dir, "typo.tex"), TYPO);
   const cy = await run(dir, "check", "typo.tex", "--json"), cyp = cy.json?.problems ?? [];
@@ -181,6 +188,47 @@ ${"many words ".repeat(14000)}
     && /^<section[^>]*><div class="placeholder toolarge">\[this slide is too large[^\]]*\]<\/div><\/section>$/.test(frameOf(2)) && /^<section[^>]*><div class="placeholder toolarge">\[this slide is too large[^\]]*\]<\/div><\/section>$/.test(frameOf(3))
     && !hh.includes("many words many words") && !hh.includes("more words more words"), { code: rl.code, slides: (hh.match(/<section class="slide"/g) || []).length, f2: frameOf(2).slice(0, 300), f3: frameOf(3).slice(0, 300) });
   check("check-frame-over-2MiB-warning", ch.json?.frames?.length === 3 && (ch.json?.problems ?? []).some((x) => x.kind === "toolarge" && x.line === lineOf(HUGE, "\\begin{frame}{Huge}") && /over 2048 KiB/.test(x.message)), ch.json?.problems);
+
+  // (an admitted image whose base64 is over 2 MiB is still one asset; the markup limits above still apply)
+  const ASSET = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><!--${"x".repeat(1700000)}--><circle cx="5" cy="5" r="4"/></svg>`;
+  writeFileSync(join(dir, "asset.svg"), ASSET);
+  writeFileSync(join(dir, "asset.tex"), String.raw`\documentclass{article}\usepackage{graphicx}\begin{document}
+\begin{figure}\includegraphics{asset.svg}\caption{One asset}\end{figure}
+\begin{figure}\includegraphics{asset.svg}\caption{The same asset again}\end{figure}\end{document}`);
+  const ac = await run(dir, "check", "asset.tex", "--json");
+  const ar = await run(dir, "render", "asset.tex", "-o", "asset.html", "--json");
+  const ah = existsSync(join(dir, "asset.html")) ? readFileSync(join(dir, "asset.html"), "utf8") : "";
+  const embedded = [...ah.matchAll(/<img\s[^>]*?\ssrc="data:image\/svg\+xml;base64,([^"]*)"/g)];
+  check("large-assets: check agrees with render", ac.code === 0 && ac.json?.images?.[0]?.found === true && !ac.json.problems.some((p) => p.kind === "toolarge"), ac.json?.problems);
+  check("large-assets: embedded intact once per occurrence", ar.code === 0 && embedded.length === 2 && embedded.every((m) => Buffer.from(m[1], "base64").toString() === ASSET) && !ah.includes("sb-latex-cli-asset") && !ah.includes('class="placeholder toolarge"'), { code: ar.code, images: embedded.length });
+  // (repeating one admitted asset still has a bound: each omitted occurrence has a placeholder and warning)
+  writeFileSync(join(dir, "asset-repeat.tex"), "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\n" + "\\includegraphics{asset.svg}\n\n".repeat(40) + "\\end{document}");
+  const repeatCheck = await run(dir, "check", "asset-repeat.tex", "--json");
+  const repeatRender = await run(dir, "render", "asset-repeat.tex", "-o", "asset-repeat.html", "--json");
+  const repeatHtml = existsSync(join(dir, "asset-repeat.html")) ? readFileSync(join(dir, "asset-repeat.html"), "utf8") : "";
+  const kept = Math.floor((64 * 2 ** 20) / ("data:image/svg+xml;base64," + Buffer.from(ASSET).toString("base64")).length);
+  const warnings = repeatCheck.json?.problems.filter((p) => p.kind === "image-embed") ?? [];
+  check("large-assets: repeated bytes bounded and omissions reported", repeatCheck.code === 0 && repeatRender.code === 0 && warnings.length === 40 - kept && warnings.every((p) => p.severity === "warning" && /64 MiB/.test(p.message)) && (repeatHtml.match(/<img\b/g) ?? []).length === kept && (repeatHtml.match(/class="imgph"/g) ?? []).length === 40 - kept && !repeatHtml.includes("sb-latex-cli-asset"), { kept, warnings: warnings.length, images: (repeatHtml.match(/<img\b/g) ?? []).length });
+  // (Codex R1: temporary URLs must cost no more markup than the data URLs they replace, even near a frame's bound)
+  const ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4"/></svg>'.padEnd(96, " ");
+  writeFileSync(join(dir, "icon.svg"), ICON);
+  writeFileSync(join(dir, "icon-grid.tex"), "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Grid}\n\\includegraphics{icon.svg}\n" + "$\\frac{1}{2}$ ".repeat(95) + "\\includegraphics{icon.svg}".repeat(16) + "\n\\end{frame}\n\\end{document}");
+  const gridCheck = await run(dir, "check", "icon-grid.tex", "--json"), gridRender = await run(dir, "render", "icon-grid.tex", "-o", "icon-grid.html", "--json");
+  const gridHtml = existsSync(join(dir, "icon-grid.html")) ? readFileSync(join(dir, "icon-grid.html"), "utf8") : "";
+  check("large-assets: icons near markup bound keep the frame", gridCheck.code === 0 && gridRender.code === 0 && !gridCheck.json.problems.some(p=>p.kind==="toolarge") && (gridHtml.match(/<img\b/g)||[]).length === 17, gridCheck.json?.problems);
+  // (Codex R1: six placements in one paragraph: the sixth exceeds 64 MiB, so its own line is reported)
+  const FULL_HEAD = '<svg xmlns="http://www.w3.org/2000/svg"><!--', FULL_END = '--></svg>';
+  writeFileSync(join(dir, "full.svg"), FULL_HEAD + "x".repeat(8 * 2 ** 20 - FULL_HEAD.length - FULL_END.length) + FULL_END);
+  const SIX_IMAGES = "\\includegraphics{full.svg}\n".repeat(6);
+  writeFileSync(join(dir, "full-repeat.tex"), "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n" + SIX_IMAGES + "\\end{document}\n");
+  const fullCheck = await run(dir, "check", "full-repeat.tex", "--json");
+  const omissions = fullCheck.json?.problems.filter(p=>p.kind==="image-embed") ?? [];
+  check("large-assets: omitted occurrence has its own source line", fullCheck.code === 0 && omissions.length === 1 && omissions[0].line === 9 && omissions[0].severity === "warning", omissions);
+  writeFileSync(join(dir, "embed-part.tex"), SIX_IMAGES);
+  writeFileSync(join(dir, "full-input.tex"), "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\input{embed-part}\n\\end{document}\n");
+  const inputCheck = await run(dir, "check", "full-input.tex", "--json");
+  const inputOmissions = inputCheck.json?.problems.filter(p=>p.kind==="image-embed") ?? [];
+  check("large-assets: omitted included occurrence keeps file and line", inputCheck.code === 0 && inputOmissions.length === 1 && inputOmissions[0].line === 6 && inputOmissions[0].file === "embed-part.tex" && inputOmissions[0].input_line === 4, inputOmissions);
 
   // ---- images as TeX finds them (William's L2, Nov 2): the file's folder, a parent (../), \graphicspath, a leading /
   // (the folder the command runs in); when not found, the folders searched and the name to write. Never outside the
@@ -747,6 +795,29 @@ $\sage{1/0}$ then $\sage{2+2}$.
   const rcite = await run(dir, "render", "cites.tex", "-o", "cites.html");
   const hc = existsSync(join(dir, "cites.html")) ? readFileSync(join(dir, "cites.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
   check("render-cite-in-macro", rcite.code === 0 && /See \[1\]\./.test(hc) && /Bob Writer/.test(hc) && !/Ann Other/.test(hc), { code: rcite.code, err: rcite.err.slice(0, 300), h: hc.slice(0, 300) });
+  // (a package already loaded is nothing again, through the CLI's own bundle, which has no implied-loads table (Codex
+  //  HOLD on #19907 at f67b0f14): hyperref loads url, so a later \usepackage{url} keeps the document's \renewcommand{\url})
+  writeFileSync(join(dir, "edition.sty"), "\\RequirePackage{hyperref}\n");
+  writeFileSync(join(dir, "editionurl.sty"), "\\RequirePackage{url}\n");
+  const urlCases = [
+    ["url-after-required-hyperref", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}"],
+    ["url-in-a-mixed-list", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{amsmath,url}"],
+    ["url-required-by-a-later-package", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{editionurl}"],
+    ["url-after-hyperref", "\\usepackage{hyperref}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{amsmath,url}"],
+    ["url-after-a-class-that-loads-it", "\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}", "acmart"],
+  ];
+  for (const [name, pre, cls = "article"] of urlCases) {
+    writeFileSync(join(dir, name + ".tex"), "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\nX \\url{manual.pdf} Y\n\\end{document}\n");
+    const r = await run(dir, "render", name + ".tex", "-o", name + ".html");
+    const h = existsSync(join(dir, name + ".html")) ? readFileSync(join(dir, name + ".html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+    check("render-" + name, r.code === 0 && /See manual\.pdf/.test(h), { code: r.code, err: r.err.slice(0, 300), h: h.slice(0, 200) });
+  }
+  // (a \cite inside a TikZ picture in math (Codex round 1 on #22056): cited, so BibTeX's list keeps its entry; plain's
+  //  order is by author, so the later \cite{other} is [1] and tr's entry [2]; without the fix, tr's entry is missing)
+  writeFileSync(join(dir, "picite.tex"), "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n\\[\\begin{tikzpicture}\\node {\\cite{tr}};\\end{tikzpicture}\\]\nSee \\cite{other}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
+  const rpc = await run(dir, "render", "picite.tex", "-o", "picite.html");
+  const hpc = existsSync(join(dir, "picite.html")) ? readFileSync(join(dir, "picite.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+  check("render-cite-in-tikz-in-math", rpc.code === 0 && /See \[1\]\./.test(hpc) && /Bob Writer/.test(hpc) && /Ann Other/.test(hpc), { code: rpc.code, err: rpc.err.slice(0, 300), h: hpc.slice(-300) });
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);
