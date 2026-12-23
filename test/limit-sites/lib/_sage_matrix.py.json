@@ -270,6 +270,11 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
+ "lib/_sage_matrix.py :: Vector.dot_product :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), type(other))) #0": {
+  "class": "none",
+  "owner": "Sage-mode vectors (operands that are no vectors)",
+  "reason": "Sage's TypeError for a list or tuple as a vector operand: not a limit"
+ },
  "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
   "class": "2",
   "disposition": {
@@ -410,6 +415,11 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _kwd_dims :: raise NotImplementedError(\"matrix(..., nrows=, ncols=) with these entries is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "matrix() keywords and nrows=/ncols= forms not modelled: an unsupported feature, not a cap"
+ },
  "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
   "class": "none",
   "owner": "matrices (constructor allocation)",
@@ -469,6 +479,11 @@
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
  },
+ "lib/_sage_matrix.py :: _no_sequence :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P(u), P(v))) #0": {
+  "class": "none",
+  "owner": "Sage-mode vectors (operands that are no vectors)",
+  "reason": "Sage's TypeError for a list or tuple as a vector operand: not a limit"
+ },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",
   "owner": "sage layer (QQ product engine route)",
@@ -508,5 +523,35 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _sr_entry :: exact form for here is NotImplementedError, never kept unconverted.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (ring inference)",
+  "reason": "the docstring of a symbolic conversion's refusal: refuses nothing"
+ },
+ "lib/_sage_matrix.py :: _sr_entry :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (ring inference)",
+  "reason": "an algebraic number SR does not take is refused below, never kept: refuses nothing itself"
+ },
+ "lib/_sage_matrix.py :: _sr_entry :: raise NotImplementedError(\"%r in the symbolic ring is not available in sagebrush yet\" % (x,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an algebraic number with no exact symbolic form here: an unsupported feature, not a cap"
+ },
+ "lib/_sage_matrix.py :: _strict_scalar_ring :: raise TypeError(\"unsupported operand parent(s): '%s' and '%s'\" % (base, P)) #0": {
+  "class": "none",
+  "owner": "Sage-mode vectors (operands that are no vectors)",
+  "reason": "Sage's TypeError where SR meets GF(q) or a number field without an embedding: not a limit"
+ },
+ "lib/_sage_matrix.py :: matrix :: raise NotImplementedError(\"matrix(..., %s=...) is not available in sagebrush yet\" % sorted(set(kwds) - {\"sparse\"})[0]) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "matrix() keywords and nrows=/ncols= forms not modelled: an unsupported feature, not a cap"
+ },
+ "lib/_sage_matrix.py :: vector :: raise NotImplementedError(\"vector of a dict is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vector() of a dict of positions is not modelled: an unsupported feature, not a cap"
  }
 }
