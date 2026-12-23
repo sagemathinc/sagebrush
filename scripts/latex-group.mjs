@@ -244,7 +244,8 @@ export const LATEX_LAZY_CAPS = {
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
   // (Dec 22 2026: 9,399 / 3,673 measured + 64)
-  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 9463, gzip: 3737 },
+  //  Dec 23: IEEEtran's authors and title notes, out of the main group (12,896 / 5,026 measured + 64)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 12960, gzip: 5090 },
   // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
   //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
   //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
