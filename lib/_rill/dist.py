@@ -436,7 +436,7 @@ def _qnorm_log(p, lower):
             # (_qnorm_tail is AS 241 alone to -ltail = 27^2.  From z = sqrt(8) on, one step of ltail = log(_scaled_tail(z)) - z^2 / 2,
             # solved for the z of the square, divides AS 241's error by z^2 >= 8.  Against mpmath the
             # largest errors seen, no proven bounds, were 2.3 units in the last place with the step (6.2 without it, at 1,500 points),
-            # and at 80,000 random points a range 4.8 in the centre and 4.3 in the tail below sqrt(8).  A Newton step on the fixed-point tail gives 0.5, at 20 to 200 microseconds instead of 3)
+            # in the centre about 5 (4.97 at p = -0.17629555126559904), and in the tail below sqrt(8) 4.3.  A Newton step on the fixed-point tail gives 0.5, at 20 to 200 microseconds instead of 3)
             z = math.sqrt(2.0) * math.sqrt(math.log(_scaled_tail(z)) - ltail)
     return -z if (q < 0) == lower else z
 
@@ -1070,8 +1070,9 @@ _MORE_BITS = 256
 _MOST_BITS = 1 << 14
 # (n! is taken as it is up to here, and by Stirling's series beyond, to 2^-_MORE_BITS)
 _FACTORIAL_MOST = 4096
-# (19 standard deviations' terms at 256 bits, about a second; a longer sum isn't done, and the first comparison stands)
-_MORE_TERMS = 1 << 20
+# (measured at 256 bits: enough for standard deviations to about 5,000, and at most 0.7 s for a sum given up here, at sizes and means
+# up to 1.7e308; a longer sum isn't done, and the first comparison stands)
+_MORE_TERMS = 1 << 17
 
 
 def _ln_factorial(n, bits):
