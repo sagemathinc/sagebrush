@@ -696,7 +696,13 @@ def _coercion(to):
                 sess.warn("as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?", method)
             return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
-            raise NotSupported("as.character() of a difftime value")
+            if len(args) > 1:
+                raise NotSupported("as.character() of a time difference with more arguments")
+            v = RVector(v.type, v.data)  # (its numbers, R 4.5.3)
+        if to == "double" and len(args) > 1 and has_class(v, "difftime"):
+            from .dates import difftime_numbers
+            with mem.reserve(len(v.data), to):
+                return difftime_numbers(call, v, args[1:])
         from .factors import is_factor, labels_of
         if is_factor(v):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)

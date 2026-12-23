@@ -60,7 +60,7 @@ for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
 # not one: R has no function of that name, ??x is ? of ?x)
 HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
 # (array(, 2) is array(NA, 2), setNames(, x) is setNames(x, x), and subset(d, , b) leaves the condition out: R 4.5.3)
-EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset"} | _T_F_DISTRIBUTIONS | HELP_FORMS
+EMPTY_ARGS = {"[", "[[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
@@ -73,7 +73,8 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
-LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
+# (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
+LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
@@ -86,6 +87,9 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
+# (the calls whose empty argument, a `...`'s too, is a subscript that takes everything)
+SUBSCRIPTS = ("[", "[[")
+_FORCES_SUBSCRIPT = frozenset(("Date", "factor", "difftime"))
 # (a context that is a call inside R's own code: the message is given without a call)
 INSIDE_R = object()
 
@@ -385,6 +389,8 @@ class RError(Exception):
         self.call = call
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
+        # (True: shown with no call inside a function too, where R names a call in its own code: dates.py)
+        self.bare = False
         self.contextualized = self.outside = False
         # (options(scipen) when the evaluator first saw it: R writes "Error in <call> :" before on.exit runs)
         self.scipen = None
@@ -790,6 +796,8 @@ class Session:
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
                             expr, mode = self._arg(e, order[i]), "eval"
+                            if type(expr) is Sym and e.fn.name in SUBSCRIPTS and self._no_subscript(expr, done[0][1]):
+                                expr = MISSING
                             continue
                         if order != list(range(len(e.args))):
                             done = _in_call_order(e, order, done)
@@ -887,6 +895,27 @@ class Session:
             self.depth = depth0
             self._eval_level -= 1
             self.stacks.pop()
+
+    def _no_subscript(self, symbol, x):
+        """Whether x[symbol] is x[]: symbol is a formal of the function running that got no argument, or got one that
+        is such a formal of its caller (R 4.5.3: f <- function(x, i) x[i]; f(1:3) is 1 2 3).  Where x's class has a
+        method, a data frame's apart, the method forces it, an error."""
+        if getattr(x, "attrs", None) and "class" in x.attrs and _FORCES_SUBSCRIPT.intersection(x.attrs["class"].data):
+            return False
+        name, frame, seen = symbol.name, self.frame, set()
+        while frame is not None and (frame, name) not in seen:
+            seen.add((frame, name))
+            value, k = frame.bindings.get(name), _dot_index(name)
+            if k:
+                # (..2 past the last argument is missing too)
+                dots = self._dots(frame)
+                value = None if dots is None else dots[k - 1][1] if k <= len(dots) else MISSING
+            if value is MISSING:
+                return True
+            if not isinstance(value, _Promise) or not isinstance(value.expr, Sym):
+                return False
+            name, frame = value.expr.name, value.env
+        return False
 
     def _arg(self, e, i):
         return e.args[i][1]
@@ -1232,7 +1261,7 @@ class Session:
         err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and not err.callless and self.frame is not None and not self.frame.left and self._running(self.frame):
+        if err.call is None and not err.callless and not err.bare and self.frame is not None and not self.frame.left and self._running(self.frame):
             err.call = self.frame.call
         masked = self._masked(konts)
         frames = []
@@ -1544,7 +1573,8 @@ class Session:
                 # ($'s name is taken as written, never evaluated: x$y <- v names the column y)
                 st["args"].append((None, chr_([_dollar_name(a)])))
                 continue
-            if a is MISSING:
+            if a is MISSING or st["levels"][k].fn.name in SUBSCRIPTS and (
+                    a is EMPTY_DOT or type(a) is Sym and self._no_subscript(a, st["objs"][k])):
                 st["args"].append((st["levels"][k].args[j][0], MISSING))
                 continue
             st["at"] = (k, j)
@@ -1672,7 +1702,7 @@ class Session:
         if name in ("with", "transform", "subset") and self.frame is not None:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
-        args = self._expand_dots(e.args, builtin=True)
+        args = self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN";
             # and the expanded call keeps the call as written, which an error raised while its arguments run names:
@@ -1948,6 +1978,12 @@ class Session:
                 shown = getattr(e, "alias", None) or getattr((getattr(e, "shown", None) or e).fn, "name", None)
                 err.frames = [shown] if shown is not None else None
             raise
+        except NotSupported as refusal:
+            # (a builtin that takes vectors, given a list: R's result or error for one, listops.py)
+            if not any(isinstance(v, RList) for _, v in args):
+                raise
+            from .listops import operand
+            return operand(self, name, f, e, args, before, refusal)
         finally:
             if body:
                 self._bodies.pop()

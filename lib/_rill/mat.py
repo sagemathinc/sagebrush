@@ -122,6 +122,9 @@ def matrix(sess, call, args):
     """matrix(data, nrow, ncol, byrow, dimnames): data recycled in column order (row order with byrow)."""
     a = dict(args)
     data = a.get("data", RVector("logical", [None]))
+    if isinstance(data, RVector) and data.attrs and "class" in data.attrs:
+        from .dates import numbers
+        data = numbers(data)
     _atomic(data, "matrix()")
     vals = data.data
     n = len(vals)
@@ -342,6 +345,9 @@ def bind(sess, call, args, cols):
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
         if v is not NULL:
+            if isinstance(v, RVector) and v.attrs and "class" in v.attrs:
+                from .dates import numbers
+                v = numbers(v)
             _atomic(v, "cbind/rbind")
         if tag is None:
             e = argument_expr(call.args[i][1])
@@ -1380,6 +1386,10 @@ def outer(sess, call, args):
     star = isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == ["*"])
     if star and extra:
         raise RError('using ... with FUN = "*" is an error', call)
+    if star and any(isinstance(v, RVector) and v.attrs and "class" in v.attrs for v in (x, y)):
+        # (as.vector() of each: a Date's or time difference's numbers, a plain matrix, R 4.5.3)
+        from .dates import numbers
+        x, y = numbers(x), numbers(y)
     for v in (x, y):
         if v is not NULL and not isinstance(v, RVector):
             raise NotSupported("outer() of this kind of value")
@@ -1923,10 +1933,12 @@ def print_need(x, row_padding=True):
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
-def print_matrix(x, write, opts, quote=True, right=False):
+def print_matrix(x, write, opts, quote=True, right=False, limit=None):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
     names (left-justified) or [i,] (right-justified); columns wrapped to opts.width.  Strings and the names above
-    them are left-justified, or right-justified with right, where a [,j] stays left-justified (R 4.5.3)."""
+    them are left-justified, or right-justified with right, where a [,j] stays left-justified (R 4.5.3).  limit
+    (max.print, 1 or more, of a matrix it shortens): the first limit columns at most, and as many whole rows as limit
+    entries hold, one at least, each column as wide as with every row, then a line counting what is left out."""
     nr, nc = dims(x)
     if nr == 0 and nc == 0:
         write("<0 x 0 matrix>\n")
@@ -1938,7 +1950,12 @@ def print_matrix(x, write, opts, quote=True, right=False):
         ["[,%d]" % (j + 1) for j in range(nc)]
     if rn is not None:
         rn = RVector("character", [None if s is None else fmt.escape_string(s, "") for s in rn.data])
-    cols = _column_strings(x, nr, nc, opts, quote)
+    shown_nr, shown_nc = nr, nc
+    if limit is not None and (nr * nc > limit or nc > limit):
+        shown_nc = min(nc, limit)
+        shown_nr = min(nr, max(1, limit // nc))
+    heads = heads[:shown_nc]
+    cols = _column_strings(x, nr, shown_nc, opts, quote)
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
     empty = 2 if x.type == "complex" and nr == 0 else 0
     if titles is not None:
@@ -1953,16 +1970,39 @@ def print_matrix(x, write, opts, quote=True, right=False):
     # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
     # rows or without, R 4.5.3: print(matrix(1:15, 1), width = 85) puts [,15] on a second line, width 86 doesn't)
     left = x.type == "character"
-    return print_columns(nr, rn, heads, cols, write, opts.width, left=left and not right, empty=empty,
-                         left_head=left and cn is None, titles=titles, strict=True)
+    print_columns(nr, rn, heads, cols, write, opts.width, left=left and not right, empty=empty,
+                  left_head=left and cn is None, titles=titles, strict=True, rows=shown_nr)
+    omitted = ["%d %s%s" % (k, what, "" if k == 1 else "s")
+               for k, what in ((nr - shown_nr, "row"), (nc - shown_nc, "column")) if k]
+    if omitted:
+        write(" [ reached 'max' / getOption(\"max.print\") -- omitted %s ]\n" % " and ".join(omitted))
+    return True
+
+
+def print_cut(sess, v, opts, limit, right=False):
+    """A matrix max.print shortens (print_matrix's limit): True if v is one, printed."""
+    if not set(v.attrs) <= {"dim", "dimnames"}:
+        return False
+    d = v.attrs["dim"].data
+    if len(d) != 2 or (len(v.data) <= limit and d[1] <= limit) or not d[1]:
+        return False
+    if not limit:
+        # (R 4.5.3 writes the row labels alone and counts one row omitted)
+        raise NotSupported("printing a matrix with max = 0")
+    from .base import _print_reservation
+    # (R formats every row, so that the columns shown are as wide as the whole matrix's)
+    with _print_reservation(v):
+        print_matrix(v, sess.write_out, opts, right=right, limit=limit)
+    return True
 
 
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,
-                  titles=None, strict=False):
+                  titles=None, strict=False, rows=None):
     """Print preformatted matrix columns, repeating row labels when they wrap.  With titles (the names of
     named dimnames), each block starts with a line of the columns' title, then the rows' title before the column
     heads, the row labels indented by two (as a table prints, R 4.5.3).  strict: a line must be narrower than
-    width (a matrix's rule); otherwise a line of exactly width fits when there are rows."""
+    width (a matrix's rule); otherwise a line of exactly width fits when there are rows.  rows: only the first so
+    many are written, every row still counting for the widths."""
     nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
@@ -1999,7 +2039,7 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
             write(" " * rw + titles[1] + "\n")
         write((corner or " " * rw) + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)
                                              for j in range(j0, j1)) + "\n")
-        for i in range(nr):
+        for i in range(nr if rows is None else rows):
             write(rlab[i] + "".join(spacer + fmt._pad(cols[j][i], widths[j], left) for j in range(j0, j1)) + "\n")
         j0 = j1
     return True

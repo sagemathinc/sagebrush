@@ -36,7 +36,7 @@ import math
 from . import mem
 from .eval import PLAIN, NotSupported, RError, method_call
 from .summary import _LD, _ld_first, _ld_mean
-from .values import MISSING, NULL, Lang, RList, RVector, sym
+from .values import MISSING, NULL, Lang, RList, RVector, has_class, sym
 
 EPS = 2.220446049250313e-16
 FUZZ = 4 * EPS
@@ -324,6 +324,9 @@ def quantile(sess, call, args):
         raise NotSupported("quantile() of an ordered factor")
     if x is NULL:
         x = RVector("double", [])
+    if _is_time(x) and has_class(x, "difftime"):
+        from .dates import numbers, restore
+        return restore(quantile(sess, call, [(name, numbers(v) if v is x else v) for name, v in args]), x)
     if not isinstance(x, RVector) or (x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}):
         raise NotSupported("quantile() of this kind of value")
     na_rm = _arg(args, "na.rm")
@@ -396,6 +399,11 @@ def median(sess, call, args):
         raise RError("need numeric data", method_call(call, "median.default"))
     if not isinstance(x, RVector):
         raise NotSupported("median() of this kind of value")
+    if _is_time(x):
+        # (the median of the numbers, with the class and unit, R 4.5.3)
+        from .dates import numbers, restore
+        out = median(sess, call, [(name, numbers(v) if v is x else v) for name, v in args])
+        return restore(RVector(out.type, out.data), x)
     if x.type in ("character", "complex"):
         return _median_other(sess, x, na_rm)
     if x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}:
@@ -464,6 +472,9 @@ def _var_values(sess, x, call):
                      "  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.", call)
     if not isinstance(x, RVector):
         raise NotSupported("var() of this kind of value")
+    if _is_time(x) and has_class(x, "difftime"):
+        from .dates import numbers
+        x = numbers(x)
     if x.attrs and set(x.attrs) - {"names"}:
         raise NotSupported("var() of a matrix or a value with attributes (A3's matrices)")
     return _as_double(sess, x, call)
@@ -917,6 +928,11 @@ def mad(sess, call, args):
 
 # ---------------------------------------------------------------- summary
 
+def _is_time(x):
+    from .dates import is_time
+    return isinstance(x, RVector) and bool(x.attrs) and "class" in x.attrs and is_time(x)
+
+
 def _summary_class():
     return RVector("character", ["summaryDefault", "table"])
 
@@ -941,6 +957,16 @@ def summary(sess, call, args):
     if obj is NULL:
         return RVector("character", ["0", "NULL", "NULL"],
                        {"names": RVector("character", ["Length", "Class", "Mode"]), "class": _summary_class()})
+    if _is_time(obj):
+        # (the numbers' summary with the class after summaryDefault, and the unit, R 4.5.3)
+        from .dates import numbers
+        out = summary(sess, call, [(name, numbers(v) if v is obj else v) for name, v in args])
+        cls = obj.attrs["class"].data[0]
+        if cls == "Date" and len(out.data) > 6 or not obj.data or all(_missing(e) for e in obj.data):
+            raise NotSupported("summary() of Dates with NA, or of no dates or time differences")
+        extra = {"units": obj.attrs["units"]} if cls == "difftime" else {}
+        return RVector(out.type, out.data, {"names": out.attrs["names"], **extra,
+                                            "class": RVector("character", ["summaryDefault", cls])})
     if not isinstance(obj, RVector) or (obj.attrs and set(obj.attrs) - {"names", "class", "levels"}):
         raise NotSupported("summary() of this kind of value")
     if _is_factor(obj):
@@ -1235,7 +1261,7 @@ def print_table(sess, v):
         sess.write_out("".join(out))
 
 
-def print_summary_default(sess, v, digits=None):
+def print_summary_default(sess, v, digits=None, limit=None):
     """print() of a summaryDefault value, print.summaryDefault's layout (digits = max(3, digits - 3), zdigits 4)."""
     from . import fmt
     from .base import _print_reservation
@@ -1254,7 +1280,16 @@ def print_summary_default(sess, v, digits=None):
                 strs = ["" if _missing(e) else s for e, s in zip(vals, fmt.format_real(vals, d, opts.scipen))]
         else:
             raise NotSupported("printing this summary")
-        fmt._print_named(strs, names, sess.write_out, opts)
+        n = len(strs)
+        if limit is None or n <= limit + 1:
+            fmt._print_named(strs, names, sess.write_out, opts)
+            return
+        # (past max.print the first ones, formatted with the rest, R 4.5.3)
+        if limit:
+            fmt._print_named(strs[:limit], names[:limit], sess.write_out, opts)
+        else:
+            sess.write_out("\n")
+        sess.write_out(" [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n" % (n - limit))
 
 
 ENTRIES = {"median": median, "quantile": quantile, "var": var, "sd": sd, "fivenum": fivenum, "IQR": IQR,

@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "str-nested-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ d:'data.frame':\t2 obs. of  4 variables:\n  ..$ x: int [1:2] 1 2\n  ..$ y: chr [1:2] \"a\" \"b\"\n  ..$ z: num [1:2] 1.5 2\n  ..$ f: Factor w/ 2 levels \"u\",\"v\": 1 2\n $  : num 1\n"
+  },
+  {
+   "id": "str-nested-data-frame-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ :List of 1\n  ..$ k:'data.frame':\t7 obs. of  3 variables:\n  .. ..$ x: chr [1:7] \"a\" \"b\" \"c\" \"d\" ...\n  .. ..$ y: num [1:7] 1.5 2.5 3.5 4.5 5.5 6.5 7.5\n  .. ..$ l: logi [1:7] TRUE TRUE TRUE TRUE TRUE TRUE ...\n"
+  },
+  {
+   "id": "str-nested-data-frame-no-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ :'data.frame':\t0 obs. of  2 variables:\n  ..$ x: int(0) \n  ..$ y: chr(0) \n'data.frame':\t0 obs. of  2 variables:\n $ x: int \n $ y: chr \n"
+  }
+ ],
+ "file": "rill-tests/str/test_51.R",
+ "format": "rill-out",
+ "v": 1
+}
