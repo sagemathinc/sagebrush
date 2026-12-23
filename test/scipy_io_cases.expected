@@ -806,3 +806,169 @@ ValueError field 'a' occurs more than once
 ValueError invalid shape in fixed-type tuple: dimension smaller then zero.
 > dtype invalid mapping format
 TypeError data type 'bad' not understood
+> unnamed {}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', array([[3.]]))]
+> unnamed {'squeeze_me': True}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', 3.0)]
+> unnamed {'mat_dtype': True}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', array([[3.]]))]
+> unnamed {'chars_as_strings': False}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', array([[3.]]))]
+> unnamed {'simplify_cells': True}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', []), ('a', 3.0)]
+> unnamed {'variable_names': '__function_workspace__'}
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', [])]
+> unnamed {'variable_names': ['a']}
+[('__globals__', []), ('a', array([[3.]]))]
+> unnamed {'variable_names': ['']}
+[('__globals__', [])]
+> unnamed twice
+[('__function_workspace__', array([[1, 2]], dtype=uint8)), ('__globals__', [])]
+> unnamed global
+['__function_workspace__']
+> unnamed text
+[('__function_workspace__', array([['a', 'b']], dtype='<U1')), ('__globals__', [])]
+> unnamed listed
+[('__function_workspace__', (1, 2), 'double'), ('a', (1, 1), 'double')]
+> text 16 b'caf\xe9'
+[('__globals__', []), ('x', array(['caf�'], dtype='<U4'))]
+> text 16 b'\xff\xfe'
+[('__globals__', []), ('x', array(['��'], dtype='<U2'))]
+> text 17 b'\x00\xd8a\x00'
+[('__globals__', []), ('x', array(['�a'], dtype='<U2'))]
+> text 1 b'a\xe9'
+[('__globals__', []), ('x', array(['a�'], dtype='<U2'))]
+> bytes
+['caf�']
+> field 'café'
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 3: ordinal not in range(128)
+> nested field 'café'
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 3: ordinal not in range(128)
+> field '€'
+UnicodeEncodeError 'ascii' codec can't encode character '\u20ac' in position 0: ordinal not in range(128)
+> nested field '€'
+UnicodeEncodeError 'ascii' codec can't encode character '\u20ac' in position 0: ordinal not in range(128)
+> field ''
+IndexError string index out of range
+> nested field ''
+IndexError string index out of range
+> field order
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 0: ordinal not in range(128)
+> empty name
+IndexError string index out of range
+> latin1 name
+[[2]]
+> MAT text elements
+(1, 0) 16 b'' [] (0,)
+(1, 0) 16 b'' [[]] (1, 0)
+(1, 0) 16 b'\xff\xa9' [] (0,)
+(1, 0) 16 b'\xff\xa9' [[]] (1, 0)
+(1, 0) 16 b'\xc3\xa9b' [] (0,)
+(1, 0) 16 b'\xc3\xa9b' [[]] (1, 0)
+(1, 0) 16 b'\xe2\x82' [] (0,)
+(1, 0) 16 b'\xe2\x82' [[]] (1, 0)
+(1, 0) 2 b'a\xe9b\x00' [] (0,)
+(1, 0) 2 b'a\xe9b\x00' [[]] (1, 0)
+(1, 0) 4 b'a\x00b' [] (0,)
+(1, 0) 4 b'a\x00b' [[]] (1, 0)
+(1, 0) 17 b'a\x00b\x00' [] (0,)
+(1, 0) 17 b'a\x00b\x00' [[]] (1, 0)
+(1, 0) 18 b'a\x00\x00\x00' [] (0,)
+(1, 0) 18 b'a\x00\x00\x00' [[]] (1, 0)
+(1, 0) 5 b'' [] (0,)
+(1, 0) 5 b'' [[]] (1, 0)
+(1, 0) 5 b'a\x00\x00\x00' ValueError Type 5 does not appear to be char type
+(1, 0) 5 b'a\x00\x00\x00' ValueError Type 5 does not appear to be char type
+(1, 0) 9 b'abcdefgh' ValueError Type 9 does not appear to be char type
+(1, 0) 9 b'abcdefgh' ValueError Type 9 does not appear to be char type
+(1, 1) 16 b'' [' '] (1,)
+(1, 1) 16 b'' [[' ']] (1, 1)
+(1, 1) 16 b'\xff\xa9' ['�'] (1,)
+(1, 1) 16 b'\xff\xa9' [['�']] (1, 1)
+(1, 1) 16 b'\xc3\xa9b' ['é'] (1,)
+(1, 1) 16 b'\xc3\xa9b' [['é']] (1, 1)
+(1, 1) 16 b'\xe2\x82' ['�'] (1,)
+(1, 1) 16 b'\xe2\x82' [['�']] (1, 1)
+(1, 1) 2 b'a\xe9b\x00' ['a'] (1,)
+(1, 1) 2 b'a\xe9b\x00' [['a']] (1, 1)
+(1, 1) 4 b'a\x00b' ['a'] (1,)
+(1, 1) 4 b'a\x00b' [['a']] (1, 1)
+(1, 1) 17 b'a\x00b\x00' ['a'] (1,)
+(1, 1) 17 b'a\x00b\x00' [['a']] (1, 1)
+(1, 1) 18 b'a\x00\x00\x00' ['a'] (1,)
+(1, 1) 18 b'a\x00\x00\x00' [['a']] (1, 1)
+(1, 1) 5 b'' [' '] (1,)
+(1, 1) 5 b'' [[' ']] (1, 1)
+(1, 1) 5 b'a\x00\x00\x00' ValueError Type 5 does not appear to be char type
+(1, 1) 5 b'a\x00\x00\x00' ValueError Type 5 does not appear to be char type
+(1, 1) 9 b'abcdefgh' ValueError Type 9 does not appear to be char type
+(1, 1) 9 b'abcdefgh' ValueError Type 9 does not appear to be char type
+(1, 2) 16 b'' ['  '] (1,)
+(1, 2) 16 b'' [[' ', ' ']] (1, 2)
+(1, 2) 16 b'\xff\xa9' ['��'] (1,)
+(1, 2) 16 b'\xff\xa9' [['�', '�']] (1, 2)
+(1, 2) 16 b'\xc3\xa9b' ['éb'] (1,)
+(1, 2) 16 b'\xc3\xa9b' [['é', 'b']] (1, 2)
+(1, 2) 16 b'\xe2\x82' TypeError buffer is too small for requested array
+(1, 2) 16 b'\xe2\x82' TypeError buffer is too small for requested array
+(1, 2) 2 b'a\xe9b\x00' ['a�'] (1,)
+(1, 2) 2 b'a\xe9b\x00' [['a', '�']] (1, 2)
+(1, 2) 4 b'a\x00b' TypeError buffer is too small for requested array
+(1, 2) 4 b'a\x00b' TypeError buffer is too small for requested array
+(1, 2) 17 b'a\x00b\x00' ['ab'] (1,)
+(1, 2) 17 b'a\x00b\x00' [['a', 'b']] (1, 2)
+(1, 2) 18 b'a\x00\x00\x00' TypeError buffer is too small for requested array
+(1, 2) 18 b'a\x00\x00\x00' TypeError buffer is too small for requested array
+(1, 2) 5 b'' ['  '] (1,)
+(1, 2) 5 b'' [[' ', ' ']] (1, 2)
+(1, 2) 5 b'a\x00\x00\x00' ValueError Type 5 does not appear to be char type
+(1, 2) 5 b'a\x00\x00\x00' ValueError Type 5 does not appear to be char type
+(1, 2) 9 b'abcdefgh' ValueError Type 9 does not appear to be char type
+(1, 2) 9 b'abcdefgh' ValueError Type 9 does not appear to be char type
+(2, 2) 16 b'' ['  ', '  '] (2,)
+(2, 2) 16 b'' [[' ', ' '], [' ', ' ']] (2, 2)
+(2, 2) 16 b'\xff\xa9' TypeError buffer is too small for requested array
+(2, 2) 16 b'\xff\xa9' TypeError buffer is too small for requested array
+(2, 2) 16 b'\xc3\xa9b' TypeError buffer is too small for requested array
+(2, 2) 16 b'\xc3\xa9b' TypeError buffer is too small for requested array
+(2, 2) 16 b'\xe2\x82' TypeError buffer is too small for requested array
+(2, 2) 16 b'\xe2\x82' TypeError buffer is too small for requested array
+(2, 2) 2 b'a\xe9b\x00' ['ab', '�'] (2,)
+(2, 2) 2 b'a\xe9b\x00' [['a', 'b'], ['�', '']] (2, 2)
+(2, 2) 4 b'a\x00b' TypeError buffer is too small for requested array
+(2, 2) 4 b'a\x00b' TypeError buffer is too small for requested array
+(2, 2) 17 b'a\x00b\x00' TypeError buffer is too small for requested array
+(2, 2) 17 b'a\x00b\x00' TypeError buffer is too small for requested array
+(2, 2) 18 b'a\x00\x00\x00' TypeError buffer is too small for requested array
+(2, 2) 18 b'a\x00\x00\x00' TypeError buffer is too small for requested array
+(2, 2) 5 b'' ['  ', '  '] (2,)
+(2, 2) 5 b'' [[' ', ' '], [' ', ' ']] (2, 2)
+(2, 2) 5 b'a\x00\x00\x00' ValueError Type 5 does not appear to be char type
+(2, 2) 5 b'a\x00\x00\x00' ValueError Type 5 does not appear to be char type
+(2, 2) 9 b'abcdefgh' ValueError Type 9 does not appear to be char type
+(2, 2) 9 b'abcdefgh' ValueError Type 9 does not appear to be char type
+> MAT names first
+'\u20ac' '' UnicodeEncodeError "'latin-1' codec can't encode character '\\u20ac' in position 0: ordinal not in range(256)"
+'\u20ac' '\xe9' UnicodeEncodeError "'latin-1' codec can't encode character '\\u20ac' in position 0: ordinal not in range(256)"
+'\u20ac' 'ok' UnicodeEncodeError "'latin-1' codec can't encode character '\\u20ac' in position 0: ordinal not in range(256)"
+'\u20ac' '\u0663' UnicodeEncodeError "'latin-1' codec can't encode character '\\u20ac' in position 0: ordinal not in range(256)"
+'\u20ac' '\xb2x' UnicodeEncodeError "'latin-1' codec can't encode character '\\u20ac' in position 0: ordinal not in range(256)"
+'\u20ac' '\uff11a' UnicodeEncodeError "'latin-1' codec can't encode character '\\u20ac' in position 0: ordinal not in range(256)"
+'\u20ac' '1a' UnicodeEncodeError "'latin-1' codec can't encode character '\\u20ac' in position 0: ordinal not in range(256)"
+'\u20ac' '_a' UnicodeEncodeError "'latin-1' codec can't encode character '\\u20ac' in position 0: ordinal not in range(256)"
+'\xe9' '' IndexError 'string index out of range'
+'\xe9' '\xe9' UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 0: ordinal not in range(128)"
+'\xe9' 'ok' {'ok': 1, 'z': 2} []
+'\xe9' '\u0663' UnicodeEncodeError "'ascii' codec can't encode character '\\u0663' in position 0: ordinal not in range(128)"
+'\xe9' '\xb2x' UnicodeEncodeError "'ascii' codec can't encode character '\\xb2' in position 0: ordinal not in range(128)"
+'\xe9' '\uff11a' UnicodeEncodeError "'ascii' codec can't encode character '\\uff11' in position 0: ordinal not in range(128)"
+'\xe9' '1a' {'z': 2} ['Starting field name with a underscore or a digit (1a) is ignored']
+'\xe9' '_a' {'z': 2} ['Starting field name with a underscore or a digit (_a) is ignored']
+'x' '' IndexError 'string index out of range'
+'x' '\xe9' UnicodeEncodeError "'ascii' codec can't encode character '\\xe9' in position 0: ordinal not in range(128)"
+'x' 'ok' {'ok': 1, 'z': 2} []
+'x' '\u0663' UnicodeEncodeError "'ascii' codec can't encode character '\\u0663' in position 0: ordinal not in range(128)"
+'x' '\xb2x' UnicodeEncodeError "'ascii' codec can't encode character '\\xb2' in position 0: ordinal not in range(128)"
+'x' '\uff11a' UnicodeEncodeError "'ascii' codec can't encode character '\\uff11' in position 0: ordinal not in range(128)"
+'x' '1a' {'z': 2} ['Starting field name with a underscore or a digit (1a) is ignored']
+'x' '_a' {'z': 2} ['Starting field name with a underscore or a digit (_a) is ignored']
