@@ -24,6 +24,11 @@
   "owner": "permutation groups",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
  },
+ "lib/sage_permgroup.py :: SymmetricGroup.__new__ :: raise NotImplementedError(\"only the domain 1..n is supported\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Permutation groups only support the domain 1 through n."
+ },
  "lib/sage_permgroup.py :: _Projective.__init__ :: _projective_budget(\"Projective points and generators\", 1024 * degree) #0": {
   "class": "2",
   "disposition": {
@@ -131,10 +136,5 @@
   "explained": true,
   "owner": "permutation groups",
   "reason": "Projective points, transversals and enumeration each check a quarter of the session heap before allocation."
- },
- "lib/sage_permgroup.py :: SymmetricGroup.__new__ :: raise NotImplementedError(\"only the domain 1..n is supported\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "Permutation groups only support the domain 1 through n."
  }
 }

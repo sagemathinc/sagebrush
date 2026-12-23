@@ -7,7 +7,7 @@ from fractions import Fraction as _F
 import functools as _ft
 import math as _math
 import operator as _op
-from _sage_nf import (CyclotomicField, NumberFieldElement, _cyc_data, _cyc_order, _cyclotomic, _refuse_inexact,
+from _sage_nf import (CyclotomicField, NumberFieldElement, _cyc_data, _cyc_order, _cyclotomic, _cyclotomic_form, _refuse_inexact,
                       _exact_int, _inexact_number, _q, _reduce, _sa)
 
 
@@ -36,7 +36,7 @@ def _cyc_meet(m, n):
 
 def _cyc_descend(n, c):
     """(m, coordinates) of the element c of Q(zeta_n) in the least cyclotomic field that contains
-    it (m is not 2 mod 4), so equal elements of different fields give equal pairs."""
+    it (m is not 2 mod 4)."""
     c = list(c) + [_F(0)] * (len(_cyc_poly(n)) - 1 - len(c))
     if not any(c[1:]):
         return 1, c[:1]
@@ -73,7 +73,7 @@ def _cyc_descend(n, c):
 
 def _cyc_equal(a, b):
     d, e = _cyc_data(a), _cyc_data(b)
-    return bool(d and e) and _cyc_descend(*d) == _cyc_descend(*e)
+    return bool(d and e) and _cyclotomic_form(*d) == _cyclotomic_form(*e)
 
 
 def _cyc_convert(m, c, n):
@@ -89,8 +89,8 @@ def _cyc_convert(m, c, n):
 
 
 def _cyc_hash(n, c):
-    m, c = _cyc_descend(n, c)
-    return hash(c[0]) if m == 1 else hash((m, tuple(c)))
+    c = _cyclotomic_form(n, c)
+    return hash(c[0]) if len(c) == 1 else hash(c)
 
 
 def _outside(self, a, b, op):

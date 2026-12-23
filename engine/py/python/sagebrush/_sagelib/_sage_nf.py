@@ -2537,11 +2537,7 @@ def CyclotomicField(n, name="zeta", names=None):
     return _unique(K)
 
 
-def _cyclotomic_disc(n):
-    """The discriminant of Q(zeta_n), by its closed form: for m = n (or n/2 when n is 2 mod 4,
-    the same field) and phi = phi(m), (-1)^(phi/2) * m^phi / prod_{p | m} p^(phi/(p-1));
-    1 when phi is 1 (Washington, Introduction to Cyclotomic Fields, Proposition 2.7)."""
-    m = n // 2 if n % 4 == 2 else n
+def _prime_divisors(m):
     ps, k, p = [], m, 2
     while p * p <= k:
         if k % p == 0:
@@ -2551,6 +2547,71 @@ def _cyclotomic_disc(n):
         p += 1
     if k > 1:
         ps.append(k)
+    return ps
+
+
+def _cyclotomic_coordinates(x):
+    """_cyclotomic_form of an element of a cyclotomic field."""
+    d = _cyc_data(x)
+    if d is None:  # (a rational element of any number field)
+        d = x._K._cyclotomic_order if any(x._c[1:]) else 1, x._c
+    return _cyclotomic_form(*d)
+
+
+def _cyclotomic_form(n, c):
+    """Coefficients in a root-of-unity basis at the smallest conductor
+    (the length of the tuple) of the element with coordinates c on the
+    powers of zeta_n. Equal elements of any two cyclotomic fields have
+    equal forms: == and hash use this one.
+
+    In each prime-power factor omit one exponent from each p-term
+    relation. Use the centered omitted interval at odd primes and
+    the upper half at 2. CRT keeps the reductions independent.
+    """
+    if not any(c[1:]):
+        return (c[0],)
+    c = list(c) + [0]*(n-len(c))
+    primes = _prime_divisors(n)
+    for p in primes:
+        q = p
+        while n % (p*q) == 0:
+            q *= p
+        step = n//p
+        unit = pow(n//q, -1, q)
+        for i in range(n):
+            r = i*unit % q
+            omit = r >= q//2 if p == 2 else min(r, q-r) <= (q//p)//2
+            if omit and c[i]:
+                a = c[i]
+                for j in range(i % step, n, step):
+                    c[j] -= a
+
+    # For p^2 | n the smaller field uses just the multiples of p.
+    # For p exactly dividing n, all p-1 nonzero residues must have
+    # equal coefficients. Their roots sum to minus the omitted one.
+    for p in primes:
+        while n % p == 0:
+            m = n//p
+            if m % p == 0:
+                if any(a for i, a in enumerate(c) if i % p):
+                    break
+                c = c[::p]
+            elif p == 2:
+                c = c[::2]
+            else:
+                if any(c[(i*p+j*m)%n] != c[(i*p+m)%n] for i in range(m) for j in range(2,p)):
+                    break
+                c = [-c[(i*p+m)%n] for i in range(m)]
+            n = m
+    return tuple(c)
+
+
+def _cyclotomic_disc(n):
+    """The discriminant of Q(zeta_n), by its closed form: for m = n (or n/2 when n is 2 mod 4,
+    the same field) and phi = phi(m), (-1)^(phi/2) * m^phi / prod_{p | m} p^(phi/(p-1));
+    1 when phi is 1 (Washington, Introduction to Cyclotomic Fields, Proposition 2.7)."""
+    m = n // 2 if n % 4 == 2 else n
+    ps = _prime_divisors(m)
     phi = m
     for p in ps:
         phi = phi // p * (p - 1)

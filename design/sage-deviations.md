@@ -367,3 +367,12 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## The default Cayley graph of a subgroup
+
+For `T = SymmetricGroup(4)` and `H = T.subgroup([T((3,4)), T((1,2))])`, Sage 10.10's `H.cayley_graph()` stops with an
+internal `AttributeError` (no attribute `cartan_type`), although `PermutationGroup([(3,4),(1,2)]).cayley_graph()`
+works. Sagebrush gives the graph on the subgroup's own generators, the same graph as for that group. With
+`generators=` both give the same answer.
+
+Ruling: December 22, 2026 (an accidental internal error is not a convention). Pinned by `test/group-algebra.test.ts`.

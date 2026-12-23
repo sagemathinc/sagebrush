@@ -1,0 +1,8 @@
+[1, zeta4, -1, -zeta4] [0, 0, 1, 0]
+[1, -1, 1, -1] [1, -zeta4, -1, zeta4] True
+[1, -1] True [1, 1]
+[2, 0]
+[1]
+True
+-zeta4 Cyclotomic Field of order 4 and degree 2
+True True True True False
