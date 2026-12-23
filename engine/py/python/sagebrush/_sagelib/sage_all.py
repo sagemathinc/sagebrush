@@ -36,7 +36,7 @@ __all__ = [
     "conway_polynomial", "Hom", "VectorSpace", "random_matrix", "jacobian",
     "RationalField", "IntegerRing", "randint", "random", "bernoulli", "zeta", "symbolic_sum", "sum", "assume", "forget", "assumptions", "assuming", "hue", "norm", "timeit", "set_random_seed", "initial_seed",
     "matrix", "Matrix", "MatrixSpace", "identity_matrix", "zero_matrix", "diagonal_matrix", "CC", "ComplexNumber", "vector",
-    "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel",
+    "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel", "transpose",
     "Rational", "Integer", "ZZ", "QQ", "RR", "factor", "Factorization",
     "PolynomialRing", "polygen", "parent", "copy", "deepcopy",
     "is_pseudoprime", "next_probable_prime", "trial_division", "carmichael_lambda", "squarefree_part",
@@ -51,7 +51,7 @@ __all__ = [
     "binomial", "factorial", "fibonacci", "catalan_number",
     # enumerative combinatorics (lib/_sage_combinat.py)
     "IntegerListsLex", "attrcall",
-    "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
+    "Partition", "Partitions", "Compositions", "DisjointUnionEnumeratedSets", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
     "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",
     # the language: [a..b], 1.5, f(x) = ...
@@ -4933,16 +4933,18 @@ def sqrt(x):
     return r
 
 
-def _srange_args(start, end, step, universe):
+def _srange_args(start, end, step, universe, coerce):
     if end is None:
         start, end = 0, start
+    if not coerce:
+        return [start, end, step]
     if universe is not None:
         return [universe(v) for v in (start, end, step)]
     from _sage_lang import _common_values
     return _common_values([start, end, step])
 
 
-def srange(start, end=None, step=1, universe=None, check=True, include_endpoint=False, endpoint_tolerance=1e-5):
+def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
     """The list start, start + step, ... of numbers before end, in their
     common parent (or in universe).
 
@@ -4958,12 +4960,18 @@ def srange(start, end=None, step=1, universe=None, check=True, include_endpoint=
 
         sage: len(srange(0, 1, 0.1)), srange(0, 0.3, 0.1, include_endpoint=True)[-1]
         (10, 0.300000000000000)
+
+    With coerce=False the numbers stay in the rings they come in (universe
+    is not used then either)::
+
+        sage: [parent(t) for t in srange(1, 2, 1/2, coerce=False)]
+        [Integer Ring, Rational Field]
     """
     from _sage_lang import _steps
-    return list(_steps(*_srange_args(start, end, step, universe), include_endpoint, endpoint_tolerance))
+    return list(_steps(*_srange_args(start, end, step, universe, coerce), include_endpoint, endpoint_tolerance))
 
 
-def xsrange(start, end=None, step=1, universe=None, check=True, include_endpoint=False, endpoint_tolerance=1e-5):
+def xsrange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
     """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.
 
     EXAMPLES::
@@ -4972,7 +4980,7 @@ def xsrange(start, end=None, step=1, universe=None, check=True, include_endpoint
         ([10, 11, 12, 13, 14, 15, 16, 17, 18, 19], [11, 13, 15, 17, 19, 21, 23, 25, 27, 29], [0, 1, 2, 3, 4], [10, 7, 4, 1])
     """
     from _sage_lang import _steps
-    yield from _steps(*_srange_args(start, end, step, universe), include_endpoint, endpoint_tolerance)
+    yield from _steps(*_srange_args(start, end, step, universe, coerce), include_endpoint, endpoint_tolerance)
 
 
 def prod(x, z=None, recursion_cutoff=5):
@@ -5130,7 +5138,8 @@ def continued_fraction(x, value=None):
             # the canonical form, as Sage's: [..., a, 1] is [..., a + 1]
             qs[-2] += 1
             qs.pop()
-        return _ContinuedFraction(qs, value)
+        # (its value is the quotients', whatever value says, as in Sage)
+        return _ContinuedFraction(qs)
     if isinstance(x, _Expr):
         c = _ContinuedFractionReal(x)
         q = c._rational()
@@ -5162,7 +5171,7 @@ def continued_fraction(x, value=None):
             out.append(a)
             f -= a
             if f == 0:
-                return _ContinuedFraction(out, x)
+                return _ContinuedFraction(out)
             f = 1 / f
 
 
@@ -5251,10 +5260,13 @@ def _cf_convergent(qs, n):
     return _q(_Fraction(h1, k1))
 
 
-def _cf_compare(a, b):
+def _cf_compare(a, b, order=None):
     """-1, 0 or 1 by the values of two continued fractions; None when b is
     not one (a tuple of the same quotients is not equal to a, as in Sage)."""
     if not isinstance(b, (_ContinuedFraction, _ContinuedFractionReal)):
+        if order and isinstance(b, (tuple, list)):
+            # (not NotImplemented: b's own order would compare the items)
+            raise TypeError("'%s' not supported between a continued fraction and a %s" % (order, type(b).__name__))
         return None
     if isinstance(a, _ContinuedFractionReal) and isinstance(b, _ContinuedFractionReal):
         if a is b:
@@ -5292,19 +5304,19 @@ class _CFOrder:
         return NotImplemented if c is None else c != 0
 
     def __lt__(self, o):
-        c = _cf_compare(self, o)
+        c = _cf_compare(self, o, "<")
         return NotImplemented if c is None else c < 0
 
     def __le__(self, o):
-        c = _cf_compare(self, o)
+        c = _cf_compare(self, o, "<=")
         return NotImplemented if c is None else c <= 0
 
     def __gt__(self, o):
-        c = _cf_compare(self, o)
+        c = _cf_compare(self, o, ">")
         return NotImplemented if c is None else c > 0
 
     def __ge__(self, o):
-        c = _cf_compare(self, o)
+        c = _cf_compare(self, o, ">=")
         return NotImplemented if c is None else c >= 0
 
 
@@ -5313,11 +5325,6 @@ class _ContinuedFraction(_CFOrder, tuple):
     Immutable, as Sage's (CORR-1D1-4: a list that could be changed
     disagreed with its cached value)."""
     _latex_container = True  # (latex() writes it as a tuple, as before; not yet as Sage writes it)
-
-    def __new__(cls, qs=(), value=None):
-        obj = tuple.__new__(cls, qs)
-        obj._value = value
-        return obj
 
     def __repr__(self):
         return "[%s]" % (str(self[0]) + ("; " + ", ".join(str(a) for a in self[1:]) if len(self) > 1 else ""))
@@ -5375,7 +5382,7 @@ class _ContinuedFraction(_CFOrder, tuple):
 
     def value(self):
         # (a rational, an integer's too, as Sage)
-        return QQ(self._value if self._value is not None else self.convergent(len(self) - 1))
+        return QQ(self.convergent(len(self) - 1))
 
 
 class _ContinuedFractionReal(_CFOrder):
@@ -5765,22 +5772,34 @@ def _side_by_side(v):
         return None
     reprs = [repr(x) for x in v]
     if not any("\n" in r for r in reprs):
+        if type(v) is list and sum(map(len, reprs)) + 2 * len(v) > 79:
+            return "[%s]" % ",\n ".join(reprs)
         return None
     blocks = [r.split("\n") for r in reprs]
-    h = max(len(b) for b in blocks)
-    widths = [max(len(l) for l in b) for b in blocks]
+    # Sage wraps a row of matrices before it exceeds 70 columns
+    # (including two columns between adjacent items).
+    widths = [max(map(len, b)) for b in blocks]
     rows = []
-    for i in range(h):
-        line = ""
-        for k, b in enumerate(blocks):
-            off = h - len(b)
-            line += (b[i - off] if i >= off else "").ljust(widths[k])
-            if k < len(blocks) - 1:
-                line += ", " if i == h - 1 else "  "
-        rows.append(line)
-    width = max(len(r) for r in rows)
+    start = 0
+    while start < len(blocks):
+        end, width = start, 0
+        while end < len(blocks) and (end == start or width + widths[end] <= 70):
+            width += widths[end] + 2
+            end += 1
+        h = max(len(b) for b in blocks[start:end])
+        for i in range(h):
+            parts = []
+            for k in range(start, end):
+                b = blocks[k]
+                off = h - len(b)
+                parts.append((b[i - off] if i >= off else "").ljust(widths[k]))
+            rows.append((", " if i == h - 1 else "  ").join(parts))
+        if end < len(blocks):
+            rows[-1] += ","
+            rows.append("")
+        start = end
     o, c = ("(", ")") if type(v) is tuple else ("[", "]")
-    return o + "\n" + "\n".join(r.ljust(width) for r in rows) + "\n" + c
+    return o + "\n" + "\n".join(rows) + "\n" + c
 
 
 def _sorted_dict_repr(d, seen=()):

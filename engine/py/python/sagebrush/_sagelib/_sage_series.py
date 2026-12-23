@@ -1536,6 +1536,10 @@ class Series:
             (False, False, True)
         """
         B = self._R._base
+        if type(o).__name__ in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement"):
+            # (GF(7) has no map to GF(5), nor to a ring of characteristic 0 but ZZ's own quotient)
+            q = _characteristic(B)
+            return B is not _sa().SR and (q == 0 or o.parent().characteristic() % q != 0)
         if isinstance(o, (list, tuple, dict, str)) or type(o).__name__ in ("Matrix", "FFVector") or getattr(o, "_is_ffmatrix", False):
             return True
         if type(o).__name__ == "FractionFieldElement" and o.parent() != B:
@@ -1616,13 +1620,19 @@ class Series:
         if _poly_base(B) and not isinstance(o, Series):
             return self._poly_target(o, op)
         if not isinstance(o, Series):
+            if type(o).__name__ in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement") and o.parent() != B:
+                # (QQ and GF(p) meet in GF(p), Z/6 and GF(3) in GF(3), as Sage)
+                k = o.parent()
+                q = _characteristic(B)
+                if B is _sa().QQ and k.is_field() or type(B).__name__ == "IntegerModRing_" and q % k.characteristic() == 0:
+                    return k
             if self._unrelated(o) and B is not _sa().ZZ:
                 return B
             # an integer mod n moves ZZ to ZZ/n, and a polynomial over a
             # finite field in the series variable ZZ to that field (Sage)
             if B is _sa().ZZ:
                 k = None
-                if type(o).__name__ == "IntegerMod_int":
+                if type(o).__name__ in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement"):
                     k = o.parent()
                 elif _poly_elt(o) and _names(o.parent()) == (self._R._name,):
                     k = o.parent().base_ring()
@@ -1869,7 +1879,24 @@ class Series:
             return NotImplemented
         return o + (-self)
 
+    def _times_vector(self, v):
+        """The vector of the self*a for the entries a of v, a vector over ZZ,
+        QQ, Z/n or a finite field, over the series ring the products are in."""
+        B, k = v.base_ring(), self._R._base
+        if k is _sa().QQ and _characteristic(B):
+            return NotImplemented
+        larger = k is _sa().ZZ and (B is _sa().QQ or _number_field(B)) or k is _sa().QQ and _number_field(B)
+        one = self._over(B) if larger else self*B(1)
+        if not isinstance(one, Series):
+            return NotImplemented
+        if one._R._laurent:
+            return NotImplemented
+        from _sage_matrix import SeriesVector
+        return SeriesVector(one._R, [one*a for a in v])
+
     def __mul__(self, o):
+        if type(o).__name__ == "FFVector" or type(o).__name__ == "Vector" and o.base_ring() is not _sa().SR:
+            return self._times_vector(o)
         self._check_var(o, "*")
         lifted = self._lift_base(o, "*")
         if lifted is not self:
@@ -1979,6 +2006,9 @@ class Series:
         o2 = self._coerce(o)
         if o2 is None:
             return NotImplemented
+        if not isinstance(o, Series) and _poly_elt(o) and type(B).__name__ == "IntegerModRing_" and not B.is_field():
+            # (Z/6[t] has no fraction field, where Sage divides by a polynomial)
+            raise TypeError("self must be an integral domain")
         if not o2._c:
             raise ZeroDivisionError("Can't divide by something indistinguishable from 0")
         if o2._v == 0 and not _is_unit(o2._c[0], o2._R._base) and not _is_domain(o2._R._base):

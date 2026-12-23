@@ -200,8 +200,8 @@ def _no_map(o, R):
 
 
 def _times_vector(f, v):
-    """f*v entry by entry for a fraction f and v, a vector over GF(q), Z/n or
-    a number field (v was read as a polynomial's coefficients); NotImplemented
+    """f*v entry by entry for a fraction f and v, a vector over ZZ, QQ, GF(q),
+    Z/n or a number field, over a fraction field (v was read as a polynomial's coefficients); NotImplemented
     over RR, CC, ..., since there are no fractions over them here.
 
     EXAMPLES::
@@ -214,16 +214,19 @@ def _times_vector(f, v):
     """
     import _sage_ffmat, sage_all
     B, R = v.base_ring(), f._num.parent()
-    if _sage_ffmat._inexact_parent_of(B):
+    if B is _sa().SR or _sage_ffmat._inexact_parent_of(B):
         return NotImplemented
     k = R.base_ring()
-    if k is not B and B.is_field() and (k is _sa().ZZ or k is _sa().QQ and B.characteristic() == 0):
+    if B is _sa().ZZ or B is k:
+        pass
+    elif B.is_field() and (k is _sa().ZZ or k is _sa().QQ and B.characteristic() == 0):
         # (1/x over ZZ or QQ, and v over a larger field: over that field)
         S = sage_all.PolynomialRing(B, R.variable_name())
         f = FractionFieldElement(S(f._num), S(f._den))
     elif not isinstance(f*B.one(), type(f)):
         return NotImplemented
-    return sage_all.vector([f*a for a in v])
+    import _sage_matrix
+    return _sage_matrix._fraction_vector([f*a for a in v], None if len(v) else f.parent())
 
 
 def _lifted(a, b, op):
@@ -557,7 +560,7 @@ class FractionFieldElement:
         return (-self) + o
 
     def __mul__(self, o):
-        if type(o).__name__ == "FFVector":
+        if type(o).__name__ in ("FFVector", "Vector"):
             return _times_vector(self, o)
         self, o = _pair(self, o, "*")
         if o is None:
@@ -565,7 +568,7 @@ class FractionFieldElement:
         return FractionFieldElement(self._num * o._num, self._den * o._den)
 
     def __rmul__(self, o):
-        if type(o).__name__ == "FFVector":
+        if type(o).__name__ in ("FFVector", "Vector"):
             return _times_vector(self, o)
         self, o = _pair(self, o, "*", True)
         return self.__mul__(o)

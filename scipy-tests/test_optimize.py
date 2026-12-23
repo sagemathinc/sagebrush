@@ -6,10 +6,12 @@
 # NumPy hands to OpenBLAS, whose kernels (fused multiply-adds, chosen per CPU)
 # round differently from Sagebrush's in the last bit, and from each other on
 # different machines; so its results are compared within a tolerance (check()).
+import math
 import warnings
+from functools import partial
 import numpy as np
 from _check import check
-from scipy.optimize import (minimize, minimize_scalar, rosen, rosen_der, rosen_hess, rosen_hess_prod, approx_fprime,
+from scipy.optimize import (Bounds, minimize, minimize_scalar, rosen, rosen_der, rosen_hess, rosen_hess_prod, approx_fprime,
                             brent, golden, bracket, fminbound, fmin, fmin_bfgs, fmin_cg, line_search, OptimizeResult)
 
 np.set_printoptions(precision=17)
@@ -58,6 +60,87 @@ show("cg gtol", minimize(quad, [5.0, -5.0], method="cg", options={"gtol": 1e-8})
 show("nm rosen", minimize(rosen, [1.3, 0.7], method="Nelder-Mead"))
 show("nm tol", minimize(quad, [0.0, 0.0], method="nelder-mead", tol=1e-8))
 show("nm adaptive", minimize(rosen, [1.3, 0.7, 0.8], method="Nelder-Mead", options={"adaptive": True}))
+
+# SciPy 1.18.1, sp-optimize. Ties near 1.0 make the order of the vertices
+# observable. Check the guide's display and round-trippable values as well.
+np.set_printoptions(precision=8)
+
+
+def rosen_with_args(x, a, *, b):
+    return sum(a * (x[1:] - x[:-1]**2.0)**2.0 + (1 - x[:-1])**2.0) + b
+
+
+def wrapped_rosen_without_args(x):
+    return rosen_with_args(x, 0.5, b=1.)
+
+
+def nm_result(r):
+    print(repr(r.x), r.x.tolist(), float(r.fun), r.nit, r.nfev, r.status, r.message)
+
+
+x0 = np.array([1.3, 0.7, 0.8, 1.9, 1.2])
+for fun in (rosen, wrapped_rosen_without_args, partial(rosen_with_args, a=0.5, b=1.)):
+    r = minimize(fun, x0, method="nelder-mead", options={"xatol": 1e-8, "disp": fun is rosen})
+    print(r.x)
+    nm_result(r)
+
+np.set_printoptions(precision=17)
+
+# Two seeded quadratics per dimension. Compare every trial point, including
+# rejected steps and a maxfev stop partway through the initial simplex.
+rng = np.random.default_rng(712)
+for n in range(1, 7):
+    for bounded in (False, True):
+        start = rng.integers(-8, 9, size=n) / 8.0
+        target = rng.integers(-16, 17, size=n) / 8.0
+        weights = rng.integers(1, 10, size=n)
+        opts = {"adaptive": bounded if n % 2 == 0 else not bounded}
+        bounds = None
+        if bounded:
+            start[0] = 1.0
+            bounds = Bounds(-1, 1) if n % 2 else [(-1, 1)] * n
+        else:
+            start[0] = 0.0
+        if n in (2, 5):
+            opts["initial_simplex"] = np.vstack((start, start + np.eye(n) / 4))
+        if n == 4:
+            opts["maxiter"] = 27
+        if n == 6:
+            opts["maxfev"] = 43 if bounded else 4
+
+        def objective(x):
+            print("nm trial", x.tolist())
+            return np.sum(weights * (x - target)**2)
+
+        print("nm", n, bounded)
+        nm_result(minimize(objective, start, method="Nelder-Mead", bounds=bounds, options=opts))
+
+# Clipping to an equal lower bound must preserve -0.0, even on trial steps.
+trials = []
+
+
+def signed_angle(x):
+    trials.append(x[0].item())
+    return math.atan2(x[0], -1.)
+
+
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    r = minimize(signed_angle, [-0.], method="Nelder-Mead", bounds=[(0., 1.)])
+    print("nm signed zero", trials[0], r.x.dtype, r.success, [(c.category.__name__, str(c.message)) for c in w])
+    nm_result(r)
+
+# Stop during a shrink with all values tied. Only one of the two
+# shrunken vertices is evaluated and the iteration is incomplete.
+r = minimize(lambda x: 1., [1., 1.], method="Nelder-Mead", bounds=Bounds(0, 1), options={"maxfev": 6})
+nm_result(r)
+print(r.final_simplex[0].tolist())
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    r = minimize(quad, [3., -3.], method="Nelder-Mead", bounds=[(None, 1.), (-2., None)], options={"maxiter": 3})
+    print([(c.category.__name__, str(c.message)) for c in w])
+    nm_result(r)
+
 # callbacks: the classic form and intermediate_result, and StopIteration
 seen = []
 minimize(quad, [0.0, 0.0], method="BFGS", callback=lambda xk: seen.append(xk.copy()))
@@ -114,7 +197,8 @@ print("line_search", line_search(quad, quad_grad, np.array([0.0, 0.0]), -quad_gr
 r = OptimizeResult(x=np.array([1.0, 2.0]), fun=3.0, success=True)
 print("result", r.x, r.fun, sorted(r.keys()))
 # errors: SciPy's messages
-for label, f in [("bad x0", lambda: minimize(quad, [[1.0, 2.0]])), ("bounded no bounds", lambda: minimize_scalar(f3, method="bounded")),
+for label, f in [("nm bounds", lambda: minimize(quad, [0., 0.], method="Nelder-Mead", bounds=[(1., 0.)])),
+                 ("bad x0", lambda: minimize(quad, [[1.0, 2.0]])), ("bounded no bounds", lambda: minimize_scalar(f3, method="bounded")),
                  ("brent bounds", lambda: minimize_scalar(f3, bounds=(0, 1), method="brent")), ("unknown", lambda: minimize_scalar(f3, method="nope"))]:
     try:
         f()

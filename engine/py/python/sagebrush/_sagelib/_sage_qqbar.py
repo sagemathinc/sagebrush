@@ -1584,6 +1584,27 @@ class AlgebraicNumber:
         """
         return type(self) is not AlgebraicReal or self >= 0
 
+
+class AlgebraicReal(AlgebraicNumber):
+    """A real algebraic number (an element of AA).
+
+    EXAMPLES::
+
+        sage: AA(2).sqrt() < AA(3).sqrt(), AA(2).sqrt().parent()
+        (True, Algebraic Real Field)
+    """
+    __slots__ = ()
+
+    def parent(self):
+        """AA.
+
+        EXAMPLES::
+
+            sage: AA(3).sqrt().parent()
+            Algebraic Real Field
+        """
+        return AA
+
     def __round__(self, n=None):
         if n is not None:
             return round(float(self), n)
@@ -1635,26 +1656,15 @@ class AlgebraicNumber:
         """
         return -((-self).floor())
 
-
-class AlgebraicReal(AlgebraicNumber):
-    """A real algebraic number (an element of AA).
-
-    EXAMPLES::
-
-        sage: AA(2).sqrt() < AA(3).sqrt(), AA(2).sqrt().parent()
-        (True, Algebraic Real Field)
-    """
-    __slots__ = ()
-
-    def parent(self):
-        """AA.
+    def trunc(self):
+        """The nearest integer toward 0.
 
         EXAMPLES::
 
-            sage: AA(3).sqrt().parent()
-            Algebraic Real Field
+            sage: AA(5/2).trunc(), (-AA(2).sqrt()).trunc()
+            (2, -1)
         """
-        return AA
+        return self.floor() if self >= 0 else self.ceil()
 
 
 def _int_root(n, k):

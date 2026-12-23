@@ -1,0 +1,7 @@
+[0, 1, 1] 1
+[0, 1, 1] 1
+2 [+infinity, -0.00, -6.0, 12., -infinity]
+3 [+infinity, -0.00, -5.0, 12., -infinity]
+4 [+infinity, -0.00, -5.0, 11., -infinity]
+[+infinity, -0.000000000000000, -5.19089306968443, 11.4334268782529, -infinity]
+[True, True] [True, True] [True, True]

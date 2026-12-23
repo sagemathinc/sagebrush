@@ -1397,6 +1397,9 @@ _ENGINE_POLY_MUL_MAX = 1 << 15
 _ENGINE_POLY_DIV_MAX = 1 << 15
 _ENGINE_POLY_GCD_MAX = 1 << 14
 _ENGINE_POLY_MIN_WORK = 256
+# SBW1 frame less 100 bytes (header, longest name, p, counts and
+# lengths), split between the two vectors as in bin_ops.rs.
+_ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16
 
 
 def _engine_poly(f, p, a, b):
@@ -1568,6 +1571,8 @@ def _engine_bin_op(op, p, *args):
         return out
     if err[0] == 3:
         return None
+    if err[0] == 7 and op == "nmod_poly_resultant":
+        raise MemoryError(err[2])
     raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
 
 
@@ -5420,12 +5425,35 @@ class Polynomial_ff:
             (99, 95)
             sage: (x^2 - 1).resultant(x - 1), R(0).resultant(x)
             (0, 0)
+            sage: f, g = 2*x^5 + 3*x + 1, 3*x^3 - 5
+            sage: f.resultant(g), g.resultant(f), f.discriminant()
+            (10, 91, 42)
+            sage: f = R([i*i + 7*i + 2 for i in range(4098)])
+            sage: f.resultant(5*x^4095 + x + 7), f.discriminant()
+            (91, 73)
+            sage: K.<a> = GF(9); T.<z> = K[]
+            sage: (z^4 + a*z + 1).resultant(z^2 + z + a)
+            a
         """
         self._need_field("the resultant")
         a, b = self, self._coerce(other)
         B = self._ring._base
         if not a or not b:
             return B.zero()
+        p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+        if p and max(_flen(a), _flen(b)) <= _ENGINE_RESULTANT_MAX:
+            # Admit packing before _words builds an int list, arrays
+            # and byte copies. The engine reserves frames and transforms
+            # separately, at the actual lengths, before decoding.
+            import _capacity
+            import _memguard
+            need = 4096 + 160 * (_flen(a) + _flen(b))
+            limit = _capacity.heap_figure() // 4
+            if need > limit:
+                raise _memguard.memory_guard("Packing a polynomial resultant", need, limit, "one polynomial computation")
+            w = _engine_bin_op("nmod_poly_resultant", p, a, b)
+            if w is not None:
+                return B(w[0][0])
         res = B.one()
         while b.degree() > 0:
             r = a % b

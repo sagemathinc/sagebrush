@@ -250,7 +250,7 @@ def _mpc_value(w):
 def _exponent_number(v):
     """_py_number's value of an exponent or an order, a real float that has
     an exact short form as that rational (2.0 is 2, 0.5 is 1/2)."""
-    if isinstance(v, (float, int, _Fraction)) or type(v).__name__ == "RealNumberMP":
+    if isinstance(v, (float, int, _Fraction)) or type(v).__name__ in ("RealNumberMP", "_RealLiteralMP"):
         if v - v == 0 and _inexact(v):
             from sage_all import QQ
             return QQ(v.exact_rational() if hasattr(v, "exact_rational") else _Fraction(float(v)))
@@ -259,15 +259,23 @@ def _exponent_number(v):
 
 def _same_exponent(a, b):
     """Whether two values of _py_number are one exponent: x^2.0 and x^2, and
-    0.1 is 1/10."""
+    0.1 is 1/10, in the less precise one's field (2 - 2^-60 with 100 bits is
+    not 2)."""
     if a is None or b is None or isinstance(a, complex) or isinstance(b, complex):
         return False
-    return a == b or (_inexact(a) or _inexact(b)) and float(a) == float(b)
+    if a == b:
+        return True
+    ps = [v._R._prec if hasattr(v, "_R") else 53 for v in (a, b) if _inexact(v)]
+    if not ps:
+        return False
+    from _sage_real import RealField
+    F = RealField(min(ps))
+    return bool(F(a) == F(b))
 
 
 def _inexact(v):
     """Whether a value of _py_number is a floating-point number."""
-    return isinstance(v, (float, complex)) or type(v).__name__ in ("RealNumberMP", "ComplexNumberMP")
+    return isinstance(v, (float, complex)) or type(v).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP")
 
 
 def _to_s(v):
@@ -980,7 +988,7 @@ def _ring_roots(f, x, ring):
     computed there (the symbolic solve is used then)."""
     import sage_all as sa
     from _sage_qqbar import _polynomial_roots
-    coeffs = f.list(x)
+    coeffs = f._polynomial_list(x)
     try:
         q = [sa.QQbar(c) for c in coeffs]
     except (TypeError, ValueError, NotImplementedError, ArithmeticError):
@@ -1645,7 +1653,7 @@ class Expression:
             (True, False)
         """
         try:
-            self.list(var)
+            self._polynomial_list(var)
             return True
         except ValueError:
             return False
@@ -1721,8 +1729,6 @@ class Expression:
             pairs.extend((k, v))
 
         def add(a):
-            if a is None:
-                return
             if isinstance(a, dict):
                 for k, v in a.items():
                     rule(_expr(k)._s, _expr(v)._s)
@@ -1734,7 +1740,9 @@ class Expression:
                     raise TypeError("can only substitute equality, not inequalities; got %s" % a)
                 rule(a.lhs()._s, a.rhs()._s)
             else:
-                raise TypeError("subs: expected a relation or a dictionary, got %r" % (a,))
+                raise TypeError("not able to determine a substitution from %s" % (a,))
+        if args and args[0] is None:
+            args = args[1:]  # (subs(None), Sage's default argument)
         for a in args:
             add(a)
         for k, v in kw.items():
@@ -2148,7 +2156,7 @@ class Expression:
             points, n = args[:-1], args[-1]
         else:
             raise ValueError("taylor(x, a, n): expected a variable, a point and an order")
-        q = _exponent_number(_py_number(_expr(n)._s))
+        q = _exponent_number(n if _inexact(n) else _py_number(_expr(n)._s))
         if _inexact(q) or q is None or q != int(q):
             raise NotImplementedError("Wrong arguments passed to taylor. See taylor? for more details.")
         n = int(q)
@@ -2760,13 +2768,15 @@ class Expression:
         """
         if isinstance(n, str):
             raise TypeError("no canonical coercion from <class 'str'> to Symbolic Ring")
-        x, n = _expr(x), _expr(n)
-        r = _py_number(n._s)
+        x = _expr(x)
+        if isinstance(n, complex) and complex(n).imag == 0:
+            n = complex(n).real
+        # (a real number as it is: one of RealField(100) has no symbolic form)
+        r = n if _inexact(n) else _py_number(_expr(n)._s)
         q = _exponent_number(r)
-        if q is not None:
-            n = _expr(q)
-            if isinstance(q, _Fraction) and q.denominator == 1:
-                q = int(q)
+        n = _expr(n if q is None or isinstance(q, complex) else q)
+        if isinstance(q, _Fraction) and q.denominator == 1:
+            q = int(q)
         if x.is_symbol():
             if isinstance(q, int) and q >= 0:
                 try:
@@ -2819,13 +2829,18 @@ class Expression:
     coeff = coefficient
 
     def list(self, x=None):
-        """The coefficients of a polynomial in x, constant term first.
+        """The coefficients of the powers of x, constant term first.
 
         EXAMPLES::
 
-            sage: (3*x^2 + 1).list(x)
-            [1, 0, 3]
+            sage: (3*x^2 + 1).list(x), (x^2*sin(x) + x).list(x)
+            ([1, 0, 3], [0, 1, sin(x)])
         """
+        return self.coefficients(x, sparse=False)
+
+    def _polynomial_list(self, x):
+        """The coefficients of a polynomial in x, constant term first;
+        ValueError when self is none."""
         x = _var_name(x if x is not None else self._default_var())
         return [Expression(s) for s in _call("coefficients", self._s, x)]
 
@@ -2838,9 +2853,11 @@ class Expression:
             [[1, 0], [3, 2]]
             sage: (1/x + sqrt(x) + 2).coefficients(x), SR(0).coefficients(x)
             ([[1, -1], [2, 0], [1, 1/2]], [[0, 0]])
+            sage: (x^0.5 + 1 + x).coefficients(x), (x^2*sin(x)).coefficients(x, sparse=False)
+            ([[1, 0], [1, 0.500000000000000], [1, 1]], [0, 0, sin(x)])
         """
         try:
-            cs = self.list(x)
+            cs = self._polynomial_list(x)
         except ValueError:
             # not a polynomial: other powers of x, by exponent
             v = _var_name(x if x is not None else self._default_var())
@@ -2861,18 +2878,27 @@ class Expression:
                     # (x^2 and x^2.0 are one power, written as the first)
                     n = next((k for k in byn if _same_exponent(_py_number(k), _py_number(n))), n)
                 byn[n] = byn[n] + t if n in byn else t
-            terms = list(byn.items())
-            ns = [_py_number(n) for n, c in terms]
+            terms = [(n, c) for n, c in byn.items() if not c.is_trivial_zero()]
+            # (by exponent, 0.5 between 0 and 1; symbolic ones last)
+            ks = [_exponent_number(_py_number(n)) for n, c in terms]
+            real = [isinstance(k, (int, _Fraction)) for k in ks]
+            order = sorted(range(len(terms)), key=lambda i: (0, ks[i]) if real[i] else (1, 0))
             if not sparse:
-                if any(not isinstance(n, int) for n in ns):
+                if any(not r or k != int(k) for r, k in zip(real, ks)):
                     raise ValueError("cannot return dense coefficient list with noninteger exponents") from None
-                if min(ns) < 0:
+                if any(k < 0 for k in ks):
                     raise ValueError("cannot return dense coefficient list with negative valuation") from None
-                raise
-            rows = [[c, k if isinstance(k, (int, _Fraction)) else Expression(n)] for (n, c), k in zip(terms, ns) if not c.is_trivial_zero()]
-            if all(isinstance(k, (int, _Fraction)) for c, k in rows):
-                rows.sort(key=lambda r: r[1])
-            return rows
+                n = 1 + max((int(k) for k in ks), default=0)
+                import _capacity
+                if 8 * n > _capacity.heap_figure() // 4:
+                    import _memguard
+                    raise _memguard.memory_guard("The list of %d coefficients" % n, 8 * n, _capacity.heap_figure() // 4, "one list")
+                out = [_expr(0)] * n
+                for k, (_, c) in zip(ks, terms):
+                    out[int(k)] = c
+                return out
+            return [[c, k if isinstance(k, (int, _Fraction)) else Expression(n)]
+                    for n, c, k in ((*terms[i], _py_number(terms[i][0])) for i in order)]
         if not sparse:
             return cs
         # (0 has the one coefficient 0, as in Sage)
@@ -2899,7 +2925,7 @@ class Expression:
         if ring is None:
             ring = sa.PolynomialRing(base_ring if base_ring is not None else sa.QQ, names[0] if names else "x")
         cs = []
-        for c in self.list(names[0] if names else "x"):
+        for c in self._polynomial_list(names[0] if names else "x"):
             v = _py_number(c._s)
             if v is None or _inexact(v):
                 raise TypeError("%s is not a polynomial with exact coefficients" % self)
@@ -3187,7 +3213,7 @@ class _SeriesExpr(Expression):
         body = Expression(self._s).subs({v: v + a}).expand()
         for N in range(0, 2000):
             try:
-                return N, (body * v ** N).expand().list(v) if N else body.list(v)
+                return N, (body * v ** N).expand()._polynomial_list(v) if N else body._polynomial_list(v)
             except ValueError:
                 continue
         raise ValueError("not a Laurent polynomial")
@@ -3210,7 +3236,7 @@ class _SeriesExpr(Expression):
         a = self._at
         try:
             # a polynomial in (x - a): exact, with no O-term of its own
-            o.subs({self._var: self._var + a}).expand().list(self._var)
+            o.subs({self._var: self._var + a}).expand()._polynomial_list(self._var)
             return _SeriesExpr(o, self._var, a, None)
         except ValueError:
             return o.series(self._var == a if not a.is_trivial_zero() else self._var, self._order)
@@ -4804,7 +4830,7 @@ def _satisfies(sol):
                 sg = _const_sign(v)
                 if sg is not None and sg != (1 if r._kind == "positive" else -1):
                     return False
-            if r._kind == "irrational" and _is_rational_number(v):
+            if r._kind == "irrational" and (_is_rational_number(v) or isinstance(_exponent_number(_py_number(v._s)), (int, _Fraction))):
                 return False
             if r._kind in ("rational", "integer", "even", "odd") and not _is_rational_number(v):
                 if _certainly_irrational(v):
@@ -4915,47 +4941,92 @@ def _signs_kept(f):
             else:
                 rest.append(t)
         split.append((u, q, c, rest))
-    # (and the reciprocals: sqrt(-1/x)*sqrt(x) is I, its sign not moved to x)
-    plain = {s for u, q, c, rest in split if c > 0 for t in rest for s in (t._s, (1 / t)._s)}
+    def held(k, u):
+        return k is not u and k._s in u._s
+
+    def with_reciprocals(ts):
+        # (sqrt(-1/x)*sqrt(x) is I: its sign isn't moved to x)
+        return {s for t in ts for s in (t._s, (1 / t)._s)}
+
+    def choices(u, q, rest):
+        """The factors that can take the sign, the best one last: [(factor's
+        index, what is negated, its exponent there), ...]."""
+        out = []
+        for j, t in enumerate(rest):
+            op, k = t._op(), 1
+            if op[0] == "pow":
+                n = _py_number(op[2])
+                # (sqrt(-1/x^3) is sqrt((-x)^(-3)) for x of both signs, as is
+                # sqrt(-x^5), but not sqrt(-x^3))
+                if isinstance(n, int) and (n == -1 or n % 4 == 1 and q is not None and q._s.endswith("/2;")):
+                    t, k = Expression(op[1]), n
+                    op = t._op()
+            # (a factor whose negative is the base of a power inside this
+            # one: sqrt(-x*sqrt(-x)) is (-x)^(3/4))
+            inner = k == 1 and any(held(v, u) and d < 0 and [r._s for r in rs] == [t._s] for v, _, d, rs in split)
+            # (a power that holds another of the nodes takes the sign whole)
+            power = op[0] == "pow" and any(held(v, u) and v._s in t._s for v, _, _, _ in split)
+            if inner or power or op[0] in ("symbol", "add") or op[0].startswith("fun:"):
+                ks = [q for q in map(_py_number, op[1:]) if isinstance(q, (int, _Fraction))] if op[0] == "add" else []
+                # (a sum with a negative constant term, sqrt(1 - x^2) =
+                # sqrt(x + 1)*sqrt(1 - x); else the last variable, function or
+                # sum of the numerator, where sqrt(-y/x) = sqrt(-y)/sqrt(x)
+                # holds for positive x and y; else one of the denominator)
+                out.append(((inner, power or any(n < 0 for n in ks), k > 0, max(t._names(), default=""), j), j, t, k))
+        return [c[1:] for c in sorted(out, key=lambda c: c[0])]
+
+    # Each node's factor, and the others are left as they are: a node whose
+    # factors all are so elsewhere keeps its sign out (sqrt(-x*y)*sqrt(-x) is
+    # I*x*sqrt(-y)).
+    options = {u._s: choices(u, q, rest) for u, q, c, rest in split if c < 0}
+    chosen = {}
+
+    def left(u, c, rest):
+        o = chosen.get(u._s)
+        return with_reciprocals(t for j, t in enumerate(rest) if o is None or j != o[0])
+
+    fixed = {u._s: with_reciprocals(rest) for u, q, c, rest in split if c > 0}
+    for u, q, c, rest in split:
+        if options.get(u._s):
+            chosen[u._s] = options[u._s][-1]
+    for _ in range(4):
+        before = dict(chosen)
+        for u, q, c, rest in split:
+            if c >= 0:
+                continue
+            plain = set()
+            for v, _, d, rs in split:
+                # (sqrt(x*sqrt(-x)) is sqrt(x)*(-x)^(1/4): not beside it)
+                if v is not u and not held(u, v) and not held(v, u):
+                    plain |= fixed[v._s] if d > 0 else left(v, d, rs)
+            chosen[u._s] = next((o for o in reversed(options[u._s])
+                                 if o[1]._s not in plain or o[2] == 1 and o[1]._op()[0] == "pow"), None)
+        if chosen == before:
+            break
     rules, made = {}, {}
     for u, q, c, rest in split:
-        if c >= 0:
+        o = chosen.get(u._s)
+        if c >= 0 or o is None:
             continue
-        # (a sum with a negative constant term takes the sign, sqrt(1 - x^2) =
-        # sqrt(x + 1)*sqrt(1 - x); without one the last variable, function
-        # or sum, or the reciprocal of one)
-        i, best, inverse = None, False, False
-        for j, t in enumerate(rest):
-            op = t._op()
-            inv = op[0] == "pow" and op[2] == "n-1/1;"
-            if inv:
-                op = Expression(op[1])._op()
-            # (a power that holds another of the nodes takes the sign whole)
-            power = op[0] == "pow" and not inv and any(v is not u and v._s in t._s for v, _, _, _ in split)
-            if power or op[0] in ("symbol", "add") or op[0].startswith("fun:"):
-                k = [q for q in map(_py_number, op[1:]) if isinstance(q, (int, _Fraction))] if op[0] == "add" else []
-                first = power or any(q < 0 for q in k)
-                if first or not best:
-                    i, best, inverse = j, first, inv
-        if i is None or rest[i]._s in plain and (inverse or rest[i]._op()[0] != "pow"):
-            continue
-        if inverse:
-            rest[i] = 1 / rest[i]
-        neg = (-rest[i]).expand() if rest[i]._op()[0] == "add" else -rest[i]
-        if any(k is not u and k._s in u._s and k._s not in rest[i]._s for k, _, _, _ in split):
+        i, t, k = o
+        if any(held(v, u) and v._s not in rest[i]._s and (chosen.get(v._s) is None or chosen[v._s][1]._s != t._s) for v, _, _, _ in split):
             continue  # (a power inside this one, beside the factor taken)
+        neg = (-t).expand() if t._op()[0] == "add" else -t
         t = made.get(neg._s)
         if t is None:
             t = made[neg._s] = _temporaries(len(made) + 1, f)[-1]
             back[t] = neg
-        b = _expr(-c) * (1 / t if inverse else t)
+        b = _expr(-c) * t ** k
         for j, w in enumerate(rest):
             if j != i:
                 b = b * w
         rules[u] = log(b) if q is None else b ** q
     if not rules:
         return f, {}
-    return _one("subs", f._s, *[w._s for kv in rules.items() for w in kv]), back
+    # (the outer ones first: their values hold the inner ones as they were)
+    for u in sorted(rules, key=lambda u: -len(u._s)):
+        f = _one("subs", f._s, u._s, rules[u]._s)
+    return f, back
 
 
 def _certainly_irrational(v):
@@ -4982,6 +5053,13 @@ def _certainly_irrational(v):
     op = fs[0]._op()
     if op[0] == "pow" and op[1] == e._s:
         c = algebraic(Expression(op[2]))
+        return c is not None and not c.is_zero()
+    if op[0] == "pow" and op[1] == pi._s:
+        k = _py_number(op[2])
+        return isinstance(k, (int, _Fraction)) and k != 0
+    if op[0] in ("fun:sin", "fun:cos", "fun:tan", "fun:arctan", "fun:arcsin") and len(op) == 2:
+        # (of a nonzero algebraic number, by the same theorem)
+        c = algebraic(Expression(op[1]))
         return c is not None and not c.is_zero()
     if op[0] == "fun:log" and len(op) == 2:
         r = _py_number(op[1])
@@ -5682,6 +5760,10 @@ def _function(name, numeric=None, cnumeric=None):
     def f(*args, **kw):
         if name in ("floor", "ceil"):
             args, kw = (_floor_ceil_bind(name, args, kw),), {}
+            if type(args[0]).__name__ == "AlgebraicNumber" and args[0]._is_real():
+                # (rounded in AA; QQbar's elements have no floor, as in Sage)
+                import _sage_qqbar
+                return getattr(_sage_qqbar.AA(args[0]), name)()
         else:
             _check_call(name, args, kw)
         if args and all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args):
@@ -5815,7 +5897,8 @@ def _special_function(name, nargs=(1,)):
             if name in _CC_NO_ZEROS and v is not None and v is not _UnsignedInfinity and type(args[0]).__name__ == "ComplexNumber" \
                     and _m.isfinite(fl[0].real) and _m.isfinite(fl[0].imag) and fl[0] != 0 \
                     and not _NORMAL_MIN < max(abs(complex(v).real), abs(complex(v).imag)) < _INF \
-                    and not (abs(fl[0]) < 1e-290 and 0 < abs(complex(v)) <= _NORMAL_MIN):
+                    and not (abs(fl[0]) < 1e-290 and 0 < abs(complex(v)) <= _NORMAL_MIN) \
+                    and not (0 < abs(complex(v)) <= _NORMAL_MIN and (fl[0].imag == 0 or complex(v).real != 0 != complex(v).imag)):
                 # (an overflow or underflow of the doubles, at an argument in
                 # CC, whose numbers have a larger exponent range: not a zero
                 # or an infinity)
@@ -7139,7 +7222,7 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         return r
     # polynomials in v: Faulhaber
     if f.is_polynomial(v) and not inf:
-        cs = f.list(v)
+        cs = f._polynomial_list(v)
         tot = _expr(0)
         for j, c in enumerate(cs):
             if not c.is_trivial_zero():
@@ -7475,6 +7558,8 @@ def diff(f, *args):
         (3*x^2, -cos(x), 3*x^2)
         sage: diff(1, 0), diff(5, x, 0), diff(5, x), diff(5)
         (1, 5, 0, 0)
+        sage: diff(1, 0).parent(), diff(1, 0).subs(x=1)
+        (Symbolic Ring, 1)
     """
     if _callable(f):
         return f.diff(*args)
@@ -7489,11 +7574,14 @@ def diff(f, *args):
     if not isinstance(f, Expression):
         if hasattr(f, "derivative"):
             return f.derivative(*args)
-        # (a number: 0, but no derivative at all is the number itself)
+        # (a number: a symbolic expression, as Sage; a fraction's own)
+        if len(args) == 1 and args[0] is not None and args[0] == 0 and isinstance(f, _Fraction):
+            return f
+        g = _expr(f)
         try:
-            return f if args and _expr(f).diff(*args) == _expr(f) and f != 0 else 0
+            return g.diff(*args) if args else _expr(0)
         except (TypeError, ValueError):
-            return 0
+            return _expr(0)
     return f.diff(*args)
 
 
@@ -7575,7 +7663,7 @@ def _sr_poly_terms(e, names):
     if x not in e._names():
         return _sr_poly_terms(e, names[1:])
     try:
-        cs = e.list(x)
+        cs = e._polynomial_list(x)
     except Exception:
         return None
     out = {}
