@@ -1,0 +1,1229 @@
+[
+  {
+    "name": "scipy.ndimage.affine_transform",
+    "kind": "function",
+    "signature": "(input, matrix, offset=0.0, output_shape=None, output=None, order=3, mode='constant', cval=0.0, prefilter=True)",
+    "summary": "Sample at matrix times the output index plus offset.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.affine_transform([[0, 1, 2], [3, 4, 5]], [[0, 1], [1, 0]], order=1)",
+        "expected": "array([[0, 3, 0],\n       [1, 4, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.binary_closing",
+    "kind": "function",
+    "signature": "(input, structure=None, iterations=1, output=None, origin=0, mask=None, border_value=0, brute_force=False, *, axes=None)",
+    "summary": "Dilate and then erode.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.binary_closing([0, 1, 1, 0, 1])",
+        "expected": "array([False,  True,  True,  True, False])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Iteration to convergence requires a structure containing its center."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.binary_dilation",
+    "kind": "function",
+    "signature": "(input, structure=None, iterations=1, mask=None, output=None, border_value=0, origin=0, brute_force=False, *, axes=None)",
+    "summary": "Expand foreground by a structure.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.binary_dilation([0, 1, 1, 0, 1])",
+        "expected": "array([ True,  True,  True,  True,  True])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Iteration to convergence requires a structure containing its center."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.binary_erosion",
+    "kind": "function",
+    "signature": "(input, structure=None, iterations=1, mask=None, output=None, border_value=0, origin=0, brute_force=False, *, axes=None)",
+    "summary": "Keep foreground where the entire structure fits.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.binary_erosion([0, 1, 1, 0, 1])",
+        "expected": "array([False, False, False, False, False])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Iteration to convergence requires a structure containing its center."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.binary_fill_holes",
+    "kind": "function",
+    "signature": "(input, structure=None, output=None, origin=0, *, axes=None)",
+    "summary": "Fill background components disconnected from the border.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.binary_fill_holes([0, 1, 1, 0, 1])",
+        "expected": "array([False,  True,  True,  True,  True])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Iteration to convergence requires a structure containing its center."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.binary_hit_or_miss",
+    "kind": "function",
+    "signature": "(input, structure1=None, structure2=None, output=None, origin1=0, origin2=None, *, axes=None)",
+    "summary": "Locate foreground and background patterns simultaneously.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.binary_hit_or_miss([0, 1, 1, 0, 1])",
+        "expected": "array([False, False, False, False, False])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Iteration to convergence requires a structure containing its center."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.binary_opening",
+    "kind": "function",
+    "signature": "(input, structure=None, iterations=1, output=None, origin=0, mask=None, border_value=0, brute_force=False, *, axes=None)",
+    "summary": "Erode and then dilate.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.binary_opening([0, 1, 1, 0, 1])",
+        "expected": "array([False, False, False, False, False])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Iteration to convergence requires a structure containing its center."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.binary_propagation",
+    "kind": "function",
+    "signature": "(input, structure=None, mask=None, output=None, border_value=0, origin=0, *, axes=None)",
+    "summary": "Dilate under a mask until stable.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.binary_propagation([0, 1, 1, 0, 1])",
+        "expected": "array([ True,  True,  True,  True,  True])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Iteration to convergence requires a structure containing its center."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.black_tophat",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, structure=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Difference between the closing and the image.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.black_tophat([0, 1, 4, 2], size=3)",
+        "expected": "array([1, 0, 0, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.center_of_mass",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Intensity-weighted coordinates for each selected label.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.center_of_mass([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "[(np.float64(1.8),), (np.float64(3.0),)]\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.convolve",
+    "kind": "function",
+    "signature": "(input, weights, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Convolve an image with a multidimensional kernel.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.convolve([0, 1, 4, 2], [1, -1])",
+        "expected": "array([ 1,  3, -2,  0])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.convolve1d",
+    "kind": "function",
+    "signature": "(input, weights, axis=-1, output=None, mode='reflect', cval=0.0, origin=0)",
+    "summary": "Convolve along one axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.convolve1d([0, 1, 4, 2], [1, -1])",
+        "expected": "array([ 1,  3, -2,  0])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.correlate",
+    "kind": "function",
+    "signature": "(input, weights, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Correlate an image with a multidimensional kernel.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.correlate([0, 1, 4, 2], [1, -1])",
+        "expected": "array([ 0, -1, -3,  2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.correlate1d",
+    "kind": "function",
+    "signature": "(input, weights, axis=-1, output=None, mode='reflect', cval=0.0, origin=0)",
+    "summary": "Correlate along one axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.correlate1d([0, 1, 4, 2], [1, -1])",
+        "expected": "array([ 0, -1, -3,  2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.distance_transform_bf",
+    "kind": "function",
+    "signature": "(input, metric='euclidean', sampling=None, return_distances=True, return_indices=False, distances=None, indices=None)",
+    "summary": "Brute-force distance to the background, testing boundary sites only.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.distance_transform_bf([0, 1, 1, 0, 1])",
+        "expected": "array([0., 1., 1., 0., 1.])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.distance_transform_cdt",
+    "kind": "function",
+    "signature": "(input, metric='chessboard', return_distances=True, return_indices=False, distances=None, indices=None)",
+    "summary": "Chamfer distances by forward and backward raster scans.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.distance_transform_cdt([0, 1, 1, 0, 1])",
+        "expected": "array([0, 1, 1, 0, 1], dtype=int32)\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.distance_transform_edt",
+    "kind": "function",
+    "signature": "(input, sampling=None, return_distances=True, return_indices=False, distances=None, indices=None)",
+    "summary": "Exact Euclidean distance and optional nearest background coordinates.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.distance_transform_edt([0, 1, 1, 0, 1])",
+        "expected": "array([0., 1., 1., 0., 1.])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Zero sampling is unsupported."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.extrema",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Minimum and maximum values and their image coordinates.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.extrema([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "(array([1, 2]), array([4, 2]), [(np.int64(1),), (np.int64(3),)], [(np.int64(2),), (np.int64(3),)])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Tied positions with a sequence of label indices are refused because the selected pixels depend on the NumPy sort implementation."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.find_objects",
+    "kind": "function",
+    "signature": "(input, max_label=0)",
+    "summary": "Bounding slices for labels one through max_label, with None for gaps.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.find_objects([1, 1, 0, 3])",
+        "expected": "[(slice(0, 2, None),), None, (slice(3, 4, None),)]\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.fourier_ellipsoid",
+    "kind": "function",
+    "signature": "(input, size, n=-1, axis=-1, output=None)",
+    "summary": "Apply an ellipsoid filter to Fourier coefficients.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.fourier_ellipsoid(np.ones(4), 0.5)",
+        "expected": "array([1.        , 0.97449536, 0.90031632, 0.97449536])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.fourier_gaussian",
+    "kind": "function",
+    "signature": "(input, sigma, n=-1, axis=-1, output=None)",
+    "summary": "Multiply Fourier coefficients by a Gaussian transfer function.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.fourier_gaussian(np.ones(4), 0.5)",
+        "expected": "array([1.        , 0.73460294, 0.29121293, 0.73460294])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.fourier_shift",
+    "kind": "function",
+    "signature": "(input, shift, n=-1, axis=-1, output=None)",
+    "summary": "Apply the phase ramp of a spatial shift to Fourier coefficients.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.fourier_shift(np.ones(4), 0.5)",
+        "expected": "array([1.00000000e+00+0.j        , 7.07106781e-01-0.70710678j,\n       6.12323400e-17+1.j        , 7.07106781e-01+0.70710678j])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.fourier_uniform",
+    "kind": "function",
+    "signature": "(input, size, n=-1, axis=-1, output=None)",
+    "summary": "Apply a box filter to Fourier coefficients.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.fourier_uniform(np.ones(4), 0.5)",
+        "expected": "array([1.        , 0.97449536, 0.90031632, 0.97449536])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.gaussian_filter",
+    "kind": "function",
+    "signature": "(input, sigma, order=0, output=None, mode='reflect', cval=0.0, truncate=4.0, *, radius=None, axes=None)",
+    "summary": "Apply a separable Gaussian filter, casting after each axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.gaussian_filter([0, 1, 4, 2], 1, output=float)",
+        "expected": "array([0.53905357, 1.48917774, 2.44766558, 2.52410311])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.gaussian_filter1d",
+    "kind": "function",
+    "signature": "(input, sigma, axis=-1, order=0, output=None, mode='reflect', cval=0.0, truncate=4.0, *, radius=None)",
+    "summary": "Smooth or differentiate along one axis with a Gaussian kernel.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.gaussian_filter1d([0, 1, 4, 2], 1, output=float)",
+        "expected": "array([0.53905357, 1.48917774, 2.44766558, 2.52410311])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.gaussian_gradient_magnitude",
+    "kind": "function",
+    "signature": "(input, sigma, output=None, mode='reflect', cval=0.0, *, axes=None, **kwargs)",
+    "summary": "Magnitude of the Gaussian gradient.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.gaussian_gradient_magnitude([0, 1, 4, 2], 1, output=float)",
+        "expected": "array([0.53932704, 1.19714588, 0.51111829, 0.14670054])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.gaussian_laplace",
+    "kind": "function",
+    "signature": "(input, sigma, output=None, mode='reflect', cval=0.0, *, axes=None, **kwargs)",
+    "summary": "Laplacian of a Gaussian-smoothed image.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.gaussian_laplace([0, 1, 4, 2], 1, output=float)",
+        "expected": "array([ 1.03062611,  0.04742765, -1.12599262,  0.04743487])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.generate_binary_structure",
+    "kind": "function",
+    "signature": "(rank, connectivity)",
+    "summary": "Boolean neighbors with squared distance at most connectivity.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.generate_binary_structure(2, 1)",
+        "expected": "array([[False,  True, False],\n       [ True,  True,  True],\n       [False,  True, False]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.generic_filter",
+    "kind": "function",
+    "signature": "(input, function, size=None, footprint=None, output=None, mode='reflect', cval=0.0, origin=0, extra_arguments=(), extra_keywords=None, *, axes=None)",
+    "summary": "Call function with each flattened neighborhood in image order.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.generic_filter([0, 1, 4, 2], np.max, size=3)",
+        "expected": "array([1, 4, 4, 4])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Callbacks must be Python callables."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.generic_filter1d",
+    "kind": "function",
+    "signature": "(input, function, filter_size, axis=-1, output=None, mode='reflect', cval=0.0, origin=0, extra_arguments=(), extra_keywords=None)",
+    "summary": "Call function with a padded input line and a writable output line.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\ndef difference(x, y):\n    y[:] = x[1:] - x[:-1]\nnd.generic_filter1d([0, 1, 4, 2], difference, 2)",
+        "expected": "array([ 0,  1,  3, -2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Callbacks must be Python callables."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.generic_gradient_magnitude",
+    "kind": "function",
+    "signature": "(input, derivative, output=None, mode='reflect', cval=0.0, extra_arguments=(), extra_keywords=None, *, axes=None)",
+    "summary": "Euclidean magnitude of derivatives computed by a callback.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.generic_gradient_magnitude([[0, 1, 2], [3, 4, 5]], nd.sobel)",
+        "expected": "array([[12, 14, 12],\n       [12, 14, 12]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Callbacks must be Python callables."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.generic_laplace",
+    "kind": "function",
+    "signature": "(input, derivative2, output=None, mode='reflect', cval=0.0, extra_arguments=(), extra_keywords=None, *, axes=None)",
+    "summary": "Sum second derivatives computed by a callback.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.generic_laplace([[0, 1, 2], [3, 4, 5]], nd.sobel)",
+        "expected": "array([[16, 20, 16],\n       [16, 20, 16]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Callbacks must be Python callables."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.geometric_transform",
+    "kind": "function",
+    "signature": "(input, mapping, output_shape=None, output=None, order=3, mode='constant', cval=0.0, prefilter=True, extra_arguments=(), extra_keywords=None)",
+    "summary": "Map each output index to an input point with a Python callback.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.geometric_transform([0, 1, 4, 2], lambda p: (p[0] - 1,), order=1)",
+        "expected": "array([0, 0, 1, 4])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Callbacks must be Python callables."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.grey_closing",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, structure=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Grey dilation followed by erosion.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.grey_closing([0, 1, 4, 2], size=3)",
+        "expected": "array([1, 1, 4, 4])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.grey_dilation",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, structure=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Maximum after adding the reflected structure.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.grey_dilation([0, 1, 4, 2], size=3)",
+        "expected": "array([1, 4, 4, 4])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.grey_erosion",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, structure=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Minimum after subtracting the optional non-flat structure.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.grey_erosion([0, 1, 4, 2], size=3)",
+        "expected": "array([0, 0, 1, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.grey_opening",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, structure=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Grey erosion followed by dilation.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.grey_opening([0, 1, 4, 2], size=3)",
+        "expected": "array([0, 1, 2, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.histogram",
+    "kind": "function",
+    "signature": "(input, min, max, bins, labels=None, index=None)",
+    "summary": "Histogram of intensities for each selected label.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.histogram([0, 1, 4, 2], 0, 4, 2)",
+        "expected": "array([2, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.iterate_structure",
+    "kind": "function",
+    "signature": "(structure, iterations, origin=None)",
+    "summary": "Dilate a structure by itself, scaling an optional origin.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.iterate_structure([1, 1, 1], 2)",
+        "expected": "array([ True,  True,  True,  True,  True])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.label",
+    "kind": "function",
+    "signature": "(input, structure=None, output=None)",
+    "summary": "Label connected components in raster order. Return only the count for a supplied array.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.label([0, 1, 1, 0, 1])",
+        "expected": "(array([0, 1, 1, 0, 2], dtype=int32), 2)\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.labeled_comprehension",
+    "kind": "function",
+    "signature": "(input, labels, index, func, out_dtype, default, pass_positions=False)",
+    "summary": "Apply func to the pixels of each label and optionally their flat positions.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.labeled_comprehension([0, 1, 4, 2], [0, 1, 1, 2], [1, 2], np.max, int, 0)",
+        "expected": "array([4, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Callbacks must be Python callables."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.laplace",
+    "kind": "function",
+    "signature": "(input, output=None, mode='reflect', cval=0.0, *, axes=None)",
+    "summary": "Discrete Laplacian using second differences.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.laplace([[0, 1, 2], [3, 4, 5]])",
+        "expected": "array([[ 4,  3,  2],\n       [-2, -3, -4]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.map_coordinates",
+    "kind": "function",
+    "signature": "(input, coordinates, output=None, order=3, mode='constant', cval=0.0, prefilter=True)",
+    "summary": "Evaluate the image spline at an array of input coordinates.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.map_coordinates([0, 1, 4, 2], [[0.5, 1.5]], order=1, output=float)",
+        "expected": "array([0.5, 2.5])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.maximum",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Maximum intensity for each selected label.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.maximum([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "array([4, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.maximum_filter",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Maximum over a rectangle or footprint.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.maximum_filter([0, 1, 4, 2], size=3)",
+        "expected": "array([1, 4, 4, 4])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.maximum_filter1d",
+    "kind": "function",
+    "signature": "(input, size, axis=-1, output=None, mode='reflect', cval=0.0, origin=0)",
+    "summary": "Moving maximum along one axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.maximum_filter1d([0, 1, 4, 2], 3)",
+        "expected": "array([1, 4, 4, 4])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.maximum_position",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Coordinates of a maximum for each selected label.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.maximum_position([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "[(np.int64(2),), (np.int64(3),)]\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Tied positions with a sequence of label indices are refused because the selected pixels depend on the NumPy sort implementation."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.mean",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Mean intensity for each selected label.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.mean([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "array([2.5, 2. ])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.median_filter",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Select the middle rank in each neighborhood.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.median_filter([0, 1, 4, 2], size=3)",
+        "expected": "array([0, 1, 2, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "The fast 1-D rank filter refuses an output of a different element width for int64, float32 and float64 input."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.minimum",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Minimum intensity for each selected label.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.minimum([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "array([1, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.minimum_filter",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Minimum over a rectangle or footprint.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.minimum_filter([0, 1, 4, 2], size=3)",
+        "expected": "array([0, 0, 1, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.minimum_filter1d",
+    "kind": "function",
+    "signature": "(input, size, axis=-1, output=None, mode='reflect', cval=0.0, origin=0)",
+    "summary": "Moving minimum along one axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.minimum_filter1d([0, 1, 4, 2], 3)",
+        "expected": "array([0, 0, 1, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.minimum_position",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Coordinates of a minimum for each selected label.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.minimum_position([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "[(np.int64(1),), (np.int64(3),)]\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "Tied positions with a sequence of label indices are refused because the selected pixels depend on the NumPy sort implementation."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.morphological_gradient",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, structure=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Difference between grey dilation and erosion.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.morphological_gradient([0, 1, 4, 2], size=3)",
+        "expected": "array([1, 4, 3, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.percentile_filter",
+    "kind": "function",
+    "signature": "(input, percentile, size=None, footprint=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Select a percentile in each neighborhood.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.percentile_filter([0, 1, 4, 2], 75, size=3)",
+        "expected": "array([1, 4, 4, 4])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "The fast 1-D rank filter refuses an output of a different element width for int64, float32 and float64 input."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.prewitt",
+    "kind": "function",
+    "signature": "(input, axis=-1, output=None, mode='reflect', cval=0.0)",
+    "summary": "Prewitt derivative along axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.prewitt([[0, 1, 2], [3, 4, 5]])",
+        "expected": "array([[3, 6, 3],\n       [3, 6, 3]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.rank_filter",
+    "kind": "function",
+    "signature": "(input, rank, size=None, footprint=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Select the zero-based rank in each neighborhood.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.rank_filter([0, 1, 4, 2], 1, size=3)",
+        "expected": "array([0, 1, 2, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable.",
+      "The fast 1-D rank filter refuses an output of a different element width for int64, float32 and float64 input."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.rotate",
+    "kind": "function",
+    "signature": "(input, angle, axes=(1, 0), reshape=True, output=None, order=3, mode='constant', cval=0.0, prefilter=True)",
+    "summary": "Rotate in the specified coordinate plane by an angle in degrees.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.rotate([[0, 1, 2], [3, 4, 5]], 90, order=1)",
+        "expected": "array([[2, 5],\n       [1, 4],\n       [0, 3]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.shift",
+    "kind": "function",
+    "signature": "(input, shift, output=None, order=3, mode='constant', cval=0.0, prefilter=True)",
+    "summary": "Translate an image by a scalar or a shift per axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.shift([0, 1, 4, 2], 1, order=1)",
+        "expected": "array([0, 0, 1, 4])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.sobel",
+    "kind": "function",
+    "signature": "(input, axis=-1, output=None, mode='reflect', cval=0.0)",
+    "summary": "Sobel derivative along axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.sobel([[0, 1, 2], [3, 4, 5]])",
+        "expected": "array([[4, 8, 4],\n       [4, 8, 4]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.spline_filter",
+    "kind": "function",
+    "signature": "(input, order=3, output=np.float64, mode='mirror')",
+    "summary": "Compute multidimensional B-spline coefficients by successive line filters.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.spline_filter([[0, 1, 2], [3, 4, 5]])",
+        "expected": "array([[-3.5, -2. , -0.5],\n       [ 5.5,  7. ,  8.5]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.spline_filter1d",
+    "kind": "function",
+    "signature": "(input, order=3, axis=-1, output=np.float64, mode='mirror')",
+    "summary": "Compute B-spline coefficients along one axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.spline_filter1d([[0, 1, 2], [3, 4, 5]])",
+        "expected": "array([[-0.5,  1. ,  2.5],\n       [ 2.5,  4. ,  5.5]])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.standard_deviation",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Population standard deviation for each selected label.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.standard_deviation([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "array([1.5, 0. ])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.sum",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Alias of sum_labels.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.sum([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "array([5., 2.])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.sum_labels",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Sum values over the whole image or selected labels.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.sum_labels([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "array([5., 2.])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.uniform_filter",
+    "kind": "function",
+    "signature": "(input, size=3, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Separable multidimensional moving average.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.uniform_filter([0, 1, 4, 2], size=3)",
+        "expected": "array([0, 1, 2, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.uniform_filter1d",
+    "kind": "function",
+    "signature": "(input, size, axis=-1, output=None, mode='reflect', cval=0.0, origin=0)",
+    "summary": "Moving average along one axis.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.uniform_filter1d([0, 1, 4, 2], 3)",
+        "expected": "array([0, 1, 2, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.variance",
+    "kind": "function",
+    "signature": "(input, labels=None, index=None)",
+    "summary": "Population variance for each selected label.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.variance([0, 1, 4, 2], [0, 1, 1, 2], [1, 2])",
+        "expected": "array([2.25, 0.  ])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.watershed_ift",
+    "kind": "function",
+    "signature": "(input, markers, structure=None, output=None)",
+    "summary": "Flood by minimum path cost, processing negative seeds after positive seeds.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.watershed_ift(np.array([1, 2, 9, 1], dtype=np.uint8), [1, 0, 0, 2])",
+        "expected": "array([1, 1, 1, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.white_tophat",
+    "kind": "function",
+    "signature": "(input, size=None, footprint=None, structure=None, output=None, mode='reflect', cval=0.0, origin=0, *, axes=None)",
+    "summary": "Difference between the image and its opening.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.white_tophat([0, 1, 4, 2], size=3)",
+        "expected": "array([0, 0, 2, 0])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.ndimage.zoom",
+    "kind": "function",
+    "signature": "(input, zoom, output=None, order=3, mode='constant', cval=0.0, prefilter=True, *, grid_mode=False)",
+    "summary": "Resample by factors along each axis, optionally scaling full pixel extents.",
+    "examples": [
+      {
+        "code": "from scipy import ndimage as nd\nnd.zoom([0, 1, 4, 2], 2, order=1)",
+        "expected": "array([0, 0, 1, 2, 3, 4, 3, 2])\n"
+      }
+    ],
+    "differs": [
+      "Only numeric arrays and booleans are supported. Float16 and extended precision inputs are unavailable."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]
