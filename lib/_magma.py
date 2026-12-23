@@ -865,7 +865,8 @@ class MSeq(list):
         # sequence nothing, as a large copy needs, HARD-756-1)
         # an element that stands for the universe when none is declared, kept
         # when the sequence is emptied (Magma's sequence keeps its universe)
-        self.sample = sample if sample is not None or not len(self) else self[0]
+        # (a hole stands for none: _remember, _first_defined)
+        self.sample = sample if sample is not None or not len(self) or self[0] is _UNDEF else self[0]
 
     def __repr__(self):
         return _str(self)
@@ -1518,7 +1519,8 @@ def _into_universe(items, universe, kind):
     fail = lambda k: MagmaError("Coerce failed for sequence element" if kind == "seq" else "Cannot coerce argument %d into the universe" % (k + 1), _UNIVERSE_FAIL[kind])
     if (universe is _ZZ or universe is _QQ) and all(type(x) is int for x in items):
         return items if universe is _ZZ else [_qelt(x) for x in items]
-    if universe is _ZZ or universe is _QQ or isinstance(universe, (MSet, MSeq, MRange, _sp.PolynomialRing_, RealField_, _NFField, _smat.MatrixSpace_)):
+    if universe is _ZZ or universe is _QQ or isinstance(
+            universe, (MSet, MSeq, MRange, _sp.PolynomialRing_, RealField_, _NFField, _smat.MatrixSpace_, _MFunRat)):
         return _more().into_universe(items, universe, fail)
     if not isinstance(universe, _MFinField):
         return items
@@ -2847,6 +2849,8 @@ def _coerce_struct(x, u):
         return u.coerce(x)
     if isinstance(u, (MSet, MSeq, MRange)):
         return _member_of(u, x)
+    if isinstance(u, _MFunRat):
+        return _more().fun_elt_into(u, x)
     if isinstance(u, _MFinField):
         y = _ff_into(u, x)
         return _NOCOERCE if y is None else y
@@ -3865,10 +3869,10 @@ class MMap:
             # A structure incompatible with a graph key is a miss, not a domain error.
             equal = _cmpeq if structure else _eq
             if not structure:
-                y = _map_takes(x, self.dom) if isinstance(self.dom, (MSet, MSeq, MRange)) or self.dom is _ZZ or self.dom is _QQ else x
-                if y is _NOCOERCE and isinstance(x, (MSet, MSeq, MRange)):
-                    raise MagmaError("Element is not in the domain of the map", "map application")
-                x = x if y is _NOCOERCE else y
+                # (as the pairs' first elements were, _validate_map_graph: 1/1 and 6 are the 1 of Integers(5))
+                x = _map_takes(x, self.dom)
+                if x is _NOCOERCE:
+                    raise MagmaError("Application of map failed", "map application")
             for source, target in self.graph:
                 if equal(source, x):
                     return target
@@ -3995,15 +3999,20 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
     only coverage, retaining uniqueness and domain/codomain admission.
     Use the existing equality and traversal order for each check.
     """
-    for index, (source, target) in enumerate(graph):
-        if any(_eq(source, earlier) for earlier, _ in graph[:index]):
-            raise MagmaError("More than one image is given for a single element of the domain", where)
+    def distinct():
+        for index, (source, _) in enumerate(graph):
+            if any(_eq(source, earlier) for earlier, _ in graph[:index]):
+                raise MagmaError("More than one image is given for a single element of the domain", where)
+
+    distinct()
+    coerced = False
     _check_map_codomain(codomain, where)
     bad_pair = "argument 1 does not yield a pair or a set or sequence of pairs in the map's graph"
     for index, (source, target) in enumerate(graph):
-        source = _map_takes(source, domain)
+        given, source = source, _map_takes(source, domain)
         if source is _NOCOERCE:
             raise MagmaError(bad_pair, where)
+        coerced = coerced or source is not given
         try:
             target = _map_graph_target(target, codomain, where)
         except (MemoryError, NotImplementedError):
@@ -4013,6 +4022,8 @@ def _validate_map_graph(graph, kind, domain, codomain, where):
                 raise
             raise MagmaError(bad_pair, where)
         graph[index] = (source, target)
+    if coerced:
+        distinct()  # (1 and 6 are different integers, and one element of GF(5))
     if kind != "pmap":
         if domain is _ZZ or domain is _QQ:
             raise MagmaError("Domain of map has no cardinality algorithm", where)
@@ -5434,14 +5445,14 @@ def _eq(a, b, pos=None, op="eq"):
         if U is not None:
             return _matalg().equal(ka, a, b, U)
     if ka == "seq":
+        if isinstance(a, MRange) and isinstance(b, MRange):
+            return a == b  # (never walked, and of any length)
         if len(a) and len(b):
             # (the first defined elements: [undef, 1] eq [1] is false)
             x, y = (s[0] if isinstance(s, MRange) or s[0] is not _UNDEF else _first_defined(s) for s in (a, b))
             d, e = _desc(x), _desc(y)
             if (d is None) != (e is None) or (d is not None and _common(d, e)) or (d is None and _eq_kind(x) != _eq_kind(y)):
                 raise MagmaError("Incompatible sequences", "'%s'" % op, True, pos)
-        if isinstance(a, MRange) and isinstance(b, MRange):
-            return a == b
         return len(a) == len(b) and all(_cmpeq(x, y) for x, y in zip(a, b))
     if ka == "set" and isinstance(a, MSet) and isinstance(b, MSet):
         a, b = _ff_sets(a, b, op, pos, "Arguments 1 and 2 have incompatible universal sets")
@@ -5585,6 +5596,8 @@ def _universe(s, fixed=False):
 def _witness_elt(s):
     """An element of the universe of the sequence or set s, or None."""
     w = _universe(s)
+    if w is not None and isinstance(w[1], _MFunRat):
+        return w[1]._magma_coerce(0)
     return w[1] if w is not None and w[0] == "elt" else None
 
 
@@ -5833,7 +5846,8 @@ def _set_pair(op, a, b, pos, message):
         _groups().pair_universe(a, b, message, op, pos)
     # (integers go into a finite field, a residue ring or a function field: _set_sides)
     meets = same_ff or any(_int(u) and (_is_ff(v) or isinstance(v, (_MResElt, _MFunRatElt))) for u, v in ((x, y), (y, x)))
-    if a.items and b.items and not meets and not isinstance(x, _MFunRatElt) and not isinstance(y, _MFunRatElt) and not _compatible(x, y):
+    if a.items and b.items and not meets and not isinstance(x, _MFunRatElt) and not isinstance(y, _MFunRatElt) and not _compatible(x, y) and not (
+            isinstance(x, (MSeq, MRange, MSet, MTuple)) and _more().meet(x, y)):
         if op == "join" and _eq_kind(a.items[0]) == "set" and _eq_kind(b.items[0]) == "mset":
             raise MagmaError("joining sets of sets with sets of multisets is not supported yet", "'join'", True, pos)
         raise MagmaError(message, "'%s'" % op, True, pos)
@@ -6215,10 +6229,11 @@ def _subset(a, b, pos=None, op="subset"):
         return r if op == "subset" else not r
     if isinstance(a, MSet) and isinstance(b, MSet) and a.kind == "set" and b.kind == "multi":
         b = MSet(b.items)  # (a set is in a multiset that has its elements)
-    larger = isinstance(a, MSet) and isinstance(b, MSet) and len(a) > len(b)
+    larger = isinstance(a, MSet) and isinstance(b, MSet) and len(a) > len(b) and (
+        _matrix_algebra(a) is not None or _matrix_algebra(b) is not None)
     _, _, a, b, _ = _set_operands(op, a, b, pos, "Arguments 1 and 2 have incompatible universal sets")
     if larger:
-        # (the lengths as they were, as for eq: {1, 4} subset {J} is false, though both are J modulo 3)
+        # (matrices' lengths as they were, as for eq: {1, 4} subset {J} is false, though both are J modulo 3)
         r = False
     elif a.kind == "multi":
         r = all(a.keys[_key(x)][1] <= _multiplicity(x, b) for x in a.items)
@@ -6415,6 +6430,10 @@ def _cat(a, b, pos=None, replacing=False):
         ua, ub = _universe(a), _universe(b)
         if any(w and isinstance(w[1], _MVectorSpace) for w in (ua, ub)):
             raise MagmaError("concatenating sequences over a vector space is not supported yet", "'cat'", True, pos)
+        if not (P is R and (P is _ZZ or P is _QQ)) or isinstance(getattr(a, "universe", None), (MSet, MSeq, MRange)):
+            t = _more().cat(a, b, pos)
+            if t is not None:
+                return t
         if ua and ub:
             if ua[0] == "elt" and ub[0] == "elt":
                 ok = _compatible(ua[1], ub[1])
@@ -6429,8 +6448,6 @@ def _cat(a, b, pos=None, replacing=False):
         u = getattr(a, "universe", None) or getattr(b, "universe", None)
         items = list(a) + list(b) if u is not None else _zq_items(list(a) + list(b), "'cat'")
         sample = getattr(a, "sample", None) or getattr(b, "sample", None)
-        if items and not (P is R and (P is _ZZ or P is _QQ)):
-            items, u, sample = _more().cat_unified(items, u, sample, pos)
         t = MSeq(items, u, sample)
         if u is None and all(r is None or r is _ZZ or r is _QQ for r in (P, R)):
             t._inf = _QQ if P is _QQ or R is _QQ else P or R
@@ -6494,21 +6511,26 @@ def _cat_field(a, b, pos, old=0):
 
 def _set_sides(a, b, op, pos, message):
     """The operands of a set operation over one universe, a and b put in one finite field first, and (last) an element
-    of that universe when both had one, for an empty result (else None), as (a, b, A, B, w) (set_sides, lib/_magma_universe.py)."""
+    of that universe when it is known (else None), as (a, b, A, B, w) (set_sides, lib/_magma_universe.py)."""
     if all((u is None or u is _ZZ) and (s.items or getattr(s, "_wit", None) is None) and all(type(x) is int for x in s.items)
            for s in (a, b) for u in (_fixed_universe(s),)):
         return a, b, a, b, None
     return _more().set_sides(a, b, op, pos, message)
 
 
-def _sided(t, w):
+def _over(t, op, a, b, A, w, pos, mode="any"):
+    """t, the result of a set operation on a and b, over the universe they meet in: that of the element w when a was put
+    into it (A is another set), else as _set_result has it, an empty t standing for w's."""
+    if w is not None and A is not a:
+        return _more().over(t, w, a, b)
+    t = _set_result(t, op, a, b, pos, "No valid universe containing all elements", mode=mode)
     return t if w is None else _more().sided(t, w)
 
 
 def _join(a, b, pos=None):
-    a, b, A, B, _ = _set_operands("join", a, b, pos, "No valid universe containing all elements")
+    a, b, A, B, w = _set_operands("join", a, b, pos, "No valid universe containing all elements")
     k = _set_kind(a, b)
-    return _set_result(MSet(_members(A, k) + _members(B, k), k), "join", a, b, pos, "No valid universe containing all elements")
+    return _over(MSet(_members(A, k) + _members(B, k), k), "join", a, b, A, w, pos)
 
 
 def _members(s, kind):
@@ -6568,7 +6590,7 @@ def _meet(a, b, pos=None):
     else:
         k = _set_kind(a, b)
         r = MSet((x for x in _members(A, k) if _cmpeq_in(x, B)), k)
-    return _set_order(_sided(_set_result(r, "meet", a, b, pos, "No valid universe containing all elements", mode="meet"), w))
+    return _set_order(_over(r, "meet", a, b, A, w, pos, mode="meet"))
 
 
 def _diff(a, b, pos=None):
@@ -6578,7 +6600,7 @@ def _diff(a, b, pos=None):
     else:
         k = _set_kind(a, b)
         r = MSet((x for x in _members(A, k) if not _cmpeq_in(x, B)), k)
-    return _set_order(_sided(_set_result(r, "diff", a, b, pos, "No valid universe containing all elements", mode="first"), w))
+    return _set_order(_over(r, "diff", a, b, A, w, pos, mode="first"))
 
 
 def _sdiff(a, b, pos=None):
@@ -6590,7 +6612,7 @@ def _sdiff(a, b, pos=None):
         r = MSet(_members(_multi_counts(A, B, excess), k) + _members(_multi_counts(B, A, excess), k), k)
     else:
         r = MSet([x for x in _members(A, k) if not _cmpeq_in(x, B)] + [x for x in _members(B, k) if not _cmpeq_in(x, A)], k)
-    return _set_order(_sided(_set_result(r, "sdiff", a, b, pos, "No valid universe containing all elements"), w))
+    return _set_order(_over(r, "sdiff", a, b, A, w, pos))
 
 
 def _opassign(f, a, b, pos, name):
@@ -13037,7 +13059,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
             raise MagmaError("Object is not in the set" if isinstance(s, MSet) else cannot, "'%s'" % name, True, _located(name))
         return x
     w = _universe(s, True)
-    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MResRing, _MPairUniverse)) or _is_perm_group(getattr(s, "universe", None)):
+    if isinstance(getattr(s, "universe", None), (_MFinField, _MFFPolyRing, _MResRing, _MPairUniverse, _MFunRat)) or _is_perm_group(getattr(s, "universe", None)):
         # (declared, and known to _coerce_struct: Integers(5) too, so that 7
         # appended is 2, never 7, CORR-3FA-1)
         w = ("struct", s.universe)
@@ -13323,7 +13345,8 @@ def _declared(s):
     u = getattr(s, "universe", None)
     if u is None and isinstance(getattr(s, "_inf", None), (_MPolyRingZQ, _MNumberField)):
         return s._inf
-    return u if u is not None and (_is_struct(u) or isinstance(u, (_MFinField, _MResRing, _MFFPolyRing, _MVectorSpace)) or _is_perm_group(u)) else None
+    return u if u is not None and (_is_struct(u) or isinstance(
+        u, (_MFinField, _MResRing, _MFFPolyRing, _MVectorSpace, MSet, MSeq, MRange)) or _is_perm_group(u)) else None
 
 
 def Explode(s):
@@ -13384,6 +13407,8 @@ def Eltseq(x):
 
 
 def Universe(s):
+    if not isinstance(s, (MSet, MSeq, MRange)):
+        raise _bad_types("Universe", (s,))
     u = _fixed_universe(s)
     if u is not None:
         return u
