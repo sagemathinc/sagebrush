@@ -74,10 +74,17 @@ async function mint(vol, mode) {
   if (r.status !== 200) throw new Error("mint: " + r.text);
   return JSON.parse(r.text);
 }
+async function adminMint(obj) {
+  const t = String(Math.floor(Date.now() / 1000));
+  const body = JSON.stringify(obj);
+  const r = await call(B + "/v1/tokens", { method: "POST", body, headers: { "x-sb-time": t, authorization: "SBAdmin " + createHmac("sha256", Buffer.from(ADMIN, "base64url")).update(`sb-admin\n${t}\n${body}`).digest("base64url") } });
+  if (r.status !== 200) throw new Error("admin mint: " + r.text);
+  return JSON.parse(r.text);
+}
 async function admin(path, obj) {
   const t = String(Math.floor(Date.now() / 1000));
   const body = JSON.stringify(obj);
-  const what = path === "/v1/epoch" ? "sb-admin-epoch" : "sb-admin-owner";
+  const what = { "/v1/epoch": "sb-admin-epoch", "/v1/budget": "sb-admin-budget" }[path] ?? "sb-admin-owner";
   const sig = createHmac("sha256", Buffer.from(ADMIN, "base64url")).update(`${what}\n${t}\n${sha(body)}`).digest("base64url");
   return call(B + path, { method: "POST", body, headers: { "x-sb-time": t, authorization: "SBAdmin " + sig } });
 }
@@ -198,11 +205,44 @@ try {
   {
     const v = await volume(), rw = await mint(v, "rw"), pr = await mint(v, "prune");
     await s3(v, rw, "PUT", "repo/data/cc/gone", { body: "g".repeat(500), headers: { "if-none-match": "*" } });
-    const rs = await Promise.all(Array.from({ length: 10 }, () => s3(v, pr, "DELETE", "repo/data/cc/gone")));
+    const young = await s3(v, pr, "DELETE", "repo/data/cc/gone");
+    ok(young.status === 403 && /younger than 48 h/.test(young.text), "(prune age guard) prune can't delete a repository object younger than 48 h", young.status);
+    const cl = await adminMint({ volume: v.volume, mode: "cleanup" });
+    const rs = await Promise.all(Array.from({ length: 10 }, () => s3(v, cl, "DELETE", "repo/data/cc/gone")));
     const st = await (await ledgerOf(v.volume)).state();
-    ok(rs.every((r) => r.status === 204) && st.bytes === 0 && st.objects === 0, "(b) ten racing deletes of one 500-byte object: uncounted once (0 bytes, 0 objects, never below)", st);
+    ok(rs.every((r) => r.status === 204) && st.bytes === 0 && st.objects === 0, "(b) ten racing deletes (cleanup) of one 500-byte object: uncounted once (0 bytes, 0 objects, never below)", st);
     const r = await s3(v, rw, "PUT", "repo/data/cc/mp?uploads", { body: "" });
     ok(r.status === 501, "(b) multipart stays refused: nothing reaches the bucket around the ledger", r.status);
+  }
+
+  {
+    const v = await volume(), L = await ledgerOf(v.volume), b = await bucket();
+    const key = `vols/${v.volume}/repo/index/inventory`;
+    const h = await b.put(key, "four");
+    await L.adopt([{ key, size: 4, etag: h.etag }], "sb");
+    await L.deleting(key, 0);
+    await b.delete(key);
+    await L.reconcile(0);
+    const st = await L.state();
+    ok(st.bytes === 0 && st.objects === 0, "inventory alone supplies the location for reconciliation", st);
+    const r = await L.reserve({ bucket: "sb", key, bytes: 4, epoch: 0, limits: { bytes: 1000, objects: 10 } });
+    await b.put(key, "four");
+    ok(await L.deleting(key, 0, true) === "busy", "prune waits for admitted writes to settle");
+    await L.commit({ id: r.id, size: 4, etag: h.etag }, key);
+    const id = await L.deleting(key, 0, true);
+    const again = () => L.reserve({ bucket: "sb", key, bytes: 4, epoch: 0, limits: { bytes: 1000, objects: 10 } });
+    const held = await again();
+    ok(typeof id === "number" && !held.ok && held.why === "busy", "while a delete is on its way, no write on its key is admitted", held);
+    ok(await L.deleted(key, id) === 4 && (await again()).ok, "…and one is as soon as the delete is answered");
+  }
+
+  {
+    // (a volume from before the ledger, no inventory, being cleaned up: its deletes leave nothing behind)
+    const v = await volume(), L = await ledgerOf(v.volume), b = await bucket();
+    const cl = await adminMint({ volume: v.volume, mode: "cleanup" }), st = [];
+    for (const n of ["a", "b", "c"]) { await b.put(`vols/${v.volume}/repo/data/aa/${n}`, n); st.push((await s3(v, cl, "DELETE", `repo/data/aa/${n}`)).status); }
+    const r = await L.reconcile(0), s = await L.state();
+    ok(st.join() === "204,204,204" && r.remaining === 0 && s.checking === 0 && s.bytes === 0, "deletes on a volume whose ledger never saw a write are settled", [st, r, s]);
   }
 
   // ---------- (c) racing compare-and-swap writers ----------
@@ -219,6 +259,37 @@ try {
     const winner = x.status === 200 ? "from-x" : "from-y";
     const L = await (await ledgerOf(v.volume)).state();
     ok(st[0] === 200 && st[1] === 412 && head.text === winner && L.open === 0, "(c) two writers move HEAD from one ETag: one wins, the other 412, HEAD is the winner's, nothing outstanding", { st, head: head.text, L });
+  }
+
+  // ---------- part 3 through the Durable Object: budgets, records bound to their writer ----------
+  {
+    const v = await volume();
+    const b = await admin("/v1/budget", { volume: v.volume, b: 700 });
+    ok(b.status === 200 && JSON.parse(b.text).ceiling === 700, "(B) the admin sets the volume's ceiling to 700", b.text);
+    const rw = await mint(v, "rw");
+    const [x, y] = await Promise.all([
+      s3(v, rw, "PUT", "repo/data/dd/one", { body: "1".repeat(400), headers: { "if-none-match": "*" } }),
+      s3(v, rw, "PUT", "repo/data/dd/two", { body: "2".repeat(400), headers: { "if-none-match": "*" } }),
+    ]);
+    ok([x.status, y.status].sort().join() === "200,403", "(B) two 400-byte writes under B = 700: one admitted", [x.status, y.status]);
+    const t = String(Math.floor(Date.now() / 1000));
+    const mintH = async (host) => {
+      const body = JSON.stringify({ volume: v.volume, mode: "rw", host });
+      return JSON.parse((await call(B + "/v1/tokens", { method: "POST", body, headers: { "x-sb-time": t, authorization: "SBOwner " + ownerSig(v.ownerKey, `sb-mint\n${v.volume}\nrw\n${t}\n${sha(body)}`) } })).text);
+    };
+    const ha = await mintH("host-a"), hb = await mintH("host-b");
+    const [p, q] = await Promise.all([
+      s3(v, ha, "PUT", "bases/c.json", { body: "{}" }),
+      s3(v, hb, "PUT", "bases/c.json", { body: "{}" }),
+    ]);
+    ok([p.status, q.status].sort().join() === "200,403", "(bases/ records bound to their host) two hosts writing a new bases/ record at once: one owns it", [p.status, q.status]);
+    const owner = p.status === 200 ? ha : hb, intruder = p.status === 200 ? hb : ha;
+    ok((await s3(v, intruder, "PUT", "bases/c.json", { body: "{\"x\":1}" })).status === 403 && (await s3(v, owner, "PUT", "bases/c.json", { body: "{\"y\":1}" })).status === 200,
+      "(bases/ records bound to their host) …only its owner writes it again");
+    const anon = await s3(v, rw, "PUT", "bases/n.json", { body: "{}" });
+    const lk = await (await ledgerOf(v.volume)).key(`vols/${v.volume}/bases/n.json`);
+    ok(anon.status === 403 && (await s3(v, ha, "GET", "bases/n.json")).status === 404 && lk === null,
+      "(bases/ records bound to their host) a token with no host can't write a new bases/ record: refused, nothing stored or recorded", { status: anon.status, lk });
   }
 
   // ---------- the alarm settles on its own (a test-only grace of 1.5 s) ----------
