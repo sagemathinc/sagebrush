@@ -25,6 +25,8 @@ names h, hh | (-1, 0, 1)
 QQ, pi | ([1, pi], Symbolic Ring)
 QQ, pi, float | Symbolic Ring
 ZZ, numpy | (([1.0, 2.5], Real Double Field), ([1.0, 2.5], Real Double Field), ([1.0, 2.5], Complex Double Field), ([1, 2], Integer Ring))
+numpy, RDF | [([1.5, 1.0], Real Double Field), ([1.5, 1.0], Real Double Field)]
+numpy, CDF | [([1.0 + 2.0*I, 1.0], Complex Double Field), ([1.0 + 2.0*I, 1.0], Complex Double Field)]
 redundant | [[x], [x], [x], [1], [1]]
 equal | (True, True)
 variety | ERR TypeError

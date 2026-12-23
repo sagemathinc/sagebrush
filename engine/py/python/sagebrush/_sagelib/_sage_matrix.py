@@ -5297,23 +5297,23 @@ def block_matrix(*args, **kwds):
         [1 0|0 1]
         [0 1|1 0]
 
-    A Python float joins blocks over one floating-point field (RDF, CDF, or a
-    real or complex field of at most 53 bits) when that field's entry comes
-    first; other mixtures are refused rather than built in a ring that would
-    round them or hold the wrong entries (Sage builds them in its common
-    parent)::
+    Python floats and blocks over floating-point fields meet as in Sage, from
+    the left: at the lowest precision (a float is of RDF, and of RDF and RR
+    the first counts), complex when one of them is.  A float beside a symbolic
+    entry or an interval is refused (Sage builds the first over SR)::
 
         sage: D, R = matrix(RDF, [[1]]), matrix(RR, [[1]])
         sage: xR, A = PolynomialRing(RR, 'x').gen(), identity_matrix(ZZ, 2)
-        sage: for g in [[D, float(2), SR(9007199254740993)], [R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R],
-        ....:           [matrix(RealField(100), [[1]]), float(2)], [matrix(ZZ, [[1]]), RIF(2), float(2.5)]]:  # sagebrush only
+        sage: for g in [[R, matrix(RealField(10), [[1]]), float(1.0001)], [float(2), R], [matrix(RealField(100), [[1]]), float(2)]]:
+        ....:     print(block_matrix([g], subdivide=False).base_ring())
+        Real Field with 10 bits of precision
+        Real Double Field
+        Real Double Field
+        sage: for g in [[D, float(2), SR(9007199254740993)], [matrix(ZZ, [[1]]), RIF(2), float(2.5)]]:  # sagebrush only
         ....:     try:
         ....:         m = block_matrix([g], subdivide=False); print(m.base_ring())
         ....:     except TypeError:
         ....:         print("refused")
-        refused
-        refused
-        refused
         refused
         refused
         sage: try:  # sagebrush only
@@ -5519,6 +5519,13 @@ def block_matrix(*args, **kwds):
         _float_field(others[0])
         and next(P for P in parents if P is not _sa().ZZ and P is not _sa().QQ) == others[0]
         and (str(others[0]).startswith("Complex") or all(str(P) == "Real Double Field" for P in floats)))
+    numeric = [(sa.CDF if str(P).startswith("Complex") else sa.RDF) if isinstance(P, _FloatParent) else P
+               for P in parents if P is not sa.ZZ and P is not sa.QQ] if base is None and others and not one_float_field else []
+    if numeric and all(_ffmat()._num_kind(P) is not None for P in numeric):
+        # (floating-point fields and Python numbers, folded from the left as Sage's coercion does)
+        base = numeric[0]
+        for P in numeric[1:]:
+            base = _ffmat()._num_pushout(base, P)
     if base is None and one_float_field:
         base = others[0]
     elif base is None and floats and not others:

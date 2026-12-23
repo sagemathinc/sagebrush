@@ -46,6 +46,8 @@ row("QQ, pi", lambda: blk(one, pi))
 row("QQ, pi, float", lambda: blk(one, pi, f)[1])
 import numpy as np
 row("ZZ, numpy", lambda: (blk(z, np.float64(2.5)), blk(z, np.float32(2.5)), blk(z, np.complex128(2.5)), blk(z, np.int64(2))))
+row("numpy, RDF", lambda: [blk(c, matrix(RDF, [[1]])) for c in (np.float32(1.5), np.float64(1.5))])
+row("numpy, CDF", lambda: [blk(np.complex128(1+2j), matrix(CDF, [[1]])), blk(np.complex64(1+2j), matrix(CDF, [[1]]))])
 R = PolynomialRing(QQ, 'x,y', order='neglex'); x, y = R.gens()
 row("redundant", lambda: [R.ideal(g).groebner_basis() for g in ((x, x^2), (x, 2*x), (x, x*y), (x - 1, y), ((x - 1)*(y - 1), x*(x - 1)))])
 row("equal", lambda: (R.ideal(x) == R.ideal(x, x^2), R.ideal(x - 1, y) == R.ideal(R(1))))

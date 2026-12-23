@@ -50,6 +50,25 @@ sometimes leaves such a term, so that equal ideals have different bases.
 
 Pinned by the doctest of `MPolynomialIdeal.groebner_basis` in `lib/_sage_mpoly.py`.
 
+## Elimination in a local term order
+
+In a local term order `I.elimination_ideal(v)` is the set of polynomials without `v` in the ideal that `I` generates in
+the localization at the origin. A factor that does not vanish at the origin is a unit there, and a component that
+misses the origin does not count. Sage 10.10 follows this for `(x - 1)*y`, but for other generators it eliminates in
+the polynomial ring and leaves the unit factor in, or gives a smaller ideal.
+
+| Input, in `PolynomialRing(QQ, 'x,y,z', order='neglex')` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `R.ideal((x - 1)*y).elimination_ideal(x).gens()` | `[y]` | `[y]` |
+| `R.ideal((x - 1)*(y - z)).elimination_ideal(x).gens()` | `[0]` | `[z - y]` |
+| `R.ideal(x*y - z, (z - 1)*(x^2 + y^2), x*y + x + y).elimination_ideal(y).gens()` | `[x^2, z + x*z + x^2]` | `[x^2, z]` |
+
+In the second row `x - 1` is a unit, so `y - z` is in the ideal. In the third, `z*(1 + x)` is in the ideal Sage gives,
+since `x^2` is, and `1 + x` is a unit. Sagebrush refuses an ideal for which it does not find the components through the
+origin.
+
+Pinned by the doctest of `MPolynomialIdeal.elimination_ideal` in `lib/_sage_mpoly.py`.
+
 ## Certified numerical approximations
 
 On December 13, 2026, the ruling for `N()`, `n()` and `numerical_approx()` was to
