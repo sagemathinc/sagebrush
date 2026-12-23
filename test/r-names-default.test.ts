@@ -24,7 +24,8 @@ test("R names: the setting is off by default, every R cell's analysis #12615's o
 
 test("R names off: every R cell reaches every cell below it, and none above, as in #12615", () => {
   let seed = 4242;
-  const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const rnd = (n: number) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   const forms = ["v <- 1", "w <- v + 1", "v", "library(m)", "rm(v)", "f <- function() v", "f()", "x <- rnorm(1)"];
   for (let trial = 0; trial < 100; trial++) {
     const n = 1 + rnd(12);
