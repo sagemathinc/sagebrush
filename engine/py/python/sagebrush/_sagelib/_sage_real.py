@@ -5061,6 +5061,8 @@ class ComplexNumberMP:
             equal = o._mp_log_equal(self)
             if equal is not None:
                 return equal
+            if o.variables():
+                return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
         m = _sys.modules.get("_sage_ff")
         if m is not None and m.is_generic_polynomial(o):
             return NotImplemented  # (a polynomial over AA or QQbar compares its constant)

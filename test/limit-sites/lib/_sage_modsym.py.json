@@ -1,8 +1,11 @@
 {
- "lib/_sage_modsym.py :: ModularSymbolsMethods._exact :: raise NotImplementedError(\"Hecke matrices and subspaces of modular symbols with a nontrivial character are not supported yet\") #0": {
-  "class": "none",
-  "owner": "modular symbols",
-  "reason": "domain refusals: exact modular symbols with a nontrivial character, and the old subspace (raising degeneracy maps), are not supported yet; not a size or work limit"
+ "lib/_sage_modsym.py :: ModularSymbolsMethods._exact :: raise NotImplementedError(\"Manin basis and ambient Hecke matrices for Gamma1\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modsym.py :: ModularSymbolsMethods._exact :: raise NotImplementedError(\"Manin basis and ambient Hecke matrices with a nontrivial character\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
  },
  "lib/_sage_modsym.py :: ModularSymbolsMethods.old_submodule :: NotImplementedError: the old subspace of modular symbols is not supported yet #0": {
   "class": "none",
@@ -188,6 +191,26 @@
   },
   "owner": "modular symbols/runtime memory",
   "reason": "the modular symbols' working-storage admission: each computation's containers charged against a quarter of the heap figure, refused through the memory guard (LIMITS L1)"
+ },
+ "lib/_sage_modsym.py :: _ModularSymbolsSubspace._eigenvalues :: raise NotImplementedError(\"character q-expansions and matrices in higher cuspidal dimension\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modsym.py :: _ModularSymbolsSubspace._eigenvalues.coeff :: raise NotImplementedError(\"cuspidal Hecke eigenvalues with boundary in both signs\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modsym.py :: _ModularSymbolsSubspace._gamma0_cusps :: raise NotImplementedError(\"Gamma1 cuspidal operators outside the Gamma0 subspace\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modsym.py :: _ModularSymbolsSubspace.hecke_matrix :: raise NotImplementedError(\"Gamma1 cuspidal Hecke matrix in a non-scalar basis\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modsym.py :: _ModularSymbolsSubspace.q_expansion_basis :: raise NotImplementedError(\"q_expansion_basis outside the full cuspidal submodule\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
  },
  "lib/_sage_modsym.py :: _intersect :: b1max = [_maxbits(r) for r in B1] #0": {
   "class": "none",
