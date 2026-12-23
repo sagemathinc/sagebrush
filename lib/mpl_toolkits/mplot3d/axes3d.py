@@ -501,6 +501,9 @@ class Axes3D(Axes):
     def get_zticks(self, *, minor=False):
         return self._get_ticks3("z", minor)
 
+    def _set_tick_weight(self, a, minor, weight):
+        self._tickweight3[a, not minor] = weight
+
     def _set_ticks3(self, a, ticks, labels, minor, kw=None):
         """fixed ticks (and their labels), major or minor apart, as Matplotlib's set_ticks: the view widened to
         take them in (never narrowed)"""
@@ -515,9 +518,10 @@ class Axes3D(Axes):
                 raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
                                  "not match the number of labels (%d)." % (len(locs), len(labels)))
             from matplotlib.text import _weight_arg
-            given, weight = _weight_arg(None, kw, update=False)
+            # (fontdict's properties over the keywords, as Matplotlib's)
+            given, weight = _weight_arg(None, {**(kw or {}), **((kw or {}).get("fontdict") or {})}, update=False)
             if given:
-                self._tickweight3[a, not minor] = weight
+                self._set_tick_weight(a, minor, weight)
         t = self._ticker3[a]
         which = "minor" if minor else "major"
         t[which], t[which + "_keys"] = locs, keys
