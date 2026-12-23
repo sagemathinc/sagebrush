@@ -1886,6 +1886,10 @@
    "decision": "refused",
    "why": "unsupported connection, refused before arguments run"
   },
+  "builtin:noquote": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:union": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

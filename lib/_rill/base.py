@@ -1794,6 +1794,8 @@ def _lazy(module, name):
             from .lengths import ENTRIES
         elif module == "setnames":
             from .setnames import ENTRIES
+        elif module == "noquote":
+            from .noquote import ENTRIES
         elif module == "setops":
             from .setops import ENTRIES
         elif module == "subset":
@@ -1908,6 +1910,8 @@ message_ = _lazy("messages", "message")
 try_ = _lazy("tries", "try")
 # (setNames(): setnames.py, loaded at the first call)
 set_names_ = _lazy("setnames", "setNames")
+# (noquote(): noquote.py, loaded at the first call)
+noquote_ = _lazy("noquote", "noquote")
 # (setops.py, loaded at the first call: the set functions)
 union_ = _lazy("setops", "union")
 setdiff_ = _lazy("setops", "setdiff")
@@ -2307,6 +2311,7 @@ FORMALS = {
     "transform": Closure("_data", DOTS, required=("_data",)),
     "lengths": Closure("x", "use.names", required=("x",)),
     "setNames": Closure("object", "nm", required=("nm",)),
+    "noquote": Closure("obj", "right", required=("obj",)),
     "union": Closure("x", "y", required=("x", "y")),
     "setdiff": Closure("x", "y", required=("x", "y")),
     "intersect": Closure("x", "y", required=("x", "y")),
@@ -2572,6 +2577,7 @@ BUILTINS["lengths"] = lengths_
 BUILTINS["message"] = message_
 BUILTINS["try"] = try_
 BUILTINS["setNames"] = set_names_
+BUILTINS["noquote"] = noquote_
 BUILTINS["union"] = union_
 BUILTINS["setdiff"] = setdiff_
 BUILTINS["intersect"] = intersect_
@@ -3064,7 +3070,8 @@ ARRAY_BUILTINS = frozenset((
     "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
-    "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff", "intersect", "is.element"))
+    "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
+    "intersect", "is.element", "noquote"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),

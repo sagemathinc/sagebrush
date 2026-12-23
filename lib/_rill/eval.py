@@ -1897,7 +1897,8 @@ class Session:
             if getattr(v, "attrs", None) and user_marked(v):
                 from .s3 import checked
                 args = checked(self, f, name, args, e)
-                if isinstance(args, Callback):
+                if not isinstance(args, list):
+                    # (a method of the user's to enter, or the value itself)
                     return args
                 break
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):

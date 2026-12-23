@@ -16,7 +16,7 @@ is.complex is.double is.element is.environment is.factor is.finite is.function i
 is.logical is.na is.nan is.null is.numeric is.ordered is.vector isFALSE isTRUE julian l10n_info labels lapply length
 letters levels library list list2env local log log10 log1p log2 logical ls mapply match match.arg match.call matrix
 max mean merge message mget min missing month.abb month.name months names names<- nargs nchar ncol new.env next
-nlevels nrow numeric on.exit options order ordered outer parent.env parent.frame paste paste0 path.expand pi pipe plot
+nlevels noquote nrow numeric on.exit options order ordered outer parent.env parent.frame paste paste0 path.expand pi pipe plot
 pos.to.env pretty prettyNum print prod prop.table proportions quote range rank raw rbind readLines rep rep_len repeat
 require return rev rm round rowMeans rowSums rownames rownames<- sample sample.int sapply scan search searchpaths seq
 seq_along seq_len set.seed setdiff sign signif sin sinpi solve sort sprintf sqrt startsWith stderr stdout stop
