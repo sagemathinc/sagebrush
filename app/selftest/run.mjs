@@ -296,7 +296,7 @@ if (passed) {
   const data = mkdtempSync(join(tmpdir(), "sagebrush-app-data-"));
   const r = await windowsLaunch(false, data);
   const good = r.code === 0 && /^ok persist: windows at /m.test(r.line) && (!r.left.length || process.platform === "win32");
-  console.log(good ? "the second window saw nothing of the first's storage, and the same files" : `FAIL ${r.left.length ? "a window's web view data folder was left after the app quit" : "the two-window check failed (above)"}`);
+  console.log(good ? "the second window saw nothing of the first's storage, and the same files" : `FAIL ${r.code === 0 && /^ok persist: windows at /m.test(r.line) ? "a window's web view data folder was left after the app quit" : "the two-window check failed (above)"}`);
   passed = good;
   if (passed) {
     console.log("\nthe control: the same, the second window's reading done in the first (must fail, for that reason)");
