@@ -4,6 +4,8 @@
 // this process.  Each case has an account of its own and new browsers (Chrome processes, each its own profile), which
 // sign in and turn sync on in Files as a person does; what the account holds is read from the server's own log.  Every
 // case runs twice: on the origin where notebooks' contents sync, and on one where only the list of them does.
+// An older build's tab beside this one's is a case too where one is given (OLD_SITE, the web/dist of a build from
+// before #22823).  What each condition does alone is test-sync-kept.mjs's.
 //   bun web/build.ts, then CHROME=chromium bun web/workspace/test-sync-first-visit.mjs [ONLY="untouched|run"]
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -14,7 +16,7 @@ import { ReferenceServer, SESSION_COOKIE } from "../sync-protocol/reference-serv
 import { reduceAll } from "./sync-reduce.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const DIST = process.env.SITE ?? join(here, "..", "dist");
+const DIST = process.env.SITE ?? join(here, "..", "dist"), OLD = process.env.OLD_SITE;
 // (notebooks' contents sync on the first of these only: web/workspace/doc-sync-switch.ts)
 const CONTENTS = "dev.sagebrush.space", FILES = "files-sync.example.test";
 const RUN_S = Number(process.env.FIRST_VISIT_RUN_S ?? 540);
@@ -70,11 +72,13 @@ front = Bun.serve({
     }
     if (p.startsWith("/api/") || p.startsWith("/auth/")) return Response.json({ error: "not here" }, { status: 404 });
     if (p === "/sw.js") return new Response("not here", { status: 404 });
-    let f = normalize(join(DIST, decodeURIComponent(p)));
-    if (!f.startsWith(DIST)) return new Response("no", { status: 403 });
+    // (a tab of the older build asks with its own mark, on every request of its page)
+    const site = req.headers.get("x-test-old") ? OLD : DIST;
+    let f = normalize(join(site, decodeURIComponent(p)));
+    if (!f.startsWith(site)) return new Response("no", { status: 403 });
     if (p.endsWith("/")) f = join(f, "index.html");
     if (!existsSync(f)) return new Response("not found", { status: 404 });
-    return new Response(Bun.file(f), { headers: { "content-type": TYPES[extname(f)] ?? "application/octet-stream" } });
+    return new Response(Bun.file(f), { headers: { "content-type": TYPES[extname(f)] ?? "application/octet-stream", "cache-control": "no-store" } });
   },
   websocket: {
     async open(ws) {
@@ -153,6 +157,9 @@ const cell = (text) => `[...document.querySelectorAll("#cells .cell textarea")].
 const type = (b, i, text) => b.ev(`(() => { const ta = document.querySelectorAll("#cells .cell:not(.markdown) textarea")[${i}]; if (ta.readOnly || ta.disabled) return false; ta.focus(); ta.value = ${J(text)}; ta.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
 /** This browser's own list, and what its rows say: [path, row's note]. */
 const listed = (b) => b.ev(`Promise.resolve([...document.querySelectorAll("#wssidebar .frow[data-sel]")].map((r) => [r.dataset.path, r.querySelector(".m")?.textContent ?? ""]).filter(([p]) => p.endsWith(".ipynb")))`);
+/** What this browser's Files lists, by path: which notebook it is, and the title it holds. */
+const which = (b) => b.ev(`window.sagebrush.workspace.list("/").then(async (l) => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => ok(r.result); }); const out = {}; for (const e of l) if (e.kind === "notebook") out[e.path] = [e.ref, await new Promise((ok) => { const g = db.transaction("notebooks").objectStore("notebooks").get(e.ref); g.onsuccess = () => ok(g.result ? g.result.name : null); })]; db.close(); return out; })`);
+const is = async (b, want) => { let now; const ok = await until(async () => { now = await which(b); return J(Object.keys(now).sort()) === J(Object.keys(want).sort()) && Object.entries(want).every(([p, [r, title]]) => now[p][0] === r && (title === undefined || now[p][1] === title)); }, 8000); return [ok, J(now)]; };
 const paths = async (b) => (await listed(b)).map(([p]) => p).sort();
 /** What the account holds: its notebooks by path (the server's log reduced), and how many notebooks' contents. */
 const held = (account) => {
@@ -223,10 +230,15 @@ const CASES = {
     for (const b of [A, B, C]) await b.go();
     for (const b of [A, B, C]) k.say((await k.settled(b)) && J(await listed(b)) === J([[WELCOME, ""]]), `reloaded: Synced, its own one Welcome (${J(await listed(b))}, ${J(await b.syncLine())})`);
     await k.holds([], "and still none after the reloads");
+    // (retitled so, as any notebook renamed by sync; one whose contents sync keeps its title until it is next named)
+    const title = (n) => (contents ? undefined : `Welcome (${n})`);
+    // (each one's own, by its identity: which notebook has which name is checked, not only the names)
+    const [a, bb, c] = await Promise.all([A, B, C].map(async (b) => (await which(b))[WELCOME][0]));
     // (edited after: it syncs with no reload, and the others keep theirs, apart)
     await type(A, 0, "a_edit = 1");
     await k.holds([WELCOME], "A edits it: it syncs, with no reload");
     for (const b of [B, C]) k.say((await b.until(`${row(WELCOME)} && ${row(SECOND)}`)) && J(await paths(b)) === J([SECOND, WELCOME]), `another browser: A's listed at its name, its own beside it (${J(await listed(b))})`);
+    for (const [b, own] of [[B, bb], [C, c]]) { const [ok, now] = await is(b, { [WELCOME]: [a], [SECOND]: [own, title(2)] }); k.say(ok, `A's has the name, its own is at "Welcome (2)" (${now})`); }
     await sleep(1500);
     k.say((await listed(B)).every(([, m]) => m !== "missing") && !(await B.ev(cell("a_edit = 1"))) && (await B.ev(`document.querySelectorAll("#cells .cell").length`)) === 5, `B's own is still the one shown, no row missing (${J(await listed(B))})`);
     await k.settled(B); await B.go();
@@ -235,6 +247,8 @@ const CASES = {
     await type(B, 0, "b_edit = 2");
     await k.holds([SECOND, WELCOME], "B edits its own too: both survive");
     k.say((await C.until(row("/Welcome (3).ipynb"))) && J(await paths(C)) === J([SECOND, "/Welcome (3).ipynb", WELCOME]), `C lists both, its own unchanged one beside them (${J(await listed(C))})`);
+    { const [ok, now] = await is(C, { [WELCOME]: [a], [SECOND]: [bb], "/Welcome (3).ipynb": [c, title(3)] }); k.say(ok && (await listed(C)).some(([p, m]) => p === "/Welcome (3).ipynb" && m === "(renamed)"), `C: A's, B's and its own, each at its name, its own said to be renamed (${now}, ${J(await listed(C))})`); }
+    { const [ok, now] = await is(A, { [WELCOME]: [a], [SECOND]: [bb] }); k.say(ok, `A: its own and B's, each at its name (${now})`); }
     await C.go(); await k.settled(C);
     await k.holds([SECOND, WELCOME], "C reloaded: its own is still not uploaded");
     if (contents) for (const [b, p, text] of [[A, SECOND, "b_edit = 2"], [B, WELCOME, "a_edit = 1"]]) {
@@ -289,8 +303,13 @@ const CASES = {
   },
   "not as made": async (k) => {
     // (as an older Sagebrush made one, and one with a field a first visit never writes: nobody typed, but it can't be told)
+    // (each changed with no page of it open, once the page's own first save is made and its version kept: the page
+    // would write over the change, or keep its own copy)
+    const first = `new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const tx = r.result.transaction(["notebooks", "pendingHistory"]); let a, b; tx.objectStore("notebooks").getAll().onsuccess = (e) => { a = e.target.result.some((n) => n.cells && n.rev >= 2); }; tx.objectStore("pendingHistory").count().onsuccess = (e) => { b = e.target.result === 0; }; tx.oncomplete = () => { r.result.close(); ok(a && b); }; }; })`;
+    const leave = async (b) => { const saved = await b.until(first, 30_000); await b.send("Page.navigate", { url: b.origin + "/version.json" }); await b.until(`location.pathname === "/version.json" && document.readyState === "complete"`); return saved; };
     const change = (b, js) => b.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const tx = r.result.transaction("notebooks", "readwrite"), st = tx.objectStore("notebooks"), g = st.getAll(); g.onsuccess = () => { const x = g.result.find((n) => n.cells); ${js}; st.put(x); }; tx.oncomplete = () => { r.result.close(); ok(true); }; }; })`);
     const A = await k.browser("A"), B = await k.browser("B");
+    k.say((await leave(A)) && (await leave(B)), "each page's own first save made, and its page left");
     await change(A, `x.cells[1].code = x.cells[1].code.replace("Big", "Large")`);
     await change(B, `x.metadata = { title: "mine" }`);
     await A.go(); await B.go();
@@ -349,6 +368,77 @@ const CASES = {
     await k.press(A);
     // (in its list: a notebook's contents don't always follow into a second account, this one's or any other's)
     k.say(await until(() => J(held(k.account).notebooks) === J([WELCOME])), `and, back in the first one, there too, as any notebook made meanwhile (${J(held(k.account))})`);
+  },
+  "imported beside, written over": async (k) => {
+    const A = await k.browser("A");
+    await k.on(A);
+    const own = (await which(A))[WELCOME][0];
+    // (File, Import of a file of its name: a notebook of its own, as ever)
+    await A.ev(`(() => { const t = new DataTransfer(); t.items.add(new File([JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", language: "python" } }, cells: [{ id: "i1", cell_type: "code", source: "imported = 1", metadata: {}, outputs: [], execution_count: null }] })], "Welcome.ipynb")); const i = document.querySelector("#importinput"); i.files = t.files; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    k.say(await until(() => held(k.account).notebooks.length === 1), `a Welcome.ipynb imported: it is in the account, alone (${J(held(k.account))})`);
+    const now = await which(A), theirs = held(k.account).notebooks[0];
+    k.say(Object.values(now).some(([r]) => r === own) && now[theirs] && now[theirs][0] !== own && Object.keys(now).length === 2, `the unchanged one still here, and not the one uploaded (${J(now)}, ${theirs})`);
+    // (written over through the workspace, as an agent or a script does)
+    const at = Object.keys(now).find((p) => now[p][0] === own);
+    await A.ev(`window.sagebrush.workspace.write(${J(at)}, { mode: "python", name: "Welcome", cells: [{ id: "w1", code: "written = 1" }] }).then(() => 1)`);
+    await k.holds([theirs, at].sort(), "the unchanged one written over: uploaded too");
+  },
+  "a version restored": async (k) => {
+    const back = async (b) => {
+      await b.ev(`(document.querySelector("#ttbtn").click(), 1)`);
+      await b.until(`!document.querySelector("#timetravel").hidden && Number(document.querySelector("#ttslider").max) > 0`);
+      await b.ev(`(() => { const s = document.querySelector("#ttslider"); s.value = "0"; s.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      return b.until(`(() => { const r = document.querySelector("#ttrevert"); if (r.disabled) return false; r.click(); return true; })()`);
+    };
+    const shows = (b, text) => b.until(`[...document.querySelectorAll("#cells .cell:not(.markdown) textarea")][0]?.value === ${J(text)}`);
+    // (edited, then its first version restored, before sync: as made again, with a history)
+    const A = await k.browser("A"), was = await A.ev(`document.querySelectorAll("#cells .cell:not(.markdown) textarea")[0].value`);
+    await type(A, 0, "a = 1"); await sleep(2500);
+    k.say((await back(A)) && (await shows(A, was)), "its first version restored, before sync");
+    await sleep(2500);
+    await k.on(A);
+    await k.holds([WELCOME], "restored before sync: uploaded, as it was changed");
+    // (and after)
+    const B = await k.browser("B");
+    await k.on(B);
+    const own = Object.entries(await which(B)).find(([p]) => p === SECOND)?.[1][0];
+    await type(B, 0, "b = 1");
+    await k.holds([SECOND, WELCOME], "another, kept back, then edited: uploaded");
+    await sleep(2500);
+    k.say((await back(B)) && (await shows(B, was)), "its first version restored");
+    await sleep(2500);
+    await k.holds([SECOND, WELCOME], "restored after sync: both still in the account");
+    k.say((await which(B))[SECOND]?.[0] === own, "and it is the same notebook here");
+  },
+  // (a tab of an older build, which knows nothing of notebooks kept back, holds the connection: with a tab of this
+  // build open too, an edit in either is uploaded; with it alone, once a tab of this build is open)
+  "older tab": async (k) => {
+    if (!OLD) return console.log("note: no OLD_SITE, so no older build's tab: not run");
+    for (const where of ["this build's page", "the older page", "the older page, alone"]) {
+      const A = await k.browser(where.replaceAll(/[^a-z]/g, "")), n = held(k.account).notebooks.length;
+      await k.on(A);
+      // (opened now: open when sync is turned on, it may be the one that connects, and then uploads all, as it does)
+      const O = await A.newTab();
+      await O.send("Network.setExtraHTTPHeaders", { headers: { "x-test-old": "1" } });
+      await O.go();
+      await sleep(1500);
+      k.say(held(k.account).notebooks.length === n, `${where}: kept back`);
+      const own = await A.ev(`window.sagebrush.workspace.list("/").then((l) => l.find((e) => e.kind === "notebook" && !e.remote).ref)`);
+      const sent = () => ref.accounts.get(k.account).ops.filter((o) => o.ref === own && (o.op === "create" || o.op === "adopt")).length;
+      // (this build's page goes, and the older one takes the connection)
+      await A.send("Page.navigate", { url: "about:blank" });
+      await O.until(synced, 30_000); await sleep(1500);
+      const E = where === "this build's page" ? A : O;
+      if (where !== "the older page, alone") { await A.go(); await A.until(synced, 30_000); }
+      if (await E.ev(`document.querySelector("#cells textarea").readOnly`)) { const other = E === A ? O : A; await other.ev(`document.querySelector('[data-f="new"]')?.click()`); await E.until(`!document.querySelector("#cells textarea").readOnly`, 30_000); }
+      const shown = await E.ev(`document.querySelectorAll("#cells .cell").length`);
+      k.say(shown === 5 && (await type(E, 0, "typed = 1")), `${where}: edited there`);
+      if (where === "the older page, alone") { await sleep(6000); console.log(`note: older page alone: the account has ${sent()} of it, its line says ${J(await O.syncLine())}`); await A.go(); }
+      const up = await until(() => sent() > 0);
+      await sleep(3000);
+      k.say(up && sent() === 1, `${where}: uploaded, once, with the older tab still open (${sent()} times, ${J(held(k.account))})`);
+      await O.stop(); await A.stop();
+    }
   },
   "renamed, removed": async (k) => {
     const A = await k.browser("A"), B = await k.browser("B");
