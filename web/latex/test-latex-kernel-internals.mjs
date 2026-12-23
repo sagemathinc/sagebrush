@@ -7,7 +7,8 @@
 //   bun web/latex/test-latex-kernel-internals.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import { safePreviewHtml } from "../safe-preview.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);

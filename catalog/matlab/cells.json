@@ -136,7 +136,6 @@
       }
     ],
     "differs": [
-      "struct([]) is refused (MATLAB gives a 0-by-0 struct with no fields).",
       "Converting an object to a structure (struct(obj)) is not supported."
     ],
     "status": "partial",
