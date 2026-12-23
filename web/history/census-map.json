@@ -169,7 +169,7 @@
    "class": "NOT-SOURCE",
    "why": "meta and ops read (the watermark): no source store"
   },
-  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"outbox\", \"entries\", \"adoptJournal\", \"ops\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"outbox\", \"entries\", \"adoptJournal\", \"ops\", \"pending\"], \"readwrite\", async (tx) => {": {
    "class": "READ-ONLY",
    "why": "the rebuild's capture: entries READ into its journal, never written"
   },

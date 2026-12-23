@@ -77,7 +77,18 @@ export type NsState = {
   successor?: { base?: string };
   /** (task #14) the newest held write's seq: its ledger row goes to the successor that carries it */
   heldSeq?: number;
+  /** (#22836) the newest write here that the server won't get as a record of its own (collapsed, held or refused): its
+   * bytes' hash, and `base`, the version the server knows that those bytes were made from.  A write made from these
+   * bytes goes up on `base` (baseOf) */
+  unsent?: { sha256?: string; base?: string };
 };
+/** The version local write `o` was made from, as the server knows it (#22836): the bytes it replaced (`o.base`), or,
+ * where those never went up, the version they were made from.  Never the newest version this device has read: a write
+ * sent on that would silently replace what another device wrote meanwhile. */
+export const baseOf = (st: NsState, o: { base?: string }): string | undefined => (st.unsent && o.base !== undefined && st.unsent.sha256 === o.base ? st.unsent.base : o.base);
+/** Whether op `o` wrote the bytes its file already had: no edit, so nothing to send and nothing to keep over the
+ * server's version. */
+export const sameAgain = (o: { op: string; kind: string; sha256?: string; base?: string }) => o.op === "write" && o.kind === "file" && o.sha256 !== undefined && o.sha256 === o.base;
 /** `latest.movedAt`: the seq of the identity's last op that placed it (made, moved, put in Trash or out, removed for
  * good).  Past the scan watermark, the view (C3) takes its placement from `after`; a write alone leaves the placement
  * to the confirmed index.  Carried from op to op, so a save reads nothing more. */
@@ -154,12 +165,12 @@ export const stateOf = (p: Pending, ns: string): NsState => p.byNs?.[ns] ?? {};
 /** `p` with namespace `ns`'s state `s` (none when nothing is pending for it there), written, or deleted when
  * nothing is pending at all (no namespace's state, and its latest op scanned: `scanned`). */
 export function putPending(tx: IDBTransaction, p: Pending, ns: string, s: NsState, scanned: number | undefined) {
-  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor;
+  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.unsent;
   const keep: NsState = settled ? { ...(s.collapsed !== undefined ? { collapsed: s.collapsed } : {}), ...(s.cutoff !== undefined ? { cutoff: s.cutoff } : {}), ...(s.allocated ? { allocated: s.allocated } : {}) } : s;
   const byNs = { ...(p.byNs ?? {}) };
   const latestDone = !p.latest || (scanned !== undefined && p.latest.seq <= scanned);
   // (a settled state is dropped once its identity's latest op is scanned: its cutoff and collapse mark are
-  // then below the watermark, so nothing left can be skipped by them, and its base is the confirmed index's)
+  // then below the watermark, so nothing left can be skipped by them)
   if (settled && latestDone) delete byNs[ns];
   else byNs[ns] = keep;
   const ps = tx.objectStore("pending");
@@ -172,7 +183,8 @@ export function putPending(tx: IDBTransaction, p: Pending, ns: string, s: NsStat
 export async function noteChange(tx: IDBTransaction, rec: Op, pin: boolean) {
   const meta = tx.objectStore("meta");
   // (a change applied from the server is no local intent: nothing pending, nothing pinned (C3))
-  if (rec.origin === "server" || !(await syncOn(meta))) return;
+  // (nor is a write of the same bytes: a server's version coming down before the scan is shown, not held back by it)
+  if (rec.origin === "server" || sameAgain(rec) || !(await syncOn(meta))) return;
   const id = rec.after?.id ?? rec.fid ?? rec.ref;
   if (!id) return;
   const ps = tx.objectStore("pending");

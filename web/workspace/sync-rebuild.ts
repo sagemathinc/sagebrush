@@ -28,9 +28,9 @@ import { entriesOf, D11, RW, MAPS, queueKey, FENCE_READ, type EntriesView, type 
 import { markerKey, type Marker } from "./sync-replay";
 import { TRASH, nameOf, parentOf } from "./paths";
 import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs } from "./sync-confirmed";
-import { VIEW_STORES, applyView, type JournalRecord, type ListedWhy } from "./sync-view";
+import { VIEW_STORES, applyView, withBase, type JournalRecord, type ListedWhy } from "./sync-view";
 import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, type Obligation, type OutboxRecord } from "./sync-outbox";
-import { RELEASE_STORES, release, pendingOf, stateOf, putPending, capNow, afterReleases, type Pin } from "./sync-pins";
+import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type Pin } from "./sync-pins";
 import { LedgerTx, noteSkip } from "./sync-ledger";
 
 /** A rebuild page's transaction: each writes its own position with its effect, so a page an OS crash loses (relaxed
@@ -200,9 +200,23 @@ async function stateRecord(ev: EntriesView, jp: string, e: Entry, n: { requests:
   return { ns: jp, id: e.ident!, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { sha256: e.sha256, size: e.size } : {}), trashed: !!e.trashed, ...(e.trashed ? { from: e.trashed.from } : {}) };
 }
 
+/** Whether op `o` gave its data file new bytes. */
+const editsBytes = (o: { op: string; kind: string; sha256?: string; base?: string }) => o.kind === "file" && !!o.sha256 && (o.op === "create" || o.op === "write" || o.op === "adopt") && !sameAgain(o);
+/** The versions data file `id`'s bytes here were made from (#22836, JournalRecord.bases), from its records not yet
+ * confirmed, what of it never went up, and the earlier journal's (`old`) record of it, not yet drained. */
+async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, id: string, n: { requests: number }): Promise<string[] | undefined> {
+  n.requests += old ? 3 : 2;
+  const was = old ? ((await req(tx.objectStore("adoptJournal").get([old, id]))) as JournalRecord | undefined) : undefined;
+  let bases = was && !was.sent && !was.gone ? was.bases : [];
+  const recs = (await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[];
+  for (const r of recs.sort((a, b) => a.dseq - b.dseq)) if (editsBytes(r.op)) bases = withBase(withBase(bases, r.op.base), r.op.sha256);
+  const { unsent } = stateOf(await pendingOf(tx, id), ns);
+  return unsent ? withBase(bases, unsent.base) : bases;
+}
+
 /** `id`'s present state, and its folders', into journal `jp` (an identity already there is left: the walk's record
  * stands until the replay assigns it). */
-async function captureId(tx: IDBTransaction, jp: string, id: string, kind: Entry["kind"], n: { requests: number }) {
+async function captureId(tx: IDBTransaction, ns: string, old: string | undefined, jp: string, id: string, kind: Entry["kind"], n: { requests: number }) {
   const ev = await entriesOf(tx), j = tx.objectStore("adoptJournal");
   n.requests += 2;
   if ((await req(j.getKey([jp, id]))) !== undefined) return;
@@ -213,7 +227,8 @@ async function captureId(tx: IDBTransaction, jp: string, id: string, kind: Entry
     return;
   }
   n.requests++;
-  j.put(await stateRecord(ev, jp, e, n));
+  const rec = await stateRecord(ev, jp, e, n), bases = e.kind === "file" ? await basesOf(tx, ns, old, id, n) : undefined;
+  j.put({ ...rec, ...(bases ? { bases } : {}) } satisfies JournalRecord);
   // (its folders, to the root: a folder made or moved here and not yet confirmed is where its entries go)
   if (e.trashed) return;
   for (let p = parentOf(e.path); p !== "/" && p !== TRASH; p = parentOf(p)) {
@@ -248,10 +263,12 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
     }));
     return false;
   }
-  return inTx(w.ws, [META, "outbox", "entries", "adoptJournal", "ops"], "readwrite", async (tx) => {
+  return inTx(w.ws, [META, "outbox", "entries", "adoptJournal", "ops", "pending"], "readwrite", async (tx) => {
     const meta = tx.objectStore(META);
     const p = (await req(meta.get(passKey(ns)))) as Pass;
-    const jp = journalPrefix(ns, p.gen), n = { requests: 2 };
+    const jp = journalPrefix(ns, p.gen), n = { requests: 3 };
+    // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
+    const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
     const at = { ...(p.at ?? { step: "records", dseq: 0 }) };
     bump(p, "capture");
     if (at.step === "records") {
@@ -260,14 +277,12 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
       n.requests++;
       for (const r of recs) {
         if (n.requests > REBUILD.requests - 40) break;
-        await captureId(tx, jp, r.id, r.op.kind, n);
+        await captureId(tx, ns, active, jp, r.id, r.op.kind, n);
         at.dseq = r.dseq;
         p.captured = true;
       }
       if (recs.length === 0 || (recs.length < REBUILD.page && at.dseq === recs[recs.length - 1].dseq)) Object.assign(at, { step: "journals", key: "", dseq: undefined });
     } else if (at.step === "journals") {
-      // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
-      const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
       const prefixes = active ? [active] : [];
       if (!prefixes.length) {
         Object.assign(at, { step: p.captured ? "close" : "skip", key: undefined });
@@ -289,7 +304,7 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
         if (n.requests > REBUILD.requests - 40) break;
         last = r.id;
         if (isEcho(r.id) || r.sent) continue;
-        await captureId(tx, jp, r.id, r.kind, n);
+        await captureId(tx, ns, active, jp, r.id, r.kind, n);
         p.captured = true;
       }
       if (recs.length < REBUILD.page && (recs.length === 0 || last === recs[recs.length - 1].id)) {
@@ -307,6 +322,8 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
       // (an empty (W0, W1]: nothing logged since the watermark)
       const ops = (at.seq ?? 0) < p.W1! ? ((await req(tx.objectStore("ops").getAll(IDBKeyRange.bound(at.seq ?? 0, p.W1!, true, false), REBUILD.replayPage))) as Op[]) : [];
       const j = tx.objectStore("adoptJournal");
+      // (a file's bases, read once a page, then each op's own added: #22836)
+      const known = new Map<string, string[] | undefined>();
       for (const o of ops) {
         at.seq = o.seq;
         // (own intents only: what the server applied, dropVersions, and ops without an identity yet pass (D6 r4))
@@ -319,7 +336,15 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
         const a = o.after!;
         let from: string | undefined;
         if (a.trashed) from = (await (await entriesOf(tx)).byIdent(id))?.trashed?.from;
-        j.put({ ns: jp, id, parent: a.parent ?? "", name: a.name, kind: a.kind, ...(a.kind === "file" ? { sha256: a.sha256, size: a.size } : {}), trashed: a.trashed, ...(from ? { from } : {}) } satisfies JournalRecord);
+        if (a.kind === "file") {
+          if (!known.has(id)) {
+            const had = (await req(j.get([jp, id]))) as JournalRecord | undefined;
+            known.set(id, had && !had.gone ? had.bases : await basesOf(tx, ns, active, id, n));
+          }
+          if (editsBytes(o)) known.set(id, withBase(known.get(id), o.base));
+        }
+        const bases = known.get(id);
+        j.put({ ns: jp, id, parent: a.parent ?? "", name: a.name, kind: a.kind, ...(a.kind === "file" ? { sha256: a.sha256, size: a.size } : {}), trashed: a.trashed, ...(bases ? { bases } : {}), ...(from ? { from } : {}) } satisfies JournalRecord);
       }
       if (ops.length < REBUILD.replayPage || at.seq === p.W1) {
         meta.put({ ...p, phase: "done", at: undefined }, passKey(ns));
@@ -500,6 +525,7 @@ export async function retireStep(w: Workspace, ns: string): Promise<boolean> {
       if (st.acceptedTip?.dseq === rec.dseq) delete st.acceptedTip;
       delete st.held;
       delete st.successor;
+      delete st.unsent;
       if (p.W1 !== undefined) st.cutoff = Math.max(st.cutoff ?? 0, p.W1);
       putPending(tx, pd, ns, st, scanned);
     };
