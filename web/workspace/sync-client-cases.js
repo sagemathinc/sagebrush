@@ -2754,10 +2754,8 @@ async function firstTrashFolder() {
   // the folder can come back anywhere with all that was in it.  Both orders of the journal, which goes by identity)
   for (const order of ["folder first", "file first"]) {
     const start = async () => {
-      const d = await twoDevices(), f = await d.a.create("/f.txt", { content: "init" });
-      let dir = "";
-      for (let i = 0; !dir; i++) { const x = await d.a.mkdir("/d" + i); if (x.fid < f.fid === (order === "folder first")) dir = x.path; }
-      return { ...d, f, dir };
+      const d = await twoDevices();
+      return { ...d, ...(await fileAndFolder(d.a, "init", order)) };
     };
     const again = async (d, paths) => {
       check(await until(() => settled(d.a, d.ca)), `first sync, Trash's folder (${order}): up`);
