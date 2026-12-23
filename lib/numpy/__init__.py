@@ -1071,8 +1071,8 @@ def issubdtype(arg1, arg2):
 def result_type(*arrays_and_dtypes):
     if not arrays_and_dtypes:
         raise ValueError("at least one array or dtype is required")
-    # (an np.str_ is a string of its own length, never the name of a dtype)
-    return _np.result_type(*[x.dtype if isinstance(x, str_) else x for x in arrays_and_dtypes])
+    # (an np.str_ is a string of its own length, an empty one's 1, never the name of a dtype)
+    return _np.result_type(*[asarray(x) if isinstance(x, str_) else x for x in arrays_and_dtypes])
 
 
 def promote_types(type1, type2):
