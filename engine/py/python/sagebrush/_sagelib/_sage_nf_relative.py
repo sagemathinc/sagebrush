@@ -42,6 +42,9 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
                 raise TypeError("no natural map between relative fields")
         if getattr(x, "_is_ffmatrix", False) or type(x).__name__ == "Polynomial_ff":
             raise TypeError("not a scalar in this number field")
+        from _sage_nf import _is_vector
+        if _is_vector(x):
+            x = list(x)  # (coordinates over the base field, not one number of it)
         if isinstance(x, (list, tuple)):
             if len(x) != self.relative_degree():
                 raise ValueError("Length must be equal to the degree of this number field")
