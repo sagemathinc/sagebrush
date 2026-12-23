@@ -286,14 +286,6 @@ def _lifted(a, b, op):
             b = b if fraction else FractionFieldElement(b, S(1), False)
             fraction, S = True, S.base_ring()
     kinds = (_kind(k), _kind(S))
-    if kinds[1] == "nf" and not fraction and kinds[0] in ("Z", "Q"):
-        # (Sage: a number field element meets a fraction over ZZ or QQ only as a rational number)
-        try:
-            return a, a._coerce(sa.QQ(b))
-        except (TypeError, ValueError):
-            if op == "==":
-                return a, None
-            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, a.parent(), S)) from None
     if S is k or None in kinds or "poly" in kinds or (kinds[1] in ("Z", "Q") and kinds[0] in ("Z", "Q", "alg")):
         return None
     if fraction and kinds[0] in ("Z", "Q", "mod", "gf") and kinds[1] in ("Z", "Q", "mod", "gf"):

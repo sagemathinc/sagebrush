@@ -405,8 +405,8 @@ f == QQbar(2).sqrt()/QQbar['x'].gen() => True
 1/x + Kn['x'].gen() => (x^2 + 1)/x
 Kn(2) + 1/x => (2*x + 1)/x
 Kn(1) - 1/(x + 1) => x/(x + 1)
-n + 1/x => TypeError 
-1/x*n => TypeError 
+n + 1/x => (a*x + 1)/x
+1/x*n => a/x
 n/(x + 1) => a/(x + 1)
 # series over unrelated number fields
 a a 0 => (True, False, True, True)

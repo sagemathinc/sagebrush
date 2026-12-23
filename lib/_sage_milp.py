@@ -1179,13 +1179,10 @@ class MixedIntegerLinearProgram:
         if self._highs:
             _presolve(rows, lo, hi, ints)
         elif self._solver in ("glpk", "glpk/exact"):
-            # (GLPK refuses an integer variable with a bound that is not an integer, and a lower bound above
-            # the upper one, before it solves: set_max(b, 1/2) on a binary b)
+            # (GLPK refuses a lower bound above the upper one before it solves. It also refuses an integer variable
+            # with a bound that is not an integer; that program is solved here: design/sage-deviations.md)
             for a, b in list(zip(lo, hi)) + [(a, b) for _, a, b in rows]:
                 if a is not None and b is not None and a > b:
-                    raise MIPSolverException(_BAD_BOUNDS)
-            for i in ints:
-                if any(b is not None and b.denominator != 1 for b in (lo[i], hi[i])):
                     raise MIPSolverException(_BAD_BOUNDS)
         try:
             best = _branch_and_bound(c, rows, lo, hi, ints, solver=self._solver)

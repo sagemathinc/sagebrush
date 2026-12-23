@@ -6,6 +6,7 @@ refused ones (`NotImplementedError`) Sage computes over the field of the inexact
 | Lines | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `series over K`: a series over Q(sqrt(2)) with a real or complex number | a series over that number's field: `a*x*RealField(100).pi()` is `4.4428829381583662470158809901*x` | refused, as the product `a*RR(1)` of the elements is |
-| `fractions over ...`: a vector over a fraction field with one | over the fractions of its polynomials, `RDF(x)` | refused: there are no fractions over the reals from exact ones here |
+| `fractions over ...`: the product or quotient of a vector over a fraction field and one | over the fractions of its polynomials, `RDF(x)` | refused |
+| `fractions over Number Field ...`: such a vector and a vector or matrix with one | over `RDF(x)` | refused, as the product `a*RR(1)` of the elements is |
 
 Before, the number was replaced by the simplest fraction that rounds to it, and the result was presented as exact.

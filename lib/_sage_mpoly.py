@@ -2089,8 +2089,10 @@ class MPolynomial:
             True
         """
         f, g = self._pair(other)
+        if not g._d or f._d == g._d:
+            return True  # (0 divides 0; no division, which needs a unit leading coefficient)
         if not f._d:
-            return not g._d
+            return False
         return _exact_div(g, f) is not None
 
     def __eq__(self, o):

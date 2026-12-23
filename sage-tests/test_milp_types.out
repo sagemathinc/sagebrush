@@ -11,10 +11,10 @@ binary set_real | ([(False, False, True, '', 1.0), (False, False, True, '', 1.0)
 nonnegative set_binary | ([(True, False, False, 0.0, 1.0), (True, False, False, 0.0, 1.0)], MIPVariable with 2 binary components)
 nonnegative set_integer | ([(False, True, False, 0.0, None), (False, True, False, 0.0, None)], MIPVariable with 2 integer components, >= 0)
 nonnegative set_real | ([(False, False, True, '', None), (False, False, True, '', None)], MIPVariable with 2 real components, >= 0)
-binary <= 1/2 | MIPSolverException GLPK: Some variables (a
+binary <= 1/2 | (False, True, 0.0)
 binary <= 5 | (False, True, 5.0)
 binary >= 1 | (False, True, -1.0)
-integer <= 5/2 | MIPSolverException GLPK: Some variables (a
+integer <= 5/2 | (False, True, 2.0)
 integer 3..2 | MIPSolverException GLPK: Some variables (a
 integer 0..1 | (True, False, 1.0)
 real 3..2 | MIPSolverException GLPK: Some variables (a

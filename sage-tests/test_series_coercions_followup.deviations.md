@@ -22,6 +22,7 @@ With `Z, Q, F = [PowerSeriesRing(k, 'x') for k in (ZZ, QQ, GF(7))]`,
 | `q(Zmod(6)).gen(0) + GF(2)['y,x'].gen(0)` | `TypeError` | `xbar + ybar` over GF(2) |
 | `q(QQ)(1) == RR(1)` | `False` | `True` |
 | `A.LLL(prec=100)`, `A.LLL(delta=1)` | `RuntimeError`, `ReductionError` | a reduced basis |
+| `K.gen() + 1/x`, `1/x*K.gen()` for x in the fraction field of `QQ['x']` | `TypeError` | `(a*x + 1)/x`, `a/x` over K |
 | `groebner_basis('ginv')`, `'giac'`, `'macaulay2'`, `'msolve'` | an error: not installed, or needs `proof=False` | the reduced basis |
 
 `set_real` changes the type of a variable, not its bounds, so the bound set
