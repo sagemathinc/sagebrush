@@ -956,12 +956,13 @@ fn series_op(req: &str) -> Option<&'static series_ops::SeriesOp> {
 /// The row of [`nmod_ops::OPS`] named exactly by the request's last
 /// top-level "fn" (as serde keeps it), if any.
 fn capped_op(req: &str) -> Option<&'static nmod_ops::Op> {
-    static NAMES: [&str; 5] = [
+    static NAMES: [&str; 6] = [
         nmod_ops::OPS[0].name,
         nmod_ops::OPS[1].name,
         nmod_ops::OPS[2].name,
         nmod_ops::OPS[3].name,
         nmod_ops::OPS[4].name,
+        nmod_ops::OPS[5].name,
     ];
     last_fn(req, &NAMES).map(|i| &nmod_ops::OPS[i])
 }

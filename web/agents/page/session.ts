@@ -6,7 +6,7 @@ import { NOT_SENT, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
-import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pairing, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 
 // ---------------------------------------------------------------------------
 // The conversation (agent-chat/session.ts): its threads, the queue, the paired agent's turns and cards; this page's
@@ -17,7 +17,7 @@ let saveTimer = 0;
 export let storeWaiting = false;
 // The paired agent's name, as it says (Claude, Codex, ...): the demo is Claude.
 // (the /linux/ prototype's agent in browser names itself: "Message Codex…", "Stop Codex")
-export const agentName = () => (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
+export const agentName = () => (pageAgent?.label(current().id) ?? null) || (pairing && pairing.state !== "closed" && pairing.hello?.agent.name?.trim().slice(0, 40)) || (LINUX_PROTO ? (linuxOf(current().id) ? (linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude") : "Claude or Codex") : "Claude");
 
 export const session = new ChatSession({
   load() {
@@ -42,10 +42,12 @@ export const session = new ChatSession({
   },
   pairing: () => pairing,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
-  demo: (prompt, emit, chat) => (linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
+  // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
+  demo: (prompt, emit, chat) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat) : linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
+  inPage: (t) => !!pageAgent?.has(t.id),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
-  mayDemo: (t) => (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),
-  localAgent: (threadId) => linuxOf(threadId)?.name ?? null,
+  mayDemo: (t) => !!pageAgent?.has(t.id) || (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),
+  localAgent: (threadId) => pageAgent?.name(threadId) ?? linuxOf(threadId)?.name ?? null,
   emitted(thread, d, replayed) {
     if (d.type === "artifact") {
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
