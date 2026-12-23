@@ -17,7 +17,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
-const STORE = "sagebrush-agents-preview-v1";
+const STORE = "sagebrush-agents-preview-v1"; // (the classic UI's chats)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
@@ -67,7 +67,8 @@ try {
   //  running when it looks gives a slower one)
   const fresh = async (width, { stored = null, query = "", speed = 20 } = {}) => {
     await size(width);
-    const url = `${origin}/agents/?speed=${speed}${query}`;
+    // (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat)
+    const url = `${origin}/agents/?speed=${speed}&chat${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     await ev(`(() => { localStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
@@ -123,10 +124,10 @@ try {
   ok("LF-readonly", pane.saved.includes("Read only") && !pane.edit, "Cloud is read only for now: said so, no ✎ Edit", pane);
   // (the chat's record keeps the tab, not the file's text)
   await sleep(500);
-  const rec = await ev(`(() => { const s = JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null'); const t = s?.threads.find((x) => x.id === s.current); return t?.artifacts.map((a) => ({ id: a.id, location: a.location, path: a.path, body: a.body })); })()`);
+  const rec = await ev(`(async () => { await window.__sbChatStore.flush(); const s = await window.__sbChatStore.read(); const t = s.threads.find((x) => x.id === s.current); return t?.artifacts.map((a) => ({ id: a.id, location: a.location, path: a.path, body: a.body })); })()`);
   ok("LF-record", rec?.length === 1 && rec[0].location === "cloud:mock-research" && rec[0].path === "/README.txt" && rec[0].body === "", "the chat keeps the tab (its place and path), not a copy of the file", rec);
   // (a reload: the tab and its text back)
-  await send("Page.navigate", { url: `${origin}/agents/?speed=20&cloud=mock` });
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat&cloud=mock` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   await until(`/A mock Cloud volume/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 30000);
@@ -198,7 +199,7 @@ try {
   await until(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 5000);
   const typed = await ev(`document.querySelector('#artifacts textarea.lf-edit').value`);
   ok("LF-kept-guard", await ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`), "leaving the page with text not written: asked first (beforeunload)");
-  await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   await until(`/isn't connected here now/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);
@@ -256,7 +257,7 @@ try {
   // (another chat while the save is on its way: the text is only here until it answers, so leaving the page asks till then)
   await ev(`(window.__hold = new Promise((r) => { window.__go = r; }), true)`);
   await typeEnd(" left");
-  const leftText = await ev(`${TA}?.value ?? ""`), leftChat = await ev(`JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? "null")?.current ?? ""`);
+  const leftText = await ev(`${TA}?.value ?? ""`), leftChat = await ev(`(async () => { await window.__sbChatStore.flush(); return (await window.__sbChatStore.read()).current ?? ""; })()`);
   await tap(`document.getElementById("new")`);
   await settle(`${TA}?.readOnly === true`);
   const whileClosing = { readOnly: await ev(`${TA}?.readOnly`), asks: await asksToLeave(), file: await ev(`${NOTES}.t`) };
@@ -278,7 +279,7 @@ try {
   await tap(closeX); await sleep(300);
   ok("LF-gone-place-close", await ev(`!!${closeX} && !!${barBtn("/Download a copy/")}`), "…Close doesn't drop it: the tab stays, the text offered as a download", await ev(bar));
   // (leaving the chat isn't held up: the text waits with its tab, there when the chat is shown again)
-  const chat = await ev(`JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? "null")?.current ?? ""`);
+  const chat = await ev(`(async () => { await window.__sbChatStore.flush(); return (await window.__sbChatStore.read()).current ?? ""; })()`);
   await tap(`document.getElementById("new")`);
   await settle(`!${TA} && !${closeX}`);
   const kept = await ev(`Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => JSON.parse(sessionStorage.getItem(k)).text)`);
@@ -350,15 +351,51 @@ try {
   await tap(row("notes.md", "machine:test"));
   await settle(`!!${closeX}`);
   await sleep(500);
-  await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`, 10000);
   const listening = await ev(watchers);
   await tap(closeX);
   await settle(`!${closeX}`);
+  // (the chat's other tab, shown now, is of a place that isn't connected here either: closed too)
+  const other = `[...document.querySelectorAll('#artifacts [data-close^="loc:cloud:"]')].find((x) => x.offsetParent !== null)`;
+  await settle(`!!${other}`);
+  await tap(other);
+  await settle(`!${other}`);
   ok("LF-no-leak-away", (await ev(watchers)) === listening - 1 && !(await ev(`!!${closeX}`)), "a tab whose place isn't connected, closed: gone, its listener with it", { listening, now: await ev(watchers) });
   ok("LF-review-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  // ---- Home's files, as a chat's: its place gone with text unsaved, a chat is still a click away, and the text is there
+  //      when Home and the place are back
+  const inHome = `document.body.classList.contains("file-main")`;
+  await tap(`document.getElementById("brand")`);
+  await settle(inHome);
+  await register("home");
+  await until(`!!${row("notes.md", "machine:test")}`, 10000);
+  await tap(row("notes.md", "machine:test"));
+  await settle(`!!${toggle}`);
+  await tap(toggle);
+  await settle(`!!${TA}`);
+  await typeEnd(" unsaved");
+  await ev(`(window.__testLoc.theirs("/notes.md", "home, changed there"), true)`);
+  await settle(`/changed elsewhere/.test(${bar})`);
+  const homeText = await ev(`${TA}?.value ?? ""`), wasHome = await ev(inHome);
+  await unregister();
+  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`);
+  await tap(`document.querySelector("#threads [data-thread]")`);
+  await settle(`!${inHome}`);
+  ok("LF-home-gone-place-leave", wasHome && homeText === "home unsaved" && !(await ev(inHome)) && (await asksToLeave()), "Home's file with unsaved text, its place gone: a chat's click leaves Home, and leaving the page still asks", { wasHome, homeText, bar: await ev(bar) });
+  await tap(`document.getElementById("brand")`);
+  await settle(inHome);
+  await register("home, changed there");
+  await settle(`${TA}?.value === "home unsaved"`);
+  ok("LF-home-gone-place-back", (await ev(`${TA}?.value`)) === "home unsaved" && (await ev(`${NOTES}.t`)) === "home, changed there", "…Home and the place back: the text put back, theirs untouched", await ev(`({ ta: ${TA}?.value, now: ${NOTES}.t })`));
+  await tap(barBtn("/Reload theirs/"));
+  await settle(`${TA}?.value === "home, changed there"`);
+  await tap(closeX);
+  await settle(`!${closeX}`);
+  await tap(`document.querySelector("#threads [data-thread]")`);
+  await settle(`!${inHome}`);
   // (a tab of it again, for the classic UI's case)
   await register("# Notes\n\nthere now");
   await until(`!!${row("notes.md", "machine:test")}`, 10000);
@@ -367,6 +404,9 @@ try {
   await sleep(300);
 
   // (the classic UI: the chat's location tab never opens the workspace file at the same path)
+  // (the classic UI keeps its chats in localStorage, apart from the next UI's: such a tab is in them when an earlier
+  //  build's next UI, which shared them, opened it)
+  ok("LF-classic-record", (await ev(`(async () => { await window.__sbChatStore.flush(); const s = await window.__sbChatStore.read(); localStorage.setItem(${JSON.stringify(STORE)}, JSON.stringify({ threads: s.threads, current: s.current })); return s.threads.find((t) => t.id === s.current)?.artifacts.at(-1)?.location; })()`)) === "machine:test", "(the chat, with another place's file as its last tab, put in the classic UI's own record)");
   await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
