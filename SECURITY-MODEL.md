@@ -430,8 +430,10 @@ transit through, or at rest on, a Sagebrush-operated system, including in backup
 
 1. **Keys.** Keys are made on endpoints. Secret keys never leave endpoints in the clear; public keys are published
    by design.
-   - A key that must reach another endpoint travels wrapped to that endpoint's key, or through a channel this goal
-     already protects.
+   - A secret key that must reach another endpoint travels wrapped to that endpoint's key, or through a channel this
+     goal already protects.
+   - A published public key needs no secrecy, and Sagebrush may store and serve it. It does need authenticity: whoever
+     uses it checks its signature or fingerprint, so a server that swaps it is caught (requirement 2).
    - No Sagebrush system ever holds a key that can decrypt the content, or a key that wraps one: not a Worker secret, not
      a KMS key, not an "operator" key.
 2. **Enrollment.** A new endpoint is admitted only through a channel the person verifies themself:
@@ -460,7 +462,8 @@ transit through, or at rest on, a Sagebrush-operated system, including in backup
 5. **What may be visible to Sagebrush**, and nothing more:
    - which endpoints and accounts communicate or store, and when;
    - sizes and counts;
-   - opaque routing identifiers.
+   - opaque routing identifiers;
+   - published public keys, and their signatures and fingerprints.
 
    File and folder names, paths, notebook and chat titles, handles and tags, and search terms are **content**, not
    routing identifiers: storage keys, URLs and logs must not carry them in the clear. A change that exposes new metadata
