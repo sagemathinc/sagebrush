@@ -17,6 +17,7 @@ import {
   declaresFigures,
   declaresFrontmatter,
   declaresGeometry,
+  declaresMath,
   declaresNatbib,
   declaresTables,
   declaresRefNames,
@@ -31,6 +32,7 @@ import {
   installGeometry,
   installJournals,
   installDocNames,
+  installMathfix,
   installNatbib,
   installTables,
   installRefNames,
@@ -75,6 +77,9 @@ const loadSageShow = once(() => import(/* @vite-ignore */ new URL("sagebrush-lat
 // (a .bib's reading, bib.ts: a chunk of its own too, fetched when a document has a .bib read (and no .bbl): inputs.ts
 //  makes the .bbl from it; a failed fetch leaves the placeholder, as with no .bib)
 const loadBib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-bib.js", self.location.href).href).then((m: any) => m.bblFor));
+// (the math fix-ups, engine/mathfix.mjs: a chunk of its own too, fetched with KaTeX's when the text uses what they are
+//  for (declaresMath), else when a render first has a formula KaTeX failed on or a command it doesn't know (needMath))
+const loadMath = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-math.js", self.location.href).href).then(installMathfix));
 // (the names of TeX Live's packages and LaTeX's commands, tex-names.ts: a chunk of its own, fetched when a render has a
 //  package the preview doesn't list or a command it doesn't know, and classify.mjs that uses them (names.ts); a failed
 //  fetch says the package as unsupported and the command as before)
@@ -96,6 +101,7 @@ self.onmessage = async (e: MessageEvent) => {
       declaresFigures(t0) && loadFigures().catch(() => {}),
       declaresFrontmatter(t0) && loadFrontmatter().catch(() => {}),
       declaresGeometry(t0) && loadGeometry().catch(() => {}),
+      declaresMath(t0) && loadMath().catch(() => {}),
       declaresNatbib(t0) && loadNatbib().catch(() => {}),
       declaresTables(t0) && loadTables().catch(() => {}),
       declaresRefNames(t0) && loadRefNames().catch(() => {}),
@@ -123,7 +129,7 @@ self.onmessage = async (e: MessageEvent) => {
     //  its cells read, as a \cite in one adds its entry to the .bbl and an overlay command asks for beamer)
     if (r.needTables && await loadTables().then(() => true, () => false)) r = settle(false);
     const cited = hasBib ? JSON.stringify(r.cites?.keys) : "";
-    // (beamer's, PythonTeX's, exam's and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
+    // (beamer's, PythonTeX's, exam's, the figures' and the math fix-ups' chunks, as the result needs them, in pipeline.mjs's order; the same text
     //  rendered again after each, not expanded again)
     r = await withChunks(r, {
       beamer: loadBeamer,
@@ -136,6 +142,7 @@ self.onmessage = async (e: MessageEvent) => {
       geometry: loadGeometry,
       journals: loadJournals,
       docnames: loadDocNames,
+      math: loadMath,
       natbib: loadNatbib,
       sageshow: loadSageShow,
       refnames: loadRefNames,

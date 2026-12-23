@@ -190,7 +190,12 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  1749b0ef: 185,852 / 67,957 measured on the shipped build, + 64 each)
 // (186,064 / 68,063: Dec 23 2026, #22889 (a document's own names, a lazy chunk; its wiring in the first use) merged with
 //  master after #19379: 186,000 / 67,999 measured on the shipped build of the merge, + 64 each)
-const AGG_RAW = 186064, AGG_GZIP = 68063;
+// (186,294 / 68,168: Dec 23 2026, #9161 (safe-markup.ts, shared with the preview's sanitizer: a link's address read as the
+//  browser's URL parser reads it, its name kept) merged with master after #22889: 186,230 / 68,104 measured by Node on
+//  the shipped build of that merge, + 64 each)
+// (186,354 / 68,192: Dec 23 2026, the exam class's wiring in the first use (its code is a lazy chunk), merged with master
+//  after the math fix-ups' chunk: 186,290 / 68,128 measured by Node on the shipped build of that merge, + 64 each)
+const AGG_RAW = 186354, AGG_GZIP = 68192;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

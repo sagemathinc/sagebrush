@@ -569,6 +569,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // pane can't save it (closing, let go, frozen): the write is left to the tab that writes it next)
       shownDoc: () => (alive && nb === comp && attached && bound && !frozen && guard === "open" && comp.store === jstore ? comp.snapshot() : null),
       replaceDoc: (doc) => comp.replace(doc),
+      takeBack: (was, wrote) => comp.takeBack(was, wrote),
     });
     handover.bind(jstore);
     const c = controlsOf(jstore);
