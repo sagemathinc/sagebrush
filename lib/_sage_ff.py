@@ -90,6 +90,8 @@ def refuse_inexact(a, b, op, rev=False):
         return None
     is_poly = isinstance(a, Polynomial_ff) or type(a).__name__ == "Polynomial_nf"
     B = a.parent().base_ring() if is_poly else a.parent()
+    if not is_poly:
+        B = getattr(a, "_K", B)  # (an element of an order: its field)
     if not _exact_base(B):
         return None
     import _sage_ff_inexact
@@ -4375,7 +4377,7 @@ class FiniteFieldHomset:
 
 
 def Hom(X, Y, category=None):
-    """The set of homomorphisms from X to Y (finite fields only, here).
+    """The set of homomorphisms from X to Y (finite fields or number fields).
 
     EXAMPLES::
 
@@ -4384,6 +4386,11 @@ def Hom(X, Y, category=None):
     """
     if _is_finite_field(X) and _is_finite_field(Y):
         return FiniteFieldHomset(X, Y)
+    from _sage_nf import NumberField_absolute
+    from _sage_nf_relative import _TowerField, _NumberFieldHomset
+    fields = (NumberField_absolute, _TowerField)
+    if isinstance(X, fields) and isinstance(Y, fields):
+        return _NumberFieldHomset(X, Y)
     raise NotImplementedError("Hom of %r and %r is not supported yet" % (X, Y))
 
 
