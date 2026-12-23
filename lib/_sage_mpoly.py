@@ -2723,7 +2723,7 @@ def _parent_of(o):
         return sa.RDF
     if type(o) is complex:
         return sa.CDF
-    A = sa.parent(o)
+    A = o._K if type(o).__name__ == "NumberFieldElement" else sa.parent(o)  # (the field of an element of an order)
     return A if hasattr(A, "characteristic") else None
 
 

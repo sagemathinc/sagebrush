@@ -2206,7 +2206,7 @@ def _from_nf_element(x):
         (2.414213562373095?, I, 4.242640687119285?)
     """
     import _sage_nf
-    K = x.parent()
+    K = x._K
     if not _sage_nf._nf_embedded(K):
         raise TypeError("Illegal initializer for algebraic number")
     if x._is_rational():

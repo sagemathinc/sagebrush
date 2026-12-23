@@ -185,7 +185,9 @@ def parent_of(x):
     p = getattr(x, "parent", None)
     if p is not None and callable(p) and not isinstance(x, type):
         try:
-            return p()
+            P = p()
+            # (an element of an order of a number field counts as one of the field)
+            return x._K if T.__name__ == "NumberFieldElement" else P
         except TypeError:
             pass
     return T

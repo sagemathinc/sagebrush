@@ -240,7 +240,7 @@ def _pair(a, b, op, reverse=False):
         if m is not None:
             return m
     if fraction and type(b).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
-        K, k = b.parent(), R.base_ring()
+        K, k = getattr(b, "_K", None) or b.parent(), R.base_ring()
         if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ in ("_RelativeElement", "_TowerElement") and k is K.base_field():
             # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
             P = K[R.variable_name()]
@@ -1652,7 +1652,7 @@ class QuotientElement:
             if self._S.characteristic() != 0:
                 return False
             c, d = self._p.list(), o.list()
-            if not _same_number_field(self._S, o.parent()) and (len(c) > 1 or any(d[1:])):
+            if not _same_number_field(self._S, o._K) and (len(c) > 1 or any(d[1:])):
                 return False
             n = max(len(c), len(d))
             return all(x == y for x, y in zip(c + [0] * (n - len(c)), list(d) + [0] * (n - len(d))))
