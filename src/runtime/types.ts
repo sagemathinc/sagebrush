@@ -2184,14 +2184,17 @@ function intFromText(x: IntText, base: number): number | bigint {
   return raise(T.ValueError, `invalid literal for int() with base ${base}: ${op}`);
 }
 
-export function intCall(x: any = 0, base: any = undefined): any {
+export function intCall(x: any = undefined, base: any = undefined): any {
   if (base !== undefined) {
+    // (CPython's order: the value's presence, the base, then the value's type)
+    if (x === undefined) raise(T.TypeError, "int() missing string argument");
     const b = Number(O.index(base));
     if (b !== 0 && (b < 2 || b > 36)) raise(T.ValueError, "int() base must be >= 2 and <= 36, or 0");
     if (x instanceof StrLayout) x = x.$v;
     if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
     return intFromText(typeof x === "string" ? x : x.a.subarray(0, x.n), b);
   }
+  if (x === undefined) return 0;
   if (typeof x === "number") {
     if (isInt(x)) return Number.isSafeInteger(x) ? x + 0 : O.normBig(BigInt(x));
     if (x !== x) raise(T.ValueError, "cannot convert float NaN to integer");
@@ -3144,12 +3147,24 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
 hooks.toList = listOf;
 const list = builtinType("list", [object], (x: any = undefined) => (x === undefined ? [] : listOf(x)));
 (list as any).$collFlag = "seq"; // (Py_TPFLAGS_SEQUENCE, finishType)
+// Some lazy families know the cost of making all their elements at
+// once. Checking here leaves len(x) and partial iteration independent
+// of whether the entire list or tuple would fit.
+function checkMaterialization(x: any) {
+  if (x?.$cls === undefined) return;
+  const check = O.lookupSpecial(x, "__sagebrush_materialize__");
+  if (check !== undefined) check(x);
+}
+
 // (tuple(x) is x itself only for an exact tuple: a subclass's instance is
 // copied into a new exact tuple through its iterator, its own __iter__ if
 // it has one, as CPython's tuple_new does)
-const tupleType = builtinType("tuple", [object], (x: any = undefined) =>
-  x === undefined ? tuple([]) : Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType ? x : tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x)),
-);
+const tupleType = builtinType("tuple", [object], (x: any = undefined) => {
+  if (x === undefined) return tuple([]);
+  if (Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType) return x;
+  checkMaterialization(x);
+  return tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x));
+});
 (tupleType as any).$collFlag = "seq";
 
 // list.sort as CPython 3.14's listsort: reverse read as a truth value once (sorted()'s and sort()'s argument
@@ -3256,6 +3271,7 @@ function richcompareOf(t: any): any {
 // list(x): anything but an exact list or tuple copied through its iterator, its own __iter__ if it has one, after
 // which its length hint is asked, as CPython's list_extend does (sorted()'s PySequence_List too)
 export function listOf(x: any): any[] {
+  checkMaterialization(x);
   if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
   const it = O.iter(x);
   O.lengthHint(x);
@@ -3346,6 +3362,7 @@ method(list, "__init__", (a: any[], it: any = undefined) => {
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
+  checkMaterialization(it);
   const items = it === undefined ? [] : O.toArray(it);
   if (cls === tupleType) return tuple(items);
   const a = new cls.$ctor!();
