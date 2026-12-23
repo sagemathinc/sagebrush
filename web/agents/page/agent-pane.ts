@@ -12,6 +12,7 @@ import { $ } from "./dom";
 import { type Host, hostKey, leavingThread, paneShell, renderArtifacts, shownHost } from "./pane";
 import { mountHost } from "./pane-hosts";
 import { current, session, state } from "./session";
+import { fileMode } from "./home";
 import { hosts, openArtifact, personIn, setHeadKey, setOpenArtifact, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -30,6 +31,8 @@ export async function editNotebook(e: NotebookEdit, may: () => boolean, hold?: (
   if (from !== undefined && from !== turn.turn_id) throw new AgentError("busy", "the turn this edit came from is no longer running in this chat: nothing changed");
   // (a chat that isn't the one shown has no pane here: its notebook isn't opened over the person's view)
   if (thread.id !== current().id) throw new AgentError("busy", "the person is looking at another chat: this one's notebook isn't open, so it isn't changed (ask them to open this chat)");
+  // (the next UI's Home shown: the chat isn't, so neither is its pane)
+  if (fileMode) throw new AgentError("busy", "the person is in Home, their files, not in this chat: its notebook isn't open, so it isn't changed (ask them to open this chat)");
   // (the authority the host checks right before the change: the pairing's grant, and THIS turn still the running one)
   const turnId = turn.turn_id;
   const mayHere = () => may() && turnRuns(thread, turnId);
@@ -89,11 +92,11 @@ function paneRun(ref: string, path: string, gone: () => void, from?: { conversat
   //  other chat's call or a turn's that has ended: today's run)
   if (!from) return null;
   const thread = state.threads.find((t) => t.id === from.conversation);
-  if (!workspace || !thread || thread.id !== current().id || !turnRuns(thread, from.turnId)) return null;
+  if (!workspace || !thread || thread.id !== current().id || fileMode || !turnRuns(thread, from.turnId)) return null;
   const turnId = from.turnId;
-  const mine = () => current().id === thread.id && turnRuns(thread, turnId);
-  // (the person went to another chat, the call's turn still running: before any cell, today's run, not a stop)
-  const left = () => (current().id !== thread.id || leavingThread === thread.id) && turnRuns(thread, turnId);
+  const mine = () => current().id === thread.id && !fileMode && turnRuns(thread, turnId);
+  // (the person went to another chat, or Home, the call's turn still running: before any cell, today's run, not a stop)
+  const left = () => (current().id !== thread.id || fileMode || leavingThread === thread.id) && turnRuns(thread, turnId);
   // (a pane that can't run it, known now: today's run, and nothing added or shown)
   if (hosts.get(hostKey(thread.id, path))?.nb?.canRun(ref) === false) return null;
   const shownOther = document.body.classList.contains("has-artifact") && openArtifact !== null && openArtifact !== path;
@@ -147,7 +150,7 @@ const paneShowsOther = (path: string) => document.body.classList.contains("has-a
   && (personIn === openArtifact || (!!document.activeElement && $("#artifacts").contains(document.activeElement)));
 export function madeAt(c: Created, p: { mayRunCreated(c: Created): boolean }): MadeAt {
   // (only a notebook that may run by itself is taken into the pane here; any other is the agent's own to show)
-  if (!p.mayRunCreated(c)) return null;
+  if (!p.mayRunCreated(c) || fileMode) return null;
   const thread = current();
   const turn = runningTurn(thread, "agent");
   // (a chat that isn't the one shown, or no turn running: no pane to open it in, so it isn't run; the person in another
@@ -164,7 +167,7 @@ export const agentMade = createdRunner<MadeAt>({
   async open(c, at) {
     // (still the chat it was made in, and still the artifact shown: the pane moved since (the person, or the agent's next
     //  artifact) is never moved back)
-    if (!at || current().id !== at.thread || openArtifact !== c.path) return false;
+    if (!at || current().id !== at.thread || fileMode || openArtifact !== c.path) return false;
     const h = hosts.get(hostKey(at.thread, c.path));
     if (!h?.nb) return false;
     await h.nb.ready;

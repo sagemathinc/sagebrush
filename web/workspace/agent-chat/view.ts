@@ -2,6 +2,7 @@
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { ATTENTION_STATES, TOOL_STATUSES, count, errorLine, langOf, own, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { PI_MARK, PI_TITLE } from "./pi-mark";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
 const cls = (v: unknown, xs: readonly string[]) => (typeof v === "string" && xs.includes(v) ? v : "other");
@@ -14,6 +15,13 @@ export interface TurnHooks {
   answer(attention: string, approve: boolean | "turn", turn: string, instance: string): void;
   openArtifact(id: string): void;
   md(src: string): string;
+  /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, an empty code
+   *  chip isn't drawn, and the turn's speeds and cost are said. Absent: the view exactly as before. */
+  next?: boolean;
+  /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
+   *  model…" too) */
+  retryable?(turn: Turn): { other: boolean } | null;
+  retry?(turn: Turn, other: boolean): void;
 }
 
 /** A steer's line under the person's message: what the agent said happened to it. */
@@ -67,15 +75,26 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const div = document.createElement("div");
   div.className = "turn";
   const parts: string[] = [];
-  for (const p of turn.parts) {
+  // (a thinking block's key: the event that began it (`at`); one kept from before has none, so its count among the
+  //  turn's thinking blocks; never its place among all the parts, which moves when a steer revises the reply)
+  let thinkN = 0;
+  // (each message, tool row and steer says its part's index (data-part): find in the chat (search.ts) finds a hit by it)
+  for (let pi = 0; pi < turn.parts.length; pi++) {
+    const p = turn.parts[pi];
     if (p.kind === "thinking") {
       // (never an empty disclosure: one kept from before #1789 may have no text)
-      if (p.text.trim()) parts.push(`<details class="thinking"><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
+      //  (data-k: its key for keepDetails, below; each disclosure in a turn has one)
+      if (!p.text.trim()) continue;
+      thinkN++;
+      parts.push(`<details class="thinking" data-k="think:${typeof p.at === "number" ? p.at : `n${thinkN}`}"><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
+    } else if (p.kind === "prep") {
+      // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
+      if (h.next) parts.push(prepHtml(p));
     } else if (p.kind === "message") {
-      parts.push(`<div class="msg board-text">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
+      parts.push(`<div class="msg board-text" data-part="${pi}">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
       const t = own(turn.tools, p.call);
-      if (t) parts.push(toolHtml(t));
+      if (t) parts.push(toolHtml(t, !!h.next, pi));
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (!a) continue;
@@ -85,32 +104,38 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           (a.body ? `<div class="att-body">${esc(a.body)}</div>` : "") +
           (a.summary ? `<div class="att-summary">${esc(a.summary)}</div>` : "") +
           (a.reason ? `<div class="att-reason">${esc(a.reason)}</div>` : "") +
-          (a.detail ? `<details class="att-detail"${open ? " open" : ""}><summary>All of the request</summary><pre>${esc(a.detail)}</pre></details>` : "") +
+          (a.detail ? `<details class="att-detail" data-k="att:${esc(a.id)}"${open ? " open" : ""}><summary>All of the request</summary><pre>${esc(a.detail)}</pre></details>` : "") +
           (open
             ? `<div class="att-actions${a.buttons === "three" ? " three" : ""}">${attButtons(a)}</div>`
-            : `<div class="att-state">${a.state === "approved" ? "Allowed" : a.state === "denied" ? "Denied" : "No answer"}</div>`) +
+            : `<div class="att-state">${esc(a.state === "approved" ? a.allowed || "Allowed" : a.state === "denied" ? a.denied || "Denied" : "No answer")}</div>`) +
           `</div>`,
       );
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}"><div class="bubble board-text">${h.md(u.text)}</div><div class="tag">${steerTag(u)}</div></div>`);
+      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${h.md(u.text)}</div><div class="tag">${steerTag(u)}</div></div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) parts.push(`<button class="artifact-card" data-artifact="${esc(a.id)}"><span class="ai">${artifactIcon(a)}</span><span><b>${esc(a.title)}</b><small>${artifactLabel(a)} · click to open</small></span></button>`);
     }
   }
-  if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message))}</div>`);
+  if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
+  // (an agent may end a turn in error and say no more: never drawn as one that went well)
+  else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
   const status =
     turn.outcome === "interrupted"
       ? `<div class="status">Interrupted</div>`
       : !turn.outcome && turn.away
         ? `<div class="status">The connection to the agent was lost while this ran. Connect again to see how it went.</div>`
       : !turn.outcome
-        ? `<div class="status working"><span class="spinner"></span>Working…</div>`
+        ? `<div class="status working"><span class="spinner"></span>Working…${h.next ? liveWords(turn) : ""}</div>`
         : turn.usage
-          ? turnMeta(turn)
+          ? turnMeta(turn, !!h.next)
           : "";
+  // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
+  const failed = turn.outcome === "error" || turn.outcome === "interrupted";
+  const rt = failed && !turn.retried ? h.retryable?.(turn) ?? null : null;
+  const retryLine = !failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">Retry</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "";
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
@@ -120,7 +145,10 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const model = typeof turn.info?.model === "string" && /^[A-Za-z0-9._:\/@[\]-]{1,128}$/.test(turn.info.model) ? turn.info.model : undefined;
   const effort = typeof turn.info?.effort === "string" && /^[a-z0-9]{1,16}$/.test(turn.info.effort) ? turn.info.effort : undefined;
   const info = [model, effort ? `thinking: ${effort}` : undefined].filter(Boolean).join(" · ");
-  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${/^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : ""}">✳</span>${esc(name)}${tag ? " " + tag : ""}</div>${info ? `<div class="who-info">${esc(info)}</div>` : ""}${parts.join("")}${status}`;
+  // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
+  const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
+  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${tag ? " " + tag : ""}</div>${info ? `<div class="who-info">${esc(info)}</div>` : ""}${parts.join("")}${status}${retryLine}`;
+  if (h.next) keepDetails(div, `${thread.id}|${turn.turn_id}`);
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-approve]")) {
     b.onclick = () => {
       const card = b.closest<HTMLElement>("[data-attention]")!;
@@ -131,13 +159,50 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-artifact]")) {
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (e.isTrusted) h.retry?.(turn, b.dataset.retry === "other"); };
   return div;
 }
+
+// What the person opened or closed in a turn, kept as the turn is drawn again (the next UI). A turn's node is rebuilt
+// whole whenever anything in it changes (a step starts, output streams, the turn ends), and when the person switches
+// chats and back; each disclosure in it (a tool's row, a thinking block, a card's text, the time and token lines) has a
+// stable key (data-k: the tool call's id, the part's index, ...), and its open state is the person's choice once they've
+// made one, else the default it was drawn with (a running tool's row open, a finished one closed). An expanded output's
+// scroll is kept too. In memory only: for this page's life, at most KEEP_MAX choices.
+const KEEP_MAX = 4000;
+const openChoice = new Map<string, boolean>();
+const scrollAt = new Map<string, number>();
+const remember = <V>(m: Map<string, V>, k: string, v: V) => { m.delete(k); m.set(k, v); if (m.size > KEEP_MAX) m.delete(m.keys().next().value!); };
+/** Keep a node's disclosures as the person left them (see above): `scope` is the chat and turn. */
+export function keepDetails(root: HTMLElement, scope: string): void {
+  // (one without a key of its own: its place among the turn's unkeyed ones, which only grow at the end)
+  let n = 0;
+  for (const det of root.querySelectorAll<HTMLDetailsElement>("details")) {
+    const key = `${scope}|${det.dataset.k ?? `d${n++}`}`;
+    const def = det.open;
+    const was = openChoice.get(key);
+    if (was !== undefined && was !== det.open) det.open = was;
+    // (only the person's toggles count: one from drawing it with its default isn't a choice)
+    det.addEventListener("toggle", () => { if (det.open !== def || openChoice.has(key)) remember(openChoice, key, det.open); });
+    det.querySelectorAll<HTMLElement>("pre").forEach((pre, i) => {
+      const sk = `${key}|${i}`;
+      const top = scrollAt.get(sk);
+      // (only the person's scrolling of the one in the page counts: not a node's that was taken out (its scroll goes to
+      //  0 as it's removed), nor this one's before its place is given back)
+      let back = !top;
+      pre.addEventListener("scroll", () => { if (back && pre.isConnected) remember(scrollAt, sk, pre.scrollTop); }, { passive: true });
+      // (set once it's in the page: the caller puts the node in place right after it's made)
+      if (top) requestAnimationFrame(() => { if (pre.isConnected) { pre.scrollTop = top; back = true; } });
+    });
+  }
+}
+/** Forget what the person opened (tests). */
+export function forgetDetails(): void { openChoice.clear(); scrollAt.clear(); }
 
 /** A card's buttons: a web card's three (for this turn, this request, Deny), two, or Deny alone, as it was admitted;
  *  any other card's Allow and Deny. Deny is set apart (att-deny), so on a phone it stands alone below the others. */
 function attButtons(a: Attention): string {
-  const deny = `<button class="att-deny" data-approve="0">Deny</button>`;
+  const deny = `<button class="att-deny" data-approve="0">${esc(a.deny || "Deny")}</button>`;
   if (a.buttons === "deny") return deny;
   const allow = `<button class="primary" data-approve="1">${esc(a.allow || "Allow")}</button>`;
   // (the primary style on Allow this request: the narrowest grant is the default-looking answer)
@@ -145,14 +210,19 @@ function attButtons(a: Attention): string {
   return allow + deny;
 }
 
-export function toolHtml(t: ToolCall): string {
+export function toolHtml(t: ToolCall, next = false, part?: number): string {
   const icon = Object.hasOwn(TOOL_ICON, t.tool) ? TOOL_ICON[t.tool] : "•";
   const state = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${t.status === "unknown" ? "?" : "✗"}</span>`;
-  const label = t.tool === "terminal" ? `<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(t.name ?? t.tool)} <code>${esc(t.summary ?? "")}</code>`;
+  // (the next UI: no empty code chip, which drew as a dash: "Ran Python —")
+  const chip = next && !t.summary?.trim() ? "" : ` <code>${esc(t.summary ?? "")}</code>`;
+  const label = t.tool === "terminal" ? `<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(t.name ?? t.tool)}${chip}`;
   const meta = [t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
-  const body = t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(t.output)}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "";
+  // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
+  //  with some, and a pre's first newline is lost anyway)
+  const input = next && typeof t.input === "string" && t.input.trim() ? `<pre class="in">${esc(t.input.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
+  const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(t.output)}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (open while it runs, so its output streams in view; closed once it's done)
-  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
+  return `<details class="tool ${cls(t.status, TOOL_STATUSES)}" data-k="tool:${esc(String(t.call))}"${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }
 
 export function artifactIcon(a: Artifact) {
@@ -205,17 +275,48 @@ export function diffHtml(before: string, after: string): string {
 }
 // (C12: the turn's time and tokens, each a click away from more: when it ran (absolute, and how long ago), and the
 //  tokens by kind: new input, read from the cache, written to the cache, output)
-function turnMeta(turn: Turn): string {
+function turnMeta(turn: Turn, next = false): string {
   // (each count as a number, 0 when missing or malformed: a usage without, say, its input count still shows, as before)
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0);
   const raw = turn.usage!;
   const u = { input_tokens: num(raw.input_tokens), output_tokens: num(raw.output_tokens), ...(raw.cache_read_tokens !== undefined ? { cache_read_tokens: num(raw.cache_read_tokens) } : {}), ...(raw.cache_write_tokens !== undefined ? { cache_write_tokens: num(raw.cache_write_tokens) } : {}) };
-  const secs = ((turn.finished ?? 0) - turn.started) / 1000;
+  // (the turn's own time: a model's download and load onto this browser's GPU are said on its card, not counted here)
+  const secs = ((turn.finished ?? 0) - turn.started - (next ? num(turn.prep_ms) : 0)) / 1000;
   const fmt = (n: number) => num(n).toLocaleString();
   const total = u.input_tokens + u.output_tokens + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0);
   const when = new Date(turn.started);
   const ago = (() => { const s = Math.max(0, (Date.now() - turn.started) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; })();
   const rows = [["New input", u.input_tokens], ...(u.cache_read_tokens !== undefined ? [["Read from cache", u.cache_read_tokens]] : []), ...(u.cache_write_tokens !== undefined ? [["Written to cache", u.cache_write_tokens]] : []), ["Output", u.output_tokens]] as [string, number][];
-  const time = secs > 0 ? `<details class="meta"><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
-  return `<div class="status done">${time}<details class="meta"><summary>${fmt(total)} tokens</summary><span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span></details></div>`;
+  const time = secs > 0 ? `<details class="meta" data-k="meta:time"><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
+  // (the next UI: how fast the model read and wrote, where it's known (a model on this browser's GPU most of all), and
+  //  what the turn cost, as its provider reported)
+  const usd = next && typeof raw.cost_usd === "number" && Number.isFinite(raw.cost_usd) && raw.cost_usd >= 0 ? raw.cost_usd : undefined;
+  const cost = usd !== undefined ? ` · <span class="cost" title="What this turn cost, as its provider reported">$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}</span>` : "";
+  const tps = (x: number) => (x >= 100 ? Math.round(x).toLocaleString() : x.toFixed(1));
+  const pt = next ? num(raw.prefill_tps) : 0, dt = next ? num(raw.decode_tps) : 0;
+  const speed = pt || dt ? ` · <span class="speed" title="How fast the model read its input and wrote its output">${[pt ? `input ${fmt(u.input_tokens)} at ${tps(pt)} tok/s` : "", dt ? `output ${fmt(u.output_tokens)} at ${tps(dt)} tok/s` : ""].filter(Boolean).join(" · ")}</span>` : "";
+  return `<div class="status done">${time}<details class="meta" data-k="meta:tokens"><summary>${fmt(total)} tokens</summary><span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span></details>${speed}${cost}</div>`;
+}
+
+/** The Working line's live figures: a streaming model's speed and tokens so far; a model that answers all at once,
+ *  "generating" and for how long; nothing while a tool runs (and nothing for an agent that doesn't say). */
+export function liveWords(turn: Turn): string {
+  const l = turn.live;
+  if (!l || l.phase === "tool") return "";
+  const secs = typeof l.ms === "number" ? `${Math.round(l.ms / 1000)} s` : "";
+  if (l.phase === "streaming") return esc([l.tps ? `${l.tps >= 100 ? Math.round(l.tps) : l.tps.toFixed(1)} tok/s` : "", l.tokens ? `${l.tokens.toLocaleString()} tokens` : ""].filter(Boolean).map((x) => ` · ${x}`).join(""));
+  return esc(` · ${l.phase === "generating" ? "generating" : "waiting for the model"}${secs ? ` · ${secs}` : ""}`);
+}
+
+const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;
+/** A model getting ready on this browser's GPU: its one line and a bar while it downloads and loads; then one quiet line
+ *  (ready, how long, downloaded or loaded from this browser); or what went wrong. */
+export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>): string {
+  if (p.state === "ready") return `<div class="model-prep ready" data-prep="ready">${esc(p.text)}</div>`;
+  if (p.state === "failed") return `<div class="model-prep failed" data-prep="failed" role="alert">${esc(p.text)}</div>`;
+  const frac = p.state === "download" && p.total ? Math.min(1, (p.done ?? 0) / p.total) : p.frac;
+  const bytes = p.state === "download" && p.total ? ` · ${GB(p.done ?? 0)} of ${GB(p.total)}` : p.frac !== undefined ? ` · ${Math.round(p.frac * 100)}%` : "";
+  const bar = typeof frac === "number" && Number.isFinite(frac) ? `<progress max="1" value="${frac.toFixed(4)}"></progress>` : `<progress></progress>`;
+  const sub = p.state === "download" ? `<small>once; kept in this browser</small>` : "";
+  return `<div class="model-prep" data-prep="${cls(p.state, ["download", "load", "shaders"])}"><div class="prep-line"><span class="spinner"></span><span class="prep-text">${esc(p.text)}${esc(bytes)} ${sub}</span></div>${bar}</div>`;
 }

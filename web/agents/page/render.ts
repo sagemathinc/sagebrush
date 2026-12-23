@@ -10,12 +10,15 @@ import { renderConn } from "./connection";
 import { $, toast } from "./dom";
 import { showDraft } from "./drafts";
 import { renderHeader } from "./header";
-import { hooks } from "./hooks";
+import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
 import { LINUX_PROTO, pageAgent, setOpenArtifact, workspace } from "./state";
+import { uiNext } from "./ui-flag";
+import { chatMacros, chatTex } from "../chat-macros";
+import { retryTurn, retryableOf } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -28,11 +31,35 @@ export function schedule() {
   });
 }
 
-let mathModule: Promise<{ typeset(el: Element): void }> | null = null;
-export function typeset(el: Element) {
+let mathModule: Promise<{ typeset(el: Element, o?: { macros?: Record<string, string>; tex?: (s: string) => string }): void; defines?(name: string): boolean }> | null = null;
+/** A chat's messages' text (the person's and its agents' replies), for the macros defined in them. */
+function chatTexts(thread: Thread): string[] {
+  const out: string[] = [];
+  for (const e of thread.entries) {
+    if (e.kind === "user") out.push(e.text);
+    else if (e.kind === "turn") for (const p of e.parts) if (p.kind === "message") out.push(p.text);
+  }
+  return out;
+}
+// (the next UI: each chat's macros as last typeset; a new definition typesets the whole chat again, so an earlier use
+//  renders too (William, Dec 20: "chat should be able to define macros so they work there"))
+const chatMacroKeys = new Map<string, string>();
+/** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
+ *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
+export function typeset(el: Element, thread?: Thread) {
   if (!el.querySelector(".math[data-tex]")) return;
   mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href);
-  mathModule.then((m) => m.typeset(el)).catch(() => {});
+  mathModule.then((m) => {
+    // (a chat's macros never redefine KaTeX's own commands; a formula too large with them is a note, not typeset)
+    const macros = thread && uiNext() ? chatMacros(chatTexts(thread), typeof m.defines === "function" ? m.defines : undefined) : null;
+    const tex = macros ? (s: string) => chatTex(s, macros) : undefined;
+    m.typeset(el, macros ? { macros, tex } : {});
+    if (!thread || !macros) return;
+    const key = JSON.stringify(macros), was = chatMacroKeys.get(thread.id);
+    chatMacroKeys.set(thread.id, key);
+    const log = document.getElementById("log");
+    if (was !== undefined && was !== key && thread.id === current().id && log && log !== el) m.typeset(log, { macros, tex });
+  }).catch(() => {});
 }
 
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
@@ -63,6 +90,8 @@ export function renderAll() {
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
 const rendered = new Map<string, { node: HTMLElement; key: string }>();
 let renderedThread = "";
+/** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
+export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
 export function renderThread() {
   const thread = current();
@@ -82,22 +111,30 @@ export function renderThread() {
   // (a steer shown inside the turn it went into isn't shown again on its own; that turn redraws when its tag changes)
   const inline = new Map<string, UserEntry>();
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") { const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id); if (u) inline.set(u.id, u); }
-  for (const entry of thread.entries) {
+  // (what an addition shows instead of the whole chat: the Turns view's open turn, or nothing under its list)
+  let shown: (UserEntry | Turn)[] | null = null;
+  for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
+  for (const entry of shown ?? thread.entries) {
     if (entry.kind === "user" && inline.has(entry.id)) continue;
     const eid = entry.kind === "user" ? entry.id : entry.turn_id;
     seen.add(eid);
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers]);
-    let r = rendered.get(eid);
+    // (the next UI: the Working line's live figures redraw the turn too)
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
+      made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
       if (r) r.node.replaceWith(node);
-      else if (prev) prev.after(node);
-      else log.append(node);
       r = { node, key };
       rendered.set(eid, r);
-      typeset(node);
     }
+    // (each in its place: just after the entry before it, the first just after the log's own head; a node kept from
+    //  before is moved there if it isn't. The Turns view draws one turn at a time in this log, so what it held (a later
+    //  turn) can't be relied on to be where the chat puts it)
+    const after: Element = prev ?? $("#empty");
+    if (after.nextElementSibling !== r.node) after.after(r.node);
+    if (made) typeset(r.node, thread);
     prev = r.node;
   }
   for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k));
@@ -117,8 +154,9 @@ function userNode(e: UserEntry): HTMLElement {
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
-    openArtifact: (id) => { setOpenArtifact(id); renderArtifacts(); },
+    openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     md,
+    ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
   for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {

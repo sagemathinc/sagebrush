@@ -4,11 +4,14 @@
 // late or never, lost connections, reloads, a second tab with the same kept chats, an agent that starts again (behind
 // the same connection too), a log that no longer reaches back, messages sent, queued, steered and refused, and a chat
 // changed to an agent that runs in the page and back, whose turns begin, end, are stopped and overlap the paired agent's.
+// In some sequences the tabs keep their chats in the store they share (thread-store.ts, over a database in memory), each
+// merging what the others wrote into its own while its turn runs, a log is awaited or a part of one is in.
 // After every step: no text lost, doubled or in another turn, no artifact back to an older write, no message sent twice for
 // one choice or while a turn runs, none kept as sent that didn't go, nothing kept back past its time; with nothing running
 // on either side, the chat isn't running and its queue moves; and at the end everything is resolved.
 //   bun web/workspace/agent-chat/test-session-model.mjs [sequences] [first seed]
 const { ChatSession, HELD_MS } = await import("./session.ts");
+const { ChatStore, memoryBackend } = await import("./thread-store.ts");
 const N = Number(process.argv[2] ?? 4000), FIRST = Number(process.argv[3] ?? 1);
 
 const mulberry32 = (a) => () => {
@@ -22,16 +25,22 @@ const mulberry32 = (a) => () => {
 let now = 0, timerId = 0, timers = new Map();
 globalThis.setTimeout = (f, ms = 0) => (timers.set(++timerId, { at: now + ms, f }), timerId);
 globalThis.clearTimeout = (i) => void timers.delete(i);
+Date.now = () => 1e12 + now;
+const immediate = globalThis.setImmediate;
 
-function sequence(seed, trace) {
+async function sequence(seed, trace) {
   const rnd = mulberry32(seed), int = (n) => Math.floor(rnd() * n), chance = (p) => rnd() < p, pick = (xs) => xs[int(xs.length)];
   now = 0;
   timers = new Map();
   // (which faults this sequence has: with none of them, not even text inside a turn may be missing)
   const cardsShown = chance(0.7); // (over a runner, a card without its digest is refused, never shown)
-  const has = { refuse: chance(0.5), mute: chance(0.25), restart: chance(0.4), trim: chance(0.3), over: chance(0.3), tabs: chance(0.4), page: chance(0.5), reject: chance(0.3) };
+  const has = { refuse: chance(0.5), mute: chance(0.25), restart: chance(0.4), trim: chance(0.3), over: chance(0.3), tabs: chance(0.4), page: chance(0.5), reject: chance(0.3), store: chance(0.4) };
+  if (has.store) has.tabs = true;
   const say = (...x) => { if (trace) console.log(String(now).padStart(6), ...x); };
-  const fail = (what, more) => { throw Object.assign(new Error(what), { more }); };
+  // (kept, too: one inside a store's own promise is caught there)
+  let failed;
+  const fail = (what, more) => { throw (failed ??= Object.assign(new Error(what), { more })); };
+  const drain = async () => { if (has.store) await new Promise((r) => immediate(r)); if (failed) throw failed; };
 
   let trimmed = false, blind = false, backlog = false, settling = false;
   // ---- the agent: one run, its counter (other conversations use numbers too), its log of the one conversation
@@ -137,6 +146,8 @@ function sequence(seed, trace) {
       state: "granted", link: cardsShown ? null : {}, hello: { agent: { name: "Claude" }, features: ["chat.resume", "chat.steer"], log: { instance: A.instance } },
       notifyWhy(m, params) {
         if (conn !== c) return "closed";
+        // (a wait begun since for what another tab wrote has its own time)
+        if (m === "chat.resume" && has.store && c.hold !== tab.s.held.get(C)) { c.hold = tab.s.held.get(C); c.first = now; }
         if (m === "chat.resume") c.first ??= now;
         if (m === "chat.message" && big.has(params.id)) return "over";
         if (!c.room && m !== "chat.interrupt") { if (m === "chat.resume") c.lossy = true; return "full"; }
@@ -190,12 +201,15 @@ function sequence(seed, trace) {
   const cut = new Set(); // (turns of the agent's that the page ended before it knew their end: another agent answers its chat)
   /** The page's own agent: a turn that begins, goes on and ends in its own steps; its end is heard a little after. */
   const startOwn = (tab, prompt, emit) => {
+    // (a page that is gone runs nothing, though its timers do here)
+    if (tab.gone) return { interrupt() {}, answer() {}, done: { then() {} } };
     const t = tab.s.current(), e = t.entries.find((x) => x.text === prompt);
     say("page's own turn for", e.id);
     if (!t.openModel) fail("a paired agent's chat is answered in the page", e);
     if (tab.own) fail("two turns of the page's own at once", e);
     // (but for one whose log is still coming, or never came whole: a chat answered in the page doesn't wait for that)
-    if (!tab.s.held.size && !tab.s.gaveUp.has(C) && t.entries.some((x) => x.kind === "turn" && !own.has(x.turn_id) && !x.outcome && !x.away)) fail("a turn of the page's own begins while the agent's runs", e);
+    // (nor for a turn only another tab, connected, knows of)
+    if ((!has.store || conn?.tab === tab) && !tab.s.held.size && !tab.s.gaveUp.has(C) && t.entries.some((x) => x.kind === "turn" && !own.has(x.turn_id) && !x.outcome && !x.away)) fail("a turn of the page's own begins while the agent's runs", e);
     if (!choices.has(e.id)) { choices.set(e.id, 1); texts.set(e.id, tab.n); }
     goes(tab, e.id);
     // (one that waits in another tab's copy of the chat too: no log tells that tab it was answered here)
@@ -228,15 +242,39 @@ function sequence(seed, trace) {
     s.save();
     s.agentChanged?.(t);
   };
-  const openTab = () => {
+  // (the store the tabs share: its database, localStorage and channel)
+  const db = memoryBackend(), kv = new Map(), ears = new Set();
+  const local = { getItem: (k) => kv.get(k) ?? null, setItem: (k, v) => void kv.set(k, String(v)), removeItem: (k) => void kv.delete(k), key: (i) => [...kv.keys()][i] ?? null, get length() { return kv.size; } };
+  let writes_ = 0;
+  const openStore = (tab) => {
+    const dead = new Promise(() => {}), on = (f) => (...a) => (tab.dead ? dead : f(...a));
+    return ChatStore.open({
+      backend: { kind: "memory", all: on(db.all), get: on(db.get), meta: on(db.meta), update: on((ids, f) => db.update(ids, (cur) => { const r = f(cur); writes_ += r.put.length; return r; })) },
+      channel: { post: (m) => { for (const e of ears) if (e.tab !== tab && !e.tab.gone) e.f(structuredClone(m)); }, listen: (f) => void ears.add({ tab, f }) },
+      local, tab: "tab" + tab.n,
+    });
+  };
+  /** The page goes: what it hadn't written is in its journal; the write it begins may be done, or not. */
+  const leave = (tab) => {
+    if (tab.st) { tab.st.pagehide(); if (chance(0.5)) tab.dead = true; }
+    tab.gone = true;
+  };
+  const openTab = async () => {
     const tab = { n: ++tabN, pairing: null, newest: new Map(), settled: new Set() };
+    const st = (tab.st = has.store ? await openStore(tab) : undefined);
+    const others = st?.liveElsewhere();
     tab.s = new ChatSession({
-      load: () => (stored ? JSON.parse(stored) : { threads: [{ id: C, title: "New chat", entries: [], artifacts: [], applied_seq: 0 }], current: C }),
-      store: (x) => { if (!tab.gone) stored = JSON.stringify(x); },
+      ...(st ? { elsewhere: () => st.liveElsewhere() } : {}),
+      load: () => (st ? st.loaded ?? { threads: [{ id: C, title: "New chat", entries: [], artifacts: [], applied_seq: 0 }], current: C } : stored ? JSON.parse(stored) : { threads: [{ id: C, title: "New chat", entries: [], artifacts: [], applied_seq: 0 }], current: C }),
+      store: (x) => { if (tab.gone) return; if (st) { st.setLive(x.threads.flatMap((t) => (tab.s.isRunning(t) ? [t.id, ...tab.s.turnsHere(t)] : []))); st.save(x); } else stored = JSON.stringify(x); },
       pairing: () => tab.pairing, mayDemo: (t) => !!t.openModel, emitted() {}, changed() {}, notSent() {},
       demo: (prompt, emit) => startOwn(tab, prompt, emit), inPage: (t) => !!t.openModel, localAgent: () => (tab.s?.current().openModel ? "Model" : null),
     });
-    tab.s.endInterrupted();
+    if (st) {
+      st.handlers({ here: (t) => ({ follows: tab.s.follows(t), turns: new Set(tab.s.turnsHere(t)) }), changed: (ids, removed) => { if (!tab.gone) { say("tab", tab.n, "merges"); tab.s.merged(ids, removed); } } });
+      st.attach(tab.s.state);
+    }
+    tab.s.endInterrupted(others ? (id) => others.has(id) : undefined);
     tabs.push(tab);
     say("tab", tab.n, "opened");
     return tab;
@@ -283,8 +321,7 @@ function sequence(seed, trace) {
       if (ids.has(id)) fail("an entry is shown twice", { id });
       ids.add(id);
       if (e.kind === "user") {
-        // (one that stops the turn is shown as sent at once, and goes as soon as it has stopped)
-        if (e.mode === "sent" && !went.has(e.id) && !((tab.pairing || tab.own) && t.queue?.includes(e.id))) fail("a message that never went is shown as sent", e);
+        if (e.mode === "sent" && !went.has(e.id)) fail("a message that never went is shown as sent", e);
         continue;
       }
       const o = own.get(e.turn_id);
@@ -292,7 +329,7 @@ function sequence(seed, trace) {
         if (e.away) fail("a turn of the page's own is away", { turn: e.turn_id });
         // (another tab's: as it was kept when this one opened)
         if (shown(e).join() !== o.texts.slice(0, o.tab === tab ? undefined : shown(e).length).join()) fail("text of the page's own turn is wrong", { turn: e.turn_id, text: shown(e), is: o.texts });
-        if ((e.outcome ?? "") !== (o.end ?? "") && (o.tab === tab || e.outcome !== "interrupted")) fail("a turn of the page's own has another end", { turn: e.turn_id, shown: e.outcome, end: o.end });
+        if ((e.outcome ?? "") !== (o.end ?? "") && (o.tab === tab || (e.outcome !== "interrupted" && (e.outcome || !has.store)))) fail("a turn of the page's own has another end", { turn: e.turn_id, shown: e.outcome, end: o.end });
         for (const p of e.parts) if (p.kind === "steer" && !o.steered.has(t.entries.find((x) => x.id === p.id)?.text)) fail("a steer in another turn", { steer: p.id, turn: e.turn_id });
         continue;
       }
@@ -344,10 +381,12 @@ function sequence(seed, trace) {
     if (!t.openModel && s.isAway(t) && s.gaveUp.has(C)) return;
     if (c && s.held.size && s.held.get(C).items.length) return;
     if (s.isRunning(t)) fail("nothing runs, but the chat is running", { page: !!t.openModel });
-    if (t.queue) fail("nothing runs, but the queue doesn't move", { page: !!t.openModel, queue: t.queue });
+    // (what waits in another tab is that tab's to send, where the page's agent answers, or till this one hears of it)
+    if (has.store ? s.queues.get(C)?.length : t.queue) fail("nothing runs, but the queue doesn't move", { page: !!t.openModel, queue: t.queue });
   };
-  const step = (f) => {
-    f();
+  const step = async (f) => {
+    await f();
+    await drain();
     if (trace) for (const tab of tabs) {
       const t = tab.s.current(), h = tab.s.held.get(C);
       const now = [`   tab ${tab.n}: seq ${t.agent_seq} gap ${JSON.stringify(t.agent_gap)} wait ${h ? `${h.ask}${h.over ? " over" : ""} ${h.items.map((x) => x.seq)}` : "-"} running ${tab.s.isRunning(t)}`, t.entries.map((e) => (e.kind === "turn" ? `${e.turn_id}:${e.outcome ?? (e.away ? "away" : "open")}:${shown(e)}` : `${e.id}:${e.unsent ? "unsent" : e.mode}${t.queue?.includes(e.id) ? " waiting" : ""}`)).join(" ")].join(" | ");
@@ -355,7 +394,7 @@ function sequence(seed, trace) {
     }
     for (const tab of tabs) look(tab);
   };
-  const pass = (ms) => {
+  const pass = async (ms) => {
     for (const end = now + ms; ; ) {
       let next;
       for (const [i, x] of timers) if (x.at <= end && (!next || x.at < next[1].at)) next = [i, x];
@@ -368,23 +407,25 @@ function sequence(seed, trace) {
       // (its time is over as the timer runs, so what is shown then may have gaps)
       if (conn?.first !== undefined && now >= conn.first + HELD_MS) conn.lossy = true;
       next[1].f();
+      await drain();
     }
   };
 
   // ---- the steps
-  const run = () => {
-    openTab();
+  const run = async () => {
+    await openTab();
     connect(tabs[0]);
+    await drain();
     // (some begin with two tabs on one restored queue, a turn still running: a start chance alone rarely makes)
     if (has.tabs && chance(0.3)) {
-      const all = () => { for (let i = 0; i < 40 && conn && (conn.up.length || conn.down.length); i++) step(() => { heard(); deliver(); }); };
-      step(() => submit(tabs[0], "sent"));
-      all();
-      step(() => submit(tabs[0], "queued"));
-      step(() => { dropConn(); tabs[0].gone = true; tabs = []; connect(openTab()); });
-      all();
-      step(() => openTab());
-      if (chance(0.7)) step(() => connect(tabs[1]));
+      const all = async () => { for (let i = 0; i < 40 && conn && (conn.up.length || conn.down.length); i++) await step(() => { heard(); deliver(); }); };
+      await step(() => submit(tabs[0], "sent"));
+      await all();
+      await step(() => submit(tabs[0], "queued"));
+      await step(async () => { dropConn(); leave(tabs[0]); tabs = []; connect(await openTab()); });
+      await all();
+      await step(() => openTab());
+      if (chance(0.7)) await step(() => connect(tabs[1]));
     }
     // (each sequence has its own weights for what happens, so that rare meetings of a few of them come up often)
     const acts = {
@@ -393,7 +434,7 @@ function sequence(seed, trace) {
       agent: [17, () => {
         if (A.turn) return chance(0.75) ? more() : finish();
         // (a turn begun by something else than this page, while it is away)
-        if (!conn && stored?.includes('"agent":true') && chance(0.5)) startTurn("else" + made);
+        if (!conn && (has.store ? tabs.some((x) => x.s.marked(x.s.current())) : stored?.includes('"agent":true')) && chance(0.5)) startTurn("else" + made);
       }],
       // (a live message again; the more so one applied before its log)
       again: [6, (tab) => {
@@ -410,12 +451,13 @@ function sequence(seed, trace) {
       connect: [7, (tab) => { if (!conn) connect(tab); }],
       own: [has.page ? 12 : 0, (tab) => stepOwn(tab)],
       change: [has.page ? 5 : 0, change],
-      open: [3, () => {
+      write: [has.store ? 10 : 0, (tab) => tab.st.flush()],
+      open: [3, async () => {
         // (reloaded, or a second tab opened)
         const keep = has.tabs && chance(0.5);
         if (conn && !keep) dropConn();
-        if (!keep) { for (const t of tabs) t.gone = true; tabs = []; }
-        const t = openTab();
+        if (!keep) { for (const t of tabs) leave(t); tabs = []; }
+        const t = await openTab();
         if (chance(0.6)) connect(t);
       }],
       restart: [has.restart ? 2 : 0, () => {
@@ -431,29 +473,39 @@ function sequence(seed, trace) {
       time: [6, () => pass(pick([100, 500, 1000, 1000, 5000, 15_000, HELD_MS]))],
     };
     const line = Object.entries(acts).map(([name, [w, f]]) => [w * (name === "deliver" ? 1 : pick([0.3, 1, 1, 3])), f]), sum = line.reduce((a, [w]) => a + w, 0);
-    for (let i = 0, n = 15 + int(60); i < n; i++) step(() => {
+    for (let i = 0, n = 15 + int(60); i < n; i++) await step(() => {
       let r = rnd() * sum;
       const act = line.find(([w]) => (r -= w) < 0) ?? line[0];
-      act[1](conn?.tab ?? pick(tabs));
+      return act[1](has.store && chance(0.4) ? pick(tabs) : conn?.tab ?? pick(tabs));
     });
     // everything can go again: what waits goes, on this connection, then on a new one
     A.mute = false;
     settling = true;
-    const settle = () => {
+    const settle = async () => {
       for (let i = 0; i < 200; i++) {
         const moved = conn.up.length || conn.down.length || tabs.some((x) => x.own);
-        for (const x of tabs) step(() => stepOwn(x, true));
-        step(() => { while (conn.up.length || conn.down.length) { heard(); deliver(); for (const tab of tabs) look(tab); } });
-        if (A.turn) step(() => finish());
+        for (const x of tabs) await step(() => stepOwn(x, true));
+        await step(() => { while (conn.up.length || conn.down.length) { heard(); deliver(); for (const tab of tabs) look(tab); } });
+        if (A.turn) await step(() => finish());
         else if (!moved && i > 3) return;
-        step(() => pass(i ? 1000 : 2 * HELD_MS + 5000));
+        await step(() => pass(i ? 1000 : 2 * HELD_MS + 5000));
       }
       fail("it never settles");
     };
-    if (conn) { conn.room = true; settle(); }
+    if (conn) { conn.room = true; await settle(); }
     const tab = conn?.tab ?? pick(tabs);
-    step(() => connect(tab));
-    settle();
+    await step(() => connect(tab));
+    await settle();
+    if (has.store) {
+      // (what a tab seemed to run as this one looked is looked at again in a while)
+      for (let i = 0; i < 2; i++) { await step(() => pass(100_000)); await settle(); }
+      // (the tabs' copies are one, as stored, and nothing is written any more)
+      await step(() => pass(5000));
+      const n = writes_;
+      await step(() => pass(5000));
+      if (writes_ !== n) fail("the tabs go on writing over each other");
+      if (db.recs.has(C)) for (const x of tabs) if (JSON.stringify(x.s.current()) !== db.recs.get(C).json) fail("a tab's copy isn't the stored one", { tab: x.n, here: x.s.current(), stored: JSON.parse(db.recs.get(C).json) });
+    }
     // ---- at the end: nothing waits, runs or is unresolved, and each message is where it belongs
     const s = tab.s, t = s.current();
     if (s.held.size) fail("a log is still awaited");
@@ -466,7 +518,8 @@ function sequence(seed, trace) {
     }
     for (const p of person) if (p.tab === tab && !t.entries.some((e) => e.id === p.id)) fail("a message is gone", p.id);
     const order = t.entries.filter((e) => e.kind === "turn").map((e) => turns.get(e.turn_id)).filter(Boolean);
-    for (let i = 1; i < order.length; i++) if (order[i].run < order[i - 1].run || (order[i].run === order[i - 1].run && order[i].first < order[i - 1].first)) fail("turns are out of order", order.map((x) => x.id));
+    // (the store puts what two copies each have alone in the order each has it, which says nothing of one against the other)
+    if (!has.store) for (let i = 1; i < order.length; i++) if (order[i].run < order[i - 1].run || (order[i].run === order[i - 1].run && order[i].first < order[i - 1].first)) fail("turns are out of order", order.map((x) => x.id));
     // (of this run, all its log had: each turn with its end and its text)
     if (!has.restart && !has.trim && !has.mute && !blind) for (const turn of turns.values()) {
       const e = t.entries.find((e) => e.turn_id === turn.id);
@@ -482,16 +535,16 @@ function sequence(seed, trace) {
   let slow = false;
   const release = ChatSession.prototype.release;
   ChatSession.prototype.release = function (t) { slow = true; return release.call(this, t); };
-  try { run(); } finally { ChatSession.prototype.release = release; }
+  try { await run(); } finally { ChatSession.prototype.release = release; }
   return { slow, trimmed, sent: sent.size, turns: turns.size, own: own.size };
 }
 
-if (process.env.TRACE) { try { sequence(FIRST, true); } catch (e) { console.log(e.stack, e.more); } process.exit(); }
+if (process.env.TRACE) { try { await sequence(FIRST, true); } catch (e) { console.log(e.stack, e.more); } process.exit(); }
 const failures = new Map();
 let messages = 0, turnsSeen = 0, ownSeen = 0;
 const t0 = performance.now();
 for (let seed = FIRST; seed < FIRST + N; seed++) {
-  try { const r = sequence(seed); messages += r.sent; turnsSeen += r.turns; ownSeen += r.own; }
+  try { const r = await sequence(seed); messages += r.sent; turnsSeen += r.turns; ownSeen += r.own; }
   catch (e) { const f = failures.get(e.message) ?? { n: 0, seed, more: e.more, stack: e.more ? "" : e.stack }; f.n++; failures.set(e.message, f); }
 }
 for (const [what, f] of failures) console.log("FAIL", what, `(${f.n} of ${N}, first seed ${f.seed})`, (JSON.stringify(f.more) ?? "").slice(0, 300), f.stack ?? "");

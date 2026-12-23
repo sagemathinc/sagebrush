@@ -5,8 +5,8 @@
 //   bun web/workspace/agent-chat/test-view.mjs
 const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [] }; return e; };
 globalThis.document = { createElement: fakeEl };
-const { apply, newThread, errorLine } = await import("./events.ts");
-const { turnNode, userNode, toolHtml, artifactLabel } = await import("./view.ts");
+const { apply, newThread, errorLine, codeLine, TOOL_INPUT_MAX } = await import("./events.ts");
+const { turnNode, userNode, toolHtml, artifactLabel, liveWords, prepHtml } = await import("./view.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 500)); };
@@ -229,6 +229,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     return m ? m[1] : null;
   };
   const unesc = (s) => s?.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  // (a turn ended in error with no turn_error before it; one that went well, or was stopped, says nothing of the kind)
+  const ended = (outcome) => { const th = newThread("e", "E"); apply(th, { seq: 1, turn_id: "e1", type: "turn_started" }, 1000); apply(th, { seq: 2, turn_id: "e1", type: "turn_finished", outcome }, 1000); return turnNode(th, th.entries.find((e) => e.kind === "turn"), hooks).innerHTML; };
+  check(/<div class="turn-error">This turn ended with an error\. The agent didn't say why\.<\/div>/.test(ended("error")) && !/turn-error/.test(ended("completed") + ended("interrupted")), "a turn ended in error without a reason says so, and only that one", ended("error"));
   const expired = unesc(drawn("claude_login_expired", RAW));
   check(expired === EXPIRED && !/setup-token|CLAUDE_CODE_OAUTH_TOKEN|Failed to authenticate/.test(expired), "SI-1: claude_login_expired is drawn in the page's words alone, even with Claude Code's own text beside it", expired);
   const notIn = unesc(drawn("claude_not_signed_in", "Not logged in · Please run /login"));
@@ -255,7 +258,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   e({ type: "thinking_delta", text: "Let me look at the files." });
   e({ type: "thinking_delta", text: " Then plot." });
   const html = turnNode(th, turn, hooks).innerHTML;
-  check(/<details class="thinking"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
+  check(/<details class="thinking" data-k="think:\d+"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
   const kept = newThread("t-th2", "T");
   apply(kept, { seq: 1, turn_id: "k2", type: "turn_started" }, 1000);
   const kt = kept.entries.find((x) => x.kind === "turn");
@@ -336,6 +339,119 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(a.turn_id === "w1" && tw.parts.some((p) => p.kind === "artifact" && p.id === "/b.board.json"), "an agent's artifact over one the person opened: now the agent's (its turn), with a card in the turn", { a, parts: tw.parts.map((p) => p.kind) });
   e2({ type: "artifact", id: "/c.md", kind: "markdown", title: "c.md", path: "/c.md", body: "# c" });
   check(th.artifacts.find((x) => x.id === "/c.md")?.turn_id === "w1", "an agent's artifact whose event names no turn is its turn's", th.artifacts.find((x) => x.id === "/c.md"));
+}
+
+// ---- the next UI's chat view (page landing S2): a tool's code, a model getting ready, the live line, speeds and cost;
+//      and without `next` (the classic page) nothing of it changes what was drawn before
+{
+  const next = { ...hooks, next: true };
+  const th = newThread("t-s2", "T");
+  let s3 = 0;
+  const e3 = (e) => apply(th, { seq: ++s3, turn_id: "s1", ...e }, 1000);
+  e3({ type: "turn_started" });
+  check(codeLine("\nimport re\nx = 1") === "import re" && codeLine("# a comment\n\n  y = 2") === "y = 2" && codeLine("# only") === "# only" && codeLine(undefined) === "" && codeLine("a".repeat(300)).length === 120, "a Python row's line: the first line of code that says something, capped");
+  e3({ type: "tool_call_started", call: "k1", tool: "run_python", name: "Ran Python", summary: "import re", input: "\nimport re\n" + HOSTILE });
+  e3({ type: "tool_call_finished", call: "k1", status: "ok", duration_ms: 5, body: "out" + HOSTILE });
+  e3({ type: "tool_call_started", call: "k2", tool: "run_python", name: "Ran Python", summary: "", input: 42 });
+  e3({ type: "tool_call_started", call: "k3", tool: "run_python", name: "Ran Python", summary: "big", input: "x".repeat(TOOL_INPUT_MAX + 50) });
+  const tp = th.entries.find((x) => x.kind === "turn");
+  check(tp.tools.k1.input === "\nimport re\n" + HOSTILE && tp.tools.k2.input === undefined && tp.tools.k3.input.length === TOOL_INPUT_MAX, "apply: a tool's input kept when it's a string, capped", { k2: tp.tools.k2.input, k3: tp.tools.k3.input?.length });
+  const h1 = toolHtml(tp.tools.k1, true);
+  check(/data-k="tool:k1"/.test(h1) && /<pre class="in">import re\n/.test(h1) && h1.indexOf('class="in"') < h1.indexOf('class="out"') && !/<img/i.test(h1), "an opened Python row: its code (leading blank lines dropped, escaped), then its output; keyed by its call", h1);
+  check(!/<code>/.test(toolHtml(tp.tools.k2, true)) && /<code><\/code>/.test(toolHtml(tp.tools.k2)), "an empty code chip: not drawn in the next UI; drawn as before without it");
+  // (a model getting ready: one card, replaced in place, never in Thinking; its ready time not counted as the turn's)
+  e3({ type: "model_prep", state: "download", text: "Downloading Qwen" + HOSTILE, done: 1.43e9, total: 2.39e9 });
+  e3({ type: "model_prep", state: "load", text: "Loading onto the GPU", frac: 0.57 });
+  const preps = tp.parts.filter((p) => p.kind === "prep");
+  check(preps.length === 1 && preps[0].state === "load" && preps[0].frac === 0.57 && !tp.parts.some((p) => p.kind === "thinking"), "model_prep: one card per turn, replaced in place, nothing in Thinking", tp.parts);
+  e3({ type: "model_prep", state: "bogus", text: "x" });
+  e3({ type: "model_prep", state: "load", text: "x", frac: 7 });
+  check(tp.parts.filter((p) => p.kind === "prep").length === 1 && tp.parts.find((p) => p.kind === "prep").frac === undefined, "model_prep: an unknown state is ignored, a fraction outside 0..1 dropped");
+  const ph = prepHtml({ kind: "prep", state: "download", text: "Downloading " + HOSTILE, done: 1.43e9, total: 2.39e9 });
+  check(/1\.43\u00a0GB of 2\.39\u00a0GB/.test(ph) && /<progress max="1" value="0\.5983">/.test(ph) && !/<img/i.test(ph), "a download card: its bytes and its bar, escaped", ph);
+  e3({ type: "model_prep", state: "ready", text: "Qwen ready (downloaded 2.39 GB, 14 s)", ms: 14000 });
+  check(tp.prep_ms === 14000 && /class="model-prep ready"/.test(turnNode(th, tp, next).innerHTML), "ready: one quiet line, and its time noted to leave out of the turn's");
+  // (the live line)
+  e3({ type: "turn_speed", phase: "streaming", tps: 6.1, tokens: 54 });
+  check(liveWords(tp) === " · 6.1 tok/s · 54 tokens" && /Working…\s·\s6\.1 tok\/s/.test(turnNode(th, tp, next).innerHTML), "the Working line: a streaming model's speed and tokens so far", liveWords(tp));
+  e3({ type: "turn_speed", phase: "generating", ms: 12000 });
+  check(liveWords(tp) === " · generating · 12 s", "…a model that answers all at once: generating and for how long", liveWords(tp));
+  e3({ type: "turn_speed", phase: "nonsense", ms: 1 });
+  check(tp.live.phase === "generating", "an unknown phase is ignored");
+  // (the turn's speeds and cost; its time without the model's preparation)
+  e3({ type: "turn_usage", usage: { input_tokens: 481, output_tokens: 88, prefill_tps: 210, decode_tps: 6.1, cost_usd: 0.0012 } });
+  e3({ type: "turn_finished", outcome: "completed" });
+  tp.started = 0; tp.finished = 23500;
+  check(tp.live === undefined, "the live figures go when the turn ends");
+  const done = turnNode(th, tp, next).innerHTML;
+  check(/input 481 at 210 tok\/s · output 88 at 6\.1 tok\/s/.test(done) && /\$0\.0012/.test(done) && /<summary>9\.5 s<\/summary>/.test(done), "the footer: both speeds, the cost, and the turn's own time (23.5 s less 14 s of preparation)", done);
+  const classic = turnNode(th, tp, hooks).innerHTML;
+  check(!/tok\/s/.test(classic) && !/\$0\.0012/.test(classic), "without the next UI: no speeds or cost in the footer, as before", classic);
+  e3({ type: "turn_usage", usage: { input_tokens: 1, output_tokens: 1, prefill_tps: -5, decode_tps: 1e9, cost_usd: Infinity } });
+  check(tp.usage.prefill_tps === undefined && tp.usage.decode_tps === undefined && tp.usage.cost_usd === undefined, "speeds and cost that aren't sane numbers are dropped", tp.usage);
+}
+
+// ---- the classic view stays as it was when an agent sends the next UI's fields; keys that don't move (a review, Dec 21)
+{
+  const th = newThread("t-cl", "T"); let sq = 0; const e = (x) => apply(th, { seq: ++sq, turn_id: "u", ...x }, 1000);
+  e({ type: "turn_started" });
+  e({ type: "tool_call_started", call: "c1", tool: "run_python", name: "Ran Python", summary: "x", input: "print(1)" });
+  e({ type: "model_prep", state: "download", text: "Downloading", done: 1, total: 2 });
+  e({ type: "turn_speed", phase: "streaming", tps: 5, tokens: 10 });
+  const t = th.entries.find((x) => x.kind === "turn");
+  const classic = turnNode(th, t, hooks).innerHTML;
+  check(!/pre class="in"/.test(classic) && !/model-prep/.test(classic) && !/tok\/s/.test(classic), "classic: no code block, no prep card, no live speed, even when the agent sends them", classic);
+  const nextHtml = turnNode(th, t, { ...hooks, next: true }).innerHTML;
+  check(/pre class="in"/.test(nextHtml) && /model-prep/.test(nextHtml) && /tok\/s/.test(nextHtml), "the next UI: all three", nextHtml);
+  // (a call started twice under one id: one row, one key)
+  e({ type: "tool_call_started", call: "c1", tool: "run_python", name: "Ran Python", summary: "x" });
+  check(t.parts.filter((p) => p.kind === "tool" && p.call === "c1").length === 1, "a tool call started again under its id keeps one row", t.parts);
+  // (a thinking block's key: the event that began it, not its place among the parts, which a steer's revision moves)
+  const tk = newThread("t-tk", "T"); let sk = 0; const k = (x) => apply(tk, { seq: ++sk, turn_id: "u", ...x }, 1000);
+  k({ type: "turn_started" });
+  k({ type: "thinking_delta", text: "think A" });
+  k({ type: "message_revised", message: "m", revision: 1 });
+  k({ type: "text_delta", message: "m", revision: 1, text: "a" });
+  k({ type: "thinking_delta", text: "think B" });
+  const turn = tk.entries.find((x) => x.kind === "turn");
+  const keyOf = (txt) => new RegExp(`data-k="(think:[^"]+)"[^>]*><summary>Thinking</summary><div>${txt}<`).exec(turnNode(tk, turn, { ...hooks, next: true }).innerHTML)?.[1];
+  const before = keyOf("think B");
+  // (a revision drops the message part before it: B moves up one place)
+  turn.parts.splice(turn.parts.findIndex((p) => p.kind === "message"), 1);
+  check(before && keyOf("think B") === before && keyOf("think A") !== before, "a thinking block keeps its key when parts before it go", { before, after: keyOf("think B") });
+}
+
+// ---- the next UI's chat polish (N6a): Retry on a failed or interrupted turn, Pi's mark for an open model in this tab,
+//      a key's used-up credit in its own words, a question card's own button words
+{
+  const th = newThread("t-r", "T"); let sq = 0; const e = (x) => apply(th, { seq: ++sq, turn_id: "r", ...x }, 1000);
+  e({ type: "turn_started" });
+  e({ type: "turn_error", code: "credit_limit", message: "Your OpenRouter key is out of credit: add credit at openrouter.ai, or choose a free model." });
+  e({ type: "turn_finished", outcome: "error" });
+  const t = th.entries.find((x) => x.kind === "turn");
+  t.agent = "Qwen3.5-9B · OpenRouter in browser";
+  const next = (over = {}) => turnNode(th, t, { ...hooks, next: true, retryable: () => ({ other: true }), retry() {}, ...over }).innerHTML;
+  const html = next();
+  check(/data-retry="same">Retry</.test(html) && /data-retry="other">Retry with another model…</.test(html), "a failed turn: Retry, and Retry with another model for an open model", html);
+  check(!/data-retry="other"/.test(next({ retryable: () => ({ other: false }) })) && !/data-retry/.test(next({ retryable: () => null })), "…only Retry where there's no other model to choose; none where it can't be retried");
+  check(!/data-retry/.test(turnNode(th, t, hooks).innerHTML), "classic: no Retry");
+  t.retried = true;
+  check(/Retried below/.test(next()) && !/data-retry/.test(next()), "once retried: \"Retried below\", no buttons");
+  delete t.retried;
+  check(/<svg class="pi-mark"/.test(html) && /data-agent="open"/.test(html) && !/<svg class="pi-mark"/.test(turnNode(th, t, hooks).innerHTML), "an open model in this tab: Pi's mark (the next UI); classic: ✳ as before");
+  t.agent = "Claude";
+  check(!/pi-mark/.test(next()), "Claude: ✳, never Pi's mark");
+  check(html.includes("Your OpenRouter key is out of credit") && !html.includes("Error: Your OpenRouter") && errorLine("no_provider", "No provider", true) === "No provider" && errorLine("model", "x", true) === "Error: x", "a key's used-up credit and no provider: in their own words, not \"Error: \"");
+  check(turnNode(th, t, hooks).innerHTML.includes("Error: Your OpenRouter key is out of credit") && errorLine("no_provider", "No provider") === "Error: No provider", "classic: both said as before, after \"Error: \"", turnNode(th, t, hooks).innerHTML);
+  // (an open model's "seems stuck" question: its own buttons' words, and what it says once answered)
+  const q = newThread("t-q", "T"); let qs = 0; const qe = (x) => apply(q, { seq: ++qs, turn_id: "q", ...x }, 1000);
+  qe({ type: "turn_started" });
+  qe({ type: "attention", id: "repeat-1", kind: "question", state: "open", title: "The agent seems stuck repeating read", summary: "s", buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
+  const qt = q.entries.find((x) => x.kind === "turn");
+  const open = turnNode(q, qt, hooks).innerHTML;
+  check(/data-approve="1">Continue</.test(open) && /data-approve="0">Stop</.test(open), "a question card: its own Allow and Deny words", open);
+  qe({ type: "attention", id: "repeat-1", kind: "question", state: "denied", title: "The agent seems stuck repeating read", summary: "s", buttons: "two", allow: "Continue", deny: "Stop", allowed: "Continued", denied: "Stopped" });
+  check(/att-state">Stopped</.test(turnNode(q, qt, hooks).innerHTML), "…and once answered, its own word for the answer");
 }
 
 const failed = results.filter(([ok]) => !ok);

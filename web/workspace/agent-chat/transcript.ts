@@ -1,7 +1,7 @@
 // A chat as Markdown, for the person to copy and paste elsewhere (decided Nov 19 2026): what the person wrote and what
 // the agent answered, each of the agent's tool calls on one line (its name and what it worked on), and the files it
 // wrote as links. The agent's thinking is left out; a permission prompt is one line, with its answer.
-import { errorLine, own, type Artifact, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { errorLine, own, sinceClear, type Artifact, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 
 export interface TranscriptOptions {
   /** the agent's name, as the chat shows it ("Claude") */
@@ -73,8 +73,7 @@ export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): 
  *  Markdown: only what came after the last Clear, without notes (never sent), lines across the chat (markers), or
  *  messages still waiting in the queue (they go to the new agent themselves). */
 export function handoffMarkdown(thread: Thread, o: TranscriptOptions): string {
-  const cleared = thread.entries.map((e) => e.kind === "user" && e.marker === "context-cleared").lastIndexOf(true);
-  const entries = thread.entries.slice(cleared + 1).filter((e) => !(e.kind === "user" && (e.marker || e.mode === "note" || e.mode === "queued")));
+  const entries = sinceClear(thread.entries).filter((e) => !(e.kind === "user" && (e.marker || e.mode === "note" || e.mode === "queued")));
   // (under a plain heading: the chat's title can be a note's first line, or a message from before the Clear)
   return threadMarkdown({ ...thread, title: "Conversation so far", entries }, o);
 }
