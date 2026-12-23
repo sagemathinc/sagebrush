@@ -756,7 +756,7 @@ newBuiltinModule("sys", (m) => {
     if (mro.includes(T.tuple)) {
       // (set, not spread into a call: a long tuple is past the JavaScript engine's argument limit)
       e.args = code;
-      e.code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
+      e.$code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
     }
     throw raiseExc(e);
   });

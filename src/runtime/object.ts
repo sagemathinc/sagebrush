@@ -288,7 +288,7 @@ export function bumpVersion(cls: PyType) {
 const firstAdded = new WeakMap<PyType, string>();
 export const firstAddedName = (cls: PyType): string | undefined => firstAdded.get(cls);
 export function classSet(cls: PyType, name: string, value: any): void {
-  if (!cls.$dict.has(name) && !firstAdded.has(cls)) firstAdded.set(cls, name);
+  if (!cls.$dict.has(name) && firstAdded.get(cls) === undefined) firstAdded.set(cls, name);
   cls.$dict.set(name, value);
 }
 export function classDelete(cls: PyType, name: string): boolean {
