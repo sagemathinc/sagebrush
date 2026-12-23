@@ -51,6 +51,14 @@ for (const [name, body] of Object.entries(CASES)) {
   const plain = doc("Words. $x^2 + \\frac{a}{b}$ and \\[ \\begin{array}{cl} 1 & x \\end{array} \\]");
   check(plain.needMath === false && !plain.problems.length, "a document whose formulas KaTeX draws as written never asks for the fix-ups", kinds(plain));
 }
+
+// ---- the source's cheap look (the worker fetches the chunk with KaTeX's when it says yes)
+{
+  const yes = ["$\\ensuremath{x}$", "\\mbox{for $x$}", "\\begin{array}{c@{}l}", "\\begin{array}{*{2}{c}}", "\\toprule", "\\intertext{a}", "\\mathds{1}"];
+  const no = ["$x^2$", "\\begin{array}{cl}", "\\mbox{text}", "\\mathbf{1}", "\\midrulex", "\\begin{tabular}{c}"];
+  check(yes.every(declaresMath) && !no.some(declaresMath), "declaresMath: yes for what the fix-ups are for, no for formulas KaTeX draws as written", { yes: yes.map(declaresMath), no: no.map(declaresMath) });
+}
+
 // (#18158: a TikZ node's text KaTeX can't typeset without the fix-ups asks for them, as a formula in the text does: a
 //  picture whose only such formula is a label, its first render without the chunk; the figures' chunk installed for it)
 installFigures(figures);
@@ -60,13 +68,6 @@ const TIKZ_LABEL = "\\begin{tikzpicture}\\node at (0,0) {$\\mathds{1}$};\\end{ti
   check(r.needMath === true && r.problems.some((p) => p.kind === "not-rendered"), "before the chunk, a TikZ node's \\mathds{1}: not drawn, and the render asks for the fix-ups", { need: r.needMath, p: kinds(r) });
   const ok = doc("\\begin{tikzpicture}\\node at (0,0) {$x^2$};\\end{tikzpicture}");
   check(ok.needMath === false && !ok.problems.length, "a TikZ node's formula KaTeX draws as written never asks for the fix-ups", { need: ok.needMath, p: kinds(ok) });
-}
-
-// ---- the source's cheap look (the worker fetches the chunk with KaTeX's when it says yes)
-{
-  const yes = ["$\\ensuremath{x}$", "\\mbox{for $x$}", "\\begin{array}{c@{}l}", "\\begin{array}{*{2}{c}}", "\\toprule", "\\intertext{a}", "\\mathds{1}"];
-  const no = ["$x^2$", "\\begin{array}{cl}", "\\mbox{text}", "\\mathbf{1}", "\\midrulex", "\\begin{tabular}{c}"];
-  check(yes.every(declaresMath) && !no.some(declaresMath), "declaresMath: yes for what the fix-ups are for, no for formulas KaTeX draws as written", { yes: yes.map(declaresMath), no: no.map(declaresMath) });
 }
 
 // ---- the order: the math fix-ups last, after beamer's, PythonTeX's and the figures'; a failed one's notice kept
@@ -134,12 +135,12 @@ for (const [name, body] of Object.entries(CASES)) {
   check(!it.problems.length && /\[x\]/.test(vis(html(it))), "\\intertext then [x]: the next row's, not a row spacing", { p: kinds(it), h: vis(html(it)).slice(0, 200) });
   const ens = doc("$\\mbox{for \\ensuremath{x^2}}$");
   check(!ens.problems.length, "\\mbox{for \\ensuremath{x^2}}: the formula in the text drawn", kinds(ens));
+  const tk = doc("\\begin{tikzpicture}\\node at (0,0) {$\\ensuremath{x}$};\\end{tikzpicture}");
+  check(!tk.problems.length || tk.problems.every((p) => p.kind !== "not-rendered"), "a TikZ node's formula: laid out with the fix-ups too", kinds(tk));
   const tl = doc(TIKZ_LABEL);
   check(!tl.needMath && !tl.problems.length && /tikz/.test(html(tl)) && !/placeholder/.test(html(tl)), "with the fix-ups, a TikZ node's \\mathds{1}: drawn, nothing said", { need: tl.needMath, p: kinds(tl) });
   const still = doc("\\begin{tikzpicture}\\node at (0,0) {$\\nosuchcommandxyz$};\\end{tikzpicture}");
   check(!still.needMath && still.problems.filter((p) => p.kind === "not-rendered").length === 1 && /placeholder">\[tikzpicture: /.test(html(still)), "with the fix-ups, a TikZ node KaTeX still can't typeset: said once, a placeholder, and the fix-ups not asked for again", { need: still.needMath, p: kinds(still) });
-  const tk = doc("\\begin{tikzpicture}\\node at (0,0) {$\\ensuremath{x}$};\\end{tikzpicture}");
-  check(!tk.problems.length || tk.problems.every((p) => p.kind !== "not-rendered"), "a TikZ node's formula: laid out with the fix-ups too", kinds(tk));
   // (Codex on #18087, round 2: an \ensuremath in nested text commands, fixed once; a [ after a \cmidrule is the row's)
   const cases2 = doc("\\[ f(x)=\\begin{cases} 1 & \\text{\\textbf{if \\ensuremath{x} is positive}} \\\\ -1 & \\text{\\textbf{if \\ensuremath{x} is negative}} \\end{cases} \\]", "\\usepackage{amsmath}\n");
   const cv = vis(html(cases2)).replace(/\s+/g, " ");
