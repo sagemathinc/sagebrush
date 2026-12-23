@@ -1,0 +1,859 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== i
+np.array(["x", "y"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> (2,) bool [True, False] | (2,) bool [False, True] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([True, False]) -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, False] | (2,) bool [True, True]
+np.array([1.5, 1]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, False] | (2,) bool [False, True]
+np.array([.1, .1]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, True]
+np.array(["x", None], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([pd.NaT, 2], dtype=O) -> (2,) bool [False, True] | (2,) bool [True, False] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([1, 3], dtype="int8") -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([1, 3], dtype="float32") -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([1, 3j]) -> (2,) bool [True, False] | (2,) bool [False, True]
+np.array([[1], [2]]) -> (2, 2) bool [[True, False], [False, True]] | (2, 2) bool [[False, True], [True, False]] | (2, 2) bool [[False, False], [True, False]] | (2, 2) bool [[True, True], [False, True]]
+np.array([[1.5, 1], [2, 3]]) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | (2, 2) bool [[True, False], [True, True]] | (2, 2) bool [[False, True], [False, False]]
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.zeros((2, 1, 2)) -> (2, 1, 2) bool [[[False, False]], [[False, False]]] | (2, 1, 2) bool [[[True, True]], [[True, True]]] | (2, 1, 2) bool [[[False, False]], [[False, False]]] | (2, 1, 2) bool [[[True, True]], [[True, True]]]
+np.array([["x", "a"], ["b", "c"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([[1], [2]], dtype=O) -> (2, 2) bool [[True, False], [False, True]] | (2, 2) bool [[False, True], [True, False]] | (2, 2) bool [[False, False], [True, False]] | (2, 2) bool [[True, True], [False, True]]
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | TypeError | TypeError
+np.array([d[0], d[1]], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> (2,) bool [True, False] | (2,) bool [False, True] | TypeError | TypeError
+[None, 3] -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [False, False]
+(1, 2) -> (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [False, False] | (2,) bool [True, True]
+pd.Index([None, 3], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> (2,) bool [True, False] | (2,) bool [False, True] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [False, False] | (2,) bool [True, True]
+pd.Index(["a", "b"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Series([1, 2], name="v") -> Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1]
+pd.Series([1, 2]) -> Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1]
+pd.Series(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+== f
+np.array(["x", "y"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([True, False]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, False]
+np.array([1.5, 1]) -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, False] | (2,) bool [True, False]
+np.array([.1, .1]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, False]
+np.array(["x", None], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([pd.NaT, 2], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, False]
+np.array([1, 3], dtype="int8") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, False]
+np.array([1, 3], dtype="float32") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, False]
+np.array([1, 3j]) -> (2,) bool [False, False] | (2,) bool [True, True]
+np.array([[1], [2]]) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | (2, 2) bool [[False, False], [True, False]] | (2, 2) bool [[True, False], [False, False]]
+np.array([[1.5, 1], [2, 3]]) -> (2, 2) bool [[True, False], [False, False]] | (2, 2) bool [[False, True], [True, True]] | (2, 2) bool [[False, False], [True, False]] | (2, 2) bool [[True, False], [False, False]]
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.zeros((2, 1, 2)) -> (2, 1, 2) bool [[[False, False]], [[False, False]]] | (2, 1, 2) bool [[[True, True]], [[True, True]]] | (2, 1, 2) bool [[[False, False]], [[False, False]]] | (2, 1, 2) bool [[[True, False]], [[True, False]]]
+np.array([["x", "a"], ["b", "c"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([[1], [2]], dtype=O) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | (2, 2) bool [[False, False], [True, False]] | (2, 2) bool [[True, False], [False, False]]
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | TypeError | TypeError
+np.array([d[0], d[1]], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+[None, 3] -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [False, False]
+(1, 2) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, False]
+pd.Index([None, 3], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, False]
+pd.Index(["a", "b"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1]
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1]
+pd.Series(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+== f32
+np.array(["x", "y"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([True, False]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, True]
+np.array([1.5, 1]) -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([.1, .1]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, True]
+np.array(["x", None], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([pd.NaT, 2], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([1, 3], dtype="int8") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([1, 3], dtype="float32") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([1, 3j]) -> (2,) bool [False, False] | (2,) bool [True, True]
+np.array([[1], [2]]) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | (2, 2) bool [[False, True], [True, True]] | (2, 2) bool [[True, False], [False, False]]
+np.array([[1.5, 1], [2, 3]]) -> (2, 2) bool [[True, False], [False, False]] | (2, 2) bool [[False, True], [True, True]] | (2, 2) bool [[False, True], [True, True]] | (2, 2) bool [[True, False], [False, False]]
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.zeros((2, 1, 2)) -> (2, 1, 2) bool [[[False, False]], [[False, False]]] | (2, 1, 2) bool [[[True, True]], [[True, True]]] | (2, 1, 2) bool [[[False, False]], [[False, False]]] | (2, 1, 2) bool [[[True, True]], [[True, True]]]
+np.array([["x", "a"], ["b", "c"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([[1], [2]], dtype=O) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | (2, 2) bool [[False, True], [True, True]] | (2, 2) bool [[True, False], [False, False]]
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | TypeError | TypeError
+np.array([d[0], d[1]], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+[None, 3] -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [False, False]
+(1, 2) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [True, False]
+pd.Index([None, 3], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [True, False]
+pd.Index(["a", "b"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1]
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1]
+pd.Series(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+== b
+np.array(["x", "y"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> (2,) bool [True, False] | (2,) bool [False, True] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([True, False]) -> (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [False, False] | (2,) bool [True, True]
+np.array([1.5, 1]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, True] | (2,) bool [False, False]
+np.array([.1, .1]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array(["x", None], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([pd.NaT, 2], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([1, 3], dtype="int8") -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([1, 3], dtype="float32") -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, True] | (2,) bool [True, False]
+np.array([1, 3j]) -> (2,) bool [True, False] | (2,) bool [False, True]
+np.array([[1], [2]]) -> (2, 2) bool [[True, False], [False, False]] | (2, 2) bool [[False, True], [True, True]] | (2, 2) bool [[False, True], [True, True]] | (2, 2) bool [[True, False], [False, False]]
+np.array([[1.5, 1], [2, 3]]) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | (2, 2) bool [[True, True], [True, True]] | (2, 2) bool [[False, False], [False, False]]
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.zeros((2, 1, 2)) -> (2, 1, 2) bool [[[False, True]], [[False, True]]] | (2, 1, 2) bool [[[True, False]], [[True, False]]] | (2, 1, 2) bool [[[False, False]], [[False, False]]] | (2, 1, 2) bool [[[True, True]], [[True, True]]]
+np.array([["x", "a"], ["b", "c"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([[1], [2]], dtype=O) -> (2, 2) bool [[True, False], [False, False]] | (2, 2) bool [[False, True], [True, True]] | (2, 2) bool [[False, True], [True, True]] | (2, 2) bool [[True, False], [False, False]]
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | TypeError | TypeError
+np.array([d[0], d[1]], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> (2,) bool [True, False] | (2,) bool [False, True] | TypeError | TypeError
+[None, 3] -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [False, False]
+(1, 2) -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, True] | (2,) bool [True, False]
+pd.Index([None, 3], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> (2,) bool [True, False] | (2,) bool [False, True] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> (2,) bool [True, False] | (2,) bool [False, True] | (2,) bool [False, True] | (2,) bool [True, False]
+pd.Index(["a", "b"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Series([1, 2], name="v") -> Series [True, False] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1]
+pd.Series([1, 2]) -> Series [True, False] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1]
+pd.Series(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+== d
+np.array(["x", "y"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([True, False]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1.5, 1]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([.1, .1]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["x", None], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([pd.NaT, 2], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="int8") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="float32") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3j]) -> (2,) bool [False, False] | (2,) bool [True, True]
+np.array([[1], [2]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([[1.5, 1], [2, 3]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([["x", "a"], ["b", "c"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> (2, 2) bool [[True, False], [False, True]] | (2, 2) bool [[False, True], [True, False]] | (2, 2) bool [[False, False], [True, False]] | (2, 2) bool [[True, True], [False, True]]
+np.array([[1], [2]], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> (2, 2) bool [[True, True], [False, False]] | (2, 2) bool [[False, False], [True, True]] | (2, 2) bool [[False, False], [True, False]] | (2, 2) bool [[True, True], [False, False]]
+np.array([d[0], d[1]], dtype=O) -> (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [False, False] | (2,) bool [True, True]
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+[None, 3] -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+(1, 2) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([None, 3], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index(["a", "b"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+== st
+np.array(["x", "y"]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, True] | (2,) bool [False, False]
+np.array(["2024-01-01", "a"]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [True, True]
+np.array([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([True, False]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1.5, 1]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([.1, .1]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["x", None], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, False] | (2,) bool [False, False]
+np.array([pd.NaT, 2], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="int8") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="float32") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3j]) -> (2,) bool [False, False] | (2,) bool [True, True]
+np.array([d[0], d[1]], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+[None, 3] -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([None, 3], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index(["a", "b"]) -> (2,) bool [True, True] | (2,) bool [False, False] | (2,) bool [False, False] | (2,) bool [True, True]
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series(["a", "b"]) -> Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1]
+== ob
+np.array(["x", "y"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [False, False]
+np.array([True, False]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1.5, 1]) -> (2,) bool [False, True] | (2,) bool [True, False] | TypeError | TypeError
+np.array([.1, .1]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["x", None], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, False] | (2,) bool [False, False]
+np.array([pd.NaT, 2], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [False, False]
+np.array([1, 3], dtype="uint64") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="int8") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="float32") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3j]) -> (2,) bool [False, False] | (2,) bool [True, True]
+np.array([[1], [2]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1.5, 1], [2, 3]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.zeros((2, 1, 2)) -> ValueError | ValueError | ValueError | ValueError
+np.array([["x", "a"], ["b", "c"]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1], [2]], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+np.array([d[0], d[1]], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+[None, 3] -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [False, False]
+(1, 2) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([None, 3], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [False, False]
+pd.Index([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index(["a", "b"]) -> (2,) bool [True, False] | (2,) bool [False, True] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series(["a", "b"]) -> Series [True, False] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | TypeError | TypeError
+== r
+np.array(["x", "y"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([True, False]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, False] | (2,) bool [False, True]
+np.array([1.5, 1]) -> (2,) bool [False, True] | (2,) bool [True, False] | (2,) bool [True, False] | (2,) bool [False, True]
+np.array([.1, .1]) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, False] | (2,) bool [False, True]
+np.array(["x", None], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([pd.NaT, 2], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, True] | (2,) bool [False, False]
+np.array([1, 3], dtype="int8") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, True] | (2,) bool [False, False]
+np.array([1, 3], dtype="float32") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, True] | (2,) bool [False, False]
+np.array([1, 3j]) -> (2,) bool [False, False] | (2,) bool [True, True]
+np.array([[1], [2]]) -> (2, 2) bool [[False, True], [False, False]] | (2, 2) bool [[True, False], [True, True]] | (2, 2) bool [[True, False], [True, True]] | (2, 2) bool [[False, True], [False, False]]
+np.array([[1.5, 1], [2, 3]]) -> (2, 2) bool [[False, True], [False, False]] | (2, 2) bool [[True, False], [True, True]] | (2, 2) bool [[True, False], [True, True]] | (2, 2) bool [[False, True], [False, False]]
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.zeros((2, 1, 2)) -> (2, 1, 2) bool [[[True, False]], [[True, False]]] | (2, 1, 2) bool [[[False, True]], [[False, True]]] | (2, 1, 2) bool [[[False, False]], [[False, False]]] | (2, 1, 2) bool [[[True, True]], [[True, True]]]
+np.array([["x", "a"], ["b", "c"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([[1], [2]], dtype=O) -> (2, 2) bool [[False, True], [False, False]] | (2, 2) bool [[True, False], [True, True]] | (2, 2) bool [[True, False], [True, True]] | (2, 2) bool [[False, True], [False, False]]
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> (2, 2) bool [[False, False], [False, False]] | (2, 2) bool [[True, True], [True, True]] | TypeError | TypeError
+np.array([d[0], d[1]], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+[None, 3] -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [False, True] | (2,) bool [False, False]
+(1, 2) -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, True] | (2,) bool [False, False]
+pd.Index([None, 3], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> (2,) bool [False, False] | (2,) bool [True, True] | (2,) bool [True, True] | (2,) bool [False, False]
+pd.Index(["a", "b"]) -> (2,) bool [False, False] | (2,) bool [True, True] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Series(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+== s
+np.array(["x", "y"]) -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> Series [True, False] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | TypeError | TypeError
+np.array([True, False]) -> Series [True, False] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1]
+np.array([1.5, 1]) -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | Series [True, False] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1]
+np.array([.1, .1]) -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1]
+np.array(["x", None], dtype=O) -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | TypeError | TypeError
+np.array([pd.NaT, 2], dtype=O) -> Series [False, True] bool name=v [0, 1] | Series [True, False] bool name=v [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> Series [True, False] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | Series [True, False] bool name=v [0, 1]
+np.array([1, 3], dtype="int8") -> Series [True, False] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | Series [True, False] bool name=v [0, 1]
+np.array([1, 3], dtype="float32") -> Series [True, False] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | Series [True, False] bool name=v [0, 1]
+np.array([1, 3j]) -> Series [True, False] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1]
+np.array([[1], [2]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1.5, 1], [2, 3]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.zeros((2, 1, 2)) -> ValueError | ValueError | ValueError | ValueError
+np.array([["x", "a"], ["b", "c"]]) -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | TypeError | TypeError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | TypeError | TypeError
+np.array([[1], [2]], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> ValueError | ValueError | TypeError | TypeError
+np.array([d[0], d[1]], dtype=O) -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> Series [True, False] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | TypeError | TypeError
+[None, 3] -> Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1] | Series [False, True] bool name=v [0, 1] | Series [False, False] bool name=v [0, 1]
+pd.Index([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> Series [True, False] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> Series [True, True] bool name=v [0, 1] | Series [False, False] bool name=v [0, 1] | Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1]
+pd.Index(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2], name="v") -> Series [True, True] bool name=v [0, 1] | Series [False, False] bool name=v [0, 1] | Series [False, False] bool name=v [0, 1] | Series [True, True] bool name=v [0, 1]
+pd.Series([1, 2]) -> Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1]
+pd.Series(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+== sf
+np.array(["x", "y"]) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+np.array([True, False]) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | Series [False, False] bool name=w [0, 1] | Series [True, False] bool name=w [0, 1]
+np.array([1.5, 1]) -> Series [True, False] bool name=w [0, 1] | Series [False, True] bool name=w [0, 1] | Series [False, False] bool name=w [0, 1] | Series [True, False] bool name=w [0, 1]
+np.array([.1, .1]) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | Series [False, False] bool name=w [0, 1] | Series [True, False] bool name=w [0, 1]
+np.array(["x", None], dtype=O) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+np.array([pd.NaT, 2], dtype=O) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | Series [False, False] bool name=w [0, 1] | Series [True, False] bool name=w [0, 1]
+np.array([1, 3], dtype="int8") -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | Series [False, False] bool name=w [0, 1] | Series [True, False] bool name=w [0, 1]
+np.array([1, 3], dtype="float32") -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | Series [False, False] bool name=w [0, 1] | Series [True, False] bool name=w [0, 1]
+np.array([1, 3j]) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1]
+np.array([[1], [2]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1.5, 1], [2, 3]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.zeros((2, 1, 2)) -> ValueError | ValueError | ValueError | ValueError
+np.array([["x", "a"], ["b", "c"]]) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+np.array([[1], [2]], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> ValueError | ValueError | TypeError | TypeError
+np.array([d[0], d[1]], dtype=O) -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | TypeError | TypeError
+[None, 3] -> Series [False, False] bool name=w [0, 1] | Series [True, True] bool name=w [0, 1] | Series [False, False] bool name=w [0, 1] | Series [False, False] bool name=w [0, 1]
+pd.Index([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1]
+pd.Index(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1]
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1]
+pd.Series(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+== sd
+np.array(["x", "y"]) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([True, False]) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([1.5, 1]) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([.1, .1]) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array(["x", None], dtype=O) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([pd.NaT, 2], dtype=O) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="int8") -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="float32") -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([1, 3j]) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1]
+np.array([[1], [2]]) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([[1.5, 1], [2, 3]]) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([["x", "a"], ["b", "c"]]) -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1], [2]], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+np.array([d[0], d[1]], dtype=O) -> Series [True, True] bool name=d [0, 1] | Series [False, False] bool name=d [0, 1] | Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1]
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+[None, 3] -> Series [False, False] bool name=d [0, 1] | Series [True, True] bool name=d [0, 1] | TypeError | TypeError
+pd.Index([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series(["a", "b"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+== ss
+np.array(["x", "y"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+np.array(["2024-01-01", "a"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1]
+np.array([1, "a"], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([True, False]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1.5, 1]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([.1, .1]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array(["x", None], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+np.array([pd.NaT, 2], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="uint64") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="int8") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="float32") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, 3j]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1]
+np.array([d[0], d[1]], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+[None, 3] -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([1, "a"], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index(["a", "b"]) -> Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1]
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series(["a", "b"]) -> Series [True, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1]
+== so
+np.array(["x", "y"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array(["2024-01-01", "a"]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, "a"], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([None, 2.5], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+np.array([True, False]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1.5, 1]) -> Series [False, True] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1] | TypeError | TypeError
+np.array([.1, .1]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array(["x", None], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [True, False] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+np.array([pd.NaT, 2], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+np.array([1, 3], dtype="uint64") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="int8") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, 3], dtype="float32") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, 3j]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1]
+np.array([[1], [2]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1.5, 1], [2, 3]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1, 2]]) -> ValueError | ValueError | ValueError | ValueError
+np.zeros((2, 1, 2)) -> ValueError | ValueError | ValueError | ValueError
+np.array([["x", "a"], ["b", "c"]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([["2024-01-01"], ["2024-01-02"]]) -> ValueError | ValueError | ValueError | ValueError
+np.array([[1], [2]], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+np.array([[d[0], d[1]], [d[1], pd.NaT]], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+np.array([d[0], d[1]], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+np.array([1, 2, 3]) -> ValueError | ValueError | ValueError | ValueError
+np.array([], dtype=O) -> ValueError | ValueError | ValueError | ValueError
+[1, "a"] -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+[None, 3] -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Index([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Index([1, "a"], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Index(["a", "b"]) -> Series [True, False] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([None, 3], dtype=O) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | Series [False, False] bool name=None [0, 1]
+pd.Series([1, 2], name="v") -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series([1, 2]) -> Series [False, False] bool name=None [0, 1] | Series [True, True] bool name=None [0, 1] | TypeError | TypeError
+pd.Series(["a", "b"]) -> Series [True, False] bool name=None [0, 1] | Series [False, True] bool name=None [0, 1] | TypeError | TypeError
+== keys
+i[[]] -> Index [] int64 name=None
+i[[True]] -> IndexError
+i[[True, False]] -> Index [1] int64 name=None
+i[[True, False, True]] -> IndexError
+i[[np.bool_(True), False]] -> Index [1] int64 name=None
+i[[True, None]] -> IndexError
+i[[None, True]] -> IndexError
+i[[False, None]] -> IndexError
+i[[True, np.nan]] -> IndexError
+i[[None, None]] -> IndexError
+i[[True, 0]] -> Index [2, 1] int64 name=None
+i[[1, None]] -> IndexError
+i[[1, "a"]] -> IndexError
+i[["a", "b"]] -> IndexError
+i[[1, 0]] -> Index [2, 1] int64 name=None
+i[[-1]] -> Index [2] int64 name=None
+i[[5]] -> IndexError
+i[[np.int64(1)]] -> Index [2] int64 name=None
+i[[pd.NaT, True]] -> IndexError
+i[np.array([True, False])] -> Index [1] int64 name=None
+i[np.array([True])] -> IndexError
+i[np.array([], dtype=bool)] -> ValueError
+i[np.array([], dtype=int)] -> Index [] int64 name=None
+i[np.array([1, 0], dtype="uint8")] -> Index [2, 1] int64 name=None
+i[np.array([True, False], dtype=O)] -> Index [1] int64 name=None
+i[np.array([True, None], dtype=O)] -> ValueError
+i[np.array([None, None], dtype=O)] -> ValueError
+i[np.array([1, 0], dtype=O)] -> IndexError
+i[np.array(["a", "b"])] -> IndexError
+i[np.array(["a", "b"], dtype=O)] -> IndexError
+i[np.array([], dtype=O)] -> IndexError
+i[np.array(0)] -> int64 1
+i[np.array(True)] -> ValueError
+i[pd.Series([True, False])] -> Index [1] int64 name=None
+i[pd.Series([True, False], index=[1, 0])] -> Index [1] int64 name=None
+i[pd.Series([], dtype=bool)] -> ValueError
+i[pd.Series([True, False], dtype=O)] -> Index [1] int64 name=None
+i[pd.Series([True, None], dtype=O)] -> ValueError
+i[pd.Series([1, 0], dtype=O)] -> IndexError
+i[pd.Series([1, 0])] -> Index [2, 1] int64 name=None
+i[pd.Series([], dtype=float)] -> Index [] int64 name=None
+i[pd.Series([True])] -> IndexError
+i[pd.Index([True, False])] -> Index [1] int64 name=None
+i[pd.Index([True, False], dtype=O)] -> Index [1] int64 name=None
+i[pd.Index([], dtype=bool)] -> ValueError
+i[pd.Index([])] -> Index [] int64 name=None
+i[pd.Index(["a", "b"])] -> IndexError
+i[True] -> ValueError
+i[False] -> ValueError
+i[np.bool_(True)] -> ValueError
+i[None] -> ValueError
+i[1.0] -> IndexError
+i[np.float64(1)] -> IndexError
+i["a"] -> IndexError
+i[...] -> Index [1, 2] int64 name=None
+i[5] -> IndexError
+i[-3] -> IndexError
+i[np.int8(-1)] -> int64 2
+i[range(2)] -> Index [1, 2] int64 name=None
+d[[]] -> DatetimeIndex [] datetime64[us] name=None
+d[[True]] -> IndexError
+d[[True, False]] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[[True, False, True]] -> IndexError
+d[[np.bool_(True), False]] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[[True, None]] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[[None, True]] -> DatetimeIndex [Timestamp('2024-01-02 00:00:00')] datetime64[us] name=None
+d[[False, None]] -> DatetimeIndex [] datetime64[us] name=None
+d[[True, np.nan]] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[[None, None]] -> IndexError
+d[[True, 0]] -> IndexError
+d[[1, None]] -> ValueError
+d[[1, "a"]] -> IndexError
+d[["a", "b"]] -> IndexError
+d[[1, 0]] -> DatetimeIndex [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[[-1]] -> DatetimeIndex [Timestamp('2024-01-02 00:00:00')] datetime64[us] name=None
+d[[5]] -> IndexError
+d[[np.int64(1)]] -> DatetimeIndex [Timestamp('2024-01-02 00:00:00')] datetime64[us] name=None
+d[[pd.NaT, True]] -> IndexError
+d[np.array([True, False])] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[np.array([True])] -> IndexError
+d[np.array([], dtype=bool)] -> ValueError
+d[np.array([], dtype=int)] -> DatetimeIndex [] datetime64[us] name=None
+d[np.array([1, 0], dtype="uint8")] -> DatetimeIndex [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[np.array([True, False], dtype=O)] -> IndexError
+d[np.array([True, None], dtype=O)] -> ValueError
+d[np.array([None, None], dtype=O)] -> ValueError
+d[np.array([1, 0], dtype=O)] -> IndexError
+d[np.array(["a", "b"])] -> IndexError
+d[np.array(["a", "b"], dtype=O)] -> IndexError
+d[np.array([], dtype=O)] -> IndexError
+d[np.array(0)] -> Timestamp 2024-01-01 00:00:00
+d[np.array(True)] -> ValueError
+d[pd.Series([True, False])] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[pd.Series([True, False], index=[1, 0])] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[pd.Series([], dtype=bool)] -> ValueError
+d[pd.Series([True, False], dtype=O)] -> IndexError
+d[pd.Series([True, None], dtype=O)] -> ValueError
+d[pd.Series([1, 0], dtype=O)] -> IndexError
+d[pd.Series([1, 0])] -> DatetimeIndex [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[pd.Series([], dtype=float)] -> IndexError
+d[pd.Series([True])] -> IndexError
+d[pd.Index([True, False])] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00')] datetime64[us] name=None
+d[pd.Index([True, False], dtype=O)] -> IndexError
+d[pd.Index([], dtype=bool)] -> ValueError
+d[pd.Index([])] -> IndexError
+d[pd.Index(["a", "b"])] -> IndexError
+d[True] -> ValueError
+d[False] -> ValueError
+d[np.bool_(True)] -> ValueError
+d[None] -> ValueError
+d[1.0] -> IndexError
+d[np.float64(1)] -> IndexError
+d["a"] -> IndexError
+d[...] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] datetime64[us] name=None
+d[5] -> IndexError
+d[-3] -> IndexError
+d[np.int8(-1)] -> Timestamp 2024-01-02 00:00:00
+d[range(2)] -> DatetimeIndex [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-02 00:00:00')] datetime64[us] name=None
+st[[]] -> Index [] str name=None
+st[[True]] -> IndexError
+st[[True, False]] -> Index ['a'] str name=None
+st[[True, False, True]] -> IndexError
+st[[np.bool_(True), False]] -> Index ['a'] str name=None
+st[[True, None]] -> Index ['a'] str name=None
+st[[None, True]] -> Index ['b'] str name=None
+st[[False, None]] -> Index [] str name=None
+st[[True, np.nan]] -> Index ['a'] str name=None
+st[[None, None]] -> IndexError
+st[[True, 0]] -> IndexError
+st[[1, None]] -> ValueError
+st[[1, "a"]] -> IndexError
+st[["a", "b"]] -> IndexError
+st[[1, 0]] -> Index ['b', 'a'] str name=None
+st[[-1]] -> Index ['b'] str name=None
+st[[5]] -> IndexError
+st[[np.int64(1)]] -> Index ['b'] str name=None
+st[[pd.NaT, True]] -> IndexError
+st[np.array([True, False])] -> Index ['a'] str name=None
+st[np.array([True])] -> IndexError
+st[np.array([], dtype=bool)] -> IndexError
+st[np.array([], dtype=int)] -> Index [] str name=None
+st[np.array([1, 0], dtype="uint8")] -> Index ['b', 'a'] str name=None
+st[np.array([True, False], dtype=O)] -> Index ['a'] str name=None
+st[np.array([True, None], dtype=O)] -> ValueError
+st[np.array([None, None], dtype=O)] -> ValueError
+st[np.array([1, 0], dtype=O)] -> IndexError
+st[np.array(["a", "b"])] -> IndexError
+st[np.array(["a", "b"], dtype=O)] -> IndexError
+st[np.array([], dtype=O)] -> IndexError
+st[np.array(0)] -> str a
+st[np.array(True)] -> ValueError
+st[pd.Series([True, False])] -> Index ['a'] str name=None
+st[pd.Series([True, False], index=[1, 0])] -> Index ['a'] str name=None
+st[pd.Series([], dtype=bool)] -> IndexError
+st[pd.Series([True, False], dtype=O)] -> Index ['a'] str name=None
+st[pd.Series([True, None], dtype=O)] -> ValueError
+st[pd.Series([1, 0], dtype=O)] -> IndexError
+st[pd.Series([1, 0])] -> Index ['b', 'a'] str name=None
+st[pd.Series([], dtype=float)] -> IndexError
+st[pd.Series([True])] -> IndexError
+st[pd.Index([True, False])] -> Index ['a'] str name=None
+st[pd.Index([True, False], dtype=O)] -> Index ['a'] str name=None
+st[pd.Index([], dtype=bool)] -> IndexError
+st[pd.Index([])] -> IndexError
+st[pd.Index(["a", "b"])] -> IndexError
+st[True] -> ValueError
+st[False] -> ValueError
+st[np.bool_(True)] -> ValueError
+st[None] -> ValueError
+st[1.0] -> IndexError
+st[np.float64(1)] -> IndexError
+st["a"] -> IndexError
+st[...] -> Index ['a', 'b'] str name=None
+st[5] -> IndexError
+st[-3] -> IndexError
+st[np.int8(-1)] -> str b
+st[range(2)] -> Index ['a', 'b'] str name=None
+ob[[]] -> Index [] object name=None
+ob[[True]] -> IndexError
+ob[[True, False]] -> Index ['a'] object name=None
+ob[[True, False, True]] -> IndexError
+ob[[np.bool_(True), False]] -> Index ['a'] object name=None
+ob[[True, None]] -> IndexError
+ob[[None, True]] -> IndexError
+ob[[False, None]] -> IndexError
+ob[[True, np.nan]] -> IndexError
+ob[[None, None]] -> IndexError
+ob[[True, 0]] -> Index [1, 'a'] object name=None
+ob[[1, None]] -> IndexError
+ob[[1, "a"]] -> IndexError
+ob[["a", "b"]] -> IndexError
+ob[[1, 0]] -> Index [1, 'a'] object name=None
+ob[[-1]] -> Index [1] object name=None
+ob[[5]] -> IndexError
+ob[[np.int64(1)]] -> Index [1] object name=None
+ob[[pd.NaT, True]] -> IndexError
+ob[np.array([True, False])] -> Index ['a'] object name=None
+ob[np.array([True])] -> IndexError
+ob[np.array([], dtype=bool)] -> ValueError
+ob[np.array([], dtype=int)] -> Index [] object name=None
+ob[np.array([1, 0], dtype="uint8")] -> Index [1, 'a'] object name=None
+ob[np.array([True, False], dtype=O)] -> Index ['a'] object name=None
+ob[np.array([True, None], dtype=O)] -> ValueError
+ob[np.array([None, None], dtype=O)] -> ValueError
+ob[np.array([1, 0], dtype=O)] -> IndexError
+ob[np.array(["a", "b"])] -> IndexError
+ob[np.array(["a", "b"], dtype=O)] -> IndexError
+ob[np.array([], dtype=O)] -> IndexError
+ob[np.array(0)] -> str a
+ob[np.array(True)] -> ValueError
+ob[pd.Series([True, False])] -> Index ['a'] object name=None
+ob[pd.Series([True, False], index=[1, 0])] -> Index ['a'] object name=None
+ob[pd.Series([], dtype=bool)] -> ValueError
+ob[pd.Series([True, False], dtype=O)] -> Index ['a'] object name=None
+ob[pd.Series([True, None], dtype=O)] -> ValueError
+ob[pd.Series([1, 0], dtype=O)] -> IndexError
+ob[pd.Series([1, 0])] -> Index [1, 'a'] object name=None
+ob[pd.Series([], dtype=float)] -> Index [] object name=None
+ob[pd.Series([True])] -> IndexError
+ob[pd.Index([True, False])] -> Index ['a'] object name=None
+ob[pd.Index([True, False], dtype=O)] -> Index ['a'] object name=None
+ob[pd.Index([], dtype=bool)] -> ValueError
+ob[pd.Index([])] -> Index [] object name=None
+ob[pd.Index(["a", "b"])] -> IndexError
+ob[True] -> ValueError
+ob[False] -> ValueError
+ob[np.bool_(True)] -> ValueError
+ob[None] -> ValueError
+ob[1.0] -> IndexError
+ob[np.float64(1)] -> IndexError
+ob["a"] -> IndexError
+ob[...] -> Index ['a', 1] object name=None
+ob[5] -> IndexError
+ob[-3] -> IndexError
+ob[np.int8(-1)] -> int 1
+ob[range(2)] -> Index ['a', 1] object name=None
+r[[]] -> RangeIndex [] int64 name=None
+r[[True]] -> IndexError
+r[[True, False]] -> RangeIndex [0] int64 name=None
+r[[True, False, True]] -> IndexError
+r[[np.bool_(True), False]] -> RangeIndex [0] int64 name=None
+r[[True, None]] -> IndexError
+r[[None, True]] -> IndexError
+r[[False, None]] -> IndexError
+r[[True, np.nan]] -> IndexError
+r[[None, None]] -> IndexError
+r[[True, 0]] -> RangeIndex [1, 0] int64 name=None
+r[[1, None]] -> IndexError
+r[[1, "a"]] -> IndexError
+r[["a", "b"]] -> IndexError
+r[[1, 0]] -> RangeIndex [1, 0] int64 name=None
+r[[-1]] -> RangeIndex [1] int64 name=None
+r[[5]] -> IndexError
+r[[np.int64(1)]] -> RangeIndex [1] int64 name=None
+r[[pd.NaT, True]] -> IndexError
+r[np.array([True, False])] -> RangeIndex [0] int64 name=None
+r[np.array([True])] -> IndexError
+r[np.array([], dtype=bool)] -> IndexError
+r[np.array([], dtype=int)] -> RangeIndex [] int64 name=None
+r[np.array([1, 0], dtype="uint8")] -> RangeIndex [1, 0] int64 name=None
+r[np.array([True, False], dtype=O)] -> RangeIndex [0] int64 name=None
+r[np.array([True, None], dtype=O)] -> ValueError
+r[np.array([None, None], dtype=O)] -> ValueError
+r[np.array([1, 0], dtype=O)] -> RangeIndex [1, 0] int64 name=None
+r[np.array(["a", "b"])] -> IndexError
+r[np.array(["a", "b"], dtype=O)] -> IndexError
+r[np.array([], dtype=O)] -> RangeIndex [] int64 name=None
+r[np.array(0)] -> int 0
+r[np.array(True)] -> IndexError
+r[pd.Series([True, False])] -> RangeIndex [0] int64 name=None
+r[pd.Series([True, False], index=[1, 0])] -> RangeIndex [0] int64 name=None
+r[pd.Series([], dtype=bool)] -> IndexError
+r[pd.Series([True, False], dtype=O)] -> RangeIndex [0] int64 name=None
+r[pd.Series([True, None], dtype=O)] -> ValueError
+r[pd.Series([1, 0], dtype=O)] -> RangeIndex [1, 0] int64 name=None
+r[pd.Series([1, 0])] -> RangeIndex [1, 0] int64 name=None
+r[pd.Series([], dtype=float)] -> RangeIndex [] int64 name=None
+r[pd.Series([True])] -> IndexError
+r[pd.Index([True, False])] -> RangeIndex [0] int64 name=None
+r[pd.Index([True, False], dtype=O)] -> RangeIndex [0] int64 name=None
+r[pd.Index([], dtype=bool)] -> IndexError
+r[pd.Index([])] -> RangeIndex [] int64 name=None
+r[pd.Index(["a", "b"])] -> IndexError
+r[True] -> IndexError
+r[False] -> IndexError
+r[np.bool_(True)] -> IndexError
+r[None] -> IndexError
+r[1.0] -> IndexError
+r[np.float64(1)] -> IndexError
+r["a"] -> IndexError
+r[...] -> RangeIndex [0, 1] int64 name=None
+r[5] -> IndexError
+r[-3] -> IndexError
+r[np.int8(-1)] -> int 1
+r[range(2)] -> RangeIndex [0, 1] int64 name=None
+== cases
+i < pd.Index([None, 3], dtype=O) -> TypeError
+np.array([None, 3], dtype=O) > i -> TypeError
+np.array([[1], [2]]) == i -> (2, 2) bool [[True, False], [False, True]]
+np.array([[1], [2]]) < i -> (2, 2) bool [[False, True], [False, False]]
+empty < np.array([], dtype=O) -> (0,) bool []
+empty < np.array([], dtype=str) -> (0,) bool []
+empty < [] -> TypeError
+empty == np.array([]) -> (0,) bool []
+np.array([], dtype=O) > empty -> (0,) bool []
+pd.Series(empty) < np.array([], dtype=O) -> Series [] bool name=None []
+pd.Series(empty) < np.array([], dtype=str) -> Series [] bool name=None []
+pd.Series(empty) < np.array([]) -> TypeError
+pd.Series([np.int64(1)], dtype=O) == (1,) -> Series [True] bool name=None [0]
+pd.Series([np.int64(1)], dtype=O) == (1, 2) -> ValueError
+pd.Series([np.float64(1.5)], dtype=O) < (2,) -> Series [True] bool name=None [0]
+pd.Series([np.int64(1), 2], dtype=O) != (1,) -> Series [False, True] bool name=None [0, 1]
+pd.Index([np.int64(1), "a"], dtype=O) == (1, 2) -> ValueError
+pd.Series([1], dtype=O) == (1,) -> Series [False] bool name=None [0]
+pd.Index([1]) == (1, 2) -> (2,) bool [True, False]
+pd.Index([1]) < range(3) -> (3,) bool [False, False, True]
+i == () -> ValueError
+i == (1, "a") -> (2,) bool [False, False]
+i == (1, 2, 3) -> ValueError
+pd.Series([1, 2], name="q") == s -> Series [True, True] bool name=None [0, 1]
+np.add(i, s) -> Series [2, 4] int64 name=None [0, 1]
+np.add(s, i) -> Series [2, 4] int64 name=None [0, 1]
+np.add(named, s) -> Series [2, 4] int64 name=None [0, 1]
+np.multiply(pd.Index([1, 2], name="v"), s) -> Series [1, 4] int64 name=v [0, 1]
+np.subtract(i, s) -> Series [0, 0] int64 name=None [0, 1]
+np.maximum(i, s) -> Series [1, 2] int64 name=v [0, 1]
+np.logaddexp(i, s) -> Series [1.6931471805599454, 2.6931471805599454] float64 name=v [0, 1]
+np.maximum(s, pd.Series([2, 1], name="z")) -> Series [2, 2] int64 name=None [0, 1]
+np.add(i, s, out=np.zeros(2, int)) -> Series [2, 4] int64 name=v [0, 1]
+np.less(i, s, out=np.zeros(2, bool)) -> Series [False, False] bool name=v [0, 1]
+np.add(pd.Index(["a", "b"]), pd.Series(["c", "d"])) -> Series ['ac', 'bd'] str name=None [0, 1]
+np.add(i, pd.DataFrame([[1, 2]])) -> DataFrame [[2, 4]] [0, 1]
+np.add(pd.DataFrame([[1, 2]]), i) -> DataFrame [[2, 4]] [0, 1]
+np.equal(i, pd.DataFrame([[1, 2]])) -> DataFrame [[True, True]] [0, 1]
+np.equal(pd.DataFrame([[1, 2]]), i) -> DataFrame [[True, True]] [0, 1]
+np.less(i, pd.DataFrame([[1, 3], [5, 0]])) -> DataFrame [[False, True], [True, False]] [0, 1]
+np.greater(i, pd.DataFrame([[1, 3], [5, 0]])) -> DataFrame [[False, False], [False, True]] [0, 1]
+np.equal(i, 1, out=np.zeros(2, bool)) -> (2,) bool [True, False]
+np.equal(i, 1, out=i) -> TypeError
+np.add(s, i, out=i) -> TypeError
+np.equal(i, s) -> Series [True, True] bool name=None [0, 1]
+np.less(s, named) -> Series [False, False] bool name=None [0, 1]
+np.equal(i, i) -> (2,) bool [True, True]
+np.less([1, 3], i) -> (2,) bool [False, False]
+np.greater(3, i) -> (2,) bool [True, True]
+np.equal(i, "a") -> (2,) bool [False, False]
+np.equal(i, None) -> (2,) bool [False, False]
+np.equal(i, np.array([[1], [2]])) -> (2, 2) bool [[True, False], [False, True]]
+np.equal.outer(i, i) -> (2, 2) bool [[True, False], [False, True]]
+np.add(i, 1) -> Index [2, 3] int64 name=None
+np.add(1, named) -> Index [2, 3] int64 name=n
+np.add(named, i) -> Index [2, 4] int64 name=None
+np.add(named, named) -> Index [2, 4] int64 name=n
+np.sin(named) -> Index [0.8414709848078965, 0.9092974268256817] float64 name=n
+np.isnan(pd.Index([1., np.nan])) -> Index [False, True] bool name=None
+np.negative(r) -> RangeIndex [0, -1] int64 name=None
+np.add.reduce(i) -> int64 3
+np.add.accumulate(named) -> Index [1, 3] int64 name=n
+np.multiply.outer(i, i) -> (2, 2) int64 [[1, 2], [2, 4]]
+np.add(i, np.array([[1], [2]])) -> ValueError
+np.logical_not(pd.Index([True, False])) -> Index [False, True] bool name=None
+np.sin(i, out=np.zeros(2)) -> (2,) float64 [0.8414709848078965, 0.9092974268256817]
+np.sum(i) -> int64 3
+np.where(i > 1, i, 0) -> (2,) int64 [0, 2]
+np.add(r, 1) -> RangeIndex [1, 2] int64 name=None
+np.subtract(1, pd.RangeIndex(0, 8, 2, name="q")) -> RangeIndex [1, -1, -3, -5] int64 name=q
+np.multiply(pd.RangeIndex(4), -2) -> RangeIndex [0, -2, -4, -6] int64 name=None
+np.multiply(r, 0) -> Index [0, 0] int64 name=None
+np.add(r, r) -> Index [0, 2] int64 name=None
+np.absolute(pd.RangeIndex(-3, 0)) -> RangeIndex [3, 2, 1] int64 name=None
+np.absolute(pd.RangeIndex(-1, 2)) -> Index [1, 0, 1] int64 name=None
+np.positive(r) -> RangeIndex [0, 1] int64 name=None
+np.add(r, 1.5) -> Index [1.5, 2.5] float64 name=None
+np.add(r, True) -> RangeIndex [1, 2] int64 name=None
+np.sqrt(r) -> Index [0.0, 1.0] float64 name=None
+== messages
+i[np.array([], dtype=bool)] -> ValueError The length of the boolean indexer cannot be 0 when the Index has length greater than 0.
+i[[True]] -> IndexError boolean index did not match indexed array along axis 0; size of axis is 2 but size of corresponding boolean axis is 1
+d[[True]] -> IndexError Boolean index has wrong length: 1 instead of 2
+i[np.array([1.])] -> IndexError arrays used as indices must be of integer (or boolean) type
+d[[1.]] -> IndexError arrays used as indices must be of integer or boolean type
+i[[1.]] -> IndexError only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+i[True] -> ValueError Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a numpy array before indexing instead.
+i[1.0] -> IndexError Indexing with a float is no longer supported. Manually convert to an integer key instead.
+i[5] -> IndexError index 5 is out of bounds for axis 0 with size 2
+i[np.array([True, None], dtype=O)] -> ValueError Cannot mask with non-boolean array containing NA / NaN values
+d[[1, None]] -> ValueError Cannot index with an integer indexer containing NA values
+np.equal(i, 1, out=i) -> TypeError Index does not support mutable operations
+i == np.array([1]) -> ValueError Lengths must match to compare
+s == np.array([1]) -> ValueError ('Lengths must match to compare', (2,), (1,))
+s == np.array([[1], [2]]) -> ValueError Data must be 1-dimensional, got ndarray of shape (2, 2) instead
+i < np.array(['a', 'b']) -> TypeError Invalid comparison between dtype=int64 and ndarray
+d < np.array([1, 2]) -> TypeError Invalid comparison between dtype=datetime64[us] and ndarray
+i < np.array([1, None], dtype=O) -> TypeError '<' not supported between instances of 'int' and 'NoneType'
+pd.Index(['a', 1], dtype=O) == np.array([[1], [2]]) -> ValueError ('Shapes must match', (2,), (2, 1))
+d == np.array([['a'], ['b']], dtype=O) -> ValueError Buffer has wrong number of dimensions (expected 1, got 2)
