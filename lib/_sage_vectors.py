@@ -80,7 +80,7 @@ def ring_vector(entries, ring=None):
         sage: vector([QuadraticField(2).gen(), RDF(0.1), 1/QQ['t'].gen()])  # sagebrush only (Sage: over RDF(t))
         Traceback (most recent call last):
         ...
-        NotImplementedError: a vector over Fraction Field of Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? with an entry of Real Double Field is not available in sagebrush yet
+        NotImplementedError: the coefficients of a series over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? in Real Double Field are not available in sagebrush yet
     """
     entries = _bounded_list(entries)
     if ring is None:
