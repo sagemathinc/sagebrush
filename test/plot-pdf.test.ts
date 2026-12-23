@@ -262,13 +262,14 @@ test("each mark over a label's letters is above them, in an SVG and in a PNG", (
   const labels = [...accents.flatMap(a => [`\\${a}{x}`, `\\${a}{X}`]), "\\hat{\\theta}", "\\tilde{n}", "\\vec{F}", "0.\\overline{12}", "\\bar{b}",
     "\\overline{x+y}", "\\bar{\\alpha}", "2^{\\overline{ab}}", "2^{\\hat{b}}", "\\overline{x^2}", "\\mathbf{\\overline{1b}}", "\\mathbf{\\hat{n}}", "\\widehat{xyz}",
     "\\widetilde{Ab}", "\\overline{\\dot{x_1}}", "\\overline{\\dot{x}}", "\\dot{\\overline{x}}", "\\hat{\\dot{X}}", "\\dot{\\hat{X}}", "\\bar{\\bar{x}}"];
-  // the letters alone, then the SVG's marks alone (as the PNG module draws them, once not taken for its own), then the PNG
+  // the letters alone (the marks flat: they still take their room), then the SVG's marks alone (as the PNG module draws them, once not taken for its own), then the PNG
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
 import base64, re
 from _graphics import svg_png
 for s in ${JSON.stringify(labels)}:
     svg = text("$" + s + "$", (0, 0), fontsize=45, axes=False)._sagebrush_svg_()
-    for each in (re.sub(r'<path data-drawn[^>]*/>| data-over="[^"]*"', "", svg), re.sub(r"<text.*?</text>", "", svg).replace(' data-drawn="1"', ""), svg):
+    flat = re.sub(r' data-over="[^"]*"', lambda m: re.sub(r"(-?\d+) -?\d+", r"\1 0", m.group()), svg)
+    for each in (flat, re.sub(r"<text.*?</text>", "", svg).replace(' data-drawn="1"', ""), svg):
         print(base64.b64encode(svg_png(each, 100, strict=True)).decode())
 `], { encoding: "utf8", maxBuffer: 1 << 26 }).trim().split("\n").map(s => inked(Buffer.from(s, "base64")));
   assert.equal(out.length, 3 * labels.length);
@@ -292,6 +293,60 @@ for s in ${JSON.stringify(labels)}:
   });
 });
 
+test("a mark meets no neighbour of its letters", () => {
+  // Each label's connected shapes, as a PNG draws it, and as the PNG module draws its SVG's own marks.
+  const shapes = (points: [number, number][]) => {
+    const left = new Set(points.map(([y, x]) => y * 10000 + x));
+    let n = 0;
+    for (const start of left) {
+      n++;
+      const next = [start];
+      left.delete(start);
+      while (next.length) {
+        const at = next.pop()!;
+        for (const d of [1, -1, 10000, -10000, 10001, -10001, 9999, -9999]) if (left.delete(at + d)) next.push(at + d);
+      }
+    }
+    return n;
+  };
+  const labels: [string, number, number][] = [ // the label, its shapes, those of its marks
+    ["$g$\\n$\\\\overline{\\\\overline{X}}$", 4, 2], ["$\\\\ddot{i}\\\\ddot{j}$", 8, 4], ["$\\\\hat{i}\\\\hat{j}$", 6, 2], ["$\\\\vec{l}^T$", 3, 1],
+    ["$\\\\hat{i}^2$", 4, 1], ["$\\\\bar{x}\\\\bar{y}$", 4, 2], ["$\\\\dot{Å}$", 2, 1], ["$\\\\hat{\\\\int}$", 2, 1], ["$x_{i_{j_{\\\\hat{x}}}}$", 7, 1]];
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
+import base64, re
+from _graphics import svg_png
+for s in [${labels.map(([s]) => `"${s}"`).join(", ")}]:
+    svg = text(s, (0, 0), fontsize=45, axes=False)._sagebrush_svg_()
+    for each in (svg, re.sub(r"<text.*?</text>", "", svg).replace(' data-drawn="1"', "")):
+        print(base64.b64encode(svg_png(each, 100, strict=True)).decode())
+`], { encoding: "utf8", maxBuffer: 1 << 26 }).trim().split("\n").map(s => shapes(inked(Buffer.from(s, "base64"))));
+  assert.deepEqual(labels.map(([s], i) => [s, out[2 * i], out[2 * i + 1]]), labels);
+});
+
+test("an SVG's marked letters are placed where their mark is", () => {
+  const svgs = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", [
+    ...["x,\\ldots,\\dot{x}", "\\dot{x}\\longrightarrow\\dot{y}"].map(s => `print(text(r"$${s}$", (0, 0), fontsize=36, axes=False, horizontal_alignment="left")._sagebrush_svg_())`),
+    // two bars need more room between lines than their letters do; the PNG and PDF writers get the label as it was
+    ...["X", "\\overline{\\overline{X}}"].map(s => `print(text("$g$\\n" + r"$${s}$", (0, 0), fontsize=36, axes=False)._sagebrush_svg_().replace("\\n", " "))`),
+    "from _graphics import unshift_text",
+    `print(unshift_text(text(r"$a\\dot{x}b$", (0, 0), fontsize=36, axes=False)._sagebrush_svg_()))`,
+  ].join("\n")], { encoding: "utf8" }).trim().split("\n");
+  const em = 50, starts = (svg: string) => [...svg.matchAll(/<tspan x="([^"]*)" data-over=/g)].map(m => Number(m[1]));
+  const dots = (svg: string) => boxes(/<path data-drawn="1" d="([^"]*)"/.exec(svg)![1].split("Z").slice(0, -1)).map(([x, , w]) => x + w / 2);
+  for (const svg of svgs.slice(0, 2)) {
+    const x = starts(svg), dot = dots(svg);
+    assert.equal(x.length, dot.length);
+    x.forEach((at, i) => assert.ok(dot[i] > at + 0.2 * em && dot[i] < at + 0.4 * em, `${dot[i]} over a letter at ${at}`));
+  }
+  const text = (svg: string) => Number(/<text [^>]*data-x="([^"]*)"/.exec(svg)![1]);
+  assert.ok(Math.abs(starts(svgs[0])[0] - text(svgs[0]) - (0.5 + 0.278 + 1 + 0.278) * em) < 0.1); // x , … ,
+  assert.ok(starts(svgs[1])[1] - starts(svgs[1])[0] > (0.5 + 1.434) * em); // past the arrow
+  const lines = (svg: string) => { const y = [...svg.matchAll(/<text [^>]*? y="([^"]*)"/g)].map(m => Number(m[1])); return y[1] - y[0]; };
+  assert.ok(lines(svgs[3]) > lines(svgs[2]) + 0.05 * em);
+  assert.match(svgs[4], /<text [^>]*text-anchor="middle"/);
+  assert.doesNotMatch(svgs[4], /<tspan x=|data-anchor=|data-x=/);
+});
+
 test("a PDF draws a label's accents", () => {
   const marks = (pdf: string) => [...pdf.matchAll(/ET\n((?:[-\d. ]+ [mlc]\n|h\n)+)f\n/g)].flatMap(m => boxes(m[1].split("h\n").slice(0, -1)));
   const [dot, capital, two, wide] = drawings(...["\\dot{x}", "\\dot{X}", "\\hat{\\ddot{x}}", "\\widehat{xyz}"].map(s => `text(r"$${s}$", (0, 0), fontsize=36)`)).map(marks);
@@ -299,37 +354,6 @@ test("a PDF draws a label's accents", () => {
   assert.ok(capital[0][1] < dot[0][1] - 0.15 * 50); // higher over a capital
   assert.ok(two[2][1] + two[2][3] < two[0][1]); // the hat above the dots
   assert.ok(wide[0][2] > 1.4 * 50); // as wide as its letters
-});
-
-test("an SVG's texts are placed by dy", () => {
-  // librsvg 2.58 ignores dominant-baseline
-  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
-for s, v in (("a", "center"), ("a", "top"), ("a", "bottom"), ("$^2x$", "center")):
-    print(text(s, (0, 0), axes=False, vertical_alignment=v)._sagebrush_svg_())
-print(plot(x, (x, 0, 1), legend_label="$x^2$")._sagebrush_svg_())
-print(text3d("a", (0, 0, 0))._repr_svg_())
-`], { encoding: "utf8" }).trim().split("\n");
-  assert.equal(out.length, 6);
-  for (const svg of out) assert.doesNotMatch(svg, /dominant-baseline/);
-  const [middle, top, bottom, script, plot, space] = out;
-  assert.match(middle, /<text [^>]* dy="0\.26em"[^>]*>a</);
-  assert.match(top, /<text [^>]* dy="0\.724em"[^>]*>a</);
-  assert.doesNotMatch(bottom, /<text [^>]* dy=/);
-  // a browser takes a first tspan's dy in place of the text's: a zero-width space has the text's
-  assert.match(script, /<text [^>]* dy="0\.26em"[^>]*>\u200b<tspan [^>]*dy="-0\.55em"/);
-  assert.match(plot, /text-anchor="end" dy="0\.26em">0\.2</); // a tick label
-  assert.match(plot, /<text [^>]* dy="0\.26em"[^>]*><tspan font-style="italic">x</); // the legend's
-  assert.match(space, /<text [^>]* dy="0\.26em"[^>]*>a</);
-});
-
-test("a PNG and a PDF place their texts by the attribute", () => {
-  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
-from _graphics import shift_text, unshift_text
-for s in ('<text x="1" y="2" dominant-baseline="middle" fill="red">a</text>', '<text x="1" dominant-baseline="central"><tspan font-size="70%" dy="-0.55em">2</tspan></text>',
-          '<text dominant-baseline="hanging">a</text>', '<text x="1"><tspan dy="0.26em">a</tspan></text>'):
-    print(shift_text(s) != s, unshift_text(shift_text(s)).replace(chr(0x200b), "") == s)
-`], { encoding: "utf8" }).trim().split("\n");
-  assert.deepEqual(out, ["True True", "True True", "True True", "False True"]);
 });
 
 test("an SVG's texts are placed by dy", () => {

@@ -1101,7 +1101,53 @@ fn draw_text(ctx: &mut Ctx, pix: &mut Pixmap, el: &Element, st: &Style, t: Trans
         }
         ends.push((start, x, y));
     }
-    let width = x;
+    let mut width = x;
+    // each run's letters, how high they, and the marks on them, reach, how far right the marks before them move them,
+    // and the room those take beside it
+    let mut paths = Vec::with_capacity(runs.len());
+    for (ri, r) in runs.iter().enumerate() {
+        let mut pb = PathBuilder::new();
+        let face = font::face(r.style.bold);
+        let skew = if r.style.italic { 0.2126 } else { 0.0 }; // tan 12 degrees
+        for (ch, px, py, scale, _) in placed.iter().filter(|p| p.4 == ri) {
+            face.outline(&mut pb, *ch, *px, *py, *scale, skew);
+        }
+        paths.push(pb.finish());
+    }
+    let mut tops: Vec<f32> = paths.iter().map(|p| p.as_ref().map_or(f32::INFINITY, |p| p.bounds().top())).collect();
+    let mut moved = vec![0.0f32; runs.len()];
+    let mut room = vec![(0.0f32, 0.0f32); runs.len()];
+    // each mark above the highest letter or mark under it, in the middle where the letters lean to, or as wide as they
+    // are; one wider than its letters takes room beside them (lib/_pdf.py _Layout does the same in the SVG's and the
+    // PDF's fonts)
+    let mut drawn: Vec<(tiny_skia::Path, &Style, usize, f32)> = vec![]; // (path, style, first run, its move then)
+    for m in &marks {
+        let top = tops[m.runs.clone()].iter().copied().fold(f32::INFINITY, f32::min);
+        let inked = |r: &usize| ends[*r].1 > ends[*r].0;
+        let (Some(first), Some(last)) = (m.runs.clone().find(inked), m.runs.clone().rev().find(inked)) else { continue };
+        if !top.is_finite() {
+            continue;
+        }
+        let (left, right) = (ends[first].0 + moved[first], ends[last].1 + moved[last]);
+        let em = m.style.font_size;
+        let lean = if !m.wide && runs[last].style.italic { 0.5 * 0.2126 * (ends[last].2 - top) } else { 0.0 };
+        let (sy, half) = (em / 1000.0, m.shape.bounds());
+        let sx = if m.wide { sy.max((right - left) / 2.0 / half.right()) } else { sy };
+        let middle = (left + right) / 2.0 + lean;
+        let before = (left - room[first].0 - (middle + half.left() * sx - 0.03 * em)).max(0.0);
+        let after = (middle + half.right() * sx + 0.03 * em - right - room[last].1).max(0.0);
+        room[first].0 += before;
+        room[last].1 += after;
+        for r in first..runs.len() {
+            moved[r] += before + if r > last { after } else { 0.0 };
+        }
+        width += before + after;
+        let place = Transform::from_row(sx, 0.0, 0.0, sy, middle + before, top - 0.09 * em);
+        if let Some(path) = m.shape.clone().transform(place) {
+            tops[last] = path.bounds().top();
+            drawn.push((path, &m.style, first, moved[first]));
+        }
+    }
     let shift_x = match st.anchor {
         Anchor::Start => 0.0,
         Anchor::Middle => -width / 2.0,
@@ -1121,38 +1167,13 @@ fn draw_text(ctx: &mut Ctx, pix: &mut Pixmap, el: &Element, st: &Style, t: Trans
         _ => 0.0,
     };
     let tt = t.pre_translate(x0 + shift_x, y0 + shift_y);
-    let mut tops = vec![f32::INFINITY; runs.len()]; // how high each run's letters, and the marks on them, reach
-    for (ri, r) in runs.iter().enumerate() {
-        let mut pb = PathBuilder::new();
-        let face = font::face(r.style.bold);
-        let skew = if r.style.italic { 0.2126 } else { 0.0 };
-        for (ch, px, py, scale, _) in placed.iter().filter(|p| p.4 == ri) {
-            face.outline(&mut pb, *ch, *px, *py, *scale, skew);
-        }
-        if let Some(path) = pb.finish() {
-            tops[ri] = path.bounds().top();
-            draw_path(pix, &path, &r.style, tt, mask, true, true)?;
+    for (ri, path) in paths.iter().enumerate() {
+        if let Some(path) = path {
+            draw_path(pix, path, &runs[ri].style, tt.pre_translate(moved[ri], 0.0), mask, true, true)?;
         }
     }
-    // each above the highest letter or mark under it, in the middle where the letters lean to, or as wide as they are
-    // (lib/_pdf.py _layout does the same in the SVG's and the PDF's fonts)
-    for m in marks {
-        let (Some(&(left, ..)), Some(&(_, right, _))) = (ends.get(m.runs.start), ends[..m.runs.end].last()) else { continue };
-        let top = tops[m.runs.clone()].iter().copied().fold(f32::INFINITY, f32::min);
-        if !top.is_finite() || right <= left {
-            continue;
-        }
-        let em = m.style.font_size;
-        let last = m.runs.clone().rev().find(|&r| tops[r].is_finite()).unwrap_or(m.runs.start);
-        let lean = if !m.wide && runs[last].style.italic { 0.5 * 0.2126 * (ends[last].2 - top) } else { 0.0 };
-        let sy = em / 1000.0;
-        let sx = if m.wide { sy.max((right - left) / 2.0 / m.shape.bounds().right()) } else { sy };
-        let foot = top - 0.09 * em;
-        let place = Transform::from_row(sx, 0.0, 0.0, sy, (left + right) / 2.0 + lean, foot);
-        if let Some(path) = m.shape.transform(place) {
-            tops[last] = path.bounds().top();
-            draw_path(pix, &path, &m.style, tt, mask, true, false)?;
-        }
+    for (path, style, first, then) in &drawn {
+        draw_path(pix, path, style, tt.pre_translate(moved[*first] - then, 0.0), mask, true, false)?;
     }
     Ok(())
 }

@@ -1692,9 +1692,15 @@ class Text(Primitive):
         fs = self._px()
         gap = _GAP if n > 1 else 0
         a, d = (_ASCENT + gap / 2) * fs, (_DESCENT + gap / 2) * fs
-        h = n * (a + d)
+        more = [0] * n  # what the marks over a line's letters (two bars) need above its ascent and the gap
+        if n > 1 and "\\" in self.string:
+            for i, line in enumerate(map(_rich, self.string.split("\n"))):
+                if ' data-over="' in line:
+                    from _pdf import label_top
+                    more[i] = max(0, label_top(line, fs) + (0.06 - _ASCENT - _GAP) * fs)
+        h = n * (a + d) + sum(more)
         top = {"top": p[1], "bottom": p[1] - h, "baseline": p[1] + d - h}.get(o.get("vertical_alignment", "center"), p[1] - h / 2)
-        return [top + a + i * (a + d) for i in range(n)], top, top + h
+        return [top + a + i * (a + d) + sum(more[:i + 1]) for i in range(n)], top, top + h
 
     def _extent(self, p):
         """(x0, y0, x1, y1): the box the text takes at the anchor p, in
@@ -4085,6 +4091,10 @@ def unshift_text(svg):
     """shift_text undone, for the PNG and PDF writers: they place a text in their own fonts."""
     import re
     names = {v: k for k, v in _BASELINES.items()}
+    if ' data-anchor="' in svg:  # (and _pdf.draw_marks' own places)
+        svg = re.sub(r' x="[^"]*" text-anchor="start" data-x="([^"]*)" data-anchor="(\w+)"', r' x="\1" text-anchor="\2"', svg)
+        svg = re.sub(r'<tspan x="[^"]*">\u200b</tspan>', "", svg)
+        svg = re.sub(r'<tspan x="[^"]*"', "<tspan", svg)
     return re.sub(r'(<text\b[^>]*) dy="([\d.]+em)"', lambda m: '%s dominant-baseline="%s"' % (m.group(1), names[m.group(2)])
                   if m.group(2) in names else m.group(), svg)
 
