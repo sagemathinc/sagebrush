@@ -94,3 +94,13 @@ for i in (0, 1):
     for j in (0, 1): val("mar %d%d" % (i, j), lambda: mar(i, j))
 for k in ("polar", "projection"):
     for v in (False, None): val("reuse %s %s" % (k, v), lambda: (lambda a: (P.subplot(111, **{k: v}) is a, len(P.gcf().axes)))(P.subplots()[1]))
+# the view last read, kept by autoscale(False) whatever came since
+_, (a, b) = P.subplots(2, sharex=True); b.plot([0, 5], [0, 5]); b.get_xlim(); a.set_xlim(1, 2, emit=False); b.plot([1, 10], [1, 5]); b.autoscale(False, axis='x'); print(r(b.get_xlim()), r(a.get_xlim()))
+a = P.subplots()[1]; a.plot([0, 5], [0, 5]); a.autoscale(False); a.plot([1, 10], [1, 20]); print(r(a.get_xlim()), r(a.get_ylim()))
+a = P.subplots()[1]; a.plot([0, 5], [0, 5]); a.autoscale(False, axis='x'); a.plot([1, 10], [1, 20]); print(r(a.get_xlim()), r(a.get_ylim()))
+a = P.subplots()[1]; a.set_xlim(2, 4, auto=True); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); print(r(a.get_xlim()))
+a = P.subplots()[1]; a.set_xticks([-2, 2]); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); print(r(a.get_xlim()))
+a = P.subplots()[1]; a.plot([0, 5], [0, 5]); a.get_xlim(); a.autoscale(tight=True); a.plot([1, 10], [1, 10]); a.autoscale(False); print(r(a.get_xlim()))
+a = P.subplots()[1]; a.plot([0, 5], [0, 5]); a.imshow([[1, 2], [3, 4]]); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); print(r(a.get_xlim()))
+_, (a, b) = P.subplots(2, sharex=True); a.plot([0, 5], [0, 5]); a.get_xlim(); b.plot([1, 10], [1, 10]); a.autoscale(False, 'x'); b.autoscale(False, 'x'); print(r(a.get_xlim()), r(b.get_xlim()))
+a = P.subplots()[1]; a.invert_xaxis(); a.set_xscale('log'); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); print(r(a.get_xlim()))

@@ -1,7 +1,7 @@
 # autoscale(False) after the view was read: plot, a limit read, autoscaling off (both axes, x, y), then more data. The
 # view the read resolved is kept on the axes turned off, and the others autoscale to the new data, as Matplotlib's.
-# test/mpl-autoscale-off.test.ts compares the output with Matplotlib's. (Turned off with no read since the data came,
-# Matplotlib keeps the view last resolved, Sagebrush the data's: design/python-deviations.md, issue #7354.)
+# test/mpl-autoscale-off.test.ts compares the output with Matplotlib's. (Turned off with no read since the data came:
+# test/mpl_wrong_5_view_cases.py.)
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
