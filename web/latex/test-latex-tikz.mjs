@@ -11,7 +11,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { renderTikz, TikzError, evalMath, colorRgb, TIKZ_LIMITS } from "./engine/tikz.mjs";
 import { Engine, withFigures, declaresFigures } from "./engine/pipeline.mjs";
-import { setKatex, tikzLabel, charWidthRenders, installFigures } from "./engine/render.mjs";
+import { setKatex, installTables, tikzLabel, charWidthRenders, installFigures } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import * as figuresCode from "./engine/figures.mjs";
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 

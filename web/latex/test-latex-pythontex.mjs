@@ -7,7 +7,8 @@
 import { Engine, installPythontex, withPythontex } from "./engine/pipeline.mjs";
 import { itemKey, MAX_RESULT, utf8len } from "./engine/sagetex.mjs";
 import * as pythontexCode from "./engine/pythontex.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 // (KaTeX stubbed: each formula drawn as its source)
 setKatex((src) => "<span class=\"katex\">" + src.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]) + "</span>");
 const { NOT_HERE, NOT_EARLIER, NOT_FROM_DOC } = pythontexCode;

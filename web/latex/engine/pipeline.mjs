@@ -67,11 +67,13 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  after a % on its line, a comment's (#18030: a commented-out picture fetched the chunk for nothing); \% is a percent
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
-const BEGIN_PICTURE = "\\begin{tikzpicture}";
-export function declaresFigures(text) {
+export const declaresFigures = (text) => declaresEnv(text, "\\begin{tikzpicture}");
+// (the same for the tables' chunk: tabular, tabular*, tabularx and longtable)
+export const declaresTables = (text) => declaresEnv(text, "\\begin{tabular") || declaresEnv(text, "\\begin{longtable}");
+function declaresEnv(text, begin) {
   let start = 0, end = -1, scanned = 0, slashes = 0;
-  for (let i = text.indexOf(BEGIN_PICTURE); i >= 0; ) {
-    if (i > end) { // (a picture on a new line: that line's bounds, its scan from its start)
+  for (let i = text.indexOf(begin); i >= 0; ) {
+    if (i > end) { // (one on a new line: that line's bounds, its scan from its start)
       start = text.lastIndexOf("\n", i - 1) + 1;
       end = text.indexOf("\n", i);
       if (end < 0) end = text.length;
@@ -84,7 +86,7 @@ export function declaresFigures(text) {
       slashes = c === 92 ? slashes + 1 : 0;
     }
     if (!comment) return true;
-    i = text.indexOf(BEGIN_PICTURE, end); // (the rest of this line is the comment's)
+    i = text.indexOf(begin, end); // (the rest of this line is the comment's)
   }
   return false;
 }
@@ -116,7 +118,7 @@ async function withChunk(r, what, kind, load, again) {
   return r2;
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
- *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a picture), then the
+ *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a table or a picture), the tables', then the
  *  figures' (TikZ's drawing; nothing it draws makes a result or a class). Each loads once and renders the same text
  *  again (again()); a failed one's notice stays on what follows. */
 export async function withChunks(r, {
@@ -124,6 +126,7 @@ export async function withChunks(r, {
   frontmatter,
   pythontex,
   algorithms: loadAlgorithms,
+  tables,
   figures,
   geometry,
   journals,
@@ -133,6 +136,8 @@ export async function withChunks(r, {
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
+  // (the tables' before the figures': a cell can hold a picture)
+  if (r && r.needTables && tables) r = await withChunk(r, "The tables", "tables", tables, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
   if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
   // (geometry's and the journals' text last: neither changes anything the others decide)
@@ -252,6 +257,7 @@ export class Engine {
       frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer,
       needBeamer: !!out.needBeamer,
       needFigures: !!out.needFigures,
+      needTables: !!out.needTables,
       needFrontmatter: !!out.needFrontmatter,
       needAlgorithms: !!out.needAlgorithms,
       page: out.page ?? null,

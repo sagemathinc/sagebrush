@@ -11,6 +11,7 @@ export const LATEX_LAZY = {
   COMMENTS: "dist/sagebrush-latex-comments.js",
   COMMENTS_DOC: "dist/sagebrush-latex-comments-doc.js",
   AGENT: "dist/sagebrush-latex-agent.js",
+  TABLES: "dist/sagebrush-latex-tables.js",
   TOOLS: "dist/sagebrush-latex-tools.js",
   PRESENT: "dist/sagebrush-latex-present.js",
   DOC: "dist/sagebrush-latex-doc.js",
@@ -240,6 +241,9 @@ export const LATEX_LAZY_CAPS = {
   //  moved out of the main group). Dec 22 2026: 7,316 B / 3,342 B (Node v26's zlib,
   //  level 9) measured + 64)
   NATBIB: { label: "the LaTeX natbib chunk", raw: 7380, gzip: 3406 },
+  // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
+  //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 23 2026: 10,706 / 4,595 measured + 64)
+  TABLES: { label: "the LaTeX tables chunk", raw: 10770, gzip: 4659 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
