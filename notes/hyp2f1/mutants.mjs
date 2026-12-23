@@ -11,7 +11,7 @@ const MUTANTS = [
   ["missing degenerate case: no interpolation", "if (abs(d) >= h) return reflectPair(", "if (abs(d) >= 0) return reflectPair("],
   ["missing degenerate case: no logarithmic sum", "if (abs(off) > 2 ** -54 * abs(c)) {", "if (abs(off) >= 0) {"],
   ["off by one: the finite sum of the logarithmic case", "for (let k = 0; k < m; k++) {\n      y += t;", "for (let k = 0; k < m - 1; k++) {\n      y += t;"],
-  ["off by one: Gamma's recurrence in pairs", "for (let j = n > 0 ? 1 : n; n > 0 ? j < n : j <= 0; j++) {\n    const q = add", "for (let j = n > 0 ? 1 : n; n > 0 ? j < n - 1 : j <= 0; j++) {\n    const q = add"],
+  ["off by one: Gamma's recurrence in pairs", "for (let j = n > 0 ? 1 : n; n > 0 ? j < n : j <= 0; j++) {\n    // (the", "for (let j = n > 0 ? 1 : n; n > 0 ? j < n - 1 : j <= 0; j++) {\n    // (the"],
   ["missing pole mask: c a nonpositive integer", "const pole = ends(c, 0) &&", "const pole = false &&"],
   ["skipped slow route: the series' cancellation test", "return M + abs(D) / 4 <= WIDE * abs(S);", "return true;"],
   ["a derivative excuses cancellation", "return M + abs(D) / 4 <= WIDE * abs(S);", "return M <= WIDE * max(abs(S), abs(D));"],
@@ -21,7 +21,7 @@ const MUTANTS = [
   ["the drift of c left out of the estimate", "DRIFT = off === 0 ? 0 :", "DRIFT = off < 9 ? 0 :"],
   ["a stop before the ratio's last rise", "const rho = k < k0 ? 1 : ratioBound(a, b, c, z, k + 1);", "const rho = 0;"],
   ["skipped slow route: the reflection's cancellation test", "const WIDE = 20, NARROW = 10;", "const WIDE = 20, NARROW = 1e300;"],
-  ["terms that grow back: the doubles' stop before k0", "const far = !tried && rho >= 1 && abs(t) * tail(a, al, b, bl, c, cl, z, k + 1) <= 4e-17 * abs(s);", "const far = !tried && rho >= 1;"],
+  ["terms that grow back: the doubles' stop before k0", "const far = !tried && rho >= 1 && max(abs(t), TINY) * tail(a, al, b, bl, c, cl, z, k + 1) <= 4e-17 * abs(s);", "const far = !tried && rho >= 1;"],
   ["terms that grow back: the pairs' stop before k0", "if (far <= 2 ** -70 * abs(s)) {\n          TAIL = far;", "if (true) {\n          TAIL = 0;"],
   ["terms that grow back: the integers' stop before k0", "if (T * TW < 1e3 * unit + ed) {", "if (T < 1e3 * unit + ed) {"],
   ["a power taken as a subnormal", "if (p > LOW && p < 1 / LOW) return p;", "return p;"],
@@ -45,6 +45,11 @@ const MUTANTS = [
   ["the small factor of the series at 1 - x taken from 1 - s", "t1, t1l, w, wl, 2000, ROUGH, n - 1, -d, -dl)", "t1, 0, w, wl, 2000, ROUGH)"],
   ["the integers' bound ignored", "if (rel < 2 ** -72) {", "if (rel < 2 ** 72) {"],
   ["the rounding of c - b dropped", "const o = 1 - x, ol = perr2(1, x), cb = c - b, cbl = perr2(c, b);", "const o = 1 - x, ol = perr2(1, x), cb = c - b, cbl = 0;"],
+  ["an underflowed term ends the series in doubles", "if (p !== 0 && q !== 0) { // (else", "if (t !== 0) { // (else"],
+  ["an underflowed ratio ends the tail", "if (r === 0 && p !== 0 && q !== 0 && z !== 0) break;", ""],
+  ["Gauss's sum: a subnormal factor rounded", "if (j === 0 && abs(f) < 2 ** -500)", "if (false)"],
+  ["finiteness by a sum that overflows", "finite = max(abs(a), abs(b), abs(c)) < Infinity;", "finite = abs(a) + abs(b) + abs(c) < Infinity;"],
+  ["b = -a at infinity: the sign of (c)_n", "+ below % 2) % 2 ?", "+ 0) % 2 ?"],
 ];
 const only = process.argv.slice(2).map(Number);
 let missed = 0;

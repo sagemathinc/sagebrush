@@ -27,6 +27,16 @@ def attempt():
     except MemoryError as exc:
         return str(exc)
     return "ok"
+def columns():
+    from _numpy import _hyp2f1_array
+    out = []
+    for cols in ((), (x,), (x, x, x), (x, x, x, x, x), (x, x, x, 1), (x, x, x, x[:5]), (x, x, x, x)):
+        try:
+            _hyp2f1_array(*cols)
+            out.append("ok")
+        except TypeError:
+            out.append("TypeError")
+    return " ".join(out)
 ` });
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
   const attempt = Obj.callObj(Obj.getattr(main, "__getitem__"), ["attempt"]);
@@ -38,6 +48,8 @@ def attempt():
     assert.equal(hyp2f1Tiers.reduce((s, v) => s + v, 0), 0);
     ARRAY_LIMITS.bytes = need;
     assert.equal(Obj.callObj(attempt, []), "ok");
+    assert.equal(Obj.callObj(Obj.callObj(Obj.getattr(main, "__getitem__"), ["columns"]), []),
+      "TypeError ".repeat(6) + "ok"); // (the private helper checks its arguments itself)
   } finally {
     ARRAY_LIMITS.bytes = saved;
   }
