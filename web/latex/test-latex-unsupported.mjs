@@ -250,6 +250,19 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     ["", "", "[" + "a,".repeat(64) + "b]", "\\DeclareOption{a}{}\\DeclareOption{b}{\\add b}" + P, "b"],
     ["", "", "[a]", "\\DeclareOption{a}{\\add a\\def\\y{Y}}" + P + "\\add{\\y}", "aY"],
     ["[z]", "", "", AB + REST + P, ""],
+    // (spaces: those typed are dropped before macros are expanded, one from a macro stays; a group after a space, or alone
+    //  between two, without its braces)
+    ["", "", "", "\\def\\q{a, b}" + AB + "\\ExecuteOptions{\\q}" + P, "a"],
+    ["", "\\def\\q{a, b}", "[\\q]", AB + "\\DeclareOption*{}" + P, "a"],
+    ["", "\\def\\q{a, b}", "[\\q]", AB + REST + P, "a( b)"],
+    ["", "", "[k = {a, b}]", REST + P, "(k=a)(b)"],
+    ["", "", "[k={a, b}]", REST + P, "(k=a, b)"],
+    ["", "", "[{ a , z } ,b]", AB + REST + P, "b( a )( z )"],
+    ["", "", "[{a,b}]", AB + REST + P, "ab"],
+    // (an option's code is gone once it has run, for \ExecuteOptions too; declared again by a later one, it runs again)
+    ["[draft]", "", "[proof]", "\\DeclareOption{draft}{\\add D}\\DeclareOption{proof}{\\ExecuteOptions{draft}\\add P}" + P, "DP"],
+    ["[a]", "", "[b]", "\\DeclareOption{b}{\\add{b}}\\DeclareOption{a}{\\add{a}\\DeclareOption{b}{\\add{A}}}" + P, "baA"],
+    ["[b]", "", "[{a}]", "\\DeclareOption{b}{\\add{b}\\DeclareOption{b}{\\add{B}}}\\DeclareOption{a}{\\ExecuteOptions{b}\\add{a}}" + S, "ba"],
   ]) {
     const h = run(cls, pre + "\\usepackage" + opt + "{m}", { "m.sty": D + sty, "n.sty": "\\DeclareOption{a}{\\add{n}}\\ProcessOptions\\relax" });
     check(h === "R: " + want + "." || (!want && h === "R: ."), "options " + cls + pre + opt + " " + sty + ": " + want, h);

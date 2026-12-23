@@ -352,13 +352,29 @@ export class Machine extends CoreMachine {
     this.pkgFrames.pop();
     this.setS("cat:64", fr.cat, false);
   }
-  // (a token list expanded, as \edef does; an option list's options, each its tokens, as LaTeX reads them: macros expanded,
-  //  the spaces between dropped, but for those inside a group)
+  // (a token list expanded, as \edef does)
   expanded(l) { if (!l.some(isCs)) return l; this.pushList([mkChar(CAT.BGROUP, 123)].concat(l, [mkChar(CAT.EGROUP, 125)])); return this.readGroupExpanded(); }
-  optList(l) {
+  // (an option list's options, each its tokens, as LaTeX reads them: the spaces typed between dropped, a group after one,
+  //  or alone between two, without its braces; only then macros expanded, so a space from a macro stays. In an optional
+  //  argument that is one group, the group's inside)
+  optList(l, bracket = false) {
     if (!l) return [];
-    let d = 0;
-    return commaParts(this.expanded(l).filter((t) => { if (isB(t)) d++; else if (isE(t)) d--; return d > 0 || t !== SPACE_TOK; })).filter((o) => o.length);
+    const out = [], todo = [...(bracket ? strip(l) : l)].reverse();
+    this.charge(todo.length);
+    let part = [], sp = false;
+    const flush = () => { for (const x of strip(part)) out.push(x); part = []; };
+    while (todo.length) {
+      const t = todo.pop();
+      if (t === SPACE_TOK) { flush(); sp = true; continue; }
+      if (!isB(t)) part.push(t);
+      else {
+        const g = [t]; for (let d = 1; d && todo.length;) { const x = todo.pop(); g.push(x); if (isB(x)) d++; else if (isE(x)) d--; }
+        if (sp) { this.charge(g.length); for (let k = g.length - 2; k > 0; k--) todo.push(g[k]); } else for (const x of g) part.push(x);
+      }
+      sp = false;
+    }
+    flush();
+    return commaParts(this.expanded(out)).filter((o) => o.length);
   }
   // push "{s}" back as an argument, for a core primitive that reads it again
   pushArg(s) {
@@ -600,7 +616,7 @@ export class Machine extends CoreMachine {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const raw = this.toks2str(this.nextLong() ? this.readArgRaw() : this.shortArg()), cls = raw.trim();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
+      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt, true) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
       //  false (natbib={false} too); other classes ignore that option. elsarticle's citations are natbib's numbers unless
       //  [authoryear], and it doesn't load natbib at all with [nonatbib])
@@ -690,7 +706,7 @@ export class Machine extends CoreMachine {
       //  (hyperref's \href and url's \url too: defined at their package's turn, so an earlier package's file doesn't see them)
       const steps = list.map((n) => ({ name: n, key: keyOf[n], url: urlOwners(URL_PACKAGES, n) }));
       if (!reads.length) for (const st of steps) this.ownPkg(st);
-      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64), opts: this.optList(opt) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
+      else { (this.pkgFrames ??= []).push({ steps, cat: this.cat(64), opts: this.optList(opt, true) }); this.setS("cat:64", CAT.LETTER, false); this.nextPkg(); }
     };
     // (the next of a \usepackage line's own packages, after the one before it has been read to its end: one file open at a
     //  time, so a package's own \RequirePackage runs inside it, before its later lines, as in LaTeX; the line's last one
@@ -715,8 +731,8 @@ export class Machine extends CoreMachine {
     // (its options, as pdflatex runs them: \ProcessOptions, those declared, in that order, that its \usepackage gives it,
     //  or a \PassOptionsToPackage, or the class was given; then \DeclareOption*'s code for each other one of its own.
     //  Starred: the class's it declares, then its own but those, each as it comes. One at a time, so an option's code can
-    //  declare another; a declared one's code is gone once processed, \DeclareOption*'s stays)
-    const frame = (m) => { const fr = m.pkgFrames?.at(-1), st = fr?.steps[0]; if (st) { st.decl ??= new Map(); st.opts = fr.opts; } return st; };
+    //  declare another; a declared one's code is gone once it has run, \DeclareOption*'s stays)
+    const frame = (m) => { const fr = m.pkgFrames?.at(-1), st = fr?.steps[0]; if (st) { st.decl ??= new Map(); st.names ??= []; st.opts = fr.opts; } return st; };
     const opts = (m, k) => m.getS("opt:" + k)?.data ?? [];
     const setCur = (m, l) => m.defineMacro("CurrentOption", meaning("macro", { pre: [], delims: [], body: l, long: false, prot: false }), false);
     // (it: gives {o, code} at each turn; \CurrentOption is o while its code runs, and after them all what it was before)
@@ -731,7 +747,7 @@ export class Machine extends CoreMachine {
     P.prim("DeclareOption", function () {
       const t = this.skipSpacesRaw(), any = t === mkChar(CAT.OTHER, 42); if (!any && t !== null) this.back(t);
       const o = any ? null : this.expanded(this.readArgRaw()), code = this.readArgRaw(), fr = frame(this);
-      if (any) { if (fr) fr.other = code; } else fr?.decl.set(this.toks2str(o), { o, code });
+      if (any) { if (fr) fr.other = code; } else if (fr) { const k = this.toks2str(o); fr.names.push(k); fr.decl.set(k, { o, code }); }
     });
     P.prim("ExecuteOptions", function () {
       const l = this.optList(this.readArgRaw()), fr = frame(this), m = this;
@@ -747,19 +763,17 @@ export class Machine extends CoreMachine {
       const t = this.skipSpacesRaw(), given = t === mkChar(CAT.OTHER, 42); if (!given && t !== null) this.back(t);
       const fr = frame(this), m = this; if (!fr) return;
       const keyed = (l) => l.map((x) => { const o = strip(x), k = m.toks2str(o); return { o, k, raw: o === x ? k : null }; }), cls = keyed(opts(this, "cls")), own = keyed(opts(this, "pkg:" + fr.name).concat(fr.opts));
-      this.charge(cls.length + own.length);
-      const used = new Set(), other = (x) => (fr.other && { o: x.o, code: fr.other });
+      const names = [...fr.names]; this.charge(cls.length + own.length + names.length);
+      // (one's code run, then gone, a new one it gave itself too: a later option can declare it again)
+      const once = function* (k, o) { const d = fr.decl.get(k); if (d?.code) { yield { o: o ?? d.o, code: d.code }; fr.decl.get(k).code = []; } };
       runOpts(this, (function* () {
-        if (given) for (const x of cls) { const d = fr.decl.get(x.k); if (d?.code && !used.has(x.k)) { used.add(x.k); yield { o: x.o, code: d.code }; } }
+        if (given) for (const x of cls) yield* once(x.k, x.o);
         else {
           const asked = new Set([...cls, ...own].map((x) => x.raw));   // (one in braces, {a}, isn't seen here but below, as in LaTeX)
-          for (const [k, d] of fr.decl) { m.charge(1); if (asked.has(k)) { used.add(k); if (d.code) yield { o: d.o, code: d.code }; } }
+          for (const k of names) if (asked.has(k)) yield* once(k);
         }
-        for (const x of own) {
-          if (used.has(x.k)) continue;
-          const d = fr.decl.get(x.k), y = d?.code ? { o: x.o, code: d.code } : other(x);
-          if (y) yield y;
-        }
+        // (one an earlier \ProcessOptions was through with: an unknown one, starred only)
+        for (const x of own) { const d = fr.decl.get(x.k), code = d ? d.code ?? (given && fr.other) : fr.other; if (code) yield { o: x.o, code }; }
       })(), () => { for (const d of fr.decl.values()) d.code = null; });
     });
     P.prim("RequirePackage", usePkg(core("RequirePackage")));
