@@ -3164,7 +3164,7 @@ async function firstTrashPlaces() {
       await stop(cb);
       let drained = false, made = 0;
       W.Outbox.prototype.drainJournal = async function (indexed) {
-        if (indexed && !made) await deaf(1000);
+        if (indexed && !made && (await metaGet(this.w.ws, `sync:${this.ns}:journal`)) !== undefined) await deaf(1000);
         const r = await was.call(this, indexed);
         made += r.made;
         if (made && !r.more) drained = true;
@@ -3177,7 +3177,8 @@ async function firstTrashPlaces() {
       await deaf(0);
       await stop(ca);
       ca = viewClient(a);
-      check(sent && (await until(() => settled(a, ca), 20_000)), `${what}: A up`);
+      const up = await until(() => settled(a, ca), 20_000);
+      check(sent && up, `${what}: A up: ` + J([sent, up, made, ca.status, (await serverOps(a)).mine.map((o) => [o.op, o.path, o.to])]));
       const c = await fresh(), cc = viewClient(c), last = {};
       try {
         const same = async () => (await agreeing(a, c, last)()) && [(last.a = await treeOf(a)), (last.b = await treeOf(c))].every((o) => J(o) === J(want));
