@@ -390,6 +390,9 @@ try {
     ok((await PE.ev(`new Set(sentF).size === 1`)) === true, "E: every request of it had the same bytes");
     const nf = await PF.ev(`code(async () => !!(await req.finish(fast)).device.id)`);
     ok(nf.ok === true, "N: becomes the device, having only waited", nf);
+    // (the account's 16 setups at once, and one more: said as what it is, by the server's own answer; so is one that is gone)
+    const many = await PF.ev(`code(async () => { const id = await idOf("W"), t = transport("W"); await K.resetDevice(id); const s = []; for (let i = 0; i < 16; i++) s.push((await t("POST", "/api/sync/v1/e2e/enroll/" + "abcdefghijklmnop"[i].repeat(25) + "a/1", { msg: "x" })).status); let code = null; try { await K.DeviceKeys.enroll("one more", id, t); } catch (e) { code = e.code; } return { full: s.at(-1), code }; })`);
+    ok(many.ok?.full === 413 && many.ok.code === "limit", "N: too many setups at once: refused as that", many);
   }
 
   // ---- Start over after phase 5 (the person's action): the record goes; a late add is an orphan device, removable

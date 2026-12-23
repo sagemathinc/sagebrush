@@ -13,11 +13,16 @@ export class EnrollError extends Error {
   constructor(readonly code: "cancelled" | "expired" | "server" | "bad_message" | "mismatch" | "stale" | "exists" | "busy" | "limit" | "unconfirmed" | "sign_in", message: string) { super(message); }
 }
 
+/** What every message of an exchange travels in, when it isn't bare: a command-line device's (cli-join.mjs), where both
+ * sides hold a key the server doesn't. `open` refuses what the other side didn't send, before anything of it is used. */
+export type Envelope = { seal(text: string): Promise<string>; open(text: string): Promise<string> };
+
 /** Post a phase's message (its canonical text); the mailbox takes each phase once. */
-export async function post(t: Transport, session: string, phase: number, m: Phase): Promise<void> {
-  const r = await t("POST", `${BASE}/${session}/${phase}`, { msg: phaseText(m) });
+export async function post(t: Transport, session: string, phase: number, m: Phase, env?: Envelope): Promise<void> {
+  const text = phaseText(m);
+  const r = await t("POST", `${BASE}/${session}/${phase}`, { msg: env ? await env.seal(text) : text });
   if (r.status === 201) return;
-  const code = (r.json as { error?: { code?: unknown } })?.error?.code;
+  const code = r.json.error;
   if (code === "exists") throw new EnrollError("exists", "that step was already sent");
   if (code === "missing") throw new EnrollError("expired", "this setup expired; start again");
   // (the account's bound on live setups, 16 at once: each ends 10 minutes after it began)
@@ -38,21 +43,24 @@ export type WaitOpts = { signal?: AbortSignal; pollMs?: number; waitMs?: number;
    * Cancel changes nothing, so a page hides its Cancel here (no click can come in between) */
   onCommit?: () => void };
 
-/** Wait for a phase's message and parse it (closed schema); refuses on cancel, expiry, or a malformed message. */
-export function wait(t: Transport, session: string, phase: 1, o?: WaitOpts): Promise<Phase1>;
-export function wait(t: Transport, session: string, phase: 2, o?: WaitOpts): Promise<Phase2>;
-export function wait(t: Transport, session: string, phase: 3, o?: WaitOpts): Promise<Phase3>;
-export function wait(t: Transport, session: string, phase: 4, o?: WaitOpts): Promise<Phase4>;
-export function wait(t: Transport, session: string, phase: 5, o?: WaitOpts): Promise<Phase5>;
-export async function wait(t: Transport, session: string, phase: number, o: WaitOpts = {}): Promise<Phase> {
+/** Wait for a phase's message and parse it (closed schema); refuses on cancel, expiry, or a malformed message. In an
+ * envelope the new device is a command-line one, and without one a browser: neither is taken for the other. */
+export function wait(t: Transport, session: string, phase: 1, o?: WaitOpts, env?: Envelope): Promise<Phase1>;
+export function wait(t: Transport, session: string, phase: 2, o?: WaitOpts, env?: Envelope): Promise<Phase2>;
+export function wait(t: Transport, session: string, phase: 3, o?: WaitOpts, env?: Envelope): Promise<Phase3>;
+export function wait(t: Transport, session: string, phase: 4, o?: WaitOpts, env?: Envelope): Promise<Phase4>;
+export function wait(t: Transport, session: string, phase: 5, o?: WaitOpts, env?: Envelope): Promise<Phase5>;
+export async function wait(t: Transport, session: string, phase: number, o: WaitOpts = {}, env?: Envelope): Promise<Phase> {
   const now = o.now ?? Date.now;
   const until = now() + (o.waitMs ?? WAIT_MS);
   for (;;) {
     if (o.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
     const text = await read(t, session, phase);
     if (text !== null) {
+      let msg = text;
+      if (env) try { msg = await env.open(text); } catch { throw new EnrollError("mismatch", "a setup message isn't from the other device; start again"); }
       try {
-        return parsePhase(phase as 1, text);
+        return parsePhase(phase as 1, msg, env ? "cli" : "browser");
       } catch {
         throw new EnrollError("bad_message", "the other device's setup message isn't valid; start again");
       }

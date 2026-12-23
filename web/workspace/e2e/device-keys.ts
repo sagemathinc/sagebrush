@@ -18,8 +18,9 @@ import { hpke } from "./hpke.ts";
 import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
 import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
+import { CliJoinChannel, CLI_ACCOUNT, CLI_SITES, newCliCode, readCliCode } from "./cli-join.mjs";
 import { cloudTokenMessage } from "./cloud-token.mjs";
-import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type WaitOpts } from "./enroll-mailbox.ts";
+import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type Envelope, type WaitOpts } from "./enroll-mailbox.ts";
 import { addHashOf, commitOf, shortCode, type EnrollDevice, type Phase2 } from "./enroll-wire.ts";
 
 // (the fleet core's bytes and Ed25519 helpers, through the page's one way into it: fleet/install.ts)
@@ -386,11 +387,38 @@ export class DeviceKeys implements OpKeys {
    * the code (approval.code()), and only after the person confirms it matches calls approve() and complete(). */
   async approveEnrollment(session: string, o?: WaitOpts): Promise<EnrollApproval> {
     await this.live();
-    return EnrollApproval.start(session, {
-      account: this.account, ctx: this.ctx, t: this.t, id: this.rec.id, signRaw: this.rec.signRaw, signer: this.signer,
+    return EnrollApproval.start(session, this.#approver(), o);
+  }
+  #approver(env?: Envelope): Approver {
+    return {
+      account: this.account, ctx: this.ctx, t: this.t, id: this.rec.id, signRaw: this.rec.signRaw, signer: this.signer, env,
       refresh: async () => { await this.chain(true); return this.state; },
       secret: async (n: number) => { await this.live(); return this.secret(n); },
-    }, o);
+    };
+  }
+
+  /** The signed-in account's id, when this site lets a command-line device join it with a one-time code; null when it
+   * doesn't, or can't say now. The id is the server's word, so it is checked to be the one this device's keys are for. */
+  async cliAccount(): Promise<string | null> {
+    if (!(Object.values(CLI_SITES) as string[]).includes(this.ctx.aud)) return null;
+    const r = await this.t("GET", `${API}/enroll-cli`).catch(() => null);
+    const id = r?.status === 200 ? r.json.account : null;
+    if (typeof id !== "string" || !CLI_ACCOUNT.test(id)) return null;
+    const F = fleetCore();
+    return F.idOfBytes((await F.sha256(F.enc("sagebrush-account\n" + id))).slice(0, 16)) === this.account ? id : null;
+  }
+  /** Make a one-time code for a command-line device (cli-join.mjs), and open it at the server, which has only a hash of
+   * what will use it. `sign_in`: the server wants the sign-in confirmed first, and no code was made. */
+  async inviteCli(): Promise<CliInvite> {
+    await this.live();
+    const id = await this.cliAccount();
+    if (id === null) throw new EnrollError("server", "command-line devices can't be added here now");
+    const text = await newCliCode({ aud: this.ctx.aud, account: id }), code = await readCliCode(text);
+    const r = await this.t("POST", `${API}/enroll-cli`, { session: code.session, access_hash: code.accessHash });
+    if (r.status === 401 && r.json.error === "fresh_auth_required") throw new EnrollError("sign_in", "a code needs a recent sign-in");
+    if (r.json.error === "limit") throw new EnrollError("limit", "too many device setups at once for this account; try again in a few minutes");
+    if (r.status !== 201) throw new EnrollError("server", `the code couldn't be made (${r.status})`);
+    return new CliInvite(text, code.session, this.t, this.#approver(new CliJoinChannel(code, "browser")));
   }
 
   /** Finish this device's enrollment approvals that reached their append (after a reload, a crash or a lost answer):
@@ -453,8 +481,9 @@ export class DeviceKeys implements OpKeys {
   /** The account's current devices, as this device's own verified replay of the chain lists them (read afresh
    * first): never from a server field, so what the person is shown, and what removal keys on, is what the chain's
    * signatures say (r12.1: a provisioned add's reservation and how it was approved). */
-  async devices(o: { removed?: boolean } = {}): Promise<{ device: ChainDevice; current: boolean }[]> {
-    await this.chain(true);
+  async devices(o: { removed?: boolean; asLoaded?: boolean } = {}): Promise<{ device: ChainDevice; current: boolean }[]> {
+    // (`asLoaded`: as the chain was when these keys were loaded just now, without reading it again)
+    if (!o.asLoaded) await this.chain(true);
     // (`removed`: the removed ones too, as the chain keeps them, for a report about one already gone)
     // (copies: the verified state's own key buffers are never handed out, so nothing a caller does to these changes
     //  what this device verifies with)
@@ -917,7 +946,19 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
 type Approver = {
   account: string; ctx: { aud: string; account: string }; t: Transport; id: string; signRaw: Uint8Array; signer: Signer;
   refresh: () => Promise<State>; secret: (n: number) => Promise<Uint8Array | null>;
+  /** (a command-line device's exchange only: what its messages travel in) */
+  env?: Envelope;
 };
+
+/** A one-time code for a command-line device, open at the server: made by DeviceKeys.inviteCli. The person pastes `code`
+ * there; approval() waits for the device that used it, and then goes as a new browser's does. */
+export class CliInvite {
+  /** @internal */
+  constructor(readonly code: string, private readonly session: string, private readonly t: Transport, private readonly a: Approver) {}
+  approval(o?: WaitOpts): Promise<EnrollApproval> { return EnrollApproval.start(this.session, this.a, o); }
+  /** End the code: nobody can use it, and a device that did gets nothing more. (It doesn't undo an add on the chain.) */
+  async cancel(): Promise<void> { await this.t("POST", `${API}/enroll-cli/${this.session}/cancel`, {}); }
+}
 
 /** An existing device's side of an enrollment: made by DeviceKeys.approveEnrollment. */
 export class EnrollApproval {
@@ -934,14 +975,14 @@ export class EnrollApproval {
   static async start(session: string, a: Approver, o?: WaitOpts): Promise<EnrollApproval> {
     const release = await acquire(session);
     try {
-      const p1 = await mailWait(a.t, session, 1, o);
+      const p1 = await mailWait(a.t, session, 1, o, a.env);
       if (p1.account !== a.account) throw new EnrollError("mismatch", "that setup is for another account");
       const state = await a.refresh();
       if (state.devices.has(p1.device.id)) throw new EnrollError("mismatch", "that browser is already a device of this account");
       const ap = new EnrollApproval(session, p1.device, a, state, p1.commit, release);
       await pendingStep<PendingE>(eKey(a.account, session), 0, { role: "E", session, phase: 2, created: Date.now() });
       try {
-        await mailPost(a.t, session, 2, { v: 1, device: { id: a.id, sign: b64(a.signRaw) }, head: { seq: state.seq, hash: state.head }, nE: b64(ap.#nE) });
+        await mailPost(a.t, session, 2, { v: 1, device: { id: a.id, sign: b64(a.signRaw) }, head: { seq: state.seq, hash: state.head }, nE: b64(ap.#nE) }, a.env);
       } catch (e) {
         // (nothing was sent that anyone can act on: the record goes with the failed start)
         await pendingDelete(eKey(a.account, session)).catch(() => {});
@@ -957,7 +998,7 @@ export class EnrollApproval {
   /** Wait for the new browser's reveal (phase 3), check it opens its commitment, and return the code to compare. */
   async code(o?: WaitOpts): Promise<string> {
     if (this.#phase !== 2) throw new EnrollError("stale", "the code was already shown");
-    const p3 = await mailWait(this.a.t, this.session, 3, o);
+    const p3 = await mailWait(this.a.t, this.session, 3, o, this.a.env);
     const nN = fleetCore().unb64(p3.nN, 32);
     if ((await commitOf(this.device, nN)) !== this.commit) throw new EnrollError("mismatch", "the new browser's setup doesn't check out; start again");
     this.#phase = 3;
@@ -977,7 +1018,7 @@ export class EnrollApproval {
     const ch = await E.challenge(hpke, fleetCore().unb64(this.device.kem, 32), pre);
     this.#challenge = { draft, pre, enc: ch.enc, secret: ch.secret };
     await pendingStep<PendingE>(eKey(this.a.account, this.session), 2, { role: "E", session: this.session, phase: 4, created: Date.now() });
-    await mailPost(this.a.t, this.session, 4, { v: 1, draft, enc: b64(ch.enc) });
+    await mailPost(this.a.t, this.session, 4, { v: 1, draft, enc: b64(ch.enc) }, this.a.env);
     this.#phase = 4;
   }
 
@@ -987,7 +1028,7 @@ export class EnrollApproval {
     if (this.#phase !== 4 || !this.#challenge) throw new EnrollError("stale", "approve first");
     const E = e2eCore();
     const F = fleetCore();
-    const p5 = await mailWait(this.a.t, this.session, 5, o);
+    const p5 = await mailWait(this.a.t, this.session, 5, o, this.a.env);
     if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
     const { draft, pre, enc, secret } = this.#challenge;
     this.#challenge = null;

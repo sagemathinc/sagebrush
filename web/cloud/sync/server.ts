@@ -500,6 +500,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     // a one-time code for a command-line device to join with (cli-join.mjs; its side is cloud-cli.ts), from a session whose
     // sign-in was confirmed recently; cancelled from any of the person's sessions
     if (p === "/api/sync/v1/e2e/enroll-cli" || p.startsWith("/api/sync/v1/e2e/enroll-cli/")) {
+      // (whether it is offered here at all, and the account a code is for: the page checks that it is its own)
+      if (joinOn(env) && m === "GET" && p === "/api/sync/v1/e2e/enroll-cli") return json({ account: who.id });
       const cancel = p.match(/^\/api\/sync\/v1\/e2e\/enroll-cli\/([a-z2-7]{25}[aeimquy4])\/cancel$/);
       if (!joinOn(env) || m !== "POST" || !(cancel || p === "/api/sync/v1/e2e/enroll-cli")) return err(404, "not found");
       const codes = stub as unknown as Pick<CloudAccount, "cliOpen" | "cliCancel">;
