@@ -190,11 +190,11 @@ def positions(sess, e, names):
                 raise SelectError("Can't subset elements that don't exist.\n✖ Element `%s` doesn't exist." % s)
         return out
     if name == "where" and len(e.args) == 1 and isinstance(names, Names):
-        from .across import call_function, function_of
+        from .across import function_of, predicate
         f = function_of(sess, e.args[0][1], names.frame)
         out = []
         for i, c in enumerate(names.cols):
-            v = call_function(sess, f, [c])
+            v = predicate(sess, f, c)
             if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
                 raise NotSupported("where() whose function gives something other than TRUE or FALSE")
             if v.data[0]:

@@ -9,7 +9,7 @@ when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun
 Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or across()).
 """
 
-from ..eval import UNFORCED, NotSupported, RError, _dot_index, _Literal, _Promise
+from ..eval import UNFORCED, NotSupported, RError, _dot_index, _Literal, _Promise, _LoopJump, _ReturnJump
 from ..fmt import deparse, deparse_lines, deparse_symbol, syntactic
 from ..values import NULL, Lang, RList, RVector, Sym
 from .rlang import RlangError
@@ -27,6 +27,7 @@ class Mask:
         self.size = size if size is not None or not cols else len(cols[0][1].data)
         # (for a group's part: the whole columns by name, and the grouping variables, which across() reads)
         self.full, self.keys = full, keys
+        self.expr = self.verb = None
 
     def set(self, name, col):
         if name not in self.cols:
@@ -294,6 +295,19 @@ SIZES = []
 MASKS = []
 
 
+def jumps(sess, expr, known=True):
+    """expr's value, where a break, next or return that would leave the verb's argument is R's error (refused where
+    R's call in it isn't known)."""
+    try:
+        return sess.evaluate(expr)
+    except (_LoopJump, _ReturnJump) as jump:
+        if not known:
+            raise NotSupported("break, next or return out of this function's argument")
+        if isinstance(jump, _ReturnJump):
+            raise RError("no function to return from, jumping to top level")
+        raise RError("no loop for break/next, jumping to top level")
+
+
 def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     """expr's value with the mask's columns as variables.  An error in it is dplyr's: "ℹ In argument: `expr`.",
     for a group "ℹ In group i: `g = key`.", then "Caused by error in `call`:" (or "Caused by error:" without one)
@@ -304,6 +318,8 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
             return evaluate(sess, mask, expr.expr, verb, call, argname, group)
         finally:
             sess.frame = frame
+    # (what across() reads: dplyr takes an unnamed one apart, and calls the functions of any other)
+    mask.expr, mask.verb = expr if argname is None else None, verb
     try:
         # (.data$x and .data[["x"]] run as written: the pronoun's own $ and [[ (pronoun_get) give the column even
         # where the expression assigned x itself, dplyr 1.2.1: mutate(d, z = {x <- 9; .data$x}) is d$x)
@@ -311,7 +327,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         SIZES.append(mask.size)
         MASKS.append(mask if verb is not None else None)
         try:
-            return sess.evaluate(expr)
+            return jumps(sess, expr, verb is not None)
         finally:
             SIZES.pop()
             MASKS.pop()

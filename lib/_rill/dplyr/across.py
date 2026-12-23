@@ -14,7 +14,7 @@ from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
-from .mask import MASKS, _call_text
+from .mask import MASKS, _call_text, jumps
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
 from .tidyselect import Names, SelectError, select_columns
@@ -65,15 +65,23 @@ def in_groups(count, plan, value):
         PLANS.pop()
 
 
+def _apart(mask, call):
+    return isinstance(mask.expr, Lang) and mask.expr.args is call.args
+
+
 def _current(call, fn):
     if not MASKS or MASKS[-1] is None:
         raise RlangError(OUTSIDE, call, "across" if fn.startswith("if_") else fn)
     return MASKS[-1]
 
 
+class _ColumnFrame(EnvFrame):
+    """The environment of a function written in the call."""
+
+
 def _mask_frame(sess, mask):
     """The environment a function written in the verb's argument is made in: the mask's columns, over the caller's."""
-    frame = EnvFrame(sess.frame, None)
+    frame = _ColumnFrame(sess.frame, None)
     frame.bindings.update(mask.scope())
     sess.note_bindings(frame.bindings)
     return frame
@@ -198,12 +206,12 @@ def _function_value(v, other):
     raise NotSupported("this kind of value as a function")
 
 
-def call_function(sess, fn, values, call=None):
+def call_function(sess, fn, values, call=None, known=True):
     """fn of values, outside the verb's data mask: a function sees the columns only through its own environment."""
     held = sess.scopes, sess.data_columns
     sess.scopes, sess.data_columns = [], None
     try:
-        return sess.evaluate(call or Callback.call(fn, [(None, v) for v in values]))
+        return jumps(sess, call or Callback.call(fn, [(None, v) for v in values]), known)
     finally:
         sess.scopes, sess.data_columns = held
 
@@ -309,8 +317,41 @@ def _glue(sess, e, in_list):
     return lambda col, fn: "".join(p if i % 2 == 0 else col if p.endswith("col") else fn for i, p in enumerate(parts))
 
 
-def _computed(sess, fn, col, value, f, name):
-    """f(value) for column col; an error in it says which output, dplyr 1.2.1."""
+def _own(sess, err, call):
+    """Whether err's call is the running function's own, call: raised by its stop() or a lookup (no call)."""
+    return err.call is None or err.call is call or err.call is sess.stop_call() or \
+        isinstance(err.call, Lang) and isinstance(err.call.fn, (RClosure, RBuiltin))
+
+
+def predicate(sess, f, column):
+    """f(column) for where(): an error of f's own is predicate()'s, tidyselect 1.2.1."""
+    call = Callback.call(f, [(None, column)])
+    try:
+        return call_function(sess, f, (), call)
+    except RError as err:
+        if not MASKS or MASKS[-1] is None:
+            raise NotSupported("an error in where()'s function outside a verb of values")
+        if err.call is not None and _own(sess, err, call):
+            err.call = Lang(Sym("predicate"), [])
+        raise
+
+
+def _with_column(e, body, names, col):
+    """The failing call e as R shows it: one written in the inline function's body has the column's name for .x."""
+    def inside(b):
+        return b is e or isinstance(b, Lang) and not _calls(b, "function") and \
+            (inside(b.fn) or any(inside(a) for _, a in b.args))
+
+    def put(b):
+        if isinstance(b, Sym):
+            return Sym(col) if b.name in names else b
+        return Lang(put(b.fn), [(n, put(a)) for n, a in b.args]) if isinstance(b, Lang) and not _calls(b, "function") else b
+    return put(e) if inside(body) else e
+
+
+def _computed(sess, fn, col, value, f, name, apart):
+    """f(value) for column col; an error in it says which output, dplyr 1.2.1, and is fn()'s own unless dplyr took
+    the across() apart."""
     call = Callback.call(f, [(None, value)])
     _COLUMN.append(col)
     try:
@@ -318,10 +359,17 @@ def _computed(sess, fn, col, value, f, name):
     except RlangError:
         raise NotSupported("a dplyr error inside %s()'s function" % fn)
     except RError as err:
-        own = err.call is None or err.call is call or err.call is sess.stop_call()
-        if not own and isinstance(err.call, Lang) and isinstance(err.call.fn, (RClosure, RBuiltin)):
-            own = True
-        where = "" if own else _call_text(err.call)
+        own = _own(sess, err, call)
+        inline = apart and isinstance(f, RClosure) and isinstance(f.enclosing, _ColumnFrame)
+        if not own and inline:
+            made = f.definition
+            err.call = _with_column(err.call, made.args[1][1], [nm for nm, _ in made.args[0][1].items][:1] + [".x", "."], col)
+        if apart and fn != "across" and MASKS[-1].verb == "filter":
+            # (dplyr takes filter()'s if_any() apart into conditions, which keep their own errors)
+            by_stop = inline and err.call is not None and not (err.message.startswith("object '") and
+                                                               err.message.endswith(" not found"))
+            raise RError(err.message, err.call if not own else Lang(Sym("stop"), []) if by_stop else None)
+        where = "" if own and apart else "fn()" if own else _call_text(err.call)
         raise RError("Can't compute column `%s`.\nCaused by error%s:\n! %s"
                      % (name, " in `%s`" % where if where else "", err.message), Lang(Sym(fn), []))
     finally:
@@ -352,7 +400,7 @@ def across_(sess, call, args):
             if plan is not None and plan.now is not None and plan.now != now:
                 continue
             name = name_of(new, label)
-            v = value if f is None else _computed(sess, "across", col, value, f, name)
+            v = value if f is None else _computed(sess, "across", col, value, f, name, _apart(mask, call))
             if v is NULL:
                 raise NotSupported("across() whose function gives NULL")
             if not isinstance(v, RVector) or v.attrs and "dim" in v.attrs:
@@ -395,7 +443,7 @@ def _if(fn, start, join):
         out = [start] * n
         for new, col, value in chosen:
             for _, f in fns or [(None, None)]:
-                v = value if f is None else _computed(sess, fn, col, value, f, new)
+                v = value if f is None else _computed(sess, fn, col, value, f, new, _apart(mask, call))
                 if not (isinstance(v, RVector) and v.type == "logical" and not set(v.attrs or ()) - {"names"}
                         and len(v.data) in (1, n)):
                     raise NotSupported("%s() of something other than logical vectors of the data's length" % fn)
@@ -466,7 +514,7 @@ def _modify(sess, call, fn, data, f, keep):
         if fn == "group_modify":
             if keep:
                 raise NotSupported("group_modify(.keep = TRUE) of ungrouped data")
-            out = call_function(sess, f, [data, tibble_of([], 1)])
+            out = call_function(sess, f, [data, tibble_of([], 1)], known=False)
             if not is_df(out):
                 raise NotSupported("group_modify() whose function gives something other than a data frame")
             return out
@@ -479,7 +527,7 @@ def _modify(sess, call, fn, data, f, keep):
     for first, rows in split:
         key = tibble_of([(k, take(c, [first])) for k, c in ((k, dict(cols)[k]) for k in names)], 1)
         keys.append(key)
-        parts.append(call_function(sess, f, [tibble_of([(k, take(c, rows)) for k, c in shown], len(rows)), key]))
+        parts.append(call_function(sess, f, [tibble_of([(k, take(c, rows)) for k, c in shown], len(rows)), key], known=False))
     if fn == "group_walk":
         return data
     if fn == "group_map":

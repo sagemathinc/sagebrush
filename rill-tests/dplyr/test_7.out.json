@@ -103,6 +103,30 @@
    "stdout": "w 3 \nw 3 \ns 1 3 \ns 2 \ns 2.5 4.5 \ns 3.5 \nz\nz\n# A tibble: 2 × 4\n  g         x     y     z\n  <chr> <int> <dbl> <dbl>\n1 u         4   7       1\n2 v         2   3.5     1\ns 1 3 \ns 2 \nt\nt\ns 2.5 4.5 \ns 3.5 \nt\nt\n# A tibble: 3 × 7\n# Groups:   g [2]\n  g         x     y   x_1   x_2   y_1   y_2\n  <chr> <int> <dbl> <int> <dbl> <dbl> <dbl>\n1 u         1   2.5     4     1   7       1\n2 v         2   3.5     2     1   3.5     1\n3 u         3   4.5     4     1   7       1\nw 3 \nw 3 \nf 1 3 \nf 2.5 4.5 \nf 2 \nf 3.5 \n# A tibble: 1 × 3\n# Groups:   g [1]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         3   4.5\ns 1 3 \ns 2.5 4.5 \ns 2 \ns 3.5 \n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     y     k\n  <chr> <int> <dbl> <dbl>\n1 u         1   2.5  11  \n2 v         2   3.5   5.5\n3 u         3   4.5  11  \n# A tibble: 2 × 3\n  g         x     y\n  <chr> <dbl> <dbl>\n1 u         1     3\n2 v         2     4\n# A tibble: 3 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <dbl> <dbl>\n1 u         5     7\n2 v         6     8\n3 u         5     7\n"
   },
   {
+   "id": "whose-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(v, f)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error:\n! bad \nℹ In argument: `across(v, h)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `f()`:\n! bad \nℹ In argument: `across(v, ~f(.x))`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `f()`:\n! bad \nℹ In argument: `k = across(v, f)[[1]]`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! bad \nℹ In argument: `k = across(v, ~nosuch)[[1]]`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! object 'nosuch' not found \nℹ In argument: `across(v, ~.x + \"a\")`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `v + \"a\"`:\n! non-numeric argument to binary operator \nℹ In argument: `..1 = across(v, f)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! bad \nℹ In argument: `across(where(f), f)`.\nCaused by error in `predicate()`:\n! bad \nℹ In argument: `across(v, ~stop(\"x\"))`.\nℹ In group 1: `g = \"u\"`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error:\n! x \nℹ In argument: `across(v, f)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error:\n! bad \n"
+  },
+  {
+   "id": "if-any-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `if_any(v, f)`.\nCaused by error:\n! bad \nℹ In argument: `if_any(v, ~stop(\"x\"))`.\nCaused by error in `stop()`:\n! x \nℹ In argument: `if_all(c(v, w), ~nosuch)`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `!if_any(v, f)`.\nCaused by error in `if_any()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! bad \nℹ In argument: `k = if_any(v, f)`.\nCaused by error in `if_any()`:\n! Can't compute column `v`.\nCaused by error in `fn()`:\n! bad \nℹ In argument: `if_any(v, f)`.\nℹ In group 1: `g = \"u\"`.\nCaused by error:\n! bad \n"
+  },
+  {
+   "id": "arrange-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `..1 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..2 = nosuch + 1`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `..1 = nosuch`.\nCaused by error:\n! object 'nosuch' not found \n"
+  },
+  {
+   "id": "break-in-a-verb",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \nℹ In argument: `z = { ... }`.\nCaused by error:\n! no loop for break/next, jumping to top level \n2 \n3 \n[1] 3\nℹ In argument: `{ ... }`.\nℹ In group 1: `g = \"u\"`.\nCaused by error:\n! no loop for break/next, jumping to top level \n[1] 3\nℹ In argument: `across(...)`.\nCaused by error in `across()`:\n! Can't compute column `v`.\nCaused by error:\n! no loop for break/next, jumping to top level \nℹ In argument: `z = return(5)`.\nCaused by error:\n! no function to return from, jumping to top level \n[1] 9\n  g v w\n1 u 3 4\n2 v 4 5\n3 u 5 6\n"
+  },
+  {
    "id": "assigning-a-column-refused",
    "status": 0,
    "stderr": "",

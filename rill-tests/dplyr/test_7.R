@@ -101,6 +101,27 @@ w <- function(v) { cat("w", length(v), "\n"); is.numeric(v) }; s <- function(v) 
 summarise(gd, across(where(w), s), z = { cat("z\n"); 1 }); mutate(gd, across(c(x, y), list(s, ~ { cat("t\n"); 1 })))
 filter(gd, if_all(where(w), ~ { cat("f", .x, "\n"); .x > 2 })); mutate(gd, k = rowSums(across(c(x, y), s)))
 i <- 0; h <- function(v) { i <<- i + 1; i }; summarise(gd, across(c(x, y), h)); mutate(gd, across(c(x, y), h))
+#-- whose-error
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(g = c("u", "v", "u"), v = 1:3, w = 4:6)
+f <- function(q) stop("bad"); h <- function(q) { f(q) }; m(mutate(d, across(v, f))); m(mutate(d, across(v, h))); m(mutate(d, across(v, ~ f(.x))))
+m(mutate(d, k = across(v, f)[[1]])); m(mutate(d, k = across(v, ~ nosuch)[[1]])); m(mutate(d, across(v, ~ .x + "a"))); m(arrange(d, across(v, f)))
+m(mutate(d, across(where(f), f))); m(summarise(group_by(d, g), across(v, ~ stop("x")))); m(group_by(d, across(v, f)))
+#-- if-any-errors
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(g = c("u", "v", "u"), v = 1:3, w = 4:6)
+f <- function(q) stop("bad"); m(filter(d, if_any(v, f))); m(filter(d, if_any(v, ~ stop("x")))); m(filter(d, if_all(c(v, w), ~ nosuch)))
+m(filter(d, !if_any(v, f))); m(mutate(d, k = if_any(v, f))); m(filter(group_by(d, g), if_any(v, f)))
+#-- arrange-errors
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(g = c("u", "v", "u"), v = 1:3, w = 4:6)
+m(arrange(d, nosuch)); m(arrange(d, v, nosuch + 1)); m(arrange(d, desc(nosuch)))
+#-- break-in-a-verb
+library(dplyr, warn.conflicts = FALSE)
+m <- function(x) tryCatch(x, error = function(e) cat(conditionMessage(e), "\n")); d <- data.frame(g = c("u", "v", "u"), v = 1:3, w = 4:6)
+for (i in 1:3) { m(mutate(d, z = {if (i == 2) break; v})); cat(i, "\n") }; i; for (i in 1:3) m(filter(group_by(d, g), {if (i == 2) next; v > 9})); i
+for (i in 1:2) m(mutate(d, across(v, ~ {if (i == 2) break; .x}))); f <- function() { m(mutate(d, z = return(5))); 9 }; f()
+mutate(d, across(v, ~ { for (k in 1:3) if (k == 2) break; .x + k }))
 #-- assigning-a-column-refused
 library(dplyr, warn.conflicts = FALSE)
 mutate(data.frame(x = 1:3, y = 4:6), across(c(x, y), ~ { x <- 100; .x + 1 }))
