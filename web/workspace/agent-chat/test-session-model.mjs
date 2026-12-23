@@ -258,6 +258,7 @@ async function sequence(seed, trace) {
   const change = (tab) => {
     paged = true;
     const { s } = tab, t = s.current();
+    switched = now;
     say("the chat's agent is now", t.openModel ? "the paired one" : "in the page");
     if (s.isRunning(t)) s.interrupt(t);
     if (t.openModel) delete t.openModel; else t.openModel = true;
@@ -313,6 +314,8 @@ async function sequence(seed, trace) {
     say("tab", tab.n, "opened");
     return tab;
   };
+  const lastGo = new Map();
+  let switched = -1;
   const goes = (tab, id, page = false) => {
     const n = (sent.get(id) ?? 0) + 1;
     sent.set(id, n);
@@ -320,6 +323,10 @@ async function sequence(seed, trace) {
     // (tabs that share no store: one can't know what the other's page answered, once the person changed the chat's agent)
     if (page) answered.add(id);
     if (!has.store && answered.has(id) && tabs.length > 1) elsewhere.add(id);
+    // (nor, with one, in the very moment that page sent it and the person changed the agent, before its copy is read here)
+    const last = lastGo.get(id);
+    if (last && last.tab !== tab && last.at === now && switched === now) elsewhere.add(id);
+    lastGo.set(id, { tab, at: now });
     if (n > (choices.get(id) ?? 0) && !elsewhere.has(id)) fail("a message is sent twice", { id });
   };
   const sends = (c, p) => {
