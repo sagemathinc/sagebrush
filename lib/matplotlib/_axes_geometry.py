@@ -225,6 +225,7 @@ def position(ax, original=False):
             pb = Bbox.from_bounds(*ax._bounds)
     if original:
         return pb
+    ax._check_twins()
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
     if k is not None:  # (a colorbar's axes: its box aspect, at its anchor, once drawn)
         g = cbs[k]
@@ -241,8 +242,13 @@ def position(ax, original=False):
         # (an explicit cax's extensions: its box shortened alike, its aspect its own)
         extend, vertical, frac = ax._cb_extend
         return extend_box(ax, pb, extend, vertical, frac)[0]
+    # (the last colorbar's panchor; panchor=False keeps the one before it, as matplotlib leaves the anchor alone; else
+    # set_anchor's)
+    anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), ax._anchor_xy() or (0.5, 0.5))
     ar = ax._opts.get("aspect_ratio")
     if ar is None or ax.get_adjustable() != "box":
+        if ax.__dict__.get("_box_aspect") is not None:
+            return _anchored(_shrunk_to_aspect(pb, ax._box_aspect, fig_aspect), anchor, pb)
         return pb
     (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
     # (a limit at or below 0 of a log axis is -1000 there, as matplotlib's log transform clips it)
@@ -253,8 +259,6 @@ def position(ax, original=False):
     if not (xsize > 0 and ysize > 0):
         return pb
     box_aspect = float(ar) * (ysize / xsize)
-    # (the last colorbar's panchor; panchor=False keeps the one before it, as matplotlib leaves the anchor alone)
-    anchor = next((g["panchor"] for g in reversed(cbs) if g["panchor"] is not False), (0.5, 0.5))
     return _anchored(_shrunk_to_aspect(pb, box_aspect, fig_aspect), anchor, pb)
 
 
@@ -313,7 +317,7 @@ def apply_aspect(ax):
         (x0, x1), (y0, y1) = [fx(v) for v in ax._xlim()], [fy(v) for v in ax._ylim()]
     except ValueError:  # (limits at or below 0 on a log axis)
         return
-    pos = position(ax, original=True)
+    pos = position(ax, original=ax.__dict__.get("_box_aspect") is None)  # (the box a box aspect leaves)
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
     data_ratio = fig_aspect * (pos.height / pos.width) / float(ax._opts["aspect_ratio"])
     xmin, xmax, ymin, ymax = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
@@ -485,10 +489,10 @@ class FigureCanvas:
         self.figure = figure
 
     def draw(self):
-        # (each Axes' aspect applied, then each one's view read, as matplotlib's draw does)
+        # (each Axes' aspect applied, then the view of each one shown read, as matplotlib's draw does)
         for ax in self.figure.axes:
             ax._apply_aspect()
-        for ax in self.figure.axes:
+        for ax in self.figure._drawn_axes():
             ax._unstale()
             for p in ax._prims:
                 if p.kind == "table" and p.table.get_visible():

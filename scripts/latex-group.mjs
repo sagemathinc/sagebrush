@@ -11,6 +11,7 @@ export const LATEX_LAZY = {
   COMMENTS: "dist/sagebrush-latex-comments.js",
   COMMENTS_DOC: "dist/sagebrush-latex-comments-doc.js",
   AGENT: "dist/sagebrush-latex-agent.js",
+  TABLES: "dist/sagebrush-latex-tables.js",
   TOOLS: "dist/sagebrush-latex-tools.js",
   PRESENT: "dist/sagebrush-latex-present.js",
   DOC: "dist/sagebrush-latex-doc.js",
@@ -207,7 +208,8 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 19, theorem and proof blocks with overlays (13,335 / 5,548 measured, + 64 each)
   // Dec 20, theorem templates, overlay normalization and labels; one step per relative specification (14,508 / 6,038
   //  measured, + 64 each)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 14572, gzip: 6102 },
+  //  14,793 / 6,188: Dec 23, each frame's title page and footer with the date of its own place (14,729 / 6,124 measured + 64)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 14793, gzip: 6188 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
   //  tikzpicture (Dec 18 2026: moved out of the worker, whose bundle shrank by the same, 253,263 / 86,239 -> 203,381 /
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)
@@ -223,7 +225,9 @@ export const LATEX_LAZY_CAPS = {
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   //  58,320 / 22,061: Dec 19, regular polygon nodes (shapes.geometric), after \clip and \definecolor (58,256 / 21,997
   //  measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 58320, gzip: 22061 },
+  //  62,861 / 24,039: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive (62,797 /
+  //  23,975 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 62861, gzip: 24039 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
@@ -242,6 +246,9 @@ export const LATEX_LAZY_CAPS = {
   //  moved out of the main group). Dec 22 2026: 7,316 B / 3,342 B (Node v26's zlib,
   //  level 9) measured + 64)
   NATBIB: { label: "the LaTeX natbib chunk", raw: 7380, gzip: 3406 },
+  // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
+  //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 23 2026: 10,706 / 4,595 measured + 64)
+  TABLES: { label: "the LaTeX tables chunk", raw: 10770, gzip: 4659 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
