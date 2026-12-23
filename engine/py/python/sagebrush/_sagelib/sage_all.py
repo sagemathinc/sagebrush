@@ -3497,7 +3497,7 @@ class Factorization(_parents.FactorizationOrder, list):
         2^3 * 3
 
     Products, quotients, gcd and lcm add the exponents of a repeated prime
-    up; a power, an inverse and a copy keep the list as it is::
+    up, and so does the inverse; a power and a copy keep the list as it is::
 
         sage: B = Factorization([(2, 1), (2, 2)], simplify=False); B, copy(B), B^2
         (2 * 2^2, 2 * 2^2, 2^2 * 2^4)
