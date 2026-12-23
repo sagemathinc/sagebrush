@@ -10,7 +10,7 @@
 // recordings, SAGEBRUSH_PRECOMPILE_OUT): a file goes to the first of
 //   core    what plain Python imports first, and what Sage and the
 //           scientific modules share
-//   sci     numpy, matplotlib, k3d, ipywidgets (MATLAB's start too; scipy.io
+//   sci     numpy, matplotlib, k3d (MATLAB's start too; scipy.io
 //           is a package's, @sagebrush/scipy-io)
 //   sage    Sage mode's start (Magma's too)
 //   matlab  MATLAB mode's start
@@ -65,7 +65,7 @@ const SHARED_MOD_GROUPS = new Set(["mod-live-data", "mod-pathlib", "mod-xml", "m
 // start: `import time` fetched MATLAB's, weakref Magma's and os.path the scientific group (and Rill's
 // `import operator` before them).  libChunks refuses a build where a mode's group holds anything else.)
 export const MODE_FAMILIES: Record<string, (top: string) => boolean> = {
-  sci: (t) => ["numpy", "matplotlib", "k3d", "ipywidgets", "scipy", "IPython", "mpl_toolkits", "pylab"].includes(t),
+  sci: (t) => ["numpy", "matplotlib", "k3d", "scipy", "IPython", "mpl_toolkits", "pylab"].includes(t),
   sage: (t) => /^_?sage/.test(t),
   matlab: (t) => /^_matlab/.test(t),
   magma: (t) => /^_magma/.test(t),

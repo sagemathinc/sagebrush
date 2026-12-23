@@ -5,11 +5,29 @@
 // Each runtime runs in its own sandboxed frame (web/fallback/index.html: an opaque origin, its own CSP, the runtime's
 // pinned files checked by hash), started on the first cell that needs it. The notebook keeps its reactive scheduling:
 // its own static analysis (the base language's, python, r or matlab) decides what runs, and this kernel only executes what it
-// is given. When a runtime cannot interrupt a run, Stop restarts it and marks its outputs stale.
+// is given. CPython also handles widget callbacks. When a runtime cannot interrupt a run, Stop restarts it and marks its
+// outputs stale.
 //
 // routeFallback(kernel, makeFallback) gives the notebook one kernel: cells of a fallback mode go to its own fallback
 // kernel (one per notebook's interpreter: notebooks never share a runtime's variables), everything else to
 // Sagebrush's own, unchanged.
+
+import { imageSize } from "../image-size.ts";
+
+// The notebook saves and restores a pair of dimensions. IPython can supply just one.
+function pictureMetadata(b, md) {
+  for (const mime of ["image/png", "image/jpeg"]) {
+    const m = md?.[mime];
+    if (!m || typeof b[mime] !== "string") continue;
+    const { width, height } = m;
+    if ((width === undefined) === (height === undefined)) continue;
+    const size = imageSize(mime, b[mime]);
+    if (!size?.w || !size.h) continue;
+    if (typeof width === "number") return { ...md, [mime]: { ...m, height: width * size.h / size.w } };
+    if (typeof height === "number") return { ...md, [mime]: { ...m, width: height * size.w / size.h } };
+  }
+  return md;
+}
 
 import { version, files } from "../vendor/octave/manifest.json";
 
@@ -159,6 +177,8 @@ export class FallbackKernel {
     this.frames = new Map(); // runtime -> { iframe, port, runs: Map(id -> sink), failed: string|null, ready: boolean }
     this.listeners = new Map();
     this.n = 0;
+    this.iids = new Map(); // interact id (IID + the runtime's) -> its runtime
+    this.targetSink = null; // (an interact's output area, by its id: the notebook's, through the router)
     this.groups = new Map(); // a Run all's stop group -> its last run's ending (true: it succeeded)
   }
   on(event, f) {
@@ -173,7 +193,9 @@ export class FallbackKernel {
   frame(runtime) {
     const have = this.frames.get(runtime);
     if (have) return have;
-    const f = { port: null, close: null, runs: new Map(), forgets: new Map(), questions: new Map(), asking: null, failed: null, ready: false, loading: "", silent: null };
+    // Keep the original short ids on first start. A replacement frame can reuse every local id.
+    const prefix = this.generation === 1 ? IID : IID + this.generation + "_";
+    const f = { prefix, port: null, close: null, runs: new Map(), forgets: new Map(), questions: new Map(), asking: null, failed: null, ready: false, loading: "", silent: null };
     this.frames.set(runtime, f);
     // (the page answers at once; one that doesn't (no /fallback/ page here, as in the desktop app, or one blocked)
     //  fails its cells, said, never leaves them running)
@@ -240,8 +262,28 @@ export class FallbackKernel {
       void sink.finish(d);
       return;
     }
-    // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it)
-    if (d.t === "done") { f.runs.delete(d.id); f.sizes?.delete(d.id); sink.done(Number(d.ms) || 0, { error: d.error === true && d.interrupted !== true, shown: d.shown === true, ...(d.interrupted === true ? { interrupted: true } : {}) }); return; }
+    // (an interact's function's output goes to its own area, as Sagebrush's own kernel routes it: targetSink)
+    const dest = d.target != null && Number.isSafeInteger(d.target) ? this.targetSink?.(f.prefix + d.target) ?? null : sink;
+    // (widgets: Sagebrush's own, drawn by the page; their ids prefixed, never one of Sagebrush's own kernel's)
+    if (runtime === "pyodide" && d.t === "interact" && d.spec && typeof d.spec === "object" && Number.isSafeInteger(d.spec.id)) {
+      this.iids.set(f.prefix + d.spec.id, runtime);
+      dest?.interact?.({ ...d.spec, id: f.prefix + d.spec.id });
+      return;
+    }
+    if (d.t === "clear") { dest?.clear?.(); return; }
+    // (a widget changed from Python: its drawn controls redrawn (the notebook's interactUpdate), by the fallback's id)
+    if (d.t === "update" && d.update && typeof d.update === "object" && Number.isSafeInteger(d.update.id)) {
+      this.interactUpdate?.({ id: f.prefix + d.update.id, controls: d.update.controls, edit: sink.edit });
+      return;
+    }
+    // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it;
+    //  the globals widgets changed, for the cells reading them)
+    if (d.t === "done") {
+      f.runs.delete(d.id);
+      f.sizes?.delete(d.id);
+      sink.done(Number(d.ms) || 0, { error: d.error === true && d.interrupted !== true, shown: d.shown === true, ...(d.interrupted === true ? { interrupted: true } : {}), ...changedNames(d) });
+      return;
+    }
     // (input(): the cell's own field, as Sagebrush's kernel asks; a sink that can't ask is answered with nothing)
     if (runtime === "octave" && d.t === "input") {
       const answer = (value) => { try { f.port.postMessage({ op: "answer", value: typeof value === "string" ? value : null }); } catch { /* (closed) */ } };
@@ -250,7 +292,7 @@ export class FallbackKernel {
       return;
     }
     // (at most OUTPUT_CAP of a run's output shown; past it, one note and nothing more of that run)
-    const size = d.t === "out" ? String(d.text ?? "").length : d.t === "display" && d.bundle && typeof d.bundle === "object" ? JSON.stringify(d.bundle).length : 0;
+    const size = d.t === "out" ? String(d.text ?? "").length : d.t === "display" && d.bundle && typeof d.bundle === "object" ? JSON.stringify([d.bundle, d.metadata]).length : 0;
     f.sizes ??= new Map();
     const had = f.sizes.get(d.id) ?? 0;
     f.sizes.set(d.id, had + size);
@@ -258,8 +300,8 @@ export class FallbackKernel {
       if (had <= OUTPUT_CAP) sink.out(`\n(more output than ${OUTPUT_CAP / 2 ** 20} MB: the rest isn't shown)\n`, true);
       return;
     }
-    if (d.t === "out") sink.out(String(d.text ?? ""), !!d.err);
-    else if (d.t === "display" && size) sink.display(d.bundle);
+    if (d.t === "out") dest?.out(String(d.text ?? ""), !!d.err);
+    else if (d.t === "display" && size) dest?.display(d.bundle, pictureMetadata(d.bundle, d.metadata));
   }
   execute(code, opts, sink) {
     // (a Run all's run (stopGroup): sent once the group's run before it has ended, and skipped, its cell left as it was,
@@ -283,7 +325,7 @@ export class FallbackKernel {
     this.groups.set(group, next);
     void next.then(() => { if (this.groups.get(group) === next) this.groups.delete(group); });
   }
-  executeNow(code, opts, sink) {
+  executeNow(code, opts, sink, move = null) {
     const mode = FALLBACK_MODES[opts?.mode];
     if (!mode) { sink.out(`not a fallback language: ${opts?.mode}\n`, true); sink.done(0); return; }
     // (the reactive notebook's forget: names a rerun no longer defines, removed from the runtime's globals first. Every
@@ -306,10 +348,13 @@ export class FallbackKernel {
     //  _, __ and ___, page-order scoping's names)
     const key = String(opts.cell ?? "").replace(/[^A-Za-z0-9]/g, "");
     const scoped = opts.scoped && typeof opts.scoped === "object" ? Object.fromEntries(Object.entries(opts.scoped).map(([k, v]) => [String(k), String(v)])) : null;
-    const msg = mode.runtime === "octave" ? { op: "run", id, ...octaveCode(code) }
+    // Widget callbacks read and write project files just like cells, in the same queue.
+    const hasCode = move !== null || !!code.trim();
+    const msg = move ? { op: "interact", id, ...move }
+      : mode.runtime === "octave" ? { op: "run", id, ...octaveCode(code) }
       : { op: "run", id, code, key, seed: opts.seed, mangle: !!opts.mangle && !!key, above: Array.isArray(opts.above) ? opts.above.map(String) : null, scoped };
     const send = (snapshot) => {
-      if (!code.trim()) { f.port.postMessage({ op: "forget", id, names: forgetNames }); return; }
+      if (!hasCode) { f.port.postMessage({ op: "forget", id, names: forgetNames }); return; }
       if (forgetId) {
         f.forgets.set(forgetId, id);
         f.port.postMessage({ op: "forget", id: forgetId, names: forgetNames });
@@ -342,7 +387,7 @@ export class FallbackKernel {
         const interrupted = !live() || d.interrupted === true;
         f.runs.delete(id);
         f.sizes?.delete(id);
-        run.done(Number(d.ms) || 0, { error: error && !interrupted, shown: d.shown === true, interrupted, files: snapshot?.io });
+        run.done(Number(d.ms) || 0, { error: error && !interrupted, shown: d.shown === true, interrupted, files: snapshot?.io, ...changedNames(d) });
       },
     };
     f.runs.set(id, run);
@@ -350,11 +395,27 @@ export class FallbackKernel {
     this.queue = prev.then(() => done);
     void prev.then(async () => {
       try {
-        if (live() && code.trim()) snapshot = await this.files(live);
+        if (live() && hasCode) snapshot = await this.files(live);
         if (!live()) return run.finish({});
         run.queued = false;
         send(snapshot);
       } catch (e) { fail(e); return run.finish({ error: true }); }
+    });
+  }
+  /** Whether an interact id is one of this kernel's: its widgets' ids are prefixed IID (Sagebrush's own are numbers),
+   *  a restarted runtime's too, so a move of one is said to be gone rather than sent to another interpreter. */
+  owns(iid) {
+    return typeof iid === "string" && iid.startsWith(IID);
+  }
+  /** A control moved: its interact's function run again in the runtime that drew it, as Sagebrush's own kernel's
+   *  interact(iid, values, sink). Gone with a restart: said. */
+  interact(iid, values, sink) {
+    const runtime = this.iids.get(iid);
+    const f = runtime ? this.frames.get(runtime) : null;
+    if (!f || f.failed) { sink.start?.(); sink.out("This interact is gone (the runtime restarted): run its cell again.\n", true); sink.done(0, {}); return; }
+    // The page reuses its values object. Capture this event before the file queue can delay postMessage.
+    this.executeNow("", { mode: "cpython" }, sink, {
+      iid: Number(iid.slice(f.prefix.length)), values: values && typeof values === "object" ? structuredClone(values) : {},
     });
   }
   /** The language was chosen: its runtime starts loading now, before a cell runs. */
@@ -420,6 +481,7 @@ export class FallbackKernel {
     const f = this.frames.get(runtime);
     if (!f) return;
     this.frames.delete(runtime);
+    for (const [k, r] of this.iids) if (r === runtime) this.iids.delete(k);
     clearTimeout(f.silent);
     f.failed ??= "stopped"; // (and nothing more is heard from it)
     for (const finish of f.questions.values()) finish();
@@ -433,6 +495,11 @@ export class FallbackKernel {
   }
 }
 const OUTPUT_CAP = 16 * 2 ** 20;
+function changedNames(d) {
+  const names = Array.isArray(d.names) ? d.names.filter((n) => typeof n === "string").slice(0, 1000) : [];
+  return names.length ? { names } : {};
+}
+const IID = "f"; // (the fallback's interact ids: "f" + the runtime's own)
 const FALLBACK_LABEL = { pyodide: FALLBACK_MODES.cpython.label, webr: FALLBACK_MODES.gnur.label, octave: FALLBACK_MODES.octave.label };
 
 /** One kernel for the notebook: a fallback mode's cells (and questions, and warming up) go to its own fallback kernel,
@@ -468,6 +535,8 @@ export function routeFallback(inner, makeFallback) {
     if (!fb) {
       fb = makeFallback();
       fallbacks.set(r, fb);
+      fb.targetSink = (target) => (typeof inner.targetSink === "function" ? inner.targetSink(target) : null);
+      fb.interactUpdate = (u) => (typeof inner.interactUpdate === "function" ? inner.interactUpdate(u) : null);
       for (const e of subs) e.off = fb.on(e.ev, e.f);
     }
     return fb;
@@ -476,6 +545,8 @@ export function routeFallback(inner, makeFallback) {
     get(t, p) {
       if (p === "execute") return (code, o, sink) => (isFallbackMode(o?.mode) ? fallback().execute(code, o, sink) : t.execute(code, o, sink));
       if (p === "ask") return (msg, mode, d) => (isFallbackMode(mode) ? fallback().ask(msg, mode, d) : t.ask(msg, mode, d));
+      // (a control moved: the kernel that drew it runs its function again)
+      if (p === "interact") return (iid, values, sink, o) => (fb?.owns(iid) ? fb.interact(iid, values, sink) : t.interact(iid, values, sink, o));
       if (p === "warm") return (mode) => (isFallbackMode(mode) ? fallback().warm(mode) : t.warm?.(mode));
       // (Stop: the fallback's run while one is in flight, Sagebrush's interpreter only if it has runs of its own; never
       //  a restart of the one idle, whose restart would make the fallback's outputs look gone)

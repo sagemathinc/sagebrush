@@ -378,6 +378,8 @@
 .sbb .ink-row button[aria-pressed="true"] { border-color: var(--board-accent); background: var(--board-hover); }
 .sbb .ink-row .ink-c span { display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--c); }
 .sbb .ink-row .ink-s span { display: block; border-radius: 50%; background: currentColor; }
+.sbb .ink-row .ink-x > span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; }
+.sbb .ink-row .ink-x i { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--board-surface)); box-shadow: 0 0 0 2px var(--board-surface); }
 .sbb .ink-row .ink-sep { width: 1px; height: 20px; margin: 0 3px; background: var(--board-separator); }
 .sbb .ink-row svg { width: 18px; height: 18px; }
 @media (max-width: 600px) { .sbb .ink-row { padding: 2px 3px; } .sbb .ink-row button { min-width: 30px; height: 34px; padding: 0 2px; } }

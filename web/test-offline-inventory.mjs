@@ -27,6 +27,18 @@ const owner = (p) => {
   return hits.map((it) => it.id);
 };
 const owners = LAZY.map(owner);
+const widgets = LAZY.filter((p) => CHUNK.exec(p)?.[1] === "mod-ipywidgets");
+ok(widgets.length === 2 && ["src", "pre"].every((kind) => widgets.some((p) => p.includes("." + kind + "."))) &&
+  widgets.every((p) => owner(p)[0] === "scientific" && !SHELL.includes(p)) && !inv.items.some((it) => it.id === "ipywidgets"),
+  "ipywidgets's two lazy files, in their own group, are the Scientific item's (as they were inside sci): " + JSON.stringify(widgets));
+// (a browser that chose "keep everything downloaded" with Scientific Python before ipywidgets left sci: sw.js's keepUp
+// fetches only the item ids it consented to, never a new one; those ids still cover the widgets, so they stay offline)
+{
+  const consented = ["python", "scientific", "modules"];
+  const kept = LAZY.filter((_, i) => consented.includes(owners[i][0]));
+  ok(widgets.every((p) => kept.includes(p)) && LAZY.filter((p) => CHUNK.exec(p)?.[1] === "sci").every((p) => kept.includes(p)),
+    "a profile that consented to python, scientific and modules before the split still keeps sci and the widget files: " + JSON.stringify(widgets.map((p) => kept.includes(p))));
+}
 ok(owners.every((o) => o.length === 1), `K3: each of the ${LAZY.length} LAZY paths is in exactly one item (${owners.filter((o) => o.length !== 1).length} not)`);
 const files = Object.fromEntries(inv.items.map((it) => [it.id, owners.filter((o) => o[0] === it.id).length]));
 ok(inv.items.every((it) => it.files === files[it.id] && it.files > 0), "K3: each item's file count is its paths' count, and none is empty");

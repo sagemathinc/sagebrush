@@ -4273,9 +4273,9 @@ The end.
         const m = await import(u);
         const box = document.createElement("div"); box.className = "tex-page"; document.body.appendChild(box);
         const html = (v) => m.interactsHtml([{ id: 901, name: "f", controls: [{ kind: "slider", name: "k", label: "k", min: 0, max: 9, step: 1, value: v }], out: "", shows: [] }]);
-        const calls = [], vals = [], held = [], tick = () => new Promise((r) => setTimeout(r, 0));
+        const calls = [], vals = [], unkept = [], held = [], tick = () => new Promise((r) => setTimeout(r, 0));
         const readyFns = [];
-        const k = { generation: 1, targetSink: () => null, on(e, f) { if (e === "ready") readyFns.push(f); }, interact(iid, values, sink) { calls.push(iid + ":" + (values.k ?? values.t)); vals.push(JSON.stringify(values)); held.push(sink); } };
+        const k = { generation: 1, targetSink: () => null, on(e, f) { if (e === "ready") readyFns.push(f); }, interact(iid, values, sink, opts) { unkept.push(JSON.stringify(opts?.unkept ?? null)); calls.push(iid + ":" + (values.k ?? values.t)); vals.push(JSON.stringify(values)); held.push(sink); } };
         let gate = null;
         const s = { kernel: k, serial: (fn) => (gate ?? Promise.resolve()).then(fn) };
         const w = () => box.querySelector(".sageinteract"), slider = () => w().querySelector("input[type=range]");
@@ -4317,6 +4317,21 @@ The end.
         r.typed = calls.length - n0;
         tb.value = "sin"; tb.dispatchEvent(new Event("change", { bubbles: true })); await tick(); await tick();
         r.entered = calls.slice(n0).join();
+        // (a Password: masked and empty. Another control moved before it is typed into leaves it out, so its function
+        //  gets the default from Python; typed, it is sent, named as never kept in the history; drawn again, still there)
+        held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        const secret = () => { box.innerHTML = m.interactsHtml([{ id: 901, name: "h", controls: [{ kind: "input", name: "p", label: "p", value: "from-a-file", password: true }, { kind: "slider", name: "k", label: "k", min: 0, max: 9, step: 1, value: 2 }], out: "", shows: [] }]); };
+        const P = runOf(2), v0 = vals.length, pwBox = () => box.querySelector("input[type=password]");
+        secret(); lv(P);
+        r.secret = { masked: !!pwBox() && pwBox().value === "" && !box.querySelector("input[type=text]") && !box.innerHTML.includes("from-a-file") };
+        await change(3); held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        pwBox().value = "typed"; pwBox().dispatchEvent(new Event("input", { bubbles: true })); await tick();
+        r.secret.early = vals.length - v0;
+        pwBox().dispatchEvent(new Event("change", { bubbles: true })); await tick(); held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        secret(); lv(P); r.secret.again = pwBox().value; r.secret.html = pwBox().getAttribute("value") !== "";
+        await change(4); held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        pwBox().value = ""; pwBox().dispatchEvent(new Event("change", { bubbles: true })); await tick(); held.splice(0).forEach((h) => h.done()); await tick(); await tick();
+        r.secret.sent = vals.slice(v0); r.secret.unkept = unkept.slice(v0).join();
         // (agents-ui's n2: the interpreter started again (its "ready"): every live widget shown dead at once, untouched)
         box.innerHTML = html(2); const F = runOf(2); lv(F);
         r.liveF = !slider().disabled; k.generation = 3; readyFns.forEach((f) => f());
@@ -4389,6 +4404,8 @@ The end.
       check(own?.sinkOver && own?.left === "901:5,901:3,901:7", "@interact live: the document left while a request runs: its output dropped, its waiting change never sent", own);
       check(own?.waiting === "901:5,901:3,901:7" && own.turned === "901:5,901:3,901:7,901:1" && own.overWait === own.turned,
         "@interact live: a request waits for the session's turn (as a Run does), and isn't sent if its Run ended meanwhile", own);
+      check(own?.secret?.masked && own.secret.early === 1 && own.secret.again === "typed" && own.secret.html === false && JSON.stringify(own.secret.sent) === JSON.stringify(['{"k":3}', '{"p":"typed","k":3}', '{"p":"typed","k":4}', '{"p":"","k":4}']) && own.secret.unkept === Array(4).fill('{"p":"password"}').join(),
+        "@interact live: a Password is masked and drawn empty; its default stays Python's until it is typed into, then what is typed is sent, and never kept in the history", own?.secret);
       check(own?.typed === 0 && own.entered === "901:sin", "@interact live: a text control runs its function on change (Enter or leaving it), not on each key", own);
       check(own?.liveF && own.readyDead?.dis && own.readyDead.title === "Run the code (Shift+Enter) to use these controls" && own.readyDead.hooks === 1,
         "@interact live: the interpreter started again (its ready): every live widget shown dead at once, before any touch", own?.readyDead);

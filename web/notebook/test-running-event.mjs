@@ -185,6 +185,7 @@ try {
     check(!v.copy && v.look.state === "stale" && v.look.stale && v.look.label === "stale" && v.next === "7" && v.exported.execution_count === 8 &&
       [v.live, v.record, v.reopened].every((c) => c.code === "1+1" && c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
       `${kind}: a late result is shown in a notebook reopened with another interpreter or none, and the next edit keeps it`, v);
+    check(v.look.kept.includes("[1] 2") && v.look.deleted === (kind.startsWith("otherLive") ? true : undefined), `${kind}: …and stays shown when the interpreter that ran it restarts${v.look.deleted ? ", its cell deleted before and restored after" : ""}`, v);
   }
   for (const kind of ["otherSilent", "otherSilentNone", "otherSilentJournal"]) {
     const v = r.late[kind];

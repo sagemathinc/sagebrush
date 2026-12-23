@@ -631,7 +631,8 @@ async function lateCell(w, store, action) {
   const id = crypto.randomUUID(), make = (doc) => store(id, doc), other = action.startsWith("other");
   const a = make({ name: "A", mode, cells: [{ id: "a", code: fresh ? "" : code }, ...(other ? [{ id: "b", code: "" }] : [])] });
   const started = Promise.withResolvers();
-  const k = { on() {}, execute(text, opts, sink) {
+  const restarts = [];
+  const k = { on(what, f) { if (what === "restart") restarts.push(f); }, execute(text, opts, sink) {
     if (!opts.cell) return sink.done(0, {});
     sink.start();
     started.resolve({ text, mode: opts.mode, sink });
@@ -693,6 +694,19 @@ async function lateCell(w, store, action) {
   await pending;
   await nb.saved();
   const live = nb.snapshot().cells[0], look = other && { state: nb.graph()[0].state, stale: nb.cells()[0].el.classList.contains("stale"), label: nb.cells()[0].time.textContent, prompt: nb.cells()[0].n.textContent };
+  // (the interpreter that ran it restarted: what is on the page stays there, or, the cell deleted, comes back with it)
+  if (other) {
+    const deleted = action.startsWith("otherLive"), before = nb.cells().length;
+    const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    if (deleted) {
+      nb.cells()[0].el.querySelector("textarea").focus();
+      press("Escape"); press("d"); press("d");
+      look.deleted = nb.cells().length === before - 1;
+    }
+    for (const f of restarts) f();
+    if (deleted) press("z");
+    look.kept = nb.cells()[0].out.textContent;
+  }
   if (other) { nb.setInput(nb.cells()[1], "7"); nb.flush(); await nb.saved(); }
   const stored = await a.loadRecord(), exported = JSON.parse(IP.toIpynb(stored)).cells[0];
   if (!pending) await reopen();
