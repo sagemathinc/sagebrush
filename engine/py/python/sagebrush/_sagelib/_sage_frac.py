@@ -244,6 +244,10 @@ def _times_vector(f, v):
     """
     import _sage_ffmat, sage_all
     B, R = v.base_ring(), f._num.parent()
+    if B is _sa().SR and not R.characteristic():
+        # (over SR, as Sage)
+        from _sage_matrix import _symbolic_entry
+        return _symbolic_entry(f) * v
     if B is _sa().SR or _sage_ffmat._inexact_parent_of(B):
         return NotImplemented
     k, lift = R.base_ring(), None
