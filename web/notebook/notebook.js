@@ -27,7 +27,7 @@ import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
-import { FALLBACK_BASE, withCellIds } from "./nbformat.js";
+import { FALLBACK_BASE, fitCells, fitSource, isObject, joinNote, splitNote, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
 import "../plotly/output.js";
 import { Reactive, SCOPE_SEP, renameFlags, renameTaken } from "../../src/notebook-reactive.ts";
@@ -2363,7 +2363,10 @@ export function createNotebook(root, opts = {}) {
   function setText(cell, text) {
     cell.ta.value = text;
     cell.version = Object.freeze({ text: cell.ta.value });
+    fitNote(cell);
   }
+  // (its file's text, noted when that has other line ends (nbformat.js), goes with the text it was of)
+  const fitNote = (cell) => { cell.metadata = fitSource(cell.metadata, cell.ta.value); };
   function addCell(code = "", where = null, focus = false, type = "code", id = null) {
     const el = h("div", "cell");
     el.tabIndex = -1;
@@ -2379,7 +2382,7 @@ export function createNotebook(root, opts = {}) {
     setText(cell, code);
     cell.ta.readOnly = locked();
     // (typing and execCommand edits: a new text version first)
-    cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
+    cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); fitNote(cell); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
     // (an image pasted or dropped into a Markdown cell: before the editor's own paste, which takes text only)
     el.addEventListener("paste", (e) => takeImages(cell, e), true);
     el.addEventListener("drop", (e) => takeImages(cell, e), true);
@@ -3317,7 +3320,8 @@ export function createNotebook(root, opts = {}) {
   // m with sagebrush.figures set to f in its metadata (undefined: removed), and no empty metadata left; m itself unchanged
   function withFigures(m, f) {
     const { metadata, ...r } = m;
-    const md = { ...(metadata ?? {}) }, sb = { ...(md.sagebrush ?? {}) };
+    const md = { ...(metadata ?? {}) }, sb = isObject(md.sagebrush) ? { ...md.sagebrush } : {};
+    if (f === undefined && !("figures" in sb)) return m;
     if (f === undefined) delete sb.figures;
     else sb.figures = f;
     if (Object.keys(sb).length) md.sagebrush = sb;
@@ -3507,14 +3511,14 @@ export function createNotebook(root, opts = {}) {
   function snapshot() {
     return {
       ...meta, mode,
-      cells: cells().map((c) => ({
+      cells: fitCells(cells().map((c) => ({
         ...(c.type === "markdown"
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
-      })),
+      }))),
     };
   }
   // Changes (edits, cells added, moved or removed, new output) are reported
@@ -3814,7 +3818,7 @@ export function createNotebook(root, opts = {}) {
   }
 
   function fill(cell, c) {
-    cell.metadata = c.metadata ?? null;
+    cell.metadata = fitSource(c.metadata, cell.ta.value) ?? null;
     // (a raw cell isn't rendered, but its attachments are its content as a Markdown cell's are: kept, so a save keeps
     //  them, #21909)
     if (cell.type === "raw") { cell.attachments = c.attachments ?? null; return; }
@@ -3868,7 +3872,8 @@ export function createNotebook(root, opts = {}) {
       const renumber = source === store && source?.loadRecord && !source.journaled && reactive() && !opts.readOnly &&
         given.some((c, i) => cellType(c) === "code" && (String(c.n) !== snap.cells[i].n ||
           c.outputs?.some((o) => o.output_type === "execute_result" && o.execution_count !== Number(snap.cells[i].n))));
-      if ((idsGiven || renumber) && store && !store.readOnly) { lastJson = null; schedule(); }
+      // (and a cell's file text that its text no longer is, which an older page kept: out of the stored record too)
+      if ((idsGiven || renumber || fitCells(given) !== given) && store && !store.readOnly) { lastJson = null; schedule(); }
     }); // after the observer's records for this
     reactiveLoad();
     typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
@@ -3975,6 +3980,7 @@ export function createNotebook(root, opts = {}) {
         if (b && b.code === (rc.code ?? "") && (merge || b.outputs === outputKey(rc.outputs ?? []))) { dirty = true; continue; }
         c = addCell(rc.code ?? "", prev ? { after: prev } : { first: true }, false, rc.type, rc.id);
         fill(c, rc);
+        if (c.metadata !== (rc.metadata ?? null)) dirty = true; // (an older page's file text, as below)
         prev = c.el;
         continue;
       }
@@ -3992,12 +3998,15 @@ export function createNotebook(root, opts = {}) {
       // (the base's mark, when there is a base: with equal outputs the mark merges as a field does, a change on one side
       //  kept (a run here that cleared it, its outputs the same bytes, stays cleared); with no base, either side's)
       const baseMark = b ? sbOf({ metadata: JSON.parse(b.metadata) }).hostOutputs === true : null;
-      if ("metadata" in rc) { // (TimeTravel's versions have none)
-        const lm = JSON.stringify(c.metadata ?? null), rm = JSON.stringify(rc.metadata ?? null);
-        if (lm !== rm) {
-          if (b && b.metadata === rm) dirty = true;
-          else c.metadata = rc.metadata ?? null;
-        }
+      // (the note of a file's line ends (nbformat.js) goes with the text it is of, not with the metadata's merge: an edit
+      //  there drops it, which is no change of the metadata)
+      if ("metadata" in rc && JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null)) { // (TimeTravel's versions have none)
+        const [lm, ln] = splitNote(c.metadata), [rm, rn] = splitNote(rc.metadata), [bm, bn] = b ? splitNote(JSON.parse(b.metadata)) : [];
+        const theirs = JSON.stringify(rm);
+        const changed = JSON.stringify(lm) !== theirs, mine = changed && b && JSON.stringify(bm) === theirs; // (changed here only: kept)
+        const there = rc.code ?? "", note = b && (c.ta.value === there ? bn === rn : b.code === there) ? ln : rn;
+        if (mine || note !== rn) dirty = true;
+        c.metadata = joinNote(mine ? lm : rm, note); // (dropped below if the merged text is another)
       }
       // the last run time (a cache, never a conflict): a change here only is
       // kept; otherwise the incoming one, unless it has none
@@ -4069,6 +4078,8 @@ export function createNotebook(root, opts = {}) {
         }
         if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && "metadata" in rc) dirty = true;
       } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
+      const fit = fitSource(c.metadata, c.ta.value); // (an older page's edit, which kept the file's text: not kept here)
+      if (fit !== c.metadata) { c.metadata = fit; dirty = true; }
       if (c.el.previousElementSibling !== prev) {
         if (sameOrder) dirty = true;
         else prev ? prev.after(c.el) : cellsEl.prepend(c.el);
@@ -4076,7 +4087,7 @@ export function createNotebook(root, opts = {}) {
       prev = c.el;
       if (conflictText !== null) {
         const k = addCell(conflictText, { after: c.el }, false, c.type);
-        k.metadata = { ...(c.metadata ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
+        k.metadata = { ...(fitSource(c.metadata, conflictText) ?? {}), tags: [...(c.metadata?.tags ?? []), "conflict"] };
         emit("conflict", { id: c.id, copy: k.id });
         prev = k.el;
       }
