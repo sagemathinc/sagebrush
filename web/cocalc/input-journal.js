@@ -1,6 +1,5 @@
 // One batch per open, writable project notebook. Only counts, ids and event
 // kinds cross the editor boundary. In particular, never queue an InputEvent.
-import { changedChars } from "../notebook/history.js";
 import { joinText } from "../notebook/nbformat.js";
 import { parseExact } from "../../src/exact-json.ts";
 import { leadingLines } from "../../src/leading-lines.ts";
@@ -107,11 +106,21 @@ export function errorLines(el, { mode = null, source = "", typed = source } = {}
   return found.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
 }
 
+// How many characters differ, in all, between the texts of each pair, and `plus`: counted by the history
+// (web/notebook/history.js changedChars, whose libraries load with it), so while it still opens the texts are held here,
+// in memory only, and a batch is written with the number alone.
+class Later {
+  constructor(pairs, plus) { this.pairs = pairs; this.plus = plus; }
+  count(h) { return this.pairs.reduce((n, [from, to]) => n + h.changedChars(from, to), this.plus); }
+  toJSON() { return Number.MAX_SAFE_INTEGER; } // (its place in a batch's size, never its text's)
+}
+
 /** One batch as a journal record: PatchHistory elides unchanged documents, so just one record advances, and the data is
  *  in the patch's meta only, never in versioned cells. */
 export function writeInput(h, rec) {
   const doc = h.committed();
   if (!doc) return;
+  for (const e of rec.ev) for (const [i, x] of e.entries()) if (x instanceof Later) e[i] = x.count(h);
   const key = { type: "input", id: "latest" };
   const n = (doc.getOne(key)?.n ?? 0) + 1;
   h.journal([{ ...key, n }], { input: true, rec });
@@ -157,6 +166,11 @@ export class InputJournal {
     this.last = now;
     if (event?.isTrusted === false) this.rec.untrusted++;
     this.rec.ev.push(entry);
+  }
+
+  changed(pairs, plus = 0) {
+    const n = new Later(pairs, plus), h = this.recorder.history;
+    return h ? n.count(h) : n;
   }
 
   flush() {
@@ -242,14 +256,14 @@ export class InputJournal {
   agent(name, id, from, to) {
     // (counted as the editor holds the text: its line endings normalized to \n, as a paste's are)
     const lf = (s) => String(s).replace(/\r\n?/g, "\n");
-    this.add(null, "agent:" + name, id, changedChars(lf(from), lf(to)));
+    this.add(null, "agent:" + name, id, this.changed([[lf(from), lf(to)]]));
   }
 
   // (the block editor's own keys, which change the text with no input event: a block split, joined or unmarked, #16224)
   blockKey(e, id, from, to) {
     if (from === to) return;
     const type = to.length < from.length ? (e.key === "Delete" ? "deleteContentForward" : "deleteContentBackward") : "insertParagraph";
-    this.add(e, type, id, changedChars(from, to));
+    this.add(e, type, id, this.changed([[from, to]]));
   }
 
   // (a copied or cut cell pasted as a cell: its text, as pasted text is counted, #14045)
@@ -276,15 +290,16 @@ export class InputJournal {
     try { old = sources(previous); } catch { return true; }
     const from = pairCells(old, current), changed = movedCells(from), kept = new Set(from);
     let cells = 0, chars = 0;
+    const pairs = [];
     for (const [i, c] of current.entries()) {
       const was = old[from[i]];
       if (was && was.code === c.code && was.type === c.type) continue;
       changed.add(i);
-      chars += was ? changedChars(was.code, c.code) : c.code.length;
+      if (was) pairs.push([was.code, c.code]); else chars += c.code.length;
     }
     cells = changed.size;
     for (const [j, c] of old.entries()) if (!kept.has(j)) { cells++; chars += c.code.length; }
-    if (cells) this.add(null, "outside", cells, chars, "outside Sagebrush (author unknown)");
+    if (cells) this.add(null, "outside", cells, this.changed(pairs, chars), "outside Sagebrush (author unknown)");
     return true;
   }
 }

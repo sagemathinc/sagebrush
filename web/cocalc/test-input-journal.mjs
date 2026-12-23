@@ -65,7 +65,7 @@ async function setup({ writes = true, write = true, refused = false, shared = st
   const sealed = () => segments().flatMap((b) => JSON.parse(gunzipSync(b)).envs);
   const patches = () => history.patches();
   return { store, page, doc, root, ta, edit, history, patches, advance, sealed, segments, fake,
-    bar, input: store.recorder?.input, events: () => patches().flatMap((e) => e.meta.rec.ev),
+    bar, input: store.inputJournal, events: () => patches().flatMap((e) => e.meta.rec.ev),
     text: () => bar.el.children[0].textContent, tick(ms) { now += ms; } };
 }
 let checks = 0;
@@ -411,12 +411,14 @@ await row("#16227 input while the history opens is kept, and the notice comes be
   assert.equal(t.store.recorder, null);
   assert.ok(t.text().includes(notice));
   t.edit(); await t.advance(2000); t.edit("insertText", "ab");
+  t.input.agent("test", "c1", "a bc d", "e bc f");
   t.fake.touch(path, file("aXb", "cd")); await t.store.check();
   assert.deepEqual(t.patches(), []);
   open(); await new Promise((r) => setTimeout(r));
   t.edit("insertText", "abc");
   await t.store.recorder.seal();
-  assert.deepEqual(t.sealed().flatMap((e) => e.meta.rec.ev), [[0, "insertText", "c0", 1], [0, "insertText", "c0", 2], outside(1, 1), [0, "insertText", "c0", 3]]);
+  assert.deepEqual(t.sealed().flatMap((e) => e.meta.rec.ev), [[0, "insertText", "c0", 1], [0, "insertText", "c0", 2], [0, "agent:test", "c1", 2], outside(1, 1), [0, "insertText", "c0", 3]]);
+  assert.ok(!JSON.stringify(t.sealed()).includes("bc"));
   assert.deepEqual(t.sealed().map((e) => e.meta.rec.t0), [start, start + 2000]);
 });
 await row("#16227 a history that can't open records nothing, and its notice is shown again at the next open", async () => {
