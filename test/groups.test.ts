@@ -850,13 +850,19 @@ import copy, pickle
 S = SymmetricGroup(3)
 P = PermutationGroup([(1,2,3)])
 H = S.subgroup([S((1,2,3))])
-named = [S, AlternatingGroup(4), DihedralGroup(4), CyclicPermutationGroup(4), KleinFourGroup(), TransitiveGroup(5, 3), MathieuGroup(11)]
-subs = [G.subgroup([G.gen(0)]) for G in named]
+named = [S, AlternatingGroup(4), DihedralGroup(4), CyclicPermutationGroup(4), KleinFourGroup(), TransitiveGroup(5, 3), MathieuGroup(11),
+         PSL(2,7), PGL(2,5), PSL(3,2), NumberField(x^3 - 2, 'a').galois_group()]
+subs = [K for G in named for K in [G.subgroup([G.gen(0)]), G.stabilizer(1), G.stabilizer(1).stabilizer(2)] + list(G.derived_series())]
 groups = [P, H, H.subgroup([H.gen(0)])] + named + subs
 def makes(x, first=0):
     return [copy.copy(x), copy.deepcopy(x)] + [pickle.loads(pickle.dumps(x, k)) for k in range(first, 5)]
 print(all(type(y) is type(G) and y == G and G == y and repr(y) == repr(G) and y.order() == G.order() for G in groups for y in makes(G)))
-print(all(y == G.gen(0) and y in G for G in groups for y in makes(G.gen(0), 2)))
+print(all(y == G.gen(0) and y in G for G in groups for y in makes(G.gen(0))))
+D = PermutationGroup([(1,2,3,4,5), (2,5), (6,7,8)])
+D.conjugacy_classes(); D.list()
+table = D.character_table()
+print(all(y == x1 for x1 in [D, D.gen(0), D.stabilizer(1), D.stabilizer(1).gen(0)] for y in makes(x1)))
+print(copy.copy(D).character_table() == table == D.character_table())
 class Mine(PermutationGroup):
     pass
 M = Mine([(1,2,3)])
@@ -865,8 +871,31 @@ class Tagged(PermutationGroup):
     __slots__ = ("tag",)
 T = Tagged([(1,2,3)]); T.tag = 7
 print(all(type(y) is Tagged and y == T and y.tag == 7 for y in makes(T, 2)))
+# subclasses with a state or a __reduce__ of their own
+E1 = type(P.gen(0))
+class Slot(E1):
+    __slots__ = ("tag",)
+class Listed(E1):
+    def __getstate__(self): return list(self._im)
+    def __setstate__(self, s): self._im, self._parent = tuple(s), None
+class Named(E1):
+    def __getstate__(self): return {"im": self._im}
+    def __setstate__(self, s): self._im, self._parent = s["im"], None
+class Again(PermutationGroup):
+    def __reduce__(self): return (Again, ([(1,2,3)],))
+class NoCache(PermutationGroup):
+    def __getstate__(self): return dict(self.__dict__, _cache=None)
+    def __setstate__(self, s): self.__dict__.update(s, _cache={})
+x1 = Slot([(1,2,3)]); x1.tag = 5
+mine = [x1, Listed([(1,2,3)]), Named([(1,2,3)]), Again([(1,2,3)]), NoCache([(1,2,3)])]
+print(all(type(y) is type(x) and y == x and getattr(y, "tag", 5) == 5 for x in mine for y in makes(x)))
+# a stabilizer in PSL from a pickle that has no ambient group
+K1 = PSL(2,7).stabilizer(1)
+K2 = object.__new__(type(K1))
+K2.__setstate__({k: v for k, v in K1.__dict__.items() if k != "_ambient"})
+print(str(K2)[:33], K2.order(), K2 == K1, K1 == K2)
 old = pickle.loads(b"ccopy_reg\\n_reconstructor\\n(csage_permgroup\\nPermutationGroup\\nc__builtin__\\nobject\\nNtR(dV_n\\nI3\\nsV_gens\\n(lp0\\n(I1\\nI2\\nI0\\ntasV_cache\\n(dsb.")
 print(old == P, old == H, H == old, old.cayley_graph())
 `);
-  assert.equal(out.trimEnd(), "True\nTrue\nTrue\nTrue\nTrue True False Digraph on 3 vertices");
+  assert.equal(out.trimEnd(), "True\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nPermutation Group with generators 21 True False\nTrue True False Digraph on 3 vertices");
 });
