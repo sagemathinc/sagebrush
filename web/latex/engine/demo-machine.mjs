@@ -702,8 +702,9 @@ export class Machine extends CoreMachine {
     // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
     // the document's \the was; then on to the renderer
     P.prim("appendix", function (t) {
-      const c = hasChapters(this.getS("sb:cls") ?? "") ? "chapter" : "section", r = this.counterReg(c);
-      if (r >= 0) this.regSet(r, 0, true);
+      const c = hasChapters(this.getS("sb:cls") ?? "") ? "chapter" : "section";
+      // (and the level below it, from 0 too)
+      if (this.getS("sb:cls") !== "beamer") for (const x of [c, LEVELS[LEVELS.indexOf(c) + 1]]) { const r = this.counterReg(x); if (r >= 0) this.regSet(r, 0, true); }
       this.defThe(c, "\\Alph{" + c + "}");
       // (and its format, the renderer's, marked: a group's end after it compares with this global meaning, so gives \Alph
       //  back, not the document's format from before \appendix; beamer's appendix keeps its numbers)
@@ -914,10 +915,10 @@ export class Machine extends CoreMachine {
         //  follow), still in the contents; amsbook's are numbered; scrbook's reset the counters below them all the same)
         const cls = this.getS("sb:cls") ?? "", lvl = nm === "part" && !hasChapters(cls) ? 0 : LEVELS.indexOf(nm) - 1, dr = this.counterReg("secnumdepth");
         const nonum = nm === "chapter" && !star && cls !== "amsbook" && !!this.getS("sb:matter");
-        // (past secnumdepth, not stepped either, as the renderer has it (beamer's sections are); a part is level 0 without chapters, else -1)
-        const deep = lvl > -2 && dr >= 0 && lvl > this.regGet(dr) && cls !== "beamer", cr = ctr ? this.counterReg(ctr) : -1;
+        // (past secnumdepth, not stepped either, as the renderer has it (beamer's sections are, and amsbook's chapters); a part is level 0 without chapters, else -1)
+        const deep = lvl > -2 && dr >= 0 && lvl > this.regGet(dr) && cls !== "beamer" && !(cls === "amsbook" && nm === "chapter"), cr = ctr ? this.counterReg(ctr) : -1;
         if (cr >= 0 && !star && !nonum && !deep) this.stepCounterRef(ctr);
-        else if (cr >= 0 && nonum && KOMA.test(cls)) { const v = this.regGet(cr); this.stepCounter(ctr); this.regSet(cr, v, true); }
+        else if (cr >= 0 && !star && nm === "chapter" && KOMA.test(cls)) { const v = this.regGet(cr); this.stepCounter(ctr); this.regSet(cr, v, true); }
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
         this.mark({ k: "sec", cmd: nm, star: star || (deep && nm === "part"), short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
         this.pushList(arg.concat([this.csTok("sb@eot")]));
@@ -944,6 +945,14 @@ export class Machine extends CoreMachine {
       const a = this.readArgString().trim(), d = a === "all" ? 5 : LEVELS.indexOf(a) - 1;
       if (nm[0] === "m" || !this.getS("sb:indoc")) this.setS("sb:maxnum", d, true);
       this.setDepth(d);
+    });
+    // \newtheorem{thm}[subsection]: the heading's counter steps with the theorem here too, so \thesubsection after it is its
+    //  own; then on to the renderer
+    P.prim("newtheorem", function (t) {
+      const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+      const a = this.readArgRaw(), o = this.readOptRaw(), c = o && this.toks2str(o).trim(), ch = (x) => mkChar(CAT.OTHER, x);
+      if (SECTIONS.has(c)) this.setS("sb:th:" + this.toks2str(a).trim(), c, true);
+      this.emit(t); this.pushList([...(star ? [s] : []), mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125), ...(o ? [ch(91), ...o, ch(93)] : [])]);
     });
     // amsbook's \numberwithin: of its sections within chapters, \thesection too; then on to the renderer
     P.prim("sb@numberwithin", function () {
@@ -1096,8 +1105,10 @@ export class Machine extends CoreMachine {
           this.mark({ k: "ctr", name, v: this.scanInt(), add: nm === "addtocounter" });
           return;
         }
+        const r = this.counterReg(name), was = r >= 0 ? this.regGet(r) : 0;
         this.pushArg(name); f.call(this, t);
-        const r = this.counterReg(name); if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r) });
+        // (of a counter the renderer steps where the machine doesn't, a theorem's within the equations or an align's rows: what was added)
+        if (r >= 0) this.mark({ k: "ctr", name, v: this.regGet(r), ...(nm === "addtocounter" && STEP_FOLLOWED.has(name) ? { inc: this.regGet(r) - was } : {}) });
       });
     }
     // inline verbatim: the text is kept

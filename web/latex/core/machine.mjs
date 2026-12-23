@@ -934,7 +934,8 @@ export class Machine {
       if (env === "document") { this.beginGroup("env"); this.groups[this.groups.length - 1].env = env; this.inBody = true; this.docLevel = this.groups.length; return; }
       if (VERBATIM.has(env)) { this.skipVerbatim(env); return; }
       this.beginGroup("env"); this.groups[this.groups.length - 1].env = env;
-      if (EQ_ENVS.has(env)) this.stepCounterRef("equation");
+      const own = EQ_ENVS.has(env) ? "equation" : this.getS("sb:th:" + env);
+      if (own) this.stepCounterRef(own);
       const m = this.getS("m:" + env);
       if (m !== undefined) this.back(this.csTok(env));
       else if (!this.known.has(env) && !KNOWN_ENVS.has(env)) { this.d("E-UNDEF-ENV"); this.undef.set("env:" + env, (this.undef.get("env:" + env) || 0) + 1); }

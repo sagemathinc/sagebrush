@@ -64,7 +64,7 @@ const texText = (h) => {
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
 const roman = (n) => { if (n <= 0) return ""; if (n > 4999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
-const alph = (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : String(n));
+const alph = (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : n ? String(n) : "");
 const Alph = (n) => alph(n).toUpperCase();
 // enumitem's key=value options on a list, \begin{enumerate}[label=(T\arabic*),start=6,leftmargin=*]: its label and
 // reference templates and its start, the other keys (spacing, alignment, fonts) accepted and not drawn. A part without
@@ -224,7 +224,7 @@ export function buildTree(events, items = []) {
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s") i--; if (i > 0) st.length = i; break; }
       case "verb": top().kids.push({ t: "v", text: e.text }); break;
       case "colcounter": top().counter = true; break;
-      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
+      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add, inc: e.inc }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
       case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
@@ -633,7 +633,7 @@ class Renderer {
     this.frameList = []; this.problems = []; this.lastPos = -1; this.lastFile = null; this.ov = null;
     this.ctr = { part: 0, chapter: 0, section: 0, subsection: 0, subsubsection: 0, paragraph: 0, subparagraph: 0, equation: 0, figure: 0, table: 0, footnote: 0 };
     this.appendix = false;
-    this.thmCtr = {}; this.thms = {}; this.thmStyle = "plain"; this.win = {}; this.matter = 0;
+    this.thmCtr = {}; this.thms = {}; this.thmStyle = "plain"; this.win = {}; this.pfx = {}; this.kopt = ""; this.matter = 0;
     this.labels = new Map(); this.target = { text: "", id: "", kind: "" };
     this.refs = []; this.toc = []; this.fnotes = []; this.bib = new Map(); this.bibN = 0;
     this.meta = { title: null, author: null, date: null, thanks: [] };
@@ -907,9 +907,9 @@ class Renderer {
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
         //  the enclosing enumerate of that depth)
         case "C": {
-          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = n.v;
+          if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = n.inc === undefined ? n.v : this.ctr[n.name] + n.inc;
           // (the matter switches of the classes that have them: 0 the main matter, 1 the front, 2 the back)
-          if (n.name === "sb@matter") this.matter = n.v;
+          if (n.name === "sb@matter") { this.matter = n.v; if (this.cls === "memoir") delete this.pfx.figure, delete this.pfx.table; }
           if (n.add !== undefined && this.thms.theorem) this.thmCtr.theorem = (n.add ? this.thmCtr.theorem || 0 : 0) + n.v;
           // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
           if (n.name === "secnumdepth") this.secnumdepth = n.v;
@@ -1074,14 +1074,16 @@ class Renderer {
   // (what an equation's, a figure's or a table's number begins with: \numberwithin's heading; else a chapter's, as each
   //  class prints it: amsbook none; book and report none before chapter 1; KOMA's none in the front and back matter, its
   //  equations 0.1 before chapter 1; memoir's figures and tables none in the front and back matter, else 0.1)
-  //  (a footnote's, only \numberwithin's)
+  //  (a footnote's, only \numberwithin's; memoir's matter switches give its figures' and tables' back)
   numPre(c) {
-    const w = this.win[c], eq = c === "equation", ch = this.ctr.chapter > 0, main = !this.matter;
+    const w = this.pfx[c], eq = c === "equation", ch = this.ctr.chapter > 0, main = !this.matter;
     return w || (this.book && this.cls !== "amsbook" && c !== "footnote" && (this.koma ? main && (eq || ch) : this.cls === "memoir" && !eq ? main : ch)) ? this.numOf(w || "chapter") + "." : "";
   }
   // (a heading's step: the headings' counters below it from 0, and what is numbered within it or within one of those; a
   //  chapter's, the figures, tables, footnotes and (not amsbook's) equations)
+  //  (a part's, only the theorems numbered within it)
   resets(level) {
+    if (level < 0) { for (const [k, th] of Object.entries(this.thms)) if (th.within === "part") this.thmCtr[k] = 0; return; }
     for (const k of HEADS.slice(level + 1)) this.ctr[k] = 0;
     for (const c of ["equation", "figure", "table", "footnote"]) { const w = this.win[c]; if (w ? SEC_LEVEL[w] >= level : !level && !(c === "equation" && this.cls === "amsbook")) this.ctr[c] = 0; }
     for (const [k, th] of Object.entries(this.thms)) if (SEC_LEVEL[th.within] >= level) this.thmCtr[k] = 0;
@@ -1107,8 +1109,8 @@ class Renderer {
     //  them; unmarked in the AMS classes, as their output has it)
     if (n.cmd === "thanks") { const [h, ks] = this.captured(() => this.inline(n.kids, ctx)); this.meta.thanks.push(h); this.metaSage.thanks.push(...ks); if (!this.ams()) flow.html("<sup>\u0001TK" + (this.meta.thanks.length - 1) + "\u0002</sup>", ctx.st); return; }
     const level = SEC_LEVEL[n.cmd], ams = this.ams() && n.runin === undefined;
-    let num = "", numbered = false;
-    if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); num = ARABIC_PART.test(this.cls) ? String(this.ctr.part) : roman(this.ctr.part).toUpperCase(); } }
+    let num = "", numbered = false, hide = false;
+    if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); this.resets(-1); num = this.numOf("part"); } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
     else if (n.num !== undefined) num = this.counterText(n.num);
     // (a numbered heading only to secnumdepth, as LaTeX's \@sect: past it, its counter not stepped either, so a
@@ -1118,7 +1120,7 @@ class Renderer {
     // Beamer counts even \section* and continues decimal section numbers in the appendix.
     // (\frontmatter and \backmatter: a chapter there unnumbered (demo-machine: nonum), the sections in it numbered under
     //  the chapter counter as it stands, as book's output has them)
-    else if ((this.cls === "beamer" && n.cmd === "section") || (!n.star && (n.lvl ?? level) <= this.secnumdepth && !n.nonum)) {
+    else if ((this.cls === "beamer" && n.cmd === "section") || (!n.star && ((hide = (n.lvl ?? level) > this.secnumdepth) ? this.cls === "amsbook" && !level : !n.nonum))) {
       this.ctr[n.cmd] = step(this.ctr[n.cmd]);
       this.resets(level);
       // (the document's own format for this level or one above it, \thesection as \Roman{section}: filled in from the
@@ -1137,6 +1139,7 @@ class Renderer {
     // (only a numbered heading is a label's target: a \label after a starred one, or one past secnumdepth, is the last
     //  numbered one's, as in TeX)
     if (num || numbered) { this.setTarget(num, id, n.cmd); if (num === "") this.target.empty = true; }
+    if (hide) num = "";   // (amsbook's chapter past secnumdepth: counted, not printed)
     const title = this.inline(n.kids, ctx);
     this.labelName = noHt(title);
     // (an unstarred part says "Part" with its numeral, which TeX leaves empty at 0 or less)
@@ -1144,7 +1147,10 @@ class Renderer {
     // (KOMA's chapter: its number alone, beside the title, without chapterprefix or an appendix's appendixprefix; so
     //  amsbook's back matter's)
     else if (n.cmd === "chapter") {
-      const bare = this.koma ? !RegExp("(chapter" + (this.appendix ? "|appendix" : "") + ")prefix\\b(?!=(false|no|off))").test(this.clsOpt) : this.cls === "amsbook" && this.matter > 1;
+      const last = (s, k) => s.match(RegExp("(" + k + ")prefix\\b(\\s*=\\s*\\w+)?", "g"))?.pop(), ap = this.appendix;
+      // (the last \KOMAoptions; else the class's appendixprefix for an appendix, wherever it stands, then its chapterprefix)
+      const pre = last(this.kopt, ap ? "chapter|appendix" : "chapter") || (ap && last(this.clsOpt, "appendix")) || last(this.clsOpt, "chapter");
+      const bare = this.koma ? !pre || /(false|no|off)$/.test(pre) : this.cls === "amsbook" && this.matter > 1;
       flow.block('<h1 class="chapter" id="' + id + '">' + (!num ? "" : bare ? '<span class="secnum">' + esc(num) + "</span>" : '<div class="chapnum">' + (this.appendix ? "Appendix " : "Chapter ") + esc(num) + "</div>") + title + "</h1>");
     }
     // (a run-in heading: \paragraph's, and any \@startsection's with an afterskip not above zero; in the AMS classes
@@ -1159,7 +1165,7 @@ class Renderer {
     //  would read its leading number and set the rest as text, \footnote[2a] as 2 and a stray "a") the counter, and said)
     const opt = n.short ?? "", num = /^\s*[+-]?\d+\s*$/.test(opt);
     if (!num && opt.trim()) this.problem("footnote", "\\footnote[" + opt.trim().slice(0, 40) + "]: not a number; TeX would read its leading digits and set the rest as text");
-    const k = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : this.numPre("footnote") + (this.ctr.footnote = step(this.ctr.footnote)), id = this.nid("fn");
+    const k = num ? this.numPre("footnote") + Math.max(-2147483647, Math.min(2147483647, +opt)) : this.numPre("footnote") + (this.ctr.footnote = step(this.ctr.footnote)), id = this.nid("fn");
     const save = this.target;
     this.setTarget(String(k), id, "footnote");
     const f = new Flow(false);
@@ -1494,12 +1500,13 @@ class Renderer {
     if (!th.star) {
       const key = th.shared || n.env;
       const t2 = this.thms[key] || th;
-      const w = t2.within, l = SEC_LEVEL[key];
+      const w = t2.within;
       // (\newtheorem{thm}[equation]: the equations' own counter, or a figure's or a heading's, and its number)
       if (th.shared && Object.hasOwn(this.ctr, key)) {
         num = (this.ctr[key] = step(this.ctr[key]));
-        if (l >= 0) { this.resets(l); num = this.numOf(key); } else num = this.numPre(key) + num;
-      } else num = (w ? this.numOf(w) + "." : "") + (this.thmCtr[key] = (this.thmCtr[key] || 0) + 1);
+        if (key in SEC_LEVEL) { this.resets(SEC_LEVEL[key]); num = this.numOf(key); } else num = this.numPre(key) + num;
+      }
+      else num = (w ? this.numOf(w) + "." : "") + (this.thmCtr[key] = (this.thmCtr[key] || 0) + 1);
     }
     const id = this.nid("thm");
     this.setTarget(num, id, n.env);
@@ -1871,6 +1878,7 @@ class Renderer {
   //  a theorem, an equation or a figure numbered within it is prefixed with)
   numOf(c) {
     const lv = HEADS.indexOf(c);
+    if (c === "part") return ARABIC_PART.test(this.cls) ? String(this.ctr.part) : roman(this.ctr.part).toUpperCase();
     if (lv < 0) return this.secNum(SEC_LEVEL[c] ?? 1);
     if (HEADS.slice(lv ? this.secTop() : 0, lv + 1).some((x) => Object.hasOwn(this.fmt, "the" + x))) { const f = this.evalFmt("the" + c); if (f !== null) return f; }
     return this.secNum(lv);
@@ -2270,7 +2278,7 @@ const CMDS = {
   appendix: function (nodes, i) {
     // (LaTeX's \appendix sets \thesection (\thechapter in a book) to \Alph: the machine marks that format, globally, so a
     //  group's end gives it back, not the one before \appendix)
-    this.appendix = true; if (this.book) this.ctr.chapter = 0; else if (this.cls !== "beamer") this.ctr.section = 0; return i; },
+    this.appendix = true; if (this.book) this.ctr.chapter = this.ctr.section = 0; else if (this.cls !== "beamer") this.ctr.section = this.ctr.subsection = 0; return i; },
   url: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const u = this.str(a).replace(/\\([#%&_~$])/g, "$1"); const s = safeUrl(u); flow.html(s ? '<a class="url" href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + "</a>" : '<span class="url">' + esc(u) + "</span>", ctx.st); return j; },
   nolinkurl: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="url">' + esc(this.str(a)) + "</span>", ctx.st); return j; },
   // hyperref's \hyperlink{name}{text} (a link to \hypertarget{name}{text}'s text; the kernel's \MakeLinkTarget*{name} a
@@ -2400,11 +2408,11 @@ const CMDS = {
   },
   theoremstyle: function (nodes, i) { const [a, j] = this.arg(nodes, i); const s = this.str(a).trim(); this.thmStyle = s === "definition" ? "definition" : s === "remark" ? "remark" : "plain"; return j; },
   // (KOMA's options given later, as if the class's)
-  KOMAoptions: function (nodes, i) { const [a, j] = this.arg(nodes, i); this.clsOpt += "," + this.str(a); return j; },
+  KOMAoptions: function (nodes, i) { const [a, j] = this.arg(nodes, i), o = "," + this.str(a); this.clsOpt += o; this.kopt += o; return j; },
   // (of an equation, a figure, a table, a footnote, a theorem or amsbook's section, within a heading)
   numberwithin: function (nodes, i) {
     const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), c = this.str(a).trim(), w = this.str(b).trim();
-    if (SEC_LEVEL[w] >= 0) { if (Object.hasOwn(this.thms, c)) this.thms[c].within = w; else this.win[c] = w; }
+    if (SEC_LEVEL[w] >= 0) { if (Object.hasOwn(this.thms, c)) this.thms[c].within = w; else this.win[c] = this.pfx[c] = w; }
     return j2;
   },
   DeclareMathOperator: function (nodes, i) {
