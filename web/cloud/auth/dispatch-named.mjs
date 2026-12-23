@@ -19,9 +19,9 @@ export async function dispatch(mf, url, init = {}) {
     init = { ...init, headers };
   }
   const r = await send(mf, url, init);
-  if (path === "/auth/dev" && r.status === 200 && typeof init.body === "string") {
+  if (path === "/auth/dev" && r.status === 200 && init.body) {
     const made = SESSION.exec(r.headers.getSetCookie().join("; "))?.[1];
-    if (made) accounts.set(made, JSON.parse(init.body).account_id);
+    if (made) accounts.set(made, JSON.parse(typeof init.body === "string" ? init.body : Buffer.from(init.body).toString()).account_id);
   }
   return r;
 }

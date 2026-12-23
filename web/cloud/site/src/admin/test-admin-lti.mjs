@@ -198,6 +198,9 @@ async function cases() {
     c("W3.reauth", r.status === 401 && /reauth=1/.test(r.text), `a re-authentication 6 minutes old: ${r.status}`);
     r = await post(a, "codes", { ...f });
     c("W3.no-token", r.status === 403, `no form token: ${r.status}`);
+    // (a form that names another account than the session's: said as that, with no sign-in asked for)
+    r = await post(a, "codes", { ...f }, { ...SAME, "x-sagebrush-account": "another" });
+    c("W3.account", r.status === 409 && /another account/.test(r.text) && !/sign in again/.test(r.text), `another account named: ${r.status}`);
     const other = await signIn(ADMIN);
     const t3 = (await tokens(other)).out.codes[0];
     r = await post(a, "codes", { ...f, form_token: t3 });
@@ -469,8 +472,9 @@ const CONTROLS = [
   ["K17", [[L, "a.status >= 500 ? 502 : a.status >= 400 ? a.status : 502, req.method", "200, req.method"]], ["W9.passthrough"]],
   ["K18", [[L, 'who.kind === "local" ? { reauthMs: who.created * 1000, freshUntil: who.created * 1000 + FRESH_DEFAULT_MS } : who', "who"]], ["W10.local"]],
   ["K12", [[L, '  if (bundle ? ctype !== "multipart/form-data" : ctype !== "application/x-www-form-urlencoded") return g.refuse(415, "unsupported form");\n', ""]], ["W3.ctype"]],
-  ["K2", [[L, "requireFresh(req, url.pathname, {", 'requireFresh({ method: "GET", headers: req.headers }, url.pathname, {']], ["W3.reauth", "W3.nothing", "W3.reused", "W10.local"]],
+  ["K2", [[L, "requireFresh(req, url.pathname, {", 'requireFresh({ method: "GET", headers: req.headers }, url.pathname, {']], ["W3.reauth", "W3.account", "W3.nothing", "W3.reused", "W10.local"]],
   ["K2b", [[L, "  if (stale) return", "  if (false) return"]], ["W3.reauth", "W3.nothing", "W3.reused", "W10.local"]],
+  ["K2c", [[L, "  if (stale?.status === 409) return", "  if (false) return"]], ["W3.account"]],
   ["K3", [[Q, " AND session = ?3 AND form = ?4", " AND ?3 IS NOT NULL AND form = ?4"]], ["W3.other-session", "W3.nothing", "W3.reused"]],
   ["K4", [[Q, " AND form = ?4 AND expires >= ?5", " AND ?4 IS NOT NULL AND expires >= ?5"]], ["W3.other-form", "W3.nothing", "W3.reused"]],
   ["K5", [[Q, " AND expires >= ?5 RETURNING form_id", " AND ?5 IS NOT NULL RETURNING form_id"]], ["W3.expired", "W3.nothing", "W3.reused"]],

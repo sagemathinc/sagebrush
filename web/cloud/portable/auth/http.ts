@@ -105,11 +105,13 @@ export function safeReturn(v: string | null | undefined): string | null {
 const keep = (ret: string | null) => (ret ? `<input type="hidden" name="return" value="${esc(ret)}">` : "");
 const withReturn = (path: string, ret: string | null) => (ret ? `${path}?return=${encodeURIComponent(ret)}` : path);
 
-/** `confirming`: the page is in a window a page opened to confirm the sign-in (web/auth-client/dialog.ts), which ends on
- * CONFIRMED.  The dialog's id isn't kept: there is no signed state here to carry it, and that page asks the server when
- * the person comes back to it. */
+/** `confirming`: the person confirms the sign-in they have (web/auth-client/dialog.ts), so the new session replaces it:
+ * "tab", in the page's own tab, going back to it; "window", in one the page opened, which ends on CONFIRMED. The dialog's
+ * id isn't kept: there is no signed state here to carry it, and that page asks the server when the person comes back. */
+type Confirming = "tab" | "window" | null;
+const confirmingOf = (v: string | null): Confirming => (v === "tab" || v === "window" ? v : null);
 const CONFIRMED = "<p>Thanks, it's confirmed. You can close this window and go back to Sagebrush.</p>";
-const loginPage = (signup: boolean, msg = "", ret: string | null = null, confirming = false) => page("Sign in", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<form method="post" action="/auth/login">${keep(ret)}${confirming ? `<input type="hidden" name="confirming" value="1">` : ""}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password (or one-time password)<input name="password" type="password" autocomplete="current-password" required></label><button class="go">Sign in</button></form>${signup ? `<div class="alt"><p>New here?</p><a href="${esc(withReturn("/auth/signup", ret))}">Create an account</a></div>` : ""}`);
+const loginPage = (signup: boolean, msg = "", ret: string | null = null, confirming: Confirming = null) => page("Sign in", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<form method="post" action="/auth/login">${keep(ret)}${confirming ? `<input type="hidden" name="confirming" value="${confirming}">` : ""}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password (or one-time password)<input name="password" type="password" autocomplete="current-password" required></label><button class="go">Sign in</button></form>${signup ? `<div class="alt"><p>New here?</p><a href="${esc(withReturn("/auth/signup", ret))}">Create an account</a></div>` : ""}`);
 /** Sign-up's form; the name and the address typed are kept over a refusal, the passwords never */
 const SIGNUP = (msg = "", ret: string | null = null, was: { name: string; email: string } = { name: "", email: "" }) => page("Create an account", `${msg ? `<p class="e">${esc(msg)}</p>` : ""}<form method="post" action="/auth/signup">${keep(ret)}<label>Name<input name="name" autocomplete="name" maxlength="100" value="${esc(was.name)}"></label><label>Email<input name="email" type="email" autocomplete="username" required value="${esc(was.email)}"></label><label>Password (at least 15 characters)<input name="password" type="password" autocomplete="new-password" required></label><label>The same password again<input name="confirm" type="password" autocomplete="new-password" required></label><button class="go">Create account</button></form><div class="alt"><p>Have an account already?</p><a href="${esc(withReturn("/auth/login", ret))}">Sign in</a></div>`);
 /** The name an account shows: one line of text, at most 100 characters; null for anything else */
@@ -124,7 +126,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
   const url = new URL(req.url);
   const p = url.pathname, m = req.method, db = deps.db;
   const gate = deps.gate;
-  const LOGIN = (msg = "", ret: string | null = null, confirming = false) => loginPage(!!deps.signup, msg, ret, confirming);
+  const LOGIN = (msg = "", ret: string | null = null, confirming: Confirming = null) => loginPage(!!deps.signup, msg, ret, confirming);
   const jar = cookiesOf(req);
   const pending = livePending(db, jar.get(PENDING));
   const sameOrigin = req.headers.get("origin") === deps.origin;
@@ -158,7 +160,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
   if (p.startsWith("/site-admin/")) return admin(req, url, deps);
   if (!p.startsWith("/auth/")) return null;
   if (p === "/auth/logout") return null; // core's, unchanged
-  if (p === "/auth/login" && m === "GET") return LOGIN("", safeReturn(url.searchParams.get("return")), url.searchParams.get("reauth") === "1" && url.searchParams.has("popup"));
+  if (p === "/auth/login" && m === "GET") return LOGIN("", safeReturn(url.searchParams.get("return")), url.searchParams.get("reauth") !== "1" ? null : url.searchParams.has("popup") ? "window" : "tab");
   if (p === "/auth/change-password" && m === "GET") return pending ? CHANGE("", safeReturn(url.searchParams.get("return"))) : go("/auth/login");
   if (p === "/auth/signup" && !deps.signup) return new Response("not found", { status: 404 });
   if (p === "/auth/signup" && m === "GET") {
@@ -194,7 +196,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
   if (p === "/auth/login" && m === "POST") {
     const f = await form(req);
     if (!f) return LOGIN("That form couldn't be read.");
-    const ret = safeReturn(f.get("return")), confirming = f.get("confirming") === "1";
+    const ret = safeReturn(f.get("return")), confirming = confirmingOf(f.get("confirming"));
     const email = canonEmail(f.get("email") ?? "");
     const password = f.get("password") ?? "";
     const addr = deps.addr(req);
@@ -226,7 +228,7 @@ export async function handleAuth(req: Request, deps: AuthDeps): Promise<Response
     if (s === "stale") return changed();
     if (s === "cap") return LOGIN("This account is signed in on too many devices. Sign out of one first.", ret, confirming);
     const signedIn = [cookie(SESSION, s.token, SESSION_ABS_S)];
-    return confirming ? page("Confirmed", CONFIRMED, 200, signedIn) : go(ret ?? "/", signedIn);
+    return confirming === "window" ? page("Confirmed", CONFIRMED, 200, signedIn) : go(ret ?? "/", signedIn);
   }
 
   if (p === "/auth/change-password" && m === "POST") {

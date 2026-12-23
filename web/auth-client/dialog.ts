@@ -9,7 +9,6 @@ import { CHANNEL, newId, requester, type Deps, type Dialog, type Refusal, type S
 
 /** How long a confirmed sign-in may count (web/cloud/auth/fresh-grant.ts FRESH_CHOICES); "" is the default. */
 export const DURATIONS = [["", "15 minutes"], ["8h", "8 hours"], ["24h", "24 hours"], ["72h", "72 hours"]] as const;
-const DEFAULT_MS = 15 * 60_000;
 
 /** The window's page (with the dialog's id), or this tab's (with the page to come back to). */
 export function confirmUrl(fresh: string, to: { popup: string } | { back: string }): string {
@@ -45,7 +44,7 @@ export function openDialog(w: Window, q: { id: string; refusal: Refusal; closed:
   const go = el("button", "Sign in again"), cancel = el("button", "Cancel"), here = el("a", "Continue in this tab");
   go.type = cancel.type = "button";
   // (an action with a shorter limit of its own takes no longer one)
-  const pick = el("select"), label = el("label", "Don't ask again for "), long = q.refusal.max_age_ms >= DEFAULT_MS;
+  const pick = el("select"), label = el("label", "Don't ask again for "), long = !q.refusal.own_limit;
   for (const [v, t] of DURATIONS) {
     const o = el("option", t);
     o.value = v;

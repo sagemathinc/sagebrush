@@ -154,7 +154,7 @@ try {
   ok(await until(async () => !(await dialog())), "Escape closes it as Cancel does");
 
   // (an admin's action: 5 minutes, whatever is chosen, so no choice is offered)
-  const admin = await ev("(() => { const c = openDialog(window, { id: 'x', refusal: { action: 'admin.lti', max_age_ms: 300000 }, closed() {}, recheck() {} }); const d = document.querySelector('dialog'), r = [!!d.querySelector('select'), d.getAttribute('aria-labelledby') === d.querySelector('h2').id]; c.close(); return [...r, !!document.querySelector('dialog')]; })()");
+  const admin = await ev("(() => { const c = openDialog(window, { id: 'x', refusal: { action: 'admin.lti', max_age_ms: 300000, own_limit: true }, closed() {}, recheck() {} }); const d = document.querySelector('dialog'), r = [!!d.querySelector('select'), d.getAttribute('aria-labelledby') === d.querySelector('h2').id]; c.close(); return [...r, !!document.querySelector('dialog')]; })()");
   ok(JSON.stringify(admin) === "[false,true,false]", "an action with a shorter limit offers no durations; the dialog is named by its title, and gone when closed", admin);
   ok(errors.length === 0, "no page error", errors);
   ws.close();

@@ -143,7 +143,7 @@ const asked = (method, account) => ({ method, headers: new Headers(account === u
     for (const [why, r, f] of stale) {
       const res = gate(r, f);
       const body = res && (await res.json());
-      ok(res?.status === 401 && res.headers.get("cache-control") === "no-store" && JSON.stringify(body) === JSON.stringify({ error: "fresh_auth_required", action: a.id, max_age_ms: window, reauth: "/auth/login?reauth=1" }), `${a.id}: ${why}: 401 fresh_auth_required, exactly`, body);
+      ok(res?.status === 401 && res.headers.get("cache-control") === "no-store" && JSON.stringify(body) === JSON.stringify({ error: "fresh_auth_required", action: a.id, max_age_ms: window, own_limit: a.max_age_ms !== undefined, reauth: "/auth/login?reauth=1" }), `${a.id}: ${why}: 401 fresh_auth_required, exactly`, body);
     }
     // (a long grant: 2 hours in, a fleet or key write passes, and an admin's action needs a new sign-in)
     ok((gate(now - 2 * H, now + 22 * H) === null) === (a.max_age_ms === undefined), `${a.id}: 2 hours into a 24-hour grant ${a.max_age_ms === undefined ? "passes" : "is refused"}`);

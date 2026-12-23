@@ -222,6 +222,7 @@ export async function handleLti(req: Request, url: URL, env: { LTI_ADMIN?: LtiAd
   // (server.ts has already refused, and recorded, an account that isn't an admin's, however old its sign-in.
   // A page's form, so the refusal is a page: the gate's status, and where to sign in again)
   const stale = requireFresh(req, url.pathname, { ...freshOf(g.who), accounts: [g.who.id] }, g.now() * 1000);
+  if (stale?.status === 409) return g.refuse(409, "this page was for another account than the one signed in now; nothing was changed. Open it again");
   if (stale) return g.refuse(stale.status, `sign in again first (within 5 minutes): ${reauthLink(g.who.kind)}`);
   const ctype = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   const len = req.headers.get("content-length");

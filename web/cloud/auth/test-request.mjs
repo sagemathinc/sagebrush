@@ -1,40 +1,67 @@
 // ci: checks.3 order=137 runner=bun
-// Tests for the one request path of sensitive actions (web/auth-client/request.ts), with every outside part a fake:
-// what is sent, when the dialog opens, and that nothing is repeated but for the same account, confirmed, once.
-import { ACCOUNT_HEADER, CHANNEL, covers, newId, requester } from "./request.ts";
+// Tests for the one request path of sensitive actions (web/auth-client/request.ts), against the real gate (sensitive.ts), its
+// window and channel fakes: what is sent, when the dialog opens, and that nothing is repeated but for the same account, confirmed, once.
+import { ACCOUNT_HEADER, CHANNEL, covers, newId, requester } from "../../auth-client/request.ts";
+import { freshCovers, requireFresh } from "./sensitive.ts";
 
 let n = 0, bad = 0;
 const ok = (c, what, got) => { n++; if (!c) { bad++; console.log("FAIL", what, got === undefined ? "" : JSON.stringify(got)); } };
 const tick = async (k = 20) => { for (let i = 0; i < k; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); };
 const json = (status, b) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-const STALE = { error: "fresh_auth_required", action: "sync.delete", max_age_ms: 900_000, reauth: "/auth/login?reauth=1" };
+const MIN = 60_000;
 
-// a server whose session (account, confirmed sign-in) the test changes, and a page around the requester
+// a server that judges with the real gate (sensitive.ts), whose session (account, sign-in, grant) and clock the test
+// changes, and a page around the requester
 function world() {
-  const w = { session: { accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: null, freshLeftMs: 0 }, sent: [], ran: [], dialogs: [], hear: new Set(), asked: 0, builds: 0, holdSession: null, max: 900_000, ids: 0 };
-  const fresh = () => covers(w.session, w.session.accounts[0], { action: "", max_age_ms: w.max });
+  const w = { now: 1_800_000_000_000, session: { accounts: ["A", "hash-of-A"], reauthMs: null, freshUntil: null }, sent: [], ran: [], dialogs: [], hear: new Set(), asked: 0, builds: 0, holdSession: null, ids: 0 };
   w.fetch = async (url, init) => {
-    const named = init.headers.get(ACCOUNT_HEADER);
-    w.sent.push({ url, named, body: init.body, credentials: init.credentials });
-    if (named !== w.session.accounts[0]) return json(409, { error: "account_mismatch" });
-    if (!fresh()) return json(401, { ...STALE, max_age_ms: w.max });
-    w.ran.push({ account: w.session.accounts[0], body: init.body });
+    w.sent.push({ url, named: init.headers.get(ACCOUNT_HEADER), body: init.body, credentials: init.credentials });
+    const no = requireFresh({ method: init.method, headers: init.headers }, url, w.session, w.now);
+    if (no) return no;
+    w.ran.push({ account: w.session.accounts[0], url, body: init.body });
     return json(200, { ok: true });
   };
+  // (as GET /api/share/session answers it)
+  w.said = () => ({ accounts: w.session.accounts, confirmedAgoMs: w.session.reauthMs === null ? null : w.now - w.session.reauthMs, freshLeftMs: freshCovers(w.session, w.now) ? w.session.freshUntil - w.now : 0 });
   w.req = requester({
     fetch: w.fetch,
-    session: async () => { w.asked++; const s = w.session; if (w.holdSession) await w.holdSession; return s; },
+    session: async () => { w.asked++; const s = w.said(); if (w.holdSession) await w.holdSession; return s; },
     open: (q) => { const x = { ...q, open: true, close() { x.open = false; } }; w.dialogs.push(x); return x; },
     listen: (on) => { w.hear.add(on); return () => w.hear.delete(on); },
     newId: () => `id${++w.ids}`,
   });
   w.say = (m) => { for (const on of [...w.hear]) on(m); };
-  w.go = (account = "A", tag = "x") => w.req(account, () => ({ url: "/api/sync/v1/delete", init: { method: "POST", body: `${tag}${++w.builds}` } }));
-  w.confirm = (account = "A") => { w.session = { accounts: [account, "hash-of-" + account], confirmedAgoMs: 5, freshLeftMs: 899_995 }; };
+  w.go = (account = "A", tag = "x", url = "/api/sync/v1/delete") => w.req(account, () => ({ url, init: { method: "POST", body: `${tag}${++w.builds}` } }));
+  /** the person signs in as `account`, `ago` ms before now, for a sign-in that counts for `grant` ms */
+  w.confirm = (account = "A", ago = 5, grant = 15 * MIN) => { w.session = { accounts: [account, "hash-of-" + account], reauthMs: w.now - ago, freshUntil: w.now - ago + grant }; };
   w.hint = (id) => w.say({ type: CHANNEL, id, ok: true });
   return w;
 }
+const settled = (p) => Promise.race([p.then((r) => (r.kind === "answer" ? r.response.status : r.kind)), tick().then(() => "waiting")]);
 
+{ // a longer choice: what the person chose decides, not the refusal's default 15 minutes
+  const w = world();
+  const p = w.go(); await tick();
+  w.confirm("A", 20 * MIN, 24 * 60 * MIN); w.dialogs[0].recheck();
+  ok((await settled(p)) === 200 && w.ran.length === 1 && w.sent.length === 2, "24 hours chosen, back 20 minutes later with no message: done once", [await settled(p), w.sent.length]);
+}
+{ // two actions with different limits at one dialog: each is repeated only when its own limit is met
+  const w = world();
+  const del = w.go("A", "d"), adm = w.go("A", "a", "/api/admin/grants"); await tick();
+  ok(w.dialogs.length === 1, "two limits: one dialog");
+  w.confirm("A", 6 * MIN); w.dialogs[0].recheck();
+  const first = [await settled(del), await settled(adm)];
+  ok(JSON.stringify(first) === '[200,"waiting"]' && w.dialogs[0].open && w.sent.length === 3, "signed in 6 minutes ago: the deletion runs; the admin's action, which needs 5, still waits and isn't sent", [first, w.sent.length]);
+  w.confirm(); w.hint("id1");
+  ok((await settled(adm)) === 200 && !w.dialogs[0].open && w.ran.length === 2 && w.sent.length === 4, "signed in again: the admin's action runs once, the dialog closed, the deletion not repeated", w.sent.length);
+}
+{ // the same, closed instead: only the one still waiting is cancelled
+  const w = world();
+  const del = w.go("A", "d"), adm = w.go("A", "a", "/api/admin/grants"); await tick();
+  w.confirm("A", 6 * MIN); w.dialogs[0].recheck(); await tick();
+  w.dialogs[0].closed();
+  ok((await settled(del)) === 200 && (await settled(adm)) === "cancelled" && w.sent.length === 3, "closed with one still waiting: that one is cancelled, never sent");
+}
 { // fresh already: one request, no dialog
   const w = world(); w.confirm();
   const r = await w.go();
@@ -45,7 +72,7 @@ function world() {
   const w = world();
   const p = w.go(); await tick();
   ok(w.dialogs.length === 1 && w.ran.length === 0, "a stale session: a dialog, nothing done");
-  ok(w.dialogs[0].refusal.action === "sync.delete" && w.dialogs[0].refusal.max_age_ms === 900_000, "the dialog is told the action and its window");
+  ok(w.dialogs[0].refusal.action === "sync.delete" && w.dialogs[0].refusal.max_age_ms === 900_000 && w.dialogs[0].refusal.own_limit === false, "the dialog is told the action and its window");
   w.confirm(); w.hint("id1");
   const r = await p;
   ok(r.kind === "answer" && r.response.status === 200 && w.ran.length === 1 && w.sent.length === 2, "confirmed: done once", w.sent.length);
@@ -107,7 +134,7 @@ function world() {
   w.confirm(); w.hint("id1");
   await Promise.all([a, b]);
   ok(w.ran.length === 2 && w.ran.map((x) => x.body[0]).sort().join("") === "ab", "each done once", w.ran);
-  w.session = { accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: null, freshLeftMs: 0 };
+  w.session = { accounts: ["A", "hash-of-A"], reauthMs: null, freshUntil: null };
   const c = w.go(); await tick();
   ok(w.dialogs.length === 2 && w.dialogs[1].id !== w.dialogs[0].id, "the next dialog has its own id");
   w.hint("id1"); await tick();
@@ -121,7 +148,7 @@ function world() {
 { // still refused after confirming (an admin's window): returned, no second dialog
   const w = world();
   const real = w.fetch; let k = 0;
-  const req = requester({ fetch: async (u, i) => { k++; await real(u, i); return json(401, STALE); }, session: async () => w.session, open: (q) => { w.dialogs.push(q); return { close() {} }; }, listen: () => () => {}, newId });
+  const req = requester({ fetch: async (u, i) => { k++; await real(u, i); return json(401, { error: "fresh_auth_required", action: "x", max_age_ms: 900_000, own_limit: false }); }, session: async () => w.said(), open: (q) => { w.dialogs.push(q); return { close() {} }; }, listen: () => () => {}, newId });
   const p = req("A", () => ({ url: "/x", init: {} })); await tick();
   w.confirm(); w.dialogs[0].recheck();
   const r = await p;
@@ -129,14 +156,14 @@ function world() {
 }
 { // other 401s aren't this refusal, and a caller must name an account
   const w = world();
-  for (const b of [{ error: "sign in first" }, null, { error: "fresh_auth_required" }]) {
+  for (const b of [{ error: "sign in first" }, null, { error: "fresh_auth_required" }, { error: "fresh_auth_required", action: "x", max_age_ms: 1 }]) {
     const req = requester({ fetch: async () => json(401, b), session: async () => null, open: () => { throw new Error("opened"); }, listen: () => () => {}, newId });
     ok((await req("A", () => ({ url: "/x", init: {} }))).kind === "answer", "another 401 is the caller's", b);
   }
   ok(await w.go("").then(() => false, () => true) && w.sent.length === 0, "no account: refused before anything is sent");
 }
 { // the window: an admin's 5 minutes, whatever the grant
-  const q = { action: "admin.grants", max_age_ms: 300_000 };
+  const q = { action: "admin.grants", max_age_ms: 300_000, own_limit: true };
   ok(covers({ accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: 300_000, freshLeftMs: 1 }, "A", q) && !covers({ accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: 300_001, freshLeftMs: 1e7 }, "A", q), "the action's own window");
   ok(!covers({ accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: 1, freshLeftMs: 0 }, "A", q) && !covers({ accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: null, freshLeftMs: 9 }, "A", q), "an ended grant, or none, covers nothing");
   ok(covers({ accounts: ["A", "hash-of-A"], confirmedAgoMs: 1, freshLeftMs: 1 }, "hash-of-A", q), "a page that knows its account by its hash");

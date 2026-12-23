@@ -64,10 +64,10 @@ export function freshCovers(s: FreshSession, now: number, maxAgeMs = FRESH_MAX_M
   return freshUntil <= reauthMs + FRESH_MAX_MS && now <= freshUntil && now - reauthMs <= maxAgeMs && reauthMs <= now + FRESH_SKEW_MS;
 }
 
-/** The one refusal's body: the action refused, how old a sign-in may be when nothing longer was chosen, and where to
- * confirm it. */
+/** The one refusal's body: the action refused, how old a sign-in may be when nothing longer was chosen, whether that is
+ * the action's own limit (whatever was chosen) or only the default, and where to confirm it. */
 export const freshRefusalBody = (a: SensitiveAction) =>
-  ({ error: "fresh_auth_required", action: a.id, max_age_ms: a.max_age_ms ?? FRESH_DEFAULT_MS, reauth: "/auth/login?reauth=1" });
+  ({ error: "fresh_auth_required", action: a.id, max_age_ms: a.max_age_ms ?? FRESH_DEFAULT_MS, own_limit: a.max_age_ms !== undefined, reauth: "/auth/login?reauth=1" });
 /** The one refusal: 401 fresh_auth_required. */
 export const freshRefusal = (a: SensitiveAction): Response =>
   refuse(401, freshRefusalBody(a));
