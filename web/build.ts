@@ -58,6 +58,7 @@ const LATEX_BUNDLES = [
   ["comments-doc.ts", "sagebrush-latex-comments-doc.js"],
   ["comments.ts", "sagebrush-latex-comments.js"],
   ["doc.ts", "sagebrush-latex-doc.js"],
+  ["engine/exam.mjs", "sagebrush-latex-exam.js"],
   ["engine/figures.mjs", "sagebrush-latex-figures.js"],
   ["engine/frontmatter.mjs", "sagebrush-latex-frontmatter.js"],
   ["engine/geometry.mjs", "sagebrush-latex-geometry.js"],
@@ -534,7 +535,7 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; algorithms.mjs on a pseudocode or algorithm package; PythonTeX's results pass,
+  // fetched when a document has a tikzpicture; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
   for (const [entry, name] of LATEX_BUNDLES) {
