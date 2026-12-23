@@ -206,6 +206,12 @@ ${await mat.outputs[0].text()}
 return exports.deflate;
 })({})`;
   library = libChunks(lib, recordings, buildId, readPackages(join(here, "..")));
+  // Include the JIT in the broker allowlist, engine, app and offline lists
+  // through the same file map as library chunks, outside all mode starts.
+  const { jitChunk } = await import("./jit-chunk.mts");
+  const jit = await jitChunk();
+  library.manifest.jit = jit.ref;
+  library.chunks.set(jit.ref.file, jit.bytes);
   const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, library.chunks.keys(), tz.ref);
   writeFileSync(join(DIST, "runner-fetch.json"), JSON.stringify(list) + "\n");
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
@@ -307,12 +313,18 @@ const result = await Bun.build(<any>{
       name: "node-shims",
       setup(build) {
         build.onResolve({ filter: /^(node:)?(fs|vm|path|os|crypto)$/ }, (args) => ({ path: join(here, "shims", shims[args.path.replace(/^node:/, "")]) }));
+        build.onResolve({ filter: /^\.\/load$/ }, (args) => {
+          if (args.importer.endsWith("/jit/dispatch.ts")) return { path: join(here, "jit-load.ts") };
+        });
         build.onResolve({ filter: /^pako\/lib\/deflate$/ }, () => ({ path: join(here, "shims", "deflate.ts") }));
         build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") }));
       },
     },
   ],
 });
+for (const f of Object.keys(result.metafile.inputs)) {
+  if (/(^|\/)jit\/(?!dispatch\.ts$|state\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
+}
 // The console (xterm.js), loaded only when it is opened.
 const consoleResult = await Bun.build(<any>{
   metafile: true,

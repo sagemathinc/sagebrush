@@ -4740,7 +4740,13 @@ def _divided(r, n):
         # divisor (an array of counts, a ddof-derived number) takes the general path)
         return float64(float.__truediv__(r, n))
     # (converted as an array cast converts: a NaN quotient (an empty slice's) into an integer dtype is NumPy's value)
-    return asarray(r / n).astype(r.dtype)[()]
+    q = r / n
+    # Keep the division above for its warnings and errstate. A zero sum over
+    # zero elements produces a negative quiet NaN in NumPy's float64 loop.
+    # JS can lose the sign when the quotient passes through an array.
+    if type(r) is float64 and type(n) is int and not n and r == 0:
+        return float64("-nan")
+    return asarray(q).astype(r.dtype)[()]
 
 
 def _mean0(a, axis=None, dtype=None, out=None, keepdims=_NoValue, *, where=_NoValue):
@@ -5470,7 +5476,10 @@ def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
         s = sort(_axes_last(a, ax), axis=-1)
     n = s.shape[-1]
     k = n // 2
-    r = asarray(_mean0(s[..., k:k + 1] if n % 2 else s[..., _builtins.max(k - 1, 0):k + 1], axis=-1))
+    r = _mean0(s[..., k:k + 1] if n % 2 else s[..., _builtins.max(k - 1, 0):k + 1], axis=-1)
+    if not n and not keepdims and type(r) is float64:
+        return r
+    r = asarray(r)
     if n and s.dtype.kind in "fc":
         r = where(isnan(s[..., -1]), s[..., -1], r)
     if keepdims:

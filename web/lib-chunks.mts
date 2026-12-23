@@ -51,6 +51,8 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
+  /** compiler code, only on a decorated call */
+  jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
 };

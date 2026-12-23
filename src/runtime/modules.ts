@@ -65,6 +65,7 @@ export function isBuiltinModule(name: string): boolean {
   return Object.hasOwn(factories, name);
 }
 
+export const mathIntrinsics = new WeakMap<object, string>();
 export function newBuiltinModule(name: string, fill: (m: any) => void) {
   factories[name] = fill;
 }
@@ -247,6 +248,7 @@ export function importModule(name: string): any {
       throw e;
     }
     checkModuleArity(m);
+    if (name === "math") for (const k of Object.keys(m)) if (typeof m[k] === "function") mathIntrinsics.set(m[k], k);
     // Attach public documentation to the final callable, including functions whose argument checks were
     // installed by the module itself. No private runtime slots or catalog internals become Python attributes.
     for (const k of Object.keys(m)) {
