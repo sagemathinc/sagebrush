@@ -36,6 +36,11 @@ export const SENSITIVE: readonly SensitiveAction[] = Object.freeze([
   { id: "fleet.host_grant", methods: ["POST"], path: /^\/api\/fleet\/v1\/hosts\/[^/]+\/grants$/, example: "/api/fleet/v1/hosts/h1/grants" },
   { id: "fleet.pair_approve", methods: ["POST"], path: /^\/api\/fleet\/v1\/pairings\/approve$/, example: "/api/fleet/v1/pairings/approve" },
   { id: "e2e.volume_key_put", methods: ["PUT"], path: /^\/api\/sync\/v1\/e2e\/volume-key\/[^/]+$/, example: "/api/sync/v1/e2e/volume-key/v1" },
+  { id: "sync.delete", methods: ["POST"], path: /^\/api\/sync\/v1\/delete$/, example: "/api/sync/v1/delete", names_account: true },
+  { id: "sync.grant_make", methods: ["POST"], path: /^\/api\/sync\/v1\/grants$/, example: "/api/sync/v1/grants", names_account: true },
+  // (a new token for a grant; revoking one only takes access away, and never waits for a sign-in)
+  { id: "sync.grant_rotate", methods: ["POST"], path: /^\/api\/sync\/v1\/grants\/[^/]+\/rotate$/, example: "/api/sync/v1/grants/abcdefghijkl/rotate", names_account: true },
+  { id: "share.delete_everything", methods: ["POST"], path: /^\/api\/share\/delete-everything$/, example: "/api/share/delete-everything", names_account: true },
   { id: "admin.grants", methods: "*", path: /^\/api\/admin\/grants(\/|$)/, example: "/api/admin/grants", max_age_ms: ADMIN_MAX_AGE_MS },
   { id: "admin.classes", methods: "*", path: /^\/api\/admin\/classes(\/|$)/, example: "/api/admin/classes", max_age_ms: ADMIN_MAX_AGE_MS },
   { id: "admin.lti", methods: ["POST"], path: /^\/admin\/lti(\/|$)/, example: "/admin/lti/codes", max_age_ms: ADMIN_MAX_AGE_MS },

@@ -14,6 +14,7 @@ import ts from "typescript-api";
 import { AUTH_SKEW_MS } from "../fleet/writers.ts";
 import { FRESH_DEFAULT_MS, FRESH_MAX_MS } from "./fresh-grant.ts";
 import { ACCOUNT_HEADER, ADMIN_MAX_AGE_MS, FRESH_SKEW_MS, freshCovers, judge, requireFresh, SENSITIVE, sensitiveAction } from "./sensitive.ts";
+import * as sender from "./dispatch-named.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 let failures = 0, count = 0;
@@ -36,14 +37,11 @@ const NOT_SENSITIVE = {
   // sync
   "/api/sync/v1/e2e/chain": "appends an entry an enrolled device signed; the session alone can't make one",
   "/api/sync/v1/e2e/keyring/(\\d{1,15})$": "reads the account's own keyring, sealed to its devices",
-  "/api/sync/v1/grants": "makes and lists the account's own agents' grants: its dialog has no sign-in step yet",
   "/api/sync/v1/grants/": "the prefix of the account's own agents' grants",
   "/api/sync/v1/grants/log": "reads the account's own agents' log",
-  "/api/sync/v1/grants/([a-z2-7]{12})/(revoke|rotate)$": "ends or renews the secret of one of the account's own agents' grants",
-  "/api/sync/v1/delete": "deletes the account's own synced copy: its dialog has no sign-in step yet",
+  "/api/sync/v1/grants/([a-z2-7]{12})/(revoke|rotate)$": "the router's one pattern for both: rotate is sync.grant_rotate; revoke only takes access away",
   "/api/admin/client-floor": "always answers 503",
   // sharing
-  "/api/share/delete-everything": "deletes the account's own shared pages: its dialog has no sign-in step yet",
   "/api/admin/": "the prefix the router answers 404 under, past the grant and class routes",
   // the staff pages
   "/admin": "the staff pages' prefix: reads only, behind their own sign-in age (site/src/admin/server.ts FRESH_SECONDS)",
@@ -108,7 +106,7 @@ const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(joi
   //  in the fleet's own check at the write)
   const calls = (re) => sources.filter(({ f }) => f !== "web/cloud/auth/sensitive.ts").flatMap(({ f, text }) => { const n = [...text.matchAll(re)].length; return n ? [`${f} ${n}`] : []; }).sort();
   const gates = calls(/\brequireFresh\(/g), judges = calls(/\bfreshCovers\(/g);
-  ok(JSON.stringify(gates) === JSON.stringify(["web/cloud/fleet/pairing.ts 1", "web/cloud/fleet/person.ts 1", "web/cloud/share/grants.ts 1", "web/cloud/site/src/admin/lti.ts 1", "web/cloud/sync/server.ts 1"]), "requireFresh is called once in each router that serves a sensitive action", gates);
+  ok(JSON.stringify(gates) === JSON.stringify(["web/cloud/fleet/pairing.ts 1", "web/cloud/fleet/person.ts 1", "web/cloud/share/grants.ts 1", "web/cloud/share/server.ts 1", "web/cloud/site/src/admin/lti.ts 1", "web/cloud/sync/server.ts 1"]), "requireFresh is called once in each router that serves a sensitive action", gates);
   ok(JSON.stringify(judges) === JSON.stringify(["web/cloud/fleet/person.ts 1", "web/cloud/share/server.ts 1"]), "freshCovers is called only by the gate, the fleet's check at the write (reauthCovers) and the session's own answer (/api/share/session)", judges);
   // (the census on fixtures: each way of naming a new route is seen, and what isn't a route isn't)
   for (const src of ['if (p === "/api/x/v1/keys") {}', "if (p === `/api/x/v1/tokens`) {}", "p.startsWith(`/api/billing/${id}`)", "const path = `/api/projects/${projectId}/keys`;", "f(`/api/projects/${a}/files/${b}/purge?x=1`)", 'const path = "/api/projects/" + (id + "/members");', String.raw`/^\/api\/x\/([a-z]+)\/purge$/.exec(p)`, 'const P = "/admin/members";'])
@@ -123,16 +121,18 @@ const asked = (method, account) => ({ method, headers: new Headers(account === u
   const now = 1_800_000_000_000, H = 3600_000;
   ok(new Set(SENSITIVE.map((a) => a.id)).size === SENSITIVE.length, "every action has its own id");
   // (the table itself: a new, changed or removed action is a reviewed change here too)
-  const table = SENSITIVE.map((a) => `${a.id} ${a.methods === "*" ? "*" : a.methods.join(",")} ${a.example} ${a.max_age_ms ?? "grant"}`);
+  const table = SENSITIVE.map((a) => `${a.id} ${a.methods === "*" ? "*" : a.methods.join(",")} ${a.example} ${a.max_age_ms ?? "grant"}${a.names_account ? " named" : ""}`);
   const want = [
     "fleet.chain POST /api/fleet/v1/chain grant", "fleet.host_grant POST /api/fleet/v1/hosts/h1/grants grant", "fleet.pair_approve POST /api/fleet/v1/pairings/approve grant",
     "e2e.volume_key_put PUT /api/sync/v1/e2e/volume-key/v1 grant",
+    "sync.delete POST /api/sync/v1/delete grant named", "sync.grant_make POST /api/sync/v1/grants grant named", "sync.grant_rotate POST /api/sync/v1/grants/abcdefghijkl/rotate grant named",
+    "share.delete_everything POST /api/share/delete-everything grant named",
     "admin.grants * /api/admin/grants 300000", "admin.classes * /api/admin/classes 300000", "admin.lti POST /admin/lti/codes 300000",
   ];
   ok(JSON.stringify(table) === JSON.stringify(want), "SENSITIVE is exactly this table", table);
   for (const a of SENSITIVE) {
     const m = a.methods === "*" ? "GET" : a.methods[0], window = a.max_age_ms ?? FRESH_DEFAULT_MS;
-    const gate = (reauthMs, freshUntil, method = m, path = a.example) => requireFresh(asked(method), path, { reauthMs, freshUntil, accounts: ["me", "hash-of-me"] }, now);
+    const gate = (reauthMs, freshUntil, method = m, path = a.example) => requireFresh(asked(method, a.names_account ? "me" : undefined), path, { reauthMs, freshUntil, accounts: ["me", "hash-of-me"] }, now);
     ok(sensitiveAction(m, a.example) === a && SENSITIVE.filter((b) => b.path.test(a.example)).length === 1, `${a.id}: its example is its own path, and no other action's`);
     ok(gate(now - window, now - window + FRESH_DEFAULT_MS) === null, `${a.id}: a sign-in exactly ${window} ms old, inside its grant, passes`);
     const stale = [
@@ -164,6 +164,11 @@ const asked = (method, account) => ({ method, headers: new Headers(account === u
     if (a.methods !== "*") ok(gate(null, null, "GET") === null, `${a.id}: a read of the same path isn't the action`);
   }
   ok(requireFresh(asked("POST", "another"), "/api/fleet/v1/pairings/lookup", { reauthMs: null, freshUntil: null, accounts: ["me"] }, now) === null, "a path that isn't an action passes with no confirmed sign-in, whatever account it names");
+  // (the other tests' sender, which names the account as a page does)
+  const names = SENSITIVE.filter((a) => a.names_account);
+  ok(sender.ACCOUNT_HEADER === ACCOUNT_HEADER && names.every((a) => a.methods.join() === "POST") && JSON.stringify(names.map((a) => String(a.path))) === JSON.stringify(sender.NAMED.map(String)), "dispatch-named.mjs names the account for exactly the actions that need it");
+  // (what only takes access away never waits for a sign-in)
+  for (const [m, p] of [["POST", "/api/sync/v1/grants/abcdefghijkl/revoke"], ["GET", "/api/sync/v1/grants/log"], ["POST", "/api/fleet/v1/host/revoke"], ["POST", "/api/remote/v1/revoke"]]) ok(sensitiveAction(m, p) === null, `${m} ${p} is no sensitive action`);
   ok(ADMIN_MAX_AGE_MS === 300_000 && SENSITIVE.filter((a) => a.id.startsWith("admin.")).every((a) => a.max_age_ms === ADMIN_MAX_AGE_MS), "every admin action needs a sign-in at most 5 minutes old");
   ok(FRESH_SKEW_MS === AUTH_SKEW_MS, "the skew is the fleet's");
   ok(freshCovers({ reauthMs: now, freshUntil: now }, now) && !freshCovers({ reauthMs: now, freshUntil: now }, now + 1), "a grant covers its last millisecond and no more");

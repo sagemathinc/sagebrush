@@ -530,7 +530,11 @@ const allow = await allowTable();
   const erin = await signerSignIn("user_01ERIN", "session_erin1");
   const erinApp = await appSignIn("user_01ERIN", "session_erinapp");
   const [erow] = await sessions("token_hash = ?1", sha(tokenOf(erin.cookie)));
-  const purge = await pub("/api/share/delete-everything", { method: "POST", headers: { cookie: erinApp.cookie, origin: APP_ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete" }) });
+  const purging = () => pub("/api/share/delete-everything", { method: "POST", headers: { cookie: erinApp.cookie, origin: APP_ORIGIN, "content-type": "application/json", "x-sagebrush-account": erow.account_id }, body: JSON.stringify({ confirm: "delete" }) });
+  const unconfirmed = await purging();
+  ok(unconfirmed.status === 401 && (await jsonOf(unconfirmed))?.action === "share.delete_everything" && (await fleetSession(erin.cookie)).status === 200 && (await sessions("account_id = ?1", erow.account_id)).length === 2, "G8: with an ordinary sign-in, deleting everything asks for a new one and ends nothing", unconfirmed.status);
+  await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(sha(tokenOf(erinApp.cookie)), Date.now()).run();
+  const purge = await purging();
   ok(purge.status === 200 && (await fleetSession(erin.cookie)).status === 401 && (await sessions("account_id = ?1", erow.account_id)).length === 0, "G8: deleting everything (purge) ends the signer session", purge.status);
   // (a sign-in that started before the sign-out everywhere makes no signer session: the barrier, as for the app's)
   const frank = await signerSignIn("user_01FRANK", "session_frank1");
