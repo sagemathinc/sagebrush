@@ -5881,22 +5881,35 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
     return avg
 
 
+def _number_array(x):
+    # (x as an array for cov or gradient, which compute with floats where NumPy keeps objects, a Fraction or a large
+    # integer; a list of integers beyond 2**53, which the runtime has no int64 array for, as floats too. Text and None
+    # are refused, as their arithmetic would be)
+    try:
+        a = asarray(x)
+    except NotImplementedError:
+        return asarray(x, dtype=float64)
+    if a.dtype.kind != "O":
+        return a
+    for v in a.flat:
+        if v is None or isinstance(v, (str, bytes)):
+            raise TypeError("unsupported operand type(s) for -: '%s' and '%s'" % (type(v).__name__, type(v).__name__))
+    return a.astype(float64)
+
+
 def cov(m, y=None, rowvar=True, bias=False, ddof=None, fweights=None, aweights=None, *, dtype=None):
     # (cov and corrcoef ported from NumPy 2.5.1's, numpy/lib/_function_base_impl.py, BSD 3-Clause; NOTICE.md)
     if ddof is not None and ddof != int(ddof):
         raise ValueError("ddof must be integer")
-    m = asarray(m)
+    m = _number_array(m)
     if m.ndim > 2:
         raise ValueError("m has more than 2 dimensions")
     if y is not None:
-        y = asarray(y)
+        y = _number_array(y)
         if y.ndim > 2:
             raise ValueError("y has more than 2 dimensions")
     if dtype is None:
         dtype = result_type(m, float64) if y is None else result_type(m, y, float64)
-        if dtype.kind == "O":
-            # (numbers as objects, a Fraction or a large integer: taken as floats, where NumPy keeps objects)
-            dtype = float64
 
     X = array(m, ndmin=2, dtype=dtype)
     if not rowvar and m.ndim != 1:
@@ -7765,7 +7778,7 @@ def _gradient_edge(out, i, v):
 def gradient(f, *varargs, axis=None, edge_order=1):
     # (ported from NumPy 2.5.1's, numpy/lib/_function_base_impl.py, BSD 3-Clause; NOTICE.md: in f's own dtype when it
     # is floating or complex, float64 for any other; dates are not supported here)
-    f = asanyarray(f)
+    f = _number_array(f)
     axes = tuple(range(f.ndim)) if axis is None else _normalize_axis_tuple(axis, f.ndim)
     n = len(varargs)
     if n == 0:
@@ -7776,15 +7789,15 @@ def gradient(f, *varargs, axis=None, edge_order=1):
         # (each spacing a scalar, or 1-D coordinates as long as its axis)
         steps = list(varargs)
         for i, x in enumerate(steps):
-            x = asanyarray(x)
+            x = _number_array(x)
             if x.ndim == 0:
                 continue
             if x.ndim != 1:
                 raise ValueError("distances must be either scalars or 1d")
             if len(x) != f.shape[axes[i]]:
                 raise ValueError("when 1d, distances must match the length of the corresponding dimension")
-            if x.dtype.kind in "iuO":
-                # (float64, so that small integers do not wrap in diff; objects, a Fraction or a large integer, too)
+            if x.dtype.kind in "iu":
+                # (float64, so that small integers do not wrap in diff)
                 x = x.astype(float64)
             dx = diff(x)
             steps[i] = dx[0] if _all0(dx == dx[0]) else dx
@@ -7795,7 +7808,7 @@ def gradient(f, *varargs, axis=None, edge_order=1):
 
     otype = f.dtype
     if otype.kind not in "fc":
-        if otype.kind in "iuO":
+        if otype.kind in "iu":
             f = f.astype(float64)
         otype = float64
 

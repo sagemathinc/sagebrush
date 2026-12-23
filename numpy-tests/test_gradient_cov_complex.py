@@ -69,6 +69,19 @@ for f in ([1, 2, 4], np.array([1, 2, 4], np.float32), [[1, 2, 4], [2, 5, 9], [3,
 show("Fraction coords", lambda: np.gradient([1., 2, 4], [Fraction(1, 2), 1, 2]))
 show("Decimal step", lambda: np.gradient([1., 2, 4], Decimal(2)))
 show("big coords", lambda: np.gradient([1., 2, 4], [0, 1, 2 ** 64]))
+LARGE = [2 ** 62, 2 ** 62 + 4, 3]
+show("large integers", lambda: np.gradient(LARGE, [0, 1, 3]))
+show("large coords", lambda: np.gradient([1, 2, 4], [0, 2 ** 60, 2 ** 62]))
+show("cov of large integers", lambda: np.cov(LARGE) / 2. ** 120)
+show("cov with large integers", lambda: np.cov([[1, 2, 4]], LARGE) / 2. ** 120)
+show("corrcoef with large integers", lambda: np.corrcoef([1, 2, 4j], LARGE))
+for v in (["1", "2"], [1, None], [b"1", b"2"]):
+    for g in (np.cov, np.corrcoef, np.gradient):
+        try:
+            g(np.array(v, object))
+            print(v, g.__name__, "accepted")
+        except TypeError:
+            print(v, g.__name__, "TypeError")
 show("object data", lambda: np.gradient(np.array([1, 2.5, 4], object)))
 show("Fraction data", lambda: np.gradient([Fraction(1, 2), 3, 5], [0, 1, 3]))
 show("the input is kept", lambda: (lambda a: (np.gradient(a), a))(np.array([1, 2j, 4])))
