@@ -246,6 +246,8 @@ row("eig-A2", lambda: (lambda w, v: (check("eig-A2-w", cx(np.sort_complex(w)), 1
 row("eigvals-G6", lambda: check("eigvals-G6", cx(np.sort_complex(linalg.eigvals(G6))), 1e-12, 1e-12))
 # (eigenvectors up to their signs, which LAPACK's drivers choose differently)
 ck("eigh-S2", lambda: np.concatenate([linalg.eigh(S2)[0], np.abs(linalg.eigh(S2)[1]).ravel()]), 1e-14, 1e-15)
+for lower in (False, True):
+    ck("eigh-lower-%s" % lower, lambda: linalg.eigh([[1., 0.], [2., 1.]], lower=lower)[0], 1e-14)
 ck("eigh-upper", lambda: np.concatenate([linalg.eigh([[2.0, 1.0], [7.0, 2.0]], lower=False)[0],
                                          np.abs(linalg.eigh([[2.0, 1.0], [7.0, 2.0]], lower=False)[1]).ravel()]),
    1e-14, 1e-15)
