@@ -68,10 +68,42 @@ test("loops, conditions, indexing and calls: the interpreter's answers, compiled
   assert.match(r.report, /s16: 0 compiled calls, 1 interpreted.*\n.*not compiled: it changes an array's size/);
 });
 
+test("integers round and saturate as the interpreter's; arrays grow on assignment", async () => {
+  const cases: [call: string, fn: string, want: string][] = [
+    // (MathWorks' page on integer arithmetic: to the nearest whole number, a half away from zero, and within the class)
+    ["n1(int8(100))", "function r = n1(a) %#jit\nr = [a+a, -a-a, a*0.025, -a*0.025, a/int8(8), a/0, a*0.5e-9];\nend", "int8 [1 7]: 127 -128 3 -3 13 127 0"],
+    ["n2(5)", "function r = n2(n) %#jit\nr = zeros(1,n,'uint8'); for k = 1:n, r(k) = 100*k - 150.5; end\nend", "uint8 [1 5]: 0 50 150 250 255"],
+    ["n3([1 2 3])", "function s = n3(v) %#jit\ns = int32(0); for k = 1:numel(v), s = s + v(k) / 2; end\nend", "int32 [1 1]: 4"],
+    ["n4(uint8([200 100]))", "function s = n4(v) %#jit\nw = v; for k = int32(1):int32(2), w(k) = w(k) + v(k); end, s = double(w(1)) + double(w(2));\nend", "double [1 1]: 455"],
+    ["n5(int16(7))", "function r = n5(a) %#jit\nr = [mod(a,4), idivide(a,int16(2)), bitand(a,5), bitshift(a,2), max(a,9.6), intmin('int16'), abs(intmin('int16'))];\nend", "int16 [1 7]: 3 3 5 28 10 -32768 32767"],
+    ["n6(4)", "function x = n6(n) %#jit\nx = []; for k = 1:n, x(end+1) = k^2; end, x(7) = 1;\nend", "double [1 7]: 1 4 9 16 0 0 1"],
+    ["n7(3)", "function y = n7(n) %#jit\nfor k = 1:n, y(k,2) = k; end\nend", "double [3 2]: 0 0 0 1 2 3"],
+    ["n8([1;2])", "function x = n8(x) %#jit\nx(end+1) = 3; x(end+1) = 4;\nend", "double [4 1]: 1 2 3 4"],
+    ["n9(40)", "function n = n9(m) %#jit\nx = true(1,2); for k = 1:m, x(end+1) = mod(k,3); end, n = 0; for t = x, if t, n = n + 1; end, end\nend", "double [1 1]: 29"],
+  ];
+  const r = await both(cases.map(([c]) => `sh(${c});`).join("\n") + "\n" + cases.map(([, f]) => f).join("\n") + "\n" + show);
+  assert.deepEqual(lines(r), cases.map(([, , w]) => w));
+  for (const [c] of cases) assert.match(r.report, new RegExp(`^${c.split("(")[0]}: 1 compiled calls, 0 interpreted calls, 0 given up$`, "m"));
+});
+
+test("integers and growing arrays: the cases a review found", async () => {
+  const cases: [call: string, body: string, want: string][] = [
+    ["r1(uint8(5))", "r = +x;", "uint8 [1 1]: 5"], ["r2(int8([-128 7]))", "r = +x;", "int8 [1 2]: -128 7"], ["r3(true)", "r = +x;", "double [1 1]: 1"],
+    ["r4(-0)", "r = x^int8(-1);", "int8 [1 1]: -128"], ["r5(-0)", "r = 1/bitshift(x,1);", "double [1 1]: Inf"],
+    // (a variable without a value has none in its own subscript either: the interpreter's answer, whatever it is)
+    ["r6(3)", "y(length(y)+1) = x; r = y;", "Unrecognized function or variable 'y'."], ["r7(3)", "for k = 1:x, r(end+1) = k; end", "double [1 3]: 1 2 3"],
+    ["r8(3)", "if x > 5, r = 'abc'; else, r = x; end", "double [1 1]: 3"], ["r9(3)", "r = 'abc';", "char [1 3]: 97 98 99"],
+  ];
+  const r = await both(cases.map(([c]) => `try, sh(${c}); catch e, disp(e.message); end`).join("\n") + "\n" +
+    cases.map(([c, b]) => `function r = ${c.split("(")[0]}(x) %#jit\n${b}\nend\n`).join("") + show);
+  assert.deepEqual(lines(r), cases.map(([, , w]) => w));
+  for (const n of ["r1", "r2", "r3", "r5", "r7"]) assert.match(r.report, new RegExp(`^${n}: 1 compiled calls, 0 interpreted calls, 0 given up$`, "m"));
+});
+
 test("every built-in it compiles, with no argument to four: the interpreter's answer or error", async () => {
   // (the names from the compiler's own table, so that a new one is tested too; numbers, arrays, integers, and a text last)
   const names = [...new Set([...Object.keys(BUILTINS), ...Object.keys(CONSTANTS), ...Object.keys(INLINE), ...Object.keys(TESTS)])];
-  assert.ok(names.length > 40, `${names.length} built-ins`);
+  assert.ok(names.length > 55, `${names.length} built-ins`);
   const args = [["2.5", "3", "2", "1"], ["[1 -2 3]", "2", "3", "1"], ["int8(7)", "int8(2)", "2", "1"], ["3", "2", "'int32'"], ["int8(7)", "2", "'floor'", "3"], ["2", "'int32'"], ["'int32'"], ["true", "2", "1"]];
   const calls: string[] = [], fns: string[] = [];
   for (const f of names) {
@@ -113,11 +145,11 @@ test("what the compiled code gives up on, the interpreter answers: errors, growt
   const calls = ["range([1 2 3])", "zero([1 2 3])", "half([1 2 3])", "grow([1 2 3])", "root(-4)", "pw(-8)", "unset(-1)", "never(0)", "nan(NaN)", "sizes([1 2 3])", "fails(3)", "missing()"];
   const r = await both(calls.map((c) => `try, sh(${c}); catch e, disp(e.message); end`).join("\n") + "\n" +
     f("range", "r = 0; for k = 1:4, r = r + x(k); end") + f("zero", "r = 0; for k = 0:2, r = r + x(k); end") + f("half", "r = x(1.5);") +
-    f("grow", "for k = 1:5, x(k) = k; end, r = x;") + f("root", "r = sqrt(x);") + f("pw", "r = x^(1/3);") +
+    f("grow", "for k = 1:5, x(k,2) = k; end, x(16) = 1; r = x;") + f("root", "r = sqrt(x);") + f("pw", "r = x^(1/3);") +
     f("unset", "if x > 0, y = 1; end, r = y;") + f("never", "for k = 1:x, end, r = k;") + f("nan", "if x, r = 1; else, r = 2; end") +
     f("sizes", "r = x + [1 2];") + f("fails", "r = x; if x > 2, error('too big: %d', x); end") + f("missing", "r = x + 1;") + show);
   assert.match(r.out, /Index exceeds the number of array elements/);
-  assert.match(r.out, /double \[1 5\]: 1 2 3 4 5/);
+  assert.match(r.out, /grow array along ambiguous dimension/);
   assert.match(r.out, /double \[0 0\]:/);
   assert.match(r.out, /too big: 3/);
   // (each was compiled, and gave its call back: but missing, whose argument is never there)
@@ -125,7 +157,7 @@ test("what the compiled code gives up on, the interpreter answers: errors, growt
 });
 
 test("a function that keeps giving up is left to the interpreter", async () => {
-  const r = await both("s = 0; for k = 1:20, s = s + numel(g([1 2], k)); end, sh(s);\nfunction x = g(x, k) %#jit\nx(k + 2) = 1;\nend\n" + show);
+  const r = await both("s = 0; for k = 1:20, s = s + numel(g([1 2], k)); end, sh(s);\nfunction x = g(x, k) %#jit\nx = k; for c = [1 2;3 4], x = x + 1; end\nend\n" + show);
   assert.match(r.report, /^g: 0 compiled calls, 20 interpreted calls, 4 given up$/m);
 });
 
@@ -271,8 +303,8 @@ test("a signalling NaN is made quiet where the interpreter does", async () => {
 
 test("random programs: compiled and interpreted agree", async () => {
   let compiled = 0;
-  await Promise.all([1, 2, 3, 4].map(async (seed) => {
-    const src = spawnSync(process.execPath, [FUZZ, String(seed), "8"], { encoding: "utf8" }).stdout;
+  await Promise.all([1, 2, 3, 4, 5, 6].map(async (seed) => {
+    const src = spawnSync(process.execPath, [FUZZ, String(seed), "8", ...(seed % 2 ? ["int"] : [])], { encoding: "utf8" }).stdout;
     const { report } = await both(src);
     compiled += report.match(/compiled, giving/g)?.length ?? 0;
   }));

@@ -31,6 +31,7 @@ const tagName = (v: Value) => `k${v.id}`;
 /** A JS literal for a constant of type `t`. */
 function lit(x: unknown, t: Ty): string {
   if (t.k === "none" && x === null) return "null";
+  if (t.k === "opaque" && typeof x === "string") return JSON.stringify(x);
   if (t.k !== "scalar") return refuse(`a constant of a ${t.k}`);
   if (t.rep === "bool") {
     if (typeof x !== "boolean") return refuse("a bool constant that is not a boolean");

@@ -28,6 +28,22 @@ last column is the interpreted time over the second compiled call's.
 | fib | 40 ms | 2.0 ms | 0.3 ms | 122 |
 | simpson | 7287 ms | 144.0 ms | 128.1 ms | 57 |
 
+## Integers and growing arrays
+
+`integers.m` times eight more loops the same way (`integers.m` in place of `loops.m` above): appending with `x(end+1)`,
+filling a new variable, and arithmetic in integer classes.
+
+| loop | interpreted | first call, compiled | second call, compiled | times faster |
+| --- | --- | --- | --- | --- |
+| append | 976 ms | 19.9 ms | 7.25 ms | 135 |
+| primes | 386 ms | 7.1 ms | 1.06 ms | 364 |
+| intsum | 2779 ms | 3.1 ms | 0.79 ms | 3517 |
+| satur | 945 ms | 2.1 ms | 0.32 ms | 2953 |
+| hash | 2598 ms | 4.0 ms | 0.50 ms | 5195 |
+| blur8 | 928 ms | 4.2 ms | 0.94 ms | 988 |
+| fillnew | 186 ms | 7.3 ms | 3.97 ms | 47 |
+| bits | 796 ms | 4.4 ms | 0.69 ms | 1153 |
+
 ## The numbl corpus
 
 `SAGEBRUSH_MATLAB_JIT=force node scripts/test-numbl-corpus.mjs` runs the corpus (`upstream/numbl`) with every

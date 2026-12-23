@@ -1,12 +1,27 @@
 {
- "src/jit/matlab-ops.ts :: length :: const arity: Record<string, number> = { numel: 1, length: 1, isempty: 1, mod: 2, rem: 2, max: 2, min: 2 }; #0": {
+ "src/jit/matlab-ops.ts :: length :: const arity: Record<string, number> = { numel: 1, length: 1, isempty: 1, mod: 2, rem: 2, max: 2, min: 2, bitand: 2, bitor: 2, bitxor: 2, bitshift: 2, double: 1, logical: 1 }; #0": {
   "class": "none",
   "owner": "jit phase 2 (design/jit.md)",
-  "reason": "MATLAB functions max and min and how many arguments each compiled function takes; no resource limit"
+  "reason": "MATLAB functions max and min, intmax and intmin, class ranges and how many arguments each compiled function takes; no resource limit"
+ },
+ "src/jit/matlab-ops.ts :: length :: intmax: (ts: Ty[], args: Inst[]) => limit(\"intmax\", args, \"hi\"), #0": {
+  "class": "none",
+  "owner": "jit phase 2 (design/jit.md)",
+  "reason": "MATLAB functions max and min, intmax and intmin, class ranges and how many arguments each compiled function takes; no resource limit"
+ },
+ "src/jit/matlab-ops.ts :: length :: intmin: (ts: Ty[], args: Inst[]) => limit(\"intmin\", args, \"lo\"), #0": {
+  "class": "none",
+  "owner": "jit phase 2 (design/jit.md)",
+  "reason": "MATLAB functions max and min, intmax and intmin, class ranges and how many arguments each compiled function takes; no resource limit"
  },
  "src/jit/matlab-ops.ts :: length :: max: (ts: Ty[]) => numbers(\"max\", ts, (_: Ctx, a: number, b: number) => (a !== a ? b : b !== b ? a : a >= b ? a : b)), #0": {
   "class": "none",
   "owner": "jit phase 2 (design/jit.md)",
   "reason": "MATLAB functions max and min and how many arguments each compiled function takes; no resource limit"
+ },
+ "src/jit/matlab-ops.ts :: limit :: function limit(f: string, args: Inst[], which: \"lo\" | \"hi\"): Resolution { #0": {
+  "class": "none",
+  "owner": "jit phase 2 (design/jit.md)",
+  "reason": "MATLAB functions max and min, intmax and intmin, class ranges and how many arguments each compiled function takes; no resource limit"
  }
 }

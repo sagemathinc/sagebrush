@@ -1,7 +1,8 @@
 // The JavaScript of a MATLAB instruction (src/jit/emit-js.ts): plain double arithmetic, which is MATLAB's, and
 // checked element loads and stores of a column-major array, whose buffer and sizes are kept in locals of their own.
-import { type Block, type Inst, type Param, type Ty, type Value, successors } from "./ir";
+import { type Block, type Inst, type Param, type ScalarTy, type Ty, type Value, successors, tyKey } from "./ir";
 import { refuse } from "./infer";
+import { INTS, numberIn } from "./matlab-ops";
 
 /** An array value's locals: its buffer, its first element's place, its rows, columns and number of elements. */
 export function arrayLocals(v: Value, name: (v: Value) => string) {
@@ -60,14 +61,21 @@ const SIGN: Record<string, string> = { add: "+", sub: "-", mul: "*", div: "/", l
 export function matlabInst(i: Inst, h: Host): string[] {
   const a = i.args, v = h.name(i), t = h.type(i), note = (i as any).note ?? {};
   const logical = (x: Value) => { const y = h.type(x); return y.k === "scalar" && y.rep === "bool"; };
-  if (typeof i.imm === "function") {
+  if (typeof i.imm === "function" && i.op !== "store") {
     if (a.some(h.isUnion) && i.op === "call") return refuse("an argument that is a double or a logical");
     if (h.isUnion(i) && i.op !== "call") return refuse(`${i.op} giving a double or a logical`);
     const run = `${v} = ${h.konst(i.imm)}(c${a.map((x) => ", " + h.name(x)).join("")});`;
     return h.isUnion(i) ? [run, `${h.tag(i)} = c.rk;`] : [run];
   }
   switch (i.op) {
-    case "add": case "sub": case "mul": case "div": return [`${v} = ${h.num(a[0])} ${SIGN[i.op]} ${h.num(a[1])};`];
+    case "add": case "sub": case "mul": case "div": {
+      const int = t.k === "scalar" ? INTS[t.rep] : undefined;
+      // (two integers of the class: their exact result, or one far past its bounds)
+      if (int) return [`${v} = ${h.num(a[0])} ${SIGN[i.op]} ${h.num(a[1])}${i.op === "mul" ? " + 0" : ""};`, `if (${v} > ${int.hi}) ${v} = ${int.hi}; else if (${v} < ${int.lo}) ${v} = ${int.lo};`];
+      return [`${v} = ${h.num(a[0])} ${SIGN[i.op]} ${h.num(a[1])};`];
+    }
+    // (the number, in the class its rule gives it)
+    case "callRuntime": return [`${v} = ${h.num(a[0])};`];
     case "cmp": return [`${v} = ${h.num(a[0])} ${SIGN[note.rel]} ${h.num(a[1])};`];
     case "neg": return [`${v} = -${h.num(a[0])};`];
     case "copy": return t.k === "arr" ? [`${v} = H.copy(${h.name(a[0])});`] : [`${v} = ${h.name(a[0])};`, ...(h.isUnion(i) ? [`${h.tag(i)} = ${h.tag(a[0])};`] : [])];
@@ -99,19 +107,20 @@ export function matlabInst(i: Inst, h: Host): string[] {
       return [check, `${v} = ${t.k === "scalar" && t.rep === "bool" ? `${e} !== 0` : e};`];
     }
     case "store": {
-      const [check, at] = place(a[0], a.slice(1, -1)), x = a[a.length - 1];
-      // (a logical array stays one: the number becomes a logical)
-      if ((h.type(a[0]) as any).el.rep === "bool" && !logical(x)) return [check, `if (${h.name(x)} !== ${h.name(x)}) H.bail("NaN as a logical");`, `${h.name(a[0])}d[${at}] = ${h.name(x)} !== 0;`];
-      return [check, `${h.name(a[0])}d[${at}] = ${logical(x) || h.isUnion(x) ? `+${h.name(x)}` : h.name(x)};`];
+      // (outside the array: it grows, and its locals follow)
+      const ix = a.slice(1, -1), [, at, test] = place(a[0], ix), x = a[a.length - 1], el = (h.type(a[0]) as { el: ScalarTy }).el;
+      const same = tyKey(h.type(x)) === tyKey(el), to = same ? null : numberIn(el), n = h.num(x);
+      return [`if (!(${test})) { ${h.konst(i.imm)}(c, ${[a[0], ...ix].map(h.name).join(", ")}); ${arrayLocals(a[0], h.name).set[0]} }`,
+        `${h.name(a[0])}d[${at}] = ${to ? `${h.konst(to)}(${n})` : n};`];
     }
     default: return refuse(`${i.op} in MATLAB code`);
   }
-  // (the element's place, after a check that each subscript is a whole number within the array: growth and errors are
-  //  the interpreter's)
-  function place(arr: Value, ix: Value[]): [string, string] {
+  // (the element's place, after a check that each subscript is a whole number within the array: errors are the
+  //  interpreter's)
+  function place(arr: Value, ix: Value[]): [check: string, at: string, test: string] {
     const A = h.name(arr), ks = ix.map(h.name);
     const within = (k: string, n: string) => `${k} >= 1 && ${k} <= ${n} && Math.floor(${k}) === ${k}`;
-    if (ks.length === 1) return [`if (!(${within(ks[0], A + "n")})) H.bail("index out of range");`, `${A}o + ${ks[0]} - 1`];
-    return [`if (!(${within(ks[0], A + "m")} && ${within(ks[1], A + "c")})) H.bail("index out of range");`, `${A}o + (${ks[1]} - 1) * ${A}m + ${ks[0]} - 1`];
+    const test = ks.length === 1 ? within(ks[0], A + "n") : `${within(ks[0], A + "m")} && ${within(ks[1], A + "c")}`;
+    return [`if (!(${test})) H.bail("index out of range");`, ks.length === 1 ? `${A}o + ${ks[0]} - 1` : `${A}o + (${ks[1]} - 1) * ${A}m + ${ks[0]} - 1`, test];
   }
 }
