@@ -1131,6 +1131,9 @@ by number and label, closing them), `_steps.py` (`drawstyle=`) and `_live.py`'s 
 are ported from matplotlib 3.11.1's `_AxesBase.__init__`, `Artist._update_props`, `pyplot.figure`, `pyplot.close`,
 `Line2D.set_drawstyle` and `QuadContourSet._contour_args`: their orders, rules and error messages. The changes (clause 3
 below): rewritten over Sagebrush's axes options and figure list, and values Sagebrush can't draw refused.
+`lib/matplotlib/_boxstyles.py` (the outlines of a text's `bbox=`: circle, ellipse, larrow, rarrow, darrow, round4,
+sawtooth and roundtooth) is ported from matplotlib 3.11.1's `patches.BoxStyle`: their parameters, defaults and error
+messages. The changes (clause 3 below): rewritten to give an SVG path instead of a `Path`.
 
 Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved
 
