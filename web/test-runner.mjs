@@ -375,6 +375,15 @@ try {
   // engine and Sage's part below, fetched by the page and handed through the
   // frame; web/lib-lazy.ts)
   ok((await run("import heapq\nprint(heapq.nsmallest(2, [3, 1, 2]))")).includes("[1, 2]"), "a library module imported later: its chunk through the frame");
+  // (SciPy 1.18.1: scipy advertises ndimage before loading it. Even fetching
+  // mod-scipy for integrate should leave ndimage's source on the server.)
+  const ndFetches = () => libFetched.filter((g) => g === "mod-scipy-ndimage").length;
+  const listed = (await run("import scipy, sys\nimport scipy.integrate\nprint('ndimage' in dir(scipy), 'scipy.ndimage' in sys.modules)")).trim();
+  ok(listed === "True False" && ndFetches() === 0, "scipy and scipy.integrate leave ndimage unloaded: " + listed);
+  const filtered = (await run("nd = scipy.ndimage\nprint(nd.maximum_filter1d([1, 4, 2, 0], 3).tolist())")).trim();
+  ok(filtered === "[4, 4, 4, 2]" && ndFetches() === 1, "attribute access fetches mod-scipy-ndimage once: " + filtered);
+  const same = (await run("import scipy.ndimage as direct\nfrom scipy import ndimage\nprint(nd is ndimage is direct)")).trim();
+  ok(same === "True" && ndFetches() === 1, "both imports reuse scipy.ndimage: " + same);
   // (a package's submodule under a library package: scipy is lib/'s, scipy.io
   // @sagebrush/scipy-io's, found by its full name; its chunk through the frame)
   const deflates = () => libFetched.filter((g) => g === "mod-mat-deflate-js").length;

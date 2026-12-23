@@ -541,6 +541,8 @@ class FractionFieldElement:
         return F.fraction_field()(F(n) * F(b), F(d) * F(a))
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if isinstance(o, QuotientElement):
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
@@ -569,7 +571,8 @@ class FractionFieldElement:
             return False
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         n, d = self._num, self._den
