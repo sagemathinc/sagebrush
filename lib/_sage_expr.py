@@ -1124,6 +1124,11 @@ class Expression:
                 if equal is not None:
                     return equal == (op == "==")
             raise
+        except TypeError:
+            # An element of a number field without an embedding is not in SR.
+            if op in ("==", "!=") and hasattr(other, "_K"):
+                return op == "!="
+            raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.
             if op in ("==", "!=") and _algebraic(other) and "F3:log" in self._s:
