@@ -158,6 +158,7 @@ __all__ = [
     "block_diagonal_matrix",
     "column_matrix",
     "kernel",
+    "transpose",
     "Rational",
     "Integer",
     "ZZ",
@@ -236,6 +237,7 @@ __all__ = [
     "Partition",
     "Partitions",
     "Compositions",
+    "DisjointUnionEnumeratedSets",
     "Set",
     "Subsets",
     "Combinations",
@@ -5994,22 +5996,34 @@ def _side_by_side(v):
         return None
     reprs = [repr(x) for x in v]
     if not any("\n" in r for r in reprs):
+        if type(v) is list and sum(map(len, reprs)) + 2 * len(v) > 79:
+            return "[%s]" % ",\n ".join(reprs)
         return None
     blocks = [r.split("\n") for r in reprs]
-    h = max(len(b) for b in blocks)
-    widths = [max(len(l) for l in b) for b in blocks]
+    # Sage wraps a row of matrices before it exceeds 70 columns
+    # (including two columns between adjacent items).
+    widths = [max(map(len, b)) for b in blocks]
     rows = []
-    for i in range(h):
-        line = ""
-        for k, b in enumerate(blocks):
-            off = h - len(b)
-            line += (b[i - off] if i >= off else "").ljust(widths[k])
-            if k < len(blocks) - 1:
-                line += ", " if i == h - 1 else "  "
-        rows.append(line)
-    width = max(len(r) for r in rows)
+    start = 0
+    while start < len(blocks):
+        end, width = start, 0
+        while end < len(blocks) and (end == start or width + widths[end] <= 70):
+            width += widths[end] + 2
+            end += 1
+        h = max(len(b) for b in blocks[start:end])
+        for i in range(h):
+            parts = []
+            for k in range(start, end):
+                b = blocks[k]
+                off = h - len(b)
+                parts.append((b[i - off] if i >= off else "").ljust(widths[k]))
+            rows.append((", " if i == h - 1 else "  ").join(parts))
+        if end < len(blocks):
+            rows[-1] += ","
+            rows.append("")
+        start = end
     o, c = ("(", ")") if type(v) is tuple else ("[", "]")
-    return o + "\n" + "\n".join(r.ljust(width) for r in rows) + "\n" + c
+    return o + "\n" + "\n".join(rows) + "\n" + c
 
 
 def _sorted_dict_repr(d, seen=()):
