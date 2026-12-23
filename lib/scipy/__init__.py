@@ -1,4 +1,4 @@
-"""A small part of SciPy for Sagebrush in the browser: scipy.io's MATLAB
+"""A small part of SciPy for Sagebrush in the browser: scipy.fft, scipy.io's MATLAB
 files, Matrix Market arrays and WAV audio, scipy.constants (CODATA, units), scipy.integrate (odeint, solve_ivp, quad,
 simpson, ...), scipy.interpolate (interp1d, CubicSpline, PchipInterpolator,
 PPoly), scipy.linalg (eig, solve, lu, qr, expm, ...), scipy.optimize
