@@ -4598,6 +4598,8 @@ export function createNotebook(root, opts = {}) {
       if (f) return key === shown ? f.error : Object.assign(new Error(`${f.sent?.name ?? "a notebook"}, a notebook you left: ${f.error?.message ?? f.error}`), { left: key });
       return unkept.get(key)?.error ?? null;
     },
+    /** Resolves once no save of the notebook or file `key` (its store's id or saveKey) is under way. */
+    async settled(key) { while (unsettled.has(key)) await unsettled.get(key); },
     /** Replace what `st` holds with `write()`, in its turn: after the saves of that notebook still under way (else one
      *  of them, older, would land over it), and before any later save or opening of it. Resolves as `write` does. */
     replaceStored(st, write) {
