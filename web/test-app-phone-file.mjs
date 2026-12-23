@@ -224,12 +224,13 @@ try {
 
   // a failed save of the file shown, then Save As onto that same file: written, and no copy left behind; and one failed,
   // retried while the file is being opened again: a copy, never written under the page reading it
-  const allCopies = () => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").getAll(); g.onsuccess = () => { ok(g.result.flatMap((n) => (n.cells ?? []).map((c) => c.code)).filter((c) => /^(four|five)$/.test(c)).join()); r.result.close(); }; }; })`);
+  const allCopies = () => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const g = r.result.transaction("notebooks").objectStore("notebooks").getAll(); g.onsuccess = () => { ok(g.result.flatMap((n) => (n.cells ?? []).map((c) => c.code)).filter((c) => /^(four|five|six|seven)$/.test(c)).join()); r.result.close(); }; }; })`);
   await ev(`(() => { window.__TAURI__.fs.writeTextFile = async () => { throw new Error("disk full"); }; return 1; })()`);
   await openFile("/phone/nb/doc.ipynb", "doc");
   await typeIn("four");
   await until(`/not saved/.test(document.querySelector("#saved")?.textContent ?? "")`, 5000);
-  await ev(`(window.__TAURI__.fs.writeTextFile = window.__write, 1)`);
+  // (the disk has room again only once Save As itself writes, the cells locked: the failed save isn't sent again before)
+  await ev(`(window.__TAURI__.fs.writeTextFile = async (p, t) => { if (!document.querySelector(".cell textarea")?.readOnly) throw new Error("disk full"); return window.__write(p, t); }, 1)`);
   await menu("saveas");
   await until(`window.__phone.files.get("/phone/nb/doc.ipynb").includes("four") && !${title}.readOnly`, 15000);
   await menu("new");
@@ -248,6 +249,17 @@ try {
   await until(`${title}.value === "doc" && !${title}.readOnly`, 15000);
   const reading = { file: (await settle()).file, copies: await allCopies() };
   check(reading.file === "four" && reading.copies === "five", "a failed save retried while its file is being opened again: kept as a copy, the file as the page read it: " + JSON.stringify(reading));
+
+  // a failed save, its file then written by Save As from another notebook and left too: neither is shown, the newer stays
+  await failing("six");
+  await ev(`(window.__TAURI__.fs.writeTextFile = window.__write, 1)`);
+  await typeIn("seven");
+  await menu("saveas");
+  await until(`${title}.value === "doc" && !${title}.readOnly`, 15000);
+  await menu("new");
+  await until(`${title}.value !== "doc" && !${title}.readOnly`, 15000);
+  const neither = { file: (await settle()).file, copies: await allCopies() };
+  check(neither.file === "seven" && neither.copies.split(",").includes("six"), "a failed save whose file was replaced by Save As, neither shown any more: the newer stays, the older is a copy: " + JSON.stringify(neither));
 
   // a notebook kept in the browser, saved as a file while its cell runs: what the cell then writes goes beside that file
   await menu("new");
