@@ -44,11 +44,11 @@ test("plot_surface's strides and counts, a NaN height (its patch kept without th
 });
 
 test("a 3-D Axes is drawn: its description, the surface's patches, tick and axis labels (turned along their axis); its 2-D plotting methods and errorbar (matplotlib's 3-D signature, not drawn yet), polar and unknown projections refused", () => {
-  const out = run("import matplotlib.pyplot as plt, numpy as np\nfig = plt.figure()\nax = fig.add_subplot(projection='3d')\nX, Y = np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 5))\nax.plot_surface(X, Y, X * Y)\nax.plot_wireframe(X, Y, X * Y + 1, rstride=2, cstride=2)\nax.set_xlabel('x'); ax.set_zlabel('height')\nsvg = fig._svg()\nprint(fig.description())\nprint(svg.count('fill=\"#'), '>1.0</text>' in svg, '>height</text>' in svg, 'rotate(' in svg)\nfor name, call in ((\"plot\", lambda: ax.plot([0, 1], [0, 1], [0, 1])), (\"errorbar\", lambda: ax.errorbar([1], [2], [3], 0.5)), (\"polar\", lambda: plt.figure().add_subplot(projection='polar')),\n                   (\"unknown\", lambda: plt.subplot(projection='bogus'))):\n    try:\n        call()\n    except Exception as e:\n        print(name, type(e).__name__, e)");
+  const out = run("import matplotlib.pyplot as plt, numpy as np\nfig = plt.figure()\nax = fig.add_subplot(projection='3d')\nX, Y = np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 5))\nax.plot_surface(X, Y, X * Y)\nax.plot_wireframe(X, Y, X * Y + 1, rstride=2, cstride=2)\nax.set_xlabel('x'); ax.set_zlabel('height')\nsvg = fig._svg()\nprint(fig.description())\nprint(svg.count('fill=\"#'), '>1.0</text>' in svg, '>height</text>' in svg, 'rotate(' in svg)\nfor name, call in ((\"text\", lambda: ax.text(0, 0, 0, 's')), (\"errorbar\", lambda: ax.errorbar([1], [2], [3], 0.5)), (\"polar\", lambda: plt.figure().add_subplot(projection='polar')),\n                   (\"unknown\", lambda: plt.subplot(projection='bogus'))):\n    try:\n        call()\n    except Exception as e:\n        print(name, type(e).__name__, e)");
   assert.equal(out,
     "Plot: 3-D axes: surface of 16 patches, wireframe of 6 lines; x (x) from -0.07292 to 1.073, y from -0.07292 to 1.073, z (height) from -0.04167 to 2.042\n" +
     "16 True True True\n" +
-    "plot NotImplementedError Axes3D.plot: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far\n" +
+    "text NotImplementedError Axes3D.text: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far\n" +
     "errorbar NotImplementedError Axes3D.errorbar: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far\n" +
     "polar NotImplementedError add_subplot(projection='polar'): Sagebrush draws rectilinear and 3-D Axes only\n" +
     "unknown ValueError Unknown projection 'bogus'\n");

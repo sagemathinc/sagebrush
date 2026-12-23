@@ -10,13 +10,18 @@ listing and the base are gathered before it, and every action is checked again w
 a plan, never an authority.
 
 Paths are relative, `/`-separated, and already normalized (NFC) by the caller; ignored paths are left out by the
-caller. `local` has files only. `remote` may include folder entries (kind "folder"): they are never planned as files
+caller. `local` has files only; `names` has everything else the scan saw here (`ScanResult.names`): folders, an empty one
+too, and what it skipped, since each holds its name on this disk (and an empty `Docs/` is where `docs/a` would go). `remote` may include folder entries (kind "folder"): they are never planned as files
 or documents, only used to find a file on one side where the other side has a folder (listed as a clash, neither side
 touched). Folders themselves aren't planned here: an upload or download makes the folders its path needs when it is
-applied. With `case_insensitive` (this computer's filesystem, detected by the scan, §4.4), workspace names that differ
-only in case can't both exist here: all of them are listed as a clash and none is downloaded or acted on. That holds
-for folders too (named in the workspace, or implied by a path under them): two folders `A/` and `a/` would be one
-folder here, so each is listed (`why="folder"`, at the topmost such folder) and nothing at or under either is acted on,
+applied. With `case_insensitive` (this computer's filesystem, detected by the scan, §4.4), names that differ only in
+case (`_name_key`), both in the workspace or one here and one there, are one file here: all of them are listed as a
+clash and none is acted on, with or without a base row (#13539). (Unless every one of them is a name here: then this disk
+tells them apart, and they are ordinary names, `_keys`.) So a rename that only changes case isn't carried to the other
+side: it is listed until the name there is changed too, since a delete and a create on one file could leave either
+undone. Once the names agree, the base row under the old spelling is moved to the new one (RENAME_ROW). That holds for
+folders too (named in the workspace, in `names`, or implied by a path under them): two folders `A/` and `a/`
+would be one folder here, so each is listed (`why="folder"`, at the topmost such folder) and nothing at or under either is acted on,
 on any side (audit B1314: downloading both moved `a/y` into `A/` here, and the next run uploaded `A/y` and deleted
 `a/y` in the workspace)."""
 
@@ -51,6 +56,7 @@ DELETE_HERE = "delete-here"     # move the local file to the holding folder
 SNAPSHOT = "snapshot"           # write a document's snapshot here: to an absent path, or over fs-sync's own last snapshot
 RECORD = "record"               # nothing to move: both sides are equal, and the base takes them
 FORGET = "forget"               # nothing to move: neither side has the path, and the base forgets it
+RENAME_ROW = "rename-row"       # nothing to move: the base's row for `old` becomes `path`'s, before any step at `path`
 # ... and what it only lists
 PENDING = "pending"                     # an action of the other direction, under --up or --down (§2.2)
 CONFLICT_NOT_APPLIED = "conflict-not-applied"   # a conflict under --up or --down: neither side is touched
@@ -58,9 +64,9 @@ NOT_UPLOADED_CHANGED = "not-uploaded-changed"   # a snapshot edited here: left a
 NOT_UPLOADED_NEW = "not-uploaded-new"           # a notebook, board or chat file new here: left as it is
 NOT_UPLOADED_OCCUPIED = "not-uploaded-occupied"  # a file at a snapshot's path that fs-sync can't show it wrote
 TYPE_CLASH = "type-clash"                       # a file on one side, a folder at that path on the other
-CASE_CLASH = "case-clash"                       # workspace names differing only in case, on a case-insensitive filesystem
+CASE_CLASH = "case-clash"                       # names differing only in case, on either side, on a case-insensitive filesystem
 
-ACTIONS = (UPLOAD, DOWNLOAD, CONFLICT, DELETE_THERE, DELETE_HERE, SNAPSHOT, RECORD, FORGET)
+ACTIONS = (UPLOAD, DOWNLOAD, CONFLICT, DELETE_THERE, DELETE_HERE, SNAPSHOT, RECORD, FORGET, RENAME_ROW)
 LISTINGS = (PENDING, CONFLICT_NOT_APPLIED, NOT_UPLOADED_CHANGED, NOT_UPLOADED_NEW, NOT_UPLOADED_OCCUPIED, TYPE_CLASH,
             CASE_CLASH)
 
@@ -109,6 +115,8 @@ class Step:
     copy: str = None
     action: str = None
     why: str = None
+    #: a RENAME_ROW's row: the same name in the spelling the base has it under
+    old: str = None
 
 
 @dataclass
@@ -186,6 +194,42 @@ def conflict_name(path, computer, taken, room=MAX_PATH):
     raise ValueError("no free conflict name beside %s" % path)
 
 
+def _name_key(path):
+    """What `path` is compared by on a case-insensitive filesystem. Which one it is isn't known here, so this is the
+    widest of their rules, full case folding of the decomposed name (APFS, ext4's casefold): a clash it reports that the
+    disk doesn't have only leaves files alone, one it missed could act twice on one file. NTFS, exFAT and HFS+ map
+    letters one to one, all within it but for HFS+'s old Georgian capitals and the invisible characters HFS+ and ext4
+    skip; so sharp s and ss are two names there, but refused. None of them takes dotless i for i (#14514): two names."""
+    if path.isascii():
+        return path.casefold()
+    # (decomposed first and last: a capital with no composed form, U+03AA U+0301 for U+0390, folds as its small letter)
+    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", path).casefold())
+
+
+def _keys(here, there, more):
+    """{path: key} for every path in `here` and `there` (the names on each side, folders too) and `more`, and each
+    folder above them, on a case-insensitive filesystem: two paths are one file here if their keys are equal. `_name_key`,
+    name by name, but for names in one folder it can't tell apart that are all here: this disk holds them as separate
+    files (`Ma\u00dfe` and `Masse` on NTFS), so each is its own name. With one of them only in the workspace that isn't
+    known, and they stay one name."""
+    keys, level = {"": ""}, {}
+    for p in set(here) | set(there) | set(more):
+        while p and p not in keys:
+            keys[p] = None
+            level.setdefault(p.count("/"), []).append(p)
+            p = p.rpartition("/")[0]
+    for depth in sorted(level):
+        groups = {}
+        for p in level[depth]:
+            folder, _, name = p.rpartition("/")
+            groups.setdefault((folder and keys[folder] + "/") + _name_key(name), []).append(p)
+        for k, g in groups.items():
+            apart = sum(p in here for p in g) > 1 and not any(p in there and p not in here for p in g)
+            for p in g:
+                keys[p] = k.rpartition("/")[0] + "/" + p.rpartition("/")[2] if apart else k
+    return keys
+
+
 def _data_step(p, l, r, b, rem):
     """§2.2's table for a data file: l, r, b are the local, workspace and base hashes (None: absent)."""
     fid = rem.fid if rem else None
@@ -261,11 +305,13 @@ def _parents(paths):
     return out
 
 
-def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, room=MAX_PATH):
+def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, room=MAX_PATH, names=None):
     """`computer`: this computer's name for conflict copies (§2.3); the CLI passes the `remote login --name` name or
     the hostname. Without one, the label is "computer".
     `room`: the longest relative path the workspace takes under the synced folder (MAX_PATH less the folder's own
-    path and its slash). A conflict whose copy can't be named within it is listed as not applied (why="no-name")."""
+    path and its slash). A conflict whose copy can't be named within it is listed as not applied (why="no-name").
+    `names`: {path: whether it is a folder} for what the scan saw here that isn't in `local` (`ScanResult.names`). Without
+    it only the folders above `local`'s files are known, and an empty one that differs in case is missed."""
     if mode not in MODES:
         raise ValueError("mode is one of %s" % (MODES,))
     out = Plan(mode=mode, first=not base)
@@ -273,52 +319,86 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
     folders_fid = {p: remote[p].fid for p in folders}
     remote = {p: r for p, r in remote.items() if r.kind != "folder"}
     # (a listed folder implies its parents, as a file does)
-    local_dirs, remote_dirs = _parents(local), _parents(remote) | folders | _parents(folders)
+    names = names or {}
+    others = {p for p, is_dir in names.items() if not is_dir} - set(local)
+    local_dirs = _parents(local) | {p for p, is_dir in names.items() if is_dir}
+    remote_dirs = _parents(remote) | folders | _parents(folders)
     # (every name in use on either side, folders too, implied or listed: a conflict copy takes none of them; a file's
     # name in any case, as before; a folder's in any case only where names are compared without case, else exactly)
-    taken_keys = {p.casefold() for p in set(local) | set(remote)}
+    taken_keys = {_name_key(p) for p in set(local) | others | set(remote)}
     taken_dirs = set()
     if case_insensitive:
-        taken_keys |= {p.casefold() for p in local_dirs | remote_dirs}
+        taken_keys |= {_name_key(p) for p in local_dirs | remote_dirs}
     else:
         taken_dirs = local_dirs | remote_dirs
+    keys = _keys(set(local) | others | local_dirs, set(remote) | remote_dirs, base) if case_insensitive else {}
+
+    def key(p):
+        return keys[p] if case_insensitive else p
     case_clash, case_dirs = set(), set()
     if case_insensitive:
         # (files and folders alike, every workspace path that names something: a folder implied by a file under it
         # counts as much as one with its own entry)
         groups = {}
         for p in set(remote) | remote_dirs:
-            groups.setdefault(p.casefold(), set()).add(p)
+            groups.setdefault(key(p), set()).add(p)
         clashed = {p for g in groups.values() if len(g) > 1 for p in g}
         case_clash = clashed & set(remote)
         case_dirs = clashed - case_clash
+        # (#13539: and across the sides, files with files and folders with folders; a file against a folder is a type
+        # clash, below. A folder here in a third spelling of clashing workspace ones isn't listed again)
+        files, dirs = {}, {}
+        for p in set(local) | others | set(remote):
+            files.setdefault(key(p), set()).add(p)
+        for p in local_dirs | remote_dirs:
+            dirs.setdefault(key(p), set()).add(p)
+        case_clash |= {p for g in files.values() if len(g) > 1 for p in g}
+        case_dirs |= {p for g in dirs.values() if len(g) > 1 and not g & clashed for p in g}
     # (a file on one side where the other has a folder: that path is a clash root, listed, and nothing at or under it
     # is acted on, since every action there would go through a parent that is a file on one side)
     # (on a case-insensitive filesystem a folder's name in any case is that folder: a local file FOO where the workspace
     # has foo/ (or Foo/ and foo/) is the same clash; it was a delete-here of FOO, train HOLD finding 2)
-    if case_insensitive:
-        remote_dir_keys, local_dir_keys = {d.casefold() for d in remote_dirs}, {d.casefold() for d in local_dirs}
-        clash_roots = ({p for p in local if p.casefold() in remote_dir_keys}
-                       | {p for p in remote if p.casefold() in local_dir_keys})
-    else:
-        clash_roots = {p for p in local if p in remote_dirs} | {p for p in remote if p in local_dirs}
-    clash_keys = {p.casefold() for p in clash_roots} if case_insensitive else clash_roots
+    remote_dir_keys, local_dir_keys = {key(d) for d in remote_dirs}, {key(d) for d in local_dirs}
+    clash_roots = {p for p in set(local) | others if key(p) in remote_dir_keys} | {p for p in remote if key(p) in local_dir_keys}
+    clash_keys = {key(p) for p in clash_roots}
     # (every clashed name without case: another spelling of one here is that name on this filesystem, #13546)
-    alias_keys = {p.casefold() for p in case_clash | case_dirs | clash_roots} if case_insensitive else set()
+    alias_keys = {key(p) for p in case_clash | case_dirs | clash_roots} if case_insensitive else set()
 
     # (a clashing folder by its name in any case: a third spelling here is the same folder on this filesystem)
-    case_dir_keys = {d.casefold() for d in case_dirs}
+    case_dir_keys = {key(d) for d in case_dirs}
 
     def under_clash(p):
         q = p
         while "/" in q:
             q = q.rsplit("/", 1)[0]
-            if (q.casefold() if case_insensitive else q) in clash_keys or q.casefold() in case_dir_keys:
+            if key(q) in clash_keys or key(q) in case_dir_keys:
                 return True
         return False
 
-    for p in sorted(set(local) | set(remote) | set(base) | (folders & set(local)) | case_dirs):
+    # (a rename that only changed case, now made on both sides: the base's only row for this name, in another spelling, is
+    # its base, and is moved to this one. Without it a snapshot could never be written again, and an edit on one side
+    # was a conflict. Only with the name on both sides and the workspace's entry the row's own (its fid): with one side
+    # gone, that may be how the person settled the clash, and with another entry the row says nothing about it; then the
+    # row is forgotten and nothing is deleted. Equal data files need no row: they are recorded)
+    old_rows, row_names = {}, {}
+    if case_insensitive:
+        for q in base:
+            row_names.setdefault(key(q), []).append(q)
+        for p in set(local) & set(remote):
+            q = row_names.get(key(p), [])
+            if (len(q) == 1 and q[0] != p and key(p) not in alias_keys and not under_clash(p)
+                    and base[q[0]].fid is not None and base[q[0]].fid == remote[p].fid
+                    and (base[q[0]].snapshot or is_snapshot_name(p) or local[p].sha256 != remote[p].sha256)):
+                old_rows[p] = q[0]
+    renamed = set(old_rows.values())
+
+    for p in sorted(set(local) | set(remote) | set(base) | (folders & set(local)) | case_dirs | case_clash | clash_roots):
         loc, rem, row = local.get(p), remote.get(p), base.get(p)
+        if p in renamed:
+            continue
+        if p in old_rows:
+            row = base[old_rows[p]]
+            out.steps.append(Step(RENAME_ROW, p, old=old_rows[p]))
         if under_clash(p):
             continue
         if p in case_dirs:
@@ -334,7 +414,7 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
         # (#13546: a local file or base row naming a clashed name in another case is that name here: a local file is
         # listed with the clash and stays (it was a delete-here), a base row is kept while the clash stands (it was a
         # forget))
-        if p.casefold() in alias_keys:
+        if key(p) in alias_keys:
             if loc is not None:
                 out.steps.append(Step(CASE_CLASH, p, local=loc.sha256))
             continue
@@ -355,12 +435,12 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
                 step = Step(CONFLICT_NOT_APPLIED, p, local=step.local, fid=step.fid, remote=step.remote, rkind=step.rkind)
             else:
                 try:
-                    copy = conflict_name(p, computer, lambda q: q.casefold() in taken_keys or q in taken_dirs, room)
+                    copy = conflict_name(p, computer, lambda q: _name_key(q) in taken_keys or q in taken_dirs, room)
                 except ValueError:
                     out.steps.append(Step(CONFLICT_NOT_APPLIED, p, local=step.local, fid=step.fid, remote=step.remote,
                                           rkind=step.rkind, why="no-name"))
                     continue
-                taken_keys.add(copy.casefold())
+                taken_keys.add(_name_key(copy))
                 step = Step(CONFLICT, p, local=step.local, fid=step.fid, remote=step.remote, rkind=step.rkind, copy=copy)
         elif (mode == UP and step.kind in _CHANGES_HERE) or (mode == DOWN and step.kind in _CHANGES_WORKSPACE):
             step = replace(step, kind=PENDING, action=step.kind)
