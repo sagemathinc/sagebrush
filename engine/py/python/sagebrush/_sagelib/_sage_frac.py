@@ -168,6 +168,12 @@ def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
     R = a._num.parent() if fraction else a._S._R
+    if fraction and type(b).__name__ in ("NumberFieldElement", "_RelativeElement"):
+        K, k = b.parent(), R.base_ring()
+        if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ == "_RelativeElement" and k is K.base_field():
+            # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
+            P = K[R.variable_name()]
+            return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
     if not _finite_polynomial(R, b):
         # Reflected sums, differences and products delegate to the
         # forward operation, which does its own coercion.

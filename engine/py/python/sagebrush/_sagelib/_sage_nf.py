@@ -344,6 +344,8 @@ class NumberField_absolute(_ParentMethods):
             y = _more()._from_expression(x, self)
             if y is not None:
                 return y
+        elif _is_expression(x):
+            x = _sa().QQ(x)  # (a rational constant, N(SR(3)), as Sage)
         return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
 
     def has_coerce_map_from(self, S):
@@ -1514,6 +1516,8 @@ class NumberFieldElement(_RationalValue):
             if other.degree() > 0:
                 return False
             other = other[0]
+        if _is_expression(other) and not _nf_embedded(self._K):
+            return False  # (no common parent, as Sage: also N(3) == SR(3))
         if _inexact_number(other) or _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):
             return _more()._embedded_value_eq(self, other)
         try:
@@ -1542,8 +1546,8 @@ class NumberFieldElement(_RationalValue):
         if type(self._K) is NumberField_absolute and _is_rational_polynomial(other):
             # (K(f) is f at the generator, but arithmetic with f is in K[x]: x + a was 2*a)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
-        if _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):
-            # (the two meet in SR, AA or QQbar)
+        if _is_expression(other) or _nf_embedded(self._K) and _is_algebraic(other):
+            # (the two meet in SR, AA or QQbar, or nowhere)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)

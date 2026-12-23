@@ -155,3 +155,19 @@ print(factor(e), factor(K(1/3)), factor(K(1)), is_prime(e), is_prime(K(7)), xgcd
 # such an entry beside rational functions, polynomials in several variables and power series over QQ
 P.<X1, Y1> = QQ[]; U = PowerSeriesRing(QQ, "u").gen()
 print(e*(1/X), 1/X + e, (1/X)/e, e*(1/X1), (X1/Y1)*e, e*X1, X1 - e, X1/e, e*U, e + U, e/U)
+# an expression beside a field without an embedding, and a relative one: never a common parent; rational constants convert
+var("xx")
+K.<a> = QuadraticField(2); Yk = polygen(K, "Yk"); L.<r> = K.extension(Yk^2 - 3); N.<b> = NumberField(polygen(QQ)^2 + 3); Xq = polygen(QQ, "Xq"); Xk = polygen(K, "Xk")
+def q(label, fn):
+    try: print(label, "|", fn())
+    except Exception as e: print(label, "| ERR")
+for nm, e in (("r", r), ("L1", L(1)), ("b", b), ("b^2", b^2), ("N1", N(1))):
+    for s in (xx, xx + 1, sqrt(2), SR(3), SR(1), SR(I), pi):
+        q("%s %s" % (nm, s), lambda: (bool(e == s), bool(s == e), bool(e != s), bool(s != e), e in [s], s in [e]))
+        q("+", lambda: e + s); q("-", lambda: s - e); q("*", lambda: e*s); q("r*", lambda: s*e); q("/", lambda: e/s); q("r/", lambda: s/e)
+        q("conv", lambda: e.parent()(s))
+# a vector over or times a polynomial or a rational function: each entry's, in Frac(K[X])
+for nm, v in (("r", vector([r, 1])), ("a", vector([a, 1])), ("b", vector([b, 1])), ("wr", vector(QQ, [1, 2])*r)):
+    for s in (Xq, Xq^2 + 1, 1/(Xq + 1)):
+        q("v%s %s" % (nm, s), lambda: (v/s, v*s, s*v))
+q("elements", lambda: (r*(1/Xq), (1/Xq)*r, b/Xq + 1/Xq, (1/Xq) - a, r/(1/Xq), (1/Xq)/r, vector([r, 1])/Xk, b*(1/Xq) == (1/Xq)*b))

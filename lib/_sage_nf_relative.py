@@ -6,7 +6,7 @@ from fractions import Fraction as _F
 import sys as _sys
 
 from _sage_frac import QuotientRing_, QuotientElement
-from _sage_nf import NumberField_absolute, _ParentMethods, _RationalValue, _is_nf_polynomial, _more, _sa
+from _sage_nf import NumberField_absolute, _ParentMethods, _RationalValue, _is_expression, _is_nf_polynomial, _more, _sa
 
 class NumberField_relative(QuotientRing_, _ParentMethods):
     """A simple extension K[b] of an absolute number field K."""
@@ -32,6 +32,9 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
                 x = self._R(x)
             except TypeError as e:
                 raise ValueError("coordinates must be in the base field") from e
+        if _is_expression(x):
+            # (a variable was read as a polynomial in the generator: L(x) was r)
+            x = _sa().QQ(x)
         return _RelativeElement(self, super().__call__(x).lift())
 
     def gen(self, i=0):
@@ -83,7 +86,7 @@ def _relative_op(method, reflected):
     """In mixed arithmetic extend the coefficient field, keeping the variable."""
     def op(self, other):
         from _sage_poly import Polynomial
-        if isinstance(other, (str, list, tuple, dict)) or type(other).__name__ == "FFVector":
+        if isinstance(other, (str, list, tuple, dict)) or type(other).__name__ == "FFVector" or _is_expression(other):
             return NotImplemented
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             f = self._S[other.variable_name()](other.list())
@@ -112,7 +115,7 @@ class _RelativeElement(_RationalValue, QuotientElement):
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
             return NotImplemented
-        if isinstance(other, (str, list, tuple, dict)):
+        if isinstance(other, (str, list, tuple, dict)) or _is_expression(other):
             return False
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
