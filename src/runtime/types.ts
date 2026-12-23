@@ -1479,13 +1479,14 @@ baseInit.$kw = (pos: any[], names: string[], _values: any[]) => {
   if (names.length) raise(T.TypeError, `${typeName(pos[0])}() takes no keyword arguments`);
   return baseInit(...pos);
 };
+// (args may be a tuple subclass's instance, sys.exit's: written by its own __str__ and __repr__, as CPython's)
 method(BaseException, "__str__", (self: any) => {
   const a = self.args;
-  return a.length === 0 ? "" : a.length === 1 ? str(a[0]) : repr(a);
+  return a.length === 0 ? "" : a.length === 1 ? str(a[0]) : str(a);
 });
 method(BaseException, "__repr__", (self: any) => {
   const a = self.args;
-  return `${typeName(self)}(${a.length === 1 ? repr(a[0]) : a.map(repr).join(", ")})`;
+  return a.length === 1 ? `${typeName(self)}(${repr(a[0])})` : typeName(self) + repr(a);
 });
 method(BaseException, "with_traceback", (self: any, _tb: any) => self);
 // (as CPython's BaseException_add_note: a str (a subclass too), into __notes__, which must be a list if present)
@@ -2170,14 +2171,17 @@ function intFromText(x: IntText, base: number): number | bigint {
   return raise(T.ValueError, `invalid literal for int() with base ${base}: ${op}`);
 }
 
-export function intCall(x: any = 0, base: any = undefined): any {
+export function intCall(x: any = undefined, base: any = undefined): any {
   if (base !== undefined) {
+    // (CPython's order: the value's presence, the base, then the value's type)
+    if (x === undefined) raise(T.TypeError, "int() missing string argument");
     const b = Number(O.index(base));
     if (b !== 0 && (b < 2 || b > 36)) raise(T.ValueError, "int() base must be >= 2 and <= 36, or 0");
     if (x instanceof StrLayout) x = x.$v;
     if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
     return intFromText(typeof x === "string" ? x : x.a.subarray(0, x.n), b);
   }
+  if (x === undefined) return 0;
   if (typeof x === "number") {
     if (isInt(x)) return Number.isSafeInteger(x) ? x + 0 : O.normBig(BigInt(x));
     if (x !== x) raise(T.ValueError, "cannot convert float NaN to integer");
@@ -3130,12 +3134,24 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
 hooks.toList = listOf;
 const list = builtinType("list", [object], (x: any = undefined) => (x === undefined ? [] : listOf(x)));
 (list as any).$collFlag = "seq"; // (Py_TPFLAGS_SEQUENCE, finishType)
+// Some lazy families know the cost of making all their elements at
+// once. Checking here leaves len(x) and partial iteration independent
+// of whether the entire list or tuple would fit.
+function checkMaterialization(x: any) {
+  if (x?.$cls === undefined) return;
+  const check = O.lookupSpecial(x, "__sagebrush_materialize__");
+  if (check !== undefined) check(x);
+}
+
 // (tuple(x) is x itself only for an exact tuple: a subclass's instance is
 // copied into a new exact tuple through its iterator, its own __iter__ if
 // it has one, as CPython's tuple_new does)
-const tupleType = builtinType("tuple", [object], (x: any = undefined) =>
-  x === undefined ? tuple([]) : Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType ? x : tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x)),
-);
+const tupleType = builtinType("tuple", [object], (x: any = undefined) => {
+  if (x === undefined) return tuple([]);
+  if (Array.isArray(x) && (x as any).$t === true && typeOf(x) === tupleType) return x;
+  checkMaterialization(x);
+  return tuple(O.toArray(Array.isArray(x) ? O.iter(x) : x));
+});
 (tupleType as any).$collFlag = "seq";
 
 // list.sort as CPython 3.14's listsort: reverse read as a truth value once (sorted()'s and sort()'s argument
@@ -3242,6 +3258,7 @@ function richcompareOf(t: any): any {
 // list(x): anything but an exact list or tuple copied through its iterator, its own __iter__ if it has one, after
 // which its length hint is asked, as CPython's list_extend does (sorted()'s PySequence_List too)
 export function listOf(x: any): any[] {
+  checkMaterialization(x);
   if (Array.isArray(x) && (typeOf(x) === list || typeOf(x) === tupleType)) return O.toArray(x);
   const it = O.iter(x);
   O.lengthHint(x);
@@ -3332,6 +3349,7 @@ method(list, "__init__", (a: any[], it: any = undefined) => {
   return null;
 });
 allocator(tupleType, (cls: PyType, it: any = undefined) => {
+  checkMaterialization(it);
   const items = it === undefined ? [] : O.toArray(it);
   if (cls === tupleType) return tuple(items);
   const a = new cls.$ctor!();
@@ -4128,7 +4146,8 @@ function objectBytes(x: any): Uint8Array {
   }
   return Uint8Array.from(out);
 }
-function toBytes(x: any, encoding: any = undefined, errors: any = undefined, array = false, reserve?: (n: number) => void, tn?: string): Uint8Array {
+// (extend: bytearray.extend's source, a buffer or an iterable, never a count, its refusal "can't extend")
+function toBytes(x: any, encoding: any = undefined, errors: any = undefined, array = false, reserve?: (n: number) => void, tn?: string, extend = false): Uint8Array {
   [encoding, errors] = codecArgs(array, encoding, errors);
   if (x !== undefined && typeof x !== "string" && isinstance(x, T.str)) x = unbox(x);
   if (typeof x !== "string") {
@@ -4165,13 +4184,6 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
       throw e;
     }
   }
-  const buf = O.bufferOf(x);
-  if (buf !== undefined) return buf.slice();
-  if (typeof x === "object" && x !== null && Ty_lookup(x, "__bytes__") !== undefined) {
-    const r = O.lookupSpecial(x, "__bytes__")(x);
-    if (!(r instanceof PyBytes)) raise(T.TypeError, `__bytes__ returned non-bytes (type ${typeName(r)})`);
-    return r.a.slice(0, r.n);
-  }
   // an object with __index__ is a count, and so is each item, as in CPython:
   // the special method resolved as any other (a staticmethod or classmethod
   // too), each item converted as it is fetched (bytes of Sage's Rational 4/2
@@ -4187,19 +4199,44 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
     if (O.isPyInt(r)) return r;
     return { bad: r };
   };
-  if (typeof x === "object" && x !== null && O.lookupSpecial(x, "__index__") !== undefined) {
-    // (a TypeError from __index__ is "cannot convert", as in CPython)
+  // (a count first, before the buffer, as CPython's bytes_new and bytearray_init: bytes(np.array(3)) is three zero
+  // bytes; a TypeError from __index__, or a non-int it returns, is no count, and the buffer and iteration follow;
+  // never for bytearray.extend)
+  if (!extend && typeof x === "object" && x !== null && O.lookupSpecial(x, "__index__") !== undefined) {
     let n: any;
     try {
       n = index(x);
     } catch (e: any) {
-      if (isinstance(e, T.TypeError)) raise(T.TypeError, `cannot convert '${typeName(x)}' object to bytes`);
-      throw e;
+      if (!isinstance(toPyExc(e), T.TypeError)) throw e;
     }
-    if (n === undefined || (typeof n === "object" && "bad" in n)) raise(T.TypeError, `cannot convert '${typeName(x)}' object to bytes`);
-    return toBytes(n, undefined, undefined, array, reserve, typeName(x));
+    if (n !== undefined && !(typeof n === "object" && "bad" in n)) return toBytes(n, undefined, undefined, array, reserve, typeName(x));
   }
-  const it = O.iter(x);
+  // (a Python-level exporter (PEP 688) through its __buffer__(0), a bytes subclass's own too, the view released after
+  // with __release_buffer__; then the runtime's own buffers)
+  if (pyExporter(x)) {
+    const view = O.lookupSpecial(x, "__buffer__")(x, 0);
+    if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
+    const got = (O.bufferViewOf(view) ?? raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous")).slice();
+    if (lookupType(typeOf(x), "__release_buffer__") !== undefined) O.lookupSpecial(x, "__release_buffer__")(x, view);
+    return got;
+  }
+  const buf = O.bufferOf(x);
+  if (buf !== undefined) return buf.slice();
+  // (an ndarray is a buffer in NumPy: its raw bytes, never its items one byte each; null, it has none here)
+  const raw = O.ndarrayBytes.of?.(x, extend);
+  if (raw === null) raise(T.TypeError, extend ? `can't set bytearray slice from ${typeName(x)}` : `cannot convert '${typeName(x)}' object to ${array ? "bytearray" : "bytes"}`);
+  if (raw !== undefined) return raw;
+  // (bytes() consults __bytes__ before this, bytesFromDunder; bytearray() never does)
+  // (an object whose iterator can't be had for a TypeError, whatever raised it: "cannot convert", as CPython's
+  // (bytearray.extend's "can't extend"), not iter()'s own TypeError)
+  let it: any;
+  try {
+    it = O.iter(x);
+  } catch (e: any) {
+    if (isinstance(toPyExc(e), T.TypeError))
+      raise(T.TypeError, extend ? `can't extend bytearray with ${typeName(x)}` : `cannot convert '${typeName(x)}' object to ${array ? "bytearray" : "bytes"}`);
+    throw e;
+  }
   const out: number[] = [];
   const END = {};
   for (;;) {
@@ -4214,10 +4251,29 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
   }
   return Uint8Array.from(out);
 }
-const bytesType = builtinType("bytes", [object], (x: any = undefined, enc: any = undefined, errors: any = undefined) => new PyBytes(toBytes(x, enc, errors)));
+// (bytes(x) without an encoding or errors consults x's __bytes__ first, before the str refusal, the int count and the
+// buffer, as CPython's bytes_new: a bytes subclass's override is used, an int subclass's too; its result must be bytes
+// (a bytearray is refused) and is returned as it is, a subclass's bytes copied by its own constructor (subclassable).
+// bytearray(x) never consults it)
+function bytesFromDunder(x: any, enc: any, errors: any): PyBytes | undefined {
+  if (x === undefined || enc !== undefined || errors !== undefined || (typeof x !== "object" && typeof x !== "function") || x === null) return undefined;
+  const f = O.lookupSpecial(x, "__bytes__");
+  if (f === undefined) return undefined;
+  const r = f(x);
+  if (!(r instanceof PyBytes) || r instanceof PyByteArray) raise(T.TypeError, `__bytes__ returned non-bytes (type ${typeName(r)})`);
+  bytesBorrowed = r;
+  return r;
+}
+// (the object bytes() last returned from __bytes__, someone else's: a subclass's constructor copies it rather than
+// re-typing it, as bytes_subtype_new)
+let bytesBorrowed: any = undefined;
+const bytesType = builtinType("bytes", [object], (x: any = undefined, enc: any = undefined, errors: any = undefined) => bytesFromDunder(x, enc, errors) ?? new PyBytes(toBytes(x, enc, errors)));
 const bytearray = builtinType("bytearray", [object], (x: any = undefined, enc: any = undefined, errors: any = undefined) => new PyByteArray(toBytes(x, enc, errors, true)));
 bindClass(PyBytes, bytesType);
 bindClass(PyByteArray, bytearray);
+// bytes.__bytes__, as CPython's: the object itself when it is exactly bytes, else a plain bytes copy (super().__bytes__()
+// in a subclass's override)
+method(bytesType, "__bytes__", (b: PyBytes) => (typeOf(b) === bytesType ? b : new PyBytes(b.a.slice(0, b.n))));
 for (const bt of [bytesType, bytearray]) {
   method(bt, "decode", (b: PyBytes, encoding: any = "utf-8", errors: any = "strict") => decode(b, encoding, errors), sig(["self", "encoding", "errors"]));
   method(bt, "hex", (b: PyBytes, sep: any = undefined, bps: any = undefined) => bytesHex(b.a.subarray(0, b.n), sep, bps));
@@ -4405,7 +4461,7 @@ method(bytearray, "extend", (b: PyByteArray, x: any) => {
       && lookupDunder(x, "__iter__") === undefined && lookupDunder(x, "__getitem__") === undefined)) {
     raise(T.TypeError, `can't extend bytearray with ${typeName(x)}`);
   }
-  const add = toBytes(x, undefined, undefined, true);
+  const add = toBytes(x, undefined, undefined, true, undefined, undefined, true);
   // (only a real re-size is refused while exported: extending by nothing
   // is not one, CORR-185-1)
   if (add.length === 0) return null;
@@ -5424,7 +5480,7 @@ method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidd
 // Types whose instances are runtime JS objects: a subclass instance is the
 // base type's object re-prototyped onto the subclass.
 // `fields`: the layout's own implementation property names (not Python attributes).
-export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false, adoptable?: (o: any) => boolean) {
+export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false, adoptable?: (o: any) => boolean, copyOf?: (o: any) => any) {
   P.$jsBase = jsClass;
   if (fields.length) P.$impl = new Set(fields);
   // (a subclass's instance is the base type's object, re-prototyped; for a value type (copyReturnedArg: complex),
@@ -5437,12 +5493,18 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = [], cop
     // is a plain object, right for these bases: an Array-backed base, if one ever joins, needs Array.from plus its $
     // fields instead)
     if (copyReturnedArg && args.includes(o)) o = Object.create(Object.getPrototypeOf(o), Object.getOwnPropertyDescriptors(o));
+    else if (copyOf !== undefined) o = copyOf(o);
     Object.setPrototypeOf(o, cls.$ctor!.prototype);
     return o;
   };
   allocator(P, (cls: any, ...args: any[]) => adopt(cls, P(...args), args), (pos, names, values) => adopt(pos[0], callKw(P, pos.slice(1), names, values), [...pos.slice(1), ...values]));
 }
-subclassable(bytesType, PyBytes, ["a", "n"]);
+// (a subclass's bytes from __bytes__ are a new object holding a copy, never the one __bytes__ returned re-typed)
+subclassable(bytesType, PyBytes, ["a", "n"], false, undefined, (o: any) => {
+  if (o !== bytesBorrowed) return o;
+  bytesBorrowed = undefined;
+  return new PyBytes(o.a.slice(0, o.n));
+});
 subclassable(bytearray, PyByteArray, ["a", "n"]);
 // (bytes' and bytearray's own __buffer__ are memoryview.ts's: a view of the object's own storage, made there without
 // the type's __buffer__. bytearray's release releases the view (its views not counted as exports

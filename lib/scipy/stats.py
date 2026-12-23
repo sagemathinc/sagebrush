@@ -4,7 +4,8 @@ QRPM book corpus uses (norm, t, f, chi2, cauchy, levy and binom), as SciPy
 the support's ends and nan for an invalid parameter.  The statistics
 functions (skew, kurtosis, pearsonr, spearmanr, linregress, rankdata,
 ttest_ind, levene, bartlett, fligner, fisher_exact, jarque_bera, describe,
-zscore, iqr, sem, kendalltau) are lib/_scipy_stats_py.py's,
+zscore, iqr, sem, kendalltau, tests of normality, Kolmogorov-Smirnov
+tests and multiscale graph correlation) are lib/_scipy_stats_py.py's,
 a chunk of its own, imported at the first call of one of them.  (Under CPython, use SciPy
 itself.)
 
@@ -29,7 +30,8 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
            "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
-           "DegenerateDataWarning"]
+           "DegenerateDataWarning", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
+           "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -496,12 +498,21 @@ class t_gen(rv_continuous):
     def _tail(self, z, df):
         # (P(T > |z|): the one-sided tail)
         z2 = z * z
-        near = z2 < df
+        # At df=2, I_x(1, 1/2) = 1 - sqrt(1-x). Use expm1 as in
+        # stdtr, retaining the last bits that decide ties in KS tests.
+        two = df == 2
+        near = (z2 < df) & ~two
         w = np.empty(z.shape)
+        if np.any(two):
+            v = z2[two]
+            x = 2 / (2 + v)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                u = np.where(v < 1, v / (2 + v), 1 - x)
+                w[two] = -0.5 * np.expm1(0.5 * np.where(x < 0.5, np.log1p(-x), np.log(u)))
         if np.any(near):
             u = z2[near] / (df[near] + z2[near])
             w[near] = 0.5 * _sc.betaincc(0.5, df[near] / 2, u)
-        far = ~near
+        far = ~(near | two)
         if np.any(far):
             v = df[far] / (df[far] + z2[far])
             w[far] = 0.5 * _sc.betainc(df[far] / 2, 0.5, v)
@@ -1065,7 +1076,7 @@ class cauchy_gen(rv_continuous):
             return np.where(az < 1e150, -np.log(np.pi) - np.log1p(z * z), -np.log(np.pi) - 2 * np.log(az))
 
     def _cdf(self, z):
-        return np.where(z < -1, np.arctan(-1.0 / z) / np.pi, 0.5 + np.arctan(z) / np.pi)
+        return np.arctan2(1., -z) / np.pi
 
     def _sf(self, z):
         return self._cdf(-z)
@@ -1193,21 +1204,23 @@ class rv_discrete(_Dist):
         return _done(out, shape)
 
     def ppf(self, q, *args, **kwds):
-        # (the least k with cdf(k) >= q; SciPy's: a - 1 at q = 0, b at q = 1, nan outside [0, 1])
+        return self._quantile(q, args, kwds, False)
+
+    def isf(self, q, *args, **kwds):
+        return self._quantile(q, args, kwds, True)
+
+    def _quantile(self, q, args, kwds, upper):
         shape, q, loc, shp, ok, a, b = self._prep(q, args, kwds, shift=False)
         out = np.full(q.shape, _NAN)
-        e0 = ok & (q == 0)
-        e1 = ok & (q == 1)
+        e0 = ok & (q == (1 if upper else 0))
+        e1 = ok & (q == (0 if upper else 1))
         out[e0] = (a - 1)[e0]
         out[e1] = b[e1]
         mid = ok & (q > 0) & (q < 1)
         if np.any(mid):
-            out[mid] = self._ppf(q[mid], *[s[mid] for s in shp])
+            fn = self._isf if upper else self._ppf
+            out[mid] = fn(q[mid], *[s[mid] for s in shp])
         return _done(out + loc, shape)
-
-    def isf(self, q, *args, **kwds):
-        # (SciPy's: ppf(1 - q), 1 - q rounded)
-        return self.ppf(1 - np.asarray(q, dtype=float), *args, **kwds)
 
     def stats(self, *args, moments="mv", **kwds):
         args, loc, _ = self._parse(args, kwds, scale_ok=False)
@@ -1230,7 +1243,8 @@ class rv_discrete(_Dist):
         shape, fargs = _rvs_shape(self, args, loc, 1, size, False)
         rs = _random_state(random_state)
         z = self._rvs(rs, shape, *[np.broadcast_to(np.asarray(a), shape) for a in args])
-        return _scalar_or(np.asarray(np.asarray(z) + np.asarray(loc), dtype=np.int64).reshape(shape))
+        values = np.asarray(np.asarray(z) + np.asarray(loc), dtype=np.int64).reshape(shape)
+        return int(values[()]) if not shape else values
 
 
 # (the exact sum's work, in bit operations, run at once below _BINOM_EXACT_EASY (about 10 ms) and refused above
@@ -1363,16 +1377,183 @@ def _cmp2(m, x, u, y):
     return (l > r) - (l < r)
 
 
+def _lanczos53(x):
+    """Boost.Math lanczos13m53, exp(-g) scaled, with even and odd powers summed separately."""
+    num = (56906521.913471565, 103794043.11634454, 86363131.2881386, 43338889.32467614,
+           14605578.087685067, 3481712.154980646, 601859.6171681099, 75999.29304014542,
+           6955.999602515376, 449.9445569063168, 19.519927882476175, 0.5098416655656676,
+           0.006061842346248907)
+    den = (0, 39916800, 120543840, 150917976, 105258076, 45995730, 13339535, 2637558, 357423,
+           32670, 1925, 66, 1)
+    x2 = x * x
+    def poly(p):
+        u, v = p[12], p[11]
+        for j in range(10, 0, -2):
+            u, v = u * x2 + p[j], v * x2 + p[j-1]
+        return (u * x2 + p[0]) + v * x
+    return poly(num) / poly(den)
+
+
+def _binom_power(a, b, x, y, scale=1.0):
+    """Boost.Math's ibeta_power_terms, scale * x**a * y**b / B(a,b), for the continued
+    fraction and the zero-success mass. Combine opposing powers before exponentiating."""
+    g = 5.52468004077673
+    c = a + b
+    ag, bg, cg = a + g, b + g, c + g
+    u = (x*b - y*a - y*g) / ag
+    v = (y*a - x*b - x*g) / bg
+    r = _lanczos53(c) / (_lanczos53(a) * _lanczos53(b))
+    r *= scale
+    r *= _math.sqrt(bg / _math.e)
+    r *= _math.sqrt(ag / cg)
+    if min(abs(u), abs(v)) >= 0.2:
+        # Outside the centre use the general incomplete beta for extreme powers.
+        if max(abs(a * _math.log(x*cg/ag)), abs(b * _math.log(y*cg/bg))) >= -_math.log(np.finfo(float).tiny):
+            return None
+        return r * ((x*cg/ag)**a * (y*cg/bg)**b)
+    if u * v > 0:
+        r *= _math.exp(a * _math.log1p(u)) if abs(u) < 0.1 else (x*cg/ag)**a
+        r *= _math.exp(b * _math.log1p(v)) if abs(v) < 0.1 else (y*cg/bg)**b
+        return r
+    if max(abs(u), abs(v)) < 0.5:
+        ratio = b / a
+        if (a < b and ratio*v < 0.1) or (a >= b and u/ratio > 0.1):
+            z = _math.expm1(ratio * _math.log1p(v))
+            return r * _math.exp(a * _math.log1p(u + z + z*u))
+        z = _math.expm1(_math.log1p(u) / ratio)
+        return r * _math.exp(b * _math.log1p(v + z + z*v))
+    if abs(u) < abs(v):
+        return r * _math.exp(a * _math.log1p(u) + b * _math.log(y*cg/bg))
+    return r * _math.exp(b * _math.log1p(v) + a * _math.log(x*cg/ag))
+
+
+def _binom_fraction(a, b, x, y):
+    """Boost's ibeta_fraction2. The rounding of the prefactor and of the continued
+    fraction both matter at a median."""
+    r = _binom_power(a, b, x, y)
+    if not r or not _math.isfinite(r):
+        return None
+    return r / _binom_denominator(a, b, x, y)
+
+
+def _binom_denominator(a, b, x, y):
+    c = a + b
+    h = a * (a*y - b*x + 1) / (a + 1)
+    C, D = h, 0.
+    # The fraction terminates at m=b for integer b.
+    for m in range(1, int(b) + 1):
+        den = a + 2*m - 1
+        an = ((a+m-1)*m/den) * ((c+m-1)/den) * (b-m) * x * x
+        bn = m + m*(b-m)*x/den + (a+m)*(a*y - b*x + 1 + m*(2-x))/(den+2)
+        D = 1 / (bn + an*D)
+        C = bn + an/C
+        delta = C*D
+        h *= delta
+        if abs(delta - 1) <= 2**-52:
+            break
+    return h
+
+
+def _binom_denominators(a, b, x, y):
+    """_binom_denominator of many arguments (arrays) at once, by the same operations"""
+    out = np.empty(a.shape)
+    at = np.arange(a.size)
+    c = a + b
+    e = a*y - b*x + 1
+    h = a * e / (a + 1)
+    C, D, w = h, np.zeros(a.shape), 2 - x
+    m = 1
+    while at.size:
+        den = a + 2*m - 1
+        an = ((a+m-1)*m/den) * ((c+m-1)/den) * (b-m) * x * x
+        bn = m + m*(b-m)*x/den + (a+m)*(e + m*w)/(den+2)
+        D = 1 / (bn + an*D)
+        C = bn + an/C
+        delta = C*D
+        h = h * delta
+        done = (np.abs(delta - 1) <= 2**-52) | (b <= m)
+        if np.any(done):
+            out[at[done]] = h[done]
+            at, a, b, c, x, e, w, h, C, D = [v[~done] for v in (at, a, b, c, x, e, w, h, C, D)]
+        m += 1
+    return out
+
+
+def _binom_bound(j, n, p):
+    """Chernoff's bound for the binomial tail that begins at j and leaves the mean out: its probability is at most
+    exp(-_binom_bound(j, n, p)), j log(j/(n p)) + (n - j) log((n - j)/(n (1 - p))). 0 for an n so large that the
+    rounding of the two terms matters, or a degenerate p."""
+    if n > 1e12 or n * p == 0 or p == 1:
+        return 0.
+    return ((j * _math.log(j / (n*p)) if j > 0 else 0.)
+            + ((n - j) * _math.log((n - j) / (n * (1 - p))) if j < n else 0.))
+
+
+def _binom_tail(k, n, p, upper, later=None):
+    """Boost.Math's ibeta(k+1, n-k, p) or its complement, where its rounding decides a tie.
+    Return None to use the general incomplete beta in the remaining regimes. With a list later,
+    a tail by the continued fraction is left to _binom_denominators: its prefactor and arguments
+    are appended to the list, and the list returned."""
+    if p == 0 or p == 1:
+        return p if upper else 1 - p
+    a, b, x, y = k + 1, n - k, p, 1 - p
+    invert = not upper
+    if a == 1:
+        a, b, x, y, invert = b, a, y, x, not invert
+    if b == 1:
+        if a == 1:
+            return y if invert else x
+        if y < 0.5:
+            z = a * _math.log1p(-y)
+            return -_math.expm1(z) if invert else _math.exp(z)
+        return 1 - x**a if invert else x**a
+    if (a - (a+b)*x if a < b else (a+b)*y - b) < 0:
+        a, b, x, y, invert = b, a, y, x, not invert
+    if b < 40 and a >= np.iinfo(np.int32).max:
+        # Beyond the integer-indexed binomial sum, start with I_x(a, 1)
+        # and step b up (DLMF 8.17.21). Keep y itself even when 1-y
+        # rounds to 1: raising the rounded x to n magnifies its error.
+        if y >= 1:
+            return None
+        r = _binom_power(1., a, y, x)
+        if r is None or not _math.isfinite(r) or r <= np.finfo(float).tiny:
+            return None
+        step = term = 1.
+        for j in range(1, int(b) - 1):
+            term *= (a + j) * y / (j + 1)
+            step += term
+        tail = _math.exp(a * _math.log1p(-y)) + r * step
+    elif b < 40 and y != 1:
+        # Boost's binomial_ccdf finite sum, starting at n. If that term underflows, use
+        # the general incomplete beta, which can still resolve the tail.
+        tail = term = x**n
+        if term <= np.finfo(float).tiny:
+            return None
+        for j in range(int(n) - 1, int(a) - 1, -1):
+            term *= ((j+1)*y) / ((n-j)*x)
+            tail += term
+    elif b >= 40 and n + 1 != n:
+        if later is not None:
+            r = _binom_power(a, b, x, y)
+            if not r or not _math.isfinite(r):
+                return None
+            later.append((r, a, b, x, y, invert))
+            return later
+        tail = _binom_fraction(a, b, x, y)
+        if tail is None:
+            return None
+    else:
+        return None
+    return 1 - tail if invert else tail
+
+
 class binom_gen(rv_discrete):
     """the binomial distribution: its pmf through log C(n, k) =
     -log(n + 1) - betaln(n - k + 1, k + 1), its cdf and sf by the incomplete
     beta function, P(X <= k) = I_(1-p)(n - k, k + 1) and P(X > k) =
     I_p(k + 1, n - k), each computed directly (betaincc and betainc of p);
-    the quantile by a search from the normal approximation, the least k with
-    cdf(k) >= q, the exact cdf deciding where the computed one is within its
-    error of q (rigorous bounds, then exact sums at a tie, for any n). The cdf is a few ulps from the exact value, so
-    ppf(cdf(k)) is not always k: where the computed cdf(k) is above the exact
-    one, the least k with the exact cdf(k) >= q is k + 1 (#2533)"""
+    the quantiles by integer search with Boost's rounded probabilities at
+    ties (Boost.Math binomial.hpp and beta.hpp, see NOTICE.md)"""
     name = "binom"
     shapes = ("n", "p")
 
@@ -1390,41 +1571,113 @@ class binom_gen(rv_discrete):
     def _pmf(self, k, n, p):
         return np.exp(self._logpmf(k, n, p))
 
+    def _tail(self, k, n, p, upper):
+        # Each distinct (k, n, p) once. A tail that Chernoff's bound shows to round to 0, or its
+        # complement to 1, needs no computing; the continued fractions and the general
+        # incomplete betas are computed together.
+        args = list(zip(*[np.broadcast_to(v, k.shape).ravel().tolist() for v in (k, n, p)]))
+        vals, later, fractions, general = {}, [], [], []
+        for t in args:
+            if t in vals:
+                continue
+            ki, ni, pi = map(float, t)
+            above = ki + 1 > ni*pi
+            if _binom_bound(ki + 1 if above else ki, ni, pi) > (800 if above == upper else 45):
+                vals[t] = 0. if above == upper else 1.
+                continue
+            v = vals[t] = _binom_tail(ki, ni, pi, upper, later)
+            if v is later:
+                fractions.append(t)
+            elif v is None:
+                general.append(t)
+        if fractions:
+            r, a, b, x, y, invert = [np.array(v) for v in zip(*later)]
+            tail = r / (_binom_denominators(a, b, x, y) if len(later) > 4 else
+                        np.array([_binom_denominator(*v[1:5]) for v in later]))
+            vals.update(zip(fractions, np.where(invert, 1 - tail, tail).tolist()))
+        if general:
+            ki, ni, pi = [np.array(v, dtype=float) for v in zip(*general)]
+            vals.update(zip(general, (_sc.betainc if upper else _sc.betaincc)(ki + 1, ni - ki, pi).tolist()))
+        return np.array([vals[t] for t in args], dtype=float).reshape(k.shape)
+
     def _cdf(self, k, n, p):
-        return _sc.betaincc(k + 1, n - k, p)
+        return self._tail(k, n, p, False)
 
     def _sf(self, k, n, p):
-        return _sc.betainc(k + 1, n - k, p)
+        return self._tail(k, n, p, True)
 
     def _search(self, q, n, p, upper):
-        # (the least k in [0, n] with cdf(k) >= q, or with sf(k) <= q (upper): from the normal approximation, then
-        # stepping by the exact cdf or sf, each step a betainc of p)
         out = np.empty(q.shape)
+        seen = {}
         for i in range(q.size):
-            qi, ni, pi_ = float(q.flat[i]), float(n.flat[i]), float(p.flat[i])
-            mu, sd = ni * pi_, _math.sqrt(ni * pi_ * (1 - pi_))
-            z = float(_sc.ndtri(1 - qi if upper else qi))
-            start = mu + z * sd if sd > 0 and _math.isfinite(z) else mu
-            k = min(max(_math.floor(start), 0.0), ni)
-            def hit(k):
-                c = float((self._sf if upper else self._cdf)(np.asarray(k), np.asarray(ni), np.asarray(pi_)))
-                # (within the computed cdf's error of q, the exact cdf decides: P(X <= 1) for n = 3, p = 1/2 is
-                # exactly 1/2, which a cdf rounded below 1/2 would step past, and P(X <= 2) for n = 4, p = 7/8 is
-                # 323/4096, below the next double, which a cdf rounded above it would stop at. So q = cdf(k) as
-                # computed here may give k + 1 while that cdf is a few ulps above the exact one, #2533)
-                if abs(c - qi) <= 1e-9 * qi and ni == int(ni):
-                    d = _binom_cdf_cmp(int(k), int(ni), pi_, qi, upper)
-                    return d <= 0 if upper else d >= 0
-                return c <= qi if upper else c >= qi
-
-            if hit(k):
-                while k > 0 and hit(k - 1):
-                    k -= 1
-            else:
-                while k < ni and not hit(k):
-                    k += 1
-            out.flat[i] = k
+            qi, ni, pi = float(q.flat[i]), float(n.flat[i]), float(p.flat[i])
+            prob = 1 - qi if upper else qi
+            if prob == 1 or pi == 1:
+                out.flat[i] = ni
+                continue
+            zero = (1 - pi)**ni
+            # Boost checks both the direct power and pdf(0), via the beta derivative.
+            if ni + 1 != ni and abs(prob - zero) <= 1e-9 * prob and pi*(1-pi) > np.finfo(float).tiny:
+                mass = _binom_power(1., ni + 1, pi, 1 - pi, 1 / (pi*(1-pi)))
+                if mass is not None:
+                    zero = max(zero, mass / (ni + 1))
+            if prob <= zero:
+                out.flat[i] = 0
+                continue
+            # Boost's Cornish-Fisher guess and integer_round_up. Bisect on integers as in
+            # SciPy's _drv2_ppfsingle, testing the supplied tail directly, including equality.
+            z = float(_sc.ndtri(qi))
+            if upper:
+                z = -z
+            start = ni*pi + z*_math.sqrt(ni*pi*(1-pi)) + (1-2*pi)*(z*z-1)/6
+            lo, hi = -1, int(ni)
+            tie = None
+            k = min(max(_math.ceil(start), 0), hi - 1)
+            while hi - lo > 1:
+                # Far from the quantile Chernoff's bound decides the comparison.
+                above = k + 1 > ni*pi
+                far = 2 * _math.exp(-_binom_bound(k + 1 if above else k, ni, pi))
+                if (far < qi) if above == upper else (far + 1e-9 < 1 - qi):
+                    if above:
+                        hi = k
+                    else:
+                        lo = k
+                    k = (lo + hi) // 2
+                    continue
+                t, general = seen.get((k, ni, pi), (None, None))
+                if t is None:
+                    t = _binom_tail(float(k), ni, pi, upper)
+                    general = t is None
+                    if general:
+                        fn = _sc.betainc if upper else _sc.betaincc
+                        t = float(fn(k + 1, ni - k, pi))
+                    seen[k, ni, pi] = t, general
+                if general:
+                    # A subnormal tail may have lost most of its significant bits.
+                    if t == qi and t < np.finfo(float).tiny:
+                        sign = _binom_cdf_cmp(k, int(ni), pi, qi, upper)
+                    else:
+                        sign = t - qi
+                else:
+                    sign = t - qi
+                if sign == 0:
+                    # SciPy selects the last k on a plateau of equal
+                    # rounded probabilities near one. Keep bisecting
+                    # above this tie, including for the survival function.
+                    if qi <= 0.5:
+                        hi = k
+                        break
+                    lo = tie = k
+                elif (sign < 0) == upper:
+                    hi = k
+                else:
+                    lo = k
+                k = (lo + hi) // 2
+            out.flat[i] = hi if tie is None else tie
         return out
+
+    def _isf(self, q, n, p):
+        return self._search(q, n, p, True)
 
     def _ppf(self, q, n, p):
         return self._search(q, n, p, False)
@@ -1450,6 +1703,52 @@ class binom_gen(rv_discrete):
 
 
 binom = binom_gen()
+
+
+# ------------------------------------------------------------------ two-sided Kolmogorov-Smirnov
+
+class _KSTwo(rv_continuous):
+    name = "kstwo"
+    shapes = ("n",)
+
+    def _argcheck(self, n):
+        return np.isfinite(n) & (n >= 1) & (n == np.floor(n))
+
+    def _support(self, n):
+        return 0.5/n, 1.
+
+    def _cdf(self, z, *args):
+        return _py("_ks_dist")("cdf", z, *args)
+
+    def _sf(self, z, *args):
+        return _py("_ks_dist")("sf", z, *args)
+
+    def _pdf(self, z, *args):
+        return _py("_ks_dist")("pdf", z, *args)
+
+    def _ppf(self, q, *args):
+        return _py("_ks_dist")("ppf", q, *args)
+
+    def _isf(self, q, *args):
+        return _py("_ks_dist")("isf", q, *args)
+
+    def _stats(self, *args):
+        raise NotImplementedError("scipy.stats.%s.stats is not supported in Sagebrush" % self.name)
+
+
+class _KSTwoBigN(_KSTwo):
+    name = "kstwobign"
+    shapes = ()
+
+    def _argcheck(self):
+        return True
+
+    def _support(self):
+        return 0., _INF
+
+
+kstwo = _KSTwo()
+kstwobign = _KSTwoBigN()
 
 
 # ------------------------------------------------------------------ not in Sagebrush yet
@@ -1502,6 +1801,15 @@ iqr = _py("iqr")
 sem = _py("sem")
 kendalltau = _py("kendalltau")
 bootstrap = _py("bootstrap")
+skewtest = _py("skewtest")
+kurtosistest = _py("kurtosistest")
+normaltest = _py("normaltest")
+shapiro = _py("shapiro")
+anderson = _py("anderson")
+ks_1samp = _py("ks_1samp")
+ks_2samp = _py("ks_2samp")
+kstest = _py("kstest")
+multiscale_graphcorr = _py("multiscale_graphcorr")
 
 
 def __getattr__(name):
