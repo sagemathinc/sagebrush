@@ -4,8 +4,8 @@ and printing are the same whenever this loads."""
 import itertools
 from fractions import Fraction as _F
 
-from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _cross, _cyclo_meet, _entries, _nf_ring, _num_kind, _over, _real_part_field,
-                         _rel_base, _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _vec_base, _vector_pushout)
+from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _cross, _cyclo_meet, _entries, _nf_ring, _num_kind, _over,
+                         _real_numeric_kind, _real_part_field, _rel_base, _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _vec_base, _vector_pushout)
 
 
 def _nf_meet(R, S, a, b):
@@ -118,6 +118,11 @@ def _matrix_times_vector(M, v, left):
     raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent())))
 
 
+def _numerical(R):
+    """Whether R is a real or complex numerical field, of any rounding."""
+    return _num_kind(R) is not None or _real_numeric_kind(R) is not None
+
+
 def _solve_meeting(M, b, left=False):
     """M and the right-hand side b (a vector or a matrix) over the ring where
     they meet, or None when M*x = b (x*M = b if left) is solved over M's own.
@@ -136,8 +141,8 @@ def _solve_meeting(M, b, left=False):
         return None
     sa = _sa()
     R, S = M.base_ring(), b.base_ring()
-    if S is R or S is sa.ZZ or S is sa.QQ and R is not sa.ZZ or _num_kind(R) and _num_kind(S):
-        return None
+    if S is R or S is sa.ZZ or S is sa.QQ and R is not sa.ZZ or _numerical(R) and _numerical(S):
+        return None  # (two numerical fields, of any rounding: solve_right's own rules)
     C, d = _nf_view(M), _nf_view(b)
     if C is not M or d is not b:
         return (C, d)
@@ -145,7 +150,10 @@ def _solve_meeting(M, b, left=False):
     if m != n:
         s = "columns" if left else "rows"
         raise ValueError("number of %s of self must equal %s of right-hand side" % (s, "number of " + s if is_mat else "degree"))
-    P = _vector_pushout(R, S)
+    try:
+        P = _vector_pushout(R, S)
+    except NotImplementedError:
+        return None  # (rings it does not know: b's entries converted into M's)
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M.parent(), b.parent()))
     if P == R:
