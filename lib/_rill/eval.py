@@ -47,7 +47,8 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
-FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl", "lengths"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl",
+                "lengths", "file.path"} | _T_F_DISTRIBUTIONS
 # (the text functions force their arguments in one order however the call is written, R 4.5.3: x before pattern, but
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
@@ -86,13 +87,17 @@ LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime":
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
-PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce"}
+# (the set functions and noquote read their second argument after the first, or never: onneed.py)
+PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "combn", "row", "col", "upper.tri", "lower.tri", "modifyList",
+                 "make.names", "inverse.rle", "union", "setdiff", "intersect", "is.element", "noquote"}
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
                "curve", "data", "local", "delayedAssign", "Tailcall", "Exec",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical", "identity"} | HELP_FORMS
+# (the same for the plots that leave some arguments unread, plots.py: legend(plot = FALSE) never reads bg)
+DRAW_ARGS = {"legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
 UNFORCED = object()
 EMPTY_DOT = object()
 # (the calls whose empty argument, a `...`'s too, is a subscript that takes everything)
@@ -1785,6 +1790,8 @@ class Session:
         if name in UNEVALUATED or getattr(f, "unevaluated", False):
             # (named as written: library(...) forwarding `...` is "library(...)" in R's messages)
             return self._apply_now(f, written, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
+        if name in DRAW_ARGS:
+            return self._apply_now(f, e, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
         if name in CALLBACK_DOTS or name in PROMISED_ARGS:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
@@ -1950,7 +1957,8 @@ class Session:
             if getattr(v, "attrs", None) and user_marked(v):
                 from .s3 import checked
                 args = checked(self, f, name, args, e)
-                if isinstance(args, Callback):
+                if not isinstance(args, list):
+                    # (a method of the user's to enter, or the value itself)
                     return args
                 break
         if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):

@@ -76,32 +76,55 @@ def _column_ok(v):
 
 # ---------------------------------------------------------------- names
 
-_INVALID = re.compile(r"[^A-Za-z0-9._]")
+_INVALID = re.compile(r"[^A-Za-z0-9._\x80-\U0010ffff]")
 _RESERVED = {"if", "else", "repeat", "while", "function", "for", "next", "break", "TRUE", "FALSE", "NULL",
              "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "in"}
 
 
-def make_name(s):
-    """make.names(s) for ASCII s: each invalid character a ".", an "X" before a name that doesn't begin with a
-    letter or a dot not followed by a digit, and a "." after a reserved word (?make.names)."""
-    if not s.isascii():
-        raise NotSupported("column names with characters other than ASCII")
+def _name_character(ch):
+    """Whether ch, not ASCII, may stand in a name, first or later (R 4.5.3 in a UTF-8 locale, every code point compared
+    by its Unicode category): letters and decimal digits may; signs, punctuation, spaces and other numbers may not."""
+    if ch.isalpha() or ch.isdecimal():
+        return True
+    if "\u0300" <= ch <= "\u0344":
+        return False
+    import unicodedata
+    c, o = unicodedata.category(ch), ord(ch)
+    if c[0] in "PZ" or c in ("No", "Sm", "Sc", "Sk", "Cc", "Cf") or c == "So" and not (
+            0x24B6 <= o <= 0x24E9 or 0x1F130 <= o <= 0x1F189):
+        return False
+    # (marks, letter numbers, circled letters: some may, some not)
+    raise NotSupported("names with the character U+%04X" % o)
+
+
+def make_name(s, allow=True):
+    """make.names(s): each invalid character a ".", an "X" before a name that doesn't begin with a letter or a dot
+    not followed by a digit, and a "." after a reserved word (?make.names); allow false: each "_" a "." too."""
     # (the X is judged on the name as given, before its characters are replaced: -a is X.a, not .a, R 4.5.3)
     t = s
-    if not t or not (t[0].isalpha() or (t[0] == "." and not (len(t) > 1 and t[1].isdigit()))):
+    if not s.isascii():
+        t = "".join(ch if ch.isascii() or _name_character(ch) else "." for ch in s)
+        first = s[0].isalpha() if s[0].isascii() else t[0] == s[0]
+    else:
+        first = bool(t) and t[0].isalpha()
+    if not first and not (t and t[0] == s[0] == "." and not (len(t) > 1 and "0" <= s[1] <= "9")):
         t = "X" + t
     t = _INVALID.sub(".", t)
+    if not allow:
+        t = t.replace("_", ".")
     if t in _RESERVED:
         t += "."
     return t
 
 
-def _repair_names(names):
+def _repair_names(names, allow=True, given=None):
     """make.names(names, unique = TRUE) as R 4.5.3 gives it: each made syntactic, then made unique with the names
     that were already syntactic first, so a repaired name gets the suffix and an existing valid name keeps its own
     (`a-b`, a.b gives a.b.1, a.b)."""
-    made = [make_name(s) for s in names]
-    order = [k for k, s in enumerate(names) if made[k] == s] + [k for k, s in enumerate(names) if made[k] != s]
+    made = [make_name(s, allow) for s in names]
+    # (given: the names with None for an NA, written "NA." in names: those are served last, R 4.5.3)
+    given = names if given is None else given
+    order = sorted(range(len(names)), key=lambda k: 2 if given[k] is None else made[k] != given[k])
     unique = make_unique([made[k] for k in order])
     out = [None] * len(names)
     for k, u in zip(order, unique):
@@ -424,7 +447,7 @@ def print_need(df, quote=False):
             # (each cell one of the levels, or <NA>)
             cw = 4
             for l in f.levels_of(col):
-                cw = max(cw, ESCAPE_BOUND * len(l))
+                cw = max(cw, ESCAPE_BOUND * len(l or ""))
             chars += cw * n
         elif col.type == "character":
             cw = 0
@@ -479,7 +502,28 @@ def dollar_assign(sess, call, args):
     if not is_df(x):
         raise NotSupported("$<- on this kind of value")
     from .framecol import dollar_column
-    return dollar_column(x, name, value)
+    if "tbl_df" not in x.attrs["class"].data:
+        return dollar_column(x, name, value)
+    if value is not NULL and not isinstance(value, (RVector, RList)):
+        # (tibble's error for a function, a formula or an environment isn't Rill's yet)
+        raise NotSupported("$<- on a tibble with a value that isn't a vector or a list")
+    if value is not NULL and len(value.data) not in (1, nrow_of(x)):
+        # (a tibble recycles one value only, and its error for another length isn't Rill's yet)
+        raise NotSupported("$<- on a tibble with a value of another length than 1 or its rows")
+    if isinstance(value, RVector) and len(value.data) == 1 and not nrow_of(x):
+        # (one value for no rows is a column of none, tibble 3.3.1)
+        value = RVector(value.type, [], {k: v for k, v in (value.attrs or {}).items() if k != "names"} or None)
+    return _grouped_again(x, name, dollar_column(x, name, value))
+
+
+def _grouped_again(x, name, out):
+    """out, x with column `name` replaced or removed: a grouped tibble whose grouping variable it is grouped again by
+    those still columns, as dplyr 1.2.1 does (its groups kept, summarise() would answer for the old values)."""
+    if "groups" not in x.attrs:
+        return out
+    from .dplyr.groups import group_vars_of, regroup
+    by = group_vars_of(x)
+    return regroup(out, [g for g in by if g in out.attrs["names"].data]) if name in by else out
 
 
 def _subset2_error(message):

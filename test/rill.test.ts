@@ -1332,7 +1332,8 @@ s = Session(lambda t: None, lambda t: None)
 for c in ['d <- data.frame(x = 1:1000)', 'm <- matrix(TRUE, 400, 400)', 'k <- matrix(1:160000, 400)',
           'l <- data.frame(x = c(NA, 1:39999), y = 2)',
           # (the modules imported before measuring: their code isn't sized by the data)
-          'invisible({e <- data.frame(a = 1); e["b"] <- 0; e[, 2:3] <- 0; w <- matrix(1:4, 2); w[-1, -1] <- 0.5})']:
+          'invisible({e <- data.frame(a = 1); e["b"] <- 0; e[, 2:3] <- 0; w <- matrix(1:4, 2); w[-1, -1] <- 0.5; '
+          'e <- data.frame(a = c(1, NA)); e[is.na(e)] <- 0; e[e == 1] <- 2})']:
     s.evaluate(parse(c)[0])
 reserved = [0]
 before = [None]
@@ -1958,6 +1959,8 @@ for setup, code, cap in CASES:
     # (the modules it loads aren't part of what it builds: compiling mkfactor.py alone takes 0.7 MB)
     _rill._run(s, "w <- factor(1, levels = 1)", out.append)
     _rill._run(s, setup, out.append)
+    # (the modules the case imports at their first call, compiled outside the measure)
+    _rill._run(s, "w <- factor(1); w <- as.character(1i)", out.append)
     mem._allowance = lambda: (cap, None)
     tracemalloc.start()
     st = _rill._run(s, code, out.append)

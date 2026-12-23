@@ -100,6 +100,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";
+    if (path === "_rill/plots.py") return "rill-plots";
     if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
     if (/^_rill\/(textfns|regex|rxfollow|rxsame)\.py$/.test(path)) return "rill-text"; // grepl, sub, gsub, strsplit, strtoi, ...: regular expressions
     if (/^_rill\/(rare|seqs)\.py$/.test(path)) return "rill-seqs"; // seq, rep in full; the rare forms of stop, [[ and complex
@@ -108,6 +109,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(attrs|marks|methcall|printing|replace|s3)\.py$/.test(path)) return "rill-s3"; // attributes and S3 classes
     if (/^_rill\/(callfns|sysframes)\.py$/.test(path)) return "rill-calls"; // match.arg, match.call, on.exit, sys.nframe, Tailcall, Exec
     if (/^_rill\/(listops|framecol|listassign)\.py$/.test(path)) return "rill-lists"; // lists as operands and as columns
+    if (/^_rill\/(combn|everyday|noquote|onneed|runs|setops|tri)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;

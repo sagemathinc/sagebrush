@@ -602,6 +602,10 @@
    "decision": "internal",
    "why": "pattern matching on R strings only (as.numeric's number syntax)"
   },
+  "import:unicodedata": {
+   "decision": "internal",
+   "why": "character categories: a table lookup, no host effect"
+  },
   "import:sys": {
    "decision": "internal",
    "why": "the output streams only (host:sys.*)"
@@ -1934,6 +1938,66 @@
    "decision": "refused",
    "why": "unsupported connection, refused before arguments run"
   },
+  "builtin:noquote": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:row": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:col": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:upper.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:lower.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:combn": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:make.names": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:file.path": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:modifyList": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rle": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:inverse.rle": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:union": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setdiff": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:intersect": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.element": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:lengths": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -2061,6 +2125,42 @@
   "gate:regular expressions": {
    "decision": "refused",
    "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py)"
+  },
+  "builtin:legend": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; returns its box's and labels' positions, inside the session"
+  },
+  "builtin:matplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:matlines": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:matpoints": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:qqnorm": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with plot.it = FALSE it only returns the two samples' quantiles"
+  },
+  "builtin:qqplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with plot.it = FALSE it only returns the two sorted samples"
+  },
+  "builtin:qqline": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:layout": {
+   "decision": "internal",
+   "why": "sets where the session's next plots go on its own page, and returns how many there are; draws nothing"
+  },
+  "builtin:ppoints": {
+   "decision": "internal",
+   "why": "arithmetic on a count or a sample's length; draws nothing"
   },
   "builtin:within": {
    "decision": "internal",
