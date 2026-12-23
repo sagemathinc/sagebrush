@@ -57,7 +57,7 @@ _NOT_3D = ("bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fi
            "voxels", "twinx", "twiny", "set_aspect", "set_box_aspect", "invert_xaxis", "invert_yaxis",
            "invert_zaxis", "set_xscale", "set_yscale", "set_zscale", "set_xticklabels", "set_yticklabels",
            "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type",
-           "set_xmargin", "set_ymargin", "get_xmargin", "get_ymargin", "set_autoscale_on", "set_autoscalex_on",
+           "set_xmargin", "set_ymargin", "set_autoscale_on", "set_autoscalex_on",
            "set_autoscaley_on")
 
 

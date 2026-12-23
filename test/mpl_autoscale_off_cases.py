@@ -468,3 +468,30 @@ state("twins, the other's data, log", lambda: twins(lambda a, c: (a.set_xscale("
                                                    lambda a, c: a.plot([5, 30], [7, 60], transform=c.transData)))
 state("another figure's data", lambda: after(lambda a: a.contourf(grid) and None, lambda a: a.plot(
     [5, 30], [7, 60], transform=plt.subplots(figsize=(3, 3))[1].transData) and None))
+
+
+# What works out the view, so that the axes turned off next keep it: a drawing, a collection added, empty tick labels.
+def settled(*steps):
+    a = one()
+    a.plot([2, 4], [6, 8])
+    for f in steps:
+        f(a)
+    a.autoscale(False)
+    return a,
+
+
+def segments(a, **kw):
+    from matplotlib.collections import LineCollection
+    a.add_collection(LineCollection([[(2, 8), (4, 16)]]), **kw)
+
+
+for name, f in (("plt.draw()", lambda a: plt.draw()), ("a collection", segments), ("a collection, autolim=False", lambda a: segments(a, autolim=False)),
+                ("set_xticklabels([])", lambda a: a.set_xticklabels([])), ("set_yticklabels([]), minor", lambda a: a.set_yticklabels([], minor=True)),
+                ("set_xticks([1, 2])", lambda a: a.set_xticks([1, 2])),
+                ("xticks([], [])", lambda a: a.set_xticks([], labels=[])), ("grid()", lambda a: a.grid()), ("legend()", lambda a: a.legend(["q"])),
+                ("a scatter", lambda a: a.scatter([20], [30])), ("a line", lambda a: a.plot([20], [30])), ("a patch", lambda a: a.axvline(3))):
+    state("off after " + name, lambda: settled(f))
+state("another figure's data, another dpi", lambda: after(lambda a: a.plot([5, 30], [7, 60], transform=plt.subplots(dpi=200)[1].transData) and None))
+state("a width not finite in an object array", lambda: after(lambda a: a.scatter([1, 5], [1, 5], lw=np.array([np.nan, 3], dtype=object), edgecolors=["r", "b"]) and None))
+a = plt.figure().add_subplot(projection="3d")
+print("3-D margins", float(a.get_xmargin()), float(a.get_ymargin()))

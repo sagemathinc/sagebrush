@@ -1662,8 +1662,8 @@ def _nonfinite_mask(values, n):
     import numbers
     mask = [False] * n
     for v in values:
-        if v is None or isinstance(v, (str, bytes)):
-            continue
+        if v is None or isinstance(v, (str, bytes)) or getattr(getattr(v, "dtype", None), "kind", None) == "O":
+            continue  # (an object array: matplotlib's isfinite refuses it, and it masks nothing)
         try:
             items = list(v.tolist() if hasattr(v, "tolist") else v)
         except TypeError:
@@ -3848,7 +3848,7 @@ class Axes:
         """whether ax's data coordinates are where this Axes' are: its box and views as last made (never on a log axis,
         whose transforms matplotlib doesn't find equal)"""
         return all(g.get_xscale() == g.get_yscale() == "linear" for g in (self, ax)) \
-            and list(self.figure._size) == list(ax.figure._size) \
+            and list(self.figure._size) == list(ax.figure._size) and self.figure.dpi == ax.figure.dpi \
             and self._shown("x") == ax._shown("x") and self._shown("y") == ax._shown("y") \
             and tuple(self._active_position().bounds) == tuple(ax._active_position().bounds)
 
@@ -5320,6 +5320,8 @@ class Axes:
             return collection  # (an empty one: nothing to draw)
         if collection.axes is self and collection._prims and collection._prims[0] in self._prims:
             return collection  # (added again to the same Axes: as matplotlib's, nothing new is drawn)
+        if autolim:
+            self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
         n, prims = collection._n, collection._prims
         for p in prims[:n]:
             if autolim:
@@ -6872,6 +6874,9 @@ class Axes:
             raise TypeError("labels=%r must be a sequence" % (labels,)) from None
         fixed = self._opts.get("_" + a + "minor") if minor else self._opts.get(a + "ticks")
         if not labels:
+            if fixed is None:
+                self._locator_read(a)
+                self._unstale()  # (matplotlib asks for the ticks to label)
             fmt = ("null",)
         elif fixed is not None:
             if len(fixed) != len(labels):
@@ -9486,8 +9491,9 @@ def draw_if_interactive():
 
 
 def draw():
-    """Nothing to redraw now: a figure is drawn when it is shown or saved."""
-    return None
+    """The current figure's views worked out, as a drawing does; the figure itself is drawn when shown or saved."""
+    if _figs:
+        gcf().canvas.draw_idle()
 
 
 def _scale_lims_kind(scale):
