@@ -507,6 +507,13 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
           const store = idbStore(tx, prefix), upTo = taken?.length ? taken[taken.length - 1].seq : 0, now: string[] = [];
           for (const id of changed) if ((later.get(id) ?? 0) > upTo && (await store.gone(id)) !== undefined) { waits.add(id); skip.add(id); }
           for (const id of waits) if (!skip.has(id) && later.get(id)! <= upTo) { waits.delete(id); now.push(id); }
+          // (and the folders it was in, if gone: they were left for what was in them, which may be elsewhere now)
+          const ev = now.length ? await entriesOf(tx) : undefined, up = new Set<string>();
+          for (const id of now) for (let p = parentOf((await ev!.byIdent(id))?.path ?? "/"); p !== "/" && p !== TRASH && !up.has(p); p = parentOf(p)) up.add(p);
+          for (const p of up) {
+            const f = (await ev!.get(p))?.ident;
+            if (f && (await store.gone(f)) !== undefined) now.push(f);
+          }
           const ids = [...new Set([...changed, ...now, ...written, ...(await own(taken, store))])];
           last = await applyView({ w, tx, ns, store, cap, ownPlaced }, ids.filter((id) => !skip.has(id)));
         },
