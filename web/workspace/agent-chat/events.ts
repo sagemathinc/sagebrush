@@ -75,9 +75,12 @@ export interface UserEntry {
   agent?: string;
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
-  // (a note that was a message waiting its turn when the page was closed or loaded again: never sent, its words given
-  //  back to the person)
+  // (a note that was a message waiting its turn when the page was closed or loaded again: never sent; `boxed`: its words
+  //  were put back in the chat's box)
   unsent?: true;
+  boxed?: true;
+  // (waiting, sent with Send now: before those queued, the latest first; also after the page is loaded again)
+  ahead?: true;
   // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
   marker?: "context-cleared" | "agent-switched";

@@ -11,11 +11,12 @@ import { locations, onLocations } from "../../workspace/locations";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
 import { $, esc } from "./dom";
 import { hooks } from "./hooks";
-import { type Host, leavingThread, renderArtifacts, renderBar, shownHost } from "./pane";
+import { closeTab, type Host, hostKey, leavingThread, renderArtifacts, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { save, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
+import { langOf } from "../../code/langs";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { hosts, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
@@ -36,52 +37,68 @@ const extOf = (p: string) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] ?? "").toLowerCas
 export const locationArtifactId = (locId: string, path: string) => `loc:${locId}:${path}`;
 
 declare const __SB_LATEX__: boolean | undefined;
-/** The tab a chat (or Home) has of this browser's file at `path`, whichever way it was opened: from the sidebar (its
- *  path) or by address (a location's); one still open before one closed. */
-export function tabHere(t: Thread, path: string): string | null {
-  const here = new Set(locations().filter((l) => l.kind === "browser").map((l) => l.id)), shut = new Set(t.closed ?? []);
-  const all = t.artifacts.filter((a) => a.path === path && (a.location ? here.has(a.location) : a.id === path));
-  return (all.find((a) => !shut.has(a.id)) ?? all[0])?.id ?? null;
-}
-
 /** This browser's files that open in an editor of their own (LaTeX, the 3D view), as the sidebar opens them: by path. */
 export const ownEditor = (path: string) => (!!__SB_LATEX__ && /\.tex$/i.test(path)) || /\.space\.json$/i.test(path);
 
+/** This browser's files whose tab is known by their path, however they were opened (the sidebar, an address, an agent, in
+ *  whichever browser tab): notebooks, boards, and what the page's own editors show. Any other is a location's. */
+const byPath = (path: string) => kindOf(path) !== "file" || ownEditor(path) || TEXT_KINDS.has(extOf(path)) || !!langOf(path);
+const pathArtifact = (path: string): Artifact => {
+  const title = path.split("/").pop()!, kind = kindOf(path), ext = extOf(path);
+  // (no copy of the file in the chat's record: the pane reads it from the workspace by its path)
+  if (kind === "notebook" || kind === "board") return { id: path, kind, title, path, body: kind, turn_id: "" };
+  return TEXT_KINDS.has(ext) ? { id: path, kind: "markdown", title, path, body: "", turn_id: "" } : { id: path, kind: "code", title, path, body: "", turn_id: "", lang: ext };
+};
+/** Whether `a` is a tab of this browser's file as a location's, of a kind known by its path (made before that was so). */
+export const oldForm = (a: Artifact) => !!a.location && !!a.path && a.id === locationArtifactId(a.location, a.path) && byPath(a.path) && locations().some((l) => l.kind === "browser" && l.id === a.location);
+/** The id of the one tab `t` is to have of this browser's file at `path`: its path, any tab of the other form closed
+ *  first; that one while it can't be closed, or has the person's unsaved text. */
+export function oneTab(t: Thread, path: string): string | Promise<string> {
+  const isOpen = (a: Artifact) => t.artifacts.includes(a) && !(t.closed ?? []).includes(a.id);
+  const old = t.artifacts.filter((a) => a.path === path && oldForm(a) && isOpen(a));
+  if (!old.length) return path;
+  return (async () => {
+    for (const a of old) {
+      if (!hosts.has(hostKey(t.id, a.id)) && readKept(keptKey(a.location!, path)) !== null) return a.id;
+      if (t === paneOf()) await closeTab(t.id, a.id);
+      else t.closed = [...(t.closed ?? []), a.id];
+      if (isOpen(a)) return a.id;
+    }
+    return path;
+  })();
+}
+
 /** Open a location's file beside a chat: the chat shown (the Files tree's open action, BrowserHost.openLocation), or
  *  `threadId`'s (an agent's open: the chat whose agent asked, even if another is shown by the time it answers; its
- *  tab is there when that chat is shown again). This browser's notebook or board opens as the Files section opens it
- *  (the notebook itself), never as its document's JSON. */
+ *  tab is there, and shown, when that chat is shown again). This browser's notebook or board opens as the Files section
+ *  opens it (the notebook itself), never as its document's JSON. */
 export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string) {
   // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
   const thread = threadId === undefined ? paneOf() : state.threads.find((t) => t.id === threadId);
   if (!thread) return;
-  const shown = thread === paneOf();
-  const keep = () => (thread === FILES ? saveHome() : save());
-  const kind = loc.kind === "browser" ? kindOf(e.path) : "file";
-  if (kind !== "file" || (loc.kind === "browser" && ownEditor(e.path))) {
-    if (!thread.artifacts.some((a) => a.id === e.path)) {
-      const title = e.path.split("/").pop()!;
-      thread.artifacts.push(kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body: "notebook", turn_id: "" } : kind === "file" ? { id: e.path, kind: "code", title, path: e.path, body: "", turn_id: "", lang: extOf(e.path) } : { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" });
-      keep();
+  const own = loc.kind === "browser" && byPath(e.path);
+  const go = (id: string) => {
+    const shown = thread === paneOf();
+    let a = thread.artifacts.find((x) => x.id === id), changed = !a;
+    if (!a) {
+      const title = e.path.split("/").pop()!, ext = extOf(e.path);
+      // (no copy of the file in the chat's record: the pane reads it from its location by path, as a workspace file)
+      thread.artifacts.push(a = own ? pathArtifact(e.path) : TEXT_KINDS.has(ext) ? { id, kind: "markdown", title, path: e.path, location: loc.id, body: "", turn_id: "" } : { id, kind: "code", title, path: e.path, location: loc.id, body: "", turn_id: "", lang: ext });
     }
-    if (threadId === undefined) fileOpened(thread, e.path);
-    if (shown) { setOpenArtifact(e.path); renderArtifacts(); }
-    return;
-  }
-  // (this browser's file, opened from the sidebar before: that tab, never a second editor of the same file)
-  const id = (loc.kind === "browser" ? tabHere(thread, e.path) : null) ?? locationArtifactId(loc.id, e.path);
-  if (!thread.artifacts.some((a) => a.id === id)) {
-    const title = e.path.split("/").pop()!;
-    const ext = extOf(e.path);
-    // (no copy of the file in the chat's record: the pane reads it from its location by path, as a workspace file)
-    thread.artifacts.push(TEXT_KINDS.has(ext) ? { id, kind: "markdown", title, path: e.path, location: loc.id, body: "", turn_id: "" } : { id, kind: "code", title, path: e.path, location: loc.id, body: "", turn_id: "", lang: ext });
-    keep();
-  }
-  // (an agent's open isn't the person's)
-  if (threadId === undefined) fileOpened(thread, id);
-  if (!shown) return;
-  setOpenArtifact(id);
-  renderArtifacts();
+    if (!shown) {
+      // (its tab open again if it was closed, and the last one: the one shown once the chat is)
+      if (thread.closed?.includes(id)) { thread.closed = thread.closed.filter((x) => x !== id); changed = true; }
+      if (thread.artifacts.at(-1) !== a) { thread.artifacts.push(...thread.artifacts.splice(thread.artifacts.indexOf(a), 1)); changed = true; }
+    }
+    if (changed) thread === FILES ? saveHome() : save();
+    // (an agent's open isn't the person's)
+    if (threadId === undefined) fileOpened(thread, id);
+    if (!shown) return;
+    setOpenArtifact(id);
+    renderArtifacts();
+  };
+  const id = own ? oneTab(thread, e.path) : locationArtifactId(loc.id, e.path);
+  if (typeof id === "string") go(id); else void id.then(go);
 }
 
 const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "", away: "Can't reach it", clean: "Saved", saving: "Saving…", conflict: "Not saved", failed: "Not saved" };
@@ -120,8 +137,8 @@ function guardLeave() {
 const copyName = (path: string) => path.split("/").pop()!.replace(/^(.*?)(\.[^.]*)?$/, "$1 (copy)$2");
 
 /** An image of a place, as it is now and as it changes: judged by its bytes (PNG, JPEG, GIF, WebP), never by its name. */
-function showImage(h: Host, loc: FileLocation, path: string, saved: HTMLElement, box: HTMLElement) {
-  let url = "", version = "", n = 0, off = () => {};
+function showImage(h: Host, loc: FileLocation, path: string, saved: HTMLElement, box: HTMLElement, again: () => void) {
+  let url = "", version = "", n = 0, off = () => {}, offPlace = () => {};
   const img = Object.assign(document.createElement("img"), { alt: path.split("/").pop()! });
   img.style.cssText = "display:block;max-width:100%;margin:12px auto";
   const draw = async () => {
@@ -139,8 +156,10 @@ function showImage(h: Host, loc: FileLocation, path: string, saved: HTMLElement,
       if (!img.isConnected) box.replaceChildren(img);
     } catch (e) { if (no === n) saved.textContent = `(can't be shown: ${String((e as Error)?.message ?? e).slice(0, 200)})`; }
   };
-  const letGo = () => { n++; off(); if (url) URL.revokeObjectURL(url); url = ""; };
+  const letGo = () => { n++; off(); offPlace(); if (url) URL.revokeObjectURL(url); url = ""; };
   off = loc.onChange(() => void draw());
+  // (the place registered again under its id, or gone: drawn from the one there is now)
+  offPlace = onLocations(() => { if (hosts.get(h.key) === h && locations().find((l) => l.id === loc.id) !== loc) { letGo(); again(); } });
   h.copy = () => "";
   h.release = async () => { letGo(); return { ok: true }; };
   h.dispose = async () => letGo();
@@ -195,7 +214,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     h.download = () => before && { name: copyName(path), text: before.text, type: "text/plain;charset=utf-8" };
     return;
   }
-  if (IMAGE_NAME.test(path)) { showImage(h, loc, path, saved, box); return; }
+  if (IMAGE_NAME.test(path)) { showImage(h, loc, path, saved, box, () => again(null)); return; }
   const toggle = Object.assign(document.createElement("button"), { type: "button", className: "mode-toggle", hidden: true });
   saved.before(toggle);
   let mode: "view" | "edit" = "view";

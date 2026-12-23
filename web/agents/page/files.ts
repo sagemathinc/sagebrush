@@ -9,6 +9,7 @@ import { guardGestures, type Guard } from "../notebook-artifact";
 import { toast } from "./dom";
 import { md, typeset } from "./render";
 import { workspace } from "./state";
+import { uiNext } from "./ui-flag";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -92,19 +93,42 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   const tex = /\.tex$/i.test(path);
   type Latex = { mountEditor?: (root: HTMLElement, o: { text: string; onChange?(t: string): void; layout?: "split" | "preview" }) => { getText(): string; destroy(): void } };
   const latexMod: Promise<Latex | null> = tex && __SB_LATEX__ ? import(/* @vite-ignore */ LATEX_URL).catch(() => null) : Promise.resolve(null);
+  /** A file's content as text, or null: a data file's is its bytes, shown here only if they are UTF-8 text. */
+  const textOf = (c: unknown): string | null => {
+    if (typeof c === "string") return c;
+    if (c instanceof Uint8Array) try { return new TextDecoder("utf-8", { fatal: true }).decode(c); } catch {}
+    return null;
+  };
+  // (the next UI: changed elsewhere (another tab, an agent) while it's shown, and nothing typed here that the file hasn't:
+  //  shown as it is now. With something typed, it stays as it is, and its write says so)
+  let draw: ((t: string) => void) | null = null; // (the editor given another text; none: it can't be)
+  let looking: Promise<void> | null = null, again = false;
+  const clean = () => alive && open && !stopped && guard === "open" && rev >= 0 && latest() === savedText;
+  const look = () => {
+    if (looking) { again = true; return; }
+    looking = (async () => {
+      do {
+        again = false;
+        await inflight;
+        if (!draw || !clean()) return;
+        const r = await workspace!.read(path);
+        if (!clean() || (r.rev === rev && r.entry.kind === "file" && r.entry.fid === fid)) continue;
+        const t = textOf(r.content);
+        if (t === null) return;
+        rev = r.rev;
+        fid = r.entry.kind === "file" ? r.entry.fid : undefined;
+        if (t === savedText) continue;
+        text = savedText = t;
+        draw(t);
+      } while (again);
+    })().catch(() => {}).finally(() => { looking = null; });
+  };
+  const unwatch = uiNext() ? workspace!.watch(look) : () => {};
   // (the file as it is now: the agent may have written it again since this artifact)
   void Promise.all([workspace!.read(path), latexMod]).then(
     ([r, m]) => {
       if (!alive) return;
-      // (a data file's content is its bytes: shown here only if they are UTF-8 text)
-      let content: string | null = typeof r.content === "string" ? r.content : null;
-      if (content === null && r.content instanceof Uint8Array) {
-        try {
-          content = new TextDecoder("utf-8", { fatal: true }).decode(r.content);
-        } catch {
-          content = null;
-        }
-      }
+      const content = textOf(r.content);
       if (content === null) return say("(not a text file)");
       rev = r.rev;
       fid = r.entry.kind === "file" ? r.entry.fid : undefined;
@@ -115,6 +139,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         ed.el.classList.add("doc");
         box.append(ed.el);
         latest = () => ed.value;
+        draw = (t) => { ed.value = t; };
       } else if (m?.mountEditor) {
         const host = document.createElement("div");
         host.className = "tex-host";
@@ -179,6 +204,12 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           if (mode === "edit") ta.focus();
         };
         latest = () => (mode === "edit" ? ta.value : text);
+        draw = (t) => {
+          if (mode !== "edit") return paint(view, t);
+          const at = [ta.selectionStart, ta.selectionEnd];
+          ta.value = t; ta.setSelectionRange(at[0], at[1]);
+          paint(hl, t + "\n"); fit();
+        };
         show();
       }
     },
@@ -195,6 +226,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     if (!alive) return;
     open = false;
     alive = false;
+    unwatch();
     clearTimeout(timer);
     destroyEditor();
     destroyEditor = () => {};

@@ -48,6 +48,9 @@ const ok = (id, cond, msg, detail) => {
   const turn = (id, answers, text) => ({ kind: "turn", turn_id: id, answers, parts: [{ kind: "message", id: "m" + id, revision: 1, text }], tools: {}, attention: {} });
   const q3 = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "b", "SAID-B"), turn("3", "c", "SAID-C")] };
   ok("CL-summary-queued", /ASK-C[^]*SAID-C/.test(clonePreamble(q3, 1)) && !/ASK-B|SAID-B|SAID-A/.test(clonePreamble(q3, 1)) && /ASK-B[^]*SAID-B[^]*ASK-C[^]*SAID-C/.test(clonePreamble(q3, 2)), "messages queued behind one another: each exchange its own message and answer", clonePreamble(q3, 1));
+  // (C sent with Send now while B waited: answered before it)
+  const now = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "c", "SAID-C"), turn("3", "b", "SAID-B")] };
+  ok("CL-summary-now", /ASK-B[^]*SAID-B/.test(clonePreamble(now, 1)) && !/ASK-C|SAID-C/.test(clonePreamble(now, 1)) && /ASK-C[^]*SAID-C[^]*ASK-B[^]*SAID-B/.test(clonePreamble(now, 2)), "…a message sent ahead of one waiting: the exchanges in the order they were answered", clonePreamble(now, 2));
   ok("CL-summary", /PUBLIC/.test(pre) && /ANSWER/.test(pre) && !/NOTE-ONLY|UNSENT/.test(pre), "a clone's summary: no note, no title made of one, no message still queued", pre);
 }
 
@@ -104,8 +107,13 @@ try {
     const url = `${origin}/agents/?speed=${speed}${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    // (a turn left running, ended as this load found it: that write done first, or it would come back after the clearing)
-    await ev(`(async () => { await window.__sbChatStore?.flush(); localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    // (a turn left running, ended as this load found it: that write done first; then a page of the site without chats is
+    //  where the storage is cleared: a page of chats keeps, as it goes, what it hasn't written yet, and the chat put
+    //  here under the same id would be merged with it)
+    await ev(`window.__sbChatStore?.flush().then(() => true)`);
+    await send("Page.navigate", { url: `${origin}/sagebrush-math.js` });
+    await until(`location.pathname === "/sagebrush-math.js" && document.readyState === "complete"`);
+    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);

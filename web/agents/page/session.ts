@@ -73,6 +73,11 @@ export const session = new ChatSession({
   // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
   demo: (prompt, emit, chat, opened) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened) : linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
+  // (a lock of the browser's, held by the tab that sends it for as long as it's open: by then what it sent is in the store)
+  claim: (id) => new Promise((won, no) => {
+    if (!navigator.locks) return won(true);
+    navigator.locks.request(`sb-agents-waiting:${id}`, { ifAvailable: true }, (lock) => { won(!!lock); return lock ? new Promise<void>(() => {}) : undefined; }).catch(no);
+  }),
   opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => !!pageAgent?.has(t.id) || (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),

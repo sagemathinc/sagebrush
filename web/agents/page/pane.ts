@@ -10,6 +10,7 @@ import type { Released } from "./files";
 import { mountHost } from "./pane-hosts";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
+import { oldForm } from "./location-file";
 import { uiNext } from "./ui-flag";
 import { current, save } from "./session";
 import { sidebarPressed } from "./sidebar";
@@ -186,11 +187,15 @@ async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
 export function closedElsewhere(threadId: string) {
   if (fileMode) return;
   const t = current(), shut = t.closed ?? [];
-  const here = shut.filter((id) => id === openArtifact || hosts.has(hostKey(threadId, id)));
+  // (asked once for each close there: a tab that couldn't be closed stays, with its bar, and isn't asked again as the
+  //  chat goes on)
+  for (const k of tried) if (k.startsWith(`${threadId}\n`) && !shut.includes(k.slice(threadId.length + 1))) tried.delete(k);
+  const here = shut.filter((id) => (id === openArtifact || hosts.has(hostKey(threadId, id))) && !tried.has(`${threadId}\n${id}`));
   const runs = here.filter((id) => hosts.get(hostKey(threadId, id))?.nb?.isRunning());
   if (runs.length) { t.closed = shut.filter((id) => !runs.includes(id)); save(); }
-  for (const id of here) if (!runs.includes(id)) void closeTab(threadId, id);
+  for (const id of here) if (!runs.includes(id)) { tried.add(`${threadId}\n${id}`); void closeTab(threadId, id); }
 }
+const tried = new Set<string>();
 
 /** The thread's latest artifact whose tab the person hasn't closed (null: none). */
 export const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
@@ -205,7 +210,7 @@ function reopenTab(t: Thread, id: string) {
 //  host is still this one, and a tab closed twice is closed once)
 const STOP_WAIT_MS = 5000;
 const TAB_COPY = { stillRunning: "A cell is still running in this notebook, so its tab stays open." } as const;
-async function closeTab(threadId: string, id: string) {
+export async function closeTab(threadId: string, id: string) {
   if (paneOf().id !== threadId) return;
   const k = hostKey(threadId, id);
   {
@@ -278,7 +283,8 @@ export function artifactBrowser() {
   dlg.setAttribute("aria-labelledby", "arts-dlg-t");
   const h = Object.assign(document.createElement("h3"), { id: "arts-dlg-t", textContent: "Artifacts in this chat" });
   const list = Object.assign(document.createElement("div"), { className: "arts-list" });
-  for (const x of t.artifacts) {
+  // (this browser's file, in the form its tab had before: its one tab is the other's)
+  for (const x of t.artifacts.filter((a) => !(oldForm(a) && t.artifacts.some((b) => b.id === a.path)))) {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === openArtifact ? " on" : "") });
     b.dataset.art = x.id;
     b.append(

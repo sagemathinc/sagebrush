@@ -63,7 +63,7 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftFits, draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
@@ -274,9 +274,12 @@ addEventListener("keydown", (e) => {
   // (the next UI: a message that waited its turn as the page went is back in its chat's box, before what's there, once)
   session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined, !uiNext() ? undefined : (t, texts) => {
     const have = draftOf === t.id ? editor.value : draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "", text = [...texts.filter((x) => !`\n\n${have}\n\n`.includes(`\n\n${x}\n\n`)), ...(have.trim() ? [have] : [])].join("\n\n");
-    if (text === have) return;
+    if (text === have) return true;
+    // (too long for a draft to be kept: the words stay in the chat, marked as not sent)
+    if (!draftFits(text)) return false;
     if (draftOf === t.id) editor.value = text;
     putDraft(t.id, text, true);
+    return true;
   }); }
 // (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
 if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });

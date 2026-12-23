@@ -6,7 +6,7 @@ import { icon as panelIcon } from "../../workspace/files-toggle";
 import { entryUrl } from "../../workspace/entry-url";
 import { mountBrowser } from "../../workspace/browser";
 import type { FileLocation, LocationEntry } from "../../workspace/locations";
-import { openLocationFile, ownEditor, tabHere } from "./location-file";
+import { oneTab, openLocationFile } from "./location-file";
 import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
@@ -112,8 +112,9 @@ export async function openFromSide(e: Entry, how: "here" | "tab") {
   //  task's view has no pane of its own: Home)
   if (uiNext() && !fileMode && delegateUi.showing() !== null) { await goHome(); if (!fileMode) return; }
   const thread = paneOf();
-  // (open already, by its address say: that tab)
-  const id = (ownEditor(e.path) ? null : tabHere(thread, e.path)) ?? e.path;
+  // (one tab of it, whichever way it was opened)
+  const id = await oneTab(thread, e.path);
+  if (thread !== paneOf()) return;
   if (!thread.artifacts.some((a) => a.id === id)) {
     // (no copy of the file in the chat's record: the pane reads it from the workspace by its path (mountFile), and a
     //  large file kept in the record would overflow the browser's storage and stop the chat being saved)

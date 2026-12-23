@@ -48,6 +48,7 @@ const stub = createServer((req, res) => {
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     const say = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
     const open = /OPEN (\S+)/.exec(now)?.[1];
+    if (/LATER/.test(now)) await sleep(2500);
     if (open) { say({ role: "assistant", tool_calls: [{ index: 0, id: `c${asked.length}`, type: "function", function: { name: "open", arguments: JSON.stringify({ path: open }) } }] }); say({}, "tool_calls"); }
     else { say({ role: "assistant", content: last.role === "tool" ? `done: ${words(last).slice(0, 80)}` : "heard" }); say({}, "stop"); }
     res.end("data: [DONE]\n\n");
@@ -162,6 +163,10 @@ try {
   const told = words(asked.at(-1).at(-1));
   ok("TT-binary", /can't show/.test(told) && !/Shown beside/.test(told) && (await one.tabs()).length === n1, "a file this page can't show: said to the agent, no tab opened", { told, tabs: await one.tabs() });
 
+  // (the place it's in registered again: drawn from the one there is now)
+  await one.ev(`(() => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], was = [...R.registered.values()].find((l) => l.kind === "browser"); window.__reads = 0; const now = Object.create(was, { read: { value: (p) => (window.__reads++, was.read(p)) } }); R.registered.set(was.id, now); for (const f of [...R.watchers]) f(); return true; })()`);
+  ok("TT-image-place", await one.seen(`window.__reads === 1 && !!document.querySelector('#artifacts .file-body img')?.naturalWidth`, 5000), "…and drawn again once its place is registered anew", await one.ev(`window.__reads`));
+
   // ---- one file, opened by the agent and from the sidebar: one tab
   const row = (name) => `#side-files-body [data-path="${dir}/${name}"]`;
   /** The file's row in a tab's sidebar, its folders opened. */
@@ -178,12 +183,31 @@ try {
   await one.say(`OPEN browser:${dir}/other.txt`);
   ok("TT-one-side-first", (await of("other.txt")).length === 1 && /Shown beside/.test(words(asked.at(-1).at(-1))), "…the other way around: one tab too", await one.tabs());
 
+  ok("TT-one-form", [...(await of("notes.txt")), ...(await of("other.txt"))].join() === `${dir}/notes.txt,${dir}/other.txt`, "…of the same id whichever way, so two browser tabs opening it at once have the one", await one.tabs());
+
   // (a file with an editor of its own, opened by the agent: that editor's tab, the sidebar's)
   await one.ev(`(() => { const d = new DataTransfer(); d.items.add(new File([String.fromCharCode(92) + "documentclass{article}"], "paper.tex", { type: "text/plain" })); document.querySelector(".composer").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: d })); return true; })()`);
   await one.until(`/paper\\.tex/.test(document.querySelector("#editor").innerText)`);
   await one.say(" one more");
   await one.say(`OPEN browser:${dir}/paper.tex`);
   ok("TT-own-editor", (await of("paper.tex")).join() === `${dir}/paper.tex`, "a .tex the agent opens: the LaTeX editor's own tab, as the sidebar opens it", [await one.tabs(), words(asked.at(-1).at(-1))]);
+
+  // ---- a file shown in one tab, written in the other (an agent's change is the same): shown as it is now, in its colours
+  //      and in the editor
+  await two.front(); await rowIn(two, "notes.txt"); await two.click(row("notes.txt"));
+  const shownIn = (t, w) => t.seen(`[...document.querySelectorAll('#artifacts .file-body')].some((b) => b.getClientRects().length && (b.innerText + [...b.querySelectorAll("textarea")].map((x) => x.value).join("")).includes(${JSON.stringify(w)}))`, 5000);
+  const toggle = (t) => t.ev(`([...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => b.getClientRects().length).click(), true)`);
+  await shownIn(two, "line one");
+  await one.front(); await one.click(row("notes.txt")); await shownIn(one, "line one");
+  const write = async (t, w) => { await t.front(); await t.ev(`(() => { const x = [...document.querySelectorAll('#artifacts textarea.code-edit')].find((b) => b.getClientRects().length); x.focus(); x.setSelectionRange(x.value.length, x.value.length); return true; })()`); await t.send("Input.insertText", { text: w }); };
+  await two.front(); await toggle(two); await write(two, "from two");
+  const f1 = await shownIn(one, "from two");
+  await one.front(); await toggle(one); await write(one, " then one");
+  const f2 = await shownIn(two, "from two then one");
+  await write(two, " and two");
+  const f3 = await shownIn(one, "from two then one and two");
+  ok("TT-follows", f1 && f2 && f3, "a file shown in both, written in each in turn: each shows the other's, and nothing is refused", { f1, f2, f3, one: await one.ev(`document.querySelector('#artifacts').innerText.slice(0, 200)`), two: await two.ev(`document.querySelector('#artifacts').innerText.slice(0, 200)`) });
+  await toggle(one); await toggle(two);
 
   // ---- a file closed in one tab: closed in the other, where it was the one shown
   await two.front(); await rowIn(two, "other.txt"); await two.click(row("other.txt"));
@@ -194,6 +218,23 @@ try {
   ok("TT-closed", await two.seen(`!document.querySelector('#artifacts [data-tab$="other.txt"]')`, 8000), "a file closed in one tab closes in the other, though it was the one shown there", await two.tabs());
   await two.say("still closed?");
   ok("TT-stays-closed", !(await two.tabs()).some((x) => x.endsWith("other.txt")) && !(await one.tabs()).some((x) => x.endsWith("other.txt")), "…and stays closed in both as the chat goes on", { one: await one.tabs(), two: await two.tabs() });
+
+  // ---- the agent opens that file again while the person is in another chat: its tab is there, and shown, on return
+  await one.front(); await one.click(row("notes.txt")); await sleep(300);
+  await one.type(`LATER OPEN browser:${dir}/other.txt`); await one.enter(); await sleep(600);
+  await one.click("#new"); await one.until(`!/still closed/.test(document.getElementById("log").innerText)`, 5000);
+  await sleep(4000);
+  await one.click(`#threads .thread[data-thread="${chat}"]`);
+  ok("TT-behind", await one.seen(`!!document.querySelector('#artifacts .tab.on[data-tab="${dir}/other.txt"]')`, 6000), "a closed file the agent opens while another chat is shown: open, and the one shown, back in its chat", await one.tabs());
+
+  // ---- a chat kept from before one file had one form of tab: this browser's file as a location's
+  await one.ev(`window.__sbChatStore.flush().then(() => true)`);
+  await one.go("&home"); await two.go("&home");
+  await one.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-agents-chats"); q.onsuccess = () => { const st = q.result.transaction("threads", "readwrite"), s = st.objectStore("threads"), g = s.get(${JSON.stringify(chat)}); g.onsuccess = () => { const v = g.result, t = JSON.parse(v.json); t.artifacts = [{ id: "loc:browser:${dir}/notes.txt", kind: "code", title: "notes.txt", path: "${dir}/notes.txt", location: "browser", body: "", turn_id: "", lang: "txt" }]; t.closed = []; v.json = JSON.stringify(t); v.rev++; s.put(v); }; st.oncomplete = () => { q.result.close(); r(true); }; }; })`);
+  await one.go(`&chat=${chat}`);
+  const old0 = await one.tabs();
+  await rowIn(one, "notes.txt"); await one.click(row("notes.txt"));
+  ok("TT-old-form", old0.join() === `loc:browser:${dir}/notes.txt` && await one.seen(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab).join() === "${dir}/notes.txt"`, 6000), "a tab of the file as a location's, from before: the file opened again has the one tab", { old0, now: await one.tabs() });
 
   // ---- Home in both tabs: each opens a file, both are kept
   await one.go("&home"); await two.go("&home");

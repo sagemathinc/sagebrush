@@ -44,6 +44,9 @@ export interface SessionHost {
   /** a chat whose agent runs in this page (demo answers it), whatever is connected: its messages never go to the paired
    *  agent */
   inPage?(t: Thread): boolean;
+  /** a message that waited in a page that went is about to be sent: whether this tab may, of all those of this browser that
+   *  wait to (true for one of them only) */
+  claim?(messageId: string): Promise<boolean>;
   /** an event was applied to a thread (the page draws it, opens an artifact, ...); `replayed`: it came from the agent's
    *  log after a reconnect, not live (the page records it but doesn't move the pane for it) */
   emitted(thread: Thread, d: Draft, replayed?: boolean): void;
@@ -64,8 +67,10 @@ const rejection = (params: unknown) => {
 };
 const receiptOk = (v: unknown): v is NonNullable<UserEntry["receipt"]> => v === "steering" || v === "delivered" || v === "queued";
 
-/** How a chat this tab is working in is said to the other tabs, beside its turns' ids (liveIds). */
-export const chatLive = (threadId: string) => `chat:${threadId}`;
+/** How a message waiting in this tab is said to the other tabs, beside its turns' ids (liveIds). */
+export const waitLive = (messageId: string) => `waits:${messageId}`;
+/** Messages that wait, in the order they go: those sent with Send now first, the latest of them before the others. */
+const inOrder = (l: UserEntry[]) => [...l.filter((e) => e.ahead).reverse(), ...l.filter((e) => !e.ahead)];
 
 export class ChatSession {
   readonly state: Saved;
@@ -76,6 +81,8 @@ export class ChatSession {
   private readonly local = new Map<string, { turn: LocalTurn; turn_id: string }>(); // scripted turns, by thread
   private readonly openedAt = new WeakMap<UserEntry, OpenFiles>(); // the files open as each message was sent
   private readonly liveRunning = new Set<string>(); // threads with a turn of the paired agent running
+  private readonly restored = new WeakSet<UserEntry>(); // messages that waited in a page that went: another tab may have them too
+  private readonly claiming = new Set<string>(); // threads whose next message is being claimed
   private readonly atEnd = new Map<string, () => void>(); // what stopThen does as a thread's turn ends
 
   constructor(private readonly host: SessionHost) {
@@ -92,26 +99,31 @@ export class ChatSession {
   /** A turn that was running when the page closed (the host calls this once it can draw): an agent's turn in a thread
    *  whose agent keeps a log (chat.resume) is away until the page is paired again and the log says how it went; any
    *  other ends interrupted, as it can't go on. `unsent`: told each chat's messages that waited their turn in the page that
-   *  went, now notes not sent (without it, they're left as they were). */
-  endInterrupted(skip?: (id: string) => boolean, unsent?: (t: Thread, texts: string[]) => void) {
+   *  went, now notes not sent (without it, they're left as they were); it says whether it put them in the chat's box. */
+  endInterrupted(skip?: (id: string) => boolean, unsent?: (t: Thread, texts: string[]) => boolean) {
     for (const t of this.state.threads) {
-      const r = runningTurn(t);
-      // (one another tab of this browser is running now: left to it, never ended here)
-      if (r && skip?.(r.turn_id)) continue;
-      // (nor what waits in a chat another tab is working in: liveIds)
-      if (!r && skip?.(chatLive(t.id))) continue;
-      // (what waited behind it waited in the page that went: behind a turn its agent may still finish, it waits again;
-      //  else it's no longer waiting, and its words go back to the person (`unsent`), who may not want it run now)
-      const waited = unsent ? t.entries.filter((e): e is UserEntry => e.kind === "user" && e.mode === "queued" && !this.queues.get(t.id)?.includes(e)) : [];
+      const last = runningTurn(t);
+      // (those another tab of this browser is running now: left to it, never ended here; a chat worked in in two tabs may
+      //  have one of theirs after one of the page that went)
+      const ran = t.entries.filter((e): e is Turn => e.kind === "turn" && !e.outcome && !e.away && !skip?.(e.turn_id));
+      // (what waited behind them waited in the page that went, but for what waits in another tab now (liveIds): behind a
+      //  turn its agent may still finish, it waits again; else it's no longer waiting, and its words go back to the person
+      //  (`unsent`), who may not want it run now)
+      const waited = unsent ? inOrder(t.entries.filter((e): e is UserEntry => e.kind === "user" && e.mode === "queued" && !this.queues.get(t.id)?.includes(e) && !skip?.(waitLive(e.id)))) : [];
       if (waited.length) {
-        const w = r ?? awayTurn(t); // (one already away: the page was loaded again before its agent was back)
-        if (w?.agent && t.agent_instance && !this.host.inPage?.(t)) this.queues.set(t.id, [...(this.queues.get(t.id) ?? []), ...waited]);
-        else { for (const e of waited) { e.mode = "note"; e.unsent = true; } unsent!(t, waited.map((e) => e.text)); this.save(); }
+        const w = last ?? awayTurn(t); // (one already away: the page was loaded again before its agent was back)
+        if (w?.agent && t.agent_instance && !this.host.inPage?.(t)) { for (const e of waited) this.restored.add(e); this.queues.set(t.id, [...(this.queues.get(t.id) ?? []), ...waited]); }
+        else {
+          const boxed = unsent!(t, waited.map((e) => e.text));
+          for (const e of waited) { e.mode = "note"; e.unsent = true; delete e.ahead; if (boxed) e.boxed = true; }
+          this.save();
+        }
       }
-      if (!r) continue;
-      // (a chat whose agent runs in this page: its turn ended with the page, and no agent's log will say otherwise)
-      if (r.agent && t.agent_instance && !this.host.inPage?.(t)) this.setAway(t, r);
-      else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
+      for (const r of ran) {
+        // (a chat whose agent runs in this page: its turn ended with the page, and no agent's log will say otherwise)
+        if (r === last && r.agent && t.agent_instance && !this.host.inPage?.(t)) this.setAway(t, r);
+        else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
+      }
     }
   }
 
@@ -223,7 +235,7 @@ export class ChatSession {
     if (!text) return false;
     const thread = this.current();
     if (mode !== "note" && !this.canSend(thread)) return false;
-    const busy = this.isRunning(thread);
+    const busy = this.isRunning(thread) || this.claiming.has(thread.id);
     // (a turn away: no one to interrupt, so a message waits for its end, which the agent's log says once connected)
     const away = !busy && this.isAway(thread);
     if (away && mode === "sent") mode = "queued";
@@ -253,7 +265,7 @@ export class ChatSession {
     } else if (mode === "sent" && busy) {
       // Sending while a turn runs interrupts it, as in Claude Code; this goes first once it has stopped (queued until
       // then: not said to any turn before its own).
-      entry.mode = "queued";
+      entry.mode = "queued"; entry.ahead = true;
       this.queues.set(thread.id, [entry, ...(this.queues.get(thread.id) ?? [])]);
       this.interrupt(thread);
     } else if (mode === "sent") {
@@ -285,14 +297,15 @@ export class ChatSession {
     });
   }
 
-  /** What this tab is doing, for the other tabs of this browser: its running turns, and the chats with a turn about to
-   *  start or messages waiting, which are left to it (endInterrupted). */
+  /** What this tab is doing, for the other tabs of this browser: its running turns and the messages waiting in it, which
+   *  are left to it (endInterrupted). */
   liveIds(): string[] {
     const out: string[] = [];
     for (const t of this.state.threads) {
-      const running = this.isRunning(t), r = running ? runningTurn(t) : undefined;
-      if (r) out.push(r.turn_id);
-      if ((running && !r) || this.queues.get(t.id)?.some((e) => e.mode === "queued")) out.push(chatLive(t.id));
+      // (its own turn; another tab's may come after it in the chat)
+      const r = this.local.get(t.id)?.turn_id ?? (this.liveRunning.has(t.id) ? runningTurn(t)?.turn_id : undefined);
+      if (r) out.push(r);
+      for (const e of this.queues.get(t.id) ?? []) if (e.mode === "queued") out.push(waitLive(e.id));
     }
     return out;
   }
@@ -302,15 +315,32 @@ export class ChatSession {
     const then = this.atEnd.get(thread.id);
     if (then) { this.atEnd.delete(thread.id); then(); }
     // (one another tab of this browser sent meanwhile, or gave back to the person, isn't waiting any more)
-    const q = this.queues.get(thread.id);
-    let entry = q?.shift();
-    while (entry && entry.mode !== "queued") entry = q!.shift();
-    if (entry) {
-      entry.mode = "sent";
+    const q = this.queues.get(thread.id) ?? [];
+    while (q.length && q[0].mode !== "queued") q.shift();
+    const entry = q[0];
+    if (entry && this.restored.has(entry) && this.host.claim) this.claimFirst(thread, entry);
+    else if (entry) {
+      q.shift();
+      entry.mode = "sent"; delete entry.ahead;
       this.save();
       this.send(thread, entry);
     }
     this.host.changed(true);
+  }
+
+  /** The next message waited in a page that went, and another tab may have it waiting too, not having heard yet that this
+   *  one sends it: one of them does. */
+  private claimFirst(thread: Thread, entry: UserEntry) {
+    if (this.claiming.has(thread.id)) return;
+    this.claiming.add(thread.id);
+    void this.host.claim!(entry.id).catch(() => true).then((mine) => {
+      this.claiming.delete(thread.id);
+      this.restored.delete(entry);
+      // (another tab sends it: this one goes on once that turn ends)
+      if (!mine) { const q = this.queues.get(thread.id) ?? []; if (q.includes(entry)) q.splice(q.indexOf(entry), 1); if (entry.mode === "queued") entry.mode = "sent"; delete entry.ahead; this.save(); this.host.changed(true); return; }
+      // (a turn began meanwhile: at its end)
+      if (!this.isRunning(thread)) this.next(thread);
+    });
   }
 
   private send(thread: Thread, entry: UserEntry) {

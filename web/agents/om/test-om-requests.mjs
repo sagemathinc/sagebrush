@@ -307,6 +307,15 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
   const next = c.requests.findLast((r) => r.w === "FOURTHQ").body;
   ok(["SAY: OTHERQ", "answerTHIRDQ"].every((x) => count(next, x) === 1), "…and the one after, from the model's own transcript, each once", next.slice(-900));
 }
+// ---- a transcript too long to keep whole: the exchanges cut from it aren't counted as the model's still, so the next
+//      request has them from the chat's own words
+{
+  const L = browserLoc(); await L.create("/nine.txt", enc.encode("nine kilobytes, line by line\n".repeat(320)));
+  const c = chat(L), a = c.send("say"); await c.idle();
+  for (let i = 0; i < 9; i++) { c.send('call {"name":"read","args":{"path":"browser:/nine.txt"}}'); await c.idle(); }
+  const e = c.send("say"); await c.idle();
+  ok(count(c.asked(e).body, `answer${a}`) === 1, "a long chat's first exchange, cut from the kept transcript: the next request still has it, from the chat", { len: c.asked(e).body.length, turns: c.t.omSession.turns });
+}
 // ---- the working folder named in one tab, a file of the old one opened again in another: both kept
 {
   const c = chat(), a = c.send("write"); await c.idle();

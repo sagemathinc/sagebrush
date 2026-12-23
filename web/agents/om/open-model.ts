@@ -572,7 +572,11 @@ export function openModels(d: OMDeps) {
         // (and only while this chat still has this model: "Stop using it" or another model meanwhile wins)
         const still = of(chat);
         if (!still || modelKey(still) !== modelKey(m)) return;
-        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) { t.omSession = { model: modelKey(m), clears, messages: trimSession(r.session), turns: [...known, ...(me ? [me] : [])] }; d.save(); }
+        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) {
+          // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
+          const messages = trimSession(r.session);
+          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === r.session.length ? known : []), ...(me ? [me] : [])] }; d.save();
+        }
       };
       const usage = () => { tidyStreamed(); emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout, ...(cost ? { cost_usd: cost } : {}), ...speeds() } }); };
       try {

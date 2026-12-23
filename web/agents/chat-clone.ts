@@ -65,13 +65,18 @@ export function openFilesOf(t: Thread): Artifact[] {
 /** A chat's last `n` exchanges, as Markdown: the person's messages and the agent's words; never a note, nor a message
  *  still waiting in the queue (neither was sent), nor anything from before the last "Context cleared" line. */
 export function lastExchanges(t: Thread, n: number): string {
-  // (a turn goes with the message it says it answers, one queued behind others too; one that says none, with the last)
-  const ex: string[][] = [], of = new Map<string, string[]>();
+  // (a turn goes with the message it says it answers, one queued behind others too; one that says none, with the last. In
+  //  the order they were answered: a message sent before one that waited is answered before it)
+  type Ex = string[] & { at?: number };
+  const ex: Ex[] = [], of = new Map<string, Ex>();
+  let i = 0;
   for (const e of sinceClear(t.entries)) {
-    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.mode !== "queued" && e.text.trim()) { const x = [`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`]; ex.push(x); of.set(e.id, x); } continue; }
+    i++;
+    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.mode !== "queued" && e.text.trim()) { const x: Ex = [`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`]; x.at = i; ex.push(x); of.set(e.id, x); } continue; }
     const text = (e as Turn).parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
-    if (text) (of.get((e as Turn).answers ?? "") ?? ex.at(-1) ?? (ex[0] = [])).push(`**Agent:** ${text}`);
+    if (text) { const x = of.get((e as Turn).answers ?? "") ?? ex.at(-1) ?? (ex[0] = []); x.push(`**Agent:** ${text}`); x.at = i; }
   }
+  ex.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   const s = ex.slice(-Math.max(1, n)).map((x) => x.join("\n\n")).join("\n\n");
   return s.length > 24_000 ? "(earlier parts left out)\n\n" + s.slice(-24_000) : s;
 }

@@ -134,6 +134,13 @@ r = await call("open", { path: "browser:/dot.png" });
 ok(!r.isError && opened.at(-1) === "browser:/dot.png", "open on an image shows it", [r.text, opened]);
 await B.create("/plot", (await B.read("/dot.png")).bytes); B.theirs("/words.png", "not an image");
 const shownBefore = opened.length; r = await call("open", { path: "browser:/plot" }); const named = await call("open", { path: "browser:/words.png" });
+// (in a browser, an image is drawn to know: a cut-off one can't be; a notebook elsewhere is shown as its text, so it must be some)
+globalThis.createImageBitmap = async (b) => { if (b.size < 60) throw new Error("not decoded"); return { close() {} }; };
+await B.create("/cut.png", (await B.read("/dot.png")).bytes.slice(0, 40));
+const cutOff = await call("open", { path: "browser:/cut.png" }), whole = await call("open", { path: "browser:/dot.png" });
+delete globalThis.createImageBitmap;
+ok(/can't show/.test(cutOff.text) && !whole.isError && opened.at(-1) === "browser:/dot.png" && opened.length === shownBefore + 1, "…an image that can't be drawn: said; the whole one shown", [cutOff.text, whole.text, opened]);
+opened.pop();
 ok(/can't show/.test(r.text) && /can't show/.test(named.text) && opened.length === shownBefore, "…an image without an image's name, or a name without the image: said, as the page couldn't show them", [r.text, named.text]);
 B.theirs("/big.txt", "x".repeat(9_000_000)); r = await call("open", { path: "browser:/big.txt" });
 ok(/too large/.test(r.text) && opened.length === shownBefore, "…one too large for the page: said", r.text);
@@ -145,6 +152,12 @@ const NB = JSON.stringify({ cells: [
   { cell_type: "code", id: "c2", metadata: {}, source: ["print(2)"], outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }], execution_count: 2 },
 ], metadata: { kernelspec: { name: "python3", language: "python", display_name: "Python 3" } }, nbformat: 4, nbformat_minor: 5 }, null, 1);
 allowHosts = true;
+// (on another machine, a notebook or a board opens as the text it is: one that isn't text can't be shown)
+{ const n0 = opened.length;
+  for (const n of ["odd.ipynb", "odd.board.json"]) await M.create(`/${n}`, new Uint8Array([255, 254, 0, 9]));
+  const odd = [await call("open", { path: "lite:/odd.ipynb" }), await call("open", { path: "lite:/odd.board.json" })];
+  M.theirs("/fine.ipynb", NB); const fine = await call("open", { path: "lite:/fine.ipynb" });
+  ok(odd.every((x) => /can't show/.test(x.text)) && opened.length === n0 + 1 && !fine.isError, "a notebook or board on another machine that isn't text: said, nothing opened; one that is, opened", [odd.map((x) => x.text), opened.slice(n0), fine.text]); }
 M.theirs("/nb.ipynb", NB);
 r = await call("read", { path: "lite:/nb.ipynb" });
 const nbRev = revOf(r.text);
