@@ -1,22 +1,82 @@
 {
- "lib/_sage_series_coerce.py :: common_ring :: raise NotImplementedError(\"a common ring of %s and %s is not available in sagebrush yet\" % (A, B)) #0": {
+ "lib/_sage_series_coerce.py :: _far :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a number without a complex value here: the comparison stays undecided and its caller raises; refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: _generator_image :: embedded in the complex numbers: None when there is none, a NotImplementedError for fields this #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a line of a docstring that names the error; refuses nothing"
+ },
+ "lib/_sage_series_coerce.py :: _laurent_common_ring :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "no common ring here: the two series rings have no common parent, a TypeError; refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: _missing :: return NotImplementedError(\"a common ring of %s and %s is not available in sagebrush yet\" % (A, B)) #0": {
   "class": "coverage",
   "owner": "series rings",
-  "reason": "coefficient rings that meet through an embedding or a fraction field not available yet (an unsupported feature, not a cap)"
+  "reason": "a common ring, an embedding's values, a fraction field or polynomials over series not available yet (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_series_coerce.py :: _number_fields :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the elements' own arithmetic has no rule: the embeddings are tried next; refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: _rational :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a coefficient that is not rational: the caller goes on without it; refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: argument_base :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "rational coefficients are tried in the other number field, else the error is raised again; refuses nothing for size"
  },
  "lib/_sage_series_coerce.py :: common_ring :: raise NotImplementedError(\"the fraction field of %s is not available in sagebrush yet\" % (T,)) #0": {
   "class": "coverage",
   "owner": "series rings",
   "reason": "coefficient rings that meet through an embedding or a fraction field not available yet (an unsupported feature, not a cap)"
  },
- "lib/_sage_series_coerce.py :: equal_rational :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+ "lib/_sage_series_coerce.py :: converter :: NotImplementedError for the others (their values under the embedding).\"\"\" #0": {
   "class": "none",
   "owner": "sage kernel",
-  "reason": "a coefficient that is not rational: the caller raises its NotImplementedError again; refuses nothing for size"
+  "reason": "a line of a docstring that names the error; refuses nothing"
+ },
+ "lib/_sage_series_coerce.py :: converter :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "no rule for the generator's image: rational elements still convert, the others raise; refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: converter.f :: raise NotImplementedError(\"the value of %s in %s is not available in sagebrush yet\" % (c, T)) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a common ring, an embedding's values, a fraction field or polynomials over series not available yet (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_series_coerce.py :: equal :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "no common ring: decided from the coefficients, else the error is raised again; refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: target :: raise NotImplementedError(\"polynomials over %s are not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a common ring, an embedding's values, a fraction field or polynomials over series not available yet (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_series_coerce.py :: target :: raise NotImplementedError(\"the fraction field of %s is not available in sagebrush yet\" % (T,)) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a common ring, an embedding's values, a fraction field or polynomials over series not available yet (an unsupported feature, not a cap)"
  },
  "lib/_sage_series_coerce.py :: target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (R, P)) #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a series and an operand whose coefficient rings have no common parent (Sage's coercion refusal); refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (R, P)) #1": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number whose field has no common ring with the coefficients (Sage's coercion refusal); refuses nothing for size"
  }
 }
