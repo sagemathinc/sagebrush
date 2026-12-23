@@ -13,5 +13,8 @@ for F in (g, f):
     show("strings", lambda: F.coefficients(['2', 2])); show("string", lambda: F.coefficients('2'))
     show("coefficient", lambda: F.coefficient('2'))
 show("newform strings", lambda: h.coefficients(['2', 2]))
+for F in (g, f, h):
+    for n in (b'2', bytearray(b'2'), [2], (2,)):
+        show(type(n).__name__, lambda: F[n])
 for N, k, p in [(11, 2^31, 11), (11, 2^31 + 1, 11), (11, 2^40, 11), (11, 2^31 - 2, 11), (11, 0, 11)]:
     show((N, k, p), lambda: Gamma0(N).dimension_new_cusp_forms(k, p))

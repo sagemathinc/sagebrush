@@ -17,6 +17,18 @@ strings -> TypeError
 string -> TypeError
 coefficient -> -2
 newform strings -> [-2, -2]
+bytes -> TypeError
+bytearray -> TypeError
+list -> TypeError
+tuple -> TypeError
+bytes -> TypeError
+bytearray -> TypeError
+list -> TypeError
+tuple -> TypeError
+bytes -> TypeError
+bytearray -> TypeError
+list -> TypeError
+tuple -> TypeError
 (11, 2147483648, 11) -> 1789569706
 (11, 2147483649, 11) -> 0
 (11, 1099511627776, 11) -> 916259689812

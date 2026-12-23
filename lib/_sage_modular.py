@@ -6140,9 +6140,8 @@ class Newform:
         if isinstance(n, slice):
             from _sage_modforms import _form_slice
             return _form_slice(self, n)
-        if n is None or isinstance(n, str):  # (ZZ(None) is 0 and ZZ('2') is 2)
-            raise TypeError("a coefficient's index must be an integer, not %r" % (n,))
-        n = int(ZZ(n))  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
+        from _sage_modforms import _index
+        n = _index(n)  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
         if n <= 0:
             _prec_arg(n + 1)
             return self._field(0)
