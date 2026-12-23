@@ -201,7 +201,7 @@ print(combn(3, 2, FUN = function(x) numeric(0)))
 #-- combn-101
 print(combn(3, 1, FUN = function(x) numeric(0)))
 #-- combn-102
-print(combn(3, 2, FUN = function(x) if (x[2] == 3) TRUE else 1L)); 
+print(combn(3, 2, FUN = function(x) if (x[2] == 3) TRUE else 1L));
 #-- combn-103
 print(typeof(combn(3, 2, FUN = function(x) if (x[2] == 3) 1.5 else TRUE)))
 #-- combn-104

@@ -167,7 +167,7 @@
   "rill-tests/combn/test_1.R": {
    "cases": 184,
    "out_sha256": "56658efbc989dbb6a3e595b71409db1f8294dcecfcf0bafa98d66dba65454bba",
-   "r_sha256": "023b818460f9e342b0785248066870b3248809dcd8dc740fbdcc3e74438a4380"
+   "r_sha256": "8aa5a6a0fd1bc77906cd423706a11c2ed24542fa06db212646e3b7af5e0a83e1"
   },
   "rill-tests/core/test_1.R": {
    "cases": 103,
