@@ -63,28 +63,6 @@
   },
   {
     "suite": "web",
-    "name": "web/cloud/share/test-share-dialog.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49075691154
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/cloud/site/src/test-active.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47071485899,
-      46500665116,
-      46671805693
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/history/test-history-d11.mjs",
     "issue": 17140,
     "since": "2026-12-21",
@@ -179,18 +157,6 @@
   },
   {
     "suite": "web",
-    "name": "web/share/test-share-talk-publish.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48923271475,
-      47391822239,
-      47302317490
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/space/test-ground.mjs",
     "issue": 17140,
     "since": "2026-12-21",
@@ -207,16 +173,6 @@
     "expires": "2026-12-28",
     "evidence": [
       47903442487
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/sync/test-agent.mjs",
-    "issue": 14395,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47993275884
     ]
   },
   {
@@ -271,16 +227,6 @@
   },
   {
     "suite": "web",
-    "name": "web/workspace/test-notebook-agent-e2e.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48793252287
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/workspace/test-notebook-write-journal.mjs",
     "issue": 14392,
     "since": "2026-12-21",
@@ -311,16 +257,6 @@
   },
   {
     "suite": "web",
-    "name": "web/workspace/test-sync-e2e-panel.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47059695058
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/workspace/test-sync-reduce.mjs",
     "issue": 14392,
     "since": "2026-12-21",
@@ -331,35 +267,6 @@
       48258263323,
       48254180116,
       48007033374
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/workspace/test-workspace-browser.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      47017326037
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/workspace/test-workspace-preview.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      49053840293,
-      48936952584,
-      48915588983,
-      48793096416,
-      48838625429,
-      48785242953,
-      48405372897,
-      48309530947,
-      48149642003,
-      48220074374
     ]
   },
   {
