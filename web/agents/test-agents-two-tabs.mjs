@@ -23,21 +23,26 @@ const ok = (id, cond, msg, detail) => {
   console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`);
 };
 
-// ---- the stand-in: "OPEN <address>" asks for the open tool; anything else is answered with the words it was sent
+// ---- the stand-in: "OPEN <address>" asks for the open tool; "TOGETHER" is answered once two such have come (20 s at
+//      most); anything else at once
 const asked = [];
+let together = [], met = 0;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }] };
 const words = (m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join(""));
 const stub = createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
-  req.on("end", () => {
+  req.on("end", async () => {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     const json = (v) => { res.writeHead(200, { ...CORS, "content-type": "application/json" }); res.end(JSON.stringify(v)); };
     if (/\/models$/.test(req.url)) return json(CATALOGUE);
     if (/\/key$/.test(req.url)) return json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5 } });
     const j = JSON.parse(body || "{}"), last = j.messages.at(-1);
     asked.push(j.messages);
+    if (last.role === "user" && /TOGETHER/.test(words(last))) {
+      await new Promise((go) => { together.push(go); if (together.length === 2) { met++; for (const f of together) f(); together = []; } else setTimeout(go, 20000); });
+    }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     const say = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
     const open = last.role === "user" && /OPEN (\S+)/.exec(words(last))?.[1];
@@ -75,7 +80,7 @@ try {
     const front = () => send("Page.bringToFront");
     const go = async (query) => { await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next${query}` }); await sleep(200); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!window.__sbChatStore`); await sleep(400); };
     const turns = () => ev(`document.querySelectorAll('#log .turn').length`);
-    const say = async (text) => {
+    const type = async (text) => {
       await front();
       const n0 = await turns();
       if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
@@ -85,15 +90,19 @@ try {
       await until(`!!document.querySelector('#editor textarea')`);
       await ev(`document.querySelector('#editor textarea').focus()`);
       await send("Input.insertText", { text });
-      for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+      return n0;
+    };
+    const enter = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 }); };
+    const settled = async (n0) => {
       await until(`document.querySelectorAll('#log .turn').length > ${n0} && !/Working|Thinking…/.test(document.getElementById('log').innerText)`);
       await sleep(400); // (the chats' save, 300 ms after the last change)
       await ev(`window.__sbChatStore.flush().then(() => true)`);
       await sleep(200);
     };
+    const say = async (text) => { const n0 = await type(text); await enter(); await settled(n0); };
     const click = (sel) => ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
     const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab)`);
-    return { send, ev, seen, until, go, say, click, tabs, front };
+    return { send, ev, seen, until, go, say, type, enter, settled, click, tabs, front };
   };
 
   const one = await tab();
@@ -121,6 +130,18 @@ try {
   await two.until(`/which words did I say/.test(document.getElementById('log').innerText)`);
   await two.say("and now?");
   ok("TT-context-back", /which words did I say/.test(asked.at(-1).map(words).join("\n")), "…and the other tab's next turn this one's");
+  // (sent in both at once, before either tab knows of the other's turn: each turn's model has only its own exchange)
+  await one.until(`/and now/.test(document.getElementById('log').innerText)`);
+  const n1at = await one.type("TOGETHER the third word is GAMMA"), n2at = await two.type("TOGETHER the fourth word is DELTA");
+  await Promise.all([one.enter(), two.enter()]);
+  await Promise.all([one.settled(n1at), two.settled(n2at)]);
+  await one.until(`/DELTA/.test(document.getElementById('log').innerText)`);
+  await two.until(`/GAMMA/.test(document.getElementById('log').innerText)`);
+  for (const [name, t] of [["one", one], ["two", two]]) {
+    await t.say(`all the words so far? (${name})`);
+    const had = asked.at(-1).map(words).join("\n");
+    ok(`TT-at-once-${name}`, met === 1 && /GAMMA/.test(had) && /DELTA/.test(had), `a message sent in each tab at once: ${name === "one" ? "this tab's next turn is given both" : "…and the other's"}`, { met, had: had.slice(-500) });
+  }
 
   // ---- files attached to the chat: text, an image, one the page can't show
   const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
