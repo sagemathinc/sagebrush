@@ -221,6 +221,8 @@ function checkNonlocals(s: Scope) {
 }
 
 class Collector {
+  // (inside an assert statement compile()'s optimize drops)
+  private dropped = false;
   constructor(private s: Scope) {}
 
   bindTarget(t: A.Expr) {
@@ -417,8 +419,12 @@ class Collector {
         }
         return this.stmts(st.body);
       case "Assert":
+        // (one compile()'s optimize drops still makes its names and generators, CPython's symbol table reading it; the
+        // code generator's own errors, a yield outside a function, are not found in it)
+        this.dropped = !!st.dropped;
         this.expr(st.test);
         if (st.msg) this.expr(st.msg);
+        this.dropped = false;
         return;
       case "Delete":
         return st.targets.forEach((t) => this.bindTarget(t));
@@ -509,7 +515,9 @@ class Collector {
       case "Yield":
       case "YieldFrom":
         if (this.s.annotation) throw new SyntaxErr("yield expression cannot be used within an annotation", e.line);
+        if (this.dropped && (this.s.kind === "module" || this.s.kind === "class")) return this.expr(e.value);
         if (this.s.kind !== "function") throw new SyntaxErr("'yield' outside function", e.line);
+        if (this.dropped && this.s.isAsync && e.k === "YieldFrom") return this.expr(e.value);
         if (this.s.isAsync) throw new SyntaxErr(e.k === "YieldFrom" ? "'yield from' inside async function" : "async generators are not supported yet", e.line);
         this.s.isGenerator = true;
         return this.expr(e.value);

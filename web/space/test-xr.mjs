@@ -55,11 +55,12 @@ chromeGone = new Promise((r) => chrome.once("exit", r));
 const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
-let id = 0;
+let id = 0, held = false;
 const pending = new Map(), errors = [];
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.method === "Fetch.requestPaused") held = true;
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description?.slice(0, 300) ?? m.params.exceptionDetails.text);
 });
 const send = (method, params = {}, ms = 30000) => Promise.race([new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), sleep(ms).then(() => ({ timeout: method }))]);
@@ -122,7 +123,16 @@ const near = await ev(headTo("logistic"));
 ok(near > 4 && near < 14, "you end up in front of it, as on the desktop", { distance: near });
 
 // ---- Run, from the panel (as its button does)
-await ev(`space3d.xr.press('run'), true`);
+// (the press arms the run's own limit before it returns; other 30 s timers on the page come later)
+const limits = await ev(`(() => {
+  const set = window.setTimeout;
+  let n = 0;
+  window.setTimeout = (f, ms, ...rest) => { if (ms === 30000) n++; return set(f, ms, ...rest); };
+  space3d.xr.press('run');
+  window.setTimeout = set;
+  return n;
+})()`);
+ok(limits === 1, "Run on the panel, which has no Stop, has the 30 s limit", limits);
 ok(await until(`space3d.xr.panel?.state === 'done'`, 90000), "Run on the panel runs the object's code", await ev(`space3d.xr.panel`));
 
 // ---- the thumbsticks: left forward moves; right sideways turns 30°
@@ -267,6 +277,31 @@ ok(!probes.some((n) => n.includes("nb-probe")) && probes.some((n) => n.includes(
 await ev(`space3d.xr.menuPress('exit'), true`);
 ok(await until(`!space3d.xr.presenting`), "and Exit VR leaves");
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
+
+// ---- a run started from the panel while the engine is loading, then out of VR: the drawer's Stop ends it at once,
+//      not at the 30 s limit. The engine's module is held back, so no kernel exists.
+await send("Network.enable");
+await send("Network.setCacheDisabled", { cacheDisabled: true });
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/sagebrush-notebook.js*" }] });
+await send("Page.navigate", { url: `http://127.0.0.1:${port}/space/?space=intro.space.json` });
+ok(await until(`/objects/.test(${status}) && !${VR}.hidden && space3d.frames > 5`, 30000), "a space loads with the engine held back");
+await ev(`space3d.load({ format: "sagebrush-space", textures: {}, nodes: [{ id: "early", kind: "code", title: "Early", text: "print(42)" }] }, "Early")`);
+await ev(`${VR}.click(), true`);
+ok(await until(`space3d.xr.presenting`), "in VR");
+await ev(`(space3d.xr.open(space3d.space.nodes[0]), true)`);
+ok(await until(`space3d.xr.panel?.buttons.includes("run")`, 5000), "the panel offers Run");
+await ev(`space3d.xr.press("run"), true`);
+for (let i = 0; !held && i < 100; i++) await sleep(100);
+await ev(`space3d.xr.menuPress('exit'), true`);
+ok(held && await until(`!space3d.xr.presenting`), "out of VR, with the run still waiting for the engine");
+await ev(`space3d.select("early")`);
+ok(await until(`document.querySelector(".run")?.disabled && !document.querySelector(".stop").hidden`, 5000), "the drawer offers Stop");
+await ev(`document.querySelector(".stop").click()`);
+ok(await until(`!document.querySelector(".run").disabled`, 10000), "Stop ends the wait before the 30 s limit");
+ok((await ev(`space3d.space.nodes[0].output`)) === "stopped", "and says stopped, not a time limit", await ev(`space3d.space.nodes[0].output`));
+await send("Fetch.disable");
+await ev(`document.querySelector(".run").click()`);
+ok(await until(`space3d.space.nodes[0].output === "42"`, 60000), "the next run works");
 
 // ---- starting a session: no floor reference space, no reference space at all, and a session ended while starting.
 //      Each wraps the next granted session's requestReferenceSpace; a failure leaves the page as it was, never presenting

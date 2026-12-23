@@ -14,7 +14,7 @@ import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
-import { current, interrupt, isRunning, save, state } from "./session";
+import { current, interrupt, isRunning, save, session, state } from "./session";
 import { openArtifact, setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
@@ -59,6 +59,10 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
   }
   return out;
 }
+/** notebook_check's code cells for Claude or Codex in the browser (page/linux.ts): run on a copy by the chunk's runner,
+ *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
+export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>
+  (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal, mode), () => null);
 /** The person opened a file beside a chat (its tab, its card, the Files tree). */
 hooks.fileOpened.push((t, id) => { if (openedAgain(t as OMThread, t.artifacts.find((a) => a.id === id)?.path)) save(); });
 let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = null;
@@ -108,6 +112,7 @@ export async function chooseOpenModel(t = current()) {
   if (!m) return;
   if (isRunning(t)) interrupt(t);
   got.om.set(t as OMThread, m);
+  session.agentChanged(t);
   renderAll();
   renderHeader();
 }
@@ -119,6 +124,7 @@ export function stopOpenModel(t = current()) {
   if (isRunning(t)) interrupt(t);
   delete tt.openModel; delete tt.omSession;
   save();
+  session.agentChanged(t);
   renderAll();
   renderHeader();
 }
