@@ -3426,7 +3426,7 @@ function sliceItems(o: any[], v: any): any[] {
     raise(T.TypeError, "must assign iterable to extended slice");
   }
   // (the iterator's own object, itself iterated: its __iter__, then its length hint)
-  return listItems(it instanceof ProtoIter || it instanceof SlotIter ? it.o : it);
+  return listItems(it instanceof ProtoIter ? it.o : it instanceof SlotIter ? it.it : it);
 }
 
 export function delitem(o: any, k: any): void {
