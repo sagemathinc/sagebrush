@@ -155,13 +155,18 @@ try {
   await sleep(500);
   st = await states();
   check(st.more === "stale" && st.keep === "", "…what read it is stale", st);
+  // (in view and greyed: its mark on the screen is taken off too, not only the states)
+  const dims = `(() => { const el = document.querySelector('[data-code="more"]'); return el && JSON.stringify([el.classList.contains("code-stale"), getComputedStyle(el.querySelector(".board-code-out")).opacity]); })()`;
+  await write({ title: "Followed", nodes: nodes(7), edges: [] });
+  await A.until(`${items} === 4`, 15000);
+  check(await A.until(`(window.board.focus(["more"], true), window.board.render(), ${dims} === '[true,"0.55"]')`, 10000), "a stale one is greyed", await A.ev(dims));
+  await sleep(500);
   await write({ title: "Followed", nodes: nodes(6), edges: [] });
   check(await A.until(`${items} === 4 && ${runBtn}.hidden`, 15000), "changed back: the approved code, no Run offered");
   await sleep(1500);
   st = await states();
   check(Object.values(st).every((s) => s === "") && /106/.test(await A.ev(outOf("more"))), "…nothing is stale", st);
-  const dim = (n) => A.ev(`(async () => { let el; for (let i = 0; i < 50 && !el?.querySelector(".board-code-out"); i++) { window.board.focus(["${n}"], true); window.board.render(); await new Promise((r) => setTimeout(r, 200)); el = document.querySelector('[data-code="${n}"]'); } return [el.classList.contains("code-stale"), getComputedStyle(el.querySelector(".board-code-out")).opacity]; })()`);
-  check(JSON.stringify([await dim("sq"), await dim("more")]) === '[[false,"1"],[false,"1"]]', "…nor shown so", [await dim("sq"), await dim("more")]);
+  check(await A.until(`${dims} === '[false,"1"]'`, 5000), "…nor shown so, with nothing else drawn", await A.ev(dims));
   check((await A.ev(outOf("keep"))) === beforeChange, "…approval runs only what changed or was added, keeping the original timestamp");
   // (an edit that defines a name another item reads, a new item that does, and one moved: the reader is stale; code with
   // CRLF line ends, not edited, isn't)
