@@ -8,7 +8,7 @@ import operator
 from fractions import Fraction
 from itertools import islice
 
-from sage_permgroup import (PermutationGroup, PermutationGroupElement, SymmetricGroup,
+from sage_permgroup import (_Generated, _Subgroup, PermutationGroup, PermutationGroupElement, SymmetricGroup,
                             AlternatingGroup, DihedralGroup, _Int, _ParentCache, _parse_cycles)
 from _sage_poly import QQ, ZZ
 from _sage_matrix import CC
@@ -67,7 +67,7 @@ def _generators(G):
         return G.gen(0), G(list(range(n, 0, -1)))
     if isinstance(G, AlternatingGroup) and n >= 5:
         return G(tuple(range(1, n + n % 2))), G((n-2, n-1, n))
-    if type(G) is PermutationGroup or isinstance(G, DihedralGroup):
+    if type(G) is _Generated or isinstance(G, DihedralGroup):
         return tuple(sorted(set(G.gens())))
     return tuple(dict.fromkeys(G.gens()))
 
@@ -163,7 +163,7 @@ def _basis_keys(G):
             v, t = a*b, r*a
             factors = [[G.one(), r.inverse()*v*r, v, r**2],
                        [G.one(), t.inverse(), t], [G.one(), b]]
-        elif type(G) is PermutationGroup and gens and G.is_abelian():
+        elif type(G) in (_Generated, _Subgroup) and gens and G.is_abelian():
             from math import prod
             orders = [int(g.order()) for g in gens]
             if prod(orders) == G.order():
