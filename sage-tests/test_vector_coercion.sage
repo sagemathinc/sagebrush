@@ -224,3 +224,16 @@ for d in [(0, 2), (2, 0), (2, 2)]:
 for w, wn in [(vector(SR, [X, b]), "vector(SR, [X, b])"), (vector(SR, [X, float(0.1)]), "vector(SR, [X, float])"), (vector(SR, [X, RR(1.5)]), "vector(SR, [X, RR(1.5)])")]:
     show(wn, lambda: (w, [par(x) for x in w], type(w[1].pyobject()).__name__ if "float" in wn else "-"))
 print(vector(SR, [X, b]) == vector(SR, [X, sqrt(2)]))
+# elements of cyclotomic fields: in the field of all of them, in SR beside a symbolic entry, and times a matrix over SR
+z3, z4, z5 = [CyclotomicField(n).gen() for n in (3, 4, 5)]
+c3, c4, c5 = [CC(cos(2*pi/n), sin(2*pi/n)) for n in (3, 4, 5)]
+near = lambda us, vs: [bool(abs(CC(u) - CC(v)) < 1e-12) for u, v in zip(us, vs)]
+for p, pn in [([z3, z4], "z3, z4"), ([z5, 1/2, z3], "z5, 1/2, z3")]:
+    show("vector([%s])" % pn, lambda: (vector(p), str(vector(p).base_ring())))
+    show("matrix([[%s]])" % pn, lambda: (matrix([p]), str(matrix([p]).base_ring())))
+    show("matrix of the vectors [%s]" % pn, lambda: (matrix([vector([e]) for e in p]).list(), str(matrix([vector([e]) for e in p]).base_ring())))
+for p, pn, c in [([z5, X], "z5, X", [c5]), ([z3, z4, pi], "z3, z4, pi", [c3, c4, pi])]:
+    for w, wn in [(vector(p), "vector([%s])"), (matrix([p]), "matrix([[%s]])"), (matrix(len(p), 1, p), "matrix(n, 1, [%s])")]:
+        print(wn % pn, w.base_ring(), near(w.list(), c), [str(u.parent()) for u in w.list()])
+for M, n, c in [(matrix(SR, [[1, 2]]) * z3, "M*z3", [c3, 2*c3]), (z5 * matrix(SR, [[1, 2]]), "z5*M", [c5, 2*c5]), (matrix(SR, [[1, 2]]) / z3, "M/z3", [1/c3, 2/c3])]:
+    print(n, M.base_ring(), near(M.list(), c))

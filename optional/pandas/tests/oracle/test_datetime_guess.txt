@@ -1,0 +1,187 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== list.unpadded
+(DatetimeIndex(['2020-01-01', '2020-01-02'], dtype='datetime64[us]', freq=None), [])
+== list.unpadded.raise
+(DatetimeIndex(['2020-01-01', '2020-01-02'], dtype='datetime64[us]', freq=None), [])
+== list.unpadded-first
+(DatetimeIndex(['2020-01-02', '2020-01-01'], dtype='datetime64[us]', freq=None), [])
+== list.unpadded-first.raise
+(DatetimeIndex(['2020-01-02', '2020-01-01'], dtype='datetime64[us]', freq=None), [])
+== list.day-first
+(DatetimeIndex(['2020-02-13', '2020-02-01'], dtype='datetime64[us]', freq=None), ['UserWarning: Parsing dates in %d/%m/%Y format when dayfirst=False (the default) was specified. Pass `dayfirst=True` or specify a format to silence this warning.'])
+== list.day-first.raise
+(DatetimeIndex(['2020-02-13', '2020-02-01'], dtype='datetime64[us]', freq=None), ['UserWarning: Parsing dates in %d/%m/%Y format when dayfirst=False (the default) was specified. Pass `dayfirst=True` or specify a format to silence this warning.'])
+== list.month-first
+(DatetimeIndex(['2020-01-02', 'NaT'], dtype='datetime64[us]', freq=None), [])
+== list.month-first.raise
+!! ValueError: time data "13/2/2020" doesn't match format "%m/%d/%Y". You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+== list.space-first
+(DatetimeIndex(['2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None), [])
+== list.space-first.raise
+!! ValueError: time data "2020-01-02" doesn't match format " %Y-%m-%d". You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+== list.space-later
+(DatetimeIndex(['2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None), [])
+== list.space-later.raise
+!! ValueError: time data " 2020-01-02" doesn't match format "%Y-%m-%d". You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+== list.time-later
+(DatetimeIndex(['2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None), [])
+== list.time-later.raise
+!! ValueError: unconverted data remains when parsing with format "%Y-%m-%d": " 10:00". You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+== list.time-first
+(DatetimeIndex(['2020-01-01 10:00:00', 'NaT'], dtype='datetime64[us]', freq=None), [])
+== list.time-first.raise
+!! ValueError: time data "2020-01-01" doesn't match format "%Y-%m-%d %H:%M". You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+== list.no-such-day
+(DatetimeIndex(['NaT', '2020-02-29'], dtype='datetime64[us]', freq=None), ['UserWarning: Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.'])
+== list.no-such-day.raise
+!! DateParseError: day 30 must be in range 1..29 for month 2 in year 2020: 2020-02-30
+== list.bad-first
+(DatetimeIndex(['NaT', '2020-01-01'], dtype='datetime64[us]', freq=None), ['UserWarning: Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.'])
+== list.bad-first.raise
+!! DateParseError: Unknown datetime string format, unable to parse: bad
+== list.date-first
+(DatetimeIndex(['2020-01-01 00:00:00', '2020-01-01 00:00:00',
+               '2020-01-01 01:00:00'],
+              dtype='datetime64[us]', freq=None), [])
+== list.date-first.raise
+(DatetimeIndex(['2020-01-01 00:00:00', '2020-01-01 00:00:00',
+               '2020-01-01 01:00:00'],
+              dtype='datetime64[us]', freq=None), [])
+== list.none-first
+(DatetimeIndex(['NaT', '2020-01-01', '2020-01-03'], dtype='datetime64[us]',
+              freq=None), [])
+== list.none-first.raise
+(DatetimeIndex(['NaT', '2020-01-01', '2020-01-03'], dtype='datetime64[us]',
+              freq=None), [])
+== list.nan-text
+(DatetimeIndex(['NaT', '2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None), [])
+== list.nan-text.raise
+(DatetimeIndex(['NaT', '2020-01-01', 'NaT'], dtype='datetime64[us]', freq=None), [])
+== list.months
+(DatetimeIndex(['2020-01-01', '2020-12-01'], dtype='datetime64[us]', freq=None), [])
+== list.months.raise
+(DatetimeIndex(['2020-01-01', '2020-12-01'], dtype='datetime64[us]', freq=None), [])
+== list.years
+(DatetimeIndex(['2020-01-01', '2021-01-01'], dtype='datetime64[us]', freq=None), [])
+== list.years.raise
+(DatetimeIndex(['2020-01-01', '2021-01-01'], dtype='datetime64[us]', freq=None), [])
+== list.one-digit-hour
+(DatetimeIndex(['2020-01-01 01:02:00', '2020-01-01 11:02:00'],
+              dtype='datetime64[us]', freq=None), [])
+== list.one-digit-hour.raise
+(DatetimeIndex(['2020-01-01 01:02:00', '2020-01-01 11:02:00'],
+              dtype='datetime64[us]', freq=None), [])
+== scalar.'2020-1-2'
+(Timestamp('2020-01-02 00:00:00'), [])
+== scalar.'2020-1-2'.coerce
+(Timestamp('2020-01-02 00:00:00'), [])
+== scalar.'13/2/2020'
+(Timestamp('2020-02-13 00:00:00'), ['UserWarning: Parsing dates in %d/%m/%Y format when dayfirst=False (the default) was specified. Pass `dayfirst=True` or specify a format to silence this warning.'])
+== scalar.'13/2/2020'.coerce
+(Timestamp('2020-02-13 00:00:00'), ['UserWarning: Parsing dates in %d/%m/%Y format when dayfirst=False (the default) was specified. Pass `dayfirst=True` or specify a format to silence this warning.'])
+== scalar.'13/13/2020'
+!! DateParseError: Invalid date specified (13/13)
+== scalar.'13/13/2020'.coerce
+(NaT, [])
+== scalar.'0/1/2020'
+!! DateParseError: Invalid date specified (0/1)
+== scalar.'0/1/2020'.coerce
+(NaT, [])
+== scalar.' 2020-01-02 '
+(Timestamp('2020-01-02 00:00:00'), [])
+== scalar.' 2020-01-02 '.coerce
+(Timestamp('2020-01-02 00:00:00'), [])
+== scalar.'nan'
+(NaT, [])
+== scalar.'nan'.coerce
+(NaT, [])
+== scalar.' '
+('DateParseError', 'Unable to parse datetime string:  ')
+== scalar.' '.coerce
+(NaT, [])
+== scalar.'NaT '
+('DateParseError', 'Unknown datetime string format, unable to parse: NaT ')
+== scalar.'NaT '.coerce
+(NaT, [])
+== scalar.'2020-1-2 3:04:05'
+(Timestamp('2020-01-02 03:04:05'), [])
+== scalar.'2020-1-2 3:04:05'.coerce
+(Timestamp('2020-01-02 03:04:05'), [])
+== format.'2020-01-01 '.'%Y-%m-%d'
+!! ValueError: unconverted data remains when parsing with format "%Y-%m-%d": " ". You might want to try:
+    - passing `format` if your strings have a consistent format;
+    - passing `format='ISO8601'` if your strings are all ISO8601 but not necessarily in exactly the same format;
+    - passing `format='mixed'`, and the format will be inferred for each element individually. You might want to use `dayfirst` alongside this.
+== format.'2020-01-01 '.%Y-%m-%d.coerce
+[NaT]
+== format.'2020  01 01'.'%Y %m %d'
+Timestamp('2020-01-01 00:00:00')
+== format.'2020  01 01'.%Y %m %d.coerce
+[Timestamp('2020-01-01 00:00:00')]
+== format.'2020\t1'.'%Y %m'
+Timestamp('2020-01-01 00:00:00')
+== format.'2020\t1'.%Y %m.coerce
+[Timestamp('2020-01-01 00:00:00')]
+== format.'2020T01'.'%Yt%m'
+Timestamp('2020-01-01 00:00:00')
+== format.'2020T01'.%Yt%m.coerce
+[Timestamp('2020-01-01 00:00:00')]
+== format.'2020-01-01 00:00:00.1234560'.'%Y-%m-%d %H:%M:%S.%f'
+Timestamp('2020-01-01 00:00:00.123456')
+== format.'2020-01-01 00:00:00.1234560'.%Y-%m-%d %H:%M:%S.%f.coerce
+[Timestamp('2020-01-01 00:00:00.123456')]
+== format.'nan'.'%Y'
+NaT
+== format.'nan'.%Y.coerce
+[NaT]
+== format.'2020 '.'%Y '
+Timestamp('2020-01-01 00:00:00')
+== format.'2020 '.%Y .coerce
+[Timestamp('2020-01-01 00:00:00')]
+== unit.fraction
+[Timestamp('1970-01-02 12:00:00'), Timestamp('1970-01-01 00:00:01.000001'), Timestamp('1969-12-31 23:59:58.500000'), Timestamp('1970-01-01 00:00:00.002250')]
+== unit.list
+DatetimeIndex(['1970-01-01 00:00:01', '1970-01-01 00:00:02'],
+              dtype='datetime64[us]', freq=None)
+== unit.inf.scalar
+NaT
+== unit.format
+!! ValueError: cannot specify both format and unit
+== origin.str
+!! ValueError: '['2020-01-01']' is not compatible with origin='1980-01-01'; it must be numeric with a unit specified
+== origin.none
+!! ValueError: '[None, 0]' is not compatible with origin='2000-01-01'; it must be numeric with a unit specified
+== name
+DatetimeIndex(['2020-01-01'], dtype='datetime64[us]', name='t', freq=None)

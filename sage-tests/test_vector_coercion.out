@@ -240,3 +240,18 @@ vector(SR, [X, b]) | ((X, sqrt(2)), ['Symbolic Ring', 'Symbolic Ring'], '-') | t
 vector(SR, [X, float]) | ((X, 0.1), ['Symbolic Ring', 'Symbolic Ring'], 'float') | tuple
 vector(SR, [X, RR(1.5)]) | ((X, 1.50000000000000), ['Symbolic Ring', 'Symbolic Ring'], '-') | tuple
 True
+vector([z3, z4]) | ((zeta12^2 - 1, zeta12^3), 'Cyclotomic Field of order 12 and degree 4') | tuple
+matrix([[z3, z4]]) | ([zeta12^2 - 1     zeta12^3], 'Cyclotomic Field of order 12 and degree 4') | tuple
+matrix of the vectors [z3, z4] | ([zeta12^2 - 1, zeta12^3], 'Cyclotomic Field of order 12 and degree 4') | tuple
+vector([z5, 1/2, z3]) | ((zeta15^3, 1/2, zeta15^5), 'Cyclotomic Field of order 15 and degree 8') | tuple
+matrix([[z5, 1/2, z3]]) | ([zeta15^3      1/2 zeta15^5], 'Cyclotomic Field of order 15 and degree 8') | tuple
+matrix of the vectors [z5, 1/2, z3] | ([zeta15^3, 1/2, zeta15^5], 'Cyclotomic Field of order 15 and degree 8') | tuple
+vector([z5, X]) Symbolic Ring [True] ['Symbolic Ring', 'Symbolic Ring']
+matrix([[z5, X]]) Symbolic Ring [True] ['Symbolic Ring', 'Symbolic Ring']
+matrix(n, 1, [z5, X]) Symbolic Ring [True] ['Symbolic Ring', 'Symbolic Ring']
+vector([z3, z4, pi]) Symbolic Ring [True, True, True] ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring']
+matrix([[z3, z4, pi]]) Symbolic Ring [True, True, True] ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring']
+matrix(n, 1, [z3, z4, pi]) Symbolic Ring [True, True, True] ['Symbolic Ring', 'Symbolic Ring', 'Symbolic Ring']
+M*z3 Symbolic Ring [True, True]
+z5*M Symbolic Ring [True, True]
+M/z3 Symbolic Ring [True, True]
