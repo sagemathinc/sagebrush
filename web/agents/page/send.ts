@@ -14,6 +14,9 @@ import { uiNext } from "./ui-flag";
 
 
 export function submit(mode: UserEntry["mode"]) {
+  // (the words in the box are for the chat they were typed in: one gone from under them (its host forgotten in another
+  //  tab, say) never has them sent to the chat shown after it)
+  if (uiNext() && draftOf && draftOf !== current().id) { renderAll(); return; }
   // (the next UI: "/clear", the agent starts fresh after the confirm (page/chat-polish.ts); the command isn't sent)
   if (uiNext() && mode !== "note" && editor.value.trim() === "/clear") { editor.value = ""; putDraft(draftOf || current().id, "", true); void clearContext(current()); return; }
   // (a chat with no agent yet: choose one first; an open model's chat (the next UI) has its agent)

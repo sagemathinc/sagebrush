@@ -6,7 +6,7 @@
 // order), a message sent again with its own id, and removing a conversation.
 //   bun web/workspace/hostlink/test-host-chats.mjs
 import { join } from "node:path";
-import { startHost } from "../../../host/src/main.ts";
+import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { HostChats } from "./host-chats.ts";
@@ -144,6 +144,28 @@ try {
   ok("failed" in first && second.state === "duplicate" && second.id === first.id, "a send that timed out after the host took it, sent again: the same id, and the host says duplicate", [first, second]);
   ok(await until(() => turns(tt).length === 1 && turns(tt)[0].state === "completed", 10_000) && users(tt).length === 1, "…so it ran once", [turns(tt).length, users(tt).length]);
   void lt;
+  // (its answer lost, but its event comes: it's here, and told to the page; the same words again are another message)
+  {
+    const kc = await C.create("claude"), landed = [];
+    let lose = 1;
+    const K = new HostChats({ call: async (m, p, ms) => { const r = await client.call(m, p, ms); if (m === "chat.send" && lose-- > 0) return { timeout: true }; return r; } }, { landed: (c, words) => landed.push([c, words]) });
+    await K.refresh();
+    const kt = await K.open(kc.id), one = await K.send(kc.id, "yes");
+    ok("failed" in one && landed.length === 0, "(a message whose answer is lost)", one);
+    await until(() => H.chats.list().find((c) => c.id === kc.id)?.running === false, 10_000);
+    await K.catchUp(kc.id);
+    ok(landed.join() === `${kc.id},yes` && users(kt).length === 1, "a message whose answer was lost, its event read later: it's in the chat, and the page is told", landed);
+    const two = await K.send(kc.id, "yes");
+    ok(two.state !== "duplicate" && two.id !== one.id && await until(() => H.chats.get(kc.id).after(0, 1000).filter((e) => e.method === "chat.message").length === 2, 5000), "…the same words sent again are a message of their own", two);
+  }
+  // ---- a chat asked for twice under one key (its answer was lost): made once; where the agents work, said by the host
+  {
+    const n = C.chats.length, a = await C.create("claude", "keyed", "host-k1"), b = await C.create("codex", "again", "host-k1"), other = await C.create("claude", "keyed", "host-k2");
+    ok(a.id === b.id && b.agent === "claude" && b.title === "keyed" && other.id !== a.id && C.chats.length === n + 2, "create with the same key: the conversation already made, as it is", [a, b, other]);
+    ok(H.chats.list().find((c) => c.id === a.id).key === "host-k1" && !!(await C.create("claude", "", "bad key!")).failed, "…the key kept with it; one that isn't plain is refused");
+    ok(C.work === null && C.home.length > 0, "the host's home folder, and that its agents work outside it", [C.home, C.work]);
+    ok([["/h", "/h"], ["/h", "/h/a/b"], ["/h", "/hx"], ["/", "/srv/w"], ["/", "/"]].map(([h, w]) => workIn(h, w).work).join() === "/,/a/b,,/srv/w,/", "…the folder they work in as a path of the host's files; none when it's elsewhere");
+  }
 
   // ---- a turn the host never finished (it stopped while the turn ran): ended when the next starts
   H.chats.get(tc0.id).append("turn.event", { turn_id: "tdead00", event: { type: "turn_started" } });

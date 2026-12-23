@@ -18,6 +18,7 @@ import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
 import { hosts, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
+import { UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
 import { CLOUD_KIND } from "../../cloud-volume/location";
 import type { Workspace } from "../../workspace/api";
@@ -74,12 +75,14 @@ const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "",
 
 // (the person's unsaved text, kept in this tab across a reload of the page (sessionStorage), with the version it was
 //  based on: put back when the file opens again, written if the file is still that version, else asked)
-const KEPT = "sb-location-unsaved:";
+const KEPT = UNSAVED_PREFIX;
 type Kept = { text: string; base: string | null; sent?: Sent | null };
 /** What a tab carries over when its place is connected again (another FileLocation under the same id) or goes: its
  *  unsaved text (not only in sessionStorage, which may be full), and where the person was. */
 type Carry = { kept: Kept | null; edit: boolean; sel: [number, number] | null; focus: boolean };
 const keptKey = (locId: string, path: string) => KEPT + JSON.stringify([locId, path]);
+/** Whether this tab keeps unsaved text of a file elsewhere. */
+export const hasUnsaved = (locId: string, path: string) => readKept(keptKey(locId, path)) !== null;
 function readKept(k: string): Kept | null { try { const v = JSON.parse(sessionStorage.getItem(k) ?? "null"); return v && typeof v.text === "string" ? v : null; } catch { return null; } }
 function writeKept(k: string, v: Kept | null) {
   if (!v) { try { sessionStorage.removeItem(k); } catch {} return; }
@@ -211,8 +214,10 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   };
   function paint() {
     const st = doc.state();
-    toggle.hidden = !doc.writable() || st.kind === "loading";
-    if (!doc.writable() && mode === "edit") { mode = "view"; show(); }
+    // (a place that's away for now takes nobody out of what they're writing)
+    const writing = mode === "edit" && doc.waits();
+    toggle.hidden = (!doc.writable() && !writing) || st.kind === "loading";
+    if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
     saved.textContent = st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc!.writable() ? "Read only" : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
     const name = path.split("/").pop();
     // (a choice that didn't go (Keep mine, Save as new, offline): said on the bar, the choice still the person's)
@@ -234,7 +239,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   //  read has answered)
   const back = (focus: boolean) => {
     if (gone) return;
-    if (doc.writable() && (!carry || carry.edit)) mode = "edit";
+    if ((doc.writable() || doc.waits()) && (!carry || carry.edit)) mode = "edit";
     if (ta.value !== doc.text()) ta.value = doc.text();
     show(focus);
     if (carry?.sel && mode === "edit") ta.setSelectionRange(...carry.sel);

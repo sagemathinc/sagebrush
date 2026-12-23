@@ -51,11 +51,15 @@ export class HostChats {
   chats: ChatSummary[] = [];
   /** the host's Claude models by exact ID, for the menu ([] from a host that doesn't list them: its chat.models then) */
   claudeModels: ClaudeModel[] = [];
+  /** the host's home folder's path, and the folder its agents work in as a path of the host's files ("/": the home
+   *  folder; null: outside it); undefined until the host has said */
+  home = "";
+  work: string | null | undefined = undefined;
   private convs = new Map<string, Conv>();
   /** each conversation's last send that didn't get an answer: the same text sent again goes with the same id */
   private pending = new Map<string, { text: string; id: string }>();
 
-  constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void } = {}) {}
+  constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void } = {}) {}
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
@@ -77,6 +81,9 @@ export class HostChats {
     this.chats = ((r.result as { chats?: ChatSummary[] }).chats ?? []);
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
+    const at = r.result as { home?: unknown; work?: unknown };
+    this.home = typeof at.home === "string" ? at.home : "";
+    this.work = typeof at.work === "string" ? at.work : at.work === null ? null : "/";
     this.on.list?.();
     return null;
   }
@@ -166,12 +173,13 @@ export class HostChats {
   /** After the connection comes back: the list, and each open conversation's events since. */
   async resume() { await this.refresh(); await Promise.all([...this.convs.keys()].map((k) => this.catchUp(k))); }
 
-  async create(agent: AgentKind, title = ""): Promise<{ id: string } | { failed: string }> {
-    const r = await this.client.call("chat.create", { agent, title });
-    const id = (r.result as { conversation?: { id?: string } } | undefined)?.conversation?.id;
-    if (!id) return { failed: why(r) };
+  /** A new conversation. `key`: the same one again gives the one it made, when the answer was lost on the way. */
+  async create(agent: AgentKind, title = "", key?: string): Promise<{ id: string; agent: AgentKind; title: string } | { failed: string }> {
+    const r = await this.client.call("chat.create", { agent, title, ...(key ? { key } : {}) });
+    const c = (r.result as { conversation?: { id?: string; agent?: AgentKind; title?: string } } | undefined)?.conversation;
+    if (!c?.id) return { failed: why(r) };
     await this.refresh();
-    return { id };
+    return { id: c.id, agent: c.agent ?? agent, title: c.title ?? title };
   }
 
   /** Send the person's message: it starts a turn, is steered into the running one (steer, when the agent takes it),
@@ -226,6 +234,8 @@ export class HostChats {
         // (a steer with no turn running started one: it's an ordinary message; one into a running turn waits for the
         //  agent's receipt)
         // (one this browser showed as it was sent: now in its place)
+        // (one whose answer was lost, and is here after all: the same words said again are a message of their own)
+        if (this.pending.get(t.id)?.id === p.id) { this.pending.delete(t.id); this.on.landed?.(t.id, p.text); }
         if (c.sending?.delete(p.id)) t.entries = t.entries.filter((x) => !(x.kind === "user" && x.id === p.id));
         const steer = p.steer === true && !!runningTurn(t);
         const entry: UserEntry = { kind: "user", id: p.id, text: p.text, mode: steer ? "steer" : "sent", time: e.t };

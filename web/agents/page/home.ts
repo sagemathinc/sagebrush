@@ -11,12 +11,13 @@ import { freePath } from "../../workspace/paths";
 import { spaceOffered } from "../../workspace/space-gate";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { artifactBrowser, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, renderArtifacts } from "./pane";
+import { artifactBrowser, hostKey, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, save, session, state } from "./session";
 import { openFromSide, refreshSideFiles } from "./side";
-import { delegateUi, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
+import { delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { hasUnsaved } from "./location-file";
 
 // (the 3D view, in builds that have it: web/build.ts's define)
 declare const __SB_SPACE__: boolean | undefined;
@@ -68,6 +69,18 @@ export async function leaveFiles(): Promise<boolean> {
   saveHome();
   setOpenArtifact(lastOpen(current()));
   return true;
+}
+/** Home's tabs of a place's files let go (`of`: which places): its host was forgotten. One with text typed and not saved
+ *  stays, its text only here, unless `all`: a sign-out, after which nothing of the hosts is left in this browser. */
+export function dropTabsOf(of: (place: string) => boolean, all: boolean) {
+  const gone = FILES.artifacts.filter((a) => a.location && of(a.location) && (all || !hasUnsaved(a.location, a.path ?? "")));
+  if (!gone.length) return;
+  for (const a of gone) { const k = hostKey(FILES.id, a.id), h = hosts.get(k); if (!h) continue; void h.dispose?.(); hosts.delete(k); h.el.remove(); }
+  FILES.artifacts = FILES.artifacts.filter((a) => !gone.includes(a));
+  if (gone.some((a) => a.id === homeOpen)) homeOpen = null;
+  if (fileMode && gone.some((a) => a.id === openArtifact)) setOpenArtifact(FILES.artifacts.at(-1)?.id ?? null);
+  saveHome();
+  if (fileMode) renderAll();
 }
 /** Home's tab `id`, if Home still has it, else none. */
 const homeTab = (id: string | null) => (id && FILES.artifacts.some((a) => a.id === id) ? id : null);

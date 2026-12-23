@@ -130,6 +130,8 @@ export class LocationDoc {
 
   state(): DocState { return this.st; }
   writable(): boolean { return this.loc.writable() && this.st.kind !== "gone" && (this.base !== null || this.draft !== null); }
+  /** whether it can't be written only for now: its place isn't connected; what's typed meanwhile is kept, and saved then */
+  waits(): boolean { return this.st.kind !== "gone" && (this.base !== null || this.draft !== null) && !this.loc.writable() && this.loc.status() !== "online"; }
   /** the person's text now */
   text(): string { return this.latest; }
   /** the person's text now, as the file would have it (its line endings and byte-order mark): for a download */

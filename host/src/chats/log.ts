@@ -26,6 +26,8 @@ export type ChatMeta = {
   model?: string; effort?: string;
   /** what its agent asked the person (ask_person), until the person's next message */
   asking?: string;
+  /** the key its maker gave it (chat.create key): the same one again is this conversation, never a second */
+  key?: string;
 };
 
 export const LOG_FORMAT = 1;

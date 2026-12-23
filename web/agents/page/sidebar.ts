@@ -9,6 +9,7 @@ import { current, isRunning, save, session, state } from "./session";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { uiNext } from "./ui-flag";
+import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
 /** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
@@ -93,7 +94,14 @@ async function deleteThread(t: Thread) {
   state.threads = state.threads.filter((x) => x.id !== t.id);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
-  if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); save(); renderAll(); return; }
+  // (a host's chat shown while it was deleted stays shown)
+  if (!state.threads.length) {
+    const was = state.current;
+    session.newThread();
+    if (session.chat(was)) state.current = was; else if (!fileMode) setOpenArtifact(null);
+    save(); renderAll();
+    return;
+  }
   if (state.current === t.id) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(lastOpen(current())); }
   save();
   renderAll();
@@ -103,7 +111,7 @@ async function deleteThread(t: Thread) {
 // which is working): a streaming reply asks for a redraw on every chunk, and a redraw replaces every row's buttons, so a
 // press on a chat or its ⋯ would lose its button before the release and the browser would dispatch no click (#18052).
 // And while the pointer is pressed in the list, a redraw waits for the release.
-const SIDE_ORDER = "sb-side-order", SIDE_FOLDED = "sb-side-folded";
+const SIDE_ORDER = SIDE_ORDER_KEY, SIDE_FOLDED = SIDE_FOLDED_KEY;
 const kept = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
 const sideOrder = () => { const v = kept<unknown>(SIDE_ORDER, []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; };
 const folded = () => kept<Record<string, boolean>>(SIDE_FOLDED, {});
@@ -120,6 +128,10 @@ export function renderSidebar() {
   const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded()]);
   if (key === sidebarKey) return;
   sidebarKey = key;
+  // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
+  const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+  const of = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
+  const back = on ? of(on) : "";
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const all = [...state.threads].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
@@ -168,6 +180,7 @@ export function renderSidebar() {
       if (!closed) s.body();
     }
   }
+  if (back) [...list.querySelectorAll<HTMLElement>("button")].find((b) => of(b) === back)?.focus({ preventScroll: true });
   /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it. */
   function row(t: Thread, on?: { running: boolean; waiting: boolean }) {
     const wrap = Object.assign(document.createElement("div"), { className: "trow" });

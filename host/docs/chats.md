@@ -77,7 +77,7 @@ outright. If the move fails, the conversation stays as it was and removing can b
 ## The verbs
 
 ```
-chat.create {agent: "claude"|"codex", title?}               -> {conversation}
+chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
 chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
 chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}

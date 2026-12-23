@@ -36,7 +36,14 @@ function chatsChanged(ids: string[], removed: string[]) {
   // (a chat deleted in another tab: gone here too, and said, never silently, even if this tab had just written in it)
   if (removed.length) toast(removed.length === 1 ? "A chat was deleted in another tab." : `${removed.length} chats were deleted in another tab.`, 6000);
   // (Home shown keeps its own file open: only a chat's pane closes with its chat)
-  if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); renderAll(); return; }
+  if (!state.threads.length) {
+    const was = state.current;
+    session.newThread();
+    // (a host's chat shown stays shown)
+    if (session.chat(was)) { state.current = was; session.save(); } else if (!fileMode) setOpenArtifact(null);
+    renderAll();
+    return;
+  }
   if (!session.chat(state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
   if (ids.includes(state.current) || removed.length) renderAll();
   else schedule();

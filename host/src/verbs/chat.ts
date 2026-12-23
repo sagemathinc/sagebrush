@@ -1,7 +1,12 @@
 // The verbs of conversations (P2): what the person's clients do with the host's chats (chats/chats.ts). Every call is
 // from a paired device of the person's (the transport checks that before any verb runs); a peer host can't call these.
-//   chat.create {agent: "claude"|"codex"|"open", title?}   -> {conversation}   (its meta; "open": an open model, chat.set model: its id)
-//   chat.list {}                                           -> {chats: [meta + last, running, queued], claudeModels}
+//   chat.create {agent: "claude"|"codex"|"open", title?, key?} -> {conversation}   (its meta; "open": an open model,
+//                                                             chat.set model: its id; key: the client's own name for
+//                                                             it: the same one again gives the conversation it made)
+//   chat.list {}                                           -> {chats: [meta + last, running, queued], claudeModels,
+//                                                             home, work}   (home: the home folder's path; work: the
+//                                                             folder the agents work in, as a path of the host's
+//                                                             files, fs.*; null when it's outside the home folder)
 //                                                             (claudeModels: the Claude models the host offers, for the
 //                                                             menu, [{id, label, line}], the default first; a Claude
 //                                                             conversation's model is always one of their ids)
@@ -38,17 +43,22 @@ const convOf = (o: Record<string, unknown>) => {
   if (!CHAT_ID_RE.test(c)) throw new VerbError(ERR.BAD_PARAMS, "conversation: a conversation's id");
   return c;
 };
+const keyOf = (o: Record<string, unknown>) => {
+  const k = str(o, "key", { max: 64 });
+  if (!MSG_ID_RE.test(k)) throw new VerbError(ERR.BAD_PARAMS, "key: letters, digits, _ and -, at most 64");
+  return k;
+};
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }) {
+export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }) {
   const known = (c: string) => { const l = chats.get(c); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
 
   t.register({
     name: "chat.create",
-    params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }) }; },
-    handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title)) }),
+    params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o) }; },
+    handler: (p) => ({ conversation: plain(() => chats.create(p.agent, p.title, p.key)) }),
   });
-  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList() }) });
+  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), claudeModels: claudeModelList(), ...where }) });
   t.register({
     name: "chat.send",
     params: (raw) => {

@@ -43,6 +43,10 @@ export let pageAgent: PageAgent | null = null;
 export type HostAgents = {
   /** a chat on a host, by its id */
   thread(id: string): import("../../workspace/agent-chat/events").Thread | null;
+  /** whether a chat is on a host (asks nothing of it) */
+  has(id: string): boolean;
+  /** a new chat's id once its host has made it (any other id: itself) */
+  nowId(id: string): string;
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
   label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | "" } | null;

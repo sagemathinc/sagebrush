@@ -21,6 +21,46 @@ export const DEVICE_DB = "sagebrush-host-device-v1";
  *  sessionStorage. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1";
+/** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
+ *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
+ *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). */
+export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home-tabs-v1", SIDE_ORDER_KEY = "sb-side-order", SIDE_FOLDED_KEY = "sb-side-folded", UNSAVED_PREFIX = "sb-location-unsaved:";
+/** A new chat for a host, not made there yet: its id. */
+export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+export const isNewHostChat = (id: string) => id.startsWith("host-");
+
+/** Take out of this browser's records what's of a host's chats and files: `host`'s when it's forgotten (text typed in its
+ *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. */
+export function forgetKept(host?: string, tab = false): void {
+  const local = () => localStorage;
+  const edit = (k: string, f: (v: any) => any, s: () => Storage = local) => {
+    if (tab && s === local) return;
+    try {
+      const was = s().getItem(k), v = was === null ? null : JSON.parse(was);
+      if (!v || typeof v !== "object") return;
+      const now = JSON.stringify(f(v));
+      if (now !== was) s().setItem(k, now);
+    } catch {}
+  };
+  const without = (v: any, gone: (k: string) => boolean) => Object.fromEntries(Object.entries(v).filter(([k]) => !gone(k)));
+  const ids = new Set<string>();
+  edit(HOST_CHAT_LISTS, (v) => {
+    for (const [h, l] of Object.entries(v)) if ((host === undefined || h === host) && Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") ids.add(c.id);
+    return without(v, (h) => host === undefined || h === host);
+  });
+  edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id)));
+  edit(HOST_CHAT_CHOICE, (v) => without(v, (h) => host === undefined || h === host));
+  edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
+  edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || (host === undefined && isNewHostChat(id))));
+  const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
+  edit(HOME_TABS_KEY, (v) => ({ ...v, tabs: Array.isArray(v.tabs) ? v.tabs.filter((t: any) => !at(t?.location)) : [] }));
+  const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
+  edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
+  edit(SIDE_FOLDED_KEY, (v) => without(v, section));
+  if (host === undefined) try {
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; } catch {} if (at(p)) sessionStorage.removeItem(k); }
+  } catch {}
+}
 /** Where a sign-out tells this site's other tabs. */
 export const FORGET_CHANNEL = "sagebrush-hosts-forget";
 /** The localStorage key a sign-out sets for a moment, for a tab that doesn't hear the channel. */
@@ -61,6 +101,11 @@ function dropLinks(heard = false) {
   links.open.clear();
   for (const close of all) { try { close(); } catch {} }
   try { if (typeof window !== "undefined") window.dispatchEvent(new Event(HOSTS_FORGOTTEN)); } catch {}
+  // (in each tab, after what it showed of them has gone: a file's tab going keeps its unsaved text first. A tab that hears
+  //  it late, this browser paired anew since: only its own)
+  let anew = false;
+  try { anew = heard && localStorage.getItem(HOSTS_KEY) !== null; } catch {}
+  forgetKept(undefined, anew);
 }
 
 function listen() {
@@ -104,7 +149,9 @@ export const deleteDb = (name: string): Promise<void> => within(new Promise<void
  */
 export async function forgetHosts(): Promise<void> {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
-  for (const k of [HOSTS_KEY, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE]) { try { localStorage.removeItem(k); } catch {} }
+  try { localStorage.removeItem(HOSTS_KEY); } catch {}
+  forgetKept();
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); } catch {}
   dropLinks();
   // (on this tab's own channel, which doesn't hear its own message: this tab has dropped its links already)

@@ -142,6 +142,7 @@ try {
   await ev(`(() => { const ta = document.querySelector('#artifacts textarea.lf-edit'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
   await send("Input.insertText", { text: " offline" });
   ok("HF-offline-kept", await seen(`/not connected/.test(document.querySelector('#artifacts .saved')?.textContent ?? "")`, 5000), "typed while the host is away: kept, and said (not connected)", await ev(`document.querySelector('#artifacts .saved')?.textContent`));
+  ok("HF-offline-editing", await ev(`document.activeElement?.matches("#artifacts textarea.lf-edit")`), "…the editor still open, the caret in it", await ev(`document.activeElement?.outerHTML.slice(0, 120)`));
   H = startHost({ ...hostOpts, port: port2 });
   ok("HF-offline-saved", await savedOnHost("# Notes\n\nfirst plus mine again offline", 20000), "the host back: the text typed while it was away is saved to it", readFileSync(file, "utf8"));
 

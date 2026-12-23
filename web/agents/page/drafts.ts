@@ -3,6 +3,7 @@ import type { Thread } from "../../workspace/agent-chat/events";
 import { chatStore, current, state } from "./session";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
+import { DRAFTS_KEY, HOST_CHAT_LISTS, isNewHostChat } from "../../workspace/hostlink/sign-out";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
@@ -10,7 +11,7 @@ import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 // record has room: a draft over DRAFT_MAX isn't kept, a chat no longer stored loses its draft, and over DRAFTS_MAX in
 // all the other chats' longest drafts go first, whether written before or waiting now. Both are measured as stored
 // (JSON, its escapes counted). Best effort: storage that is full or unavailable keeps nothing new.
-const DRAFTS = "sagebrush-agents-drafts-v1";
+const DRAFTS = DRAFTS_KEY;
 const DRAFT_MAX = 64 * 1024;
 const DRAFTS_MAX = 512 * 1024;
 export function readDrafts(): Record<string, string> {
@@ -24,6 +25,14 @@ export function readDrafts(): Record<string, string> {
 // (drafts not written yet: a refused write keeps them here, so a chat shows its own again and the next write retries)
 export const draftsPending = new Map<string, string>();
 let draftTimer = 0;
+/** Whether a chat that isn't this browser's is on a host: this tab's hosts have it, or the lists kept of them say so (a
+ *  page that shows no hosts, or hasn't heard from them yet), or it's a new chat for one, in this tab or another, begun
+ *  in the last week. */
+function onHosts(): (id: string) => boolean {
+  let ids: Set<string> | null = null;
+  const kept = () => { const s = new Set<string>(); try { for (const l of Object.values(JSON.parse(localStorage.getItem(HOST_CHAT_LISTS) ?? "{}"))) if (Array.isArray(l)) for (const c of l) s.add(c?.id); } catch {} return s; };
+  return (id) => !!hostAgents?.has(id) || (isNewHostChat(id) && Date.now() - parseInt(id.split("-")[1], 36) < 7 * 86_400_000) || (ids ??= kept()).has(id);
+}
 export function flushDrafts() {
   clearTimeout(draftTimer);
   draftTimer = 0;
@@ -68,7 +77,8 @@ export function flushDrafts() {
       for (const t of missing) stored!.add(t.id);
     } catch {}
   }
-  if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !hostAgents?.thread(id)) delete d[id];
+  const there = onHosts();
+  if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
   // (the composer's chat keeps its draft (at most DRAFT_MAX, well under DRAFTS_MAX); the others longest first, then by
   //  id, so the same drafts always go)
   const others = Object.keys(d)
@@ -86,6 +96,10 @@ export function putDraft(id: string, text: string, now = false) {
   clearTimeout(draftTimer);
   draftTimer = window.setTimeout(flushDrafts, 300);
 }
+/** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
+export const unsentIn = (id: string): string => (draftOf === id ? editor.value : draftsPending.get(id) ?? readDrafts()[id] ?? "");
+/** Another text there, kept at once. */
+export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
 /** The chat shown's draft in the composer, when another chat's was there. */
 export function showDraft() {
   const id = current().id;
