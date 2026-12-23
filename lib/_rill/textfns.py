@@ -553,31 +553,32 @@ def _empty_matches(s, fixed, perl):
 
 def _all_matches(rx, x, perl, ascii_only):
     """gregexpr() by a regular expression: counted, then built."""
-    total = most = 0
-    for s in x:
-        k = 0
-        for b, e, _ in () if s is None else rx.all(s):
-            k += 1
-            if b == e and perl and not s.isascii():
-                raise NotSupported("gregexpr(perl = TRUE) at an empty match in text that isn't ASCII")
-        total += max(1, k)
-        most = max(most, k)
-    g = rx.groups
-    with mem.reserve(len(x), "list", (2 * total * (1 + g), "integer"),
-                     extra_bytes=MATCH_BYTES * len(x) * (4 if g else 1) + (MATCH_BYTES * most + 16 * total * g if g else 0) + rx.stack):
-        out = []
+    with mem.reserve(0, "character", extra_bytes=rx.stack):
+        total = most = 0
         for s in x:
-            if s is None:
-                out.append(_match([None], [None], False))
-                continue
-            at, lengths, rows = [], [], []
-            for b, e, m in rx.all(s):
-                at.append(b + 1)
-                lengths.append(e - b)
-                if g:
-                    rows.append(m)
-            out.append(_match(at or [-1], lengths or [-1], ascii_only, _captures(rows or [False], g) if g else None))
-        return RList(out)
+            k = 0
+            for b, e, _ in () if s is None else rx.all(s):
+                k += 1
+                if b == e and perl and not s.isascii():
+                    raise NotSupported("gregexpr(perl = TRUE) at an empty match in text that isn't ASCII")
+            total += max(1, k)
+            most = max(most, k)
+        g = rx.groups
+        with mem.reserve(len(x), "list", (2 * total * (1 + g), "integer"),
+                         extra_bytes=MATCH_BYTES * len(x) * (4 if g else 1) + (MATCH_BYTES * most + 16 * total * g if g else 0)):
+            out = []
+            for s in x:
+                if s is None:
+                    out.append(_match([None], [None], False))
+                    continue
+                at, lengths, rows = [], [], []
+                for b, e, m in rx.all(s):
+                    at.append(b + 1)
+                    lengths.append(e - b)
+                    if g:
+                        rows.append(m)
+                out.append(_match(at or [-1], lengths or [-1], ascii_only, _captures(rows or [False], g) if g else None))
+            return RList(out)
 
 
 @_held("text")

@@ -1084,6 +1084,10 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
                     raise NotSupported(hard)
             if groups and parser.groups and _ambiguous(tree):
                 raise NotSupported(hard)
+        if fn == "regexec" and any(n[0] == "group" and n[2] and _width(n[1]) == 0 for n in _walk(tree)) and any(
+                n[0] == "alt" or n[0] == "rep" and n[2] == 0 for n in _walk(tree)):
+            # (R 4.5.3 puts one that took no part at the end of the match: regexec("c|b($)", "c") has it at 2)
+            raise NotSupported("%s with a group that can only match nothing" % what)
         if groups and _skipped(tree):
             raise NotSupported("%s with a group that a repeat around it can pass over" % what)
         _Cost(tree)
