@@ -174,6 +174,14 @@ export class TokState {
     this.end = this.buf.length;
   }
 
+  /** Undoes the newline the constructor added, before anything is read. */
+  dropAddedNewline(): void {
+    this.source = this.source.slice(0, -1);
+    this.buf = this.buf.subarray(0, -1);
+    this.end = this.buf.length;
+    this.addedNewline = false;
+  }
+
   get mode(): Mode {
     return this.modes[this.modeIndex];
   }
