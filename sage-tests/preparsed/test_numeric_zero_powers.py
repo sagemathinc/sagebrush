@@ -217,3 +217,20 @@ check(lambda: (bool(w**I == e**(-pi/_sage_const_3 )), (w**I - e**(-pi/_sage_cons
 check(lambda: (N(w**I), N(sqrt(I)**I), (abs(w)-_sage_const_1 ).is_zero(), bool((-I)**(_sage_const_1 /_sage_const_5 ) == (-_sage_const_1 )**(-_sage_const_1 /_sage_const_10 )), bool((-I)**(_sage_const_1 /_sage_const_5 ) == (-_sage_const_1 )**(_sage_const_1 /_sage_const_10 ))))
 check(lambda: ((w/(x+y+q+_sage_const_1 )**_sage_const_14  - _sage_const_1 ).is_zero(), bool((-_sage_const_1 )**I*w/(x+y+q+_sage_const_1 )**_sage_const_14  == _sage_const_1 )))
 check(lambda: (bool((x+y+_sage_const_1 )**_sage_const_60 *w*(-_sage_const_1 )**I == (x+y+_sage_const_1 )**_sage_const_60 *w*(-_sage_const_1 )**I + _sage_const_1 ), bool((x+y+_sage_const_1 )**_sage_const_60 *w*(-_sage_const_1 )**I == (x+y+_sage_const_1 )**_sage_const_60 *w*(-_sage_const_1 )**I)))
+
+# 22. Polynomials beside elements of embedded fields: the common ring, its
+# scalars, equality in both orders.
+X = polygen(QQ, 'X'); K = QuadraticField(_sage_const_2 , 'a'); L = QuadraticField(_sage_const_8 , 'b'); a = K.gen(); b = L.gen(); U = polygen(K, 'X')
+p = (X+a) - X; t = U/b
+check(lambda: (a == p, p == a, a != p, a in [p], p in [a], hash(a) == hash(p), b == (U+b)-U, (U+b)-U == b))
+check(lambda: (t.denominator(), t.parent() == U.parent(), t.parent().is_field(), ((X**_sage_const_2 +_sage_const_1 )/a).denominator(), (((_sage_const_1 +a)/_sage_const_6 )*U + a/_sage_const_4 ).denominator(), (U*_sage_const_0 ).denominator()))
+check(lambda: (U*b, b*U, U+b, b-U, U-b, b/U, (U**_sage_const_2 +_sage_const_1 )//b, (U+_sage_const_1 )%b))
+for e in (b, L(_sage_const_3 ), L(_sage_const_0 ), _sage_const_1 +b/_sage_const_2 ):
+    for q in (U, _sage_const_2 *U**_sage_const_2 +a*U+_sage_const_1 , U.parent()(a), U.parent()(_sage_const_0 )):
+        check(lambda: (e+q, q-e, e-q, e*q, q*e, e == q, q == e, (q*e).parent() == U.parent()))
+        check(lambda: (q/e, (q/e).parent() == U.parent()))
+
+# 23. 13 bits.
+for rnd in ('RNDN', 'RNDU', 'RNDD', 'RNDZ'):
+    R = RealField(_sage_const_13 , rnd=rnd); q = R(_sage_const_0 ).nextabove().nextabove()
+    check(lambda: (psi(q).is_infinity(), psi(q) == R(-oo).nextabove(), (R(_sage_const_1 )-CC(_sage_const_2 )).argument(), (R(_sage_const_1 )-CC(_sage_const_2 ,_sage_const_1 )).argument()))

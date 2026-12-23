@@ -1499,6 +1499,8 @@ class NumberFieldElement:
             if other.degree() > 0:
                 return False
             other = other[0]
+        elif _is_nf_polynomial(other):
+            return NotImplemented  # (compare in the polynomial's ring)
         if _inexact_number(other):
             return _refuse_inexact(self, other, "==")
         try:
@@ -1519,45 +1521,40 @@ class NumberFieldElement:
                 raise TypeError("no coercion between different number fields")
             return other
         from _sage_poly import Polynomial
-        if isinstance(other, Polynomial) or _is_nf_polynomial(other):
-            # (K(f) converts f, a polynomial over QQ by its value at the
-            # generator, but arithmetic with f is in a polynomial ring)
+        if isinstance(other, (Polynomial, list, tuple, str)) or _is_nf_polynomial(other):
+            # (conversions, not coercions: K(f) is f's value at the generator,
+            # K([1, 2]) reads coordinates.  Arithmetic with f is in K[x])
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)
         except Exception:
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
 
-    def _poly_op(self, op, other):
-        """op(self, other) for a polynomial over ZZ or QQ, in K[x], or over
-        another embedded field into which self maps; else NotImplemented.
+    def _polynomial_over_K(self, other):
+        """other, a polynomial over ZZ or QQ, in K[x] (its variable kept), the
+        common parent of the two; None for any other operand.
 
         EXAMPLES::
 
-            sage: K.<a> = QuadraticField(2); L.<b> = QuadraticField(8); x = polygen(QQ, 'x')
-            sage: x * a, a - x, (x + a) * (x + b), (x^2 + 1) / a
-            (a*x, -x + a, x^2 + 3*a*x + 4, 1/2*a*x^2 + 1/2*a)
-            sage: polygen(K, 'x') * b
-            2*a*x
+            sage: R.<x> = QQ[]
+            sage: K.<a> = QuadraticField(2)
+            sage: x + a, a - x, (x - a) * (x + a), x^2 - a*x + 1
+            (x + a, -x + a, x^2 - 2, x^2 - a*x + 1)
+            sage: (R(3) + a).parent() is K['x'], x / a, a / x
+            (True, 1/2*a*x, a/x)
         """
         from _sage_poly import Polynomial
-        if isinstance(other, Polynomial):
-            R = _sa().PolynomialRing(self._K, str(other.parent().gen()))
-            return op(R(self), R(other.list()))
-        if _is_nf_polynomial(other):
-            K = other.base_ring()
-            if K is not self._K and isinstance(K, NumberField_absolute):
-                y = K._embedded_image(self)
-                if y is not None:
-                    return op(other.parent()(y), other)
-        return NotImplemented
+        if not isinstance(other, Polynomial):
+            return None
+        return self._K[other.variable_name()](other.list())
 
     def __add__(self, other):
         _refuse_inexact(self, other, "+")
         try:
             o = self._coerce(other)
         except TypeError:
-            return self._poly_op(lambda x, y: x + y, other)
+            f = self._polynomial_over_K(other)
+            return NotImplemented if f is None else f + self
         return type(self)(self._K, [a + b for a, b in zip(self._c, o._c)])
 
     def __radd__(self, other):
@@ -1572,7 +1569,8 @@ class NumberFieldElement:
         try:
             o = self._coerce(other)
         except TypeError:
-            return self._poly_op(lambda x, y: x - y, other)
+            f = self._polynomial_over_K(other)
+            return NotImplemented if f is None else -(f - self)
         return type(self)(self._K, [a - b for a, b in zip(self._c, o._c)])
 
     def __rsub__(self, other):
@@ -1584,7 +1582,8 @@ class NumberFieldElement:
         try:
             o = self._coerce(other)
         except TypeError:
-            return self._poly_op(lambda x, y: x * y, other)
+            f = self._polynomial_over_K(other)
+            return NotImplemented if f is None else f * self
         return type(self)(self._K, _reduce(_polmul(self._c, o._c), self._K._f))
 
     def __rmul__(self, other):
@@ -1622,7 +1621,8 @@ class NumberFieldElement:
         try:
             o = self._coerce(other)
         except TypeError:
-            return self._poly_op(lambda x, y: x / y, other)
+            f = self._polynomial_over_K(other)
+            return NotImplemented if f is None else f.parent()(self) / f
         return self * ~o
 
     def __rtruediv__(self, other):
@@ -1632,7 +1632,8 @@ class NumberFieldElement:
         try:
             o = self._coerce(other)
         except TypeError:
-            return self._poly_op(lambda x, y: y / x, other)
+            f = self._polynomial_over_K(other)
+            return NotImplemented if f is None else f / self
         return o * ~self
 
     def __xor__(self, other):

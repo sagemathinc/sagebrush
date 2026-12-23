@@ -216,3 +216,20 @@ check(lambda: (bool(w^I == e^(-pi/3)), (w^I - e^(-pi/3)).is_zero(), bool(w*w^I =
 check(lambda: (N(w^I), N(sqrt(I)^I), (abs(w)-1).is_zero(), bool((-I)^(1/5) == (-1)^(-1/10)), bool((-I)^(1/5) == (-1)^(1/10))))
 check(lambda: ((w/(x+y+q+1)^14 - 1).is_zero(), bool((-1)^I*w/(x+y+q+1)^14 == 1)))
 check(lambda: (bool((x+y+1)^60*w*(-1)^I == (x+y+1)^60*w*(-1)^I + 1), bool((x+y+1)^60*w*(-1)^I == (x+y+1)^60*w*(-1)^I)))
+
+# 22. Polynomials beside elements of embedded fields: the common ring, its
+# scalars, equality in both orders.
+X = polygen(QQ, 'X'); K = QuadraticField(2, 'a'); L = QuadraticField(8, 'b'); a = K.gen(); b = L.gen(); U = polygen(K, 'X')
+p = (X+a) - X; t = U/b
+check(lambda: (a == p, p == a, a != p, a in [p], p in [a], hash(a) == hash(p), b == (U+b)-U, (U+b)-U == b))
+check(lambda: (t.denominator(), t.parent() == U.parent(), t.parent().is_field(), ((X^2+1)/a).denominator(), (((1+a)/6)*U + a/4).denominator(), (U*0).denominator()))
+check(lambda: (U*b, b*U, U+b, b-U, U-b, b/U, (U^2+1)//b, (U+1)%b))
+for e in (b, L(3), L(0), 1+b/2):
+    for q in (U, 2*U^2+a*U+1, U.parent()(a), U.parent()(0)):
+        check(lambda: (e+q, q-e, e-q, e*q, q*e, e == q, q == e, (q*e).parent() == U.parent()))
+        check(lambda: (q/e, (q/e).parent() == U.parent()))
+
+# 23. 13 bits.
+for rnd in ('RNDN', 'RNDU', 'RNDD', 'RNDZ'):
+    R = RealField(13, rnd=rnd); q = R(0).nextabove().nextabove()
+    check(lambda: (psi(q).is_infinity(), psi(q) == R(-oo).nextabove(), (R(1)-CC(2)).argument(), (R(1)-CC(2,1)).argument()))

@@ -615,6 +615,8 @@ def _ziv_eval(R, fn, extra=40, limit=None, overflow=False, exact=None):
     be told within its budget (None): NotImplementedError, never an
     unproved rounding.  (c stays a pair: 2^ce is never formed.)"""
     p = R._prec
+    if p + extra == 53:
+        extra += 1  # (53 bits is RR, whose numbers are doubles)
     checked = False
     while True:
         v = fn(RealField(p + extra))

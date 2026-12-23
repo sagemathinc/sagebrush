@@ -33,3 +33,5 @@ Every line of test_numeric_zero_powers.out is Sage 10.10's output. The file leav
 - **0^(-pi) != 0.** The power is undefined, and Sage too raises TypeError for `0^(-pi) == 0`, `0^(-pi) != 1` and `0 != 0^(-pi)`.
 - **abs((-1)^I)^I** is (e^(-pi))^I = e^(-I pi) = -1, and abs(I^(1+I))^(2 I) is (e^(-pi/2))^(2 I) = -1, for which Sage says True to both `== -1` and `!= -1`.
 - **abs(abs(I^I)^(1/2+I))** is an absolute value: e^(-pi/4), real and positive.
+- **U // (X^2/2 + 1)**, U the generator of Q(sqrt(2))[X] and X over QQ, is 0: the degree is smaller. Sage gives 1/2*U, as it first converts the divisor into the field, by its value at sqrt(2).
+- **U // V** for the generators of Q(sqrt(2))[X] and Q(sqrt(8))[X] is 1; Sage raises TypeError, though it adds, multiplies and divides them.
