@@ -1479,6 +1479,111 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/distributions/test_7.R#d7-qpois-upper-inexact": {
+   "class": "r-inexact",
+   "reason": "1660 is R's measured allowance (limit 72 u, u = 2^-53) on the exact tail, P(X <= 1660) = 72.880329 u; without it 1662. R's 1661 is from its upper tail, an ulp off: 1 - 72 u for 1 - 73 u",
+   "sha256": "b121f6c1f4ae610eaf68b5075b93a9a26eb5e5943a94285fd5adf783f49d2fd0"
+  },
+  "rill-tests/distributions/test_3.R#dist3-64": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "898bce903bb87df4c0695edb89e54271e4ad95a7e592d51111659059aaf056e3"
+  },
+  "rill-tests/distributions/test_5.R#d5-zero-sign-pois": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "c70778c3fba92dfdd37e048899341df918bf09557b062063ef71129323235ff3"
+  },
+  "rill-tests/distributions/test_5.R#d5-zero-sign-upper": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "c70778c3fba92dfdd37e048899341df918bf09557b062063ef71129323235ff3"
+  },
+  "rill-tests/distributions/test_5.R#d5-zero-sign-binom": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "c70778c3fba92dfdd37e048899341df918bf09557b062063ef71129323235ff3"
+  },
+  "rill-tests/distributions/test_5.R#d5-zero-sign-tiny": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "0c55f5ed156b97a3e2ed88911f6298e93d28beaa8538d4672a604b0449d1ea23"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-start": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-top": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-bottom": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-upper": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "1b2f99617570a02167b4e30a562bba2687b719dc212c7fff87eb7be44634ae11"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qpois-upper-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-top": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-bottom": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-upper": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-upper-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "fc0e14ec0dc9b3046855a09cdd110d6bb22ec09476ddedc77c486b5d99bc4f37"
+  },
+  "rill-tests/distributions/test_7.R#d7-zero-sign-upper-centre": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "1b2f99617570a02167b4e30a562bba2687b719dc212c7fff87eb7be44634ae11"
+  },
+  "rill-tests/distributions/test_7.R#d7-zero-sign-upper-centre-log": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "1b2f99617570a02167b4e30a562bba2687b719dc212c7fff87eb7be44634ae11"
+  },
+  "rill-tests/distributions/test_7.R#d7-zero-sign-complement-twice": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "1b2f99617570a02167b4e30a562bba2687b719dc212c7fff87eb7be44634ae11"
+  },
+  "rill-tests/distributions/test_7.R#d7-zero-sign-root-order": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
+   "sha256": "2b8aaa3ecfc9e22acd9e1fc2ad5b676f45f5212b7924ac85bf0e4b755bc5f9a6"
   }
  },
  "format": 1

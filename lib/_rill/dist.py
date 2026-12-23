@@ -241,7 +241,8 @@ def pnorm(x, mu, sigma, lower, log_p):
         return NAN
     if sigma < 0:
         return NAN
-    if sigma == 0:
+    # (x - mean infinite is certain either way, sd = Inf too, where the quotient would be Inf / Inf: test_7.R, d7-pnorm-*)
+    if sigma == 0 or math.isinf(x - mu):
         return _logp(0.0 if x < mu else 1.0, lower, log_p)
     z = (x - mu) / sigma
     if abs(z) >= Z_CERTAIN:
@@ -373,8 +374,13 @@ def qunif(p, a, b, lower, log_p):
 
 # ---------------------------------------------------------------- exponential (R's rate, as its scale 1/rate)
 
+def _scale(rate):
+    """1 / rate, -Inf for a rate of -0: R 4.5.3 gives NaN from all three functions there (test_7.R, d7-exp-*)."""
+    return 1.0 / rate if rate != 0 else math.copysign(INF, rate)
+
+
 def dexp(x, rate, log_):
-    scale = 1.0 / rate if rate != 0 else INF
+    scale = _scale(rate)
     if scale <= 0:
         return NAN
     if x < 0:
@@ -383,7 +389,7 @@ def dexp(x, rate, log_):
 
 
 def pexp(x, rate, lower, log_p):
-    scale = 1.0 / rate if rate != 0 else INF
+    scale = _scale(rate)
     if scale < 0:
         return NAN
     if x <= 0:
@@ -401,7 +407,7 @@ def pexp(x, rate, lower, log_p):
 
 
 def qexp(p, rate, lower, log_p):
-    scale = 1.0 / rate if rate != 0 else INF
+    scale = _scale(rate)
     lo, hi = (-INF, 0.0) if log_p else (0.0, 1.0)
     if p < lo or p > hi or scale < 0:
         return NAN
@@ -450,30 +456,14 @@ FLOOR_FUZZ = 1e-7
 # decisions of R 4.5.3 at random parameters (for an upper log tail <= with 0.75e to 1.25e does too, but not
 # d5-fuzz-log-upper-strict).  An upper p has no allowance when 1 - p is 32e = 64 * 2^-53 or less
 # (65 * 2^-53 has it).
-# A tail is compared as R's double for it, so what counts is where the double changes.  Near 1 qbinom's doubles are those of
-# (1/2 - w) + 1/2, w the other tail, rounded at both steps: that gives all of 4,588 values of R's pbinom above 3/4 (1 - w
-# rounded once misses 158).  With m = (1 - allowed p) 2^53 the double reaches the allowed p up to w 2^53 = m + 3/4 (m even,
-# itself out) or m + 1/4 (m odd, itself in), and not m + 1/2.  Of 48,000 decisions of R with 1 - p from 2^-53 to 0.3 and
-# sizes to 1e15 this gives all but 7 (sizes above 8e13); one rounding misses 3,289 in half of them.  test_6.R, d6-near-one-* and
-# d6-midpoint-*.  qpois shows no such step (12,000 decisions).
-# Below 3/4 an exact midpoint (it takes a small size and a prob of few bits) follows the definition of the quantile: R's
-# tails are an ulp off at about half of these, and rounding half to even explains them no better.
 Q_FUZZ = 8 * 2.0 ** -52
 Q_FUZZ_LOG = 2 * 2.0 ** -52
 Q_FUZZ_TOP = 32 * 2.0 ** -52
-# When a zero quantile is -0: where the starting guess that R's help page names (the Cornish-Fisher expansion),
-# mean + sd (z + skewness (z^2 - 1) / 6), rounds half to even to -0, so from -1/2 to below 0.  The order of the operations
-# is inferred from the signs of R's zeros (seven other orders each miss some), and so is that an upper tail's z comes
-# from 1 - p or -expm1(p) in the centre.  _start gives the guess, z being R's qnorm to the last bit.
-# 158,857 zeros of R 4.5.3 with p within 6 ulps of an edge, both functions, both tails, logged or not, have the sign this
-# gives.  Adjacent p's, each with its guess and R's zero (test_6.R, d6-zero-*):
-#   qpois(p, 3.5)       0.013164610752705586  -4.4e-16             -0  | 0.013164610752705587   4.4e-16              0
-#   qpois(p, 1.0625)    0.02260987913803157   -0.5000000000000002   0  | 0.022609879138031575  -0.5                 -0
-#   qbinom(p, 10, 1/62) 0.006759094091203485   2.5e-16              0  | 0.006759094091203486  -1.1e-16             -0
-#   qbinom(p, 5, 1/2)   0.0036451790457678163 -0.5000000000000009   0  | 0.0036451790457678167 -0.5                 -0
-# A zero at the end of the support (p = 0, or prob = 0, even -0) is +0; so is the log of a certain probability in dbinom,
-# dpois, pbinom and ppois.
-ZERO_FROM = -0.5
+# At 1,223 steps of the two quantiles, bisected in R to neighbouring doubles of p, these and the strictness given are right for
+# all 98,459 doubles within 40 of a step once R's own pbinom or ppois value stands for the probability; 7.5 or 8.5, 1.5 or
+# 2.5, 31.5 or 32.5, or the other strictness, are not.  With the exact probability, as here, a step can lie some doubles away from R's.
+# (what the comparison does to the other tail near p = 1: _target.  A quantile 0 is +0 for every p; R 4.5.3 gives -0 for some,
+# which 1 / x or sprintf("%g") shows and print doesn't: design/rill.md section 14)
 
 _FP = 128  # fraction bits of _distmath's fixed point, and of the logs returned here
 # (a tail's series stops at a term below 2^-80 of its first, so what is left is below 2^-70 of the sum: terms fall
@@ -852,9 +842,8 @@ def _target(p, lower, log_p, binom):
     """What the distribution function must reach at the quantile of p: (the log of the smaller of the two tails'
     probabilities there, with _FP fraction bits, and whether that is the upper tail).  binom: for qbinom, not qpois."""
     from ._distmath import _div, _exp, _log_complement, _log_ratio
-    # (an exact midpoint is decided by the definition, not by the logs' last bits: it falls short of p, but for an upper p
-    # without an allowance, which it is below.  The complement of a tail within 2^-53 of 1 keeps _FP - 53 = 75 bits: 2^-70 is
-    # above that noise, and 2^-17 of a double's spacing)
+    # (an exact midpoint is decided by the rounding, not by the logs' last bits.  The complement of a tail within 2^-53 of 1
+    # keeps _FP - 53 = 75 bits: 2^-70 is above that noise, and 2^-17 of a double's spacing)
     tie = 1 << (_FP - 70)
     if log_p:
         # (one step short of the largest double: the next line needs its neighbour)
@@ -863,17 +852,40 @@ def _target(p, lower, log_p, binom):
         p *= 1 - Q_FUZZ
     elif 1 - p > Q_FUZZ_TOP:
         p *= 1 + Q_FUZZ
-    else:
-        tie = -tie
-    if binom and not log_p and p > 0.75:
-        # (Q_FUZZ's comment: the other tail in quarters of 2^-53.  1 - p is exact here)
-        m = int((1 - p) * 2.0 ** 53)
-        tie = 1 << (_FP - 70)
-        return _log_ratio(4 * m + (1 if m % 2 else 3), 1 << 55) + (tie if m % 2 else -tie), lower
-    # (R compares doubles: a value at least p after rounding is one past the midpoint of p and the double below it)
+    # R compares doubles: a value at least p after rounding is one past the midpoint of p and the double below it, and the
+    # midpoint itself goes to the even one of the two, by p's multiple of its own spacing (a subnormal's too: test_7.R,
+    # d7-subnormal-p).  That is a derivation, rounding to nearest even.  R follows it at all 5,521 midpoints tried (one trial,
+    # T the other tail from 1/4 to 1/2) where its own pbinom gives T exactly; where that is some last bits off, all with T
+    # below 3/8, it differs at 233 of 479 (d7-tie-midpoint).
     n, d = p.as_integer_ratio()
     n1, d1 = math.nextafter(p, -INF).as_integer_ratio()
     n, d = n * d1 + n1 * d, 2 * d * d1
+    counts = even = p / math.ulp(p) % 2 == 0
+    if binom and not log_p and p > 0.75:
+        # For qbinom the value is 1 - T, T the other tail, and R 4.5.3's decisions are those of a 1 - T rounded twice, as
+        # (1/2 - T) + 1/2 is: first to a multiple of u / 2 (u = 2^-53), then to one of u, each time to even.  So 1 - T
+        # counts as p or more for T < 1 - p + 3/4 u if p is an even multiple of u, and for T <= 1 - p + 1/4 u if odd.
+        # Measured: on the doubles within 40 of 49 steps of qbinom (sizes 1 to 1e15, 1 - p up to 4096 u, both tails) this misses
+        # none of 3,194, one rounding 1,173.  With T a chosen double (one trial, or two) all 9,000 decisions within 1.5 u of
+        # the limit agree for 1 - p from u to 0.001.  Exactly on the limit (one trial), R is on the side given here in all
+        # 1,221 cases where its own T is exact, and in 3,979 of 7,779 where it isn't.
+        # T here is exact; in R it is itself a rounded double, with an error in its last bits that grows with size.  That
+        # shows once T's spacing nears u: for 1 - p from 1/8 to 1/4, 855 of 77,760 doubles beside steps differ for sizes to
+        # 1000 (none for one trial), half of them past 1e6.  Rounding the exact T first is no better: up to 1/4 it changes 214 of
+        # 466,560 decisions, 112 of them to R's (of size 2: 41, 29).  Nor can one rounding and two be told apart for 1 - p from
+        # 1/8 to 1/4 (4,889 and 4,879 of 340,200 doubles differ; no double T lies between their limits): there two is the
+        # derivation carried on.  From 1/4 on 1/2 - T is exact and the two forms agree.
+        # qpois has one rounding: for means from 10 to 1000 it misses none of 15,627 doubles beside 222 steps, two roundings
+        # 158.  For means from 1e3 to 1e12, and below 10 for a lower p, R's ppois near 1 is up to 1 (1.7) u from the exact
+        # value, in 3 to 34 of 100 tails, and its qpois then a step from the exact comparison's, which is what is given here.
+        # So qpois(0.9999999999999902, 1993.4923275601636, FALSE) is 1660: P(X <= 1660) is 72.880 u, past the limit of 72 u that
+        # the allowance leaves of 1 - p = 88 u.  Without the allowance it would be 1662; R gives 1661, its upper tail at 1660
+        # being 1 - 72 u, an ulp from the nearest double, 1 - 73 u.
+        # (test_6.R, d6-near-one-*; test_7.R, d7-near-one-*, d7-tie-*, d7-two-roundings-* and d7-qpois-upper-inexact)
+        n, d = int(p * 2.0 ** 53) * 4 - (3 if even else 1), 1 << 55
+        counts = not even
+    if counts == lower:
+        tie = -tie
     if not log_p:
         upper = (2 * n <= d) != lower
         return _log_ratio(min(n, d - n), d) + (-tie if upper else tie), upper
@@ -884,17 +896,6 @@ def _target(p, lower, log_p, binom):
         # (log(1 - exp(t)) = log(-t) + t / 2 + O(t^2))
         return _log_ratio(-n, d) + lp // 2, lower
     return _log_complement(lp), lower
-
-
-def _start(p, lower, log_p, mean, sd, skew):
-    """The Cornish-Fisher guess at p's quantile, rounded as R's is (ZERO_FROM); skew as _quantile's."""
-    if not lower:
-        # (in the centre, AS 241's |p - 1/2| <= 0.425, the lower tail's probability first: ZERO_FROM)
-        c = -math.expm1(p) if log_p else 1.0 - p
-        if abs(c - 0.5) <= 0.425:
-            p, lower, log_p = c, True, False
-    z = _qnorm_std(p, lower, log_p)
-    return mean + sd * (z + skew / sd * (z * z - 1.0) / 6.0)
 
 
 def _quantile(p, lower, log_p, mean, sd, skew, tail, top):
@@ -937,8 +938,6 @@ def _quantile(p, lower, log_p, mean, sd, skew, tail, top):
         if last is not None and hi is not None and 2 * abs(step) > last:
             k = (lo + hi) // 2
         last = abs(step)
-    if hi == 0 and ZERO_FROM <= _start(p, lower, log_p, mean[0] / mean[1], sd, skew) < 0:
-        return -0.0
     try:
         return float(hi)
     except OverflowError:  # (a quantile that rounds to no double)

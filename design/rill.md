@@ -346,7 +346,7 @@ For each case, the comparison covers three things, byte for byte:
 
 ### 7.3 Known differences, enforced both ways (T3)
 
-`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, `internal-call`, `file-safety` for the deliberate file deviations of §14, …), one line of reason, and the sha256 of **our** current output for that case.
+`rill-tests/KNOWN.json` is machine-readable. Each entry holds a case id, a reason class (`layout-undocumented`, `rng-stream`, `lapack-rounding`, `not-implemented`, `loop-order`, `internal-call`, `file-safety` for the deliberate file deviations of §14, `zero-sign` for the sign of a zero quantile there, …), one line of reason, and the sha256 of **our** current output for that case.
 
 A listed case still runs, and the test checks two things:
 
@@ -610,13 +610,14 @@ Each phase ends with its held-out score reported, and with no known corpus diffe
 
 ## 14. Documented deviations from R
 
-R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single source of truth: Rill matches what it prints, including results that look odd but are deterministic (for example `pexp(0.5, rate = -Inf)` is `-Inf`). The exception is where R's own numeric result is inexact or wrong. There Rill gives the right one (correctly rounded for the conversions below), and the corpus records the difference as a `KNOWN.json` row of class `r-inexact`, with the witness in its reason. Two more are deliberate, for files (§9): `cat(..., file = "x")` replaces the file only once its output is ready, so its arguments failing loses nothing, and a connection writes each call's output at once, never holding it until `close()`.
+R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single source of truth: Rill matches what it prints, including results that look odd but are deterministic (for example `pexp(0.5, rate = -Inf)` is `-Inf`). The exception is where R's own numeric result is inexact or wrong. There Rill gives the right one (correctly rounded for the conversions below), and the corpus records the difference as a `KNOWN.json` row of class `r-inexact`, with the witness in its reason. A zero quantile of `qbinom()` or `qpois()` is `+0` in Rill for every probability, while R gives `-0` for some; `print()` gives `0` for both, `1 / x` or `sprintf("%g", x)` tells them apart (class `zero-sign`). The one `-0` left is a size in [-1/2, 0), which both round to `-0` and return as the largest value. Two more are deliberate, for files (§9): `cat(..., file = "x")` replaces the file only once its output is ready, so its arguments failing loses nothing, and a connection writes each call's output at once, never holding it until `close()`.
 
 | Area | Example | R 4.5.3 | Rill |
 |---|---|---|---|
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)` | `1` | `0` |
+| The sign of a zero quantile of `qbinom` and `qpois` | `1 / qbinom(0.5, 1, 0.125)` | `-Inf` (`-0` for some probabilities) | `Inf` (`+0`) |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
 | `formatC` with the `0` flag and a negative width (#22297) | `formatC(5, width = -8, flag = "0")` | `"50000000"` | `"5       "` (spaces) |
 | `merge()`: rows with the same key (#23097) | `merge(data.frame(k = rep(1:3, 3), v = 1:9), data.frame(k = 1:3, w = 4:6))$v` | `1 7 4 2 5 8 6 3 9` | `1 4 7 2 5 8 3 6 9` (they keep their order) |
@@ -624,7 +625,7 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | `cat()` and `writeLines()` to a path that can't be opened (R-80 #9): the error comes when the output is ready, after all arguments ran | `tryCatch(writeLines("a", "/no/dir/x", sep = {cat("S"); "\n"}), error = function(e) 0)` | prints nothing, `0` | prints `S`, `0` |
 | A connection's output seen before it is closed (R-80 #9) | `f <- file("x", "w"); writeLines("a", f); readLines("x")` | `character(0)` (still in R's buffer) | `"a"` |
 
-In the binomial and Poisson row, R's tail probability at the jump is 15 ulps above a high-precision (200-bit) reference value (`0x1.203af9ee75622p-49` against `...613`), and that is enough for its quantile search to land one step away; the other named cases are 143 ulps off (R's `ppois` at a mean of 1e-300). Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference, so a quantile exactly at a jump may differ from R's by one step. Near 1, where R's upper tails are rounded twice in a way that recorded values settle, `qbinom` follows R.
+In the binomial and Poisson row, R's tail probability at the jump is 15 ulps above a high-precision (200-bit) reference value (`0x1.203af9ee75622p-49` against `...613`), and that is enough for its quantile search to land one step away; the other named cases are 143 ulps off (R's `ppois` at a mean of 1e-300). Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference, so a quantile exactly at a jump may differ from R's by one step.
 
 For a probability very close to 1, a quantile follows R's doubles, which resolve the tail only to multiples of $2^{-53}$, and so can be off the exact smallest $x$: `qbinom(1 - 2^-53, 1000, 0.5)` is 624 in both, exactly 629. The difference shrinks as $1 - p$ grows (it is gone by 64 units of $2^{-53}$ at size 1000, by about $2^{15}$ units at size $10^6$) and grows with the size (175 for the same `p` at size $10^6$). The other tail, `qbinom(2^-53, 1000, 0.5, lower.tail = FALSE)`, gives the exact one.
 
