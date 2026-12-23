@@ -936,6 +936,36 @@ async function releaseWaitsForLoad() {
 }
 
 
+async function releaseKeepsOnlyEarlierSaves() {
+  // after a release only the saves taken, or told to the store (queued), before it finish; a new one is refused, and
+  // never lands over them, with or without a save still running
+  const { w, hdb } = await active();
+  for (const queued of [false, true]) {
+    const { id, st, d } = await loadNew(w, hdb, [["a", "A"]]);
+    let go;
+    st.saveHold = new Promise((r) => { go = r; });
+    const save = (code, opts) => st.save({ ...d, cells: [{ id: "a", code }], baseRev: d.rev }, opts);
+    const first = save("x = 1");
+    const turn = queued ? st.queued() : null;
+    const gone = st.release();
+    st.saveHold = null;
+    const late = await within(save("x = 2"), 3000), told = st.queued();
+    told?.();
+    go();
+    const out = await first;
+    let second = null;
+    if (queued) { second = await st.save({ ...d, cells: [{ id: "a", code: "x = 1 + 1" }], baseRev: out.rev }, { turn }); turn(); }
+    await within(gone, 3000);
+    const rec = await rawGet(w.main, "notebooks", id);
+    check(/^not saved/.test(String(late?.v ?? late)) && !told && !!out?.saved && (!queued || !!second?.saved) && !st.writer && rec.cells[0].code === (queued ? "x = 1 + 1" : "x = 1"),
+      `released while a save runs${queued ? ", another queued" : ""}: a new save is refused, the earlier ${queued ? "ones are" : "one is"} stored, and the lock is let go: ` + J({ late: late?.v ?? late, told: !!told, first: out?.saved ?? out, second: second?.saved ?? second, code: rec.cells[0].code, writer: st.writer }));
+    await close(st);
+  }
+  close(w);
+  hdb.close();
+}
+
+
 async function lifetimeP1P2() {
   const { w, hdb } = await active();
   // the hardening review's P2: while a load's recovery is pending, an ordinary save, a TimeTravel clear and a drop are refused, and
@@ -2486,7 +2516,7 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, releaseKeepsOnlyEarlierSaves, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {

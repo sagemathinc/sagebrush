@@ -948,10 +948,10 @@ const session = pageSession({
   get nb() { return nb; }, get kernels() { return kernels; }, get journalPage() { return journalPage; }, get journal() { return journal; },
   get ttEl() { return ttEl; }, ttRefresh: (toEnd) => ttRefresh(toEnd), get historyDbReady() { return historyDbReady; },
   loadHistory: () => loadHistory(), agentHistoryIdle: (id) => agentHistory?.idle(id), agentMissed: (id, key) => (key ? takeMissed(id, key) : null), IdbPatchStore, get current() { return current; }, anchorOf, restoreAnchor,
-  open: (store, id, kind) => open(store, id, kind), storeFor: (id, initial) => storeFor(id, initial), get ws() { return ws; },
-  navLease: () => navLease(), get opening() { return nameHold?.done; }, get trashTest() { return trashTest; },
+  open: (store, id, kind, intent) => open(store, id, kind, null, intent), navIntent: (overtaken) => navIntent(overtaken), storeFor: (id, initial) => storeFor(id, initial), get ws() { return ws; },
+  navLease: () => navLease(), get opening() { return nameHold?.done; }, set journalOn(v) { journalOn = v; }, get trashTest() { return trashTest; },
   get writerBar() { return writerBar; }, writerBarHeight: () => writerBarHeight(), get statusEl() { return statusEl; },
-  get handover() { return handover; }, inputNotApplied,
+  get handover() { return handover; }, inputNotApplied, get notOpened() { return !!notOpenedBar; }, inputLost: (n) => inputLost(n),
   DOC_SYNC_RELOAD, get nbName() { return nbName; }, get modeEl() { return modeEl; }, $: (q) => $(q),
   get nbHistory() { return nbHistory; }, set nbHistory(v) { nbHistory = v; },
   get historyQueue() { return historyQueue; }, set historyQueue(v) { historyQueue = v; },
@@ -2182,7 +2182,20 @@ addEventListener("scroll", () => notebookView?.changed(), { passive: true });
 nb.on("active", () => notebookView?.changed());
 const blobDbReady = openBlobDb();
 let textHashFn = null;
-nb.on("dirty", () => (savedEl.textContent = ""));
+// (what the status line says of the notebook shown, and beside it that changes to one left aren't saved, which stands
+// until they are, or are kept)
+let saidNow = "", saidLeft = "";
+function sayNow(text = saidNow) {
+  saidNow = text;
+  savedEl.textContent = [text, saidLeft].filter(Boolean).join(" · ");
+}
+nb.on("dirty", () => sayNow(""));
+nb.on("left", (n) => {
+  if (n || !saidLeft) return;
+  const said = savedEl.textContent.includes(saidLeft);
+  saidLeft = "";
+  if (said) sayNow();
+});
 // Another notebook not opened while changes to ones left aren't saved or
 // kept (notebook.js mayLeave, LIMIT-900-2): said, in the status line and
 // the file browser, the one shown staying; from wherever it was asked
@@ -2242,9 +2255,10 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
 });
 // (`notLeft`: a way out that stayed because the notebook wasn't saved (toBoard), said with each refusal until one is)
 let notLeft = "";
-nb.on("saved", (text) => {
+nb.on("saved", (text, of) => {
+  if (of?.left) { saidLeft = String(text); return sayNow(); }
   if (!/^not saved/.test(String(text))) notLeft = "";
-  savedEl.textContent = notLeft ? text + notLeft : text;
+  sayNow(notLeft ? text + notLeft : text);
 });
 // (a kept save of the notebook shown: its Files entry's last-modified time, at most every TOUCH_MS for each notebook;
 // the notebook's own record has the exact time)
@@ -2355,9 +2369,12 @@ function ttRefresh(toEnd) {
   ttShowVersion();
   ttShowMarks();
 }
+function ttMayRevert(vs = nbHistory?.versions() ?? [], v = vs[+ttSlider.value]) {
+  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history || nb.runOnly || nb.readOnly;
+}
 function ttShowVersion() {
   const vs = nbHistory?.versions() ?? [], v = vs[+ttSlider.value];
-  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history || nb.runOnly;
+  ttMayRevert(vs, v);
   $("#ttprev").disabled = !v || v.index === 0;
   $("#ttnext").disabled = !v || v.index === vs.length - 1;
   if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory ? "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); return; }
@@ -2943,10 +2960,18 @@ let reopenHold = null;
 // (Save As's, until the file is written and opened, or another notebook is: let go the same way; opensAsked counts the
 // openings and the Save Ases)
 let saveAsHold = null, opensAsked = 0;
-// (the title's lock while a notebook opens: the latest open's, { was, left, done, end }; `left` the notebook last shown;
-// `done` once that open has ended or another has overtaken it, for the switch's reopen to wait for (session.ts
-// reopenJournaled))
+// (the title's lock while a notebook opens: the latest open's, { left, done, end, overtaken }; `left` the notebook last
+// shown; `done` once that open has ended or another has overtaken it, for the switch's reopen to wait for (session.ts
+// reopenJournaled); `overtaken` its intent's, called then)
 let nameHold = null;
+// (the journal turned on while this page is open (reopenJournaled): a store made before that saves nothing any more)
+let journalOn = false;
+// (the intent of an open nobody clicked (a takeover's, the switch's): refused once another notebook is opened, or being
+// opened, instead; `overtaken` called when one overtakes it after it left the page)
+function navIntent(overtaken) {
+  const asks = opensAsked;
+  return { attach: attachSeq, current: () => opensAsked === asks, overtaken };
+}
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
   try {
@@ -2954,17 +2979,17 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   // outermost one (C-NAV))
   let myHold = null;
   // (the title, too, from leaving one notebook until the next is shown: it is still the last one's, and a change of it
-  // would rename the next. showWriter says then whether it may be edited, or, when none is shown, the last open puts
-  // it back as it was before the first)
-  let myName = null, left = null, keep = false;
+  // would rename the next (showMay))
+  let myName = null, left = null, keep = false, made = null;
   try {
   for (const f of beforeSwitch) await f();
   await shareTest.beforeLeave?.();
-  await nb.mayLeave(); // (LIMIT-900-2)
+  if (!intent?.back) await nb.mayLeave(); // (LIMIT-900-2; the way back leaves none)
   // (its permissions' provenance, from the host's own metadata only (this page's madeAs, the workspace entry's made),
   // never the document's, a file's or a URL's: known before its interpreter starts, so one of the person's own never
   // starts as one that can't change files and is restarted (permissions.js; the app on Windows))
   const how = kind === "browser" && madeAs.has(id) ? madeAs.get(id) : await provenanceOf(id, kind);
+  if (journalOn && kind === "browser" && !store.journaled) store = made = await storeFor(id, store.initial);
   // (Move to Trash's own switch (B1): it leaves only the notebook it was asked to; another opened here meanwhile wins,
   // and this switch is dropped before it detaches anything)
   if (guard) {
@@ -2988,10 +3013,11 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   const over = nameHold;
   left = nb.store || !over ? { store: nb.store, id: current.id, kind: current.kind } : over.left;
   nb.detach();
-  myName = nameHold = { was: over ? over.was : nbName.readOnly, left };
+  myName = nameHold = { left, overtaken: intent?.overtaken };
   myName.done = new Promise((r) => { myName.end = r; });
+  over?.overtaken?.();
   over?.end();
-  nbName.readOnly = true;
+  showMay();
   docGen++;
   pageRunGone?.();
   ttShow(false);
@@ -3056,13 +3082,15 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   presence.open(id);
   return doc;
   } catch (e) {
+    if (made?.journaled && nb.store !== made) void made.release().catch(() => {});
     // (no notebook attached, and no other open under way: never left editable with nowhere to save. The CoCalc entry
     // says and does its own)
     if (left && nameHold === myName && !nb.store && kind !== "cocalc" && left.kind !== "cocalc") keep = await notOpened(e, left, { store, id, kind });
     throw e;
   } finally {
-    if (myName && nameHold === myName) { nbName.readOnly = myName.was; nameHold = null; }
+    if (myName && nameHold === myName) nameHold = null;
     if (!keep) myHold?.();
+    showMay();
     myName?.end();
   }
   } finally {
@@ -3070,15 +3098,15 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   }
 }
 // (an open that failed after its detach (`e`): the notebook left (`left`: its store, id and kind) is shown again, its
-//  saves done first. If it can't be either, or there was none, or it is the one that failed, what is on screen has no
-//  store: the hold stays (true returned) until the next open, the title read-only too, and it is said, with what can be
-//  done: try again, or keep what is shown as a notebook of its own. A detach by something else meanwhile (`navWon`) is
+//  saves ended first, with what was typed in it, also if they failed (notebook.js loadUnsaved). If it can't be either, or there was none, or it is the one that failed, what is on screen has no
+//  store: its own is let go (its writer lock with it), the hold stays (true returned) until the next open, the title
+//  read-only too, and it is said, with what can be done: try again, or keep what is shown as a notebook of its own. A detach by something else meanwhile (`navWon`) is
 //  that one's to follow)
 async function notOpened(e, left, asked) {
   if (e?.navWon) return true;
   const why = e?.message ?? String(e), back = left.store && left.id !== asked.id, asks = opensAsked;
   if (back) try {
-    await nb.saved().catch(() => {}); // (one that fails is held, and said, as any left notebook's)
+    await nb.settled(left.store);
     if (nb.store || opensAsked !== asks) return false; // (another asked for meanwhile)
     // (and one asked for since that leaves this page first wins)
     await open(left.store, left.id, left.kind, null, { back: true, attach: attachSeq, current: () => opensAsked === asks });
@@ -3089,17 +3117,17 @@ async function notOpened(e, left, asked) {
     console.warn("notebook: the one shown before not opened again:", x);
     if (x?.navWon || nb.store || opensAsked !== asks) return false; // (its own open said so, and holds, then)
   }
-  nbName.readOnly = true;
   nameHold = null;
   clearTimeout(writerBarTimer);
+  const gone = left.store?.journaled ? left.store.release().catch(() => {}) : null;
   const act = (label, f) => {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: label });
     b.onclick = () => { b.disabled = true; f().then(wsTrackCurrent, sayNotLeft).finally(() => { b.disabled = false; }); };
     return b;
   }, to = back ? left : asked, shown = cells().length > 0;
   notOpenedBar = [shown ? `The notebook couldn't be opened (${why}). What is shown here can't be edited or saved as it is. ` : `The notebook couldn't be opened (${why}). `,
-    // (a journal's store let go since (openStore, openArrived) takes no more saves: opened by a new one)
-    act("Try again", async () => (!to.store.released ? open(to.store, to.id, to.kind) : to.store.initial ? openStore(await storeFor(to.id, to.store.initial), to.id) : openId(to.id)))];
+    // (a journal's store let go since (openStore, openArrived) takes no more saves: opened by a new one, once its lock is free)
+    act("Try again", async () => (await gone, await nb.settled(to.store), !to.store.released ? open(to.store, to.id, to.kind) : to.store.initial ? openStore(await storeFor(to.id, to.store.initial), to.id) : openId(to.id)))];
   // (its cells and settings, not the share of the one it was)
   if (shown) notOpenedBar.push(" ", act("Keep it as a new notebook", () => {
     const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...doc } = nb.snapshot();
@@ -3351,7 +3379,7 @@ async function openId(id, guard = null, intent = null) {
     if (!doc) return await openArrived(id, intent);
     const st = await storeFor(id);
     await openStore(st, id, guard, intent);
-    savedEl.textContent = "opened";
+    sayNow("opened");
     return true;
   } finally {
     end();
@@ -3399,7 +3427,7 @@ async function openArrived(id, intent = null) {
     if (e?.arriving) return arriving();
     throw e;
   }
-  savedEl.textContent = "opened";
+  sayNow("opened");
   return true;
   } finally {
     end();
@@ -4699,7 +4727,7 @@ const figureItems = [
   b.dataset.figures = f;
   b.textContent = label;
   b.title = b.dataset.title = title;
-  b.onclick = () => { if (!b.disabled) { nb.setFigures(f); syncFigures(); } };
+  b.onclick = () => { if (!b.disabled && !nb.readOnly) { nb.setFigures(f); syncFigures(); } };
   return b;
 });
 figuresGroup.box.append(...figureItems);
@@ -6136,6 +6164,8 @@ const inputLost = (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.p
 // never dropped without a word (web/page/handover.ts))
 let inputNotAppliedCount = 0;
 function sayWriterBar(bar) {
+  // (the switch's reload: nothing else helps, whatever is opened)
+  if (docSyncNeedsReload) { bar = DOC_SYNC_RELOAD; notOpenedBar = null; }
   writerBar.hidden = !bar && !inputNotAppliedCount && !notOpenedBar;
   writerBar.textContent = [bar, inputNotAppliedCount ? inputNotApplied(inputNotAppliedCount) : ""].filter(Boolean).join(" ");
   if (notOpenedBar) writerBar.prepend(...notOpenedBar, " ");
@@ -6156,9 +6186,6 @@ function showWriter(store, id) {
   notOpenedBar = null;
   sayWriterBar(c.bar);
   writerBarHeight();
-  // (TimeTravel's own changes too: Revert and Clear history)
-  $("#ttclear").disabled = !c.history;
-  if (!c.history) $("#ttrevert").disabled = true;
   // (and while the switch holds the notebook (ownNotebook): it sets this back when it is done)
   nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);
   // (a store that can't write here, the CoCalc entry's in M1 (its runOnly): its edits locked, the page's ones below
@@ -6166,13 +6193,23 @@ function showWriter(store, id) {
   const runOnly = !!store?.runOnly;
   nb.setRunOnly(runOnly);
   for (const b of [$("#add"), $("#addmd")]) b.disabled = runOnly;
-  if (runOnly) $("#ttrevert").disabled = true;
-  // (the page's own controls too: the name (and with it the workspace file's), the language, reproducibility)
-  nbName.readOnly = !c.name || runOnly;
-  modeEl.disabled = !c.mode || runOnly;
-  $("#ttrepro").disabled = !c.repro;
+  showMay();
   if (c.readOnly && store.onTakeover) store.onTakeover(() => takeOver(store, id));
 }
+// (the page's own controls of the notebook: the name (and with it the workspace file's), the language, its settings, and
+// TimeTravel's changes (Revert and Clear history): as its store allows, and none while anything holds the notebook
+// read-only or another is opening)
+function showMay() {
+  const c = pageMay(), runOnly = !!nb.store?.runOnly, held = nb.readOnly || !!nameHold;
+  nbName.readOnly = held || !c.name || runOnly;
+  modeEl.disabled = held || !c.mode || runOnly;
+  $("#ttrepro").disabled = held || !c.repro;
+  autorunEl.disabled = held;
+  $("#ttclear").disabled = held || !c.history;
+  if (held || !c.history || runOnly) $("#ttrevert").disabled = true;
+  else if (!ttEl.hidden) ttMayRevert();
+}
+nb.on("readonly", showMay);
 // (a read-only tab's takeover as the writer, and DEV's switch: web/page/session.ts)
 function takeOver(store, id) { return session.takeOver(store, id); }
 function reopenJournaled() { return session.reopenJournaled(); }

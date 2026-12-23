@@ -393,7 +393,7 @@ export function createNotebook(root, opts = {}) {
   // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
   let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
   function applyReadOnly() {
-    const ro = wantReadOnly || editLocks > 0, held = editLocks > 0;
+    const ro = wantReadOnly || editLocks > 0, held = editLocks > 0, changed = ro !== !!opts.readOnly;
     opts.readOnly = ro; root.classList.toggle("readonly", ro);
     // (a Markdown cell being written as blocks, when the first edit lock is taken: its editor closed (the text is in
     //  the cell's own, now read-only), and opened again once no lock is held and the notebook is editable, so nothing
@@ -408,6 +408,8 @@ export function createNotebook(root, opts = {}) {
     lockedBefore = held;
     dropGestures();
     guard();
+    // (the page's own controls of the notebook, its title and settings, follow)
+    if (changed) emit("readonly", ro);
   }
 
   // (an edit begun before the notebook was locked, a cell menu open or a cell being dragged, can't be finished after:
@@ -3162,6 +3164,9 @@ export function createNotebook(root, opts = {}) {
   const failed = new Map();
   // (documents whose unsaved edits were discarded (discardUnsaved): a save of theirs still out keeps nothing when it fails)
   const discarded = new WeakSet();
+  // (the notebook last shown, let go while its cells stay on screen, until another is shown: `key` its showing, `st` its
+  // store, `typed`)
+  let onScreen = null;
   let failures = 0; // (each failure numbered: the later of two)
   function saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, error) {
     if (discarded.has(mine)) return;
@@ -3173,6 +3178,9 @@ export function createNotebook(root, opts = {}) {
     if (unkept.get(mine)?.why?.shown) unkept.delete(mine); // (an earlier text of it, refused, its copy not kept)
     if ((failed.get(mine)?.seq ?? Infinity) <= seq) failed.delete(mine);
   }
+  // (`left`: of a notebook left, which stands until what it had is saved or kept ("left" says 0), whatever is said of
+  // the one shown)
+  const sayLeft = (doc, why) => emit("saved", `not saved: ${doc.name ?? "a notebook"}, a notebook you left: ${why}`, { left: true });
   // (`why`: absent for a conflict (changed elsewhere); for a save refused or failed again when sent once more,
   // { refused, message }, passed to the page so that what it names and says is what happened)
   async function keepDetached(key, doc, theirs, why = null) {
@@ -3189,7 +3197,7 @@ export function createNotebook(root, opts = {}) {
       outstanding.add(key);
       leftChanged();
       guard();
-      emit("saved", `not saved: ${doc.name ?? "a notebook"} ${what}, and your changes to it couldn't be kept (${e?.message ?? e})`);
+      emit("saved", `not saved: ${doc.name ?? "a notebook"} ${what}, and your changes to it couldn't be kept (${e?.message ?? e})`, { left: true });
     }
   }
   const cellType = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
@@ -3327,14 +3335,15 @@ export function createNotebook(root, opts = {}) {
       before = targetOf(withLateResult(mine, doc));
       const writer = store?.id === doc.id ? store : st;
       // (one let go that still has saves to wait for, those queued behind this one, still writes: waiting for it to be
-      // done would be waiting for them, and they for this)
-      const reopen = writer.journaled && writer.released && !writer.saving;
+      // done would be waiting for them, and they for this. A release meanwhile waits for this one too)
+      const turn = writer.queued?.(true) ?? null, reopen = writer.journaled && writer.released && !turn;
       try {
         if (reopen) await writer.draining;
-        const opts = { patches: writer.patches, recover: reopen ? () => writer.load() : null };
+        const opts = { patches: writer.patches, recover: reopen ? () => writer.load() : null, turn };
         return await saveResult(writer, opts);
       } finally {
         if (result.pending) release();
+        turn?.();
         // (a save queued behind this one meanwhile (one that failed before, sent again by saved()) is waited for by the
         // release, and waits for this: it lets go after that one)
         if (reopen) {
@@ -3530,7 +3539,7 @@ export function createNotebook(root, opts = {}) {
         const base = mine.synced?.rev;
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
-        const opts = { base: mine.synced?.doc ?? null, ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}) };
+        const opts = { base: mine.synced?.doc ?? null, ...(turn ? { turn } : {}), ...(autosaveId ? { autosaveId } : {}), ...(stamp !== undefined ? { stamp } : {}), ...(afterMerge ? { afterMerge } : {}) };
         try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, opts)); } catch (e) { return Promise.reject(e); }
       };
       // (waiting behind an earlier save: the store is told of this newer document now, so it is kept (a draft) and is
@@ -3543,9 +3552,9 @@ export function createNotebook(root, opts = {}) {
       if (before) { try { st.noteQueued?.(doc, stamp); } catch { /* (a store's own error: the save still follows) */ } }
       // (started at once when no earlier save of this notebook is pending)
       // (one that waits: the journal's store told, so a release of it meanwhile waits for this save too)
-      const taken = before ? st.queued?.() : null;
+      const turn = before ? st.queued?.() ?? null : null;
       const p = before ? before.then(start) : start();
-      if (taken) p.then(taken, taken);
+      if (turn) p.then(turn, turn);
       const others = savesPending++ ? saveChain : null;
       const done = p.then((t) => {
         // (an older busy one, superseded by this save: its error no longer stands, and it isn't sent again)
@@ -3587,7 +3596,7 @@ export function createNotebook(root, opts = {}) {
           // (for any notebook, shown or just left, as a thrown one is: saved() names it; said only for the one shown)
           saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, Object.assign(new Error(refused.replace(/^not saved:?\s*/, "") || "not saved"), { refused: true }));
           // (one left meanwhile: held until saved() sends it again (or keeps it as a copy), and said, as a thrown one is)
-          if (mine !== shown) return emit("saved", `not saved: ${sent.name ?? "a notebook"}, a notebook you left: ${refused.replace(/^not saved:?\s*/, "")}`);
+          if (mine !== shown) return sayLeft(sent, refused.replace(/^not saved:?\s*/, ""));
           if (store !== st) return;
           emit("saved", refused);
           return;
@@ -3620,6 +3629,7 @@ export function createNotebook(root, opts = {}) {
         if (e?.busy && seq !== mine.saveSeq) return;
         if (e?.busy) { busy.set(mine, seq); mine.busyError = e; mine.busySeq = seq; }
         saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, e ?? new Error("not saved"));
+        if (mine !== shown) return sayLeft(sent, e?.message ?? e);
         emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
       settles(key, done);
@@ -3765,6 +3775,7 @@ export function createNotebook(root, opts = {}) {
     fileFolder = images?.folder?.() ?? null;
     imageUrls?.clear(fileFolder);
     loading = true;
+    onScreen = null;
     shown = { synced: null, remoteSeen: 0 }; // (another document: its own)
     leftChanged();
     pixels = new PixelBudget();
@@ -3802,6 +3813,23 @@ export function createNotebook(root, opts = {}) {
     reactiveLoad();
     typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
     guard(); // (its own failed save, or none)
+  }
+  // The notebook on screen, let go and opened again (an open that failed goes back to it), a save of it having failed
+  // meanwhile (`f`): shown with what that save had, as if never left, over the store's `doc`, and saved again. Changed
+  // there since: the two merged. Else what was typed would be gone from the screen, and end in a copy.
+  function loadUnsaved(doc, s, { key, typed: was }, f) {
+    const { baseRev: _b, ...sent } = withLateResult(key, f.sent), base = key.synced;
+    failed.delete(key);
+    busy.delete(key);
+    leftSettled(key);
+    load(sent, s);
+    store = s;
+    shown.synced = base;
+    typed = was;
+    if (doc.rev !== undefined ? doc.rev !== base.rev : JSON.stringify(baseOf(doc.mode, doc.cells)) !== JSON.stringify(base.doc)) applyRemote(doc, true, true);
+    lastJson = null;
+    Promise.resolve().then(() => { if (store === s) { lastJson = null; schedule(); } });
+    return { ...doc, ...meta };
   }
   // (the runs of this notebook that ended while it wasn't shown (execCell's done): their output, prompt number and
   // time put in their cells, once loaded, as a change of the document, so it is saved)
@@ -4427,7 +4455,10 @@ export function createNotebook(root, opts = {}) {
       store = null;
       endHold?.();
       read?.();
-      load(doc, s);
+      // (not a store that shows what is queued itself (noteQueued))
+      const was = onScreen && !s.noteQueued && !onScreen.key.inflight && saveKey(onScreen.st) === saveKey(s) ? onScreen : null, unsaved = was && failed.get(was.key);
+      if (unsaved) doc = loadUnsaved(doc, s, was, unsaved);
+      else load(doc, s);
       store = s;
       finish(true);
       // (another document now shown, said even when no cell is active (no "active" event then): what follows a document
@@ -4471,6 +4502,8 @@ export function createNotebook(root, opts = {}) {
       const n = leftCount();
       if (n >= MAX_LEFT) throw Object.assign(new Error(`changes to ${n} notebooks you left aren't saved or kept yet${unkept.size ? ` (${[...unkept.values()].at(-1).error?.message ?? "not kept"})` : ""}: another opens once they are`), { leaving: true });
     },
+    /** Resolves once no save of `st`'s notebook is under way, whether they were made or not. */
+    async settled(st) { for (let p; (p = unsettled.get(saveKey(st)));) await p; },
     /** Documents left here with saves not yet made, or not kept (LIMIT-900-2). */
     get leftOutstanding() { return leftCount(); },
     /** Saves of documents no longer shown that met a change made elsewhere and couldn't be kept: only in this page. */
@@ -4531,6 +4564,7 @@ export function createNotebook(root, opts = {}) {
         shown.left = { st: store, doc: shown.inflight ? snapshot() : storeSnapshot() };
       unsubscribe?.(); unsubscribe = null;
       if (store?.journaled) store.onremote = null;
+      if (store) onScreen = { key: shown, st: store, typed };
       store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard();
     },
     get store() { return store; },
@@ -4545,6 +4579,8 @@ export function createNotebook(root, opts = {}) {
     on(event, f) { (listeners[event] ??= []).push(f); return () => { listeners[event] = listeners[event].filter((g) => g !== f); }; },
     showKeys() { keysDlg.showModal(); },
     setReadOnly(ro) { wantReadOnly = !!ro; applyReadOnly(); },
+    /** Read-only now, as asked or while an edit lock is held ("readonly" says each change). */
+    get readOnly() { return !!opts.readOnly; },
     /** Hold the editor read-only (on) or let one hold go (off), whatever setReadOnly asks meanwhile: read-only while any
      *  hold is out, then as setReadOnly last asked (#6279: a reconnect's read and a sign-out each hold it). */
     lockEdits(on) { editLocks = Math.max(0, editLocks + (on ? 1 : -1)); applyReadOnly(); },

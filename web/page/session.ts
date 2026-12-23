@@ -113,13 +113,17 @@ export function pageSession(p: PageContext) {
     const ta = document.activeElement as HTMLTextAreaElement | null;
     const at = p.anchorOf(p.nb), focused = (ta?.closest?.("#cells .cell") as any)?.cell?.id ?? null;
     const sel = focused && ta?.tagName === "TEXTAREA" ? [ta.selectionStart, ta.selectionEnd] : null;
-    try { await p.open(store, id); } catch (e) {
+    // (another notebook opened meanwhile wins, and lets this store go: nothing failed)
+    try { await p.open(store, id, "browser", p.navIntent?.()); } catch (e: any) {
+      if (e?.navWon && p.nb.store !== store) return void store.release().catch(() => {});
       // (it couldn't be reopened as the writer here: the lock let go at once, so another tab (or this one, reloaded) can
       // take it, rather than held by a tab that never writes; and said (board's C))
       console.warn("notebook:", e);
       await store.release();
       // (and the input kept for this takeover, which can't be applied now: said with it, never dropped without a word)
       const lost = p.handover?.failed?.() ?? 0;
+      // (the page's own bar says it, with what can be done (index.html notOpened): kept)
+      if (p.notOpened) return void p.inputLost(lost);
       p.writerBar.hidden = false;
       p.writerBar.textContent = p.journalPage.TAKEOVER_FAILED + (lost && p.inputNotApplied ? " " + p.inputNotApplied(lost) : "");
       p.writerBarHeight();
@@ -142,22 +146,27 @@ export function pageSession(p: PageContext) {
     // R5-NAV-2 (2))
     const end = await p.navLease();
     try {
-    for (let tries = 0; ; tries++) {
+    p.journalOn = true;
+    for (;;) {
     // (a notebook being opened here, by a click: waited for, never overtaken, and the one it shows is what is reopened)
     while (p.opening) await p.opening;
     if (!p.current.id || p.current.kind !== "browser" || (p.nb.store?.journaled && p.nb.store.synced)) return true;
     const id = p.current.id, prev = p.nb.store;
-    let st: any = null;
+    let st: any = null, overtaken: any;
+    // (another notebook opened meanwhile wins: this open is refused if it hasn't left the page yet, and not waited for
+    // once overtaken, as its read may never end)
+    const gone = new Promise((_, no) => { overtaken = () => no(Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true })); });
+    const intent = p.navIntent?.(overtaken);
     try {
       st = await p.storeFor(id);
-      await p.open(st, id);
+      await Promise.race([p.open(st, id, "browser", intent), gone]);
       if (p.nb.store === st && st.journaled) return true;
       throw new Error("the notebook isn't open through the journal");
     } catch (e: any) {
-      // (overtaken by a click's open: no failure of the journal's; this one's store let go, and the notebook that one
-      // shows looked at again)
-      if (e?.navWon && tries < 8) {
-        if (st?.journaled && p.nb.store !== st) try { await st.release(); } catch {}
+      // (overtaken by a click's open: no failure of the journal's; this one's store let go (once its read ends), and the
+      // notebook that one shows looked at again)
+      if (e?.navWon) {
+        if (st?.journaled && p.nb.store !== st) void st.release().catch(() => {});
         continue;
       }
       if (p.trashTest.pause) await p.trashTest.pause("recovering");

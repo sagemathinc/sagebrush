@@ -221,7 +221,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     this.patches.mutateOK = () => this.writer && !this.released && this.ready;
     this.history = this.kind.history(this.patches);
     this.recovered = null;
-    this.inflight = 0; this.saving = 0; this.savedWaiters = []; this.released = false; this.opening = null; this.idleWaiters = []; this.mutating = null;
+    this.inflight = 0; this.turns = new Set(); this.savedWaiters = []; this.released = false; this.opening = null; this.idleWaiters = []; this.mutating = null;
     // (a TimeTravel clear or a drop deletes the versions a mark's proof rests on (the correctness review's CORR-229-1): it waits until no
     // save is between its proof and its T2, marks the record first (durably, so a crash after it leaves the record
     // marked), and saves asked for meanwhile wait for it; the next save, or recovery, unmarks it by the proof again)
@@ -626,23 +626,29 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // (only this document's writer here saves, once its load and recovery are done: for the milestone, one tab per
     // device; a read-only tab's own state, flushed as it is reattached at a takeover, is refused (board's B), and so is
     // a save while recovery runs or after a release (the hardening review's P2))
-    // (while a release waits for the saves taken before it, one queued behind them is still this writer's)
-    if (!this.writer || !this.ready || (this.released && !this.saving)) return this.T.NOT_WRITER;
+    // (while a release waits, a save queued before it (`opts.turn`, queued's) is still this writer's; a new one isn't)
+    const { turn, ...rest } = opts, told = this.turns.has(turn);
+    if (!this.writer || !this.ready || (this.released && !told)) return this.T.NOT_WRITER;
     // (counted from here, so a release right after it waits for it: its base below is read before writeSave counts it.
     // Not `inflight`: a clear or a drop waits for that one, and writeSave for them)
-    const end = this.queued();
+    const end = told ? null : this.queued();
     try {
-      return await this.saveTaken(doc, opts);
+      return await this.saveTaken(doc, rest);
     } finally {
-      end();
+      end?.();
     }
   }
+  /** How many saves a release waits for: those running, and those queued. */
+  get saving() { return this.turns.size; }
   /** A save to come, waiting its turn behind an earlier one: counted from now until the function returned is called, so
-   * a release meanwhile waits for it, and it is taken. (None once a release has nothing left to wait for.) */
-  queued() {
-    if (this.released && !this.saving) return () => {};
-    this.saving++;
-    return () => { if (!--this.saving) for (const w of this.savedWaiters.splice(0)) w(); };
+   * a release meanwhile waits for it, and it is taken, given that function as its `opts.turn`. Null once released: a new
+   * save. (`ahead`: one that those a release still waits for are queued behind, so it was asked for before the release
+   * too: a late result's, notebook.js saveParked.) */
+  queued(ahead = false) {
+    if (this.released && !(ahead && this.saving)) return null;
+    const turn = () => { if (this.turns.delete(turn) && !this.saving) for (const w of this.savedWaiters.splice(0)) w(); };
+    this.turns.add(turn);
+    return turn;
   }
   // (a save this store has taken: its base, then writeSave)
   async saveTaken(doc, opts) {
