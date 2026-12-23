@@ -117,7 +117,10 @@ def _joined(results, count, call):
         raise NotSupported("combn(simplify = TRUE) of results without elements and others")
     if any(r is NULL or size and (not len(r) or size % len(r)) for r in results):
         raise RError("number of items to replace is not a multiple of replacement length", call)
-    with mem.reserve(size * count, max((r.type for r in results), key=ORDER.index)):
+    widest = max((r.type for r in results), key=ORDER.index)
+    # (numbers made strings are their text, long at a large scipen, a shorter result's repeated: mem.text_extra)
+    text = sum(size // len(r) * mem.text_extra(r, widest) for r in results if len(r))
+    with mem.reserve(size * count, widest, extra_bytes=text):
         t, data = first.type, []
         for r in results:
             if ORDER.index(r.type) > ORDER.index(t):
@@ -156,8 +159,11 @@ def _steps(sess, call, args):
         attrs = {"dim": int_([k, count])}
         if not isinstance(x, range) and is_factor(x):
             attrs.update(levels=x.attrs["levels"], **{"class": x.attrs["class"]})
-        # (the elements, and one combination's positions at a time)
-        with mem.reserve(k * count, t, (k, "integer")):
+        if not k:
+            # (the one combination of nothing: no element is needed, however many there are)
+            return RVector(t, [], attrs)
+        # (the elements, x's own as itertools holds them, and one combination at a time)
+        with mem.reserve(k * count, t, (n, "integer"), (k, "integer")):
             data = list(range(1, n + 1)) if isinstance(x, range) else x.data
             return RVector(t, [e for c in itertools.combinations(data, k) for e in c], attrs)
     if x is NULL:
@@ -166,9 +172,10 @@ def _steps(sess, call, args):
         raise NotSupported("combn() of a factor with FUN, but with simplify = FALSE")
     take = _taker(x)
     # (each combination's elements are held while its result may be one of them; the results' list)
-    with mem.reserve(k * count, t, (count, "list")):
+    # (and the positions they are taken from)
+    with mem.reserve(k * count, t, (count, "list"), (n if k else 0, "integer")):
         results = []
-        for at in itertools.combinations(range(n), k):
+        for at in itertools.combinations(range(n), k) if k else [()]:
             v = take(at)
             results.append(v if fun is NULL else (yield _invoke(fun, [(None, v)], extra)))
         return _joined(results, count, call) if simplify else RList(results)

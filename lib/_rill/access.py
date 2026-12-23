@@ -324,7 +324,10 @@ def _matrix_index(x, subscripts, call):
 
 def _cells(i, extents, call):
     """The positions, from 1, that the rows of matrix i name, a subscript for each of the extents in each row: a row
-    with a zero names none, one with an NA an NA (R 4.5.3)."""
+    with a zero names none, one with an NA an NA (R 4.5.3).  A number past the integers, which R takes as NA with a
+    warning, is refused, wherever it stands."""
+    if any(e is not None and e == e and (math.isinf(e) or abs(int(e)) > _INT_MAX) for e in i.data):
+        raise NotSupported("a matrix subscript past the integer range")
     n, out = len(i.data) // len(extents), []
     for r in range(n):
         subs = [i.data[r + k * n] for k in range(len(extents))]

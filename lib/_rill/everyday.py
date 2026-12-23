@@ -105,9 +105,6 @@ def _modified(sess, call, x, val, keep, depth=0):
     new = _names(val)
     if len(set(new) - {""}) < len(new) - new.count("") and any(isinstance(v, RList) for v in val.data):
         raise NotSupported("modifyList() by a list with a name twice")
-    at = {}
-    for k, s in enumerate(names):
-        at.setdefault(s, k)
     first = {}
     for s, v in zip(new, val.data):
         first.setdefault(s, v)
@@ -124,19 +121,21 @@ def _modified(sess, call, x, val, keep, depth=0):
                     raise NotSupported("modifyList() of a data frame with a column of another length") from None
         return x
     named = bool(x.attrs)
+    # (each name's places, the first one last; those of removed elements are marked, and left out once at the end)
+    at, gone = {}, set()
+    for k in range(len(names) - 1, -1, -1):
+        at.setdefault(names[k], []).append(k)
     for s in new:
         if not s:
             continue
-        v, k = first[s], at.get(s)
+        v, places = first[s], at.get(s)
+        k = places[-1] if places else None
         if v is NULL and not keep:
-            if k is not None:
-                del data[k], names[k]
-                at = {}
-                for j, t in enumerate(names):
-                    at.setdefault(t, j)
+            if places:
+                gone.add(places.pop())
             continue
         if k is None:
-            at[s] = len(data)
+            at[s] = [len(data)]
             data.append(v)
             names.append(s)
             named = True
@@ -144,6 +143,9 @@ def _modified(sess, call, x, val, keep, depth=0):
             data[k] = _modified(sess, call, _checked(data[k]), _checked(v), keep, depth + 1)
         else:
             data[k] = v
+    if gone:
+        names = [s for k, s in enumerate(names) if k not in gone]
+        data = [v for k, v in enumerate(data) if k not in gone]
     return RList(data, {"names": chr_(names)} if named else None)
 
 
