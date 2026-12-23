@@ -1977,9 +1977,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ];
     for (const [name, b, want] of rows) { const r = one(b); check(name, txt(r) === want && !r.problems.length, [txt(r), r.problems.map((p) => p.kind + ":" + p.name)]); }
     // (and a format the preview can't give right is said, never a made-up value: a counter the renderer numbers itself (an
-    //  item's, the page's), a name that isn't a counter, one given through a macro, and values LaTeX refuses)
+    //  item's), a name that isn't a counter, one given through a macro, and values LaTeX refuses; the page's is the
+    //  page mark, sweep-thepage-known-difference)
     const said = [
-      ["\\begin{enumerate}\\item A[\\arabic{enumi}]\\end{enumerate}", "arabic"], ["Page [\\arabic{page}].", "arabic"], ["A[\\arabic{missing}].", "arabic"],
+      ["\\begin{enumerate}\\item A[\\arabic{enumi}]\\end{enumerate}", "arabic"], ["A[\\arabic{missing}].", "arabic"],
       ["\\newcounter{q}\\stepcounter{q}\\def\\which{q}A[\\arabic{\\which}].", "arabic"], ["\\newcounter{q}\\setcounter{q}{10}A[\\fnsymbol{q}].", "fnsymbol"],
       ["\\newcounter{q}\\setcounter{q}{27}A[\\alph{q}].", "alph"], ["\\newcounter{q}\\setcounter{q}{100001}A[\\Roman{q}].", "Roman"],
     ];
@@ -1988,6 +1989,59 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     { const r = one("\\newcounter{ex}[enumi]\\begin{enumerate}\\item \\stepcounter{ex}A[\\arabic{ex}] \\item \\stepcounter{ex}B[\\arabic{ex}]\\end{enumerate} \\newcounter{sub}[section]\\section{X}\\stepcounter{sub}S[\\arabic{sub}].");
       check("format-of-a-counter-reset-by-an-item-is-said", !/[AB]\[\d+\]/.test(txt(r)) && r.problems.filter((p) => p.name === "arabic").length === 2 && /S\[1\]\.$/.test(txt(r)), [txt(r)]); }
     check("formats-it-cant-give-are-said", said.every(([b, cmd]) => { const r = one(b); return r.problems.some((p) => p.kind === "command" && p.name === cmd) && !/\[[\d∗†‡§¶‖]+\]/.test(txt(r).replace(/\\\w+/g, "")); }), said.map(([b]) => txt(one(b))));
+  }
+  // (the structure sweep, rank 3, each line pdflatex's for the probe: \footnotemark and \footnotetext, a minipage's own
+  //  lettered notes, a theorem's counter set, \verb*'s visible spaces; \thepage a documented difference)
+  {
+    const T = (d) => new Engine().update(d, { cold: true }).chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,)\]])/g, "$1").trim();
+    const doc = (pre, body) => "\\documentclass{article}\n" + pre + "\n\\begin{document}\\pagestyle{empty}\n" + body + "\n\\end{document}\n";
+    for (const [name, d, want] of [
+      ["sweep-footnotetext-after-footnotemark", doc("", "Leaf\\footnotemark{} and stem.\\footnotetext{Green.}"), "Leaf 1 and stem. 1 Green."],
+      ["sweep-footnotemark-with-a-number", doc("", "First\\footnote{Shared.} and next\\footnotemark[1]."), "First 1 and next 1. 1 Shared."],
+      ["sweep-footnotemarks-step-and-numbered-texts", doc("", "A\\footnotemark{} B\\footnotemark.\\footnotetext[1]{Red.}\\footnotetext[2]{Blue.}"), "A 1 B 2. 1 Red. 2 Blue."],
+      ["sweep-minipage-footnotes-lettered-apart", doc("", "\\begin{minipage}{4cm}Leaf\\footnote{Green.}\\end{minipage}\\par Stem\\footnote{Brown.}."), "Leaf a a Green. Stem 1. 1 Brown."],
+      ["sweep-minipage-numbered-notes-and-texts", doc("", "\\begin{minipage}{6cm}A\\footnote{Red.} B\\footnotemark{} C\\footnotetext{Blue.} D\\footnote[3]{Gold.} E\\footnotetext[2]{Grey.}\\end{minipage}"), "A a B 1 C D c E a Red. a Blue. c Gold. b Grey."],
+      ["sweep-title-notes-not-in-a-minipage", doc("\\title{T\\thanks{Note.}}\\author{A}\\date{}", "\\maketitle\\begin{minipage}{6cm}Box.\\end{minipage}\\par After."), "T ∗ A Box. After. ∗ Note."],
+      ["sweep-note-text-is-a-group", doc("", "\\def\\m{Outer}A\\footnotemark.\\footnotetext{\\def\\m{Inner}\\m} \\m\\footnote{\\def\\m{In}\\m} \\m."), "A 1. Outer 2 Outer. 1 Inner 2 In"],
+      ["sweep-mark-with-the-counters-value", doc("", "A\\footnote{Shared.} B\\footnotemark[\\value{footnote}] C\\footnote{New.}"), "A 1 B 1 C 2 1 Shared. 2 New."],
+      ["sweep-addtocounter-after-marks", doc("", "A\\footnotemark{} B\\footnotemark.\\addtocounter{footnote}{-1}\\footnotetext{Red.}"), "A 1 B 2. 1 Red."],
+      ["sweep-addtocounter-after-a-minipage", doc("", "\\begin{minipage}{6cm}A\\footnote{Note.}\\end{minipage}\\addtocounter{footnote}{1}B\\footnote{Page.}"), "A a a Note. B 2 2 Page."],
+      ["sweep-footnotetext-of-two-paragraphs", doc("", "A\\footnotemark.\\footnotetext{First.\\par Second.\n\nThird.} Tail."), "A 1. Tail. 1 First. Second. Third."],
+      ["sweep-footnotetext-label", doc("", "\\section{S}A\\footnotemark[5].\\footnotetext[5]{Note.\\label{n}}See \\ref{n}."), "1 S A 5.See 5. 5 Note."],
+      ["sweep-minipage-text-at-zero-label", doc("", "\\section{S}\\begin{minipage}{6cm}\\footnotetext{Note.\\label{z}}See [\\ref{z}].\\end{minipage}"), "1 S See []. Note."],
+      ["sweep-note-number-in-braces", doc("", "A\\footnotetext{Zero.} B\\footnotemark[\\value{footnote}] C\\footnote[{7}]{Seven.} D\\footnote{One.}"), "A B 0 C 7 D 1 0 Zero. 7 Seven. 1 One."],
+      ["sweep-footnotetext-steps-nothing-in-a-minipage", doc("", "\\begin{minipage}{6cm}A\\footnotetext{Zero.} B\\footnotemark[\\value{mpfootnote}] C\\footnote{One.}\\end{minipage}"), "A B 0 C a Zero. a One."],
+      ["sweep-mark-with-the-counters-own-format", doc("", "A\\footnote{One.\\label{f}} B\\footnotemark[\\thefootnote] C\\footnotemark[\\arabic{footnote}] D\\footnotemark[{1}] E\\footnotemark[\\ref{f}] F\\footnote{Two.}"), "A 1 B 1 C 1 D 1 E 1 F 2 1 One. 2 Two."],
+      ["sweep-counter-left-by-texts-and-numbers", doc("", "A\\footnote[7]{x}\\footnotetext{y}\\footnotemark[8]\\addtocounter{footnote}{1}B\\footnote{z}"), "A 7 8 B 2 7 x 0 y 2 z"],
+      ["sweep-each-minipage-from-a", doc("", "\\begin{minipage}{6cm}A\\footnote{One.}\\end{minipage}\\par\\begin{minipage}{6cm}B\\footnote{Two.}\\end{minipage}\\par\\begin{minipage}{6cm}\\addtocounter{mpfootnote}{1}C\\footnote{Three.}\\end{minipage}"), "A a a One. B a a Two. C b b Three."],
+      ["sweep-note-number-from-a-macro", doc("", "\\def\\m{3}A\\footnotemark[\\m].\\footnotetext[\\m]{Note.} B\\footnote[\\m]{Again.} C\\footnote{One.}"), "A 3. B 3 C 1 3 Note. 3 Again. 1 One."],
+      ["sweep-minipage-text-at-zero-unnumbered", doc("", "\\begin{minipage}{6cm}A\\footnotemark.\\footnotetext{Note.}\\end{minipage}"), "A 1. Note."],
+      ["sweep-minipage-counter-set-and-stepped", doc("", "\\begin{minipage}{6cm}\\setcounter{mpfootnote}{2}A\\footnote{Note.\\label{q}} \\stepcounter{mpfootnote}B\\footnote{Next.} See \\ref{q}.\\end{minipage}"), "A c B e See c. c Note. e Next."],
+      ["sweep-nested-minipages-count-on", doc("", "\\begin{minipage}{6cm}\\begin{minipage}{6cm}A\\footnote{Inner.}\\end{minipage}\\par C\\footnote{Last.}\\end{minipage}"), "A a a Inner. C b b Last."],
+      // (\\maketitle starts the footnotes again, \\value{footnote}'s too, but not beamer's, which counts the title's notes)
+      ["note-numbers-after-the-title", doc("\\title{T}\\author{Al}\\date{}", "A\\footnote{a}\\maketitle B\\footnotemark\\addtocounter{footnote}{1}\\footnotetext{t} C\\footnote{c} D\\footnotemark[\\value{footnote}]"), "A 1 T Al B 1 C 3 D 3 1 a 2 t 3 c"],
+      ["note-value-after-the-title", doc("\\title{T\\thanks{x}}\\author{Al\\footnote{y}}\\date{}", "\\maketitle B\\footnotemark[\\value{footnote}] \\addtocounter{footnote}{2}C\\footnotemark"), "T ∗ Al † B 0 C 3 ∗ x † y"],
+      ["sweep-footnotetext-star-is-its-text", doc("", "A\\footnotemark.\\footnotetext* Tail."), "A 1. Tail. 1 *"],
+      ["sweep-footnotemark-by-another-name", doc("", "\\let\\fm\\footnotemark A\\fm[4] B\\fm."), "A 4 B 1."],
+      ["sweep-notes-counted-again-by-chapter", doc("", "\\chapter{A}X\\footnote{a.}\\chapter{B}\\addtocounter{footnote}{2}Y\\footnotemark.\\footnotetext{b.}").replace("{article}", "{report}"), "Chapter 1 A X 1 1 a. Chapter 2 B Y 3. 3 b."],
+      ["sweep-setcounter-on-a-theorem", doc("\\usepackage{amsthm}\\newtheorem{claim}{Claim}", "\\setcounter{claim}{4}\\begin{claim}\\label{c}One.\\end{claim}See \\ref{c}."), "Claim 5. One. See 5."],
+      ["sweep-setcounter-on-a-shared-theorem-counter", doc("\\newtheorem{thm}{Theorem}\\newtheorem{lem}[thm]{Lemma}", "\\setcounter{thm}{2}\\begin{lem}A.\\end{lem}\\addtocounter{thm}{3}\\begin{thm}B.\\end{thm}"), "Lemma 3 A. Theorem 7 B."],
+      ["sweep-verb-star-shows-its-spaces", doc("", "Use \\verb*|a b| here."), "Use a␣b here."],
+    ]) { const g = T(d); check(name, g === want, g); }
+    // (in math, a display's rows and \\text too: pdflatex sets the marks 1 and 2 and the notes 2 and 3)
+    { const m = new Engine().update(doc("\\usepackage{amsmath}", "\\begin{align} x&=1 \\footnotemark\\\\ y&=\\text{b\\footnotemark}\\end{align}\\footnotetext{One.} B\\footnote{Two.} $z\\footnotemark[1]$"), { cold: true }).chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "); check("sweep-footnotemark-in-math", /1 *\{\}\^\{1\}[^2]*b\{\}\^\{2\}.* B 3 z *\{\}\^\{1\} 2 One\. 3 Two\./.test(m), m); }
+    { const z = new Engine().update(doc("", "\\begin{minipage}{6cm}\\footnotetext{Note.}\\end{minipage}"), { cold: true }).chunks.join(""); check("sweep-minipage-text-at-zero-no-mark", /<div class="fn"[^>]*>Note\./.test(z), z); }
+    // (latex check: \setcounter or \addtocounter of a theorem's counter, its own or shared, is no problem)
+    {
+      const { checkResult: cr3 } = await import("./check.ts");
+      const probs = (src) => { const r = new Engine().update(src, { cold: true }); return [r.problems.length, cr3("a.tex", src, { outcome: "ok", beamer: false, problems: r.problems, frames: [], sage: [] }, []).problems.length]; };
+      const a = probs(doc("\\newtheorem{claim}{Claim}", "\\setcounter{claim}{4}\\begin{claim}A.\\end{claim}")), b = probs(doc("\\newtheorem{thm}{Theorem}\\newtheorem{lem}[thm]{Lemma}", "\\addtocounter{thm}{2}\\begin{lem}A.\\end{lem}"));
+      check("sweep-setcounter-on-a-theorem-is-no-check-problem", a[0] === 0 && a[1] === 0 && b[0] === 0 && b[1] === 0, { a, b });
+    }
+    // (\thepage, a documented difference pinned side by side: pdflatex "Page 1. Page 2."; the preview doesn't lay out
+    //  pages, so a mark saying why, data-thepage for a pass after layout, never a made-up number nor \arabic shown)
+    const r = new Engine().update(doc("", "Page \\thepage.\\clearpage Page \\thepage."), { cold: true }), h = r.chunks.join("");
+    check("sweep-thepage-known-difference", /<span class="thepage" data-thepage="" title="page numbers aren’t known until the document is laid out in pages">#<\/span>/.test(h) && !r.problems.length && !/arabic/.test(h), [h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), "pdflatex: Page 1. Page 2."]);
   }
   // (the structure sweep against pdfLaTeX, rank 2, each expected line pdflatex's for the probe's source)
   {
