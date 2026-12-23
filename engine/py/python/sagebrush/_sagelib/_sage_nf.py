@@ -1578,6 +1578,9 @@ class NumberFieldElement(_RationalValue):
             return _more()._with_inexact(self, other, "+", True)
         return self.__add__(other)
 
+    def __pos__(self):
+        return self
+
     def __neg__(self):
         return type(self)(self._K, [-a for a in self._c])
 

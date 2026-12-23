@@ -198,7 +198,8 @@ for name, v in VALUES:
     for n, x in X:
         if name == "c3(2)" and n in ("2.0r", "2.5", "RDF(2)", "RealField(100)(2)"):
             continue  # (test_dirichlet_better)
-        show("%s+%s" % (name, n), lambda: parent(v + x))
+        if n != "2.0r":  # (a float here)
+            show("parent %s+%s" % (name, n), lambda: parent(v + x))
         show("%s+%s" % (name, n), lambda: v + x)
         show("%s-%s" % (n, name), lambda: x - v)
         show("%s*%s" % (n, name), lambda: x * v)

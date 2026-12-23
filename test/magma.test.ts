@@ -2237,6 +2237,8 @@ test("BaseRing, CoefficientRing, CyclotomicField and a number field's Basis, as 
     const o = run(e).replace(/\s+/g, " ");
     assert.ok(o.includes(m) && o.endsWith("end ") && !/Traceback|TypeError|ZeroDivision/.test(o), e + " => " + o);
   }
+  // (equal elements of two cyclotomic fields are one element of a set; Magma 2.18)
+  assert.equal(run("a := CyclotomicField(3).1; b := CyclotomicField(6).1; {a} eq {b^2};").trim(), "true");
 });
 
 test("a collection over a number field coerces its items as Magma's, declared or inferred, another cyclotomic field's where its field embeds (CORR-E65-1, CORR-E65-2)", () => {

@@ -1009,101 +1009,99 @@ Q(sqrt2)(3/4)-B | [ -1/4    -2] ; [   -3 -7/12]
 Q(sqrt2)(3/4)*V | (3/4, 3/2)
 V*Q(sqrt2)(3/4) | (3/4, 3/2)
 V/Q(sqrt2)(3/4) | (4/3, 8/3)
-c3(2)+CC(2,1) | Complex Field with 53 bits of precision
+parent c3(2)+CC(2,1) | Complex Field with 53 bits of precision
 c3(2)+CC(2,1) | 1.00000000000000 + 1.00000000000000*I
 CC(2,1)-c3(2) | 3.00000000000000 + 1.00000000000000*I
 CC(2,1)*c3(2) | -2.00000000000000 - 1.00000000000000*I
 c3(2)/CC(2,1) | -0.400000000000000 + 0.200000000000000*I
 c3(2)==CC(2,1) | False
-c3(2)+ComplexField(30)(2) | Complex Field with 30 bits of precision
+parent c3(2)+ComplexField(30)(2) | Complex Field with 30 bits of precision
 c3(2)+ComplexField(30)(2) | 1.0000000
 ComplexField(30)(2)-c3(2) | 3.0000000
 ComplexField(30)(2)*c3(2) | -2.0000000
 c3(2)/ComplexField(30)(2) | -0.50000000
 c3(2)==ComplexField(30)(2) | False
-c3(2)+2.0jr | <class 'complex'>
+parent c3(2)+2.0jr | <class 'complex'>
 c3(2)+2.0jr | (-1+2j)
 2.0jr-c3(2) | (1+2j)
 2.0jr*c3(2) | (-0-2j)
 c3(2)==2.0jr | False
-c5(4)+2.0r | Complex Double Field
 c5(4)+2.0r | 1.0
 2.0r-c5(4) | 3.0
 2.0r*c5(4) | -2.0
 c5(4)/2.0r | -0.5
 c5(4)==2.0r | False
-c5(4)+2.5 | Complex Field with 53 bits of precision
+parent c5(4)+2.5 | Complex Field with 53 bits of precision
 c5(4)+2.5 | 1.50000000000000
 2.5-c5(4) | 3.50000000000000
 2.5*c5(4) | -2.50000000000000
 c5(4)/2.5 | -0.400000000000000
 c5(4)==2.5 | False
-c5(4)+RDF(2) | Complex Double Field
+parent c5(4)+RDF(2) | Complex Double Field
 c5(4)+RDF(2) | 1.0
 RDF(2)-c5(4) | 3.0
 RDF(2)*c5(4) | -2.0
 c5(4)/RDF(2) | -0.5
 c5(4)==RDF(2) | False
-c5(4)+CC(2,1) | Complex Field with 53 bits of precision
+parent c5(4)+CC(2,1) | Complex Field with 53 bits of precision
 c5(4)+CC(2,1) | 1.00000000000000 + 1.00000000000000*I
 CC(2,1)-c5(4) | 3.00000000000000 + 1.00000000000000*I
 CC(2,1)*c5(4) | -2.00000000000000 - 1.00000000000000*I
 c5(4)/CC(2,1) | -0.400000000000000 + 0.200000000000000*I
 c5(4)==CC(2,1) | False
-c5(4)+RealField(100)(2) | Complex Field with 100 bits of precision
+parent c5(4)+RealField(100)(2) | Complex Field with 100 bits of precision
 c5(4)+RealField(100)(2) | 1.0000000000000000000000000000
 RealField(100)(2)-c5(4) | 3.0000000000000000000000000000
 RealField(100)(2)*c5(4) | -2.0000000000000000000000000000
 c5(4)/RealField(100)(2) | -0.50000000000000000000000000000
 c5(4)==RealField(100)(2) | False
-c5(4)+ComplexField(30)(2) | Complex Field with 30 bits of precision
+parent c5(4)+ComplexField(30)(2) | Complex Field with 30 bits of precision
 c5(4)+ComplexField(30)(2) | 1.0000000
 ComplexField(30)(2)-c5(4) | 3.0000000
 ComplexField(30)(2)*c5(4) | -2.0000000
 c5(4)/ComplexField(30)(2) | -0.50000000
 c5(4)==ComplexField(30)(2) | False
-c5(4)+2.0jr | <class 'complex'>
+parent c5(4)+2.0jr | <class 'complex'>
 c5(4)+2.0jr | (-1+2j)
 2.0jr-c5(4) | (1+2j)
 2.0jr*c5(4) | (-0-2j)
 c5(4)==2.0jr | False
-Z5(3)+2.0r | Complex Double Field
 Z5(3)+2.0r | 5.0
 2.0r-Z5(3) | -1.0
 2.0r*Z5(3) | 6.0
 Z5(3)/2.0r | 1.5
 Z5(3)==2.0r | False
-Z5(3)+2.5 | Complex Field with 53 bits of precision
+parent Z5(3)+2.5 | Complex Field with 53 bits of precision
 Z5(3)+2.5 | 5.50000000000000
 2.5-Z5(3) | -0.500000000000000
 2.5*Z5(3) | 7.50000000000000
 Z5(3)/2.5 | 1.20000000000000
 Z5(3)==2.5 | False
-Z5(3)+RDF(2) | Complex Double Field
+parent Z5(3)+RDF(2) | Complex Double Field
 Z5(3)+RDF(2) | 5.0
 RDF(2)-Z5(3) | -1.0
 RDF(2)*Z5(3) | 6.0
 Z5(3)/RDF(2) | 1.5
 Z5(3)==RDF(2) | False
-Z5(3)+CC(2,1) | Complex Field with 53 bits of precision
+parent Z5(3)+CC(2,1) | Complex Field with 53 bits of precision
 Z5(3)+CC(2,1) | 5.00000000000000 + 1.00000000000000*I
 CC(2,1)-Z5(3) | -1.00000000000000 + 1.00000000000000*I
 CC(2,1)*Z5(3) | 6.00000000000000 + 3.00000000000000*I
 Z5(3)/CC(2,1) | 1.20000000000000 - 0.600000000000000*I
 Z5(3)==CC(2,1) | False
-Z5(3)+RealField(100)(2) | Complex Field with 100 bits of precision
+parent Z5(3)+RealField(100)(2) | Complex Field with 100 bits of precision
 Z5(3)+RealField(100)(2) | 5.0000000000000000000000000000
 RealField(100)(2)-Z5(3) | -1.0000000000000000000000000000
 RealField(100)(2)*Z5(3) | 6.0000000000000000000000000000
 Z5(3)/RealField(100)(2) | 1.5000000000000000000000000000
 Z5(3)==RealField(100)(2) | False
-Z5(3)+ComplexField(30)(2) | Complex Field with 30 bits of precision
+parent Z5(3)+ComplexField(30)(2) | Complex Field with 30 bits of precision
 Z5(3)+ComplexField(30)(2) | 5.0000000
 ComplexField(30)(2)-Z5(3) | -1.0000000
 ComplexField(30)(2)*Z5(3) | 6.0000000
 Z5(3)/ComplexField(30)(2) | 1.5000000
 Z5(3)==ComplexField(30)(2) | False
-Z5(3)+2.0jr | <class 'complex'>
+parent Z5(3)+2.0jr | <class 'complex'>
 Z5(3)+2.0jr | (3+2j)
 2.0jr-Z5(3) | (-3+2j)
 2.0jr*Z5(3) | 6j

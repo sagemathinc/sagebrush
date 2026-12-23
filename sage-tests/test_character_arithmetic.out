@@ -167,3 +167,30 @@ sgn(a-a) => 0
 c2//2 => -1/2
 7//c2 => -7
 1/2//c2 => -1/2
+K5(-1)!=y => -1 != y
+y!=K5(-1) => y != -1
+a!=SR(a) => sqrt(2) != sqrt(2)
+a!=y+1 => sqrt(2) != y + 1
+bool(a!=pi) => True
+bool(a!=sqrt(2)) => False
+y in [K5(-1)] => False
+binomial(5,K5(-3/2)) => TypeError
+binomial(5,QuadraticField(2)(3/2)) => TypeError
+binomial(1/2,K5(2)) => -1/8
+binomial(5.0,K5(2)) => 10.0000000000000
+divisors(K5(-3/2)) => [1, 3]
+divisors(K5(6)) => [1, 2, 3, 6]
+divisors(K5(0)) => ArithmeticError
+falling_factorial(2,K5(-1)) => 1/3
+falling_factorial(K5(-1),K5(-1)) => Infinity
+falling_factorial(K5(0),K5(3)) => 0
+falling_factorial(K5(1/2),-1) => 2/3
+rising_factorial(K5(3),K5(2)) => 12
+falling_factorial(3,K5(2)).parent() => Rational Field
+CyclotomicField(2)(CyclotomicField(3).gen()) => TypeError
+CyclotomicField(2)(z5) => TypeError
+CyclotomicField(6)(CyclotomicField(9).gen()) => TypeError
+CyclotomicField(10)(CyclotomicField(15).gen()) => TypeError
+CyclotomicField(3)(CyclotomicField(9).gen()) => ValueError
+CyclotomicField(1)(CyclotomicField(3).gen()) => ValueError
+CyclotomicField(3)(CyclotomicField(6).gen()) => zeta3 + 1
