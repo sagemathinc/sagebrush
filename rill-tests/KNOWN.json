@@ -1499,6 +1499,11 @@
    "class": "not-implemented",
    "reason": "a fractional population past the integer range or on the hashed path (B)",
    "sha256": "a5c69b75fea9f6d0c3a72881595dab434270ddc2ea056cdb086ff514d7b7c09c"
+  },
+  "rill-tests/rng/test_5.R#a-state-that-repeats": {
+   "class": "not-implemented",
+   "reason": "sample.int() from a state of zeros but one word, set by hand (B)",
+   "sha256": "af656a562ad52ff234fdc829d2a957b787b49df2d48a9bb1dd5f7edc1a5a9ae8"
   }
  },
  "format": 1

@@ -46,6 +46,8 @@ for (n in c(2^15, 2^15 + 1, 2^31, 2^31 + 1, 2^47, 2^47 + 1)) {
 for (n in c(2^49 + 1, 2^49 + 2, 2^50 + 2, 2^50 + 3, 2^51 + 5, 2^51 + 6)) {
   set.seed(1)
   cat(format(n, digits = 17), ":", format(sample.int(n, 8, TRUE), digits = 17), .Random.seed[2], "\n")
+  set.seed(2)
+  cat(format(n, digits = 17), ":", format(sample.int(n, 8, TRUE), digits = 17), .Random.seed[2], "\n")
 }
 #-- populations-up-to-the-largest
 for (n in c(2251800813685249, 3000000000000007, 3999999999999999, 4499999999999999, 4.5e15)) {
@@ -82,3 +84,7 @@ for (k in c(10403L, 403L)) for (n in c(0.2, 0.999, 1)) {
   .Random.seed[1] <- k
   cat(k, n, ":", f(sample.int(n, 3, TRUE)), .Random.seed[2], ":", f(sample.int(n, 1)), .Random.seed[2], "\n")
 }
+#-- a-state-that-repeats
+set.seed(1)
+.Random.seed[3:626] <- c(1L, rep(0L, 623))
+sample.int(1e8, 2)

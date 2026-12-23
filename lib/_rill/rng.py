@@ -542,12 +542,19 @@ def _sample_int(sess, call, n, size, replace, prob, via=None, hashed=False):
         elif hashed:
             # (drawn again while already taken: Devroye, 1986, XII.2.2, p. 613; rill-tests/rng/test_3.R,
             # large-population-hashed)
-            seen = set()
+            seen, again = set(), 0
             while len(out) < k:
                 j = st.index(n)
                 if j not in seen:
                     seen.add(j)
                     out.append(j + 1)
+                    again = 0
+                else:
+                    # (at most half are taken, so a stream of any quality gives 1000 taken ones in a row with a chance of
+                    # 2^-1000; a .Random.seed set by hand to 1, 0, 0, ... does)
+                    again += 1
+                    if again == 1000:
+                        raise NotSupported("sample.int() from a .Random.seed that gives the same numbers again and again")
         elif k <= 1:
             # (no pool for zero or one draw: the one index is the element itself, below the whole part of n:
             # rill-tests/rng/test_5.R, one-draw-from-a-fractional-population-rounding)
