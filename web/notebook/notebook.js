@@ -983,6 +983,7 @@ export function createNotebook(root, opts = {}) {
       cell.time.title = cell.stoppedTitle;
       return;
     }
+    cell.staleWhy = null;
     cell.time.textContent = "stale";
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
@@ -1932,8 +1933,9 @@ export function createNotebook(root, opts = {}) {
       cls.remove("cancelled");
       if (cell.metadata?.sagebrush?.failed !== true) cls.remove("error");
       const ms = kernel?.reactive?.times.get(cell.id);
-      const why = { budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it" }[st.why] ?? "";
+      const why = { budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it", changed: "it, or a cell it depends on, changed since it last ran" }[st.why] ?? "";
       cls.add("stale");
+      cell.staleWhy = st.why;
       // (with how long it took last time, if known)
       const est = ms != null && ms > 0 && st.why !== "budget" ? ` (~${secs(ms)})` : "";
       cell.time.textContent = "stale" + (st.why === "budget" || st.why === "manual" ? ": " + why : "") + est;
@@ -2045,13 +2047,16 @@ export function createNotebook(root, opts = {}) {
     if (Object.keys(sb).length) md.sagebrush = sb;
     else delete md.sagebrush;
     cell.metadata = Object.keys(md).length ? md : null;
+    if (on) kernel?.reactive?.wasManual.add(cell.id);
     showManual(cell);
     schedule();
   }
   function showManual(cell) {
-    const on = !!cell.metadata?.sagebrush?.manual;
+    const on = reactive() && cell.type === "code" && !!cell.metadata?.sagebrush?.manual;
     cell.el.classList.toggle("manual", on);
     cell.runb.title = on ? "A manual cell: it runs only when you run it (Shift+Enter)" : cell.type === "code" ? "Run (Shift+Enter)" : cell.runb.title;
+    // (the mark gone: a cell stale for it says so no longer)
+    if (!on && cell.type === "code" && cell.staleWhy === "manual" && cell.el.classList.contains("stale")) showStatus(cell, { state: "stale", why: "changed" });
   }
   // A cell whose code differs from what last ran ("edited": its output and
   // what other cells see are the old code's)
@@ -2242,7 +2247,10 @@ export function createNotebook(root, opts = {}) {
   function setText(cell, text) {
     cell.ta.value = text;
     cell.version = Object.freeze({ text: cell.ta.value });
+    cell.given = /\r/.test(text) ? text : null;
   }
+  // (a cell's text as saved: the editor ends every line in LF; a raw cell's is kept as it was given while it isn't edited)
+  const textOf = (cell) => (cell.type === "raw" && cell.given?.replace(/\r\n?/g, "\n") === cell.ta.value ? cell.given : cell.ta.value);
   function addCell(code = "", where = null, focus = false, type = "code", id = null) {
     const el = h("div", "cell");
     el.tabIndex = -1;
@@ -2839,11 +2847,12 @@ export function createNotebook(root, opts = {}) {
     setPrompt(cell, cell.type !== "code" ? "" : "[ ]");
     cell.runb.title = cell.type === "markdown" ? "Show the text (Shift+Enter)" : cell.type === "raw" ? "Raw text: not run" : "Run (Shift+Enter)";
     cell.typeSel.value = cell.type;
-    if (cell.type !== "code") { forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; }
+    if (cell.type !== "code") { forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; freshen(cell); }
     // (a Markdown cell being written is blocks; one about to be shown rendered,
     // as a notebook's are when it opens, is not made blocks first)
     if (cell.type === "markdown") queueMicrotask(() => ensureBlocks(cell));
     else closeBlocks(cell);
+    showManual(cell);
     paint(cell);
     relabel();
   }
@@ -3353,7 +3362,7 @@ export function createNotebook(root, opts = {}) {
         ...(c.type === "markdown"
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
-            ? { id: c.id, type: "raw", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
+            ? { id: c.id, type: "raw", code: textOf(c), ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, ...resultOf(c), ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
@@ -3593,6 +3602,7 @@ export function createNotebook(root, opts = {}) {
 
   function fill(cell, c) {
     cell.metadata = c.metadata ?? null;
+    showManual(cell);
     // (a raw cell isn't rendered, but its attachments are its content as a Markdown cell's are: kept, so a save keeps
     //  them, #21909)
     if (cell.type === "raw") { cell.attachments = c.attachments ?? null; return; }
@@ -3768,22 +3778,25 @@ export function createNotebook(root, opts = {}) {
       // (the base's mark, when there is a base: with equal outputs the mark merges as a field does, a change on one side
       //  kept (a run here that cleared it, its outputs the same bytes, stays cleared); with no base, either side's)
       const baseMark = b ? sbOf({ metadata: JSON.parse(b.metadata) }).hostOutputs === true : null;
-      if ("metadata" in rc) { // (TimeTravel's versions have none)
+      // (TimeTravel's versions have none, and a replacement keeps this side's then; a synced copy leaves out an empty one)
+      const named = "metadata" in rc || !!b;
+      if (named) {
         const lm = JSON.stringify(c.metadata ?? null), rm = JSON.stringify(rc.metadata ?? null);
         if (lm !== rm) {
           if (b && b.metadata === rm) dirty = true;
           else {
             c.metadata = rc.metadata ?? null;
-            if (c.type === "code") showManual(c);
+            showManual(c);
           }
         }
       }
       // the last run time (a cache, never a conflict): a change here only is
-      // kept; otherwise the incoming one, unless it has none (a replacement that says so, `ms: null`, clears it)
+      // kept; otherwise the incoming one, unless it has none (cleared by a replacement that says so, `ms: null`, or by a
+      // synced copy that no longer has the one both had)
       if (c.type === "code") {
         const lt = c.ms ?? null, rt = typeof rc.ms === "number" && rc.ms >= 0 ? rc.ms : null;
         if (lt !== rt) {
-          if (rt === null && !keepLocal && rc.ms === null) c.ms = null;
+          if (rt === null && (keepLocal ? b?.ms === lt : rc.ms === null)) c.ms = null;
           else if (rt === null || (b && b.ms === rt)) dirty = true;
           else {
             c.ms = rt;
@@ -3791,7 +3804,7 @@ export function createNotebook(root, opts = {}) {
           }
         }
       }
-      const L = c.ta.value, Rt = rc.code ?? "";
+      const L = textOf(c), Rt = rc.code ?? "";
       let textChanged = false, conflictText = null, text = Rt, sel = null;
       if (L !== Rt) {
         if (b && b.code === Rt) dirty = true; // changed here only: kept
@@ -3848,7 +3861,7 @@ export function createNotebook(root, opts = {}) {
           setHostOutputs(c, mark);
           if (mark !== localMark) redrawAs(c.out, mark, rc.outputs);
         }
-        if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && "metadata" in rc) dirty = true;
+        if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && named) dirty = true;
       } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
       if (c.el.previousElementSibling !== prev) {
         if (sameOrder) dirty = true;
@@ -3865,7 +3878,7 @@ export function createNotebook(root, opts = {}) {
     // cells here that the incoming document does not have
     for (const c of mine.values()) {
       const b = base?.get(c.id);
-      const keep = base && (!b || b.code !== c.ta.value); // inserted here, or edited here and deleted there
+      const keep = base && (!b || b.code !== textOf(c)); // inserted here, or edited here and deleted there
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
       c.el.remove();

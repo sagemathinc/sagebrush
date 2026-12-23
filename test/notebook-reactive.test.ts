@@ -67,7 +67,7 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
   });
   return {
     r, globals, states, log,
-    set(i: number, code: string) { cells[i] = { ...cells[i], code }; },
+    set(i: number, code: string, manual = cells[i].manual) { cells[i] = { ...cells[i], code, manual }; },
     del(i: number) { const id = cells[i].id; cells = cells.filter((_, j) => j !== i); return id; },
     insert(i: number, cell: CellInfo) { cells.splice(i, 0, cell); },
     move(i: number, j: number) { const c = cells.splice(i, 1)[0]; cells.splice(j, 0, c); },
@@ -218,6 +218,33 @@ test("manual cells never run automatically, nor what is below them", async () =>
   assert.deepEqual(nb.states.get("c1"), { state: "stale", why: "manual" });
   // run explicitly
   assert.deepEqual((await nb.r.run(["c2"])).ran, ["c1", "c2"]);
+});
+
+test("a manual cell replaced by an unmarked one: the code only to be run by hand never runs, the new code once asked for", async () => {
+  const nb = notebook(["a = 1", "b = a", "c = b"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  nb.set(1, "b = a + 1", false);
+  assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0"]);
+  assert.deepEqual(nb.states.get("c1"), { state: "stale", why: "changed" });
+  // (nor when every cell below runs, nor once what it reads is deleted, nor for a cell that reads it)
+  assert.deepEqual((await nb.r.run(["c0"], { all: true })).ran, ["c0"]);
+  const gone = notebook(["a = 1", "b = a"], [1]);
+  await gone.r.load();
+  gone.del(0);
+  gone.set(0, "print('new')", false);
+  assert.deepEqual((await gone.r.reordered()).ran, []);
+  gone.insert(1, { id: "c2", code: "c = b" });
+  assert.deepEqual((await gone.r.run(["c2"])).ran, ["c2"]);
+  // run (here for a cell that needs its new code), it is a cell like any other
+  assert.deepEqual((await nb.r.run(["c2"])).ran, ["c1", "c2"]);
+  assert.equal(nb.r.submitted("c1"), "b = a + 1");
+  assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c1", "c2"]);
+  // only the mark gone: its code is the page's, and runs
+  const same = notebook(["a = 1", "b = a"], [1]);
+  await same.r.load();
+  same.set(1, "b = a", false);
+  assert.deepEqual((await same.r.run(["c0"])).ran, ["c0", "c1"]);
 });
 
 test("ties follow the page order", async () => {

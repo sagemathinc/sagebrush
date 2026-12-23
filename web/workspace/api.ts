@@ -1681,8 +1681,8 @@ export class Workspace {
     //  cellIdFor), so the notebook stored is the one shown: an agent's notebook that runs by itself is compared by its
     //  cells' ids)
     // (and in the form a tab that shows it keeps it, or its record is another document than this one (#15454): an empty
-    //  notebook has one empty cell, and a line of code ends in LF alone)
-    const given = rest.cells.length ? rest.cells.map((c: any) => (typeof c?.code === "string" && c.code.includes("\r") ? { ...c, code: c.code.replace(/\r\n?/g, "\n") } : c)) : [{ code: "" }];
+    //  notebook has one empty cell, and a line of code or Markdown ends in LF alone; a raw cell's text is kept as it is)
+    const given = rest.cells.length ? rest.cells.map((c: any) => (c?.type !== "raw" && typeof c?.code === "string" && c.code.includes("\r") ? { ...c, code: c.code.replace(/\r\n?/g, "\n") } : c)) : [{ code: "" }];
     const want = { ...rest, cells: withCellIds(ref, given) };
     // (an ok: the record holds this whole document (notebook-form docValue: every field but the store's envelope, each
     // cell whole), its language too if it names one)

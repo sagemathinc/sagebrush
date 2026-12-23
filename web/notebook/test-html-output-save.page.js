@@ -56,7 +56,8 @@ window.run = async () => {
   const marked = await at({ sagebrush: "run-42", "sagebrush.host": "batch-a", tags: ["review"] }, { sagebrush: { hostOutputs: true }, tags: ["c"] });
   // (only exactly true marks a cell)
   const notTrue = await at({}, { sagebrush: { hostOutputs: "yes" } });
-  // (F1: a synced copy merges metadata and outputs separately; the host mark goes with whichever outputs are kept)
+  // (F1: a synced copy merges metadata and outputs separately; the host mark goes with whichever outputs are kept. First
+  //  a replacement (keepLocal false), whose metadata, once named, is the cell's: its mark, or none)
   const doc = (cellMeta, html, code = "") => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code, ...(cellMeta ? { metadata: cellMeta } : {}), outputs: [{ output_type: "display_data", data: { "text/html": html, "text/plain": "h" }, metadata: {} }] }] });
   const HOSTED = '<b id="hostmark">h</b>';
   nb2.load(doc({ sagebrush: { hostOutputs: true } }, HOSTED));

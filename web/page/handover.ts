@@ -463,7 +463,7 @@ export function writerHandover(page: HandoverPage) {
     const mark = w.author ? st.authorNext?.(next, { author: w.author, step: "after" }) ?? null : null;
     // (and what a cell of it doesn't name: said as none, since a replacement keeps what it says nothing about, #15454.
     // To the page only: the save is of `next`)
-    page.replaceDoc!({ ...next, cells: w.doc.cells.map((c: any) => ({ ms: null, metadata: null, ...c })) });
+    page.replaceDoc!({ ...next, cells: w.doc.cells.map((c: any) => ({ ...c, ms: c.ms ?? null, metadata: c.metadata ?? null })) });
     // (the replacement's save, asked for by the notebook once its own loading step is done (two microtasks), then
     // waited for: a hand-over that begins meanwhile waits for it too (its quiesce))
     await Promise.resolve();
