@@ -312,7 +312,8 @@ try {
     ok(since.ok <= said, "E: the approval's time runs from the person's click, not from the new browser's answer", { since, said });
     // (each step on keys loaded anew, as a page opened again has)
     const step = (f) => PE.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("W"), tf), n = sentF.length; const out = await (${f})(k); return { out, sent: sentF.length - n, held: await k.heldEnrollments() }; })`);
-    const HELD = J([{ session: s.ok, name: "waits" }]);
+    const DEV = await PE.ev(`code(async () => (await (await K.DeviceKeys.load(await idOf("W"), tf)).heldEnrollments())[0].device)`), it = (session) => J({ session, name: "waits", device: DEV.ok });
+    const HELD = J([{ session: s.ok, name: "waits", device: DEV.ok }]);
     await PE.ev(`(window.old = false, true)`);
     const load = await step(`(k) => k.resumeEnrollments()`);
     ok(load.ok?.sent === 0 && J(load.ok.out) === "[]" && J(load.ok.held) === HELD && (await length()) === n, "E: the sign-in recent again, for whatever reason: a page's load doesn't send it; it is still there to ask about, by the new browser's name", load);
@@ -323,7 +324,7 @@ try {
       const t = async (m, path, body) => {
         if (path.includes("/e2e/chain")) {
           if (m === "GET") { if (window.dark) throw new Error("offline"); const r = await transport("W")(m, path, body); skew += o.readMs ?? 0; return r; }
-          const how = o.posts[sent.length] ?? "real"; sent.push(body);
+          const how = o.posts[sent.length] ?? "real"; sent.push(body); sentF.push(body);
           if (how === "old") return { status: 401, json: { error: "fresh_auth_required", max_age_ms: 900000, reauth: "/auth/login?reauth=1" } };
           if (how === 503) return { status: 503, json: { error: "busy" } };
           const r = await transport("W")(m, path, body); if (how === "lost") throw new Error("offline"); return r;
@@ -335,7 +336,7 @@ try {
       await new Promise((ok) => { const st = db.transaction("pending", "readwrite").objectStore("pending"), g = st.get(key); g.onsuccess = () => { const p = g.result; if (o.unheld) delete p.pkg.held; if (o.age !== null) p.created = real() - o.age; st.put(p, key).onsuccess = ok; }; });
       const was = (await k.heldEnrollments()).length;
       k.live = async () => {}; window.dark = o.dark; skew = 0; Date.now = () => real() + skew;
-      let out; try { out = await k[o.call](${RID}); } finally { window.dark = false; k.live = live; Date.now = real; }
+      let out; try { out = await k[o.call](${it(s.ok)}); } finally { window.dark = false; k.live = live; Date.now = real; }
       const kept = await new Promise((ok) => { const g = db.transaction("pending").objectStore("pending").get(key); g.onsuccess = () => ok(g.result ?? null); });
       db.close(); return { was, out: Array.isArray(out) ? out.map((x) => x.outcome) : out, sent: sent.length, kept: !!kept, held: kept?.pkg.held ?? null }; })`);
     await PE.ev(`code(async () => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => ok(r.result); }); const key = "E:" + (await idOf("W")) + ":" + ${RID}; window.savedE = await new Promise((ok) => { const g = db.transaction("pending").objectStore("pending").get(key); g.onsuccess = () => ok(g.result); }); db.close(); return savedE.created; })`);
@@ -355,7 +356,7 @@ try {
       ok(s2.ok?.sent === 2 && J(s2.ok.out) === J(["pending"]) && s2.ok.kept, "E: (its control) one with time left is tried twice, and kept", s2);
       await restore();
     }
-    const early = await step(`(k) => k.finishEnrollment(${J(s.ok)})`);
+    const early = await step(`(k) => k.finishEnrollment(${it(s.ok)})`);
     ok(early.ok?.out === "sign_in" && early.ok.sent === 1 && J(early.ok.held) === HELD, "E: finished too early: asked again, and still kept", early);
     await PE.ev(`(window.old = false, true)`);
     // (copies of the record: one approved too long ago and never refused, one refused and too old, one dated ahead, one dropped)
@@ -371,12 +372,12 @@ try {
       const put1 = await copy(over), was = await there(), r = await step(`(k) => k.resumeEnrollments()`);
       ok(put1.ok && was.ok === true && r.ok?.sent === 0 && J(r.ok.out) === J([{ session: X, outcome: "stale" }]) && J(r.ok.held) === HELD && (await there()).ok === false && (await length()) === n, `E: an add ${what}: not sent, and dropped`, { was, r });
       await copy(over);
-      const f = await step(`(k) => k.finishEnrollment(${J(X)})`);
+      const f = await step(`(k) => k.finishEnrollment(${it(X)})`);
       ok(f.ok?.sent === 0 && f.ok.out === "stale" && (await length()) === n, `E: nor at the person's word: ${what}`, f);
     }
     await copy(`(p) => ({ session: ${J(X)} })`);
-    const drop = await step(`(k) => k.dropEnrollment(${J(X)})`), after = await step(`(k) => k.finishEnrollment(${J(X)})`);
-    ok(drop.ok?.sent === 0 && J(drop.ok.held) === HELD && drop.ok.out === "dropped" && after.ok?.sent === 0 && after.ok.out === "gone" && (await length()) === n, "E: one the person dropped is never sent", { drop, after });
+    const drop = await step(`(k) => k.dropEnrollment(${it(X)})`), after = await step(`(k) => k.finishEnrollment(${it(X)})`);
+    ok(drop.ok?.sent === 0 && J(drop.ok.held) === HELD && drop.ok.out === "dropped" && after.ok?.sent === 0 && after.ok.out === "stale" && (await length()) === n, "E: one the person dropped is never sent", { drop, after });
     // (finished at the person's word, and the answer lost, with everything after it: still asked about until the chain says)
     const lost = await run({ call: "finishEnrollment", posts: ["lost", 503], dark: true });
     ok(lost.ok?.out === "pending" && lost.ok.held === "waits" && (await length()) === n + 1, "E: finished, and the answer lost: added, and not known here yet", lost);
@@ -384,10 +385,26 @@ try {
     ok(unsure.ok?.out === "pending" && unsure.ok.kept && unsure.ok.sent === 0, "E: dropped while the chain can't be read: it can't be told whether it was added, so it stays", unsure);
     const late = await run({ call: "dropEnrollment" });
     ok(late.ok?.out === "done" && !late.ok.kept && late.ok.sent === 0 && (await length()) === n + 1, "E: dropped once it is on the chain: said to be added", late);
+    // (its record gone, by another tab or by a page's load just before the click: the chain says, never the missing record)
+    for (const [call, dark, want] of [["dropEnrollment", false, "done"], ["finishEnrollment", false, "done"], ["dropEnrollment", true, "pending"], ["finishEnrollment", true, "pending"]]) {
+      const r = await PE.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("W"), async (m, path, body) => { if (window.dark && path.includes("/e2e/chain")) throw new Error("offline"); return tf(m, path, body); }), n = sentF.length; window.dark = ${dark}; try { return { out: await k.${call}(${it(s.ok)}), sent: sentF.length - n, held: await k.heldEnrollments() }; } finally { window.dark = false; } })`);
+      ok(r.ok?.out === want && r.ok.sent === 0 && J(r.ok.held) === "[]" && (await length()) === n + 1, `E: ${call} with its record gone, ${dark ? "the chain unreadable: not known" : "and the device in the chain: said to be added"}`, r);
+    }
+    // (two tabs: Don't add it in one, while the other's Finish is at the server: it waits, and says it was added)
+    await restore();
+    {
+      const r = await PE.ev(`code(async () => { const id = await idOf("W"), order = []; let go; const gate = new Promise((ok) => (go = ok));
+        const slow = async (m, path, body) => { if (m === "POST" && path.endsWith("/e2e/chain")) { order.push("sent"); await gate; } return tf(m, path, body); };
+        const [a, b] = [await K.DeviceKeys.load(id, slow), await K.DeviceKeys.load(id, tf)];
+        const fin = a.finishEnrollment(${it(s.ok)}).then((x) => (order.push("finished"), x)); while (!order.length) await new Promise((r) => setTimeout(r, 10));
+        const drop = b.dropEnrollment(${it(s.ok)}).then((x) => (order.push("dropped"), x)); await new Promise((r) => setTimeout(r, 300)); go();
+        return { fin: await fin, drop: await drop, order }; })`);
+      ok(r.ok?.fin === "done" && r.ok.drop === "done" && J(r.ok.order) === J(["sent", "finished", "dropped"]) && (await length()) === n + 1, "E: finished in one tab, dropped in another meanwhile: the second waits for the first, and says that it was added", r);
+    }
     await restore();
     const settled = await step(`(k) => k.resumeEnrollments()`);
     ok(settled.ok?.sent === 0 && J(settled.ok.out) === J([{ session: s.ok, outcome: "done" }]) && J(settled.ok.held) === "[]" && (await length()) === n + 1, "E: a page's load finds it on the chain: nothing sent, nothing left to ask", settled);
-    ok((await PE.ev(`new Set(sentF).size === 1`)) === true, "E: every request of it had the same bytes");
+    ok((await PE.ev(`new Set(sentF).size === 1 && sentF.length >= 9`)) === true, "E: every request of it had the same bytes");
     const nf = await PF.ev(`code(async () => !!(await req.finish(fast)).device.id)`);
     ok(nf.ok === true, "N: becomes the device, having only waited", nf);
   }

@@ -419,28 +419,40 @@ export class DeviceKeys implements OpKeys {
 
   /** The adds approved here that the server refused because the sign-in wasn't recent, each while its approval is good:
    * the person confirms their sign-in, then finishes it (finishEnrollment) or drops it (dropEnrollment). */
-  async heldEnrollments(): Promise<{ session: string; name: string }[]> {
+  async heldEnrollments(): Promise<HeldAdd[]> {
     await this.live();
     const tx = (await open()).transaction("pending", "readonly");
     const all = (await req(tx.objectStore("pending").getAll(IDBKeyRange.bound(eKey(this.account, ""), eKey(this.account, "\uffff"))))) as PendingE[];
-    return all.filter((p) => p.pkg?.held && approvedNow(p)).map((p) => ({ session: p.session, name: p.pkg!.held! }));
+    return all.filter((p) => p.pkg?.held && approvedNow(p)).map((p) => ({ session: p.session, name: p.pkg!.held!, device: addedDevice(p.pkg!.requestBytes).id }));
   }
-  /** Send a held add again, byte for byte: only at the person's own word, after they confirmed their sign-in. `gone`:
-   * settled already, by another tab or by a page's load. */
-  async finishEnrollment(session: string): Promise<Appended | "gone"> {
+  /** Send a held add again, byte for byte: only at the person's own word, after they confirmed their sign-in. Its record
+   * may be gone by now (finished or dropped in another tab, or found on the chain by a page's load): then the chain says
+   * which it was, `done` or `stale`, or `pending` when it can't be read. */
+  async finishEnrollment(x: HeldAdd): Promise<Appended> {
     await this.live();
-    if (!(await pendingGet<PendingE>(eKey(this.account, session)))) return "gone";
-    return appendStored(this.account, session, this.t);
+    return oneAtATime(x.session, async () => {
+      const r = await appendStored(this.account, x.session, this.t);
+      if (r !== "stale") return r;
+      const there = await this.#isDevice(x.device);
+      return there === null ? "pending" : there ? "done" : "stale";
+    });
   }
-  /** Drop a held add: it is never sent again. `done`: too late, it is on the chain (finished before, the answer lost), so
-   * the device has to be removed instead. `pending`: the chain can't be read to tell, and it stays held. */
-  async dropEnrollment(session: string): Promise<"dropped" | "done" | "pending"> {
+  /** Drop a held add: it is never sent again. `done`: too late, the device is one of the account's (finished before, the
+   * answer lost, or in another tab), so it has to be removed instead. `pending`: the chain can't be read to tell, and
+   * nothing changed. That the record is gone never means that the device wasn't added: only the chain says so. */
+  async dropEnrollment(x: HeldAdd): Promise<"dropped" | "done" | "pending"> {
     await this.live();
-    const key = eKey(this.account, session), p = await pendingGet<PendingE>(key);
-    const at = p?.pkg ? await entryAt(this.t, this.account, p.pkg.seq, p.pkg.entryHash) : "empty";
-    if (at === null) return "pending";
-    await pendingDelete(key);
-    return at === "done" ? "done" : "dropped";
+    return oneAtATime(x.session, async () => {
+      const there = await this.#isDevice(x.device);
+      if (there === null) return "pending";
+      await pendingDelete(eKey(this.account, x.session));
+      return there ? "done" : "dropped";
+    });
+  }
+  /** Whether `id` is one of the account's current devices, by the chain read afresh; null when it can't be read. */
+  async #isDevice(id: string): Promise<boolean | null> {
+    try { await this.chain(true); } catch { return null; }
+    return this.state.devices.get(id)?.removed === null;
   }
 
   /** The account's current devices, as this device's own verified replay of the chain lists them (read afresh
@@ -640,6 +652,8 @@ type PendingE = { role: "E"; session: string; phase: number; created: number; pk
 export const APPROVED_MS = 15 * 60_000;
 const approvedNow = (p: PendingE) => { const age = Date.now() - p.created; return age >= -60_000 && age <= APPROVED_MS; };
 /** What became of an append: `sign_in`, the server wants the sign-in confirmed first (an add only). */
+/** An add that waits for the person: its session, and the device it adds, by the name that device gave itself. */
+export type HeldAdd = { session: string; name: string; device: string };
 type Appended = "done" | "stale" | "pending" | "refused" | "sign_in";
 const SESSION_MS = 10 * 60_000;
 const nKey = (account: string) => `N:${account}`;
@@ -1041,13 +1055,22 @@ async function appendStored(account: string, session: string, t: Transport): Pro
   if (r === "sign_in") {
     // (kept only if it is still there: a Don't add in another tab stays one)
     const tx = (await open()).transaction("pending", "readwrite"), st = tx.objectStore("pending");
-    if (await req(st.get(key))) st.put({ ...p, pkg: { ...p.pkg, held: addedName(requestBytes) } } satisfies PendingE, key);
+    if (await req(st.get(key))) st.put({ ...p, pkg: { ...p.pkg, held: addedDevice(requestBytes).name } } satisfies PendingE, key);
     await done(tx);
   } else if (r !== "pending") await pendingDelete(key);
   return r;
 }
-/** The name of the device a stored add request adds. */
-const addedName = (requestBytes: string): string => String((JSON.parse(JSON.parse(requestBytes).entry) as { body: { device: { name: string } } }).body.device.name);
+/** The device a stored add request adds. */
+const addedDevice = (requestBytes: string): { id: string; name: string } => {
+  const d = (JSON.parse(JSON.parse(requestBytes).entry) as { body: { device: { id: string; name: string } } }).body.device;
+  return { id: String(d.id), name: String(d.name) };
+};
+/** Finishing and dropping the same add, in this browser's tabs: one after the other, so neither decides while the other's
+ * request is under way. */
+async function oneAtATime<T>(session: string, f: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+  return locks ? await locks.request(`sb-e2e-held:${session}`, f) : f();
+}
 
 /** What the chain holds at `seq`: our exact entry (done), another (stale), or none yet (empty); null when it can't be read. */
 async function entryAt(t: Transport, account: string, seq: number, entryHash: string): Promise<"done" | "stale" | "empty" | null> {
