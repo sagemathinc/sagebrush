@@ -132,6 +132,8 @@ export function e2eAccount(hash: string): string {
   }
   return out + B32[(acc << (5 - bits)) & 31];
 }
+/** The reason an add is refused with no recent sign-in; the site's route answers it as every such refusal (fresh.ts). */
+export const FRESH_AUTH = "fresh_auth";
 /** The audience a deployment's chain is for. */
 export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "https://sagebrush.space");
 
@@ -230,8 +232,10 @@ export class E2EStore {
    * one checked against, and the entry, its keyring and its wrappers are written together. A reset is admitted at any
    * length; it is charged to `chargeReset` only once it has verified, and its transaction replaces every chain row and
    * wrapper with the reset and its package, keeps every keyring row, and records the checkpoint anchor.
+   * `fresh`: whether the person confirmed their sign-in recently (the caller's answer). An add needs it, whatever kind of
+   * device it adds: decided here, from the entry as it verified, so no caller can take one entry for another.
    */
-  async append(a: { entry: unknown; keyring?: unknown; wrappers?: unknown }, charge: { work?: () => void; verified?: () => void; genesis?: () => void } = {}): Promise<{ seq: number; head: string }> {
+  async append(a: { entry: unknown; keyring?: unknown; wrappers?: unknown; fresh?: boolean }, charge: { work?: () => void; verified?: () => void; genesis?: () => void } = {}): Promise<{ seq: number; head: string }> {
     if (typeof a.entry !== "string" || a.entry.length === 0 || utf8(a.entry).length > E2E.entryBytes) throw new SyncError("invalid", "an entry is canonical JSON text, at most 64 KiB");
     const wrappers = a.wrappers ?? [];
     if (!Array.isArray(wrappers) || wrappers.length > E2E.wrappers || wrappers.some((w) => typeof w !== "string" || utf8(w).length > E2E.wrapperBytes)) throw new SyncError("invalid", "wrappers are at most 64 texts of 8 KiB");
@@ -273,6 +277,7 @@ export class E2EStore {
       if ((e as { code?: unknown })?.code === "chain_fork") this.stale();
       refused(e);
     }
+    if (op === "add" && a.fresh !== true) throw new SyncError("forbidden", "adding a device needs a recent sign-in", { reason: FRESH_AUTH });
     if (op === "reset") charge.verified?.();
     // (past the ordinary bound, only a verified removal or recovery goes on, into the reserve; a reset at any length)
     else if (this.kept() + 1 > this.bounds.entries && op !== "remove" && op !== "recover") throw new SyncError("limit", "the key chain is at its length bound: only removing a device, recovering or a reset goes on", { max: this.bounds.entries });
