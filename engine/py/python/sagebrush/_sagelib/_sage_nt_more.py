@@ -213,6 +213,10 @@ def _inverse_mod_general(a, m):
     if (residue or isinstance(a, Rational)) and isinstance(m, (int, _Fraction)) and m == 1 and m is not True:
         return a.parent()(1)
     if residue:
+        if isinstance(m, _Expr) and m._s == SR(1)._s:
+            return a.parent()(1)
+        if isinstance(m, str):
+            m = Integer(m)
         if isinstance(m, int):
             # The lift is inverted. (A plain int and an Integer can be the
             # same type here; Sage refuses the Integer.)
@@ -222,7 +226,7 @@ def _inverse_mod_general(a, m):
             if len(c) > 1:
                 raise TypeError("not in prime subfield")
             return inverse_mod(Integer(int(c[0]) if c else 0), m)
-        if (isinstance(m, _Fraction) or _is_poly(m)) and m:
+        if isinstance(m, _Fraction) or _is_poly(m) and m:
             # A unit of the ring of constants is invertible modulo any ideal.
             if not a.is_unit():
                 if not a.parent().is_field():

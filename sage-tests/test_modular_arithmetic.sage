@@ -238,3 +238,7 @@ show("crt of a fraction with a common factor", lambda: crt(9/2, 3/2, 6, 4), True
 xgz = ZZ['z'].gen()
 for f, g in ((xgz+1, xgz^2+3), (xgz^2+3, xgz+1), (2*xgz+1, 3*xgz^3-xgz+5), (-xgz+4, xgz^3+xgz), (xgz^3-2, 5*xgz+7), (xgz-3, -4*xgz^3+1)):
     show("integral xgcd of %s and %s" % (f, g), lambda: xgcd(f, g), False)
+show("prime-field element modulo the rational zero", lambda: inverse_mod(GF(5)(-2), 0/1), True)
+show("residue modulo a fraction", lambda: inverse_mod(Mod(5, 17), 7/2), True)
+show("residue modulo the symbolic one", lambda: inverse_mod(Mod(5, 17), SR(1)), True)
+show("residue modulo a string", lambda: inverse_mod(Mod(5, 17), '19'), True)
