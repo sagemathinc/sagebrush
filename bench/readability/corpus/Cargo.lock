@@ -17,7 +17,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "dashu-base"
 version = "0.6.1"
-source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
+source = "git+https://github.com/sagemathinc/dashu?rev=1de1541bb3a741d901e54f03d9fffbd96ce0fb47#1de1541bb3a741d901e54f03d9fffbd96ce0fb47"
 dependencies = [
  "num-modular",
 ]
@@ -25,7 +25,7 @@ dependencies = [
 [[package]]
 name = "dashu-int"
 version = "0.6.2"
-source = "git+https://github.com/sagemathinc/dashu?rev=64e453aad193604d80e16cd20a812c31ba982735#64e453aad193604d80e16cd20a812c31ba982735"
+source = "git+https://github.com/sagemathinc/dashu?rev=1de1541bb3a741d901e54f03d9fffbd96ce0fb47#1de1541bb3a741d901e54f03d9fffbd96ce0fb47"
 dependencies = [
  "cfg-if",
  "dashu-base",

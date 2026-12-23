@@ -59,7 +59,7 @@ const shareFolder = async (path) => {
   await until("document.querySelector('#sbfolderdlg')?.open");
   return items;
 };
-const ready = () => until("(() => { const d = document.querySelector('#sbfolderdlg'); return !!d && !/^Checking|^Listing/.test(d.querySelector('[role=status]').textContent); })()", 60000);
+const ready = () => until("(() => { const d = document.querySelector('#sbfolderdlg'); return !!d && !/^(Checking|Listing|Finding)/.test(d.querySelector('[role=status]').textContent); })()", 60000);
 const rows = () => ev("[...document.querySelectorAll('#sbfolderdlg .row input')].map((i) => [i.dataset.rel, i.checked])");
 const upload = async () => {
   await ev("(() => { document.querySelector('#sbfolderdlg .links').textContent = ''; [...document.querySelectorAll('#sbfolderdlg button')].find((b) => b.textContent === 'Upload').click(); return 1; })()");
@@ -78,8 +78,9 @@ const del = (id) => ev(`fetch('/api/share/collections/${id}', { method: 'DELETE'
 const shareId = () => ev("window.sagebrush.notebook.snapshot().share_id ?? null");
 // (the notebook's Share dialog: opened, ready to publish; then its button pressed, and what it says once done)
 const openShare = async () => {
-  await ev("(() => { const d = document.querySelector('#sharedlg'); if (d.open) d.close(); document.querySelector('#sharemenu').click(); return 1; })()");
-  await until("!document.querySelector('#shareform').hidden && !document.querySelector('#shareupload').disabled && !/^Finding|^Checking/.test(document.querySelector('#sharestatus').textContent)", 60000)
+  const g = await ev("(() => { const g = window.sagebrush.share?.generation ?? 0, d = document.querySelector('#sharedlg'); if (d.open) d.close(); document.querySelector('#sharemenu').click(); return g; })()");
+  // (this opening's own list loaded: until then the status is empty or the last opening's, and Publish does nothing)
+  await until(`window.sagebrush.share?.generation > ${g} && window.sagebrush.share.selection?.gen === window.sagebrush.share.generation && !document.querySelector('#shareform').hidden && !document.querySelector('#shareupload').disabled && !/^Finding|^Checking/.test(document.querySelector('#sharestatus').textContent)`, 60000)
     .catch(async (e) => { throw new Error(e.message + " | " + J(await ev("({ form: document.querySelector('#shareform').hidden, signin: document.querySelector('#sharesignin').hidden, status: document.querySelector('#sharestatus').textContent, checking: document.querySelector('#sharechecking').textContent, disabled: document.querySelector('#shareupload').disabled })"))); });
 };
 const publish = async () => {
