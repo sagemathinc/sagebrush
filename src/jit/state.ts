@@ -28,6 +28,8 @@ export interface Dispatcher {
   flat?: boolean;
   /** The interpreter is repeating a call that was rolled back. */
   undoing: boolean;
+  /** Compiled without the person having marked it: a NaN's object is then part of the result (see exactNaN). */
+  exact: boolean;
   bigints: number;
   why: Map<string, number>;
 }

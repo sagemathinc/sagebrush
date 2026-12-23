@@ -50,12 +50,9 @@ export interface Ctx {
   intr: boolean;
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
-  /** Original Python objects alongside unboxed arguments and results. */
-  originals?: any[];
-  original?: any;
   bigints: number;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0, originals: undefined, original: undefined });
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0 });
 
 export function rollback(c: Ctx): void {
   if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
@@ -164,11 +161,9 @@ export function unbox(k: string, x: any): any {
 /**
  * A compiled value of type `t` as the interpreter holds it (design/jit.md §2.1, re-boxing at every exit): an int is
  * never -0; a float is the runtime's (a FloatBox when integral or -0).  A union's value is boxed by its tag `k`.
+ * Numbers and tuples are new objects, whatever the interpreter would have shared; arrays are the arrays themselves.
  */
-export function box(t: Ty, v: any, k = "", original?: any, tuples?: Map<any, any>): any {
-  // A tuple instruction builds a plain array of origins. A Python tuple
-  // passed straight through already has its tuple marker and is reused.
-  if (original !== undefined && (t.k !== "tuple" || original.$t)) return original;
+export function box(t: Ty, v: any, k = "", tuples?: Map<any, any>): any {
   switch (t.k) {
     case "scalar":
       return boxScalar(tyKey(t), v);
@@ -180,8 +175,8 @@ export function box(t: Ty, v: any, k = "", original?: any, tuples?: Map<any, any
       tuples ??= new Map();
       if (tuples.has(v)) return tuples.get(v);
       const result = Obj.tuple(t.els.map((e, i) => e.k === "union"
-        ? box(e, v[i][0], v[i][1], original?.[i], tuples)
-        : box(e, v[i], "", original?.[i], tuples)));
+        ? box(e, v[i][0], v[i][1], tuples)
+        : box(e, v[i], "", tuples)));
       tuples.set(v, result);
       return result;
     }
@@ -424,10 +419,6 @@ export const H = {
     return a;
   },
   boxed: boxScalar,
-  /** Two results equal to `v` that may be one object. (An ordinary float that is not whole has no identity here.) */
-  twins(v: any, k: string): void {
-    if (k !== "f64:py" || Number.isInteger(v)) bail("two equal results that may be the same object");
-  },
   copy(a: NDArray): NDArray {
     return ndCopy(a);
   },
