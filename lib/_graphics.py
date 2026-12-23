@@ -558,13 +558,7 @@ def _tex_svg(tex):
                 elif name in ("hat", "widehat", "tilde", "widetilde", "vec", "dot", "ddot"):
                     mark = {"hat": "\u0302", "widehat": "\u0302", "tilde": "\u0303", "widetilde": "\u0303",
                             "vec": "\u20d7", "dot": "\u0307", "ddot": "\u0308"}[name]
-                    # (inside the letter's own tspan: after it, a renderer sets the mark alone, beside the letter; but
-                    # the arrow, which few text fonts have, after it: within it Chromium draws a box for both)
-                    inner = render(group(), style)
-                    end = len(inner)
-                    while name != "vec" and inner.endswith("</tspan>", 0, end):
-                        end -= 8
-                    out.append(inner[:end] + mark + inner[end:])
+                    out.append(render(group(), style) + mark)
                 elif name == "frac":
                     # inline, as a/b, grouped wherever a slash alone would
                     # read as another expression (the correctness review's CORR-578-1:
