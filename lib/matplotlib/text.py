@@ -8,6 +8,7 @@ and set_text() read and change the legend's entry or title, as matplotlib's.
     print(ax.legend().get_texts()[0].get_text())   # a
 """
 
+from matplotlib import _WEIGHTS
 
 _HA, _VA = ("center", "right", "left"), ("top", "bottom", "center", "baseline", "center_baseline")
 
@@ -16,9 +17,6 @@ _HA, _VA = ("center", "right", "left"), ("top", "bottom", "center", "baseline", 
 _SCALINGS = {"xx-small": 0.579, "x-small": 0.694, "small": 0.833, "medium": 1.0, "large": 1.200, "x-large": 1.440,
              "xx-large": 1.728, "larger": 1.2, "smaller": 0.833, None: 1.0}
 _ALIASES = {"ha": "horizontalalignment", "va": "verticalalignment", "size": "fontsize", "c": "color"}
-# (font_manager's weight_dict)
-_WEIGHTS = {"ultralight": 100, "light": 200, "normal": 400, "regular": 400, "book": 400, "medium": 500, "roman": 500,
-            "semibold": 600, "demibold": 600, "demi": 600, "bold": 700, "heavy": 800, "extra bold": 800, "black": 900}
 
 
 def _font_weight(weight, warn=True):
