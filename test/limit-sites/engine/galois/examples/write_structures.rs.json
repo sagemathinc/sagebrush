@@ -1,0 +1,12 @@
+{
+ "engine/galois/examples/write_structures.rs :: main :: # set S_0 under the maximal subgroup number mi (from 0, engine/group/tables/maximal-{}.txt) of nTk\\n\\ #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ },
+ "engine/galois/examples/write_structures.rs :: main :: for mi in 0..g.maximal.len() { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "maximal subgroups (a word, not a limit), saturating byte counts for the memory ledger (whose reservation refuses what cannot fit), sentinels and float maxima: computations, not limits"
+ }
+}

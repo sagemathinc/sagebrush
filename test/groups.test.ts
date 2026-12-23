@@ -60,6 +60,9 @@ try:
     (x^4 - 1).galois_group()
 except ValueError as e:
     print(e)
+L.<b> = NumberField(x^2 - 2); G1 = L.galois_group(); G2 = L.galois_group(proof=True)
+print(G1.proven, G1.certificate, G2.proven, G2.certificate)
+print((x - 2).galois_group(proof=True).certificate)
 `);
   assert.deepEqual(out.trim().split("\n"), [
     "['2T1', '3T2', '4T3', '5T5', '6T1']",
@@ -69,6 +72,9 @@ except ValueError as e:
     "3T2",
     "[1, 1, 2, 5, 5, 16, 7, 50, 34, 45, 8, 301] M(12) 95040",
     "the polynomial must be irreducible",
+    // (an explicit proof=True is not answered from a cached result without a certificate)
+    "True None True 2T1: the only transitive group of degree 2",
+    "1T1: the only transitive group of degree 1",
   ]);
 });
 

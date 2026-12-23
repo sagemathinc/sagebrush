@@ -53,20 +53,22 @@ fn prime_degrees_match_magma() {
 }
 
 /// The M23 polynomials of arXiv:2608.08538: Gal = 23T5 = M23.  (The descent
-/// step A23 -> M23, of index 1.3e15, is not proven: see the crate docs.)
+/// step A23 -> M23, of index 1.3e15, is proven by a certificate: see the
+/// crate docs and tests/certificate.rs.)
 #[test]
 fn m23_polynomials() {
     assert_eq!(check(include_str!("data/m23.txt"), 1), 2);
 }
 
-/// GAL-F1: proof=True (Proof::Always) refuses rather than return the
-/// unproven A23 -> M23 step.
+/// GAL-F1: proof=True (Proof::Always) proves the A23 -> M23 step (index
+/// 1.3e15) by a certificate that the independent checker accepts.
 #[test]
-fn m23_proof_always_refuses() {
+fn m23_proof_always_proves() {
     let line = include_str!("data/m23.txt").lines().find(|l| !l.starts_with('#')).unwrap();
     let coeffs: Vec<BigInt> = line.split_whitespace().nth(2).unwrap().split(',').map(|c| c.parse().unwrap()).collect();
-    let e = sagebrush_galois::galois_group_with(&coeffs, sagebrush_galois::Proof::Always).unwrap_err();
-    assert!(e.contains("proof=True"), "{}", e);
+    let g = sagebrush_galois::galois_group_with(&coeffs, sagebrush_galois::Proof::Always).unwrap();
+    assert!(g.proven, "{:?}", g.log);
+    sagebrush_galois::check::check(&coeffs, g.certificate.as_ref().unwrap()).unwrap();
 }
 
 /// GAL-F4: a constant multiple has the same Galois group.

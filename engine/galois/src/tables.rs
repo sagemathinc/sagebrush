@@ -158,3 +158,38 @@ fn seeds_raw(n: usize) -> &'static str {
         _ => "",
     }
 }
+
+/// The orbit structure of the certificates (prove.rs) for the maximal
+/// subgroup number mi (from 0) of nTk: a set S_0 of points (from 1) whose
+/// orbit under the subgroup is not invariant under nTk, the smallest such
+/// orbit, from tables/structures-<n>.txt (degrees 13, 17, 19, 23; smaller
+/// degrees are searched when needed).
+pub fn structure_seed(n: usize, k: usize, mi: usize) -> Option<&'static str> {
+    static SEEDS: [OnceLock<std::collections::HashMap<(usize, usize), &'static str>>; MAX_DEGREE + 1] = [const { OnceLock::new() }; MAX_DEGREE + 1];
+    if n > MAX_DEGREE {
+        return None;
+    }
+    let text = structures_raw(n);
+    SEEDS[n]
+        .get_or_init(|| {
+            body(text)
+                .filter_map(|l| {
+                    let (key, seed) = l.split_once(';')?;
+                    let (k, mi) = key.trim().split_once(':')?;
+                    Some(((k.parse().ok()?, mi.parse().ok()?), seed.trim()))
+                })
+                .collect()
+        })
+        .get(&(k, mi))
+        .copied()
+}
+
+fn structures_raw(n: usize) -> &'static str {
+    match n {
+        13 => include_str!("../tables/structures-13.txt"),
+        17 => include_str!("../tables/structures-17.txt"),
+        19 => include_str!("../tables/structures-19.txt"),
+        23 => include_str!("../tables/structures-23.txt"),
+        _ => "",
+    }
+}

@@ -1,0 +1,32 @@
+{
+ "engine/galois/src/meter.rs ::  :: pub const OVER: &str = \"certificate skipped: over the WhenCheap budget\"; #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/meter.rs :: products_cost_by_their_shape :: assert!(product_units(u64::MAX / 2, u64::MAX / 2) > 0); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/meter.rs :: the_budget_refuses_past_its_units_and_is_restored :: fn the_budget_refuses_past_its_units_and_is_restored() { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/meter.rs :: the_budget_refuses_past_its_units_and_is_restored :: let (inner, inner_over) = with_budget(None, || { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/meter.rs :: the_budget_refuses_past_its_units_and_is_restored :: let (r, over) = with_budget(Some(1000), || { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ },
+ "engine/galois/src/meter.rs :: with_budget :: pub fn with_budget<T>(units: Option<u64>, f: impl FnOnce() -> T) -> (T, bool) { #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "Proof::WhenCheap's work budget for its optional certificate (a multiple of the descent's own work, in meter units), its test switch, tests and benchmark column: over it the same group is returned, unproven, and the log says so; nothing is refused, and Proof::Always (proof=True) has no budget"
+ }
+}

@@ -2223,8 +2223,10 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             };
             let g = sagebrush_galois::galois_group_with(&f, proof)?;
             let t = &sagebrush_galois::tables::transitive_groups(g.degree)[g.number - 1];
+            // (the certificate itself can be megabytes of integers: its summary)
+            let certificate = g.certificate.as_ref().map(|c| c.summary());
             Ok(json!({ "n": g.degree, "k": g.number, "order": g.order.to_string(), "name": g.name, "proven": g.proven,
-                       "log": g.log, "gens": perm_json(&t.gens) }))
+                       "log": g.log, "gens": perm_json(&t.gens), "certificate": certificate }))
         }
         "transitive_group" => {
             let n = size(v, "n", None, 1 << 20)?;
