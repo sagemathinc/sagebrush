@@ -284,7 +284,7 @@ export async function viewer(c: ViewContext) {
       const v = await confirmedOf(id);
       // (a first visit's notebook kept off sync (sync-kept.ts): placed as if its create were waiting, so a confirmed
       // entry of its name makes it `name (2)` here, and it is never taken for one the server lost)
-      // (only where it was made or put so: one a tab of an older build moved is let go where it is)
+      // (only where it was made or put so: one a tab of an older build moved stays where it is)
       const made = v.kind === "none" && local?.kind === "notebook" ? keptAt(local) : undefined;
       if (!local || !made || !(kept ??= new Set(await keptIn(meta))).has(id)) return { v: await inFolder(v, local), intent: false, content: false, unsent: mine.unsent };
       mine = { ...mine, any: true, journal: { ns: journalNs, id, parent: "", name: made + ".ipynb", kind: local.kind, trashed: false } };

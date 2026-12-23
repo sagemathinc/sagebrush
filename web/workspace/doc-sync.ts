@@ -124,7 +124,14 @@ export class DocSync {
         const link = this.link, conn = this.conn;
         if (!link) return;
         try {
-          if (await link.kept?.(id)) continue;
+          // (not known, its list unread: held as after a refusal that passes, and asked again; never a stop)
+          let kept: boolean | undefined;
+          try { kept = await link.kept?.(id); } catch (e) {
+            console.warn("sync: whether a notebook is kept off sync wasn't read, asked again shortly:", e);
+            this.refused(id, { code: "busy" }, conn);
+            return;
+          }
+          if (kept) continue;
           // (each request admitted by live(): a pull that held or stopped the notebook, or a dropped connection, ends
           // the flight before anything more is asked (the correctness review's CORR-2C3-1))
           if (await this.pull(id, startHere, link, conn)) await this.send(id, link, conn);

@@ -12,10 +12,13 @@
 //   after each and when it starts, which covers those made while none ran), or any op of this browser's on it
 //   (Workspace.log).  Both take it off the list and log its `create`, in one transaction, so it goes up from there as a
 //   new notebook does, whichever tab holds the connection.
+// - One in Trash (alone or in a folder: a tab of an older build put it there, which knows no such list) stays on the list
+//   wherever it is: nothing is made up for the account, which never had it.  Emptied from Trash, it is gone; brought back
+//   to where it was, it is as before; brought back anywhere else, its `create` is logged there.
 import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
-import { nameOf, parentOf, splitExt } from "./paths";
+import { TRASH, nameOf, parentOf, splitExt, within } from "./paths";
 import { IdbStore, bytesHash, openHistoryDb } from "../notebook/stores.js";
 import { readCursor, readSync } from "../notebook/journal-rows.js";
 
@@ -37,6 +40,8 @@ export const putKept = (meta: IDBObjectStore, refs: string[]) => { if (refs.leng
 // (the fields a notebook's record, and a cell of it, have before anyone does anything: another one is a change)
 const RECORD = new Set(["id", "name", "mode", "cells", "rev", "updated", "historyAutosaveId", "j", "hash", "unjournaled", "at", "from", "proof"]);
 const CELL = new Set(["id", "type", "code", "outputs", "n"]);
+// (its name, or the same with the number sync's view gave the file: the page may not have retitled it yet, or not again)
+const titled = (name: unknown, made: string) => typeof name === "string" && name.replace(/( \(\d+\))+$/, "") === made;
 const only = (o: object, keys: Set<string>) => Object.keys(o).every((k) => keys.has(k));
 
 /** The name a notebook at `e` was made with, if that is where it was made, or where sync's view then put it (`name (k)`,
@@ -50,7 +55,10 @@ export function keptAt(e: Entry): string | undefined {
 async function cellsAsMade(doc: { mode?: string; cells?: unknown } | undefined, want: { mode: string; sha256: string }): Promise<boolean> {
   if (!doc || doc.mode !== want.mode || !Array.isArray(doc.cells)) return false;
   let n = 0;
+  const ids = new Set<unknown>();
   for (const c of doc.cells) {
+    if (typeof c?.id !== "string" || !c.id || ids.has(c.id) || typeof c.code !== "string") return false;
+    ids.add(c.id);
     if (!only(c, CELL) || (c.outputs !== undefined && !(Array.isArray(c.outputs) && c.outputs.length === 0))) return false;
     if (c.type === undefined) n++;
     // (its number as shown, given at the first save: its place among the code cells)
@@ -64,12 +72,12 @@ async function asMade(w: Workspace, e: Entry | undefined, first = false): Promis
   if (!w.main || e?.kind !== "notebook" || !e.ref || e.trashed || e.remote || e.missing) return false;
   const made = keptAt(e);
   if (!made) return false;
-  const want = MADE[made], base = splitExt(nameOf(e.path))[0];
+  const want = MADE[made];
   const [rec, waiting] = await inTx(w.main, ["notebooks", "pendingHistory"], "readonly", (tx) => Promise.all([
     req(tx.objectStore("notebooks").get(e.ref!)),
     req(tx.objectStore("pendingHistory").getAll(IDBKeyRange.bound([e.ref!], [e.ref!, []]))),
   ])) as [Record<string, any> | undefined, { base?: any; doc?: any }[]];
-  if (!rec || !only(rec, RECORD) || ![made, base, e.renamed && splitExt(nameOf(e.renamed.to))[0]].includes(rec.name) || !(await cellsAsMade(rec, want))) return false;
+  if (!rec || !only(rec, RECORD) || rec.id !== e.ref || !titled(rec.name, made) || !(await cellsAsMade(rec, want))) return false;
   // (a save whose version is still to be made, as the page's own first one is for a moment: of these same cells)
   for (const p of waiting) if (!(await cellsAsMade(p.base, want)) || !(await cellsAsMade(p.doc, want))) return false;
   // (its history: the version it was made with, and, once notebooks' contents sync here, the synced history's root; an
@@ -87,10 +95,12 @@ async function asMade(w: Workspace, e: Entry | undefined, first = false): Promis
   } finally { hdb.close(); }
 }
 
-/** Lets a kept notebook sync unless it is still as it was made: a read that fails lets it too. */
+const entryOf = (w: Workspace, ref: string) => inTx(w.ws, "entries", "readonly", async (tx) => (await entriesOf(tx)).byIdent(ref));
+/** Lets a kept notebook sync unless it is still as it was made, or in Trash: a read that fails lets it too. */
 async function recheck(w: Workspace, ref: string): Promise<void> {
   try {
-    if (await asMade(w, await inTx(w.ws, "entries", "readonly", async (tx) => (await entriesOf(tx)).byIdent(ref)))) return;
+    const e = await entryOf(w, ref);
+    if ((e && within(e.path, TRASH)) || (await asMade(w, e))) return;
   } catch (e) {
     console.warn("sync: the first visit's notebook not read, so it syncs as any other:", e);
   }
@@ -110,16 +120,16 @@ export async function pickKept(w: Workspace): Promise<Picked> {
       return { list: await keptIn(meta), before: keys.some((k) => k.endsWith(":scanned")) };
     });
     for (const ref of list) await recheck(w, ref);
-    let upTo = 0;
     const found: string[] = [];
     for (const name of before ? [] : Object.keys(MADE)) {
       const e = await w.stat(`/${name}.ipynb`);
       if (e?.ref && !list.includes(e.ref) && (await asMade(w, e, true))) found.push(e.ref);
     }
     // (moved, put in Trash and back, …: any op of this browser's on it but the one that made it)
-    const made = new Map<string, number>();
-    for (let page: Op[]; found.length && (page = await w.opsPage(upTo, 500)).length; upTo = page[page.length - 1].seq!)
-      for (const o of page) if (o.ref && found.includes(o.ref) && o.origin !== "server") made.set(o.ref, (made.get(o.ref) ?? 0) + (o.op === "adopt" ? 1 : 2));
+    // (those up to the latest now, however many are logged meanwhile: keepPicked looks at the later ones, once)
+    const made = new Map<string, number>(), upTo = found.length ? await w.lastSeq() : 0;
+    for (let at = 0, page: Op[]; at < upTo && (page = await w.opsPage(at, 500)).length; at = page[page.length - 1].seq!)
+      for (const o of page) if (o.seq! <= upTo && o.ref && found.includes(o.ref) && o.origin !== "server") made.set(o.ref, (made.get(o.ref) ?? 0) + (o.op === "adopt" ? 1 : 2));
     return { found: found.filter((r) => made.get(r) === 1), upTo };
   } catch (e) {
     console.warn("sync: the first visit's notebook not read, so it syncs as any other:", e);
@@ -134,11 +144,14 @@ export async function keepPicked(tx: IDBTransaction, p: Picked): Promise<void> {
   putKept(meta, [...still, ...p.found.filter((r) => !since.some((o) => o.ref === r && o.origin !== "server"))]);
 }
 
-const channelOf = (w: Workspace) => new BroadcastChannel("sagebrush-first-visit:" + w.ws.name);
+// (a browser without BroadcastChannel: this tab's own watches are told, as the workspace's changes are)
+const channelOf = (w: Workspace) => (typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-first-visit:" + w.ws.name) : null);
+const here = new WeakMap<Workspace, Set<() => void>>();
 /** Every tab's watch told to look at the list, and each one on it, again (by the connection's holder, once its capture
  * has ended). */
 export function tellKept(w: Workspace) {
   const ch = channelOf(w);
+  if (!ch) return here.get(w)?.forEach((f) => f());
   ch.postMessage(1);
   ch.close();
 }
@@ -151,7 +164,7 @@ const AGAIN_MS = 5000;
  * `released`: told when one no longer is on the list, whoever took it off; `waiting`: how many should sync and couldn't
  * be let yet.  Returns how to stop. */
 export function watchKept(w: Workspace, released: (ref: string) => void, waiting: (n: number) => void): () => void {
-  const subs = new Map<string, () => void>(), failed = new Map<string, ReturnType<typeof setTimeout>>();
+  const subs = new Map<string, { off: () => void; at?: string }>(), failed = new Map<string, ReturnType<typeof setTimeout>>();
   let over = false;
   // (`f` for `what`, tried again until it works; subscribed before the first look, so a save made meanwhile is seen by
   // one or the other)
@@ -173,28 +186,34 @@ export function watchKept(w: Workspace, released: (ref: string) => void, waiting
     if (subs.has(ref)) await recheck(w, ref);
   });
   const list = (again: (ref: string) => boolean) => attempt("", async () => {
-    const refs = await keptNow(w);
+    const refs = await keptNow(w), at = new Map<string, string | undefined>();
+    // (one that can't be read is looked at, which lets it go)
+    for (const ref of refs) at.set(ref, await entryOf(w, ref).then((e) => e?.path, () => ""));
     if (over) return;
-    for (const [ref, off] of [...subs]) if (!refs.includes(ref)) {
-      off();
+    for (const [ref, s] of [...subs]) if (!refs.includes(ref)) {
+      s.off();
       subs.delete(ref);
       released(ref);
     }
     for (const ref of refs) {
-      const had = subs.has(ref);
-      if (!had) subs.set(ref, new IdbStore(w.main!, ref).subscribe(() => void look(ref)));
-      if (!had || again(ref)) void look(ref);
+      const had = subs.get(ref), s = had ?? { off: new IdbStore(w.main!, ref).subscribe(() => void look(ref)) }, was = s.at;
+      subs.set(ref, s);
+      s.at = at.get(ref);
+      // (elsewhere now, by no op on it: its folder was moved, or taken out of Trash)
+      if (!had || s.at !== was || again(ref)) void look(ref);
     }
   });
   // (an op on one that left it on the list: an older build's tab renamed it, or put it in Trash)
-  const unwatch = w.watch((c) => void list((ref) => c.ops.some((o) => o.ref === ref && o.origin !== "server"))), ch = channelOf(w);
-  ch.onmessage = () => void list(() => true);
+  const unwatch = w.watch((c) => void list((ref) => c.ops.some((o) => o.ref === ref && o.origin !== "server"))), ch = channelOf(w), all = () => void list(() => true);
+  if (ch) ch.onmessage = all;
+  else here.set(w, (here.get(w) ?? new Set()).add(all));
   void list(() => false);
   return () => {
     over = true;
     unwatch();
-    ch.close();
+    ch?.close();
+    here.get(w)?.delete(all);
     for (const t of failed.values()) clearTimeout(t);
-    for (const off of subs.values()) off();
+    for (const s of subs.values()) s.off();
   };
 }

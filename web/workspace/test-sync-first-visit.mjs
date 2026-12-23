@@ -433,7 +433,7 @@ const CASES = {
       if (await E.ev(`document.querySelector("#cells textarea").readOnly`)) { const other = E === A ? O : A; await other.ev(`document.querySelector('[data-f="new"]')?.click()`); await E.until(`!document.querySelector("#cells textarea").readOnly`, 30_000); }
       const shown = await E.ev(`document.querySelectorAll("#cells .cell").length`);
       k.say(shown === 5 && (await type(E, 0, "typed = 1")), `${where}: edited there`);
-      if (where === "the older page, alone") { await sleep(6000); console.log(`note: older page alone: the account has ${sent()} of it, its line says ${J(await O.syncLine())}`); await A.go(); }
+      if (where === "the older page, alone") { await sleep(6000); console.log(`note: older page alone: the account lists ${sent()} of it, its contents ${ref.accounts.get(k.account).docs.has(own) ? "there, under no name" : "not there"}, its line says ${J(await O.syncLine())}`); await A.go(); }
       const up = await until(() => sent() > 0);
       await sleep(3000);
       k.say(up && sent() === 1, `${where}: uploaded, once, with the older tab still open (${sent()} times, ${J(held(k.account))})`);
@@ -457,13 +457,17 @@ const CASES = {
     // (put in Trash there, and that tab closed; this build's page reloaded, it is restored and edited)
     for (const reload of [true, false]) {
       const B = await k.browser(reload ? "B" : "C"); await k.on(B);
-      const b = (await which(B))[WELCOME][0], O = await old(B);
+      // (its own, which the second one here lists beside the account's: that one is the first's, uploaded by its edit)
+      const [b, own] = await B.ev(`${W}.list("/").then((l) => l.find((e) => e.kind === "notebook" && !e.remote)).then((e) => [e.ref, e.path])`), O = await old(B);
+      k.say(own === (reload ? WELCOME : SECOND), `kept back, listed as ${own}`);
       if (reload) await B.send("Page.navigate", { url: "about:blank" });
-      await O.ev(`${W}.remove("/Welcome.ipynb").then(() => 1)`);
+      await O.ev(`${W}.remove(${J(own)}).then(() => 1)`);
       await sleep(1000);
       await close(B, O);
       if (reload) await B.go();
-      k.say(await until(() => /^\/Trash\//.test(at(b) ?? "")), `put in Trash in the older tab${reload ? ", this build's page opened after" : ""}: in the account's Trash (${at(b)})`);
+      await sleep(3000);
+      k.say(at(b) === null, `put in Trash in the older tab${reload ? ", this build's page opened after" : ""}: in Trash here, the account told nothing of it (${at(b)})`);
+      k.say(await B.ev(`${W}.list("/Trash").then((l) => l.some((e) => e.ref === ${J(b)}))`), "and still in Trash here");
       const back = await B.ev(`${W}.list("/Trash").then((l) => ${W}.restore(l.find((e) => e.ref === ${J(b)}).path)).then((e) => e.path)`);
       await B.until(row(back));
       await B.ev(`[...document.querySelectorAll("#wssidebar .frow[data-sel]")].find((r) => r.dataset.path === ${J(back)})?.click()`);
