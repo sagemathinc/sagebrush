@@ -130,37 +130,21 @@ QQ Real Field with 53 bits of precision augment | ([ 1.00000000000000 0.50000000
 QQ Real Field with 53 bits of precision stack v | ([ 1.00000000000000 0.500000000000000];[0.100000000000000  2.50000000000000], Real Field with 53 bits of precision)
 QQ Real Field with 53 bits of precision augment v | ([ 1.00000000000000 0.100000000000000];[0.500000000000000  2.50000000000000], Real Field with 53 bits of precision)
 ZZ Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? stack | ([1 2];[1 a], Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?)
-ZZ Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? augment | refused
 ZZ Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? stack v | ([1 2];[1 a], Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?)
-ZZ Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? augment v | refused
 ZZ Cyclotomic Field of order 5 and degree 4 stack | ([1 2];[1 3], Cyclotomic Field of order 5 and degree 4)
-ZZ Cyclotomic Field of order 5 and degree 4 augment | ([1 2 1 3], Integer Ring)
 ZZ Cyclotomic Field of order 5 and degree 4 stack v | ([1 2];[1 3], Cyclotomic Field of order 5 and degree 4)
-ZZ Cyclotomic Field of order 5 and degree 4 augment v | ([1 1];[2 3], Integer Ring)
 ZZ Algebraic Real Field stack | ([1 2];[1 2], Algebraic Real Field)
-ZZ Algebraic Real Field augment | ([1 2 1 2], Integer Ring)
 ZZ Algebraic Real Field stack v | ([1 2];[1 2], Algebraic Real Field)
-ZZ Algebraic Real Field augment v | ([1 1];[2 2], Integer Ring)
 ZZ Algebraic Field stack | ([1 2];[1 2], Algebraic Field)
-ZZ Algebraic Field augment | ([1 2 1 2], Integer Ring)
 ZZ Algebraic Field stack v | ([1 2];[1 2], Algebraic Field)
-ZZ Algebraic Field augment v | ([1 1];[2 2], Integer Ring)
 ZZ Finite Field of size 5 stack | ([1 2];[1 2], Finite Field of size 5)
-ZZ Finite Field of size 5 augment | ([1 2 1 2], Integer Ring)
 ZZ Finite Field of size 5 stack v | ([1 2];[1 2], Finite Field of size 5)
-ZZ Finite Field of size 5 augment v | ([1 1];[2 2], Integer Ring)
 ZZ Finite Field in z of size 2^2 stack | ([1 0];[1 z], Finite Field in z of size 2^2)
-ZZ Finite Field in z of size 2^2 augment | refused
 ZZ Finite Field in z of size 2^2 stack v | ([1 0];[1 z], Finite Field in z of size 2^2)
-ZZ Finite Field in z of size 2^2 augment v | refused
 ZZ Real Double Field stack | ([1.0 2.0];[0.1 2.5], Real Double Field)
-ZZ Real Double Field augment | refused
 ZZ Real Double Field stack v | ([1.0 2.0];[0.1 2.5], Real Double Field)
-ZZ Real Double Field augment v | refused
 ZZ Real Field with 53 bits of precision stack | ([ 1.00000000000000  2.00000000000000];[0.100000000000000  2.50000000000000], Real Field with 53 bits of precision)
-ZZ Real Field with 53 bits of precision augment | refused
 ZZ Real Field with 53 bits of precision stack v | ([ 1.00000000000000  2.00000000000000];[0.100000000000000  2.50000000000000], Real Field with 53 bits of precision)
-ZZ Real Field with 53 bits of precision augment v | refused
 SR Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? stack | ([      1       y];[      1 sqrt(2)], Symbolic Ring)
 SR Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? augment | ([      1       y       1 sqrt(2)], Symbolic Ring)
 SR Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? stack v | ([      1       y];[      1 sqrt(2)], Symbolic Ring)

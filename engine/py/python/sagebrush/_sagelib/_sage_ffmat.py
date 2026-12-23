@@ -1021,6 +1021,16 @@ def _meet_ring(R, S):
         return None
 
 
+def _vector_matrix(v, column=False):
+    """The vector v as a matrix of one row, or of one column."""
+    from _sage_matrix import Matrix, _plain_base
+    rows, n = ([[x] for x in v], 1) if column else ([list(v)], len(v))
+    S = _vec_base(v)
+    if _is_ff(S):
+        return FFMatrix(S, rows, n)
+    return Matrix(S if _plain_base(S) else _sa().SR, rows, n)
+
+
 def _joined(A, B, how):
     """A.augment(B) or A.stack(B) (how the method's name) for matrices A and
     B, over the ring where their base rings meet (_vector_pushout), Sage's
@@ -1053,6 +1063,8 @@ def _joined(A, B, how):
         sage: matrix(ZZ, [[1]]).augment(matrix(QQ, [[1/2]]))  # sagebrush only
         [  1 1/2]
     """
+    if not hasattr(B, "dimensions"):
+        raise TypeError("a matrix must be %s" % ("augmented with another matrix, or a vector" if how == "augment" else "stacked with another matrix or a vector"))
     a, b = A.dimensions(), B.dimensions()
     k = 0 if how == "augment" else 1
     if a[k] != b[k]:
@@ -3555,9 +3567,9 @@ class FFMatrix:
             sage: matrix(GF(2), [[1, 0]]).augment(matrix(GF(2), [[1]]))
             [1 0 1]
         """
-        if isinstance(other, FFVector):
+        if _vec_base(other) is not None:
             # (one column, also of no rows: a vector of length 0 adds one)
-            other = FFMatrix(other._base, [[x] for x in other], 1)
+            other = _vector_matrix(other, column=True)
         return _joined(self, other, "augment")
 
     def stack(self, other):
@@ -3569,8 +3581,13 @@ class FFMatrix:
             [1 0]
             [0 1]
         """
-        if isinstance(other, FFVector):
-            other = FFMatrix(other._base, [other._e])
+        S = _vec_base(other)
+        if S is not None:
+            if len(other) != self._ncols:
+                raise TypeError("number of columns must be the same, not %d and %d" % (self._ncols, len(other)))
+            other = _vector_matrix(other)
+            if not _loose(other) and _meet_ring(self._base, S) is None:
+                raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._base, S))
         return _joined(self, other, "stack")
 
     def base_extend(self, R):
