@@ -285,3 +285,25 @@ for k in QQ, QuadraticField(2,'g'), CyclotomicField(3), c.parent(), GF(7):
             print("symbolic", name, f())
         except TypeError:
             print("symbolic", name, "TypeError")
+# A symbolic entry is in a field of rational functions only by the field's own variable.
+S, s, t = SR.var('S'), SR.var('s'), SR.var('t')
+for k in QuadraticField(2,'g'), c.parent(), CyclotomicField(3), GF(7):
+    L = Frac(k['t'])
+    for name, f in (("other", lambda: L(S)), ("own", lambda: L(t)), ("both", lambda: L(S+t)), ("denominator", lambda: L(1,S)), ("own denominator", lambda: L(1,t+1)), ("constant", lambda: L(S-S+t-t))):
+        try:
+            print("converted", name, f())
+        except (TypeError, NotImplementedError):
+            print("converted", name, False)
+for k in QuadraticField(2,'g'), c.parent():
+    L = Frac(k['t'])
+    for name, f in (("two", lambda: vector(L,[S,s])), ("one", lambda: vector(L,[S,1])), ("sum", lambda: vector(L,[1,S+t])), ("dictionary", lambda: vector(L,{0:S,1:s})), ("own", lambda: vector(L,[t,t^2+1])), ("field's", lambda: vector(L,[L.gen(),1]))):
+        try:
+            print("explicit field", name, f())
+        except (TypeError, NotImplementedError):
+            print("explicit field", name, False)
+L = Frac(GF(9,'g')['t'])
+for name, f in (("other", lambda: L(S)), ("both", lambda: L(S+t)), ("denominator", lambda: L(1,S))):
+    try:
+        print("over GF(9)", name, f())
+    except TypeError:
+        print("over GF(9)", name, False)

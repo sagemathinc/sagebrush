@@ -90,6 +90,11 @@ class _FractionField(_ParentMethods):
             # (F(1/2) is 1/2 in Frac(ZZ[x]))
             q = _F(num)
             return FractionFieldElement(R(q.numerator), R(q.denominator))
+        for e in (num, den):
+            if (isinstance(e, _sa()._Expr) and type(R.gen()).__name__ in _UNIVARIATE
+                    and any(str(v) != R.variable_name() for v in e.variables())):
+                # (R's own conversion reads any one symbol as its variable: x and y would both be t)
+                raise TypeError("unable to convert %s to an element of %r" % (e, self))
         num = R(num) if not _is_poly(num, R) else num
         den = R(1) if den is None else (R(den) if not _is_poly(den, R) else den)
         return FractionFieldElement(num, den)
