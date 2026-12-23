@@ -36,3 +36,8 @@ q(max(o)); q(min(o)); q(range(o)); q(max(o[1:2])); q(range(o[1:2], na.rm = TRUE)
 f <- factor(c("b", NA, "a", NA), exclude = NULL); d <- data.frame(f = f, n = 1:4)
 d; d[order(d$f), ]; subset(d, is.na(f)); aggregate(n ~ f, data = d, FUN = sum); aggregate(d$n, by = list(g = f), FUN = sum)
 model.matrix(~ f); model.matrix(~ f - 1)
+#-- nalev-verbs
+f <- factor(c("b", NA, "a", NA), exclude = NULL); o <- factor(c("b", NA, "a"), levels = c(NA, "b", "a"), exclude = NULL, ordered = TRUE)
+sort(f); sort(f, decreasing = TRUE); order(f); order(f, decreasing = TRUE); rev(f); rep(f, 2); rep(o, each = 2)
+head(f, 2); tail(f, 1); unique(f); duplicated(f); match(NA, f); match(f, c("b", NA)); f %in% NA; paste(f, "k")
+table(f); table(o, useNA = "always"); summary(f); str(o); seq_along(f); identical(f, factor(f, exclude = NULL))

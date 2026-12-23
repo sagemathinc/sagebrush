@@ -53,6 +53,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "     f n\n1    b 1\n2 <NA> 2\n3    a 3\n4 <NA> 4\n     f n\n3    a 3\n1    b 1\n2 <NA> 2\n4 <NA> 4\n[1] f n\n<0 rows> (or 0-length row.names)\n     f n\n1    a 3\n2    b 1\n3 <NA> 6\n     g x\n1    a 3\n2    b 1\n3 <NA> 6\n  (Intercept) fb fNA\n1           1  1   0\n2           1  0   1\n3           1  0   0\n4           1  0   1\nattr(,\"assign\")\n[1] 0 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$f\n[1] \"contr.treatment\"\n\n  fa fb fNA\n1  0  1   0\n2  0  0   1\n3  1  0   0\n4  0  0   1\nattr(,\"assign\")\n[1] 1 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$f\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "nalev-verbs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a    b    <NA> <NA>\nLevels: a b <NA>\n[1] <NA> <NA> b    a   \nLevels: a b <NA>\n[1] 3 1 2 4\n[1] 2 4 1 3\n[1] <NA> a    <NA> b   \nLevels: a b <NA>\n[1] b    <NA> a    <NA> b    <NA> a    <NA>\nLevels: a b <NA>\n[1] b    b    <NA> <NA> a    a   \nLevels: <NA> < b < a\n[1] b    <NA>\nLevels: a b <NA>\n[1] <NA>\nLevels: a b <NA>\n[1] b    <NA> a   \nLevels: a b <NA>\n[1] FALSE FALSE FALSE  TRUE\n[1] 2\n[1]  1  2 NA  2\n[1] FALSE  TRUE FALSE  TRUE\n[1] \"b k\"  \"NA k\" \"a k\"  \"NA k\"\nf\n   a    b <NA> \n   1    1    2 \no\n<NA>    b    a \n   1    1    1 \n   a    b <NA> \n   1    1    2 \n Ord.factor w/ 3 levels NA<\"b\"<\"a\": 2 1 3\n[1] 1 2 3 4\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/fac/test_14.R",
