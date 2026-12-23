@@ -247,7 +247,8 @@ def element(x, i, call, exact):
 
 def stop_error(sess, call, args):
     """The error of stop(...) with any atomic arguments, call. or domain."""
-    from .conditions import _stop_error, as_vector
+    from .conditions import as_vector
+    from .errors import _stop_error
     from .strings import CHAR_BYTES, _as_chars
     show_call, parts, domain = True, [], None
     for name, v in args:

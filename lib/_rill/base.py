@@ -1947,6 +1947,8 @@ def _lazy(module, name):
             from .messages import ENTRIES
         elif module == "tries":
             from .tries import ENTRIES
+        elif module == "errors":
+            from .errors import ENTRIES
         elif module == "conditions":
             from .conditions import ENTRIES
         elif module == "assertions":
@@ -3358,7 +3360,7 @@ warningCondition_ = _lazy("conditions", "warningCondition")
 BUILTINS["warningCondition"] = warningCondition_
 signalCondition_ = _lazy("conditions", "signalCondition")
 BUILTINS["signalCondition"] = signalCondition_
-stop_ = _lazy("conditions", "stop")
+stop_ = _lazy("errors", "stop")
 BUILTINS["stop"] = stop_
 withCallingHandlers_ = _lazy("conditions", "withCallingHandlers")
 BUILTINS["withCallingHandlers"] = withCallingHandlers_

@@ -5,9 +5,11 @@ import contextlib
 
 from . import fmt
 from .eval import (INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, EnvFrame, NotSupported, RError, Shortened, _aliased,
-                   _DefaultCall, _is_forcing, is_plain, method_call)
+                   _AliasCall, _DefaultCall, _is_forcing, is_plain, method_call, plain_error)
 from .values import ANONYMOUS, HIDDEN, HIDDEN_CALL, INNER, UNKNOWN, HiddenCall, Lang, RVector, ShownCall, Sym
 
+# (the classes of stop()'s error)
+ERROR = ("simpleError", "error", "condition")
 # the calls the evaluator keeps condition handlers and restarts for (conditions.py)
 HANDLING = frozenset(("tryCatch", "withCallingHandlers", "withRestarts"))
 
@@ -182,7 +184,7 @@ def warn(sess, message, call, caller):
     else:
         full = message
     if sess.handlers is not None:
-        from .conditions import clipped, warned
+        from .conditions import warned
         if warned(sess, message if caller is None else clipped(full), call, caller is False):
             return
     sess.queue_warning(message, call)
@@ -429,3 +431,52 @@ def report(sess, err, fail):
         text += "In addition: " + _warning_lines(sess)
         sess.warnings = []
     return fail(err.message, text)
+
+
+def own_frame(call):
+    """stop()'s frame on the "Calls:" line, which R leaves off when it is named stop, and no other: s <- stop,
+    lapply(x, stop)."""
+    alias = getattr(call, "alias", "stop")
+    return None if alias == "stop" else (alias,)
+
+
+def stop(sess, call, args):
+    """stop(): its arguments' text the message of an error, under the call of the function stop() is called from; a
+    condition alone is signalled itself, and ends the program as an error whatever its classes."""
+    parts = [v for tag, v in args if tag not in ("call.", "domain")]
+    if len(parts) == 1 and type(parts[0]) is not RVector:
+        from .conditions import is_condition, stop_condition
+        if is_condition(parts[0]):
+            raise stop_condition(sess, call, args, parts[0])
+    if all(name is None and type(v) is RVector and v.type == "character" and not v.attrs and len(v.data) == 1
+           and v.data[0] is not None for name, v in args):
+        # (plain strings, the usual call)
+        from . import mem
+        from .strings import CHAR_BYTES
+        with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * sum(len(v.data[0]) for _, v in args)):
+            raise _stop_error(sess, call, "".join([v.data[0] for _, v in args]), True)
+    from .rare import stop_error
+    raise stop_error(sess, call, args)
+
+
+def clipped(text):
+    """The message of stop(text)'s or warning(text)'s condition: its first 8190 bytes, whole characters (R 4.5.3)."""
+    if len(text) > 2047 and len(text.encode("utf-8", "surrogatepass")) > 8190:
+        return text.encode("utf-8", "surrogatepass")[:8190].decode("utf-8", "ignore")
+    return text
+
+
+def _stop_error(sess, call, text, show_call):
+    text = clipped(text)
+    where = stop_call(sess) if show_call else None
+    if not show_call or where is INSIDE_R or where is ANONYMOUS:
+        err = plain_error(text)
+        err.no_call = not show_call
+    else:
+        err = RError(text, where)
+    err.depth, err.kind = 2, ERROR
+    err.frames = own_frame(call)
+    return err
+
+
+ENTRIES = {"stop": stop}

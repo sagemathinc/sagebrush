@@ -26,12 +26,13 @@ from .eval import (INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caugh
 from .values import (ANONYMOUS, INNER, NULL, UNKNOWN, HiddenCall, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, UNKNOWN_FIELD, call,
                      chr_, sym, user_marked)
 
+from .errors import ERROR, clipped, own_frame
+
 # (how many evaluations may be running on the host's own stack when a builtin's warning is offered to handlers, on
 # another: one more than the host has room for would be an error R doesn't have.  Ours, for the host's stack: without
 # it, a warning's handler that warns again, each inside the last, reaches the end at 120 to 150 in CPython, and not by
 # 300 in the CLI's engine)
 NESTED_HANDLERS = 100
-ERROR = ("simpleError", "error", "condition")
 WARNING = ("simpleWarning", "warning", "condition")
 MESSAGE = ("simpleMessage", "message", "condition")
 # the primitives whose own call an error or a warning of theirs names
@@ -823,53 +824,13 @@ def as_error(condition):
     return err
 
 
-def own_frame(call):
-    """stop()'s frame on the "Calls:" line, which R leaves off when it is named stop, and no other: s <- stop,
-    lapply(x, stop)."""
-    alias = getattr(call, "alias", "stop")
-    return None if alias == "stop" else (alias,)
-
-
-def stop(sess, call, args):
-    """stop(): its arguments' text the message of an error, under the call of the function stop() is called from; a
-    condition alone is signalled itself, and ends the program as an error whatever its classes."""
-    parts = [v for tag, v in args if tag not in ("call.", "domain")]
-    if len(parts) == 1 and is_condition(parts[0]):
-        condition = without_methods(sess, parts[0])
-        if len(args) > 1:
-            sess.warn("additional arguments ignored in stop()", call if _plain(call) else ANONYMOUS)
-        err = as_error(condition)
-        err.depth = 1
-        err.frames = own_frame(call)
-        raise err
-    if all(name is None and type(v) is RVector and v.type == "character" and not v.attrs and len(v.data) == 1
-           and v.data[0] is not None for name, v in args):
-        # (plain strings, the usual call)
-        from . import mem
-        from .strings import CHAR_BYTES
-        with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * sum(len(v.data[0]) for _, v in args)):
-            raise _stop_error(sess, call, "".join([v.data[0] for _, v in args]), True)
-    from .rare import stop_error
-    raise stop_error(sess, call, args)
-
-
-def clipped(text):
-    """The message of stop(text)'s or warning(text)'s condition: its first 8190 bytes, whole characters (R 4.5.3)."""
-    if len(text) > 2047 and len(text.encode("utf-8", "surrogatepass")) > 8190:
-        return text.encode("utf-8", "surrogatepass")[:8190].decode("utf-8", "ignore")
-    return text
-
-
-def _stop_error(sess, call, text, show_call):
-    text = clipped(text)
-    from .errors import stop_call
-    where = stop_call(sess) if show_call else None
-    if not show_call or where is INSIDE_R or where is ANONYMOUS:
-        err = plain_error(text)
-        err.no_call = not show_call
-    else:
-        err = RError(text, where)
-    err.depth, err.kind = 2, ERROR
+def stop_condition(sess, call, args, condition):
+    """stop(condition)'s error."""
+    condition = without_methods(sess, condition)
+    if len(args) > 1:
+        sess.warn("additional arguments ignored in stop()", call if _plain(call) else ANONYMOUS)
+    err = as_error(condition)
+    err.depth = 1
     err.frames = own_frame(call)
     return err
 
@@ -901,7 +862,7 @@ def _signal_condition(sess, call, arg):
 
 ENTRIES = {
     "tryCatch": try_catch, "conditionMessage": _forced(_condition_message, "conditionMessage"),
-    "conditionCall": _forced(_condition_call, "conditionCall"), "stop": stop,
+    "conditionCall": _forced(_condition_call, "conditionCall"), 
     "simpleCondition": _constructor("simpleCondition", ("simpleCondition", "condition")),
     "simpleError": _constructor("simpleError", ERROR), "simpleWarning": _constructor("simpleWarning", WARNING),
     "simpleMessage": _constructor("simpleMessage", MESSAGE, coerced=False),
