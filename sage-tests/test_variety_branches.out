@@ -1,0 +1,35 @@
+[True, False, False, True]
+[True, False, False, True]
+[True, True, False, False]
+[True, False, False, True]
+[True, False, False, True]
+[True, True, False, False]
+[a, -a]
+[0, a, -a]
+[a, a + 1]
+[(a, a), (a, -a + 1), (-a, a + 1), (-a, -a)]
+[b, -b]
+[0, b, -b]
+[b, b + 1]
+[(b, b), (b, -b + 1), (-b, b + 1), (-b, -b)]
+[c, -c]
+[0, c, -c]
+[c, c + 1]
+[(c, c), (c, -c + 1), (-c, c + 1), (-c, -c)]
+[d, -d]
+[0, d, -d]
+[d, d + 1]
+[(d, d), (d, -d + 1), (-d, d + 1), (-d, -d)]
+[0, a, -a]
+[2, 7/3]
+[0, a, -a]
+[{y: a, x: 1}, {y: -a, x: 1}, {y: a, x: -1}, {y: -a, x: -1}]
+[False, False, True, True]
+[True, False, False, False]
+a*x + a*y
+True True True
+True True True
+True True True
+True True True
+True True True
+['-1*I', '1*I', '-1*I', '1*I']
