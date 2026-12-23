@@ -1293,6 +1293,19 @@ def _is_expression(x):
     return m is not None and isinstance(x, m.Expression)
 
 
+def _symbolic_side(x, K):
+    """Whether != of an element of K and x is a relation in Sage: x has a variable, a function, or a constant such
+    as pi or sqrt(2) (variables, functions, derivatives, sums, products, powers, and pi, e, euler_gamma), or is
+    infinite beside a field that is not real.  With anything else != is True or False: a number (I and 2*I + 1 are
+    elements of QQ[I] in Sage), an infinity beside a real quadratic field, a relation (y == 1)."""
+    if not _is_expression(x):
+        return False
+    s = x._s
+    if s[:1] in ("s", "F", "D", "A", "M", "P") or s in ("cp", "ce", "cg"):
+        return True
+    return s in ("c+", "c-", "cu") and bool(_cyclo_order(K) or not _more()._nf_real(K))
+
+
 def _is_algebraic(x):
     m = _sys.modules.get("_sage_qqbar")
     return m is not None and isinstance(x, m.AlgebraicNumber)
@@ -1534,9 +1547,8 @@ class NumberFieldElement(_RationalValue):
         return o._c == self._c
 
     def __ne__(self, other):
-        if _is_expression(other) and other._s[:1] not in "nzfgdhmw" and _nf_embedded(self._K):
-            # (a relation of SR, as Sage: K(-1) != y was the bool True.  Not with a number, exact or a decimal:
-            # I, 2*I + 1 and I^2 are elements of QQ[I] in Sage, and 1.0*I one of CC, so != I is True or False)
+        if _nf_embedded(self._K) and _symbolic_side(other, self._K):
+            # (K(-1) != y was the bool True)
             return _more()._sa().SR(self) != other
         return not self == other
 

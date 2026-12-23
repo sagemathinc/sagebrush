@@ -225,3 +225,14 @@ sigma(K5(0)) => ArithmeticError
 divisors(3/2) => [1, 3]
 divisors(K5(3/2)) => [1, 3]
 divisors(QuadraticField(2)(3/2)) => [1, 3]
+[v!=infinity for v in (a,QuadraticField(2)(2),a+1)].count(True) => 3
+sum(v!=infinity for v in (a,QuadraticField(2)(2),a+1)) => 3
+[a!=oo,a!=-oo,bool(a==oo),K3!=-infinity,int(a!=oo),{True:1}[a!=oo]] => [True, True, False, True, 1, 1]
+[c2!=oo,p2!=-oo,K5(2)!=oo,i4!=oo,QuadraticField(-5)(2)!=oo] => [-1 != +Infinity, I != -Infinity, 2 != +Infinity, I != +Infinity, 2 != +Infinity]
+[c2!=(y==1),a!=(y==1),z5!=(y<2),i4!=(y!=1),a!=(pi<4),K3!=(y>=pi)] => [True, True, True, True, True, True]
+[c2!=(y==1),a!=(y<2)].count(True) => 2
+[bool(c2==(y==1)),bool(a==(y==1)),bool(z5==(y<2))] => [False, False, False]
+[a!=y,a!=pi,bool(a!=e),a!=euler_gamma,a!=log(2),a!=sin(1),a!=sqrt(2),a!=sqrt(2)+1,a!=2*y,a!=y^2] => [sqrt(2) != y, sqrt(2) != pi, True, sqrt(2) != euler_gamma, sqrt(2) != log(2), sqrt(2) != sin(1), sqrt(2) != sqrt(2), sqrt(2) != sqrt(2) + 1, sqrt(2) != 2*y, sqrt(2) != y^2]
+[c2!=pi,c2!=sqrt(5),c2!=sin(y),c2!=y+1,i4!=pi+I,i4!=2^(1/3)] => [-1 != pi, -1 != sqrt(5), -1 != sin(y), -1 != y + 1, I != pi + I, I != 2^(1/3)]
+[a!=None,a!="2",a!=[a],a!=RIF(1),a!=QQbar(I),a!=polygen(QQ),a!=GF(5)(2),a!=vector([1,2]),a!=sin] => [True, True, True, True, True, True, True, True, True]
+[c2!=None,c2!="2",c2!={2:1},c2!=polygen(QQ),c2!=GF(5)(2),c2!=vector([1,2]),c2!=PowerSeriesRing(QQ,"q").gen(),c2!=True,c2!=ZZ] => [True, True, True, True, True, True, True, True, True]
