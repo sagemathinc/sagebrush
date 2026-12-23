@@ -31,15 +31,17 @@ export class VolumeKeys {
   readonly #keys: DeviceKeys;
   readonly #seen: FirstSeen;
   readonly #server: VolumeKeyServer;
+  // (PUTs answered that a row was there already: it may be of an epoch that ended meanwhile)
+  #existed = 0;
 
   constructor(keys: DeviceKeys, t: Transport = sameOrigin) {
     this.#keys = keys;
     this.#seen = firstSeen(keys.account);
     this.#server = {
-      async put(vid, body) {
+      put: async (vid, body) => {
         const r = await t("PUT", `${API}/${vid}`, body);
         if (r.status === 200 || r.status === 201) return "stored";
-        if (r.status === 409 && (r.json.reason === "key_exists" || r.json.reason === "commit_mismatch")) return "exists";
+        if (r.status === 409 && (r.json.reason === "key_exists" || r.json.reason === "commit_mismatch")) { this.#existed++; return "exists"; }
         if (r.status === 409 && MOVED.has(r.json.reason)) throw new Moved();
         return failed(r, "this volume's key couldn't be stored");
       },
@@ -69,7 +71,9 @@ export class VolumeKeys {
         if (epoch === currentEpoch) throw new DeviceKeysError("no_epoch", "this device can't read the current epoch");
         throw new VolumeKeyError("no_row_for_epoch", "This volume isn't sealed for an epoch this device can read. A device that has opened it before must do that.");
       }
-      return { mk: await openVolumeKey({ keys, currentEpoch, vid, rows, seen: this.#seen }), current: epoch === currentEpoch };
+      const mk = await openVolumeKey({ keys, currentEpoch, vid, rows, seen: this.#seen });
+      // (what this device has verified by now, perhaps for another call meanwhile)
+      return { mk, current: epoch === (await this.#keys.chain()).currentEpoch };
     });
   }
 
@@ -81,20 +85,36 @@ export class VolumeKeys {
   async store(vid: string, mk: Uint8Array): Promise<Uint8Array> {
     // (copied before anything is awaited: a caller that clears its key meanwhile would have a key of zeros stored, for good. Not
     // slice(): a Node Buffer's shares its memory)
+    if (!(mk instanceof Uint8Array)) throw new VolumeKeyError("bad_input", "a volume key is a Uint8Array");
     const own = new Uint8Array(mk);
     try {
       return await this.#onChain(async (epoch, chainGeneration) => {
         const keys = await this.#keys.epochKeys(epoch);
         if (!keys) throw new DeviceKeysError("no_epoch", "this device can't read the current epoch");
-        return storeVolumeKey({ keys, vid, mk: own, seen: this.#seen, chainGeneration, signer: this.#keys.device, server: this.#server });
+        const before = this.#existed, stored = await storeVolumeKey({ keys, vid, mk: own, seen: this.#seen, chainGeneration, signer: this.#keys.device, server: this.#server });
+        // (a row that was there already is as good as this one only while the epoch it is for is current)
+        if (this.#existed !== before && (await this.#moved(epoch, chainGeneration))) { stored.fill(0); throw new Moved(); }
+        return stored;
       });
     } finally { own.fill(0); }
   }
 
+  /** Whether the chain, read afresh, is at another epoch or generation. */
+  async #moved(epoch: number, generation: string): Promise<boolean> {
+    const c = await this.#keys.chain(true);
+    return c.currentEpoch !== epoch || c.generation !== generation;
+  }
+  /** `f` under the chain read afresh, and once more if the chain moved under it: an answer that no longer fits what `f`
+   *  began with (a wrapper of the next epoch, rows this epoch's keys don't open) fails in as many ways as there are
+   *  checks, so after any failure the chain is asked, not the error. */
   async #onChain<T>(f: (currentEpoch: number, generation: string) => Promise<T>): Promise<T> {
     for (let i = 0; i < TRIES; i++) {
       const c = await this.#keys.chain(true);
-      try { return await f(c.currentEpoch, c.generation); } catch (e) { if (!(e instanceof Moved)) throw e; }
+      try { return await f(c.currentEpoch, c.generation); } catch (e) {
+        if (e instanceof Moved) continue;
+        // (a chain that can't be read now says nothing: the failure is the answer)
+        if (!(await this.#moved(c.currentEpoch, c.generation).catch(() => false))) throw e;
+      }
     }
     throw new DeviceKeysError("stale", "the key chain kept changing; try again");
   }

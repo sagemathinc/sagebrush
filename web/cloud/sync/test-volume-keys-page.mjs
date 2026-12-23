@@ -113,7 +113,7 @@ try {
   // ---- this browser's device, machines to remove later (each removal starts an epoch), and the account's volumes
   const volumes = await mf.getDurableObjectNamespace("SYNC_VOLUME", "on"), owner = createHash("sha256").update("sagebrush-account\n" + A).digest("hex");
   const vol = (c) => c.repeat(26);
-  for (const v of "abcdefgh") {
+  for (const v of "abcdefghijk") {
     const r = await volumes.get(volumes.idFromName("vol:" + vol(v))).create({ vid: vol(v), owner, device: "one", sealed_meta: "m", config: Buffer.from("config").toString("base64url"), key_commitment: "kc" });
     if (r.ok?.generation !== 0) ok(false, `(a volume ${v})`, r);
   }
@@ -132,15 +132,19 @@ try {
     window.newEpoch = async () => (await load()).removeDevice(spare.pop());
     // (a browser that has opened no volume yet)
     window.forgetSeen = () => new Promise((ok, no) => { const r = indexedDB.deleteDatabase("sagebrush-volume-seen-v1"); r.onsuccess = () => ok(); r.onerror = () => no(r.error); });
+    // (every request goes through \`f\` first, one of the key chain's too)
+    window.tap = (f) => async (m, p, b) => { await f(m, p); return K.sameOrigin(m, p, b); };
+    // (\`f\` once, before the first request like that)
+    window.before = (method, path, f) => { let done = false; return tap(async (m, p) => { if (!done && m === method && p.includes(path)) { done = true; await f(); } }); };
     // (\`f\` answers a request of volume keys itself, or lets it through with undefined; each is counted)
     window.via = (f) => { const t = async (m, p, b) => { if (p.includes("/volume-key/")) { t.n[m] = (t.n[m] ?? 0) + 1; const r = await f(m, p, b, t.n[m]); if (r) return r; } return K.sameOrigin(m, p, b); }; t.n = {}; return t; };
   `);
   const HEX = (n) => n.toString(16).padStart(2, "0").repeat(64), K1 = HEX(7), K2 = HEX(9);
   await setup();
   const made = await run(`const m = await K.DeviceKeys.create("laptop", acct); await m.confirm();
-    for (let i = 0; i < 6; i++) spare.push(await addMachine(acct, "m" + i, { reservation: "r" + i, instance: null, retire_on: null, approved: "card" }));
+    for (let i = 0; i < 11; i++) spare.push(await addMachine(acct, "m" + i, { reservation: "r" + i, instance: null, retire_on: null, approved: "card" }));
     return spare;`);
-  ok(made.ok?.length === 6, "setup: this browser's device and six machines", made);
+  ok(made.ok?.length === 11, "setup: this browser's device and eleven machines", made);
   let r;
 
   // ---- stored, then opened
@@ -197,6 +201,24 @@ try {
     await newEpoch(); for (const what of ["/e2e/wrapper", "/e2e/keyring/"]) try { await opened("d", no(what)); out.push("opened"); } catch (e) { out.push(e.code ?? e.why); }
     try { await (await vk(no("/e2e/wrapper"))).store(vol("e"), K1); out.push("stored"); } catch (e) { out.push(e.code); } return { out, after: await opened("d") }`);
   ok(J(r.ok?.out) === J(["no_row_for_epoch", "no_row_for_epoch", "no_epoch"]) && J(r.ok.after) === J({ mk: K1, current: false }), "an epoch whose keys can't be read: an error; the volume opens once they can", r);
+  // ---- the chain moves under a request, elsewhere than above
+  // (stored again, its row there already: of the epoch that ended just before the PUT, so it is sealed for the new one)
+  r = await run(`const e = (await (await load()).chain(true)).currentEpoch; await (await vk()).store(vol("i"), K1); const mk = await (await vk(before("PUT", "/volume-key/", newEpoch))).store(vol("i"), K1); return { mk: hex(mk), rows: await rowsOf("i"), want: e + "," + (e + 1), o: await opened("i") }`);
+  ok(r.ok?.mk === K1 && r.ok.rows === r.ok.want && r.ok.o.current, "stored again as the epoch ends: sealed for the new one too", r);
+  // (another device's key for the new epoch comes first)
+  r = await run(`const e = (await (await load()).chain(true)).currentEpoch; const mk = await (await vk(before("PUT", "/volume-key/", async () => { await newEpoch(); await (await vk()).store(vol("j"), K1); await forgetSeen(); }))).store(vol("j"), K2); return { mk: hex(mk), rows: await rowsOf("j"), want: String(e + 1), o: await opened("j") }`);
+  ok(r.ok?.mk === K1 && r.ok.rows === r.ok.want && J(r.ok.o) === J({ mk: K1, current: true }), "another key stored first, for an epoch begun meanwhile: that key is the answer", r);
+  // (the epoch ends between the chain's read and the device wrapper's: with no epoch's keys read yet)
+  r = await run(`await (await vk()).store(vol("k"), K1); const o = await (await vk(before("GET", "/e2e/wrapper", newEpoch))).open(vol("k")); const mk = await (await vk(before("GET", "/e2e/wrapper", newEpoch))).store(vol("e"), K2); return { o: { mk: hex(o.mk), current: o.current }, mk: hex(mk), e: await opened("e") }`);
+  ok(J(r.ok?.o) === J({ mk: K1, current: false }) && r.ok.mk === K2 && r.ok.e.current, "an epoch that ends just before this device's wrapper is read: the key opens, not current; another is stored for the new epoch", r);
+  // (one client for two calls, its epoch's keys at hand: the chain is read afresh for the second, and what this device
+  //  verified for another call while the rows were read counts)
+  r = await run(`const keys = await load(), v = new VolumeKeys(keys); await v.store(vol("i"), K1); const first = (await v.open(vol("i"))).current; await newEpoch(); const second = (await v.open(vol("i"))).current;
+    await v.store(vol("i"), K1); const w = new VolumeKeys(keys, before("GET", "/volume-key/", async () => { await newEpoch(); await keys.chain(true); })); return { first, second, meanwhile: await w.open(vol("i")).then((o) => [hex(o.mk), o.current]) }`);
+  ok(J(r.ok) === J({ first: true, second: false, meanwhile: [K1, false] }), "one client used twice: an epoch that ended between, or during, is seen", r);
+  r = await run(`const out = []; const raw = K1.slice().buffer; try { await (await vk()).store(vol("i"), raw); out.push("stored"); } catch (e) { out.push(e.why); } return { out, left: hex(new Uint8Array(raw)) }`);
+  ok(J(r.ok?.out) === J(["bad_input"]) && r.ok.left === K1, "a key that isn't a Uint8Array: refused, and left as it was", r);
+
   r = await run(`const v = await vk(); await K.resetDevice(acct); const out = []; for (const f of [() => v.open(vol("d")), () => v.store(vol("d"), K1)]) try { await f(); out.push("done"); } catch (e) { out.push(e.code); } return out`);
   ok(J(r.ok) === J(["no_device", "no_device"]), "a device that was reset opens and stores nothing", r);
 } catch (e) {
