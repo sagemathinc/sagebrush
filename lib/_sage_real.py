@@ -1548,7 +1548,7 @@ def _to_real(R, x, base=10):
             # (Sage's AA(0) rounded up is -0, so 1/it is -infinity: audit B1876; QQ(0) stays +0)
             return -_to_real(R, 0)
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
-    if type(x).__name__ in ("NumberFieldElement", "_RelativeElement"):
+    if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
         # (a rational element of a number field is that rational: its float gave 1/3 to 53 bits)
         return _to_real(R, _F(x._rational_()))
     try:
@@ -1812,6 +1812,17 @@ class RealNumberMP:
 
     def __bool__(self):
         return not self.is_zero()
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: x = RealField(100)(12); x.factor(), list(x.factor())
+            (12.000000000000000000000000000, [])
+        """
+        return _sa()._unit_factorization(self)
 
     def is_infinity(self):
         """Whether infinite.
@@ -5071,7 +5082,7 @@ class ComplexNumberMP:
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
-        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement"):
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
         if type(o).__name__ in ("Polynomial", "MPolynomial"):
             return NotImplemented  # (a constant polynomial: it compares)
@@ -5497,6 +5508,17 @@ class ComplexNumberMP:
             (True, False)
         """
         return self._im.is_zero()
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: z = ComplexField(30)(1, 2); z.factor(), list(z.factor())
+            (1.0000000 + 2.0000000*I, [])
+        """
+        return _sa()._unit_factorization(self)
 
     def is_infinity(self):
         """Whether a part is infinite, as Sage's.

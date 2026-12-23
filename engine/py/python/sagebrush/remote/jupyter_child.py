@@ -169,7 +169,23 @@ class JupyterKernel:
             # (whose this directory and group are: a later child sweeps them if this one was killed outright)
             with open(os.path.join(self.dir, "owner.json"), "w") as f:
                 json.dump({"child": os.getpid(), "pgid": self.pgid}, f)
-            self.kc = BlockingKernelClient(connection_file=conn)
+            kernel = self
+
+            class Client(BlockingKernelClient):
+                """jupyter_client's, but whether the kernel lives while it starts is asked of its process: with no
+                KernelManager it goes by the heartbeat, and calls a kernel dead that hasn't answered in its first
+                seconds (#10149, #8968).  An exit is raised, not returned: wait_for_ready() waits out its whole
+                timeout for a client that isn't alive yet."""
+                def is_alive(self):  # (what jupyter_client 7's wait_for_ready() asks)
+                    was = kernel._exited()
+                    if was is not None:
+                        raise RuntimeError("it exited (status %s) before it was ready" % was)
+                    return True
+
+                async def _async_is_alive(self):  # (and 8's)
+                    return self.is_alive()
+
+            self.kc = Client(connection_file=conn)
             self.kc.load_connection_file()
             self.kc.start_channels()
             try:
