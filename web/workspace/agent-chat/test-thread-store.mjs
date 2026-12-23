@@ -1235,8 +1235,10 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
   // ---- three tabs, a clock that jumps both ways, writes refused, pages left (their write lost, or late) and loaded again
   {
     const runs = Number(process.env.FUZZ_RUNS ?? 120), seed0 = Number(process.env.FUZZ_SEED ?? 1), bad = [];
-    for (let run = 0; run < runs && bad.length < 3; run++) {
-      const rnd = random(seed0 + run), env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: 1e12 }, log = [], open = () => gated(env, clock);
+    // (and one that few others show: a folder named at a later clear, but earlier, kept over one named since at an older clear)
+    for (const seed of [...Array.from({ length: runs }, (_, i) => seed0 + i), 41111]) {
+      if (bad.length >= 3) break;
+      const rnd = random(seed), env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: 1e12 }, log = [], open = () => gated(env, clock);
       const S = await open();
       S.state.threads.push(chatC(), thread("D", [user("d0", "zero")]));
       S.state.current = "C"; S.store.save(S.state); await S.store.flush();
@@ -1279,10 +1281,10 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
       if (all.some((t) => said.some((id) => !t.entries.some((e) => e.id === id)))) why.push("a message is missing");
       why.push(...more.wrong(all));
       if (deleted && ((await stored(env, "D")).deleted === undefined || [F, ...tabs].some((T) => T.x("D")))) why.push("a deleted chat is back");
-      if (why.length) bad.push({ seed: seed0 + run, why, log: log.slice(-60) });
+      if (why.length) bad.push({ seed, why, log: log.slice(-60) });
     }
     if (process.env.FUZZ_LOG) for (const b of bad) console.log(b.seed, b.why, b.log.join("\n  "));
-    check(!bad.length, `${runs} runs of three tabs changing, leaving and loading, the clock jumping both ways, writes refused: each field as it was changed last, nothing said is lost, sent and removed messages wait nowhere, all copies the same`, bad.map((b) => [b.seed, b.why]));
+    check(!bad.length, `${runs + 1} runs of three tabs changing, leaving and loading, the clock jumping both ways, writes refused: each field as it was changed last, nothing said is lost, sent and removed messages wait nowhere, all copies the same`, bad.map((b) => [b.seed, b.why]));
   }
   // ---- journals merged in every order, all by one page or each by a page of its own: always the same chat, each field as it
   // was changed last. (Two to four tabs that change it and leave, their writes made or not; a clock set back once)
