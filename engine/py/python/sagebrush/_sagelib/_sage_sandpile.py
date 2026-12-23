@@ -981,7 +981,6 @@ class Sandpile:
             sage: sandpiles.Cycle(3).tutte_polynomial()
             x^2 + x + y
         """
-        import _sage_graph as G
         if not self.is_undirected():
             raise NotImplementedError("tutte_polynomial: only for undirected sandpile graphs")
         # each undirected edge with its multiplicity (parallel edges count)
@@ -990,7 +989,8 @@ class Sandpile:
             for v, c in self._w[u].items():
                 if v == u or self._verts.index(v) > i:
                     edges.extend([(u, v)] * int(c))
-        return G._tutte(list(self._verts), edges)
+        from _sage_graph_more import _tutte
+        return _tutte(list(self._verts), edges)
 
     def reorder_vertices(self):
         """The same sandpile with vertices relabelled 0..n-1 by increasing

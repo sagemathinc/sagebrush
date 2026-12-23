@@ -1,5 +1,5 @@
 // The canvas view of a graph's picture (Graph.plot's
-// application/vnd.sagebrush.graph+json, lib/_sage_graph.py GraphPlot):
+// application/vnd.sagebrush.graph+json, lib/_sage_graph_plot.py GraphPlot):
 // drawn over the SVG the notebook shows, which stays for saving, agents and
 // when this cannot start. Vertices can be dragged; the background pans; the
 // wheel zooms; "Lay out again" animates web/graph/spring.ts's layout with the
@@ -83,7 +83,7 @@ export function check(raw: unknown): GraphData {
   };
 }
 
-// (Python's layout of the spring's positions, lib/_sage_graph.py _spring_pos:
+// (Python's layout of the spring's positions, lib/_sage_graph_plot.py _spring_pos:
 // vertices as 20-unit boxes, divided by 64, y up; and back)
 const BOX = 20, SCALE = 64;
 const toSpring = (x: number, y: number) => ({ x: x * SCALE - BOX / 2, y: -y * SCALE - BOX / 2 });

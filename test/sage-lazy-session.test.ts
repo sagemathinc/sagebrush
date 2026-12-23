@@ -28,9 +28,8 @@ const BASE = ["_sage_expr", "_sage_frac", "_sage_integer", "_sage_lang", "_sage_
 test("a session starts with sage_all's base only; one use of a name loads its domain (and what that imports), nothing else", () => {
   assert.deepEqual(sage(out(LOADED)), BASE);
   // (the use alone: what a call then does may import more, at call time, as Sage's modules do)
-  // (_sage_graph's GraphPlot subclasses sage_plot's Graphics, which a call at its module level imports)
   const after: string[] = sage(`G = Graph\n${out(LOADED)}`);
-  assert.deepEqual(after.filter((m) => !BASE.includes(m)), ["_sage_graph", "sage_plot"]);
+  assert.deepEqual(after.filter((m) => !BASE.includes(m)), ["_sage_graph"]);
   const lie: string[] = sage(`C = crystals\n${out(LOADED)}`);
   assert.deepEqual(lie.filter((m) => !BASE.includes(m)), ["_sage_crystals", "_sage_lie"], "and the modules its DEPS name");
 });
