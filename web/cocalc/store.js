@@ -367,7 +367,7 @@ export class CocalcProjectStore {
     //  back, from being followed)
     if (!unedited && this.state !== "refused" && !this.writesEnabled) return;
     // (nor does it replace a real document refused since: that one is shown, and asked about, when the file opens)
-    if (unedited && this.refusedDoc && !this.isPlaceholder(this.refusedDoc)) return;
+    if (this.writesEnabled && unedited && this.refusedDoc && !this.isPlaceholder(this.refusedDoc)) return;
     this.refusedDoc = doc; this.refusedStamp = null;
     if (!unedited || !this.placeholderShown || !this.placeholderClean || this.pending || this.inflight || this.queuedDoc) return;
     this.refusedDoc = null; this.savedGen = this.editGen;
