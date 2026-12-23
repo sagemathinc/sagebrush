@@ -19,3 +19,12 @@ for S in (RR, QQbar, SR, GF(7)):
     M = matrix(ZZ if S is GF(7) else QQ, [[1, 2]])
     print(M.stack(matrix(S, [[3, 4]]), subdivide=True))
     print(matrix(QQ, [[1], [2]]).augment(matrix(RR if S is GF(7) else S, [[3], [4]]), subdivide=True))
+# polynomials and elements of a tower stay what they are
+R.<x> = QQ[]; K.<a> = NumberField(polygen(QQ)^2 + 5); T.<b> = K.extension(polygen(K)^2 - 3)
+for g in (x, b):
+    P = matrix([[g, 1]])
+    for Q in (matrix(QQ, [[2, 1/3]]), matrix(K, [[a, 1]])):
+        S = P.stack(Q)
+        print(P.augment(Q), Q.augment(P), S.list(), Q.stack(P).list())
+    print(P.augment(matrix(ZZ, [[2, 3]])), P.stack(matrix(QQ, [[2, 1/3]]))[0, 0].parent() is g.parent())
+print(matrix([[x, 1]]).stack(matrix(QQ, [[2, 1/3]])).det())

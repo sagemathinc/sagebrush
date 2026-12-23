@@ -797,6 +797,30 @@ def _vector_pushout(R, S):
     return qb.QQbar  # (AA and QQbar)
 
 
+def _loose(M):
+    """Whether M is a matrix whose ring sagebrush doesn't record: SR stands
+    for it, though no entry is symbolic (polynomials, elements of a tower)."""
+    if getattr(M, "_is_ffmatrix", False) or M._base is not _sa().SR:
+        return False
+    from _sage_expr import Expression
+    es = [x for r in M._rows for x in r if not isinstance(x, (int, _F))]
+    return bool(es) and not any(isinstance(x, Expression) for x in es)
+
+
+def _loose_meet(A, B):
+    """SR, standing for the ring where the matrices A and B meet, one of them
+    _loose; TypeError where an entry of that one and the other's ring don't
+    add, NotImplementedError where its entries would have to be rounded."""
+    L, M = (A, B) if _loose(A) else (B, A)
+    S = M.base_ring()
+    if getattr(M, "_is_ffmatrix", False):
+        x = next(x for r in L._rows for x in r if not isinstance(x, (int, _F)))
+        if not S.is_exact():
+            raise NotImplementedError("joining a matrix over %r and one over %r is not available in sagebrush yet" % (S, x.parent()))
+        x + S.one()
+    return _sa().SR
+
+
 def _joined(A, B, how):
     """A.augment(B) or A.stack(B) (how the method's name) for matrices A and
     B, over the ring where their base rings meet (_vector_pushout), Sage's
@@ -818,6 +842,11 @@ def _joined(A, B, how):
         ...
         TypeError: no common canonical parent for objects with parents: 'Full MatrixSpace of 1 by 1 dense matrices over Finite Field of size 5' and 'Full MatrixSpace of 1 by 1 dense matrices over Rational Field'
 
+    Polynomials stay polynomials::
+
+        sage: R.<x> = QQ[]; m = matrix([[x]]).augment(matrix(QQ, [[2]])); m, m[0, 0].parent()
+        ([x 2], Univariate Polynomial Ring in x over Rational Field)
+
     Sage's integer matrices convert the other matrix's entries to ZZ in
     augment, and refuse 1/2; here they meet as in stack::
 
@@ -829,7 +858,13 @@ def _joined(A, B, how):
     if a[k] != b[k]:
         raise TypeError("number of %s must be the same, %d != %d" % (("rows", "columns")[k], a[k], b[k]))
     R, S = A.base_ring(), B.base_ring()
-    P = R if R is S or R == S else _vector_pushout(R, S)
+    if R is S or R == S:
+        P = R
+    elif _loose(A) or _loose(B):
+        # The entries stay as they are, over the ring sagebrush doesn't record.
+        P = R = S = _loose_meet(A, B)
+    else:
+        P = _vector_pushout(R, S)
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (A.parent(), B.parent()))
     m, n = (a[0], a[1] + b[1]) if k == 0 else (a[0] + b[0], a[1])
