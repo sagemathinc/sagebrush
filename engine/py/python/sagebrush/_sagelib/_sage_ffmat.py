@@ -1093,7 +1093,9 @@ def _matrix_divide(A, B):
             from _sage_frac import _FractionField
             if _vec_base(A) is not None and _sage_matrix._poly_base(RA) and not isinstance(RA, _FractionField):
                 # (a quotient is over the fraction field, as Sage)
-                P = _vector_pushout(RA, RB).fraction_field()
+                P = _vector_pushout(RA, RB)
+                if hasattr(P, "fraction_field"):
+                    P = P.fraction_field()
                 X = _sage_matrix.Vector(P(x) for x in X)
                 X._ring = P
             return X
