@@ -1493,10 +1493,12 @@ class DataFrame(object):
         return out
 
     def _pd_row_series(self, i, cols=None, d=None):
-        # (d given: a row as apply passes it, taken from the whole frame's values: Python's scalars in a mixed one)
+        # (d given: a row as apply passes it, taken from the whole frame's values: Python's scalars in a mixed one, but
+        # NumPy's in one of a single kind, an object row here only for an integer or bool category's missing value)
         js = list(range(len(self._pd_cols))) if cols is None else cols
         sel = [self._pd_cols[j] for j in js]
-        python = d is not None and not any(_is_cat_column(c) for c in sel)
+        ds = [c._pd_dtype.categories._pd_column().dtype if _is_cat_column(c) else c.dtype for c in sel]
+        python = d is not None and not (all(t in INTS for t in ds) or all(t == "bool" for t in ds))
         if d is None:
             d = _common_dtype(sel, i)
         return Series._pd_new(_column_of(_row_values(sel, i, d, python), d), self._pd_columns._pd_take(js), self._pd_index[i])
@@ -1535,7 +1537,8 @@ class DataFrame(object):
             return X.loc_positions(self._pd_columns, key)
         if isinstance(key, tuple):
             raise _unsupported("DataFrame[tuple]")
-        p = X.label_position(self._pd_columns, key)
+        # (a string names the columns of a period, a month's, as in .loc)
+        p = self._pd_columns._pd_scalar_positions(key)
         return ([p], True) if not isinstance(p, list) else (p, False)
 
     def __getitem__(self, key):
@@ -1702,12 +1705,12 @@ class DataFrame(object):
         labels = self._pd_columns.tolist()
         if isinstance(value, dict):
             cols = [c.copy() if not RS.hashable(lab) or lab not in value else
-                    RS.fill_mapped(c, self._pd_index.tolist(), value[lab]) if isinstance(value[lab], dict) else
+                    RS.fill_mapped(c, self._pd_index, value[lab]) if isinstance(value[lab], dict) else
                     RS.fill_column(c, value[lab]) for c, lab in zip(self._pd_cols, labels)]
         elif value is not None and not _is_scalar(value):
             raise _unsupported("DataFrame.fillna(a %s)" % type(value).__name__)
         else:
-            cols = [RS.fill_column(c, value) for c in self._pd_cols]
+            cols = [RS.fill_column(c, value, inplace) for c in self._pd_cols]
             if inplace:
                 RS.check_filled(self._pd_cols, cols, value)
         if inplace:
@@ -2341,7 +2344,7 @@ class DataFrame(object):
         if isinstance(value, DataFrame):
             raise _unsupported("DataFrame[label] = DataFrame")
         try:
-            p = self._pd_columns._pd_positions(label)
+            p = X.label_position(self._pd_columns, label)
         except KeyError:
             p = None
         if isinstance(p, list):

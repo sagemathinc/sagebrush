@@ -1,0 +1,1104 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+raise '2024-02-30' | DateParseError
+raise '2024-xx-01' | DateParseError
+raise 'bad' | DateParseError
+raise ' 2020' | 2020-01-01 00:00:00
+raise '2021' | 2021-01-01 00:00:00
+raise '2020 ' | 2020-01-01 00:00:00
+raise '2020-01 ' | 2020-01-01 00:00:00
+raise '2020-02' | 2020-02-01 00:00:00
+raise '2020-01' | 2020-01-01 00:00:00
+raise '2024-01-02' | 2024-01-02 00:00:00
+raise '2020-1-2T03:04:05' | 2020-01-02 03:04:05
+raise '2020-1-2' | 2020-01-02 00:00:00
+raise '2020-01-02 3:04' | 2020-01-02 03:04:00
+raise '2020-1-2 03:04:05' | 2020-01-02 03:04:05
+raise '2020-01-02T3:04' | 2020-01-02 03:04:00
+raise '2020-1-02T03:04' | 2020-01-02 03:04:00
+raise '2020-13-01' | DateParseError
+raise '' | NaT
+raise 'NaT' | NaT
+raise None | NaT
+raise '2020-1-2T03:04:05.5' | 2020-01-02 03:04:05.500000
+raise '2020-01-02 foo' | DateParseError
+raise '1st bar 2020' | DateParseError
+raise '2024-02-30' '2024-02-30' | DateParseError
+raise '2024-02-30' '2024-xx-01' | DateParseError
+raise '2024-02-30' 'bad' | DateParseError
+raise '2024-02-30' ' 2020' | DateParseError
+raise '2024-02-30' '2021' | DateParseError
+raise '2024-02-30' '2020 ' | DateParseError
+raise '2024-02-30' '2020-01 ' | DateParseError
+raise '2024-02-30' '2020-02' | DateParseError
+raise '2024-02-30' '2020-01' | DateParseError
+raise '2024-02-30' '2024-01-02' | DateParseError
+raise '2024-02-30' '2020-1-2T03:04:05' | DateParseError
+raise '2024-02-30' '2020-1-2' | DateParseError
+raise '2024-02-30' '2020-01-02 3:04' | DateParseError
+raise '2024-02-30' '2020-1-2 03:04:05' | DateParseError
+raise '2024-02-30' '2020-01-02T3:04' | DateParseError
+raise '2024-02-30' '2020-1-02T03:04' | DateParseError
+raise '2024-02-30' '2020-13-01' | DateParseError
+raise '2024-02-30' '' | DateParseError
+raise '2024-02-30' 'NaT' | DateParseError
+raise '2024-02-30' None | DateParseError
+raise '2024-02-30' '2020-1-2T03:04:05.5' | DateParseError
+raise '2024-02-30' '2020-01-02 foo' | DateParseError
+raise '2024-02-30' '1st bar 2020' | DateParseError
+raise '2024-xx-01' '2024-02-30' | DateParseError
+raise '2024-xx-01' '2024-xx-01' | DateParseError
+raise '2024-xx-01' 'bad' | DateParseError
+raise '2024-xx-01' ' 2020' | DateParseError
+raise '2024-xx-01' '2021' | DateParseError
+raise '2024-xx-01' '2020 ' | DateParseError
+raise '2024-xx-01' '2020-01 ' | DateParseError
+raise '2024-xx-01' '2020-02' | DateParseError
+raise '2024-xx-01' '2020-01' | DateParseError
+raise '2024-xx-01' '2024-01-02' | DateParseError
+raise '2024-xx-01' '2020-1-2T03:04:05' | DateParseError
+raise '2024-xx-01' '2020-1-2' | DateParseError
+raise '2024-xx-01' '2020-01-02 3:04' | DateParseError
+raise '2024-xx-01' '2020-1-2 03:04:05' | DateParseError
+raise '2024-xx-01' '2020-01-02T3:04' | DateParseError
+raise '2024-xx-01' '2020-1-02T03:04' | DateParseError
+raise '2024-xx-01' '2020-13-01' | DateParseError
+raise '2024-xx-01' '' | DateParseError
+raise '2024-xx-01' 'NaT' | DateParseError
+raise '2024-xx-01' None | DateParseError
+raise '2024-xx-01' '2020-1-2T03:04:05.5' | DateParseError
+raise '2024-xx-01' '2020-01-02 foo' | DateParseError
+raise '2024-xx-01' '1st bar 2020' | DateParseError
+raise 'bad' '2024-02-30' | DateParseError
+raise 'bad' '2024-xx-01' | DateParseError
+raise 'bad' 'bad' | DateParseError
+raise 'bad' ' 2020' | DateParseError
+raise 'bad' '2021' | DateParseError
+raise 'bad' '2020 ' | DateParseError
+raise 'bad' '2020-01 ' | DateParseError
+raise 'bad' '2020-02' | DateParseError
+raise 'bad' '2020-01' | DateParseError
+raise 'bad' '2024-01-02' | DateParseError
+raise 'bad' '2020-1-2T03:04:05' | DateParseError
+raise 'bad' '2020-1-2' | DateParseError
+raise 'bad' '2020-01-02 3:04' | DateParseError
+raise 'bad' '2020-1-2 03:04:05' | DateParseError
+raise 'bad' '2020-01-02T3:04' | DateParseError
+raise 'bad' '2020-1-02T03:04' | DateParseError
+raise 'bad' '2020-13-01' | DateParseError
+raise 'bad' '' | DateParseError
+raise 'bad' 'NaT' | DateParseError
+raise 'bad' None | DateParseError
+raise 'bad' '2020-1-2T03:04:05.5' | DateParseError
+raise 'bad' '2020-01-02 foo' | DateParseError
+raise 'bad' '1st bar 2020' | DateParseError
+raise ' 2020' '2024-02-30' | DateParseError
+raise ' 2020' '2024-xx-01' | DateParseError
+raise ' 2020' 'bad' | DateParseError
+raise ' 2020' ' 2020' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise ' 2020' '2021' | ['2020-01-01 00:00:00', '2021-01-01 00:00:00']
+raise ' 2020' '2020 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise ' 2020' '2020-01 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise ' 2020' '2020-02' | ['2020-01-01 00:00:00', '2020-02-01 00:00:00']
+raise ' 2020' '2020-01' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise ' 2020' '2024-01-02' | ['2020-01-01 00:00:00', '2024-01-02 00:00:00']
+raise ' 2020' '2020-1-2T03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+raise ' 2020' '2020-1-2' | ['2020-01-01 00:00:00', '2020-01-02 00:00:00']
+raise ' 2020' '2020-01-02 3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+raise ' 2020' '2020-1-2 03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+raise ' 2020' '2020-01-02T3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+raise ' 2020' '2020-1-02T03:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+raise ' 2020' '2020-13-01' | DateParseError
+raise ' 2020' '' | ['2020-01-01 00:00:00', 'NaT']
+raise ' 2020' 'NaT' | ['2020-01-01 00:00:00', 'NaT']
+raise ' 2020' None | ['2020-01-01 00:00:00', 'NaT']
+raise ' 2020' '2020-1-2T03:04:05.5' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05.500000']
+raise ' 2020' '2020-01-02 foo' | DateParseError
+raise ' 2020' '1st bar 2020' | DateParseError
+raise '2021' '2024-02-30' | ValueError
+raise '2021' '2024-xx-01' | ValueError
+raise '2021' 'bad' | ValueError
+raise '2021' ' 2020' | ValueError
+raise '2021' '2021' | ['2021-01-01 00:00:00', '2021-01-01 00:00:00']
+raise '2021' '2020 ' | ValueError
+raise '2021' '2020-01 ' | ValueError
+raise '2021' '2020-02' | ValueError
+raise '2021' '2020-01' | ValueError
+raise '2021' '2024-01-02' | ValueError
+raise '2021' '2020-1-2T03:04:05' | ValueError
+raise '2021' '2020-1-2' | ValueError
+raise '2021' '2020-01-02 3:04' | ValueError
+raise '2021' '2020-1-2 03:04:05' | ValueError
+raise '2021' '2020-01-02T3:04' | ValueError
+raise '2021' '2020-1-02T03:04' | ValueError
+raise '2021' '2020-13-01' | ValueError
+raise '2021' '' | ['2021-01-01 00:00:00', 'NaT']
+raise '2021' 'NaT' | ['2021-01-01 00:00:00', 'NaT']
+raise '2021' None | ['2021-01-01 00:00:00', 'NaT']
+raise '2021' '2020-1-2T03:04:05.5' | ValueError
+raise '2021' '2020-01-02 foo' | ValueError
+raise '2021' '1st bar 2020' | ValueError
+raise '2020 ' '2024-02-30' | DateParseError
+raise '2020 ' '2024-xx-01' | DateParseError
+raise '2020 ' 'bad' | DateParseError
+raise '2020 ' ' 2020' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020 ' '2021' | ['2020-01-01 00:00:00', '2021-01-01 00:00:00']
+raise '2020 ' '2020 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020 ' '2020-01 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020 ' '2020-02' | ['2020-01-01 00:00:00', '2020-02-01 00:00:00']
+raise '2020 ' '2020-01' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020 ' '2024-01-02' | ['2020-01-01 00:00:00', '2024-01-02 00:00:00']
+raise '2020 ' '2020-1-2T03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+raise '2020 ' '2020-1-2' | ['2020-01-01 00:00:00', '2020-01-02 00:00:00']
+raise '2020 ' '2020-01-02 3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+raise '2020 ' '2020-1-2 03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+raise '2020 ' '2020-01-02T3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+raise '2020 ' '2020-1-02T03:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+raise '2020 ' '2020-13-01' | DateParseError
+raise '2020 ' '' | ['2020-01-01 00:00:00', 'NaT']
+raise '2020 ' 'NaT' | ['2020-01-01 00:00:00', 'NaT']
+raise '2020 ' None | ['2020-01-01 00:00:00', 'NaT']
+raise '2020 ' '2020-1-2T03:04:05.5' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05.500000']
+raise '2020 ' '2020-01-02 foo' | DateParseError
+raise '2020 ' '1st bar 2020' | DateParseError
+raise '2020-01 ' '2024-02-30' | DateParseError
+raise '2020-01 ' '2024-xx-01' | DateParseError
+raise '2020-01 ' 'bad' | DateParseError
+raise '2020-01 ' ' 2020' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020-01 ' '2021' | ['2020-01-01 00:00:00', '2021-01-01 00:00:00']
+raise '2020-01 ' '2020 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020-01 ' '2020-01 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020-01 ' '2020-02' | ['2020-01-01 00:00:00', '2020-02-01 00:00:00']
+raise '2020-01 ' '2020-01' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020-01 ' '2024-01-02' | ['2020-01-01 00:00:00', '2024-01-02 00:00:00']
+raise '2020-01 ' '2020-1-2T03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+raise '2020-01 ' '2020-1-2' | ['2020-01-01 00:00:00', '2020-01-02 00:00:00']
+raise '2020-01 ' '2020-01-02 3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+raise '2020-01 ' '2020-1-2 03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+raise '2020-01 ' '2020-01-02T3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+raise '2020-01 ' '2020-1-02T03:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+raise '2020-01 ' '2020-13-01' | DateParseError
+raise '2020-01 ' '' | ['2020-01-01 00:00:00', 'NaT']
+raise '2020-01 ' 'NaT' | ['2020-01-01 00:00:00', 'NaT']
+raise '2020-01 ' None | ['2020-01-01 00:00:00', 'NaT']
+raise '2020-01 ' '2020-1-2T03:04:05.5' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05.500000']
+raise '2020-01 ' '2020-01-02 foo' | DateParseError
+raise '2020-01 ' '1st bar 2020' | DateParseError
+raise '2020-02' '2024-02-30' | ValueError
+raise '2020-02' '2024-xx-01' | ValueError
+raise '2020-02' 'bad' | ValueError
+raise '2020-02' ' 2020' | ValueError
+raise '2020-02' '2021' | ValueError
+raise '2020-02' '2020 ' | ValueError
+raise '2020-02' '2020-01 ' | ValueError
+raise '2020-02' '2020-02' | ['2020-02-01 00:00:00', '2020-02-01 00:00:00']
+raise '2020-02' '2020-01' | ['2020-02-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020-02' '2024-01-02' | ValueError
+raise '2020-02' '2020-1-2T03:04:05' | ValueError
+raise '2020-02' '2020-1-2' | ValueError
+raise '2020-02' '2020-01-02 3:04' | ValueError
+raise '2020-02' '2020-1-2 03:04:05' | ValueError
+raise '2020-02' '2020-01-02T3:04' | ValueError
+raise '2020-02' '2020-1-02T03:04' | ValueError
+raise '2020-02' '2020-13-01' | ValueError
+raise '2020-02' '' | ['2020-02-01 00:00:00', 'NaT']
+raise '2020-02' 'NaT' | ['2020-02-01 00:00:00', 'NaT']
+raise '2020-02' None | ['2020-02-01 00:00:00', 'NaT']
+raise '2020-02' '2020-1-2T03:04:05.5' | ValueError
+raise '2020-02' '2020-01-02 foo' | ValueError
+raise '2020-02' '1st bar 2020' | ValueError
+raise '2020-01' '2024-02-30' | ValueError
+raise '2020-01' '2024-xx-01' | ValueError
+raise '2020-01' 'bad' | ValueError
+raise '2020-01' ' 2020' | ValueError
+raise '2020-01' '2021' | ValueError
+raise '2020-01' '2020 ' | ValueError
+raise '2020-01' '2020-01 ' | ValueError
+raise '2020-01' '2020-02' | ['2020-01-01 00:00:00', '2020-02-01 00:00:00']
+raise '2020-01' '2020-01' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+raise '2020-01' '2024-01-02' | ValueError
+raise '2020-01' '2020-1-2T03:04:05' | ValueError
+raise '2020-01' '2020-1-2' | ValueError
+raise '2020-01' '2020-01-02 3:04' | ValueError
+raise '2020-01' '2020-1-2 03:04:05' | ValueError
+raise '2020-01' '2020-01-02T3:04' | ValueError
+raise '2020-01' '2020-1-02T03:04' | ValueError
+raise '2020-01' '2020-13-01' | ValueError
+raise '2020-01' '' | ['2020-01-01 00:00:00', 'NaT']
+raise '2020-01' 'NaT' | ['2020-01-01 00:00:00', 'NaT']
+raise '2020-01' None | ['2020-01-01 00:00:00', 'NaT']
+raise '2020-01' '2020-1-2T03:04:05.5' | ValueError
+raise '2020-01' '2020-01-02 foo' | ValueError
+raise '2020-01' '1st bar 2020' | ValueError
+raise '2024-01-02' '2024-02-30' | ValueError
+raise '2024-01-02' '2024-xx-01' | ValueError
+raise '2024-01-02' 'bad' | ValueError
+raise '2024-01-02' ' 2020' | ValueError
+raise '2024-01-02' '2021' | ValueError
+raise '2024-01-02' '2020 ' | ValueError
+raise '2024-01-02' '2020-01 ' | ValueError
+raise '2024-01-02' '2020-02' | ValueError
+raise '2024-01-02' '2020-01' | ValueError
+raise '2024-01-02' '2024-01-02' | ['2024-01-02 00:00:00', '2024-01-02 00:00:00']
+raise '2024-01-02' '2020-1-2T03:04:05' | ValueError
+raise '2024-01-02' '2020-1-2' | ['2024-01-02 00:00:00', '2020-01-02 00:00:00']
+raise '2024-01-02' '2020-01-02 3:04' | ValueError
+raise '2024-01-02' '2020-1-2 03:04:05' | ValueError
+raise '2024-01-02' '2020-01-02T3:04' | ValueError
+raise '2024-01-02' '2020-1-02T03:04' | ValueError
+raise '2024-01-02' '2020-13-01' | ValueError
+raise '2024-01-02' '' | ['2024-01-02 00:00:00', 'NaT']
+raise '2024-01-02' 'NaT' | ['2024-01-02 00:00:00', 'NaT']
+raise '2024-01-02' None | ['2024-01-02 00:00:00', 'NaT']
+raise '2024-01-02' '2020-1-2T03:04:05.5' | ValueError
+raise '2024-01-02' '2020-01-02 foo' | ValueError
+raise '2024-01-02' '1st bar 2020' | ValueError
+raise '2020-1-2T03:04:05' '2024-02-30' | ValueError
+raise '2020-1-2T03:04:05' '2024-xx-01' | ValueError
+raise '2020-1-2T03:04:05' 'bad' | ValueError
+raise '2020-1-2T03:04:05' ' 2020' | ValueError
+raise '2020-1-2T03:04:05' '2021' | ValueError
+raise '2020-1-2T03:04:05' '2020 ' | ValueError
+raise '2020-1-2T03:04:05' '2020-01 ' | ValueError
+raise '2020-1-2T03:04:05' '2020-02' | ValueError
+raise '2020-1-2T03:04:05' '2020-01' | ValueError
+raise '2020-1-2T03:04:05' '2024-01-02' | ValueError
+raise '2020-1-2T03:04:05' '2020-1-2T03:04:05' | ['2020-01-02 03:04:05', '2020-01-02 03:04:05']
+raise '2020-1-2T03:04:05' '2020-1-2' | ValueError
+raise '2020-1-2T03:04:05' '2020-01-02 3:04' | ValueError
+raise '2020-1-2T03:04:05' '2020-1-2 03:04:05' | ValueError
+raise '2020-1-2T03:04:05' '2020-01-02T3:04' | ValueError
+raise '2020-1-2T03:04:05' '2020-1-02T03:04' | ValueError
+raise '2020-1-2T03:04:05' '2020-13-01' | ValueError
+raise '2020-1-2T03:04:05' '' | ['2020-01-02 03:04:05', 'NaT']
+raise '2020-1-2T03:04:05' 'NaT' | ['2020-01-02 03:04:05', 'NaT']
+raise '2020-1-2T03:04:05' None | ['2020-01-02 03:04:05', 'NaT']
+raise '2020-1-2T03:04:05' '2020-1-2T03:04:05.5' | ValueError
+raise '2020-1-2T03:04:05' '2020-01-02 foo' | ValueError
+raise '2020-1-2T03:04:05' '1st bar 2020' | ValueError
+raise '2020-1-2' '2024-02-30' | ValueError
+raise '2020-1-2' '2024-xx-01' | ValueError
+raise '2020-1-2' 'bad' | ValueError
+raise '2020-1-2' ' 2020' | ValueError
+raise '2020-1-2' '2021' | ValueError
+raise '2020-1-2' '2020 ' | ValueError
+raise '2020-1-2' '2020-01 ' | ValueError
+raise '2020-1-2' '2020-02' | ValueError
+raise '2020-1-2' '2020-01' | ValueError
+raise '2020-1-2' '2024-01-02' | ['2020-01-02 00:00:00', '2024-01-02 00:00:00']
+raise '2020-1-2' '2020-1-2T03:04:05' | ValueError
+raise '2020-1-2' '2020-1-2' | ['2020-01-02 00:00:00', '2020-01-02 00:00:00']
+raise '2020-1-2' '2020-01-02 3:04' | ValueError
+raise '2020-1-2' '2020-1-2 03:04:05' | ValueError
+raise '2020-1-2' '2020-01-02T3:04' | ValueError
+raise '2020-1-2' '2020-1-02T03:04' | ValueError
+raise '2020-1-2' '2020-13-01' | ValueError
+raise '2020-1-2' '' | ['2020-01-02 00:00:00', 'NaT']
+raise '2020-1-2' 'NaT' | ['2020-01-02 00:00:00', 'NaT']
+raise '2020-1-2' None | ['2020-01-02 00:00:00', 'NaT']
+raise '2020-1-2' '2020-1-2T03:04:05.5' | ValueError
+raise '2020-1-2' '2020-01-02 foo' | ValueError
+raise '2020-1-2' '1st bar 2020' | ValueError
+raise '2020-01-02 3:04' '2024-02-30' | ValueError
+raise '2020-01-02 3:04' '2024-xx-01' | ValueError
+raise '2020-01-02 3:04' 'bad' | ValueError
+raise '2020-01-02 3:04' ' 2020' | ValueError
+raise '2020-01-02 3:04' '2021' | ValueError
+raise '2020-01-02 3:04' '2020 ' | ValueError
+raise '2020-01-02 3:04' '2020-01 ' | ValueError
+raise '2020-01-02 3:04' '2020-02' | ValueError
+raise '2020-01-02 3:04' '2020-01' | ValueError
+raise '2020-01-02 3:04' '2024-01-02' | ValueError
+raise '2020-01-02 3:04' '2020-1-2T03:04:05' | ValueError
+raise '2020-01-02 3:04' '2020-1-2' | ValueError
+raise '2020-01-02 3:04' '2020-01-02 3:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+raise '2020-01-02 3:04' '2020-1-2 03:04:05' | ValueError
+raise '2020-01-02 3:04' '2020-01-02T3:04' | ValueError
+raise '2020-01-02 3:04' '2020-1-02T03:04' | ValueError
+raise '2020-01-02 3:04' '2020-13-01' | ValueError
+raise '2020-01-02 3:04' '' | ['2020-01-02 03:04:00', 'NaT']
+raise '2020-01-02 3:04' 'NaT' | ['2020-01-02 03:04:00', 'NaT']
+raise '2020-01-02 3:04' None | ['2020-01-02 03:04:00', 'NaT']
+raise '2020-01-02 3:04' '2020-1-2T03:04:05.5' | ValueError
+raise '2020-01-02 3:04' '2020-01-02 foo' | ValueError
+raise '2020-01-02 3:04' '1st bar 2020' | ValueError
+raise '2020-1-2 03:04:05' '2024-02-30' | ValueError
+raise '2020-1-2 03:04:05' '2024-xx-01' | ValueError
+raise '2020-1-2 03:04:05' 'bad' | ValueError
+raise '2020-1-2 03:04:05' ' 2020' | ValueError
+raise '2020-1-2 03:04:05' '2021' | ValueError
+raise '2020-1-2 03:04:05' '2020 ' | ValueError
+raise '2020-1-2 03:04:05' '2020-01 ' | ValueError
+raise '2020-1-2 03:04:05' '2020-02' | ValueError
+raise '2020-1-2 03:04:05' '2020-01' | ValueError
+raise '2020-1-2 03:04:05' '2024-01-02' | ValueError
+raise '2020-1-2 03:04:05' '2020-1-2T03:04:05' | ValueError
+raise '2020-1-2 03:04:05' '2020-1-2' | ValueError
+raise '2020-1-2 03:04:05' '2020-01-02 3:04' | ValueError
+raise '2020-1-2 03:04:05' '2020-1-2 03:04:05' | ['2020-01-02 03:04:05', '2020-01-02 03:04:05']
+raise '2020-1-2 03:04:05' '2020-01-02T3:04' | ValueError
+raise '2020-1-2 03:04:05' '2020-1-02T03:04' | ValueError
+raise '2020-1-2 03:04:05' '2020-13-01' | ValueError
+raise '2020-1-2 03:04:05' '' | ['2020-01-02 03:04:05', 'NaT']
+raise '2020-1-2 03:04:05' 'NaT' | ['2020-01-02 03:04:05', 'NaT']
+raise '2020-1-2 03:04:05' None | ['2020-01-02 03:04:05', 'NaT']
+raise '2020-1-2 03:04:05' '2020-1-2T03:04:05.5' | ValueError
+raise '2020-1-2 03:04:05' '2020-01-02 foo' | ValueError
+raise '2020-1-2 03:04:05' '1st bar 2020' | ValueError
+raise '2020-01-02T3:04' '2024-02-30' | ValueError
+raise '2020-01-02T3:04' '2024-xx-01' | ValueError
+raise '2020-01-02T3:04' 'bad' | ValueError
+raise '2020-01-02T3:04' ' 2020' | ValueError
+raise '2020-01-02T3:04' '2021' | ValueError
+raise '2020-01-02T3:04' '2020 ' | ValueError
+raise '2020-01-02T3:04' '2020-01 ' | ValueError
+raise '2020-01-02T3:04' '2020-02' | ValueError
+raise '2020-01-02T3:04' '2020-01' | ValueError
+raise '2020-01-02T3:04' '2024-01-02' | ValueError
+raise '2020-01-02T3:04' '2020-1-2T03:04:05' | ValueError
+raise '2020-01-02T3:04' '2020-1-2' | ValueError
+raise '2020-01-02T3:04' '2020-01-02 3:04' | ValueError
+raise '2020-01-02T3:04' '2020-1-2 03:04:05' | ValueError
+raise '2020-01-02T3:04' '2020-01-02T3:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+raise '2020-01-02T3:04' '2020-1-02T03:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+raise '2020-01-02T3:04' '2020-13-01' | ValueError
+raise '2020-01-02T3:04' '' | ['2020-01-02 03:04:00', 'NaT']
+raise '2020-01-02T3:04' 'NaT' | ['2020-01-02 03:04:00', 'NaT']
+raise '2020-01-02T3:04' None | ['2020-01-02 03:04:00', 'NaT']
+raise '2020-01-02T3:04' '2020-1-2T03:04:05.5' | ValueError
+raise '2020-01-02T3:04' '2020-01-02 foo' | ValueError
+raise '2020-01-02T3:04' '1st bar 2020' | ValueError
+raise '2020-1-02T03:04' '2024-02-30' | ValueError
+raise '2020-1-02T03:04' '2024-xx-01' | ValueError
+raise '2020-1-02T03:04' 'bad' | ValueError
+raise '2020-1-02T03:04' ' 2020' | ValueError
+raise '2020-1-02T03:04' '2021' | ValueError
+raise '2020-1-02T03:04' '2020 ' | ValueError
+raise '2020-1-02T03:04' '2020-01 ' | ValueError
+raise '2020-1-02T03:04' '2020-02' | ValueError
+raise '2020-1-02T03:04' '2020-01' | ValueError
+raise '2020-1-02T03:04' '2024-01-02' | ValueError
+raise '2020-1-02T03:04' '2020-1-2T03:04:05' | ValueError
+raise '2020-1-02T03:04' '2020-1-2' | ValueError
+raise '2020-1-02T03:04' '2020-01-02 3:04' | ValueError
+raise '2020-1-02T03:04' '2020-1-2 03:04:05' | ValueError
+raise '2020-1-02T03:04' '2020-01-02T3:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+raise '2020-1-02T03:04' '2020-1-02T03:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+raise '2020-1-02T03:04' '2020-13-01' | ValueError
+raise '2020-1-02T03:04' '' | ['2020-01-02 03:04:00', 'NaT']
+raise '2020-1-02T03:04' 'NaT' | ['2020-01-02 03:04:00', 'NaT']
+raise '2020-1-02T03:04' None | ['2020-01-02 03:04:00', 'NaT']
+raise '2020-1-02T03:04' '2020-1-2T03:04:05.5' | ValueError
+raise '2020-1-02T03:04' '2020-01-02 foo' | ValueError
+raise '2020-1-02T03:04' '1st bar 2020' | ValueError
+raise '2020-13-01' '2024-02-30' | DateParseError
+raise '2020-13-01' '2024-xx-01' | DateParseError
+raise '2020-13-01' 'bad' | DateParseError
+raise '2020-13-01' ' 2020' | DateParseError
+raise '2020-13-01' '2021' | DateParseError
+raise '2020-13-01' '2020 ' | DateParseError
+raise '2020-13-01' '2020-01 ' | DateParseError
+raise '2020-13-01' '2020-02' | DateParseError
+raise '2020-13-01' '2020-01' | DateParseError
+raise '2020-13-01' '2024-01-02' | DateParseError
+raise '2020-13-01' '2020-1-2T03:04:05' | DateParseError
+raise '2020-13-01' '2020-1-2' | DateParseError
+raise '2020-13-01' '2020-01-02 3:04' | DateParseError
+raise '2020-13-01' '2020-1-2 03:04:05' | DateParseError
+raise '2020-13-01' '2020-01-02T3:04' | DateParseError
+raise '2020-13-01' '2020-1-02T03:04' | DateParseError
+raise '2020-13-01' '2020-13-01' | DateParseError
+raise '2020-13-01' '' | DateParseError
+raise '2020-13-01' 'NaT' | DateParseError
+raise '2020-13-01' None | DateParseError
+raise '2020-13-01' '2020-1-2T03:04:05.5' | DateParseError
+raise '2020-13-01' '2020-01-02 foo' | DateParseError
+raise '2020-13-01' '1st bar 2020' | DateParseError
+raise '' '2024-02-30' | DateParseError
+raise '' '2024-xx-01' | DateParseError
+raise '' 'bad' | DateParseError
+raise '' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+raise '' '2021' | ['NaT', '2021-01-01 00:00:00']
+raise '' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+raise '' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+raise '' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+raise '' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+raise '' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+raise '' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+raise '' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+raise '' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+raise '' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+raise '' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+raise '' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+raise '' '2020-13-01' | DateParseError
+raise '' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+raise '' '2020-01-02 foo' | DateParseError
+raise '' '1st bar 2020' | DateParseError
+raise 'NaT' '2024-02-30' | DateParseError
+raise 'NaT' '2024-xx-01' | DateParseError
+raise 'NaT' 'bad' | DateParseError
+raise 'NaT' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+raise 'NaT' '2021' | ['NaT', '2021-01-01 00:00:00']
+raise 'NaT' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+raise 'NaT' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+raise 'NaT' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+raise 'NaT' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+raise 'NaT' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+raise 'NaT' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+raise 'NaT' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+raise 'NaT' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+raise 'NaT' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+raise 'NaT' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+raise 'NaT' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+raise 'NaT' '2020-13-01' | DateParseError
+raise 'NaT' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+raise 'NaT' '2020-01-02 foo' | DateParseError
+raise 'NaT' '1st bar 2020' | DateParseError
+raise None '2024-02-30' | DateParseError
+raise None '2024-xx-01' | DateParseError
+raise None 'bad' | DateParseError
+raise None ' 2020' | ['NaT', '2020-01-01 00:00:00']
+raise None '2021' | ['NaT', '2021-01-01 00:00:00']
+raise None '2020 ' | ['NaT', '2020-01-01 00:00:00']
+raise None '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+raise None '2020-02' | ['NaT', '2020-02-01 00:00:00']
+raise None '2020-01' | ['NaT', '2020-01-01 00:00:00']
+raise None '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+raise None '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+raise None '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+raise None '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+raise None '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+raise None '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+raise None '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+raise None '2020-13-01' | DateParseError
+raise None '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+raise None '2020-01-02 foo' | DateParseError
+raise None '1st bar 2020' | DateParseError
+raise '2020-1-2T03:04:05.5' '2024-02-30' | ValueError
+raise '2020-1-2T03:04:05.5' '2024-xx-01' | ValueError
+raise '2020-1-2T03:04:05.5' 'bad' | ValueError
+raise '2020-1-2T03:04:05.5' ' 2020' | ValueError
+raise '2020-1-2T03:04:05.5' '2021' | ValueError
+raise '2020-1-2T03:04:05.5' '2020 ' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-01 ' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-02' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-01' | ValueError
+raise '2020-1-2T03:04:05.5' '2024-01-02' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-1-2T03:04:05' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-1-2' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-01-02 3:04' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-1-2 03:04:05' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-01-02T3:04' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-1-02T03:04' | ValueError
+raise '2020-1-2T03:04:05.5' '2020-13-01' | ValueError
+raise '2020-1-2T03:04:05.5' '' | ['2020-01-02 03:04:05.500000', 'NaT']
+raise '2020-1-2T03:04:05.5' 'NaT' | ['2020-01-02 03:04:05.500000', 'NaT']
+raise '2020-1-2T03:04:05.5' None | ['2020-01-02 03:04:05.500000', 'NaT']
+raise '2020-1-2T03:04:05.5' '2020-1-2T03:04:05.5' | ['2020-01-02 03:04:05.500000', '2020-01-02 03:04:05.500000']
+raise '2020-1-2T03:04:05.5' '2020-01-02 foo' | ValueError
+raise '2020-1-2T03:04:05.5' '1st bar 2020' | ValueError
+raise '2020-01-02 foo' '2024-02-30' | DateParseError
+raise '2020-01-02 foo' '2024-xx-01' | DateParseError
+raise '2020-01-02 foo' 'bad' | DateParseError
+raise '2020-01-02 foo' ' 2020' | DateParseError
+raise '2020-01-02 foo' '2021' | DateParseError
+raise '2020-01-02 foo' '2020 ' | DateParseError
+raise '2020-01-02 foo' '2020-01 ' | DateParseError
+raise '2020-01-02 foo' '2020-02' | DateParseError
+raise '2020-01-02 foo' '2020-01' | DateParseError
+raise '2020-01-02 foo' '2024-01-02' | DateParseError
+raise '2020-01-02 foo' '2020-1-2T03:04:05' | DateParseError
+raise '2020-01-02 foo' '2020-1-2' | DateParseError
+raise '2020-01-02 foo' '2020-01-02 3:04' | DateParseError
+raise '2020-01-02 foo' '2020-1-2 03:04:05' | DateParseError
+raise '2020-01-02 foo' '2020-01-02T3:04' | DateParseError
+raise '2020-01-02 foo' '2020-1-02T03:04' | DateParseError
+raise '2020-01-02 foo' '2020-13-01' | DateParseError
+raise '2020-01-02 foo' '' | DateParseError
+raise '2020-01-02 foo' 'NaT' | DateParseError
+raise '2020-01-02 foo' None | DateParseError
+raise '2020-01-02 foo' '2020-1-2T03:04:05.5' | DateParseError
+raise '2020-01-02 foo' '2020-01-02 foo' | DateParseError
+raise '2020-01-02 foo' '1st bar 2020' | DateParseError
+raise '1st bar 2020' '2024-02-30' | DateParseError
+raise '1st bar 2020' '2024-xx-01' | DateParseError
+raise '1st bar 2020' 'bad' | DateParseError
+raise '1st bar 2020' ' 2020' | DateParseError
+raise '1st bar 2020' '2021' | DateParseError
+raise '1st bar 2020' '2020 ' | DateParseError
+raise '1st bar 2020' '2020-01 ' | DateParseError
+raise '1st bar 2020' '2020-02' | DateParseError
+raise '1st bar 2020' '2020-01' | DateParseError
+raise '1st bar 2020' '2024-01-02' | DateParseError
+raise '1st bar 2020' '2020-1-2T03:04:05' | DateParseError
+raise '1st bar 2020' '2020-1-2' | DateParseError
+raise '1st bar 2020' '2020-01-02 3:04' | DateParseError
+raise '1st bar 2020' '2020-1-2 03:04:05' | DateParseError
+raise '1st bar 2020' '2020-01-02T3:04' | DateParseError
+raise '1st bar 2020' '2020-1-02T03:04' | DateParseError
+raise '1st bar 2020' '2020-13-01' | DateParseError
+raise '1st bar 2020' '' | DateParseError
+raise '1st bar 2020' 'NaT' | DateParseError
+raise '1st bar 2020' None | DateParseError
+raise '1st bar 2020' '2020-1-2T03:04:05.5' | DateParseError
+raise '1st bar 2020' '2020-01-02 foo' | DateParseError
+raise '1st bar 2020' '1st bar 2020' | DateParseError
+coerce '2024-02-30' | NaT
+coerce '2024-xx-01' | NaT
+coerce 'bad' | NaT
+coerce ' 2020' | 2020-01-01 00:00:00
+coerce '2021' | 2021-01-01 00:00:00
+coerce '2020 ' | 2020-01-01 00:00:00
+coerce '2020-01 ' | 2020-01-01 00:00:00
+coerce '2020-02' | 2020-02-01 00:00:00
+coerce '2020-01' | 2020-01-01 00:00:00
+coerce '2024-01-02' | 2024-01-02 00:00:00
+coerce '2020-1-2T03:04:05' | 2020-01-02 03:04:05
+coerce '2020-1-2' | 2020-01-02 00:00:00
+coerce '2020-01-02 3:04' | 2020-01-02 03:04:00
+coerce '2020-1-2 03:04:05' | 2020-01-02 03:04:05
+coerce '2020-01-02T3:04' | 2020-01-02 03:04:00
+coerce '2020-1-02T03:04' | 2020-01-02 03:04:00
+coerce '2020-13-01' | NaT
+coerce '' | NaT
+coerce 'NaT' | NaT
+coerce None | NaT
+coerce '2020-1-2T03:04:05.5' | 2020-01-02 03:04:05.500000
+coerce '2020-01-02 foo' | NaT
+coerce '1st bar 2020' | NaT
+coerce '2024-02-30' '2024-02-30' | ['NaT', 'NaT']
+coerce '2024-02-30' '2024-xx-01' | ['NaT', 'NaT']
+coerce '2024-02-30' 'bad' | ['NaT', 'NaT']
+coerce '2024-02-30' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+coerce '2024-02-30' '2021' | ['NaT', '2021-01-01 00:00:00']
+coerce '2024-02-30' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '2024-02-30' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '2024-02-30' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+coerce '2024-02-30' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+coerce '2024-02-30' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+coerce '2024-02-30' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '2024-02-30' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+coerce '2024-02-30' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2024-02-30' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '2024-02-30' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2024-02-30' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2024-02-30' '2020-13-01' | ['NaT', 'NaT']
+coerce '2024-02-30' '' | ['NaT', 'NaT']
+coerce '2024-02-30' 'NaT' | ['NaT', 'NaT']
+coerce '2024-02-30' None | ['NaT', 'NaT']
+coerce '2024-02-30' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+coerce '2024-02-30' '2020-01-02 foo' | ['NaT', 'NaT']
+coerce '2024-02-30' '1st bar 2020' | ['NaT', 'NaT']
+coerce '2024-xx-01' '2024-02-30' | ['NaT', 'NaT']
+coerce '2024-xx-01' '2024-xx-01' | ['NaT', 'NaT']
+coerce '2024-xx-01' 'bad' | ['NaT', 'NaT']
+coerce '2024-xx-01' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+coerce '2024-xx-01' '2021' | ['NaT', '2021-01-01 00:00:00']
+coerce '2024-xx-01' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '2024-xx-01' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '2024-xx-01' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+coerce '2024-xx-01' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+coerce '2024-xx-01' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+coerce '2024-xx-01' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '2024-xx-01' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+coerce '2024-xx-01' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2024-xx-01' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '2024-xx-01' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2024-xx-01' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2024-xx-01' '2020-13-01' | ['NaT', 'NaT']
+coerce '2024-xx-01' '' | ['NaT', 'NaT']
+coerce '2024-xx-01' 'NaT' | ['NaT', 'NaT']
+coerce '2024-xx-01' None | ['NaT', 'NaT']
+coerce '2024-xx-01' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+coerce '2024-xx-01' '2020-01-02 foo' | ['NaT', 'NaT']
+coerce '2024-xx-01' '1st bar 2020' | ['NaT', 'NaT']
+coerce 'bad' '2024-02-30' | ['NaT', 'NaT']
+coerce 'bad' '2024-xx-01' | ['NaT', 'NaT']
+coerce 'bad' 'bad' | ['NaT', 'NaT']
+coerce 'bad' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+coerce 'bad' '2021' | ['NaT', '2021-01-01 00:00:00']
+coerce 'bad' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+coerce 'bad' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+coerce 'bad' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+coerce 'bad' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+coerce 'bad' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+coerce 'bad' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce 'bad' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+coerce 'bad' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce 'bad' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce 'bad' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce 'bad' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+coerce 'bad' '2020-13-01' | ['NaT', 'NaT']
+coerce 'bad' '' | ['NaT', 'NaT']
+coerce 'bad' 'NaT' | ['NaT', 'NaT']
+coerce 'bad' None | ['NaT', 'NaT']
+coerce 'bad' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+coerce 'bad' '2020-01-02 foo' | ['NaT', 'NaT']
+coerce 'bad' '1st bar 2020' | ['NaT', 'NaT']
+coerce ' 2020' '2024-02-30' | ['2020-01-01 00:00:00', 'NaT']
+coerce ' 2020' '2024-xx-01' | ['2020-01-01 00:00:00', 'NaT']
+coerce ' 2020' 'bad' | ['2020-01-01 00:00:00', 'NaT']
+coerce ' 2020' ' 2020' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce ' 2020' '2021' | ['2020-01-01 00:00:00', '2021-01-01 00:00:00']
+coerce ' 2020' '2020 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce ' 2020' '2020-01 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce ' 2020' '2020-02' | ['2020-01-01 00:00:00', '2020-02-01 00:00:00']
+coerce ' 2020' '2020-01' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce ' 2020' '2024-01-02' | ['2020-01-01 00:00:00', '2024-01-02 00:00:00']
+coerce ' 2020' '2020-1-2T03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+coerce ' 2020' '2020-1-2' | ['2020-01-01 00:00:00', '2020-01-02 00:00:00']
+coerce ' 2020' '2020-01-02 3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+coerce ' 2020' '2020-1-2 03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+coerce ' 2020' '2020-01-02T3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+coerce ' 2020' '2020-1-02T03:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+coerce ' 2020' '2020-13-01' | ['2020-01-01 00:00:00', 'NaT']
+coerce ' 2020' '' | ['2020-01-01 00:00:00', 'NaT']
+coerce ' 2020' 'NaT' | ['2020-01-01 00:00:00', 'NaT']
+coerce ' 2020' None | ['2020-01-01 00:00:00', 'NaT']
+coerce ' 2020' '2020-1-2T03:04:05.5' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05.500000']
+coerce ' 2020' '2020-01-02 foo' | ['2020-01-01 00:00:00', 'NaT']
+coerce ' 2020' '1st bar 2020' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2021' '2024-02-30' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2024-xx-01' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' 'bad' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' ' 2020' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2021' | ['2021-01-01 00:00:00', '2021-01-01 00:00:00']
+coerce '2021' '2020 ' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-01 ' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-02' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-01' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2024-01-02' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-1-2T03:04:05' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-1-2' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-01-02 3:04' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-1-2 03:04:05' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-01-02T3:04' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-1-02T03:04' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-13-01' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' 'NaT' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' None | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-1-2T03:04:05.5' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '2020-01-02 foo' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2021' '1st bar 2020' | ['2021-01-01 00:00:00', 'NaT']
+coerce '2020 ' '2024-02-30' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020 ' '2024-xx-01' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020 ' 'bad' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020 ' ' 2020' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020 ' '2021' | ['2020-01-01 00:00:00', '2021-01-01 00:00:00']
+coerce '2020 ' '2020 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020 ' '2020-01 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020 ' '2020-02' | ['2020-01-01 00:00:00', '2020-02-01 00:00:00']
+coerce '2020 ' '2020-01' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020 ' '2024-01-02' | ['2020-01-01 00:00:00', '2024-01-02 00:00:00']
+coerce '2020 ' '2020-1-2T03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+coerce '2020 ' '2020-1-2' | ['2020-01-01 00:00:00', '2020-01-02 00:00:00']
+coerce '2020 ' '2020-01-02 3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+coerce '2020 ' '2020-1-2 03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+coerce '2020 ' '2020-01-02T3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+coerce '2020 ' '2020-1-02T03:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+coerce '2020 ' '2020-13-01' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020 ' '' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020 ' 'NaT' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020 ' None | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020 ' '2020-1-2T03:04:05.5' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05.500000']
+coerce '2020 ' '2020-01-02 foo' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020 ' '1st bar 2020' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01 ' '2024-02-30' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01 ' '2024-xx-01' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01 ' 'bad' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01 ' ' 2020' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020-01 ' '2021' | ['2020-01-01 00:00:00', '2021-01-01 00:00:00']
+coerce '2020-01 ' '2020 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020-01 ' '2020-01 ' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020-01 ' '2020-02' | ['2020-01-01 00:00:00', '2020-02-01 00:00:00']
+coerce '2020-01 ' '2020-01' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020-01 ' '2024-01-02' | ['2020-01-01 00:00:00', '2024-01-02 00:00:00']
+coerce '2020-01 ' '2020-1-2T03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+coerce '2020-01 ' '2020-1-2' | ['2020-01-01 00:00:00', '2020-01-02 00:00:00']
+coerce '2020-01 ' '2020-01-02 3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+coerce '2020-01 ' '2020-1-2 03:04:05' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05']
+coerce '2020-01 ' '2020-01-02T3:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+coerce '2020-01 ' '2020-1-02T03:04' | ['2020-01-01 00:00:00', '2020-01-02 03:04:00']
+coerce '2020-01 ' '2020-13-01' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01 ' '' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01 ' 'NaT' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01 ' None | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01 ' '2020-1-2T03:04:05.5' | ['2020-01-01 00:00:00', '2020-01-02 03:04:05.500000']
+coerce '2020-01 ' '2020-01-02 foo' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01 ' '1st bar 2020' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-02' '2024-02-30' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2024-xx-01' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' 'bad' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' ' 2020' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2021' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020 ' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-01 ' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-02' | ['2020-02-01 00:00:00', '2020-02-01 00:00:00']
+coerce '2020-02' '2020-01' | ['2020-02-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020-02' '2024-01-02' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-1-2T03:04:05' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-1-2' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-01-02 3:04' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-1-2 03:04:05' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-01-02T3:04' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-1-02T03:04' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-13-01' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' 'NaT' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' None | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-1-2T03:04:05.5' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '2020-01-02 foo' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-02' '1st bar 2020' | ['2020-02-01 00:00:00', 'NaT']
+coerce '2020-01' '2024-02-30' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2024-xx-01' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' 'bad' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' ' 2020' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2021' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020 ' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-01 ' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-02' | ['2020-01-01 00:00:00', '2020-02-01 00:00:00']
+coerce '2020-01' '2020-01' | ['2020-01-01 00:00:00', '2020-01-01 00:00:00']
+coerce '2020-01' '2024-01-02' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-1-2T03:04:05' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-1-2' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-01-02 3:04' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-1-2 03:04:05' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-01-02T3:04' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-1-02T03:04' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-13-01' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' 'NaT' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' None | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-1-2T03:04:05.5' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '2020-01-02 foo' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2020-01' '1st bar 2020' | ['2020-01-01 00:00:00', 'NaT']
+coerce '2024-01-02' '2024-02-30' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2024-xx-01' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' 'bad' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' ' 2020' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2021' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020 ' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-01 ' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-02' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-01' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2024-01-02' | ['2024-01-02 00:00:00', '2024-01-02 00:00:00']
+coerce '2024-01-02' '2020-1-2T03:04:05' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-1-2' | ['2024-01-02 00:00:00', '2020-01-02 00:00:00']
+coerce '2024-01-02' '2020-01-02 3:04' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-1-2 03:04:05' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-01-02T3:04' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-1-02T03:04' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-13-01' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' 'NaT' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' None | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-1-2T03:04:05.5' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '2020-01-02 foo' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2024-01-02' '1st bar 2020' | ['2024-01-02 00:00:00', 'NaT']
+coerce '2020-1-2T03:04:05' '2024-02-30' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2024-xx-01' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' 'bad' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' ' 2020' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2021' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020 ' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-01 ' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-02' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-01' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2024-01-02' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-1-2T03:04:05' | ['2020-01-02 03:04:05', '2020-01-02 03:04:05']
+coerce '2020-1-2T03:04:05' '2020-1-2' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-01-02 3:04' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-1-2 03:04:05' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-01-02T3:04' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-1-02T03:04' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-13-01' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' 'NaT' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' None | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-1-2T03:04:05.5' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '2020-01-02 foo' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2T03:04:05' '1st bar 2020' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2' '2024-02-30' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2024-xx-01' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' 'bad' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' ' 2020' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2021' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020 ' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-01 ' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-02' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-01' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2024-01-02' | ['2020-01-02 00:00:00', '2024-01-02 00:00:00']
+coerce '2020-1-2' '2020-1-2T03:04:05' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-1-2' | ['2020-01-02 00:00:00', '2020-01-02 00:00:00']
+coerce '2020-1-2' '2020-01-02 3:04' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-1-2 03:04:05' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-01-02T3:04' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-1-02T03:04' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-13-01' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' 'NaT' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' None | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-1-2T03:04:05.5' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '2020-01-02 foo' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-1-2' '1st bar 2020' | ['2020-01-02 00:00:00', 'NaT']
+coerce '2020-01-02 3:04' '2024-02-30' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2024-xx-01' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' 'bad' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' ' 2020' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2021' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020 ' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-01 ' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-02' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-01' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2024-01-02' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-1-2T03:04:05' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-1-2' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-01-02 3:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+coerce '2020-01-02 3:04' '2020-1-2 03:04:05' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-01-02T3:04' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-1-02T03:04' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-13-01' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' 'NaT' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' None | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-1-2T03:04:05.5' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '2020-01-02 foo' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02 3:04' '1st bar 2020' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-2 03:04:05' '2024-02-30' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2024-xx-01' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' 'bad' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' ' 2020' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2021' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020 ' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-01 ' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-02' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-01' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2024-01-02' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-1-2T03:04:05' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-1-2' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-01-02 3:04' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-1-2 03:04:05' | ['2020-01-02 03:04:05', '2020-01-02 03:04:05']
+coerce '2020-1-2 03:04:05' '2020-01-02T3:04' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-1-02T03:04' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-13-01' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' 'NaT' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' None | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-1-2T03:04:05.5' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '2020-01-02 foo' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-1-2 03:04:05' '1st bar 2020' | ['2020-01-02 03:04:05', 'NaT']
+coerce '2020-01-02T3:04' '2024-02-30' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2024-xx-01' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' 'bad' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' ' 2020' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2021' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020 ' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-01 ' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-02' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-01' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2024-01-02' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-1-2T03:04:05' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-1-2' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-01-02 3:04' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-1-2 03:04:05' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-01-02T3:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+coerce '2020-01-02T3:04' '2020-1-02T03:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+coerce '2020-01-02T3:04' '2020-13-01' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' 'NaT' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' None | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-1-2T03:04:05.5' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '2020-01-02 foo' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-01-02T3:04' '1st bar 2020' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2024-02-30' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2024-xx-01' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' 'bad' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' ' 2020' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2021' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020 ' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-01 ' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-02' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-01' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2024-01-02' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-1-2T03:04:05' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-1-2' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-01-02 3:04' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-1-2 03:04:05' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-01-02T3:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+coerce '2020-1-02T03:04' '2020-1-02T03:04' | ['2020-01-02 03:04:00', '2020-01-02 03:04:00']
+coerce '2020-1-02T03:04' '2020-13-01' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' 'NaT' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' None | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-1-2T03:04:05.5' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '2020-01-02 foo' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-1-02T03:04' '1st bar 2020' | ['2020-01-02 03:04:00', 'NaT']
+coerce '2020-13-01' '2024-02-30' | ['NaT', 'NaT']
+coerce '2020-13-01' '2024-xx-01' | ['NaT', 'NaT']
+coerce '2020-13-01' 'bad' | ['NaT', 'NaT']
+coerce '2020-13-01' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+coerce '2020-13-01' '2021' | ['NaT', '2021-01-01 00:00:00']
+coerce '2020-13-01' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '2020-13-01' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '2020-13-01' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+coerce '2020-13-01' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+coerce '2020-13-01' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+coerce '2020-13-01' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '2020-13-01' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+coerce '2020-13-01' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2020-13-01' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '2020-13-01' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2020-13-01' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2020-13-01' '2020-13-01' | ['NaT', 'NaT']
+coerce '2020-13-01' '' | ['NaT', 'NaT']
+coerce '2020-13-01' 'NaT' | ['NaT', 'NaT']
+coerce '2020-13-01' None | ['NaT', 'NaT']
+coerce '2020-13-01' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+coerce '2020-13-01' '2020-01-02 foo' | ['NaT', 'NaT']
+coerce '2020-13-01' '1st bar 2020' | ['NaT', 'NaT']
+coerce '' '2024-02-30' | ['NaT', 'NaT']
+coerce '' '2024-xx-01' | ['NaT', 'NaT']
+coerce '' 'bad' | ['NaT', 'NaT']
+coerce '' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+coerce '' '2021' | ['NaT', '2021-01-01 00:00:00']
+coerce '' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+coerce '' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+coerce '' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+coerce '' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+coerce '' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '' '2020-13-01' | ['NaT', 'NaT']
+coerce '' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+coerce '' '2020-01-02 foo' | ['NaT', 'NaT']
+coerce '' '1st bar 2020' | ['NaT', 'NaT']
+coerce 'NaT' '2024-02-30' | ['NaT', 'NaT']
+coerce 'NaT' '2024-xx-01' | ['NaT', 'NaT']
+coerce 'NaT' 'bad' | ['NaT', 'NaT']
+coerce 'NaT' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+coerce 'NaT' '2021' | ['NaT', '2021-01-01 00:00:00']
+coerce 'NaT' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+coerce 'NaT' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+coerce 'NaT' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+coerce 'NaT' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+coerce 'NaT' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+coerce 'NaT' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce 'NaT' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+coerce 'NaT' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce 'NaT' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce 'NaT' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce 'NaT' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+coerce 'NaT' '2020-13-01' | ['NaT', 'NaT']
+coerce 'NaT' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+coerce 'NaT' '2020-01-02 foo' | ['NaT', 'NaT']
+coerce 'NaT' '1st bar 2020' | ['NaT', 'NaT']
+coerce None '2024-02-30' | ['NaT', 'NaT']
+coerce None '2024-xx-01' | ['NaT', 'NaT']
+coerce None 'bad' | ['NaT', 'NaT']
+coerce None ' 2020' | ['NaT', '2020-01-01 00:00:00']
+coerce None '2021' | ['NaT', '2021-01-01 00:00:00']
+coerce None '2020 ' | ['NaT', '2020-01-01 00:00:00']
+coerce None '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+coerce None '2020-02' | ['NaT', '2020-02-01 00:00:00']
+coerce None '2020-01' | ['NaT', '2020-01-01 00:00:00']
+coerce None '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+coerce None '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce None '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+coerce None '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce None '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce None '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce None '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+coerce None '2020-13-01' | ['NaT', 'NaT']
+coerce None '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+coerce None '2020-01-02 foo' | ['NaT', 'NaT']
+coerce None '1st bar 2020' | ['NaT', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2024-02-30' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2024-xx-01' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' 'bad' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' ' 2020' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2021' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020 ' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-01 ' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-02' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-01' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2024-01-02' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-1-2T03:04:05' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-1-2' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-01-02 3:04' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-1-2 03:04:05' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-01-02T3:04' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-1-02T03:04' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-13-01' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' 'NaT' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' None | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '2020-1-2T03:04:05.5' | ['2020-01-02 03:04:05.500000', '2020-01-02 03:04:05.500000']
+coerce '2020-1-2T03:04:05.5' '2020-01-02 foo' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-1-2T03:04:05.5' '1st bar 2020' | ['2020-01-02 03:04:05.500000', 'NaT']
+coerce '2020-01-02 foo' '2024-02-30' | ['NaT', 'NaT']
+coerce '2020-01-02 foo' '2024-xx-01' | ['NaT', 'NaT']
+coerce '2020-01-02 foo' 'bad' | ['NaT', 'NaT']
+coerce '2020-01-02 foo' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+coerce '2020-01-02 foo' '2021' | ['NaT', '2021-01-01 00:00:00']
+coerce '2020-01-02 foo' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '2020-01-02 foo' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '2020-01-02 foo' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+coerce '2020-01-02 foo' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+coerce '2020-01-02 foo' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+coerce '2020-01-02 foo' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '2020-01-02 foo' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+coerce '2020-01-02 foo' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2020-01-02 foo' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '2020-01-02 foo' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2020-01-02 foo' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '2020-01-02 foo' '2020-13-01' | ['NaT', 'NaT']
+coerce '2020-01-02 foo' '' | ['NaT', 'NaT']
+coerce '2020-01-02 foo' 'NaT' | ['NaT', 'NaT']
+coerce '2020-01-02 foo' None | ['NaT', 'NaT']
+coerce '2020-01-02 foo' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+coerce '2020-01-02 foo' '2020-01-02 foo' | ['NaT', 'NaT']
+coerce '2020-01-02 foo' '1st bar 2020' | ['NaT', 'NaT']
+coerce '1st bar 2020' '2024-02-30' | ['NaT', 'NaT']
+coerce '1st bar 2020' '2024-xx-01' | ['NaT', 'NaT']
+coerce '1st bar 2020' 'bad' | ['NaT', 'NaT']
+coerce '1st bar 2020' ' 2020' | ['NaT', '2020-01-01 00:00:00']
+coerce '1st bar 2020' '2021' | ['NaT', '2021-01-01 00:00:00']
+coerce '1st bar 2020' '2020 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '1st bar 2020' '2020-01 ' | ['NaT', '2020-01-01 00:00:00']
+coerce '1st bar 2020' '2020-02' | ['NaT', '2020-02-01 00:00:00']
+coerce '1st bar 2020' '2020-01' | ['NaT', '2020-01-01 00:00:00']
+coerce '1st bar 2020' '2024-01-02' | ['NaT', '2024-01-02 00:00:00']
+coerce '1st bar 2020' '2020-1-2T03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '1st bar 2020' '2020-1-2' | ['NaT', '2020-01-02 00:00:00']
+coerce '1st bar 2020' '2020-01-02 3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '1st bar 2020' '2020-1-2 03:04:05' | ['NaT', '2020-01-02 03:04:05']
+coerce '1st bar 2020' '2020-01-02T3:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '1st bar 2020' '2020-1-02T03:04' | ['NaT', '2020-01-02 03:04:00']
+coerce '1st bar 2020' '2020-13-01' | ['NaT', 'NaT']
+coerce '1st bar 2020' '' | ['NaT', 'NaT']
+coerce '1st bar 2020' 'NaT' | ['NaT', 'NaT']
+coerce '1st bar 2020' None | ['NaT', 'NaT']
+coerce '1st bar 2020' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
+coerce '1st bar 2020' '2020-01-02 foo' | ['NaT', 'NaT']
+coerce '1st bar 2020' '1st bar 2020' | ['NaT', 'NaT']

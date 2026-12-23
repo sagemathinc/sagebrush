@@ -301,8 +301,6 @@ array([['a'],
 !! NotImplementedError: pandas.DataFrame.groupby(observed=, group_keys=) is not in Sagebrush's pandas 0.x subset
 == groupby.series-other-labels
 !! NotImplementedError: pandas.Series.groupby by a Series with other labels is not in Sagebrush's pandas 0.x subset
-== groupby.mixed-keys
-!! NotImplementedError: pandas.groupby of keys of mixed types (pandas sorts them its own way) is not in Sagebrush's pandas 0.x subset
 == groupby.uint8-sum-beyond
 !! NotImplementedError: pandas.groupby sum of uint8 beyond its range (pandas gives uint64) is not in Sagebrush's pandas 0.x subset
 == groupby.uint8-sum-beyond-sorted

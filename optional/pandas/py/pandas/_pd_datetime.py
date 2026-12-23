@@ -322,9 +322,9 @@ _SHAPES = [
     (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{2})"), "%Y-%m-%d %H:%M"),
     (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{2}):(\d{2})"), "%Y-%m-%d %H:%M:%S"),
     (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{2}):(\d{2})\.(\d{1,6})"), "%Y-%m-%d %H:%M:%S.%f"),
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})"), "%Y-%m-%dT%H:%M"),
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})"), "%Y-%m-%dT%H:%M:%S"),
-    (re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{1,6})"), "%Y-%m-%dT%H:%M:%S.%f"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{2})"), "%Y-%m-%dT%H:%M"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{2}):(\d{2})"), "%Y-%m-%dT%H:%M:%S"),
+    (re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{2}):(\d{2})\.(\d{1,6})"), "%Y-%m-%dT%H:%M:%S.%f"),
     (re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})"), "%m/%d/%Y"),
     (re.compile(r"(\d{4})(\d{2})(\d{2})"), "%Y%m%d"),
     (re.compile(r"(\d{4})-(\d{2})"), "%Y-%m"),
@@ -374,10 +374,18 @@ def _build(t, rx, fmt):
     return _checked(t, int(g[0]), int(g[1]), int(g[2]), *rest)
 
 
+# (the words dateutil's parser knows)
+_DATE_WORDS = frozenset((
+    "at on and ad m t of st nd rd th mon monday tue tuesday wed wednesday thu thursday fri friday sat saturday sun sunday "
+    "jan january feb february mar march apr april may jun june jul july aug august sep sept september oct october nov "
+    "november dec december h hour hours minute minutes s second seconds am a pm p utc gmt z").split())
+
+
 def _unparsed(s):
     t = s.strip()
-    # (no digit at all: pandas' DateParseError; else a form this subset doesn't read)
-    if not re.search(r"\d", t):
+    # (no digit at all, or a word that is no part of a date, a time zone's name in capitals aside: pandas'
+    # DateParseError; else a form this subset doesn't read)
+    if not re.search(r"\d", t) or any(w.lower() not in _DATE_WORDS and w != w.upper() for w in re.findall(r"[^\W\d_]+", t)):
         return DateParseError("Unknown datetime string format, unable to parse: %s" % s)
     return _subset("reading the time %r (only ISO dates and times, M/D/YYYY and YYYYMMDD are read)" % s[:60])
 
@@ -454,6 +462,9 @@ def _guess(s):
     fmt = sh[1]
     if fmt == "%m/%d/%Y" and int(t.split("/")[0]) > 12:
         fmt = "%d/%m/%Y"
+    if t != s and fmt in ("%Y", "%Y-%m"):
+        # (pandas guesses no format for a year, or a year and month, among spaces)
+        return None
     at = s.index(t)
     return s[:at] + fmt + s[at + len(t):]
 

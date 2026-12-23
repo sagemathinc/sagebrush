@@ -715,7 +715,7 @@ def keep_positions(index, labels, errors):
     """The positions drop keeps: all but those of labels (a label or a list
     of them; every position of a repeated one). A label the index hasn't
     raises pandas' KeyError unless errors='ignore'."""
-    from ._pd_index import DatetimeIndex
+    from ._pd_index import DatetimeIndex, bools_apart
     from ._pd_datetime import NaT
     labs = list(labels) if X.is_list_like(labels) else [labels]
     # (a repeated DatetimeIndex drops by pandas' isin, which never matches a string to a time, while
@@ -735,8 +735,8 @@ def keep_positions(index, labels, errors):
                 and all(lab is NaT or lab is None or isinstance(lab, Timestamp) or (isinstance(lab, float) and lab != lab)
                         for lab in labs))
     gone = set()
-    missing = []
-    for lab in labs:
+    missing = list(labs) if bools_apart(index, labs, objects=False) else []
+    for lab in [] if missing else labs:
         if mixed and isinstance(lab, str):
             missing.append(lab)
             continue
@@ -1123,10 +1123,18 @@ def _decimal_eq(cls, Decimal):
 
 def object_order(labels):
     """The positions that sort distinct object labels, one of them maybe a
-    NaN, as pandas' safe_sort does: numpy's argsort, or where they don't
-    compare safe_sorted's order."""
-    try:
-        return _object_argsort(labels)
-    except TypeError:
-        at = dict((_hash_key(v), i) for i, v in enumerate(labels))
-        return [at[_hash_key(v)] for v in safe_sorted(labels)]
+    NaN, as pandas' factorize(sort=True) does: numpy's argsort, but where an
+    int is among labels that aren't all numbers (True is none), or where
+    they don't compare, the others sorted, then the strings, then the NaN;
+    a TypeError when even those don't compare."""
+    real = lambda v: isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool)
+    some = any(isinstance(v, (int, np.integer)) and not isinstance(v, bool) for v in labels)
+    if not some or all(map(real, labels)):
+        try:
+            return _object_argsort(labels)
+        except TypeError:
+            pass
+    parts = [], [], []
+    for i, v in enumerate(labels):
+        parts[1 if isinstance(v, str) else 2 if is_missing(v) else 0].append(i)
+    return [p[k] for p in parts[:2] for k in _object_argsort([labels[i] for i in p])] + parts[2]

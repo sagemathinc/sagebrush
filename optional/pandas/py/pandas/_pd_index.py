@@ -23,6 +23,10 @@ from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
 
 
+_NOT_AN_INDEX = ("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays "
+                 "are valid indices")
+
+
 class Index(object):
     """An immutable sequence of labels, with an optional name."""
 
@@ -150,6 +154,18 @@ class Index(object):
                 if stop < 0:
                     stop = None
             return Index(self._pd_column().slice(start, stop, step), name=self._pd_name)
+        if i is Ellipsis:
+            return self.copy()
+        if i is None or isinstance(i, (bool, np.bool_)):
+            # (numpy adds an axis, which pandas refuses; a RangeIndex takes neither)
+            if isinstance(self, RangeIndex):
+                raise IndexError(_NOT_AN_INDEX)
+            raise ValueError("Multi-dimensional indexing (e.g. `obj[:, None]`) is no longer supported. Convert to a "
+                             "numpy array before indexing instead.")
+        if isinstance(i, (float, np.floating)) and not isinstance(self, RangeIndex):
+            raise IndexError("Indexing with a float is no longer supported. Manually convert to an integer key instead.")
+        if isinstance(i, (float, complex, str, bytes, np.floating)):
+            raise IndexError(_NOT_AN_INDEX)
         if isinstance(i, int):
             n = len(self)
             if i < -n or i >= n:
@@ -909,6 +925,21 @@ def _boolish(index, labels):
     return d == "bool" or d == "object" and len(labels) > 0 and all(isinstance(v, (bool, np.bool_)) for v in labels)
 
 
+def bools_apart(index, labels, objects=True):
+    """Whether a list of labels is all bools on a numeric index, or all
+    numbers on one of bools: pandas finds none of them then (1 and True are
+    one label only where objects are compared). objects: an object index
+    whose labels are all bools is one of bools."""
+    if not len(labels):
+        return False
+    if all(isinstance(v, (bool, np.bool_)) for v in labels):
+        d = index._pd_column().dtype
+        return d in INTS or d in FLOATS
+    if not all(isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, bool) for v in labels):
+        return False
+    return index._pd_column().dtype == "bool" or objects and _boolish(index, index.tolist())
+
+
 def _bools_apart(src, labels, out):
     # (get_indexer's positions out, a bool label finding only a bool and another label only another where one index
     # is of a numeric dtype and the other read as bools (_boolish); elsewhere True finds 1, as == has it)
@@ -1050,7 +1081,7 @@ class RangeIndex(Index):
 
     def __getitem__(self, i):
         # (a label of the range is Python's int)
-        if isinstance(i, int) and -len(self) <= i < len(self):
+        if isinstance(i, int) and not isinstance(i, (bool, np.bool_)) and -len(self) <= i < len(self):
             return range(self._pd_start, self._pd_stop, self._pd_step)[i]
         return Index.__getitem__(self, i)
 

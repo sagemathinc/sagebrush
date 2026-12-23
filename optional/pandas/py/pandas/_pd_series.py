@@ -1310,6 +1310,7 @@ class Series(object):
 
     def __setitem__(self, key, value):
         if X.is_scalar_key(key):
+            X.refuse_bool_setter(self._pd_index, key)
             self._pd_set_labels(key, value)
             return
         if not isinstance(key, slice) and X.is_bool_key(key):
@@ -1320,8 +1321,8 @@ class Series(object):
 
     def _pd_set_labels(self, key, value, align=False):
         if isinstance(key, (int, float, np.integer, np.floating)) and key in (0, 1) and \
-                not isinstance(self._pd_index, RangeIndex) and self._pd_index.dtype == "bool":
-            # (set by 1, a bool index's True is found)
+                not isinstance(self._pd_index, RangeIndex) and self._pd_index.dtype == "bool" and bool(key) in self._pd_index:
+            # (set by 1, a bool index's True is found; where it has none, 1 is a new label of its own)
             key = bool(key)
         try:
             positions, scalar = X.loc_positions(self._pd_index, key)
@@ -1510,13 +1511,14 @@ class Series(object):
         if axis not in (None, 0, "index", "rows") or limit is not None:
             raise _unsupported("Series.fillna(axis=, limit=)")
         if isinstance(value, dict):
-            col = RS.fill_mapped(self._pd_col, self._pd_index.tolist(), value)
+            col = RS.fill_mapped(self._pd_col, self._pd_index, value, inplace)
         elif value is not None and not _is_scalar(value):
             raise _unsupported("Series.fillna(a %s)" % type(value).__name__)
         else:
-            col = RS.fill_column(self._pd_col, value)
+            col = RS.fill_column(self._pd_col, value, inplace)
         if inplace:
-            RS.check_filled([self._pd_col], [col], value)
+            if not isinstance(value, dict):
+                RS.check_filled([self._pd_col], [col], value)
             self._pd_col = col
             return self
         return Series._pd_new(col, self._pd_index.copy(), self._pd_name)

@@ -177,9 +177,11 @@ def iloc_set_positions(key, n, axis=0):
 
 
 def _label_list(index, labels):
-    from ._pd_index import DatetimeIndex
+    from ._pd_index import DatetimeIndex, bools_apart
     out = []
     missing = []
+    if bools_apart(index, labels):
+        raise KeyError("%r not in index" % (labels,))
     # (a DatetimeIndex converts a list of labels as pandas 3.1 does: all strings, or all times and dates, else
     # each label as it is)
     hits = index._pd_indexer(labels) if isinstance(index, DatetimeIndex) else None
@@ -267,8 +269,8 @@ def label_position(index, key):
 
 
 def refuse_bool_setter(index, key):
-    # (an object index may hold it, or a 1 equal to it)
-    if isinstance(key, bool) and index.dtype != "bool" and (index.dtype != "object" or key not in index):
+    # (a bool or object index may hold it, or a 1 equal to it)
+    if isinstance(key, bool) and (index.dtype not in ("bool", "object") or key not in index):
         raise KeyError("cannot use a single bool to index into setitem")
 
 

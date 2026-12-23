@@ -1337,11 +1337,6 @@
       "reason": "grouping by a Series with other labels aligns it first in pandas; outside the subset, it raises before any work"
     },
     {
-      "case": "groupby.mixed-keys",
-      "message": "pandas.groupby of keys of mixed types (pandas sorts them its own way) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas sorts keys of mixed types with its own rule (numbers before strings); outside the subset, it raises before any group is formed"
-    },
-    {
       "case": "groupby.uint8-sum-beyond",
       "message": "pandas.groupby sum of uint8 beyond its range (pandas gives uint64) is not in Sagebrush's pandas 0.x subset",
       "reason": "a uint8 sum beyond uint8 is uint64 in pandas, which isn't one of the subset's dtypes; it raises once the sums are known"

@@ -30,6 +30,7 @@ Several keys need a MultiIndex, which isn't in the subset: they raise.
 """
 
 import math
+import operator
 
 import numpy as np
 
@@ -96,18 +97,20 @@ class _Groups(object):
                 positions.append([])
             positions[k].append(i)
         order = list(range(len(keys)))
-        if sort:
+        # (an object column's distinct keys are sorted with the NaN among them, below; without it, by the same rule)
+        apart = sort and key_col.dtype == "object"
+        if sort and not apart:
             vals = [raw[i] for i in keys]
-            try:
-                order.sort(key=lambda k: vals[k])
-            except TypeError:
-                raise _unsupported("groupby of keys of mixed types (pandas sorts them its own way)") from None
+            order.sort(key=lambda k: vals[k])
+        elif apart and (dropna or not na_rows):
+            from ._pd_combine import object_order
+            order = object_order([raw[i] for i in keys])
         self.keys = [keys[k] for k in order]
         self.positions = [positions[k] for k in order]
         if na_rows and not dropna:
             # (the missing keys' group: last when sorted, else in its first row's place, as pandas'; an object
             # column's distinct keys are sorted with the NaN among them, by numpy's argsort)
-            if sort and key_col.dtype == "object":
+            if apart:
                 from ._pd_combine import object_order
                 first = sorted(keys + na_rows[:1])
                 rows = dict(zip(keys, positions))
@@ -212,6 +215,7 @@ def _int_sum_column(col, sums):
 def _with_min_count(res, col, groups, min_count):
     """A sum per group, missing for a group with fewer values present than
     min_count (an integer or bool sum then float64, an object's None)."""
+    min_count = operator.index(min_count)
     if min_count <= 0:
         return res
     miss = col.isna().tolist()
@@ -536,7 +540,7 @@ def _extracted(res):
         warnings.warn("Converting a Series or array of length 1 into a scalar is deprecated and will be removed in a "
                       "future version. If you wish to preserve the current behavior, have ``func`` return scalars.",
                       Pandas4Warning, stacklevel=6)
-        return res._pd_col.value(0) if isinstance(res, Series) else res.tolist()[0]
+        return res._pd_col.value(0) if isinstance(res, Series) else res._pd_column().value(0)
     return res.to_numpy()
 
 
@@ -927,13 +931,16 @@ def _key_column(obj, by, level, owner):
         if isinstance(by, list) and any(k is None for k in by):
             # (pandas groups by the list's numpy array, an object one with a None in it)
             return Column("object", list(by)), None, []
+        if isinstance(by, list) and all(isinstance(k, (bool, int, float, np.bool_, np.integer, np.floating)) for k in by):
+            # (numpy's array of them, bools among numbers as numbers)
+            by = np.array(by)
         return column_from(list(by) if isinstance(by, list) else by), None, []
     if callable(by) or isinstance(by, (tuple, dict, set)):
         raise _unsupported("%s by a %s" % (owner, type(by).__name__))
     from ._pd_frame import DataFrame
     if isinstance(obj, DataFrame):
         if by in obj.columns:
-            p = obj.columns._pd_positions(by)
+            p = obj.columns._pd_scalar_positions(by)
             if obj.index.name is not None and by == obj.index.name:
                 raise ValueError("'%s' is both an index level and a column label, which is ambiguous." % (by,))
             if isinstance(p, list):
