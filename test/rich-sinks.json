@@ -919,7 +919,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/space/src/main.ts :: receive :: if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; } #0": {
+  "web/space/src/main.ts :: receive :: if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`; #0": {
    "kind": "host",
    "owner": "host"
   },
