@@ -5,7 +5,8 @@ group_map() and group_walk(): what they do, observed as black boxes on R 4.5.3 (
   unnamed data frame's columns among theirs (attach.py, groups.py), all computed before any is set:
   mutate(d, across(c(x, y), ~ .x + x)) adds the x there was.
 - .cols selects among the mask's columns but the grouping variables, where()'s predicate seeing whole columns, not a
-  group's part.  What a selection or .fns names is the caller's, never a column (mask.py's outside).
+  group's part.  What a selection or .fns names is the caller's, never a column (mask.py's outside); a selection in a
+  function written in .fns too (_mark).
 - A formula or a function written in the call sees the columns, as rlang's quosures make it: its enclosing frame here
   is one of the mask's columns (mask.py's column_frame).  A function from a variable keeps its own environment.
 - pick()s are selected before the argument runs, once for all groups (select_picks).
@@ -45,19 +46,31 @@ def _evaluated(sess, call, e):
     return plan.values[id(e)]
 
 
+class _Written:
+    """A function that .fns' value has from a definition written in .fns itself."""
+
+    def __init__(self, definition):
+        self.definition = definition
+
+
 def _detached(sess, e):
-    """.fns' value.  What its call leaves unevaluated, and a function written inside it, sees only the global
-    environment once .fns has been read, neither the caller's variables nor the columns (dplyr 1.2.1: with
-    h <- function(k) function(v) v + k, w <- function(d, k) mutate(d, across(x, h(k))) adds the global k, or doesn't
-    find one; h with k evaluated first adds w's)."""
-    if sess.frame is None or not isinstance(e, Lang):
+    """.fns' value.  What its call leaves unevaluated sees only the global environment once .fns has been read, neither
+    the caller's variables nor the columns (dplyr 1.2.1: with h <- function(k) function(v) v + k, w <- function(d, k)
+    mutate(d, across(x, h(k))) adds the global k, or doesn't find one; h with k evaluated first adds w's).  A function
+    written in .fns and given by it, alone or in a list, is one written in the call: across(x, if (a) function(v)
+    v + k else identity) adds w's k, or the column k."""
+    if not isinstance(e, Lang):
         return sess.evaluate(e)
     held = sess.frame
     sess.frame = frame = EnvFrame(held, None)
     try:
-        return sess.evaluate(e)
+        v = sess.evaluate(e)
     finally:
         sess.frame, frame.parent = held, None
+    written = lambda f: _Written(f.definition) if isinstance(f, RClosure) and f.enclosing is frame else f
+    if isinstance(v, RList) and any(written(f) is not f for f in v.data):
+        return RList([written(f) for f in v.data], v.attrs)
+    return written(v)
 
 
 # (calls with columns of their own: a pick() among their arguments is dplyr's to select from the outer verb's)
@@ -91,6 +104,41 @@ def select_picks(sess, mask, expr):
         for a in [e.fn] + [a for _, a in e.args]:
             look(a, within)
     look(expr, False)
+
+
+# (the calls that select columns)
+_SELECTING = {"pick", "across", "if_any", "if_all"}
+
+
+def _mark(sess, body, mask):
+    """Notes, for each selection written in body, a function of the .fns of an across() that is a verb's whole argument,
+    what it is read with: what the across() was written with, neither the columns nor the function's own variables
+    (dplyr 1.2.1: with ref <- "y", mutate(d, ref = "x") then across(x, ~ sum(pick(all_of(ref)))) sums y, but z =
+    across(x, ~ sum(pick(all_of(ref))))$x sums x; in across(x, function(v) { u <- "y"; pick(all_of(u)) }) there is no
+    u).  A selection in a function inside body is an ordinary one."""
+    around = sess.frame, sess.scopes
+
+    def look(e, within):
+        if not isinstance(e, Lang) or isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote"):
+            return
+        name = e.fn.name if isinstance(e.fn, Sym) else None
+        if name in _SELECTING:
+            if not within:
+                mask.sites[id(e.args)] = around
+            elif name != "pick" and any(isinstance(a, Lang) and _reads(a) for _, a in e.args[:1]):
+                raise NotSupported("%s() by a variable's value in a verb inside across()'s function" % name)
+            return
+        for a in [e.fn] + [a for _, a in e.args]:
+            look(a, within or name in _VERBS)
+    look(body, False)
+
+
+def _reads(e):
+    """Whether a selection has a helper, all_of() and the like, with an argument that isn't a constant."""
+    if not isinstance(e, Lang):
+        return False
+    helper = isinstance(e.fn, Sym) and e.fn.name not in ("c", ":", "-", "!", "&", "|", "(", "where", "everything")
+    return any(helper and isinstance(a, (Sym, Lang, Quosure)) or _reads(a) for _, a in e.args)
 
 
 def _apart(mask, call):
@@ -190,6 +238,8 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
         e = e.args[0][1]
     if mask is not None and (_calls(e, "~") or _calls(e, "function")):
         _inline(e, mask)
+        if e.args and call is not None and _apart(mask, call):
+            _mark(sess, e.args[1][1] if _calls(e, "function") else e.args[-1][1], mask)
     if _calls(e, "~") and "~" not in sess.shadowed:
         if len(e.args) != 1:
             raise NotSupported("a two-sided formula as a function")
@@ -205,7 +255,10 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
     if _calls(e, "{"):
         # (dplyr evaluates it once, not in each group)
         raise NotSupported("across() with a block as .fns")
-    return _function_value(sess.evaluate(e) if call is None else _evaluated(sess, call, e), other)
+    v = sess.evaluate(e) if call is None else _evaluated(sess, call, e)
+    if isinstance(v, _Written):
+        return function_of(sess, v.definition, frame, other, mask, call)
+    return _function_value(v, other)
 
 
 def _function_value(v, other):
@@ -253,16 +306,18 @@ def _arguments(args, formals, fn):
     return out
 
 
-def _selected(sess, mask, dots, fn, plan=None, top=False, whole=False):
+def _selected(sess, mask, dots, fn, plan=None, top=False, whole=False, site=None):
     """[(name, the column's own name, the mask's column)] dots select, as select() does, among the columns that aren't
     grouping variables.  top: for an across(), if_any() or if_all() that is the verb's whole argument.  whole: the dots
-    were written in one c()."""
+    were written in one c().  site: the call's arguments, where it stands in a function of .fns (_mark())."""
     if plan is not None and plan.chosen is not None:
         return [(new, k, mask.cols[k]) for new, k in plan.chosen]
     names = [k for k in mask.order if k not in mask.keys]
     full = mask.cols if mask.full is None else mask.full
     try:
         with outside(sess, top):
+            if id(site) in mask.sites:
+                sess.frame, sess.scopes = mask.sites[id(site)]
             chosen = select_columns(sess, dots, Names(names, [full[k] for k in names]))
     except SelectError as err:
         if err.message.startswith("Can't select columns with "):
@@ -326,16 +381,19 @@ def _functions(sess, mask, e, fn, call):
 
 
 def _given_functions(sess, mask, e, frame, wrong, call):
+    def given(f):
+        return function_of(sess, f.definition, frame, wrong, mask, call) if isinstance(f, _Written) else \
+            _function_value(f, wrong)
+
     if _calls(e, "list") and "list" not in sess.shadowed:
         made = [(n, function_of(sess, a, frame, wrong, mask, call)) for n, a in e.args]
     elif isinstance(e, Lang) and not (_calls(e, "~") or _calls(e, "function") or _calls(e, "(") or _calls(e, "{")) \
             or isinstance(e, Sym):
         v = _evaluated(sess, call, e)
         if not isinstance(v, RList) or is_df(v):
-            return [("1", function_of(sess, e, frame, wrong, mask, call) if isinstance(e, Sym) else
-                     _function_value(v, wrong))], False
+            return [("1", function_of(sess, e, frame, wrong, mask, call) if isinstance(e, Sym) else given(v))], False
         names = v.attrs["names"].data if v.attrs and "names" in v.attrs else [None] * len(v.data)
-        made = [(n, _function_value(f, wrong)) for n, f in zip(names, v.data)]
+        made = [(n, given(f)) for n, f in zip(names, v.data)]
     else:
         return [("1", function_of(sess, e, frame, wrong, mask, call))], False
     return [(n or str(i + 1), f) for i, (n, f) in enumerate(made)], True
@@ -465,7 +523,7 @@ def across_(sess, call, args):
     top = _apart(mask, call)
     with _before_groups(top):
         chosen = _selected(sess, mask, _spread(given[".cols"]), "across", plan, top,
-                               _calls(given[".cols"], "c"))
+                               _calls(given[".cols"], "c"), call.args)
         fns, in_list = _planned_functions(sess, mask, given.get(".fns"), "across", plan, call)
     if fns is None:
         fns = [("1", None)]
@@ -515,7 +573,7 @@ def pick_(sess, call, args):
         raise NotSupported("pick() with these arguments")
     chosen = mask.picks.get(id(call.args))
     if chosen is None:
-        chosen = [(new, k) for new, k, _ in _selected(sess, mask, dots, "pick")]
+        chosen = [(new, k) for new, k, _ in _selected(sess, mask, dots, "pick", site=call.args)]
     return _tibble([(new, mask.cols[k]) for new, k in chosen], "pick")
 
 
@@ -529,7 +587,7 @@ def _if(fn, start, join):
         top = _apart(mask, call)
         with _before_groups(top):
             chosen = _selected(sess, mask, _spread(given[".cols"]), fn, plan, top,
-                               _calls(given[".cols"], "c"))
+                               _calls(given[".cols"], "c"), call.args)
             fns, _ = _planned_functions(sess, mask, given.get(".fns"), fn, plan, call)
         values = []
         for new, col, value in chosen:

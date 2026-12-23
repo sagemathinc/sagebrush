@@ -47,6 +47,8 @@ class Mask:
         self.expr = self.verb = None
         # (the columns each pick() of the running argument selects, by its arguments' identity: across.py)
         self.picks = {}
+        # (what each selection in a function of .fns is read with, by its arguments' identity: across.py)
+        self.sites = {}
         # (the environments of the columns made for it, column_frame())
         self.frames = []
 

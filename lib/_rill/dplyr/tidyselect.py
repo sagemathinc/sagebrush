@@ -174,8 +174,8 @@ def positions(sess, e, names):
             if _excludes(a) and k == 0:
                 out = list(range(n))
             if _excludes(a):
-                left = set(positions(sess, a, names))
-                out = [i for i in out if i in left]
+                drop = _excluded(sess, a, names)
+                out = [i for i in out if i not in drop]
             else:
                 out += positions(sess, a, names)
         return out
@@ -276,6 +276,12 @@ def _excludes(e):
     return _fn_name(e) == "-" and len(e.args) == 1
 
 
+def _excluded(sess, e, names):
+    """The columns -sel excludes.  (A position past the columns that an earlier selection gave stays, for its error:
+    select(d, 1:4, -g) of three columns is one, dplyr 1.2.1.)"""
+    return set(range(len(names))) - set(positions(sess, e, names))
+
+
 def _one(sess, e, names):
     p = positions(sess, e, names)
     if len(p) != 1:
@@ -313,8 +319,8 @@ def _selected(sess, args, names):
         if _excludes(e):
             if k == 0:
                 chosen = [[names[i], i, False] for i in range(len(names))]
-            left = set(positions(sess, e, names))
-            chosen = [c for c in chosen if c[1] in left]
+            drop = _excluded(sess, e, names)
+            chosen = [c for c in chosen if c[1] not in drop]
             continue
         sel = positions(sess, e, names)
         if argname is not None and len(sel) != 1:

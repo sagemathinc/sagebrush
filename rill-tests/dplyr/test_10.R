@@ -376,3 +376,41 @@ dim(r)
 sapply(r, class)
 r <- mutate(e, m = "a", across(where(is.character), toupper), across(where(is.numeric), sum))
 sapply(r, class)
+#-- select-past-the-end-then-excluded
+suppressPackageStartupMessages(library(dplyr))
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
+p <- function(e) cat(tryCatch(paste(names(e), collapse = " "), error = function(e) conditionMessage(e)), "\n")
+p(select(d, 1:4, -g))
+p(select(d, c(1:4, -g)))
+p(select(d, x, 5:6, -g, -y))
+p(select(d, !c(1:4, -g)))
+p(mutate(d, across(c(1:4, -g), sum)))
+p(select(d, 1:3, -g))
+#-- selection-in-an-across-function
+suppressPackageStartupMessages(library(dplyr))
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6, ref = "x")
+ref <- "y"
+mutate(d, across(x, ~ .x - rowMeans(pick(all_of(ref)))))$x
+mutate(d, across(x, function(v) v + sum(across(all_of(ref)))))$x
+filter(d, if_any(x, ~ .x < pick(all_of(ref))[[1]]))$x
+mutate(group_by(d, g), across(x, ~ sum(pick(all_of(ref)))))$x
+mutate(d, z = across(x, ~ .x + sum(pick(all_of(ref))))$x)$z
+mutate(d, across(x, ~ sum(sapply(1, function(i) sum(pick(all_of(ref)))))))$x
+w <- function(ref) mutate(d, across(x, ~ sum(pick(all_of(ref)))))
+ref <- "x"
+w("y")$x
+#-- across-function-from-a-condition
+suppressPackageStartupMessages(library(dplyr))
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
+k <- 10
+f <- function(k, adjust) mutate(d, across(x:y, if (adjust) function(v) v + k else identity))
+f(1, TRUE)$x
+f(1, FALSE)$x
+f <- function(k) mutate(d, across(x, list(a = switch("b", a = 1, b = function(v) v + k + y), b = identity(function(v) v + k))))
+f(1)
+f <- function(k) { h <- function(k) function(v) v + k; mutate(d, across(x, h(k)))$x }
+f(1)
+f <- function(k) { h <- function(k) { k; function(v) v + k }; mutate(d, across(x, h(k)))$x }
+f(1)
+f <- function(k) summarise(group_by(d, g), across(x, if (TRUE) function(v) sum(v) + sum(y) + k))$x
+f(1)
