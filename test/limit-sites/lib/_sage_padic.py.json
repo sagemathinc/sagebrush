@@ -184,16 +184,6 @@
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."
  },
- "lib/_sage_padic.py :: _factory :: raise NotImplementedError(\"print_max_terms in the print mode %r is not available in sagebrush yet\" % (mode,)) #0": {
-  "class": "coverage",
-  "owner": "p-adic printing",
-  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
- },
- "lib/_sage_padic.py :: _factory :: raise NotImplementedError(\"print_max_terms in the print mode %r is not available in sagebrush yet\" % (mode,)) #1": {
-  "class": "coverage",
-  "owner": "p-adic printing",
-  "reason": "an option or a pair of parents Sage has and Sagebrush does not have yet; not a cap"
- },
  "lib/_sage_padic.py :: _factory :: raise ValueError(\"invalid term limit for this precision display\") #0": {
   "class": "none",
   "owner": "p-adics",
@@ -243,6 +233,11 @@
   "class": "none",
   "owner": "p-adics",
   "reason": "Printer settings and format validation do not bound arithmetic."
+ },
+ "lib/_sage_padic.py :: _print_order :: -1 if A._max_terms is None or A._mode != \"series\" else A._max_terms) #0": {
+  "class": "none",
+  "owner": "p-adic numbers",
+  "reason": "the print option print_max_terms as a rank; nothing is refused here"
  },
  "lib/_sage_padic.py :: _remainder :: def _remainder(x, y, cap): #0": {
   "class": "none",
