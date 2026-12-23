@@ -15,17 +15,10 @@ Its expected output is Sagebrush's own; each row's comment has the argument.
 - `Graph(D, multiedges=True)` of a digraph with edges both ways keeps both; Sage keeps the last.
 - `DiGraph('A_')` has the loop its dig6 string says; Sage refuses the string unless loops=True is given.
 - The curves of parallel edges in a picture are Sagebrush's own (`bend`), so there is no row of Sage's for them.
-- A copy of a graph (`copy`, `relabel(inplace=False)`, `Graph(G)`, ...) lists parallel edges with labels in the order of
-  the original, newest first, and `delete_edge(u, v)` deletes the same edge in both. Sage reverses them in every copy, so
-  there the copy loses another edge than the original.
-  The same holds for a graph that is pickled and read back, whose vertices keep the order of the original as well: after
+- A graph that is pickled and read back keeps the order of its vertices and of its parallel edges: after
   `G = Graph([(0, 1)]); G.add_vertex(2); G.relabel({0: 2, 1: 0, 2: 1})` both list `[2, 0, 1]`, and Sage's read back `[0, 1, 2]`.
-- The default root of `DiGraph.spanning_trees_count` is Sage's where the integers among the vertices are below 10 or below
-  the number of vertices: the first vertex that is no such integer, else the least one. From there on Sage's own order
-  depends on the storage it has reserved: `DiGraph([(15, 0), (0, 1)] + [(0, k) for k in range(2, 15)])` has the root 0
-  (0 trees); Sage takes 15 (1 tree). Give `root_vertex` to be sure. The same order says which label is left of two
-  opposite arrows in `Graph(D)` and `D.to_undirected()` (that of the later tail); between a string and an integer that
-  can be Sage's other one.
+- Unsorted lists of edges and neighbours go by the vertices' places. In Sage a mutable graph with places above 15 lists them
+  by a hash table, whose order depends on the history of insertions.
 - `Sandpile(D).dict()` of a weighted digraph has no entry for an arrow that is not there; Sage has one of weight 0 where
   the opposite arrow is there.
 - `Sandpile` refuses a weight that is no integer; Sage computes with it (a group of order 1/2).

@@ -78,12 +78,12 @@ T(26, lambda: colours(D, {'red': [(0,1)], 'blue': [(1,0)]}))
 T(27, lambda: colours(Graph([(0,1,'a')]), {'red': [(0,1,'other')]}))
 T(28, lambda: len({b for _, _, b in bends(Graph([(0,1)]*50, multiedges=True))}))
 T(29, lambda: max(abs(b) for _, _, b in bends(Graph([(0,1)]*500, multiedges=True))) <= 1/2)
-# A copy lists and deletes parallel edges in the order of the graph it is a copy of (Sage reverses them in every copy).
+# A copy adds the parallel edges as the graph lists them, newest first, so it lists and deletes them the other way round.
 def f(G):
     H=G.copy(); H.delete_edge(0,1); G.delete_edge(0,1)
     return (G.edges(sort=False), H.edges(sort=False))
 T(33, lambda: [f(K([(0,1,'a'),(0,1,'b')],multiedges=True)) for K in (Graph,DiGraph)])
-# The default root is the least of the vertices 0, 1, 2, ... (Sage takes 15 here: its order depends on the room it has reserved).
+# The default root is the first vertex in the graph's order: 15, which had no place of its own when it was added.
 T(34, lambda: DiGraph([(15,0),(0,1)]+[(0,k) for k in range(2,15)]).spanning_trees_count())
 # A sandpile's grains are whole: a weight 1/2 is refused (Sage: a group of order 1/2).
 T(35, lambda: Sandpile(Graph([(0,1,1/2)],weighted=True),0).group_order())

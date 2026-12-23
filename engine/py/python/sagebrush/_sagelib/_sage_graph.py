@@ -382,7 +382,8 @@ class GenericGraph:
             self._places = _Order(order, max(10, len(order)))
             if between and self._multiedges and data._directed:
                 # (whose opposite arcs are one bundle there already)
-                given, data, between = data, data.to_undirected(immutable=False), False
+                both = data if data._multiedges else DiGraph(data, multiedges=True)
+                given, data, between = data, both.to_undirected(immutable=False), False
             self._from_vertices = True
             self.add_vertices(order)
             orient_both = self._directed and not data._directed
