@@ -62,3 +62,13 @@ tryCatch(d[drop = 1, drop = 2], error = function(e) conditionMessage(e))
 t <- as.difftime(1:2, units = "secs")
 t[2, drop = TRUE]
 tryCatch(t[drop = 1, drop = 2], error = function(e) conditionMessage(e))
+#-- drop-table
+x <- table(c(1, 1, 2))
+tryCatch(x[1, drop = TRUE, drop = FALSE], error = function(e) conditionMessage(e))
+tryCatch(x[drop = 1, drop = 2], error = function(e) conditionMessage(e))
+m <- as.table(matrix(1:4, 2))
+tryCatch(m[1.9, drop = TRUE, drop = FALSE], error = function(e) conditionMessage(e))
+#-- drop-null-any-subscript
+NULL[list(1), dro = FALSE]
+NULL[list(1), 1]
+NULL[list(1), drop = FALSE]

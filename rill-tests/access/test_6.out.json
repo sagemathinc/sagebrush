@@ -47,6 +47,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "Time difference of 2 secs\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "drop-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "drop-null-any-subscript",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\n"
   }
  ],
  "file": "rill-tests/access/test_6.R",

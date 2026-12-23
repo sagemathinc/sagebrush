@@ -126,8 +126,8 @@ def index(sess, call, args):
                 if dims(b) is not None:
                     return _matrix_index(b, args[1:], call)
             raise NotSupported("indexing an array")
-        if x is NULL and all(v is MISSING or v is NULL or isinstance(v, RVector) for _, v in args[1:]):
-            # (NULL[1, 1] and NULL[NULL, 1] are NULL, R 4.5.3)
+        if x is NULL:
+            # (NULL[1, 1] and NULL[list(1), 1] are NULL, R 4.5.3: drop-null-any-subscript)
             return NULL
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
@@ -196,7 +196,7 @@ def _without_drop(args, call):
     if len(at) > 1:
         for cls in ("Date", "difftime"):
             if has_class(x, cls):
-                # (a Date's and a difftime's drop = is given once: drop-date, drop-difftime)
+                # (a Date's and a difftime's drop = is given once: drop-date, drop-difftime; a table's: tablefns.py)
                 raise RError('formal argument "drop" matched by multiple actual arguments')
     rest = args[:at[0]] + args[at[0] + 1:]
     if len(rest) > 2:
@@ -206,9 +206,8 @@ def _without_drop(args, call):
 
 
 def preflight_index(call, plan):
-    """A repeated drop = is an ordinary subscript of a vector but a matching error of a factor or a Date, before any of
-    its values runs (drop-factor-duplicate-unforced-effect).  Which one it is shows only
-    when x is known, so values other than constants are refused before anything runs."""
+    """A repeated drop = is an ordinary subscript of a vector but a matching error of a factor, a Date or a table, before
+    any of its values runs (drop-factor-duplicate-unforced-effect).  Which one it is shows only when x is known, so values other than constants are refused before anything runs."""
     if len(call.args) > 2 and sum(name == "drop" for name, _ in call.args) > 1 and any(
             not (v is MISSING or v is NULL or isinstance(v, RVector)) for _, v in call.args[1:]):
         raise NotSupported("`[` with drop = given twice and values that must be computed")
