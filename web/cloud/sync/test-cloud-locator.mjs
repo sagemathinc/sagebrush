@@ -38,7 +38,8 @@ try {
   const push = async (base, w = a) => (await w.api("POST", `${V}/pushes`, { json: { base_generation: base } })).push_id;
   const stage = async (p, bytes, w = a) => { const r = await w.api("PUT", `${V}/pushes/${p}/objects/${sha(bytes)}`, { body: bytes }); if (r.status !== 200) throw new Error("staging: " + J(r)); return sha(bytes); };
   const store = (p, object, shards, w = a) => w.api("POST", `${V}/pushes/${p}/locator`, { json: { object, shards } });
-  const swap = (p, base, locator, w = a) => w.api("POST", `${V}/locator`, { json: { push_id: p, base_generation: base, locator } });
+  const swap = (p, locator, w = a) => w.api("POST", `${V}/locator`, { json: { push_id: p, locator } });
+  const packs = async () => (await bucket.list({ prefix: `v/${vid}/data/` })).objects.map((o) => o.key.split("/").at(-1)).sort();
   const at = async (object, shard) => { const o = await bucket.get(`v/${vid}/sbx/loc/${object}/${shard}`); return o ? o.text() : null; };
   const staged = async (p) => (await bucket.list({ prefix: `up/${vid}/${p}/` })).objects.length;
   let gen = 0;
@@ -54,26 +55,27 @@ try {
   const d1 = [{ shard: "0a", sha256: await stage(one.p, "delta 0a") }, { shard: "ff", sha256: await stage(one.p, "delta ff") }];
   ok((await store(one.p, sha("index never staged"), d1)).status === 410, "an index file this push hasn't staged: refused");
   let r = await store(one.p, one.idx, d1);
-  ok(r.status === 200 && r.stored === 2, "a delta's shards stored: " + J(r));
+  ok(r.status === 200 && r.stored === 2 && r.kept.length === 0, "a delta's shards stored: " + J(r));
   ok(await at(one.idx, "0a") === "delta 0a" && await at(one.idx, "ff") === "delta ff" && await staged(one.p) === 3, "in place under their names, and out of staging");
   ok((await store(one.p, one.idx, d1)).status === 200, "sent again (its answer lost): the same");
   const other = await stage(one.p, "delta 0a, another");
-  r = await store(one.p, one.idx, [{ shard: "0a", sha256: other }]);
-  ok(r.status === 409 && await at(one.idx, "0a") === "delta 0a", "another shard under a name taken: refused, the first stays");
-  ok((await store(one.p, one.idx, [{ shard: "0b", sha256: sha("never staged") }])).status === 410 && await at(one.idx, "0b") === null, "a shard not staged: refused");
+  r = await store(one.p, one.idx, [{ shard: "0a", sha256: other }, { shard: "0b", sha256: await stage(one.p, "delta 0b") }]);
+  ok(r.status === 200 && r.stored === 1 && J(r.kept) === J(["0a"]) && await at(one.idx, "0a") === "delta 0a" && await at(one.idx, "0b") === "delta 0b", "another shard under a name taken: the first is kept, and said so; the others are stored: " + J(r));
+  ok(await staged(one.p) === 3, "neither is left in staging");
+  await stage(one.p, "delta 0a, another");
+  ok((await store(one.p, one.idx, [{ shard: "1b", sha256: sha("never staged") }])).status === 410 && await at(one.idx, "1b") === null, "a shard not staged: refused");
   for (const [object, shards, what] of [["HEAD", d1, "an object that is no index file"], ["set-xyz", d1, "a malformed set"], [one.idx, [], "no shards"], [one.idx, [{ shard: "../HEAD", sha256: other }], "a path for a shard"],
-    [one.idx, [{ shard: "a", sha256: other }], "a shard of one digit"], [one.idx, [{ shard: "0c", sha256: "x" }], "no SHA-256"], [one.idx, [null], "null"], [one.idx, [{ shard: "0c", sha256: other }, { shard: "0c", sha256: other }], "a shard twice"],
-    [one.idx, Array.from({ length: 201 }, (_, i) => ({ shard: i.toString(16).padStart(3, "0"), sha256: other })), "201 shards"]])
+    [one.idx, [{ shard: "a", sha256: other }], "a shard of one digit"], [one.idx, [{ shard: "00c", sha256: other }], "a delta's shard of three digits"], [setId(9), [{ shard: "0000c", sha256: other }], "a set's of five"], [one.idx, [{ shard: "0c", sha256: "x" }], "no SHA-256"], [one.idx, [null], "null"], [one.idx, [{ shard: "0c", sha256: other }, { shard: "0c", sha256: other }], "a shard twice"],
+    [setId(9), Array.from({ length: 201 }, (_, i) => ({ shard: i.toString(16).padStart(3, "0"), sha256: other })), "201 shards"]])
     ok((await store(one.p, object, shards)).status === 400, what + ": 400");
   const big = await stage(one.p, "x".repeat((1 << 20) + 1));
   ok((await store(one.p, one.idx, [{ shard: "0d", sha256: big }])).status === 400 && await at(one.idx, "0d") === null, "a shard over 1 MiB: refused");
   // (its staged index file named as a shard of its own: stored, and still there for the commit)
   ok((await store(one.p, one.idx, [{ shard: "0e", sha256: one.idx }])).status === 200 && (await bucket.head(`up/${vid}/${one.p}/${one.idx}`)) !== null, "the index file stays staged");
-  ok((await swap(one.p, 0, { set: setId(0), p: 2, covers: [one.idx] })).status === 400, "a compaction of a volume with no index: refused");
-  await bucket.delete([other, big].map((s) => `up/${vid}/${one.p}/${s}`));
+  ok((await swap(one.p, { set: setId(0), p: 2, covers: [one.idx] })).status === 400, "a compaction with a set never stored: refused");
   r = await commit(one.body("keep"));
   ok(r.status === 200 && (await head()).locator === null, "committed; \"keep\" with nothing to keep is none: " + J(r));
-  ok((await bucket.list({ prefix: `v/${vid}/data/` })).objects.length === 1, "no shard was taken for a pack");
+  ok(await staged(one.p) === 5 && J(await packs()) === J([one.pack]), "shards still staged at the commit aren't taken for packs, nor for anything");
   const two = await prepare("two", [one.idx]);
   ok((await store(two.p, one.idx, [{ shard: "0f", sha256: two.pack }])).status === 409 && await at(one.idx, "0f") === null, "a delta of an index file HEAD has: refused");
   ok((await commit(two.body(null))).status === 200, "a second commit");
@@ -83,42 +85,48 @@ try {
   // (a push made from this snapshot, in progress all the while)
   const slow = await prepare("slow", [one.idx, two.idx], a2);
   const c = await push(gen), S = setId(1), s1 = [{ shard: "001", sha256: await stage(c, "set 001") }], full = { set: S, p: 3, covers: [one.idx, two.idx] };
-  ok((await swap(c, gen, full)).status === 400, "a set not stored yet: refused");
+  ok((await swap(c, full)).status === 400, "a set not stored yet: refused");
   ok((await store(c, S, s1)).status === 200 && await at(S, "001") === "set 001", "a set's shards stored");
   ok((await store(c, S, [{ shard: "002", sha256: await stage(c, "set 002") }])).status === 200, "and more of them");
   const extra = await stage(c, "extra");
   ok((await store(c, setId(2), [{ shard: "001", sha256: extra }])).status === 409, "a second set of the same push: refused");
+  r = await store(c, S, [{ shard: "001", sha256: await stage(c, "set 001, made again") }]);
+  ok(r.status === 409 && r.error.message.includes("001") && await at(S, "001") === "set 001", "another shard of a set under a name taken: refused, by its name: " + J(r));
   const thief = await push(gen);
   ok((await store(thief, S, [{ shard: "003", sha256: await stage(thief, "planted") }])).status === 409 && await at(S, "003") === null, "a set another push stores: refused");
-  ok((await swap(thief, gen, full)).status === 400, "or names");
-  ok((await store(c, S, s1, a2)).status === 410 && (await swap(c, gen, full, a2)).status === 410, "another device's push: refused");
-  ok((await store(c, S, s1, b)).status === 403 && (await swap(c, gen, full, b)).status === 403, "another account: refused");
-  for (const [l, what] of [[null, "none"], ["keep", "keep"], [{ ...full, p: 5 }, "p = 5"], [{ ...full, p: "3" }, "p a string"], [{ ...full, covers: [] }, "covers nothing"], [{ ...full, covers: [one.idx, one.idx] }, "covers one twice"], [{ ...full, covers: [sha("elsewhere")] }, "covers what HEAD hasn't"], [{ ...full, set: one.idx }, "a delta for a set"]])
-    ok((await swap(c, gen, l)).status === 400, "a compaction's locator, " + what + ": 400");
-  ok((await swap(c, gen - 1, full)).status === 409, "from an older generation: 409");
+  ok((await swap(thief, full)).status === 400, "or names");
+  // (a set is one push's from its first call, even if that stored nothing)
+  const early = await push(gen);
+  ok((await store(early, setId(5), [{ shard: "001", sha256: sha("not staged") }])).status === 410 && (await store(thief, setId(5), [{ shard: "001", sha256: await stage(thief, "planted") }])).status === 409, "a set another push named first: refused");
+  ok((await store(c, S, s1, a2)).status === 410 && (await swap(c, full, a2)).status === 410, "another device's push: refused");
+  ok((await store(c, S, s1, b)).status === 403 && (await swap(c, full, b)).status === 403, "another account: refused");
+  for (const [l, what] of [[null, "none"], ["keep", "keep"], [{ ...full, p: 5 }, "p = 5"], [{ ...full, p: "3" }, "p a string"], [{ ...full, covers: [] }, "covers nothing"], [{ ...full, covers: [one.idx, one.idx] }, "covers one twice"], [{ ...full, set: one.idx }, "a delta for a set"]])
+    ok((await swap(c, l)).status === 400, "a compaction's locator, " + what + ": 400");
+  r = await swap(c, { ...full, covers: [sha("elsewhere")] });
+  ok(r.status === 409 && r.head.generation === gen, "a set for no index file HEAD has: 409, with HEAD: " + J(r));
   // (HEAD changed under it, at the swap)
   await vol.testHold({ name: "swap" });
-  const late = swap(c, gen, full);
+  const late = swap(c, full);
   for (let i = 0; i < 200 && !(await vol.testWaiting({ name: "swap" })); i++) await new Promise((f) => setTimeout(f, 20));
   await bucket.put(`v/${vid}/HEAD`, J({ ...before, time_ms: before.time_ms + 1 }));
   await vol.testOpen({ name: "swap" });
   r = await late;
-  ok(r.status === 409 && r.head?.generation === gen && (await head()).locator === null, "HEAD moved before the swap: 409, unchanged: " + J(r));
+  ok(r.status === 503 && (await head()).locator === null, "HEAD changed before the swap: 503, unchanged, and the push goes on (below): " + J(r));
   await bucket.put(`v/${vid}/HEAD`, J(before));
   // (the lease ending at the swap)
   await vol.testHold({ name: "swap" });
   const dead = await push(gen);
   await store(dead, setId(3), [{ shard: "001", sha256: await stage(dead, "dead") }]);
-  const lapsed = swap(dead, gen, { ...full, set: setId(3) });
+  const lapsed = swap(dead, { ...full, set: setId(3) });
   for (let i = 0; i < 200 && !(await vol.testWaiting({ name: "swap" })); i++) await new Promise((f) => setTimeout(f, 20));
   await vol.testEndLease({ push_id: dead });
   await vol.testOpen({ name: "swap" });
   ok((await lapsed).status === 410 && (await head()).locator === null, "its lease ended before the swap: 410, HEAD unchanged");
-  r = await swap(c, gen, { ...full, note: "x" });
+  r = await swap(c, { ...full, note: "x" });
   ok(r.status === 200 && r.generation === gen, "compacted, at the same generation: " + J(r));
   const after = JSON.parse(await (await bucket.get(`v/${vid}/HEAD`)).text());
   ok(J(after) === J({ ...before, locator: full }), "nothing else in HEAD changed, and nothing unknown was kept: " + J(after));
-  ok((await swap(c, gen, full)).status === 410 && (await store(c, S, s1)).status === 410, "the push is over");
+  ok((await swap(c, full)).status === 410 && (await store(c, S, s1)).status === 410, "the push is over");
   const again = await push(gen);
   ok((await store(again, S, [{ shard: "004", sha256: await stage(again, "planted") }])).status === 409 && await at(S, "004") === null, "HEAD's set can't be added to");
 
@@ -127,20 +135,29 @@ try {
   ok(r.status === 400, "a commit naming a set that isn't its push's: 400 (it says \"keep\")");
   r = await commit(slow.body("keep"), a2);
   ok(r.status === 200 && J((await head()).locator) === J(full), "the push in progress commits, and keeps the new set: " + J(r));
+  // (a compaction begun before two pushes: taken for the index files HEAD still names)
+  const wide = await push(gen), W = setId(6), narrow = await push(gen), N = setId(7);
+  await store(wide, W, [{ shard: "01", sha256: await stage(wide, "W 01") }]);
+  await store(narrow, N, [{ shard: "01", sha256: await stage(narrow, "N 01") }]);
   // (an index file dropped, as a prune would: the set no longer covers it)
   const three = await prepare("three", [two.idx]);
   ok((await commit(three.body("keep"))).status === 200 && J((await head()).locator) === J({ ...full, covers: [two.idx] }), "the set covers only index files still in HEAD");
+  r = await swap(wide, { set: W, p: 2, covers: [one.idx, two.idx, three.idx] });
+  ok(r.status === 200 && r.generation === gen && J((await head()).locator) === J({ set: W, p: 2, covers: [two.idx, three.idx] }), "a compaction begun before a push: taken, for the index files HEAD still names: " + J(r));
+  r = await swap(narrow, { set: N, p: 2, covers: [one.idx, two.idx] });
+  ok(r.status === 409 && (await head()).locator.set === W, "a set that covers fewer than HEAD's: 409: " + J(r));
   const four = await prepare("four", [two.idx, three.idx]), T = setId(4);
   await store(four.p, T, [{ shard: "aa", sha256: await stage(four.p, "T aa") }]);
   ok((await commit(four.body({ set: T, p: 2, covers: [sha("elsewhere")] }))).status === 400, "a commit's own set covering what it doesn't name: 400");
   ok((await commit(four.body({ set: T, p: 2, covers: [two.idx, four.idx] }))).status === 200 && (await head()).locator.set === T, "a commit with a set of its own");
-  ok((await commit((await prepare("five", [])).body(undefined))).status === 200 && (await head()).locator === null, "no locator said: none");
+  ok((await commit((await prepare("five", [two.idx, three.idx, four.idx])).body(undefined))).status === 200 && (await head()).locator?.set === T, "no locator said: HEAD's is kept");
+  ok((await commit((await prepare("six", [two.idx, three.idx, four.idx])).body(null))).status === 200 && (await head()).locator === null, "null: none");
 
   // ---- reading
   const get = await a.raw(`${V}/objects/locator/${one.idx}/0a`);
   ok(get.status === 200 && await get.text() === "delta 0a" && get.headers.get("content-disposition") === "attachment", "a shard read back");
   ok((await b.raw(`${V}/objects/locator/${one.idx}/0a`)).status === 403, "not by another account");
-  for (const bad of [`${one.idx}/zz`, `${one.idx}`, `${one.idx}/0a/x`, "set-1/0a", `${one.idx}/0b`]) ok((await a.raw(`${V}/objects/locator/${bad}`)).status === 404, "no such shard: " + bad);
+  for (const bad of [`${one.idx}/zz`, `${one.idx}`, `${one.idx}/0a/x`, "set-1/0a", `${one.idx}/9b`]) ok((await a.raw(`${V}/objects/locator/${bad}`)).status === 404, "no such shard: " + bad);
   await bucket.put(`v/${vid}/sbx/loc/notes/0a`, "x");
   ok((await a.raw(`${V}/objects/locator/notes/0a`)).status === 404, "nor anything there that isn't a shard");
   r = await a.api("POST", `${V}/read-urls`, { json: { objects: [{ kind: "locator", id: `${S}/001` }] } });
@@ -149,7 +166,7 @@ try {
 
   // ---- a volume being deleted takes none
   await vol.purge({ vid, owner: createHash("sha256").update("sagebrush-account\n" + A).digest("hex") });
-  ok((await store(again, S, s1)).status === 410 && (await swap(again, gen, full)).status === 410, "a deleted volume: 410");
+  ok((await store(again, S, s1)).status === 410 && (await swap(again, full)).status === 410, "a deleted volume: 410");
 } finally {
   await h.stop();
 }

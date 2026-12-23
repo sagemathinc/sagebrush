@@ -33,8 +33,9 @@ const SECRET = /^[0-9a-f]{64}$/;
 const VID = /^[a-z2-7]{26}$/;
 const PUSH = /^[a-z2-7]{26}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
-/** a locator shard's id: <index file id, or set-<32 hex>>/<the shard's name> */
-export const LOC_SHARD = /^(?:[0-9a-f]{64}|set-[0-9a-f]{32})\/[0-9a-f]{2,4}$/;
+/** a locator shard's id, <object>/<name>: an index file's delta has two-digit names, a set's have two to four (the first
+ *  digits of a keyed hash of the blob ids a shard holds) */
+export const LOC_SHARD = /^(?:[0-9a-f]{64}\/[0-9a-f]{2}|set-[0-9a-f]{32}\/[0-9a-f]{2,4})$/;
 
 export const R2_AUTH = {
   /** a read credential's life at most (condition 1: reads at most 15 minutes) */

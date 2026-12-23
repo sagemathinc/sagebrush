@@ -81,7 +81,7 @@ ok(cfg && cfg.bucket === "sagebrush-cloud-dev", "the DEV bucket");
   ok(new URL((await presignGet(cfg, VID, "config", undefined, now)).url).pathname === `/sagebrush-cloud-dev/v/${VID}/config`, "config");
   ok(readKey(VID, "keys", NAME) === `v/${VID}/keys/${NAME}`, "a key file");
   ok(readKey(VID, "locator", NAME + "/0a") === `v/${VID}/sbx/loc/${NAME}/0a`, "a locator shard");
-  for (const id of [NAME, NAME + "/0", NAME + "/0a/b", "set-1/0a", NAME + "/../0a"]) ok(await throws(() => presignGet(cfg, VID, "locator", id, now)), "no locator shard: " + id);
+  for (const id of [NAME, NAME + "/0", NAME + "/0ab", NAME + "/0a/b", "set-1/0a", NAME + "/../0a"]) ok(await throws(() => presignGet(cfg, VID, "locator", id, now)), "no locator shard: " + id);
   for (const [k, id] of [["HEAD", undefined], ["up", NAME], ["data", "../x"], ["config", NAME], ["data", undefined]]) ok(await throws(() => presignGet(cfg, VID, k, id, now)), `kind ${k} id ${id}: refused`);
 }
 

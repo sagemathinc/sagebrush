@@ -137,7 +137,8 @@ try {
 
   // ---- what the volume itself holds to: the token's end, and at most 64 sockets
   const session = sha(c1.slice(c1.indexOf("=") + 1));
-  const direct = async (v, until, since) => wrap(await volume(v).fetch("https://volume/feed", { headers: { upgrade: "websocket", "sec-websocket-protocol": "sagebrush-cloud", "x-cloud-owner": hashOf(A), "x-cloud-account": A, "x-cloud-session": session, "x-cloud-device": "0".repeat(32), "x-cloud-until": String(until), "x-cloud-since": String(since) } }));
+  const raw = (v, until, since) => volume(v).fetch("https://volume/feed", { headers: { upgrade: "websocket", "sec-websocket-protocol": "sagebrush-cloud", "x-cloud-owner": hashOf(A), "x-cloud-account": A, "x-cloud-session": session, "x-cloud-device": "0".repeat(32), "x-cloud-until": String(until), "x-cloud-since": String(since) } });
+  const direct = async (v, until, since) => wrap(await raw(v, until, since));
   const short = await direct(vid, Date.now() + 1500, gen);
   await short.quiet();
   ok(short.closed() === null, "a socket whose token is about to lapse is open");
@@ -149,6 +150,12 @@ try {
     ok(rest.every((s) => s.status === 101) && first.closed() === null, "64 sockets on a volume");
     const over = await direct(full, later + 1000, 0);
     ok(over.status === 101 && (await first.closes()) === 4408 && rest.every((s) => s.closed() === null), "one more: the oldest is closed 4408, the others stay");
+    // (the two oldest have clients that don't answer: each newcomer closes another one, not the same again)
+    const mute = await newVolume(c1, t1), [m1, m2] = [await raw(mute, later, 0), await raw(mute, later + 1, 0)];
+    const others = await Promise.all(Array.from({ length: 62 }, () => direct(mute, later + 1000, 0)));
+    for (let i = 0; i < 2; i++) others.push(await direct(mute, later + 1000, 0));
+    const [w1, w2] = [await wrap(m1), await wrap(m2)];
+    ok((await w1.closes()) === 4408 && (await w2.closes()) === 4408 && others.every((s) => s.closed() === null), "two more, while the oldest's client hasn't answered: the two oldest are closed: " + J([w1.closed(), w2.closed()]));
   }
 
   // ---- the account can't say: nothing is told; the client connects again

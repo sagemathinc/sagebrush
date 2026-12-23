@@ -280,6 +280,21 @@ try {
     }
   }
 
+  // ---- a commit's checks and copies: a few at a time, and none still running once a failed one is answered
+  {
+    const v2 = (await (await A1("POST", "volumes", { json: { sealed_meta: "m", config: b64("config"), key_commitment: "kc" } })).json()).vid, S = volume(v2);
+    const p = (await (await A1("POST", `volumes/${v2}/pushes`, { json: { base_generation: 0 } })).json()).push_id, many = Array.from({ length: 24 }, (_, i) => Buffer.from("parallel " + i));
+    await Promise.all(many.map((x) => A1("PUT", `volumes/${v2}/pushes/${p}/objects/${sha(x)}`, { body: x })));
+    const go = () => A1("POST", `volumes/${v2}/commit`, { json: { push_id: p, base_generation: 0, snapshot: sha(many[0]), index: [], packs: many.slice(1).map(sha), locator: null, declared_bytes: 1 } });
+    await S.testSlow({ ms: 400 });
+    await S.testFailPut({ suffix: sha(many[2]) });
+    const failed = await go(), at = await S.testRan();
+    ok(failed.status === 503 && at.now === 0 && at.most === 5, "a copy fails among others: 503 once they have ended, five at once at most: " + JSON.stringify([failed.status, at]));
+    await S.testSlow({ ms: 0 });
+    const fine = await go(), copied = (await bucket.list({ prefix: `v/${v2}/data/` })).objects.length;
+    ok(fine.status === 200 && copied === 23, "sent again: committed, every pack in place: " + JSON.stringify([fine.status, copied]));
+  }
+
   // ---- another device's socket hears the commit
   ok((await h.enable(cA1)).status === 200, "(sync on for the account, so its sockets open)");
   const s2 = await h.socket(cA2);

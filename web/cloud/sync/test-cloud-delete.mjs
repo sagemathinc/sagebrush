@@ -201,7 +201,7 @@ try {
       ok(kept(await x.sweep(), "unreadable") && (await under(x.vid)).length === 3, "a contradictory HEAD: kept: " + JSON.stringify(odd));
     }
     // (an object no create writes, on an owned volume)
-    for (const k of ["data/aa/" + sha("p"), "keys/notes.txt", "keys/" + sha("k") + "/x", "other", "sbx/loc/notes/0a", "sbx/loc/" + sha("i") + "/0a/x", "sbx/other"]) {
+    for (const k of ["data/aa/" + sha("p"), "keys/notes.txt", "keys/" + sha("k") + "/x", "other", "sbx/loc/notes/0a", "sbx/loc/" + sha("i") + "/0a/x", "sbx/loc/" + sha("i") + "/00a", "sbx/other"]) {
       x = await make();
       await r2.bucket.put(`v/${x.vid}/${k}`, "x");
       ok(kept(await x.sweep(), "unreadable") && await whole(x, 4), "an unexplained object: kept: " + k);
@@ -210,7 +210,7 @@ try {
     // deleted with the rest; beside an object that isn't, kept)
     for (const odd of [false, true]) {
       x = await make();
-      const names = Array.from({ length: 1001 }, (_, i) => `v/${x.vid}/sbx/loc/${i ? "set-" + "a".repeat(32) : sha("i")}/${i.toString(16).padStart(3, "0")}`);
+      const names = Array.from({ length: 1001 }, (_, i) => `v/${x.vid}/sbx/loc/${i ? "set-" + "a".repeat(32) : sha("i")}/${i.toString(16).padStart(i ? 3 : 2, "0")}`);
       if (odd) names.push(`v/${x.vid}/snapshots/${sha("s")}`);
       for (let i = 0; i < names.length; i += 50) await Promise.all(names.slice(i, i + 50).map((k) => r2.bucket.put(k, "x")));
       const r = await x.sweep();

@@ -32,11 +32,12 @@
 //                                                              .../objects/locator/<object>/<shard>   (one Range at most)
 //   POST /api/cloud/v1/volumes/<vid>/commit                    {push_id, base_generation, snapshot, index, packs, locator,
 //                                                               declared_bytes, on_conflict} -> {generation}; 409 {head}.
-//                                                              locator: null, "keep" (HEAD's), or this push's own set
-//   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/locator     {object, shards: [{shard, sha256}]} -> {stored}: staged
+//                                                              locator: "keep" (HEAD's; or left out), null, or this
+//                                                              push's own set
+//   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/locator     {object, shards: [{shard, sha256}]} -> {stored, kept}: staged
 //                                                              locator shards put in place (volume.ts, the locator)
-//   POST /api/cloud/v1/volumes/<vid>/locator                   {push_id, base_generation, locator: {set, p, covers}} ->
-//                                                              {generation}, unchanged; 409 {head}: a compaction
+//   POST /api/cloud/v1/volumes/<vid>/locator                   {push_id, locator: {set, p, covers}} -> {generation},
+//                                                              unchanged; 409 {head}: a compaction
 //   WS   /api/cloud/v1/volumes/<vid>/feed?since=<generation>   {type: "head", generation, snapshot, device, time_ms}: each
 //                                                              new HEAD, and HEAD as it is if since is another (or absent).
 //                                                              The token is the second subprotocol, after FEED_PROTOCOL
@@ -402,7 +403,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   if (req.method === "POST" && rest === "locator") {
     const b = await body(req);
     if (b instanceof Response) return b;
-    return fromVol(await vol(vid).setLocator({ owner, device: member.device, push_id: b.push_id as string, base_generation: b.base_generation as number, locator: b.locator }), (v) => json(200, v));
+    return fromVol(await vol(vid).setLocator({ owner, device: member.device, push_id: b.push_id as string, locator: b.locator }), (v) => json(200, v));
   }
   if (req.method === "POST" && rest === "commit") {
     const b = await body(req);
