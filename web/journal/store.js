@@ -30,7 +30,7 @@ import { bytesHash, tellAcked } from "../notebook/stores.js";
 import { t1Write, dropRows, readJournal, roomRefused, syncedKey, acked, markSent, rotate } from "./rows.js";
 import { writeIntent, prune, neverFits, replay, journalTexts } from "./core.js";
 import { makeClientId, decodePatchId } from "patchflow";
-import { NO_VERSIONS } from "../notebook/patch-history.js";
+import { NO_VERSIONS, authoredTooLarge } from "../notebook/patch-history.js";
 import { LIMITS } from "../sync-protocol/protocol";
 
 const canonical = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, x[key]])) : x));
@@ -454,6 +454,51 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       this.yielding = false;
     }
   }
+  /** One agent write on a private, freshly recovered writer, with the workspace lock held.
+   * Unlike an editor's autosave, a rejected request must never replay on the next load.
+   * Commit the complete record first using the journal's marked-record fallback. Its
+   * base proof lets recovery finish a save interrupted before the version or stamp. */
+  async saveHeadless(doc, base, meta) {
+    if (!this.writer || !this.ready || this.released) return this.T.NOT_WRITER;
+    const hash = await hashOf(this.kind, doc);
+    const h = this.history;
+    const next = h.mergedWith(doc, base);
+    const proof = this.fromProof({ from: h.heads() });
+    if (!proof.from || canonical(this.kind.versionedOf(this.withValue(doc, next))) !== canonical(this.kind.versionedOf(doc)))
+      return "the journal cannot keep this exact change on the current history";
+    const saved = await super.save(doc, { journal: { keep: true, hash, unjournaled: true, ...proof } });
+    if (!saved?.saved) return saved;
+    // The change is now durable. A failed append leaves the mark for catch-up,
+    // and a failed stamp leaves the version safely committed in TimeTravel.
+    try {
+      h.admit = env => authoredTooLarge(env) ? { refused: "too large for TimeTravel" } : null;
+      const env = h.commit(next, meta);
+      if (!env || env.notAdmitted) return saved;
+      const row = await this.patches.appended(env.time);
+      if (row.j === undefined) return saved;
+      saved.time = env.time;
+      if (this.synced) this.toldSaved();
+      await super.save({ ...doc, baseRev: saved.rev }, { journal: { j: row.j, hash, at: [env.time], proof: PROOF } });
+    } catch (e) {
+      console.warn("journal: saved record awaiting recovery", e);
+    } finally { h.admit = undefined; }
+    return saved;
+  }
+  /** An agent's write (S6, web/page/handover.ts): the next save of exactly `doc` (its versioned value) commits its
+   * version with `meta` ({author, step}); any other save first clears it.  Returns the mark: its `time` set once that
+   * version is kept. */
+  authorNext(doc, meta) {
+    const mark = { content: canonical(this.kind.versionedOf(doc)), meta, time: null };
+    this.authorMark = mark;
+    return mark;
+  }
+  /** Whether this notebook's TimeTravel is recording now, its latest version `doc` (the record as it is): open, not
+   *  paused nor catching up, its head's hash `doc`'s (S6: an agent's write keeps the state before it). */
+  async recordingHolds(doc) {
+    const h = this.history;
+    if (!h?.session || h.paused || h.tail) return false;
+    return h.head() !== null && (await this.headHash()) === (await hashOf(this.kind, doc));
+  }
   // (the codec's text of a document's versioned records: an intent's value)
   textOf(doc) { return this.history.codec.toString(this.kind.toRecords(doc)); }
   // (the hash of the history's versioned value as it is now, as hashOf hashes a document)
@@ -486,13 +531,19 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     if (!base?.noVersions && content(under) === content(base) && content(merged) !== content(doc))
       return { refused: "the history would have kept another value than this save's: nothing was written" };
     const intent = { srev: doc.baseRev ?? null, value: this.textOf(merged) };
+    // (an agent's write's mark (authorNext): used by this save if it is of that document, else let go)
+    const mark = this.authorMark && this.authorMark.content === content(merged) ? this.authorMark : null;
+    this.authorMark = null;
     this.patches.intent = intent;
+    if (mark) this.history.admit = (env) => (authoredTooLarge(env) ? { refused: "this version with its author is too large for TimeTravel to sync" } : null);
     let env;
-    try { env = this.history.commit(next); } finally { this.patches.intent = undefined; }
+    try { env = this.history.commit(next, mark?.meta); } finally { this.patches.intent = undefined; if (mark) this.history.admit = undefined; }
+    if (env?.notAdmitted) return { refused: env.notAdmitted.refused };
     const r = await (env?.pending ?? (env ? this.patches.appended(env.time) : writeIntent(this.patches, intent)));
     // (`at`: the patches whose value the merged one is, its proof (§ the base); none while paused (a pending intent
     // with no version: unproved))
     const at = env?.pending ? null : env ? [env.time] : heads.length && heads.length <= MAX_AT ? heads : null;
+    if (mark && env && !env.pending && r.j !== undefined) mark.time = env.time;
     if (r.j !== undefined || env?.pending || !env) {
       // (kept for the next save of the document this one had (save's), never for the store's own merge, which no page showed)
       if (!merging && (r.j !== undefined || env?.pending)) this.lastT1 = { baseRev: doc.baseRev, local: doc };
@@ -501,6 +552,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // (a version the journal didn't keep: the history paused, the session rebuilt without it, and the save's intent
     // written alone instead, once)
     this.history.refused(env.time, r.debt);
+    if (again && mark) this.authorMark = mark;
     return again ? this.t1(doc, base, false, merging, { heads, under }) : { ...r, merged, under, from: heads };
   }
   // (`f`, a clear or a drop, alone: after the ones asked for before it, once no save is between its proof and its T2,

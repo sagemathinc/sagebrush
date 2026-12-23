@@ -9,10 +9,11 @@ const [mfDir, script, port, crt, key, persist] = process.argv.slice(2);
 const { Miniflare, convertV4MiniflareOptions } = await import(mfDir + "/dist/src/index.js");
 const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port: Number(port), https: true, httpsKey: readFileSync(key, "utf8"), httpsCert: readFileSync(crt, "utf8"),
-  r2Persist: persist,
+  resourcePersistencePath: persist,
   workers: [{
     name: "store", modules: true, scriptPath: script, modulesRoot: dirname(script), compatibilityDate: "2026-10-01",
     r2Buckets: ["BUCKET"],
+    durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
     bindings: { STORE_KEY: randomBytes(32).toString("base64url"), OPEN_CREATE: "1" },
   }],
 }));

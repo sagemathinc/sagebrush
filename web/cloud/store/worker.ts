@@ -5,13 +5,21 @@
 //   STORE_KEY     secret: base64url of 32 random bytes (`wrangler secret put STORE_KEY`)
 //   ADMIN_KEY     secret, optional: enables SBAdmin requests; ADMIN_KEYS, more admin keys, each with its id
 //   STORE_KEY_ID, STORE_KEY_PREV, STORE_KEY_PREV_ID   the store key's id, and the previous key during a rotation
+//   LEDGER        Durable Object namespace: VolumeLedger (ledger-do.ts), one per (bucket, volume)
 //   BASE_PATH, PUBLIC_URL, MAX_BODY_BYTES, QUOTA_BYTES, QUOTA_OBJECTS, RATE_RPS, RATE_BURST, CREATE_PER_MIN,
 //   MINT_PER_MIN  vars, optional (see handler.ts)
 
 import { handle, type Env } from "./handler.ts";
 import { R2Backend, type R2Bucket } from "./backend-r2.ts";
+import { configProblem } from "./worker-config.ts";
+import type { Ledger, Limits } from "./ledger.ts";
+import type { VolumeLedger } from "./ledger-do.ts";
 
-type WorkerEnv = Omit<Env, "backend"> & { BUCKET: R2Bucket } & Record<string, unknown>;
+export { VolumeLedger } from "./ledger-do.ts";
+
+interface LedgerNamespace { idFromName(name: string): unknown; get(id: unknown): VolumeLedger }
+
+type WorkerEnv = Omit<Env, "backend"> & { BUCKET: R2Bucket; LEDGER: LedgerNamespace } & Record<string, unknown>;
 
 // (one Env per isolate: the handler keeps its rate limits and unflushed usage per Env object)
 let wired: { from: WorkerEnv; env: Env } | undefined;
@@ -20,15 +28,25 @@ function wire(w: WorkerEnv): Env {
   if (wired?.from === w) return wired.env;
   const bucket = (name: string) =>
     name === "sb" ? w.BUCKET : ((w[`R2_${name.toUpperCase().replace(/[-.]/g, "_")}`] as R2Bucket | undefined) ?? null);
-  const env: Env = { ...(w as unknown as Env), backend: new R2Backend(bucket) };
+  // (each volume's ledger: the Durable Object named "<bucket>/<volume>")
+  const ledger = (b: string, v: string): Ledger => {
+    const stub = w.LEDGER.get(w.LEDGER.idFromName(`${b}/${v}`));
+    return {
+      state: () => stub.state(),
+      epoch: () => stub.epoch(),
+      current: (epoch) => stub.current(epoch),
+      reserve: (o: { key: string; bytes: number; epoch: number; limits: Limits }) => stub.reserve({ ...o, bucket: b }),
+      commit: (o, key) => stub.commit(o, key),
+      abandon: (id) => stub.abandon(id),
+      deleting: (key, epoch) => stub.deleting(key, epoch),
+      deleted: (key) => stub.deleted(key),
+      key: (key) => stub.key(key),
+      fence: () => stub.fence(),
+    };
+  };
+  const env: Env = { ...(w as unknown as Env), backend: new R2Backend(bucket), ledger };
   wired = { from: w, env };
   return env;
-}
-
-/** Why this Worker's configuration can't serve, or null. Cloudflare is the front: no forwarded header is trusted here. */
-export function configProblem(w: Record<string, unknown>): string | null {
-  if (w.TRUST_FORWARDED !== undefined && w.TRUST_FORWARDED !== "") return "TRUST_FORWARDED is never set on the Worker";
-  return null;
 }
 
 export default {
