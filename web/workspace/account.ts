@@ -4,7 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { deleteDb, forgetHosts } from "./hostlink/sign-out";
+import { askingOwner, deleteDb, forgetHosts, ownerSeen } from "./hostlink/sign-out";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -266,6 +266,9 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     if (!gone) draw(a);
     return a;
   });
+  // (this browser's paired hosts are the last signed-in account's: another one's are forgotten (hostlink/sign-out.ts).
+  //  Signed out, or no answer: they stay, for the same person usually comes back)
+  askingOwner(ready.then((a) => (a.state === "in" ? ownerSeen(a.id) : undefined)));
   return {
     ready,
     destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },

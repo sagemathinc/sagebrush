@@ -10,7 +10,7 @@ import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
-import { FORGET_MARK, forgetHosts, linkEpoch } from "./sign-out";
+import { FORGET_MARK, forgetHosts, linkEpoch, ownerSeen } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -39,6 +39,11 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   plant: (r: HostRecord) => keepHost(r),
   epoch: () => linkEpoch(),
   forget: () => forgetHosts(),
+  /** somebody signed in, the key's deletion unanswered: whose hosts these are at once, and in the end */
+  async seen(id: string) {
+    const real = indexedDB.deleteDatabase; indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
+    try { const p = ownerSeen(id), at = [localStorage.getItem("sb-hosts-owner"), hostRecords().length]; await p; return [...at, localStorage.getItem("sb-hosts-owner")]; } finally { indexedDB.deleteDatabase = real; }
+  },
   resetKey: () => resetDeviceKey(),
   async open(r?: HostRecord) {
     const o = await openHost(r ?? hostRecords()[0], { relays: [] });
