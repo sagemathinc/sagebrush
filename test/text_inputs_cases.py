@@ -48,6 +48,15 @@ for d in [b"", b"abc", bytes(range(200))]:
     base64.encode(io.BytesIO(d), e); base64.decode(io.BytesIO(e.getvalue()), f)
     print(e.getvalue(), f.getvalue() == d)
 print(sorted(base64.__all__))
+print([(f, getattr(base64, f).__module__, getattr(base64, f).__qualname__, bool(getattr(base64, f).__doc__)) for f in ENC + DEC], all(f in dir(base64) for f in base64.__all__))
+ns = {}
+exec("from base64 import *; from base64 import b32encode as e", ns)
+print(ns["a85decode"] is base64.a85decode, ns["e"] is base64.b32encode, hasattr(base64, "b64"))
+show("missing", lambda: base64.b33encode)
+encode = base64.b32encode
+del base64.b32encode
+print(hasattr(base64, "b32encode"))
+base64.b32encode = encode
 
 print("== global flags")
 P = ["# c\\\n(?i)a", "(?x)# c\\\n(?i)a", "# \\\n(?i)*", "# \\", "# \\\\\n(?i)a", " (?i)a", "\n\t(?i) a", "# c\n(?i)a", "(?#c)(?i)a", "(?i)(?#c)(?s)a", "(?x) (?i)a", "(?x) # c\n (?i) a # d", "(?x)(?#c) (?i)a", " (?x) a", "a(?i)b", "(?:)(?i)a", "((?i)a)", "a|(?i)b", "(?i)|(?s)a", " (?i)|b", "(?#c", "(?#c)(?", "(?#a\\)b)(?i)a", " (?L)a", "(?#c)(?au)a", " (?z)a", " (?i", " (?i-s)a", " (?i:a)b", "(?#x)(?i:a)b", "# c (?i)a", "\xa0(?i)a", "\x0b\x0c(?i)a", "\x1c(?i)a", " (?i)*", "(?i) *", " (?i) ", "\\ (?i)a", "(?#c)", "[ ](?i)a", " \U0001f600(?i)a", "(?#\U0001f600)(?z)a"]
