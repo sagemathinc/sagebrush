@@ -268,8 +268,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | tables and margins (their parts, `[<-`, sort, addmargins, aperm, sweep, scale, xtabs, ftable): `_rill/tablefns.py`, `margins.py`, `ftables.py` | `rill-tables` |
   | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
   | calls and frames (`match.arg`, `match.call`, `on.exit`, `sys.*`, `Tailcall`, `Exec`): `_rill/callfns.py`, `_rill/sysframes.py` | `rill-calls` |
-  | calls, symbols and expressions as values, `eval()`: `_rill/language.py`, `_rill/evalenv.py` | `rill-language` |
-  | errors, warnings and messages, their handlers and their calls' text: `_rill/conditions.py`, `errors.py`, `deparse.py`, `jumps.py`, `messages.py`, `tries.py`, `warnings.py` | `rill-conditions` |
+  | calls, symbols and expressions as values, `eval()`; errors, warnings and messages, their handlers and their calls' text: `_rill/language.py`, `evalenv.py`, `conditions.py`, `errors.py`, `deparse.py`, `jumps.py`, `messages.py`, `tries.py`, `warnings.py` | `rill-language` |
   | lists as operands and as data frame columns: `_rill/listops.py`, `_rill/framecol.py`, `_rill/listassign.py` | `rill-lists` |
   | everyday functions, each at its first call (`union`, `noquote`, `combn`, `rle`, `row`): `_rill/combn.py`, `_rill/everyday.py`, `_rill/noquote.py`, `_rill/onneed.py`, `_rill/runs.py`, `_rill/setops.py`, `_rill/tri.py` | `rill-everyday` |
   | any other `_rill/**` | `rill-more` |
@@ -282,7 +281,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
   - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-plots`, `rill-vectors`, `rill-seqs`, `rill-group`, `rill-df`, `rill-tables`, `rill-s3`, `rill-calls`, `rill-lists`, `rill-language`, `rill-conditions`, `rill-everyday`, `rill-text`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-plots`, `rill-vectors`, `rill-seqs`, `rill-group`, `rill-df`, `rill-tables`, `rill-s3`, `rill-calls`, `rill-lists`, `rill-language`, `rill-everyday`, `rill-text`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
