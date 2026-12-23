@@ -138,6 +138,28 @@ for ai in [[0,1,1,-2,0], [0,0,1,-7,6], [0,-1,1,-929,-10595]]:
   assert.deepEqual(out.trim().split("\n"), ["True 2 (2, 2)", "True 3 (3, 3)", "False 2 (0, 0)"]);
 });
 
+test("elliptic curves: 4-descent only when every bad prime of the quartic is at most 2048", () => {
+  const out = cli("--sage", "-c", `
+import _sage_ec, _sage_ec_four as f4
+print(_sage_ec._FOUR_PRIME)
+def full(g):
+    return max([2] + f4._factor_small(g[4]) + f4._factor_small(f4._disc_quartic(g)))
+gs = [[-916, -68, 104, 4, -3], [-379, -88, 98, 12, -7], [1, 0, 0, 0, 2053], [3, 1, 0, 0, 4099], [2, 0, 0, 0, 1], [5, -2, 7, 1, 2048]]
+print(all(f4._bad_primes_at_most(g, B) == (full(g) <= B) for g in gs for B in (2, 3, 50, 2047, 2048, 2053, 4099, 5000)))
+calls = []
+orig = f4.four_descent
+f4.four_descent = lambda *a, **k: calls.append(a[0]) or orig(*a, **k)
+print(EllipticCurve('571a1').rank_bounds(), len(calls) > 0)
+del calls[:]
+for a in [[0, 0, 0, -1040, -10160], [1, 1, 0, -100, -2490]]:
+    print(EllipticCurve(a).rank_bounds(), len(calls))
+`);
+  // the two curves' bad primes 267557 and 2194993: the 4-descent's local
+  // images go through every residue mod p (533 s for the first), so the
+  // 2-descent's bounds stand, as Sage 10.10's (0, 2)
+  assert.deepEqual(out.trim().split("\n"), ["2048", "True", "(0, 0) True", "(0, 2) 0", "(0, 2) 0"]);
+});
+
 test("elliptic curves: generators in rank >= 2 (saturation)", () => {
   const out = cli("--sage", "-c", `
 E = EllipticCurve('389a1')

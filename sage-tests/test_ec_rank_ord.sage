@@ -13,3 +13,6 @@ for n in [33, 209, 273, 79, 101]:
     E = EllipticCurve([-n*n, 0])
     print(n, E.rank_bounds(), E.rank())
 print(313, EllipticCurve([-313*313, 0]).rank(proof=True))
+# large bad primes (267557; 23 and 2194993)
+for a in [[0, 0, 0, -1040, -10160], [1, 1, 0, -100, -2490]]:
+    print(a, EllipticCurve(a).rank_bounds())

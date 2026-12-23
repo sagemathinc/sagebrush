@@ -529,6 +529,26 @@ def _coset(img):
     return base, W
 
 
+def _bad_primes_at_most(g, B):
+    """Are 2 and the primes of the leading coefficient and of the
+    discriminant of g (integer coefficients, constant term first), the
+    primes where four_descent works p-adically, all at most B?  Trial
+    division by q <= B only: a cofactor > 1 left over has a prime factor
+    above B.  (four_descent's time at p grows about linearly with p: one
+    disc per residue mod p.)"""
+    g = [int(c) for c in g]
+    for n in (g[4], _disc_quartic(g)):
+        n = abs(n)
+        q = 2
+        while q <= B and n > 1:
+            while n % q == 0:
+                n //= q
+            q += 1 if q == 2 else 2
+        if n > 1:
+            return False
+    return True
+
+
 def four_descent(g, verbose=False, merge=True, max_classes=None):
     """The 4-coverings above the 2-covering Y^2 = g(X) (g: integer
     coefficients, constant term first, irreducible of degree 4):

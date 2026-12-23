@@ -1474,6 +1474,9 @@ def _quartic_to_E(f, x0, z0, s):
     return _F(-3 * H, 4 * a), _F(27 * R, 8 * s ** 3)
 
 
+_FOUR_PRIME = 2048
+
+
 def _four_descent_points(a, f, els_proved, bound=8):
     """4-descent above the 2-covering y^2 = f (f a quartic, highest
     coefficient first, with invariants c4 and 2 c6 of the minimal model a):
@@ -1485,6 +1488,12 @@ def _four_descent_points(a, f, els_proved, bound=8):
     import _sage_ec_four as f4
     g = [int(c) for c in reversed(f)]
     out = {"quartic": g, "proved_empty": False, "points": [], "assumes": None}
+    # (above a bad prime of _FOUR_PRIME, the 2-descent's answer stands: the
+    # 4-descent's local images take about 1.6 ms per residue mod p, 80 s at
+    # p = 48121; Magma's FourDescent calls four_descent itself, without
+    # this bound)
+    if not f4._bad_primes_at_most(g, _FOUR_PRIME):
+        return out
     try:
         d = f4.four_descent(g, max_classes=64)
     except (NotImplementedError, ValueError, ArithmeticError):
