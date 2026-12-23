@@ -1171,15 +1171,18 @@ class Renderer {
   //  (amsart's \thanks); a replaced field's are gone)
   thanksOrder(m) {
     const tf = m.tf ?? {}, inF = m.inField ?? new Set();
-    return [...(tf.title ?? []), ...(tf.author ?? []), ...(tf.date ?? []), ...m.thanks.map((_, k) => k).filter((k) => !inF.has(k))];
+    return [...(tf.title ?? []), ...(tf.author ?? []), ...(tf.date ?? []), ...Array.from({ length: (m.to ?? m.thanks.length) - (m.from ?? 0) }, (_, k) => k + (m.from ?? 0)).filter((k) => !inF.has(k))];
   }
   // (a title printed on a page of its own: book's and report's, article's with the titlepage option; its notes are that
   //  page's, numbered, before the body)
   // (amsbook's title is a page of its own whatever its options: its notitlepage changes nothing, as pdfLaTeX's two pages)
   titlePage() { const o = String(this.clsOpt || ""); if (this.cls === "amsbook") return true; return /\bnotitlepage\b/.test(o) ? false : /^(book|report)$/.test(this.cls || "") || /\btitlepage\b/.test(o); }
-  // (a title block's place, and the title's fields as they are there: a later \title is the next \maketitle's)
+  // (a title block's place, and the title's fields as they are there: a later \title is the next \maketitle's. Of the
+  //  notes given outside the fields, those since the title before, from..to, as KOMA's and llncs's print them)
   titleMark(flow) {
-    const m = this.meta; (this.titles ??= []).push({ ...m, tf: { ...m.tf }, thanks: m.thanks.slice(), sage: { ...this.metaSage, thanks: this.metaSage.thanks.slice() } });
+    const m = this.meta, S = this.metaSage, to = m.thanks.length, sTo = S.thanks.length;
+    (this.titles ??= []).push({ ...m, tf: { ...m.tf }, from: this.tkFrom, to, sage: { ...S }, sFrom: this.tsFrom ?? 0, sTo });
+    if (m.title || m.author || m.subtitle) { this.tkFrom = to; this.tsFrom = sTo; }
     this.tnOut = false; flow.block("\u0001TITLE" + (this.titles.length - 1) + "\u0002");
   }
   // (after \maketitle these classes' \title, \author, \date, \thanks and \maketitle do nothing: their words are text; titling's
@@ -2161,8 +2164,9 @@ class Renderer {
     // eslint-disable-next-line no-control-regex
     const titles = [...chunks.join("").matchAll(/\u0001TITLE(\d+)\u0002/g)].map((x) => this.titles[+x[1]]).filter((m) => m.title || m.author || m.subtitle);
     for (const m of titles) {
-      const printed = { title: !!m.title, subtitle: !!m.subtitle, author: !!m.author, institute: !!m.institute, date: m.date === null || !!m.date, thanks: m.thanks.length > 0 };
+      const printed = { title: !!m.title, subtitle: !!m.subtitle, author: !!m.author, institute: !!m.institute, date: m.date === null || !!m.date };
       for (const f of Object.keys(printed)) if (printed[f]) for (const k of m.sage[f]) this.sageShown.add(k);
+      for (let k = m.sFrom; k < m.sTo; k++) this.sageShown.add(m.sage.thanks[k]);
     }
     // (and those beamer's furniture shows: engine/beamer.mjs)
     if (this.furnishShown) this.furnishShown();

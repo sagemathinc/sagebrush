@@ -2603,6 +2603,11 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (a \sage in a \thanks after memoir's title isn't printed, so it isn't counted as shown)
   const sg = R("memoir", "\\title{T\\thanks{n}}\\author{A}\\maketitle Body.\\thanks{\\sage{5}}"), sn = R("memoir", "\\title{T\\thanks{n \\sage{5}}}\\author{A}\\maketitle Body.");
   check("after-the-title-hidden-sage", sg.sageItems.length === 1 && sg.sageItems[0].err === "hidden" && sn.sageItems.length === 1 && sn.sageItems[0].err !== "hidden", [sg.sageItems.map((x) => x.err), sn.sageItems.map((x) => x.err)]);
+  // (a \\thanks outside the fields is the next title's alone; so many of both don't repeat each other)
+  const lo = words(R("scrartcl", "\\title{T}\\author{A}\\date{D}Pre\\thanks{n0}\\maketitle One.\\thanks{n1}\\title{U}\\maketitle Two."));
+  check("two-titles-notes-between-them-once", lo.split("n0").length === 2 && lo.split("n1").length === 2 && lo.indexOf("n0") < lo.indexOf("One.") + 12 && lo.indexOf("n1") > lo.indexOf("Two."), lo);
+  const many = R("memoir", "\\title{T}\\author{A}" + "\\thanks{nn}\\maketitle\n\n".repeat(200)).chunks.join("");
+  check("two-titles-many-notes-linear", many.split("nn<").length - 1 === 200, many.split("nn<").length - 1);
   const one = words(R("article", "\\title{T\\thanks{n}}\\author{A}\\date{}\\maketitle Body.\\footnote{f}"));
   check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
 }
