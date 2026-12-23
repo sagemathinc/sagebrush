@@ -135,7 +135,8 @@ export function installNatbib(m) { m.install(Renderer.prototype, { esc, htmlPlai
 // then a table is a placeholder and the render says it needs it (needTables)
 let tables = false;
 export function installTables(m) { m.install(Renderer.prototype, { esc, Flow, cssDim, CAT, isCs, catOf }); tables = true; }
-// cleveref's and \nameref's texts (engine/refnames.mjs) are a chunk too: until then such a reference is empty and the render
+// cleveref's and \nameref's texts and footnotes' own formats (engine/refnames.mjs) are a chunk too: until then such a
+// reference is empty, a note numbered, and the render
 // says it needs them (needRefNames)
 let refNames = false;
 export function installRefNames(m) { m.install(Renderer.prototype, { esc, unesc }); refNames = true; }
@@ -512,7 +513,6 @@ const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markb
 
 // (LaTeX's footnote symbols, \fnsymbol's order: \thanks marks)
 const FNSYM = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
-const NOTE_SYM = { dagger: "\u2020", dag: "\u2020", ddagger: "\u2021", ddag: "\u2021", ast: "\u2217", star: "\u22c6", S: "\u00a7", P: "\u00b6" };
 const fnsym = (k) => (k ? FNSYM[k - 1] ?? String(k) : "");
 
 // (the classes whose \maketitle leaves \thanks as it is)
@@ -1119,25 +1119,13 @@ class Renderer {
     if (level <= 2 && (num || n.cmd === "chapter" || n.cmd === "part")) this.toc.push({ level, num, title: noHt(title), id });
     flow.noindent = true;
   }
-  // (a note's mark for the number v, [HTML, plain text, TeX for \text{} in math]: \thefootnote's or in a minipage \thempfootnote's format where the
-  //  document gives one (the formats of counters, symbols, text and $..$; colours dropped), else the number, a minipage's
-  //  lettered, nothing at 0. A format this can't read, or a number LaTeX's format has no letter or symbol for: said)
+  // (a note's mark for the number v, [HTML, plain text, TeX for \text{} in math]: the number, a minipage's lettered, nothing
+  //  at 0; where the document gives \thefootnote or in a minipage \thempfootnote, that format, read by engine/refnames.mjs)
   noteMark(v, mini = this.inMini) {
     const c = mini ? "mpfootnote" : "footnote", own = mini ? (v > 0 ? alph(v) : "") : String(v), f = this.fmt["the" + c];
     if (f == null) return [own, own, own];
-    let t = this.fillFmt("the" + c, { [c]: v }, true);
-    if (t !== null) {
-      t = t.replace(/\\(?:(?:protect|relax|empty|@empty)(?![A-Za-z])|color *\{[^{}]*\}) */g, "").replace(/\\textcolor *\{[^{}]*\} *(?=\{)/g, "").replace(/\\(?:textsuperscript|mbox|hbox) *(?=\{)/g, "").replace(/\\ensuremath *\{([^{}]*)\}/g, "$$$1$$");
-      // (symbols in math, $\dagger$, $^{*}$: their characters)
-      t = t.replace(/\$([^$]*)\$/g, (m, x) => {
-        x = x.trim().replace(/^\^\s*(?:\{([^{}]*)\}|(.*))$/, (_, a, b) => a ?? b).replace(/\\(dagger|dag|ddagger|ddag|ast|star|S|P|Vert|\|)(?![A-Za-z]) */g, (_, s) => NOTE_SYM[s] ?? "\u2016").replace(/\*/g, "\u2217").trim();
-        return /[\\{}^_A-Za-z]/.test(x) ? "$" + x + "$" : x;
-      });
-      if (!/\\[A-Za-z@]/.test(this.labelHtml(t.replace(/\$[^$]*\$/g, ""), true))) return [this.labelHtml(t, false).trim(), this.labelHtml(t, true).trim(),
-        t.split(/(\$[^$]*\$)/).map((x, i) => i % 2 ? x : this.labelHtml(x, true).replace(/[#%&_${}]/g, "\\$&").replace(/\^/g, "\\textasciicircum{}")).join("").trim()];
-    }
-    if (this.nfSaid !== f) this.problem("footnote", "\\the" + c + ": a format the preview can't read, or no mark for this number; the number is shown");
-    this.nfSaid = f; return [own, own, own];
+    if (!refNames) { this.needRefNames = true; return [own, own, own]; }
+    return this.noteFmt(c, v, own, f);
   }
   // (\footnote, and \footnotetext, the note alone, with the counter as it stands, as \footnotemark left it)
   footnote(n, ctx, flow) {

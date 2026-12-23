@@ -2965,7 +2965,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (in math the mark's text, its special characters escaped; a \\ref to a mark with math typeset; one that grows without end said)
   { const [h] = run("\\renewcommand{\\thefootnote}{\\#\\arabic{footnote}}", "$x\\footnotemark$\\footnotetext{n\\label{k}} $\\ref{k}$"); check("note-format-in-math-escaped", h.includes("{}^{\\text{\\#1}}") && h.split("\\#1").length === 3, h); }
   { const [h] = run("\\renewcommand{\\thefootnote}{$\\alpha$}", "A\\footnote{n\\label{k}} \\ref{k}"); check("note-format-ref-math", h.includes("\\text{$\\alpha$}"), h); }
-  { const [h, e] = run("", "\\def\\thefootnote{\\thefootnote\\thefootnote\\thefootnote}A\\footnote{x}"); check("note-format-recursive-said", h === "A 1 1 x" && e === "footnote", [h, e]); }
+  { const [h, e] = run("", "\\def\\thefootnote{" + "\\thefootnote".repeat(9) + "}A\\footnote{x}"); check("note-format-recursive-said", h === "A 1 1 x" && e === "footnote", [h, e]); }
+  { const [h, e] = run("", "\\renewcommand{\\thefootnote}{\\fbox{x}}A\\footnote{x}B\\footnote{y}"); check("note-format-said-once", h === "A 1 B 2 1 x 2 y" && e === "footnote", [h, e]); }
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
