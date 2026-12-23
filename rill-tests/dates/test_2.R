@@ -44,3 +44,17 @@ match(d, d)
 d %in% d
 match(d, "1970-01-01")
 match(as.Date(c(0, NA)), "1970-01-01", incomparables = c(NA, "x"))
+#-- seq-date-by-length-before-class
+seq(as.Date("2020-01-01"), by = as.Date(c(1, 2)), length.out = 3)
+#-- seq-date-by-date-mode
+seq(as.Date("2020-01-01"), by = as.Date(1), length.out = 3)
+#-- seq-date-by-factor-length
+seq(as.Date("2020-01-01"), by = factor(c(1, 2)), length.out = 3)
+#-- seq-by-date-never-used
+seq(0, 0, by = as.Date(1)); seq(0L, 0L, by = as.Date(1)); seq(0, 0, by = as.Date(NA)); seq(0, 0, by = as.Date(c(1, 2)))
+seq(1, by = as.Date(1), length.out = 0); seq(to = 1, by = as.Date(1), length.out = 0)
+seq(3, by = as.Date(1), along.with = integer(0))
+#-- seq-by-date-bad-length
+seq(1, by = as.Date(1), length.out = -1)
+#-- seq-by-date-too-many
+seq(1, 2, by = as.Date(1), length.out = 2)

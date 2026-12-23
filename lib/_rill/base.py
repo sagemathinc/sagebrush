@@ -1095,7 +1095,10 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
-        from .values import SpecialFrame
+        from .values import PathFrame, SpecialFrame
+        if isinstance(v.frame, PathFrame):
+            # (R prints its attributes too, the directory the package is installed in among them)
+            raise NotSupported("printing a package's environment")
         if isinstance(v.frame, SpecialFrame):
             # (base's environment and the empty one, R 4.5.3: <environment: base>)
             sess.write_out("<environment: %s>\n" % v.frame.name)
@@ -1800,6 +1803,8 @@ def _lazy(module, name):
             from .searchpath import ENTRIES
         elif module == "envs":
             from .envs import ENTRIES
+        elif module == "sysframes":
+            from .sysframes import ENTRIES
         elif module == "helpstub":
             from .helpstub import ENTRIES
         elif module == "datasets":
@@ -2055,6 +2060,7 @@ exists_ = _lazy("workspace", "exists")
 new_env_ = _lazy("envs", "new.env")
 list2env_ = _lazy("envs", "list2env")
 as_environment_ = _lazy("envs", "as.environment")
+pos_to_env_ = _lazy("envs", "pos.to.env")
 local_ = _lazy("envs", "local")
 assign_ = _lazy("envs", "assign")
 get_ = _lazy("envs", "get")
@@ -2072,6 +2078,10 @@ parent_frame_ = _lazy("envs", "parent.frame")
 nargs_ = _lazy("envs", "nargs")
 as_list_ = _lazy("envs", "as.list")
 eapply_ = _lazy("envs", "eapply")
+# (function-call frames: sysframes.py)
+sys_nframe_ = _lazy("sysframes", "sys.nframe")
+Tailcall_ = _lazy("sysframes", "Tailcall")
+Exec_ = _lazy("sysframes", "Exec")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -2195,7 +2205,7 @@ FORMALS = {
     "format": Closure("x", "trim", "digits", "nsmall", "justify", "width", "na.encode", "scientific", "big.mark",
                       "big.interval", "small.mark", "small.interval", "decimal.mark", "zero.print", "drop0trailing",
                       DOTS, required=("x",)),
-    "formatC": Closure("x", "width", "digits", "format", "flag", "mode", "big.mark", "big.interval", "small.mark",
+    "formatC": Closure("x", "digits", "width", "format", "flag", "mode", "big.mark", "big.interval", "small.mark",
                        "small.interval", "decimal.mark", "preserve.width", "zero.print", "replace.zero",
                        "drop0trailing", required=("x",)),
     "format.pval": Closure("pv", "digits", "eps", "na.form", DOTS, required=("pv",)),
@@ -2342,6 +2352,7 @@ FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", 
 FORMALS["new.env"] = Closure("hash", "parent", "size")
 FORMALS["list2env"] = Closure("x", "envir", "parent", "hash", "size", required=("x",))
 FORMALS["as.environment"] = Primitive("x")
+FORMALS["pos.to.env"] = Primitive("x")
 FORMALS["local"] = Closure("expr", "envir")
 FORMALS["assign"] = Closure("x", "value", "pos", "envir", "inherits", "immediate", required=("x",))
 FORMALS["get"] = Closure("x", "pos", "envir", "mode", "inherits", required=("x",))
@@ -2357,6 +2368,9 @@ FORMALS["topenv"] = Closure("envir", "matchThisEnv")
 FORMALS["parent.frame"] = Closure("n")
 FORMALS["as.list"] = Closure("x", DOTS, required=("x",))
 FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", required=("env", "FUN"))
+FORMALS["sys.nframe"] = Closure()
+FORMALS["Tailcall"] = Closure(DOTS)
+FORMALS["Exec"] = Closure("expr", "envir")
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
            "is.nan", "is.finite", "is.infinite"):
@@ -2437,6 +2451,7 @@ BUILTINS["exists"] = exists_
 BUILTINS["new.env"] = new_env_
 BUILTINS["list2env"] = list2env_
 BUILTINS["as.environment"] = as_environment_
+BUILTINS["pos.to.env"] = pos_to_env_
 BUILTINS["local"] = local_
 BUILTINS["assign"] = assign_
 BUILTINS["get"] = get_
@@ -2454,6 +2469,9 @@ BUILTINS["parent.frame"] = parent_frame_
 BUILTINS["nargs"] = nargs_
 BUILTINS["as.list"] = as_list_
 BUILTINS["eapply"] = eapply_
+BUILTINS["sys.nframe"] = sys_nframe_
+BUILTINS["Tailcall"] = Tailcall_
+BUILTINS["Exec"] = Exec_
 # (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
@@ -2467,10 +2485,13 @@ BUILTINS["search"] = search
 # attach's name is what = as written and detach(d) names d)
 attach_ = _lazy("searchpath", "attach")
 detach_ = _lazy("searchpath", "detach")
+searchpaths_ = _lazy("searchpath", "searchpaths")
 BUILTINS["attach"] = attach_
 BUILTINS["detach"] = detach_
+BUILTINS["searchpaths"] = searchpaths_
 FORMALS["attach"] = Closure("what", "pos", "name", "warn.conflicts")
 FORMALS["detach"] = Closure("name", "pos", "unload", "character.only", "force")
+FORMALS["searchpaths"] = Closure()
 BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
 FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
                              "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")

@@ -102,6 +102,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (path === "_rill/graphics.py") return "rill-graphics";
     if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
     if (/^_rill\/(rare|seqs)\.py$/.test(path)) return "rill-seqs"; // seq, rep in full; the rare forms of stop, [[ and complex
+    if (/^_rill\/(callfns|sysframes)\.py$/.test(path)) return "rill-calls"; // match.arg, match.call, on.exit, sys.nframe, Tailcall, Exec
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
