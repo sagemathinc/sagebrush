@@ -1,49 +1,38 @@
-"""Extra-precision scalar kernels for the central t and F distributions.
+"""Extra-precision scalar functions for the central t and F distributions, in fixed-point integers.
 
-The beta and gamma integrals use NIST DLMF 8.17.22, 8.7.1 and 8.9.2.
-Log gamma uses DLMF 5.11.1.
-Fixed-point integers keep the power factors and gamma ratios accurate even
-when their component logs are large. Probabilities are kept in log form
-until the final conversion, including below the range of binary64.
+The beta integral uses NIST DLMF 8.17.22. Probabilities are kept as logs until the final conversion, including below the
+range of binary64. The incomplete gamma functions use 8.7.1 and 8.9.2, log Gamma 5.5.1 and 5.11.1.
 """
 
 import math
+from functools import lru_cache
 
 from .eval import NotSupported
 
-# Fraction bits. A tail is exp() of a sum of terms as large as a log a with a up to 2^23, each off by a few units of
-# 2^-_BITS times a, and the complement 1 - t of a tail t next to 1 loses what 1 - t is below 1, down to 2^-28 (see _TOL):
-# so about 23 + 5 + 28 bits go, and 60 are wanted for a double's 53. That asks for 116 or so; 128 is the next power of 2.
-# Measured on 180 tails with shapes from 2^-25 to 2^23, against the same code with 320 bits: a relative error of at most
-# 2^-79 in the tail or its complement; with 112 bits it is 2^-64, with 96 bits 2^-49, more than half an ulp.
-_BITS = 128
+# Fraction bits of the fixed point: every value below with "log" or "fixed point" in its description is an integer that stands
+# for value / 2^_BITS. A probability may be off by 0.01 ulp, 2^-59.6 relatively. What asks for the most, in units of 2^-_BITS:
+# - log(1 - t) for t down to 2^-60 (_prob) has an error of 4 units: 122 bits;
+# - 1 - I_x(a, b) for a = 2^-25, b = 2^23 can be 2^-27, and the logs behind I_x are then off by up to 2^33 units: 120 bits;
+# - a value of the continued fraction itself is off by up to 2^48 units: 108 bits.
+# The other 38 bits spare most log densities near 0 a second computation (f_density). At 160 bits the longest fraction takes 1.11 times as long as at 128,
+# and 0.69 times as long as at 256.
+_BITS = 160
+# The bits of that second computation. The constants below are good to 398.
+_FINE = 320
 _ONE = 1 << _BITS
 _HALF = _ONE // 2
-# log(2) and log(sqrt(2 pi)), cut to 39 decimals: 10^-39 is below 2^-129, half a unit of the fixed point (compared with
-# mpmath's values to 60 digits).
-_LN2 = 693147180559945309417232121458176568075 * _ONE // 10**39
-_LOG_SQRT_2PI = 918938533204672741780329736405617639861 * _ONE // 10**39
-_LOG_SQRT_PI = _LOG_SQRT_2PI - _LN2 // 2
-# Relative truncation error allowed in the continued fraction and the gamma series. The most
-# demanding use is 1 - I for I next to 1: below the switch to the reflected integral, 1 - I is
-# about a E_1(1) = 0.22 a > 2^-28 at the least (a = 2^-25, b large), so half a unit in the last
-# place of a binary64 result is 2^-28 2^-54 = 2^-82 of I; 2^-96 is 2^-14 of that.
+# log(2) and log(sqrt(2 pi)) to 120 decimals (compared with mpmath's values to 150 digits)
+_LN2_DIGITS = 693147180559945309417232121458176568075500134360255254120680009493393621969694715605863326996418687542001481020570685734
+_LOG_SQRT_2PI_DIGITS = 918938533204672741780329736405617639861397473637783412817151540482765695927260397694743298635954197622005646624634337446
+_LN2 = _LN2_DIGITS * _ONE // 10**120
+_LOG_SQRT_2PI = _LOG_SQRT_2PI_DIGITS * _ONE // 10**120
+# Relative truncation error allowed in the continued fraction.
 _TOL = 1 << (_BITS - 96)
-# Pairs of coefficients. The slowest case is the switch x = a + 1 of the gamma fraction at the
-# largest a, 2^23. There d_(2m+1) = -(1 - m/a), d_(2m+2) = m/a nearly, so with e = m/a the tails
-# (see _unit_fraction) are t = sqrt(e), s = 1 + sqrt(e) to first order, and pair m reduces the
-# error by (1-t)(s-1)/(ts) = 1 - 2 sqrt(e). The product is exp(-(4/3) m^(3/2) / sqrt(a)), which is
-# 2^-96 at m = (49.9 sqrt(a))^(2/3) = 2750 (measured: 2791). At the switch of the beta fraction,
-# u = a/(a+b), the same expansion gives 1 - (4-2u)/sqrt(1-u) sqrt(e) <= 1 - 4 sqrt(e): 1735 pairs
-# (measured: 1692). Both decrease away from the switch.
+# Pairs of coefficients: the beta fraction needs at most 1692 for the shapes that shape() admits, the gamma fraction 2792
+# (measured at a = x = 2^23).
 _CF_TERMS = 4096
-# The gamma series is used for x < a + 1, where term k is below prod_(j=2..k) (a+1)/(a+j), about
-# exp(-k^2/(2a)): 2^-96 at k = sqrt(2 a 96 log 2) = 33400 for a = 2^23. The terms left out sum to
-# at most (a+k)/(k-1) times the last one, so to 2^-88 of the total there, and to about 2^-96 for
-# the small a that need it (see _TOL).
-_GAMMA_SERIES_TERMS = 65536
 # Fraction bits of the recurrence in _unit_fraction, and the largest value it returns.
-_CF_BITS = 192
+_CF_BITS = _BITS + 64
 _CF_ONE = 1 << _CF_BITS
 _CF_MAX = 1 << 23
 
@@ -61,8 +50,8 @@ def _from_float(x):
     return _div(n, d)
 
 
-def _log_ratio(n, d):
-    """log(n/d) from the exact ratio, even when n/d would round to 0 or 1."""
+def _log_ratio(n, d, bits=_BITS):
+    """log(n/d) from the exact ratio, even when n/d would round to 0 or 1, with that many fraction bits."""
     if n <= 0 or d <= 0:
         raise NotSupported("a central t or F result outside the accuracy of the numerical kernel")
     k = n.bit_length() - d.bit_length()
@@ -77,15 +66,16 @@ def _log_ratio(n, d):
         d <<= 1
         k += 1
     # log(n/d) = 2 atanh((n-d)/(n+d)) with |(n-d)/(n+d)| < 0.172.
-    z = _div(abs(n - d), n + d)
-    z2 = _mul(z, z)
+    z = (abs(n - d) << bits) // (n + d)
+    z2 = z * z >> bits
     term = total = z
     j = 3
     while term:
-        term = _mul(term, z2)
+        term = term * z2 >> bits
         total += term // j
         j += 2
-    return k * _LN2 + (2 * total if n >= d else -2 * total)
+    ln2 = _LN2 if bits == _BITS else (_LN2_DIGITS << bits) // 10**120
+    return k * ln2 + (2 * total if n >= d else -2 * total)
 
 
 def _exp(log_value):
@@ -133,67 +123,96 @@ def _prob(log_value, invert, log_p):
         # The subtraction is exact in fixed point, and the division of integers rounds once.
         m, k = _exp(log_value)
         return (_ONE - (m >> -k)) / _ONE
-    # log(1 - t) = -t - t^2/2 - ... (DLMF 4.6.1): below t = 2^-60 the first term is all of it, to a relative 2^-61. Above, the
-    # fixed point gives log(1 - t) to a unit of 2^-_BITS, a relative 2^-68 at most. Both sides are within 0.501 ulps
-    # (300 values of t near each of 2^-1 to 2^-90, against mpmath; the fixed point alone is 2 ulps off at 2^-75).
+    # log(1 - t) = -t - t^2/2 - ... (DLMF 4.6.1): below t = 2^-60 the first term is all of it, to a relative 2^-61.
     if log_value < -60 * _LN2:
         return -_exp_float(log_value)
     return _to_float(_log_complement(log_value))
 
 
-# B_(2k)/(2k(2k-1)), k = 1..12, of DLMF 5.11.1 (compared with mpmath's Bernoulli numbers). For x > 0 what is left out is
-# below the first neglected term (DLMF 5.11(ii)), here 2193.1/x^25: 2^-113.9 at x = 32, where _lgamma starts to use it. The
-# rounding is larger: over 306 shapes from 2^-25 to 2^24 log gamma is within 2^-99.6 (against mpmath).
-_STIRLING = ((1, 12), (-1, 360), (1, 1260), (-1, 1680), (1, 1188), (-691, 360360),
-             (1, 156), (-3617, 122400), (43867, 244188), (-174611, 125400),
-             (77683, 5796), (-236364091, 1506960))
+# _lgamma moves its argument up to at least _STIRLING_MIN (the fastest of 20 to 96 for small x; at 16 the series
+# can't reach 2^-_BITS), and with _FINE bits up to twice that.
+_STIRLING_MIN = 32
 
 
-def _lgamma(x):
-    # Shift to the expansion's range using Gamma(x+1) = x Gamma(x).
-    product = _ONE
-    while x < 32 * _ONE:
-        product = _mul(product, x)
-        x += _ONE
-    inv = _div(_ONE, x)
-    inv2 = _mul(inv, inv)
-    correction = 0
-    for n, d in reversed(_STIRLING):
-        correction = n * _ONE // d + _mul(inv2, correction)
-    return (_mul(x - _HALF, _log_ratio(x, _ONE)) - x + _LOG_SQRT_2PI
-            + _mul(inv, correction) - _log_ratio(product, _ONE))
+@lru_cache(maxsize=2)
+def _stirling(bits):
+    """The least argument z0 and the coefficients B_2k / (2k (2k-1)) of DLMF 5.11.1, in fixed point.
+
+    For real z > 0 the remainder is smaller than the first term left out (5.11(ii)), and that falls with z: the list ends before
+    the first term below 2^-bits at z = z0. The Bernoulli numbers come from t = (e^t - 1) sum B_n t^n / n!, whose
+    coefficient of t^(n+1) is sum_(j<=n) C(n+1, j) B_j = 0."""
+    z0 = _STIRLING_MIN if bits <= _BITS else 2 * _STIRLING_MIN
+    from fractions import Fraction
+    bernoulli = [Fraction(1), Fraction(-1, 2)]
+    out = []
+    # (the terms fall until 2k is near 2 pi z)
+    for n in range(2, 6 * z0, 2):
+        b = -sum(math.comb(n + 1, j) * bernoulli[j] for j in range(n) if bernoulli[j]) / (n + 1)
+        bernoulli += [b, Fraction(0)]
+        c = b / (n * (n - 1))
+        if abs(c) * (1 << bits) < z0 ** (n - 1):
+            return z0, out[::-1]
+        out.append((c.numerator << bits) // c.denominator)
+    raise NotSupported("log(Gamma(x)) at this precision")
+
+
+# (a density or a probability needs three values, and a quantile asks for the same ones at every step)
+@lru_cache(maxsize=16)
+def _lgamma(x, bits=_BITS):
+    """log(Gamma(x)) for x > 0, both in fixed point with that many bits.
+
+    Gamma(z) = x (x+1) ... (x+n-1) Gamma(x) for z = x + n (DLMF 5.5.1), and log(Gamma(z)) by 5.11.1. The error is that of
+    log(z), below 2^7.4 units at _BITS, times z: 2^31.4 units of 2^-_BITS at x = 2^24, 2^13 for x < _STIRLING_MIN."""
+    z0, series = _stirling(bits)
+    one = 1 << bits
+    n = max(0, z0 - (x >> bits))
+    z = x + n * one
+    y = one * one // (z * z >> bits)
+    total = 0
+    for c in series:
+        total = c + (total * y >> bits)
+    total = (total << bits) // z + ((z - one // 2) * _log_ratio(z, one, bits) >> bits) - z
+    total += _LOG_SQRT_2PI if bits == _BITS else (_LOG_SQRT_2PI_DIGITS << bits) // 10**120
+    if n:
+        # Factors above 1 are rounded, each by a unit at most; x can be 2^-25 and stays exact.
+        p = one
+        for j in range(1, n):
+            p = p * (x + j * one) >> bits
+        total -= _log_ratio(x * p, one * one, bits)
+    return total
 
 
 def shape(df):
-    # The limits of the bounds in this module: _BITS, _TOL and the lengths _CF_TERMS and _GAMMA_SERIES_TERMS are derived for
-    # shapes df/2 from 2^-25 to 2^23, and each would have to grow for a wider range. Outside it a call is refused.
+    # The range that is promised; outside it a call is refused.
     if not 2.0**-24 <= df <= 2.0**24:
         raise NotSupported("central t or F at finite degrees of freedom outside [2^-24, 2^24]")
     return _from_float(df) // 2
 
 
 def _unit_fraction(terms):
-    """1/(1 + d1/(1 + d2/(1 + ...))) for the pairs of _beta_terms or _gamma_terms.
+    """1/(1 + d1/(1 + d2/(1 + ...))) for the pairs of coefficients that terms gives.
 
     Method: the recurrence of numerators and denominators, DLMF 1.12.5-1.12.6, in integers with
     rescaling. The rescaling is that of DLMF 3.10(iii), "Forward Recurrence Algorithm": overflow and
     underflow may occur when evaluating A_n and B_n, "making it necessary to re-scale from time to
     time"; a common factor of A_n and B_n cancels in C_n = A_n/B_n (1.12.4). Read for the method:
-    DLMF 1.12, 3.10, 8.9, 8.17(v). The bounds below are derived here; the paper of Thompson and
+    DLMF 1.12, 3.10, 8.17(v). The bounds below are derived here; the paper of Thompson and
     Barnett (1986) was not read or used.
 
     Tails. Let t_m = 1 + d_(2m+1)/s_m and s_m = 1 + d_(2m+2)/t_(m+1), so the result is 1/t_0.
     - Beta (8.17.22): with A = a+b+m, B = m, C = a+2m and F = 2F1(.;x), Gauss's continued
       fraction (DLMF 15.7.1) gives t_m = F(A,B;C)/F(A,B+1;C+1) and s_m = F(A,B+1;C+1)/F(A+1,B+1;C+2).
-    - Gamma (8.9.2): with p(u,v) = int_0^oo e^-y y^(u-1) (1+y/x)^-v dy / Gamma(u), which is
-      symmetric in u and v, t_m = p(m,m+1-a)/p(m+1,m+1-a), s_m = p(m+1,m+1-a)/p(m+1,m+2-a).
+    - Gamma (8.9.2, x >= a): let I(p,q) be the integral of e^(-xt) t^p (1+t)^-q / p! over t > 0. Then
+      I(p,q-1) = I(p,q) + (p+1) I(p+1,q), and by parts I(p,q) = x I(p+1,q) + q I(p+1,q+1) and 1 = x I(0,q) + q I(0,q+1).
+      With q = 1-a the result is x I(0,q), t_m = I(m-1,q+m)/(x I(m,q+m)) and s_m = I(m,q+m)/I(m,q+m+1). Here
+      d_(2m+2) > 0, and d_(2m+1) > -1.
     So every tail is positive, and s_m >= 1 exactly when d_(2m+2) >= 0.
 
     Remainder. By 1.12.20-1.12.21 the result is (a + w a')/(b + w b'), with a/b the convergent
     after 2m coefficients, a'/b' the one before it, and w = d_(2m+1)/s_m. By 1.12.7 its distance
     from a/b is |w| det / (b (b + w b')), det = |d_1 ... d_2m|. It remains to bound |w|:
     - d_(2m+2) >= 0: |w| <= |d_(2m+1)|.
-    - d_(2m+2) < 0 happens only in the beta fraction, for b < m+1. In Euler's integral (DLMF
+    - d_(2m+2) < 0 happens only for b < m+1. In Euler's integral (DLMF
       15.6.1) for the two functions in s_m the integrands differ by a factor u <= 1, or 1-u over
       1-xu, so s_m >= (a+b+m)/(a+2m+1) and s_m >= (a+m)/(a+2m+1). For m >= 1 the first gives
       |w| <= 3 |d_(2m+1)|; the product of both, with 8.17.23 and x <= (a+1)/(a+b+2), gives
@@ -201,17 +220,15 @@ def _unit_fraction(terms):
     b and b' are positive: |d_(2m+1)| < 1 while d_(2m+2) >= 0, and afterwards b + w b' > 0 > w.
 
     Rounding. The recurrence itself has 64 guard bits, so the error is that of the coefficients:
-    their own rounding, 2^-_BITS each, and in the beta fraction that of x, 2^-_BITS too, which d_n
-    carries times |d_n / x|, up to about (a+b)/(a+1). The g_n below are small where that is large: with
-    x's rounding counted the first-order error was at most 2^-101 (measured for five pairs a, b from
-    2^-25 to 2^23, the worst a = b = 2^23). A change of d_n changes the result, relatively, by g_n times as much, with
+    their own rounding, 2^-_BITS each, and that of x, 2^-_BITS too, which d_n carries times |d_n / x|, up to about
+    (a+b)/(a+1). A change of d_n changes the result, relatively, by g_n times as much, with
     g_n = prod_(j<=n-2) |1-T_j| / prod_(j<=n) T_j over the tails T = t_0, s_0, t_1, ... Each pair
     multiplies g by |1-t||1-s|/(ts), which is below 1: for s >= 1 because s^2 - 2|d|s + |d| > 0
     when |d| < 1, for s < 1 because s^2 > |d| (d = d_(2m+1)). Hence the first terms dominate, and
     sum g_n is of the order of the square of the result: at most 3.4 times it when measured over
-    the whole range of a, b and x. Up to _CF_MAX the error is thus below 4 2^46 2^-128 = 2^-80;
-    the largest result in range is 5.0e6 (a = 2^23, b = 2^-25). Results that large belong to
-    tails that are not close to 1, for which 2^-80 is ample.
+    the whole range of a, b and x. Up to _CF_MAX the error is thus below 4 2^46 2^-_BITS;
+    the largest result in range is 5.0e6 (a = 2^23, b = 2^-25). For gamma no g_n is above the square of the largest result,
+    3630 at a = x = 2^23, so all 5600 coefficients together give less than 2^37 units.
     """
     a0, b0, a, b, det = 0, _CF_ONE, _CF_ONE, _CF_ONE, _CF_ONE
     first = True
@@ -277,32 +294,37 @@ def _beta_tail(a, b, n, m, log_beta):
             - log_beta + _log_ratio(cf, a)), reflect
 
 
-def _gamma_terms(a, n, d):
-    for k in range(1, _CF_TERMS + 1):
-        yield ((k * _ONE - a) * d // n, k * _ONE * d // n)
+# Below x = _GAMMA_SERIES the series of P is taken even for x > a. The fraction of Q needs about 1/x pairs there, the series a
+# fixed number of terms. The price is Q = 1 - P: at a = 2^-25, x = 4 it is 2^-33, and the 2^-96 that _TOL leaves in P becomes
+# 2^-63 in Q. At x = 8 it would be 2^-56, more than 0.01 ulp.
+_GAMMA_SERIES = 4 * _ONE
+# Terms of the series: 34786 at a = x = 2^23, where they fall most slowly, like exp(-k^2/(2a)).
+_SERIES_TERMS = 1 << 16
 
 
-def _gamma_tail(a, n, d, log_gamma):
-    """P(a,x), x = n/d, as a log and a flag for the upper integral Q."""
+def _gamma_tail(a, n, d):
+    """The regularized incomplete gamma functions of a (fixed point) at x = n/d (integers), DLMF 8.2.4: the log of P(a,x) or of
+    Q(a,x), in fixed point, and True when it is Q's.
+
+    P(a,x) = x^a e^-x / Gamma(a+1) (1 + x/(a+1) + x^2/((a+1)(a+2)) + ...) (8.7.1), all terms positive;
+    Q(a,x) = x^(a-1) e^-x / Gamma(a) times the fraction 8.9.2. The terms of P fall for x < a+1 and the fraction converges for
+    every x > 0. Near x = a either takes a multiple of sqrt(a) steps, more the further x lies on the wrong side; so the switch is
+    at x = a, or at _GAMMA_SERIES if that is larger."""
     x = _div(n, d)
     log_x = _log_ratio(n, d)
-    common = _mul(a, log_x) - x - log_gamma
-    # The series: by DLMF 8.7.1, P(a,x) = x^a e^-x / Gamma(a+1) times the sum over k >= 0 of x^k / ((a+1) ... (a+k)). Term k is
-    # x/(a+k) times the one before it, and that ratio is largest at k = 1. So all terms fall, from the first on, exactly when
-    # x/(a+1) < 1, that is x < a + 1; for a larger x they first grow. The fraction: in 8.9.2 d_(2m+1) = (m+1-a)/x, and
-    # _unit_fraction's bounds need |d_(2m+1)| < 1 while m + 1 < a: it is (a-m-1)/x < a/x there, so x >= a is enough and
-    # x >= a + 1 has it. Hence each side is used where its derivation holds. The limit isn't sharp: no recorded case changes with a
-    # or a + 9 in its place.
-    if x >= a + _ONE:
-        cf = _unit_fraction(_gamma_terms(a, n, d))
-        return common - log_x + _log_ratio(cf, _ONE), True
+    if x >= max(a, _GAMMA_SERIES):
+        cf = _unit_fraction((((m * _ONE - a) << _BITS) // x, (m << 2 * _BITS) // x) for m in range(1, _CF_TERMS + 1))
+        return _mul(a - _ONE, log_x) - x - _lgamma(a) + _log_ratio(cf, _ONE), True
     term = total = _ONE
-    for k in range(1, _GAMMA_SERIES_TERMS + 1):
-        term = term * x // (a + k * _ONE)
+    c = a
+    for _ in range(_SERIES_TERMS):
+        c += _ONE
+        term = term * x // c
         total += term
-        if term <= _mul(total, _TOL):
-            return common + _log_ratio(total, a), False
-    raise NotSupported("a central t or F tail whose gamma series did not converge")
+        # The ratio of two terms, r = x/c, falls from term to term, so the rest is at most term r/(1-r).
+        if x < c and term * x <= _TOL * (c - x):
+            return _mul(a, log_x) - x - _lgamma(a) + _log_ratio(total, a), False
+    raise NotSupported("an incomplete gamma function whose series did not converge")
 
 
 def _t_tail(a, x, log_beta):
@@ -315,7 +337,7 @@ def _t_tail(a, x, log_beta):
     if not n:
         return -_LN2
     if a is None:
-        v, upper = _gamma_tail(_HALF, n * n, 2 * d * d, _LOG_SQRT_PI)
+        v, upper = _gamma_tail(_HALF, n * n, 2 * d * d)
         return (v if upper else _log_complement(v)) - _LN2
     v, reflect = _beta_tail(a, _HALF, 2 * a * d * d, _ONE * n * n, log_beta)
     return (v if not reflect else _log_complement(v)) - _LN2
@@ -330,7 +352,6 @@ def t_probability(df, x, small, log_p):
 def t_density(df, x, log_p):
     # The derivative of _t_tail's I_y(a, 1/2)/2, y = v/(v + x^2), v = 2a: by DLMF 8.17.1 it is
     # y^(a-1) (1-y)^(-1/2) |dy/dx| / (2 B(a, 1/2)) = y^(a+1/2) / (sqrt(v) B(a, 1/2)). For v = Inf, exp(-x^2/2)/sqrt(2 pi).
-    # As logs in fixed point, since the powers and the beta function leave the doubles before the density does.
     n, d = x.as_integer_ratio()
     if math.isinf(df):
         value = -_LOG_SQRT_2PI - _div(n * n, 2 * d * d)
@@ -349,15 +370,15 @@ def _f_tail(a, b, x, norm):
     # P(V/2 >= b/x) = Q(b, b/x).
     n, d = x.as_integer_ratio()
     if a is None:
-        value, upper = _gamma_tail(b, b * d, _ONE * n, norm)
+        value, upper = _gamma_tail(b, b * d, _ONE * n)
         return value, not upper
     if b is None:
-        return _gamma_tail(a, a * n, _ONE * d, norm)
+        return _gamma_tail(a, a * n, _ONE * d)
     return _beta_tail(a, b, a * n, b * d, norm)
 
 
 def _f_norm(a, b):
-    return _lgamma(b if a is None else a) if None in (a, b) else _beta_log(a, b)
+    return None if None in (a, b) else _beta_log(a, b)
 
 
 def f_probability(a, b, x, lower, log_p):
@@ -365,21 +386,50 @@ def f_probability(a, b, x, lower, log_p):
     return _prob(value, upper == lower, log_p)
 
 
-def f_density(a, b, x, log_p):
+def _f_log_density(a, b, n, d, bits):
     # The derivatives of _f_tail's three formulas: with y = a x/(a x + b), dy/dx = y (1-y)/x, so y^a (1-y)^b / (x B(a, b));
-    # (a x)^a exp(-a x) / (x Gamma(a)) for df2 = Inf; (b/x)^b exp(-b/x) / (x Gamma(b)) for df1 = Inf. As logs, like t_density.
-    n, d = x.as_integer_ratio()
-    log_x = _log_ratio(n, d)
-    norm = _f_norm(a, b)
+    # (a x)^a exp(-a x) / (x Gamma(a)) for df2 = Inf; (b/x)^b exp(-b/x) / (x Gamma(b)) for df1 = Inf.
+    # (a, b and the result have that many fraction bits)
+    one = 1 << bits
     if a is None:
-        value = _mul(b, _log_ratio(b * d, _ONE * n)) - _div(b * d, _ONE * n)
+        value = b * _log_ratio(b * d, one * n, bits) - (b * d << bits) // n - (_lgamma(b, bits) << bits)
     elif b is None:
-        value = _mul(a, _log_ratio(a * n, _ONE * d)) - _div(a * n, _ONE * d)
+        value = a * _log_ratio(a * n, one * d, bits) - (a * n << bits) // d - (_lgamma(a, bits) << bits)
     else:
         u, v = a * n, b * d
-        value = _mul(a, _log_ratio(u, u + v)) + _mul(b, _log_ratio(v, u + v))
-    value -= norm + log_x
-    return _to_float(value) if log_p else _exp_float(value)
+        value = (a * _log_ratio(u, u + v, bits) + b * _log_ratio(v, u + v, bits)
+                 - (_lgamma(a, bits) + _lgamma(b, bits) - _lgamma(a + b, bits) << bits))
+    return (value >> bits) - _log_ratio(n, d, bits)
+
+
+def _f_log_density_2(b, n, d):
+    # df1 = 2, a = 1: B(1, b) = 1/b, so the density is (1 + x/b)^-(b+1), or exp(-x) for df2 = Inf. It tends to 1 as x -> 0, and
+    # its log then to 0 like -(b+1) x/b: that term alone is within a relative 2^-61 for x/b < 2^-60.
+    if b is None:
+        return -n / d
+    u, v = _ONE * n, b * d
+    if u << 60 < v:
+        return -(b + _ONE) * n / v
+    return _to_float(-_mul(b + _ONE, _log_ratio(u + v, v)))
+
+
+def f_density(a, b, x, log_p):
+    n, d = x.as_integer_ratio()
+    if log_p and a == _ONE:
+        return _f_log_density_2(b, n, d)
+    value, bits = _f_log_density(a, b, n, d, _BITS), _BITS
+    if not log_p:
+        return _exp_float(value)
+    # Where the density is near 1 its log is near 0. The logs above are off by at most 2^7.4 units (2^8.5 with _FINE bits), times
+    # a shape (or the 65 of _lgamma): 2^10 (a + b + 64) units together, and that must stay below 2^-60 of the result. For df1
+    # close to 2 and x near 2^-48 neighbouring doubles have logs of 2^-100, which only _FINE bits resolve.
+    limit = ((a or 0) + (b or 0) + 64 * _ONE) << 70 >> _BITS
+    if abs(value) < limit:
+        bits, more = _FINE, _FINE - _BITS
+        value = _f_log_density(a and a << more, b and b << more, n, d, bits)
+        if abs(value) < limit:
+            raise NotSupported("the log of an F density this close to 1")
+    return value / (1 << bits)
 
 
 def _quantile_target(p, lower, log_p):

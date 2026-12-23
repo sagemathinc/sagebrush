@@ -21,6 +21,7 @@ import math
 from .eval import PLAIN, NotSupported, RError
 from .values import MISSING, NULL, RList, RVector
 from . import mem
+from ._distmath import _BITS as _FP  # fraction bits of the fixed point, and of the logs returned here
 
 INF = float("inf")
 NAN = float("nan")
@@ -580,7 +581,6 @@ Q_FUZZ_TOP = 32 * 2.0 ** -52
 # (what the comparison does to the other tail near p = 1: _target.  A quantile 0 is +0 for every p; R 4.5.3 gives -0 for some,
 # which 1 / x or sprintf("%g") shows and print doesn't: design/rill.md section 14)
 
-_FP = 128  # fraction bits of _distmath's fixed point, and of the logs returned here
 # (a tail's series stops at a term below 2^-80 of its first, so what is left is below 2^-70 of the sum: terms fall
 # faster than a normal density's there, and _SUM_TERMS keeps the standard deviation below about 200)
 _SUM_STOP = 80
@@ -630,27 +630,17 @@ def _ln_ratio(n, d, bits):
     return k * _ln2(bits) + 2 * total
 
 
-@functools.lru_cache(maxsize=None)
-def _stirling_series():
-    """B_2k / (2k (2k - 1)), k = 1..12, with _FP fraction bits: the coefficients of DLMF 5.11.1, the Bernoulli
-    numbers from their recurrence (DLMF 24.5.3)."""
-    import fractions
-    b = [fractions.Fraction(1)]
-    for m in range(1, 25):
-        b.append(-sum(math.comb(m + 1, j) * b[j] for j in range(m)) / (m + 1))
-    return [int((b[2 * k] / (2 * k * (2 * k - 1))) * (1 << _FP)) for k in range(1, 13)]
-
-
 @functools.lru_cache(maxsize=1024)
 def _stirling_error(n):
-    """log(n!) - log(sqrt(2 pi n) (n / e)^n), n >= 1, with _FP fraction bits (Loader's delta)."""
-    if n < 32:
-        from ._distmath import _LOG_SQRT_2PI
-        # (from n! itself; the series' first term left out is below 2^-113 from n = 32 on)
+    """log(n!) - log(sqrt(2 pi n) (n / e)^n), n >= 1, with _FP fraction bits (Loader's delta): from n! itself, or by
+    _distmath's series, DLMF 5.11.1, from where that reaches _FP bits."""
+    from ._distmath import _LOG_SQRT_2PI, _stirling
+    least, series = _stirling(_FP)
+    if n < least:
         return (_ln_ratio(math.factorial(n), 1, _FP) - (2 * n + 1) * _ln_ratio(n, 1, _FP) // 2 + (n << _FP)
                 - _LOG_SQRT_2PI)
     total = 0
-    for c in reversed(_stirling_series()):
+    for c in series:
         total = c + total // (n * n)
     return total // n
 
@@ -689,7 +679,7 @@ def _gauss_legendre():
     one, m, out = 1 << _FP, _NODES, []
     for i in range(1, m + 1):
         x = int(math.cos(math.pi * (i - 0.25) / (m + 0.5)) * 2.0 ** 53) << (_FP - 53)
-        # (a guess good to 1e-4 or so: quadratic convergence passes 128 bits in six steps, near x = 1 too)
+        # (a guess good to 1e-4 or so: quadratic convergence passes 160 bits in six steps, near x = 1 too)
         for _ in range(6):
             p0, p1 = one, x
             for k in range(2, m + 1):
@@ -958,7 +948,7 @@ def _target(p, lower, log_p, binom):
     probabilities there, with _FP fraction bits, and whether that is the upper tail).  binom: for qbinom, not qpois."""
     from ._distmath import _div, _exp, _log_complement, _log_ratio
     # (an exact midpoint is decided by the rounding, not by the logs' last bits.  The complement of a tail within 2^-53 of 1
-    # keeps _FP - 53 = 75 bits: 2^-70 is above that noise, and 2^-17 of a double's spacing)
+    # keeps _FP - 53 = 107 bits: 2^-70 is above that noise, and 2^-17 of a double's spacing)
     tie = 1 << (_FP - 70)
     if log_p:
         # (one step short of the largest double: the next line needs its neighbour)
