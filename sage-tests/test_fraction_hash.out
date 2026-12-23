@@ -1,0 +1,14 @@
+True True 1 7
+True True 1 7
+1/(2*x) 36 equal fractions, 0 pairs with two hashes
+(2*x + 1)/(4*x - 6) 45 equal fractions, 0 pairs with two hashes
+(x + 2*y)/(3*y^2 - 6*x) 27 equal fractions, 0 pairs with two hashes
+1/2 25 equal fractions, 0 pairs with two hashes
+3*x + 1 27 equal fractions, 0 pairs with two hashes
+0 25 equal fractions, 0 pairs with two hashes
+over Q(sqrt(2)) 6 equal fractions, 0 pairs with two hashes
+over Finite Field of size 5 6 equal fractions, 0 pairs with two hashes
+over Finite Field in c of size 3^2 6 equal fractions, 0 pairs with two hashes
+ZZ[x][y] 2 equal fractions, 0 pairs with two hashes
+over RR 5 equal fractions, 0 pairs with two hashes
+over RR 2 equal fractions, 0 pairs with two hashes
