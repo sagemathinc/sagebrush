@@ -15,7 +15,7 @@ const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47];
 // about 11a). Anything else is returned as typed, and so is "11 a" alone: send refuses them by name, never guessing.
 // Conductors start at 11, so "5 a" is no label; nor is a number after "mod", or before the article "a" ("up to 50 a
 // second time").
-const LABEL = /\b(?!3d\b|4-?space\b)\d+[._-]?[a-z][a-z\d]*(?:[._-][a-z\d]+)*\b/i;
+const LABEL = /\b(?!3d\b|4-?space\b|\d+(?:st|nd|rd|th)\b)\d+[._-]?[a-z][a-z\d]*(?:[._-][a-z\d]+)*\b/i;
 const FOLLOW = new Set(("a again also an and as at but first for from here if in instead is it its modulo mod next not now on or over please plus " +
   "reduced so that thanks the then this to too using with without").split(" "));
 const COUNTED = /^(?:x|d|by|dim(?:ension(?:al|s)?)?|percent|(?:axe|color|colour|copie|curve|degree|digit|dot|generator|line|panel|picture|pixel|plot|point|prime|second|sheet|step|surface|tick|time)s?)$/;
