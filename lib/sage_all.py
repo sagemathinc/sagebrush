@@ -871,6 +871,9 @@ class Rational(_Fraction):
                 # uint64 held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53;
                 # audit B1404)
                 return _Fraction.__new__(cls, int(x.numerator), int(x.denominator))
+            if hasattr(x, "_rational_"):
+                # (a rational element of a number field: vector([sqrt2, 3])[1])
+                return _Fraction.__new__(cls, x._rational_())
         return _Fraction.__new__(cls, x)
 
     def __repr__(self):
@@ -2015,6 +2018,9 @@ def _int_value(x=0, base=0):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
         raise TypeError("unable to coerce %s to an integer" % cls)
+    if hasattr(x, "_is_rational"):
+        # (an element of a number field: K(1/2) is refused, where int() truncates it)
+        return int(x._integer_())
     if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
         try:
             return int(x)
@@ -3525,6 +3531,22 @@ def _poly_like(a):
     return isinstance(a, _Polynomial) or type(a).__name__ in ("MPolynomial", "Polynomial_ff", "Polynomial_nf")
 
 
+def _nf_gcd(args, listed, op):
+    """gcd or lcm of args when one of them is an element of a number field, else None.  A list folds
+    from the integer 0 or 1, as Sage's: gcd([K(4)]) is 1, lcm([a, 2]) is 2 where lcm([2, a]) is 1,
+    and lcm([2/3, K(3)]) is lcm(2, K(3)) = 6."""
+    m = _sys0.modules.get("_sage_nf")
+    i = next((i for i, a in enumerate(args) if isinstance(a, m._RationalValue)), None) if m is not None else None
+    if i is None:
+        return None
+    if listed or len(args) > 2:  # (Sage takes two arguments or a list)
+        r, f = int(op == "lcm"), gcd if op == "gcd" else lcm
+        for a in args:
+            r = f(r, a)
+        return r
+    return getattr(args[i], op)(args[1 - i])
+
+
 def gcd(*args):
     """The greatest common divisor.
 
@@ -3532,6 +3554,8 @@ def gcd(*args):
 
         sage: gcd(12, 18), gcd([12, 18, 27]), gcd(2/3, 4/9)
         (6, 3, 2/9)
+        sage: K.<a> = QuadraticField(2); gcd([K(4)]), gcd(K(4), 2/3), lcm([a, 2]), lcm(vector([a, 2, 3]))
+        (1, 1, 2, 6)
 
     Two large integers go to the engine (its half-gcd; from 2^15 bits under
     CPython, 2^11 in the browser)::
@@ -3544,11 +3568,15 @@ def gcd(*args):
         sage: gcd(6.0, 4), gcd(0.5, 1), gcd(-1/2)
         (2.00000000000000, 1.00000000000000, 1/2)
     """
-    if len(args) == 1:
+    listed = len(args) == 1
+    if listed:
         if isinstance(args[0], _Fraction):
             return abs(args[0])
         args = tuple(args[0])
     ints = all(isinstance(a, int) for a in args)  # (the common case, before the others' tests)
+    nf = None if ints or any(_poly_like(a) for a in args) else _nf_gcd(args, listed, "gcd")
+    if nf is not None:
+        return nf
     if not ints and any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
         from _sage_nt_more import _inexact_fold, _xgcd_inexact
         return _inexact_fold(args, lambda a, b: _xgcd_inexact(a, b)[0])
@@ -3567,6 +3595,13 @@ def gcd(*args):
             a = _Fraction(a)
             r = _Fraction(_math.gcd(r.numerator, a.numerator), _math.lcm(r.denominator, a.denominator))
         return _q(r)
+    k = next((a for a in args if hasattr(a, "_is_rational")), None)
+    if k is not None:
+        # (elements of a number field: 1 there, or 0)
+        i = next(i for i, a in enumerate(args) if a is k)
+        for a in args[:i] + args[i + 1:]:
+            k = k.gcd(a)
+        return k
     if len(args) == 2 and _exact_int(args[0]) and _exact_int(args[1]) and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
         # (the arguments' own values, as math.gcd reads them: no __int__ or
         # __abs__ of a subclass)
@@ -3582,10 +3617,13 @@ def lcm(*args):
         sage: lcm(4, 6), lcm([2, 3, 4, 5]), lcm(2/3, 4/9)
         (12, 60, 4/3)
     """
-    pair = len(args) == 2
-    if len(args) == 1:
+    listed, pair = len(args) == 1, len(args) == 2
+    if listed:
         args = tuple(args[0])
     ints = all(isinstance(a, int) for a in args)
+    nf = None if ints or any(_poly_like(a) for a in args) else _nf_gcd(args, listed, "lcm")
+    if nf is not None:
+        return nf
     if not ints and any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
         from _sage_nt_more import _inexact_fold, _lcm_inexact
         return _inexact_fold(args, _lcm_inexact)
@@ -3612,6 +3650,12 @@ def lcm(*args):
         for a in args[1:]:
             r = QQ(r).lcm(a)
         return r
+    k = next((a for a in args if hasattr(a, "_is_rational")), None)
+    if k is not None:
+        i = next(i for i, a in enumerate(args) if a is k)
+        for a in args[:i] + args[i + 1:]:
+            k = k.lcm(a)
+        return k
     return _math.lcm(*args)
 
 
@@ -3733,6 +3777,8 @@ def xgcd(a, b=None):
         return tuple([g] + cs)
     if isinstance(a, int) and isinstance(b, int):
         return _xgcd_int(int(a), int(b))
+    if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
+        return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
         return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
     if _inexact(a) or _inexact(b):
@@ -4524,6 +4570,8 @@ def binomial(n, k):
     from _sage_ff import IntegerMod, FiniteFieldElement
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        n = _q(n._rational_())
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
     if isinstance(n, int) and type(n) not in (int, _Integer):
@@ -4931,6 +4979,8 @@ def factorial(n):
         (2432902008176640000, 9900)
     """
     from _sage_expr import Expression, gamma
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        n = _q(n._rational_())
     if isinstance(n, Expression):
         try:
             value = n.pyobject()

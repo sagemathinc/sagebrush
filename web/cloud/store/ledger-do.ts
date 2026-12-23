@@ -1,12 +1,15 @@
 // The volume ledger as a Durable Object (ledger.ts's LedgerCore over the object's storage): one per (bucket, volume),
 // named "<bucket>/<volume>". Calls arrive one at a time through the object's input gate, and each call's storage
 // writes land together. While reservations are open, an alarm settles the old ones by looking at their keys in the
-// bucket (reconcile), and is set again while any remain. The same alarm copies the volume's changed usage records to the
-// meta bucket (copyUsage), at most once per COPY_MS; a copy that fails is tried again at the next.
+// bucket (reconcile), and is set again while any remain. The same alarm copies the volume's changed usage records to
+// its bucket (copyUsage), at most once per COPY_MS; a copy that fails is tried again at the next.
 
 import { DurableObject } from "cloudflare:workers";
-import { GRACE_MS, LedgerCore, copyUsage, type DayUsage, type KeyRec, type LedgerState, type LedgerStore, type Limits, type Look, type ReserveResult } from "./ledger.ts";
-import type { R2Bucket } from "./backend-r2.ts";
+import { GRACE_MS, LedgerCore, copyUsage, everUsed, type DayUsage, type KeyRec, type LedgerState, type LedgerStore, type Limits, type Look, type ReserveResult } from "./ledger.ts";
+import { R2Backend, type R2Bucket } from "./backend-r2.ts";
+import { bindingOf, placeProblem, readTable, type Jurisdiction } from "./jurisdiction.ts";
+import { errorLine } from "./log.ts";
+import { configProblem } from "./worker-config.ts";
 import { COPY_MS, usageKey, type DayRecord } from "./usage.ts";
 
 
@@ -20,7 +23,9 @@ interface DoStorage {
 }
 
 const bucketBinding = (env: Record<string, unknown>, name: string) =>
-  (name === "sb" ? env.BUCKET : env[`R2_${name.toUpperCase().replace(/[-.]/g, "_")}`]) as R2Bucket | undefined;
+  env[bindingOf(name)] as R2Bucket | undefined;
+
+type Claimed = "late" | "new" | "recorded";
 
 export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   private core: LedgerCore;
@@ -56,6 +61,32 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
     if (volume && (await this.storage.get<string>("volume")) !== volume) await this.storage.put("volume", volume);
   }
 
+  private here = false;
+  /**
+   * The volume's bucket, if this object may still read and write it: the configuration serves, the table has the bucket in
+   * this object's jurisdiction, and the bucket holds the volume's record (so the name wasn't bound to another R2 bucket).
+   * Otherwise undefined, and the alarm's work waits. (A deploy restarts the object, so a yes is remembered.)
+   */
+  private async ownBucket(bucket: string | undefined): Promise<R2Bucket | undefined> {
+    const b = bucket ? bucketBinding(this.env, bucket) : undefined;
+    if (!bucket || !b || this.here) return b;
+    let why: string | null;
+    try {
+      const volume = await this.storage.get<string>("volume"), mine = await this.storage.get<Jurisdiction>("jurisdiction"), t = readTable(this.env.BUCKET_JURISDICTIONS);
+      why = configProblem({ ...this.env, LEDGER_TEST_GRACE_MS: undefined })
+        ?? (typeof t === "string" || !volume || !mine || t.get(bucket) !== mine ? "the bucket isn't in the ledger's jurisdiction"
+          : await placeProblem(new R2Backend(() => b), bucket, volume, mine));
+    } catch (e) { why = errorLine(e); }
+    if (why !== null) {
+      console.error("sb-store: a volume's ledger waits: " + (why === "none" ? "its bucket holds no record of the volume" : why));
+      return undefined;
+    }
+    this.here = true;
+    // (the request that recorded the place may have been cut off before it said so)
+    if ((await this.storage.get("claimed")) !== "recorded") await this.storage.put("claimed", "recorded");
+    return b;
+  }
+
   // The object has one alarm for two jobs: each keeps when it's due, and the alarm is set for the earlier.
   private async due(job: "settleAt" | "copyAt", at: number, move = false) {
     // (a job already due keeps its time, but its alarm is looked for all the same: one that kept failing is dropped)
@@ -68,7 +99,20 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
   private arm() { return this.due("settleAt", Date.now() + this.grace); }
   private changed() { return this.due("copyAt", Date.now() + Math.min(COPY_MS, this.grace)); }
 
-  state(): Promise<LedgerState> { return this.core.state(); }
+  /**
+   * This object is the volume's ledger, in jurisdiction `j`: said before the volume's place is recorded, and kept. "late"
+   * if it had been used by then, as by a version that recorded no places, else "new"; "recorded" once the place is.
+   */
+  async claim(j: Jurisdiction, recorded = false): Promise<void> {
+    if (recorded) return this.storage.put("claimed", "recorded");
+    if ((await this.storage.get("jurisdiction")) !== undefined) return;
+    await this.storage.put("claimed", everUsed(await this.core.state()) ? "late" : "new");
+    await this.storage.put("jurisdiction", j);
+  }
+  async state(): Promise<LedgerState & { claimed?: Claimed }> {
+    const s = await this.core.state(), claimed = await this.storage.get<Claimed>("claimed");
+    return claimed ? { ...s, claimed } : s;
+  }
   epoch(): Promise<number> { return this.core.epoch(); }
   current(epoch: number): Promise<boolean> { return this.core.current(epoch); }
   key(key: string): Promise<KeyRec | null> { return this.core.key(key); }
@@ -120,8 +164,7 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
 
   /** Settle what can be settled now (the alarm's work; also callable directly, `graceMs` for tests). */
   async reconcile(graceMs = this.grace): Promise<{ committed: number; released: number; checked: number; remaining: number }> {
-    const bucket = await this.storage.get<string>("bucket");
-    const b = bucket ? bucketBinding(this.env, bucket) : undefined;
+    const bucket = await this.storage.get<string>("bucket"), b = await this.ownBucket(bucket);
     const look = async (key: string): Promise<Look> => {
       if (!b) return "error";
       try {
@@ -146,7 +189,8 @@ export class VolumeLedger extends DurableObject<Record<string, unknown>> {
       for (const p of ["k:", "q:"]) { const [k] = (await this.storage.list({ prefix: p, limit: 1 })).keys(); if (k) await this.name(bk, k.slice(2)); }
     }
     const [bucket, volume] = [await this.storage.get<string>("bucket"), await this.storage.get<string>("volume")];
-    const b = bucketBinding(this.env, (this.env.META_BUCKET as string | undefined) ?? "sb");
+    // (into the volume's own bucket, so the copy stays in the bucket's jurisdiction)
+    const b = await this.ownBucket(bucket);
     if (!bucket || !volume || !b) return (await this.core.uncopied()).length;
     return copyUsage(this.core, async (name) => {
       const o = await b.get(usageKey(bucket, volume, name));
