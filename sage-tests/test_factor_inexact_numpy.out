@@ -1,1 +1,67 @@
 (False, True)
+factor np.float64(0.0) | ArithmeticError: factorization of 0.0 is not defined
+euler_phi np.float64(0.0) | 0
+is_squarefree np.float64(0.0) | False
+moebius np.float64(0.0) | ArithmeticError: factorization of 0.0 is not defined
+factor np.float64(1.0) | 1.0
+euler_phi np.float64(1.0) | 1
+is_squarefree np.float64(1.0) | True
+moebius np.float64(1.0) | 1
+factor np.float64(2.0) | 2.0
+euler_phi np.float64(2.0) | 1
+is_squarefree np.float64(2.0) | True
+moebius np.float64(2.0) | 1
+factor np.float64(12.0) | 12.0
+euler_phi np.float64(12.0) | PariError: incorrect type in eulerphi (t_REAL)
+is_squarefree np.float64(12.0) | True
+moebius np.float64(12.0) | 1
+factor np.float32(0.0) | ArithmeticError: factorization of 0.0 is not defined
+euler_phi np.float32(0.0) | 0
+is_squarefree np.float32(0.0) | False
+moebius np.float32(0.0) | ArithmeticError: factorization of 0.0 is not defined
+factor np.float32(1.0) | 1.0
+euler_phi np.float32(1.0) | 1
+is_squarefree np.float32(1.0) | True
+moebius np.float32(1.0) | 1
+factor np.float32(2.0) | 2.0
+euler_phi np.float32(2.0) | 1
+is_squarefree np.float32(2.0) | True
+moebius np.float32(2.0) | 1
+factor np.float32(12.0) | 12.0
+euler_phi np.float32(12.0) | PariError: incorrect type in eulerphi (t_REAL)
+is_squarefree np.float32(12.0) | True
+moebius np.float32(12.0) | 1
+factor np.complex128(0j) | ArithmeticError: factorization of 0.0 is not defined
+euler_phi np.complex128(0j) | 0
+is_squarefree np.complex128(0j) | False
+moebius np.complex128(0j) | ArithmeticError: factorization of 0.0 is not defined
+factor np.complex128(1+0j) | 1.0
+euler_phi np.complex128(1+0j) | 1
+is_squarefree np.complex128(1+0j) | True
+moebius np.complex128(1+0j) | 1
+factor np.complex128(2+0j) | 2.0
+euler_phi np.complex128(2+0j) | 1
+is_squarefree np.complex128(2+0j) | True
+moebius np.complex128(2+0j) | 1
+factor np.complex128(12+0j) | 12.0
+euler_phi np.complex128(12+0j) | PariError: incorrect type in eulerphi (t_COMPLEX)
+is_squarefree np.complex128(12+0j) | True
+moebius np.complex128(12+0j) | 1
+factor np.complex64(0j) | ArithmeticError: factorization of 0.0 is not defined
+euler_phi np.complex64(0j) | 0
+is_squarefree np.complex64(0j) | False
+moebius np.complex64(0j) | ArithmeticError: factorization of 0.0 is not defined
+factor np.complex64(1+0j) | 1.0
+euler_phi np.complex64(1+0j) | 1
+is_squarefree np.complex64(1+0j) | True
+moebius np.complex64(1+0j) | 1
+factor np.complex64(2+0j) | 2.0
+euler_phi np.complex64(2+0j) | 1
+is_squarefree np.complex64(2+0j) | True
+moebius np.complex64(2+0j) | 1
+factor np.complex64(12+0j) | 12.0
+is_squarefree np.complex64(12+0j) | True
+moebius np.complex64(12+0j) | 1
+euler_phi np.float64(nan) | PariError: overflow in dbltor [NaN or Infinity]
+euler_phi np.complex128(nan+0j) | PariError: overflow in dbltor [NaN or Infinity]
+is_squarefree np.complex128(nan+0j) | False

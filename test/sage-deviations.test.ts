@@ -68,6 +68,10 @@ test("euler_phi of a complex number that isn't real is refused (Sage 10.10 order
     ["CDF(0, 1)", "1", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
     ["CC(-3, 5)", "0", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
     ["CC(RR('NaN'))", "0", "ValueError: cannot convert NaN or infinity to Pari float"],
+    ["CC(1, RR('NaN'))", "1", "ValueError: cannot convert NaN or infinity to Pari float"],
+    ["CDF(0, RDF('NaN'))", "0", "PariError: overflow in dbltor [NaN or Infinity]"],
+    ["CDF(1, RDF(oo))", "1", "PariError: overflow in dbltor [NaN or Infinity]"],
+    ["__import__('numpy').complex128(1 + 1j)", "1", "PariError: incorrect type in eulerphi (t_COMPLEX)"],
   ];
   const src = `for x in [${rows.map(r => r[0]).join(", ")}]:
     try:
@@ -78,4 +82,11 @@ test("euler_phi of a complex number that isn't real is refused (Sage 10.10 order
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n"), rows.map(r => r[2]));
   rows.forEach(r => assert.notEqual(r[1], r[2]));
+});
+
+test("is_squarefree is False for NaN and the infinities, which aren't units (Sage 10.10: True)", () => {
+  const xs = ["RR('NaN')", "RR(oo)", "RDF('NaN')", "RDF(-oo)", "float('nan')", "CC(1, RR('NaN'))", "CDF(1, RDF('NaN'))", "CC(RR(oo))"];
+  const src = `print([is_squarefree(x) for x in [${xs.join(", ")}]])`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out.trim(), `[${xs.map(() => "False").join(", ")}]`);
 });

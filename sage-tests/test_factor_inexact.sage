@@ -52,6 +52,32 @@ for label, F in [("12.0", factor(12.0)), ("t^2 - 1", factor(t^2 - 1)), ("2*t", f
     show("in " + label, lambda: (F in [1, None, 'a'], F in [None, F], [1, 2].count(F)))
 show("== empty lists", lambda: (factor(12.0) == [], [] == factor(12.0), factor(12.0) == factor(1), factor(1.0) == factor(1), factor(12.0) != []))
 
+# a comparison is by the values, then the units, then the lists, whatever kinds of factorization the two are; a list
+# is not one of them
+Z.<z> = ZZ[]
+G.<g> = GF(5)[]
+M.<x, y> = QQ[]
+x2 = polygen(QQ, 'w')
+K.<a> = NumberField(x2^2 - 2)
+N.<n> = K[]
+kinds = [("1", factor(1)), ("-1", factor(-1)), ("12", factor(12)), ("3/4", factor(3/4)), ("float 1", factor(float(1))), ("float 12", factor(float(12))), ("12.0", factor(12.0)),
+    ("Z(1)", factor(Z(1))), ("Z(-1)", factor(Z(-1))), ("Z(2)", factor(Z(2))), ("Z(12)", factor(Z(12))), ("2*z", factor(2*z)), ("Q(1)", factor(S(1))), ("Q(-1)", factor(S(-1))), ("2*t", factor(2*t)),
+    ("t^2 - 1", factor(t^2 - 1)), ("2*g", factor(2*g)), ("M(1)", factor(M(1))), ("2*x*y", factor(2*x*y)), ("n^2 - 2", factor(n^2 - 2))]
+for la, F in kinds:
+    show("equal " + la, lambda: [lb for lb, H in kinds if F == H])
+    show("!= " + la, lambda: [lb for lb, H in kinds if not F != H])
+    show("list " + la, lambda: (F == list(F), list(F) == F, F != list(F), F == tuple(F), F in [list(F)], F == []))
+show("equal over GF(5), Q(a)", lambda: (factor(G(1)) == factor(1), factor(G(1)) == factor(Z(1)), factor(G(2)) == factor(G(1)), factor(N(1)) == factor(1), factor(N(1)) == factor(Z(1)), factor(N(1)) == factor(float(1)), factor(N(1)) == factor(float(12))))
+show("content", lambda: [factor(f) for f in (Z(12), Z(-360), 12*z, 40*z*(z + 1)^2, -18*z^2 + 18)] + [list(factor(Z(12))), latex(factor(12*z)), latex(factor(Z(-360))), latex(factor(Z(-1))), latex(factor(Z(1))), latex(factor(Z(12)))])
+reals = [("1", factor(1)), ("-7", factor(-7)), ("12", factor(12)), ("3/4", factor(3/4)), ("float 1", factor(float(1))), ("float 2", factor(float(2))), ("float 3", factor(float(3))), ("-2.5", factor(-2.5)),
+    ("RDF(12)", factor(RDF(12))), ("RealField(100)(13)", factor(R100(13)))]
+for la, F in reals:
+    show("order " + la, lambda: ([lb for lb, H in reals if F < H], [lb for lb, H in reals if F <= H], [lb for lb, H in reals if F > H], [lb for lb, H in reals if F >= H]))
+show("sorted", lambda: (sorted(H for _, H in reals), max(H for _, H in reals)))
+for label, H in [("list", []), ("list of pairs", [(2, 2), (3, 1)]), ("tuple", ()), ("None", None), ("int", 5)]:
+    show("order with " + label, lambda: factor(12) < H)
+    show("order of " + label, lambda: H >= factor(12.0))
+
 # an integer or a symbolic constant is as before, and a conversion gives the integer
 show("integers", lambda: (factor(12), factor(ZZ(12.0)), factor(Integer(float(12))), factor(QQ(12.0)), factor(SR(12)), factor(SR(12.0))))
 
@@ -67,6 +93,18 @@ for label, x in [("1.0", 1.0), ("0.5", 0.5), ("2.0", 2.0), ("RDF(1)", RDF(1)), (
     show("euler_phi " + label, lambda: euler_phi(x))
 for label, x in [("CC(0)", CC(0)), ("CC(1)", CC(1)), ("CC(2)", CC(2)), ("CC(-3)", CC(-3)), ("CC(12)", CC(12)), ("CC(2, 1)", CC(2, 1)), ("CDF(1)", CDF(1)), ("CDF(2, 1)", CDF(2, 1)), ("ComplexField(100)(1)", ComplexField(100)(1)), ("complex 1", complex(1))]:
     show("euler_phi " + label, lambda: euler_phi(x))
+def error(f, x):
+    try:
+        return f(x)
+    except Exception as e:
+        return type(e).__name__ + ": " + str(e)
+for label, x in [("RR(oo)", RR(oo)), ("RR(nan)", RR(nan)), ("RDF(oo)", RDF(oo)), ("RDF(-oo)", RDF(-oo)), ("RDF(nan)", RDF(nan)), ("float inf", float("inf")), ("CDF(oo)", CDF(RDF(oo))), ("CC(oo)", CC(RR(oo))),
+    ("CC(3, nan)", CC(3, RR(nan))), ("CDF(3, nan)", CDF(3, RDF(nan))), ("CC(2, oo)", CC(2, RR(oo))), ("CC(3, 1)", CC(3, 1)), ("R100(3)", R100(3))]:
+    print("euler_phi error", label, "|", error(euler_phi, x))
+for label, x in [("0", 0), ("0.0", 0.0), ("RDF(0)", RDF(0)), ("CC(0)", CC(0)), ("float 0", float(0))]:
+    print("number_of_divisors", label, "|", error(number_of_divisors, x))
+for label, x in [("CDF(nan)", CDF(nan)), ("CDF(0)", CDF(0)), ("complex nan", complex(nan)), ("CC(0, 1)", CC(0, 1)), ("float 0", float(0))]:
+    print("is_squarefree", label, "|", error(is_squarefree, x))
 for name in ["prime_divisors", "divisors", "moebius", "is_squarefree", "euler_phi", "sigma"]:
     f = globals()[name]
     show(name + " 0.0", lambda: f(0.0))

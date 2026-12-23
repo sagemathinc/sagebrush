@@ -1653,10 +1653,11 @@ def _real_kind(x):
 
 def _inexact_number(x):
     """Whether x is an element of RR, RealField(p), RDF, CC, ComplexField(p)
-    or CDF, or a Python float or complex: an element of a field, where every
+    or CDF, or a Python or NumPy float or complex: an element of a field, where every
     nonzero number is a unit, however integral its value."""
     return isinstance(x, (float, complex)) or type(x).__name__ in (
-        "RealNumberMP", "_RealLiteralMP", "ComplexNumberMP", "_WideComplex", "ComplexDoubleElement")
+        "RealNumberMP", "_RealLiteralMP", "ComplexNumberMP", "_WideComplex", "ComplexDoubleElement") or (
+            _parents._numpy_kind(type(x)) in ("float", "complex"))
 
 
 def _unit_factorization(x):
@@ -3047,7 +3048,7 @@ def _is_real_number(p):
     return isinstance(p, (int, float, _Fraction)) or type(p).__name__ == "RealNumberMP"
 
 
-class Factorization(list):
+class Factorization(_parents.FactorizationOrder, list):
     """A factorization: a list of (prime, exponent) pairs that prints like Sage.
 
     EXAMPLES::
@@ -3208,7 +3209,7 @@ def factor(n, proof=None, **kwds):
     if not isinstance(n, int) and _inexact_number(n):
         if not hasattr(n, "parent"):
             from _sage_rdf import RDF, CDF
-            n = RDF(n) if isinstance(n, float) else CDF(n)
+            n = CDF(complex(n)) if "complex" in type(n).__name__ else RDF(float(n))
         # (the integer algorithm's options are accepted and unused, as Sage's)
         return n.factor(**{k: v for k, v in kwds.items() if k not in ("algorithm", "int_", "verbose")})
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
@@ -3296,6 +3297,8 @@ def number_of_divisors(n):
     """
     if _inexact_number(n):
         n = ZZ(n)  # (an integer or a TypeError, as Sage)
+    if n == 0:
+        raise ValueError("input must be nonzero")
     return prod(e + 1 for _, e in factor(n))
 
 
@@ -3350,18 +3353,30 @@ def euler_phi(n):
     """
     if _inexact_number(n):
         # (as Sage: 0 up to 0, 1 up to 2, and then PARI's eulerphi, which refuses a real number, 12.0 too; a Python
-        # complex has no order: a TypeError).  A number of CC or CDF counts as its real part where it is real; Sage
-        # orders the others by their real parts, so its phi(i) is 1: design/sage-deviations.md
+        # complex has no order: a TypeError).  A complex number counts as its real part where it is real; Sage orders
+        # the others by their real parts, so its phi(i) is 1: design/sage-deviations.md
         from _sage_numfun import PariError
+        numpy, kind = _parents._numpy_kind(type(n)), "REAL"
+        double = numpy or _real_kind(n) in ("rdf", "float") or type(n).__name__ == "ComplexDoubleElement"
+        if numpy:
+            from _sage_rdf import RDF, CDF
+            n = RDF(float(n)) if numpy == "float" else CDF(complex(n))
+            kind = "REAL" if numpy == "float" else "COMPLEX"
+        finite = True
         if hasattr(n, "parent") and not _real_kind(n):
-            if n.imag() != 0 and n == n:
-                raise PariError("incorrect type in eulerphi (t_COMPLEX)")
-            n = n.real()
-        if n <= 2:
-            return Integer(0 if n <= 0 else 1)
-        if hasattr(n, "parent") and (n != n or n - n != 0):
-            raise ValueError("cannot convert NaN or infinity to Pari float")
-        raise PariError("incorrect type in eulerphi (t_REAL)")
+            re, im = n.real(), n.imag()
+            if im != 0:  # (NaN too)
+                kind, finite = "COMPLEX", re - re == 0 and im - im == 0
+            n = re
+        if kind == "REAL" or numpy and finite and im == 0:
+            if n <= 2:
+                return Integer(0 if n <= 0 else 1)
+            finite = n - n == 0
+        if finite:
+            raise PariError("incorrect type in eulerphi (t_%s)" % kind)
+        if double:
+            raise PariError("overflow in dbltor [NaN or Infinity]")
+        raise ValueError("cannot convert NaN or infinity to Pari float")
     n = int(n)
     if n < 1:
         return 0
@@ -3418,8 +3433,11 @@ def is_squarefree(n):
         (True, False)
     """
     if _inexact_number(n):
-        # (a unit of its field is squarefree, 12.0 too)
-        return bool(n != 0) and not factor(n)
+        # (a unit of its field is squarefree, 12.0 too; 0, NaN and the infinities aren't units)
+        try:
+            return not factor(n)
+        except ArithmeticError:
+            return False
     n = abs(int(n))
     if n == 0:
         return False

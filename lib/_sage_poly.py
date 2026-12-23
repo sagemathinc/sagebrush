@@ -2698,7 +2698,7 @@ def _latex_univariate(terms, name):
     return " + ".join(out).replace("+ -", "- ") if out else "0"
 
 
-class PolyFactorization(list):
+class PolyFactorization(_parents.FactorizationOrder, list):
     """[(factor, exponent)] with a unit, printed as Sage prints the
     factorization of a polynomial.
 
@@ -2714,13 +2714,16 @@ class PolyFactorization(list):
     def __init__(self, items, unit=1, field=False, constant=None, constant_value=None, by_exponent=False):
         # Sage's order: degree, then exponent, then the factor (a square-free
         # decomposition's, one factor for each exponent: by the exponent)
+        items = list(items)
+        polynomials = any(isinstance(f, Polynomial) for f, _ in items)
+
         def key(it):
             f, e = it
             if by_exponent:
                 return e
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
-            return (0, e, [_F(f)])
+            return (0, e if polynomials else 0, [_F(f)])  # (a constant's: by the prime alone, as an integer's)
         super().__init__(sorted(items, key=key))
         self._unit = unit
         self._field = field
@@ -2737,25 +2740,6 @@ class PolyFactorization(list):
             -1
         """
         return self._unit
-
-    # (the unit too: factor(12.0) and factor(2.5) have the same factors, none)
-    def __eq__(self, other):
-        r = list.__eq__(self, other)
-        if r is not True:
-            return r  # (False, or NotImplemented for what is no list)
-        if isinstance(other, PolyFactorization):
-            return bool(self._unit == other._unit and self._cv == other._cv)
-        if self:
-            return True
-        # (no factors: the unit is all there is, and a plain list has none)
-        unit = getattr(other, "unit", None)
-        return unit is not None and bool(self._unit == (unit() if callable(unit) else unit))
-
-    def __ne__(self, other):
-        r = self.__eq__(other)
-        return r if r is NotImplemented else not r
-
-    __hash__ = None
 
     def prod(self):
         """The product of the factorization: value() (as Sage's prod(F)).
@@ -2786,9 +2770,9 @@ class PolyFactorization(list):
 
     def __repr__(self):
         if self._constant is not None or (self._cv is not None and not self):
-            s = repr(self._constant) if self._constant is not None else ""
+            s = repr(self._constant) if self._constant else ""
             if self._unit == -1:
-                return "-" + s if s else "-1"
+                return "-1 * " + s if s else "-1"
             return s or "1"
 
         # Sage's Factorization._repr_: parenthesize compound factors unless
@@ -2825,7 +2809,10 @@ class PolyFactorization(list):
         """
         from _sage_expr import latex
         if self._constant is not None or (self._cv is not None and not self):
-            return str(latex(self._constant)) if self._constant is not None else ("-1" if self._unit == -1 else "1")
+            s = str(latex(self._constant)) if self._constant else ""
+            if self._unit == -1:
+                return "-1 \\cdot " + s if s else "-1"
+            return s or "1"
         if not self:
             return str(latex(self._unit))
         return _latex_factorization([(str(latex(f)), e) for f, e in self],

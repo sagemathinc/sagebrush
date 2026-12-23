@@ -157,6 +157,89 @@ in 2*t | (False, True, 0)
 == others squarefree | [False, False, False, False, False, False, False, False, False, False, False, False, True, True, True]
 in squarefree | (False, True, 0)
 == empty lists | (False, False, False, True, True)
+equal 1 | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+!= 1 | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+list 1 | (False, False, True, False, False, False)
+equal -1 | ['-1', 'Z(-1)', 'Q(-1)']
+!= -1 | ['-1', 'Z(-1)', 'Q(-1)']
+list -1 | (False, False, True, False, False, False)
+equal 12 | ['12', 'Z(12)']
+!= 12 | ['12', 'Z(12)']
+list 12 | (False, False, True, False, False, False)
+equal 3/4 | ['3/4']
+!= 3/4 | ['3/4']
+list 3/4 | (False, False, True, False, False, False)
+equal float 1 | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+!= float 1 | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+list float 1 | (False, False, True, False, False, False)
+equal float 12 | ['float 12', '12.0']
+!= float 12 | ['float 12', '12.0']
+list float 12 | (False, False, True, False, False, False)
+equal 12.0 | ['float 12', '12.0']
+!= 12.0 | ['float 12', '12.0']
+list 12.0 | (False, False, True, False, False, False)
+equal Z(1) | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+!= Z(1) | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+list Z(1) | (False, False, True, False, False, False)
+equal Z(-1) | ['-1', 'Z(-1)', 'Q(-1)']
+!= Z(-1) | ['-1', 'Z(-1)', 'Q(-1)']
+list Z(-1) | (False, False, True, False, False, False)
+equal Z(2) | ['Z(2)']
+!= Z(2) | ['Z(2)']
+list Z(2) | (False, False, True, False, False, False)
+equal Z(12) | ['12', 'Z(12)']
+!= Z(12) | ['12', 'Z(12)']
+list Z(12) | (False, False, True, False, False, False)
+equal 2*z | ['2*z']
+!= 2*z | ['2*z']
+list 2*z | (False, False, True, False, False, False)
+equal Q(1) | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+!= Q(1) | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+list Q(1) | (False, False, True, False, False, False)
+equal Q(-1) | ['-1', 'Z(-1)', 'Q(-1)']
+!= Q(-1) | ['-1', 'Z(-1)', 'Q(-1)']
+list Q(-1) | (False, False, True, False, False, False)
+equal 2*t | ['2*t']
+!= 2*t | ['2*t']
+list 2*t | (False, False, True, False, False, False)
+equal t^2 - 1 | ['t^2 - 1']
+!= t^2 - 1 | ['t^2 - 1']
+list t^2 - 1 | (False, False, True, False, False, False)
+equal 2*g | ['2*g']
+!= 2*g | ['2*g']
+list 2*g | (False, False, True, False, False, False)
+equal M(1) | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+!= M(1) | ['1', 'float 1', 'Z(1)', 'Q(1)', 'M(1)']
+list M(1) | (False, False, True, False, False, False)
+equal 2*x*y | ['2*x*y']
+!= 2*x*y | ['2*x*y']
+list 2*x*y | (False, False, True, False, False, False)
+equal n^2 - 2 | ['n^2 - 2']
+!= n^2 - 2 | ['n^2 - 2']
+list n^2 - 2 | (False, False, True, False, False, False)
+equal over GF(5), Q(a) | (True, True, False, True, True, False, False)
+content | [2^2 * 3, -1 * 2^3 * 3^2 * 5, 3 * 2^2 * z, 5 * 2^3 * z * (z + 1)^2, (-1) * 2 * 3^2 * (z - 1) * (z + 1), [(2, 2), (3, 1)], 3 \cdot 2^{2} \cdot z, -1 \cdot 2^{3} \cdot 3^{2} \cdot 5, -1, 1, 2^{2} \cdot 3]
+order 1 | (['12', 'float 2', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['1', '12', 'float 1', 'float 2', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['-7', '3/4', '-2.5'], ['1', '-7', '3/4', 'float 1', '-2.5'])
+order -7 | (['1', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)', 'RealField(100)(13)'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)', 'RealField(100)(13)'], [], ['-7'])
+order 12 | (['RDF(12)', 'RealField(100)(13)'], ['12', 'RDF(12)', 'RealField(100)(13)'], ['1', '-7', '3/4', 'float 1', 'float 2', 'float 3', '-2.5'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5'])
+order 3/4 | (['1', '12', 'float 1', 'float 2', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['1', '12', '3/4', 'float 1', 'float 2', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['-7', '-2.5'], ['-7', '3/4', '-2.5'])
+order float 1 | (['12', 'float 2', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['1', '12', 'float 1', 'float 2', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['-7', '3/4', '-2.5'], ['1', '-7', '3/4', 'float 1', '-2.5'])
+order float 2 | (['12', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['12', 'float 2', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['1', '-7', '3/4', 'float 1', '-2.5'], ['1', '-7', '3/4', 'float 1', 'float 2', '-2.5'])
+order float 3 | (['12', 'RDF(12)', 'RealField(100)(13)'], ['12', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['1', '-7', '3/4', 'float 1', 'float 2', '-2.5'], ['1', '-7', '3/4', 'float 1', 'float 2', 'float 3', '-2.5'])
+order -2.5 | (['1', '12', '3/4', 'float 1', 'float 2', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['1', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)', 'RealField(100)(13)'], ['-7'], ['-7', '-2.5'])
+order RDF(12) | (['RealField(100)(13)'], ['RDF(12)', 'RealField(100)(13)'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)'])
+order RealField(100)(13) | ([], ['RealField(100)(13)'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)', 'RealField(100)(13)'])
+sorted | ([-1 * 7, -2.50000000000000, 2^-2 * 3, 1, 1.0, 2.0, 3.0, 2^2 * 3, 12.0, 13.000000000000000000000000000], 13.000000000000000000000000000)
+order with list | TypeError
+order of list | TypeError
+order with list of pairs | TypeError
+order of list of pairs | TypeError
+order with tuple | TypeError
+order of tuple | TypeError
+order with None | TypeError
+order of None | TypeError
+order with int | TypeError
+order of int | TypeError
 integers | (2^2 * 3, 2^2 * 3, 2^2 * 3, 2^2 * 3, 12, 12.0000000000000)
 is_prime 12.0 | False
 prime_divisors 12.0 | []
@@ -288,6 +371,29 @@ euler_phi CDF(1) | 1
 euler_phi CDF(2, 1) | PariError
 euler_phi ComplexField(100)(1) | 1
 euler_phi complex 1 | TypeError
+euler_phi error RR(oo) | ValueError: cannot convert NaN or infinity to Pari float
+euler_phi error RR(nan) | ValueError: cannot convert NaN or infinity to Pari float
+euler_phi error RDF(oo) | PariError: overflow in dbltor [NaN or Infinity]
+euler_phi error RDF(-oo) | 0
+euler_phi error RDF(nan) | PariError: overflow in dbltor [NaN or Infinity]
+euler_phi error float inf | PariError: overflow in dbltor [NaN or Infinity]
+euler_phi error CDF(oo) | PariError: overflow in dbltor [NaN or Infinity]
+euler_phi error CC(oo) | ValueError: cannot convert NaN or infinity to Pari float
+euler_phi error CC(3, nan) | ValueError: cannot convert NaN or infinity to Pari float
+euler_phi error CDF(3, nan) | PariError: overflow in dbltor [NaN or Infinity]
+euler_phi error CC(2, oo) | ValueError: cannot convert NaN or infinity to Pari float
+euler_phi error CC(3, 1) | PariError: incorrect type in eulerphi (t_COMPLEX)
+euler_phi error R100(3) | PariError: incorrect type in eulerphi (t_REAL)
+number_of_divisors 0 | ValueError: input must be nonzero
+number_of_divisors 0.0 | ValueError: input must be nonzero
+number_of_divisors RDF(0) | ValueError: input must be nonzero
+number_of_divisors CC(0) | TypeError: unable to coerce <class 'sage.rings.complex_mpfr.ComplexNumber'> to an integer
+number_of_divisors float 0 | ValueError: input must be nonzero
+is_squarefree CDF(nan) | False
+is_squarefree CDF(0) | False
+is_squarefree complex nan | False
+is_squarefree CC(0, 1) | True
+is_squarefree float 0 | False
 prime_divisors 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
 divisors 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined
 moebius 0.0 | ArithmeticError: factorization of 0.000000000000000 is not defined

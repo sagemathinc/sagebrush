@@ -50,6 +50,11 @@
   "owner": "coercion model",
   "reason": "Sage's own refusal texts (unsupported operand parent(s)), an abstract method, a catch, and documentation: no cap"
  },
+ "lib/_parents.py :: FactorizationOrder._ordered :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "a catch around the comparison of two factorizations' values or units: what this build can't compare raises a TypeError or the original error; no cap"
+ },
  "lib/_parents.py :: Map.is_injective :: raise NotImplementedError(\"is_injective of %s is not available in sagebrush yet\" % self._kind.lower()) #0": {
   "class": "coverage",
   "owner": "coercion model",
@@ -94,6 +99,11 @@
   "class": "none",
   "owner": "coercion model",
   "reason": "catches an undecided coercion to read it as not sufficient; refuses nothing"
+ },
+ "lib/_parents.py :: _same_value :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "a catch around the comparison of two factorizations' values or units: what this build can't compare raises a TypeError or the original error; no cap"
  },
  "lib/_parents.py :: _scalar_parent :: raise NotImplementedError(\"pushout with %r (into CDF) is not available in sagebrush yet\" % (T,)) #0": {
   "class": "coverage",

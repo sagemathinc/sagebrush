@@ -402,6 +402,7 @@ factorization. Sagebrush raises the error Sage has for 0, and has itself for `CD
 | `factor(RR(oo))`, `factor(RDF(oo))`, `factor(float('inf'))` | `+infinity` | `ArithmeticError: factorization of +infinity is not defined` |
 | `factor(RR(-oo))` | `-infinity` | `ArithmeticError: factorization of -infinity is not defined` |
 | `factor(CC(RR('NaN')))` | `NaN` | `ArithmeticError: factorization of NaN is not defined` |
+| `is_squarefree(RR('NaN'))`, `is_squarefree(RR(oo))`, `is_squarefree(CC(1, RR('NaN')))` | `True` | `False`, as in Sage for `CDF('NaN')` and 0 |
 
 Ruling: December 22, 2026 (where Sage's answer is wrong and the right one can be proved, Sagebrush gives the right
 one). Pinned by `test/sage-deviations.test.ts`. The products u * u^-1 are pinned against Sage 10.10 by
@@ -412,13 +413,15 @@ one). Pinned by `test/sage-deviations.test.ts`. The products u * u^-1 are pinned
 `euler_phi(n)` counts the integers from 1 to n that are prime to n, so it needs a real n. Sage 10.10 first compares n with
 0 and 2, and its order on CC and CDF goes by the real part, then the imaginary part.
 Below 2 it therefore gives a number, and above 2 it raises PARI's error. Sagebrush raises that error for every complex number that isn't real, and Sage's error for a real NaN
-where the number is NaN. For real numbers of CC and CDF both agree.
+where a part is NaN or an infinity (for CDF its PARI error, `overflow in dbltor [NaN or Infinity]`). For real numbers of CC and CDF both agree.
 
 | Input | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
 | `euler_phi(CC(0, 1))` | `1` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
 | `euler_phi(CC(-3, 5))` | `0` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
 | `euler_phi(CC(RR('NaN')))` | `0` | `ValueError: cannot convert NaN or infinity to Pari float` |
+| `euler_phi(CC(1, RR('NaN')))` | `1` | `ValueError: cannot convert NaN or infinity to Pari float` |
+| `euler_phi(numpy.complex128(1 + 1j))` | `1` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
 | `euler_phi(CC(2, 1))` | `PariError: incorrect type in eulerphi (t_COMPLEX)` | the same |
 
 Ruling: December 22, 2026 (be better than Sage where the right answer is provable). Pinned by

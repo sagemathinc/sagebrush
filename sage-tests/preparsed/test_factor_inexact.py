@@ -1,5 +1,5 @@
 # Generated from ../test_factor_inexact.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_100 = Integer(100); _sage_const_20 = Integer(20); _sage_const_12p0 = RealNumber('12.0'); _sage_const_6p0 = RealNumber('6.0'); _sage_const_2p5 = RealNumber('2.5'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_7p0 = RealNumber('7.0'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_1e30 = RealNumber('1e30'); _sage_const_1en5 = RealNumber('1e-5'); _sage_const_12p0000000000000000000000000000 = RealNumber('12.0000000000000000000000000000'); _sage_const_12 = Integer(12); _sage_const_6 = Integer(6); _sage_const_10 = Integer(10); _sage_const_400 = Integer(400); _sage_const_0 = Integer(0); _sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_0p5 = RealNumber('0.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_3p5 = RealNumber('3.5')# factor() over the real and complex fields (#14572): a nonzero element of a
+_sage_const_100 = Integer(100); _sage_const_20 = Integer(20); _sage_const_12p0 = RealNumber('12.0'); _sage_const_6p0 = RealNumber('6.0'); _sage_const_2p5 = RealNumber('2.5'); _sage_const_1p0 = RealNumber('1.0'); _sage_const_7p0 = RealNumber('7.0'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_1e30 = RealNumber('1e30'); _sage_const_1en5 = RealNumber('1e-5'); _sage_const_12p0000000000000000000000000000 = RealNumber('12.0000000000000000000000000000'); _sage_const_12 = Integer(12); _sage_const_6 = Integer(6); _sage_const_10 = Integer(10); _sage_const_400 = Integer(400); _sage_const_0 = Integer(0); _sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_4 = Integer(4); _sage_const_360 = Integer(360); _sage_const_40 = Integer(40); _sage_const_18 = Integer(18); _sage_const_13 = Integer(13); _sage_const_0p5 = RealNumber('0.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_3p5 = RealNumber('3.5')# factor() over the real and complex fields (#14572): a nonzero element of a
 # field is a unit, so it has no prime factors, however integral its value; the
 # number theory functions of such an element follow.
 def show(label, f):
@@ -53,6 +53,32 @@ for label, F in [("12.0", factor(_sage_const_12p0 )), ("t^2 - 1", factor(t**_sag
     show("in " + label, lambda: (F in [_sage_const_1 , None, 'a'], F in [None, F], [_sage_const_1 , _sage_const_2 ].count(F)))
 show("== empty lists", lambda: (factor(_sage_const_12p0 ) == [], [] == factor(_sage_const_12p0 ), factor(_sage_const_12p0 ) == factor(_sage_const_1 ), factor(_sage_const_1p0 ) == factor(_sage_const_1 ), factor(_sage_const_12p0 ) != []))
 
+# a comparison is by the values, then the units, then the lists, whatever kinds of factorization the two are; a list
+# is not one of them
+Z = ZZ['z']; (z,) = Z._first_ngens(1)
+G = GF(_sage_const_5 )['g']; (g,) = G._first_ngens(1)
+M = QQ['x, y']; (x, y,) = M._first_ngens(2)
+x2 = polygen(QQ, 'w')
+K = NumberField(x2**_sage_const_2  - _sage_const_2 , names=('a',)); (a,) = K._first_ngens(1)
+N = K['n']; (n,) = N._first_ngens(1)
+kinds = [("1", factor(_sage_const_1 )), ("-1", factor(-_sage_const_1 )), ("12", factor(_sage_const_12 )), ("3/4", factor(_sage_const_3 /_sage_const_4 )), ("float 1", factor(float(_sage_const_1 ))), ("float 12", factor(float(_sage_const_12 ))), ("12.0", factor(_sage_const_12p0 )),
+    ("Z(1)", factor(Z(_sage_const_1 ))), ("Z(-1)", factor(Z(-_sage_const_1 ))), ("Z(2)", factor(Z(_sage_const_2 ))), ("Z(12)", factor(Z(_sage_const_12 ))), ("2*z", factor(_sage_const_2 *z)), ("Q(1)", factor(S(_sage_const_1 ))), ("Q(-1)", factor(S(-_sage_const_1 ))), ("2*t", factor(_sage_const_2 *t)),
+    ("t^2 - 1", factor(t**_sage_const_2  - _sage_const_1 )), ("2*g", factor(_sage_const_2 *g)), ("M(1)", factor(M(_sage_const_1 ))), ("2*x*y", factor(_sage_const_2 *x*y)), ("n^2 - 2", factor(n**_sage_const_2  - _sage_const_2 ))]
+for la, F in kinds:
+    show("equal " + la, lambda: [lb for lb, H in kinds if F == H])
+    show("!= " + la, lambda: [lb for lb, H in kinds if not F != H])
+    show("list " + la, lambda: (F == list(F), list(F) == F, F != list(F), F == tuple(F), F in [list(F)], F == []))
+show("equal over GF(5), Q(a)", lambda: (factor(G(_sage_const_1 )) == factor(_sage_const_1 ), factor(G(_sage_const_1 )) == factor(Z(_sage_const_1 )), factor(G(_sage_const_2 )) == factor(G(_sage_const_1 )), factor(N(_sage_const_1 )) == factor(_sage_const_1 ), factor(N(_sage_const_1 )) == factor(Z(_sage_const_1 )), factor(N(_sage_const_1 )) == factor(float(_sage_const_1 )), factor(N(_sage_const_1 )) == factor(float(_sage_const_12 ))))
+show("content", lambda: [factor(f) for f in (Z(_sage_const_12 ), Z(-_sage_const_360 ), _sage_const_12 *z, _sage_const_40 *z*(z + _sage_const_1 )**_sage_const_2 , -_sage_const_18 *z**_sage_const_2  + _sage_const_18 )] + [list(factor(Z(_sage_const_12 ))), latex(factor(_sage_const_12 *z)), latex(factor(Z(-_sage_const_360 ))), latex(factor(Z(-_sage_const_1 ))), latex(factor(Z(_sage_const_1 ))), latex(factor(Z(_sage_const_12 )))])
+reals = [("1", factor(_sage_const_1 )), ("-7", factor(-_sage_const_7 )), ("12", factor(_sage_const_12 )), ("3/4", factor(_sage_const_3 /_sage_const_4 )), ("float 1", factor(float(_sage_const_1 ))), ("float 2", factor(float(_sage_const_2 ))), ("float 3", factor(float(_sage_const_3 ))), ("-2.5", factor(-_sage_const_2p5 )),
+    ("RDF(12)", factor(RDF(_sage_const_12 ))), ("RealField(100)(13)", factor(R100(_sage_const_13 )))]
+for la, F in reals:
+    show("order " + la, lambda: ([lb for lb, H in reals if F < H], [lb for lb, H in reals if F <= H], [lb for lb, H in reals if F > H], [lb for lb, H in reals if F >= H]))
+show("sorted", lambda: (sorted(H for _, H in reals), max(H for _, H in reals)))
+for label, H in [("list", []), ("list of pairs", [(_sage_const_2 , _sage_const_2 ), (_sage_const_3 , _sage_const_1 )]), ("tuple", ()), ("None", None), ("int", _sage_const_5 )]:
+    show("order with " + label, lambda: factor(_sage_const_12 ) < H)
+    show("order of " + label, lambda: H >= factor(_sage_const_12p0 ))
+
 # an integer or a symbolic constant is as before, and a conversion gives the integer
 show("integers", lambda: (factor(_sage_const_12 ), factor(ZZ(_sage_const_12p0 )), factor(Integer(float(_sage_const_12 ))), factor(QQ(_sage_const_12p0 )), factor(SR(_sage_const_12 )), factor(SR(_sage_const_12p0 ))))
 
@@ -68,6 +94,18 @@ for label, x in [("1.0", _sage_const_1p0 ), ("0.5", _sage_const_0p5 ), ("2.0", _
     show("euler_phi " + label, lambda: euler_phi(x))
 for label, x in [("CC(0)", CC(_sage_const_0 )), ("CC(1)", CC(_sage_const_1 )), ("CC(2)", CC(_sage_const_2 )), ("CC(-3)", CC(-_sage_const_3 )), ("CC(12)", CC(_sage_const_12 )), ("CC(2, 1)", CC(_sage_const_2 , _sage_const_1 )), ("CDF(1)", CDF(_sage_const_1 )), ("CDF(2, 1)", CDF(_sage_const_2 , _sage_const_1 )), ("ComplexField(100)(1)", ComplexField(_sage_const_100 )(_sage_const_1 )), ("complex 1", complex(_sage_const_1 ))]:
     show("euler_phi " + label, lambda: euler_phi(x))
+def error(f, x):
+    try:
+        return f(x)
+    except Exception as e:
+        return type(e).__name__ + ": " + str(e)
+for label, x in [("RR(oo)", RR(oo)), ("RR(nan)", RR(nan)), ("RDF(oo)", RDF(oo)), ("RDF(-oo)", RDF(-oo)), ("RDF(nan)", RDF(nan)), ("float inf", float("inf")), ("CDF(oo)", CDF(RDF(oo))), ("CC(oo)", CC(RR(oo))),
+    ("CC(3, nan)", CC(_sage_const_3 , RR(nan))), ("CDF(3, nan)", CDF(_sage_const_3 , RDF(nan))), ("CC(2, oo)", CC(_sage_const_2 , RR(oo))), ("CC(3, 1)", CC(_sage_const_3 , _sage_const_1 )), ("R100(3)", R100(_sage_const_3 ))]:
+    print("euler_phi error", label, "|", error(euler_phi, x))
+for label, x in [("0", _sage_const_0 ), ("0.0", _sage_const_0p0 ), ("RDF(0)", RDF(_sage_const_0 )), ("CC(0)", CC(_sage_const_0 )), ("float 0", float(_sage_const_0 ))]:
+    print("number_of_divisors", label, "|", error(number_of_divisors, x))
+for label, x in [("CDF(nan)", CDF(nan)), ("CDF(0)", CDF(_sage_const_0 )), ("complex nan", complex(nan)), ("CC(0, 1)", CC(_sage_const_0 , _sage_const_1 )), ("float 0", float(_sage_const_0 ))]:
+    print("is_squarefree", label, "|", error(is_squarefree, x))
 for name in ["prime_divisors", "divisors", "moebius", "is_squarefree", "euler_phi", "sigma"]:
     f = globals()[name]
     show(name + " 0.0", lambda: f(_sage_const_0p0 ))
