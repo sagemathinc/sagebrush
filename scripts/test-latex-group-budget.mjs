@@ -84,6 +84,7 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (tools 18,682 / 7,776 B: Dec 16 2026, the TeX Live class names check (#10220) merged with master after #5907 and #5734:
 //  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
 // (figures 50,991 / 19,423 B: Dec 18 2026, TikZ's drawing moved to a lazy chunk of its own: 50,927 / 19,359 measured + 64)
+// (math 3,363 / 1,521 B: Dec 22 2026, the math fix-ups, a lazy chunk of their own: 3,299 / 1,457 measured + 64, Node's gzip)
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
@@ -97,10 +98,11 @@ const lazyPinned = {
   DOCNAMES: [17223, 7315],
   FIGURES: [71293, 26959],
   FRONTMATTER: [9463, 3737],
-  GEOMETRY: [4562, 2019],
+  GEOMETRY: [6648, 2995],
   HL: [4474, 2419],
   INTERACT: [9687, 3931],
   JOURNALS: [2064, 858],
+  MATH: [3363, 1521],
   NAMES: [96791, 36027],
   NATBIB: [7523, 3467],
   PRESENT: [16384, 6144],
