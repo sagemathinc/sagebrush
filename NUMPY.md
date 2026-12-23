@@ -144,6 +144,8 @@ pass, and CI runs them.
       shape, as for the matrix of that one row. NumPy gives one int and ignores them.
       A zero vector has rank 0 for every tolerance, negative ones too, as NumPy's
       vector answer (its one-row matrix gives 1 for a negative tolerance).
+      With `rtol` a nonzero finite vector has rank 1 exactly when `rtol < 1`, also where its
+      length would overflow or `rtol` times it would round up; lengths are compared in float64.
     - Integer and boolean `pinv` use float64 for `rtol=None` and empty results (#30917, #18527).
     - Euclidean and Frobenius norms scale extreme inputs (#19097). Zero entries in
       negative-order vector norms give zero without a divide warning (#5422).

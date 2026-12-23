@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 
 // Each row gives the issue, the SciPy 1.18.1 / NumPy 2.5.1 observation,
 // and the required Sagebrush result. Run each in a fresh interpreter.
@@ -66,6 +67,16 @@ with warnings.catch_warnings():
     f = np.float32([5,5,5]), np.float32([1e8,1,-1e8])
     v = s.logsumexp(f[0], b=f[1])
     assert v == 5 and v.dtype == np.float32
+# What is left after a group cancels, where its exps are below the normal range
+assert s.logsumexp([700,700,-45,-45.5], b=[1,-1,1e45,-2e45], return_sign=True) == (57.070153914654185, -1)
+assert np.isnan(s.logsumexp([700,700,-45,-45.5], b=[1,-1,1e45,-2e45]))
+# Random sums with weights up to 1e45, against the exact ones (Python's decimal at 1500 digits)
+import json
+with open(${JSON.stringify(join(__dirname, "../../test/logsumexp_grid.json"))}) as grid:
+    grid = json.load(grid)
+for x, w, want, sign in grid:
+    got = s.logsumexp(x, b=w, return_sign=True)
+    assert got[1] == sign and abs(got[0]-want) <= 2e-13*max(1,abs(want)), (x, w, want, sign, got)
 # A huge, infinite or nan weight sends only its own row through the slow sums.
 redone, sums = [], s._signed_sums
 s._signed_sums = lambda x, w: (redone.append(len(x)), sums(x, w))[1]
@@ -114,6 +125,10 @@ row("scipy#27145", "nan", "0.0", `
 print(float(s.comb(-1,0,repetition=True)))
 assert s.comb(-1,0,repetition=True,exact=True) == 0
 assert s.comb(0,0,repetition=True) == 1
+for N, k in ((2,-1), (-1,0), (-1,2), (0,0), (3,0), (3,2)):
+    for t in (np.float32, np.float64):
+        v = s.comb(t(N),t(k),repetition=True)
+        assert type(v) is t and s.comb(np.array([N],t),np.array([k],t),repetition=True).dtype == t and v == s.comb(max(N,0),k,repetition=True,exact=True)*(N>=0), (N,k,t,v)
 for N in range(-4,5):
     for k in range(-3,5):
         want = s.comb(N,k,repetition=True,exact=True)
@@ -254,6 +269,16 @@ assert n.matrix_rank([3j,4.], rtol=1.) == 0
 assert type(n.matrix_rank([3.,4.],1.)) is type(n.matrix_rank([3.,4.])) is int
 for v in ([np.nan,1.], [np.inf,1.]):
     assert n.matrix_rank(v,1e-13) == n.matrix_rank(v,rtol=1e-13) == 1
+# rtol: rank 1 exactly when the vector isn't zero and rtol < 1, whatever its length does
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    for v in ([1e-50], [1e50], [5e-324], [1e308]*4, np.float32([1e-45]), np.float32([3e38]*9), [1e308j,1e308], [7,9]):
+        for r in (0, .5, .75, np.float32(.5), np.nextafter(1,0), 1., 1, np.float32(1), 2., -1.):
+            assert n.matrix_rank(v,rtol=r) == int(r < 1), (v, r)
+        assert n.matrix_rank(v,rtol=np.float32([.5,1,2])).tolist() == [1,0,0]
+        assert n.matrix_rank(v,tol=np.float32(0)) == 1 and n.matrix_rank(v,tol=np.inf) == 0
+    v = np.array([1234567],np.float32)
+    assert n.matrix_rank(v,1234567.) == n.matrix_rank(v[None,:],1234567.) == 0 and n.matrix_rank(v,1234566.99) == 1
 # a zero vector has rank 0 even where its length 0 exceeds the tolerance
 assert n.matrix_rank([0.,0.],-1.) == n.matrix_rank([],1.) == 0
 # The shape follows the tolerance's alone, and is the row matrix's.

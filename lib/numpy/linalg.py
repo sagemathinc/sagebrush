@@ -546,20 +546,30 @@ def _complex_svals(A, hermitian=False):
 def _vector_rank(v, tol, rtol):
     # A vector's one singular value is its Euclidean length (numpy#7906). The result is an int for a scalar tolerance,
     # as NumPy's, and has the tolerance's shape for an array of them, as for the matrix v[None, :]. A zero vector has
-    # rank 0 and, as in NumPy, one whose length isn't finite has rank 1.
-    length = _math.sqrt(v @ v) if v.dtype.kind == "f" else 0.0
-    if not 3.2e-16 <= length < _math.inf:
-        length = float(norm(v))
+    # rank 0 and, as in NumPy, one with an entry that isn't finite has rank 1. The length is above rtol times itself
+    # exactly when rtol < 1, whatever over- or underflows; it is compared with tol in float64, a float32 vector's too.
     cut = tol if rtol is None else rtol
     if type(cut) is not float and type(cut) is not int:
         cut = _np.asarray(cut)
-    if rtol is not None:
-        cut = length * cut
-    if length == 0 or not _math.isfinite(length):
-        rank = int(length != 0)
-        return rank if not isinstance(cut, _np.ndarray) or cut.ndim == 0 else _np.full(cut.shape, rank)
-    above = length > cut
-    return above.astype(int) if isinstance(above, _np.ndarray) and above.ndim else int(above)
+        if cut.dtype.kind == "f":
+            cut = cut.astype(_np.float64)
+    if v.dtype.kind in "fc":
+        v = v.astype(_np.float64 if v.dtype.kind == "f" else _np.complex128)
+    if not _np.any(v != 0):
+        above = 0
+    elif not _np.all(_np.isfinite(v)):
+        above = 1
+    elif rtol is not None:
+        above = cut < 1
+    else:
+        length = _math.sqrt(v @ v) if v.dtype.kind == "f" else 0.0
+        if not 3.2e-16 <= length < _math.inf:
+            with _np.errstate(over="ignore"):
+                length = float(norm(v))
+        above = length > cut
+    if isinstance(cut, _np.ndarray) and cut.ndim:
+        return _np.full(cut.shape, above, int) if type(above) is int else above.astype(int)
+    return int(above)
 
 
 def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):

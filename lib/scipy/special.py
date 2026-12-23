@@ -2143,9 +2143,9 @@ def comb(N, k, *, exact=False, repetition=False):
                 vals[cond] = 1.0
                 vals[zero] = 0.0
             elif zero:
-                vals = np.float64(0.0)
+                vals = vals.dtype.type(0.0)
             elif cond:
-                vals = np.float64(1.0)
+                vals = vals.dtype.type(1.0)
             return vals
         return comb(N + k - 1, k, exact=exact)
     if exact:
@@ -2667,7 +2667,9 @@ def _signed_sums(x, w):
             rest = np.where(top, 0.0, w * np.exp(x - peak[:, None]))
         total = m + np.add.reduce(rest, axis=1)
         size = np.abs(total)
-        done = (size > 1e-280) & (np.abs(m) + np.add.reduce(np.abs(rest), axis=1) <= size * limit)
+        # (an exp below the normal range has lost digits: an error of at most 2^-875 a term with these weights. A sum no
+        # larger than that by far is taken again from its own largest term, once the group above has cancelled)
+        done = (size > 1e-240) & (np.abs(m) + np.add.reduce(np.abs(rest), axis=1) <= size * limit)
         if np.count_nonzero(done):
             at = rows[done]
             value[at] = peak[done] + np.log(size[done])
