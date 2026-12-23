@@ -1631,8 +1631,8 @@ class Emitter {
       const changed = nestedUsed(f, indexAssigned(f.body));
       // (a nested function that changes a variable it shares may have been given that variable's value)
       if (shared.some((v) => changed.has(v))) for (const p of f.params) changed.add(p);
-      // (not the name-value structure, which argumentChecks makes)
-      for (const p of params) if (p !== "~" && changed.has(p)) this.emit(`${pyName(p)} = _m.cp(${pyName(p)})`);
+      // (not the name-value structure, which argumentChecks makes; an argument left out of the call stays undefined)
+      for (const p of [...params, ...(varargin ? ["varargin"] : [])]) if (p !== "~" && changed.has(p)) this.emit(`${pyName(p)} = _m.cp_def(${pyName(p)})`);
       // every other local starts undefined
       const locals = [...new Set([...f.outs, ...assigned(f.body), ...fromNested])].filter((n) => !f.params.includes(n) && !sharedSet.has(n));
       // (a class's constructor: its output starts as the object being made, defaults set)
@@ -1750,7 +1750,7 @@ class Emitter {
     // (an output that is also an argument may still be the caller's value: b = f(a) of function x = f(x))
     // (one that a nested function uses may be read or changed later, through a handle to that function)
     const kept = nestedUsed(f);
-    const out = (n: string) => (kept.has(n) ? `_m.cp(${pyName(n)})` : !f.params.includes(n) ? pyName(n) : n === "varargin" ? `_m.cp(${pyName(n)})` : `_m.own(${pyName(n)}, _a)`);
+    const out = (n: string) => (kept.has(n) ? `_m.cp_def(${pyName(n)})` : !f.params.includes(n) ? pyName(n) : n === "varargin" ? `_m.cp(${pyName(n)})` : `_m.own(${pyName(n)}, _a)`);
     return `_m.ret(_nargout, [${f.outs.map(out).join(", ")}], ${JSON.stringify(f.name)}, ${varargout ? "True" : "False"})`;
   }
 

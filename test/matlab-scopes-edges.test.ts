@@ -59,6 +59,55 @@ test("a value returned with a handle to a nested function that uses it is a copy
   ]), ["1 2", "1 2", "5 2"]);
 });
 
+test("an argument left out of the call and an output not assigned are no error in a function with nested ones", () => {
+  assert.deepEqual(run([
+    "disp([outer(2) outer(2, 3)]), disp([other(2) other(2, []) other(2, 3)])",
+    "disp(counted()), a = two(1), [a, b] = two(1)",
+    "disp(maybe()), one(true), one(false), disp(first())",
+    "try, needs(), catch e, disp(e.message), end",
+    "function r = outer(a, opt)", "if nargin < 2, opt = 10; end", "r = inner();", "function s = inner()", "s = a*opt;", "end", "end",
+    "function r = other(a, opt)", "if ~exist('opt', 'var') || isempty(opt), opt = 10; end", "r = inner();", "function s = inner()", "s = a*opt;", "end", "end",
+    "function r = counted()", "n = 1; bump(); bump(1); r = n;", "function bump(unused)", "n(1) = n(1) + 1;", "end", "end",
+    "function [x, y] = two(k)", "x = k;", "if nargout > 1, sety(); end", "function sety()", "y = x + k;", "end", "end",
+    "function [a, b] = maybe()", "a = 1; if nargout > 1, b = 2; show(); end", "function show()", "disp(b)", "end", "end",
+    "function r = one(t)", "if t, setr(); end", "function setr()", "r = 4;", "end", "end",
+    "function y = first(x)", "if nargin < 1, x = [1 2]; end", "x(1) = 5; y = x;", "end",
+    "function r = needs(z)", "r = 1; inner(); function inner(), r = z; end", "end",
+  ]), ["20 6", "20 20 6", "3", "a =", "1", "a =", "1", "b =", "2", "1", "ans =", "4", "5 2", "Unrecognized function or variable 'z'."]);
+});
+
+test("varargin's values are copies where the function, or one nested in it, can change or keep them", () => {
+  assert.deepEqual(run([
+    "x = [1 2]; first(x); disp(x), nest(x); disp(x), h = keep(x); x(1) = 9; disp(h())",
+    "c = {[1 2]}; first(c{1}), disp(c{1}), first(c{:}), disp(c{1}), s.a = [1 2]; field(s), disp(s.a)",
+    "function first(varargin)", "varargin{1}(1) = 9;", "end",
+    "function field(varargin)", "varargin{1}.a(1) = 9;", "end",
+    "function nest(varargin)", "n(); function n(), varargin{1}(1) = 9; end", "end",
+    "function h = keep(varargin)", "h = @readfirst; function y = readfirst(), y = varargin{1}; end", "end",
+  ]), Array(6).fill("1 2"));
+});
+
+test("load assigns a variable that is global here as the global, and brings a file's global in as one", () => {
+  assert.deepEqual(run([
+    "A = [1 2]; save('local.mat', 'A'); clear A; global A; A = 42; load('local.mat', 'A'); save('copy.mat', 'A'); s = load('copy.mat'); disp(s.A)",
+    "w = whos('A'); disp(w.size), disp(A), show()",
+    "function show()", "global A; disp(A)", "end",
+  ]), ["1 2", "1 2", "1 2", "1 2"]);
+  const dir = mkdtempSync(join(tmpdir(), "sb-scopes-"));
+  try {
+    const go = (text: string) => {
+      const r = spawnSync(process.execPath, [cli, "--matlab", "-c", text], { cwd: dir, encoding: "utf8" });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      return r.stdout.trim().split(/\s+/);
+    };
+    go("global A; A = 42; save('source.mat', 'A'); B = 1; save('plain.mat', 'B')");
+    assert.deepEqual(go("load('source.mat'); w = whos('A'); disp(w.('global')); save('copy.mat', 'A'); w = whos('-file', 'copy.mat'); disp(w.('global'))\nshow()\nfunction show(), global A; disp(A), end"), ["1", "1", "42"]);
+    assert.deepEqual(go("load('plain.mat'); w = whos('B'); disp(w.('global'))"), ["0"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("nested functions use and change name-value arguments", () => {
   assert.deepEqual(run([
     "disp([f(1, X=42) f(1)]), disp(g(1, F=[1 2]))",

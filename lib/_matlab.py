@@ -2582,6 +2582,11 @@ def cps(vals):
     return [cp(v) for v in vals]
 
 
+def cp_def(v):
+    """cp of an argument or an output, which may not have a value: left out of the call, or not assigned"""
+    return v if type(v) is Undef else cp(v)
+
+
 def own(v, held):
     """v, copied when it is one of the values held elsewhere: an output that is still the caller's argument"""
     if type(v) is not float:
@@ -12162,7 +12167,7 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
         return NOVAL
     if name in ("load", "save"):
         import _matlab_mat
-        return _matlab_mat.load(ns, args, nargout) if name == "load" else _matlab_mat.save(ns, args, decl)
+        return _matlab_mat.load(ns, args, nargout, decl) if name == "load" else _matlab_mat.save(ns, args, decl)
     raise _undefined(name)
 
 

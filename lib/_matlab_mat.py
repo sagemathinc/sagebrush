@@ -676,7 +676,16 @@ def _set(ns, name, v):
     ns["_k_" + name if name in _m._PYKW else name] = v
 
 
-def load(ns, args, nargout):
+def load(ns, args, nargout, decl=None):
+    base = "__name__" in ns
+
+    def put(n, v, g=False):
+        # (a variable that is global here is assigned as such; one the file has as global is one in the base workspace)
+        if g and base:
+            _m.global_decl(n)
+        if g or decl and n in decl[0] or base and n in _m._base_globals:
+            _m.global_set(n, v)
+        _set(ns, n, v)
     flags, words, exprs, _ = _words("load", args, _LOAD_OPTIONS)
     fname = words[0] if words else "matlab.mat"
     # (a name without an extension is that name's .mat file; the file of the very name only if there is none)
@@ -685,9 +694,9 @@ def load(ns, args, nargout):
         value = _read_ascii(fname, data)
         if nargout >= 1:
             return value
-        base = fname[fname.rfind("/") + 1:]
-        var = _m._re.sub(r"[^A-Za-z0-9_]", "_", base[:base.rfind(".")] if base.rfind(".") > 0 else base)
-        _set(ns, var if var[:1].isalpha() else "X" + var, value)
+        last = fname[fname.rfind("/") + 1:]
+        var = _m._re.sub(r"[^A-Za-z0-9_]", "_", last[:last.rfind(".")] if last.rfind(".") > 0 else last)
+        put(var if var[:1].isalpha() else "X" + var, value)
         return _m.NOVAL
     try:
         found = {}
@@ -701,9 +710,7 @@ def load(ns, args, nargout):
     if nargout >= 1:
         return _m._struct1({n: v for n, v, _ in got})
     for n, v, g in got:
-        if g:
-            _m.global_set(n, v)
-        _set(ns, n, v)
+        put(n, v, g)
     return _m.NOVAL
 
 
