@@ -52,6 +52,7 @@ async function runWith(answer, { waitMs = 20_000 } = {}) {
       if (b.op === "version") waits.push({ before: seen.length, token: b.token }), sockets.add(req.socket);
       else seen.push({ op: b.op, fixture: b.fixture, run: b.run, token: b.token });
       const a = answer(b.op, b.fixture, waits.length);
+      if (a.hang) return;
       res.writeHead(a.status ?? 200, { "content-type": "application/json" });
       res.end(typeof a.body === "string" ? a.body : JSON.stringify({ op: b.op, fixture: b.fixture, run: b.run, name: "doc:x:y", version: a.version ?? VERSION, driver, result: a.body }));
     });
@@ -114,6 +115,16 @@ const answer = (over) => (op, f, n) => over(op, f, n) ?? { body: op === "run" ? 
   ok(r4.code === 0 && r4.rec.wait.agreed === false && r4.rec.wait.answers.length > 1 && r4.rec.wait.ms <= 20_000, `wait: past it, the fixtures' own answers decide: PASS when each is the expected version's (exit ${r4.code})`);
   const r5 = await runWith(answer((op, f) => (op === "version" || (op === "run" && f === "f1") ? { version: "old-version", body: op === "run" ? goodRun(f) : null } : null)), { waitMs: 200 });
   closedFail(r5, "wait: one fixture still answered by the old version", /every response carries the expected deployment version/);
+  // (a request nobody answers is cut off at the wait's end, not after a request's own 10 s)
+  const r7 = await runWith(answer((op, f, n) => (op !== "version" ? null : n < 4 ? { status: 404, body: "" } : { hang: true })), { waitMs: 1500 });
+  ok(r7.code === 0 && r7.rec.wait.agreed === false && r7.rec.wait.answers.length === 4 && /Timeout/.test(r7.rec.wait.answers[3].transport_error) && r7.rec.wait.ms < 5000, `wait: an unanswered request ends with the wait (${JSON.stringify(r7.rec?.wait)})`);
+  // (the route's limit, 60 a minute from one address: in any minute at most the fixtures' requests, each with a clean-up,
+  //  the canary's first, and polls at the faster of the two runners' paces)
+  const source = (f) => readFileSync(join(here, f), "utf8"), num = (s, re) => Number(re.exec(s)?.[1]?.replace("_", ""));
+  const pace = Math.min(num(source("dev-dbsize-probe.mjs"), /WAIT_POLL_MS \?\? (\d+)/), num(source("dev-purge-canary.mjs"), /POLL_MS \?\? (\d+)/));
+  const limit = num(source("../site/cloudflare.config.ts"), /SYNC_PREAUTH: bindings\.rateLimit\(\{[^}]*limit: (\d+), period: 60 /);
+  const most = 3 * Object.keys(SPECS).length + 1 + Math.floor(60_000 / pace) + 1;
+  ok(limit > 0 && pace > 0 && most <= limit, `the two runners, one after the other, stay within the route's limit: at most ${most} requests in any minute, of ${limit}`);
   // (agreed, then one old answer to a fixture all the same: still a FAIL)
   const r6 = await runWith(answer((op, f) => (op === "check" && f === "f3" ? { version: "old-version", body: goodCheck } : null)));
   closedFail(r6, "wait: agreed, then an old answer", /every response carries the expected deployment version/);

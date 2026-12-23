@@ -15,7 +15,7 @@
 //
 // A new version takes a while to answer everywhere: before the first fixture the
 // runner asks which version answers (op `version`, which reaches no object) until
-// AGREE answers in a row are EXPECT_VERSION's, for up to about a minute.  The wait
+// AGREE answers in a row are EXPECT_VERSION's, for a minute at most.  The wait
 // only delays: past it the fixtures run all the same, and the finding that every
 // answer carried the expected version decides.
 //
@@ -32,8 +32,8 @@ import { SPECS, evaluate } from "./size-fixture.mts";
 const PATH = "/api/sync/dev/size-probe";
 const RUN_DEADLINE_MS = 300_000;
 const SMALL_DEADLINE_MS = 60_000;
-// (the wait for the new version: every WAIT_POLL_MS, at most 20 requests in WAIT_MS; the route takes 60 a minute from
-//  one address, and the fixtures' own and the purge canary's come right after.  WAIT_MS and WAIT_POLL_MS in the environment are for tests)
+// (the wait for the new version: every WAIT_POLL_MS, WAIT_MS at most, a last request cut off there; the route takes 60 a
+//  minute from one address, and the fixtures' own and the purge canary's come right after: test-probe-runner.mjs adds them up.  WAIT_MS and WAIT_POLL_MS in the environment are for tests)
 const AGREE = 5, WAIT_MS = Number(process.env.WAIT_MS ?? 60_000), WAIT_POLL_MS = Number(process.env.WAIT_POLL_MS ?? 3000), WAIT_DEADLINE_MS = 10_000;
 const token = process.env.DEV_AUTH_TOKEN ?? "";
 const origin = process.env.PROBE_ORIGIN ?? "https://dev.sagebrush.space";
@@ -108,14 +108,15 @@ async function call(op, fixture, deadline) {
 async function waitForVersion() {
   const t0 = performance.now(), answers = record.wait.answers;
   for (let row = 0; ; await new Promise((r) => setTimeout(r, WAIT_POLL_MS))) {
-    const r = await send("version", fixtures[0], WAIT_DEADLINE_MS, { connection: "close" });
+    const left = Math.max(1, Math.floor(WAIT_MS - (performance.now() - t0)));
+    const r = await send("version", fixtures[0], Math.min(WAIT_DEADLINE_MS, left), { connection: "close" });
     const version = r.status === 200 ? r.json?.version ?? null : null;
     answers.push({ at: r.at, wall_ms: r.wall_ms, status: r.status ?? null, version, ...(r.transport_error ? { transport_error: r.transport_error } : {}) });
     row = version === expectVersion ? row + 1 : 0;
     record.wait.agreed = row >= AGREE;
     record.wait.ms = Math.round(performance.now() - t0);
     save();
-    if (record.wait.agreed || record.wait.ms + WAIT_POLL_MS > WAIT_MS) return;
+    if (record.wait.agreed || record.wait.ms + WAIT_POLL_MS >= WAIT_MS) return;
   }
 }
 await waitForVersion();

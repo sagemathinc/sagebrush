@@ -22,6 +22,8 @@ const SPECIAL_JS = new Set("^$\\.*+?()[]{}|/".split(""));
 
 // Python's str.isspace() characters (\s of a str pattern), and \w's
 const SPACE = "\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+// (verbose mode skips only these, of a str pattern or a bytes one: Lib/re/_constants.py's WHITESPACE)
+const VERBOSE_SPACE = " \t\n\r\v\f";
 // (IGNORECASE: CPython's re also makes I, i, U+0130 and U+0131 one class,
 // from re._casefix; JS's simple case folding joins only I and i)
 const DOTTED_I = "Ii\\u0130\\u0131";
@@ -98,14 +100,15 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
   const groups: { g: number; behind: boolean; at: number }[] = [];
   // What a repeat would repeat, as CPython's parser sees it: nothing (the
   // start of the pattern, a group or a branch), an AT code (^ $ \A \Z \b
-  // \B), a repeat (and whether its ? was read), or any other item
+  // \B), a repeat (repEnd: where it ends, its ? or + only right there, not
+  // after verbose mode's whitespace or a comment; -1 once it is read), or
+  // any other item
   let last: "none" | "at" | "rep" | "item" = "none";
-  let lazyRead = false;
+  let repEnd = -1;
   const repeat = (at: number) => {
     if (last === "none" || last === "at") perr("nothing to repeat", at);
     if (last === "rep") perr("multiple repeat", at);
     last = "rep";
-    lazyRead = false;
   };
   // A literal character under IGNORECASE (JS's i flag folds by Unicode, so
   // ASCII and bytes patterns never have it: their letters are written as
@@ -142,12 +145,16 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
   while (i < p.length) {
     const c = p[i];
     if (verbose && !inClass) {
-      if (/\s/.test(c)) {
+      if (VERBOSE_SPACE.includes(c)) {
         i++;
         continue;
       }
       if (c === "#") {
-        while (i < p.length && p[i] !== "\n") i++;
+        // (by CPython's tokens: an escaped newline doesn't end the comment)
+        while (i < p.length && p[i] !== "\n") {
+          if (p[i] === "\\" && i + 1 === p.length) perr("bad escape (end of pattern)", i);
+          i += p[i] === "\\" ? 2 : 1;
+        }
         continue;
       }
     }
@@ -279,7 +286,7 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
         if (open.has(g)) perr("cannot refer to an open group", esc);
         if (behind >= 0 && g > behind) perr("cannot refer to group defined in the same lookbehind subpattern", i);
         if (asc() && cur & I) raise(T.NotImplementedError, "IGNORECASE backreferences in ASCII or bytes patterns are not supported");
-        out += `\\${g}`;
+        out += `(?:\\${g})`; // (grouped: a digit written after it, as in (?x)(a)\1 2 or \1\x32, is not part of its number)
         continue;
       }
       if (/[A-Za-z]/.test(d)) perr(`bad escape \\${d}`, esc);
@@ -371,15 +378,19 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
         if (hi < lo) perr("min repeat greater than max repeat", i + 1);
         out += q[2] === undefined ? `{${lo}}` : `{${lo},${hi === Infinity ? "" : hi}}`;
         i += q[0].length;
+        repEnd = i;
         continue;
       }
       case "*":
       case "+":
       case "?":
-        if (last === "rep" && !lazyRead && c !== "*") {
+        if (i === repEnd && c !== "*") {
           if (c === "+") raise(T.NotImplementedError, "possessive repeats (*+, ++, ?+ and {m,n}+) are not supported");
-          lazyRead = true;
-        } else repeat(i);
+          repEnd = -1;
+        } else {
+          repeat(i);
+          repEnd = i + 1;
+        }
         out += c;
         i++;
         continue;
@@ -408,6 +419,8 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
           const at = (rx: RegExp) => ((rx.lastIndex = i), rx.exec(p));
           if ((g = at(/\(\?P<([A-Za-z_]\w*)>/y))) {
             ngroups++;
+            // (JS allows a name again in another alternative; CPython never does)
+            if (byName.has(g[1])) perr(`redefinition of group name '${g[1]}' as group ${ngroups}; was group ${byName.get(g[1])}`, i + 4);
             byName.set(g[1], ngroups);
             open.add(ngroups);
             groups.push({ g: ngroups, behind: false, at: i });
@@ -430,10 +443,18 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
             last = "item";
             continue;
           }
-          if ((g = at(/\(\?#[^)]*\)/y))) {
-            i += g[0].length;
-            last = before;
-            continue;
+          if (p.startsWith("(?#", i)) {
+            // (by CPython's tokens: an escaped ) doesn't end it; in one that never ends, a lone \ at the pattern's end
+            // is refused first)
+            let k = i + 3;
+            while (k < p.length && p[k] !== ")") k += p[k] === "\\" ? 2 : 1;
+            if (k < p.length) {
+              i = k + 1;
+              last = before;
+              continue;
+            }
+            if (k > p.length) perr("bad escape (end of pattern)", p.length - 1);
+            perr("missing ), unterminated comment", i);
           }
           if ((g = at(/\(\?(=|!|<=|<!)/y))) {
             // (a look-behind: the groups before it, for CPython's
@@ -842,7 +863,7 @@ const ownBuffer = (repl: any): boolean => {
 // too; the view given back by its release, PyBuffer_Release, when the caller is done with it)
 // (the bytes read from the export's memory when asked, read(): a join acquires every export first and reads them after, so
 // an export whose memory a later one changes is read as it is then, as CPython's join reads its buffers)
-function acquireExport(repl: any, flags: number): { read: () => Uint8Array; release: () => void } {
+export function acquireExport(repl: any, flags: number): { read: () => Uint8Array; release: () => void; view: any } {
   const view = O.lookupSpecial(repl, "__buffer__")(repl, flags);
   if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
   const b = flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view);
@@ -852,6 +873,7 @@ function acquireExport(repl: any, flags: number): { read: () => Uint8Array; rele
   return {
     read: () => b.slice(),
     release: () => releaseExport(repl, view),
+    view,
   };
 }
 function exportBytes(repl: any, flags: number): Uint8Array {
