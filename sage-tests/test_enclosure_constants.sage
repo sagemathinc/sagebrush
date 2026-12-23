@@ -17,3 +17,7 @@ for p, w in ((1/3, 0), (22/7, 1/1000), (-5/4, 1/7), (100, 3)):
             for r, t in ((f(i, c), f(F(p), y)), (f(c, i), f(y, F(p))), (abs(f(i, c)), abs(f(F(p), y).center().exact_rational()))):
                 r = RIF(r); t = F(t).center().exact_rational(); count += 1; bad += not (r.lower().exact_rational() <= t <= r.upper().exact_rational())
 print(count, bad)
+
+# An enclosure is not a floating-point number, beside a constant or not.
+print([[e in F for F in (RR, RDF, RealField(100), CC)]
+       for e in (RIF(3, 4), RIF(3, 4) + pi, sqrt(2)*RIF(3, 4), SR(RIF(3, 4)), RBF(2, 0.5) + sqrt(3))])

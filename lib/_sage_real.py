@@ -25,6 +25,7 @@ def _is_symbolic(other, include_i=False):
 class _EnclosureAtom:
     """The mark of _sage_expr_enclosure's symbolic atoms, for tests that don't load it."""
     __slots__ = ()
+    _is_enclosure = True  # (RR, CC: x in them is False, an enclosure isn't a floating-point number)
 
 
 def _enclosed(x):
@@ -43,6 +44,7 @@ class _Enclosure:
     __slots__ = ()
     _complex = False
     _ball = False
+    _is_enclosure = True
 
     def is_zero(self):
         return not self
@@ -1633,6 +1635,8 @@ class RealField_(_ParentMethods):
         return _to_real(self, x, base)
 
     def __contains__(self, x):
+        if getattr(x, "_is_enclosure", False):
+            return False
         try:
             self(x)
             return True
@@ -4622,7 +4626,7 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
 def _complex_contains(field, x):
     # Explicit conversion also accepts strings and lifts of residues.
     # Neither makes these elements of a complex field.
-    if isinstance(x, (str, bytes, RealIntervalElement)):
+    if isinstance(x, (str, bytes)) or getattr(x, "_is_enclosure", False):
         return False
     if hasattr(x, "constant_coefficient") and hasattr(x, "is_constant"):
         return x.is_constant() and _complex_contains(field, x.constant_coefficient())
