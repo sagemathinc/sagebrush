@@ -315,12 +315,19 @@ for out, err, *second in json.loads(sys.argv[2]):
     ["", 'Error in foo("x", 1 + 3) : bad\n', "Error: bad\n"],
     ["", "Error in foo(inner) : bad\n", "Error: bad\n"], ["", "Error in x + 2i : bad\n", "Error: bad\n"],
     ["", "Error in `names<-`(`*tmp*`, value = zz) : bad\nCalls: foo\n", "Error: bad\n"],
+    // (a warning at once; more than ten warnings, which R only counts; a report after an unfinished line and one after an error)
+    ["", "Warning in inner(zz) : bad\nWarning in inner(zz) :\n  worse\n", "Warning: bad\nWarning: worse\n"],
+    ["", "There were 12 warnings (use warnings() to see them)\n", "There were 12 warnings (use warnings() to see them)\n"],
+    ["", "checking Warning message:\nIn inner(zz) : bad\n", "checking Warning message:\nbad \n"],
+    ["", "Error in inner(zz) : bad\nIn addition: Warning messages:\n1: In inner(zz) : one\n2: In inner(zz) : two\n", "Error: bad\nIn addition: Warning messages:\n1: one \n2: two \n"],
     ["In data : missing\n", "", "In data : missing\n"],
     // (a help page: its topic and package)
     ["[1] 1\nsolve     package:base     R Documentation\n\n_\bA\n\n     text\n", "", "[1] 1\n[help page: solve, package base]\n"],
     ["Help files with alias or title matching \u2018solve\u2019 using fuzzy\nmatching:\n\nu::v   W\n", "", "[help search: solve]\n"],
   ];
-  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""]];
+  const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""],
+    // (warnings' headers that no masking reached: a report or an immediate header in printed output, or one after an unfinished line)
+    ["Warning message:\nIn inner(zz) : bad\n", ""], ["Warning messages:\n1: In foo(\"x\", 1 + (0+2i)) : fine\n2: In inner(zz) :\n  bad\n", ""], ["", "checking Warning in inner(zz) : bad\n"]];
   // (a help page in a case whose last call doesn't ask for one: what the case prints after it would be lost)
   const page = "solve     package:base     R Documentation\n\n[1] 42\n";
   const b = copyCorpus();

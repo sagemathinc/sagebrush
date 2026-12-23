@@ -206,6 +206,9 @@ WARNING_REPORT = re.compile(r"(?:In addition: )?Warning message(s?):\n")
 WARNING_HEADER = re.compile(r"In " + CALL + r" :(?: |\n  )")
 # (options(warn = 1), or warning(immediate. = TRUE); one without a call is "Warning: <message>")
 WARNING_NOW = re.compile(r"(?m)^Warning in " + CALL + r" :(?: |\n  )")
+# (the same two for the last check, foreign_warnings: wherever they stand)
+WARNING_ANYWHERE = re.compile(r"\bWarning in " + CALL + r" :(?: |\n  )")
+WARNING_LINE = re.compile(r"(?m)^(?: *\d+: )?In " + CALL + r" :(?: |\n  )")
 # (rlang's error header, the lines of its message, and its backtrace, which lists calls inside packages)
 BACKTRACE = re.compile(r"(?m)^(Error(?: in [^\n]*)?:\n(?:(?!Error\b|Backtrace:$)[^\n]*\n)+?)Backtrace:\n(?: [^\n]*\n)*")
 REPORT_END = re.compile(r"(?m)^(?:Error\b|In addition: |Warning message|Execution halted$)")
@@ -576,6 +579,17 @@ def _notation(code, call):
     return f.endswith(VECTORS) and _is_value(arguments) or f in ("c", "list") and _own_arguments(arguments, mine, False)
 
 
+def foreign_warnings(code, text):
+    """The headers of text's warnings that name a call that isn't the program's.  It looks at the text as it is to be
+    recorded and doesn't rely on how plain_headers() took it apart: each header of a report, numbered or not, and each
+    immediate one, also after an unfinished line."""
+    found = [m for m in WARNING_ANYWHERE.finditer(text)]
+    for m in WARNING_REPORT.finditer(text):
+        end = REPORT_END.search(text, m.end())
+        found += WARNING_LINE.finditer(text, m.end(), end.start() if end else len(text))
+    return [m for m in found if not _own_header(code, m)]
+
+
 def shows_r_source(code, stdout, stderr=""):
     """Whether a recorded case still may show source of one of R's own functions: a printed function's marks, a header or
     a printed condition with a call that isn't the program's, or such a call anywhere in its printed output."""
@@ -589,8 +603,7 @@ def shows_r_source(code, stdout, stderr=""):
         any(not _own_header(code, m) for h in (ERROR_HEADER, WARNING_NOW) for m in h.finditer(both)) or \
         re.search(r"(?m)^Backtrace:$", stderr) is not None and not any(re.search(r"(?m)^Backtrace:$", x) for x in _strings(code)) or \
         _writes_header(code, "Backtrace") and BACKTRACE.search(stderr) is not None or \
-        _writes_header(code, "Warning message") and any(
-            not _own_header(code, h) for m in WARNING_REPORT.finditer(stderr) for h in re.finditer(r"(?m)^(?: ?\d+: )?" + WARNING_HEADER.pattern, stderr[m.end():])) or \
+        bool(foreign_warnings(code, stdout) or foreign_warnings(code, stderr)) or \
         any(not own_call(code, c, False) and not _notation(code, c) for c in shown_calls(stdout))
 
 
