@@ -76,10 +76,12 @@ try {
   check(await until("pilot.agents[0].thread.entries.some(e => e.kind === 'user' && e.text === 'And the changelog')", 30000), "the queued message is sent when the turn ends");
   // (a message from another agent: one line (who, its first line, when); a click shows all of it and where it went; the
   //  other agent's name opens that agent's chat)
+  // At 20x even a short delay before the next CDP read can age the message by seconds.
+  await ev("pilot.speed = 0");
   await ev("pilot.postMessage('test-fixer', 'docs-writer', 'I renamed parse() to parseList()\\n\\nPlease update the README example and the two snippets in docs/usage.md.')");
   check(await until("!!document.querySelector('.pc-msg.in')"), "a message from another agent is shown");
   const line = await ev("document.querySelector('.pc-msg.in .pc-line').textContent.replace(/\\s+/g, ' ').trim()");
-  check(/test-fixer/.test(line) && /I renamed parse\(\) to parseList\(\) …/.test(line) && /(just now|min ago)/.test(line) && !/docs\/usage/.test(line), "…as one line: who, the subject, when", line);
+  check(/test-fixer/.test(line) && /I renamed parse\(\) to parseList\(\) …/.test(line) && line.endsWith("just now") && !/docs\/usage/.test(line), "…as one line: who, the subject, when", line);
   check(await ev("!document.querySelector('.pc-msg.in .pc-reply') && !/Delivered|Recorded/.test(document.querySelector('.pc-msg.in').textContent)"), "…no Reply button, no delivery line");
   await ev("document.querySelector('.pc-msg.in .pc-subj').click()");
   check(await until("/docs\\/usage\\.md/.test(document.querySelector('.pc-msg.in .pc-msg-body')?.textContent ?? '') && /relay \\(across hosts\\)/.test(document.querySelector('.pc-msg.in .pc-meta').textContent)"), "a click shows the whole text, its route and ids");
@@ -94,6 +96,8 @@ try {
   await ev("document.querySelector('.pc-msg.in time').click()");
   check(await until(`document.querySelector('.pc-msg.in time').textContent !== ${JSON.stringify(rel)} && /\\d:\\d\\d/.test(document.querySelector('.pc-msg.in time').textContent)`), "a click on a time shows clock times", rel);
   await ev("document.querySelector('.pc-msg.in time').click()");
+  check(await ev("document.querySelector('.pc-msg.in time').textContent === 'just now'"), "back to relative time for the new message");
+  await ev("pilot.speed = 20");
   // (scrolled up while the agent writes: the pane keeps its place and offers New activity; at the bottom it follows)
   await ev("(() => { const f = document.querySelector('.pc-compose'); f.pcSet('One more pass over the docs'); f.requestSubmit(); })()");
   await until("pilot.agents[0].status === 'working'");
