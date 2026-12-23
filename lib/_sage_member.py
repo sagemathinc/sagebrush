@@ -82,6 +82,8 @@ def number_field_member(K, x):
         return True
     if x is None or isinstance(x, (str, bytes, list, tuple, dict)):
         return False
+    if type(x).__name__ in ("Vector", "FFVector"):
+        return False  # (K(v) reads v as coordinates, but v isn't a number)
     kind, c = _layer(x)
     if kind is not None:
         return kind == "constant" and not _is_a(x, _SERIES) and c in K

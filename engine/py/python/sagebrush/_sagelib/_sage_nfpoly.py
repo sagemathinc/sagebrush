@@ -644,7 +644,8 @@ class Polynomial_nf:
         # an element of a cyclotomic field inside R's does)
         import _sage_nf
         if (isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base)
-                or _sage_nf._is_quotient_element(b)):
+                or _sage_nf._is_quotient_element(b) or _is_vector(b) or type(b).__name__ == "Polynomial_ff"):
+            # (K(v) and K(f) convert a vector's coordinates or residue coefficients; arithmetic doesn't)
             return None
         try:
             return Polynomial_nf(R, [R._base(b)])

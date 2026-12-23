@@ -1348,7 +1348,7 @@ def _point(f, args, kwds, one_value=False):
         v = v[0] if v else None
     elif one_value and kwds.get(name) is not None:
         raise TypeError("the value of %s is given twice" % name)
-    if isinstance(v, (list, tuple, dict)):
+    if isinstance(v, (list, tuple, dict)) and not _is_vector(v):
         raise TypeError("unable to evaluate a polynomial at %r" % (v,))
     return v
 

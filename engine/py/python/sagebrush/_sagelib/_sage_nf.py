@@ -1708,6 +1708,9 @@ class NumberFieldElement(_RationalValue):
         if _is_nf_polynomial(other):
             # (K(f) converts a constant f, but arithmetic with f is in f's ring)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
+        if type(other).__name__ in ("Vector", "FFVector", "PolynomialInexact", "Polynomial_ff"):
+            # (K(v) and K(f) convert coordinates or coefficients, but arithmetic is the vector's or the polynomial's)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
         if type(self._K) is NumberField_absolute and _is_rational_polynomial(other):
             # (K(f) is f at the generator, but arithmetic with f is in K[x]: x + a was 2*a)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))

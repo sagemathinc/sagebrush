@@ -1011,6 +1011,7 @@ SHIM_NAMES = {
     'laplacian': '_sage_manifolds',
     'latex_examples': '_sage_expr',
     'latex_extra_preamble': '_sage_expr',
+    'nf_meets_residues': '_sage_ff',
     'nice_ticks': 'sage_plot3d',
     'nintegral': '_sage_expr',
     'nintegrate': '_sage_expr',

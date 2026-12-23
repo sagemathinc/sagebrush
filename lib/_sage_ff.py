@@ -4876,6 +4876,13 @@ def _is_ff_base(base):
     return isinstance(base, (IntegerModRing_, FiniteField_ext))
 
 
+def nf_meets_residues(x, B):
+    """Whether x is an element of or a polynomial over a number field and B a
+    finite field or Z/n: GF(5)(K(1)) converts a rational x, but the two have no
+    ring in common (K(1)*q for q in GF(5)[q] was q)."""
+    return type(x).__name__ in ("NumberFieldElement", "Polynomial_nf") and _is_ff_base(B)
+
+
 class Polynomial_ff:
     """A polynomial over GF(q) or Z/nZ.
 
@@ -5131,6 +5138,8 @@ class Polynomial_ff:
             if not hasattr(b, "variable_name") or b.variable_name() != R._name:
                 return None
             return R(b)
+        if nf_meets_residues(b, R._base):
+            return None
         try:
             return Polynomial_ff(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -5452,7 +5461,10 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^3 + 1).quo_rem(x + 2)
             (x^2 + 5*x + 4, 0)
         """
-        b = self._coerce(b)
+        c = self._coerce(b)
+        if c is None:
+            _no_coercion("//", self, b)
+        b = c
         la, lb = _flen(self), _flen(b)
         if not lb:
             raise ZeroDivisionError("division by zero polynomial")

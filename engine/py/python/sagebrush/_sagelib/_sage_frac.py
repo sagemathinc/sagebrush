@@ -258,6 +258,12 @@ def _foreign_nf_operand(o, R):
     return kb is not k and nf(kb) and not _is_zero_elt(o)
 
 
+def _nf_meets_residues(o, R):
+    """_sage_ff.nf_meets_residues for the base of the polynomial ring R."""
+    from _sage_ff import nf_meets_residues
+    return nf_meets_residues(o, R.base_ring())
+
+
 def _over_zz(R):
     from _sage_poly import ZZ
     return getattr(R, "_base", None) is ZZ
@@ -436,7 +442,7 @@ class FractionFieldElement:
             # a rational number in Frac(ZZ[x]): F(x) + 1/2 is (2*x + 1)/2
             q = _F(o)
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
-        if _foreign_nf_operand(o, R):
+        if _foreign_nf_operand(o, R) or _nf_meets_residues(o, R):
             return None
         try:
             return FractionFieldElement(R(o), R(1), False)
@@ -1495,7 +1501,7 @@ class QuotientElement:
         if type(self._S) is QuotientRing_ and _is_absolute_nf_element(o) and not _nf_base(self._S):
             # (Sage computes in K[X]/(f), which is not here: Q(a) or K(w) names the parent)
             return None
-        if _nowhere_in_common(self._S, o):
+        if _nowhere_in_common(self._S, o) or _nf_meets_residues(o, self._S._R):
             return None
         try:
             return self._S(o)

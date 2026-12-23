@@ -553,7 +553,7 @@ def _foreign_nf_ring(o, B):
 
 def _foreign_field(K, B):
     """Whether the number field K has no coercion into the base B, where B is
-    QQ, ZZ, a p-adic ring or another number field: their conversion takes a
+    QQ, ZZ, a p-adic ring, a finite field, Z/n or another number field: their conversion takes a
     rational element of K (K2(x), QQ(x), Qp(x)), but mixed arithmetic is
     coercion, which refuses it, as Sage (u + L(3) over K[[u]] or Qp(5)[[u]] is
     a TypeError; over QQ[[u]] or ZZ[[u]] Sage's pushout into L is #3761, a
@@ -561,7 +561,10 @@ def _foreign_field(K, B):
     if K is B:
         return False
     sa = _sa()
-    return B is sa.QQ or B is sa.ZZ or _number_field(B) or _is_padic(B)
+    if B is sa.QQ or B is sa.ZZ or _number_field(B) or _is_padic(B):
+        return True
+    from _sage_ff import _is_ff_base
+    return _is_ff_base(B)
 
 
 def _number_field(K):

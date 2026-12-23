@@ -1121,6 +1121,14 @@ def _eval_string(R, s):
 
 # ------------------------------------------------------------------ elements
 
+def _apart_residues(o, B):
+    """_sage_ff.nf_meets_residues, which is loaded only when o is over a number field."""
+    if type(o).__name__ not in ("NumberFieldElement", "Polynomial_nf"):
+        return False
+    from _sage_ff import nf_meets_residues
+    return nf_meets_residues(o, B)
+
+
 class MPolynomial:
     """A polynomial in several variables.
 
@@ -1654,6 +1662,8 @@ class MPolynomial:
                 return _map_vars(o, R)
             except TypeError:
                 return None
+        if _apart_residues(o, R._base):
+            return None
         try:
             return R(o)
         except (TypeError, ValueError, ZeroDivisionError, ArithmeticError):
@@ -1798,6 +1808,8 @@ class MPolynomial:
     def __rtruediv__(self, o):
         if not self._d:
             raise ZeroDivisionError()
+        if _apart_residues(o, self._ring._base):
+            return NotImplemented
         return self._ring.fraction_field()(self._ring(o), self)
 
     def __floordiv__(self, o):
@@ -4143,6 +4155,8 @@ class MFraction:
         if isinstance(o, MFraction):
             return o
         R = self._num._ring
+        if type(o).__name__ == "Polynomial_nf" and _apart_residues(o, R._base):
+            return None  # (a number field's element converts when rational, as in Sage)
         if isinstance(o, MPolynomial):
             return MFraction(o, R.one(), False)
         try:
@@ -4186,7 +4200,7 @@ class MFraction:
 
     def __rtruediv__(self, o):
         o = self._coerce(o)
-        return o / self
+        return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
         n = int(n)
