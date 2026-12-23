@@ -23,14 +23,23 @@ from .rxread import KEPT, Reading
 # Rill's own limits, measured as regex.py's are
 MAX_READ = 2 * 10 ** 7  # characters one call reads, going back over the text included
 EACH = 15               # what one search costs, in characters: its call and set-up, about 1.5 microseconds
-LOOKED_UP = 2           # and each of a text's once no more kinds are kept (rxread.KEPT), besides the one it is
+# and each of a text's once no more kinds are kept (rxread.KEPT), besides the one it is.  Measured (CPython 3.14, one
+# core, the best of 5 passes over 140,000 different characters, "(.|..)*x"): 0.31 microseconds to look one up, 0.04
+# where its kind is kept.  A character stands for 0.1 microseconds in MAX_READ, so one looked up is 3 of them
+LOOKED_UP = 2
 HELD_BYTES = 5 << 23    # what the patterns of a call can hold, reserved by the caller (40 MB: rxread.py)
 
 
 def text_bytes(s):
     """What searching s holds besides: a mark for each character, and two copies of it as kinds of characters while the
-    second is made; where it isn't ASCII, a kind can take as much as a character."""
-    return len(s) * (4 if s.isascii() else 13) + 100
+    second is made; where it isn't ASCII, a kind can take as much as a character.
+
+    The bounds are what these copies can take: for ASCII a byte each, the text without its last line end, the kinds,
+    and the kinds with their two ends (3), and the marks (1); else 4 bytes each for the three copies, and the marks
+    (13).  Measured as the peak Python allocates in mark() (tracemalloc, CPython 3.14, 300,001 characters, the kinds
+    already known): 3.0 bytes a character for ASCII; 6.0 for characters past U+FFFF, 8.0 with 600 kinds of them.  Short
+    texts took 133 to 189 bytes."""
+    return len(s) * (4 if s.isascii() else 13) + 200
 
 
 class Span:
