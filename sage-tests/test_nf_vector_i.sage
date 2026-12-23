@@ -62,3 +62,15 @@ print([a^2 == I, a^2 == i, i == a^2, a^2 == w^2, w^2 == a^2, b^2 == -i, b^2 == i
 # a multiple of i over a relative extension of QQ[i]
 K = QuadraticField(-1, 'i'); y = polygen(K, 'y'); R = K.extension(y^2 - 2, 'r'); r = R.gen()
 print([I*R(2) == 2*I, R(2)*I == 2*I, 2*I == I*R(2), R(K.gen())*2 == 2*I, R(2)*I == I, R(3) + I*R(2) == 3 + 2*I, I*R(2), r*I == I*r, (1 + 2*I)*r == r + 2*I*r])
+
+# a field embedded by a symbolic root: sets of its elements, and the sign of that root
+for D in (2, 3, 5, 10^40 + 1):
+    for s in (1, -1):
+        for e in (s*sqrt(D), s*QQbar(D).sqrt(), s*CC(D).sqrt()):
+            a = QuadraticField(D, 'a', embedding=e).gen(); b = a/3 + 1
+            print(len({a, -a}), len({a, a + 0, b, b*1}), {a: 1}[a + a - a], a in {a, -a}, len({b, -b, 1/b}))
+for f, e in ((x^2 - x - 1, (1 - sqrt(5))/2), (2*x^2 + 2*x - 1, (-1 - sqrt(3))/2), (x^2 + x + 1, (-1 - sqrt(-3))/2), (4*x^2 + 4*x + 3, (-1 - I*sqrt(2))/2)):
+    a = NumberField(f, 'a', embedding=e).gen()
+    print(len({a, -a, a + 1}), hash(a) == hash(a + 0), len({a, a.parent()(1), 1}))
+for z in (QQbar(I), QQbar(1), AA(1), AA(-3)):
+    print(z, [(bool(z < o), bool(z <= o), bool(z > o), bool(z >= o), bool(o < z), bool(o >= z)) for o in (1^I, 1^(I/2))])

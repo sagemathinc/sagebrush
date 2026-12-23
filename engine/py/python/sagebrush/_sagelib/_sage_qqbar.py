@@ -1284,6 +1284,8 @@ class AlgebraicNumber:
 
     def _foreign(self, o):
         # (a symbolic expression, or what is no algebraic number: it has its say, an array one answer for each value)
+        if type(o).__name__ == "Expression" and o._unit_power():
+            return False  # (1^I compares as 1, _cmp)
         return _symbolic(o) or self._coerce(o) is None
 
     def __lt__(self, o): return NotImplemented if self._foreign(o) else self._cmp(o) < 0

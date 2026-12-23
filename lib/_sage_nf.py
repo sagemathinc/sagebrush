@@ -2461,7 +2461,7 @@ def _embedding_target(K, choice):
         if K.defining_polynomial()(choice) != 0:
             raise ValueError("the proposed embedding is not a root")
         K._symbolic_embedding = True
-        K._emb = str(choice)
+        K._emb, K._emb_value = str(choice), choice
         return None
     K._complex_embedding = (isinstance(choice, (complex, ComplexNumberMP, ComplexDoubleElement))
                             or sa.parent(choice) is sa.QQbar or getattr(choice, "_gaussian", False))

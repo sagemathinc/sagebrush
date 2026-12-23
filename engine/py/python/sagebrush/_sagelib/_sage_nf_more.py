@@ -99,7 +99,11 @@ def _quadratic_parts(x):
     emb = K._emb
     if emb is not None and getattr(K, "_emb_sign", None) is None:
         t = str(emb).replace("?", "").replace(" ", "")
-        if D < 0:
+        v = getattr(K, "_emb_value", None)
+        if v is not None:
+            # (a symbolic root, -sqrt(2) or 1 + sqrt(-5): by its value, not its text)
+            s = 1 if bool(v.imag() > 0 if D < 0 else v * int(K._d) > -_sa().QQ(h1) / 2) else -1
+        elif D < 0:
             import re
             # (the term with I, wherever it is: 1 - 3/2*I, and I + 1 for an exact root)
             m = re.search(r"([+-]?)[0-9./]*(?:e[+-]?[0-9]+)?\*?I", t)
