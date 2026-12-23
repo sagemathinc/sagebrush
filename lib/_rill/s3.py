@@ -189,7 +189,9 @@ def _users(sess, generic, v):
     from .attrs import _rs_class
     if not user_marked(v) or "class" not in v.attrs:
         return None
-    classes, passed = list(v.attrs["class"].data), None
+    classes = v.attrs["class"].data
+    # (known: a missing argument's error, conditions.SomeClasses)
+    classes, passed = list(getattr(classes, "known", classes)), None
     for i, c in enumerate(classes):
         found = _of_class(sess, generic, c, sess.frame)
         if found is not None:
@@ -376,19 +378,28 @@ def print_method(sess, v, given=()):
     return _entered(sess, "print", None, found, call, actuals, ("<Anonymous>",))
 
 
+class _InsideMethod(_Method):
+    """A method of conditionMessage() or conditionCall() called by R's own code, which finds R's own method for a
+    "condition" before the user's, from NextMethod() too."""
+    __slots__ = ()
+
+
 def condition_method(sess, name, found, v, e):
     """The _Method for the user's method found of name, conditionMessage() or conditionCall(), for condition v, called
     by e; or, e None, by R's own code, whose call isn't shown (conditions.own_method)."""
     f, method, classes = found
+    from .conditions import _from_inside
+    inside = e is None or _from_inside(e)
     if e is None:
         from .conditions import ANONYMOUS
         from .values import INNER
-        return _Method(f, _inner(Lang(sym(method), [(None, ANONYMOUS)])), [(None, _forced(ANONYMOUS, None, v))], name,
-                       list(classes), None, (INNER,))
+        return _InsideMethod(f, _inner(Lang(sym(method), [(None, ANONYMOUS)])), [(None, _forced(ANONYMOUS, None, v))], name,
+                             list(classes), None, (INNER,))
     tag, own = e.args[0]
     own = own.expr if isinstance(own, _Promise) else own
     # (the generic is on the "Calls:" line already, conditions._forced's)
-    return _Method(f, _call(name, e, method), [(tag, _forced(own, sess.frame, v))], name, list(classes), sess.frame)
+    return (_InsideMethod if inside else _Method)(f, _call(name, e, method), [(tag, _forced(own, sess.frame, v))], name,
+                                                  list(classes), None if inside else sess.frame)
 
 
 def once(method):
@@ -488,14 +499,25 @@ def next_method(sess, call):
     # (from a method of the function's own R 4.5.3 looks for no group's: sum.foo's NextMethod() passes Summary.bar over,
     # as Summary.foo's doesn't)
     grouped = m.classes and getattr(m.call.fn, "name", "").startswith(GROUP.get(m.generic, m.generic) + ".")
-    found = _target(sess, m.generic, m.classes[1:], m.frame, grouped)
+    rest = m.classes[1:]
+    if type(m) is _InsideMethod and "condition" in rest:
+        own = rest.index("condition")
+        found = _target(sess, m.generic, rest[:own], None, grouped)
+        found = found[:2] + (found[2] + rest[own:],) if found is not None and found[2] else (RBuiltin(m.generic), m.generic, [])
+    else:
+        found = _target(sess, m.generic, rest, m.frame, grouped)
+        if m.generic in ("conditionMessage", "conditionCall") and "condition" not in rest and found is not None and \
+                isinstance(found[0], RBuiltin) and found[0].name == found[1]:
+            # (R's own is a method for a "condition", not a default)
+            found = None
     if found is None:
         err = RError("no method to invoke", call)
         err.frames = ["NextMethod"]
         raise err
     f, name, rest = found
     shown = [(t, a) for t, a in call_args(frame.call) if t is None or t not in [x for x, _ in added]] + added
-    return (yield _Method(f, values_call(name, shown), actuals, m.generic, rest, m.frame))
+    kind = _InsideMethod if type(m) is _InsideMethod else _Method
+    return (yield kind(f, values_call(name, shown), actuals, m.generic, rest, m.frame))
 
 
 def enter(sess, name, call, konts):

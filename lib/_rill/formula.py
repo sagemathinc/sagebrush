@@ -174,7 +174,9 @@ def inherits(sess, call, args):
         raise RError("'which' must be a length 1 logical vector", call)
     else:
         raise NotSupported("inherits() with this 'which'")
-    cls = class_of(x)
+    own = x.attrs.get("class") if isinstance(x, RList) and x.attrs else None
+    # (a missing argument's error: conditions.SomeClasses)
+    cls = own.data if own is not None and not flag and hasattr(own.data, "known") else class_of(x)
     if flag:
         with mem.reserve(len(what.data), "integer"):
             return RVector("integer", [cls.index(w) + 1 if w in cls else 0 for w in what.data])

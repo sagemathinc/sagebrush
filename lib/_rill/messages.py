@@ -14,7 +14,7 @@ from .conditions import (MESSAGE, as_vector, ask, ask_message, classes_of, handl
                          message_text, own_method, written)
 from .eval import PLAIN, Callback, LazyArg, NotSupported
 from .strings import CHAR_BYTES, _as_chars
-from .values import NULL, RVector
+from .values import INNER, NULL, RVector
 
 
 def _steps(sess, callback, args):
@@ -26,7 +26,7 @@ def _steps(sess, callback, args):
     own_call = callback.frame_call
     if sum(name != "appendLF" for name, _ in args) > 1:
         callback.frame_call = PLAIN
-        callback.frame_names = ("message", ".makeMessage", "lapply")
+        callback.frame_names = ("message", INNER)
     for name, a in args:
         if name == "appendLF":
             lf = a

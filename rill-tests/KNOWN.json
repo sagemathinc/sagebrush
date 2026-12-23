@@ -1484,6 +1484,41 @@
    "class": "not-implemented",
    "reason": "[[1]] <- NULL on a formula or another call with attributes: R's result is a pairlist with those attributes, which Rill doesn't make, so it is refused (A3: language objects)",
    "sha256": "d723e795942ee34f61b79415c9be57cde05119b0466fe2bbb407608511eda4bd"
+  },
+  "rill-tests/env/test_3.R#env3-local-error-in-function-call": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (clean room), the message the same",
+   "sha256": "45cefb09a170cd8928bbb25c643751c8458beca0d9e3ddb083159b324cd87bbd"
+  },
+  "rill-tests/env/test_3.R#env3-local-error-builtin": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (clean room), the message the same",
+   "sha256": "56cf3f92e9510b17f0f48ba6eb28376e474ed5345186b78a56fb102377c03809"
+  },
+  "rill-tests/env/test_3.R#env3-codex-recall-local": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line lists the frames of local()'s own code; Rill leaves the line out (clean room), the message the same",
+   "sha256": "f3860a3adabb324eacd8212db5813e132db4c1209a9044e60a3a408c05c96a60"
+  },
+  "rill-tests/lang/test_8.R#lang-get-missing": {
+   "class": "not-implemented",
+   "reason": "the first class of a missing argument's error, which in R depends on how often its function has run, so it is refused (A3: conditions)",
+   "sha256": "483bec46e71ec8620dc765572087b30774bc3d5a22fdde096b37dc54d2c2dc8d"
+  },
+  "rill-tests/conditions/test_8.R#missing-argument-first-class": {
+   "class": "not-implemented",
+   "reason": "the first class of a missing argument's error, which in R depends on how often its function has run, so it is refused (A3: conditions)",
+   "sha256": "2d9f36f53d3c97f3388719aa62bb28faa68ed1464a1ffc3c0df3e461b241508f"
+  },
+  "rill-tests/conditions/test_8.R#missing-argument-first-class-loop": {
+   "class": "not-implemented",
+   "reason": "the first class of a missing argument's error, which in R depends on how often its function has run, so it is refused (A3: conditions)",
+   "sha256": "2d9f36f53d3c97f3388719aa62bb28faa68ed1464a1ffc3c0df3e461b241508f"
+  },
+  "rill-tests/conditions/test_8.R#calling-handler-not-a-function": {
+   "class": "not-implemented",
+   "reason": "withCallingHandlers() with a handler that isn't a function: R's error names its own code's call, so it is refused (A3: conditions)",
+   "sha256": "6ee88b56c0985a23ca71aac14debb3be0080ff3d88aa8f6705b3c7f9ac17589f"
   }
  },
  "format": 1

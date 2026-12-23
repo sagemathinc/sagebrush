@@ -814,7 +814,8 @@ def local(sess, call, args):
 def _set_local_call(callback):
     # (read by name in sysframes.py)
     callback.frame_call = plain_call("eval")
-    callback.frame_names = ("local", "eval.parent", "eval", "eval", "eval", "eval")
+    # (five frames of R's own under local()'s: sys.nframe() is 6 there, R 4.5.3)
+    callback.frame_names = ("local",) + (INNER,) * 5
 
 
 def _local(sess, callback, call, expr, envir):

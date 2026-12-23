@@ -23,7 +23,7 @@ refused, and so is the report of an error or a warning that nothing catches."""
 
 from . import mem
 from .eval import (EMPTY_DOT, INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caught, Exit, Finally, LazyArg,
-                   NotSupported, RError, Running, ValuesCall, _DefaultCall, _InEnvironment, _Literal, _Promise, plain_error)
+                   NotSupported, RError, Running, ValuesCall, _DefaultCall, _Frame, _InEnvironment, _Literal, _Promise, plain_error)
 from .values import (ANONYMOUS, INNER, NULL, UNKNOWN, HiddenCall, Lang, MISSING, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, UNKNOWN_FIELD, call,
                      chr_, sym, user_marked)
 
@@ -89,7 +89,38 @@ class Classes(tuple):
 
 # the other classes a missing argument's error, or that of calls nested too deeply, can have (R 4.5.3)
 KINDS = frozenset(("evalError", "getMissingError", "getvarError", "log1Error", "MathMissingError", "missingArgError",
-                   "CStackOverflowError", "expressionStackOverflowError", "stackOverflowError"))
+                   "expressionStackOverflowError", "stackOverflowError"))
+
+
+class SomeClasses:
+    """The class attribute's data of a missing argument's error: known, and before them one of KINDS that Rill doesn't
+    know.  R 4.5.3 gives "evalError" the first time a function runs and "getvarError" later, or at once where it has a
+    loop, and others in log() and round() (rill-tests/conditions/test_8.R).  Whether it has a class is answered where
+    that is sure; reading them all is refused."""
+    __slots__ = ("known",)
+
+    def __init__(self, known):
+        self.known = known
+
+    def __len__(self):
+        return len(self.known) + 1
+
+    def __contains__(self, name):
+        if name in self.known:
+            return True
+        if name in KINDS:
+            self._refuse()
+        return False
+
+    def _refuse(self, *_):
+        raise NotSupported("the first class of a missing argument's error, which depends on how often its function has run")
+
+    __iter__ = __getitem__ = __add__ = __radd__ = __mul__ = __rmul__ = _refuse
+
+
+class Unsure(Classes):
+    """Classes of an error whose condition has every field: only its first class isn't known (SomeClasses)."""
+    __slots__ = ()
 
 
 class Partial:
@@ -113,7 +144,10 @@ def make(message, call, classes, fields=()):
 
 
 def classes_of(v):
-    return v.attrs["class"].data if isinstance(v, RList) and v.attrs and "class" in v.attrs else ()
+    if not (isinstance(v, RList) and v.attrs and "class" in v.attrs):
+        return ()
+    classes = v.attrs["class"].data
+    return classes.known if type(classes) is SomeClasses else classes
 
 
 def is_condition(v):
@@ -144,15 +178,25 @@ def own_method(sess, name, v, e=None):
     message(), try(), print() and as.character()), which see the methods bound outside functions only, and R's own for
     a "condition" before the user's (R 4.5.3)."""
     classes = v.classes if isinstance(v, Partial) else classes_of(v)
-    if e is None:
-        classes = [c for c in classes if c != "condition"]
+    inside = e is None or _from_inside(e)
     from .s3 import condition_method, find_method
-    frame = None if e is None else sess.frame
+    frame = None if inside else sess.frame
     for i, c in enumerate(classes):
-        f = find_method(sess, name + "." + c, frame)
+        f = None if inside and c == "condition" else find_method(sess, name + "." + c, frame)
         if f is not None:
             return condition_method(sess, name, (f, name + "." + c, classes[i:]), v, e)
     return None
+
+
+def _from_inside(e):
+    """Whether call e of conditionMessage() or conditionCall() is one that R's own code makes, of a handler or of
+    lapply()'s FUN, which sees the methods those functions do (R 4.5.3); do.call()'s is the program's."""
+    if isinstance(e, ValuesCall) or isinstance(getattr(e, "shown", None), ValuesCall):
+        return False
+    if isinstance(e, ShownCall):
+        if isinstance(e.shown, HiddenCall) or getattr(getattr(e.shown, "fn", None), "name", None) in CALLED_AS:
+            return True
+    return any(isinstance(a, _Literal) for _, a in e.args)
 
 
 def ask_message(sess, v):
@@ -233,7 +277,7 @@ def _error_kind(sess, err):
         top = sess.stacks[-1][-1] if sess.stacks and sess.stacks[-1] else ("",)
         if sess.frame is not None and err.call is sess.frame.call and top[0] not in ("for_sequence", "while_condition") and not (
                 top[0] == "args" and getattr(top[1].fn, "name", None) in ("log", "round", "signif")):
-            return ("evalError", "missingArgError", "error", "condition"), ()
+            return Unsure(("missingArgError", "error", "condition")), ()
         return Classes(("missingArgError", "error", "condition")), ()
     return ERROR, ()
 
@@ -242,7 +286,7 @@ def error_condition(sess, err):
     """err's condition, as its handlers get it."""
     if err.condition is None:
         classes, fields = _error_kind(sess, err)
-        if isinstance(classes, Classes):
+        if isinstance(classes, Classes) and not isinstance(classes, Unsure):
             err.condition = Partial(err.message, classes)
         else:
             call = err.call
@@ -260,6 +304,8 @@ def error_condition(sess, err):
                 if call is ANONYMOUS and _plain(err.call) and err.message == 'could not find function "%s"' % name:
                     call = err.call
             err.condition = make(err.message, call, classes, [(n, UNKNOWN_FIELD) for n in fields])
+            if isinstance(classes, Unsure):
+                err.condition.attrs["class"] = RVector("character", SomeClasses(classes))
     return err.condition
 
 
@@ -315,6 +361,8 @@ def _signal(sess, condition, classes, muffle=None, err=None, shown=ANONYMOUS):
                 err.target = h
                 break
             else:
+                if not isinstance(h.function, (RClosure, RBuiltin)):
+                    raise NotSupported("withCallingHandlers() with a handler that isn't a function")
                 sess.handlers = rest
                 yield _handler_call(sess, h.function, condition, shown=shown)
             node = _next(rest, classes)
@@ -471,7 +519,7 @@ def _evaluated(others, handlers=True):
     for tag, a in others:
         if a is MISSING:
             err = plain_error("argument is missing, with no default")
-            err.kind = ("evalError", "missingArgError", "error", "condition")
+            err.kind = Unsure(("missingArgError", "error", "condition"))
             raise err
         out.append((tag, (yield a)))
     if handlers and out and not any(tag for tag, _ in out):
@@ -499,7 +547,7 @@ def try_catch(sess, call, args):
 def _try_catch(sess, callback, call, args):
     expr, final, others = _given(args, "tryCatch")
     body = _body(expr, call)
-    if final is None:
+    if final is None or _left_out(sess, final):
         with mem.hold(mem.PART_BYTES * len(others), len(others)):
             handlers = (yield from _evaluated(others)) if others else ()
             callback.frame_call = ANONYMOUS
@@ -508,6 +556,29 @@ def _try_catch(sess, callback, call, args):
     inner.steps = _before_final(sess, callback, inner, body, others)
     with mem.hold(mem.PART_BYTES * len(others), len(others)):
         return (yield Finally(Running(inner), final))
+
+
+def _left_out(sess, final):
+    """Whether finally's expression is an argument of the function around that no call gave: then there is none, and no
+    error (R 4.5.3: f <- function(x, end) tryCatch(x, finally = end); f(1) is 1; finally = (end) is an error)."""
+    frame = sess.frame
+    if isinstance(final, _Promise):
+        final, frame = final.expr, final.env
+    return isinstance(final, Sym) and isinstance(frame, _Frame) and sess._leads_to_missing(final.name, frame)
+
+
+def _failed(err):
+    raise err
+    yield
+
+
+def _exiting_call(sess, function, condition):
+    """The call of an exiting handler, or what raises the error of one that isn't a function: under the handlers after
+    it, as what it evaluates is."""
+    try:
+        return _handler_call(sess, function, condition)
+    except RError as err:
+        return Running(Callback(_failed(err)))
 
 
 def _before_final(sess, callback, inner, body, others):
@@ -552,7 +623,7 @@ def _handling(sess, callback, first, body, handlers, final=False):
             sess.handlers = chain[n - 1 - h.index]
             callback.frame_names = first + ONE * (n - 1 - h.index) + ONE[:2]
             callback.depth = len(callback.frame_names)
-            body = _handler_call(sess, h.function, v.condition)
+            body = _exiting_call(sess, h.function, v.condition)
             if h.index == n - 1:
                 return (yield body)
     finally:
@@ -799,6 +870,9 @@ def shown(sess, v):
     """What print() writes."""
     if isinstance(v, Partial):
         raise NotSupported("printing this condition")
+    if type(v.attrs["class"].data) is SomeClasses:
+        # (its first class is what is written)
+        v.attrs["class"].data._refuse()
     m, call = asked(sess, v)
     if not isinstance(m, RVector) or None in m.data:
         raise NotSupported("printing a condition whose message isn't a string")
