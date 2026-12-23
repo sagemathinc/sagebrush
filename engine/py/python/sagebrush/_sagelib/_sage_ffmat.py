@@ -5,6 +5,7 @@ inverse, kernels (left: kernel(), and right), solving, characteristic
 polynomials, multiplicative orders, subspaces.  Gaussian elimination over
 the field; printed as Sage prints them."""
 
+import functools as _functools
 import itertools
 import json as _json
 import sys as _sys
@@ -245,7 +246,17 @@ def _common_field(a, b):
         # precision, the left one of RDF and RR or CDF and CC, complex when
         # either is; matrix(RDF)*matrix(CDF) is over CDF)
         return _num_pushout(a, b)
-    return None
+    return _cyclo_meet(a, b)
+
+
+def _cyclo_meet(a, b):
+    """The one of two cyclotomic fields that the other maps into, a when each does (Q(zeta_3) and
+    Q(zeta_6)), as Sage; None otherwise, and for other rings."""
+    import sys
+    nf = sys.modules.get("_sage_nf")
+    if nf is None:
+        return None
+    return a if nf._cyclo_maps(b, a) else b if nf._cyclo_maps(a, b) else None
 
 
 def _never_meets(P, B):
@@ -294,6 +305,13 @@ def _numerical_pair(a, b):
     """Whether a and b are two different numerical fields (RDF, CDF, RR, CC,
     RealField(p), ComplexField(p))."""
     return a is not b and _num_kind(a) is not None and _num_kind(b) is not None
+
+
+def _check_field_work(R, products, what):
+    if _mod_ring(R) and R.is_field():
+        import _sage_ffsub as sub
+        sub.charge([sub.WORK], products * sub.m(R),
+                   lambda: NotImplementedError("%s exceeds the finite field work budget" % what))
 
 
 def _admit_size(base, m, n, factor=1):
@@ -352,6 +370,77 @@ def _nf_base(base):
     import sys
     nf = sys.modules.get("_sage_nf")
     return nf is not None and isinstance(base, nf.NumberField_absolute)
+
+
+def _rel_base(base):
+    """Whether base is a relative number field (K.extension(f), _sage_nf_relative's)."""
+    import sys
+    rel = sys.modules.get("_sage_nf_relative")
+    return rel is not None and isinstance(base, rel.NumberField_relative)
+
+
+def _nf_ring(base):
+    return _nf_base(base) or _rel_base(base)
+
+
+def _nf():
+    """lib/_sage_ffmat_nf.py, loaded on first use: vectors and matrices over
+    number fields beside other rings, and slice assignment."""
+    import _sage_ffmat_nf
+    return _sage_ffmat_nf
+
+
+def _sr_entry(x):
+    """x in SR when it is an element of a number field with an embedding, else x."""
+    nf = _sys.modules.get("_sage_nf")
+    return _sa().SR(x) if nf is not None and isinstance(x, nf.NumberFieldElement) and nf._nf_embedded(x._K) else x
+
+
+def _over(K, entries):
+    """The vector over K of entries: an FFVector, or a Vector over SR."""
+    return FFVector(K, entries) if K is not _sa().SR else _nf()._sr_vector(entries)
+
+
+def _matrix_times_vector(M, v, left):
+    """M * v (v * M when left) for a matrix M over ZZ, QQ or SR and an
+    FFVector v, in the ring where they meet, as Sage; TypeError where there
+    is none or the sizes differ."""
+    # (over ZZ in every ring, GF(q) too; over QQ in characteristic 0)
+    B = v._base
+    if (M._base is _sa().ZZ or M._base is _sa().QQ and B.characteristic() == 0) and (M.nrows() if left else M.ncols()) == len(v._e):
+        # (by shape: a matrix with no rows keeps its columns)
+        A = matrix(B, M.nrows(), M.ncols(), [x for r in M._rows for x in r])
+        return A._vecmat(v) if left else A * v
+    return _nf()._matrix_times_vector(M, v, left)
+
+
+def _nf_divide(A, B):
+    """A / B for a matrix B (A a matrix or a vector) when one of them, over
+    SR, is read over the number field of its entries (_nf_view); else None."""
+    from _sage_matrix import Matrix
+    if not isinstance(B, (FFMatrix, Matrix)) or _sa().SR not in (A.base_ring(), B.base_ring()):
+        return None
+    C, D = _nf()._nf_view(A), _nf()._nf_view(B)
+    return None if C is A and D is B else C / D
+
+
+def _frozen(v):
+    """v made immutable: the vectors Sage hands out so (a matrix's rows() and
+    columns() and M[i], a space's basis and zero), which go into sets."""
+    v._immutable = True
+    return v
+
+
+def _immutable(f):
+    """The method f with the vector it returns, or each of a list of them,
+    immutable, as Sage hands them out (a space's basis and zero)."""
+    @_functools.wraps(f)
+    def g(self):
+        v = f(self)
+        for x in v if isinstance(v, list) else (v,):
+            _frozen(x)
+        return v
+    return g
 
 
 def _int_heap(v):
@@ -501,8 +590,7 @@ def _strict_base(B):
     import _sage_qqbar as qb
     if isinstance(B, (_ff.IntegerModRing_, _ff.FiniteField_ext)) or B is qb.QQbar or B is qb.AA:
         return True
-    import _sage_nf
-    return isinstance(B, _sage_nf.NumberField_absolute)
+    return _nf_ring(B)
 
 
 def _admit(B, o):
@@ -542,6 +630,8 @@ def _admit(B, o):
         import _sage_qqbar as qb
         if P is B or P == B or (B is qb.QQbar and P is qb.AA):
             return B(o)
+        if _nf_ring(B) and _nf_ring(P) and _nf()._nf_pushout(B, P) is B:
+            return B(o)
     return None
 
 
@@ -569,6 +659,12 @@ def _pushout(B, o):
         # double one when both are doubles (RDF with CDF or a Python complex
         # is CDF, as Sage), else ComplexField of the lower precision (RR or
         # RDF with CC is CC)
+        if _nf_ring(B):
+            # (a scalar of a larger number field, or of AA or QQbar: that field)
+            P = _scalar_parent(o)
+            if P is None or P is B or not (_nf_ring(P) or P is qb.QQbar or P is qb.AA):
+                return None
+            return _vector_pushout(B, P)
         k, c = _num_kind(B), _complex_kind(o)
         if k is None or k[0] or c is None:
             return None
@@ -669,7 +765,7 @@ def _real_part_field(C):
 
 def _ring_class(R):
     """What sagebrush models of R's coercions into other rings: "ZZ", "QQ",
-    "mod" (GF(q), Z/nZ), "AA", "QQbar", "num", "nf", "SR", else None."""
+    "mod" (GF(q), Z/nZ), "AA", "QQbar", "num", "nf", "rel" (a relative number field), "SR", else None."""
     import _sage_qqbar as qb, _sage_nf
     sa = _sa()
     if R is sa.ZZ:
@@ -686,6 +782,8 @@ def _ring_class(R):
         return "num"
     if isinstance(R, _sage_nf.NumberField_absolute):
         return "nf"
+    if _rel_base(R):
+        return "rel"
     if R is sa.SR:
         return "SR"
     return None
@@ -773,15 +871,10 @@ def _vector_pushout(R, S):
         return R
     if "mod" in (a, b):
         return _mod_pushout(R, S) if a == b else None
-    if "nf" in (a, b):
+    if "nf" in (a, b) or "rel" in (a, b):
         if a == "QQ" or b == "QQ":
             return S if a == "QQ" else R
-        # (a number field without an embedding meets nothing else: Sage's
-        # TypeError; with one, it meets AA, QQbar, the numerical fields and
-        # other number fields by its embedding: not modelled)
-        if "SR" not in (a, b) and any(c == "nf" and not getattr(X, "_emb", None) for c, X in ((a, R), (b, S))):
-            return None
-        raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
+        return _nf()._nf_meet(R, S, a, b)
     if "SR" in (a, b):
         return _sa().SR
     if a == "QQ":
@@ -955,6 +1048,10 @@ def _coerced_eq(x, y):
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
     a, b = _shape(x), _shape(y)
+    # Python has no reflected equality operator. Pass the original order
+    # to a linear tensor when a vector is the left side of its equation.
+    if a is not None and a[0] == "vector" and getattr(type(y), "_milp_vector", False):
+        return y._left_equality(x)
     if a is None or b is None:
         return NotImplemented
     kind, R, rows, ncols = a
@@ -981,6 +1078,10 @@ def _coerced_eq(x, y):
         return False
     if R is b[1] or R == b[1]:
         return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
+    if _nf_ring(R) or _nf_ring(b[1]):
+        r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
+        if r is not None:
+            return r
     P = _vector_pushout(R, b[1])
     if P is None:
         return False
@@ -1045,6 +1146,10 @@ def _vector_op(u, v, op):
     "unsupported operand parent(s)" naming the vector spaces (the base
     rings for dot and cross products), ArithmeticError for dot products of
     different degrees."""
+    if _nf_ring(_vec_base(u)) or _nf_ring(_vec_base(v)):
+        u, v, r = _nf()._nf_vector_op(u, v, op)
+        if r is not None:
+            return r
     R, S = _vec_base(u), _vec_base(v)
     n, m = len(u), len(v)
     sym = "*" if op in ("dot", "cross") else op
@@ -1061,8 +1166,8 @@ def _vector_op(u, v, op):
         raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (n, m))
     if P is _sa().SR:
         # (a symbolic vector and one over a field of characteristic 0: the
-        # entries meet in SR themselves)
-        a, b = list(u), list(v)
+        # entries meet in SR themselves, a number field's by its embedding)
+        a, b = [_sr_entry(x) for x in u], [_sr_entry(x) for x in v]
     else:
         a, b = _in_ring(P, u, R), _in_ring(P, v, S)
     if op == "+":
@@ -1076,12 +1181,7 @@ def _vector_op(u, v, op):
         for x, y in zip(a, b):
             s = s + x * y
         return _symbolic(s) if P is _sa().SR else s
-    if P is _sa().SR:
-        import _sage_matrix
-        w = _sage_matrix.Vector(r)
-        w._ring = P
-        return w
-    return FFVector(P, r)
+    return _over(P, r)
 
 
 def _symbolic(s):
@@ -1270,7 +1370,18 @@ class FFVector:
         return "(" + ", ".join(repr(x) for x in self._e) + ")"
 
     def _latex_(self):
-        return "\\left(" + ", ".join(repr(x) for x in self._e) + "\\right)"
+        from _sage_expr import _latex_vector
+        return _latex_vector(self._e)
+
+    def dict(self):
+        """The nonzero entries, by position.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); vector(K, [a, 0, 3]).dict()
+            {0: a, 2: 3}
+        """
+        return {i: x for i, x in enumerate(self._e) if x}
 
     def __len__(self):
         return len(self._e)
@@ -1284,17 +1395,47 @@ class FFVector:
         return self._e[i]
 
     def __setitem__(self, i, v):
+        """Set an entry, or a slice, which keeps the vector's degree.
+
+        EXAMPLES::
+
+            sage: v = vector(GF(7), [1, 2, 3]); v[0] = 8; v[1:] = [4, 5]; v
+            (1, 4, 5)
+            sage: v[1:] = [4]
+            Traceback (most recent call last):
+            ...
+            IndexError: slice assignment would change dimension
+        """
         if self._immutable:
             raise ValueError("vector is immutable; please change a copy instead (use copy())")
-        self._e[i] = self._base(v)
+        if isinstance(i, slice):
+            _nf()._set_slice(self, i, v)
+            return
+        self._e[i] = self._entry(v)
+
+    def _entry(self, x):
+        # (None is 0 in a number field, as Sage; elsewhere the ring decides)
+        return self._base(0) if x is None and _nf_ring(self._base) else self._base(x)
 
     def set_immutable(self):
-        """Prevent changes to the entries of this vector."""
+        """Prevent changes to the entries of this vector, which makes it hashable.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); v = vector(K, [a, 1]); v.set_immutable(); len({v, v})
+            1
+            sage: w = copy(v); w[0] = 0; v, w, w.is_mutable()
+            ((a, 1), (0, 1), True)
+        """
         self._immutable = True
 
     def is_immutable(self):
         """Whether changes to this vector's entries are prohibited."""
         return self._immutable
+
+    def is_mutable(self):
+        """Whether this vector's entries can be changed."""
+        return not self._immutable
 
     def cross_product(self, other):
         """The cross product of vectors of length 3.
@@ -1366,7 +1507,31 @@ class FFVector:
         return r if r is NotImplemented else not r
 
     def __hash__(self):
+        # (of an immutable vector only, as Sage: a mutable one changed after
+        # it went into a dict or a set was lost in it)
+        if not self._immutable:
+            raise TypeError("mutable vectors are unhashable")
         return hash(tuple(self._e))
+
+    def _order(self, o, op):
+        """self op o for "<", "<=", ">", ">=", when either is over a number
+        field; NotImplemented otherwise."""
+        S = _vec_base(o)
+        if S is None or not (_nf_ring(self._base) or _nf_ring(S)) or len(o) != len(self._e):
+            return NotImplemented
+        return _nf()._vector_order(self, o, op)
+
+    def __lt__(self, o):
+        return self._order(o, "<")
+
+    def __le__(self, o):
+        return self._order(o, "<=")
+
+    def __gt__(self, o):
+        return self._order(o, ">")
+
+    def __ge__(self, o):
+        return self._order(o, ">=")
 
     # (with another vector: in the ring where their base rings meet, the
     # dimensions and rings checked first, _vector_op; a list or tuple is not
@@ -1430,14 +1595,26 @@ class FFVector:
         """(the ring, this vector over it, o in it) when this vector is over
         GF(q) or Z/n and o is a scalar over another such ring that Sage's
         coercion meets with it (_pushout: Z/m and Z/n in Z/gcd(m, n), GF(p^k)
-        with Z/n when p divides n), else None."""
+        with Z/n when p divides n), or over a number field and o is in a
+        larger one, SR, AA or QQbar (_vector_pushout), else None."""
         B = self._base
-        if not _mod_ring(B) or _vec_base(o) is not None:
+        nf = _nf_ring(B)
+        if not (nf or _mod_ring(B)) or _vec_base(o) is not None:
             return None
+        if nf:
+            return _nf()._scalar_meet(self, o)
         K = _pushout(B, o)
         if K is None:
             return None
         return K, (self if K is B else FFVector(K, [K(a) for a in self._e])), K(o)
+
+    def _beside(self, o):
+        """Whether this vector is over a number field and o an element of a
+        ring _vector_pushout does not know: a polynomial, a fraction, a series."""
+        if not _nf_ring(self._base):
+            return False
+        P = _scalar_parent(o)
+        return P is not None and _ring_class(P) is None
 
     def __mul__(self, o):
         if _vec_base(o) is not None:
@@ -1445,22 +1622,21 @@ class FFVector:
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
-            return FFVector(K, [a * c for a in v._e])
+            return _over(K, [a * c for a in v])
         if isinstance(o, FFMatrix):
             return o._vecmat(self)
         import _sage_matrix
         if isinstance(o, _sage_matrix.Matrix):
-            # (times a matrix over ZZ: in GF(q), as Sage coerces; another
-            # ring: Sage's TypeError)
-            if o._base is _sa().ZZ and o.nrows() == len(self._e):
-                # (by shape: a matrix with no rows keeps its columns)
-                return matrix(self._base, o.nrows(), o.ncols(), [x for r in o._rows for x in r])._vecmat(self)
-            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), o.parent()))
+            return _matrix_times_vector(o, self, True)
         c = _admit(self._base, o)
         if c is None:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), _sa().parent(o)))
+            if self._beside(o):
+                # (in the entries' and o's common ring, K[x] or its fraction
+                # field, where Sage has the vector over that)
+                return _nf()._plain([a * o for a in self._e])
             return NotImplemented
         return FFVector(self._base, [a * c for a in self._e])
 
@@ -1481,12 +1657,16 @@ class FFVector:
         m = self._inexact_meet(o) or self._finite_meet(o)
         if m is not None:
             K, v, c = m
-            return FFVector(K, [c * a for a in v._e])
+            return _over(K, [c * a for a in v])
         c = _admit(self._base, o)
         if c is None:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
                 # (no coercion of QQ into GF(q), as Sage)
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (_sa().parent(o), self.parent()))
+            if self._beside(o):
+                # (in the entries' and o's common ring, K[x] or its fraction
+                # field, where Sage has the vector over that)
+                return _nf()._plain([o * a for a in self._e])
             return NotImplemented
         return FFVector(self._base, [c * a for a in self._e])
 
@@ -1503,6 +1683,9 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
         """
+        r = _nf_divide(self, o)
+        if r is not None:
+            return r
         from _sage_matrix import Matrix
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*M = v, as Sage)
@@ -1664,7 +1847,9 @@ class FFVector:
 
 
     def __copy__(self):
-        return FFVector(self._base, self._e)
+        v = FFVector(self._base, self._e)
+        v._space = self._space
+        return v
 
     def __getattr__(self, name):
         if name in _MORE_VECTOR and _load_more():
@@ -1701,6 +1886,8 @@ def _echelon(rows, base, ncols, want_rows=True, lim=None):
     want_rows is false and the engine computed the rest.  lim (a numerical
     field's) takes pivots only in the first lim columns."""
     nrows = len(rows)
+    if not nrows:
+        return [], [], base.one()
     B = _ech_bin(base, nrows, ncols)
     p = B._ech_bin_route(base, nrows, ncols, want_rows, B._ech_out_cost(base, nrows, ncols) if want_rows else 0) if B else None
     if p:
@@ -1814,6 +2001,12 @@ def _ff_index(k, n):
     return k
 
 
+def _binary_extension(base):
+    # The dense binary-extension matrix class has distinct copy and
+    # empty echelon conventions. Larger degrees use generic matrices.
+    return isinstance(base, _ff.FiniteField_ext) and base._p == 2 and base._n <= 16
+
+
 class FFMatrix:
     """A dense matrix over a finite field.
 
@@ -1850,7 +2043,7 @@ class FFMatrix:
         TypeError: unsupported operand type(s) for *: 'complex' and 'FFMatrix'
     """
 
-    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr")
+    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr", "_bits", "_held")
 
     # (the entries: rows of elements in _rows_, or, for a matrix over a
     # prime field the engine takes built from plain ints or returned by the
@@ -1858,9 +2051,17 @@ class FFMatrix:
     # None until the rows are first read; then the rows are made once and
     # _w is dropped, so the two forms never coexist. The words are never
     # written after the matrix is made: setting an entry reads the rows
-    # first, as before)
+    # first, as before). A GF(2) product can instead hold immutable bit
+    # rows in _w. A multiplication caches those rows on a factor in _bits,
+    # which counts only until the rows of elements are first handed out:
+    # from then on their holder can write at any time (in a second thread,
+    # or from an entry whose conversion multiplies this matrix). _held says
+    # so. It is never cleared, so a product racing with a write can't leave
+    # old entries behind for a later one.
     @property
     def _rows(self):
+        self._held = True
+        self._bits = None
         r = self._rows_
         if r is None:
             r = _materialize(self)
@@ -1868,8 +2069,10 @@ class FFMatrix:
 
     @_rows.setter
     def _rows(self, v):
+        self._held = True
         self._rows_ = v
         self._w = None
+        self._bits = None
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly, within the heap budget, and check the shape and
@@ -1886,6 +2089,7 @@ class FFMatrix:
             self._rows = [charge.row([base(x) for x in r]) for r in rows]
         else:
             self._rows = [[base(x) for x in r] for r in rows]
+        self._held = False  # (the lists were made here)
         self._ncols = ncols
         self._subdiv = None
 
@@ -1913,9 +2117,8 @@ class FFMatrix:
     def __getstate__(self):
         # (a packed matrix pickles as its rows, as any other: the state never
         # holds the words)
-        if self._rows_ is None:
-            self._rows
-        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k != "_nr" and hasattr(self, k)}
+        self._rows
+        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k not in ("_nr", "_bits", "_held") and hasattr(self, k)}
 
     def nrows(self):
         """The number of rows.
@@ -1960,18 +2163,43 @@ class FFMatrix:
         return self.nrows() == self.ncols()
 
     def __repr__(self):
-        if not self._rows or not self._ncols:
+        return self.str()
+
+    def str(self, rep_mapping=None):
+        """Format each entry with a callable or a dictionary of replacements."""
+        if not self._rows or not self.ncols():
             return "[]"
-        cells = [[repr(x) for x in r] for r in self._rows]
+        from _sage_matrix import _allocation_allowance, _check_allocation
+        if rep_mapping is None:
+            cell = repr
+        elif callable(rep_mapping):
+            cell = rep_mapping
+        else:
+            cell = lambda x: rep_mapping.get(x, repr(x))
+        limit = _allocation_allowance()
+        cells, size = [], 0
+        for r in self._rows:
+            row = []
+            for x in r:
+                if rep_mapping is not None and self._base in (_sa().ZZ, _sa().QQ):
+                    x = self._base(x)
+                s = cell(x)
+                size += 64 + 4 * len(s)
+                if size > limit:
+                    _check_allocation("Formatting a matrix", size, limit, "one matrix string")
+                row.append(s)
+            cells.append(row)
         # (one width for every entry, the widest, as Sage over every field:
         # matrix(GF(101), [[1, 100], [2, 3]]) printed its columns at their
         # own widths, [1 100] for Sage's [  1 100])
         w = max((len(c) for r in cells for c in r), default=0)
         rc, cc = getattr(self, "_subdiv", None) or ([], [])
+        need = (self.nrows() + len(rc)) * (self.ncols() * (w + 1) + len(cc) + 3) * 4
+        _check_allocation("Formatting a matrix", size + need, limit, "one matrix string")
         if not rc and not cc:
             return "\n".join("[" + " ".join(c.rjust(w) for c in r) + "]" for r in cells)
         # (subdivided: | between column blocks, a -+- line between row blocks)
-        cuts = [0] + list(cc) + [self._ncols]
+        cuts = [0] + list(cc) + [self.ncols()]
         segs = [(cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
         # (a line before row i for each time i is listed, so also at the
         # bottom edge and twice for a repeated index, as Sage prints them)
@@ -1992,12 +2220,24 @@ class FFMatrix:
         # (one entry of a packed matrix, by a pair of plain ints in range:
         # read from the words, which are never written)
         w = self._w
-        if w is not None and type(ij) is tuple and len(ij) == 2 and type(ij[0]) is int and type(ij[1]) is int:
-            r, c = self._nr, self._ncols
+        if type(ij) is tuple and len(ij) == 2 and type(ij[0]) is int and type(ij[1]) is int:
+            r, c = (self._nr if w is not None else len(self._rows_)), self._ncols
             i, j = ij
             if -r <= i < r and -c <= j < c:
-                return _ff._elt(self._base, w[(i % r) * c + j % c])
-        from _sage_matrix import _read_key
+                if w is None:
+                    return self._rows_[i][j]
+                if i < 0:
+                    i += r
+                if j < 0:
+                    j += c
+                if type(w) is _BitRows:
+                    at = i * w.stride + (j >> 3)
+                    byte = w.pieces[0][at] if at < w.size else w.pieces[at // w.size][at % w.size]
+                    return w.values[(byte >> (j & 7)) & 1]
+                v = w[i * c + j]
+                bits = self._bits
+                return bits.values[v] if bits else _ff._elt(self._base, v)
+        from _sage_matrix import _count, _read_key
         if isinstance(ij, tuple):
             # (a pair, then the row read, its type and its range checked, before the column, as Sage: B[3, h] is
             # an IndexError, B[1.5, 2] a TypeError)
@@ -2007,11 +2247,12 @@ class FFMatrix:
             j = _ff_index(_read_key(ij[1]), self._ncols)
             if isinstance(i, slice) or isinstance(j, slice):
                 rows = self._rows[i] if isinstance(i, slice) else [self._rows[i]]
-                return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows])
+                width = _count(j, self._ncols)
+                return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows], width)
             return self._rows[i][j]
         if isinstance(ij, slice):
             return FFMatrix(self._base, self._rows[ij], self._ncols)
-        return FFVector(self._base, self._rows[_read_key(ij)])
+        return _frozen(FFVector(self._base, self._rows[_read_key(ij)]))
 
     def __setitem__(self, ij, v):
         from _sage_matrix import _set_matrix_entries
@@ -2050,7 +2291,7 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 2], [3, 4]]).rows()
             [(1, 2), (3, 4)]
         """
-        return [FFVector(self._base, r) for r in self._rows]
+        return [_frozen(FFVector(self._base, r)) for r in self._rows]
 
     def set_column(self, col, v):
         """Replace column col by the entries of v.
@@ -2072,7 +2313,7 @@ class FFMatrix:
             [(1, 3), (2, 4)]
         """
         _admit_size(self._base, self._ncols, len(self._rows))
-        return [FFVector(self._base, [r[j] for r in self._rows]) for j in range(self._ncols)]
+        return [_frozen(FFVector(self._base, [r[j] for r in self._rows])) for j in range(self._ncols)]
 
     def row(self, i):
         """Row i, a vector.
@@ -2109,6 +2350,10 @@ class FFMatrix:
         # (_coerced_eq: c times the identity for a scalar c and a square
         # matrix); it was NotImplemented for a scalar, so A * A.inverse()
         # == 1 was False
+        if isinstance(o, FFMatrix) and self._base is o._base:
+            a, b = self._bits, o._bits
+            if a and b and not self._held and not o._held:
+                return self.dimensions() == o.dimensions() and a.pieces == b.pieces
         return _coerced_eq(self, o)
 
     def __ne__(self, o):
@@ -2144,17 +2389,21 @@ class FFMatrix:
         # (the subdivisions kept or not as by Sage's matrix class for the
         # base: dropped over Z/n, n != 2 (GF(p), p odd, among them) and over
         # GF(2^k), 1 < k <= 16; kept over GF(2) and the other fields)
-        m = FFMatrix(self._base, self._rows, self._ncols)
+        m = self.__deepcopy__({})
         sd = getattr(self, "_subdiv", None)
         B = self._base
-        drop = (isinstance(B, _ff.IntegerModRing_) and B._n != 2) or (
-            isinstance(B, _ff.FiniteField_ext) and B._p == 2 and B._n <= 16)
+        drop = (isinstance(B, _ff.IntegerModRing_) and B._n != 2) or _binary_extension(B)
         if sd is not None and not drop:
             m._subdiv = (list(sd[0]), list(sd[1]))
         return m
 
     def __deepcopy__(self, memo):
         # (never the subdivisions, as Sage's deepcopy over every field)
+        w = self._w
+        if type(w) is _BitRows:
+            # Both copies materialize their own rows before a write.
+            _admit_size(self._base, self._nr, self._ncols)
+            return _packed(self._base, self._nr, self._ncols, w)
         return FFMatrix(self._base, self._rows, self._ncols)
 
     def copy(self):
@@ -2370,14 +2619,13 @@ class FFMatrix:
             # (over a prime field, from the product's shape alone: the
             # engine's nmod_mat_mul, or its memory error, never this loop)
             r, k, c = A.nrows(), A._ncols, o.ncols()
+            if not r:
+                return FFMatrix(A._base, [], c)
             B = _mul_bin(A._base, r, k, c)
             p = B._mul_bin_route(A._base, r, k, c) if B else None
             if p:
-                # GF(2) uses the same word frame. Keep packed operands
-                # and the reply in that form until an element is needed.
-                aw = _packed_words(A) if p == 2 else None
-                bw = _packed_words(o) if p == 2 else None
-                rows = B._mul_bin_call(A._rows if aw is None else aw, o._rows if bw is None else bw, A._base, r, k, c, p)
+                a, b = (A, o) if p == 2 else (A._rows, o._rows)
+                rows = B._mul_bin_call(a, b, A._base, r, k, c, p)
                 if rows is not None:
                     if p == 2:
                         return _packed(A._base, r, c, rows)
@@ -2399,6 +2647,8 @@ class FFMatrix:
             # (an FFVector, or a plain ZZ/QQ vector: one was multiplied as a
             # scalar, entry by entry, into a vector of matrices)
             A, o = self._vector_operand(o, False)
+            if A._base is _sa().SR:
+                return A * o
             return FFVector(A._base, [FFVector(A._base, r)._dot(o._e) for r in A._rows])
         c = self._scalar(o)
         if c is None:
@@ -2419,6 +2669,8 @@ class FFMatrix:
         (unsupported operand parents) when v's entries are not as many as
         the matrix's rows (or columns) or the two fields do not meet."""
         n = len(self._rows) if left else self._ncols
+        if _nf_ring(self._base):
+            v = _nf()._nf_view(v)
         B = _vec_base(v)
         P = _vector_pushout(self._base, B) if len(v) == n else None
         if P is None:
@@ -2427,13 +2679,17 @@ class FFMatrix:
         if P is not self._base:
             # (a matrix over AA meets a vector over QQbar in QQbar, as two
             # matrices do: _common_field; other larger rings are not modelled)
-            if _meet(self._base, B) is not P:
+            if P is _sa().SR and _nf_ring(self._base):
+                return _nf()._sr_matrix(self), _over(P, [_sr_entry(x) for x in v])
+            if _meet(self._base, B) is not P and not _nf_ring(self._base):
                 raise NotImplementedError("a matrix over %r and a vector over %r are not available together in sagebrush yet" % (self._base, B))
             A = FFMatrix(P, self._rows, self._ncols)
         return A, (v if isinstance(v, FFVector) and B is P else FFVector(P, _in_ring(P, v, B)))
 
     def _vecmat(self, v):
         A, v = self._vector_operand(v, True)
+        if A._base is _sa().SR:
+            return v * A
         return FFVector(A._base, [v._dot(c) for c in A.columns()])
 
     def __pow__(self, e):
@@ -2455,7 +2711,7 @@ class FFMatrix:
         return self.inverse()
 
     # ---- linear algebra
-    def echelon_form(self):
+    def echelon_form(self, transformation=False):
         """The reduced row echelon form.
 
         EXAMPLES::
@@ -2465,6 +2721,16 @@ class FFMatrix:
             [0 1 1]
             [0 0 0]
         """
+        B = self._base
+        if transformation and not all(self.dimensions()):
+            if (isinstance(B, _ff.IntegerModRing_) and B.order() == 2) or _binary_extension(B):
+                return self.copy(), self.copy()
+        if transformation and isinstance(B, _ff.IntegerModRing_) and B.order() != 2 and B.is_field():
+            m, n = self.dimensions()
+            _check_field_work(self._base, m * m * (m + n), "echelon form")
+            _admit_size(self._base, m, n + m)
+            aug = self.augment(identity_matrix(self._base, m)).echelon_form()
+            return aug[:, :n], aug[:, n:]
         res = _echelon_packed(self, True) if _packed_words(self) is not None else None
         if res is not None:
             return _packed(self._base, self._nr, self._ncols, res[0])
@@ -2587,6 +2853,10 @@ class FFMatrix:
 
 
     def __getattr__(self, name):
+        if name == "_bits":  # pickles hold only the rows
+            return None
+        if name == "_held":
+            return True
         # numerical matrices (RDF, CDF, RR, CC): eigenvalues, SVD, ... by numpy
         base = object.__getattribute__(self, "_base")
         if getattr(base, "_numeric", False):
@@ -3023,6 +3293,9 @@ class FFMatrix:
         return self.transpose().solve_right(FFVector(b._base, e) if isinstance(b, FFVector) else e)
 
     def __truediv__(self, o):
+        r = _nf_divide(self, o)
+        if r is not None:
+            return r
         from _sage_matrix import Matrix
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
@@ -3077,6 +3350,31 @@ class FFMatrix:
             raise ValueError("matrix equation has no solutions") from None
         return inv * c
 
+    def eigenmatrix_right(self, other=None):
+        """Eigenvalues and corresponding columns (zero for missing vectors)."""
+        if getattr(self._base, "_numeric", False):
+            return self.__getattr__("eigenmatrix_right")(other)
+        import _sage_matrix
+        _sage_matrix._no_generalized(self, other)
+        _check_field_work(self._base, self.nrows()**4, "eigenmatrix")
+        _admit_size(self._base, self.nrows(), self.ncols(), 4)
+        return _sage_matrix.Matrix._eigenmatrix(self, "right")
+
+    def elementary_divisors(self):
+        """Over a field each nonzero Smith factor is a unit."""
+        if not self._base.is_field():
+            raise NotImplementedError("elementary divisors require a field")
+        n = min(self.dimensions())
+        _check_field_work(self._base, n * self.nrows() * self.ncols(), "elementary divisors")
+        if self.dimensions() == (1, 1):
+            return [self[0, 0]]
+        if hasattr(self._base, "is_exact") and not self._base.is_exact():
+            if self.is_zero():
+                return [self._base.zero()] * n
+            raise NotImplementedError("Smith form over non-exact rings not implemented at present")
+        r = self.rank()
+        return [self._base.one()] * r + [self._base.zero()] * (n - r)
+
     def charpoly(self, var="x"):
         """The characteristic polynomial (Hessenberg reduction).
 
@@ -3088,7 +3386,11 @@ class FFMatrix:
         if not self.is_square():
             raise ArithmeticError("charpoly of non-square matrix not defined")
         n = self.nrows()
-        R = _ff.PolynomialRing_ff(self._base, var)
+        if _nf_base(self._base):
+            from _sage_nfpoly import PolynomialRing_nf
+            R = PolynomialRing_nf(self._base, var)
+        else:
+            R = _ff.PolynomialRing_ff(self._base, var)
         p = _engine_prime(self._base)
         if p and 0 < n <= _ENGINE_CHARPOLY_MAX_N:
             # in Rust (engine/arith nmod_mat: Krylov or Hessenberg)
@@ -3242,6 +3544,19 @@ class FFMatrix:
         _admit_size(self._base, self.nrows() + other.nrows(), self._ncols)
         return FFMatrix(self._base, self._rows + other._rows, self._ncols)
 
+    def base_extend(self, R):
+        """Change the base along a canonical map to R."""
+        from _sage_matrix import _base_extend
+        return _base_extend(self, R)
+
+    def maxspin(self, v):
+        """The independent initial segment of the row Krylov sequence."""
+        from _sage_matrix import _maxspin
+        return _maxspin(self, v)
+
+    def integer_kernel(self):
+        raise TypeError("denominator not defined for elements of the base ring")
+
     def change_ring(self, R):
         """The matrix over R.
 
@@ -3250,6 +3565,8 @@ class FFMatrix:
             sage: matrix(GF(7), [[1, 6]]).change_ring(ZZ)
             [1 6]
         """
+        if not self.nrows():
+            return _sa().matrix(R, 0, self._ncols)
         if _is_ff(R):
             _admit_size(R, len(self._rows), self._ncols)  # (before converting into R)
         return _sa().matrix(R, [[R(x.lift()) if hasattr(x, "lift") and R in (_sa().ZZ, _sa().QQ) else R(x) for x in r] for r in self._rows])
@@ -3540,9 +3857,51 @@ else:
     _MATERIALIZE_LOCK = _thread.allocate_lock()
 
 
+class _BitRows:
+    """Immutable GF(2) rows in SBW1 pieces, low bit first, padded to u64."""
+    __slots__ = ("pieces", "head", "stride", "values", "size")
+
+    def __init__(self, base, pieces, head, stride, size):
+        self.pieces = pieces
+        self.head = head
+        self.stride = stride
+        self.size = size
+        self.values = (_ff._elt(base, 0), _ff._elt(base, 1))
+
+    def rows(self, c):
+        # A small lookup table avoids constructing a field element per bit.
+        # Only the bytes that hold entries are read, not a row's padding.
+        values = self.values
+        table = [tuple(values[(x >> j) & 1] for j in range(4)) for x in range(16)]
+        used = (c + 7) // 8
+        out = []
+        row = []
+        at = 0  # the next byte's place in its row
+        for piece in self.pieces:
+            i, n = 0, len(piece)
+            while i < n:
+                if at < used:
+                    part = piece[i:i + used - at]
+                    for b in part:
+                        row.extend(table[b & 15])
+                        row.extend(table[b >> 4])
+                    at += len(part)
+                    i += len(part)
+                    if at < used:
+                        break
+                    out.append(row[:c])
+                    row = []
+                step = min(self.stride - at, n - i)
+                at += step
+                i += step
+                if at == self.stride:
+                    at = 0
+        return out
+
+
 def _packed(base, nrows, ncols, w):
     """An nrows x ncols FFMatrix over base held as the words w (an
-    array('Q'), row-major, each in [0, p)), never written afterwards."""
+    array('Q') of residues or GF(2) bit rows), never written afterwards."""
     M = FFMatrix.__new__(FFMatrix)
     M._base = base
     M._ncols = ncols
@@ -3550,6 +3909,8 @@ def _packed(base, nrows, ncols, w):
     M._nr = nrows
     M._rows_ = None
     M._w = w
+    M._bits = w if type(w) is _BitRows else None
+    M._held = False
     return M
 
 
@@ -3569,9 +3930,13 @@ def _materialize(M):
             # first, as a matrix built with them is: the words were
             # admitted at their own 8 bytes an entry)
             _admit_size(base, M._nr, c)
-            r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(M._nr)]
+            if type(w) is not _BitRows:
+                r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(M._nr)]
+            else:
+                r = w.rows(c)
             M._rows_ = r
             M._w = None
+            M._bits = None
         return r
     finally:
         if lock is not None:
@@ -3579,7 +3944,7 @@ def _materialize(M):
 
 
 def _packed_words(M):
-    """M's words when M is packed (an array('Q'), not to be stored
+    """M's words when M is packed (an array('Q') or bit rows, not to be stored
     elsewhere), else None."""
     return getattr(M, "_w", None)
 
@@ -3601,7 +3966,7 @@ def _echelon_packed(M, want_rows):
     p = B._ech_bin_route(base, r, c, want_rows, out, (lambda n: B._ech_packed_out_cost(n, n)) if want_rows else (lambda n: 0))
     if not p:
         return None
-    box = B._ech_bin_call(w, base, r, c, p, want_rows)
+    box = B._ech_bin_call(M._bits or w, base, r, c, p, want_rows)
     if box is None:
         return None
     rd = box.pop()
@@ -3679,6 +4044,60 @@ class FFMatrixSpace:
             Finite Field of size 2
         """
         return self._base
+
+    def base_extend(self, R):
+        """Change the base along a canonical map to R."""
+        from _sage_matrix import _base_extend
+        return _base_extend(self, R)
+
+    def change_ring(self, R):
+        """The same dimensions over R."""
+        return _sa().MatrixSpace(R, self._nrows, self._ncols)
+
+    def __iter__(self):
+        # Use the same ordering and up-front allocation check as list().
+        return iter(self.list())
+
+    def list(self):
+        """Enumerate by total degree in the indices of the field elements,
+        breaking ties by decreasing lexicographic order (row major)."""
+        from _sage_matrix import _allocation_allowance, _check_allocation, _ROW_BYTES
+        m, n = self.dims()
+        if not m or not n:
+            from _sage_matrix import _empty_space_list
+            return _empty_space_list(self)
+        if not _mod_ring(self._base):
+            raise NotImplementedError("cannot list an infinite set")
+        q, d = int(self._base.order()), m * n
+        if q == 1:
+            return [self.zero()]
+        # Charge the whole list, without first computing an unbounded q^d.
+        limit = _allocation_allowance()
+        cost = _ROW_BYTES * (m + 4) + d * _entry_cost(self._base)
+        count = 1
+        for _ in range(d):
+            count *= q
+            _check_allocation("Listing a matrix space", cost * count, limit, "one matrix list")
+        _check_field_work(self._base, d * count, "matrix enumeration")
+        elements = list(self._base)
+        out = []
+
+        def emit(left, total):
+            if left == 1:
+                indices.append(total)
+                out.append(self([elements[i] for i in indices]))
+                indices.pop()
+                return
+            low = max(0, total - (left - 1) * (q - 1))
+            for i in range(min(q - 1, total), low - 1, -1):
+                indices.append(i)
+                emit(left - 1, total - i)
+                indices.pop()
+
+        indices = []
+        for weight in range(d * (q - 1) + 1):
+            emit(d, weight)
+        return out
 
     def dims(self):
         """(rows, columns).
@@ -3939,6 +4358,7 @@ class FFVectorSpace:
 
     base_field = base_ring
 
+    @_immutable
     def basis(self):
         """The standard basis.
 
@@ -3956,6 +4376,7 @@ class FFVectorSpace:
         one, zero = self._base.one(), self._base.zero()
         return _Basis([FFVector(self._base, [one if i == j else zero for j in range(self._n)]) for i in range(self._n)])
 
+    @_immutable
     def zero(self):
         """The zero vector.
 
@@ -4156,6 +4577,7 @@ class FFSubspace(FFVectorSpace):
         """
         return _sa().Integer(self._n)
 
+    @_immutable
     def basis(self):
         """The echelonized basis.
 
@@ -4176,6 +4598,98 @@ class FFSubspace(FFVectorSpace):
         """
         return FFMatrix(self._base, self._basis, self._n)
 
+    def __call__(self, x=0):
+        """The element of the subspace with the entries x; a TypeError for a
+        vector outside it.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(5), 3); W = V.subspace([V([1, 1, 0])]); W([2, 2, 0])
+            (2, 2, 0)
+            sage: W([1, 0, 0])
+            Traceback (most recent call last):
+            ...
+            TypeError: element [1, 0, 0] is not in free module
+        """
+        v = FFVectorSpace.__call__(self, x)
+        if any(v) and not self._spans([v]):
+            raise TypeError("element %r is not in free module" % (list(v),))
+        v._space = self
+        return v
+
+    def _combinations(self, css):
+        """The entries of the combinations of the basis with the rows css of
+        coefficients, as lists."""
+        F, n, basis = self._base, self._n, self._basis
+        B = _mul_bin(F, len(css), len(basis), n)
+        if B and B._mul_bin_route(F, len(css), len(basis), n):
+            # (the matrix product, whose rows are entries over every field:
+            # the engine's reply over GF(2) is packed words)
+            m = FFMatrix(F, css, len(basis)) * FFMatrix(F, basis, n)
+            return [list(r) for r in m._rows]
+        out = []
+        for cs in css:
+            v = [F.zero()] * n
+            for c, r in zip(cs, basis):
+                if c:
+                    v = [a + c * b if b else a for a, b in zip(v, r)]
+            out.append(v)
+        return out
+
+    def _spans(self, vs):
+        """Whether the vectors vs (entries in the field, a basis of their
+        span) all lie here. Over an inexact field nothing is refused: the
+        basis is rounded, so a rank says nothing about membership."""
+        F, k = self._base, len(self._basis)
+        if getattr(F, "_numeric", False):
+            return True
+        if len(vs) > k:
+            return False
+        if len(vs) <= 8 and isinstance(F, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
+            # (the basis is echelonized, except a user's: a vector of the
+            # space is the combination with its own entries at the pivots.
+            # Only a vector that isn't needs the elimination)
+            piv = [next((j for j, x in enumerate(r) if x), 0) for r in self._basis]
+            vs = [[x for x in v] for v in vs]
+            vs = [v for v, w in zip(vs, self._combinations([[v[j] for j in piv] for v in vs])) if v != w]
+        return not vs or len(_echelon(self._basis + [list(v) for v in vs], F, self._n, want_rows=False)[1]) == k
+
+    def subspace(self, gens):
+        """The subspace spanned by gens, which must lie in this one.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(5), 3); W = V.subspace([V([1, 1, 0]), V([0, 0, 1])])
+            sage: W.subspace([V([1, 1, 2])])
+            Vector space of degree 3 and dimension 1 over Finite Field of size 5
+            Basis matrix:
+            [1 1 2]
+            sage: W.subspace([V([1, 0, 0])])
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: argument gens (= [(1, 0, 0)]) does not generate a submodule of self
+        """
+        if not isinstance(gens, (list, tuple)):
+            gens = _admitted_rows(self._base, gens, loose=True, structural=False)
+        S = self.span(gens)
+        if not self._spans(S._basis):
+            raise ArithmeticError("argument gens (= %r) does not generate a submodule of self" % (list(gens),))
+        return S
+
+    def random_element(self):
+        """A random vector of the subspace, each one equally likely.
+
+        EXAMPLES::
+
+            sage: K = matrix(GF(5), [[1, 1, 1, 0], [0, 1, 1, 1]]).right_kernel()
+            sage: all(K.random_element() in K for _ in range(20))
+            True
+        """
+        _admit_vector(self._base, self._n)
+        w = FFVector(self._base, self._combinations([[self._base.random_element() for _ in self._basis]])[0])
+        w._space = self
+        return w
+
     def ambient_vector_space(self):
         """F^n.
 
@@ -4189,6 +4703,9 @@ class FFSubspace(FFVectorSpace):
     def __contains__(self, v):
         if not isinstance(v, (FFVector, list, tuple)) or len(v) != self._n:
             return False
+        if isinstance(v, FFVector) and v._space is not None and getattr(self._base, "_numeric", False) and (v._space is self or v._space == self):
+            # (the basis is rounded, so the rank below may refuse the space's own elements)
+            return True
         rows = self._basis + [[self._base(x) for x in v]]
         return len(_echelon(rows, self._base, self._n, want_rows=False)[1]) == len(self._basis)
 
