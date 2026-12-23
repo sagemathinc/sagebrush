@@ -270,7 +270,14 @@ addEventListener("keydown", (e) => {
 
 // (a turn that was running when the page closed can't go on: it ends interrupted; the next UI: not one another tab of
 //  this browser is running now, which is left to it)
-{ const elsewhere = chatStore?.liveElsewhere(); session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined); }
+{ const elsewhere = chatStore?.liveElsewhere(); 
+  // (the next UI: a message that waited its turn as the page went is back in its chat's box, before what's there, once)
+  session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined, !uiNext() ? undefined : (t, texts) => {
+    const have = draftOf === t.id ? editor.value : draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "", text = [...texts.filter((x) => !have.includes(x)), ...(have.trim() ? [have] : [])].join("\n\n");
+    if (text === have) return;
+    if (draftOf === t.id) editor.value = text;
+    putDraft(t.id, text, true);
+  }); }
 // (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
 if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });
 // (A14: a reload record of this page waiting for its restore says this page was connected: no demo, even before the

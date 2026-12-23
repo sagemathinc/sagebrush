@@ -88,13 +88,21 @@ export class ChatSession {
 
   /** A turn that was running when the page closed (the host calls this once it can draw): an agent's turn in a thread
    *  whose agent keeps a log (chat.resume) is away until the page is paired again and the log says how it went; any
-   *  other ends interrupted, as it can't go on. */
-  endInterrupted(skip?: (turnId: string) => boolean) {
+   *  other ends interrupted, as it can't go on. `unsent`: told each chat's messages that waited their turn in the page that
+   *  went, now notes not sent (without it, they're left as they were). */
+  endInterrupted(skip?: (turnId: string) => boolean, unsent?: (t: Thread, texts: string[]) => void) {
     for (const t of this.state.threads) {
       const r = runningTurn(t);
-      if (!r) continue;
       // (one another tab of this browser is running now: left to it, never ended here)
-      if (skip?.(r.turn_id)) continue;
+      if (r && skip?.(r.turn_id)) continue;
+      // (what waited behind it waited in the page that went: behind a turn its agent may still finish, it waits again;
+      //  else it's no longer waiting, and its words go back to the person (`unsent`), who may not want it run now)
+      const waited = unsent ? t.entries.filter((e): e is UserEntry => e.kind === "user" && e.mode === "queued" && !this.queues.get(t.id)?.includes(e)) : [];
+      if (waited.length) {
+        if (r?.agent && t.agent_instance && !this.host.inPage?.(t)) this.queues.set(t.id, [...(this.queues.get(t.id) ?? []), ...waited]);
+        else { for (const e of waited) { e.mode = "note"; e.unsent = true; } unsent!(t, waited.map((e) => e.text)); this.save(); }
+      }
+      if (!r) continue;
       // (a chat whose agent runs in this page: its turn ended with the page, and no agent's log will say otherwise)
       if (r.agent && t.agent_instance && !this.host.inPage?.(t)) this.setAway(t, r);
       else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });

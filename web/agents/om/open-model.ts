@@ -255,10 +255,14 @@ export function piSpecOf(m: OpenModel): PiSpec {
   return piOpenAI({ base, key: () => keyFor(slot), model: m.model, caps: m.caps ?? DEFAULT_CAPS, name: m.name, label: labelOf(m), context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: m.allowCollection, zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
- *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing). */
-export function ownTranscript(kept: { model: string; clears: number; messages: unknown[] } | undefined, key: string, clears: number) {
-  return kept && kept.model === key && kept.clears === clears && kept.messages.length ? kept.messages as AgentMessage[] : undefined;
+ *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
+ *  every one of the chat's `answered` turns. */
+export function ownTranscript(kept: { model: string; clears: number; messages: unknown[]; turns?: string[] } | undefined, key: string, clears: number, answered: string[] = []) {
+  const all = !Array.isArray(kept?.turns) || answered.every((id) => kept!.turns!.includes(id));
+  return kept && all && kept.model === key && kept.clears === clears && kept.messages.length ? kept.messages as AgentMessage[] : undefined;
 }
+/** The turns answered since the last "Context cleared" line (a failed or stopped one has no answer to know of). */
+const answeredIn = (t: Thread): string[] => sinceClear(t.entries).flatMap((e) => (e.kind === "turn" && e.outcome === "completed" ? [e.turn_id] : []));
 /** Which model a transcript is of. */
 export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.model}`;
 const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
@@ -339,8 +343,11 @@ export function openModels(d: OMDeps) {
       ac.signal.addEventListener("abort", off, { once: true });
       p.then(resolve, reject).finally(() => ac.signal.removeEventListener("abort", off));
     });
+    const t = d.thread(chat), before = new Set((t?.entries ?? []).flatMap((e) => (e.kind === "turn" ? [e.turn_id] : [])));
     emit({ type: "turn_started" });
-    const m = of(chat), t = d.thread(chat);
+    // (this turn, as the chat has it)
+    const me = t?.entries.findLast((e): e is Turn => e.kind === "turn" && !e.outcome && !before.has(e.turn_id))?.turn_id;
+    const m = of(chat);
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
       emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128) });
@@ -372,7 +379,7 @@ export function openModels(d: OMDeps) {
       // (the chat's own model's transcript (Pi's), while it's the same model and no "Context cleared" came since; else
       //  what the chat said so far, one marked block before the message)
       const key = modelKey(m), clears = clearsOf(t);
-      const own = ownTranscript(t.omSession, key, clears);
+      const known = answeredIn(t), own = ownTranscript(t.omSession, key, clears, known);
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
@@ -565,7 +572,7 @@ export function openModels(d: OMDeps) {
         // (and only while this chat still has this model: "Stop using it" or another model meanwhile wins)
         const still = of(chat);
         if (!still || modelKey(still) !== modelKey(m)) return;
-        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) { t.omSession = { model: modelKey(m), clears, messages: trimSession(r.session) }; d.save(); }
+        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) { t.omSession = { model: modelKey(m), clears, messages: trimSession(r.session), turns: [...known, ...(me ? [me] : [])] }; d.save(); }
       };
       const usage = () => { tidyStreamed(); emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout, ...(cost ? { cost_usd: cost } : {}), ...speeds() } }); };
       try {

@@ -48,7 +48,7 @@ export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
     (e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
-    (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
+    (e.mode === "note" ? `<div class="tag">${e.unsent ? "Not sent: the page was closed or loaded again before its turn. Its words are in the box." : "Note: not sent to the agent"}</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
   return div;
 }

@@ -6,9 +6,10 @@ import { NOT_SENT, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
-import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, openArtifact, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { fileMode } from "./home";
+import { lastOpen } from "./pane";
 import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
@@ -38,6 +39,8 @@ function chatsChanged(ids: string[], removed: string[]) {
   // (Home shown keeps its own file open: only a chat's pane closes with its chat)
   if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); renderAll(); return; }
   if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
+  // (the file shown here was closed there: closed here too, never opened again by this tab's having it shown)
+  if (!fileMode && openArtifact && ids.includes(state.current) && (current().closed ?? []).includes(openArtifact)) setOpenArtifact(lastOpen(current()));
   if (ids.includes(state.current) || removed.length) renderAll();
   else schedule();
 }

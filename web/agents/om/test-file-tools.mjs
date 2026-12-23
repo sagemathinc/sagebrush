@@ -125,6 +125,13 @@ ok(!r.isError && B.writes === before && B.now("/notes.md") === "theirs again\n",
 // ---- open
 r = await call("open", { path: "browser:/notes.md" });
 ok(!r.isError && opened.at(-1) === "browser:/notes.md", "open shows the file beside the chat", opened);
+// (what the page can't show is said, never "shown": judged by its bytes; an image is shown)
+B.theirs("/data.bin", "\u0000\u0001\u0000\u0002 not text");
+r = await call("open", { path: "browser:/data.bin" });
+ok(!r.isError && /can't show a file of its kind/.test(r.text) && opened.at(-1) === "browser:/notes.md", "open on a file that's neither text nor an image: said, nothing opened", [r.text, opened]);
+await B.create("/dot.png", Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
+r = await call("open", { path: "browser:/dot.png" });
+ok(!r.isError && opened.at(-1) === "browser:/dot.png", "open on an image shows it", [r.text, opened]);
 
 // ---- notebooks: Markdown, never JSON; outputs kept where cells didn't change
 const NB = JSON.stringify({ cells: [

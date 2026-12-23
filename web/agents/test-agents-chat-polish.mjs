@@ -45,6 +45,9 @@ const ok = (id, cond, msg, detail) => {
   const pre = clonePreamble(t, 3);
   const since = clonePreamble({ ...t, entries: [...t.entries.slice(0, 3), { ...u("c", "Context cleared", "note"), marker: "context-cleared" }, u("b", "SINCE")] }, 3);
   ok("CL-summary-cleared", /SINCE/.test(since) && !/PUBLIC|ANSWER/.test(since), "…nor anything from before the last \"Context cleared\" line", since);
+  const turn = (id, answers, text) => ({ kind: "turn", turn_id: id, answers, parts: [{ kind: "message", id: "m" + id, revision: 1, text }], tools: {}, attention: {} });
+  const q3 = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "b", "SAID-B"), turn("3", "c", "SAID-C")] };
+  ok("CL-summary-queued", /ASK-C[^]*SAID-C/.test(clonePreamble(q3, 1)) && !/ASK-B|SAID-B|SAID-A/.test(clonePreamble(q3, 1)) && /ASK-B[^]*SAID-B[^]*ASK-C[^]*SAID-C/.test(clonePreamble(q3, 2)), "messages queued behind one another: each exchange its own message and answer", clonePreamble(q3, 1));
   ok("CL-summary", /PUBLIC/.test(pre) && /ANSWER/.test(pre) && !/NOTE-ONLY|UNSENT/.test(pre), "a clone's summary: no note, no title made of one, no message still queued", pre);
 }
 

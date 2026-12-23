@@ -5,7 +5,7 @@
 // Save as new); what couldn't be written on Close kept as a copy beside it, or offered as a download, never dropped.
 // A read-only location (Cloud for now) shows the file without ✎ Edit.
 import { fileOpened } from "./hooks";
-import type { Artifact } from "../../workspace/agent-chat/events";
+import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { locations, onLocations } from "../../workspace/locations";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
@@ -16,6 +16,7 @@ import { md, typeset } from "./render";
 import { save, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
+import { imageType } from "../../workspace/image-store";
 import { hosts, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -33,6 +34,14 @@ const TEXT_KINDS = new Set(["md", "markdown"]);
 const extOf = (p: string) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] ?? "").toLowerCase();
 /** An artifact's id for a location's file: one tab per file, whichever chat opened it. */
 export const locationArtifactId = (locId: string, path: string) => `loc:${locId}:${path}`;
+
+/** The tab a chat (or Home) has of this browser's file at `path`, whichever way it was opened: from the sidebar (its
+ *  path) or by address (a location's); one still open before one closed. */
+export function tabHere(t: Thread, path: string): string | null {
+  const here = new Set(locations().filter((l) => l.kind === "browser").map((l) => l.id)), shut = new Set(t.closed ?? []);
+  const all = t.artifacts.filter((a) => a.path === path && (a.location ? here.has(a.location) : a.id === path));
+  return (all.find((a) => !shut.has(a.id)) ?? all[0])?.id ?? null;
+}
 
 /** Open a location's file beside a chat: the chat shown (the Files tree's open action, BrowserHost.openLocation), or
  *  `threadId`'s (an agent's open: the chat whose agent asked, even if another is shown by the time it answers; its
@@ -55,7 +64,8 @@ export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?:
     if (shown) { setOpenArtifact(e.path); renderArtifacts(); }
     return;
   }
-  const id = locationArtifactId(loc.id, e.path);
+  // (this browser's file, opened from the sidebar before: that tab, never a second editor of the same file)
+  const id = (loc.kind === "browser" ? tabHere(thread, e.path) : null) ?? locationArtifactId(loc.id, e.path);
   if (!thread.artifacts.some((a) => a.id === id)) {
     const title = e.path.split("/").pop()!;
     const ext = extOf(e.path);
@@ -105,6 +115,34 @@ function guardLeave() {
 /** The name a file's text is downloaded under when it couldn't be kept anywhere. */
 const copyName = (path: string) => path.split("/").pop()!.replace(/^(.*?)(\.[^.]*)?$/, "$1 (copy)$2");
 
+/** An image of a place, as it is now and as it changes: judged by its bytes (PNG, JPEG, GIF, WebP), never by its name. */
+function showImage(h: Host, loc: FileLocation, path: string, saved: HTMLElement, box: HTMLElement) {
+  let url = "", version = "", n = 0, off = () => {};
+  const img = Object.assign(document.createElement("img"), { alt: path.split("/").pop()! });
+  img.style.cssText = "display:block;max-width:100%;margin:12px auto";
+  const draw = async () => {
+    const no = ++n;
+    try {
+      const v = (await loc.versions([path]))[0];
+      if (v && !("missing" in v) && v.version === version) return;
+      const got = await loc.read(path), type = imageType(got.bytes);
+      if (no !== n) return;
+      if (!type) { saved.textContent = "(not an image this page can show)"; box.replaceChildren(); return; }
+      const was = url;
+      url = URL.createObjectURL(new Blob([got.bytes as BlobPart], { type: type.mime })); version = got.version;
+      img.src = url; if (was) URL.revokeObjectURL(was);
+      saved.textContent = "";
+      if (!img.isConnected) box.replaceChildren(img);
+    } catch (e) { if (no === n) saved.textContent = `(can't be shown: ${String((e as Error)?.message ?? e).slice(0, 200)})`; }
+  };
+  const letGo = () => { n++; off(); if (url) URL.revokeObjectURL(url); url = ""; };
+  off = loc.onChange(() => void draw());
+  h.copy = () => "";
+  h.release = async () => { letGo(); return { ok: true }; };
+  h.dispose = async () => letGo();
+  void draw();
+}
+
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
   const path = a.path!;
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
@@ -153,6 +191,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     h.download = () => before && { name: copyName(path), text: before.text, type: "text/plain;charset=utf-8" };
     return;
   }
+  if (/\.(png|jpe?g|gif|webp)$/i.test(path)) { showImage(h, loc, path, saved, box); return; }
   const toggle = Object.assign(document.createElement("button"), { type: "button", className: "mode-toggle", hidden: true });
   saved.before(toggle);
   let mode: "view" | "edit" = "view";

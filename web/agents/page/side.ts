@@ -6,7 +6,7 @@ import { icon as panelIcon } from "../../workspace/files-toggle";
 import { entryUrl } from "../../workspace/entry-url";
 import { mountBrowser } from "../../workspace/browser";
 import type { FileLocation, LocationEntry } from "../../workspace/locations";
-import { openLocationFile } from "./location-file";
+import { openLocationFile, tabHere } from "./location-file";
 import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
 import { draftsPending, readDrafts } from "./drafts";
@@ -112,7 +112,9 @@ export async function openFromSide(e: Entry, how: "here" | "tab") {
   //  task's view has no pane of its own: Home)
   if (uiNext() && !fileMode && delegateUi.showing() !== null) { await goHome(); if (!fileMode) return; }
   const thread = paneOf();
-  if (!thread.artifacts.some((a) => a.id === e.path)) {
+  // (open already, by its address say: that tab)
+  const id = tabHere(thread, e.path) ?? e.path;
+  if (!thread.artifacts.some((a) => a.id === id)) {
     // (no copy of the file in the chat's record: the pane reads it from the workspace by its path (mountFile), and a
     //  large file kept in the record would overflow the browser's storage and stop the chat being saved)
     const body = e.kind === "notebook" ? "notebook" : "";
@@ -121,8 +123,8 @@ export async function openFromSide(e: Entry, how: "here" | "tab") {
     if (thread !== FILES) save();
   }
   if (thread === FILES) saveHome();
-  fileOpened(thread, e.path);
-  setOpenArtifact(e.path);
+  fileOpened(thread, id);
+  setOpenArtifact(id);
   renderArtifacts();
   if (uiNext()) document.body.classList.remove("nav-open");
 }

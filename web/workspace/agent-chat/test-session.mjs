@@ -5,6 +5,7 @@
 //   bun web/workspace/agent-chat/test-session.mjs
 const { ChatSession } = await import("./session.ts");
 const { readerItems } = await import("./reader-model.ts");
+const { mergeThread } = await import("./thread-merge.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 500)); };
@@ -931,6 +932,37 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check(said.join() === "first,second,third", "each turn names the message it answers", said);
   s.retry(t, t.entries.find((e) => e.text === "second")); h.demos[3].emit({ type: "turn_started" });
   check(t.entries.at(-1).answers === t.entries.find((e) => e.text === "second").id, "…a retried one too");
+}
+
+// a message queued as the page went: its turn's agent was in the page: no longer waiting, not sent, its words given back,
+// once; an agent that keeps a log and may still finish the turn: it waits again, and goes as the turn ends
+{
+  const { h, host: hs } = host();
+  const s = new ChatSession(hs), t = s.current();
+  s.submit("ONE", "sent"); h.demos[0].emit({ type: "turn_started" }); s.submit("TWO", "queued"); s.submit("THREE", "queued");
+  h.kept = JSON.parse(JSON.stringify(h.stored));
+  const back = [], open = (unsent = true) => { const n = new ChatSession(hs); n.endInterrupted(undefined, unsent ? (x, texts) => back.push([x.id, ...texts]) : undefined); h.kept = JSON.parse(JSON.stringify(h.stored)); return n; };
+  open(false);
+  check(h.kept.threads[0].entries.filter((e) => e.mode === "queued").length === 2, "a page that doesn't ask for them: left as they were");
+  const s2 = open(), u = (x) => s2.current().entries.filter((e) => e.kind === "user").map((e) => `${e.text}:${e.mode}${e.unsent ? ":unsent" : ""}`).join();
+  check(JSON.stringify(back) === JSON.stringify([[t.id, "TWO", "THREE"]]) && u() === "ONE:sent,TWO:note:unsent,THREE:note:unsent", "queued as the page went: not waiting any more, its words given back", [back, u()]);
+  open();
+  check(back.length === 1, "…once: loaded again, nothing more is given back", back);
+  const n = h.demos.length; s2.submit("FOUR", "sent");
+  check(h.demos.length === n + 1 && h.demos.at(-1).prompt === "FOUR", "…the next message is the only one that goes", h.demos.slice(n).map((d) => d.prompt));
+  const theirs = structuredClone(s2.current()), stale = structuredClone(theirs); for (const e of stale.entries) if (e.unsent) { e.mode = "queued"; delete e.unsent; }
+  check(mergeThread(theirs, stale, theirs).entries.filter((e) => e.unsent).length === 2, "…and another tab's older copy doesn't bring them back as waiting");
+}
+{
+  const { h, host: hs } = host({ demo: undefined, mayDemo: () => false });
+  h.pairing = { state: "granted", hello: { agent: { name: "Claude" }, features: ["chat.resume"], log: { instance: "aaaaaaaaaaaaaaaa" } }, link: {}, sent: [], notify(m, p) { this.sent.push([m, p]); }, notifyWhy(m, p) { this.sent.push([m, p]); return "ok"; } };
+  const s = new ChatSession(hs), t = s.current();
+  s.submit("ONE", "sent"); s.onAgent("turn.event", { conversation: t.id, turn_id: "T1", seq: 1, event: { type: "turn_started" } }); s.submit("TWO", "queued");
+  h.kept = JSON.parse(JSON.stringify(h.stored));
+  const back = [], s2 = new ChatSession(hs); s2.endInterrupted(undefined, (x, texts) => back.push(texts)); s2.resume();
+  h.pairing.sent.length = 0;
+  s2.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 2, done: true, running: [], events: [{ seq: 2, method: "turn.event", params: { conversation: t.id, turn_id: "T1", event: { type: "turn_finished", outcome: "completed" } } }] });
+  check(!back.length && h.pairing.sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text).join() === "TWO", "behind a turn its agent finishes: it waits again, and goes as the turn ends", [back, h.pairing.sent]);
 }
 
 // stopThen (Stop and clear): done as the running turn ends, before a queued message starts; at once with nothing running;

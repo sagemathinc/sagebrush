@@ -1,0 +1,190 @@
+// ci: web-artifacts.1 order=28 runner=bun chrome
+// The Agents page (the next UI) open in two tabs of one browser, and one file opened two ways, in headless Chromium,
+// with a stand-in for an open model's provider on this computer:
+// - a chat answered in both tabs: each answer's model is given what the other tab's turn said;
+// - a file closed in one tab closes in the other, and stays closed; Home's files opened in each tab are all kept;
+// - a file open from the sidebar, then opened by the chat's agent (or the other way around): one tab, one editor;
+// - an image the agent opens is shown as an image; a file the page can't show is said so to the agent, never "shown".
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-two-tabs.mjs
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`);
+};
+
+// ---- the stand-in: "OPEN <address>" asks for the open tool; anything else is answered with the words it was sent
+const asked = [];
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }] };
+const words = (m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join(""));
+const stub = createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
+    const json = (v) => { res.writeHead(200, { ...CORS, "content-type": "application/json" }); res.end(JSON.stringify(v)); };
+    if (/\/models$/.test(req.url)) return json(CATALOGUE);
+    if (/\/key$/.test(req.url)) return json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5 } });
+    const j = JSON.parse(body || "{}"), last = j.messages.at(-1);
+    asked.push(j.messages);
+    res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
+    const say = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
+    const open = last.role === "user" && /OPEN (\S+)/.exec(words(last))?.[1];
+    if (open) { say({ role: "assistant", tool_calls: [{ index: 0, id: `c${asked.length}`, type: "function", function: { name: "open", arguments: JSON.stringify({ path: open }) } }] }); say({}, "tool_calls"); }
+    else { say({ role: "assistant", content: last.role === "tool" ? `done: ${words(last).slice(0, 80)}` : "heard" }); say({}, "stop"); }
+    res.end("data: [DONE]\n\n");
+  });
+});
+await new Promise((r) => stub.listen(0, "127.0.0.1", r));
+const STUB = `http://127.0.0.1:${stub.address().port}/api/v1`;
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-two-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  const exceptions = [];
+  /** A tab of the browser, driven. */
+  const tab = async () => {
+    let t;
+    for (let i = 0; i < 100 && !t?.webSocketDebuggerUrl; i++) t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100));
+    const ws = new WebSocket(t.webSocketDebuggerUrl), waiting = new Map();
+    await new Promise((r) => (ws.onopen = r));
+    let n = 0;
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id)); else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
+    const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+    const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+    const seen = async (expr, ms = 10000) => { const at = Date.now(); while (Date.now() - at < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
+    const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr); };
+    await send("Runtime.enable"); await send("Page.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    const front = () => send("Page.bringToFront");
+    const go = async (query) => { await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next${query}` }); await sleep(200); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!window.__sbChatStore`); await sleep(400); };
+    const turns = () => ev(`document.querySelectorAll('#log .turn').length`);
+    const say = async (text) => {
+      await front();
+      const n0 = await turns();
+      if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
+        const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      }
+      await until(`!!document.querySelector('#editor textarea')`);
+      await ev(`document.querySelector('#editor textarea').focus()`);
+      await send("Input.insertText", { text });
+      for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
+      await until(`document.querySelectorAll('#log .turn').length > ${n0} && !/Working|Thinking…/.test(document.getElementById('log').innerText)`);
+      await sleep(400); // (the chats' save, 300 ms after the last change)
+      await ev(`window.__sbChatStore.flush().then(() => true)`);
+      await sleep(200);
+    };
+    const click = (sel) => ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
+    const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab)`);
+    return { send, ev, seen, until, go, say, click, tabs, front };
+  };
+
+  const one = await tab();
+  await one.go("&chat");
+  await one.ev(`(async () => { localStorage.clear(); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(STUB)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); })()`);
+  await one.go("&chat");
+  await one.click("#who"); await one.click("#who-info .om-who-use");
+  await one.until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`);
+  await one.click('.om-dlg .om-item[data-id="tiny/agent-1b"]');
+  await one.until(`!document.querySelector('.om-dlg .om-use').disabled`);
+  await one.click(".om-dlg .om-use");
+  await one.until(`!document.querySelector('.om-dlg')`);
+
+  // ---- one chat in two tabs
+  await one.say("the first word is ALPHA");
+  const chat = await one.ev(`new URLSearchParams(location.search).get("chat")`);
+  const two = await tab();
+  await two.go(`&chat=${chat}`);
+  await two.until(`/ALPHA/.test(document.getElementById('log').innerText)`);
+  await two.say("the second word is BETA");
+  await one.until(`/BETA/.test(document.getElementById('log').innerText)`);
+  await one.say("which words did I say?");
+  const given = asked.at(-1).map(words).join("\n");
+  ok("TT-context", /ALPHA/.test(given) && /BETA/.test(given), "a chat answered in another tab meanwhile: this tab's next turn is given that exchange too", given.slice(-400));
+  await two.until(`/which words did I say/.test(document.getElementById('log').innerText)`);
+  await two.say("and now?");
+  ok("TT-context-back", /which words did I say/.test(asked.at(-1).map(words).join("\n")), "…and the other tab's next turn this one's");
+
+  // ---- files attached to the chat: text, an image, one the page can't show
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  await one.front();
+  await one.ev(`(() => { const d = new DataTransfer(), png = Uint8Array.from(atob(${JSON.stringify(PNG)}), (c) => c.charCodeAt(0)); d.items.add(new File(["line one\\n"], "notes.txt", { type: "text/plain" })); d.items.add(new File([png], "dot.png", { type: "image/png" })); d.items.add(new File([new Uint8Array([0, 1, 2, 0, 255, 254, 0, 7])], "blob.bin")); d.items.add(new File(["other\\n"], "other.txt", { type: "text/plain" })); document.querySelector(".composer").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: d })); return true; })()`);
+  await one.until(`/other\\.txt/.test(document.querySelector("#editor").innerText)`);
+  const dir = `/Attachments/${chat}`;
+  await one.say(" these files");
+
+  // ---- the agent opens an image, and a file the page can't show
+  await one.say(`OPEN browser:${dir}/dot.png`);
+  ok("TT-image", await one.seen(`(() => { const i = document.querySelector('#artifacts .file-body img'); return !!i && i.complete && i.naturalWidth === 1; })()`, 5000), "an image the agent opens is shown as an image", await one.ev(`document.querySelector('#artifacts')?.innerText.slice(0, 200)`));
+  const n1 = (await one.tabs()).length;
+  await one.say(`OPEN browser:${dir}/blob.bin`);
+  const told = words(asked.at(-1).at(-1));
+  ok("TT-binary", /can't show/.test(told) && !/Shown beside/.test(told) && (await one.tabs()).length === n1, "a file this page can't show: said to the agent, no tab opened", { told, tabs: await one.tabs() });
+
+  // ---- one file, opened by the agent and from the sidebar: one tab
+  const row = (name) => `#side-files-body [data-path="${dir}/${name}"]`;
+  /** The file's row in a tab's sidebar, its folders opened. */
+  const rowIn = async (t, name) => {
+    await t.ev(`(async () => { for (const p of ["/Attachments", ${JSON.stringify(dir)}]) { const r = document.querySelector('#side-files-body [data-path="' + p + '"]'); if (r && !document.querySelector(${JSON.stringify(row(name))})) { r.click(); await new Promise((f) => setTimeout(f, 300)); } } return true; })()`);
+    await t.until(`!!document.querySelector(${JSON.stringify(row(name))})`, 5000);
+  };
+  await rowIn(one, "notes.txt");
+  const of = async (name) => (await one.tabs()).filter((x) => x.endsWith(`${dir}/${name}`));
+  await one.say(`OPEN browser:${dir}/notes.txt`);
+  await one.click(row("notes.txt")); await sleep(600);
+  ok("TT-one-agent-first", (await of("notes.txt")).length === 1, "a file the agent opened, then from the sidebar: one tab", await one.tabs());
+  await one.click(row("other.txt")); await sleep(600);
+  await one.say(`OPEN browser:${dir}/other.txt`);
+  ok("TT-one-side-first", (await of("other.txt")).length === 1 && /Shown beside/.test(words(asked.at(-1).at(-1))), "…the other way around: one tab too", await one.tabs());
+
+  // ---- a file closed in one tab: closed in the other, where it was the one shown
+  await two.front(); await rowIn(two, "other.txt"); await two.click(row("other.txt"));
+  await two.until(`!!document.querySelector('#artifacts .tab.on[data-tab$="other.txt"]')`, 5000); await sleep(400);
+  await one.front(); await one.click(`#artifacts [data-close$="other.txt"]`);
+  await one.until(`!document.querySelector('#artifacts [data-tab$="other.txt"]')`, 5000);
+  await sleep(500); await one.ev(`window.__sbChatStore.flush().then(() => true)`);
+  ok("TT-closed", await two.seen(`!document.querySelector('#artifacts [data-tab$="other.txt"]')`, 8000), "a file closed in one tab closes in the other, though it was the one shown there", await two.tabs());
+  await two.say("still closed?");
+  ok("TT-stays-closed", !(await two.tabs()).some((x) => x.endsWith("other.txt")) && !(await one.tabs()).some((x) => x.endsWith("other.txt")), "…and stays closed in both as the chat goes on", { one: await one.tabs(), two: await two.tabs() });
+
+  // ---- Home in both tabs: each opens a file, both are kept
+  await one.go("&home"); await two.go("&home");
+  const inHome = async (t, name) => {
+    await t.front();
+    await rowIn(t, name);
+    await t.click(row(name)); await t.until(`!!document.querySelector('#artifacts [data-tab$="${name}"]')`, 5000); await sleep(200);
+  };
+  await inHome(one, "notes.txt"); await inHome(two, "other.txt");
+  const kept = await two.ev(`JSON.parse(localStorage.getItem("sb-home-tabs-v1") ?? "{}").tabs?.map((t) => t.path)`);
+  ok("TT-home", kept?.includes(`${dir}/notes.txt`) && kept.includes(`${dir}/other.txt`), "Home open in both tabs, a file opened in each: both kept", kept);
+  ok("TT-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
+} finally {
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  stub.close();
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+}
+process.exit(code);
