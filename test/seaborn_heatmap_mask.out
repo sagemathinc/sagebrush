@@ -7,3 +7,24 @@ nan [('1', 0.5, 0.5), ('2', 1.5, 0.5)]
 mask other IndexError Inconsistent shape between the condition and the input (got (2, 3) and (2, 2))
 range ValueError minvalue must be less than or equal to maxvalue
 range ok [('1', 0.5, 0.5), ('2', 1.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+reordered [('2', 1.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+twice [('2', 1.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+rows twice [('2', 1.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+twice in the mask IndexError Inconsistent shape between the condition and the input (got (2, 3) and (2, 2))
+twice in the data IndexError Inconsistent shape between the condition and the input (got (2, 3) and (2, 2))
+twice, one in the mask [('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+nan reordered [('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+array [0, 1] [0, 1] [('2', 1.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+array [1, 0] [0, 1] ValueError Mask must have the same index and columns as data.
+array [0, 1] [1, 0] [('1', 0.5, 0.5), ('3', 0.5, 1.5), ('4', 1.5, 1.5)]
+array [0, 1] ['x', 'y'] IndexError Inconsistent shape between the condition and the input (got (2, 4) and (2, 2))
+range, all masked ValueError minvalue must be less than or equal to maxvalue
+all masked []
+range, center ValueError minvalue must be less than or equal to maxvalue
+range with a colorbar ([0.9, 3.0], ['w', 'w', '.15', '.15'])
+range with a colorbar, all masked ([0.9, 3.0], [])
+colorbar ([1.0, 4.0], ['w', 'w', 'w', '.15'])
+colorbar 0 -1 ([-1.1, 0.0], ['.15', '.15', '.15', '.15'])
+colorbar 2 2 ([1.8, 2.2], ['w', 'w', '.15', '.15'])
+colorbar 0 0 ([-0.1, 0.1], ['.15', '.15', '.15', '.15'])
+colorbar -1 -3 ([-3.3, -1.0], ['.15', '.15', '.15', '.15'])

@@ -18,8 +18,8 @@ def bold(f):
     out = {}
     for m in re.finditer(r'<g font-size="[^"]*"([^>]*)>((?:<text.*?</text>)*)</g>|<text([^>]*)>(.*?)</text>', s):
         if m.group(3) is None:
-            for t in re.findall(r"<text[^>]*>(.*?)</text>", m.group(2)):
-                out[t] = "bold" in m.group(1)
+            for own, t in re.findall(r"<text([^>]*)>(.*?)</text>", m.group(2)):
+                out[t] = "bold" in (own if "font-weight" in own else m.group(1))
         else:
             out[re.sub(r"<[^>]*>|\u200b", "", m.group(4))] = 'font-weight="bold"' in m.group(3)
     return " ".join("%s:%s" % (k, "B" if v else "-") for k, v in sorted(out.items()))
@@ -112,3 +112,70 @@ for weight in ("normal", "bold"):
     f.savefig(p, format="png")
     b[weight] = p.getvalue()
 print("png differs", b["normal"] != b["bold"])
+
+
+# (one weight for each kind of label: the minor ticks', the colorbar's, the 3-D axes', the legend columns')
+def ticks(set_):
+    f, a = plt.subplots()
+    a.set_xticks([])
+    a.set_yticks([])
+    set_(f, a)
+    return bold(f)
+
+
+print("minor   ", ticks(lambda f, a: a.set_xticks([.5], ["Only"], minor=True, fontweight="bold")))
+print("minor y ", ticks(lambda f, a: (a.set_yticks([.5], ["Only"], minor=True, rotation=30, fontweight="bold"), a.set_yticks([0], ["major"]))))
+print("major   ", ticks(lambda f, a: (a.set_xticks([.5], ["Only"], minor=True), a.set_xticks([0], ["major"], weight="bold"))))
+print("fontdict", ticks(lambda f, a: (a.set_xticks([0]), a.set_xticklabels(["One"], fontdict={"weight": "bold"}))))
+print("math    ", re.search(r">([^>]*<tspan font-weight=\"normal\">.*?</tspan>)", svg((lambda f, a: (a.set_xticks([.5], ["$x$"], weight="bold"), f)[1])(*plt.subplots()))).group(1)[:40])
+rc["font.weight"] = "bold"
+f, a = plt.subplots()
+rc["font.weight"] = "normal"
+a.clear()
+a.set_xticks([.5], ["Reset"])
+a.set_yticks([])
+print("cleared ", bold(f))
+
+
+def low_high(f, a):
+    c = f.colorbar(a.imshow([[1, 2]]))
+    a.set_xticks([])
+    a.set_yticks([])
+    c.set_ticks([1, 2])
+    c.set_ticklabels(["Low", "High"], fontweight="bold")
+
+
+print("colorbar", ticks(low_high))
+for k in (0, 1):
+    def two(f, a):
+        a.plot([1, 2], label="p")
+        a.plot([2, 1], label="q")
+        a.set_xticks([])
+        a.set_yticks([])
+        a.legend(ncols=2).get_texts()[k].set_fontweight("bold")
+    print("columns ", ticks(two))
+for kw, w in (({"weight": "bold"}, "normal"), ({}, "bold")):
+    rc["font.weight"] = w
+    a = plt.figure().add_subplot(projection="3d")
+    rc["font.weight"] = "normal"
+    a.set_xticks([])
+    a.set_yticks([])
+    a.set_zticks([0], ["Z"], **kw)
+    print("3-D tick", bool(re.search(r'<text[^>]*font-weight="bold"[^>]*>Z<', svg(a.figure))))
+f, a = plt.subplots(figsize=(6, 4))
+a.set_xticks([.5], ["0" * 30], weight="bold", rotation=90)
+f.tight_layout()
+s = svg(f)
+m = re.search(r'<text x="([^"]*)" y="([^"]*)"[^>]*rotate\(-90[^>]*>0{30}<', s)
+# (30 digits of 1425 units of 2048 and 10 points; the label's middle, so its top is below the axes)
+half = 30 * 1425 / 2048 * 1000 / 72 / 2
+print("turned  ", float(m.group(2)) - half > f.axes[0].get_position().y0 * 0 + 400 * (1 - f.axes[0].get_position().y0) + 3)
+for key in ("axes.titleweight", "axes.labelweight", "font.weight"):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        rc[key] = "light"
+        f, a = plt.subplots()
+        a.set_title("t")
+        a.set_xlabel("x")
+        rc[key] = "normal"
+        print("light", key, len(w) > 0, all("no light font" in str(x.message) for x in w))
