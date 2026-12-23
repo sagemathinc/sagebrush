@@ -476,6 +476,32 @@ def _injected(sess, expr, verb):
     return _walk(expr, f)
 
 
+# (a call of 80 columns stays on its line, a longer one is broken: rill-tests/dplyr/test_10.R's long-failing-calls)
+_CALL_LINE = 80
+
+
+def _broken(text):
+    """A failing call's text over two lines where one is too short for it: broken after the last comma or operator that
+    fits (the first one, where a string before it is too long), the rest indented by four (dplyr 1.2.1).  What would need a third line is refused."""
+    if len(text) <= _CALL_LINE:
+        return text
+    at, quote, last = 0, None, ""
+    for i, ch in enumerate(text):
+        if i > _CALL_LINE and at:
+            break
+        if quote:
+            quote = None if ch == quote and last != "\\" else quote
+            last = "" if last == "\\" else ch
+        elif ch in "\"'`":
+            quote, last = ch, ch
+        elif ch == " " and re.search("(,|[^\\s\\w\"')\\]`.]+|%[^% ]*%)$", text[:i]):
+            at = i
+    rest = "    " + text[at + 1:]
+    if not at or len(rest) > _CALL_LINE or "function(" in text:
+        raise NotSupported("an error in a call this long")
+    return text[:at] + "\n" + rest
+
+
 def _call_text(call):
     """A failing call as rlang names it after "Caused by error in" (dplyr 1.2.1): f() for a function's, whatever its
     arguments, if (x) ... for an if, an operator's or an index's whole."""
@@ -493,7 +519,7 @@ def _call_text(call):
     lines = deparse_lines(call)
     if len(lines) > 1 and any(line.rstrip().endswith("{") for line in lines):
         raise NotSupported("an error in a call with a block")
-    return " ".join(line.strip() for line in lines)
+    return _broken(" ".join(line.strip() for line in lines))
 
 
 class _NoColumn(RError):

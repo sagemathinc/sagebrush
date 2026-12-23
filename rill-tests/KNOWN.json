@@ -1599,6 +1599,11 @@
    "class": "not-implemented",
    "reason": "across() of a position that isn't a whole number (phase D)",
    "sha256": "c5ecda25db8e5a77a39962a27a2caf2b0c5d27bbae53cf24d0fbc18c7e866930"
+  },
+  "rill-tests/dplyr/test_10.R#a-failing-call-of-three-lines-refused": {
+   "class": "not-implemented",
+   "reason": "an error in a call that doesn't fit on two lines (phase D)",
+   "sha256": "314f0f4928796f94355808c921e6529dce7cf4299a778c16dbbaf33473d3f128"
   }
  },
  "format": 1

@@ -383,6 +383,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "ERR ℹ In argument: `z = f(x)`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! `z` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n[1] 2\nERR ℹ In argument: `across(x, f)`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! `across(x, f)` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n[1] 6\nERR ℹ In argument: `w = nope`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! object 'nope' not found \n[1] 2\nERR ℹ In argument: `w = nope`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `z = x`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! `z` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \nERR ℹ In argument: `z = x`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! `z` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \nERR ℹ In argument: `w = nope`.\nℹ In group 1: `g = \"a\"`.\nCaused by error:\n! object 'nope' not found \nERR ℹ In argument: `z = f(3 - length(x))`.\nℹ In group 2: `g = \"b\"`.\nCaused by error:\n! `z` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n"
+  },
+  {
+   "id": "long-failing-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ERR ℹ In argument: `z = +...`.\nCaused by error in `ifelse(x > 1, \"a long string constant here\", \"another long string constant\") + 1`:\n! non-numeric argument to binary operator \nERR ℹ In argument: `z = +...`.\nCaused by error in `ifelse(x > 1, \"a long string constant here\", \"another long string constant.\") +\n    1`:\n! non-numeric argument to binary operator \nERR ℹ In argument: `across(...)`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `\"a\" + 1111111111 * (1111111111 + 1111111111 + 1111111111 + 1111111111 +\n    1111111111)`:\n! non-numeric argument to binary operator \nERR ℹ In argument: `z = +...`.\nCaused by error in `\"a\" + sum(x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x,\n    y, x, y, x, y, x)`:\n! non-numeric argument to binary operator \nERR ℹ In argument: `z = -...`.\nCaused by error in `-c(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n    \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"bbbbbbbbbbbb\", \"ccccccccccccccc\")`:\n! invalid argument to unary operator \nERR ℹ In argument: `z = *...`.\nCaused by error in `\"aaaaaaa, aaaa aaaaaaaaaaaaa + aaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaa\" *\n    2222`:\n! non-numeric argument to binary operator \n"
+  },
+  {
+   "id": "a-failing-call-of-three-lines-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `z = +...`.\nCaused by error in `ifelse(x > 1, \"a long string constant here\", \"another long string constant!!\") +\n    ifelse(x > 1, \"a long string constant here\", \"another long string constant!!\")`:\n! non-numeric argument to binary operator \n"
   }
  ],
  "file": "rill-tests/dplyr/test_10.R",

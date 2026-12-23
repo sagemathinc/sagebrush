@@ -329,3 +329,14 @@ d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
 P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
 i <- 0; f <- function(v) { i <<- i + 1; v }; P(summarise(gd, z = f(x))); i; i <- 0; P(summarise(gd, z = f(1), across(x, f), w = f(2))); i; i <- 0; P(summarise(gd, z = f(x), w = nope)); i
 P(summarise(d, z = x, w = nope)); P(summarise(gd, z = x, w = max(z))); P(summarise(gd, z = x, across(z, sum))); P(summarise(gd, across(x:y, ~ .x), w = nope)); f <- function(n) rep(1, n); P(summarise(gd, z = f(3 - length(x)), w = f(length(x))))
+#-- long-failing-calls
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6); gd <- group_by(d, g)
+P <- function(e) tryCatch(print(e), error = function(e) cat("ERR", conditionMessage(e), "\n"))
+P(mutate(d, z = ifelse(x > 1, "a long string constant here", "another long string constant") + 1)); P(mutate(d, z = ifelse(x > 1, "a long string constant here", "another long string constant.") + 1))
+P(mutate(d, across(x, ~ "a" + 1111111111 * (1111111111 + 1111111111 + 1111111111 + 1111111111 + 1111111111)))); P(mutate(d, z = "a" + sum(x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x, y, x)))
+P(mutate(d, z = -c("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbb", "ccccccccccccccc"))); P(mutate(d, z = "aaaaaaa, aaaa aaaaaaaaaaaaa + aaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaa" * 2222))
+#-- a-failing-call-of-three-lines-refused
+library(dplyr, warn.conflicts = FALSE)
+d <- data.frame(g = c("a", "b", "a"), x = 1:3, y = 4:6)
+tryCatch(mutate(d, z = ifelse(x > 1, "a long string constant here", "another long string constant!!") + ifelse(x > 1, "a long string constant here", "another long string constant!!")), error = function(e) cat(conditionMessage(e), "\n"))
