@@ -254,6 +254,28 @@ print(json.dumps([[i[1] for i in at if i[0] == "rect"], segs(at)[:5], poly(one),
   ]);
 });
 
+test("R graphics: titles sit where R's do, and matplot() draws its columns in order, each line before its symbols", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def items(src, kind):
+    figures(src)
+    return [i for i in pages[-1].items if i[0] == kind]
+titles = lambda size: [[i[1][0], i[2], round(i[3] * 14.4, 1), i[6], i[7]] for i in items(
+    'plot(1:3); title(main = "M", sub = "S", xlab = "X", ylab = "Y", cex.main = %s)' % size, "mtext")]
+columns = items('matplot(cbind(1:2, 2:1, 2:3), type = "o", col = c("red", "blue", "green"), lty = 1, pch = 0)', "xy")
+print(json.dumps([titles(0.5), titles(2)[0], [i[3]["col"] for i in columns]]))
+`);
+  // (side, points from the plot to the baseline, size and font, in R 4.5.3's pdf(): a main title of 6 points is 27.4 out
+  // and one of 24 points 20.9; sub, xlab and ylab are on mtext()'s lines 4, 3 and 3)
+  assert.deepEqual(got, [
+    [["M", 3, 27.4, 0.5, 2], ["S", 1, 57.6, 1, 1], ["X", 1, 43.2, 1, 1], ["Y", 2, 43.2, 1, 1]],
+    ["M", 3, 20.9, 2, 2],
+    ["#FF0000", "#0000FF", "#00FF00"],
+  ]);
+});
+
 test("R graphics: legend()'s boxes, lines and symbols are drawn at R's places and sizes", () => {
   const got = run(SHOW + `
 from _rill import graphics

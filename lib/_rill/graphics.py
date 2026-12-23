@@ -2050,8 +2050,11 @@ def _title_item(args, fn, name, label):
         if font not in (1, 2, 3, 4) or not math.isfinite(size) or size <= 0:
             raise NotSupported(fn + "() with this title font or size")
     # (cex.main 1.2 and font.main 2 are par()'s in R 4.5.3. Lines: in its pdf() the baselines of sub, xlab and ylab are
-    # those of mtext() on line 4, 3 and 3; main's is 0.05 of a line above line 1.5)
-    side, line = {"main": (3, 1.5), "sub": (1, 4), "xlab": (1, 3), "ylab": (2, 3)}[name]
+    # those of mtext() on line 4, 3 and 3. main has the middle of its capitals halfway up the top margin, for margins of
+    # 2, 4.1 and 8 lines and sizes 0.5, 1.2 and 2 alike: 0.359 of its size below the middle. The margin drawn is 4.1
+    # lines)
+    middle = 4.1 / 2 - _CAP_EM / 2 * 12 * size / _LINE_UNITS
+    side, line = {"main": (3, middle), "sub": (1, 4), "xlab": (1, 3), "ylab": (2, 3)}[name]
     return ("mtext", [label], side, line, 0.5, col, size, font)
 
 

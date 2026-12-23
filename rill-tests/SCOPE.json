@@ -244,6 +244,7 @@
   "rill-tests/str/test_20.R",
   "rill-tests/str/test_16.R",
   "rill-tests/graphics/test_1.R",
+  "rill-tests/graphics/test_10.R",
   "rill-tests/graphics/test_2.R",
   "rill-tests/graphics/test_3.R",
   "rill-tests/graphics/test_4.R",
