@@ -237,7 +237,7 @@ class GenericGraph:
             self._from_rule(list(data[0]), rule)
         elif format == "vertices_and_edges":
             vertices, edges = data[0], data[1]
-            if in_turn and any(v is None for v in vertices):
+            if in_turn:
                 for v in vertices:
                     self.add_vertices([v])
             else:
@@ -2676,6 +2676,8 @@ def _weighted_orientation(vertices, edges, weight_function, check_weight):
                 weight = float(weight)
             infinite = _infinite(weight)
             weights.append(infinite * _INF if infinite else _rational_weight(weight))
+        except MemoryError:
+            raise
         except Exception:
             if not check_weight:
                 raise
