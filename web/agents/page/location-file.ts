@@ -51,7 +51,6 @@ const SHOWN = /^(png|jpe?g|gif|webp|svg|pdf)$/;
 /** An artifact's id for a location's file: one tab per file, whichever chat opened it. */
 export const locationArtifactId = (locId: string, path: string) => `loc:${locId}:${path}`;
 
-declare const __SB_LATEX__: boolean | undefined;
 /** This browser's files that open in an editor of their own (LaTeX, the 3D view), as the sidebar opens them: by path. */
 export const ownEditor = (path: string) => (!!__SB_LATEX__ && /\.tex$/i.test(path)) || /\.space\.json$/i.test(path);
 
