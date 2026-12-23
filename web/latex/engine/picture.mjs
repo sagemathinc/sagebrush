@@ -4,7 +4,7 @@
 import { TikzError, designWidth } from "./tikz-shared.mjs";
 
 let D = null;
-/** What the renderer gives: texMath, KATEX_ERROR, tree() (KaTeX's layout, or null), dimPt, isCs and codeOf. */
+/** What the renderer gives: texMath, KATEX_ERROR, tree() (KaTeX's layout, or null), dimPt, isCs, codeOf, and mathSrc and mathMacros (a formula as texMath draws it). */
 export function setPictureHost(d) { D = d; }
 
 // ------------------------------------------------------------------ TikZ node text (for tikz.mjs: opts.label)
@@ -40,7 +40,8 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
   }
   let tree;
-  try { tree = D.tree()(src, { displayMode: false, throwOnError: true, trust: false, maxSize: 20, maxExpand: 1000, strict: "ignore", macros: Object.assign({}, macros) }); }
+  // (laid out as texMath drew it: the same source and macros, render.mjs's mathSrc and mathMacros)
+  try { tree = D.tree()(D.mathSrc(src, macros), { displayMode: false, throwOnError: true, trust: false, maxSize: 20, maxExpand: 1000, strict: "ignore", macros: D.mathMacros(macros) }); }
   catch { throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60)); }
   return { html, w: 10 * treeWidth(tree), h: 10 * Math.max(0, tree.height), d: 10 * Math.max(0, tree.depth) };
 }
