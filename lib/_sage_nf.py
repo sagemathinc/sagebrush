@@ -17,7 +17,7 @@ _QUADRATIC_SHORTCUT_DISCRIMINANT = 1000
 _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 
 from fractions import Fraction as _F
-from _sage_poly import FactorizationOrder
+from _parents import FactorizationOrder as _FactorizationOrder
 import functools as _ft
 from _erh import unproven as _unproven
 import sys as _sys
@@ -2366,7 +2366,7 @@ class PrimeIdeal:
         return IdealFactorization([(self, _exact_int(e, "an exponent"))])
 
 
-class IdealFactorization(FactorizationOrder, list):
+class IdealFactorization(_FactorizationOrder, list):
     """A factorization of an ideal into prime ideals.
 
     EXAMPLES::

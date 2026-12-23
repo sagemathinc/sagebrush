@@ -20,7 +20,7 @@ import math as _m
 import random as _random
 import collections as _collections
 from fractions import Fraction as _F
-from _sage_poly import FactorizationOrder
+from _parents import FactorizationOrder as _FactorizationOrder
 import sys as _sys
 import struct as _struct
 
@@ -2801,18 +2801,19 @@ class FiniteField_ext(_ParentMethods):
             2
 
         A polynomial converts by its coefficients, but no other object with
-        list() and degree(), nor a parent::
+        list() and degree() (a power series), nor a parent::
 
             sage: k(ZZ['x']([1, 2]))
             2*a + 1
             sage: class Coefficients:
             ....:     def degree(self): return 1
             ....:     def list(self): return [1, 2]
-            sage: for v in (Coefficients(), Integers(9), GF(27, 'b')):
+            sage: for v in (Coefficients(), Integers(9), GF(27, 'b'), ZZ[['x']].gen()):
             ....:     try:
             ....:         k(v)
             ....:     except TypeError:
             ....:         print("TypeError")
+            TypeError
             TypeError
             TypeError
             TypeError
@@ -2871,6 +2872,8 @@ class FiniteField_ext(_ParentMethods):
         if type(x).__name__ == "Expression" and _is_symbolic(x):
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)
+            raise TypeError("unable to convert %r to %r" % (x, self))
+        if type(x).__name__ == "Series" and hasattr(x, "prec"):
             raise TypeError("unable to convert %r to %r" % (x, self))
         if _has_coefficients(x):
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
@@ -6624,7 +6627,7 @@ def _sqf_items(f):
     return out
 
 
-class _FFFactorization(FactorizationOrder, list):
+class _FFFactorization(_FactorizationOrder, list):
     """A factorization of a polynomial over a finite field: (factor,
     exponent) pairs and a unit, printed as Sage prints it."""
 

@@ -12,7 +12,7 @@ engine (engine/mpoly): such a polynomial may hold only the engine's bytes,
 and its dict is made when something asks for it."""
 
 from fractions import Fraction as _F
-from _sage_poly import FactorizationOrder
+from _parents import FactorizationOrder as _FactorizationOrder
 import math
 
 try:  # the CPython package
@@ -4104,7 +4104,7 @@ def _squarefree_decomposition(f):
     return MPolyFactorization(items, R(unit), R)
 
 
-class MPolyFactorization(FactorizationOrder, list):
+class MPolyFactorization(_FactorizationOrder, list):
     """[(factor, exponent)] with a unit, printed as Sage prints the
     factorization of a multivariate polynomial.
 

@@ -23,7 +23,7 @@ is negative (_element_key).
 
 from fractions import Fraction as _F
 from _parents import polynomial_member as _member
-from _sage_poly import FactorizationOrder
+from _parents import FactorizationOrder as _FactorizationOrder
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
 
@@ -1299,7 +1299,7 @@ def _cmp_factor(s, t, cmp):
     return 0
 
 
-class NFFactorization(FactorizationOrder, list):
+class NFFactorization(_FactorizationOrder, list):
     """A factorization of a polynomial over a number field: (factor,
     exponent) pairs and a unit, printed as Sage prints it.
 
