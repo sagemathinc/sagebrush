@@ -964,6 +964,10 @@ def _coerced_eq(x, y):
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
     a, b = _shape(x), _shape(y)
+    # Python has no reflected equality operator. Pass the original order
+    # to a linear tensor when a vector is the left side of its equation.
+    if a is not None and a[0] == "vector" and getattr(type(y), "_milp_vector", False):
+        return y._left_equality(x)
     if a is None or b is None:
         return NotImplemented
     kind, R, rows, ncols = a
@@ -1678,7 +1682,9 @@ class FFVector:
 
 
     def __copy__(self):
-        return FFVector(self._base, self._e)
+        v = FFVector(self._base, self._e)
+        v._space = self._space
+        return v
 
     def __getattr__(self, name):
         if name in _MORE_VECTOR and _load_more():
@@ -1874,7 +1880,7 @@ class FFMatrix:
         TypeError: unsupported operand type(s) for *: 'complex' and 'FFMatrix'
     """
 
-    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr")
+    __slots__ = ("_base", "_rows_", "_ncols", "_subdiv", "_immutable", "_w", "_nr", "_bits", "_held")
 
     # (the entries: rows of elements in _rows_, or, for a matrix over a
     # prime field the engine takes built from plain ints or returned by the
@@ -1882,9 +1888,17 @@ class FFMatrix:
     # None until the rows are first read; then the rows are made once and
     # _w is dropped, so the two forms never coexist. The words are never
     # written after the matrix is made: setting an entry reads the rows
-    # first, as before)
+    # first, as before). A GF(2) product can instead hold immutable bit
+    # rows in _w. A multiplication caches those rows on a factor in _bits,
+    # which counts only until the rows of elements are first handed out:
+    # from then on their holder can write at any time (in a second thread,
+    # or from an entry whose conversion multiplies this matrix). _held says
+    # so. It is never cleared, so a product racing with a write can't leave
+    # old entries behind for a later one.
     @property
     def _rows(self):
+        self._held = True
+        self._bits = None
         r = self._rows_
         if r is None:
             r = _materialize(self)
@@ -1892,8 +1906,10 @@ class FFMatrix:
 
     @_rows.setter
     def _rows(self, v):
+        self._held = True
         self._rows_ = v
         self._w = None
+        self._bits = None
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly, within the heap budget, and check the shape and
@@ -1910,6 +1926,7 @@ class FFMatrix:
             self._rows = [charge.row([base(x) for x in r]) for r in rows]
         else:
             self._rows = [[base(x) for x in r] for r in rows]
+        self._held = False  # (the lists were made here)
         self._ncols = ncols
         self._subdiv = None
 
@@ -1937,9 +1954,8 @@ class FFMatrix:
     def __getstate__(self):
         # (a packed matrix pickles as its rows, as any other: the state never
         # holds the words)
-        if self._rows_ is None:
-            self._rows
-        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k != "_nr" and hasattr(self, k)}
+        self._rows
+        return None, {k: getattr(self, k) for k in FFMatrix.__slots__ if k not in ("_nr", "_bits", "_held") and hasattr(self, k)}
 
     def nrows(self):
         """The number of rows.
@@ -2041,11 +2057,23 @@ class FFMatrix:
         # (one entry of a packed matrix, by a pair of plain ints in range:
         # read from the words, which are never written)
         w = self._w
-        if w is not None and type(ij) is tuple and len(ij) == 2 and type(ij[0]) is int and type(ij[1]) is int:
-            r, c = self._nr, self._ncols
+        if type(ij) is tuple and len(ij) == 2 and type(ij[0]) is int and type(ij[1]) is int:
+            r, c = (self._nr if w is not None else len(self._rows_)), self._ncols
             i, j = ij
             if -r <= i < r and -c <= j < c:
-                return _ff._elt(self._base, w[(i % r) * c + j % c])
+                if w is None:
+                    return self._rows_[i][j]
+                if i < 0:
+                    i += r
+                if j < 0:
+                    j += c
+                if type(w) is _BitRows:
+                    at = i * w.stride + (j >> 3)
+                    byte = w.pieces[0][at] if at < w.size else w.pieces[at // w.size][at % w.size]
+                    return w.values[(byte >> (j & 7)) & 1]
+                v = w[i * c + j]
+                bits = self._bits
+                return bits.values[v] if bits else _ff._elt(self._base, v)
         from _sage_matrix import _count, _read_key
         if isinstance(ij, tuple):
             # (a pair, then the row read, its type and its range checked, before the column, as Sage: B[3, h] is
@@ -2159,6 +2187,10 @@ class FFMatrix:
         # (_coerced_eq: c times the identity for a scalar c and a square
         # matrix); it was NotImplemented for a scalar, so A * A.inverse()
         # == 1 was False
+        if isinstance(o, FFMatrix) and self._base is o._base:
+            a, b = self._bits, o._bits
+            if a and b and not self._held and not o._held:
+                return self.dimensions() == o.dimensions() and a.pieces == b.pieces
         return _coerced_eq(self, o)
 
     def __ne__(self, o):
@@ -2198,7 +2230,7 @@ class FFMatrix:
         # (the subdivisions kept or not as by Sage's matrix class for the
         # base: dropped over Z/n, n != 2 (GF(p), p odd, among them) and over
         # GF(2^k), 1 < k <= 16; kept over GF(2) and the other fields)
-        m = FFMatrix(self._base, self._rows, self._ncols)
+        m = self.__deepcopy__({})
         sd = getattr(self, "_subdiv", None)
         B = self._base
         drop = (isinstance(B, _ff.IntegerModRing_) and B._n != 2) or _binary_extension(B)
@@ -2208,6 +2240,11 @@ class FFMatrix:
 
     def __deepcopy__(self, memo):
         # (never the subdivisions, as Sage's deepcopy over every field)
+        w = self._w
+        if type(w) is _BitRows:
+            # Both copies materialize their own rows before a write.
+            _admit_size(self._base, self._nr, self._ncols)
+            return _packed(self._base, self._nr, self._ncols, w)
         return FFMatrix(self._base, self._rows, self._ncols)
 
     def copy(self):
@@ -2428,11 +2465,8 @@ class FFMatrix:
             B = _mul_bin(A._base, r, k, c)
             p = B._mul_bin_route(A._base, r, k, c) if B else None
             if p:
-                # GF(2) uses the same word frame. Keep packed operands
-                # and the reply in that form until an element is needed.
-                aw = _packed_words(A) if p == 2 else None
-                bw = _packed_words(o) if p == 2 else None
-                rows = B._mul_bin_call(A._rows if aw is None else aw, o._rows if bw is None else bw, A._base, r, k, c, p)
+                a, b = (A, o) if p == 2 else (A._rows, o._rows)
+                rows = B._mul_bin_call(a, b, A._base, r, k, c, p)
                 if rows is not None:
                     if p == 2:
                         return _packed(A._base, r, c, rows)
@@ -2652,6 +2686,10 @@ class FFMatrix:
 
 
     def __getattr__(self, name):
+        if name == "_bits":  # pickles hold only the rows
+            return None
+        if name == "_held":
+            return True
         # numerical matrices (RDF, CDF, RR, CC): eigenvalues, SVD, ... by numpy
         base = object.__getattribute__(self, "_base")
         if getattr(base, "_numeric", False):
@@ -3652,9 +3690,51 @@ else:
     _MATERIALIZE_LOCK = _thread.allocate_lock()
 
 
+class _BitRows:
+    """Immutable GF(2) rows in SBW1 pieces, low bit first, padded to u64."""
+    __slots__ = ("pieces", "head", "stride", "values", "size")
+
+    def __init__(self, base, pieces, head, stride, size):
+        self.pieces = pieces
+        self.head = head
+        self.stride = stride
+        self.size = size
+        self.values = (_ff._elt(base, 0), _ff._elt(base, 1))
+
+    def rows(self, c):
+        # A small lookup table avoids constructing a field element per bit.
+        # Only the bytes that hold entries are read, not a row's padding.
+        values = self.values
+        table = [tuple(values[(x >> j) & 1] for j in range(4)) for x in range(16)]
+        used = (c + 7) // 8
+        out = []
+        row = []
+        at = 0  # the next byte's place in its row
+        for piece in self.pieces:
+            i, n = 0, len(piece)
+            while i < n:
+                if at < used:
+                    part = piece[i:i + used - at]
+                    for b in part:
+                        row.extend(table[b & 15])
+                        row.extend(table[b >> 4])
+                    at += len(part)
+                    i += len(part)
+                    if at < used:
+                        break
+                    out.append(row[:c])
+                    row = []
+                step = min(self.stride - at, n - i)
+                at += step
+                i += step
+                if at == self.stride:
+                    at = 0
+        return out
+
+
 def _packed(base, nrows, ncols, w):
     """An nrows x ncols FFMatrix over base held as the words w (an
-    array('Q'), row-major, each in [0, p)), never written afterwards."""
+    array('Q') of residues or GF(2) bit rows), never written afterwards."""
     M = FFMatrix.__new__(FFMatrix)
     M._base = base
     M._ncols = ncols
@@ -3662,6 +3742,8 @@ def _packed(base, nrows, ncols, w):
     M._nr = nrows
     M._rows_ = None
     M._w = w
+    M._bits = w if type(w) is _BitRows else None
+    M._held = False
     return M
 
 
@@ -3681,9 +3763,13 @@ def _materialize(M):
             # first, as a matrix built with them is: the words were
             # admitted at their own 8 bytes an entry)
             _admit_size(base, M._nr, c)
-            r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(M._nr)]
+            if type(w) is not _BitRows:
+                r = [[elt(base, x) for x in w[i * c:(i + 1) * c]] for i in range(M._nr)]
+            else:
+                r = w.rows(c)
             M._rows_ = r
             M._w = None
+            M._bits = None
         return r
     finally:
         if lock is not None:
@@ -3691,7 +3777,7 @@ def _materialize(M):
 
 
 def _packed_words(M):
-    """M's words when M is packed (an array('Q'), not to be stored
+    """M's words when M is packed (an array('Q') or bit rows, not to be stored
     elsewhere), else None."""
     return getattr(M, "_w", None)
 
@@ -3713,7 +3799,7 @@ def _echelon_packed(M, want_rows):
     p = B._ech_bin_route(base, r, c, want_rows, out, (lambda n: B._ech_packed_out_cost(n, n)) if want_rows else (lambda n: 0))
     if not p:
         return None
-    box = B._ech_bin_call(w, base, r, c, p, want_rows)
+    box = B._ech_bin_call(M._bits or w, base, r, c, p, want_rows)
     if box is None:
         return None
     rd = box.pop()
@@ -4342,6 +4428,98 @@ class FFSubspace(FFVectorSpace):
         """
         return FFMatrix(self._base, self._basis, self._n)
 
+    def __call__(self, x=0):
+        """The element of the subspace with the entries x; a TypeError for a
+        vector outside it.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(5), 3); W = V.subspace([V([1, 1, 0])]); W([2, 2, 0])
+            (2, 2, 0)
+            sage: W([1, 0, 0])
+            Traceback (most recent call last):
+            ...
+            TypeError: element [1, 0, 0] is not in free module
+        """
+        v = FFVectorSpace.__call__(self, x)
+        if any(v) and not self._spans([v]):
+            raise TypeError("element %r is not in free module" % (list(v),))
+        v._space = self
+        return v
+
+    def _combinations(self, css):
+        """The entries of the combinations of the basis with the rows css of
+        coefficients, as lists."""
+        F, n, basis = self._base, self._n, self._basis
+        B = _mul_bin(F, len(css), len(basis), n)
+        if B and B._mul_bin_route(F, len(css), len(basis), n):
+            # (the matrix product, whose rows are entries over every field:
+            # the engine's reply over GF(2) is packed words)
+            m = FFMatrix(F, css, len(basis)) * FFMatrix(F, basis, n)
+            return [list(r) for r in m._rows]
+        out = []
+        for cs in css:
+            v = [F.zero()] * n
+            for c, r in zip(cs, basis):
+                if c:
+                    v = [a + c * b if b else a for a, b in zip(v, r)]
+            out.append(v)
+        return out
+
+    def _spans(self, vs):
+        """Whether the vectors vs (entries in the field, a basis of their
+        span) all lie here. Over an inexact field nothing is refused: the
+        basis is rounded, so a rank says nothing about membership."""
+        F, k = self._base, len(self._basis)
+        if getattr(F, "_numeric", False):
+            return True
+        if len(vs) > k:
+            return False
+        if len(vs) <= 8 and isinstance(F, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
+            # (the basis is echelonized, except a user's: a vector of the
+            # space is the combination with its own entries at the pivots.
+            # Only a vector that isn't needs the elimination)
+            piv = [next((j for j, x in enumerate(r) if x), 0) for r in self._basis]
+            vs = [[x for x in v] for v in vs]
+            vs = [v for v, w in zip(vs, self._combinations([[v[j] for j in piv] for v in vs])) if v != w]
+        return not vs or len(_echelon(self._basis + [list(v) for v in vs], F, self._n, want_rows=False)[1]) == k
+
+    def subspace(self, gens):
+        """The subspace spanned by gens, which must lie in this one.
+
+        EXAMPLES::
+
+            sage: V = VectorSpace(GF(5), 3); W = V.subspace([V([1, 1, 0]), V([0, 0, 1])])
+            sage: W.subspace([V([1, 1, 2])])
+            Vector space of degree 3 and dimension 1 over Finite Field of size 5
+            Basis matrix:
+            [1 1 2]
+            sage: W.subspace([V([1, 0, 0])])
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: argument gens (= [(1, 0, 0)]) does not generate a submodule of self
+        """
+        if not isinstance(gens, (list, tuple)):
+            gens = _admitted_rows(self._base, gens, loose=True, structural=False)
+        S = self.span(gens)
+        if not self._spans(S._basis):
+            raise ArithmeticError("argument gens (= %r) does not generate a submodule of self" % (list(gens),))
+        return S
+
+    def random_element(self):
+        """A random vector of the subspace, each one equally likely.
+
+        EXAMPLES::
+
+            sage: K = matrix(GF(5), [[1, 1, 1, 0], [0, 1, 1, 1]]).right_kernel()
+            sage: all(K.random_element() in K for _ in range(20))
+            True
+        """
+        _admit_vector(self._base, self._n)
+        w = FFVector(self._base, self._combinations([[self._base.random_element() for _ in self._basis]])[0])
+        w._space = self
+        return w
+
     def ambient_vector_space(self):
         """F^n.
 
@@ -4355,6 +4533,9 @@ class FFSubspace(FFVectorSpace):
     def __contains__(self, v):
         if not isinstance(v, (FFVector, list, tuple)) or len(v) != self._n:
             return False
+        if isinstance(v, FFVector) and v._space is not None and getattr(self._base, "_numeric", False) and (v._space is self or v._space == self):
+            # (the basis is rounded, so the rank below may refuse the space's own elements)
+            return True
         rows = self._basis + [[self._base(x) for x in v]]
         return len(_echelon(rows, self._base, self._n, want_rows=False)[1]) == len(self._basis)
 
