@@ -489,3 +489,319 @@ a -a -zeta5^3 - zeta5^2 - zeta5 n0 1/2*a 1 1/2*n3 n3^2 1 1 0 (1, 1/2*a, 0) 1
 (True, a) (True, a + 1) [False, False, False, False, True, False] True True False
 3 3^-1 1 True False (1, 1, -1) 1 3 4 [3, 4] 3 5 True
 3/x (3*x + 1)/x 1/3/x 3/X1 3*X1/Y1 3*X1 X1 - 3 1/3*X1 3*u 3 + u 3*u^-1
+r xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+r xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+r sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+r 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+r 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+r I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+r pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+L1 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+L1 I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+L1 pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+b 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+b I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+b^2 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+b^2 I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+b^2 pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 xx | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 xx + 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 sqrt(2) | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 3 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 3
+N1 1 | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | 1
+N1 I | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+N1 pi | (False, False, True, True, False, False)
++ | ERR
+- | ERR
+* | ERR
+r* | ERR
+/ | ERR
+r/ | ERR
+conv | ERR
+vr Xq | ((r/Xq, 1/Xq), (r*Xq, Xq), (r*Xq, Xq))
+vr Xq^2 + 1 | ((r/(Xq^2 + 1), 1/(Xq^2 + 1)), (r*Xq^2 + r, Xq^2 + 1), (r*Xq^2 + r, Xq^2 + 1))
+vr 1/(Xq + 1) | ((r*Xq + r, Xq + 1), (r/(Xq + 1), 1/(Xq + 1)), (r/(Xq + 1), 1/(Xq + 1)))
+va Xq | ((a/Xq, 1/Xq), (a*Xq, Xq), (a*Xq, Xq))
+va Xq^2 + 1 | ((a/(Xq^2 + 1), 1/(Xq^2 + 1)), (a*Xq^2 + a, Xq^2 + 1), (a*Xq^2 + a, Xq^2 + 1))
+va 1/(Xq + 1) | ((a*Xq + a, Xq + 1), (a/(Xq + 1), 1/(Xq + 1)), (a/(Xq + 1), 1/(Xq + 1)))
+vb Xq | ((b/Xq, 1/Xq), (b*Xq, Xq), (b*Xq, Xq))
+vb Xq^2 + 1 | ((b/(Xq^2 + 1), 1/(Xq^2 + 1)), (b*Xq^2 + b, Xq^2 + 1), (b*Xq^2 + b, Xq^2 + 1))
+vb 1/(Xq + 1) | ((b*Xq + b, Xq + 1), (b/(Xq + 1), 1/(Xq + 1)), (b/(Xq + 1), 1/(Xq + 1)))
+vwr Xq | ((r/Xq, 2*r/Xq), (r*Xq, 2*r*Xq), (r*Xq, 2*r*Xq))
+vwr Xq^2 + 1 | ((r/(Xq^2 + 1), 2*r/(Xq^2 + 1)), (r*Xq^2 + r, 2*r*Xq^2 + 2*r), (r*Xq^2 + r, 2*r*Xq^2 + 2*r))
+vwr 1/(Xq + 1) | ((r*Xq + r, 2*r*Xq + 2*r), (r/(Xq + 1), 2*r/(Xq + 1)), (r/(Xq + 1), 2*r/(Xq + 1)))
+over | ((b + 1)/Xq, (r/Xk, 1/Xk), False, False, True)
+round v0 | [1, 1.4, 1.41, 1.414, 0.0, 0.0, 1, Real Double Field]
+round 3a | [4, 4.2, 4.24, 4.243, 0.0, 0.0, 4, Real Double Field]
+round 12a | [17, 17.0, 16.97, 16.971, 20.0, 0.0, 17, Real Double Field]
+round -a | [-1, -1.4, -1.41, -1.414, -0.0, -0.0, -1, Real Double Field]
+round K5/2 | [2, 2.5, 2.5, 2.5, 0.0, 0.0, 2, Real Double Field]
+round K-25 | [-25, -25.0, -25.0, -25.0, -20.0, -0.0, -25, Real Double Field]
+round N7/3 | [2, 2.3, 2.33, 2.333, 0.0, 0.0, 2, Real Double Field]
+round L7/3 | [2, 2.3, 2.33, 2.333, 0.0, 0.0, 2, Real Double Field]
+gcd, lcm a2 | (1, 2, True)
+gcd, lcm va23 | (1, 6, True)
+gcd, lcm 2a | (1, 1, True)
+gcd, lcm 23a | (1, 1, True)
+gcd, lcm K4 | (1, 4, True)
+gcd, lcm K-4 | (1, 4, True)
+gcd, lcm a | (1, 1, True)
+gcd, lcm K0 | (0, 0, True)
+gcd, lcm a0 | (1, 0, True)
+gcd, lcm 46K8 | (1, 24, True)
+gcd, lcm 1/2 a | (1, 1, True)
+gcd, lcm b2 | (1, 2, True)
+gcd, lcm r2 | (1, 2, True)
+gcd, lcm L46 | (1, 12, True)
+two | (1, 1, 12, 1, 1, 0, 12)

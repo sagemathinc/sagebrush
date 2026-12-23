@@ -3426,6 +3426,21 @@ def _poly_like(a):
     return isinstance(a, _Polynomial) or type(a).__name__ in ("MPolynomial", "Polynomial_ff", "Polynomial_nf")
 
 
+def _nf_gcd(args, listed, op):
+    """gcd or lcm of args when one of them is an element of a number field, else None.  A list folds
+    from 0 or 1, as Sage's: gcd([K(4)]) is 1, and lcm([a, 2]) is 2 where lcm([2, a]) is 1."""
+    m = _sys0.modules.get("_sage_nf")
+    i = next((i for i, a in enumerate(args) if isinstance(a, m._RationalValue)), None) if m is not None else None
+    if i is None:
+        return None
+    r, rest = args[i], args[:i] + args[i + 1:]
+    if listed:
+        r, rest = r.parent()(op == "lcm"), args
+    for a in rest:
+        r = getattr(r, op)(a)
+    return r
+
+
 def gcd(*args):
     """The greatest common divisor.
 
@@ -3433,6 +3448,8 @@ def gcd(*args):
 
         sage: gcd(12, 18), gcd([12, 18, 27]), gcd(2/3, 4/9)
         (6, 3, 2/9)
+        sage: K.<a> = QuadraticField(2); gcd([K(4)]), gcd(K(4), 2/3), lcm([a, 2]), lcm(vector([a, 2, 3]))
+        (1, 1, 2, 6)
 
     Two large integers go to the engine (its half-gcd; from 2^15 bits under
     CPython, 2^11 in the browser)::
@@ -3440,13 +3457,17 @@ def gcd(*args):
         sage: gcd(3^50000 * 2^10, 6^41300) == 2^10 * 3^41300
         True
     """
-    if len(args) == 1:
+    listed = len(args) == 1
+    if listed:
         args = tuple(args[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
             r = r.gcd(a) if hasattr(r, "gcd") and not isinstance(r, int) else a.gcd(r)
         return r
+    nf = _nf_gcd(args, listed, "gcd")
+    if nf is not None:
+        return nf
     if any(isinstance(a, _Fraction) for a in args):
         r = _Fraction(0)
         for a in args:
@@ -3475,13 +3496,17 @@ def lcm(*args):
         sage: lcm(4, 6), lcm([2, 3, 4, 5]), lcm(2/3, 4/9)
         (12, 60, 4/3)
     """
-    if len(args) == 1:
+    listed = len(args) == 1
+    if listed:
         args = tuple(args[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r
+    nf = _nf_gcd(args, listed, "lcm")
+    if nf is not None:
+        return nf
     if any(isinstance(a, _Fraction) for a in args):
         r = QQ(args[0])
         for a in args[1:]:

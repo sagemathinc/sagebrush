@@ -1516,6 +1516,8 @@ class NumberFieldElement(_RationalValue):
             if other.degree() > 0:
                 return False
             other = other[0]
+        if type(other).__name__ == "FractionFieldElement":
+            return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
         if _is_expression(other) and not _nf_embedded(self._K):
             return False  # (no common parent, as Sage: also N(3) == SR(3))
         if _inexact_number(other) or _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):

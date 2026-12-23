@@ -170,4 +170,10 @@ for nm, e in (("r", r), ("L1", L(1)), ("b", b), ("b^2", b^2), ("N1", N(1))):
 for nm, v in (("r", vector([r, 1])), ("a", vector([a, 1])), ("b", vector([b, 1])), ("wr", vector(QQ, [1, 2])*r)):
     for s in (Xq, Xq^2 + 1, 1/(Xq + 1)):
         q("v%s %s" % (nm, s), lambda: (v/s, v*s, s*v))
-q("elements", lambda: (r*(1/Xq), (1/Xq)*r, b/Xq + 1/Xq, (1/Xq) - a, r/(1/Xq), (1/Xq)/r, vector([r, 1])/Xk, b*(1/Xq) == (1/Xq)*b))
+q("over", lambda: (b/Xq + 1/Xq, vector([r, 1])/Xk, b == 1/Xq, 1/Xq == b, N(3) == 3*Xq/Xq))
+# round to digits, in RDF; gcd and lcm of a list fold from 0 or 1; an element beside a rational number
+for nm, e in (("v0", vector([a, 1])[0]), ("3a", 3*a), ("12a", 12*a), ("-a", -a), ("K5/2", K(5/2)), ("K-25", K(-25)), ("N7/3", N(7/3)), ("L7/3", L(7/3))):
+    q("round " + nm, lambda: [round(e, d) for d in (0, 1, 2, 3, -1, -2)] + [round(e), round(e, 1).parent()])
+for nm, l in (("a2", [a, 2]), ("va23", vector([a, 2, 3])), ("2a", [2, a]), ("23a", [2, 3, a]), ("K4", [K(4)]), ("K-4", [K(-4)]), ("a", [a]), ("K0", [K(0)]), ("a0", [a, 0]), ("46K8", [4, 6, K(8)]), ("1/2 a", [1/2, a]), ("b2", [b, 2]), ("r2", [r, 2]), ("L46", [L(4), 6])):
+    q("gcd, lcm " + nm, lambda: (gcd(l), lcm(l), gcd(l).parent() is lcm(l).parent()))
+q("two", lambda: (gcd(K(4), QQ(6)), gcd(QQ(6), K(4)), lcm(K(4), QQ(6)), gcd(a, 1/2), lcm(a, 1/2), gcd(K(0), QQ(0)), lcm(L(4), QQ(6))))

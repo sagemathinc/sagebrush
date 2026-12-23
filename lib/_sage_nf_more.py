@@ -332,8 +332,10 @@ class RationalValueMethods:
         return self._number(int, "int() argument must be a string, a bytes-like object or a real number,")
 
     def __round__(self, ndigits=0):
-        if ndigits and self._is_rational():
-            return round(_sa().QQ(self._rational_()), ndigits)
+        if ndigits:
+            # (to that many decimal digits in RDF, as Sage: round(3*a, 3) is 4.243)
+            q = self._rational_() if self._is_rational() else _F(int((self * 2 ** 1100).floor()), 2 ** 1100)
+            return _sa().RDF(round(float(q), ndigits))
         # (to the nearest integer, a half to the even one, as Sage)
         if self._is_rational():
             return _sa().ZZ(round(_F(self._rational_())))
@@ -344,8 +346,8 @@ class RationalValueMethods:
 
         EXAMPLES::
 
-            sage: K.<a> = QuadraticField(2); (3*a).round(), K(-5/2).round()
-            (4, -2)
+            sage: K.<a> = QuadraticField(2); (3*a).round(), K(-5/2).round(), round(3*a, 3), round(12*a, -1)
+            (4, -2, 4.243, 20.0)
         """
         return self.__round__()
 
