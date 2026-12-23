@@ -1631,7 +1631,12 @@ def _brentq(f, a, b, xtol, rtol, maxiter=100):
             raise ValueError("The function value at x=%s is NaN; solver cannot continue." % x)
         return v
     fpre, fcur = value(a), value(b)
-    if fpre * fcur > 0:
+    # Brent needs real signs. NumPy's lexicographic complex ordering
+    # would let an imaginary component create a spurious event.
+    product = fpre * fcur
+    if isinstance(product, np.complexfloating) or (isinstance(product, np.ndarray) and product.dtype.kind == "c"):
+        raise TypeError("ufunc 'greater' not supported for complex input")
+    if product > 0:
         raise ValueError("f(a) and f(b) must have different signs")
     if fpre == 0:
         return a
