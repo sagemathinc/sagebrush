@@ -73,9 +73,9 @@ export const session = new ChatSession({
   },
   changed: (all) => (all ? renderAll() : renderComposer()),
   notSent(why) {
-    // (over a runner, each cause in its own words: a queue that's full now, or a message over the connection's limit)
+    // (each cause in its own words: over a runner, a queue that's full now; a message over the connection's limit)
     if (why === "full") toast(NOT_SENT.full(agentName()), 6000);
-    else if (why === "over") toast(NOT_SENT.over, 6000);
+    else if (why === "over") toast(pairing?.link ? NOT_SENT.over : NOT_SENT.overDirect, 6000);
     else toast("The agent is disconnected");
   },
 });

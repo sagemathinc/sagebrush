@@ -210,6 +210,7 @@ An agent whose hello (or agent.ready) lists the feature `chat.resume` keeps each
 - **On the page:**
   - When the pairing ends or the page reloads, a running turn of such an agent is *away* rather than interrupted: nothing on the page binds to it, and a new message waits for its end.
   - A replay finishes the turn with the agent's own events. Another run of the agent, or an agent without the feature, ends it as interrupted.
+  - A chat may change to an agent that runs in the page itself (an open model) and back. Each agent's turns are its own: what the paired one says never ends or changes the page's, and a queued message waits for whichever still runs. A chat answered in the page doesn't wait for this log. Its away turn ends as interrupted when the page's agent takes its next message.
   - A replayed artifact never moves the pane.
   - What comes live for a thread between its `chat.resume` and the replay waits for the replay, at most 30 s from the first ask, whether or not that one could go (and less than 60 s in all, for a chat that waited in line to be asked for), so the messages before it aren't skipped. Neither a refused ask nor the ask for the rest of a log starts that time again. A message that is in both counts as live.
   - The thread's queued messages go on once the replay is in; one the log already has is never sent again. A message sent while the log is awaited waits too, and none goes while the replay's `running` names a turn.

@@ -57,7 +57,7 @@ function linuxRun(actor: string, method: string, params: unknown): Promise<unkno
     if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
     if (linuxRunVerbs?.ws !== workspace) linuxRunVerbs = { ws: workspace, verbs: runVerbsFor(agentRuns(workspace)) };
     const verbs = linuxRunVerbs.verbs;
-    const thread = current(), turn = runningTurn(thread);
+    const thread = current(), turn = runningTurn(thread, "page");
     const now = Date.now();
     const mine = linuxOf(thread.id);
     const grant: Grant = { id: "linux-proto", agent: mine?.name ?? "agent in browser", client: mine?.short === "Codex" ? "codex" : "claude-code", folders: ["/"], write: true, run: true, expires: null, created: now, lastUsed: now };

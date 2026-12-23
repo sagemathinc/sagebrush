@@ -53,7 +53,7 @@ async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
   if (!confirm(`Delete the chat "${t.title}"? Its messages are removed from this browser; files it made stay.`)) return;
   if (t.id === state.current && !(await mayLeaveThread())) return;
-  state.threads = state.threads.filter((x) => x.id !== t.id);
+  session.remove(t);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
   if (!state.threads.length) { session.newThread(); setOpenArtifact(null); save(); renderAll(); return; }

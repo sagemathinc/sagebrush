@@ -32,6 +32,8 @@ const connText = (b: ConnBar) => b.text ?? (b.kind === "runner" ? "" : CONN[b.ki
 export const NOT_SENT = {
   full: (agent: string) => `Too many messages are waiting to go to ${agent}. Send this one again in a moment.`,
   over: "This message is over this connection's limit of about 4 MB, so it wasn't sent.",
+  // (an agent on this computer: MAX_FRAME_BYTES)
+  overDirect: "This message is over this connection's limit of about 12 MB, so it wasn't sent.",
 };
 export const RUNNER = {
   connecting: (computer: string) => `Connecting to ${computer}…`,

@@ -13,7 +13,7 @@ import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { renderHeader } from "./header";
 import { renderAll } from "./render";
-import { current, interrupt, isRunning, save, state } from "./session";
+import { current, interrupt, isRunning, save, session, state } from "./session";
 import { setPageAgent } from "./state";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
@@ -84,6 +84,7 @@ export async function chooseOpenModel(t = current()) {
   if (!m) return;
   if (isRunning(t)) interrupt(t);
   got.om.set(t as OMThread, m);
+  session.agentChanged(t);
   renderAll();
   renderHeader();
 }
@@ -95,6 +96,7 @@ function stopOpenModel(t = current()) {
   if (isRunning(t)) interrupt(t);
   delete tt.openModel; delete tt.omSession;
   save();
+  session.agentChanged(t);
   renderAll();
   renderHeader();
 }

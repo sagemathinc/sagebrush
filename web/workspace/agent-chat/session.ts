@@ -15,6 +15,9 @@ import { digestGate, DIGEST_CHARGE } from "../agent-relay";
 //     the agent's word (goOn is the only way out of the queue).
 //  4. A message that waited since before the page was opened is sent only if the log says it hasn't gone (restored).
 //  5. A message that couldn't go is never kept as sent (notGone).
+//  6. A chat may have two turns running, the paired agent's (liveRunning) and one the page runs itself (local, `here`),
+//     when it has just changed from one to the other. What the paired agent says is about its own turns alone; the queue
+//     waits for both.
 
 export interface Saved {
   threads: Thread[];
@@ -64,8 +67,7 @@ const id = () => Math.random().toString(36).slice(2, 10);
 export const HELD_MAX = 1000, HELD_MS = 30_000, AGAIN_MS = 1000, ASKS = 32;
 interface Live { method: string; params: unknown; seq: number }
 /** A thread's wait for its log: from which run of the agent; whether it is still in line to be asked for, asked, or was
- *  refused (then what comes live isn't kept back); what came live meanwhile, by number; and whether the thread's queue
- *  was to go on. */
+ *  refused (then what comes live isn't kept back); and what came live meanwhile, by number. */
 interface Held {
   instance: string;
   ask: "line" | "asked" | "refused";
@@ -80,7 +82,6 @@ interface Held {
   running?: string;
   /** an answer is given up HELD_MS after the first ask that went (if one is still awaited then) */
   answer?: ReturnType<typeof setTimeout>;
-  due: boolean;
 }
 /** One of the agent's log numbers: a positive safe integer. */
 const seqOk = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
@@ -103,7 +104,7 @@ export class ChatSession {
   readonly queues = new Map<string, UserEntry[]>();
   /** the paired agent's permission cards (agent-cards.ts): kept as admitted, answered once, Allow with its digest */
   readonly cards: PermissionCards;
-  private readonly local = new Map<string, { turn: LocalTurn; turn_id: string }>(); // scripted turns, by thread
+  private readonly local = new Map<string, { turn: LocalTurn; turn_id: string; agent: string | null }>(); // the page's own turns, by thread, and which local agent runs each
   private readonly liveRunning = new Set<string>(); // threads with a turn of the paired agent running, as far as the agent has said
   /** the connection and the run of the agent the page follows (undefined: an agent without a log), and the runs before
    *  it over the same connection */
@@ -118,6 +119,8 @@ export class ChatSession {
    *  nothing of this one until a turn has begun after it (`logged`: a log had the message, so a turn it begins later is
    *  one) */
   private readonly blind = new Map<string, { id: string; logged?: true }>();
+  private readonly asked = new Map<string, string>(); // (the last message sent to the paired agent to begin a turn, by thread)
+  private readonly left = new Map<string, string>(); // (a turn the page has ended by itself (Turn.left) that the agent still runs, by thread)
   private readonly again = new Set<string>(); // (threads with a refused message to try again)
   private askAgain: ReturnType<typeof setTimeout> | undefined;
   // (messages waiting since before this page: another may have sent them, or may yet, while this one isn't connected, so
@@ -147,11 +150,54 @@ export class ChatSession {
    *  other ends interrupted, as it can't go on. */
   endInterrupted() {
     for (const t of this.state.threads) {
-      const r = runningTurn(t);
-      if (!r) continue;
-      // (a chat whose agent runs in this page: its turn ended with the page, and no agent's log will say otherwise)
-      if (r.agent && t.agent_instance && !this.host.inPage?.(t)) this.setAway(t, r);
-      else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
+      for (const r of [...t.entries]) {
+        if (r.kind !== "turn" || r.outcome || r.away) continue;
+        // (one the page ran itself ended with the page, and no agent's log will say otherwise)
+        const resumes = r.agent && !r.here && t.agent_instance;
+        if (resumes && this.host.inPage?.(t)) r.left = true;
+        if (resumes && !r.left) this.setAway(t, r);
+        else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
+      }
+      if (this.host.inPage?.(t)) this.goOn(t);
+    }
+  }
+
+  /** The chat's agent is another now (the person chose one that runs in this page, or stopped using it): what waited for
+   *  the last one goes to it, if nothing runs. */
+  agentChanged(t: Thread) {
+    this.lastRunOver(t);
+    this.goOn(t);
+  }
+  /** A chat whose agent runs in this page doesn't wait for the paired agent's log to hear that a turn of its last run is
+   *  over. */
+  private lastRunOver(t: Thread) {
+    const instance = this.resumable();
+    if (!instance || !t.agent_instance || t.agent_instance === instance || !this.host.inPage?.(t)) return;
+    this.newRun(t, instance);
+    this.goOn(t);
+  }
+
+  /** The person deleted the chat: it is gone, with all that was kept for it. */
+  remove(t: Thread) {
+    // (a turn that began while the person was asked)
+    if (this.isRunning(t)) this.interrupt(t);
+    this.state.threads = this.state.threads.filter((x) => x !== t);
+    this.local.delete(t.id);
+    this.liveRunning.delete(t.id);
+    this.asked.delete(t.id);
+    this.left.delete(t.id);
+    for (const e of this.waiting(t)) this.restored.delete(e.id);
+    this.queues.delete(t.id);
+    this.dropGone();
+    this.save();
+    this.askNext();
+  }
+  /** A wait for the log of a chat that is gone ends: its place among those asked for is another's. */
+  private dropGone() {
+    for (const m of [this.held, this.gaveUp, this.blind]) for (const id of [...m.keys()]) {
+      if (this.state.threads.some((t) => t.id === id)) continue;
+      if (m === this.held) this.endHold(id);
+      m.delete(id);
     }
   }
 
@@ -164,8 +210,8 @@ export class ChatSession {
   /** The thread's agent turns that haven't ended can't go on (another run of the agent, or one without a log): they end
    *  interrupted here. */
   private endTurns(t: Thread) {
-    const own = this.local.get(t.id)?.turn_id; // (one that runs in this page goes on)
-    for (const e of [...t.entries]) if (e.kind === "turn" && !e.outcome && (e.agent || e.away) && e.turn_id !== own) this.emit(t, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
+    // (one that runs in this page goes on)
+    for (const e of [...t.entries]) if (e.kind === "turn" && !e.outcome && (e.agent || e.away) && !e.here) this.emit(t, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
     this.liveRunning.delete(t.id);
   }
 
@@ -181,7 +227,13 @@ export class ChatSession {
     this.run = { pairing, instance, before };
     this.dropHeld();
     for (const t of this.state.threads) {
-      if (!this.marked(t)) continue;
+      if (!this.marked(t)) {
+        // (none of the agent's yet, so there is no log to ask for: what waits goes to it now, but for a message waiting
+        //  since before this page, which is left to the person)
+        if (this.waiting(t).length) { this.unsure(t); this.save(); this.goOn(t); this.host.changed(true); }
+        continue;
+      }
+      this.lastRunOver(t);
       if (instance) this.hold(t, instance);
       else { this.endTurns(t); this.goOn(t); }
     }
@@ -204,6 +256,7 @@ export class ChatSession {
    *  go now is tried again; till then the chats in line show what comes live at once, and only their queues wait. */
   private askNext() {
     this.follow();
+    this.dropGone();
     const pairing = this.host.pairing();
     if (!pairing || !this.resumable()) return;
     const all = this.state.threads.flatMap((t) => { const h = this.held.get(t.id); return h ? [{ t, h }] : []; });
@@ -236,17 +289,17 @@ export class ChatSession {
   private hold(t: Thread, instance: string): Held {
     let h = this.held.get(t.id);
     if (!h) {
-      const n: Held = { instance, ask: "line", items: [], text: setTimeout(() => this.timeOver(t, n), HELD_MS), due: false };
+      const n: Held = { instance, ask: "line", items: [], text: setTimeout(() => this.timeOver(t, n), HELD_MS) };
       // (a log that comes after all, in parts: its time is over already)
       if (this.gaveUp.has(t.id)) n.requested = n.over = true;
       this.held.set(t.id, (h = n));
     }
     return h;
   }
-  private endHold(t: Thread): Held | undefined {
-    const h = this.held.get(t.id);
+  private endHold(id: string): Held | undefined {
+    const h = this.held.get(id);
     if (h) { clearTimeout(h.text); clearTimeout(h.answer); }
-    this.held.delete(t.id);
+    this.held.delete(id);
     return h;
   }
   /** HELD_MS on, in line or since the first request: what comes live is no longer kept back. */
@@ -299,20 +352,17 @@ export class ChatSession {
   /** The log isn't coming (not as it should be, or not in time): what waited is applied as it came. What it would have
    *  said of the queue isn't known either: a message waiting since before this page is left to the person. */
   private release(t: Thread) {
-    const h = this.endHold(t);
+    const h = this.endHold(t.id);
     if (!h) return;
     this.gaveUp.add(t.id);
     this.unsure(t);
     // (its turns were an earlier run's: whatever the log would have said, they can't go on)
-    if (t.agent_instance && t.agent_instance !== h.instance) {
-      h.due ||= this.isRunning(t) || this.isAway(t);
-      this.newRun(t, h.instance);
-    }
+    if (t.agent_instance && t.agent_instance !== h.instance) this.newRun(t, h.instance);
     for (const x of h.items) this.onLive(x.method, x.params);
     // (a part of the log did come: the turn it says runs does, unless its end came live)
     if (h.running !== undefined) this.runs(t, h.running);
     delete t.agent_gap;
-    if (h.due) this.goOn(t);
+    this.goOn(t);
     this.save();
     this.host.changed(true);
     this.askNext();
@@ -354,11 +404,12 @@ export class ChatSession {
     return this.host.pairing()?.state === "granted";
   }
   isRunning(t: Thread): boolean {
-    return this.local.has(t.id) || this.liveRunning.has(t.id);
+    return this.local.has(t.id) || this.liveRunning.has(t.id) || (this.left.has(t.id) && !this.host.inPage?.(t));
   }
-  /** Whether the thread's last turn is away: its agent isn't connected; there is no one to stop. */
+  /** Whether the thread waits for a turn that is away: the paired agent's last one, not connected; there is no one to
+   *  stop. Not while the page runs a turn of its own there, nor in a chat whose agent runs in this page. */
   isAway(t: Thread): boolean {
-    return !!awayTurn(t);
+    return !this.local.has(t.id) && !this.host.inPage?.(t) && !!awayTurn(t);
   }
   /** the no-demo marker: a real agent was in this chat. It holds no credential; it is kept with the chats */
   marked(t: Thread): boolean {
@@ -383,19 +434,19 @@ export class ChatSession {
   emit(thread: Thread, turn_id: string, d: Draft, replayed = false) {
     const e = { ...d, seq: thread.applied_seq + 1, turn_id } as TurnEvent;
     apply(thread, e);
-    // (a turn ended: a steer still waiting for its receipt is no longer said to be on its way)
-    if (d.type === "turn_finished") for (const x of thread.entries) if (x.kind === "user" && x.mode === "steer" && x.receipt !== "delivered" && x.receipt !== "rejected" && x.receipt !== "queued") x.settled = true;
+    // (a turn of the agent's ended: a steer still waiting for its receipt is no longer said to be on its way)
+    if (d.type === "turn_finished" && this.local.get(thread.id)?.turn_id !== turn_id) for (const x of thread.entries) if (x.kind === "user" && x.mode === "steer" && x.receipt !== "delivered" && x.receipt !== "rejected" && x.receipt !== "queued") x.settled = true;
     this.host.emitted(thread, d, replayed);
     this.save();
   }
 
   /** A steer delivered: marked in the parts of the turn it went into, so the turn shows it in its place. That is the turn
-   *  the receipt names; without one, the last turn, if it still runs, of those that hadn't begun after the receipt (one
+   *  the receipt names; without one, the paired agent's last turn, if it still runs, of those that hadn't begun after the receipt (one
    *  numbered `seq` in a log that came late). */
   private steeredInto(thread: Thread, entry: UserEntry, named?: unknown, seq = Infinity) {
     const later = new Set((thread.agent_gap?.turns ?? []).filter((g) => g.from !== undefined && g.from > seq).map((g) => g.id));
     const turns = thread.entries.filter((e): e is Turn => e.kind === "turn" && !later.has(e.turn_id));
-    const turn = typeof named === "string" ? turns.find((e) => e.turn_id === named) : turns.at(-1);
+    const turn = typeof named === "string" ? turns.find((e) => e.turn_id === named) : turns.findLast((e) => !e.here);
     if (turn && (named !== undefined || !turn.outcome) && !turn.parts.some((p) => p.kind === "steer" && p.id === entry.id)) turn.parts.push({ kind: "steer", id: entry.id });
   }
 
@@ -403,10 +454,16 @@ export class ChatSession {
    *  that agent said it takes steers (chat.steer). */
   canSteer(thread: Thread): boolean {
     // (a local agent's running turn that takes steers: the /linux/ prototype's agent in browser)
-    if (this.local.get(thread.id)?.turn.steer) return true;
+    if (this.localSteer(thread)) return true;
     // (a chat whose agent now runs in this page: never a steer to the paired agent, whose turn may still be ending)
     if (this.host.inPage?.(thread)) return false;
-    return this.live() && this.liveRunning.has(thread.id) && !this.isAway(thread) && !!this.host.pairing()?.hello?.features?.includes("chat.steer");
+    return this.live() && this.liveRunning.has(thread.id) && !awayTurn(thread) && !!this.host.pairing()?.hello?.features?.includes("chat.steer");
+  }
+  /** The page's own turn there, if it takes steers and is still the chat's agent's (not one the person has just changed
+   *  the chat from, whose turn is ending). */
+  private localSteer(thread: Thread) {
+    const own = this.local.get(thread.id);
+    return own?.turn.steer && own.agent === (this.host.localAgent?.(thread.id) ?? null) ? own : undefined;
   }
 
   /** The person's message in the current thread: false when it can't be taken (the draft stays). */
@@ -424,23 +481,22 @@ export class ChatSession {
     // (a steer only where it can go into the running turn now; otherwise as Queue would be, or a send with no turn)
     if (mode === "steer" && !this.canSteer(thread)) mode = busy || away || h ? "queued" : "sent";
     if (mode === "queued" && !busy && !away && !h) mode = "sent";
-    if (h && mode === "queued") h.due = true;
     const entry: UserEntry = { kind: "user", id: id(), text, mode, time: Date.now() };
     // (bound now, for its chat: a queued message keeps this agent even if the person switches chats before it goes out)
     if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; }
     thread.entries.push(entry);
     if (thread.title === "New chat") thread.title = text.split("\n")[0].slice(0, 48);
-    const localSteer = mode === "steer" ? this.local.get(thread.id)?.turn.steer : undefined;
-    if (localSteer) {
+    const own = mode === "steer" ? this.localSteer(thread) : undefined;
+    if (own) {
       // (into the local agent's running turn, never interrupting it; if it can't take it now, it runs next)
-      if (localSteer(entry.text)) { entry.receipt = "delivered"; this.steeredInto(thread, entry); }
+      if (own.turn.steer!(entry.text)) { entry.receipt = "delivered"; this.steeredInto(thread, entry, own.turn_id); }
       else { entry.mode = "queued"; this.setQueue(thread, [...this.waiting(thread), entry]); }
     } else if (mode === "steer") {
       // (into the running turn, never interrupting it: the agent's receipts say what became of it)
       const sent = this.host.pairing()?.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.text, steer: true });
       if (sent !== "ok") {
         thread.entries.pop();
-        this.host.notSent(this.host.pairing()?.link && sent === "full" ? "full" : this.host.pairing()?.link && sent === "over" ? "over" : "disconnected");
+        this.host.notSent(this.why(sent));
         return false;
       }
     } else if (mode === "queued") {
@@ -449,13 +505,15 @@ export class ChatSession {
       // Sending while a turn runs interrupts it, as in Claude Code; this goes first once it has stopped.
       this.setQueue(thread, [entry, ...this.waiting(thread)]);
       this.interrupt(thread);
+    } else if (mode === "sent" && this.host.inPage?.(thread) && this.waiting(thread).length) {
+      // (behind what waited there for an agent this chat no longer has)
+      entry.mode = "queued";
+      this.setQueue(thread, [...this.waiting(thread), entry]);
+      this.goOn(thread);
     } else if (mode === "sent") {
       this.send(thread, entry);
     }
     this.save();
-    // (an away turn in a chat whose agent now runs in this page: no agent here will say how it went, so it ends
-    //  interrupted, and the queue (this message last) goes on, to the page's agent)
-    if (away && mode !== "note" && this.host.inPage?.(thread)) { this.endTurns(thread); this.next(thread); }
     return true;
   }
 
@@ -465,14 +523,19 @@ export class ChatSession {
     const local = this.host.localAgent?.(thread.id) ?? agent ?? null;
     const turn = this.host.demo!(prompt, (d) => {
       this.emit(thread, turn_id, d);
-      // (a real agent's local turn is marked as its own, as a paired one is)
-      if (local) { const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id); if (t && !t.agent) t.agent = local; }
+      // (marked as the page's own, and a real agent's local turn as its, as a paired one is; kept at once)
+      const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id);
+      if (t && !t.here) { t.here = true; if (local) t.agent = local; this.save(); }
     }, thread.id);
-    this.local.set(thread.id, { turn, turn_id });
+    this.local.set(thread.id, { turn, turn_id, agent: this.host.localAgent?.(thread.id) ?? null });
     this.host.changed(false);
     turn.done.then(() => {
       if (this.local.get(thread.id)?.turn === turn) this.local.delete(thread.id);
-      this.next(thread);
+      this.goOn(thread);
+      // (one that was to go as soon as the turn had stopped, and can't yet, waits as any other)
+      if (!this.isRunning(thread)) for (const e of this.waiting(thread)) e.mode = "queued";
+      this.save();
+      this.host.changed(true);
     });
   }
 
@@ -485,7 +548,7 @@ export class ChatSession {
     else delete thread.queue;
   }
 
-  /** The next queued message (a local turn has ended, or goOn says it may go). */
+  /** The next queued message (goOn says it may go). */
   private next(thread: Thread) {
     const [entry, ...rest] = this.waiting(thread);
     if (entry) {
@@ -496,11 +559,20 @@ export class ChatSession {
     }
     this.host.changed(true);
   }
-  /** The thread's queue goes on if nothing it waits for is left: connected, no turn running or away, no log awaited. */
+  /** The thread's queue goes on if nothing it waits for is left: no turn running (the paired agent's or the page's own)
+   *  or away, someone to answer it, and no log awaited. */
   private goOn(thread: Thread) {
-    // (one whose agent runs in this page needs no connection, and no log of the paired agent's)
-    const free = this.host.inPage?.(thread) || (this.live() && !this.held.has(thread.id));
-    if (free && this.has(thread) && this.waiting(thread).length && !this.isRunning(thread) && !this.isAway(thread)) this.next(thread);
+    if (!this.has(thread) || !this.waiting(thread).length) return;
+    if (this.host.inPage?.(thread)) {
+      // (one whose agent runs in this page needs no connection, and no log of the paired agent's; so none will say
+      //  whether a message waiting since before this page has gone (from another tab): it is left to the person)
+      if (this.isRunning(thread)) return;
+      if (this.waiting(thread).some((e) => this.restored.has(e.id))) { this.unsure(thread); this.save(); this.host.changed(true); }
+      if (!this.waiting(thread).length) return;
+    } else if (this.live()) {
+      if (this.held.has(thread.id) || this.isRunning(thread) || this.isAway(thread)) return;
+    } else if (this.isRunning(thread) || this.isAway(thread) || !this.host.demo || !this.host.mayDemo(thread)) return;
+    this.next(thread);
   }
 
   /** The person sends a message the page wouldn't by itself (`unsent`): now, or after the turn that runs. */
@@ -512,8 +584,6 @@ export class ChatSession {
     // (the person's choice: it goes, whatever a log says later)
     this.restored.delete(entry.id);
     this.setQueue(thread, [...this.waiting(thread), entry]);
-    const h = this.held.get(thread.id);
-    if (h) h.due = true;
     this.save();
     this.goOn(thread);
     this.host.changed(true);
@@ -526,6 +596,11 @@ export class ChatSession {
     this.setQueue(thread, queue.filter((e) => !e.unsent));
   }
 
+  /** Why a message didn't go, in the page's words: over a runner its queue may be full; over any connection it may be
+   *  too big; else the agent is gone. */
+  private why(sent: "full" | "over" | "closed"): "full" | "over" | "disconnected" {
+    return sent === "over" ? "over" : sent === "full" && this.host.pairing()?.link ? "full" : "disconnected";
+  }
   /** A message that couldn't go: said, and kept as not sent, for the person to send again. */
   private notGone(entry: UserEntry, why: "full" | "over" | "disconnected") {
     entry.mode = "queued";
@@ -538,6 +613,8 @@ export class ChatSession {
   private send(thread: Thread, entry: UserEntry, fromQueue = false) {
     const pairing = this.host.pairing();
     if (this.host.demo && this.host.inPage?.(thread)) {
+      // (the paired agent's turn that is away: no agent here will say how it went, so it ends interrupted)
+      if (awayTurn(thread)) { awayTurn(thread)!.left = true; this.endTurns(thread); }
       const now = this.host.localAgent?.(thread.id);
       if (now) entry.agent = now;
       this.startLocal(thread, entry.text, entry.agent);
@@ -562,11 +639,13 @@ export class ChatSession {
           }
           return this.host.changed(false);
         }
-        // (over a runner, each cause in its own words: a queue that's full now, or a message over the connection's limit)
-        this.notGone(entry, pairing.link && sent === "full" ? "full" : pairing.link && sent === "over" ? "over" : "disconnected");
+        this.notGone(entry, this.why(sent));
         if (fromQueue) this.goOn(thread);
         return this.host.changed(true);
       }
+      this.asked.set(thread.id, entry.id);
+      // (now the paired agent's message, though it may have been queued under another)
+      delete entry.agent;
       if (this.gaveUp.has(thread.id)) this.blind.set(thread.id, { id: entry.id });
       this.host.changed(false);
     } else if (this.host.demo && this.host.mayDemo(thread)) {
@@ -584,22 +663,23 @@ export class ChatSession {
   }
 
   interrupt(thread: Thread) {
-    const scripted = this.local.get(thread.id);
-    if (scripted) scripted.turn.interrupt();
-    else if (this.liveRunning.has(thread.id)) this.host.pairing()?.notify("chat.interrupt", { conversation: thread.id });
+    // (both, where the chat has just changed from one to the other)
+    this.local.get(thread.id)?.turn.interrupt();
+    if (this.left.has(thread.id) || this.liveRunning.has(thread.id)) this.host.pairing()?.notify("chat.interrupt", { conversation: thread.id });
   }
 
   /** A permission prompt's answer: true when the thread changed (the card now shows the answer). */
   answer(thread: Thread, attention: string, approve: boolean | "turn", turnId: string, instance: string): boolean {
-    const scripted = this.local.get(thread.id);
-    if (scripted) {
-      scripted.turn.answer(attention, approve !== false);
+    const own = this.local.get(thread.id), of = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turnId);
+    // (the page's own turn's card, never the paired agent's, which may have a turn beside it)
+    if (own && (!of || of.turn_id === own.turn_id)) {
+      own.turn.answer(attention, approve !== false);
       return false;
     }
     // (a card of a turn that's away, or of no turn here, answers nothing: nothing claimed, nothing sent; once the turn
     //  is back, its card can be answered)
-    const turn = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turnId && !!e.attention[attention]);
-    if (!turn || turn.away) return false;
+    const turn = of?.attention[attention] ? of : undefined;
+    if (!turn || turn.away || turn.here) return false;
     // (claimed: the card shows the person's answer at once, both buttons gone; a second click finds it claimed)
     if (!this.cards.answer(attention, approve, thread.id, turnId, instance)) return false;
     turn.attention[attention].state = approve !== false ? "approved" : "denied";
@@ -674,8 +754,21 @@ export class ChatSession {
       if (typeof p.reason === "string") entry.receipt_reason = p.reason.slice(0, 16);
       if (p.state === "delivered") this.steeredInto(thread, entry, typeof p.turn_id === "string" ? p.turn_id : undefined, seqOk(p.seq) ? p.seq : undefined);
     }
+    if (p.state === "rejected" && !entry) this.refused(thread, p.id, p.reason === "busy", replayed);
     this.save();
     if (!replayed) this.host.changed(true);
+  }
+
+  /** The agent refused a message that was to begin a turn: none will begin for it, so the chat no longer waits for one.
+   *  Another may run that the page doesn't know, where the message went without the log (blind) and the agent said it had
+   *  too many waiting: then the next end says so. */
+  private refused(thread: Thread, id: string, busy: boolean, replayed: boolean) {
+    const blind = this.blind.get(thread.id)?.id === id;
+    if (blind) this.blind.delete(thread.id);
+    else if (this.asked.get(thread.id) !== id) return;
+    if (runningTurn(thread, "agent") || (blind && busy)) return;
+    this.liveRunning.delete(thread.id);
+    if (!replayed) this.goOn(thread);
   }
 
   /** The run named by the live pairing's hello, if that agent said it keeps a log (chat.resume); else undefined. */
@@ -689,6 +782,7 @@ export class ChatSession {
   private newRun(thread: Thread, instance: string) {
     if (thread.agent_instance) { this.unsure(thread); this.endTurns(thread); }
     this.blind.delete(thread.id);
+    this.left.delete(thread.id);
     thread.agent_instance = instance;
     delete thread.agent_gap;
     thread.agent_seq = 0;
@@ -703,7 +797,15 @@ export class ChatSession {
       thread.agent_seq = p.seq;
     }
     const known = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === p.turn_id);
-    if (known?.outcome) return this.save(); // (a turn the page has as finished is never reopened)
+    if (known?.left) {
+      // (nor one the page ended by itself; but the agent runs it until it says it ended)
+      if (p.event.type !== "turn_finished") { if (!replayed) this.left.set(thread.id, p.turn_id); return this.save(); }
+      delete known.left;
+      this.left.delete(thread.id);
+      if (!this.blind.has(thread.id) && !runningTurn(thread, "agent")) this.liveRunning.delete(thread.id);
+      if (!replayed) { this.goOn(thread); this.host.changed(true); }
+    }
+    if (known?.outcome || known?.here) return this.save(); // (a turn the page has as finished is never reopened, nor is its own the agent's to change)
     this.mark(thread);
     // (a permission card: shown as the cards make it from its admitted action, or not at all)
     const ev = p.event.type === "attention" ? this.cards.view(thread.id, p.turn_id, p.event) : p.event;
@@ -712,7 +814,7 @@ export class ChatSession {
       if (!replayed) this.runs(thread, p.turn_id);
       return this.save();
     }
-    const was = runningTurn(thread);
+    const was = runningTurn(thread, "agent");
     // (text of a message whose start the page missed, and may never get: shown from here on)
     const d = ev as { type: string; message?: unknown; revision?: unknown };
     if (seqOk(p.seq) && d.type === "text_delta" && typeof d.message === "string" && typeof d.revision === "number") {
@@ -726,12 +828,11 @@ export class ChatSession {
     const blind = this.blind.get(thread.id);
     if (blind && p.event.type === "turn_started" && (!replayed || blind.logged)) this.blind.delete(thread.id);
     if (p.event.type === "turn_finished") {
-      // (unless another turn runs, or a message has gone whose turn is still to begin: this end was in the log, late)
-      const r = runningTurn(thread);
+      // (unless another turn of the agent's runs, or a message has gone whose turn is still to begin: this end was in the log, late)
+      const r = runningTurn(thread, "agent");
       if (!blind && (!replayed ? !r : was?.turn_id === p.turn_id)) this.liveRunning.delete(thread.id);
-      const h = this.held.get(thread.id);
-      if (h) h.due = true;
-      else this.goOn(thread);
+      // (an end in the log: the queue goes on once that is all in)
+      if (!replayed) this.goOn(thread);
       this.host.changed(true);
     } else if (!replayed && turn && !turn.outcome) {
       // (a live event of a turn the page didn't start here, or had as away: it is running)
@@ -817,13 +918,15 @@ export class ChatSession {
       // (the log has nothing more. An away turn the agent says it is still running goes back to running here (only
       //  that exact turn, already in this thread: `running` never makes or binds another, D8); any other away turn,
       //  and any with a later one after it, can't go on, and ends interrupted, the safety net for an agent that ended it
-      //  without the page seeing)
+      //  without the page seeing. So does one a part of the log left open, if the agent says it runs none and none is
+      //  live)
+      const none = "running" in p && !this.liveRunning.has(thread.id);
       const back = running[0] === undefined ? undefined : this.runs(thread, running[0]);
-      const lastTurn = thread.entries.findLast((e) => e.kind === "turn");
-      for (const e of thread.entries) if (e.kind === "turn" && !e.outcome && e !== back && e.turn_id !== this.local.get(thread.id)?.turn_id && (e.away || (e.agent && e !== lastTurn))) this.emit(thread, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
+      const lastTurn = thread.entries.findLast((e) => e.kind === "turn" && !e.here);
+      for (const e of thread.entries) if (e.kind === "turn" && !e.outcome && e !== back && !e.here && (e.away || (e.agent && (none || e !== lastTurn)))) this.emit(thread, e.turn_id, { type: "turn_finished", outcome: "interrupted" });
       // (an agent that doesn't say what it runs: the turn its log leaves open)
-      if (!("running" in p) && !this.local.has(thread.id) && runningTurn(thread)) this.liveRunning.add(thread.id);
-      this.endHold(thread);
+      if (!("running" in p) && runningTurn(thread, "agent")) this.liveRunning.add(thread.id);
+      this.endHold(thread.id);
       this.goOn(thread);
     } else if (h.ask === "asked") {
       // (stopped early: ask again from the last number this page has)
@@ -837,7 +940,8 @@ export class ChatSession {
   /** The agent says it runs this turn: unless it ended here, the thread is running (Stop is for it, and its end moves the
    *  queue on), also with a turn the page has never seen, for which none is made. One that was away is back. */
   private runs(thread: Thread, id: string): Turn | undefined {
-    const turn = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === id);
+    const turn = thread.entries.find((e): e is Turn => e.kind === "turn" && !e.here && e.turn_id === id);
+    if (turn?.left) this.left.set(thread.id, id);
     if (turn?.outcome) return turn;
     this.liveRunning.add(thread.id);
     if (turn?.away) {
@@ -873,12 +977,16 @@ export class ChatSession {
     for (const thread of this.state.threads) {
       // (one that was to go as soon as the turn had stopped waits too)
       for (const e of this.waiting(thread)) if (!this.local.has(thread.id)) e.mode = "queued";
-      // (also one a part of its log began, the rest still to come)
-      const r = this.local.has(thread.id) ? undefined : runningTurn(thread);
+      // (also one a part of its log began, the rest still to come, and one beside a turn of the page's own)
+      const r = runningTurn(thread, "agent");
       if (!r || !(r.agent || this.liveRunning.has(thread.id))) continue;
       if (resumable && thread.agent_instance) this.setAway(thread, r);
       else this.emit(thread, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
     }
     this.liveRunning.clear();
+    this.asked.clear();
+    this.left.clear();
+    // (a message that waited for such a turn, in a chat whose agent runs in this page, waits for nothing now)
+    for (const thread of this.state.threads) if (this.host.inPage?.(thread)) this.goOn(thread);
   }
 }

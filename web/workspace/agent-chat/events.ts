@@ -141,6 +141,11 @@ export interface Turn {
   finished?: number;
   // set for a turn of an agent on the person's computer (else the scripted demo's)
   agent?: string;
+  // set for a turn the page runs itself (an agent in this page, or the scripted demo): never the paired agent's
+  here?: true;
+  // set for a turn of the paired agent's that the page ended by itself, its chat being answered by another agent now:
+  // the paired one may still run it
+  left?: true;
   // the connection to its agent was lost while it ran (a reload, a navigation, a dropped pairing); the agent's log
   // says how it went once the page is paired again (chat.resume), and its turn_finished clears this
   away?: true;
@@ -361,21 +366,23 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
   return true;
 }
 
-// The thread's turn that is running here: never one that is away (its agent isn't connected, so nothing on the page
-// may bind to it).
-export function runningTurn(thread: Thread): Turn | undefined {
-  for (let i = thread.entries.length - 1; i >= 0; i--) {
-    const e = thread.entries[i];
-    if (e.kind === "turn") return e.outcome || e.away ? undefined : e;
-  }
-  return undefined;
+const lastTurn = (thread: Thread, whose: "agent" | "page") => thread.entries.findLast((e): e is Turn => e.kind === "turn" && !!e.here === (whose === "page"));
+
+/** The last turn of the paired agent's in the thread ("agent"), or of the page's own ("page"), if it is running: never
+ *  one that is away (its agent isn't connected, so nothing on the page may bind to it). The two may run at once, when a
+ *  chat has just changed from one to the other, so whoever asks says whose. */
+export function runningTurn(thread: Thread, whose: "agent" | "page"): Turn | undefined {
+  const e = lastTurn(thread, whose);
+  return e && !e.outcome && !e.away ? e : undefined;
 }
 
-/** The thread's last turn, if it is away. */
+/** The paired agent's last turn in the thread, if it is away (the page's own never is). */
 export function awayTurn(thread: Thread): Turn | undefined {
-  for (let i = thread.entries.length - 1; i >= 0; i--) {
-    const e = thread.entries[i];
-    if (e.kind === "turn") return !e.outcome && e.away ? e : undefined;
-  }
-  return undefined;
+  const e = lastTurn(thread, "agent");
+  return e && !e.outcome && e.away ? e : undefined;
+}
+
+/** Whether this very turn, whosever it is, is the last of its kind and running. */
+export function turnRuns(thread: Thread, turn_id: string): boolean {
+  return runningTurn(thread, "agent")?.turn_id === turn_id || runningTurn(thread, "page")?.turn_id === turn_id;
 }

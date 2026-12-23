@@ -2,10 +2,11 @@
 // The agents chat's session (web/workspace/agent-chat/session.ts) against a model of an agent that keeps a log and of
 // its connection: random interleavings of live events, repeated ones, logs asked for and refused, answered in parts,
 // late or never, lost connections, reloads, a second tab with the same kept chats, an agent that starts again (behind
-// the same connection too), a log that no longer reaches back, and messages sent, queued, steered and refused. After
-// every step: no text lost, doubled or in another turn, no artifact back to an older write, no message sent twice for
-// one choice or while a turn runs, none kept as sent that didn't go, nothing kept back past its time; and at the end
-// everything is resolved.
+// the same connection too), a log that no longer reaches back, messages sent, queued, steered and refused, and a chat
+// changed to an agent that runs in the page and back, whose turns begin, end, are stopped and overlap the paired agent's.
+// After every step: no text lost, doubled or in another turn, no artifact back to an older write, no message sent twice for
+// one choice or while a turn runs, none kept as sent that didn't go, nothing kept back past its time; with nothing running
+// on either side, the chat isn't running and its queue moves; and at the end everything is resolved.
 //   bun web/workspace/agent-chat/test-session-model.mjs [sequences] [first seed]
 const { ChatSession, HELD_MS } = await import("./session.ts");
 const N = Number(process.argv[2] ?? 4000), FIRST = Number(process.argv[3] ?? 1);
@@ -28,7 +29,7 @@ function sequence(seed, trace) {
   timers = new Map();
   // (which faults this sequence has: with none of them, not even text inside a turn may be missing)
   const cardsShown = chance(0.7); // (over a runner, a card without its digest is refused, never shown)
-  const has = { refuse: chance(0.5), mute: chance(0.25), restart: chance(0.4), trim: chance(0.3), over: chance(0.3), tabs: chance(0.4) };
+  const has = { refuse: chance(0.5), mute: chance(0.25), restart: chance(0.4), trim: chance(0.3), over: chance(0.3), tabs: chance(0.4), page: chance(0.5), reject: chance(0.3) };
   const say = (...x) => { if (trace) console.log(String(now).padStart(6), ...x); };
   const fail = (what, more) => { throw Object.assign(new Error(what), { more }); };
 
@@ -75,9 +76,14 @@ function sequence(seed, trace) {
   let writes = 0;
   const finish = (outcome = "completed") => {
     const t = turns.get(A.turn);
+    // (what waited behind a stopped turn may be dropped, said before its end or after)
+    const drop = () => { for (const id of A.inbox.splice(0)) write("chat.rejected", { id, reason: { code: "cancelled", message: "x" } }); };
+    const dropped = outcome === "interrupted" && has.reject && chance(0.6) ? (chance(0.5) ? "before" : "after") : "";
+    if (dropped === "before") drop();
     A.turn = null;
     t.end = outcome;
     t.endSeq = event(t.id, { type: "turn_finished", outcome });
+    if (dropped === "after") drop();
     if (A.inbox.length) startTurn(A.inbox.shift());
   };
   const agentHears = (m, p) => {
@@ -87,9 +93,13 @@ function sequence(seed, trace) {
         write("chat.message", p, false);
         if (!A.turn) return void write("chat.rejected", { id: p.id, reason: { code: "cancelled", message: "x" } });
         write("chat.receipt", { id: p.id, state: "steering", turn_id: A.turn });
+        // (it can't go in now: it runs next)
+        if (has.page && chance(0.4)) { write("chat.receipt", { id: p.id, state: "queued" }); backlog = true; return void A.inbox.push(p.id); }
         if (chance(0.8)) { steers.set(p.id, A.turn); write("chat.receipt", { id: p.id, state: "delivered", ...(has.trim || chance(0.7) ? { turn_id: A.turn } : {}) }); }
         return;
       }
+      // (too many waiting: refused, neither logged nor numbered)
+      if (has.reject && A.turn && chance(0.4)) { backlog = true; return toPage({ method: "chat.rejected", params: { conversation: C, id: p.id, reason: { code: "busy", message: "x" } } }); }
       write("chat.message", p, false);
       if (A.turn) { A.inbox.push(p.id); backlog = true; } else startTurn(p.id);
       return;
@@ -144,7 +154,7 @@ function sequence(seed, trace) {
     tab.pairing = p;
     if (A.mute) c.lossy = true;
     // (a tab from before the chat had an agent, while another tab used it: it doesn't know there is a log to ask for)
-    if (A.log.length && !tab.s.marked(tab.s.current())) c.lossy = blind = backlog = true;
+    if (A.log.length && !tab.s.marked(tab.s.current())) c.lossy = c.unknowing = blind = backlog = true;
     tab.s.resume();
   };
   const heard = () => { const m = conn?.up.shift(); if (m) agentHears(...m); };
@@ -166,8 +176,9 @@ function sequence(seed, trace) {
       return;
     }
     const q = m.params;
-    if (q.event?.type === "turn_finished") c.busy.delete(turns.get(q.turn_id).forId);
-    if (m.method === "chat.replay") for (const e of q.events) if (e.params.event?.type === "turn_finished") c.busy.delete(turns.get(e.params.turn_id).forId);
+    const over = (method, p) => { if (p.event?.type === "turn_finished") c.busy.delete(turns.get(p.turn_id).forId); if (method === "chat.rejected") c.busy.delete(p.id); };
+    over(m.method, q);
+    if (m.method === "chat.replay") for (const e of q.events) over(e.method, e.params);
     if (m.method !== "chat.replay") { c.heard.push(m); if (q.event?.type === "text_delta") c.live.push({ at: now, turn: q.turn_id, mark: q.event.text, run: m.run }); }
     s.onAgent(m.method, structuredClone(q), pairing);
   };
@@ -175,28 +186,76 @@ function sequence(seed, trace) {
   // ---- the page's tabs, over the same kept chats
   let stored = null, tabs = [], tabN = 0;
   const sent = new Map(), went = new Set(), choices = new Map(), elsewhere = new Set(), big = new Set(), texts = new Map(), holes = new Set();
+  const own = new Map(); // (the turns the page ran itself, by id: their text, end and steers)
+  const cut = new Set(); // (turns of the agent's that the page ended before it knew their end: another agent answers its chat)
+  /** The page's own agent: a turn that begins, goes on and ends in its own steps; its end is heard a little after. */
+  const startOwn = (tab, prompt, emit) => {
+    const t = tab.s.current(), e = t.entries.find((x) => x.text === prompt);
+    say("page's own turn for", e.id);
+    if (!t.openModel) fail("a paired agent's chat is answered in the page", e);
+    if (tab.own) fail("two turns of the page's own at once", e);
+    // (but for one whose log is still coming, or never came whole: a chat answered in the page doesn't wait for that)
+    if (!tab.s.held.size && !tab.s.gaveUp.has(C) && t.entries.some((x) => x.kind === "turn" && !own.has(x.turn_id) && !x.outcome && !x.away)) fail("a turn of the page's own begins while the agent's runs", e);
+    if (!choices.has(e.id)) { choices.set(e.id, 1); texts.set(e.id, tab.n); }
+    goes(tab, e.id);
+    // (one that waits in another tab's copy of the chat too: no log tells that tab it was answered here)
+    if (tabs.some((x) => x !== tab && x.s.queues.get(C)?.some((q) => q.id === e.id))) elsewhere.add(e.id);
+    const o = (tab.own = { tab, texts: [], steered: new Set(), stop: false });
+    o.emit = (d) => { emit(d); if (!o.id) { o.id = t.entries.findLast((x) => x.kind === "turn").turn_id; own.set(o.id, o); } };
+    return { interrupt() { o.stop = true; }, answer() {}, steer(text) { if (o.end || !o.id || chance(0.2)) return false; o.steered.add(text); return true; }, done: { then(f) { o.then = f; } } };
+  };
+  const stepOwn = (tab, end) => {
+    const o = tab?.own;
+    if (!o) return;
+    if (!o.id) { o.emit({ type: "turn_started" }); return o.emit({ type: "message_revised", message: "m", revision: 1 }); }
+    if (!o.end && !o.stop && !end && chance(0.6)) {
+      const mark = `own.${o.texts.length}.${o.id};`;
+      o.texts.push(mark);
+      return o.emit({ type: "text_delta", message: "m", revision: 1, text: mark });
+    }
+    if (!o.end) { o.end = o.stop ? "interrupted" : "completed"; say("page's own turn ends", o.id); o.emit({ type: "turn_finished", outcome: o.end }); if (!end && chance(0.3)) return; }
+    tab.own = undefined;
+    o.then();
+  };
+  /** The person changes the chat's agent: to one in the page, or back. */
+  let paged = false;
+  const change = (tab) => {
+    paged = true;
+    const { s } = tab, t = s.current();
+    say("the chat's agent is now", t.openModel ? "the paired one" : "in the page");
+    if (s.isRunning(t)) s.interrupt(t);
+    if (t.openModel) delete t.openModel; else t.openModel = true;
+    s.save();
+    s.agentChanged?.(t);
+  };
   const openTab = () => {
     const tab = { n: ++tabN, pairing: null, newest: new Map(), settled: new Set() };
     tab.s = new ChatSession({
       load: () => (stored ? JSON.parse(stored) : { threads: [{ id: C, title: "New chat", entries: [], artifacts: [], applied_seq: 0 }], current: C }),
       store: (x) => { if (!tab.gone) stored = JSON.stringify(x); },
-      pairing: () => tab.pairing, mayDemo: () => false, emitted() {}, changed() {}, notSent() {},
+      pairing: () => tab.pairing, mayDemo: (t) => !!t.openModel, emitted() {}, changed() {}, notSent() {},
+      demo: (prompt, emit) => startOwn(tab, prompt, emit), inPage: (t) => !!t.openModel, localAgent: () => (tab.s?.current().openModel ? "Model" : null),
     });
     tab.s.endInterrupted();
     tabs.push(tab);
     say("tab", tab.n, "opened");
     return tab;
   };
-  const sends = (c, p) => {
-    const n = (sent.get(p.id) ?? 0) + 1;
-    sent.set(p.id, n);
-    went.add(p.id);
+  const goes = (tab, id) => {
+    const n = (sent.get(id) ?? 0) + 1;
+    sent.set(id, n);
+    went.add(id);
     // (one queued on a page that is still open, sent by a tab opened later: the known limit)
-    if (texts.get(p.id) !== c.tab.n && tabs.some((x) => x.n === texts.get(p.id))) elsewhere.add(p.id);
-    if (n > (choices.get(p.id) ?? 0) && !elsewhere.has(p.id)) fail("a message is sent twice", { id: p.id });
+    if (texts.get(id) !== tab.n && tabs.some((x) => x.n === texts.get(id))) elsewhere.add(id);
+    if (n > (choices.get(id) ?? 0) && !elsewhere.has(id)) fail("a message is sent twice", { id });
+  };
+  const sends = (c, p) => {
+    goes(c.tab, p.id);
+    if (c.tab.s.current().openModel) fail("a message for the page's own agent goes to the paired one", { id: p.id });
     if (p.steer) return;
+    if (c.tab.own) fail("a message is sent while a turn of the page's own runs", { id: p.id });
     // (`backlog`: a message sent without the log waits at the agent, so whose turn ends isn't known)
-    if ((c.busy.size && !backlog) || c.known) fail("a message is sent while a turn runs", { id: p.id, known: c.known, busy: [...c.busy] });
+    if ((c.busy.size && !backlog) || (c.known && !c.unknowing)) fail("a message is sent while a turn runs", { id: p.id, known: c.known, busy: [...c.busy] });
     c.busy.add(p.id);
   };
   const submit = (tab, mode) => {
@@ -225,9 +284,19 @@ function sequence(seed, trace) {
       ids.add(id);
       if (e.kind === "user") {
         // (one that stops the turn is shown as sent at once, and goes as soon as it has stopped)
-        if (e.mode === "sent" && !went.has(e.id) && !(tab.pairing && t.queue?.includes(e.id))) fail("a message that never went is shown as sent", e);
+        if (e.mode === "sent" && !went.has(e.id) && !((tab.pairing || tab.own) && t.queue?.includes(e.id))) fail("a message that never went is shown as sent", e);
         continue;
       }
+      const o = own.get(e.turn_id);
+      if (o) {
+        if (e.away) fail("a turn of the page's own is away", { turn: e.turn_id });
+        // (another tab's: as it was kept when this one opened)
+        if (shown(e).join() !== o.texts.slice(0, o.tab === tab ? undefined : shown(e).length).join()) fail("text of the page's own turn is wrong", { turn: e.turn_id, text: shown(e), is: o.texts });
+        if ((e.outcome ?? "") !== (o.end ?? "") && (o.tab === tab || e.outcome !== "interrupted")) fail("a turn of the page's own has another end", { turn: e.turn_id, shown: e.outcome, end: o.end });
+        for (const p of e.parts) if (p.kind === "steer" && !o.steered.has(t.entries.find((x) => x.id === p.id)?.text)) fail("a steer in another turn", { steer: p.id, turn: e.turn_id });
+        continue;
+      }
+      if (paged && e.outcome && t.agent_instance === A.instance && !(turns.get(e.turn_id).endSeq <= Math.max(t.agent_gap ? t.agent_gap.after : t.agent_seq, t.agent_gap?.turns.find((g) => g.id === e.turn_id)?.last ?? 0))) cut.add(e.turn_id);
       const turn = turns.get(e.turn_id), marks = turn.texts.map((x) => x.mark);
       let at = -1;
       for (const x of shown(e)) {
@@ -244,7 +313,7 @@ function sequence(seed, trace) {
     // (what is behind the page's number is on the page, or was where the log couldn't be had)
     if (conn?.tab === tab && t.agent_instance === A.instance) for (const turn of turns.values()) if (turn.run === runs) {
       const e = t.entries.find((e) => e.turn_id === turn.id), got = e ? shown(e) : [];
-      if (e?.outcome === "interrupted" && turn.end !== "interrupted") continue;
+      if ((e?.outcome === "interrupted" && turn.end !== "interrupted") || (e?.outcome && cut.has(turn.id))) continue;
       const to = Math.max(t.agent_gap ? t.agent_gap.after : t.agent_seq, t.agent_gap?.turns.find((g) => g.id === turn.id)?.last ?? 0);
       for (const x of turn.texts) if (x.seq <= to && !got.includes(x.mark) && !holes.has(x.mark)) {
         if (!conn.lossy && x.seq > cutAt.get(runs)) fail("text behind the page's number is missing", { turn: turn.id, x: x.mark });
@@ -252,6 +321,7 @@ function sequence(seed, trace) {
       }
     }
     for (const a of t.artifacts) { const n = Number(a.body); if (n < (tab.newest.get(a.id) ?? 0)) fail("an artifact goes back to an older write", a); tab.newest.set(a.id, n); }
+    idle(tab);
     if (conn?.tab !== tab) return;
     // (kept back no longer than HELD_MS from the first request, or in line)
     conn.live = conn.live.filter((x) => {
@@ -262,6 +332,19 @@ function sequence(seed, trace) {
       return true;
     });
     if (conn.first !== undefined && now > conn.first + HELD_MS) conn.lossy = true;
+  };
+  /** With nothing running on either side, and nothing on its way that would say more, the chat isn't running and its
+   *  queue moves: at once in a chat whose agent runs in the page; in the paired agent's once its log is in. */
+  const idle = (tab) => {
+    const { s } = tab, t = s.current(), c = conn?.tab === tab ? conn : undefined;
+    if (tab.own || tab.busy) return;
+    if (c && (c.up.length || c.down.length || A.turn || A.inbox.length || c.quiet)) return;
+    if (!t.openModel && (!c || s.held.size || !c.room || s.again.size)) return;
+    // (a turn away whose log never came: only the log can say how it went, on the next connection)
+    if (!t.openModel && s.isAway(t) && s.gaveUp.has(C)) return;
+    if (c && s.held.size && s.held.get(C).items.length) return;
+    if (s.isRunning(t)) fail("nothing runs, but the chat is running", { page: !!t.openModel });
+    if (t.queue) fail("nothing runs, but the queue doesn't move", { page: !!t.openModel, queue: t.queue });
   };
   const step = (f) => {
     f();
@@ -325,6 +408,8 @@ function sequence(seed, trace) {
       }],
       drop: [4, dropConn],
       connect: [7, (tab) => { if (!conn) connect(tab); }],
+      own: [has.page ? 12 : 0, (tab) => stepOwn(tab)],
+      change: [has.page ? 5 : 0, change],
       open: [3, () => {
         // (reloaded, or a second tab opened)
         const keep = has.tabs && chance(0.5);
@@ -356,7 +441,8 @@ function sequence(seed, trace) {
     settling = true;
     const settle = () => {
       for (let i = 0; i < 200; i++) {
-        const moved = conn.up.length || conn.down.length;
+        const moved = conn.up.length || conn.down.length || tabs.some((x) => x.own);
+        for (const x of tabs) step(() => stepOwn(x, true));
         step(() => { while (conn.up.length || conn.down.length) { heard(); deliver(); for (const tab of tabs) look(tab); } });
         if (A.turn) step(() => finish());
         else if (!moved && i > 3) return;
@@ -379,12 +465,13 @@ function sequence(seed, trace) {
       if (e.kind === "turn" && !e.outcome) fail("a turn has no end", e.turn_id);
     }
     for (const p of person) if (p.tab === tab && !t.entries.some((e) => e.id === p.id)) fail("a message is gone", p.id);
-    const order = t.entries.filter((e) => e.kind === "turn").map((e) => turns.get(e.turn_id));
+    const order = t.entries.filter((e) => e.kind === "turn").map((e) => turns.get(e.turn_id)).filter(Boolean);
     for (let i = 1; i < order.length; i++) if (order[i].run < order[i - 1].run || (order[i].run === order[i - 1].run && order[i].first < order[i - 1].first)) fail("turns are out of order", order.map((x) => x.id));
     // (of this run, all its log had: each turn with its end and its text)
     if (!has.restart && !has.trim && !has.mute && !blind) for (const turn of turns.values()) {
       const e = t.entries.find((e) => e.turn_id === turn.id);
       if (!e) { if (![...holes].length && !gaveUp()) fail("a turn is missing", turn.id); continue; }
+      if (cut.has(turn.id)) continue;
       if (e.outcome !== turn.end && !gaveUp()) fail("a turn has another end", { turn: turn.id, shown: e.outcome, end: turn.end });
       const got = shown(e);
       for (const x of turn.texts) if (!got.includes(x.mark) && !holes.has(x.mark) && !(gaveUp() || has.refuse)) fail("text is lost", { turn: turn.id, x: x.mark });
@@ -396,17 +483,17 @@ function sequence(seed, trace) {
   const release = ChatSession.prototype.release;
   ChatSession.prototype.release = function (t) { slow = true; return release.call(this, t); };
   try { run(); } finally { ChatSession.prototype.release = release; }
-  return { slow, trimmed, sent: sent.size, turns: turns.size };
+  return { slow, trimmed, sent: sent.size, turns: turns.size, own: own.size };
 }
 
 if (process.env.TRACE) { try { sequence(FIRST, true); } catch (e) { console.log(e.stack, e.more); } process.exit(); }
 const failures = new Map();
-let messages = 0, turnsSeen = 0;
+let messages = 0, turnsSeen = 0, ownSeen = 0;
 const t0 = performance.now();
 for (let seed = FIRST; seed < FIRST + N; seed++) {
-  try { const r = sequence(seed); messages += r.sent; turnsSeen += r.turns; }
+  try { const r = sequence(seed); messages += r.sent; turnsSeen += r.turns; ownSeen += r.own; }
   catch (e) { const f = failures.get(e.message) ?? { n: 0, seed, more: e.more, stack: e.more ? "" : e.stack }; f.n++; failures.set(e.message, f); }
 }
 for (const [what, f] of failures) console.log("FAIL", what, `(${f.n} of ${N}, first seed ${f.seed})`, (JSON.stringify(f.more) ?? "").slice(0, 300), f.stack ?? "");
-console.log(failures.size ? "test-session-model: failed" : `ok: the agents chat's session against its model, ${N} interleavings (${messages} messages, ${turnsSeen} turns) in ${Math.round(performance.now() - t0)} ms`);
+console.log(failures.size ? "test-session-model: failed" : `ok: the agents chat's session against its model, ${N} interleavings (${messages} messages, ${turnsSeen} turns, ${ownSeen} of the page's own) in ${Math.round(performance.now() - t0)} ms`);
 process.exit(failures.size ? 1 : 0);
