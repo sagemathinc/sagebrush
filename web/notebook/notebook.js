@@ -3408,7 +3408,7 @@ export function createNotebook(root, opts = {}) {
     result.pending = true;
     const opening = attaching?.store.id === doc.id ? attaching : null;
     if (opening) opening.late = true;
-    const destination = { id: doc.id, async save() {
+    const destination = { id: doc.id, late: true, async save() {
       if (opening) await opening.done;
       // The predecessor may have committed while this save waited in the queue.
       before = targetOf(withLateResult(mine, doc));
@@ -3575,6 +3575,20 @@ export function createNotebook(root, opts = {}) {
   // and attach() reads after it; never another notebook's, whose save may be waiting for a connection)
   const unsettled = new Map();
   const lateSaves = new Map(); // (those of a late result, by notebook: saveParked)
+  // (what each notebook's saves not yet answered hold, in their order, {mine, doc}; another array at each change: attach)
+  const underWay = new Map();
+  const sameDoc = (a, b) => a.mode === b.mode && a.name === b.name && JSON.stringify(a.cells) === JSON.stringify(b.cells) && JSON.stringify(a.metadata) === JSON.stringify(b.metadata);
+  // The text a notebook in this browser is opened with: its record's, or, while saves of it left here are still on their
+  // way (behind a lock, or a slow disk), what the last of them holds. Shown as the record has it, the person would type
+  // into an older text, and each save landing after would count as a change made elsewhere: put in place of what was
+  // typed (#23356). Not when something else wrote the record meanwhile: those saves are then kept beside it, as ever.
+  function lastText(key, record) {
+    const own = underWay.get(key), last = own?.at(-1);
+    if (!last || !record.cells || record.rev === undefined || discarded.has(last.mine)) return null;
+    // (the revision those saves follow; a notebook made here and not saved since: its first)
+    if (record.rev !== (last.mine.synced?.rev ?? 1) && !own.some((e) => sameDoc(e.doc, record))) return null;
+    return { doc: { ...last.doc, rev: record.rev }, saves: own.map((e) => e.doc) };
+  }
   // (how many saves of each file have succeeded: a file has no revision to check, so one that failed before another
   // succeeded, a Save As over it or a later showing's, is never sent again over that one)
   const landed = new Map();
@@ -3609,9 +3623,12 @@ export function createNotebook(root, opts = {}) {
       // is made from the synced revision when it starts (stores.js)
       // (the document and its base taken together, when the save starts: the base is the one the document derives
       // from, never a later one (a change from elsewhere applied meanwhile is in both, or in neither))
+      // (a late result's save aside: it is merged into the record as it finds it)
+      const entry = { mine, doc }, underWayKey = saveKey(st);
+      if (!st.late) underWay.set(underWayKey, [...(underWay.get(underWayKey) ?? []), entry]);
       const start = () => {
         if (mine === shown && seen !== mine.remoteSeen) { sent = snapshot(); try { stamp = st.stamp?.() ?? stamp; } catch {} }
-        sent = withLateResult(mine, sent);
+        entry.doc = sent = withLateResult(mine, sent);
         const base = mine.synced?.rev;
         // (`stamp`: where this document is in its store's one order (I1): an older one never replaces a newer one there,
         //  whichever showing of the document asked for it)
@@ -3701,7 +3718,10 @@ export function createNotebook(root, opts = {}) {
         if (e?.busy) { busy.set(mine, seq); mine.busyError = e; mine.busySeq = seq; }
         saveFailed(mine, st, sent, json, seq, afterMerge, autosaveId, e ?? new Error("not saved"));
         emit("saved", "not saved: " + (e?.message ?? e));
-      }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
+      }).finally(() => {
+        const rest = underWay.get(underWayKey)?.filter((e) => e !== entry);
+        if (rest?.length) underWay.set(underWayKey, rest); else underWay.delete(underWayKey);
+        savesPending--; mine.inflight--; leftSettled(mine); guard(); });
       settles(key, done);
       saveChain = others ? Promise.all([others, done]) : done;
     }
@@ -4516,9 +4536,13 @@ export function createNotebook(root, opts = {}) {
       }
       // (while the next document loads, the one shown stays shown, editable, and attached to its own store: an edit typed
       //  meanwhile is saved to it, never dropped (a Codex review: a keystroke in B lost mid-switch))
-      let doc;
-      try { doc = await s.load(); }
-      catch (e) {
+      // (a journal's store reads and merges by its own rules)
+      const kept = s.appliesSaves && !s.journaled;
+      let doc, saves;
+      try {
+        // (read again if a save of it was answered during the read, which may be from before it)
+        do { saves = underWay.get(saveKey(s)); doc = await s.load(); } while (kept && my === attachSeq && saves !== underWay.get(saveKey(s)));
+      } catch (e) {
         if (attaching === opening) attaching = null;
         if (my === attachSeq) endHold?.();
         finish(false);
@@ -4535,14 +4559,22 @@ export function createNotebook(root, opts = {}) {
       unsubscribe = null;
       store = null;
       endHold?.();
+      const own = kept ? lastText(saveKey(s), doc) : null;
+      if (own) doc = own.doc;
       load(doc, s);
       store = s;
+      const base = shown.synced?.cells;
       finish(true);
       // (another document now shown, said even when no cell is active (no "active" event then): what follows a document
       //  (the CoCalc entry's "changed on disk" dialog) puts itself away or comes back, web/cocalc/entry-writes.js)
       emit("attached", s);
       guard();
-      unsubscribe = s.subscribe?.((d) => applyRemote(d)) ?? null;
+      unsubscribe = s.subscribe?.((d) => {
+        // (one of those saves landed: its text, or a later one, is what this was opened with: only its revision is new;
+        //  not once a change from elsewhere, or a save from here, is the base)
+        if (own && shown.synced?.cells === base && d.rev > (shown.synced?.rev ?? 0) && own.saves.some((x) => sameDoc(x, d))) shown.synced = { ...shown.synced, rev: d.rev };
+        else applyRemote(d);
+      }) ?? null;
       // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
       // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
       // CoCalc's Jupyter (plan-exact-only r1): nothing to say)
