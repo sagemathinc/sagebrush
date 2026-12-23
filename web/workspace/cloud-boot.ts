@@ -5,6 +5,7 @@ import { wasmCore } from "./cloud-core-wasm.ts";
 import { MAX_FILE_BYTES, type Core } from "./cloud-core.ts";
 import { cloudParam, mountCloud, PASSPHRASE_COPY, type MountHost } from "./cloud-mount.ts";
 import { CloudClient, CloudError } from "./cloud-client.ts";
+import { pageDevice } from "./cloud-device.ts";
 // (the chunk's own CloudError and CloudClient, for its tests: volumeGone compares by class)
 export { CloudError, CloudClient };
 import type { SyncState, VolumeSync } from "./cloud-volume.ts";
@@ -204,13 +205,13 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     const mount = o.mountWith ?? mountCloud;
     // (its requests can be given up: Chrome keeps a second request for the same address waiting behind the first)
     const giveUp = new AbortController();
-    let client = new CloudClient("", { fetch: (i, n) => fetch(i, { ...n, signal: giveUp.signal }) });
+    let client = new CloudClient("", { device: pageDevice, fetch: (i, n) => fetch(i, { ...n, signal: giveUp.signal }) });
     const host: MountHost = { ...cloudHost(ws, { device: o.device ?? deviceName(), onState, ask }), client };
     const gone = o.gone ?? ((vid: string) => volumeGone(client, vid));
     const goneSoon = async (vid: string) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       // (no answer in time: that request given up, and opened with a new client, which asks for access afresh)
-      const late = () => { host.client = client = new CloudClient(""); giveUp.abort(); return false; };
+      const late = () => { host.client = client = new CloudClient("", { device: pageDevice }); giveUp.abort(); return false; };
       try { return await Promise.race([gone(vid), new Promise<boolean>((r) => { timer = setTimeout(() => r(late()), GONE_CHECK_MS); })]); }
       finally { clearTimeout(timer); }
     };

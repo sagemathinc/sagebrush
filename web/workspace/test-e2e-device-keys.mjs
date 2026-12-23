@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
+import { createPublicKey, verify } from "node:crypto";
 import { dispatch } from "../miniflare-dispatch.mjs";
 import { browser } from "../agents/a14-cases.mjs";
 
@@ -166,6 +167,16 @@ try {
   await load();
   const back = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("A")); window.keys = k; const v = await k.chain(true); return { id: k.device.id, head: v.head, e0: !!(await k.epochKeys(0)), sig: (await k.device.sign(new Uint8Array([1, 2, 3]))).length, unconfirmed: k.recoveryUnconfirmed }; })()`);
   ok(back.id === made.id && back.head === made.head && back.e0 === true && back.sig === 64, "after a reload the same device loads, verifies the chain under its pin, reopens epoch 0's wrapper and signs", back);
+  // (its answer to a cloud token's challenge: checked with Node's own Ed25519 against the key its genesis put on the chain)
+  {
+    const challenge = `1790000000000.${"5a".repeat(32)}`;
+    const p = await P.ev(`(async () => ({ account: await idOf("A"), proof: await keys.cloudProof(${J(challenge)}), other: await code(async () => keys.cloudProof("anything else")) }))()`);
+    const first = JSON.parse((await chainOf()).entries[0]).body.device;
+    const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: first.sign }, format: "jwk" });
+    const signed = `sagebrush.e2e.cloud-token.v1\n{"account":"${p.account}","aud":"https://dev.sagebrush.space","challenge":"${challenge}","signer":"${first.id}"}`;
+    ok(p.proof?.device === first.id && verify(null, Buffer.from(signed), key, Buffer.from(p.proof.sig, "base64url")), "its proof for a cloud token: signed by the device's key, over the account, the site, the challenge and the device", p);
+    ok(p.other !== undefined && p.other !== null && !p.other?.sig, "and it signs nothing that isn't a challenge", p.other);
+  }
   ok(back.unconfirmed === false, "and, its genesis having returned the recovery code, it loads saying so (the stored mark, read back)", back);
 
   const acct = J(made.account);

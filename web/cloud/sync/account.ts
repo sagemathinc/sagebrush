@@ -219,6 +219,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private e2eResets = new Bucket(E2E.resetsPerMinute, E2E.resetsPerMinute / 60);
   private e2eResetWork = new Bucket(E2E.resetWorkPerMinute, E2E.resetWorkPerMinute / 60);
   private e2eVolumeKeyPuts = new Bucket(E2E.volumeKeyPutsPerMinute, E2E.volumeKeyPutsPerMinute / 60);
+  private e2eCloudProofs = new Bucket(E2E.cloudProofsPerMinute, E2E.cloudProofsPerMinute / 60);
   private e2eStore: E2EStore | null = null;
   /** tests only: the E2E clock (the rate buckets' and the mailbox's), shifted (ms) or frozen at a moment; and the next E2E
    * write's transaction made to fail after its writes */
@@ -4068,6 +4069,27 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** The alarm: settle pins whose answer was lost (§4.3), and forget revoked sessions past their expiry. */
+  /**
+   * What `device` is to this account's cloud volumes, now (cloud-route.ts and volume.ts ask on every call): "none"
+   * unless it is one of the key chain's current devices; or "session" while the account has no key chain, when a signed-in
+   * session is the device. Read from the chain's stored head (written in each append's own transaction) and never from the
+   * E2E switch or sync's own state: an account that has a chain is never taken for one that hasn't.
+   */
+  async cloudDevice(a: { device: string | null }): Promise<"session" | "current" | "none"> {
+    if (!this.encrypted()) return "session";
+    const devices = JSON.parse(String(this.one("SELECT devices FROM e2e_head WHERE id = 1")!.devices)) as string[];
+    return a.device !== null && devices.includes(a.device) ? "current" : "none";
+  }
+  /** Whether a device proved itself for a cloud token (web/workspace/e2e/cloud-token.mjs). */
+  async cloudProof(a: { account: string; device: unknown; challenge: unknown; sig: unknown }): Promise<Result<boolean>> {
+    return attemptAsync(async () => {
+      const store = this.e2e(a.account);
+      const wait = this.e2eCloudProofs.take(1, this.e2eNow());
+      if (wait) throw new SyncError("rate", "too many cloud tokens; wait", { retry_after: wait });
+      return store.cloudProof(a.device, a.challenge, a.sig);
+    });
+  }
+
   // ---- the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), behind e2eOn (DEV only)
 
   /**

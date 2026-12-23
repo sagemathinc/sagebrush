@@ -32,6 +32,7 @@ import { SyncError } from "../sync-protocol/protocol.ts";
 import * as E from "../workspace/e2e/core/index.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
 import { EPOCH_ID, SEALED_VOLUME_KEY, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_GENERATION, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
+import { CLOUD_CHALLENGE, cloudTokenMessage } from "../workspace/e2e/cloud-token.mjs";
 import { verifyStrict } from "../workspace/e2e/core/sealed-prims.mjs";
 
 export const E2E = Object.freeze({
@@ -77,6 +78,8 @@ export const E2E = Object.freeze({
   volumeKeys: 4096,
   /** volume-key writes a minute, per account: each one replays the chain (cached) and checks a signature */
   volumeKeyPutsPerMinute: 60,
+  /** devices' proofs for a cloud token a minute, per account: each one checks a signature (a token lasts 15 minutes) */
+  cloudProofsPerMinute: 120,
 });
 
 export const E2E_SCHEMA = [
@@ -483,6 +486,17 @@ export class E2EStore {
       key_gen: Number(r.key_gen), recipient_kind: r.recipient_kind as string, recipient_id: r.recipient_id as string, alg: Number(r.alg), commitment: r.commitment as string,
       sealed: b64(new Uint8Array(r.sealed as ArrayBuffer)), signer: r.signer as string, sig: r.sig as string, generation: r.generation as string, seq: Number(r.seq),
     })) };
+  }
+
+  /** Whether `sig` is device `id`'s signature of a cloud challenge (cloud-token.mjs), and `id` a current device at the
+   * stored head when it was checked. Whose the challenge is and when it lapses are the caller's to check. */
+  async cloudProof(id: unknown, challenge: unknown, sig: unknown): Promise<boolean> {
+    if (typeof id !== "string" || !ID.test(id) || typeof challenge !== "string" || !CLOUD_CHALLENGE.test(challenge) || typeof sig !== "string") throw new SyncError("invalid", "send {device, challenge, sig}");
+    const s = unb64(sig);
+    if (s.length !== 64 || b64(s) !== sig) throw new SyncError("invalid", "a signature is 64 bytes, base64url");
+    ready();
+    const key = await this.currentSigner(id);
+    return !!key && (await verifyStrict(key, cloudTokenMessage({ account: this.ctx.account, aud: this.ctx.aud, challenge, signer: id }), s));
   }
 
   /** The E2E account id these are made for. */

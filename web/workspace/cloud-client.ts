@@ -4,7 +4,8 @@
 // every decision about what to send.
 //
 // The token is the route's own (GET token: the session cookie, same-origin), sent as a Bearer on every other call and
-// fetched again a minute before it lapses.  Errors are CloudError: the HTTP status, the route's code, and on a 409 from
+// fetched again a minute before it lapses.  For an account with a key chain that GET answers with a challenge instead, and
+// this browser's device signs it (POST token).  Errors are CloudError: the HTTP status, the route's code, and on a 409 from
 // commit the volume's current generation and snapshot (ConflictHead), so a caller knows what to pull before it merges.
 
 export type Head = { snapshot: string | null; generation: number; etag: string; index: string[]; locator: unknown; sealed_meta: string };
@@ -45,17 +46,23 @@ const VID = /^[a-z2-7]{26}$/;
 // (fetch the token again this long before it lapses, so a call never carries one that expires in flight)
 const REFRESH_MS = 60_000;
 
+/** This browser's device in the account's key chain (e2e/device-keys.ts DeviceKeys) */
+export type CloudDevice = { cloudProof(challenge: string): Promise<{ device: string; sig: string }> };
+
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class CloudClient {
   private readonly origin: string;
   private readonly fetchFn: Fetch;
   private readonly now: () => number;
+  private readonly device: (() => Promise<CloudDevice | null>) | undefined;
   private token: { value: string; expires: number } | null = null;
   private tokenLoad: Promise<string> | null = null;
 
-  /** origin: "" for this page's own; fetchFn and now: for tests (a test front's headers; a fake clock). */
-  constructor(origin = "", o: { fetch?: Fetch; now?: () => number } = {}) {
+  /** origin: "" for this page's own; device: this browser's device, asked for only when the token needs one;
+   *  fetchFn and now: for tests (a test front's headers; a fake clock). */
+  constructor(origin = "", o: { fetch?: Fetch; now?: () => number; device?: () => Promise<CloudDevice | null> } = {}) {
+    this.device = o.device;
     this.origin = origin.replace(/\/$/, "");
     this.fetchFn = o.fetch ?? ((i, n) => fetch(i, n));
     this.now = o.now ?? Date.now;
@@ -71,10 +78,18 @@ export class CloudClient {
     if (t && t.value !== failed && t.expires - REFRESH_MS > this.now()) return t.value;
     this.tokenLoad = (async () => {
       try {
-        const r = await this.fetchFn(this.origin + PREFIX + "token", { credentials: "same-origin" });
-        let v: { token: string; expires_ms: number };
-        try { v = (await this.parse(r)) as { token: string; expires_ms: number }; }
-        catch (e) { if (e instanceof CloudError) e.fromToken = true; throw e; }
+        const url = this.origin + PREFIX + "token";
+        type Got = { token: string; expires_ms: number };
+        let v: Got | { challenge: string };
+        try {
+          v = (await this.parse(await this.fetchFn(url, { credentials: "same-origin" }))) as typeof v;
+          if ("challenge" in v) {
+            const d = await this.device?.();
+            if (!d) throw new CloudError(403, "device", "this account's drive opens only on its own devices: set up this browser from another of them (Sync panel)");
+            const proof = await d.cloudProof(v.challenge);
+            v = (await this.parse(await this.fetchFn(url, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ challenge: v.challenge, ...proof }) }))) as Got;
+          }
+        } catch (e) { if (e instanceof CloudError) e.fromToken = true; throw e; }
         this.token = { value: v.token, expires: v.expires_ms };
         return v.token;
       } finally {

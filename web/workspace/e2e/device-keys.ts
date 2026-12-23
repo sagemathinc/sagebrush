@@ -18,6 +18,7 @@ import { hpke } from "./hpke.ts";
 import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
 import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
+import { cloudTokenMessage } from "./cloud-token.mjs";
 import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type WaitOpts } from "./enroll-mailbox.ts";
 import { addHashOf, commitOf, shortCode, type EnrollDevice, type Phase2 } from "./enroll-wire.ts";
 
@@ -353,6 +354,12 @@ export class DeviceKeys implements OpKeys {
       seed.fill(0);
       if (!kept) S?.fill(0);
     }
+  }
+
+  /** This device's answer to a cloud token's challenge (cloud-token.mjs): its id and its signature. */
+  async cloudProof(challenge: string): Promise<{ device: string; sig: string }> {
+    const { id } = this.device;
+    return { device: id, sig: b64(await this.device.sign(cloudTokenMessage({ ...this.ctx, challenge, signer: id }))) };
   }
 
   /** The verified chain as a ChainView; `refresh` reads the server's newer entries first, verified under this device's

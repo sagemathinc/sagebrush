@@ -152,11 +152,19 @@ export function makeSocket(fetchAt, SITE, clientOfId, sendBatch) {
 
 // Only the cloud suite wraps the volume. Observe the pipe's rejections here too: workerd and Node are separate processes.
 const cloudEntry = `
-import { SyncVolume as Volume } from "./entry.mjs";
+import { SyncVolume as Volume, SyncAccount as Account } from "./entry.mjs";
 export { default } from "./entry.mjs";
 export * from "./entry.mjs";
 let unhandled = 0;
 addEventListener("unhandledrejection", () => unhandled++);
+export class SyncAccount extends Account {
+  /** (the next question of what a device is to the account goes unanswered) */
+  async testFailDevice() { this.failDevice = true; }
+  async cloudDevice(a) {
+    if (this.failDevice) { this.failDevice = false; throw new Error("no answer"); }
+    return super.cloudDevice(a);
+  }
+}
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }
   async testFailCopy() { this.failCopy = true; }

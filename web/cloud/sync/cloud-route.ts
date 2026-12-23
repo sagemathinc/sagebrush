@@ -7,11 +7,15 @@
 //   - is same-origin (Origin, or Sec-Fetch-Site for a GET that has none) and answers with no CORS headers;
 //   - carries the session cookie AND, in Authorization, this session's own cloud token (GET /api/cloud/v1/token), so an
 //     ambient cookie alone drives nothing;
-//   - passes the device-membership hook (memberOf: DEV, the session; A1 adds the verified chain);
+//   - comes from a member device, asked of the account's key chain each time (memberOf). While the account has no
+//     chain, a session is a device. Once it has one, only the chain's current devices are: such a token is given for a
+//     device's signature (POST token), and a removed device's token stops working with its removal;
 //   - names a volume its account owns (the volume's object checks, on every call).
 // Object keys are built here from validated parts, never taken from the request.  There is no delete route.
 //
-//   GET  /api/cloud/v1/token                                   {token, expires_ms}
+//   GET  /api/cloud/v1/token                                   {token, expires_ms}; or, for an account with a key
+//                                                              chain, {challenge, expires_ms}, for a device to sign
+//   POST /api/cloud/v1/token                                   {device, challenge, sig} -> {token, expires_ms}
 //   POST /api/cloud/v1/volumes                                 {sealed_meta, config (base64), key_commitment, key? (base64)}
 //                                                              -> {vid, generation, key?: the key file's id}
 //   GET  /api/cloud/v1/volumes/<vid>/head                      {snapshot, generation, etag, index, locator, sealed_meta}
@@ -36,6 +40,7 @@ import { allowed, testMode } from "../../sync/env.ts";
 import { r2Config, readCredential, presignGet, presignPut } from "./r2-auth.mjs";
 import { HEX64, VID, keys, randomId, type CloudBucket, type VolResult, type VolumeEnv, type SyncVolume } from "./volume.ts";
 import type { Namespace } from "../../sync/env.ts";
+import type { SyncAccount } from "./account.ts";
 
 export const CLOUD = {
   /** one object's bytes at most (packs are capped at 64 MiB on the page) */
@@ -46,6 +51,8 @@ export const CLOUD = {
   putMs: 10 * 60_000,
   /** a cloud token's life */
   tokenMs: 15 * 60_000,
+  /** how long a device has to sign its challenge */
+  challengeMs: 2 * 60_000,
 };
 const PREFIX = "/api/cloud/v1/";
 // (an intersection, as server.ts's Env: SyncEnv and ShareEnv each type SYNC_ACCOUNT by the calls they make)
@@ -79,24 +86,43 @@ function sameOrigin(req: Request, url: URL): boolean {
   return req.method === "GET" && req.headers.get("sec-fetch-site") === "same-origin";
 }
 
-/** This session's cloud token: `<expires_ms>.<hmac>`, bound to the session's hash (never to the cookie's value). */
-async function tokenFor(key: string, session: string, expires: number): Promise<string> {
-  return `${expires}.${await hmacHex(key, `cloud-v1\n${session}\n${expires}`)}`;
-}
-async function tokenOk(key: string, session: string, header: string | null): Promise<boolean> {
-  const m = /^Bearer (\d{1,16})\.([0-9a-f]{64})$/.exec(header ?? "");
+/** `<expires_ms>.<hmac>`: a value of one kind the server made for one session (its hash, never the cookie's value). */
+const sealFor = async (key: string, kind: string, session: string, expires: number) => `${expires}.${await hmacHex(key, `${kind}\n${session}\n${expires}`)}`;
+/** Whether `v` is one of that kind, for that session, made to last at most `life` and not lapsed. */
+async function sealOk(key: string, kind: string, session: string, v: string, life: number): Promise<boolean> {
+  const m = /^(\d{1,16})\.([0-9a-f]{64})$/.exec(v);
   if (!m) return false;
   const exp = Number(m[1]);
-  if (!(exp > Date.now()) || exp > Date.now() + CLOUD.tokenMs + 60_000) return false;
-  return same((await tokenFor(key, session, exp)).split(".")[1], m[2]);
+  if (!(exp > Date.now()) || exp > Date.now() + life + 60_000) return false;
+  return same((await sealFor(key, kind, session, exp)).split(".")[1], m[2]);
+}
+/** A cloud token's kind: a session's (device null) or, `<device>.` before it, one of the account's devices'. */
+const tokenKind = (device: string | null) => (device === null ? "cloud-v1" : `cloud-device-v1\n${device}`);
+const tokenFor = async (key: string, session: string, device: string | null, expires: number) => (device === null ? "" : device + ".") + (await sealFor(key, tokenKind(device), session, expires));
+/** The device a request's cloud token names (null: a session's own token), or false when it isn't this session's. */
+async function tokenOf(key: string, session: string, header: string | null): Promise<string | null | false> {
+  const m = /^Bearer (?:([a-z2-7]{26})\.)?(\d{1,16}\.[0-9a-f]{64})$/.exec(header ?? "");
+  if (!m) return false;
+  const device = m[1] ?? null;
+  return (await sealOk(key, tokenKind(device), session, m[2], CLOUD.tokenMs)) ? device : false;
 }
 
+const accountOf = (env: CloudEnv, owner: string) => {
+  const ns = env.SYNC_ACCOUNT as unknown as Namespace<SyncAccount>;
+  return ns.get(ns.idFromName("acct:" + owner));
+};
 /**
- * The device-membership hook (§3: every call re-checks live membership).  DEV: the session is the device, so a live
- * session is a member.  A1 replaces this with the verified chain's check (the device not removed); every route calls it.
+ * The device a request comes from (§3: every call re-checks live membership), by what its token names and what the
+ * account's key chain says now.  No chain: the session is the device, under an id made from it.  A chain: a current
+ * device, under its own id; one the chain doesn't have now is "removed".  "stale": a token from the other side of the
+ * chain's beginning (or of the account's deletion), for which another is to be fetched.  A member device may reach every
+ * volume of its account; one granted some volumes only (§1b) comes with the first such grant.
  */
-export async function memberOf(env: CloudEnv, who: { id: string; session: string }): Promise<{ device: string } | null> {
-  return { device: (await hmacHex(env.SYNC_URL_KEY!, `cloud-device\n${who.session}`)).slice(0, 32) };
+export async function memberOf(env: CloudEnv, who: { session: string; owner: string; device: string | null }): Promise<{ device: string } | "removed" | "stale"> {
+  const is = await accountOf(env, who.owner).cloudDevice({ device: who.device });
+  if (is === "session") return who.device === null ? { device: (await hmacHex(env.SYNC_URL_KEY!, `cloud-device\n${who.session}`)).slice(0, 32) } : "stale";
+  if (who.device === null) return "stale";
+  return is === "current" ? { device: who.device } : "removed";
 }
 
 /**
@@ -186,27 +212,46 @@ export async function authed(req: Request, env: CloudEnv, url: URL): Promise<{ w
   const who = await sessionOf(req, env);
   if (!who) return no(401, "forbidden", "sign in");
   if (!allowed(env, who.id)) return no(404, "missing", "not found");
-  if (!(await tokenOk(env.SYNC_URL_KEY!, who.session, req.headers.get("authorization")))) return no(401, "forbidden", "a cloud token is required");
-  const member = await memberOf(env, who);
-  if (!member) return no(403, "forbidden", "this device was removed");
-  return { who, owner: await accountHash(who.id), device: member.device };
+  const device = await tokenOf(env.SYNC_URL_KEY!, who.session, req.headers.get("authorization"));
+  if (device === false) return no(401, "forbidden", "a cloud token is required");
+  const owner = await accountHash(who.id);
+  const member = await memberOf(env, { session: who.session, owner, device });
+  if (member === "stale") return no(401, "forbidden", "a new cloud token is required");
+  if (member === "removed") return no(403, "removed", "this device was removed from the account");
+  return { who, owner, device: member.device };
 }
 
 /** /api/cloud/v1/*, or null for any other path. */
 export async function handleCloud(req: Request, env: CloudEnv): Promise<Response | null> {
   const url = new URL(req.url);
   if (!url.pathname.startsWith(PREFIX)) return null;
-  if (env.CLOUD_VOLUMES !== "1" || !env.CLOUD_BUCKET || !env.SYNC_VOLUME || !env.SHARE_DB || !env.SYNC_URL_KEY) return no(404, "missing", "not found");
+  if (env.CLOUD_VOLUMES !== "1" || !env.CLOUD_BUCKET || !env.SYNC_VOLUME || !env.SYNC_ACCOUNT || !env.SHARE_DB || !env.SYNC_URL_KEY) return no(404, "missing", "not found");
   const path = url.pathname.slice(PREFIX.length).split("/");
 
   // (the token: the one route the cookie alone opens, same-origin only)
-  if (req.method === "GET" && path.length === 1 && path[0] === "token") {
+  if ((req.method === "GET" || req.method === "POST") && path.length === 1 && path[0] === "token") {
     if (!sameOrigin(req, url)) return no(403, "forbidden", "this site's pages only");
     const who = await sessionOf(req, env);
     if (!who) return no(401, "forbidden", "sign in");
     if (!allowed(env, who.id)) return no(404, "missing", "not found");
+    const key = env.SYNC_URL_KEY, account = accountOf(env, await accountHash(who.id));
     const expires = Date.now() + CLOUD.tokenMs;
-    return json(200, { token: await tokenFor(env.SYNC_URL_KEY, who.session, expires), expires_ms: expires });
+    if (req.method === "GET") {
+      if ((await account.cloudDevice({ device: null })) === "session") return json(200, { token: await tokenFor(key, who.session, null, expires), expires_ms: expires });
+      const until = Date.now() + CLOUD.challengeMs;
+      return json(200, { challenge: await sealFor(key, "cloud-challenge-v1", who.session, until), expires_ms: until });
+    }
+    const b = await body(req);
+    if (b instanceof Response) return b;
+    // (the challenge first: this session's and not lapsed, so a signature made for another session is never even checked)
+    if (typeof b.challenge !== "string" || !(await sealOk(key, "cloud-challenge-v1", who.session, b.challenge, CLOUD.challengeMs))) return no(401, "forbidden", "a new challenge is required");
+    const proved = await account.cloudProof({ account: who.id, device: b.device, challenge: b.challenge, sig: b.sig });
+    if ("error" in proved) {
+      const c = proved.error.code;
+      return c === "invalid" ? no(400, "invalid", "send {device, challenge, sig}") : c === "rate" ? no(429, "rate", "too many cloud tokens; wait") : c === "forbidden" ? no(403, "forbidden", "sync is off for this account") : no(503, "unavailable", "this device couldn't be checked; try again");
+    }
+    if (!proved.ok) return no(403, "device", "that isn't one of this account's devices");
+    return json(200, { token: await tokenFor(key, who.session, b.device as string, expires), expires_ms: expires });
   }
   const a = await authed(req, env, url);
   if (a instanceof Response) return a;
