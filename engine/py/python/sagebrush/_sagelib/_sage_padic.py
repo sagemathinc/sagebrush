@@ -8,7 +8,7 @@ coercion and printing, matched to Sage's (used as a black-box oracle)."""
 import operator as _operator
 from fractions import Fraction as _F
 
-from _parents import member as _member
+from _parents import member as _member, _is_real
 from _padic import Padic as _Padic, PrecisionError, NotASquare
 
 
@@ -497,7 +497,7 @@ class pAdicGeneric_:
         return self._element(_Padic.from_rational(p, q, cap, absprec=absprec, relprec=relprec))
 
     def __contains__(self, x):
-        return _member(self, x)
+        return not _is_real(x) and _member(self, x)
 
 
 class pAdicRingCappedRelative(pAdicGeneric_):

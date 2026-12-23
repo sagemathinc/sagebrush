@@ -1024,6 +1024,8 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
+        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
+            return NotImplemented
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
@@ -1103,6 +1105,8 @@ class Expression:
                 equal = self._mp_log_equal(other)
                 if equal is not None:
                     return equal == (op == "==")
+            if op in ("==", "!=") and getattr(type(other), "_has_symbolic_form", None) is not None:
+                return NotImplemented  # (an element of a number field of higher degree compares there)
             raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.
@@ -2665,6 +2669,8 @@ class Expression:
 
         EXAMPLES::
 
+            sage: t = var('t'); QQ['t'](1.5*t), ZZ['t']((t^2 - 1)/(t - 1)), QuadraticField(5, 'a')['t'](t + sqrt(5))
+            (3/2*t, t + 1, t + a)
             sage: t = var('t'); QQ['t'](t^2/2 + 3), GF(7)['t'](t/2), GF(7)['t']((x + 1)^2 - x^2 - 2*x)
             Traceback (most recent call last):
             ...
@@ -2674,12 +2680,27 @@ class Expression:
         for n in self._names():
             if n != name:
                 raise TypeError("%s is not a variable of %s" % (n, ring))
+        def values(e):
+            cs = e.list(name)
+            vs = [_py_number(c._s) for c in cs]
+            return [c if v is None else v for c, v in zip(cs, vs)]
         try:
-            cs = self.list(name)
+            return values(self)
         except ValueError:
+            pass
+        # (a quotient that is a polynomial, (t^2 - 1)/(t - 1))
+        try:
+            from _sage_poly import QQ
+            n, d = (QQ[name](values(e)) for e in (self.numerator(), self.denominator()))
+        except (TypeError, ValueError):
             raise TypeError("%s is not a polynomial in %s" % (self, name)) from None
-        vs = [_py_number(c._s) for c in cs]
-        return [c if v is None or _inexact(v) else v for c, v in zip(cs, vs)]
+        q, r = n.quo_rem(d)
+        if r:
+            B = ring.base_ring()
+            if hasattr(B, "is_prime_field") and B.is_prime_field():
+                raise ValueError("%s is not integral in %s" % (self, name))  # (Sage's class for GF(p))
+            raise TypeError("fraction must have unit denominator")
+        return q.list()
 
     def coefficients(self, x=None, sparse=True):
         """[[c, n], ...] for the nonzero terms c*x^n (sparse=False: list()).
@@ -3366,6 +3387,20 @@ class _SymbolicRing:
 
     def __contains__(self, x):
         return _member(self, x)
+
+    def is_integral_domain(self, proof=True):
+        """Whether SR is a domain.
+
+        EXAMPLES::
+
+            sage: SR.is_integral_domain(), Frac(SR)
+            (True, Symbolic Ring)
+        """
+        return True
+
+    def __getitem__(self, names):
+        from _sage_poly import PolynomialRing
+        return PolynomialRing(self, names)
 
     def __reduce__(self):
         # (one SR: a pickle or a copy of it is SR itself, as in Sage)

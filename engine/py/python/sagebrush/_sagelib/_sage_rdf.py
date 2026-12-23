@@ -74,6 +74,7 @@ class RealDoubleField_(_ParentMethods):
         sage: RDF, RDF(1/3), RDF(2).sqrt()
         (Real Double Field, 0.3333333333333333, 1.4142135623730951)
     """
+    _machine_double = True
 
     _is_generic_field = True
     _numeric = True
@@ -736,6 +737,7 @@ class ComplexDoubleField_(_ParentMethods):
         sage: CDF, CDF(1, 2), CDF.0
         (Complex Double Field, 1.0 + 2.0*I, 1.0*I)
     """
+    _machine_double = _complex_member = True
 
     _is_generic_field = True
     _numeric = True

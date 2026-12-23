@@ -90,15 +90,35 @@
   "owner": "coercion model",
   "reason": "Sage's generic parent methods (defaults for parents not yet on the coercion model): a family that can't say"
  },
- "lib/_parents.py :: _characteristic :: except (TypeError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "coercion model",
-  "reason": "a parent that has no characteristic, or can't tell it, counts as characteristic 0 when `x in R` is decided; no size decides it"
- },
  "lib/_parents.py :: _decides_ :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "coercion model",
   "reason": "catches an undecided coercion to read it as not sufficient; refuses nothing"
+ },
+ "lib/_parents.py :: _is_real :: \"\"\"Whether x is a real number of a limited precision (a float, an element #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "names a mathematical precondition or describes a value; refuses no size"
+ },
+ "lib/_parents.py :: _maps_to :: except (TypeError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_parents.py :: _one :: except (AttributeError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_parents.py :: _rational :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_parents.py :: _ring_characteristic :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
  },
  "lib/_parents.py :: _scalar_parent :: raise NotImplementedError(\"pushout with %r (into CDF) is not available in sagebrush yet\" % (T,)) #0": {
   "class": "coverage",
@@ -109,6 +129,21 @@
   "class": "coverage",
   "owner": "coercion model",
   "reason": "pushouts with families not yet on Parent (RDF, CDF, RR, polynomial rings, finite fields: migrations M2 to M5) and map properties not yet modelled: unsupported features, not caps"
+ },
+ "lib/_parents.py :: _tower_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_parents.py :: number_field_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_parents.py :: polynomial_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
  },
  "lib/_parents.py :: pushout :: raise NotImplementedError(\"pushout with %r is not available in sagebrush yet\" % (P,)) #0": {
   "class": "coverage",

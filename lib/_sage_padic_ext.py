@@ -537,7 +537,7 @@ class EisensteinExtensionGeneric:
         return el
 
     def __contains__(self, x):
-        return _member(self, x)
+        return not _is_real(x) and _member(self, x)
 
 
 class EisensteinExtensionFieldCappedRelative(EisensteinExtensionGeneric):

@@ -132,6 +132,27 @@ original double evaluation. The same rule applies to zeta, Ei, Lambert W,
 complex gamma and complex arcsine. The [special function tests](../sage-tests/test_special.sage)
 exercise the original symbolic calls.
 
+## `solver='GLPK'` never overspends a budget
+
+GLPK accepts an integer variable that is within `10^-5` of an integer in its relaxation, and doesn't check the
+constraints again after rounding.  So its answer can break a constraint, and which one it breaks depends on the path
+of its simplex method.  Sagebrush accepts a rounded solution only if every constraint holds up to the roundoff of
+floats, and otherwise searches on, so the value is the true optimum.
+
+| Input (binary `x`, `y`; maximize `3*x + y`) | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `20.0001*x + 15*y <= 35` | `4.0`, spending 35.0001 | `3.0`, spending 20.0001 |
+| `1000.005*x + 500*y <= 1000` | `3.0`, spending 1000.005 | `1.0`, spending 500 |
+| `0.01000009*x + 0.005*y <= 0.01` | `3.0`, spending 0.01000009 | `1.0`, spending 0.005 |
+| `1000.01*x + 750*y <= 1000`, with `p.set_max(y, 0)` | `3.0`, spending 1000.01 | `0.0`, spending 0 |
+| `x + z <= 1 - 1/10^5` with a real `z >= 0`; maximize `x` | `1.0` | `0.0` |
+
+The first row's budget has four possible selections, which cost 0, 15, 20.0001 and 35.0001, so 3 is the best within 35.
+The other rows are checked in the same way.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/sage-deviations.test.ts`.
+
 ## Symbolic equalities of logarithms
 
 Sagebrush proves zero for constant linear forms in principal logarithms
@@ -359,6 +380,58 @@ and `sum([])/2` is the rational number 0.
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Membership in a ring depends on the value alone
+
+In Sage 10.10 `x in R` converts `x` and compares, so the answer can depend on how a number was written, and the
+conversion's own error can come through. Sagebrush answers by the value.
+
+With `K = QuadraticField(5, 'a')` and `t, u = var('t,u')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `1.23456789 in QQ`, `1.23456789 in K` | False, False | True, True |
+| `(1.23456789 + 0) in QQ` | True | True |
+| `I*I in K['x']` | False | True |
+| `SR(-1) in K['x']` | True | True |
+| `u in K['t']` | NotImplementedError | False |
+
+- A decimal literal and the same real number computed are equal, and both are a rational number at their precision.
+- `I*I` is $-1$, and `K['x']` has $-1$.
+- `u` is not a polynomial in `t`. `K['t'](u)` is an error in both, a TypeError in Sagebrush as it is for `QQ['t'](u)`.
+
+## Equal terms of a polynomial over an inexact field are added
+
+A dictionary for `RR['x,y']` can name one monomial twice, `(1,)` and `(1, 0)`. Sage 10.10 keeps the two terms apart:
+it evaluates the polynomial to the sum, but its zero test and its equality see two terms. Sagebrush adds them.
+
+With `P = RR['x,y']` and `x = P.gen(0)`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `P({(1, 0): 1, (1,): -1}).is_zero()` | False | True |
+| `P({(1,): 1, (1, 0): 2}) == 3*x` | False | True |
+| `P({(1,): 1, (1, 0): 2})(1, 1)` | 3.00000000000000 | 3.00000000000000 |
+
+$x - x$ is $0$ and $x + 2x$ is $3x$, and the values of both polynomials say so in Sage too.
+
+Ruling for both sections: the standing rule of December 2026 that Sagebrush gives the provably right answer where
+Sage's is wrong or weaker. Pinned by `test/sage-deviations.test.ts`.
+
+`sage-tests/test_ring_membership_grid.sage` asks for 391 elements and 50 rings, 19,550 pairs. 19,146 of them are
+recorded from Sage and are the same here. The others are listed in the file, and are of three kinds:
+
+- **Sagebrush has the element and Sage doesn't** (249 pairs). Most are constants of a series ring or a fraction field in
+  a ring that has the same constant: `QQ[['x']](1) in ZZ[['x']]`, `SR(1) in LaurentSeriesRing(QQ, 'x')`,
+  `QQ['x,y'].fraction_field().gen(0) in QQ['x']`. The decimal literal is of this kind too.
+- **Sage has the element and Sagebrush doesn't** (83 pairs). These are gaps: residues in rings of characteristic 0
+  (`GF(5)['x'].fraction_field()(1) in ZZ['x']`), the zeros of complex numbers and series in a space of matrices, and
+  `RIF(1) in QQ['x,y']`.
+- **Sage raises an error** (72 pairs).
+
+Polynomial rings over polynomial rings, over their fields of fractions and over SR follow the same rule:
+`QQ['s'].gen() in ZZ['s']['t']` is True, as `QQ['s'].gen() in ZZ['s']` is, where Sage says False. The answers that both
+give are recorded in `sage-tests/test_tower_membership_and_factorizations.sage`.
+
 ## The help text and LaTeX of `latex_examples`
 
 `sage.misc.latex.latex_examples` has four objects, `diagram()`, `graph()`, `pstricks()` and `knot()`. Each object's
@@ -376,3 +449,31 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## Square roots modulo n
+
+When `Mod(a, n)` has several square roots, `sqrt()` returns one of them, and Sage's choice is not documented.
+Sagebrush follows it where Sage's outputs determine it:
+
+- for $n < 12167$, the least root;
+- for $n = p^e$ with $p$ odd, write $a = p^{2k} u$ with $u$ a unit. Take $y$, the root of $u$ modulo $p^{e-k}$ lifted
+  from the least root modulo $p$, and $x = p^k y$. The answer is the lesser of $x$ and $p^e - x$.
+
+This rule agrees with Sage 10.10 on all 4,543 odd-prime-power rows compared (random rows and every non-unit
+square modulo several small prime powers). Modulo a power of 2 or a composite $n \ge 12167$, no rule fitting
+Sage's outputs was found. There Sagebrush returns the least root and Sage often another one. When a composite $n$
+gives more than $2^{12}$ combinations of roots modulo its prime powers, Sagebrush doesn't search them for the least:
+it combines the least root modulo each prime power and returns the lesser of that and its negative.
+
+For a nonsquare, `sqrt(all=True)` raises Sage's `NotImplementedError` (roots in extensions) modulo $p^e \ge 10^4$ with
+$e > 1$, as Sage does. Modulo a prime or a composite Sage raises for some moduli and returns `[]` for others;
+Sagebrush returns `[]`. `sqrt(all=True)` refuses to list more than $2^{22}$ roots. `is_square()` agrees with Sage.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Mod(3295473920, 2^32).sqrt()` | `1826622064` | `52426128` |
+| `Mod(63, 2*3^9).sqrt()` | `13647` | `525` |
+| `Mod(18, 7^4*9).sqrt()` | `6498` | `705` |
+
+The guarantee is $r^2 \equiv a \pmod n$, and the tests check it. Ruling: December 22, 2026 (match Sage's choice where
+its rule is determinable from its outputs, else record it here). Pinned by `test/sqrt-mod-pe.test.ts`.
