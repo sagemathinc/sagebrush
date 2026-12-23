@@ -58,4 +58,11 @@ function report(): string {
   }
   return lines.join("\n");
 }
-if (kept) process.on("exit", () => console.error(report()));
+// (written to stderr's descriptor: console.error's text to a socket is lost past what it took at once)
+if (kept) process.on("exit", () => {
+  const fs = process.getBuiltinModule("fs");
+  let rest = Buffer.from(report() + "\n");
+  while (rest.length) {
+    try { rest = rest.subarray(fs.writeSync(2, rest)); } catch (e: any) { if (e.code !== "EAGAIN") return; }
+  }
+});
