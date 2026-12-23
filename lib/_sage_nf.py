@@ -2180,7 +2180,7 @@ class NumberFieldElement(_RationalValue):
         if ((mat is not None and isinstance(b, mat.Vector)) or
                 (ff is not None and isinstance(b, ff.FFVector))):
             raise NotImplementedError("vector exponentiation is unavailable")
-        return NotImplemented
+        return super().__rpow__(b)  # (by the field's embedding)
 
     def __pow__(self, e):
         mat = _sys.modules.get("_sage_matrix")

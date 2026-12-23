@@ -2177,6 +2177,13 @@ class Matrix:
             )
         """
         F = _scalar_field(other)
+        if F is not None and self._base is _sa().SR and _inexact_parent(other) is not None:
+            # (matrix([[a, 1]]) for a in a number field: over the field)
+            M = _ffmat()._nf()._nf_view(self)
+            if M is self or not _sys.modules["_sage_nf"]._nf_embedded(M.base_ring()):
+                return (None if M is self else M), other
+            real = _sys.modules["_sage_nf"]._more()._nf_real(M.base_ring())
+            return M.change_ring(F if real else _ffmat()._complexified(F)), other
         if F is None or self._base not in (_sa().ZZ, _sa().QQ):
             return None, other
         return self.change_ring(F), other

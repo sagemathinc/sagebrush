@@ -131,7 +131,7 @@ def _set_embedding(K, embedding):
             return _F(x) if a is None else a._q()
         if type(z).__name__.endswith("Infinity"):
             raise ValueError("nonfinite embedding")
-        complex_target = isinstance(z, complex) or type(z).__name__ in q._INEXACT_COMPLEX
+        complex_target = isinstance(z, complex) or type(z).__name__.startswith("Complex")
         if complex_target:
             re, im = z.real, z.imag
             u, v = coordinate(re() if callable(re) else re), coordinate(im() if callable(im) else im)

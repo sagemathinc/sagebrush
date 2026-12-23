@@ -1114,6 +1114,8 @@ class Expression:
                 equal = self._mp_log_equal(other)
                 if equal is not None:
                     return equal == (op == "==")
+            if type(other).__name__ == "NumberFieldElement" and not self.variables():
+                return NotImplemented  # (no form in radicals: compared as real or algebraic numbers there)
             raise
         except TypeError:
             # An element of a number field without an embedding is not in SR.

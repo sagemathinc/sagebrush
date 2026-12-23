@@ -822,7 +822,22 @@ class ElementMethods:
                 return f(_sa().QQ(self._c[0]), other)
             return f(_value_beside(self, other), other) if _nf_real(self._K) else NotImplemented
         if _is_expression(other):
-            return f(_sa().SR(self), other)
+            if _nf_real(self._K) and repr(other) in ("+Infinity", "-Infinity"):
+                return f(0, 1 if repr(other)[0] == "+" else -1)
+            try:
+                return f(_sa().SR(self), other)
+            except NotImplementedError:
+                # (no form in radicals: by enclosures)
+                if other.variables() or not _nf_real(self._K):
+                    raise
+                if self == other:
+                    return op in ("<=", ">=")
+                for p in (100, 400):
+                    R = _sa().RealIntervalField(p)
+                    u, v = R(self), R(other)
+                    if u < v or v < u:
+                        return f(0, 1 if u < v else -1)
+                raise
         import _sage_qqbar
         return f(_sage_qqbar._convert(self), other)
 

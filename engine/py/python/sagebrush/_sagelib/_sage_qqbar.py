@@ -406,6 +406,8 @@ class _Gen:
     def _disk(self, digits):
         if digits <= self.digits:
             return self.z
+        if digits not in self._cache and self.phase is not None and len(self.g) > 3:
+            self._cache[digits] = _unity_disk(self.phase, digits)
         if digits not in self._cache:
             # The disk of this same root must meet its original disk.
             hits = [r for r in _roots(self.g, digits) if _meets(r, self.z)]
@@ -1755,12 +1757,27 @@ def _int_root(n, k):
     return None
 
 
+def _unity_disk(phase, digits):
+    """A disk of radius 10^-digits (of 1/n^2, if that is less) around e^(2 pi i phase): the other n-th roots of
+    unity are 4/n away or more."""
+    digits = max(digits, 2 * len(str(phase.denominator)))
+    R = _sa().RealField(4 * digits + 40)  # (an ulp is less than 10^-(digits + 10))
+    t = 2 * R.pi() * _sa().QQ(phase)
+    return _F(t.cos().exact_rational()), _F(t.sin().exact_rational()), _F(1, 10 ** digits)
+
+
 def _root_of_unity(n):
     """e^(2 pi i/n), in QQbar."""
     if n <= 2:
         return AlgebraicNumber(None, [_F(1 if n == 1 else -1)], _civ_rational(_F(1 if n == 1 else -1)))
     from _sage_poly import _admit_terms
     _admit_terms(n + 1, "The polynomial for a root of unity")
+    if n not in (3, 4, 6):
+        # (its polynomial and its place are known: no root to look for among phi(n) ones, 3 seconds for n = 101)
+        from _sage_nf import _cyclotomic
+        gen = _Gen([int(c) for c in _cyclotomic(n)], _unity_disk(_F(1, n), 60), 60)
+        gen.phase = _F(1, n)
+        return AlgebraicNumber(gen, [0, 1], gen.civ)
     z = _root_near(_factor([-1] + [0] * (n - 1) + [1]), AlgebraicNumber)
     z._gen.phase = _F(1, n)
     return z

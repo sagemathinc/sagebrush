@@ -1,4 +1,9 @@
 {
+ "lib/_sage_nf_more.py :: ElementMethods._order :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "an element without a form in radicals beside a constant of SR: compared by enclosures instead"
+ },
  "lib/_sage_nf_more.py :: ElementMethods._symbolic_ :: raise NotImplementedError(\"%r of %r as a symbolic expression is not available in sagebrush yet\" % (self, K)) #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -29,6 +34,11 @@
   "owner": "number fields",
   "reason": "an inclusion of fields that has no rule yet (degree 3 or more, not cyclotomic) is no map: the caller raises TypeError"
  },
+ "lib/_sage_nf_more.py :: _embedded_value_eq :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "an element without a form in radicals beside a constant of SR: compared as algebraic numbers instead"
+ },
  "lib/_sage_nf_more.py :: _from_expression :: except (TypeError, ValueError, NotImplementedError, ArithmeticError): #0": {
   "class": "none",
   "owner": "number fields",
@@ -43,10 +53,5 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "whether one embedded field lies in another, beyond quadratic and cyclotomic fields; not available yet"
- },
- "lib/_sage_nf_more.py :: _with_root :: raise NotImplementedError(\"two roots of %s that agree to the digits %s: not available in sagebrush yet\" % (K.polynomial(), emb)) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "a field is identified by its root's printed digits; two roots with the same digits would be one field"
  }
 }
