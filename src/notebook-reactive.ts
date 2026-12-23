@@ -87,6 +87,8 @@ export interface ReactiveHost {
   forget(names: string[], cells?: string[]): Promise<void>;
   /** a cell's state changed */
   status(id: string, s: CellState): void;
+  /** true where nothing can run in the notebook's language here: an action registers its cells, and what it would run is stale */
+  refused?(): boolean;
   /**
    * Page-order scoping (optional): the new sources giving `name` one
    * defining cell, each later definition renamed (src/rename.ts
@@ -983,6 +985,11 @@ export class Reactive {
   private async execute(required: Set<string>, optional: string[], budget: number, all: boolean, followAgain = false, initialForget: { names: string[]; cells: string[] } | null = null): Promise<RunReport> {
     // A restart can also arrive while analyzing cells or waiting for a forget.
     if (this.actionSession !== this.session) return this.report([], [], [], []);
+    if (this.host.refused?.()) {
+      const waits = [...required, ...optional];
+      for (const id of waits) this.markStale(id, "loaded");
+      return this.report([], waits, [], []);
+    }
     const forgetFirst = async () => {
       if (!initialForget) return;
       const f = initialForget;
