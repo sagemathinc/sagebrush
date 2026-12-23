@@ -25,6 +25,10 @@ gsub("foo|foobar", "-", "FooBar foo", ignore.case = TRUE)
 sub("\\b(do|dog)\\b", "-", "dogs dog do"); grepl("\\<(do|dog)+\\>", c("dodog", "dogx"))
 #-- follow-perl-gives-up
 grepl("(\\w+\\s?)+$", c(paste0(strrep("word ", 40), "! ab"), "ab"), perl = TRUE)
+#-- follow-rest-of-text
+# (after a match "^" doesn't hold: the second "ab" here stays)
+gsub("^(a|ab)|b(c|cd)", "-", "abbcdab"); gsub("^(a|ab)+", "-", c("ababab", "aba", "xab", "")); gsub("(^|b)(a|ab)", "-", "abaabab"); gsub("^(a|ab)*", "-", "abxab")
+gsub("^(a|ab)|b(c|cd)", "-", "abbcdab", perl = TRUE); gsub("(?:^a|\\bb+)+c?", "-", "aabbc b", perl = TRUE); unlist(gregexpr("^(a|ab)|(b|bc)", "abab"))
 #-- follow-first-start-passed-over
 # (R's default dialect here passes over the match that starts first, "bc", for "ccc" one further on; perl = TRUE doesn't)
 sub("(b|c|cc)(b|c|cc)", "-", "bccc"); regexpr("(b|c|cc)(b|c|cc)", "bccc")

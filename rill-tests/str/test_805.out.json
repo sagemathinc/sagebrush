@@ -73,6 +73,12 @@
    "stdout": "[1] FALSE  TRUE\n"
   },
   {
+   "id": "follow-rest-of-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"--ab\"\n[1] \"-\"   \"-\"   \"xab\" \"\"   \n[1] \"-aa-\"\n[1] \"-xab\"\n[1] \"-b-dab\"\n[1] \"-abbc -\"\n[1] 1 4\n"
+  },
+  {
    "id": "follow-first-start-passed-over",
    "status": 0,
    "stderr": "",

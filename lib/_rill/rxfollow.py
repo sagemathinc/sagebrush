@@ -1,20 +1,24 @@
-"""Rill's own matcher, for what Sagebrush's backtracking re can't tell about a regular expression (regex.py).  Written from the published method
-(Thompson's automaton and the subset construction, each state built when a text first needs it).
+"""Rill's own matcher, for what Sagebrush's backtracking re can't tell about a regular expression (regex.py). Written
+from the published method (Thompson's automaton and the subset construction, each state built when a text first needs
+it).
 
-A text is read twice at most, however the pattern is built: once from its end, to mark every place where a match can
-start, and then from a place marked, to find where the match that starts there ends.  In the default dialect that is
-where the longest one ends.  In perl's it is where the first one ends, in the order a backtracking engine tries: the
-ways are kept in that order, and those after one that has matched are dropped.
+One search reads a text twice at most, however the pattern is built: once from its end, to mark every place where a
+match can start, and then from a place marked, to find where the match that starts there ends.  In the default
+dialect that is where the longest one ends.  In perl's it is where the first one ends, in the order a backtracking
+engine tries: the ways are kept in that order, and those after one that has matched are dropped.
 
-It says where a match is, not what its groups hold.  sure() says whether R's default dialect takes that match: R 4.5.3
-sometimes passes over the first place a match can start, for one that starts inside that match, or right after it, and
-ends later (sub("(b|c|cc)(b|c|cc)", "-", "bccc") is "b-").  In 15,000 random patterns over all short texts it did so only
-for patterns that can match one text in two ways (rxsame.py, two_ways), and never for one whose matches all have the
-same length.
+The marks serve all searches of a text, but each match is read for itself, and as far as it might still get longer:
+gsub("a|a.*b", "", x) reads 500,500 characters of 1,000 "a". MAX_READ is the limit on that.
+
+It says where a match is, not what its groups hold.  sure() says whether R's default dialect takes that match: R
+4.5.3 sometimes passes over the first place a match can start, for one that starts inside that match, or right after
+it, and ends later (sub("(b|c|cc)(b|c|cc)", "-", "bccc") is "b-"). In 15,000 random patterns over all short texts it
+did so only for patterns that can match one text in two ways (rxsame.py, two_ways), and never for one whose matches
+all have the same length.
 """
 
 from .eval import NotSupported
-from .regex import _CLASS, _Costly
+from .regex import _CLASS, _Costly, _walk
 
 # Rill's own limits, measured as regex.py's are
 MAX_PLACES = 3000       # positions of the automaton
@@ -191,6 +195,9 @@ class Follower:
     """The pattern of tree, searched as a compiled pattern of re is."""
 
     def __init__(self, tree, perl, share, what):
+        if any(n[0] == "look" for n in _walk(tree)):
+            # (what one asks for can be further away than the characters beside a place; _follows sends none here)
+            raise NotSupported("%s with a lookaround in a regular expression that has this many ways to match" % what)
         self.perl, self.what, work = perl, what, MAX_WORK // (3 * share)
         self.ends, self.begins = _States(tree, perl, False, perl, work, what), _States(tree, perl, True, False, work, what)
         self.more = None if perl else _States(tree, perl, False, False, work, what, True)
@@ -289,6 +296,9 @@ class Follower:
         self.count(j - b + EACH)
 
     def search(self, s, at=0):
+        """The first match that starts at `at` or later.  s is always the whole text, so ^ holds at its start only, and
+        what stands before `at` is seen.  Where R searches the rest of a text as a text of its own and that makes a
+        difference, the pattern doesn't come here (regex.py, _follows)."""
         if s is not self.text:
             self.mark(s)
         b = self.marks.find(1, at)

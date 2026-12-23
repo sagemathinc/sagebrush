@@ -1064,7 +1064,7 @@ def _follows(tree, fn, perl):
     """Whether Rill's own matcher can run the pattern of tree, whose groups nothing asks about."""
     ats = {n[1] for n in _walk(tree) if n[0] == "at"}
     if fn == "strsplit" and ats or fn in ("gsub", "gregexpr") and not perl and ats & _WORDS:
-        return False  # (each search is of the rest of the text as a text of its own)
+        return False  # (each search is of the rest of the text as a text of its own: Follower.search has the whole one)
     for n in _walk(tree):
         if n[0] == "look" or n[0] == "rep" and (n[4] and not perl or n[3] != 1 and perl and _empty(n[1])):
             return False  # (a turn that takes nothing ends perl's repeat, which the automaton doesn't show)
