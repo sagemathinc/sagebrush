@@ -32,6 +32,7 @@ import { TRASH, kindOf, nameOf, parentOf, splitExt, within } from "./paths";
 import { notebookFileText, boardFileText } from "./file-bytes";
 import { Images } from "../board/images";
 import { tauri } from "../tauri-ipc";
+import { parseNotebook } from "../../src/exact-json";
 import { boardPictureFiles } from "./board-pictures";
 
 export type DiskStat = { path: string; dir: boolean; size: number; mtime: number; sha256?: string | null };
@@ -223,7 +224,7 @@ export async function importDisk(ws: any, disk: Disk, now: () => number = () => 
   let files = 0, bytes = 0;
   const file = async (e: DiskStat, p: string) => {
     const b = await disk.read(e.path), kind = kindOf(p);
-    const content = kind === "file" ? b : JSON.parse(dec.decode(b));
+    const content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
     await ws.create(p, { content });
     known.set(e.path, { ...e, sha256: await sha256Hex(b) });
     files++;
@@ -340,7 +341,7 @@ export async function reconcileDisk(ws: any, disk: Disk, st: MirrorState): Promi
     try {
       const w = workspacePathOf(e.path, alias, rev), p = w.path;
       const b = await disk.read(e.path), kind = kindOf(p);
-      const content = kind === "file" ? b : JSON.parse(dec.decode(b));
+      const content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
       // (the workspace's file whose disk path this is: its contents again; another disk name read back as a path
       // that is taken (by a file whose disk path is another): at a free path beside it)
       let at = p;
@@ -463,7 +464,7 @@ export class DiskMirror {
         if (k && k.size === e.size && k.mtime === e.mtime) continue;
         const b = await this.disk.read(e.path), sha256 = await sha256Hex(b);
         if (k?.sha256 === sha256 && (await this.ws.stat(p))) { this.known.set(e.path, { ...e, sha256 }); continue; }
-        const kind = kindOf(p), content = kind === "file" ? b : JSON.parse(dec.decode(b));
+        const kind = kindOf(p), content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
         let at = p;
         if (!w.alias && (await this.ws.stat(p))) await this.quietly(p, () => this.ws.write(p, content));
         else { at = await freeIn(this.ws, p); await this.quietly(at, () => this.ws.create(at, { content })); }

@@ -87,7 +87,16 @@ export function createJournal(o) {
     for (const r of records) {
       if (r._code !== undefined) {
         r.src = th(r._code);
-        if (!r.cell) r.code = r._code;
+        if (r.atAutosave) {
+          const at = h.editTimes().findLast(t => h.metaOf(t)?.autosaveId === r.atAutosave);
+          if (at) {
+            r.at = at;
+            delete r.atAutosave;
+          }
+        }
+        // A fast run may finish before the record commits. Keep its exact
+        // input until replay can locate the version by autosave ID.
+        if (!r.cell || r.atAutosave) r.code = r._code;
         delete r._code;
       }
     }
@@ -114,7 +123,7 @@ export function createJournal(o) {
     for (const { nb, rec } of s.events.slice(j)) {
       if (rec.type !== "run" || nb === nbId) recs.push({ ...rec });
       else {
-        const { cell: _c, at: _a, ...r } = rec;
+        const { cell: _c, at: _a, atAutosave: _save, ...r } = rec;
         recs.push({ ...r, at: null, foreign: true });
       }
     }
@@ -129,6 +138,7 @@ export function createJournal(o) {
     if (r.cell) {
       o.nb.flush(); // the version that has this code
       r.at = o.history()?.head() ?? null;
+      r.atAutosave = o.nb.pendingAutosaveId;
     }
   });
   o.kernel.on("run", (rec) => {
@@ -139,7 +149,7 @@ export function createJournal(o) {
     const r = {
       type: "run", id: `${s.id}:${n}`, sid: s.id, n, kind: rec.kind, at: rec.at ?? null, t: rec.t, ms: Math.round(rec.ms * 10) / 10, out: rec.out, ...(rec.outv ? { outv: rec.outv } : {}),
       ...(rec.kind === "code"
-        ? { mode: rec.mode, _code: rec.code, ...(rec.cell && rec.at ? { cell: rec.cell } : {}), ...(rec.repl ? { repl: true } : {}) }
+        ? { mode: rec.mode, _code: rec.code, ...(rec.cell && (rec.at || rec.atAutosave) ? { cell: rec.cell } : {}), ...(rec.atAutosave ? { atAutosave: rec.atAutosave } : {}), ...(rec.repl ? { repl: true } : {}) }
         : { iid: rec.iid, values: rec.values }),
       ...(rec.clock ? { clock: rec.clock } : {}),
       // (how its figures were shown, the notebook's Figures choice: given again when it is replayed)

@@ -7,41 +7,32 @@
 //     auto-blocked:engine-unpublished (exit 3), until a person publishes it by the supervised path.
 //   node web/cloud/deploy/engine-check.mjs <site> <manifest.json>
 //     AFTER the deploy (ported from cloud-deploy-v3r3.sh's engine check, DEPLOY-CLOUD-1): the same, and the site's
-//     latest.json names this engine.  That's a static file of the version just deployed, which a Cloudflare location may
-//     answer from the version before for a while (run 51143732018: 5 s after "Deploy complete", then rolled back): read
-//     again every 5 s, up to 2 minutes, by when the last read has ended too.  Nothing else here waits: the engine was
-//     there before the deploy.
+//     latest.json names this engine: read again until two reads in a row do, up to 90 s (dev-state.mjs settle), since
+//     Cloudflare can answer with the old one for a while after a deploy.
 // 8 requests at a time.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
+import { settle, within } from "./dev-state.mjs";
 
 export const ENGINE_UNPUBLISHED = 3;
-export const LATEST_WAIT_MS = 120_000, LATEST_POLL_MS = 5_000;
 
-/** Every problem with the site's copy of the engine `man` (empty when it is all there, exactly).  `latest`: the site's
- *  latest.json must name it too, within waitMs. */
-export async function engineProblems(site, man, { latest = true, fetchImpl = fetch, waitMs = LATEST_WAIT_MS, pollMs = LATEST_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now(), log = console.log } = {}) {
+/** Every problem with the site's copy of the engine `man` (empty when it is all there, exactly).  With `latest`,
+ * latest.json is polled first (`timing`: settle's). */
+export async function engineProblems(site, man, { latest = true, fetchImpl = fetch, ...timing } = {}) {
   const id = man?.id;
   if (typeof id !== "string" || !/^[0-9a-f]{20}$/.test(id)) return [`the local manifest has no engine id: ${id}`];
-  const get = (path, ms = 60_000) => fetchImpl(`${site}${path}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(ms) });
+  const get = (path, ms = 60_000, f = fetchImpl) => f(`${site}${path}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(ms) });
   if (latest) {
-    const read = (ms) => get("/engine/latest.json", ms).then((r) => r.json()).catch(() => null);
-    // (a monotonic clock by default; at most waitMs/pollMs further reads whatever the clock says, each cut off at waitMs)
-    const t0 = now(), waited = () => Math.max(0, now() - t0);
-    let l = await read(60_000), reads = 1;
-    while (l?.id !== id && reads <= Math.floor(waitMs / pollMs) && waited() + pollMs < waitMs) {
-      await sleep(pollMs);
-      const left = Math.floor(waitMs - waited());
-      if (left <= 0) break;
-      reads++;
-      const again = await read(Math.min(60_000, left));
-      if (waited() > waitMs) break; // (an answer too late, whatever it is)
-      l = again;
-    }
-    log(`latest.json: ${l?.id === id ? "names this engine" : "still not this engine"} after ${Math.round(waited() / 1000)} s, ${reads} read${reads === 1 ? "" : "s"}`);
-    if (l?.id !== id) return [`${site}/engine/latest.json names ${l?.id}, not ${id}`];
+    const bad = await settle(async (signal) => {
+      // (15 s, as siteState's: one read that hangs leaves time for more)
+      const r = await get("/engine/latest.json", 15_000, within(fetchImpl, signal));
+      if (!r.ok) return [`${site}/engine/latest.json answered ${r.status}`];
+      const l = await r.json().catch(() => null);
+      return l?.id === id ? [] : [`${site}/engine/latest.json names ${l?.id}, not ${id}`];
+    }, timing);
+    if (bad.length) return [bad.join("; ")];
   }
   const r = await get(`/engine/${id}/manifest.json`).catch((e) => ({ status: String(e) }));
   if (r.status !== 200) return [`engine ${id}'s manifest: ${r.status}`];
