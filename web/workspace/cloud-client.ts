@@ -84,9 +84,11 @@ export class CloudClient {
         try {
           v = (await this.parse(await this.fetchFn(url, { credentials: "same-origin" }))) as typeof v;
           if ("challenge" in v) {
-            const d = await this.device?.();
-            if (!d) throw new CloudError(403, "device", "this account's drive opens only on its own devices: set up this browser from another of them (Sync panel)");
-            const proof = await d.cloudProof(v.challenge);
+            // (no device in this browser, or one the account's key chain no longer has: removed from another of them, or
+            // reset here in another tab. Either way the person sets this browser up)
+            let proof: Awaited<ReturnType<CloudDevice["cloudProof"]>> | undefined;
+            try { proof = await (await this.device?.())?.cloudProof(v.challenge); } catch (e) { if ((e as { code?: unknown } | null)?.code !== "no_device") throw e; }
+            if (!proof) throw new CloudError(403, "device", "this account's drive opens only on its own devices: set up this browser from another of them (Sync panel)");
             v = (await this.parse(await this.fetchFn(url, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ challenge: v.challenge, ...proof }) }))) as Got;
           }
         } catch (e) { if (e instanceof CloudError) e.fromToken = true; throw e; }

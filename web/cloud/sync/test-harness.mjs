@@ -164,6 +164,12 @@ export class SyncAccount extends Account {
     if (this.failDevice) { this.failDevice = false; throw new Error("no answer"); }
     return super.cloudDevice(a);
   }
+  /** (the next proof goes unanswered) */
+  async testFailProof() { this.failProof = true; }
+  async cloudProof(a) {
+    if (this.failProof) { this.failProof = false; throw new Error("no answer"); }
+    return super.cloudProof(a);
+  }
 }
 export class SyncVolume extends Volume {
   async testUnhandled() { return unhandled; }

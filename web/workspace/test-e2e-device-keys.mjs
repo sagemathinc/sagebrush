@@ -71,6 +71,8 @@ writeFileSync(entry, [
   `export * as K from ${J(join(here, "e2e", "device-keys.ts"))};`,
   `export { e2eStart, DOWNGRADED } from ${J(join(here, "sync-e2e.ts"))};`,
   `export { e2eAccountOf } from ${J(join(here, "e2e-here.ts"))};`,
+  `export { CloudClient } from ${J(join(here, "cloud-client.ts"))};`,
+  `export { pageDevice } from ${J(join(here, "cloud-device.ts"))};`,
   `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
   // (the core and HPKE, for a row that makes a real next entry from the page with the recovery code)
   `export { e2eCore } from ${J(join(here, "e2e", "core-ready.ts"))};`,
@@ -278,6 +280,34 @@ try {
     })()`);
     ok(r.warm.e0 && r.warm.sig === 64 && [r.sign, r.view, r.refresh, r.e0].every((x) => x.code === "no_device") && r.after.code === "no_device",
       "an object in use when Reset this device runs (another tab): its sign, chain view, refresh and epoch keys are refused (no_device), and stay so for that object", r);
+    await reset(); await putBack();
+  }
+
+  // ---- the drive in a browser whose device the account's chain no longer has: the module's own refusal (no_device), and
+  // the person is told to set this browser up; so too for one with no device, and one reset while the drive was open
+  {
+    const challenge = `${Date.now() + 60_000}.${"5a".repeat(32)}`;
+    const r = await P.ev(`(async () => {
+      const drive = (device) => new CloudClient("", { device, fetch: async (u, o = {}) => (o.method === "POST" ? Response.json({ token: "t", expires_ms: Date.now() + 9e5 }) : u.endsWith("/token") ? Response.json({ challenge: ${J(challenge)} }) : Response.json({ generation: 7 })) });
+      const mine = () => pageDevice(async () => Response.json({ account_id: ${J(A)} }), async () => K);
+      const open = async (device) => { try { return { ok: (await drive(device).head("a".repeat(26))).generation }; } catch (e) { return { code: e?.code, status: e?.status, fromToken: e?.fromToken, message: e?.message }; } };
+      const out = { current: await open(mine) };
+      const held = await mine();
+      const rec = await deviceOf(${acct});
+      await idb((d) => { d.put({ ...rec, id: rec.id.slice(0, -2) + (rec.id.endsWith("aa") ? "ba" : "aa") }, ${acct}); });
+      out.load = await code(async () => mine());
+      out.removed = await open(mine);
+      await K.resetDevice(${acct});
+      out.reset = await open(async () => held);
+      out.none = await open(mine);
+      out.other = await open(async () => { throw Object.assign(new Error("forked"), { code: "forked" }); });
+      return out;
+    })()`);
+    const told = (x) => x.code === "device" && x.status === 403 && x.fromToken === true && /set up this browser from another of them \(Sync panel\)/.test(x.message);
+    ok(r.current.ok === 7, "the drive opens on a current device", r.current);
+    ok(r.load.code === "no_device" && told(r.removed), "on a removed one, whose keys the module refuses (no_device), the person is told to set this browser up", r);
+    ok(told(r.reset) && told(r.none), "and so when this browser was reset meanwhile, or has no device", r);
+    ok(r.other.code === "forked", "any other refusal stays its own", r.other);
     await reset(); await putBack();
   }
 

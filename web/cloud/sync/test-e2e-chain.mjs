@@ -753,6 +753,10 @@ await section("deleting the synced data keeps the chain; deleting the account do
   ok(await until(async () => { await acct.wakeNow().catch(() => {}); return (await acct.lifecycle())?.state === null; }, 30_000), "the deletion finishes");
   const kept = await seam(P, {});
   ok(kept.e2e_chain === 2 && kept.e2e_head === 1 && kept.e2e_wrappers >= 2 && kept.e2e_mailbox === -1, "the chain, its head and its current wrappers stay; the mailbox goes: " + JSON.stringify(kept));
+  const offChain = await get(s, P, "/api/sync/v1/e2e/chain");
+  ok(offChain.status === 409 || offChain.status === 403, "with sync off, a request bound to the deleted generation is refused: " + offChain.status);
+  const plain = await answer(await at(SITE, "/api/sync/v1/e2e/chain", { headers: { cookie: s, origin: SITE } }));
+  ok(plain.head?.seq === 1 && plain.head.hash === ad.next.head, "with sync off, the account's devices still read their chain: " + JSON.stringify(plain.head));
   const s2 = await enabled(P);
   const ch = await answer(await get(s2, P, "/api/sync/v1/e2e/chain"));
   ok(ch.head?.seq === 1 && ch.head.hash === ad.next.head, "sync on again (a new generation): the same chain and head, so every device's pin still holds");
@@ -763,6 +767,8 @@ await section("deleting the synced data keeps the chain; deleting the account do
   ok(await until(async () => { await acct.wakeNow().catch(() => {}); return (await acct.lifecycle())?.state === null && (await acct.lifecycle())?.deleted === true; }, 30_000), "the account's deletion finishes");
   const gone = await seam(P, {});
   ok(Object.values(gone).every((n) => n === -1), "no E2E table is left: " + JSON.stringify(gone));
+  const none = await acct.e2eChain({ account: P, from: 0 });
+  ok(none.error?.code === "forbidden", "and a deleted account has no chain to read: " + JSON.stringify(none));
 });
 
 await mf.dispose();
