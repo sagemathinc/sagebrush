@@ -5142,7 +5142,7 @@ def bernoulli(n):
         sage: bernoulli(100).denominator(), bernoulli(1000).denominator()
         (33330, 342999030)
     """
-    n = int(n)
+    n = _int_value(n)
     if n < 0:
         raise ValueError("n must be nonnegative")
     if n == 1:

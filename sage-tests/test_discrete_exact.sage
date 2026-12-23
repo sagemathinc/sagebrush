@@ -64,3 +64,6 @@ T(32, lambda: [Partitions(5000,min_part=a).cardinality() == Partitions(5000,min_
 # The unsigned c(n, 1) is (n - 1)!, and S(n, n - 2) is C(n, 3) + 3 C(n, 4) (one block of 3, or two of 2).
 T(33, lambda: stirling_number1(5000,1) == factorial(4999))
 T(34, lambda: stirling_number2(10^5,10^5-2) == binomial(10^5,3) + 3*binomial(10^5,4))
+# B^{r,0} is the crystal of one element; S(n, n - 2) again, and the diagonal, for n past Sage's memory and its C integers
+T(35, lambda: [crystals.KirillovReshetikhin(*a).cardinality() for a in ((['E',7,1],7,0), (['D',4,1],4,0), (['E',6,1],1,0))])
+T(36, lambda: [stirling_number2(n,n-2) == binomial(n,3) + 3*binomial(n,4) for n in (10^12,10^30)] + [stirling_number2(10^30,10^30), stirling_number1(10^30,10^30)])

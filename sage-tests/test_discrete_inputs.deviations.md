@@ -16,7 +16,11 @@ Rows left out of test_discrete_inputs.sage, with the reason.
 - `lfsr_autocorrelation(L, p, k)` takes L with period p for every k, so that C(-k) = C(k). Sage reads a negative index from
   the end of L (`[1, 2, 3, 4, 5]` with p = 5: 9 at k = 1 and 44/5 at k = -1), and k > len(L) is its IndexError.
 - `crystals.KirillovReshetikhin(ct, r, s)` with s < 0 is a ValueError; Sage makes an object for types B, C and D.
-  Reals with an integer value (`2.0`) are integers here for every type; in Sage only for some.
+  Reals with an integer value (`2.0`) are integers here for every type; in Sage only for some. With s = 0 it is the
+  crystal of one element for every type that has it, also for `['E', 7, 1]`, r = 7, and `['D', 4, 1]`, r = 4, where Sage
+  has a NotImplementedError and an IndexError, though it gives 1 for the others.
+- `stirling_number2(n, k)` with k near n is computed for every n: `stirling_number2(10^12, 10^12 - 2)` is a MemoryError in
+  Sage, `stirling_number2(10^30, 10^30)` an OverflowError.
 - `GF(9, 'a', impl='pari_ffelt')` is a field of its own, as in Sage, with Sage's orders of `list()` and `sorted()`; an
   element of `GF(9, 'a')` is converted into it by its coefficients (a TypeError in Sage).
 

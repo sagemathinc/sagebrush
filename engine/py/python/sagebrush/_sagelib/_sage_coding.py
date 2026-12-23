@@ -641,7 +641,8 @@ def _count_range(number, name):
             _operator.index(number[0]), _operator.index(number[1])
             return number
         if type(number).__name__ not in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement"):
-            return (_operator.index(number),) * 2
+            _operator.index(number)
+            return (number, number)
     except TypeError:
         pass
     raise ValueError("%s must be an integer or a pair of integers, not %r" % (name, number))
@@ -2555,6 +2556,8 @@ class LinearRankMetricCode(AbstractLinearCode):
         G = generator
         F = G.base_ring()
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "NearestNeighbor", metric="rank")
+        if not F.is_field() or not F.is_finite():
+            raise ValueError("the generator matrix must be over a finite field, not %s" % (F,))
         r = G.rank()
         if r < G.nrows():
             # dependent rows: a basis of the row space, so that the encoder
