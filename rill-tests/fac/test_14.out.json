@@ -77,6 +77,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] <NA> <NA> b   \nLevels: b <NA>\n[1] 1    <NA> 3    <NA>\nLevels: 1 3 <NA>\n[1] \"b\" NA \n[1] NA  2  1\n[1] \"b\" NA \n[1] 2 1\n[1] \"b\"\n[1] NA  1\n[1] NA\n[1] 1 1\n[1] NA  \"b\"\n[1] NA  1  2\n[1] \"a\" NA \n[1]  1  2 NA\n[1] \"a\"\n[1]  1 NA\n[1] \"a\" \"b\"\n[1]  1 NA  2\n[1] <NA> <NA> b   \nLevels: b <NA>\n"
+  },
+  {
+   "id": "nalev-droplevels-exclude-ordered",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"low\" NA   \n[1]  1 NA  2\n[1] FALSE  TRUE FALSE\n[1] low  <NA> <NA>\nLevels: low < <NA>\n[1] \"low\" NA   \n[1]  1 NA  2\n[1] FALSE  TRUE FALSE\n[1] low  <NA> <NA>\nLevels: low < <NA>\n[1] \"low\" NA   \n[1]  1 NA  2\n[1] FALSE  TRUE FALSE\n[1] low  <NA> <NA>\nLevels: low <NA>\n[1] \"a\" NA \n[1]  1 NA  2\n[1] FALSE  TRUE FALSE\n[1] a    <NA> <NA>\nLevels: a <NA>\n[1] <NA>\nLevels: low\n[1] low\nLevels: low\n[1] \"low\" NA   \n[1]  1 NA  2\n[1] \"a\" NA \n[1]  1 NA  2\n[1] <NA>\nLevels: low\n     o    f n\n1  low    a 1\n2 <NA> <NA> 2\n3 <NA> <NA> 3\n"
   }
  ],
  "file": "rill-tests/fac/test_14.R",
