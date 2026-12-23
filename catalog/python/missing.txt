@@ -325,13 +325,6 @@ numpy.ulonglong
 numpy.unsignedinteger
 numpy.ushort
 numpy.vsplit
-random.Random
-random.choices
-random.gauss
-random.getrandbits
-random.random
-random.randrange
-random.sample
 scipy.integrate.DOP853
 scipy.integrate.DenseOutput
 scipy.integrate.IntegrationWarning

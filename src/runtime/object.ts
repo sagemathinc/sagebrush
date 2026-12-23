@@ -169,7 +169,9 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     new Ctor().$warm = 0;
   }
   cls.$ctor = Ctor;
-  cls.$jsBase = layout === null ? null : layout === ListLayout || layout === TupleLayout ? layout : Ctor;
+  // (a layout marked $joins, _random.Random's, stays the builtin's own: two classes over it are bases together, as
+  // CPython's best_base finds one solid base for both)
+  cls.$jsBase = layout === null ? null : layout === ListLayout || layout === TupleLayout || layout.$joins === true ? layout : Ctor;
   finishType(cls, name, bases, dict, module);
   if (layout !== null && layout.prototype instanceof PrimBox) {
     const i = cls.$mro.findIndex((c) => c.$ctor === null && c.$jsBase !== undefined && c.$jsBase !== null);
@@ -927,7 +929,7 @@ function descrGet(d: any, o: any, t: PyType): any {
   if (typeof d === "function") return d.$pyfn === true && (o !== null || none) && d.$static !== true ? bindMethod(d, o) : d;
   if (d !== null && typeof d === "object") {
     if (none && typeOf(d) === T.getset_descriptor) {
-      if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${d.owner.$name}' objects doesn't apply to a 'NoneType' object`);
+      if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${d.owner.$tpName ?? d.owner.$name}' objects doesn't apply to a 'NoneType' object`);
       return d.get(o);
     }
     const g = lookupType(typeOf(d), "__get__");
@@ -1209,7 +1211,7 @@ export function selfChecked(f: any): any {
   const slot = f.$slotWrapper === true;
   const check = (self: any) => {
     if (self === undefined) raise(T.TypeError, slot ? `descriptor '${f.__name__}' of '${cls.$name}' object needs an argument` : `unbound method ${cls.$name}.${f.__name__}() needs an argument`);
-    if (!isinstance(self, cls)) raise(T.TypeError, slot ? `descriptor '${f.__name__}' requires a '${cls.$name}' object but received a '${typeName(self)}'` : `descriptor '${f.__name__}' for '${cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
+    if (!isinstance(self, cls)) raise(T.TypeError, slot ? `descriptor '${f.__name__}' requires a '${(cls as any).$tpName ?? cls.$name}' object but received a '${typeName(self)}'` : `descriptor '${f.__name__}' for '${(cls as any).$tpName ?? cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
   };
   // (int's, float's and str's own methods take a subclass instance, a box,
   // as self by its value, as CPython's: str.__eq__(K('ab'), 'ab'), or a

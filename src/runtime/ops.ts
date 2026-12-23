@@ -1635,7 +1635,7 @@ export function lengthHint(x: any): void {
     // binds it)
     if (method) call = () => f(x);
     else if (typeof f === "function" && f.$owner !== undefined) {
-      if (!isinstance(x, f.$owner)) raise(T.TypeError, `descriptor '${f.__name__}' for '${f.$owner.$name}' objects doesn't apply to a '${typeName(x)}' object`);
+      if (!isinstance(x, f.$owner)) raise(T.TypeError, `descriptor '${f.__name__}' for '${f.$owner.$tpName ?? f.$owner.$name}' objects doesn't apply to a '${typeName(x)}' object`);
       call = () => f(x);
     } else {
       const get = lookupType(typeOf(f), "__get__");

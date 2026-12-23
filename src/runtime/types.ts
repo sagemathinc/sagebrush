@@ -29,9 +29,10 @@ import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, forma
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
-export function method(cls: PyType, name: string, f: any, s: Signature | null = null, range?: [number, number]) {
+// (shown: the name a wrong count's message gives, "Random.random" where CPython's is the qualified one)
+export function method(cls: PyType, name: string, f: any, s: Signature | null = null, range?: [number, number], shown = name) {
   if (s !== null) f.$sig = s;
-  f = checkArity(f, name, true, range);
+  f = checkArity(f, shown, true, range);
   pyfn(f, name, s);
   f.$builtinMethod = true;
   f.$owner = cls; // the type whose instances this method is for (a receiver check applies everywhere it is called)
@@ -48,17 +49,17 @@ export function method(cls: PyType, name: string, f: any, s: Signature | null = 
 export function allocator(owner: PyType, f: (cls: any, ...args: any[]) => any, kw?: (pos: any[], names: string[], values: any[]) => any) {
   const check = (cls: any) => {
     if (cls === owner) return;
-    if (!isType(cls)) raise(T.TypeError, `${owner.$name}.__new__(X): X is not a type object (${typeName(cls)})`);
-    if (!cls.$mro.includes(owner)) raise(T.TypeError, `${owner.$name}.__new__(${cls.$name}): ${cls.$name} is not a subtype of ${owner.$name}`);
+    if (!isType(cls)) raise(T.TypeError, `${tpName(owner)}.__new__(X): X is not a type object (${typeName(cls)})`);
+    if (!cls.$mro.includes(owner)) raise(T.TypeError, `${tpName(owner)}.__new__(${tpName(cls)}): ${tpName(cls)} is not a subtype of ${tpName(owner)}`);
   };
   const nw: any = pyfn(function __new__(cls: any, ...args: any[]) {
-    if (cls === undefined) raise(T.TypeError, `${owner.$name}.__new__(): not enough arguments`);
+    if (cls === undefined) raise(T.TypeError, `${tpName(owner)}.__new__(): not enough arguments`);
     check(cls);
     return f(cls, ...args);
   }, "__new__");
   if (kw !== undefined) {
     nw.$kw = (pos: any[], names: string[], values: any[]) => {
-      if (pos.length === 0) raise(T.TypeError, `${owner.$name}.__new__(): not enough arguments`);
+      if (pos.length === 0) raise(T.TypeError, `${tpName(owner)}.__new__(): not enough arguments`);
       check(pos[0]);
       return kw(pos, names, values);
     };
@@ -86,7 +87,7 @@ function descrReceiver(d: { owner: PyType; name: string }, o: any): void {
 // (a type as descriptors' messages and reprs name it, owner or receiver: CPython's tp_name, "typing.TypeVar" for a
 // C type that lib/ writes in Python (cTypeMember), else the type's name; a receiver otherwise as typeName names it,
 // a runtime type's own tp_name included: "datetime.date")
-const tpName = (c: PyType): string => ((c as any).$cType === true ? `${String(unbox(typeModule(c)))}.${c.$qualname ?? c.$name}` : c.$name);
+const tpName = (c: PyType): string => (c === undefined ? "" : (c as any).$cType === true ? `${String(unbox(typeModule(c)))}.${c.$qualname ?? c.$name}` : (c as any).$tpName ?? c.$name);
 
 // ------------------------------------------------------------------ object, type
 
@@ -352,13 +353,13 @@ function sameSlotsAdded(a: any, b: any): boolean {
 // CPython's compatible_for_assignment: the same deallocator, and the same layout, found by climbing each type to the
 // highest base it adds nothing to; else its TypeError
 export function compatibleForAssignment(oldto: any, newto: any, attr: string): void {
-  if (layoutOf(newto).gc !== layoutOf(oldto).gc) raise(T.TypeError, `${attr} assignment: '${newto.$name}' deallocator differs from '${oldto.$name}'`);
+  if (layoutOf(newto).gc !== layoutOf(oldto).gc) raise(T.TypeError, `${attr} assignment: '${tpName(newto)}' deallocator differs from '${tpName(oldto)}'`);
   let nb = newto, ob = oldto;
   while (compatibleWithTpBase(nb)) nb = tpBase(nb);
   while (compatibleWithTpBase(ob)) ob = tpBase(ob);
   const lo = layoutOf(oldto), ln = layoutOf(newto);
   if ((nb === ob || (tpBase(nb) === tpBase(ob) && sameSlotsAdded(nb, ob))) && lo.inline === ln.inline && lo.mdict === ln.mdict && lo.mweak === ln.mweak) return;
-  raise(T.TypeError, `${attr} assignment: '${newto.$name}' object layout differs from '${oldto.$name}'`);
+  raise(T.TypeError, `${attr} assignment: '${tpName(newto)}' object layout differs from '${tpName(oldto)}'`);
 }
 // (CPython's solid_base, by these layouts: the nearest type along tp_base whose shape (size and item size) differs
 // from its base's solid base)
@@ -1041,6 +1042,7 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
   getset(dt, "__name__", (f) => f.__name__ ?? f.name);
   getset(dt, "__qualname__", (f) => f.__qualname__ ?? f.name);
   getset(dt, "__doc__", (f) => f.__doc__ ?? null);
+  getset(dt, "__text_signature__", (f) => f.__text_signature__ ?? null);
   getset(dt, "__objclass__", (f) => f.$owner);
   callSlot(method(dt, "__call__", (f: any, ...a: any[]) => f(...a)));
   method(dt, "__get__", (f: any, o: any = undefined, t: any = null) => {
@@ -1048,7 +1050,7 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
     if (o === null) return t === null ? raise(T.TypeError, "__get__(None, None) is invalid") : f;
     return bindMethod(selfChecked(f), o);
   });
-  method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${f.$owner?.$name}' objects>`);
+  method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${tpName(f.$owner)}' objects>`);
   method(dt, "__reduce__", (f: any) => tuple([builtinGetattr(), tuple([f.$owner, f.__name__ ?? f.name])]));
 }
 // (CPython's MethodType(func, obj): any callable, called with the object first; a function binds as before)
@@ -4878,6 +4880,17 @@ getset(object, "__class__", (o) => typeOf(o), (o, c) => {
   if (!isType(c)) raise(T.TypeError, `__class__ must be set to a class, not '${typeName(c)}' object`);
   const old: any = typeOf(o);
   const modules = c.$mro.includes(moduleType) && old.$mro.includes(moduleType);
+  // (over a layout classes add nothing to, _random.Random's, which is a mutable type itself in CPython: any two whose
+  // CPython layouts agree; one of another layout is refused there, in CPython's words)
+  const joins = (t: any): boolean => t.$jsBase?.$joins === true;
+  if ((joins(old) || joins(c)) && (joins(old) || old.$heap === true) && (joins(c) || (c as any).$heap === true) && o !== null && typeof o === "object") {
+    compatibleForAssignment(old, c, "__class__");
+    if (c === old) return;
+    if (joins(old) && joins(c) && c.$ctor !== null) {
+      Object.setPrototypeOf(o, c.$ctor!.prototype);
+      return;
+    }
+  }
   if ((!modules && ((c as any).$heap !== true || old.$heap !== true)) || c.$ctor === null || c.$jsBase !== null || old.$jsBase !== null || o === null || typeof o !== "object")
     raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
   compatibleForAssignment(old, c, "__class__");
@@ -6064,7 +6077,7 @@ T.GenericAlias = genericAliasType;
 // Pickling support as in CPython's Objects/typeobject.c (reduce_newobj).
 {
   const copyreg = () => hooks.importModule("copyreg");
-  method(object, "__getstate__", (self: any) => {
+  const objectGetstate = method(object, "__getstate__", (self: any) => {
     let state: any = null;
     if (hasInstanceDict(self)) {
       // The live attribute dict keeps the original key objects and excludes layout fields.
@@ -6106,6 +6119,9 @@ T.GenericAlias = genericAliasType;
   const reduceNewobj = (self: any) => {
     const cls = typeOf(self);
     if (cls.$ctor === null && cls.$module === "builtins" && lookupType(cls, "__getnewargs__") === undefined && lookupType(cls, "__getnewargs_ex__") === undefined) raise(T.TypeError, `cannot pickle '${cls.$name}' object`);
+    // (a type whose state no attribute holds, _random.Random and its subclasses (hidesState): without a __getstate__ or
+    // __getnewargs__ of the class's own it would come back unseeded, CPython's object_getstate_default's refusal)
+    if (hidesState(cls) && lookupType(cls, "__getstate__") === objectGetstate && lookupType(cls, "__getnewargs__") === undefined && lookupType(cls, "__getnewargs_ex__") === undefined) raise(T.TypeError, `cannot pickle '${typeName(self)}' object`);
     let args: any[] = [];
     let kwargs: PyDict | null = null;
     const isTuple = (value: any): value is any[] => Array.isArray(value) && (value as any).$t === true;
@@ -6134,11 +6150,15 @@ T.GenericAlias = genericAliasType;
     }
     return tuple([getattr(copyreg(), "__newobj__"), tuple([cls, ...args]), state, listitems, dictitems]);
   };
-  const objectReduce = method(object, "__reduce__", (self: any) => callObj(getattr(copyreg(), "_reduce_ex"), [self, 0]));
+  // (protocols 0 and 1 give copyreg's (class, base, base(self)), whose last can't be pickled when the base is
+  // _random.Random, whatever __getstate__ the class has: CPython's refusal, which names that base)
+  const hidesState = (cls: any): boolean => cls.$jsBase?.$joins === true;
+  const objectReduce = method(object, "__reduce__", (self: any) => hidesState(typeOf(self)) ? raise(T.TypeError, "cannot pickle 'Random' object") : callObj(getattr(copyreg(), "_reduce_ex"), [self, 0]));
   method(object, "__reduce_ex__", (self: any, proto: any = 0) => {
     const r = lookupType(typeOf(self), "__reduce__");
     if (r !== objectReduce) return callObj(getattr(self, "__reduce__"), []);
     if (Number(proto) >= 2) return reduceNewobj(self);
+    if (hidesState(typeOf(self))) return callObj(objectReduce, [self]);
     return callObj(getattr(copyreg(), "_reduce_ex"), [self, proto]);
   });
 }
