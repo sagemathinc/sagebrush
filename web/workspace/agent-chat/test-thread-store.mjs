@@ -713,7 +713,7 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     A.store.cached();
     A.x("C").entries.push(user("late", "too late")); A.store.save(A.state);
     await sleep(80);
-    check(texts(await storedThread(env, "C")).join() === "one,waiting" && !journals(env).length && texts(B.x("C")).join() === "one,waiting", "cached: what waited is stored, the other tabs told, and a change made after isn't", { c: texts(await storedThread(env, "C")), b: texts(B.x("C")), j: journals(env) });
+    check(texts(await storedThread(env, "C")).join() === "one,waiting" && !!(await storedThread(env, "D")) && !journals(env).length && texts(B.x("C")).join() === "one,waiting", "cached: what waited is stored, the other tabs told, and a change made after isn't", { c: texts(await storedThread(env, "C")), b: texts(B.x("C")), j: journals(env) });
     // (then another tab's writes and a late change of its own: neither stored state nor its copy moves)
     B.x("C").entries.push(user("b1", "from B")); B.x("C").title = "B's"; B.state.threads = B.state.threads.filter((t) => t.id !== "D"); B.store.save(B.state); await B.store.flush();
     const local = JSON.stringify([...env.local.m]), rec = JSON.stringify([...env.backend.recs]), copy = JSON.stringify(A.state), drawn = A.changed.length;
@@ -786,7 +786,8 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     env.backend.update = real; env.local.setItem = set;
     const then = A.store.leaveAtRisk();
     const F = await tab(env);
-    check(first === false && risk === true && then === false && texts(F.x("C")).join() === "one,only here", "cached with storage full: said to be in this page alone, until there's room; then in its journal", { first, risk, then, t: texts(F.x("C")) });
+    const listed = JSON.parse(env.local.getItem(INDEX_KEY)).threads.map((t) => t.id);
+    check(first === false && risk === true && then === false && texts(F.x("C")).join() === "one,only here" && !!F.x("D") && listed.includes("D"), "cached with storage full: said to be in this page alone, until there's room; then in its journal", { first, risk, then, t: texts(F.x("C")) });
   }
   {
     // (another tab's change being read as it goes, or heard after: not taken into its copy, nor drawn)
@@ -810,6 +811,165 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     const E = await ChatStore.open({ ...env, tab: "early" });
     E.cached(); E.attach({ threads: [thread("mine", [])], current: "mine" }); E.save({ threads: [thread("mine", [user("x", "x")])], current: "mine" }); await sleep(350);
     check(JSON.stringify([...env.local.m]) === local && !env.backend.recs.has("mine"), "cached with nothing waiting, or before it had its chats: nothing written");
+  }
+  // ---- what two tabs changed in one chat, each left with its own waiting: each piece of it as it was changed last
+  const art = (id, body, turn_id = "t1") => ({ id, kind: "code", title: id, body, turn_id });
+  /** Tabs over one store whose writes are held one by one (`hold`), as in pages frozen apart. */
+  const held1 = async (n) => {
+    const env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: 1e12 };
+    const S = await tab({ ...env, now: () => clock.t });
+    S.state.threads.push(thread("C", [user("c1", "one")], { title: "first", artifacts: [art("report", "print(1)"), art("other", "o1")] })); S.state.current = "C";
+    S.store.save(S.state); await S.store.flush();
+    const tabs = [];
+    for (let i = 0; i < n; i++) {
+      const gate = { p: null };
+      const T = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { if (gate.p) await gate.p; return env.backend.update(ids, fn); } } });
+      T.hold = () => { let go; gate.p = new Promise((r) => (go = r)); return () => { gate.p = null; go(); }; };
+      T.set = (f) => { f(T.x("C")); T.store.save(T.state); };
+      tabs.push(T);
+    }
+    clock.t += 1000;
+    const next = async () => { const F = await tab({ ...env, now: () => clock.t }); await F.store.flush(); return storedThread(env, "C"); };
+    return { env, clock, tabs, next };
+  };
+  const bodies = (t) => t.artifacts.map((a) => a.id + "=" + a.body).join();
+  {
+    const { clock, tabs: [A, B], next } = await held1(2);
+    A.hold(); B.hold();
+    A.set((c) => { c.title = "A's"; c.artifacts = [art("report", "print(2)", "t2"), c.artifacts[1]]; }); A.store.cached(); await sleep(5);
+    clock.t += 1000;
+    B.set((c) => { c.pinned = true; c.artifacts = [c.artifacts[0], art("other", "o2", "t3")]; c.entries.push(user("b1", "from B")); }); B.store.cached(); await sleep(5);
+    clock.t += 5000;
+    const c = await next();
+    check(c.title === "A's" && c.pinned === true && texts(c).join() === "one,from B" && bodies(c) === "report=print(2),other=o2", "two tabs left with different changes to one chat: all of them kept", { title: c.title, pinned: c.pinned, t: texts(c), a: bodies(c) });
+  }
+  for (const first of [0, 1]) {
+    // (whichever journal is read first)
+    const { clock, tabs, next } = await held1(2);
+    for (const i of [first, 1 - first]) { const T = tabs[i], n = i === first ? "earlier" : "later"; T.hold(); T.set((c) => { c.title = n; c.artifacts = [art("report", n, "t" + n), c.artifacts[1]]; }); T.store.cached(); await sleep(5); clock.t += 1000; }
+    const c = await next();
+    check(c.title === "later" && bodies(c) === "report=later,other=o1", `two tabs left with the same name and artifact changed, the ${first ? "second" : "first"} opened left first: the later change of each`, { title: c.title, a: bodies(c) });
+  }
+  for (const [what, other] of [["a message", (c) => c.entries.push(user("b1", "from B"))], ["a pin", (c) => { c.pinned = true; }]]) {
+    const { clock, tabs: [A, B], next } = await held1(2);
+    A.hold(); A.set((c) => { c.artifacts = [art("report", "print(2)", "t2"), c.artifacts[1], art("new", "n")]; }); A.store.cached(); await sleep(5);
+    clock.t += 60_000; B.set(other); await B.store.flush();
+    const c = await next();
+    check(bodies(c) === "report=print(2),other=o1,new=n" && (c.pinned === true || texts(c).length === 2), `an artifact rewritten as the page left, then ${what} in another tab: the rewritten one stays`, { a: bodies(c), t: texts(c), pinned: c.pinned });
+  }
+  {
+    const { clock, tabs: [A, B], next } = await held1(2);
+    A.hold(); A.set((c) => { c.artifacts = [art("report", "print(2)", "t2"), c.artifacts[1]]; }); A.store.cached(); await sleep(5);
+    clock.t += 60_000; B.set((c) => { c.artifacts = [art("report", "print(3)", "t3"), c.artifacts[1]]; }); await B.store.flush(); clock.t += 1000;
+    const c = await next();
+    check(bodies(c) === "report=print(3),other=o1", "…rewritten again in the other tab since: the later content", bodies(c));
+  }
+  {
+    // (renamed, that write under way; renamed again as it leaves; another tab, which took the first name, adds a message)
+    const { clock, tabs: [A, B], next } = await held1(2);
+    const go = A.hold(); A.set((c) => { c.title = "X"; }); void A.store.flush(); await sleep(5);
+    clock.t += 100; A.set((c) => { c.title = "Y"; }); A.store.cached(); A.hold(); go(); A.hold(); await sleep(60);
+    await B.store.takeRemote(); const took = B.x("C").title;
+    clock.t += 60_000; B.set((c) => c.entries.push(user("b1", "from B"))); await B.store.flush();
+    const c = await next();
+    check(took === "X" && c.title === "Y" && texts(c).join() === "one,from B", "renamed twice, the second time as it left, then another tab's message: the second name", { took, title: c.title, t: texts(c) });
+  }
+  for (const late of [false, true]) {
+    // (another tab's earlier rename written only after, with a message after that; `late`: A's own last write begins then)
+    const { env, clock, tabs: [A, B], next } = await held1(2);
+    const go = B.hold(); B.set((c) => { c.title = "B, earlier"; }); void B.store.flush(); await sleep(5);
+    clock.t += 100; const goA = A.hold(); A.set((c) => { c.title = "A, later"; }); A.store.cached(); await sleep(5);
+    clock.t += 100; go(); await sleep(20); clock.t += 1000; B.set((c) => c.entries.push(user("b1", "from B"))); await B.store.flush();
+    if (late) { goA(); await sleep(20); }
+    const c = late ? await storedThread(env, "C") : await next();
+    check(c.title === "A, later" && texts(c).join() === "one,from B", `renamed as it left, another tab's earlier name stored after it: the later name${late ? ", by its own late write too" : ""}`, { title: c.title, t: texts(c) });
+  }
+  {
+    // (each piece by its own change, not by when its tab left, or its write was made: A's name given first, its write
+    //  stuck, and A the last to leave; B's name given meanwhile)
+    const { clock, tabs: [A, B], next } = await held1(2);
+    A.hold(); B.hold();
+    A.set((c) => { c.title = "earlier"; }); void A.store.flush(); await sleep(5);
+    clock.t += 1000; B.set((c) => { c.title = "later"; }); B.store.cached(); await sleep(5);
+    clock.t += 1000; A.store.cached(); await sleep(5);
+    const c = await next();
+    check(c.title === "later", "two journals, the one left last with the earlier name: the later name", c.title);
+  }
+  {
+    // (refused by a full storage, tried again as it leaves: the time is the change's own)
+    const { env, clock, tabs: [A, B], next } = await held1(2);
+    const real = env.backend.update; env.backend.update = async () => { throw new Error("full"); };
+    A.set((c) => { c.title = "earlier"; }); await A.store.flush();
+    env.backend.update = real; A.hold();
+    clock.t += 1000; B.set((c) => { c.title = "later"; }); await B.store.flush();
+    clock.t += 1000; A.store.save(A.state); A.store.cached(); await sleep(5);
+    const c = await next();
+    check(c.title === "later", "a name refused by storage, journaled after another tab's later name: the later one", c.title);
+  }
+  {
+    // (B's name asked to be saved first, written only after A gave its own and left)
+    const { clock, tabs: [A, B], next } = await held1(2);
+    B.set((c) => { c.title = "earlier"; });
+    clock.t += 200; A.hold(); A.set((c) => { c.title = "later"; }); A.store.cached(); await sleep(5);
+    clock.t += 200; await B.store.flush();
+    const c = await next();
+    check(c.title === "later", "a name waiting to be written while another tab gave a later one: the later one", c.title);
+  }
+  {
+    // (B's later name, then a message of B's in a write of its own: its name keeps its time)
+    const { clock, tabs: [A, B], next } = await held1(2);
+    A.hold(); A.set((c) => { c.title = "earlier"; }); A.store.cached(); await sleep(5);
+    clock.t += 1000; B.set((c) => { c.title = "later"; }); await B.store.flush();
+    clock.t += 1000; B.set((c) => c.entries.push(user("b1", "from B"))); await B.store.flush();
+    const c = await next();
+    check(c.title === "later" && texts(c).join() === "one,from B", "a later name, then a message in a write after it: the later name", { title: c.title, t: texts(c) });
+  }
+  {
+    // (a cached page's last write, begun in time but after another tab's later name)
+    const { env, clock, tabs: [A, B] } = await held1(2);
+    const go = A.hold(); A.set((c) => { c.title = "earlier"; c.pinned = true; }); A.store.cached(); await sleep(5);
+    clock.t += 500; B.set((c) => { c.title = "later"; }); await B.store.flush();
+    go(); await sleep(30);
+    const c = await storedThread(env, "C");
+    check(c.title === "later" && c.pinned === true && env.backend.recs.get("C").times.by.title === clock.t, "a cached page's last write after another tab's later name: that name, and its own pin", { title: c.title, pinned: c.pinned });
+  }
+  {
+    // (a name from a journal, written by the page that merged it: as old as it was, not as that write)
+    const { clock, tabs: [A, B], next } = await held1(2);
+    A.hold(); A.set((c) => { c.title = "earlier"; }); A.store.cached(); await sleep(5);
+    clock.t += 1000; B.hold(); B.set((c) => { c.title = "later"; }); void B.store.flush(); await sleep(5);
+    clock.t += 1000; const mid = (await next()).title;
+    clock.t += 1000; B.store.cached(); await sleep(5);
+    const c = await next();
+    check(mid === "earlier" && c.title === "later", "a name merged from a journal and written, then a journal with a later one: the later one", { mid, title: c.title });
+  }
+  {
+    // (an artifact of one id made in two tabs since)
+    const { clock, tabs: [A, B], next } = await held1(2);
+    B.set((c) => { c.artifacts = [...c.artifacts, art("new", "earlier")]; }); await B.store.flush();
+    clock.t += 1000; A.hold(); A.set((c) => { c.artifacts = [...c.artifacts, art("new", "later")]; }); A.store.cached(); await sleep(5);
+    const c = await next();
+    check(bodies(c) === "report=print(1),other=o1,new=later", "an artifact of one name made in two tabs: the later one", bodies(c));
+  }
+  {
+    // (a record of a page that keeps no times: as if all of it changed when it was written)
+    const { env, clock, tabs: [A], next } = await held1(1);
+    A.hold(); A.set((c) => { c.title = "A's"; c.pinned = true; }); A.store.cached(); await sleep(5);
+    clock.t += 1000; const r = env.backend.recs.get("C"), c0 = JSON.parse(r.json);
+    env.backend.recs.set("C", { id: "C", rev: r.rev + 1, at: clock.t, json: JSON.stringify({ ...c0, title: "an older page's" }) });
+    const c = await next();
+    check(c.title === "an older page's" && c.pinned === true, "a name given since by a page that keeps no times: that one, and the pin it didn't touch", { title: c.title, pinned: c.pinned });
+  }
+  {
+    // (the work of leaving: of the chats with nothing waiting, no more than telling that they have none)
+    const { tabs: [A] } = await held1(1);
+    let read = 0;
+    for (let i = 0; i < 20; i++) A.state.threads.push(thread("big" + i, [user("m" + i, "m")]));
+    A.store.save(A.state); await A.store.flush();
+    for (const t of A.state.threads) if (t.id !== "C") Object.defineProperty(t, "toJSON", { enumerable: false, value() { read++; return { ...this }; } });
+    A.set((c) => { c.title = "waiting"; });
+    A.store.cached(); await sleep(20);
+    check(read === A.state.threads.length - 1, "leaving with one chat waiting: each of the others gone through once", read);
   }
 }
 
