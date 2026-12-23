@@ -48,7 +48,8 @@ type Kernel = (...xs: number[]) => number | boolean;
  */
 export type Direct = ((c: Ctx, ...xs: any[]) => any) & { kernel?: Kernel; normal?: boolean; union?: boolean };
 const MATH_INT = new Set(["gcd", "lcm", "isqrt", "factorial", "comb", "perm"]);
-const MATH_FLOAT = new Set(["remainder", "nextafter", "ulp", "ldexp", "fma"]);
+// (hypot of any number of arguments: its kernel is for two)
+const MATH_FLOAT = new Set(["hypot", "remainder", "nextafter", "ulp", "ldexp", "fma"]);
 const UFUNCS: Record<string, string> = { sqrt: "sqrt", abs: "absolute", floor: "floor", ceil: "ceil", exp: "exp", log: "log", sin: "sin",
   cos: "cos", tan: "tan", arcsin: "arcsin", arccos: "arccos", arctan: "arctan", sinh: "sinh", cosh: "cosh", tanh: "tanh",
   log2: "log2", log10: "log10", log1p: "log1p", expm1: "expm1", exp2: "exp2", cbrt: "cbrt" };
@@ -64,7 +65,7 @@ export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
     return { ty: ts[0], imm: (_: Ctx, a: NDArray) => Obj.callObj(value, [a]) };
   const math = kind.startsWith("math.");
   const fn = kind.split(".")[1];
-  const key = fn === "log" && ts.length === 2 ? "log/2" : fn;
+  const key = `${fn}/${ts.length}`;
   const tests: Record<string, Kernel> = { isnan: x => x !== x, isinf: x => x === Infinity || x === -Infinity, isfinite: x => x - x === 0 };
   const test = Object.hasOwn(tests, fn);
   const int = math && MATH_INT.has(fn);
@@ -94,8 +95,8 @@ export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
     return unbox(tyKey(ty), r);
   };
   call.union = true;
-  if (test) call.kernel = tests[fn];
-  else if (math) call.kernel = fn === "gcd" && ts.length === 2 ? gcd : int ? undefined : mathKernels.get(key);
+  if (test) call.kernel = ts.length === 1 ? tests[fn] : undefined;
+  else if (math) call.kernel = fn === "gcd" && ts.length === 2 && ts.every(t => t.k === "scalar" && t.rep !== "f64") ? gcd : int ? undefined : mathKernels.get(key);
   // An integer argument goes through NumPy's casts first, except to sqrt.
   else if (ts.every(float) || (fn === "sqrt" && !ts.some(bool))) {
     call.kernel = fn === "sqrt" ? Math.sqrt : fn === "abs" ? Math.abs : NS.unary(UFUNCS[fn]);

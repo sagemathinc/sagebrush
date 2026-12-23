@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 // @njit (src/jit/dispatch.ts, behind optional/numba's decorators): the compiled code against the same functions run as plain Python, and the
@@ -758,4 +759,40 @@ def product(x):
   assert.equal(m.product(2), 6);
   assert.equal(inner, 21);
   assert.deepEqual([...m._njit.stats(m.product)], [1, 1, 0]);
+});
+
+test("a kernel is used only for the number and kinds of arguments it takes", () => {
+  assert.deepEqual(regression(`
+import math
+@njit
+def three(x, y, z): return math.hypot(x, y, z)
+@njit
+def one_more(x, y): return math.sin(x, y)
+@njit
+def floats(x, y): return math.gcd(x, y)
+@njit
+def itself(x): return float(x)
+print(three(3.0, 4.0, 12.0), three(3.0, 4.0, 12.0))
+for f in one_more, floats:
+    try: print(f(3.0, 4.0))
+    except TypeError as e: print(e)
+v = 2.5
+print(itself(v) is v)
+`), ["13.0 13.0", "sin() takes exactly one argument (2 given)", "'float' object cannot be interpreted as an integer", "True"]);
+});
+
+test("the web worker's compiler gets every function of the runtime it uses (web/jit-host.ts)", () => {
+  // A name missing there is no build error where it is read from a namespace: it is undefined in the browser only.
+  const host = new Set([...readFileSync("web/jit-host.ts", "utf8").matchAll(/export \{([^}]*)\}/g)].flatMap(m => m[1].split(",").map(x => x.trim())));
+  const missing: string[] = [];
+  for (const file of readdirSync("src/jit").filter(f => !["dispatch.ts", "load.ts", "state.ts"].includes(f))) {
+    const text = readFileSync("src/jit/" + file, "utf8").replace(/^\s*\/\/.*$/gm, "");
+    for (const [, what] of text.matchAll(/^import (?!type )([^;]*?) from "(?:\.\.\/[^"]*|\.\/state)";/gm)) {
+      const space = /^\* as (\w+)$/.exec(what)?.[1];
+      const used = space ? [...text.matchAll(new RegExp(`\\b${space}\\.(\\w+)`, "g"))].map(m => m[1])
+        : what.replace(/[{}]/g, "").split(",").map(x => x.trim()).filter(x => x && !x.startsWith("type ")).map(x => x.split(" as ")[0]);
+      for (const x of new Set(used)) if (!host.has(x)) missing.push(`${file}: ${x}`);
+    }
+  }
+  assert.deepEqual(missing, []);
 });

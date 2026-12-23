@@ -7,6 +7,7 @@ import * as C from "../src/compile";
 import * as Obj from "../src/runtime/object";
 import { floatBits } from "../src/runtime/ops";
 import { NDArray } from "../src/runtime/numpy";
+import { NUMPY } from "../src/jit/dispatch";
 
 const header = `
 import numpy as np, math, sys, io, _njit
@@ -236,7 +237,26 @@ function edges(): Row[] {
   return rows;
 }
 
+// Every function the compiler knows by name: math's (all of them), NumPy's and the builtins.
+function functions(): string[] {
+  const math = C.R.importModule("math");
+  C.R.importModule("numpy");
+  return [...Object.keys(math).filter(k => typeof math[k] === "function").map(k => "math." + k),
+    ...Object.entries(NUMPY).flatMap(([prefix, names]) => names.map(k => `${prefix}.${k}`)),
+    "abs", "len", "min", "max", "int", "float", "bool", "round", "divmod", "pow"];
+}
+// Each with no to four arguments: every legal number, and one too many. A kernel written for two ignores a third.
+function counts(): Row[] {
+  const rows: Row[] = [];
+  for (const f of functions()) {
+    for (const args of ["None, 3.0, 4.0", "None, 12, 5", "None, np.float64(0.5), np.int64(2)"])
+      for (let n = 0; n <= 4; n++) rows.push([`return ${f}(${["x", "y", "12.0", "2"].slice(0, n).join(", ")})`, args, "any"]);
+    if (!f.startsWith("math.")) for (const rest of ["", ", x", ", x, y", ", x, y, 2"]) rows.push([`return ${f}(a${rest})`, "np.arange(1., 7.)*1.5, 0, 2", "any"]);
+  }
+  return rows;
+}
 function generate(n: number): Row[] {
+  const names = functions();
   let seed = 0x1a51;
   const pick = <T>(xs: T[]) => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -265,6 +285,12 @@ function generate(n: number): Row[] {
       const shape = ["", "8", "2,4", "2,2,2"][rank];
       const a = rank ? `np.arange(${offset}.,${offset+8}.).reshape(${shape})${pick(["", "[::-1]"])}` : `np.array(${offset}.)`;
       return ["return np.median(a[0])", `(${a},), 0, 0`, rank === 1 || rank === 2 ? "compile" : "refuse"];
+    }
+    if (family === 11 || family === 12) {
+      // Any function with any number of arguments, in a loop.
+      const args = Array.from({ length: pick([0, 1, 1, 1, 2, 2, 2, 3, 3, 4]) }, () => pick(["x", "y", "i", "x+i", "2.5", "3", "0.25*i", "a[i]"]));
+      return [`s = None\nfor i in range(3):\n    s = ${pick(names)}(${args.join(", ")})\nreturn s, i`,
+        `np.arange(1., 5.)/4, ${pick(["2.5", "3", "0.75", "np.float64(1.5)", "True"])}, ${pick(["2", "-1.5", "np.int64(4)", "0.5"])}`, "any"];
     }
     if (family === 10) return ["return a, a", `(${wide}, (${pick([1,2,3])},)), 0, 0`];
     const start = pick(["1", "-7", "2**52", "-2**53 + 1", "2**53", "10**30"]);
@@ -305,6 +331,9 @@ test("Python differential gate", async () => {
   const rows = edges();
   batch(rows);
   console.log(`edges ${rows.length}, cumulative deopts ${deopts}, fallbacks ${refused}`);
+  const every = counts(), sofar = compiled;
+  for (let i = 0; i < every.length; i += 500) batch(every.slice(i, i + 500));
+  console.log(`argument counts ${every.length}: compiled ${compiled - sofar}`);
   const nested = moduleOf(`
 @njit
 def touch(a):
@@ -360,6 +389,7 @@ a = np.ones(1)
     "an np.int64 past 2**53",
     "empty or boolean median",
     "exception: OverflowError",
+    "exception: TypeError",
     "exception: ValueError",
     "exception: ZeroDivisionError",
     "expected MT19937",
