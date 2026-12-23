@@ -947,6 +947,9 @@ def lines(src, fails=False):
 def circles(src):
     lines(src, True)
     return shown[-1]["image/svg+xml"].count("<circle")
+def circles0(src):
+    lines(src)
+    return shown[-1]["image/svg+xml"].count("<circle")
 def stderr(src):
     return _rill.run_cases([["a", src]])[0]["stderr"]
 kept = [lines(s, True) for s in (
@@ -955,7 +958,7 @@ kept = [lines(s, True) for s in (
 marks = circles('plot(2:4, main = stop("no"))')
 add = 'plot(1:3, type = "n"); curve(x + 0, 1, 3, n = 3, add = TRUE%s)'
 added = [len(lines(add % s)) for s in ("", ", col = NULL", ', type = "n"')]
-sizes = [stderr("plot(1:3, %s)" % s) for s in ('cex.main = "a"', 'cex.main = ""', "font.main = 2147483648", "font.main = 2147483647")]
+sizes = [stderr("plot(1:3, %s)" % s) for s in ('cex.main = "a"', 'cex.main = ""', "font.main = 2147483648", "font.main = 2147483647", "font.main = -2147483648")]
 own = [stderr(s) for s in (
     'plot.data.frame <- function(x, ...) cat("mine"); plot(data.frame(a = 1:2, b = 1:2))',
     'plot.function <- function(x, ...) cat("mine"); plot(sin)',
@@ -964,16 +967,49 @@ own = [stderr(s) for s in (
     'plot.numeric <- function(x, ...) cat("mine"); curve(x + 0.5, n = 3)',
     'plot.integer <- function(x, ...) cat("mine"); matplot(1:3)',
     'plot.integer <- function(x, ...) cat("mine"); plot(data.frame(a = 1:2, b = 1:2))',
-    'lines.integer <- function(x, ...) cat("mine"); matplot(matrix(1:4, 2))')]
+    'lines.integer <- function(x, ...) cat("mine"); matplot(matrix(1:4, 2))',
+    'plot(1:3); lines.double <- function(x, ...) cat("mine"); curve(x + 0.5, 0, 1, n = 3, add = TRUE)',
+    'plot.integer <- function(x, ...) cat("mine"); plot(table(c("a", "b")))',
+    'plot.integer <- function(x, ...) cat("mine"); plot(table(c("1", "x")))',
+    'plot.double <- function(x, ...) cat("mine"); plot(table(c(1, 1, 2)))',
+    'points.integer <- function(x, ...) cat("mine"); boxplot(1:4)',
+    'points.numeric <- function(x, ...) cat("mine"); boxplot(1:4, outline = FALSE)',
+    'points.double <- function(x, ...) cat("mine"); boxplot(1:4, horizontal = TRUE)',
+    'points.double <- function(x, ...) cat("mine"); boxplot(1:4, at = 2)',
+    'points.integer <- function(x, ...) cat("mine"); plot(factor(c("a", "b")), 1:2)',
+    'plot(1:3); points.double <- function(x, ...) cat("mine"); legend("top", "a", pch = 1)',
+    'plot(1:3); text.numeric <- function(x, ...) cat("mine"); legend("top", "a", lty = 1)',
+    'boxplot.default <- function(x, ...) cat("mine"); boxplot(1:3)',
+    'f <- function() { boxplot.default <- function(x, ...) cat("mine"); boxplot(1:3) }; f()',
+    'boxplot.matrix <- function(x, ...) cat("mine"); boxplot(matrix(1:4, 2))',
+    'boxplot.list <- function(x, ...) cat("mine"); plot(factor(c("a", "b")), 1:2)',
+    'barplot.table <- function(height, ...) cat("mine"); plot(factor(c("a", "b")))')]
 rs = [stderr(s) for s in (
     'plot.default <- function(x, ...) cat("mine"); curve(x + 0.5, n = 3)',
     'plot.default <- function(x, ...) cat("mine"); plot(factor(1:2))',
     'lines.numeric <- function(x, ...) cat("mine"); matplot(1:3)',
-    'f <- function() { plot.numeric <- function(x, ...) cat("mine"); curve(x + 0.5, n = 3) }; f()')]
+    'f <- function() { plot.numeric <- function(x, ...) cat("mine"); curve(x + 0.5, n = 3) }; f()',
+    'plot(1:3); plot.double <- function(x, ...) cat("mine"); curve(x + 0.5, 0, 1, n = 3, add = TRUE)',
+    'plot.default <- function(x, ...) cat("mine"); plot(table(c(1, 1, 2)))',
+    'plot.default <- function(x, ...) cat("mine"); plot(table(c("a", "b")))',
+    'plot.double <- function(x, ...) cat("mine"); plot(table(c("a", "b")))',
+    'plot.integer <- function(x, ...) cat("mine"); plot(table(c(1, 1, 2)))',
+    'points.double <- function(x, ...) cat("mine"); boxplot(1:4)',
+    'points.integer <- function(x, ...) cat("mine"); boxplot(1:4, horizontal = TRUE)',
+    'points.integer <- function(x, ...) cat("mine"); boxplot(1:4, at = 2)',
+    'points.default <- function(x, ...) cat("mine"); boxplot(c(1:4, 20))',
+    'points.numeric <- function(x, ...) cat("mine"); x <- boxplot(1:4, plot = FALSE)',
+    'f <- function() { points.numeric <- function(x, ...) cat("mine"); boxplot(1:4) }; f()',
+    'plot(1:3); points.integer <- function(x, ...) cat("mine"); legend("top", "a", pch = 1)',
+    'plot(1:3); points.numeric <- function(x, ...) cat("mine"); legend("top", "a", lty = 1)',
+    'plot(1:3); points.numeric <- text.numeric <- function(x, ...) cat("mine"); legend("top", "a", pch = 1, plot = FALSE)',
+    'boxplot.default <- function(x, ...) cat("mine"); y <- 1:4; g <- c(1, 1, 2, 2); boxplot(y ~ g)',
+    'barplot.default <- function(height, ...) cat("mine"); plot(factor(c("a", "b")))')]
+none = [lines(add % ', col = "NA"'), circles0('plot(1:3, col = "NA")')]
 refused = [stderr(s) for s in (
     "curve(x + 1, -2147483648, 0, n = 2)", "plot(table(1:3), type = NULL)",
     'plot(1:3, log = "x"); curve(x + 1, 1, 2, n = 2, add = TRUE)')]
-print(json.dumps(dict(kept=kept, marks=marks, added=added, sizes=sizes, own=own, rs=rs, refused=refused)))
+print(json.dumps(dict(kept=kept, marks=marks, added=added, sizes=sizes, own=own, rs=rs, none=none, refused=refused)))
 `);
   // (R 4.5.3's pdf(): 74.40 87.20 m 266.40 259.20 l 458.40 431.20 l, and for matplot()'s first column of three, the only one
   // drawn, 74.40 87.20 m 266.40 173.20 l 458.40 259.20 l, in the box 59.04 73.44 to 473.76 444.96)
@@ -988,13 +1024,18 @@ print(json.dumps(dict(kept=kept, marks=marks, added=added, sizes=sizes, own=own,
     bad("cex.main") + "In addition: Warning message:\nNAs introduced by coercion \n",
     bad("cex.main"),
     bad("font.main") + "In addition: Warning message:\nNAs introduced by coercion to integer range \n",
-    ""]);
+    "",
+    bad("font.main") + "In addition: Warning message:\nNAs introduced by coercion to integer range \n"]);
   // (a method of the program's that R would call: refused, never Rill's own plot)
   const refusal = (what: string) => `Error: Sagebrush's R doesn't support ${what} yet\n`;
   assert.deepEqual(got.own, ["plot.data.frame", "plot.function", "lines.numeric", "points.integer", "plot.numeric", "plot.integer",
-    "plot.integer", "lines.integer"].map((name) => refusal(`calling ${name} as the program defines it`)));
-  // (and one R doesn't call)
-  assert.deepEqual(got.rs, ["", "", "", ""]);
+    "plot.integer", "lines.integer", "lines.double", "plot.integer", "plot.integer", "plot.double", "points.integer",
+    "points.numeric", "points.double", "points.double", "points.integer", "points.double", "text.numeric", "boxplot.default",
+    "boxplot.default", "boxplot.matrix", "boxplot.list", "barplot.table"].map((name) => refusal(`calling ${name} as the program defines it`)));
+  // (and those R doesn't call)
+  assert.deepEqual(got.rs, got.rs.map(() => ""));
+  // (col = "NA" draws nothing: no line, no circle in R's pdf())
+  assert.deepEqual(got.none, [[], 0]);
   // (Rill's own words: R draws these)
   assert.deepEqual(got.refused, ["curve() from or to -2147483648", "plot(type = NULL) of a table",
     "curve(add =) on logarithmic axes"].map(refusal));

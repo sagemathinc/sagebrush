@@ -368,12 +368,16 @@ def _colour(v, fn, call_text, frames):
         if c != c or abs(c) == math.inf or c != int(c):
             raise NotSupported("%s(col =) other than a whole number" % fn)
         k = int(c)
+        if abs(k) >= 2147483648:
+            k = -2147483648  # (what R 4.5.3 names for any number past an integer's range, either way: colour-number-range)
         if k < 0:
             raise _error("numerical color values must be >= 0, found %d" % k, call_text, frames)
         # (0 is the background, transparent on R's default device: drawn in it, nothing shows)
         return _BACKGROUND if k == 0 else _PALETTE[(k - 1) % 8]
     if v.type != "character":
         raise NotSupported("%s(col =) of this kind of value" % fn)
+    if c == "NA":
+        return _BACKGROUND  # (nothing is drawn, as for 0: colour-na-string; "na" and " NA" are no colours)
     s = c.strip()
     if s.startswith("#") and len(s) in (7, 9) and all(ch in "0123456789abcdefABCDEF" for ch in s[1:]):
         return s
@@ -930,8 +934,8 @@ def _plot_args(sess, call, args, method, sig, lazy=False):
 
 
 def _refuse_own(sess, generic, x):
-    """Refuse plot(x), lines(x) or points(x) where the program defines the method R would call for x's class or kind,
-    plot.data.frame, plot.function or lines.numeric."""
+    """Refuse plot(x), lines(x), points(x) or boxplot(x) where the program defines the method R would call for x's class or
+    kind, plot.data.frame, plot.function or lines.numeric."""
     from .dispatch import refuse_own_default, refuse_own_method
     from .values import RBuiltin, RClosure
     cls = getattr(x, "attrs", None) and x.attrs.get("class")
@@ -939,7 +943,11 @@ def _refuse_own(sess, generic, x):
         cls = _cv("function")
     if x is MISSING:
         return
-    if generic == "plot" and cls and set(cls.data) & {"function", "data.frame", "factor", "table", "formula"}:
+    if generic == "boxplot" and cls and "formula" in cls.data:
+        # (R 4.5.3 has its own method for it, which calls boxplot() on the list of groups)
+        refuse_own_method(sess, generic, cls.data)
+        refuse_own_method(sess, generic, ["list"], True)
+    elif generic == "plot" and cls and set(cls.data) & {"function", "data.frame", "factor", "table", "formula"}:
         # (R 4.5.3 has its own methods for these, which come before a plot.default of the program's)
         refuse_own_method(sess, generic, cls.data)
     else:
@@ -947,8 +955,8 @@ def _refuse_own(sess, generic, x):
 
 
 def _refuse_own_inside(sess, generic, x):
-    """The same for the call of plot() or lines() that R makes itself within curve(), matplot(), qqnorm() or plot() of a
-    formula, table or data frame: it finds a plot.numeric of the program's, not one defined in the calling function, and
+    """The same for the call of plot(), lines(), points() or text() that R makes itself within curve(), matplot(), qqnorm(),
+    boxplot(), legend() or plot() of a formula, table or data frame: it finds a plot.numeric of the program's, not one defined in the calling function, and
     not its plot.default (R 4.5.3)."""
     from .dispatch import refuse_own_method
     if isinstance(x, RVector):
@@ -990,7 +998,8 @@ def _plot_default(sess, call, args, table=None):
     if isinstance(x, (RClosure, RBuiltin)):
         return _plot_function(sess, call, args, x)
     from .frames import is_df
-    _refuse_own_inside(sess, "plot", x.data[0] if is_df(x) and x.data else x)
+    # (a table's names that aren't all numbers stand at 1L, 2L, ...: plot.integer, not plot.double, R 4.5.3)
+    _refuse_own_inside(sess, "plot", x.data[0] if is_df(x) and x.data else _iv(1) if table and not table[2] else x)
     own = ("x", "y", "type", "xlim", "ylim", "main", "sub", "xlab", "ylab", "log")
     _check_dots(args, own + _TITLE_STYLE, "plot")
     # (R evaluates an argument when it comes to it: x, y, log, xlab, ylab, then those of _new_plot, whatever the call's
@@ -3960,6 +3969,7 @@ def boxplot(sess, call, args):
     args = _box_dots(sess, call, _formula_method_args(sess, call, args))
     _refuse(args, "boxplot")
     x = _arg(args, "x")
+    _refuse_own(sess, "boxplot", x)
     rest = [(n, v) for n, v in args if n != "x"]
     if is_formula(x):
         groups, rest = _box_formula(sess, call, x, rest)
@@ -4053,6 +4063,11 @@ def _draw_boxes(sess, args, boxes, outliers, names, pars):
     if add is not MISSING and not (isinstance(add, RVector) and add.type in ("logical", "integer", "double")):
         raise NotSupported("boxplot(add =) of this kind of value")
     add = add is not MISSING and _flag(add)
+    if any(box[1] for box in boxes):
+        # (R 4.5.3 calls points() for a box, outliers or not, with the places first, or horizontally the values)
+        places = _arg(args, "at")
+        whole = not flat and not (isinstance(places, RVector) and places.type == "double")
+        _refuse_own_inside(sess, "points", _iv(1) if whole else _dv(1))
     xlab, ylab, main = (_string1(_arg(args, n), "boxplot(%s =)" % n) for n in ("xlab", "ylab", "main"))
 
     # The window along the values: the statistics, the outliers drawn and the notches, those that are finite

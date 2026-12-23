@@ -654,6 +654,8 @@ def _legend_place(args, place, usr, w, h):
 
 def _legend_draw(sess, call, read, page, g):
     """The box, the title and the keys, from the coordinates in R 4.5.3's pdf(compress = FALSE)."""
+    for generic in ["points"] * bool(g["symbols"]) + ["text"]:
+        _refuse_own_inside(sess, generic, _dv(1))  # (called with doubles, R 4.5.3; not with plot = FALSE)
     n, left, top, char_w, char_h = len(g["labels"]), g["left"], g["top"], g["char_w"], g["char_h"]
     # (text is drawn in whole points, as _text_width measures it: legend-text-whole-points; in R 4.5.3's pdf() 8 for 8.49
     # points, 9 for 8.51 and 11 for 10.5)
@@ -793,7 +795,9 @@ def _plot_factor(sess, call, args):
     x, y = _arg(args, "x"), _arg(args, "y")
     dots = _without(args, "x", "y")
     if y is MISSING:
+        from .dispatch import refuse_own_method
         from .tables import table
+        refuse_own_method(sess, "barplot", ["table"], True)  # (R 4.5.3 calls barplot() on the counts)
         counts = table(sess, Lang(sym("table"), [(None, sym("x"))]), [(None, x)])
         # The positions, edges, rectangle coordinates and labels of the bars, one per level.
         with mem.reserve(len(counts.data), "double", (10 * len(counts.data), "double")):
@@ -815,6 +819,8 @@ def _factor_boxes(sess, call, x, y, args, xname, yname, formula=False):
         if n in ("data", "na.action", "drop", "sep", "lex.order"):
             # (?boxplot's formula method has these, and R's boxes change with them: drop = TRUE leaves empty levels out)
             raise NotSupported("plot(%s =) of a factor" % n)
+    from .dispatch import refuse_own_method
+    refuse_own_method(sess, "boxplot", ["list"], True)  # (R 4.5.3 calls boxplot() on the list of groups)
     if len(x.data) != len(y.data):
         # (plot-factor-lengths, where one length divides the other; y ~ factor(x): formula-lengths-differ-factor)
         raise _error("variable lengths differ (found for '%s')" % xname)

@@ -352,3 +352,14 @@ plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = matrix(FALSE), n = 3))
 plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = structure(TRUE, class = "a"), n = 3))
 plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = matrix(NA), n = 3))
 plot(c(0, 10), c(0, 1)); v(curve(x / 10, add = matrix(TRUE, 1, 2), n = 3))
+
+# Colours that are the string NA or a number past an integer's range (R 4.5.3).
+
+#-- colour-na-string
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+for (name in c("NA", "na", " NA")) { z(plot(1:3, col.main = name)); z(plot(1:3, col.sub = name)); z(plot(1:3, col.lab = name)); z(plot(1:3, col = name)); z(matplot(m, col.main = name)); z(curve(x + 1, n = 2, col = name)) }
+#-- colour-number-range
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+m <- matrix(1:6, 3)
+for (number in c(2147483647, 2147483648, 1e10, -1, -2147483647, -2147483648, -2147483649, -1e10)) { z(plot(1:3, col.main = number)); z(plot(1:3, col = number)); z(matplot(m, col.lab = number)) }
