@@ -60,6 +60,50 @@ class FFMatrixMethods:
             raise IndexError("matrix column index out of range")
         return j
 
+    def apply_map(self, phi, R=None):
+        """The matrix of phi(e) for each entry e, over R or the ring where
+        the images meet.
+
+        EXAMPLES::
+
+            sage: matrix(GF(7), [[1, 2]]).apply_map(lambda e: e^2), matrix([[AA(2).sqrt()]]).apply_map(lambda e: e + 1)
+            ([1 4], [2.414213562373095?])
+        """
+        if not self._rows or not self._ncols:
+            return self if R is None else FFMatrix.change_ring(self, R)
+        rows = [[phi(e) for e in r] for r in self._rows]
+        return _sa().matrix(rows) if R is None else _sa().matrix(R, rows)
+
+    def dense_matrix(self):
+        """The matrix itself (matrices are dense).
+
+        EXAMPLES::
+
+            sage: matrix([[AA(2).sqrt()]]).dense_matrix()
+            [1.414213562373095?]
+        """
+        return self
+
+    def dict(self):
+        """The nonzero entries, by (row, column).
+
+        EXAMPLES::
+
+            sage: matrix(GF(7), [[1, 0], [0, 4]]).dict()
+            {(0, 0): 1, (1, 1): 4}
+        """
+        return {(i, j): x for i, r in enumerate(self._rows) for j, x in enumerate(r) if x}
+
+    def is_mutable(self):
+        """Whether the matrix can be changed.
+
+        EXAMPLES::
+
+            sage: matrix(GF(7), [[1]]).is_mutable()
+            True
+        """
+        return not self.is_immutable()
+
     def add_multiple_of_row(self, i, j, s, start_col=0):
         """Row i += s * row j, from column start_col on (in place).
 
@@ -388,8 +432,11 @@ class FFMatrixMethods:
             sage: matrix(GF(101), [[1, 2, 3], [4, 5, 6]]).matrix_from_rows_and_columns([1], [2, 0])
             [6 4]
         """
-        ri = self._checked_indices(rows, len(self._rows))
-        ci = self._checked_indices(columns, self._ncols)
+        from _sage_matrix import _bounded_list
+        from _sage_ffmat import _admit_size
+        ri = self._checked_indices(_bounded_list(rows), self.nrows())
+        ci = self._checked_indices(_bounded_list(columns), self._ncols)
+        _admit_size(self._base, len(ri), len(ci))
         return FFMatrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci))
 
     def antitranspose(self):
@@ -731,6 +778,7 @@ class FFMatrixMethods:
             raise TypeError("matrix must be square, not %d x %d" % (r, c))
 
     def _eigenvectors(self, side):
+        from _sage_ffmat import _frozen
         self._square_for(side)
         ev = self._split_eigenvalues("eigenvectors are not implemented for matrices with eigenvalues that are not in the fraction field of the base ring or in QQbar")
         n = self.nrows()
@@ -739,7 +787,7 @@ class FFMatrixMethods:
             M = self - lam * identity_matrix(self._base, n)
             if side == "left":
                 M = M.transpose()
-            out.append((lam, _Sequence(FFVector(self._base, r) for r in M._kernel_basis()), _sa().Integer(e)))
+            out.append((lam, _Sequence(_frozen(FFVector(self._base, r)) for r in M._kernel_basis()), _sa().Integer(e)))
         return out
 
     def eigenvectors_right(self, *args, **kwds):
@@ -954,6 +1002,11 @@ class FFMatrixMethods:
         if not self.is_square():
             raise ValueError("Jordan normal form not implemented for non-square matrices.")
         n = self.nrows()
+        from _sage_ffmat import _admit_size, _nf_base
+        if _nf_base(self._base):
+            # The Jordan chains retain bases of up to n successive
+            # kernels, as well as the power, change of basis and result.
+            _admit_size(self._base, n, n, n + 4)
         try:
             ev = self._split_eigenvalues("")
         except NotImplementedError:
@@ -991,37 +1044,8 @@ class FFMatrixMethods:
         R = _ff.PolynomialRing_ff(self._base, "x")
         x = R.gen()
         M = [[(x if i == j else R(0)) - R(self._rows[i][j]) for j in range(n)] for i in range(n)]
-        out = []
-        for k in range(n):
-            while True:
-                pos = [(M[i][j].degree(), i, j) for i in range(k, n) for j in range(k, n) if M[i][j]]
-                if not pos:
-                    break
-                _, i, j = min(pos)
-                M[k], M[i] = M[i], M[k]
-                for r in M:
-                    r[k], r[j] = r[j], r[k]
-                piv = M[k][k]
-                clean = True
-                for i in range(k + 1, n):
-                    if M[i][k]:
-                        q = M[i][k] // piv
-                        M[i] = [a - q * b for a, b in zip(M[i], M[k])]
-                        clean = clean and not M[i][k]
-                for j in range(k + 1, n):
-                    if M[k][j]:
-                        q = M[k][j] // piv
-                        for r in M:
-                            r[j] = r[j] - q * r[k]
-                        clean = clean and not M[k][j]
-                if not clean:
-                    continue
-                bad = next((i for i in range(k + 1, n) for j in range(k + 1, n) if M[i][j] % piv), None)
-                if bad is None:
-                    break
-                M[k] = [a + b for a, b in zip(M[k], M[bad])]
-            out.append(M[k][k].monic())
-        return [d for d in out if d.degree() > 0]
+        from _sage_matrix_more import polynomial_divisors
+        return [d.monic() for d in polynomial_divisors(M, R, n) if d.degree() > 0]
 
     def rational_form(self, format="right", subdivide=True):
         """The rational canonical (Frobenius) form: a companion block for
@@ -1077,6 +1101,38 @@ class FFMatrixMethods:
 
 class FFVectorMethods:
     """FFVector's methods loaded on first use (copied onto FFVector)."""
+
+    def numerical_approx(self, prec=None, digits=None, algorithm=None):
+        """The vector of the entries' numerical approximations (also n, N).
+
+        EXAMPLES::
+
+            sage: vector([AA(2).sqrt(), 1]).n(20)
+            (1.4142, 1.0000)
+        """
+        return _sa().vector([_sa().numerical_approx(x, prec=prec, digits=digits) for x in self._e])
+
+    n = N = numerical_approx
+
+    def dict(self):
+        """The nonzero entries, by position.
+
+        EXAMPLES::
+
+            sage: vector(GF(7), [1, 0, 3]).dict()
+            {0: 1, 2: 3}
+        """
+        return {i: x for i, x in enumerate(self._e) if x}
+
+    def subs(self, *args, **kwds):
+        """The vector itself: no entry has a variable.
+
+        EXAMPLES::
+
+            sage: vector([AA(2).sqrt(), 1]).subs(x=1)
+            (1.414213562373095?, 1)
+        """
+        return FFVector(self._base, self._e)
 
     def inner_product(self, other):
         """sum self[i] * other[i] (no conjugation over a finite field).

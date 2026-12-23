@@ -61,7 +61,7 @@ const shareFolder = async (path) => {
   await until("document.querySelector('#sbfolderdlg')?.open");
   return items;
 };
-const ready = () => until("(() => { const d = document.querySelector('#sbfolderdlg'); return !!d && !/^Checking|^Listing/.test(d.querySelector('[role=status]').textContent); })()", 60000);
+const ready = () => until("(() => { const d = document.querySelector('#sbfolderdlg'); return !!d && !/^(Checking|Listing|Finding)/.test(d.querySelector('[role=status]').textContent); })()", 60000);
 const rows = () => ev("[...document.querySelectorAll('#sbfolderdlg .row input')].map((i) => [i.dataset.rel, i.checked])");
 const upload = async () => {
   await ev("(() => { document.querySelector('#sbfolderdlg .links').textContent = ''; [...document.querySelectorAll('#sbfolderdlg button')].find((b) => b.textContent === 'Upload').click(); return 1; })()");

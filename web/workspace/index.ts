@@ -2,6 +2,7 @@
 // paths (paths.ts), and bringing in what this browser keeps today
 // (migrate.ts).
 export { Workspace, WorkspaceError, registerJournalWriter, JOURNAL_KINDS, OutOfScope, type AdmitCheck, type SyncRenamed, RESET_HOOK, JOURNAL_HOOK, FENCE_COUNTERS, RESET_PAGE, RESET_BYTES_PAGE, RESET_PAGE_BYTES, LOCAL_PAGE, type Identity, LIMITS, PRUNE_STEP, DROP_PAGE, BYTES_STEP, LEGACY_MAX, COPIES, nkeyOf, BOARD_KEYS, askToKeep, type Entry, type Op, type OpAfter, type OldBytes, identOf, needsHash, type Version, type BoardRecord, type Limits, STALE_FAILS_CAP, type StaleWhy, type StaleStuck } from "./api";
+export { installAgentHistory, takeMissed, type AgentHistoryDeps } from "./agent-history";
 export { migrate, reconcile, adoptOld, signature, RECOVERED, EDITED_FOLDER, type KeyValue, type MigrateReport } from "./migrate";
 export { normPath, kindOf, safeName, freePath, splitExt, parentOf, nameOf, join, within, TRASH, PathError, type Kind } from "./paths";
 export { WS_DB, WS_VERSION, openWorkspaceDb, type JournalState } from "./db";
@@ -27,6 +28,7 @@ export { crecordKey, setConfirmedCut, drainConfirmed, LARGE_LOG, type CRecord } 
 export { reduceAll, SyncIndex } from "./sync-reduce";
 export { SyncOwner, startSync, STATUS_PUB, OWNER, statusMessage, type Snapshot, type StatusMsg } from "./sync-owner";
 export { syncReady, readyOf, readyToken, SYNC_READY, type Ready, type ReadyOwner } from "./sync-ready";
+export { install as installFetched, queued as fetchQueue } from "./sync-fetch";
 export { readLife, syncOffIf, sameLife, type LifeMark } from "./sync-pins";
 export { switchToIf } from "./sync-outbox";
 export { detectOldSync, classificationProblems, OLD_SYNC_HOOK, OldSyncError, OLD_SYNC_MESSAGE, OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, PROTO, PROTO_KEY, SIGNAL_FAMILIES, LOCAL_FAMILIES, RETIRED_FAMILIES, SIGNAL_META, LOCAL_META, SYNC_ONLY_STORES, HISTORY_DBS, type OldSync } from "./sync-old";

@@ -145,6 +145,15 @@ test("safe HTML: what Jupyter notebooks use survives", () => {
   assert.equal(safeHtml('<img src="attachment:a.png" width="600px">', { attachments: att }), `<img src="data:image/png;base64,${px}" width="600px">`);
   // (one whose size can't be read: not shown)
   assert.equal(safeHtml('<img src="attachment:b.png">', { attachments: att }), "");
+  // (a bundle's picture wherever it is in it, PNG and then JPEG first, its base64 whole or in lines: #2891)
+  const shown = (bundle: Record<string, string | string[]>) => safeHtml('<img src="attachment:x">', { attachments: { x: bundle } });
+  const png = `<img src="data:image/png;base64,${px}">`, cut = [px.slice(0, 30), px.slice(30)], gif = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  for (const bundle of [{ "image/png": cut }, { "image/png": cut.map((l) => l + "\n") }, { "image/png": cut.join("\r\n") }, { "text/plain": "hi", "image/png": px },
+    { "image/svg+xml": "<svg/>", "image/png": px }, { "image/gif": gif, "image/jpeg": "AA==", "image/png": px }] as Record<string, string | string[]>[])
+    assert.equal(shown(bundle), png, JSON.stringify(bundle).slice(0, 60));
+  assert.equal(shown({ "text/plain": "hi", "image/gif": gif }), `<img src="data:image/gif;base64,${gif}">`);
+  for (const bundle of [{}, { "text/plain": "hi" }, { "image/svg+xml": "<svg/>" }, { "text/html": [px] }, { "image/png": 5 }, { "image/png": [px, '" onerror="x'] }] as any[])
+    assert.equal(shown(bundle), "", JSON.stringify(bundle).slice(0, 60));
   assert.equal(safeHtml('<a href="https://x.example/p">x</a>'), '<a href="https://x.example/p" target="_blank" rel="noopener noreferrer">x</a>');
   assert.match(safeHtml("<table border=1><tr><th colspan=2>h</th></tr><tr><td>1</td><td>2</td></tr></table>"), /^<table border="1"><tr><th colspan="2">h<\/th>/);
   // (remote images: kept for what a person wrote, not for what code made)
@@ -253,4 +262,13 @@ test("safeHtml: a tag or entity named for a property every object has (construct
   const ent = safeHtml("a&constructor;b&toString;c");
   assert.equal(ent, "a&constructor;b&toString;c");
   assert.ok(!/function|native code/.test(ent));
+});
+
+test("Markdown: text after inline code goes through the same path as other text", () => {
+  for (const [src, html] of [
+    ['<code><b "">x', '<p><code>&lt;b &quot;&quot;&gt;x</p>\n'],
+    ['<kbd>a < b &lt; c &amp; d & e', '<p><kbd>a &lt; b &lt; c &amp; d &amp; e</p>\n'],
+    ["<code>a **b** \"c\"</code> 'd'", "<p><code>a <strong>b</strong> &quot;c&quot;</code> &#39;d&#39;</p>\n"],
+    ["a < b &lt; c & \"d\"", "<p>a &lt; b &lt; c &amp; &quot;d&quot;</p>\n"],
+  ]) assert.equal(render(src!), html);
 });

@@ -51,3 +51,48 @@ complex (1+1j) 0.0 Complex Double Field
 complex 0j 1.0 Complex Double Field
 CDF(-0.0)^-2 +infinity Complex Double Field
 CDF(0,-0.0)^-3 +infinity Complex Double Field
+(-0.0, 0.0)^-3 parts (-inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^-4 parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^-5 parts (-inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^-7 parts (-inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^-9 parts (-inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^-3 parts (-inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^-4 parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^-5 parts (-inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^-7 parts (-inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^-9 parts (-inf, 0.0) <class 'tuple'>
+(0.0, -0.0)^-3 parts (inf, 0.0) <class 'tuple'>
+(0.0, -0.0)^-4 parts (inf, 0.0) <class 'tuple'>
+(0.0, -0.0)^-5 parts (inf, 0.0) <class 'tuple'>
+(0.0, -0.0)^-7 parts (inf, 0.0) <class 'tuple'>
+(0.0, -0.0)^-9 parts (inf, 0.0) <class 'tuple'>
+(0.0, 0.0)^-3 parts (inf, 0.0) <class 'tuple'>
+(0.0, 0.0)^-4 parts (inf, 0.0) <class 'tuple'>
+(0.0, 0.0)^-5 parts (inf, 0.0) <class 'tuple'>
+(0.0, 0.0)^-7 parts (inf, 0.0) <class 'tuple'>
+(0.0, 0.0)^-9 parts (inf, 0.0) <class 'tuple'>
+CDF(-0.0)^-3 -infinity Complex Double Field
+(-0.0, 0.0)^Integer(-(2^53-1)) parts (-inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^int(-(2^53-1)) parts (-inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^Integer(-(2^53+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^int(-(2^53+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^Integer(-(2^53+3)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^int(-(2^53+3)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^Integer(-(2^60+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^int(-(2^60+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^Integer(-(2^1023+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^int(-(2^1023+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^Integer(-(2^1024-1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, 0.0)^Integer(-(2^1024+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^Integer(-(2^53-1)) parts (-inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^int(-(2^53-1)) parts (-inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^Integer(-(2^53+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^int(-(2^53+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^Integer(-(2^53+3)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^int(-(2^53+3)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^Integer(-(2^60+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^int(-(2^60+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^Integer(-(2^1023+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^int(-(2^1023+1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^Integer(-(2^1024-1)) parts (inf, 0.0) <class 'tuple'>
+(-0.0, -0.0)^Integer(-(2^1024+1)) parts (inf, 0.0) <class 'tuple'>
