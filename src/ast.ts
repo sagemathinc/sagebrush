@@ -10,7 +10,7 @@ export type Expr =
   | { k: "BoolOp"; line: number; op: "and" | "or"; values: Expr[] }
   | { k: "Compare"; line: number; left: Expr; ops: string[]; comparators: Expr[] }
   | { k: "IfExp"; line: number; test: Expr; body: Expr; orelse: Expr }
-  | { k: "Call"; line: number; func: Expr; args: Expr[]; keywords: Keyword[] }
+  | { k: "Call"; line: number; func: Expr; args: Expr[]; keywords: Keyword[]; future?: boolean }
   | { k: "Attribute"; line: number; value: Expr; attr: string }
   | { k: "Subscript"; line: number; value: Expr; index: Expr }
   | { k: "Slice"; line: number; lower: Expr | null; upper: Expr | null; step: Expr | null }
@@ -97,7 +97,7 @@ export type Stmt =
   // (annotations: the parameters' and the return's, in CPython's order, by
   // name; evaluated only when the function's __annotate__ is called)
   | { k: "FunctionDef"; line: number; name: string; args: Params; body: Stmt[]; decorators: Expr[]; isAsync?: boolean; annotations?: [string, Expr][] }
-  | { k: "ClassDef"; line: number; name: string; bases: Expr[]; keywords: Keyword[]; body: Stmt[]; decorators: Expr[] }
+  | { k: "ClassDef"; line: number; name: string; bases: Expr[]; keywords: Keyword[]; body: Stmt[]; decorators: Expr[]; nodoc?: boolean }
   | { k: "Import"; line: number; names: Alias[] }
   | { k: "ImportFrom"; line: number; module: string; level: number; names: Alias[] }
   | { k: "Global"; line: number; names: string[] }
@@ -105,7 +105,7 @@ export type Stmt =
   | { k: "Raise"; line: number; exc: Expr | null; cause: Expr | null }
   | { k: "Try"; line: number; body: Stmt[]; handlers: ExceptHandler[]; orelse: Stmt[]; finalbody: Stmt[] }
   | { k: "With"; line: number; items: { context: Expr; target: Expr | null }[]; body: Stmt[] }
-  | { k: "Assert"; line: number; test: Expr; msg: Expr | null }
+  | { k: "Assert"; line: number; test: Expr; msg: Expr | null; dropped?: boolean }
   | { k: "Delete"; line: number; targets: Expr[] };
 
 export interface Module {
