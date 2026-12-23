@@ -125,3 +125,5 @@ grepl("(?<=(?:a{255}){2})b", paste0(strrep("a", c(509, 510)), "b"), perl = TRUE)
 #-- regex-invalid-back-reference
 e <- function(p) tryCatch(suppressWarnings(grepl(p, "a")), error = function(e) conditionMessage(e))
 e("\\1"); e("(a)\\2"); e("\\2(a)"); e("(\\2)"); e("\\1["); e("\\1("); e("\\2(a)["); e("\\1a**"); e("\\1{3,2}")
+#-- regex-nested-lookaheads
+n <- function(k, open, x) grepl(paste0(strrep(open, k), "b", strrep(")", k)), x, perl = TRUE); n(22, "a(?=", "a"); n(45, "(?=a", c("a", "b")); n(40, "(?!a", c("a", "b")); n(3, "a(?=", "aaab"); grepl("a.c", "abc", perl = T)

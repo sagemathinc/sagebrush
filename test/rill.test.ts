@@ -2063,6 +2063,7 @@ now = ['grepl("(a+)+$", %s)' % x, 'sub("a?(ab)?", %s, "a")' % x, 'gsub("(a)\\\\\
        'gsub("a++", "", %s, perl = TRUE)' % x, 'regexpr("a", %s, ignore.case = TRUE)' % x,
        'grepl("a", %s, fixed = TRUE, useBytes = TRUE)' % x,
        'grepl("é", %s, ignore.case = TRUE)' % x, 'gsub("\\\\\\\\W{2}", "é", %s)' % x, 'grepl("[^B-b]", %s, ignore.case = TRUE)' % x, 'grepl("\\\\\\\\1(a)", %s)' % x,
+       'grepl("a++", %s, perl = T)' % x, 'grepl("(a)\\\\\\\\1", %s, ignore.case = F)' % x,
        'grepl("(?:(?:ab){255}){255}", %s, perl = TRUE)' % x, 'grepl("(?<=(?:(?:a{255}){255}){255})b", %s, perl = TRUE)' % x]
 later = ['p <- "(a*)*"; grepl(p, %s)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
          'gsub("([a-z]+[0-9])+", "", {cat("ran"); strrep("x", 1e5)})', 'grepl("(a{255}){255}b", {cat("ran"); strrep("a", 1e6)})',
@@ -2077,7 +2078,7 @@ print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later",
   assert.equal(r.status, 0, r.stderr);
   const [loaded, rows] = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.equal(loaded, false, "textfns isn't loaded by a session that doesn't use it");
-  assert.equal(rows.length, 32);
+  assert.equal(rows.length, 34);
   for (const { id, stdout, stderr, status } of rows) {
     assert.match(stderr, /^Error: Sagebrush's R doesn't support (regular expressions in \w+\(\) \(only plain text, or fixed = TRUE\)|\w+\(\) with [^\n]*|\w+\((ignore\.case|useBytes) = TRUE\)) yet\n$/);
     assert.equal(status, 1);

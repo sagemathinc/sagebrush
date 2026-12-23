@@ -18,7 +18,7 @@ from . import mem
 from .args import TEXT_FORMAL
 from .eval import NotSupported, RError
 from .strings import CHAR_BYTES, _as_chars, _ints
-from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, chr_, has_class, int_, lgl
+from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, Sym, chr_, has_class, int_, lgl
 
 # (every character that is special somewhere in R's default dialect or in perl = TRUE's; "]" and "}", special only
 # after their opening ones, are refused with them)
@@ -172,6 +172,8 @@ def _constant(call, plan, name):
     if name not in plan:
         return MISSING
     v = call.args[plan.index(name)][1]
+    if isinstance(v, Sym) and v.name in ("T", "F"):
+        return lgl([v.name == "T"])  # (as good as constants: a call that gives them another value may be refused early)
     return v if isinstance(v, RVector) or v is NULL else None
 
 

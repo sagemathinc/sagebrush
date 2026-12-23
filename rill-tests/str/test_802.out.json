@@ -329,6 +329,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"invalid regular expression '\\\\1', reason 'Invalid back reference'\"\n[1] \"invalid regular expression '(a)\\\\2', reason 'Invalid back reference'\"\n[1] \"invalid regular expression '\\\\2(a)', reason 'Invalid back reference'\"\n[1] \"invalid regular expression '(\\\\2)', reason 'Invalid back reference'\"\n[1] \"invalid regular expression '\\\\1[', reason 'Missing ']''\"\n[1] \"invalid regular expression '\\\\1(', reason 'Missing ')''\"\n[1] \"invalid regular expression '\\\\2(a)[', reason 'Missing ']''\"\n[1] \"invalid regular expression '\\\\1a**', reason 'Invalid use of repetition operators'\"\n[1] \"invalid regular expression '\\\\1{3,2}', reason 'Invalid contents of {}'\"\n"
+  },
+  {
+   "id": "regex-nested-lookaheads",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE FALSE\n[1] TRUE TRUE\n[1] TRUE\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/str/test_802.R",

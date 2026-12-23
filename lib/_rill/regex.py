@@ -614,6 +614,7 @@ class _Cost:
         self.size = sum(1 for _ in _walk(tree))
         self.frame = TURN_BYTES + GROUP_BYTES * sum(n[0] == "group" and n[2] is not None for n in _walk(tree))
         self.run = self.all = lambda ivs: 1000
+        self.tried = {}  # (tries() of each node, for this run and all: lookarounds in lookarounds ask for it at each level)
         self.visit(tree, (), True)  # (refuses what no text makes cheap)
 
     def first(self, node):
@@ -641,6 +642,11 @@ class _Cost:
 
     def tries(self, node):
         """The steps to go through node, or fail at it, where the next character can't be one it starts with."""
+        if id(node) not in self.tried:
+            self.tried[id(node)] = self._tries(node)
+        return self.tried[id(node)]
+
+    def _tries(self, node):
         kind = node[0]
         if kind == "set":
             return 0  # (counted with the repeat before it)
@@ -775,6 +781,7 @@ class _Cost:
         for size, (count, chars, n) in sizes.items():
             starts = count if anchored else chars + count
             self.run = self.all = lambda ivs: n
+            self.tried.clear()
             turns, self.stack = self.turns, 0
             work = starts * self.visit(self.tree, (), True)[1]
             if work > BUDGET // 8 or self.turns > MAX_TURNS or self.stack > 2 ** 25:
@@ -798,6 +805,7 @@ class _Cost:
                         runs[ivs] = found
                     return runs[ivs].get(size, (0, 0))
                 self.run, self.all = lambda ivs: runs_of(ivs)[0], lambda ivs: runs_of(ivs)[1]
+                self.tried.clear()
                 self.turns, self.stack = turns, 0
                 work = starts * self.visit(self.tree, (), True)[1]
             total += work
