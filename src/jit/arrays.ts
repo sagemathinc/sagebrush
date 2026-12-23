@@ -5,50 +5,64 @@
 import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
 import { NDArray, empty, jitSupport } from "../runtime/numpy";
-import { glibcPow } from "../runtime/libm";
+import { glibcPow, glibcPowf } from "../runtime/libm";
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, arr, rpo, successors, tyKey } from "./ir";
-import { NP_BOOL, NP_FLOAT, NP_INT } from "./contract-python";
+import { NP_BOOL, NP_F32, NP_FLOAT, NP_I32, NP_INT } from "./contract-python";
 import { plain, refuse } from "./infer";
 import { type Ctx, H, INTR, bail, typeOf, unbox } from "./rt";
 
-type Rep = "f64" | "i64" | "bool";
-/** One elementwise operation: its result's element and its operands', "i64" for a Python int too. */
-export class Elementwise { constructor(readonly op: string, readonly rep: Rep, readonly operands: Rep[]) {} }
+type Rep = "f64" | "i64" | "bool" | "f32" | "i32";
+/**
+ * One elementwise operation: its result's element and its operands', "i64" for a Python int too. `narrow`: the operands
+ * that are Python's numbers become this type first, as NumPy has it beside a float32 or an int32.
+ */
+export class Elementwise { constructor(readonly op: string, readonly rep: Rep, readonly operands: Rep[], readonly weak: boolean[], readonly narrow: "f32" | "i32" | null) {} }
 
 const D = jitSupport().D;
 /** One operation on whole arrays, which the interpreter does as fast. */
 const single = <F extends Function>(f: F) => Object.assign(f, { single: true });
-const dtypeOf = (el: ScalarTy) => el.rep === "f64" ? D.float64 : el.rep === "i64" ? D.int64 : D.bool;
+const dtypeOf = (el: ScalarTy) => el.rep === "f64" ? D.float64 : el.rep === "i64" ? D.int64 : el.rep === "f32" ? D.float32 : el.rep === "i32" ? D.int32 : D.bool;
 const SIGN: Record<string, string> = { fdiv: "//", mod: "%", pow: "**", band: "&", bor: "|", bxor: "^", shl: "<<", shr: ">>", inv: "~" };
 const COMPARE: Record<string, string> = { lt: "<", le: "<=", eq: "===", ne: "!==", ge: ">=", gt: ">" };
 /** The numbers an operand is made of. A union (0.0 or an np.float64) counts if its members are of one kind. */
 function repOf(t: Ty): Rep {
   const ts: ScalarTy[] = t.k === "arr" ? [t.el] : t.k === "scalar" ? [t] : t.k === "union" ? t.members : refuse(`an array and ${plain(t)} in one operation are not supported`);
   const reps = ts.map(x => x.rep === "int" ? "i64" : x.rep);
-  if (!reps.every(r => r === reps[0]) || !["f64", "i64", "bool"].includes(reps[0])) return refuse(`an array and ${plain(t)} in one operation are not supported`);
+  if (!reps.every(r => r === reps[0]) || !["f64", "i64", "bool", "f32", "i32"].includes(reps[0])) return refuse(`an array and ${plain(t)} in one operation are not supported`);
   return reps[0] as Rep;
 }
 
 /** The type and operation of `op` on operands of which at least one is an array. */
 export function elementwise(op: string, ts: Ty[]): { ty: Ty; op: "broadcast"; imm: Elementwise } {
   const reps = ts.map(repOf), rank = Math.max(...ts.map(t => t.k === "arr" ? t.rank : 0));
-  const values = op === "where" ? reps.slice(1) : reps;
-  const float = values.includes("f64"), bools = values.every(r => r === "bool");
+  const from = op === "where" ? 1 : 0, values = reps.slice(from);
+  const weak = ts.map(t => t.k === "scalar" && t.box === "py"), strong = values.filter((_, k) => !weak[k + from]);
+  const float = values.includes("f64") || values.includes("f32"), bools = values.every(r => r === "bool");
+  if (ts.some(t => t.k === "union" && t.members.some(m => m.box === "py")) && (strong.includes("f32") || strong.includes("i32")))
+    return refuse("a number that can be Python's or NumPy's beside an array of float32 or int32 is not supported");
   if (op === "where" && reps[0] !== "bool") return refuse("the condition of np.where is not an array of bools");
   if (!rank) return refuse(`np.${op} of numbers is not supported`);
+  // Python's numbers take the type of NumPy's beside them. An integer type and a float32 meet in float64.
+  const number: Rep = float ? strong.length && strong.every(r => r === "f32") ? "f32" : "f64" : strong.length && strong.every(r => r === "i32") ? "i32" : "i64";
   let rep: Rep;
   if (op in COMPARE) rep = "bool";
   else if (["band", "bor", "bxor", "inv"].includes(op)) rep = bools ? "bool" : refuse(`the operator ${SIGN[op]} is supported only on arrays of bools`);
-  else if (op === "where") rep = float ? "f64" : bools ? "bool" : values.includes("bool") ? refuse("np.where of a bool and a number is not supported") : "i64";
+  else if (op === "where") rep = bools ? "bool" : !float && values.includes("bool") ? refuse("np.where of a bool and a number is not supported") : number;
   else if (values.includes("bool")) return refuse("arithmetic on arrays of bools is not supported");
-  else if (op === "div" || op === "sqrt") rep = "f64";
+  else if (op === "div" || op === "sqrt") rep = float ? number : "f64";
   else if (op === "pow") {
     if (ts[1].k === "arr") return refuse("an array as an exponent is not supported");
-    rep = float ? "f64" : "i64";
-  } else if ((op === "fdiv" || op === "mod") && !float) return refuse(`the operator ${SIGN[op]} on arrays of integers is not supported`);
-  else if (["add", "sub", "mul", "fdiv", "mod", "neg", "abs", "maximum", "minimum"].includes(op)) rep = float ? "f64" : "i64";
+    rep = number;
+  } else if (op === "fdiv" || op === "mod") rep = number === "f64" ? number : refuse(`the operator ${SIGN[op]} on arrays of ${number === "f32" ? "float32" : "integers"} is not supported`);
+  else if (["add", "sub", "mul", "neg", "abs", "maximum", "minimum"].includes(op)) rep = number;
   else return refuse(`the operator ${SIGN[op] ?? op} on whole arrays is not supported`);
-  return { ty: arr(rep === "f64" ? NP_FLOAT : rep === "i64" ? NP_INT : NP_BOOL, rank as 1 | 2), op: "broadcast", imm: new Elementwise(op, rep, reps) };
+  const narrow = number === "f32" || (number === "i32" && rep === "i32") ? number : null;
+  return { ty: arr(NP[rep], rank as 1 | 2), op: "broadcast", imm: new Elementwise(op, rep, reps, weak, narrow) };
+}
+const NP: Record<Rep, ScalarTy> = { f64: NP_FLOAT, i64: NP_INT, bool: NP_BOOL, f32: NP_F32, i32: NP_I32 };
+/** a.astype(el). */
+export function converted(t: Ty & { k: "arr" }, el: ScalarTy): { ty: Ty; op: "broadcast"; imm: Elementwise } {
+  return { ty: arr(el, t.rank), op: "broadcast", imm: new Elementwise("cast", el.rep as Rep, [repOf(t)], [false], null) };
 }
 
 const E = {
@@ -77,7 +91,16 @@ const E = {
     for (let k = 0; k < e; k++) r *= x;
     return r + 0;
   },
-  f64: D.float64, i64: D.int64, bool: D.bool,
+  f64: D.float64, i64: D.int64, bool: D.bool, f32: D.float32, i32: D.int32,
+  powf(x: number, e: number): number {
+    if (e === 2) return x * x;
+    if (e === -1) return 1 / x;
+    if (e === 0) return 1;
+    if (e === 0.5) return Math.sqrt(x);
+    if (e === 1) return x;
+    const r = glibcPowf(x, e);
+    return Math.abs(r) >= 2 ** -126 || x === 0 ? r : NaN;
+  },
   make: (dt: typeof D.float64, shape: number[]): NDArray => empty(shape, dt),
   take(n: number): Float64Array {
     const r = room;
@@ -115,7 +138,7 @@ const ROOM = 1 << 20;
  * new array, or with `inplace` stores into the array given before the leaves.
  */
 function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value[]; run: Function; src: string } {
-  const leaves: Value[] = [], first: string[] = [], lines: string[] = [];
+  const leaves: Value[] = [], first: string[] = [], lines: string[] = [], narrowed = new Set<string>(), once: string[] = [];
   const names = new Map<Value, string>();
   let n = 0;
   const leaf = (v: Value, rep: Rep) => {
@@ -126,25 +149,33 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
     names.set(v, name);
     return name;
   };
+  const narrow = (x: string, to: "f32" | "i32" | null) => {
+    if (!to) return x;
+    if (!narrowed.has(x + to)) once.push(`const ${x + to} = H.${to}(${x});`);
+    narrowed.add(x + to);
+    return x + to;
+  };
   const visit = (i: Inst, tested: boolean): string => {
     if (names.has(i)) return names.get(i)!;
     const e = i.imm as Elementwise, power = (i.args[1] as Inst | undefined)?.op === "const" ? (i.args[1] as Inst).imm : null;
     const [x, y, z] = i.args.map((v, k) => inner.has(v as Inst) ?
-      visit(v as Inst, !(CARRIES.includes(e.op) || (e.op === "div" && k === 0))) : leaf(v, e.operands[k]));
-    const name = `t${n++}`, float = e.rep === "f64";
+      visit(v as Inst, !(CARRIES.includes(e.op) || (e.op === "div" && k === 0))) : narrow(leaf(v, e.operands[k]), e.weak[k] ? e.narrow : null));
+    const name = `t${n++}`, float = e.rep === "f64" || e.rep === "f32";
     const pow = !float ? power === 2 ? `${x} * ${x} + 0` : `E.ipow(${x}, ${y})` : power === 2 ? `${x} * ${x}` : power === 0.5 ? `Math.sqrt(${x})` :
-      power === -1 ? `1 / ${x}` : power === 1 ? x : `E.pow(${x}, ${y})`;
+      power === -1 ? `1 / ${x}` : power === 1 ? x : `E.pow${e.rep === "f32" ? "f" : ""}(${x}, ${y})`;
     const text = e.op in COMPARE ? `+(${x} ${COMPARE[e.op]} ${y})` : ({
       add: `${x} + ${y}`, sub: `${x} - ${y}`, mul: float ? `${x} * ${y}` : `${x} * ${y} + 0`, div: `${x} / ${y}`, neg: float ? `-${x}` : `0 - ${x}`,
       abs: `Math.abs(${x})`, sqrt: `Math.sqrt(${x})`, pow,
       fdiv: `E.fdiv(${x}, ${y})`, mod: `E.mod(${x}, ${y})`, maximum: `E.max(${x}, ${y})`, minimum: `E.min(${x}, ${y})`,
-      band: `${x} & ${y}`, bor: `${x} | ${y}`, bxor: `${x} ^ ${y}`, inv: `1 - ${x}`, where: `${x} ? ${y} : ${z}`,
+      band: `${x} & ${y}`, bor: `${x} | ${y}`, bxor: `${x} ^ ${y}`, inv: `1 - ${x}`,
+      cast: e.rep === "bool" ? `+(${x} !== 0)` : float ? x : `Math.trunc(${x}) + 0`, where: `${x} ? ${y} : ${z}`,
     } as Record<string, string>)[e.op];
-    lines.push(`const ${name} = ${text};`);
+    lines.push(`const ${name} = ${e.rep === "f32" ? `Math.fround(${text})` : text};`);
     // (np.where only copies: it can give NaN)
     if (e.op === "where") {}
     else if (float) { if (tested) lines.push(`if (${name} - ${name} !== 0) bad = 1;`); }
     else if (e.rep === "i64") lines.push(`if (!(${name} <= S && ${name} >= -S)) bad = 1;`);
+    else if (e.rep === "i32") lines.push(`if ((${name} | 0) !== ${name}) bad = 1;`);
     names.set(i, name);
     return name;
   };
@@ -158,7 +189,7 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
   const shape = arrays.length === 1 ? `x${arrays[0]}$.shape.slice()` : `[${all(k => `x${k}$.shape`, ", ")}].reduce(H.bshape).slice()`;
   const src = [
     `return function (c, ${inplace ? "target, last, own" : ""}${leaves.map((_, k) => `${k || inplace ? ", " : ""}x${k}$`).join("")}) {`,
-    `let bad = 0; const S = 9007199254740991;`, ...head,
+    `let bad = 0; const S = 9007199254740991;`, ...head, ...once,
     `const shape = ${shape};`,
     `let n = shape[shape.length - 1], m = shape.length === 2 ? shape[0] : 1;`,
     inplace ? `const direct = E.direct(c, target, last, own, shape, [${all(k => `x${k}$`, ", ")}]), o = direct ? target.data : E.take(m * n), start = direct ? target.offset : 0;` : `const out = E.make(E.${ty.el.rep}, shape), o = out.data;`,
@@ -311,7 +342,7 @@ class SliceStore {
     let v = value;
     if (!(value instanceof NDArray)) {
       if (typeof value === "bigint") return bail("an int past 2**53");
-      v = +value;
+      v = this.to === "f32" ? H.f32(+value) : this.to === "i32" ? H.i32(+value) : +value;
     }
     if (this.masked) {
       const m = xs[0].data.buffer === a.data.buffer ? H.copy(xs[0]) : xs[0] as NDArray;
@@ -339,6 +370,7 @@ class SliceStore {
     return null;
   }
 }
+const NAME: Record<Rep, string> = { f64: "float64", i64: "int64", f32: "float32", i32: "int32", bool: "bool" };
 /** The rule of a store: one element, or part of an array. */
 export function storing(ts: Ty[], slices: boolean[]): { ty: Ty; op: "store" | "callRuntime"; imm?: unknown } {
   const a = ts[0], v = ts[ts.length - 1], keys = ts.slice(1, -1);
@@ -347,7 +379,10 @@ export function storing(ts: Ty[], slices: boolean[]): { ty: Ty; op: "store" | "c
   const masked = keys.length === 1 && keys[0].k === "arr";
   if (!masked && slices.length === a.rank && !slices.includes(true)) return { ty: { k: "none" }, op: "store" };
   const from = repOf(v), to = a.el.rep as Rep;
-  if (from !== to && !(to === "f64" || (to === "i64" && from === "bool"))) return refuse(`it stores ${plain(v)} into an array of ${to === "bool" ? "bools" : "integers"}`);
+  const whole = (r: Rep) => r === "i64" || r === "i32" || r === "bool";
+  // (an array of a wider type is converted, with a warning past the range; a number is checked)
+  const fits = from === to || to === "f64" || (to === "f32" ? from === "bool" || v.k !== "arr" : to === "i64" ? whole(from) : to === "i32" && (from === "bool" || (from === "i64" && v.k !== "arr")));
+  if (!fits) return refuse(`it stores ${plain(v)}${v.k === "arr" ? ` of ${NAME[from]}` : ""} into an array of ${NAME[to]}`);
   if (v.k === "arr" && v.rank > (masked ? 1 : a.rank - slices.filter(s => !s).length)) return refuse(masked ? "a 2-D array is stored where a mask is true" : `${plain(v)} is stored into a part of fewer dimensions`);
   if (masked) {
     const m = keys[0] as Ty & { k: "arr" };
@@ -355,7 +390,7 @@ export function storing(ts: Ty[], slices: boolean[]): { ty: Ty; op: "store" | "c
   } else {
     let j = 0;
     for (const s of slices) for (let k = 0; k < (s ? 3 : 1); k++, j++)
-      if (!(s && keys[j].k === "none") && !["int:py", "i64:np"].includes(tyKey(keys[j]))) return refuse(`an index is ${plain(keys[j])}`);
+      if (!(s && keys[j].k === "none") && !["int:py", "i64:np", "i32:np"].includes(tyKey(keys[j]))) return refuse(`an index is ${plain(keys[j])}`);
   }
   return { ty: { k: "none" }, op: "callRuntime", imm: new SliceStore(slices, masked, to) };
 }
@@ -386,7 +421,7 @@ export function select(ts: Ty[]): { ty: Ty; imm: Function } | null {
 // warning, is the interpreter's.
 export function arrayFunction(kind: string, value: any, ts: Ty[]): { ty: Ty; imm: Function } {
   const [t] = ts, fn = kind.slice(3);
-  if (ts.length !== 1 || t.k !== "arr" || t.el.rep !== "f64") return refuse(`${kind} of ${ts.map(plain).join(" and ")} is supported only for floats`);
+  if (ts.length !== 1 || t.k !== "arr" || (t.el.rep !== "f64" && t.el.rep !== "f32")) return refuse(`${kind} of ${ts.map(plain).join(" and ")} is supported only for floats`);
   const test = ["isnan", "isinf", "isfinite"].includes(fn), ty = test ? arr(NP_BOOL, t.rank) : t, check = same(ty);
   return { ty, imm: single((_: Ctx, a: NDArray) => check(Obj.callObj(value, [a]))) };
 }
@@ -407,22 +442,22 @@ function same(ty: Ty): (r: any) => any {
 /** a @ b and np.dot of arrays of floats, and np.linalg.norm of one. */
 export function product(ts: Ty[], value: any, method = false): { ty: Ty; imm: Function } {
   const [x, y] = ts;
-  if (ts.length !== 2 || x.k !== "arr" || y.k !== "arr" || x.el.rep !== "f64" || y.el.rep !== "f64") return refuse(`a matrix product of ${ts.map(plain).join(" and ")} is supported only for floats`);
-  const rank = x.rank + y.rank - 2, ty = rank ? arr(NP_FLOAT, rank as 1 | 2) : NP_FLOAT, check = same(ty);
+  if (ts.length !== 2 || x.k !== "arr" || y.k !== "arr" || (x.el.rep !== "f64" && x.el.rep !== "f32") || y.el.rep !== x.el.rep) return refuse(`a matrix product of ${ts.map(plain).join(" and ")} is supported only for floats`);
+  const rank = x.rank + y.rank - 2, ty = rank ? arr(x.el, rank as 1 | 2) : x.el, check = same(ty);
   return { ty, imm: single((_: Ctx, a: NDArray, b: NDArray) =>
     check(value ? Obj.callObj(value, [a, b]) : method ? Obj.callObj(Obj.getattr(a, "dot"), [b]) : O.matmul(a, b))) };
 }
 export function norm(value: any, ts: Ty[]): { ty: Ty; imm: Function } {
   const [t] = ts;
-  if (ts.length !== 1 || t.k !== "arr" || t.el.rep !== "f64") return refuse("np.linalg.norm is supported only for one array of floats");
-  const check = same(NP_FLOAT);
-  return { ty: NP_FLOAT, imm: single((_: Ctx, a: NDArray) => check(Obj.callObj(value, [a]))) };
+  if (ts.length !== 1 || t.k !== "arr" || (t.el.rep !== "f64" && t.el.rep !== "f32")) return refuse("np.linalg.norm is supported only for one array of floats");
+  const check = same(t.el);
+  return { ty: t.el, imm: single((_: Ctx, a: NDArray) => check(Obj.callObj(value, [a]))) };
 }
 /** np.maximum and np.minimum of two numbers. */
 export function extreme(op: string, ts: Ty[]): { ty: Ty; imm: Function } | ReturnType<typeof elementwise> {
   if (ts.some(t => t.k === "arr")) return elementwise(op, ts);
   const reps = ts.map(repOf);
-  if (reps.includes("bool")) return refuse(`np.${op} of a bool is not supported`);
+  if (reps.some(r => r !== "f64" && r !== "i64")) return refuse(`np.${op} of a float32, an int32 or a bool is not supported`);
   const f = op === "maximum" ? E.max : E.min;
   return { ty: reps.includes("f64") ? NP_FLOAT : NP_INT, imm: Object.assign((_: Ctx, x: any, y: any) => {
     if (typeof x === "bigint" || typeof y === "bigint") return bail("an int past 2**53");
@@ -436,7 +471,7 @@ export function alongAxis(fn: string, value: any, ts: Ty[], axis: number): { ty:
   if (t.k !== "arr" || !["sum", "mean", "max", "min"].includes(fn)) return refuse(`${fn} with an axis is not supported here`);
   if (axis >= t.rank || axis < -t.rank) return refuse("an axis the array does not have");
   if (t.el.rep === "bool") return refuse(`${fn} of an array of bools with an axis is not supported`);
-  const el = fn === "mean" ? NP_FLOAT : t.el, ty = t.rank === 2 ? arr(el, 1) : el, check = same(ty);
+  const el = fn === "mean" && t.el.rep !== "f32" ? NP_FLOAT : fn === "sum" && t.el.rep === "i32" ? NP_INT : t.el, ty = t.rank === 2 ? arr(el, 1) : el, check = same(ty);
   return { ty, imm: single((_: Ctx, a: NDArray) => {
     if (!a.size) return bail("a reduction of an empty array");
     return check(Obj.callKw(value ?? Obj.getattr(a, fn), value ? [a] : [], ["axis"], [axis]));

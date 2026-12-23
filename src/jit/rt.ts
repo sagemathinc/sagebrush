@@ -12,7 +12,7 @@ import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
 import { NDArray, admitWork, empty, copy as ndCopy, jitSupport } from "../runtime/numpy";
-import { glibcPow } from "../runtime/libm";
+import { glibcPow, glibcPowf } from "../runtime/libm";
 import { INTR } from "../runtime/interrupt";
 import { MAX_TUPLE_DEPTH, MAX_TUPLE_WIDTH } from "./infer";
 import { type ScalarTy, type Ty, tyKey } from "./ir";
@@ -116,7 +116,7 @@ function classify(x: any, depth: number): Ty | null {
         if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro) return null;
         const nd = x.shape.length;
         if (nd < 1 || nd > 2) return null;
-        const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : null;
+        const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : x.dt === D.float32 ? NP_F32 : x.dt === D.int32 ? NP_I32 : null;
         // (the layout is a hint to the code generator; loads and stores always use the strides)
         return el === null ? null : { k: "arr", el, rank: nd as 1 | 2, layout: "C" };
       }
@@ -130,6 +130,8 @@ function classify(x: any, depth: number): Ty | null {
       }
       if (c === NS.scalarClass("int64")) return typeof x.$v === "number" || typeof x.$v === "bigint" ? NP_INT : null;
       if (c === NS.scalarClass("bool")) return NP_BOOL;
+      if (c === NS.scalarClass("float32")) return typeof x.$v === "number" || x.$v instanceof Obj.FloatBox ? NP_F32 : null;
+      if (c === NS.scalarClass("int32")) return typeof x.$v === "number" ? NP_I32 : null;
       return null;
     }
   }
@@ -139,6 +141,7 @@ const PY_INT: ScalarTy = { k: "scalar", rep: "int", box: "py" }, PY_FLOAT: Scala
 const PY_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "py" };
 const NP_INT: ScalarTy = { k: "scalar", rep: "i64", box: "np" }, NP_FLOAT: ScalarTy = { k: "scalar", rep: "f64", box: "np" };
 const NP_BOOL: ScalarTy = { k: "scalar", rep: "bool", box: "np" };
+const NP_F32: ScalarTy = { k: "scalar", rep: "f32", box: "np" }, NP_I32: ScalarTy = { k: "scalar", rep: "i32", box: "np" };
 
 /**
  * An interpreter value of the type keyed `k` (typeOf's) as compiled code holds it: a number, a boolean, an NDArray.
@@ -156,11 +159,12 @@ export function unbox(k: string, x: any): any {
       if (typeof x === "number") return x;
       if (x instanceof Obj.FloatBox && x.nanBits === undefined) return x.v;
       return bail("a float NaN with a payload");
-    case "f64:np": {
+    case "i32:np": return x.$v;
+    case "f64:np": case "f32:np": {
       const v = x.$v;
       if (typeof v === "number") return v;
       if (v instanceof Obj.FloatBox && v.nanBits === undefined) return v.v;
-      return bail("an np.float64 NaN with a payload");
+      return bail("a NumPy float NaN with a payload");
     }
     case "i64:np":
       return typeof x.$v === "number" && x.$v <= SAFE && x.$v >= -SAFE ? x.$v : bail("an np.int64 past 2**53");
@@ -211,6 +215,10 @@ function boxScalar(k: string, v: any): any {
       return O.f64Make(v);
     case "i64:np":
       return NS.scalar("int64", v + 0);
+    case "f32:np":
+      return NS.scalar("float32", v);
+    case "i32:np":
+      return NS.scalar("int32", v + 0);
     case "bool:np": {
       const [tt, ff] = O.f64Bools();
       return tt !== null ? (v ? tt : ff) : NS.scalar("bool", v ? 1 : 0);
@@ -356,6 +364,27 @@ export const H = {
   F(r: number): number {
     return fin(r) ? r : bail("np.float64 result not finite");
   },
+  /** A float32 result, rounded to one, finite. The operands are float32: one double operation, rounded, is exact. */
+  F32(r: number): number {
+    const x = Math.fround(r);
+    return fin(x) ? x : bail("np.float32 result not finite");
+  },
+  F32div(a: number, b: number): number {
+    return b === 0 ? bail("np.float32 division by zero") : H.F32(a / b);
+  },
+  F32pow(x: number, y: number): number {
+    const r = glibcPowf(x, y);
+    return fin(r) && (r === 0 ? x === 0 || y === 0 : Math.abs(r) >= 2 ** -126) ? r : bail("an np.float32 power the interpreter answers");
+  },
+  /** `v` as a float32: NumPy warns where a finite one is past its range. */
+  f32(v: number): number {
+    const x = Math.fround(v);
+    return fin(x) || !fin(v) ? x : bail("a float past float32's range");
+  },
+  /** An integer that has to be an int32: NumPy raises for one that is not, and a result wraps. */
+  i32(v: number): number {
+    return (v | 0) === v ? v + 0 : bail("an integer past int32's range");
+  },
   Fdiv(a: number, b: number): number {
     return b === 0 ? bail("np.float64 division by zero") : H.F(a / b);
   },
@@ -440,7 +469,7 @@ export const H = {
   },
   alloc(el: string, shape: number[]): NDArray {
     for (const n of shape) if (!(Number.isInteger(n) && n >= 0)) bail("negative dimensions");
-    return empty(shape, el === "f64:np" ? D.float64 : el === "i64:np" ? D.int64 : D.bool);
+    return empty(shape, el === "f64:np" ? D.float64 : el === "i64:np" ? D.int64 : el === "f32:np" ? D.float32 : el === "i32:np" ? D.int32 : D.bool);
   },
   ones(a: NDArray): NDArray {
     a.data.fill(1);

@@ -4,7 +4,7 @@
   "owner": "jit",
   "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
  },
- "src/jit/arrays.ts :: elementwise :: else if ([\"add\", \"sub\", \"mul\", \"fdiv\", \"mod\", \"neg\", \"abs\", \"maximum\", \"minimum\"].includes(op)) rep = float ? \"f64\" : \"i64\"; #0": {
+ "src/jit/arrays.ts :: elementwise :: else if ([\"add\", \"sub\", \"mul\", \"neg\", \"abs\", \"maximum\", \"minimum\"].includes(op)) rep = number; #0": {
   "class": "none",
   "owner": "jit",
   "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"

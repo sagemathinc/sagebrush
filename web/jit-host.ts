@@ -9,6 +9,6 @@ export { PySlice, and, f64Bools, f64Class, f64FastOk, f64Make, floatDivmod, floo
   mkfloat, mod, normBig, or, pow, rshift, truediv, truth, xor } from "../src/runtime/ops";
 export { NDArray, admitWork, empty, copy, jitSupport } from "../src/runtime/numpy";
 export { MT19937, maskedBounded, mask32 } from "../src/runtime/numpy_random";
-export { glibcPow } from "../src/runtime/libm";
+export { glibcPow, glibcPowf } from "../src/runtime/libm";
 export { INTR } from "../src/runtime/interrupt";
 export { always, known, dispatchers, withDefaults } from "../src/jit/state";

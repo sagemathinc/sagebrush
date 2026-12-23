@@ -27,7 +27,7 @@ export function atLine<T>(line: number | undefined, f: () => T): T {
 /** A type in plain words, with its article. */
 export function plain(t: Ty): string {
   if (t.k === "scalar") {
-    const np: Record<string, string> = { i64: "a NumPy int64", f64: "a NumPy float64", bool: "a NumPy bool" };
+    const np: Record<string, string> = { i64: "a NumPy int64", f64: "a NumPy float64", f32: "a NumPy float32", i32: "a NumPy int32", bool: "a NumPy bool" };
     const py: Record<string, string> = { int: "an int", f64: "a float", bool: "a bool" };
     return (t.box === "np" ? np : py)[t.rep] ?? `a value of type ${tyKey(t)}`;
   }
@@ -38,7 +38,7 @@ export function plain(t: Ty): string {
   return "a value of a type that isn't supported";
 }
 
-const kinds: Record<string, string> = { f64: "floats", i64: "integers", bool: "bools" };
+const kinds: Record<string, string> = { f64: "float64", i64: "int64", f32: "float32", i32: "int32", bool: "bool" };
 export const differ = (a: Ty, b: Ty) => {
   const both = plain(a) === plain(b), name = (t: Ty) => plain(t) + (both && t.k === "arr" ? ` of ${kinds[t.el.rep] ?? t.el.rep}` : "");
   return `${name(a)} in one place and ${name(b)} in another`;

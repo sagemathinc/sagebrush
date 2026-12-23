@@ -4,11 +4,11 @@
 import type { Expr, Stmt } from "../ast";
 import { Builder, type Block, type Fn, type Inst, type Op, type Param, type Ty, type Value, NONE, arr, rpo, successors, tyKey, union } from "./ir";
 import { Refusal, atLine, infer, plain, refuse } from "./infer";
-import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL } from "./contract-python";
+import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL, NP_F32, NP_I32 } from "./contract-python";
 import { bail, typeOf, unboxValue, type Ctx } from "./rt";
 import * as O from "../runtime/ops";
 import { SELF } from "./emit-js";
-import { elementwise, storing, wholeArrays, product, norm, alongAxis, extreme } from "./arrays";
+import { converted, elementwise, storing, wholeArrays, product, norm, alongAxis, extreme } from "./arrays";
 import { pythonIndex, runtimeCall, randomDraw, distribution, reseed, wholeArray, makeArray, fillArray, reshaped, flatElement, rounded, copied,
   DRAWS, MAKERS, REDUCTIONS } from "./python-ops";
 
@@ -312,6 +312,10 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       if (n.k !== "Const" || n.value.t !== "int" || xs.length !== 1) return refuse("the axis is not a constant");
       return defer(xs, ts => alongAxis(full, value, ts, Number((n.value as { v: bigint }).v) * (n === at ? 1 : -1)));
     }
+    if (kind === "method.astype" && e.args.length === 1 && !kw) {
+      const el = dtype(e.args[0]);
+      return defer(xs, ts => ts[0].k === "arr" ? converted(ts[0], el) : refuse(`.astype of ${plain(ts[0])} is not supported`));
+    }
     if (kind === "np.where" && xs.length === 3) return defer(xs, ts => elementwise("where", ts));
     if ((kind === "np.maximum" || kind === "np.minimum") && xs.length === 2) return defer(xs, ts => extreme(kind.slice(3), ts));
     if (kind === "method.dot" && e.args.length === 1) return defer([...xs, expr(e.args[0])], ts => product(ts, null, true));
@@ -336,6 +340,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         return b.emit("cast", xs, { ty: kind === "int" ? PY_INT : kind === "float" ? PY_FLOAT : PY_BOOL });
       if (kind === "np.float64" || kind === "np.int64" || kind === "np.bool_")
         return b.emit("cast", xs, { ty: kind === "np.float64" ? NP_FLOAT : kind === "np.int64" ? NP_INT : NP_BOOL });
+      if (kind === "np.float32" || kind === "np.int32") return b.emit("cast", xs, { ty: kind === "np.float32" ? NP_F32 : NP_I32 });
       if (kind === "method.copy") return b.emit("copy", xs);
       if (kind === "np.copy") return defer(xs, ([t]) => copied(value, t));
       if (["np.median", "np.sum", "np.mean", "method.mean", "method.sum"].includes(kind))
@@ -349,11 +354,11 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
   function dtype(e: Expr) {
     const key = resolve(e).kind;
     return ["float", "np.float64"].includes(key) ? NP_FLOAT : ["int", "np.int64"].includes(key) ? NP_INT :
-      ["bool", "np.bool_"].includes(key) ? NP_BOOL : refuse(`the dtype ${spell(e)} is not supported`);
+      ["bool", "np.bool_"].includes(key) ? NP_BOOL : key === "np.float32" ? NP_F32 : key === "np.int32" ? NP_I32 : refuse(`the dtype ${spell(e)} is not supported`);
   }
   // A size or bound that may be an np.int64, as Python's int.
   const whole = (v: Value) => (v as Inst).op === "const" && tyKey(v.ty!) === "int:py" ? v : defer([v], ([t]) =>
-    ["int:py", "i64:np"].includes(tyKey(t)) ? { op: "cast", ty: PY_INT } : refuse(`a size or a bound of a range is ${plain(t)}`));
+    ["int:py", "i64:np", "i32:np"].includes(tyKey(t)) ? { op: "cast", ty: PY_INT } : refuse(`a size or a bound of a range is ${plain(t)}`));
   // A call of a function marked with @njit, this one included.
   function marked(f: any, e: Extract<Expr, { k: "Call" }>): Value {
     const args = e.args.map(expr);

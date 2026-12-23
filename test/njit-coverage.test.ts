@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-const NOT_YET = `mandel_complex calls_unmarked list_append comprehension total_f32 total_i32`.split(/\s+/);
+const NOT_YET = `mandel_complex calls_unmarked list_append comprehension`.split(/\s+/);
 
 test("marking a function never makes it slower, and its result is the same", () => {
   const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/coverage.py", "--check"], { encoding: "utf8" });
