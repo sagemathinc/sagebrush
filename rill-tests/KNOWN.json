@@ -565,16 +565,6 @@
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
-  "rill-tests/parse/test_1.R#ns-double-colon": {
-   "class": "not-implemented",
-   "reason": "Namespace resolution for qualified calls (A2).",
-   "sha256": "c9d5d87458028b999bad729bb3867053d5d9f0f0cb5f62501063c86540e9291f"
-  },
-  "rill-tests/parse/test_1.R#ns-triple-colon": {
-   "class": "not-implemented",
-   "reason": "Namespace resolution for qualified calls (A2).",
-   "sha256": "c9d5d87458028b999bad729bb3867053d5d9f0f0cb5f62501063c86540e9291f"
-  },
   "rill-tests/parse/test_2.R#tok-question": {
    "class": "help-system",
    "reason": "R's help system (help.search): Rill's help, ?, example and demo are soft refusals (helpstub.py), a note and the session goes on",
