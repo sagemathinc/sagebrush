@@ -16,6 +16,7 @@
 // notebook's applyRemote, through subscribe(), which keeps carets and a running cell's output); otherwise the state
 // becomes "diskChanged" and the page asks (S3).  A version is compared only for equality: size, mtime and inode.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
+import { parseExact, stringifyExact } from "../../src/exact-json.ts";
 import { accountOf, HistoryRecorder, saving } from "./history-recorder.js";
 import { InputJournal } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
@@ -446,7 +447,7 @@ export class CocalcProjectStore {
   }
   stampHistory(source, path) {
     if (!this.writes || this.session.caps?.write === false) return source;
-    const file = JSON.parse(source);
+    const file = parseExact(source);
     // Keep toIpynb's key order even when the stamp is new. On reopening,
     // kernelspec and language_info already exist, and mode follows the stamp.
     const { sagebrush, ...metadata } = file.metadata;
@@ -460,7 +461,7 @@ export class CocalcProjectStore {
     };
     if (mode !== undefined) sb.mode = mode;
     file.metadata = { ...metadata, sagebrush: sb };
-    const stamped = JSON.stringify(file, null, 1);
+    const stamped = stringifyExact(file, 1);
     return new TextEncoder().encode(stamped).length > MAX_NOTEBOOK_BYTES ? source : stamped;
   }
 

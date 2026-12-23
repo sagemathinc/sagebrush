@@ -10,6 +10,7 @@
 import { fileTools, FILE_TOOLS } from "./file-tools.ts";
 import { CLOUD_PLACE } from "../../workspace/address.ts";
 import { RESULT_MAX } from "./harness.ts";
+import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 
 let fails = 0, checks = 0;
 const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : "")); } else console.log("ok   " + what); };
@@ -175,6 +176,33 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(!q.isError && Array.isArray(dj.cells) && dj.cells.every((c) => !("cell_type" in c)) && dj.cells[2].code === "print(3)" && dj.cells[1].outputs?.length === 1 && dj.cells[1].id === "c1", "…an edit is written back as the page's document, the unchanged cell's outputs kept", { q: q.text, cells: dj.cells });
   q = await T2.call("notebook_check", { path: "browser:/d.ipynb" });
   ok(!q.isError && /3 cells \(1 Markdown, 2 code/.test(q.text), "…and checked", q.text);
+}
+
+// ---- a notebook with numbers JSON doesn't keep (NaN, integers past 2^53): read, checked, and an edit of another cell keeps them (#2891)
+{
+  const X = JSON.stringify({ cells: [
+    { cell_type: "code", id: "c1", metadata: { big: 0 }, source: ["f()"], outputs: [{ output_type: "display_data", data: { "application/json": { y: ["@1", "@2"] }, "text/plain": ["f"] }, metadata: {} }], execution_count: 1 },
+    { cell_type: "code", id: "c2", metadata: {}, source: ["print(2)"], outputs: [], execution_count: 2 },
+  ], metadata: { kernelspec: { name: "python3", language: "python", display_name: "Python 3" } }, nbformat: 4, nbformat_minor: 5 }, null, 1);
+  const file = (a, b) => X.replace('"@1"', a).replace('"@2"', b).replace('"big": 0', '"big": 12345678901234567891');
+  const kept = (t, a) => new RegExp(`"y":\\s*\\[\\s*${a},\\s*9007199254740993\\s*\\]`).test(t) && /"big": 12345678901234567891/.test(t);
+  const allowed = allowHosts;
+  allowHosts = true;
+  for (const a of ["NaN", "1"]) {
+    M.theirs("/x.ipynb", file(a, "9007199254740993"));
+    let q = await call("read", { path: "lite:/x.ipynb" });
+    const checked = await call("notebook_check", { path: "lite:/x.ipynb" });
+    q = await call("edit", { path: "lite:/x.ipynb", old_string: "print(2)", new_string: "print(3)", expected_revision: revOf(q.text) });
+    ok(!q.isError && !checked.isError && /2 cells/.test(checked.text) && /print\(3\)/.test(M.now("/x.ipynb")) && kept(M.now("/x.ipynb"), a) && !/"numbers"/.test(M.now("/x.ipynb")), `a file with ${a} and integers past 2^53: an edit of another cell keeps them`, { q: q.text, checked: checked.text, now: M.now("/x.ipynb") });
+  }
+  allowHosts = allowed;
+  // (this browser's document: the notes stay with it, so its .ipynb still has the numbers)
+  const BX = stand("browser", { name: "browser" }, { "/x.ipynb": JSON.stringify(fromFile("x.ipynb", file("NaN", "9007199254740993"))) }, { kind: "browser" });
+  const T3 = fileTools({ ...AS, locations: () => [BX] });
+  let q = await T3.call("read", { path: "browser:/x.ipynb" });
+  q = await T3.call("edit", { path: "browser:/x.ipynb", old_string: "print(2)", new_string: "print(3)", expected_revision: revOf(q.text) });
+  const now = JSON.parse(BX.now("/x.ipynb"));
+  ok(!q.isError && now.cells[1].code === "print(3)" && kept(toIpynb({ name: "x", ...now }), "NaN"), "…and in this browser's document", { q: q.text, now });
 }
 
 // ---- volumes says what Files shows but no address reaches: two volumes of one name, a name with "/"

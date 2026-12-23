@@ -1,0 +1,163 @@
+// A notebook file's numbers that JavaScript's JSON doesn't keep (#2891, finding 3): NaN and the infinities, which
+// Python's json writes and JSON.parse refuses; and those past 2^53 that it would write otherwise than they
+// are, an integer rounded to a double (9007199254740993 as ...992), a float as an integer (1e+16 as 10000000000000000)
+// or one too large for a double (1e400, as null).  Used by every reader and writer of an .ipynb's text
+// (web/notebook/ipynb.js, the CoCalc store, the folder mirror, the command line's notebook run).
+//
+// - parseExact and stringifyExact: such a number read as a string of our own (MARK and its text, the mark random, so
+//   that no text of a file is one), and written back as the number.  Only for a text read and written in one place.
+// - parseNotebook: a notebook's JSON with ordinary values only (NaN is null, an integer its double), and each such number's
+//   text noted beside it, in metadata.sagebrush.numbers of its cell, its output or the notebook: {its path, a JSON
+//   array: its JSON text}.  putNumbers, as the notebook is written, puts back each text whose value is still what it was
+//   read as, and takes the note out.
+
+/** What a marked number starts with. */
+export const MARK = `sagebrush-number-${Math.random()}${Math.random()}:`;
+const MARKED = new RegExp(`"${MARK}([^"]*)"`, "g");
+/** Whether a text may hold such a number: most don't, and are read by JSON.parse alone. */
+const MAYBE = /NaN|Infinity|\d{16}|\d[eE]\+?\d/;
+/** Each number outside the strings (with a colon after it, where it would be a key: refused). */
+const TOKEN = /(?:NaN|-?(?:Infinity|\d[-+.\deE]*))[ \n\r\t]*:?/g;
+
+function mark(text: string): string {
+  let inside = false;
+  return text.split('"').map((s) => {
+    if (inside) {
+      // (a quote after an odd number of backslashes is in the string)
+      let b = s.length;
+      while (s[b - 1] === "\\") b--;
+      inside = (s.length - b) % 2 > 0;
+      return s;
+    }
+    inside = true;
+    return s.replace(TOKEN, (t) => {
+      const n = +t, u = t.trim();
+      if (Math.abs(n) < 9e15 || JSON.stringify(n) === u) return t;
+      // (what isn't a number of JSON's nor Python's, or is a key, is refused here)
+      if (/[\d:]/.test(u)) JSON.parse(u);
+      return `"${MARK}${u}"`;
+    });
+  }).join('"');
+}
+const marked = (text: string): string => (MAYBE.test(text) ? mark(text) : text);
+/** JSON.parse, also of NaN and the infinities: each number JSON would not keep a marked string, for stringifyExact. */
+export const parseExact = (text: string): any => JSON.parse(marked(text));
+/** The numbers parseExact marked, as they were, in a text JSON.stringify wrote. */
+export const unmark = (json: string): string => json.replace(MARKED, "$1");
+export const stringifyExact = (v: unknown, indent?: number): string => unmark(JSON.stringify(v, null, indent));
+const isMark = (v: unknown): v is string => typeof v === "string" && v.startsWith(MARK);
+
+const object = (v: any): boolean => !!v && typeof v === "object";
+/** The value JSON has for a marked number: as JSON writes it, null for one that isn't finite. */
+const valueOf = (v: string): number | null => JSON.parse(JSON.stringify(Number(v.slice(MARK.length))));
+
+const plain = (v: any): boolean => object(v) && !Array.isArray(v);
+
+/** At most this many numbers noted one by one, of one output (or of a cell's or a notebook's metadata), in at most so
+ * many characters of paths.  With more, the JSON text of each part that holds some is noted, once (of `data` or `metadata` itself, with as
+ * many such parts). */
+export const NOTES_MAX = 100;
+const PATHS_MAX = 10_000;
+
+/** A value, its key, what holds it, and the part it is in (`data`'s or `metadata`'s own item). */
+type At = { v: any; k: string; up?: At; top?: At };
+/** The note of a `sagebrush` that can't hold notes itself ({}, or no object): its JSON text, for putNumbers to put back. */
+const SB = '["metadata","sagebrush"]';
+/** `item` without the notes it came in a file with: notes are only ever made by takeNumbers. */
+function dropNumbers(item: any): void {
+  const old = item.metadata?.sagebrush;
+  if (object(old) && Object.hasOwn(old, "numbers")) {
+    delete old.numbers;
+    if (!Object.keys(old).length) delete item.metadata.sagebrush;
+  }
+}
+/** An nbformat 4 notebook (parseExact's, say) with no notes in it. */
+export function dropNotes(nb: any): void {
+  for (const x of [nb, ...nb.cells.flatMap((c: any) => [c, ...(Array.isArray(c?.outputs) ? c.outputs : [])])]) if (object(x)) dropNumbers(x);
+}
+/** `item`'s (an output's, a cell's, the notebook's) marked numbers noted in its metadata, and made ordinary values. */
+function takeNumbers(item: any, parts: string[]): void {
+  dropNumbers(item);
+  const found: At[] = [], todo: At[] = parts.map((k) => ({ v: item[k], k }));
+  for (let up; (up = todo.pop());) if (object(up.v)) for (const k of Object.keys(up.v)) {
+    const at: At = { v: up.v[k], k, up, top: up.top };
+    at.top ??= at;
+    if (isMark(at.v)) found.push(at); else if (object(at.v)) todo.push(at);
+  }
+  // (metadata that isn't nbformat's, a list say: nowhere for a note, and never replaced by one)
+  const md = item.metadata, sb = md?.sagebrush;
+  if (!found.length || !(md === undefined || plain(md))) return;
+  const fits = plain(sb) && Object.keys(sb).length > 0, was = sb === undefined || fits ? {} : { [SB]: stringifyExact(sb) };
+  let numbers: Record<string, string> = {}, room = PATHS_MAX;
+  for (const f of found.slice(0, NOTES_MAX)) {
+    const path: string[] = [];
+    for (let at: At | undefined = f; at && room > 0; at = at.up) room -= at.k.length + 1, path.push(at.k);
+    if (room > 0) numbers[JSON.stringify(path.reverse())] = f.v.slice(MARK.length);
+  }
+  if (room <= 0 || found.length > NOTES_MAX) {
+    let tops = new Set(found.map((f) => f.top!));
+    if (tops.size > NOTES_MAX) tops = new Set(found.map((f) => f.top!.up!));
+    numbers = Object.fromEntries([...tops].map((t) => [JSON.stringify(t.up ? [t.up.k, t.k] : [t.k]), stringifyExact(t.v)]));
+  }
+  for (const { v, k, up } of found) up!.v[k] = valueOf(v);
+  item.metadata = { ...md, sagebrush: { ...(fits ? sb : {}), numbers: { ...was, ...numbers } } };
+}
+
+/** A notebook's JSON (any nbformat), its numbers that JSON doesn't keep noted beside their values. */
+export function parseNotebook(text: string): any {
+  const t = marked(text), some = t !== text, j = JSON.parse(t);
+  if (!object(j)) return isMark(j) ? valueOf(j) : j;
+  // (none: only a file's own `numbers` to take out)
+  const take = (item: any, parts: string[]) => takeNumbers(item, some ? parts : []);
+  take(j, ["metadata"]);
+  for (const c of [j, ...(Array.isArray(j.worksheets) ? j.worksheets : [])].flatMap((w) => (Array.isArray(w?.cells) ? w.cells : []))) {
+    if (!object(c)) continue;
+    take(c, ["metadata"]);
+    for (const o of Array.isArray(c.outputs) ? c.outputs : []) if (object(o)) take(o, ["data", "metadata"]);
+  }
+  // (one anywhere else, where a notebook has no such number: its value alone)
+  if (some) for (const todo: any[] = [j]; todo.length;) {
+    const o = todo.pop();
+    for (const k of Object.keys(o)) if (isMark(o[k])) o[k] = valueOf(o[k]); else if (object(o[k])) todo.push(o[k]);
+  }
+  return j;
+}
+
+/** Each number marked in `want` put at its place in o[k], where that still has the value it was read as (a list of
+ * another length has changed: its places aren't the same ones). */
+function put(o: any, k: string, want: any): void {
+  for (const todo: [any, string, any][] = [[o, k, want]]; todo.length;) {
+    const [o, k, want] = todo.pop()!;
+    if (!object(o) || !Object.hasOwn(o, k) || !object(want) && !isMark(want)) continue;
+    const v = o[k];
+    if (isMark(want)) { if (v === valueOf(want)) o[k] = want; }
+    else if (Array.isArray(want) ? Array.isArray(v) && v.length === want.length : plain(v)) for (const j of Object.keys(want)) todo.push([v, j, want[j]]);
+  }
+}
+/** `item` as it is written: its notes taken out, and each number they are of marked, for unmark.  A number whose value
+ * has changed since, or whose place isn't there, is left as it is now.  `item` itself isn't changed. */
+export function putNumbers(item: any): any {
+  if (item.metadata?.sagebrush?.numbers === undefined) return item;
+  const out = structuredClone(item), sb = out.metadata.sagebrush, { numbers } = sb;
+  delete sb.numbers;
+  if (!Object.keys(sb).length) {
+    let was: any;
+    try { was = parseExact(numbers[SB]); } catch { /* (none) */ }
+    // (in its place among the keys)
+    if (was !== undefined && !(plain(was) && Object.keys(was).length)) out.metadata.sagebrush = was; else delete out.metadata.sagebrush;
+  }
+  // (no more than are ever made: another's could be any number of them)
+  for (const path of Object.keys(numbers ?? {}).slice(0, NOTES_MAX + 1)) try {
+    const ks = JSON.parse(path), last = ks.pop();
+    let o = out;
+    for (const k of ks) o = Object.hasOwn(o, k) && o[k];
+    put(o, last, parseExact(numbers[path]));
+  } catch { /* (not a note of ours, or its place isn't there: the value as it is) */ }
+  return out;
+}
+
+/** A notebook's document (web/notebook/types.ts's, or nbformat's) with each number noted in it marked, for unmark. */
+export const exactNotebook = (doc: any): any => (!doc || !Array.isArray(doc.cells) ? doc : {
+  ...putNumbers(doc),
+  cells: doc.cells.map((c: any) => (object(c) ? { ...putNumbers(c), ...(Array.isArray(c.outputs) ? { outputs: c.outputs.map((o: any) => (object(o) ? putNumbers(o) : o)) } : {}) } : c)),
+});

@@ -12,6 +12,8 @@
 //   - on success, at most: those chunks and the result being copied out of them, 2 n + CHUNK_BYTES bytes;
 //   - refused: the chunks up to the cap, max + CHUNK_BYTES bytes at most, released with the TooLarge.
 
+import { MARK } from "../../src/exact-json";
+
 /** The text would be more than the cap. */
 export class TooLarge extends Error {}
 
@@ -121,7 +123,8 @@ function serialize(value: unknown, byte: (b: number) => void): void {
       case "number":
         return ascii(Number.isFinite(v) ? String(v) : "null");
       case "string":
-        return string(v);
+        // (a notebook's number that JSON doesn't keep, as exactNotebook marks it: the number)
+        return v.startsWith(MARK) ? ascii(v.slice(MARK.length)) : string(v);
       case "bigint":
         throw new TypeError("a document holds no BigInt");
     }

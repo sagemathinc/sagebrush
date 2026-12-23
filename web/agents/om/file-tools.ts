@@ -34,6 +34,7 @@ import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
 import { fromFile, toIpynb } from "../../notebook/ipynb.js";
+import { parseNotebook } from "../../../src/exact-json.ts";
 import { hasRawAttachments } from "../../workspace/notebook-form";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
@@ -175,7 +176,9 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
   const ipynbOf = (r: Resolved, bytes: Uint8Array): string => {
     const t = asUtf8(bytes);
     let j: any;
-    try { j = JSON.parse(t); } catch { throw new EditError(`${r.shown} isn't a notebook it can read (its JSON doesn't parse)`); }
+    // (JSON.parse first: this browser's document has its numbers' notes in it (src/exact-json.ts), which parseNotebook, for
+    //  an .ipynb, takes out; that one is for a file with NaN)
+    try { try { j = JSON.parse(t); } catch { j = parseNotebook(t); } } catch { throw new EditError(`${r.shown} isn't a notebook it can read (its JSON doesn't parse)`); }
     const cells = Array.isArray(j?.cells) ? j.cells : null;
     if (!cells) throw new EditError(`${r.shown} isn't a notebook it can read (no cells)`);
     const ipynb = j.nbformat !== undefined || cells.some((c: any) => c && typeof c === "object" && "cell_type" in c);
@@ -343,7 +346,7 @@ export function fileTools(d: FileToolsDeps = {}): Tools {
       if (!isNotebook(r.path)) throw new EditError(`${r.shown} isn't a notebook (.ipynb)`);
       const now = await current(r);
       if (!now) throw new EditError(`${r.shown} isn't there`);
-      const cells: any[] = JSON.parse(ipynbOf(r, now.bytes)).cells ?? [];
+      const cells: any[] = parseNotebook(ipynbOf(r, now.bytes)).cells ?? [];
       const md = cells.map((c, index) => ({ index, c })).filter((x) => x.c?.cell_type === "markdown").map((x) => ({ index: x.index, code: Array.isArray(x.c.source) ? x.c.source.join("") : String(x.c.source ?? "") }));
       const k = md.length ? ((await d.katex?.().catch(() => null)) ?? null) : null;
       const { lines, bad } = markdownLines(md, k);

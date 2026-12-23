@@ -46,6 +46,7 @@ import { filePictureNames, pictureFilesOf, type PictureFile } from "../workspace
 import { ShellUnavailableError, TERMINAL_COMMANDS, type Shell, type ShellOutcome, type FsRequest, type FsAnswer, type CmdRequest, type CmdAnswer } from "./loader";
 export { BashConfigError, BASH_RANGES, OUTPUT_BACKSTOP } from "./limits";
 import { boundedJson, boundedJsonSize, TooLarge } from "./bounded-json";
+import { exactNotebook, parseNotebook } from "../../src/exact-json";
 import { validateBash, executionLimitsOf, limitWords, wrap, LIMIT_EXIT, OUTPUT_BACKSTOP, type BashLimits, type LimitKey } from "./limits";
 
 /** Who a run belongs to (r3 §2.1).  A grant names its actor, always: "person" (a document of the person's,
@@ -139,7 +140,7 @@ function docOf(p: string, b: Uint8Array): unknown {
   if (!b.length) return undefined;
   let v: any;
   try {
-    v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(b));
+    v = (kindOf(p) === "notebook" ? parseNotebook : JSON.parse)(new TextDecoder("utf-8", { fatal: true }).decode(b));
   } catch {
     v = null;
   }
@@ -614,7 +615,9 @@ export class ShellRun {
     if (r.entry.kind === "folder") throw refuse("EISDIR", p);
     if (r.entry.kind === "file") return (await this.readCapped(p)).content;
     try {
-      return boundedJson(r.content, this.host.readBytes);
+      if (r.entry.kind !== "notebook") return boundedJson(r.content, this.host.readBytes);
+      // (its numbers as its file has them, src/exact-json.ts, so a copy made here (`cat a.ipynb > b.ipynb`) has them)
+      return boundedJson(exactNotebook(r.content), this.host.readBytes);
     } catch (err) {
       if (err instanceof TooLarge) throw new LimitHit("read_bytes");
       throw err;
