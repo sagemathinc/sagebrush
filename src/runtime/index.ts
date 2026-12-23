@@ -1498,7 +1498,7 @@ function pyFrames(sites: any[]): Frame[] {
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
     const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
-    frames.push({ file: info.filename, line: pyLine, name, text: (info.lines[pyLine - 1] ?? "").trim(), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
+    frames.push({ file: info.filename, line: pyLine, name, text: Ty.stripChars(info.lines[pyLine - 1] ?? "", null, true, true), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
   }
   return frames.reverse();
 }
