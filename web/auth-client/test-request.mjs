@@ -11,14 +11,14 @@ const STALE = { error: "fresh_auth_required", action: "sync.delete", max_age_ms:
 
 // a server whose session (account, confirmed sign-in) the test changes, and a page around the requester
 function world() {
-  const w = { session: { account: "A", confirmedAgoMs: null, freshLeftMs: 0 }, sent: [], ran: [], dialogs: [], hear: new Set(), asked: 0, builds: 0, holdSession: null, max: 900_000, ids: 0 };
-  const fresh = () => covers(w.session, w.session.account, { action: "", max_age_ms: w.max });
+  const w = { session: { accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: null, freshLeftMs: 0 }, sent: [], ran: [], dialogs: [], hear: new Set(), asked: 0, builds: 0, holdSession: null, max: 900_000, ids: 0 };
+  const fresh = () => covers(w.session, w.session.accounts[0], { action: "", max_age_ms: w.max });
   w.fetch = async (url, init) => {
     const named = init.headers.get(ACCOUNT_HEADER);
     w.sent.push({ url, named, body: init.body, credentials: init.credentials });
-    if (named !== w.session.account) return json(409, { error: "account_mismatch" });
+    if (named !== w.session.accounts[0]) return json(409, { error: "account_mismatch" });
     if (!fresh()) return json(401, { ...STALE, max_age_ms: w.max });
-    w.ran.push({ account: w.session.account, body: init.body });
+    w.ran.push({ account: w.session.accounts[0], body: init.body });
     return json(200, { ok: true });
   };
   w.req = requester({
@@ -30,7 +30,7 @@ function world() {
   });
   w.say = (m) => { for (const on of [...w.hear]) on(m); };
   w.go = (account = "A", tag = "x") => w.req(account, () => ({ url: "/api/sync/v1/delete", init: { method: "POST", body: `${tag}${++w.builds}` } }));
-  w.confirm = (account = "A") => { w.session = { account, confirmedAgoMs: 5, freshLeftMs: 899_995 }; };
+  w.confirm = (account = "A") => { w.session = { accounts: [account, "hash-of-" + account], confirmedAgoMs: 5, freshLeftMs: 899_995 }; };
   w.hint = (id) => w.say({ type: CHANNEL, id, ok: true });
   return w;
 }
@@ -107,7 +107,7 @@ function world() {
   w.confirm(); w.hint("id1");
   await Promise.all([a, b]);
   ok(w.ran.length === 2 && w.ran.map((x) => x.body[0]).sort().join("") === "ab", "each done once", w.ran);
-  w.session = { account: "A", confirmedAgoMs: null, freshLeftMs: 0 };
+  w.session = { accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: null, freshLeftMs: 0 };
   const c = w.go(); await tick();
   ok(w.dialogs.length === 2 && w.dialogs[1].id !== w.dialogs[0].id, "the next dialog has its own id");
   w.hint("id1"); await tick();
@@ -137,9 +137,10 @@ function world() {
 }
 { // the window: an admin's 5 minutes, whatever the grant
   const q = { action: "admin.grants", max_age_ms: 300_000 };
-  ok(covers({ account: "A", confirmedAgoMs: 300_000, freshLeftMs: 1 }, "A", q) && !covers({ account: "A", confirmedAgoMs: 300_001, freshLeftMs: 1e7 }, "A", q), "the action's own window");
-  ok(!covers({ account: "A", confirmedAgoMs: 1, freshLeftMs: 0 }, "A", q) && !covers({ account: "A", confirmedAgoMs: null, freshLeftMs: 9 }, "A", q), "an ended grant, or none, covers nothing");
-  ok(!covers({ account: "B", confirmedAgoMs: 1, freshLeftMs: 1e6 }, "A", q), "somebody else's fresh session covers nothing");
+  ok(covers({ accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: 300_000, freshLeftMs: 1 }, "A", q) && !covers({ accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: 300_001, freshLeftMs: 1e7 }, "A", q), "the action's own window");
+  ok(!covers({ accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: 1, freshLeftMs: 0 }, "A", q) && !covers({ accounts: ["A", "hash-of-" + "A"], confirmedAgoMs: null, freshLeftMs: 9 }, "A", q), "an ended grant, or none, covers nothing");
+  ok(covers({ accounts: ["A", "hash-of-A"], confirmedAgoMs: 1, freshLeftMs: 1 }, "hash-of-A", q), "a page that knows its account by its hash");
+  ok(!covers({ accounts: ["B", "hash-of-" + "B"], confirmedAgoMs: 1, freshLeftMs: 1e6 }, "A", q), "somebody else's fresh session covers nothing");
   const ids = new Set(Array.from({ length: 1000 }, newId));
   ok(ids.size === 1000 && [...ids].every((i) => /^[A-Za-z0-9_-]{22}$/.test(i)), "an id is 128 bits, base64url");
 }

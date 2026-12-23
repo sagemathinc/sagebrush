@@ -150,7 +150,7 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   //  missing, or not this request's own session, is session_changed: another sign-in replaced the one the page signed
   //  under, in this browser or by another tab. Then the gate, before the body or any fleet row is read)
   if (write && s.reauthMs !== null && (req.headers.get("x-fleet-expect-account") !== s.account || req.headers.get("x-fleet-expect-reauth-ms") !== String(s.reauthMs))) return refusal("session_changed");
-  const stale = requireFresh(req.method, path, s, Date.now());
+  const stale = requireFresh(req, path, { ...s, accounts: [s.account] }, Date.now());
   if (stale) return stale;
   if (write && !grantPost) return append(req, core, db, env.FLEET_AUD, s.account, s.reauthMs, s.freshUntil ?? null);
   // (the page's re-authentication state: Approve and every signed write need a re-authentication within fresh_ms)

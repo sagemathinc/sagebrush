@@ -150,7 +150,7 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
     if (s.kind === "unavailable") return bare(503);
     if (s.kind !== "ok") return refusal("unauthenticated");
     if (!ACCOUNT.test(s.account)) return bare(500);
-    const old = requireFresh(req.method, path, s, now());
+    const old = requireFresh(req, path, { ...s, accounts: [s.account] }, now());
     if (old) return old;
     if (path === LOOKUP) return await lookup(db, core, codeKey, now, s.account, (req.headers.get("cf-connecting-ip") ?? "unknown").slice(0, 64), body);
     return await approve(db, core, aud, now, hooks, s.account, s.reauthMs, s.freshUntil ?? null, body, { codeKey, issuer: env.WORKOS_ISSUER ?? null, identity: s.identity ?? null });

@@ -334,9 +334,10 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
   // then the account's own ingress, keyed by the account of this request's session (never one the request names),
   // before any object: every request of every device of the account, status included; the account object's own
   // limits (ops, batches, tickets, reads, uploads at once) still apply after it
-  if (!(await env.SYNC_ACCOUNT_INGRESS.limit({ key: await accountHash(who.id) })).success) return limited("account_ingress_per_minute");
+  const own = await accountHash(who.id);
+  if (!(await env.SYNC_ACCOUNT_INGRESS.limit({ key: own })).success) return limited("account_ingress_per_minute");
   // (a sensitive action needs a sign-in confirmed recently, before any object is asked)
-  const stale = requireFresh(m, p, who, Date.now());
+  const stale = requireFresh(req, p, { ...who, accounts: [who.id, own] }, Date.now());
   if (stale) return stale;
   // the page's question, whether this account may turn sync on and how it is: it never creates or
   // registers anything.  Off the allowlist it is answered here, before any object is asked (the page

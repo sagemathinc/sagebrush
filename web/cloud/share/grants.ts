@@ -168,7 +168,7 @@ export async function adminGate(req: Request, adminsRaw: string | undefined, dep
   if (s.kind !== "ok") return json(401, { error: "sign in first" });
   // 2. a fresh re-authentication of this very session
   const t = deps.now();
-  const stale = requireFresh(req.method, new URL(req.url).pathname, s, t);
+  const stale = requireFresh(req, new URL(req.url).pathname, { ...s, accounts: [s.id] }, t);
   if (stale) return stale;
   // 3. the allow-list, exactly
   const { admins, why } = adminSet(adminsRaw);

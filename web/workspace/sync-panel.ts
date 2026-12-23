@@ -26,6 +26,7 @@ import { OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, OldSyncError } 
 import { RESET_BUTTON, RESET_CONFIRM, RESET_DONE } from "./sync-reset";
 import { learnMore } from "../docs-link";
 import { signInUrl } from "../share-client/upload";
+import { pageRequester } from "../auth-client/dialog";
 import { syncConfirmDocs } from "./doc-sync-switch";
 import { e2eSection } from "./sync-e2e-panel";
 import type { E2EChunk } from "./sync-e2e";
@@ -187,6 +188,7 @@ export type ReadUnacked = () => Promise<{ ids: string[]; over: boolean }>;
 type MarkSeen = (ns: string, n: number) => Promise<void>;
 export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, opts: { fetch?: Fetch; random?: () => number; after?: (ms: number, f: () => void) => () => void; readDetails?: DetailsRead; markSeen?: MarkSeen; readUnacked?: ReadUnacked } = {}): { dispose: () => void; poll: PanelPoll; refresh: () => void } {
   const f: Fetch = opts.fetch ?? globalThis.fetch.bind(globalThis);
+  const send = pageRequester(window, (u, i) => f(u, i));
   const confirmFn = host.confirm ?? ((t: string) => confirm(t)), promptFn = host.prompt ?? ((t: string) => prompt(t));
   const owner = SyncOwner.of(w);
   const sec = h("div", { className: "sync" });
@@ -523,7 +525,13 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const generation = st.generation;
     let r: Response;
     try {
-      r = await f("/api/sync/v1/delete", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation, account }) });
+      // (it may ask the person to confirm their sign-in first: nothing is deleted before they do)
+      const a = await send(account, () => ({ url: "/api/sync/v1/delete", init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation, account }) } }));
+      if (a.kind !== "answer") {
+        note = a.kind === "cancelled" ? "Nothing was deleted" : "Signed in as another account: nothing was deleted";
+        return poll.request();
+      }
+      r = a.response;
     } catch {
       return lost(generation, account, mark);
     }

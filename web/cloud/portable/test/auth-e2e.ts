@@ -179,6 +179,28 @@ ok((await login("not an email", "x".repeat(20))).status === 200, "a malformed ad
 for (let i = 0; i < 10; i++) await login("victim@example.org", "guess " + i + "x".repeat(10));
 ok((await login("victim@example.org", "guess again xxxxxxxx")).status === 429, "10 failures for one address lock it: the next attempt is refused (429), unknown address and all");
 ok((await login(ADMIN, adminPw)).status === 303, "another address isn't locked by it");
+// (a password just typed is a confirmed sign-in, for 15 minutes (cloud/auth/sensitive.ts); the window a page opens to
+// confirm it ends on a page of its own, and the session this browser held is ended, as core's re-authentication does)
+{
+  const SES = "__Host-sb_session", rows = () => Number((db.query("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n);
+  const sessionNow = async (c: string) => { const r = await get("/api/share/session", c); return { status: r.status, ...((await r.json()) as { confirmed_ago_ms?: number | null; fresh_left_ms?: number }) }; };
+  const c0 = cookieOf(await login(ADMIN, adminPw), SES)!;
+  const n0 = await sessionNow(c0);
+  ok(n0.status === 200 && n0.confirmed_ago_ms! < 60_000 && n0.fresh_left_ms! > 13 * 60_000 && n0.fresh_left_ms! <= 15 * 60_000, "a password sign-in is confirmed for 15 minutes " + JSON.stringify(n0));
+  db.query("UPDATE sessions SET reauth_ms = reauth_ms - 3600000, fresh_until = fresh_until - 3600000").run();
+  ok((await sessionNow(c0)).fresh_left_ms === 0, "an hour later it isn't");
+  const PID = "Ab0_-Ab0_-Ab0_-Ab0_-Ab";
+  const form = await (await get(`/auth/login?reauth=1&popup=${PID}`, c0)).text();
+  ok(/type="password"/.test(form) && /name="confirming" value="1"/.test(form) && !form.includes(PID), "signed in, the confirming window still asks for the password; the dialog's id isn't kept");
+  ok(!/name="confirming"/.test(await (await get("/auth/login", c0)).text()), "an ordinary sign-in page isn't a confirming one");
+  const before = rows();
+  const bad = await post("/auth/login", { email: ADMIN, password: "not the password at all", confirming: "1" }, c0);
+  ok(/name="confirming" value="1"/.test(await bad.text()) && !cookieOf(bad, SES) && rows() === before && (await sessionNow(c0)).fresh_left_ms === 0, "a wrong password confirms nothing, ends nothing, and asks again");
+  const done = await post("/auth/login", { email: ADMIN, password: adminPw, confirming: "1" }, c0);
+  const c1 = cookieOf(done, SES)!, said = await done.text();
+  ok(done.status === 200 && /You can close this window/.test(said) && !/<script/.test(said) && (await sessionNow(c1)).fresh_left_ms! > 13 * 60_000, "the password again: confirmed, on a page that says to close the window");
+  ok(rows() === before && (await sessionNow(c0)).status === 401, "the session it replaces is ended, so confirming often never reaches the limit on sessions");
+}
 
 // ---- cross-site
 ok((await post("/auth/login", { email: ADMIN, password: adminPw }, "", "https://evil.example")).status === 403, "a sign-in from another origin is refused");

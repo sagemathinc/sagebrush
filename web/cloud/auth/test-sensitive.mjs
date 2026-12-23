@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript-api";
 import { AUTH_SKEW_MS } from "../fleet/writers.ts";
 import { FRESH_DEFAULT_MS, FRESH_MAX_MS } from "./fresh-grant.ts";
-import { ADMIN_MAX_AGE_MS, FRESH_SKEW_MS, freshCovers, requireFresh, SENSITIVE, sensitiveAction } from "./sensitive.ts";
+import { ACCOUNT_HEADER, ADMIN_MAX_AGE_MS, FRESH_SKEW_MS, freshCovers, judge, requireFresh, SENSITIVE, sensitiveAction } from "./sensitive.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 let failures = 0, count = 0;
@@ -109,7 +109,7 @@ const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(joi
   const calls = (re) => sources.filter(({ f }) => f !== "web/cloud/auth/sensitive.ts").flatMap(({ f, text }) => { const n = [...text.matchAll(re)].length; return n ? [`${f} ${n}`] : []; }).sort();
   const gates = calls(/\brequireFresh\(/g), judges = calls(/\bfreshCovers\(/g);
   ok(JSON.stringify(gates) === JSON.stringify(["web/cloud/fleet/pairing.ts 1", "web/cloud/fleet/person.ts 1", "web/cloud/share/grants.ts 1", "web/cloud/site/src/admin/lti.ts 1", "web/cloud/sync/server.ts 1"]), "requireFresh is called once in each router that serves a sensitive action", gates);
-  ok(JSON.stringify(judges) === JSON.stringify(["web/cloud/fleet/person.ts 1"]), "freshCovers is called only by the gate and the fleet's check at the write (reauthCovers)", judges);
+  ok(JSON.stringify(judges) === JSON.stringify(["web/cloud/fleet/person.ts 1", "web/cloud/share/server.ts 1"]), "freshCovers is called only by the gate, the fleet's check at the write (reauthCovers) and the session's own answer (/api/share/session)", judges);
   // (the census on fixtures: each way of naming a new route is seen, and what isn't a route isn't)
   for (const src of ['if (p === "/api/x/v1/keys") {}', "if (p === `/api/x/v1/tokens`) {}", "p.startsWith(`/api/billing/${id}`)", "const path = `/api/projects/${projectId}/keys`;", "f(`/api/projects/${a}/files/${b}/purge?x=1`)", 'const path = "/api/projects/" + (id + "/members");', String.raw`/^\/api\/x\/([a-z]+)\/purge$/.exec(p)`, 'const P = "/admin/members";'])
     ok(pathsIn("x.ts", src).length === 1 && !covered(pathsIn("x.ts", src)[0]), `the census sees a new route: ${src}`, pathsIn("x.ts", src));
@@ -117,6 +117,7 @@ const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(joi
     ok(pathsIn("x.ts", src).length === 0, `the census passes over: ${src}`, pathsIn("x.ts", src));
 }
 
+const asked = (method, account) => ({ method, headers: new Headers(account === undefined ? {} : { [ACCOUNT_HEADER]: account }) });
 // ---- the gate, for every action in turn (a new one needs only its line in the table)
 {
   const now = 1_800_000_000_000, H = 3600_000;
@@ -131,7 +132,7 @@ const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(joi
   ok(JSON.stringify(table) === JSON.stringify(want), "SENSITIVE is exactly this table", table);
   for (const a of SENSITIVE) {
     const m = a.methods === "*" ? "GET" : a.methods[0], window = a.max_age_ms ?? FRESH_DEFAULT_MS;
-    const gate = (reauthMs, freshUntil, method = m, path = a.example) => requireFresh(method, path, { reauthMs, freshUntil }, now);
+    const gate = (reauthMs, freshUntil, method = m, path = a.example) => requireFresh(asked(method), path, { reauthMs, freshUntil, accounts: ["me", "hash-of-me"] }, now);
     ok(sensitiveAction(m, a.example) === a && SENSITIVE.filter((b) => b.path.test(a.example)).length === 1, `${a.id}: its example is its own path, and no other action's`);
     ok(gate(now - window, now - window + FRESH_DEFAULT_MS) === null, `${a.id}: a sign-in exactly ${window} ms old, inside its grant, passes`);
     const stale = [
@@ -147,9 +148,22 @@ const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(joi
     // (a long grant: 2 hours in, a fleet or key write passes, and an admin's action needs a new sign-in)
     ok((gate(now - 2 * H, now + 22 * H) === null) === (a.max_age_ms === undefined), `${a.id}: 2 hours into a 24-hour grant ${a.max_age_ms === undefined ? "passes" : "is refused"}`);
     if (a.max_age_ms !== undefined) ok(gate(now - window - 1, now + H)?.status === 401, `${a.id}: a sign-in ${window + 1} ms old is refused, whatever its grant`);
+    // (the account the page showed: another's is refused before the sign-in is judged, so nobody is asked to confirm for
+    //  it; either name of the session's own passes on; none at all is refused where the action asks for one)
+    const as = async (account, fresh, action = a) => {
+      const r = judge(action, asked(m, account), { reauthMs: fresh ? now - 1000 : null, freshUntil: fresh ? now + 1000 : null, accounts: ["me", "hash-of-me"] }, now);
+      return r === null ? "passes" : `${r.status} ${(await r.json()).error}`;
+    };
+    const strict = { ...a, names_account: true }, loose = { ...a, names_account: undefined };
+    for (const fresh of [true, false]) {
+      const judged = fresh ? "passes" : "401 fresh_auth_required", when = fresh ? "a confirmed sign-in" : "a sign-in not confirmed";
+      for (const wrong of ["another", "", "me, me", "ME"]) ok((await as(wrong, fresh)) === "409 account_mismatch", `${a.id}: ${when}, for the account ${JSON.stringify(wrong)}: 409 account_mismatch`, await as(wrong, fresh));
+      for (const own of ["me", "hash-of-me"]) ok((await as(own, fresh, strict)) === judged && (await as(own, fresh, loose)) === judged, `${a.id}: ${when}, for ${own}: ${judged}`);
+      ok((await as(undefined, fresh, strict)) === "400 account_required" && (await as(undefined, fresh, loose)) === judged, `${a.id}: ${when}, no account named: refused where the action asks for one, else ${judged}`);
+    }
     if (a.methods !== "*") ok(gate(null, null, "GET") === null, `${a.id}: a read of the same path isn't the action`);
   }
-  ok(requireFresh("POST", "/api/fleet/v1/pairings/lookup", { reauthMs: null, freshUntil: null }, now) === null, "a path that isn't an action passes with no confirmed sign-in");
+  ok(requireFresh(asked("POST", "another"), "/api/fleet/v1/pairings/lookup", { reauthMs: null, freshUntil: null, accounts: ["me"] }, now) === null, "a path that isn't an action passes with no confirmed sign-in, whatever account it names");
   ok(ADMIN_MAX_AGE_MS === 300_000 && SENSITIVE.filter((a) => a.id.startsWith("admin.")).every((a) => a.max_age_ms === ADMIN_MAX_AGE_MS), "every admin action needs a sign-in at most 5 minutes old");
   ok(FRESH_SKEW_MS === AUTH_SKEW_MS, "the skew is the fleet's");
   ok(freshCovers({ reauthMs: now, freshUntil: now }, now) && !freshCovers({ reauthMs: now, freshUntil: now }, now + 1), "a grant covers its last millisecond and no more");

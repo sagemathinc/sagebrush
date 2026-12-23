@@ -18,7 +18,13 @@ export interface SensitiveAction {
   readonly example: string;
   /** the sign-in is at most this old (ms), however long the session's grant is */
   readonly max_age_ms?: number;
+  /** the request must name the account its page showed (ACCOUNT_HEADER); without this, a name is checked when sent */
+  readonly names_account?: true;
 }
+
+/** The account a page showed when the person chose the action (web/auth-client/request.ts sends it): confirming a sign-in
+ * may switch accounts, and the action is then the other account's to refuse, not to carry out. */
+export const ACCOUNT_HEADER = "x-sagebrush-account";
 
 /** Actions on other people's accounts: a sign-in at most 5 minutes old, whatever the person chose. */
 export const ADMIN_MAX_AGE_MS = 300_000;
@@ -59,10 +65,29 @@ export const freshRefusalBody = (a: SensitiveAction) =>
   ({ error: "fresh_auth_required", action: a.id, max_age_ms: a.max_age_ms ?? FRESH_DEFAULT_MS, reauth: "/auth/login?reauth=1" });
 /** The one refusal: 401 fresh_auth_required. */
 export const freshRefusal = (a: SensitiveAction): Response =>
-  new Response(JSON.stringify(freshRefusalBody(a)), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  refuse(401, freshRefusalBody(a));
 
-/** The gate: null when the request isn't a sensitive action or its session's grant covers it, else the refusal. */
-export function requireFresh(method: string, pathname: string, s: FreshSession, now: number): Response | null {
-  const a = sensitiveAction(method, pathname);
-  return a === null || freshCovers(s, now, a.max_age_ms) ? null : freshRefusal(a);
+const refuse = (status: number, body: object) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+
+/** What a request is judged by: its method, and the account it names. */
+export interface Asked { readonly method: string; readonly headers: { get(name: string): string | null } }
+/** The request's session: its confirmed sign-in, and every name a page may know its account by (its id; its hash). */
+export interface GateSession extends FreshSession { readonly accounts: readonly string[] }
+
+/** One action's judgement: the account first, so that no page asks somebody to confirm for another's action, then the
+ * sign-in. Null when both hold. */
+export function judge(a: SensitiveAction, req: Asked, s: GateSession, now: number): Response | null {
+  const named = req.headers.get(ACCOUNT_HEADER);
+  if (named === null) {
+    // (a page from before this check, still open)
+    if (a.names_account) return refuse(400, { error: "account_required", message: "This page is out of date: reload it, then try again. Nothing was changed." });
+  } else if (!s.accounts.includes(named)) return refuse(409, { error: "account_mismatch", message: "This page was for another account than the one signed in now. Nothing was changed." });
+  return freshCovers(s, now, a.max_age_ms) ? null : freshRefusal(a);
+}
+
+/** The gate: null when the request isn't a sensitive action or passes its judgement, else the refusal. */
+export function requireFresh(req: Asked, pathname: string, s: GateSession, now: number): Response | null {
+  const a = sensitiveAction(req.method, pathname);
+  return a === null ? null : judge(a, req, s, now);
 }

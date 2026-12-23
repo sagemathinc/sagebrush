@@ -18,9 +18,9 @@ export const CHANNEL = "sb-fresh-auth";
 
 /** The refusal's body, as the server sends it. */
 export interface Refusal { readonly action: string; readonly max_age_ms: number }
-/** What the server says of this page's session, in durations, so the two clocks needn't agree: the account, how long ago
- * its sign-in was confirmed (null: never), and how much longer that counts (0: it doesn't). */
-export interface SessionNow { readonly account: string; readonly confirmedAgoMs: number | null; readonly freshLeftMs: number }
+/** What the server says of this page's session, in durations, so the two clocks needn't agree: every name
+ * its account goes by (its id; its hash), how long ago its sign-in was confirmed (null: never), and how much longer that counts (0: it doesn't). */
+export interface SessionNow { readonly accounts: readonly string[]; readonly confirmedAgoMs: number | null; readonly freshLeftMs: number }
 export type Asked = "confirmed" | "cancelled" | "other-account";
 
 /** The dialog, as the page draws it. `closed` is called when the person closes it; `recheck` when they come back. */
@@ -53,7 +53,7 @@ async function refusalOf(r: Response): Promise<Refusal | null> {
 
 /** Whether a session is `account`'s with a sign-in recent enough for `q`. */
 export const covers = (s: SessionNow, account: string, q: Refusal): boolean =>
-  s.account === account && s.freshLeftMs > 0 && s.confirmedAgoMs !== null && s.confirmedAgoMs <= q.max_age_ms;
+  s.accounts.includes(account) && s.freshLeftMs > 0 && s.confirmedAgoMs !== null && s.confirmedAgoMs <= q.max_age_ms;
 
 export type Outcome = { readonly kind: "answer"; readonly response: Response } | { readonly kind: "cancelled" } | { readonly kind: "other-account" };
 
@@ -83,7 +83,7 @@ export function requester(d: Deps) {
           again = false;
           const s = await d.session().catch(() => null);
           if (done) return;
-          if (s && s.account !== account) return end("other-account");
+          if (s && !s.accounts.includes(account)) return end("other-account");
           if (s && covers(s, account, refusal)) return end("confirmed");
         } while (again);
         asking = false;
