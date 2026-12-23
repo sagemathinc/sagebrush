@@ -580,6 +580,44 @@ async function nearEnd(db, account, ends) {
   await mf.dispose();
 }
 
+// ---- the same, the session's end moved elsewhere and picked up by the document's alarm: the alarm renews no lease, so the
+// next message, however soon after it, is refused the same way and writes nothing
+{
+  const { mf, db, socket, post, hello } = await setup({ SYNC_TEST_LEASE_MS: "1500", SYNC_TEST_RECHECK_MS: "1000" });
+  const X = crypto.randomUUID();
+  const long = await session(db, X, 3600);
+  await post(long, "/api/sync/v1/enable", {});
+  const a = await socket(long);
+  await hello(a, "device-lm-aaaa");
+  const doc = "5555cccc9999";
+  await a.ask(batch(doc, 1, [[1, pid(1, "clientLM01"), [], "seed"]], { kind: "board" }));
+  const short = await session(db, X, 4);
+  const b = await socket(short);
+  await hello(b, "device-lm-bbbb");
+  const d = await socket(short, SITE, `/api/sync/v1/doc/${hashOf(X)}/${doc}?ticket=${(await b.ask({ t: "ticket", doc })).ticket}`);
+  const got = [];
+  d.ws.addEventListener("message", (e) => got.push(JSON.parse(e.data)));
+  ok((await d.ask({ t: "doc_claim", doc, epoch: 1, client: "clientLM02" }))?.t === "ack", "(a document socket of a session about to end, its client claimed)");
+  const ns = await mf.getDurableObjectNamespace("SYNC_DOC");
+  const stub = ns.get(ns.idFromName(`doc:${hashOf(X)}:${doc}`));
+  const end = async () => (await stub.testSockets()).find((s) => s.session === sessionHash(short))?.end;
+  const was = await end();
+  await db.prepare("UPDATE sessions SET abs_expires = ?2 + 86400, last_used = ?2, expires = ?2 + idle_s WHERE token_hash = ?1").bind(sessionHash(short), nowS()).run();
+  let now = was;
+  for (let i = 0; i < 200 && now === was; i++) {
+    await sleep(50);
+    now = await end();
+  }
+  ok(now > was, `the document's alarm picked up the moved end (${now - was} ms later)`);
+  const n = got.length;
+  d.send({ ...batch(doc, 1, [[1, pid(2, "clientLM02"), [pid(1, "clientLM01")], "late"]]), fgen: { clientLM02: 0 }, req: 7005 });
+  await d.whenClosed();
+  ok(d.closed === 4411 && !got.slice(n).some((m) => m.t === "revoked" || m.req === 7005), `a write right after it, the lease run out: closed to connect again, not as revoked, and not answered (${d.closed}; ${JSON.stringify(got.slice(n)).slice(0, 200)})`);
+  const next = await a.ask(batch(doc, 1, [[2, pid(3, "clientLM01"), [pid(1, "clientLM01")], "next"]]));
+  ok(next?.batch?.seq === 2, `and nothing was written: the document's next batch is its second (${JSON.stringify(next)?.slice(0, 160)})`);
+  await mf.dispose();
+}
+
 // ---- the local plan, fail closed
 for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above the storage allowance", JSON.stringify({ storage_bytes: 10, max_file_bytes: 20, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1000 } })]]) {
   const { mf, db, post } = await setup({ SYNC_PLAN: plan });

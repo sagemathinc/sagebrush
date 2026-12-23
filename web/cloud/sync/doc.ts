@@ -2509,7 +2509,8 @@ export class SyncDoc extends DurableObject<SyncEnv> {
   /**
    * The alarm's part for sockets: each one whose stored end has come is checked against D1 once (activity elsewhere
    * may have moved it); still live, it keeps the new end; gone, it closes as revoked; D1 unable to say, it closes to
-   * connect again.  Never a touch: an alarm isn't anyone's activity.
+   * connect again.  Never a touch: an alarm isn't anyone's activity.  Nor a recheck: the lease isn't renewed here, so
+   * `checked` stays, and a message after a quiet time still meets recheck() and its lease.
    */
   private async sweepSockets(now: number): Promise<void> {
     // (tests only: the alarm held off sockets, to show the send and receive checks stand without it)
@@ -2521,7 +2522,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
       const t = Date.now();
       if (r === "gone") this.end(ws, "session ended");
       else if (r === "unknown" || pastEnd(r, t)) ws.close(SESSION_CHECK_DUE, "session check due");
-      else ws.serializeAttachment({ ...att, checked: t, session_expires: r } satisfies SocketAtt);
+      else ws.serializeAttachment({ ...att, session_expires: r } satisfies SocketAtt);
     }
   }
 
