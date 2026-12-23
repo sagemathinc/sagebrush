@@ -79,7 +79,7 @@ class S(str): pass
 
 
 for l, x in [("two", io.StringIO("ab\ncd\n")), ("no end", io.StringIO("ab")), ("empty", io.StringIO("")), ("blank", io.StringIO("\n")), ("crlf", io.StringIO("a\r\n")), ("bytes", io.BytesIO(b"a\n")), ("none", None), ("int", R(3)), ("bytes2", R(b"q\n")), ("no readline", NR()), ("raises", R(ValueError("v"))), ("eof", R(EOFError())), ("sub", R(S("ab\n"))), ("textio", io.TextIOWrapper(io.BytesIO(b"x y\nz"))), ("empty bytes", R(b""))]:
-    print(l, ascii(w(x)), ascii(w(x, "p? ")) if l not in ("raises",) else "")
+    print(l, ascii(w(x)), ascii(w(x, "p? ")) if l != "raises" else "once")
 
 class Log:
     def __init__(self, name, error=None):

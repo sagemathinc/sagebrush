@@ -701,7 +701,7 @@ none ('RuntimeError', 'lost sys.stdin', '') ('RuntimeError', 'lost sys.stdin', '
 int ('TypeError', 'object.readline() returned non-string', '') ('TypeError', 'object.readline() returned non-string', 'p? ')
 bytes2 (b'q', '') (b'q', 'p? ')
 no readline ('AttributeError', "'NR' object has no attribute 'readline'", '') ('AttributeError', "'NR' object has no attribute 'readline'", 'p? ')
-raises ('ValueError', 'v', '') 
+raises ('ValueError', 'v', '') once
 eof ('EOFError', '', '') ('EOFError', '', 'p? ')
 sub ('ab', '') ('ab', 'p? ')
 textio ('x y', '') ('z', 'p? ')
