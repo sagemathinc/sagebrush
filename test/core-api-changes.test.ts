@@ -159,11 +159,33 @@ test("--check's ledger: the removal entries are exactly the recorded removals, w
   assert.ok(C.checkErrors(rec, withMember({}), [removal({ old: "(function)" })], consts, 100).some((e: string) => /says \(function\)/.test(e)));
 });
 
+// (a pull request adds its removals' entries and leaves core-api-surface.json to master's stamp, so the ledger is read as
+// --check reads it: against the surface the stamp will make, each unrecorded removal's own name gone from it)
+function ledgerAsStamped(surface: any, changes: any[]): string[] {
+  const gen = structuredClone(surface);
+  for (const c of changes) {
+    if (c.new !== "(absent)" || Object.hasOwn(surface.removed ?? {}, c.name)) continue;
+    const m = Object.keys(gen.modules).filter((k) => c.name.startsWith(k + ".")).sort((x, y) => y.length - x.length)[0];
+    const parts = m === undefined ? [] : c.name.slice(m.length + 1).split(".");
+    const last = parts.pop();
+    let names = m === undefined ? undefined : gen.modules[m].names;
+    for (const p of parts) names = names?.[p]?.members;
+    if (names && last !== undefined) delete names[last];
+  }
+  const { api, problems } = C.merge(surface, gen, surface.level + 1, changes);
+  return [...problems, ...C.ledgerErrors(api, changes)];
+}
+
 test("the tree's own ledger: core-api-changes.json's removals are core-api-surface.json's recorded ones", () => {
   const fs = require("node:fs");
   const surface = JSON.parse(fs.readFileSync(join(ROOT, "core-api-surface.json"), "utf8"));
   const changes = C.readChanges(fs.readFileSync(join(ROOT, "core-api-changes.json"), "utf8"));
-  assert.deepEqual(C.ledgerErrors(surface, changes), []);
+  assert.deepEqual(ledgerAsStamped(surface, changes), []);
+  // (an entry whose name the surface never had, or with another kind, is still an error, before the stamp too)
+  const more = (name: string, old: string) => ledgerAsStamped(surface, [...changes, { name, old, new: "(absent)", reason: "r", pr: 1 }]);
+  assert.match(more("pathlib.PurePath.no_such_member", "(function)").join("\n"), /the removal of pathlib\.PurePath\.no_such_member is not one the surface recorded/);
+  assert.notDeepEqual(more("pathlib.PurePath.joinpath", "(module)"), []);
+  assert.deepEqual(more("pathlib.PurePath.joinpath", "(function)"), []);
   assert.ok(Object.keys(surface.removed ?? {}).length >= 2, "the 3.14.10 pathlib removals are recorded");
 });
 
