@@ -60,7 +60,7 @@ for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
 # not one: R has no function of that name, ??x is ? of ?x)
 HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
 # (array(, 2) is array(NA, 2), setNames(, x) is setNames(x, x), and subset(d, , b) leaves the condition out: R 4.5.3)
-EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset"} | _T_F_DISTRIBUTIONS | HELP_FORMS
+EMPTY_ARGS = {"[", "[[", "outer", "%o%", "list", "library", "require", "array", "setNames", "subset"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
@@ -71,7 +71,8 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
-LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
+# (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
+LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
@@ -84,6 +85,9 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
+# (the calls whose empty argument, a `...`'s too, is a subscript that takes everything)
+SUBSCRIPTS = ("[", "[[")
+_FORCES_SUBSCRIPT = frozenset(("Date", "factor", "difftime"))
 # (a context that is a call inside R's own code: the message is given without a call)
 INSIDE_R = object()
 
@@ -741,6 +745,8 @@ class Session:
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
                             expr, mode = self._arg(e, order[i]), "eval"
+                            if type(expr) is Sym and e.fn.name in SUBSCRIPTS and self._no_subscript(expr, done[0][1]):
+                                expr = MISSING
                             continue
                         if order != list(range(len(e.args))):
                             done = _in_call_order(e, order, done)
@@ -830,6 +836,23 @@ class Session:
             self.depth = depth0
             self._eval_level -= 1
             self.stacks.pop()
+
+    def _no_subscript(self, symbol, x):
+        """Whether x[symbol] is x[]: symbol is a formal of the function running that got no argument, or got one that
+        is such a formal of its caller (R 4.5.3: f <- function(x, i) x[i]; f(1:3) is 1 2 3).  Where x's class has a
+        method, a data frame's apart, the method forces it, an error."""
+        if getattr(x, "attrs", None) and "class" in x.attrs and _FORCES_SUBSCRIPT.intersection(x.attrs["class"].data):
+            return False
+        name, frame, seen = symbol.name, self.frame, set()
+        while frame is not None and (frame, name) not in seen:
+            seen.add((frame, name))
+            value = frame.bindings.get(name)
+            if value is MISSING:
+                return True
+            if not isinstance(value, _Promise) or not isinstance(value.expr, Sym):
+                return False
+            name, frame = value.expr.name, value.env
+        return False
 
     def _arg(self, e, i):
         return e.args[i][1]
@@ -1454,10 +1477,11 @@ class Session:
         lv = st["levels"][k]
         if lv.fn.name in ("$", "@"):
             raise NotSupported("a user's own `%s%s`" % (lv.fn.name, "<-" if what == "set" else ""))
-        rest = lv.args[1:]
+        rest = [(tag, MISSING if a is EMPTY_DOT else a) for tag, a in lv.args[1:]]
         value = [("value", st["new"])] if what == "set" else []
         shown = Lang(Sym(lv.fn.name + "<-") if what == "set" else lv.fn, [(None, sym("*tmp*"))] + st["written"][k].args[1:] + value)
-        first = (lv.args[0][0], _Literal(st["objs"][k]))
+        # (the object is the first argument, its own tag dropped: foo(y = a, 5) <- 2 is `foo<-`(a, 5, value = 2), R 4.5.3)
+        first = (None, _Literal(st["objs"][k]))
         return ShownCall(f, [first] + rest + [(n, _Literal(v)) for n, v in value], shown)
 
     def _replace(self, e, st, val, konts):
@@ -1570,7 +1594,8 @@ class Session:
                 # ($'s name is taken as written, never evaluated: x$y <- v names the column y)
                 st["args"].append((None, chr_([_dollar_name(a)])))
                 continue
-            if a is MISSING:
+            if a is MISSING or st["levels"][k].fn.name in SUBSCRIPTS and (
+                    a is EMPTY_DOT or type(a) is Sym and self._no_subscript(a, st["objs"][k])):
                 st["args"].append((st["levels"][k].args[j][0], MISSING))
                 continue
             st["at"] = (k, j)
@@ -1698,7 +1723,7 @@ class Session:
         if name in ("with", "transform", "subset") and self.frame is not None:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
-        args = self._expand_dots(e.args, builtin=True)
+        args = self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN";
             # and the expanded call keeps the call as written, which an error raised while its arguments run names:
