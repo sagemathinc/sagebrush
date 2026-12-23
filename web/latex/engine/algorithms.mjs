@@ -49,7 +49,7 @@ export function exclusions(source, events = []) {
   }
   const options = /%[^\n]*|\\(?:usepackage|RequirePackage)\s*\[[^\]\\]*\]\s*\{([^{}]*)\}|\\PassOptionsToPackage\s*\{[^{}]*\}\s*\{([^{}]*)\}/g;
   for (const m of source.matchAll(options)) {
-    if (m[0][0] !== "%") for (const name of (m[1] || m[2]).split(",")) if (algorithmPackages.has(name.trim())) excluded.add(name.trim());
+    if (m[0][0] !== "%") for (const name of (m[1] ?? m[2]).split(",")) if (algorithmPackages.has(name.trim())) excluded.add(name.trim());
   }
   const custom = /%[^\n]*|\\(?:alg(?:new|renew|def|language)|floatname|floatstyle|restylefloat)|\\(?:renewcommand\*?\s*(?:\{\s*)?|def\s*)\\(?:algorithmic[a-z]+|thealgorithm)|\\(?:setcounter|addtocounter|stepcounter|refstepcounter)\s*\{algorithm\}/g;
   for (const m of source.matchAll(custom)) if (m[0][0] !== "%") return new Set(["algorithm", "algorithmic", "algpseudocode"]);

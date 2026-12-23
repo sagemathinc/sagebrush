@@ -5060,6 +5060,34 @@ class Polynomial_ff:
         except (TypeError, ValueError, ZeroDivisionError):
             return None
 
+    def _common(self, b, resultant=False):
+        """self and b in their canonical common parent, for the methods
+        (gcd, resultant, ...) where Sage coerces both arguments; no such
+        parent is Sage's TypeError, never a polynomial taken for zero.
+
+        EXAMPLES::
+
+            sage: x = GF(7)['x'].gen(); f = x^2 + 3; g = ZZ['x'].gen() + 1
+            sage: f.gcd(g), f.lcm(g), f.xgcd(g)[0], f.resultant(g), f.subresultants(g)
+            (1, x^3 + x^2 + 3*x + 3, 1, 4, [4])
+            sage: x.subresultants(ZZ['x'](3)), x.subresultants(g)
+            ([], [1])
+            sage: f.resultant(QQ['x'].gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+        """
+        try:
+            a, c = self._pair(b, "+")
+        except TypeError:
+            c = None
+        if c is None:
+            theirs = repr(type(b)) if b is None or isinstance(b, str) else _parent_name(b)
+            if resultant and isinstance(self._ring._base, FiniteField_ext):
+                raise TypeError("no canonical coercion from %s to %r" % (theirs, self._ring))
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._ring, theirs))
+        return a, c
+
     def _pair(self, b, op, rev=False):
         """Find a common parent before converting a scalar. Explicit
         conversion into the base can also reduce rationals and lift
@@ -5278,16 +5306,39 @@ class Polynomial_ff:
                 w = _engine_bin_op("nmod_poly_powmod", p, b, ew, mod)
                 if w is not None:
                     return _from_words(self._ring, w[0])
+        elif e > 1 and _flen(b) > 1:
+            j = self._power_degree(e)
+            if j:
+                from _sage_poly import _admit_terms
+                _admit_terms(j * e + 1, "A power of degree %d of a polynomial" % (j * e))
         while e:
             if e & 1:
                 r = r * b
                 if mod is not None:
                     r = r % mod
-            b = b * b
-            if mod is not None:
-                b = b % mod
             e >>= 1
+            if e:
+                b = b * b
+                if mod is not None:
+                    b = b % mod
+        if mod is None and _flen(r) > 1:
+            # (over Z/nZ a product of nilpotent and other terms can pass _power_degree's lower bound)
+            from _sage_poly import _admit_terms
+            _admit_terms(_flen(r), "A power of degree %d of a polynomial" % (_flen(r) - 1))
         return r
+
+    def _power_degree(self, e):
+        """A j with deg self^e >= j e: the degree over a domain; over Z/nZ
+        the degree too when the leading coefficient's e-th power is not 0,
+        else the largest index of a coefficient not nilpotent (modulo the
+        nilpotents Z/nZ has none: the highest such term's powers stay)."""
+        B = self._ring._base
+        if isinstance(B, IntegerModRing_) and not B._is_gf:
+            if self._c[-1] ** e:
+                return _flen(self) - 1
+            k = B._n.bit_length()
+            return next((j for j in range(len(self._c) - 1, 0, -1) if self._c[j] ** k), 0)
+        return _flen(self) - 1 if self._ring.is_integral_domain() else 0
 
     def quo_rem(self, b):
         """(q, r) with self = q b + r, deg r < deg b.
@@ -5451,8 +5502,8 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 - 1).gcd(x^2 + 3*x + 2)
             x + 1
         """
-        a, b = self, self._coerce(b)
-        B = self._ring._base
+        a, b = self._common(b)
+        B = a._ring._base
         p = _engine_prime(B) if b is not None and isinstance(B, IntegerModRing_) else None
         la, lb = (_flen(a), _flen(b)) if p else (0, 0)
         if la and lb:
@@ -5460,8 +5511,8 @@ class Polynomial_ff:
                 # in Rust (engine/arith nmod_poly: Euclid's algorithm or the half-gcd)
                 r = _engine_bin("nmod_poly_gcd", p, a, b)
                 if r is not None:
-                    return _from_words(self._ring, r[0])
-                return Polynomial_ff(self._ring, _engine_coeffs(B, _engine_poly("gcd", p, a._c, b._c)))
+                    return _from_words(a._ring, r[0])
+                return Polynomial_ff(a._ring, _engine_coeffs(B, _engine_poly("gcd", p, a._c, b._c)))
         while b:
             a, b = b, a % b
         return a.monic()
@@ -5474,8 +5525,8 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; g, s, t = (x^2 + 1).xgcd(x + 3); g, s*(x^2 + 1) + t*(x + 3) == g
             (1, True)
         """
-        R = self._ring
-        r0, r1 = self, self._coerce(b)
+        r0, r1 = self._common(b)
+        R = r0._ring
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
         while r1:
@@ -5496,8 +5547,8 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 - 1).lcm(x + 1)
             x^2 + 6
         """
-        b = self._coerce(b)
-        return (self * b // self.gcd(b)).monic()
+        a, b = self._common(b)
+        return (a * b // a.gcd(b)).monic()
 
     def inverse_mod(self, m):
         """self^-1 modulo m.
@@ -5574,8 +5625,8 @@ class Polynomial_ff:
             a
         """
         self._need_field("the resultant")
-        a, b = self, self._coerce(other)
-        B = self._ring._base
+        a, b = self._common(other, resultant=True)
+        B = a._ring._base
         if not a or not b:
             return B.zero()
         p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
@@ -6070,13 +6121,29 @@ class Polynomial_ff:
             [2, x + 1]
             sage: (x^2 + 1).subresultants(x^2 + 1)
             []
+
+        A zero polynomial in either place is Sage's pseudo-division error (it
+        silently returned [])::
+
+            sage: x.subresultants(R(0))
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+            sage: R(0).subresultants(x)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+            sage: x.subresultants(R(3))
+            []
         """
         self._need_field("subresultants")
-        f, g = self, self._coerce(other)
+        f, g = self._common(other)
+        if not f or not g:
+            raise ZeroDivisionError("Pseudo-division by zero is not possible")
         if f.degree() < g.degree():
             f, g = g, f
         m, n = f.degree(), g.degree()
-        B = self._ring._base
+        B = f._ring._base
         from _sage_ffmat import matrix
         out = []
         for j in range(n):
@@ -6088,7 +6155,7 @@ class Polynomial_ff:
             for i in range(j + 1):
                 M = matrix(B, N, N, [x for r in rows for x in (r[:N - 1] + [r[L - 1 - i]])])
                 c.append(M.det())
-            s = Polynomial_ff(self._ring, c)
+            s = Polynomial_ff(f._ring, c)
             if s:
                 out.append(s)
         return out

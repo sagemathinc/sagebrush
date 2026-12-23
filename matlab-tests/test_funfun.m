@@ -71,6 +71,8 @@ show(r8(quad(@(x) exp(x), 1, 0, 1e-12)));
 show(r8(quad(@(x) abs(x - 1/3), 0, 1, 1e-12)));
 show(r8(quad(@(x) sqrt(x), 0, 1, 1e-12)));
 show(r8(quad(@(x) log(1 + x) ./ (1 + x.^2), 0, 1, 1e-12)));
+show(r8(quad(@(x) exp(x), 0, 1, 0)));
+show(r8(quad(@(x) exp(1.5*x), -0.5, 1, 0)));
 show(quad(@(x) x, 2, 2));
 % integral and quadgk (to 10 digits with tight tolerances)
 t = {'AbsTol', 1e-14, 'RelTol', 1e-12};
