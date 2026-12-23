@@ -252,7 +252,7 @@ def _snan_read(s, N, real, inverse):
     return _snan(s[..., :k].real) or (kk > 1 and _snan(s[..., 1:kk].imag))
 
 
-def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False, like=None, src=None):
+def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False, like=None, src=None, scale=None):
     a = _asarray(a)
     # (src: the input before hfft's conjugate, whose bits tell a signaling NaN)
     src = a if src is None else src
@@ -296,7 +296,9 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     else:
         real_type = _F64
     unit = (norm == "forward") if inverse else (norm is None or norm == "backward")
-    single = not unit and adt == (_F32 if real and not inverse else _C64)
+    # scipy.fft passes the scale for the entire transform on one axis, and
+    # uses the single-precision kernel even when that scale is unity.
+    single = (not unit or scale is not None) and adt == (_F32 if real and not inverse else _C64)
     if real and inverse:
         loop = _F32 if single else _F64
         dtype = real_type
@@ -307,7 +309,7 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     cast = adt in (_F32, _C64) and not single
     snan_cast = False
     round_real = real_type.type if real_type != _F64 else float
-    s = float(_scale(norm, n, inverse, round_real))
+    s = float(_scale(norm, n, inverse, round_real) if scale is None else round_real(scale))
     # (the ufunc's checks, in NumPy's order: out writeable, the input's type, then the result's cast to out)
     if out is not None:
         _np._out_writeable(out)
@@ -494,22 +496,55 @@ def _axes(a, s, axes, inverse_real=False):
     return [a.shape[ax] if n == -1 else n for n, ax in zip(s, axes)], axes
 
 
-def _complex_nd(transform, a, s, axes, norm, out):
+def _transform_nd(transform, a, s, axes, norm, out):
     a = _asarray(a)
+    explicit = s is not None
     s, axes = _axes(a, s, axes)
-    for n, ax in reversed(list(zip(s, axes))):
-        a = transform(a, n, ax, norm, out)
+    if transform is rfft:
+        # rfftn indexes the last axis separately, even for custom sequences.
+        last = (s[-1], axes[-1])
+        steps = list(zip(s[:-1], axes[:-1])) + [last]
+    else:
+        steps = list(zip(s, axes))
+    # A later resize makes out unsuitable as scratch space. Broadcasting
+    # into it would repeat singleton axes instead of padding them with zeros.
+    resize = False
+    if explicit and out is not None and len(steps) > 1:
+        lengths = {}
+        for i in reversed(range(len(steps))):
+            n, ax = steps[i]
+            ax = _np._normalize_axis_index(ax, a.ndim)
+            previous = lengths.get(ax, a.shape[ax])
+            length = previous if n is None else n
+            if i == len(steps) - 1:
+                if transform is rfft:
+                    length = length // 2 + 1
+            elif length != previous:
+                resize = True
+            lengths[ax] = length
+        if resize:
+            dest = _out_arg(out)
+            # A resized singleton is still a transform dimension. The
+            # final one-dimensional call would allow it to broadcast.
+            if isinstance(dest, _np.ndarray) and (dest.ndim != a.ndim or
+                    any(dest.shape[ax] != n for ax, n in lengths.items())):
+                raise ValueError("output array has wrong shape.")
+    for i in reversed(range(len(steps))):
+        n, ax = steps[i]
+        a = transform(a, n, ax, norm, None if resize and i else out)
+        if transform is rfft:
+            transform = fft
     return a
 
 
 @_npfft.dispatch
 def fftn(a, s=None, axes=None, norm=None, out=None):
-    return _complex_nd(fft, a, s, axes, norm, out)
+    return _transform_nd(fft, a, s, axes, norm, out)
 
 
 @_npfft.dispatch
 def ifftn(a, s=None, axes=None, norm=None, out=None):
-    return _complex_nd(ifft, a, s, axes, norm, out)
+    return _transform_nd(ifft, a, s, axes, norm, out)
 
 
 @_npfft.dispatch
@@ -524,12 +559,7 @@ def ifft2(a, s=None, axes=(-2, -1), norm=None, out=None):
 
 @_npfft.dispatch
 def rfftn(a, s=None, axes=None, norm=None, out=None):
-    a = _asarray(a)
-    s, axes = _axes(a, s, axes)
-    a = rfft(a, s[-1], axes[-1], norm, out)
-    for n, ax in reversed(list(zip(s[:-1], axes[:-1]))):
-        a = fft(a, n, ax, norm, out)
-    return a
+    return _transform_nd(rfft, a, s, axes, norm, out)
 
 
 @_npfft.dispatch

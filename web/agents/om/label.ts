@@ -1,0 +1,79 @@
+// A chat's open model, as the Agents page names it and keeps it (no key in it, ever): what both the page (its header,
+// the chat's agent name) and the open models' own chunk (om/chunk.ts, loaded when a chat needs it) read. No imports of
+// the model loop here: the page's bundle carries only this.
+import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import type { Thread } from "../../workspace/agent-chat/events";
+import type { Caps } from "./core-backends";
+
+export type Provider = "openrouter" | "endpoint" | "webllm";
+/** A chat's open model (kept on the chat; no key in it, ever). */
+export type OpenModel = {
+  provider: Provider;
+  /** the model's id at its provider (OpenRouter's "qwen/qwen3.5-9b", an endpoint's; a pinned model's on this browser's GPU) */
+  model: string;
+  /** an endpoint's base URL (…/v1); OpenRouter's is fixed */
+  base?: string;
+  /** its name as shown: "Qwen3.5-9B" */
+  name: string;
+  /** what the model takes (OpenRouter's metadata) */
+  caps?: Caps;
+  /** OpenRouter's catalogue: open weights, its Hugging Face id, its licence when known */
+  open?: boolean;
+  hf?: string;
+  licence?: string | null;
+  /** settings: temperature, the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
+   *  this browser's GPU: unset is "auto", by the device) */
+  temperature?: number;
+  maxSteps?: number;
+  maxTokens?: number;
+  context?: number;
+  /** a free model (OpenRouter's catalogue prices it at nothing): its label says "free" */
+  free?: boolean;
+  /** OpenRouter's privacy routing: allow providers that may store or train on the prompts (off: data_collection deny);
+   *  zero-data-retention endpoints only */
+  allowCollection?: boolean;
+  zdr?: boolean;
+  /** OpenRouter's web search (the openrouter:web_search server tool): unset, the browser's last choice (on at first);
+   *  false off (to save money, for privacy, or to benchmark) */
+  web?: boolean;
+  /** the first message's preamble (a clone's summary of the chat it came from): given once, then gone */
+  preamble?: string;
+  /** whether the model takes native tool calls (OpenRouter's catalogue: supported_parameters "tools"); false: its turns
+   *  get no server tools (web search) */
+  tools?: boolean;
+  /** whether its file tools may change files outside this browser (a machine's or Cloud's place): off unless the person
+   *  turns it on in Model settings, for this chat's model only (another model starts with it off); even on, never a
+   *  hidden file or folder */
+  writeHosts?: boolean;
+};
+/** The chat's own model's transcript (Pi's: its tool calls and results), for its next turn: which model it is of, and
+ *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead). */
+export type OMSession = { model: string; clears: number; messages: AgentMessage[] };
+/** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
+ *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
+ *  folders before it; omBack, the files of those the person opened again since the line `at`. */
+export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] } };
+
+/** Where the model runs, in words: "OpenRouter", "this browser", an endpoint's host. */
+export function whereOf(m: OpenModel): string {
+  if (m.provider === "openrouter") return "OpenRouter";
+  if (m.provider === "webllm") return "this browser";
+  try { return new URL(m.base ?? "").host || "your endpoint"; } catch { return "your endpoint"; }
+}
+/** A free model (OpenRouter's ":free" variant, or a catalogue name that says "(free)"). */
+export const isFree = (m: Pick<OpenModel, "model" | "name"> & { free?: boolean }) => !!m.free || /:free$/.test(m.model) || /\(free\)\s*$/i.test(m.name);
+/** Its name everywhere (header, turns, picker, Stop): "Qwen3.5-9B · OpenRouter", "INTELLECT-4 · OpenRouter, free" (a
+ *  catalogue's "(free)" folded into where it's served, never a second pair of brackets). */
+export const labelOf = (m: OpenModel) => (m.provider === "webllm" ? `${m.name} · this browser` : `${m.name.replace(/\s*\(free\)\s*$/i, "")} · ${whereOf(m)}${isFree(m) ? ", free" : ""}`);
+/** OpenRouter's ":batch" variants are for its Batch API only (chat/completions answers 404 "cannot be used with the
+ *  chat/completions endpoint"): never listed, and a saved one is its base model. */
+export const isBatch = (id: string) => /:batch$/.test(id);
+export const unbatch = (id: string) => id.replace(/:batch$/, "");
+/** A catalogue entry the Batch API alone serves: a ":batch" id, or endpoints listed without chat/completions. */
+export const batchOnly = (m: { id: string; endpoints?: unknown }) => isBatch(m.id) || (Array.isArray(m.endpoints) && m.endpoints.length > 0 && !m.endpoints.includes("/api/v1/chat/completions"));
+/** A chat's saved model as it can run: a ":batch" choice made its base model ("(batch)" out of its name). */
+export function normalizeSaved(m: OpenModel): boolean {
+  if (m.provider !== "openrouter" || !isBatch(m.model)) return false;
+  m.model = unbatch(m.model); m.name = m.name.replace(/\s*\(batch\)\s*$/i, "");
+  return true;
+}
