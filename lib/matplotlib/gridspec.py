@@ -163,10 +163,10 @@ class SubplotSpec:
         inside = getattr(self._gs, "_subplot_spec", None)
         return self if inside is None else inside.get_topmost_subplotspec()
 
-    def get_position(self, figure=None):
-        """Its box in the figure, a Bbox in figure coordinates."""
+    def get_position(self, fig=None, *, figure=None):
+        """Its box in the figure, a Bbox in figure coordinates (figure= matplotlib's name of the argument)."""
         from matplotlib._axes_geometry import Bbox
-        bottoms, tops, lefts, rights = self._gs._edges(figure)
+        bottoms, tops, lefts, rights = self._gs._edges(fig if figure is None else figure)
         n = self._gs.ncols
         rows, cols = (self.num1 // n, self.num2 // n), (self.num1 % n, self.num2 % n)
         return Bbox.from_extents(min(lefts[c] for c in cols), min(bottoms[r] for r in rows),
