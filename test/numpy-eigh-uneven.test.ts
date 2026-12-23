@@ -18,6 +18,10 @@ const CASES: [string, number[][], number[]][] = [
   ["the ends of the range", [[1e+308, 0, 0], [0, 0, 0.001], [0, 0.001, 0]], [-0.001, 0.001, 1e+308]],
   ["indefinite", [[-1000000000000.0, 100000.0, 0], [100000.0, 3, 1], [0, 1, -2]], [-1000000000000.01, -2.192225426248239, 3.202225426248209]],
   ["small beside a coupling of 1e10", [[1, 1, 1], [1, 3, 10000000000.0], [1, 10000000000.0, 1e+20]], [0.3819660113395479, 2.6180339886604522, 1e+20]],
+  // (by hand: the small one is d - b^2 / a for [[a, b], [b, d]])
+  ["a coupling across 350 decades", [[1e200, 1], [1, 1e-150]], [1e-150, 1e200]],
+  ["a coupling across 600 decades", [[5e-300, 1], [1, 1e300]], [4e-300, 1e300]],
+  ["near the largest number", [[1.5e308, 1e140, 0], [1e140, 1, 1], [0, 1, 3]], [0.5857864376269049, 3.414213562373095, 1.5e308]],
 ];
 
 test("eigh and eigvalsh keep the small eigenvalues beside much larger rows", () => {

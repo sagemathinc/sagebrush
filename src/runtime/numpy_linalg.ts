@@ -1288,11 +1288,11 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
 }
 
 // symEig of a matrix whose rows have the largest entries size, of very different sizes: the parts that no nonzero entry
-// connects each by itself, at its own scale.  A part of up to JACOBI_MAX rows by Jacobi's rotations, until each entry is
+// connects each by itself, at its own scale.  A part of up to JACOBI_ROWS rows by Jacobi's rotations, until each entry is
 // small beside its own row's and column's diagonal ones, which keeps the digits of small eigenvalues (Demmel and
 // Veselic, SIAM J. Matrix Anal. Appl. 13, 1992); a larger one with its rows in ascending order of size, in which the QL
 // iteration comes to the small ones first.
-const JACOBI_MAX = 100;
+const JACOBI_ROWS = 100;
 function unevenSymEig(A: Float64Array, n: number, size: Float64Array): [Float64Array, Float64Array] {
   const values = new Float64Array(n), rows: Float64Array[] = [];
   const met = new Uint8Array(n);
@@ -1307,11 +1307,13 @@ function unevenSymEig(A: Float64Array, n: number, size: Float64Array): [Float64A
     }
     part.sort((i, j) => size[i] - size[j] || i - j);
     const m = part.length;
-    // (at most about 1: 2^k in two factors, as 1 / 2^-1074 is infinite)
-    const top = size[part[m - 1]], k = m > 1 && top > 0 ? ilogb(top) : 0, k1 = k >> 1, k2 = k - k1;
+    const jacobi = m <= JACOBI_ROWS;
+    // (the largest entry about 1; for the rotations, which square no entry, about 2^1000, so that the smallest ones
+    // don't underflow.  2^k in two factors, each in range)
+    const top = size[part[m - 1]], k = m > 1 ? Math.max(ilogb(top) - (jacobi ? 1000 : 0), -2000) : 0, k1 = k >> 1, k2 = k - k1;
     const B = new Float64Array(m * m);
     for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) B[i * m + j] = A[part[i] * n + part[j]] * 2 ** -k1 * 2 ** -k2;
-    const [w, V] = m === 1 ? [B, Float64Array.of(1)] : m <= JACOBI_MAX ? jacobiEig(B, m) : evenSymEig(B, m);
+    const [w, V] = m === 1 ? [B, Float64Array.of(1)] : jacobi ? jacobiEig(B, m) : evenSymEig(B, m);
     for (let c = 0; c < m; c++) {
       const v = new Float64Array(n);
       for (let i = 0; i < m; i++) v[part[i]] = V[i * m + c];
