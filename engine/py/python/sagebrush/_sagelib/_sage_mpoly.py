@@ -727,7 +727,7 @@ class MPolynomialRing_(_ParentMethods):
                 return False
         try:
             self(x)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ZeroDivisionError):
             return False
         from _sage_frac import _symbolic
         # (an equation, or an expression over a base of characteristic p, converts but is not equal to its value)
@@ -891,6 +891,9 @@ class MPolynomialRing_(_ParentMethods):
             if x._den.is_constant():
                 return x._num * self(1 / x._den.constant_coefficient())
             raise TypeError("fraction must have unit denominator")
+        if dom.p is not None and (
+                isinstance(x, float) and not float.is_integer(x) or type(x).__name__ == "RealNumberMP" and not x.is_integer()):
+            raise TypeError("%r has no value in %s" % (x, self._base))
         c = dom._conv(x)
         if (dom.p is not None and c == 0) or (dom.p is None and not dom.generic and c == 0) or (dom.generic and not c):
             return MPolynomial(self, {})
@@ -1118,15 +1121,21 @@ def _map_vars(f, R, convert=False):
 def _eval_string(R, s):
     import re
     s = s.replace("^", "**")
-    s = re.sub(r"(\d+)/(\d+)", r"_Q(\1, \2)", s)
+    if "/" in s:
+        # (exact numbers: 1/3, 2^3/7, (1 + 1)/3; an exponent stays an integer, as in x^2/3)
+        s = re.sub(r"(?<![\w.])(?<!\*\*)(?<!\*\*[ -])(?:(\d+)/(\d+)(?![\w.]|\s*\*\*)|(\d+)(?![\w.]))",
+                   lambda m: "_Q(%s, %s)" % (m[1] or m[3], m[2] or 1), s)
     ns = dict(zip(R._names, R.gens()))
     ns["_Q"] = lambda a, b: R(_F(a, b))
     ns["I"] = None
     try:
         v = eval(s, {"__builtins__": {}}, ns)
+    except ZeroDivisionError:
+        raise
     except Exception as e:
         raise TypeError("unable to convert %r into %r" % (s, R))
-    return R(v) if not isinstance(v, MPolynomial) else v
+    # (x/2 of a ring over ZZ is a polynomial over QQ)
+    return v if isinstance(v, MPolynomial) and v.parent() is R else R(v)
 
 
 # ------------------------------------------------------------------ elements

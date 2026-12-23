@@ -1095,6 +1095,8 @@ class Expression:
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
             # SR(I) < QQbar(2) are True, as in Sage)
             return NotImplemented
+        if op in ("==", "!=") and self._s[:1] == "R" and type(other).__name__ == "FractionFieldElement":
+            return op == "!="  # (an equation is not equal to a fraction)
         if op in ("==", "!=") and isinstance(other, complex) and type(other).__name__ == "ComplexNumber":
             # (I == CC(0, 1) is True, as CC(0, 1) == I: _cc_of_nonreal_number)
             from _sage_matrix import _cc_of_nonreal_number

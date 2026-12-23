@@ -531,7 +531,7 @@ class FractionFieldElement:
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         if _symbolic(o):
-            return False if self._num.parent().characteristic() else NotImplemented
+            return False if self._num.parent().characteristic() or o.is_relational() else NotImplemented
         if isinstance(o, QuotientElement):
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():

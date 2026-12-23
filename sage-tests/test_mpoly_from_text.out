@@ -1,0 +1,120 @@
+False True False True False False
+Rational Field x^2/3 1/3*x^2
+Rational Field 1/3*x^2 1/3*x^2
+Rational Field 2*x^3/4 1/2*x^3
+Rational Field x^2*y/3 + 1/3 1/3*x^2*y + 1/3
+Rational Field 6/3*x 2*x
+Rational Field 2^3/4*x 2*x
+Rational Field 2^3/7*x 8/7*x
+Rational Field x2/3 TypeError
+Rational Field -1/3 -1/3
+Rational Field (1/3)*x 1/3*x
+Rational Field x/2 1/2*x
+Rational Field y^10/3 1/3*y^10
+Rational Field 1/2/3 1/6
+Rational Field 2/3^2*x 2/9*x
+Rational Field (1 + 1)/3*y 2/3*y
+Rational Field x^12/12 1/12*x^12
+Rational Field (x + 1)^2/3 1/3*x^2 + 2/3*x + 1/3
+Rational Field 3 - x/2*y -1/2*x*y + 3
+Rational Field x*1/3 1/3*x
+Rational Field x^2 x^2
+Rational Field 7*x*y - 3 7*x*y - 3
+Rational Field x/0 ZeroDivisionError
+Rational Field 1/0 ZeroDivisionError
+Finite Field of size 5 x^2/3 2*x^2
+Finite Field of size 5 1/3*x^2 2*x^2
+Finite Field of size 5 2*x^3/4 -2*x^3
+Finite Field of size 5 x^2*y/3 + 1/3 2*x^2*y + 2
+Finite Field of size 5 6/3*x 2*x
+Finite Field of size 5 2^3/4*x 2*x
+Finite Field of size 5 2^3/7*x -x
+Finite Field of size 5 x2/3 TypeError
+Finite Field of size 5 -1/3 -2
+Finite Field of size 5 (1/3)*x 2*x
+Finite Field of size 5 x/2 -2*x
+Finite Field of size 5 y^10/3 2*y^10
+Finite Field of size 5 1/2/3 1
+Finite Field of size 5 2/3^2*x -2*x
+Finite Field of size 5 (1 + 1)/3*y -y
+Finite Field of size 5 x^12/12 -2*x^12
+Finite Field of size 5 (x + 1)^2/3 2*x^2 - x + 2
+Finite Field of size 5 3 - x/2*y 2*x*y - 2
+Finite Field of size 5 x*1/3 2*x
+Finite Field of size 5 x^2 x^2
+Finite Field of size 5 7*x*y - 3 2*x*y + 2
+Finite Field of size 5 x/0 ZeroDivisionError
+Finite Field of size 5 1/0 ZeroDivisionError
+Integer Ring x^2/3 TypeError
+Integer Ring 1/3*x^2 TypeError
+Integer Ring 2*x^3/4 TypeError
+Integer Ring x^2*y/3 + 1/3 TypeError
+Integer Ring 6/3*x 2*x
+Integer Ring 2^3/4*x 2*x
+Integer Ring 2^3/7*x TypeError
+Integer Ring x2/3 TypeError
+Integer Ring -1/3 TypeError
+Integer Ring (1/3)*x TypeError
+Integer Ring x/2 TypeError
+Integer Ring y^10/3 TypeError
+Integer Ring 1/2/3 TypeError
+Integer Ring 2/3^2*x TypeError
+Integer Ring (1 + 1)/3*y TypeError
+Integer Ring x^12/12 TypeError
+Integer Ring (x + 1)^2/3 TypeError
+Integer Ring 3 - x/2*y TypeError
+Integer Ring x*1/3 TypeError
+Integer Ring x^2 x^2
+Integer Ring 7*x*y - 3 7*x*y - 3
+Integer Ring x/0 ZeroDivisionError
+Integer Ring 1/0 ZeroDivisionError
+Finite Field in a of size 3^2 x^2/3 ZeroDivisionError
+Finite Field in a of size 3^2 1/3*x^2 ZeroDivisionError
+Finite Field in a of size 3^2 2*x^3/4 -x^3
+Finite Field in a of size 3^2 x^2*y/3 + 1/3 ZeroDivisionError
+Finite Field in a of size 3^2 6/3*x -x
+Finite Field in a of size 3^2 2^3/4*x -x
+Finite Field in a of size 3^2 2^3/7*x -x
+Finite Field in a of size 3^2 x2/3 TypeError
+Finite Field in a of size 3^2 -1/3 ZeroDivisionError
+Finite Field in a of size 3^2 (1/3)*x ZeroDivisionError
+Finite Field in a of size 3^2 x/2 -x
+Finite Field in a of size 3^2 y^10/3 ZeroDivisionError
+Finite Field in a of size 3^2 1/2/3 ZeroDivisionError
+Finite Field in a of size 3^2 2/3^2*x ZeroDivisionError
+Finite Field in a of size 3^2 (1 + 1)/3*y ZeroDivisionError
+Finite Field in a of size 3^2 x^12/12 ZeroDivisionError
+Finite Field in a of size 3^2 (x + 1)^2/3 ZeroDivisionError
+Finite Field in a of size 3^2 3 - x/2*y x*y
+Finite Field in a of size 3^2 x*1/3 ZeroDivisionError
+Finite Field in a of size 3^2 x^2 x^2
+Finite Field in a of size 3^2 7*x*y - 3 x*y
+Finite Field in a of size 3^2 x/0 ZeroDivisionError
+Finite Field in a of size 3^2 1/0 ZeroDivisionError
+Ring of integers modulo 6 x^2/3 ZeroDivisionError
+Ring of integers modulo 6 1/3*x^2 ZeroDivisionError
+Ring of integers modulo 6 2*x^3/4 ZeroDivisionError
+Ring of integers modulo 6 x^2*y/3 + 1/3 ZeroDivisionError
+Ring of integers modulo 6 6/3*x 2*x
+Ring of integers modulo 6 2^3/4*x ZeroDivisionError
+Ring of integers modulo 6 2^3/7*x 2*x
+Ring of integers modulo 6 x2/3 TypeError
+Ring of integers modulo 6 -1/3 ZeroDivisionError
+Ring of integers modulo 6 (1/3)*x ZeroDivisionError
+Ring of integers modulo 6 x/2 ZeroDivisionError
+Ring of integers modulo 6 y^10/3 ZeroDivisionError
+Ring of integers modulo 6 1/2/3 ZeroDivisionError
+Ring of integers modulo 6 2/3^2*x ZeroDivisionError
+Ring of integers modulo 6 (1 + 1)/3*y ZeroDivisionError
+Ring of integers modulo 6 x^12/12 ZeroDivisionError
+Ring of integers modulo 6 (x + 1)^2/3 ZeroDivisionError
+Ring of integers modulo 6 3 - x/2*y ZeroDivisionError
+Ring of integers modulo 6 x*1/3 ZeroDivisionError
+Ring of integers modulo 6 x^2 x^2
+Ring of integers modulo 6 7*x*y - 3 x*y + 3
+Ring of integers modulo 6 x/0 ZeroDivisionError
+Ring of integers modulo 6 1/0 ZeroDivisionError
+[2, 2, 'ValueError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 2, 'TypeError', 'TypeError', 'TypeError']
+[2, 1, 5, 'TypeError', 'TypeError', 'TypeError', 'TypeError', 2, 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', -1, 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+False False True False
