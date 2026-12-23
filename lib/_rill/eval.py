@@ -1788,7 +1788,11 @@ class Session:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
         f = self.function(name, e)
-        args = self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
+        args = e.args if name == "expression" else self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
+        if name == "alist":
+            # (it and expression() keep ... as it is written, whatever is in it, but alist() stops where there is no
+            # ... to look in: R 4.5.3, rill-tests/lang/test_15.R)
+            args = e.args
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN";
             # and the expanded call keeps the call as written, which an error raised while its arguments run names:
