@@ -88,6 +88,11 @@ ported from matplotlib 3.11.1's `Axes.scatter`, `MarkerStyle.is_filled` and `Pat
 color as its edge with matplotlib's warning, alpha replacing each color's own, and the colormap's bad color for a
 point left out. The changes (clause 3 below): rewritten over Sagebrush's colors and norms, without masked arrays
 (a left-out point's value is NaN for matplotlib's Colormap call) and without matplotlib's draw-time color cache.
+`lib/matplotlib/_axes_props.py` (an Axes' properties, given to its `set` or where it is made), `_figures.py` (figures
+by number and label, closing them), `_steps.py` (`drawstyle=`) and `_live.py`'s `contour_grid` (`origin=` and `extent=`)
+are ported from matplotlib 3.11.1's `_AxesBase.__init__`, `Artist._update_props`, `pyplot.figure`, `pyplot.close`,
+`Line2D.set_drawstyle` and `QuadContourSet._contour_args`: their orders, rules and error messages. The changes (clause 3
+below): rewritten over Sagebrush's axes options and figure list, and values Sagebrush can't draw refused.
 
 Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved
 
