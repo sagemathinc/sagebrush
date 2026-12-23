@@ -49,6 +49,21 @@
   "owner": "NumPy shim",
   "reason": "String argmin and argmax compare values by Unicode code point. isMax selects the direction."
  },
+ "src/runtime/numpy.ts :: arrayOf :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+ },
+ "src/runtime/numpy.ts :: arrayOf :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: arrayOf :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+ },
  "src/runtime/numpy.ts :: arrayTooBig :: if (bytes > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -469,21 +484,6 @@
   "owner": "NumPy shim",
   "reason": "argmax is the reduction name."
  },
- "src/runtime/numpy.ts :: arrayOf :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
- },
- "src/runtime/numpy.ts :: arrayOf :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: arrayOf :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
- },
  "src/runtime/numpy.ts :: prod :: const INTP_MAX = 2n ** 63n - 1n; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -758,6 +758,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: typed :: if (!Obj.isinstance(e, T.NotImplementedError) || typed(x)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a list of Python's own numbers that no int64 or uint64 array here holds is computed exactly as Python's objects instead of passing on the array conversion's NotImplementedError"
  },
  "src/runtime/numpy.ts :: unsupportedInput :: const unsupportedInput = (op: string): never => raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`); #0": {
   "class": "none",

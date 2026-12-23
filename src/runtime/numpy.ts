@@ -10092,14 +10092,26 @@ const arithOperand = (x: any): any => {
   const v = asOperand(x);
   return Array.isArray(v) && v !== x ? fromPy(v, null, undefined, true) : v;
 };
+// (a list's items are those of the array NumPy makes of it: Python's numbers where that is one of numbers, so that a list
+// of np.uint8 doesn't wrap; where no such array is held here, a list of Python's own numbers as it is)
+const objSide = (x: any): ObjArray => {
+  if (anyArray(x) || !isSeq(x)) return objOperandK(x);
+  try {
+    return objOperandK(fromPy(x, null, undefined, true));
+  } catch (e) {
+    const typed = (v: any): boolean => (Array.isArray(v) ? v.some(typed) : npScalarPlain(v) !== v);
+    if (!Obj.isinstance(e, T.NotImplementedError) || typed(x)) throw e;
+    return objOperandK(x);
+  }
+};
 const objArith = (x: any, y: any, f: (x: any, y: any) => any): ObjArray => {
-  const X = objOperandK(x), Y = objOperandK(y), shape = broadcastShapes(X.shape, Y.shape), out = objEmpty(shape), od = out.data;
+  const X = objSide(x), Y = objSide(y), shape = broadcastShapes(X.shape, Y.shape), out = objEmpty(shape), od = out.data;
   loop2(shape, bstrides(NO(X), shape), X.offset, bstrides(NO(Y), shape), Y.offset, (p, q, k) => (od[k] = f(X.data[p], Y.data[q])));
   return out;
 };
 // (a @ b of objects, each entry the sum of products by Python's operators; the shapes and their errors matmul's own)
 const objMatmul = (x: any, y: any): any => {
-  const X = objOperandK(x), Y = objOperandK(y), r = matmul(empty(X.shape, D.bool), empty(Y.shape, D.bool));
+  const X = objSide(x), Y = objSide(y), r = matmul(empty(X.shape, D.bool), empty(Y.shape, D.bool));
   const one = X.ndim === 1, last = Y.ndim === 1, m = X.shape[X.ndim - 1], n = one ? 1 : X.shape[X.ndim - 2], p = last ? 1 : Y.shape[Y.ndim - 1];
   const kx = X.strides[X.ndim - 1], ix = one ? 0 : X.strides[X.ndim - 2], ky = Y.strides[last ? 0 : Y.ndim - 2], jy = last ? 0 : Y.strides[Y.ndim - 1];
   const bx = { shape: one ? [] : X.shape.slice(0, -2), strides: one ? [] : X.strides.slice(0, -2) }, by = { shape: last ? [] : Y.shape.slice(0, -2), strides: last ? [] : Y.strides.slice(0, -2) };

@@ -107,6 +107,13 @@ T("divmod deque", lambda: divmod(x, D([1, 2])))
 for a in (np.float64(2), np.int64(2), x, np.array(2)):
     T("deque + %r" % a, lambda: D([1, 2]) + a)
 T("deque + list", lambda: D([1]) + [1])
+# (a list beside objects is the array NumPy makes of it: one of numbers gives Python's numbers, one holding an object its items)
+u = np.array([1, 2], dtype=np.uint8)
+for i, l in enumerate((list(u), tuple(u), [u[0], 2], [2, u[1]], u, u[0], np.int8(127), [np.int8(127)]*2, [[u[0], u[1]]], [[u[0]], [u[1]]], D(u), U(u), [np.float32(.1), np.float32(.2)], np.float32(.1),
+                       [np.True_, np.False_], [True, 2], [1, 2.5], [1, 2j], [np.uint8(1), np.int8(-3)], [np.uint8(1), F(1, 3)], [2**70, np.uint8(1)], [2**60, 1], [2**63, 1], np.uint64(2**53), [np.uint8(200), None])):
+    for on, r in (("ints", D([2, F(1, 2)])), ("typed", D([F(1, 2), np.uint8(3)]))):
+        for fn in "subtract add multiply divide maximum minimum".split():
+            T("%s list %d %s" % (fn, i, on), lambda: getattr(np, fn)(l, r)); T("%s %s list %d" % (fn, on, i), lambda: getattr(np, fn)(r, l))
 # each sequence is read once
 R = lambda: Counted([1, 2])
 for n, g in dict(add=lambda: [R()] + x, radd=lambda: x + [R()], own=lambda: R() + x, sqrt=lambda: np.sqrt(R()), maximum=lambda: np.maximum(R(), [1, 1]),
