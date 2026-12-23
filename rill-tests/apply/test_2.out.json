@@ -1,0 +1,655 @@
+{
+ "cases": [
+  {
+   "id": "levels-shortened",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 1  2  3  4  5  6  7  8  9  10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25\n[26] 26\n26 Levels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 ... 26\n [1] 1  2  3  4  5  6  7  8  9  10 11 12 13 14 15 16 17\nLevels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17\n [1] 1  2  3  4  5  6  7  8  9  10 11 12 13 14 15 16 17 18 19 20 21 22 23\nLevels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23\n [1] 1  2  3  4  5  6  7  8  9  10 11 12 13 14 15 16 17 18 19 20 21 22 23 24\nLevels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24\n [1] January   February  March     April     May       June      July     \n [8] August    September October   November  December \n12 Levels: April August December February January July June March ... September\n[1] Alabama Alaska  Arizona\n50 Levels: Alabama Alaska Arizona Arkansas California Colorado ... Wyoming\n"
+  },
+  {
+   "id": "levels-shortened-ordered",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec\n12 Levels: Jan < Feb < Mar < Apr < May < Jun < Jul < Aug < Sep < ... < Dec\n [1] 1  2  3  4  5  6  7  8  9  10 11 12\nLevels: 1 < 2 < 3 < 4 < 5 < 6 < 7 < 8 < 9 < 10 < 11 < 12\n [1] 1  2  3  4  5  6  7  8  9  10 11 12 13 14 15\n15 Levels: 1 < 2 < 3 < 4 < 5 < 6 < 7 < 8 < 9 < 10 < 11 < 12 < 13 < ... < 15\n"
+  },
+  {
+   "id": "levels-shortened-widths",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 1  2  3  4  5  6  7  8  9  10 11 12 13 14 15 16 17 18\n[19] 19 20 21 22 23 24 25 26\n26 Levels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 ... 26\n [1] 1  2  3  4  5  6  7  8  9  10 11 12\n[13] 13 14 15 16 17 18 19 20 21 22 23 24\n[25] 25 26\n26 Levels: 1 2 3 4 5 6 7 8 9 10 ... 26\n [1] 1  2  3  4  5 \n [6] 6  7  8  9  10\n[11] 11 12 13 14 15\n[16] 16 17 18 19 20\n[21] 21 22 23 24 25\n[26] 26\n26 Levels: 1 ... 26\n [1] 1  2  3  4  5  6  7  8  9  10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26\nLevels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26\n"
+  },
+  {
+   "id": "levels-shortened-last-left-out",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n3 Levels: 1 < ...\n[1] a long level\n[2] b           \n2 Levels: a long level ...\n[1] one level wider than the line\nLevels: one level wider than the line\n"
+  },
+  {
+   "id": "levels-shortened-width-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 1  2  3  4  5  6  7  8  9  10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25\n[26] 26 27 28 29 30\n30 Levels: 1 2 3 4 5 6 7 8 9 10 ... 30\n [1] a b c d e f g h i j k l m n o p q r s t u v w x y z\nLevels: a < b < c < d < e < f < g < h < i < j < k < l < m < n < o < p < q < r < s < t < u < v < w < x < y < z\n"
+  },
+  {
+   "id": "levels-shortened-escapes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\\nb   q\"x    中文   é      dddd  \n[6] eeeeee fffff  g     \n8 Levels: a\\nb q\"x 中文 é ... g\n"
+  },
+  {
+   "id": "levels-shortened-empty-named-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\n60 Levels: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 ... 60\nA B C D E F G H I J K L M N O P Q R S T U V W X Y Z \na b c d e f g h i j k l m n o p q r s t u v w x y z \nLevels: a b c d e f g h i j k l m n o p q r s t u v w x y z\n     [,1] [,2] [,3] [,4] [,5]\n[1,] 1    1    1    1    1   \n     [,6] [,7] [,8] [,9]\n[1,] 1    1    1    1   \n     [,10] [,11] [,12]\n[1,] 1     1     1    \n12 Levels: 1 2 3 4 5 6 ... 12\n"
+  },
+  {
+   "id": "apply-list-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]]$s\n[1] 1\n\n\n[[2]]\n[[2]]$s\n[1] 2\n\n\n"
+  },
+  {
+   "id": "apply-list-results-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n$x$a\n[1] 1\n\n$x$b\n[1] \"q\"\n\n\n$y\n$y$a\n[1] 2\n\n$y$b\n[1] \"q\"\n\n\n[[1]]\n[[1]][[1]]\n[1] 3\n\n\n[[2]]\n[[2]][[1]]\n[1] 7\n\n\n$s\n[1] 1\n\n$s\n[1] 2\n\n"
+  },
+  {
+   "id": "apply-list-results-mixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]][[1]]\n[1] 1\n\n\n[[2]]\n[1] 5\n\n[[1]]\n[1] 5\n\n[[2]]\n[1] 1\n\n[[1]]\nlist()\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "apply-list-results-both-margins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n[1] 4\n"
+  },
+  {
+   "id": "apply-null-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n1 3 \n2 4 \nNULL\n"
+  },
+  {
+   "id": "apply-empty-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\ncharacter(0)\nnumeric(0)\nlist()\n"
+  },
+  {
+   "id": "reduce-bind-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\ninit    1    2\n        3    4\n     init    \n[1,]    1 3 5\n[2,]    2 4 6\n     [,1]\ninit    1\n        2\n        3\n"
+  },
+  {
+   "id": "reduce-bind-labels-accumulate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2\n\n[[2]]\n     [,1] [,2]\ninit    1    2\n        3    4\n\n[[3]]\n     [,1] [,2]\ninit    1    2\n        3    4\n        5    6\n\n[[1]]\n       init\n[1,] 1    3\n[2,] 2    4\n\n[[2]]\n[1] 3 4\n\n"
+  },
+  {
+   "id": "reduce-bind-labels-right-init",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n        1    2\ninit    3    4\n     [,1] [,2]\ninit    9   10\n        1    2\n        3    4\n     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n         init\n[1,] 1 3    9\n[2,] 2 4   10\n"
+  },
+  {
+   "id": "reduce-bind-labels-own-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x y\ninit 1 2\n     3 4\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[3,]    5    6\n  [,1] [,2]\na    1    2\nb    3    4\nb    5    6\n     [,1] [,2]\ninit    1    2\n        3    4\n"
+  },
+  {
+   "id": "reduce-table-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    \ninit 2 3\n   1 1 0\n   2 0 1\n"
+  },
+  {
+   "id": "forwarded-dots-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a     b\n[1,] 1 2 2 3\nu\nx y \n1 2 \n   a\nu   1 2\n  x 1 0\n  y 0 2\n"
+  },
+  {
+   "id": "do-call-lapply-bind-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2]\n     1    2\nb    3    4\n[[1]]\n     [,1] [,2]\n[1,]    1    2\n[2,]    9   10\n\n[[1]]\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n"
+  },
+  {
+   "id": "reduce-call-warning",
+   "status": 0,
+   "stderr": "Warning message:\nnumber of columns of result is not a multiple of vector length (arg 1) \n",
+   "stdout": "     [,1] [,2] [,3]\ninit    1    2    1\n        1    2    3\n"
+  },
+  {
+   "id": "error-reduce-call",
+   "status": 1,
+   "stderr": "Error: x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-reduce-call-right",
+   "status": 1,
+   "stderr": "Error: x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "do-call-data-frame-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  X1.2 X3.4\n1    1    3\n2    2    4\n  x c.2.5..3. c..a....b.. X1.2\n1 1       2.5           a    1\n2 2       3.0           b    2\n"
+  },
+  {
+   "id": "do-call-data-frame-names-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"c(TRUE, NA)\"               \"c(3L, 5L)\"                \n [3] \"2:1\"                       \"c(NA_real_, NA_real_)\"    \n [5] \"c(\\\"a\\\\\\\"b\\\", NA)\"         \"1e+05\"                    \n [7] \"-1L\"                       \"NA\"                       \n [9] \"\\\"x\\\"\"                     \"c(0.1, 0.333333333333333)\"\n[1] \"c(a = 1.5, b = 2)\"\n[1] \"c(\\\"a\\\", \\\"b\\\", \\\"c\\\", \\\"d\\\", \\\"e\\\", \\\"f\\\", \\\"g\\\", \\\"h\\\", \\\"i\\\", \\\"j\\\", \\\"k\\\", \\\"l\\\", \"\n[1] \"c(1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, \"\n[1] \"integer(0)\"\n[1] \"numeric(0)\"\n[1] \"c(aaaaaaaaaaaaaaaaaaaa = 1, bbbbbbbbbbbbbbbbbbbbbb = 2, cccccccccc = 3\"\n"
+  },
+  {
+   "id": "apply-family-data-frame-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X..i..\" \"X5\"    \n[1] \"dots..1L....2L..\" \"dots..2L....2L..\"\n[1] \"init\"   \"x..i..\"\n[1] \"dots..1L....2L..\" \"dots..2L....2L..\" \"X5\"               \"X1.2\"            \n[1] \"newX...i.\"\n"
+  },
+  {
+   "id": "forwarded-dots-data-frame-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b a...2 c..x....y..\n1 1 3     2           x\n2 2 3     4           y\n  X1.2 X3.4\n1    1    3\n2    2    4\n"
+  },
+  {
+   "id": "print-right-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  n  \n1 a  \n2 bbb\n  n   x    longname f    l    s  \n1 a    1.5 q        u    TRUE  NA\n2 bbb 22.0 <NA>     <NA>   NA 1.5\n    n    x longname    f    l   s\n1   a  1.5        q    u TRUE  NA\n2 bbb 22.0     <NA> <NA>   NA 1.5\n  n   x  longname f    l    s \n1 a    2 q        u    TRUE NA\n2 bbb 22 <NA>     <NA>   NA  2\n"
+  },
+  {
+   "id": "print-right-data-frame-wide-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Sepal.Length Sepal.Width Petal.Length Petal.Width Species\n1 5.1          3.5         1.4          0.2         setosa \n2 4.9          3.0         1.4          0.2         setosa \n3 4.7          3.2         1.3          0.2         setosa \n[1] Sepal.Length Sepal.Width  Petal.Length Petal.Width  Species     \n<0 rows> (or 0-length row.names)\ndata frame with 0 columns and 0 rows\n  Sepal.Length Sepal.Width\n1 5.1          3.5        \n2 4.9          3.0        \n  Petal.Length Petal.Width\n1 1.4          0.2        \n2 1.4          0.2        \n  Species\n1 setosa \n2 setosa \n"
+  },
+  {
+   "id": "print-right-data-frame-escapes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         e   \nr1       é中 \nlong row a\\nb\n"
+  },
+  {
+   "id": "print-right-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  \"a\"\n[2,] \"bb\"\n     [,1]       [,2]\n[1,] \"abcdefgh\"   NA\n        A columnB\nr     \"a\"      NA\nrow2 \"bb\"     \"d\"\n   C\nR       x\n  r   \"a\"\n  s \"bbb\"\n"
+  },
+  {
+   "id": "print-right-matrix-wraps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]       [,2]       [,3]       [,4]       [,5]       [,6]      \n[1,] \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\"\n[2,]        \"z\"        \"z\"        \"z\"        \"z\"        \"z\"        \"z\"\n     [,7]       [,8]       [,9]       [,10]      [,11]      [,12]     \n[1,] \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\"\n[2,]        \"z\"        \"z\"        \"z\"        \"z\"        \"z\"        \"z\"\n     [,13]      [,14]     \n[1,] \"abcdefgh\" \"abcdefgh\"\n[2,]        \"z\"        \"z\"\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n"
+  },
+  {
+   "id": "print-right-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   \"a\" \"bbb\"\n [1]   \"January\"  \"February\"     \"March\"     \"April\"       \"May\"      \"June\"\n [7]      \"July\"    \"August\" \"September\"   \"October\"  \"November\"  \"December\"\n  x   y \n\"a\"  NA \n"
+  },
+  {
+   "id": "print-quote-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      n\n1   \"a\"\n2 \"bbb\"\n      n      x longname   f      l     s\n1   \"a\" \" 1.5\"      \"q\" \"u\" \"TRUE\" \" NA\"\n2 \"bbb\" \"22.0\"       NA  NA \"  NA\" \"1.5\"\n  n     x      longname f   l      s    \n1 \"a\"   \" 1.5\" \"q\"      \"u\" \"TRUE\" \" NA\"\n2 \"bbb\" \"22.0\" NA       NA  \"  NA\" \"1.5\"\n    n    x longname    f    l   s\n1   a  1.5        q    u TRUE  NA\n2 bbb 22.0     <NA> <NA>   NA 1.5\n      n    x longname   f      l    s\n1   \"a\" \" 2\"      \"q\" \"u\" \"TRUE\" \"NA\"\n2 \"bbb\" \"22\"       NA  NA \"  NA\" \" 2\"\n"
+  },
+  {
+   "id": "print-quote-data-frame-escapes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       e      f     i\n1 \"a\\nb\" \"u\\\"v\" \"  1\"\n2 \"q\\\"x\"    \"é\" \" NA\"\n3     \"\"     NA \"-30\"\n"
+  },
+  {
+   "id": "print-quote-data-frame-wide-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Sepal.Length Sepal.Width Petal.Length\n1        \"5.1\"       \"3.5\"        \"1.4\"\n2        \"4.9\"       \"3.0\"        \"1.4\"\n  Petal.Width  Species\n1       \"0.2\" \"setosa\"\n2       \"0.2\" \"setosa\"\n[1] Sepal.Length Sepal.Width \n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "print-data-frame-abbreviated-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    n        x\n1   a  1.23456\n2 bbb 22.00000\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n  n   x    \n1 a    1.23\n2 bbb 22.00\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n    n        x\n1   a  1.23456\n2 bbb 22.00000\n[1] 1.23 2.00\n"
+  },
+  {
+   "id": "print-right-changes-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na b \n1 2 \n       b\na       ccccccc d\n  aa          1 0\n  bbbbb       0 1\n   \n      x   y\n  a 0.5 0.0\n  b 0.0 0.5\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Length     Class      Mode \n        1 character character \na + b\n<environment: R_GlobalEnv>\nNULL\n$a\n[1] 1\n\n$b\n[1] 2\n\n[1] 1 2 3\nTime difference of 2 days\n[1] 18262\nattr(,\"origin\")\n[1] \"1970-01-01\"\n\na long name           b \n          1           1 \n< table of extent 0 >\n"
+  },
+  {
+   "id": "print-right-quote-lm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nCoefficients:\n(Intercept)           wt  \n     37.285       -5.344  \n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nCoefficients:\n(Intercept)           wt  \n     37.285       -5.344  \n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  37.2851     1.8776  19.858  < 2e-16 ***\nwt           -5.3445     0.5591  -9.559 1.29e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\n"
+  },
+  {
+   "id": "print-right-list-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\"\n\n[[2]]\n[1]   \"a\" \"bbb\"\n\n[[3]]\n[[3]]$z\n[1]      \"q\" \"longer\"\n\n[[3]]$m\n     [,1]\n[1,]  \"a\"\n[2,] \"bb\"\n\n\n[[4]]\n  a  bb \n\"x\"  NA \n\n[[5]]\n[1] 1 2 3\n\n"
+  },
+  {
+   "id": "print-right-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\nLevels: 1 2 3\n[1]    a  bbb <NA>\nLevels: a bbb\n    x yyyyy \n    a   bbb \nLevels: a bbb\n"
+  },
+  {
+   "id": "filter-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n[1] 1 2\n     [,1]\n[1,]    1\n[1] \"X..i..\"\n\n1 \n1 \n     [,1]\n[1,]    2\n[1] \"X..i..\"\n\n2 \n1 \n[1] 1 2\n"
+  },
+  {
+   "id": "eapply-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n     [,1] [,2]\n[1,]    1    2\n\n$a\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n\n[1] \"X..i..\" \"X5\"    \n"
+  },
+  {
+   "id": "curve-labels",
+   "status": 1,
+   "stderr": "Error in curve(function(...) { : \n  'expr' must be a function, or a call or an expression containing 'x'\nExecution halted\n",
+   "stdout": "$x\n[1] 0 1\n\n$y\n     x\n[1,] 0\n[2,] 1\n\n"
+  },
+  {
+   "id": "data-frame-backtick-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  my.var\n1      1\n2      2\n  my.var\n1      1\n2      2\n  my var\n1      1\n2      2\n  my var `my var` + 1\n1      1            2\n2      2            3\n  my.var\n1      1\n2      2\n"
+  },
+  {
+   "id": "error-reduce-bind-frames",
+   "status": 1,
+   "stderr": "Error: number of columns of matrices must match (see arg 2)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-forwarded-bind-frames",
+   "status": 1,
+   "stderr": "Error in cbind(...) : number of rows of matrices must match (see arg 2)\nCalls: f -> cbind\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "list-tag-backtick",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`a`b`\n[1] 1\n\n$``q``\n$``q``[[1]]\n[1] 2\n\n\n$k\n$k$`a`b`\n[1] 1\n\n$k$``q``\n$k$``q``[[1]]\n[1] 2\n\n\n\n$`c\\\\d e`\n[1] 3\n\n"
+  },
+  {
+   "id": "not-of-arrays",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b     c \n TRUE FALSE FALSE \n     a     b\nr TRUE FALSE\n[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "not-of-a-numeric-array-with-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b \n TRUE FALSE \nattr(,\"names\")\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "with-as-a-callback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n7 7 \n[1] 1 2\n"
+  },
+  {
+   "id": "with-as-a-callback-of-an-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b \n 3 12 \n"
+  },
+  {
+   "id": "transform-as-a-callback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 6\n"
+  },
+  {
+   "id": "transform-as-a-callback-of-an-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 8\n"
+  },
+  {
+   "id": "with-callback-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 7\n[1]   3 100\n[1] 3 7\n"
+  },
+  {
+   "id": "with-callback-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 2 4\n\n[[2]]\n[1] 6 8\n\n[1] 4 9\n[1] 2\n[1] 2 4\n"
+  },
+  {
+   "id": "with-callback-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v z w\n1 1 2 1\n2 2 4 1\n  v z w\n1 3 6 1\n2 4 8 1\n  v z\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "with-callback-4",
+   "status": 0,
+   "stderr": "Warning messages:\n1: NAs introduced by coercion \n2: NAs introduced by coercion \n",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "with-callback-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5\n[1] 1 3\n"
+  },
+  {
+   "id": "with-callback-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 3\n\n[[2]]\n[1] 3\n\n[1] 3 4\n"
+  },
+  {
+   "id": "with-callback-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "with-callback-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 7\n[1] 1 3\n"
+  },
+  {
+   "id": "with-callback-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 3\n"
+  },
+  {
+   "id": "with-callback-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v v2\n1 2  1\n2 3  2\n"
+  },
+  {
+   "id": "review-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "base::quote(1:2)\n1 2 \n1 1 \nbase::quote(1L)\n1 \n1 \n"
+  },
+  {
+   "id": "review-2",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -1e+01) : invalid 'scipen' -10, used -9\n",
+   "stdout": "[1] \"X100000.100001\"\n[1] \"X1.2\"\n[1] \"c.1e.00..3e.00.\"\n"
+  },
+  {
+   "id": "review-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X99999.100001\"\n[1] \"X.1.1\"\n[1] \"X1000000.999999\"\n[1] \"c.100000L..100002L.\"\n"
+  },
+  {
+   "id": "review-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5\n5 Levels: 1 ...\n[1] 1 2 3 4 5\n5 Levels: 1 ...\n[1] 1 2 3 4 5\nLevels: 1 2 3 4 5\n[1] 1 2 3 4 5\n5 Levels: 1 ...\n[1] 1 2 3 4 5\n5 Levels: 1 ...\n[1] 1 2 3 4 5\n5 Levels: 1 ...\n"
+  },
+  {
+   "id": "review-5",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 2, 3\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-6",
+   "status": 1,
+   "stderr": "Error: all arguments must have the same length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-7",
+   "status": 1,
+   "stderr": "Error: invalid 'type' (character) of argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-8",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : all arguments must have the same length\nCalls: lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-9",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 2, 3\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-10",
+   "status": 1,
+   "stderr": "Error in data.frame(a, b) : \n  arguments imply differing number of rows: 2, 3\nCalls: Reduce -> f -> data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-11",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : \n  arguments imply differing number of rows: 2, 3\nCalls: sapply -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "review-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 7\n"
+  },
+  {
+   "id": "review-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   3 100\n"
+  },
+  {
+   "id": "review-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   yyyy\nx   1\n  1 1\n  2 1\n   yyyy\nx   1\n  1 1\n  2 1\n     \n      a bbbbbb\n  2   0 1     \n  3   1 0     \n  100 1 0     \n"
+  },
+  {
+   "id": "review-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   \"a\" \"bbb\"\n    x     y \n  \"a\" \"bbb\" \n[1]   \"a\" \"bbb\"\n[1] \"a\"   \"bbb\"\n    x     y \n  \"a\" \"bbb\" \n"
+  },
+  {
+   "id": "review-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na b \n1 2 \n\na b \n1 2 \n"
+  },
+  {
+   "id": "with-callback-of-the-callers-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "error-frames-of-closures-in-r",
+   "status": 1,
+   "stderr": "Error in data.frame(1:2, 1:3) : \n  arguments imply differing number of rows: 2, 3\nCalls: f -> data.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-frames-of-closures-in-r-2",
+   "status": 1,
+   "stderr": "Error in g(1:3, labels = 1:2) : \n  invalid 'labels'; length 2 should be 1 or 3\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-frames-of-closures-in-r-3",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : invalid 'nrow' value (< 0)\nCalls: lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "not-of-a-numeric-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a     b     c \n TRUE FALSE    NA \nattr(,\"names\")\n[1] \"a\" \"b\" \"c\"\n[1] 3\n[1] \"a\" \"b\" \"c\"\n[1] 3\n[1] 1\n    a     b     c \n TRUE FALSE    NA \n    a     b     c \nFALSE  TRUE    NA \nattr(,\"names\")\n[1] \"a\" \"b\" \"c\"\n[1]  TRUE FALSE    NA\n[1] \"TRUE\"  \"FALSE\" \"NA\"   \n    a     b     c \nFALSE  TRUE    NA \n a  b  c \n 1  2 NA \nattr(,\"names\")\n[1] \"a\" \"b\" \"c\"\n[1]  TRUE FALSE\nlogical(0)\n[1] 2\n    a     b \n TRUE FALSE \nattr(,\"names\")\n[1] \"a\" \"b\"\n   [,1]  [,2]\na  TRUE FALSE\nb FALSE FALSE\n"
+  },
+  {
+   "id": "not-of-a-numeric-array-times-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "p q \n2 0 \nattr(,\"names\")\n[1] \"p\" \"q\"\n"
+  },
+  {
+   "id": "apply-of-two-margins-with-empty-results",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\nNULL\n"
+  },
+  {
+   "id": "apply-error-header",
+   "status": 1,
+   "stderr": "Error: z\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-header-in-a-function",
+   "status": 1,
+   "stderr": "Error: z\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-header-alias",
+   "status": 1,
+   "stderr": "Error: z\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-header-do-call",
+   "status": 1,
+   "stderr": "Error: z\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-builtin",
+   "status": 1,
+   "stderr": "Error in log(\"a\") : non-numeric argument to mathematical function\nCalls: g -> apply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-primitive-callback",
+   "status": 1,
+   "stderr": "Error: invalid 'type' (character) of argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-missing-argument",
+   "status": 1,
+   "stderr": "Error: argument \"k\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-nested",
+   "status": 1,
+   "stderr": "Error: z\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-error-own-argument",
+   "status": 1,
+   "stderr": "Error in apply(1:3, 1, sum) : dim(X) must have a positive length\nCalls: g -> apply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "apply-warning-header",
+   "status": 0,
+   "stderr": "Warning messages:\n1: z \n2: z \n",
+   "stdout": "     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n"
+  },
+  {
+   "id": "apply-data-frame-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"newX...i.\"\n"
+  },
+  {
+   "id": "apply-data-frame-error",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 2, 3\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-callback-inside-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5\n"
+  },
+  {
+   "id": "with-callback-inside-with-vapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5\n"
+  },
+  {
+   "id": "transform-callback-inside-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] FALSE FALSE FALSE FALSE FALSE  TRUE  TRUE  TRUE  TRUE  TRUE\n"
+  },
+  {
+   "id": "with-inside-with-keeps-the-outer-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "with-callback-restores-the-outer-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 13 13\n    x y\n1   6 5\n2   7 5\n3   8 5\n4   9 5\n5  10 5\n6  11 5\n7  12 5\n8  13 5\n9  14 5\n10 15 5\n[1] 5\n"
+  },
+  {
+   "id": "with-callback-inside-with-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    6    6\n[2,]    7    7\n"
+  },
+  {
+   "id": "with-callback-inside-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    v\n2 200\n"
+  },
+  {
+   "id": "print-table-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx   1  2 \n  1 10  0\n  2  0 10\n   yy\nx   a   b   cccccc\n  1 100   0   0   \n  2   0  10   0   \n  3   0   0   1   \n"
+  },
+  {
+   "id": "print-array-right-empty-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    \"a\" \"long\"\n"
+  }
+ ],
+ "file": "rill-tests/apply/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

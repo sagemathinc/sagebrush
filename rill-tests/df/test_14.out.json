@@ -21,13 +21,13 @@
   {
    "id": "error-negative-double-bracket",
    "status": 1,
-   "stderr": "Error in .subset2(x, i, exact = exact) : \n  invalid negative subscript in get1index <real>\nCalls: [[ -> [[.data.frame -> <Anonymous>\nExecution halted\n",
+   "stderr": "Error: invalid negative subscript in get1index <real>\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "error-double-bracket-out-of-bounds-in-function",
    "status": 1,
-   "stderr": "Error in .subset2(x, i, exact = exact) : subscript out of bounds\nCalls: f -> [[ -> [[.data.frame -> <Anonymous>\nExecution halted\n",
+   "stderr": "Error: subscript out of bounds\nExecution halted\n",
    "stdout": ""
   },
   {

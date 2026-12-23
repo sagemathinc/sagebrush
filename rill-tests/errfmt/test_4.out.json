@@ -393,25 +393,25 @@
   {
    "id": "sapply-simplify-error",
    "status": 1,
-   "stderr": "Error in isFALSE(simplify) : x\nCalls: sapply -> isFALSE\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "sapply-alias-simplify-error",
    "status": 1,
-   "stderr": "Error in isFALSE(simplify) : x\nCalls: s -> isFALSE\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mapply-simplify-error",
    "status": 1,
-   "stderr": "Error in isFALSE(SIMPLIFY) : x\nCalls: mapply -> isFALSE\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mapply-simplify-error-empty",
    "status": 1,
-   "stderr": "Error in isFALSE(SIMPLIFY) : x\nCalls: mapply -> isFALSE\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {

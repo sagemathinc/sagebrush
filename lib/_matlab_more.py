@@ -85,6 +85,10 @@ def split_(nargout, *args):
     refuses text that begins or ends with whitespace or has adjacent
     whitespace characters (MATLAB's documentation does not say what split
     makes of them): give the delimiter."""
+    if args and isinstance(args[0], _m.ValueObj):
+        # (a calendarDuration array: split into its date and time units)
+        import _matlab_datetime
+        return _matlab_datetime.split_(nargout, *args)
     if not 1 <= len(args) <= 3:
         raise _err("Not enough input arguments." if not args else "Too many input arguments.")
     if nargout > 2:

@@ -16,7 +16,8 @@ import re
 from ..eval import NotSupported, RError
 from ..fmt import deparse
 from ..rregex import translate
-from ..values import Lang, RVector, Sym
+from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
+from .mask import MASKS, Quosure, written_in
 
 
 class SelectError(RError):
@@ -25,6 +26,14 @@ class SelectError(RError):
 
 def _missing_column(name):
     return SelectError("Can't select columns that don't exist.\n✖ Column `%s` doesn't exist." % name)
+
+
+def _is_variable(sess, name):
+    """Whether name is a variable's here, other than a function's."""
+    v = next((scope[name] for scope, _ in reversed(sess.scopes) if name in scope), None)
+    if v is None:
+        v, _ = sess._binding(name, sess.frame)
+    return (sess.values.get(name) if v is None else v) is not None and not isinstance(v, (RClosure, RBuiltin))
 
 
 def _fn_name(e):
@@ -65,9 +74,18 @@ def _location(e, k, n):
 def positions(sess, e, names):
     """The 0-based column positions selected by expression e, in order (a list; may repeat)."""
     n = len(names)
+    if isinstance(e, Quosure):
+        # (a caller's selection: its helpers' arguments are the caller's variables, never columns)
+        with written_in(sess, e.env):
+            return positions(sess, e.expr, names)
+    if e is NULL:
+        return []
     if isinstance(e, Sym):
         if e.name in names:
             return [names.index(e.name)]
+        if _is_variable(sess, e.name):
+            # (tidyselect takes the variable's value, with a deprecation warning Rill doesn't have)
+            raise NotSupported("select() by a variable that is no column: all_of(%s)" % e.name)
         raise _missing_column(e.name)
     if isinstance(e, RVector) and not e.attrs:
         if e.type == "character":
@@ -105,8 +123,8 @@ def positions(sess, e, names):
             if _excludes(a) and k == 0:
                 out = list(range(n))
             if _excludes(a):
-                drop = set(positions(sess, a.args[0][1], names))
-                out = [i for i in out if i not in drop]
+                left = set(positions(sess, a, names))
+                out = [i for i in out if i in left]
             else:
                 out += positions(sess, a, names)
         return out
@@ -178,6 +196,8 @@ def positions(sess, e, names):
 def _excludes(e):
     """-sel: removes from what came before (from every column when it comes first).  !sel is not one: it selects
     sel's complement, joined like any other selection (select(d, a, !b) is a and c, dplyr 1.2.1)."""
+    if isinstance(e, Quosure):
+        return _excludes(e.expr)
     return _fn_name(e) == "-" and len(e.args) == 1
 
 
@@ -204,13 +224,22 @@ def select_columns(sess, args, names):
     under its own name, and otherwise adds it again under the new name (u = a, v = a gives both); the same column
     under the same name is chosen once.  A first argument that excludes starts from every column; the output's
     names must be unique."""
+    # (a caller's code inside a selection sees no columns, those of a verb around this one neither)
+    MASKS.append(None)
+    try:
+        return _selected(sess, args, names)
+    finally:
+        MASKS.pop()
+
+
+def _selected(sess, args, names):
     chosen = []    # [output name, position, renamed?]
     for k, (argname, e) in enumerate(args):
         if _excludes(e):
             if k == 0:
                 chosen = [[names[i], i, False] for i in range(len(names))]
-            drop = set(positions(sess, e.args[0][1], names))
-            chosen = [c for c in chosen if c[1] not in drop]
+            left = set(positions(sess, e, names))
+            chosen = [c for c in chosen if c[1] in left]
             continue
         sel = positions(sess, e, names)
         if argname is not None and len(sel) != 1:

@@ -434,6 +434,10 @@ def type_sum(col):
         return "ord" if has_class(col, "ordered") else "fct"
     if has_class(col, "Date"):
         return "date"
+    if has_class(col, "difftime"):
+        # (pillar's drtn column, its unit in each cell: not fitted)
+        from .eval import NotSupported
+        raise NotSupported("showing a time difference in a tibble or glimpse()")
     return {"double": "dbl", "integer": "int", "character": "chr", "logical": "lgl", "complex": "cpl"}.get(col.type)
 
 
@@ -586,6 +590,28 @@ def _regrouped(x, out):
     return regroup(out, [g for g in group_vars_of(x) if g in out.attrs["names"].data])
 
 
+def _picked_names(sess, call, x, args):
+    """The names of the columns x[...] takes, a column taken twice by its own name both times (tibble 3.3.1: names
+    g and g for x[c("g", "g")], where a data frame makes g.1), or None where no name can repeat."""
+    from .base import index
+    from .eval import MISSING, NotSupported
+    from .values import NULL, RVector
+    old = x.attrs["names"].data
+    by = [v for n, v in args[1:] if n != "drop"]
+    if any(isinstance(v, RVector) and v.type == "double" and any(e is not None and e % 1 for e in v.data) for v in by):
+        # (tibble's error: it takes whole numbers only)
+        raise NotSupported("[ on a tibble with a subscript that isn't a whole number")
+    j = by[min(len(by), 2) - 1] if by else MISSING
+    if j is MISSING:
+        return list(old) if len(set(old)) < len(old) else None
+    if not isinstance(j, RVector) or j is NULL:
+        return None
+    if len(set(old)) == len(old) and (j.type == "logical" or len(set(j.data)) == len(j.data)):
+        return None
+    where = index(sess, call, [(None, RVector("integer", list(range(len(old))), {"names": x.attrs["names"]})), (None, j)])
+    return [old[k] for k in where.data]
+
+
 def index_tbl_df(sess, call, args):
     """`[.tbl_df`: a data frame's `[`, its result kept a tibble.  x[i, j] keeps even one column a tibble, as tibble
     3.3.1 does (a data frame's drop = TRUE default doesn't apply), unless drop = TRUE is given: then one column is
@@ -607,6 +633,9 @@ def index_tbl_df(sess, call, args):
         return out.data[0]
     # (an own copy: x[] can be x itself)
     attrs = {k: v for k, v in out.attrs.items() if k != "groups"}
+    names = _picked_names(sess, call, x, args)
+    if names is not None:
+        attrs["names"] = RVector("character", names)
     attrs["class"] = RVector("character", list(TBL_CLASS))
     attrs["row.names"] = _auto_rows(len(attrs["row.names"].data))
     grouped = not drop and "grouped_df" in x.attrs["class"].data

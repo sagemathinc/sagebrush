@@ -3,7 +3,7 @@
   {
    "id": "range-na-rm-as-if-condition",
    "status": 1,
-   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : the condition has length > 1\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
    "stdout": "[1] \"argument is of length zero\"\n[1] \"argument is not interpretable as logical\"\n[1] \"the condition has length > 1\"\n[1] \"argument is of length zero\"\n[1] \"argument is not interpretable as logical\"\n[1] \"argument is not interpretable as logical\"\n[1] \"argument is of length zero\"\n[1] \"argument is not interpretable as logical\"\n[1] \"the condition has length > 1\"\n[1] \"argument is of length zero\"\n[1] 2 2\n[1] 2 2\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"argument is of length zero\"\n[1] NA NA\n[1] \"argument is not interpretable as logical\"\n[1] 2 2\n"
   },
   {

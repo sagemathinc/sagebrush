@@ -14,9 +14,19 @@
   "owner": "poly_compose",
   "reason": "A derived size, or the text of a refusal emitted by the composition meter."
  },
- "engine/arith/src/zpoly.rs :: norm_log2 :: max_bits(a) as f64 + (a.len() as f64).log2() / 2.0 + 1e-9 #0": {
+ "engine/arith/src/zpoly.rs :: resultant :: 2 * u128::from(max_bits(v)) + u128::from(log2_ceil(v.len())) #0": {
   "class": "none",
   "owner": "univariate polynomials (engine)",
-  "reason": "the bit length of the largest coefficient in a norm bound for the resultant's Chinese remaindering; refuses nothing"
+  "reason": "Largest coefficient size in the integer Hadamard bound for CRT reconstruction."
+ },
+ "engine/arith/src/zpoly.rs :: resultant_small_prime_tree :: let bound = 16 * (u128::from(max_bits(&a).max(max_bits(&b))) + 2); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Coefficient bit lengths for digit powers or an independent CRT test bound. No refusal."
+ },
+ "engine/arith/src/zpoly.rs :: resultant_small_primes :: let words = max_bits(a).max(max_bits(b)).div_ceil(64) as usize; #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Coefficient bit lengths for digit powers or an independent CRT test bound. No refusal."
  }
 }

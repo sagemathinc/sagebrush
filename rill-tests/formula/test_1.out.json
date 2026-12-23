@@ -135,37 +135,37 @@
   {
    "id": "as-formula-not-a-call",
    "status": 1,
-   "stderr": "Error in formula.character(object, env = baseenv()) : \n  invalid formula \"x\": not a call\nCalls: as.formula -> formula -> formula.character\nExecution halted\n",
+   "stderr": "Error: invalid formula \"x\": not a call\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "formula-two-expressions",
    "status": 1,
-   "stderr": "Error in str2lang(s) : parsing result not of length one, but 2\nCalls: formula -> formula.character -> str2lang\nExecution halted\n",
+   "stderr": "Error: parsing result not of length one, but 2\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "as-formula-two-expressions",
    "status": 1,
-   "stderr": "Error in str2lang(s) : parsing result not of length one, but 2\nCalls: as.formula -> formula -> formula.character -> str2lang\nExecution halted\n",
+   "stderr": "Error: parsing result not of length one, but 2\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "formula-empty-text",
    "status": 1,
-   "stderr": "Error in str2lang(s) : parsing result not of length one, but 0\nCalls: formula -> formula.character -> str2lang\nExecution halted\n",
+   "stderr": "Error: parsing result not of length one, but 0\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "formula-number",
    "status": 1,
-   "stderr": "Error in attr(x, \"formula\") %||% { : invalid formula\nCalls: formula -> formula.default -> %||%\nExecution halted\n",
+   "stderr": "Error: invalid formula\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "as-formula-number",
    "status": 1,
-   "stderr": "Error in attr(x, \"formula\") %||% { : invalid formula\nCalls: as.formula -> formula -> formula.default -> %||%\nExecution halted\n",
+   "stderr": "Error: invalid formula\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -375,13 +375,13 @@
   {
    "id": "terms-number-atomic",
    "status": 1,
-   "stderr": "Error in x$terms : $ operator is invalid for atomic vectors\nCalls: terms -> terms.default -> %||% -> %||%\nExecution halted\n",
+   "stderr": "Error: $ operator is invalid for atomic vectors\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "terms-string-atomic",
    "status": 1,
-   "stderr": "Error in x$terms : $ operator is invalid for atomic vectors\nCalls: terms -> terms.default -> %||% -> %||%\nExecution halted\n",
+   "stderr": "Error: $ operator is invalid for atomic vectors\nExecution halted\n",
    "stdout": ""
   },
   {

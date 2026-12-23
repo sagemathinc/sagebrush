@@ -111,7 +111,7 @@
   {
    "id": "require-plain-quotes",
    "status": 0,
-   "stderr": "Loading required package: nopkg\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called 'nopkg'\n",
+   "stderr": "Loading required package: nopkg\nWarning message:\nthere is no package called 'nopkg' \n",
    "stdout": ""
   },
   {
@@ -129,7 +129,7 @@
   {
    "id": "suppress-require-missing",
    "status": 0,
-   "stderr": "Warning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘nopkg’\n",
+   "stderr": "Warning message:\nthere is no package called ‘nopkg’ \n",
    "stdout": "[1] FALSE\n"
   },
   {
@@ -159,13 +159,13 @@
   {
    "id": "suppress-stop",
    "status": 1,
-   "stderr": "Error in withCallingHandlers(expr, packageStartupMessage = function(c) tryInvokeRestart(\"muffleMessage\")) : \n  x\nCalls: suppressPackageStartupMessages -> withCallingHandlers\nExecution halted\n",
+   "stderr": "Error: x\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "suppress-warning",
    "status": 0,
-   "stderr": "Warning message:\nIn withCallingHandlers(expr, packageStartupMessage = function(c) tryInvokeRestart(\"muffleMessage\")) :\n  NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "[1] NA\n"
   },
   {
@@ -237,13 +237,13 @@
   {
    "id": "require-inf",
    "status": 0,
-   "stderr": "Loading required package: Inf\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘Inf’\n",
+   "stderr": "Loading required package: Inf\nWarning message:\nthere is no package called ‘Inf’ \n",
    "stdout": "[1] FALSE\n"
   },
   {
    "id": "require-nan",
    "status": 0,
-   "stderr": "Loading required package: NaN\nWarning message:\nIn library(package, lib.loc = lib.loc, character.only = TRUE, logical.return = TRUE,  :\n  there is no package called ‘NaN’\n",
+   "stderr": "Loading required package: NaN\nWarning message:\nthere is no package called ‘NaN’ \n",
    "stdout": "[1] FALSE\n"
   }
  ],

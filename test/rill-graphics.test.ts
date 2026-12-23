@@ -120,3 +120,26 @@ print(json.dumps(out))
     layout: [true, true], usr: true, axis: [true, true], box: true, clipped: [true, false, true], nan: [2, true, false], huge: true, vadj: [8.6, true],
   });
 });
+
+test("R graphics: hist(), barplot() and boxplot() refuse what they don't draw, and draw R's greys and labels", () => {
+  const got = run(SHOW + `
+out = {}
+for src in ('boxplot(1:5, at = 3)', 'plot(1:10); boxplot(1:5, add = TRUE)', 'boxplot(1:4, notch = TRUE)', 'boxplot(1:3, yaxs = "i")',
+            'boxplot(1:3, pars = list(ylim = c(0, 10)))', 'boxplot(1:3, 4:6, width = 1)', 'boxplot(1:3, varwidth = TRUE)', 'boxplot(1:3, axes = FALSE)',
+            'boxplot(1:3, las = 1)', 'boxplot(1:3, ann = FALSE)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
+            'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
+            'print(barplot(matrix(1:4, 2), beside = 2))', 'barplot(1:3, horiz = NA)', 'barplot(1:3, horiz = "TRUE")', 'barplot(1:3, width = NULL)',
+            'barplot(1:2, space = c(0, 1, 2))', 'barplot(1:3, names.arg = NA)', 'boxplot(1:4, 5:8, names = "A")', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
+            'hist(1:3, plot = c(FALSE, TRUE))', 'hist(1:10, breaks = TRUE, plot = FALSE)', 'do.call(hist, list(c(1, 2, 3), plot = FALSE))',
+            'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
+    out[src] = _rill.run_cell(src) != 0 and "t support" in _rill.cell_error()[0]
+svg = figures('barplot(matrix(1:6, 3))')[0][0]
+out["greys"] = [c in svg.lower() for c in ("#4d4d4d", "#aeaeae", "#e6e6e6")] == [True] * 3
+svg = figures('boxplot(mpg ~ cyl, data = mtcars)')[0][0]
+out["labels"] = ">mpg<" in svg and ">cyl<" in svg
+out["no title"] = "Histogram of" not in figures('hist(1:3, main = NULL)')[0][0] and "Histogram of" in figures('hist(1:3)')[0][0]
+out["defaults"] = len(figures('boxplot(1:5, add = FALSE, notch = FALSE, at = NULL)')) == 1
+print(json.dumps(out))
+`);
+  for (const [src, refused] of Object.entries(got)) assert.equal(refused, true, src);
+});

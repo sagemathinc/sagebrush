@@ -1,5 +1,5 @@
 # Rill corpus: seq, seq_len, sort and order where they used to return a value R doesn't (#2887).
-# Each case runs in a fresh R session; its recorded output is test_10.out.json (run.py --regen).
+# Each case runs in a fresh R session; its recorded output is test_11.out.json (run.py --regen).
 #-- seq-by-tiny-span
 seq(1, 1 + 2^-50, by = 1); seq(1, 1 - 2^-50, by = -1); seq(1, 1 + 2^-50, by = Inf); seq(1, 2, by = Inf)
 seq(1, 1 + 2^-50, by = -1)

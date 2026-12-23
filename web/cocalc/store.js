@@ -321,7 +321,8 @@ export class CocalcProjectStore {
     // (a queued duplicate answered so is still news: a listener waiting for the queue to clear hears it (history-recorder
     //  waitForSave, Codex reviews), even while the page is asked about the disk, when the state itself doesn't change)
     if (this.editGen <= this.savedGen && !this.pending && !this.inflight && (!this.wrote || this.matchesDisk(text))) {
-      if (dequeued) { if (this.asking && this.state === this.asking) this.emitState(); else this.restoreState(); }
+      // (nor does it say anything of the file or the sign-in: gone, or lapsed, it stays said, #18377)
+      if (dequeued) { if ((this.asking && this.state === this.asking) || this.state === "missing" || this.paused) this.emitState(); else this.restoreState(); }
       return Promise.resolve("saved");
     }
     this.keepDraft(doc);
@@ -1083,7 +1084,7 @@ export class CocalcProjectStore {
       if (this.asking && this.lastDisk?.unknown) { this.lastDisk = this.lastDisk.known; this.setState(this.asking, this.askProblem, this.lastDisk); }
       // (the file back after a deletion: the kept edit is sent again, a compare-and-swap against the version it was
       //  made on, so a different file there asks first)
-      if (this.state === "missing") { this.restoreState(); this.pump(); }
+      this.fileBack();
       this.settleMove(); // (a pending move's new revision is seen here too, with no read)
       if (this.dueScan && this.drafts && !this.scanning) this.scanDue(epoch);
       if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.settled() && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
@@ -1166,10 +1167,10 @@ export class CocalcProjectStore {
       return this.setState(this.asking, this.askProblem, this.lastDisk);
     }
     // (a touch, or our own echo; the file as we last knew it, on this placement, also ends a host change: review note P3)
-    if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; return; }
+    if (text === this.diskText) { this.diskKey = key; this.readPlacement = this.placement(); this.hostChanged = false; this.fileBack(); return; }
     if (this.inflight && text === this.inflight.text) return; // (our write, seen before its reply: annex §1.5 echo rule)
     // A poll can see that same echo during the retry backoff, before verification.
-    if (this.verifyBeforeRetry && (this.pending || this.inflight) && text === this.lostWrite) return;
+    if (this.verifyBeforeRetry && (this.pending || this.inflight) && text === this.lostWrite) { this.fileBack(); return; }
     let doc;
     try { doc = fromFile(this.name, text); } catch (e) {
       // (never a silent reload of a file that isn't a notebook any more; M2's dialog offers Overwrite or a copy)
@@ -1187,6 +1188,13 @@ export class CocalcProjectStore {
     this.ask("diskChanged", hostChanged
       ? "The file in the project isn't the version you last read here (the project was moved or restored)."
       : CHANGED, { text, key, sha256, doc });
+  }
+
+  // (the file, said gone, read again with what it held, whatever its version now: said no more, and a kept edit sent)
+  fileBack() {
+    if (this.state !== "missing") return;
+    this.restoreState();
+    this.pump();
   }
 
   // A poll cannot undo a dialog answer or supersede a more recent read.

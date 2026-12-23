@@ -125,3 +125,63 @@ for (r in list(c(10.4, 33.9), c(1, 15), c(0, 9), c(-7, 7), c(-7, 7.5), c(5, 5), 
   cat(r, ec, ":", typeof(pretty(r, eps.correct = ec)), is.integer(pretty(r, n = 3, eps.correct = ec)), "\n")
 #-- pretty-result-type-one-value
 typeof(pretty(5, min.n = 0)); typeof(pretty(0.5, min.n = 0)); typeof(pretty(c(5, 5), n = 0, min.n = 0))
+#-- dot-pretty-vector-counts
+str(.pretty(1:3, min.n = c(1L, 2L))); str(.pretty(1:3, eps.correct = c(0L, 2L))); str(.pretty(c(0, 1), eps.correct = c(2L, 0L), bounds = FALSE)); pretty(1:3, min.n = c(1L, 2L)); pretty(c(1, 1), min.n = c(4L, 0L)); pretty(c(1, 1), min.n = c(0L, 4L))
+#-- dot-pretty-vector-min-n-checked
+pretty(c(1, 1), min.n = c(9L, 2L))
+#-- dot-pretty-bounds-empty
+.pretty(1:3, bounds = logical(0))
+#-- dot-pretty-bounds-null
+.pretty(1:3, bounds = NULL)
+#-- dot-pretty-bounds-list
+.pretty(1:3, bounds = list(TRUE))
+#-- dot-pretty-no-finite-values
+.pretty(numeric(0)); print(.pretty(numeric(0))); print(.pretty(c(NA_real_, Inf, -Inf))); print(.pretty(NULL)); print(.pretty(numeric(0), n = -1)); print(.pretty(NA, bounds = NA)); f <- function() .pretty(numeric(0)); f(); cat("end\n")
+#-- pretty-complex
+pretty(c(1+0i, 3+0i)); pretty(complex(real = c(1, Inf, NA, 7), imaginary = 0)); str(.pretty(c(1+0i, 3+0i))); typeof(pretty(c(1e6, 5e6) + 0i, n = 3, min.n = 1)); pretty(complex(0))
+#-- pretty-table
+x <- table(c("a", "b", "a")); pretty(x); str(.pretty(x)); nclass.Sturges(x); pretty(table(c(1, 1, 2, 3, 3, 3)), n = 3)
+#-- pretty-f-min-correction
+pretty(1:3, f.min = 1e308)
+#-- pretty-f-min-correction-forms
+str(.pretty(1:3, f.min = 1e308, bounds = FALSE)); print(pretty(c(0, 1e-6), f.min = 1e303)); print(pretty(c(1, 2), f.min = 1e307, eps.correct = 2)); print(pretty(c(1, 2), f.min = 2.2e307)); print(pretty(c(1, 1.5), f.min = 1e306))
+#-- dot-pretty-no-finite-values-lazy
+b <- TRUE; print(.pretty(numeric(0), bounds = (b <- FALSE))); print(b); print(.pretty(NA, n = stop("forced"))); print(pretty(c(NA, Inf), n = stop("forced")))
+#-- pretty-arguments-evaluation-order
+r <- .pretty({cat("x\n"); 1:3}, bounds = {cat("b\n"); TRUE}, eps.correct = {cat("e\n"); 0L}, n = {cat("n\n"); 5L}, min.n = {cat("m\n"); 1}, f.min = {cat("f\n"); 2^-20}, u5.bias = {cat("u\n"); 2}, high.u.bias = {cat("h\n"); 1.5}, shrink.sml = {cat("s\n"); 0.75}); str(r)
+r <- pretty(1:3, zz = {cat("never\n"); 1}, eps.correct = {cat("e\n"); 0}, f.min = {cat("f\n"); 2^-20}, n = {cat("n\n"); 5}); print(r)
+print(tryCatch(pretty(1:3, n = {cat("n\n"); -1}, min.n = {cat("m\n"); 1}, f.min = {cat("f\n"); 1}), error = function(e) conditionMessage(e)))
+#-- pretty-f-min-correction-eps-correct-fraction
+pretty(c(1e-16, 2e-16), f.min = 1e308, eps.correct = 0.5)
+#-- pretty-f-min-correction-eps-correct-fraction-type
+typeof(pretty(1:3, f.min = 1e308, eps.correct = 0.5))
+#-- pretty-eps-correct-fraction-no-zeroing
+r <- pretty(c(1, 10), n = 4, eps.correct = 0.5); print(typeof(r)); print(r); r <- pretty(c(-3e-16, 5e-16), f.min = 1e308, eps.correct = 0.5); print(r)
+#-- pretty-x-coercion-warning-call
+pretty(as.integer(c("a", "3", "5"))); pretty(as.integer("a")); f <- function(v) pretty(v, n = 3); f(as.integer(c("a", "3")))
+#-- pretty-x-warning-calls
+pretty(x = {warning("w1"); warning("w2"); 1:3})
+#-- pretty-argument-coercion-warning-call
+pretty(1:3, n = as.integer(c("4", "a"))); pretty(1:3, min.n = as.integer(c("1", "a"))); f <- function(v, k) pretty(v, n = k); f(1:3, as.integer(c("4", "a")))
+#-- pretty-argument-warning-calls
+pretty(1:3, n = {warning("n"); 5}, min.n = {warning("m"); 1}, shrink.sml = {warning("s"); 0.75}, high.u.bias = {warning("h"); 1.5}, u5.bias = {warning("u"); 2}, eps.correct = {warning("e"); 0}, f.min = {warning("f"); 2^-20})
+#-- pretty-x-and-argument-warning-calls
+f <- function() pretty(as.integer(c("a", "3", "5")), n = {warning("w"); as.integer("b"); 4}, f.min = 1e308); f()
+#-- pretty-forwarded-and-aliased-warning-calls
+f <- function(...) pretty(...); f(as.integer(c("a", "3", "5")), n = {warning("w"); 4}); p <- pretty; p(as.integer(c("a", "3", "5")), n = {warning("w"); 4}); lapply(list(1:3), pretty, n = as.integer(c("4", "a")))
+#-- pretty-warning-in-a-called-function
+f <- function() as.integer("a"); pretty(c(1:3, f()), n = c(4, f())); pretty({warning("w", call. = FALSE); 1:3})
+#-- pretty-nested-warning-calls
+pretty(pretty(as.integer(c("a", "3", "5")), n = {warning("i"); 3}), n = {warning("o"); 3})
+#-- pretty-argument-warning-before-error
+pretty(1:3, n = -1, min.n = {warning("w"); 1})
+#-- dot-pretty-warning-calls
+.pretty(as.integer(c("a", "3", "5")))$n; f <- function(...) .pretty(...)$n; f({warning("x"); 1:3}, n = {warning("n"); 4L}, bounds = {as.integer("a"); TRUE}); .pretty(as.integer("a"))
+#-- pretty-x-error-call
+f <- function() pretty(stop("x")); f()
+#-- pretty-argument-error-call
+f <- function() pretty(1:3, n = stop("x")); f()
+#-- pretty-argument-error-in-a-called-function
+g <- function() stop("x"); p <- pretty; p(1:3, n = g())
+#-- dot-pretty-argument-error-call
+f <- function() .pretty(1:3, n = stop("x")); f()

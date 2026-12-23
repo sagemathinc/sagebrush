@@ -19,8 +19,8 @@ import { inTx, req } from "./db";
 import { entriesOf, type EntriesView } from "./sync-rewrite";
 import { TRASH, nameOf, parentOf } from "./paths";
 import { wireOf } from "./sync-outbox";
-import { pinOfCurrent, pinPresent, type Pin } from "./sync-pins";
-import type { JournalRecord } from "./sync-view";
+import { pinOfCurrent, pinPresent, sameAgain, type Pin } from "./sync-pins";
+import { withBase, type JournalRecord } from "./sync-view";
 
 export const ADOPT = {
   /** entries a walk transaction takes at most */
@@ -119,7 +119,11 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
           }
           const a = o.after!;
           const from = a.trashed ? (await (await entriesOf(tx)).byIdent(id))?.trashed?.from : undefined;
-          j.put({ ns: jp, id, parent: a.parent ?? "", name: a.name, kind: a.kind, ...(a.kind === "file" ? { sha256: a.sha256, size: a.size } : {}), trashed: a.trashed, ...(from ? { from } : {}) } satisfies JournalRecord);
+          // (an edit made here during the walk names the version it was made from (#22836); the walk's own says nothing of
+          // what its bytes were made from)
+          const had = a.kind === "file" ? ((await req(j.get([jp, id]))) as JournalRecord | undefined)?.bases : undefined;
+          const bases = a.kind === "file" && o.op === "write" && !sameAgain(o) ? withBase(had, o.base) : had;
+          j.put({ ns: jp, id, parent: a.parent ?? "", name: a.name, kind: a.kind, ...(a.kind === "file" ? { sha256: a.sha256, size: a.size } : {}), trashed: a.trashed, ...(bases ? { bases } : {}), ...(from ? { from } : {}) } satisfies JournalRecord);
         }
         if (ops.length < ADOPT.replayPage || at >= s.W1!) {
           // (captured: the tree as of W1, the active journal; the watermark at W1, the scanner idle until it drains)

@@ -85,3 +85,6 @@ def gl(sess, call, args):
             else:
                 codes = [None] * length
             return make(codes, text, ordered)
+
+
+ENTRIES = {"gl": gl}

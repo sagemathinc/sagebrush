@@ -30,7 +30,8 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   set: their order doesn't count), lists compared element by element: 1 and 1L differ, NA and NaN differ, NaN and
   NaN, 0 and -0 don't, NULL is only NULL. A data frame's row names are their values: the automatic ones are 1..n
   (R 4.5.3: data.frame(a = 1:2) is identical to data.frame(a = 1:2, row.names = 1:2)). Two environments are
-  identical when they are the same one. Refused: functions, language objects and complex values, and the flags
+  identical when they are the same one, two calls when they have the same parts. Refused: two closures that aren't the
+  same object, formulas made inside functions, complex values, and the flags
   (num.eq and the rest) other than at their defaults.
 - all.equal: lists, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
   finite numbers whose summed differences overflow, and a missing current are refused, not guessed.
@@ -43,7 +44,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, Missing, RBuiltin, RClosure, REnv, RList, RVector, Sym
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
 
@@ -213,13 +214,46 @@ def all_equal(sess, call, args):
     current = _arg(args, "current")
     if target is None or current is None:
         raise NotSupported("all.equal() without both a target and a current")
-    target, current = _checked(target, "target"), _checked(current, "current")
-    tol, scale = _options(call, args, _mode(target) == "numeric")
+    checked = [v for k, v in args if k == "check.attributes"]
+    if checked:
+        args = [(k, v) for k, v in args if k != "check.attributes"]
+        if len(checked) != 1 or not (_is_flag(checked[0], True) or _is_flag(checked[0], False)):
+            raise NotSupported("all.equal(check.attributes =) other than TRUE or FALSE")
+        if _is_flag(checked[0], False):
+            # (the elements alone, of vectors, matrices and arrays)
+            if not all(isinstance(v, RVector) and not (v.attrs and set(v.attrs) - {"names", "dim", "dimnames"})
+                       for v in (target, current)) or \
+                    len({bool(v.attrs) and "dim" in v.attrs for v in (target, current)}) != 1:
+                raise NotSupported("all.equal(check.attributes = FALSE) of this kind of value")
+            target, current = RVector(target.type, target.data), RVector(current.type, current.data)
+    if any(type(v) is RList or isinstance(v, RVector) and v.attrs and set(v.attrs) != {"names"} for v in (target, current)):
+        from .alleq import differences
+        numeric = isinstance(target, RVector) and _mode(target) == "numeric" and not _is_factor(target)
+        msgs = differences(target, current, *_options(call, args, numeric))
+    else:
+        msgs = atomic_differences(_checked(target, "target"), _checked(current, "current"),
+                                  *_options(call, args, _mode(target) == "numeric"))
+    if not msgs:
+        return RVector("logical", [True])
+    with mem.reserve(len(msgs), "character"):
+        return RVector("character", msgs)
+
+
+def _is_factor(v):
+    from .factors import is_factor
+    return is_factor(v)
+
+
+def atomic_differences(target, current, tol, scale):
+    """all.equal's messages for two vectors with at most names, or NULL."""
     mt, mc = _mode(target), _mode(current)
     nt = 0 if target is NULL else len(target.data)
     nc = 0 if current is NULL else len(current.data)
     msgs = []
-    if mt != mc:
+    if mt != mc and target is NULL:
+        # (all.equal.NULL, R 4.5.3: no modes or lengths)
+        msgs.append("target is NULL, current is %s" % mc)
+    elif mt != mc:
         if _names(target) is not None or _names(current) is not None:
             raise NotSupported("all.equal() of values of different modes with names")
         msgs.append("Modes: %s, %s" % (mt, mc))
@@ -265,10 +299,7 @@ def all_equal(sess, call, args):
                 if k:
                     msgs.append(_plural(k, "string mismatch", "string mismatches") if mt == "character"
                                 else _plural(k, "element mismatch", "element mismatches"))
-    if not msgs:
-        return RVector("logical", [True])
-    with mem.reserve(len(msgs), "character"):
-        return RVector("character", msgs)
+    return msgs
 
 
 # (identical()'s flags at their defaults, R 4.5.3: any other value is refused)
@@ -307,18 +338,27 @@ def _same_row_names(x, y):
     return x.type == y.type and _same_elements(x.type, x.data, y.data)
 
 
+_KINDS = (RVector, RList, Lang, Sym, Missing, RBuiltin, RClosure)
+
+
 def _identical(x, y):
     """identical() of two values, walked with a stack of its own (no host recursion), a shared part compared once."""
-    from .values import REnv
     todo = [(x, y)]
     while todo:
         x, y = todo.pop()
-        if x is y:
+        if x is y and not isinstance(x, REnv):
             continue
         if x is NULL or y is NULL:
             return False
         if isinstance(x, REnv) or isinstance(y, REnv):
-            if not (isinstance(x, REnv) and isinstance(y, REnv) and x.frame is y.frame):
+            if not (isinstance(x, REnv) and isinstance(y, REnv)):
+                return False
+            if x.frame is y.frame is None and (x is not GLOBAL_ENV or y is not GLOBAL_ENV):
+                if x is GLOBAL_ENV or y is GLOBAL_ENV:
+                    return False
+                # (formula.LEXICAL_ENV stands for the environment of any function, with()'s for one of its own)
+                raise NotSupported("identical() of formulas made in a function or in with()")
+            if x.frame is not y.frame:
                 return False
             continue
         vx, vy = isinstance(x, RVector), isinstance(y, RVector)
@@ -331,7 +371,22 @@ def _identical(x, y):
             if len(x.data) != len(y.data):
                 return False
             todo.extend(zip(x.data, y.data))
-        elif isinstance(x, (RVector, RList)) and isinstance(y, (RVector, RList)):
+        elif type(x) is Lang and type(y) is Lang:
+            # (calls, formulas and terms: the same function and arguments, each under the same name, R 4.5.3)
+            if [k for k, _ in x.args] != [k for k, _ in y.args]:
+                return False
+            todo.append((x.fn, y.fn))
+            todo.extend((a, b) for (_, a), (_, b) in zip(x.args, y.args))
+        elif isinstance(x, Sym) and isinstance(y, Sym) or isinstance(x, RBuiltin) and isinstance(y, RBuiltin) and x.name == y.name:
+            if x.name != y.name:
+                return False
+            continue
+        elif type(x) is Formals and type(y) is Formals:
+            if [k for k, _ in x.items] != [k for k, _ in y.items]:
+                return False
+            todo.extend((a, b) for (_, a), (_, b) in zip(x.items, y.items))
+            continue
+        elif isinstance(x, _KINDS) and isinstance(y, _KINDS) and type(x) is not type(y):
             return False
         else:
             raise NotSupported("identical() of this kind of value")

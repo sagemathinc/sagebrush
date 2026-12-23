@@ -33,7 +33,7 @@
    "class": "TOKEN",
    "why": "write: log()"
   },
-  "workspace/api.ts|1|entry = await inTx(this.ws, withSync(\"entries\", \"ops\", \"fileBytes\", ...(version || oldMark || pinnedVersion ? VERSION_STORES : []), ...RELEASE_STORES), \"readwrite\", async (tx) => {": {
+  "workspace/api.ts|1|entry = await inTx(this.ws, withSync(\"entries\", \"ops\", \"fileBytes\", ...(version || oldMark || pinnedVersion || result ? VERSION_STORES : []), ...RELEASE_STORES), \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "a data file's write: its bytes and log() in one transaction"
   },
@@ -169,7 +169,7 @@
    "class": "NOT-SOURCE",
    "why": "meta and ops read (the watermark): no source store"
   },
-  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"outbox\", \"entries\", \"adoptJournal\", \"ops\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"outbox\", \"entries\", \"adoptJournal\", \"ops\", \"pending\", \"syncIndex\"], \"readwrite\", async (tx) => {": {
    "class": "READ-ONLY",
    "why": "the rebuild's capture: entries READ into its journal, never written"
   },
@@ -341,7 +341,7 @@
    "class": "TOKEN",
    "why": "IdbStore.save: the record and its token (its markOnly stamp: metadata only)"
   },
-  "workspace/sync-fetch.ts|1|inTx(w.ws, [\"entries\", \"fileBytes\", \"meta\", \"ops\", ...HIST_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-fetch.ts|1|const put = (keep: typeof was) => inTx(w.ws, [\"entries\", \"fileBytes\", \"meta\", \"ops\", ...HIST_STORES, \"versions\", \"versionBytes\", \"prunable\", \"pending\"], \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "install: the fetched bytes present, its token (noteToken) at the index generation (A1.1; ops read for it)"
   },

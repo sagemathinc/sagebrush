@@ -1,0 +1,229 @@
+{
+ "cases": [
+  {
+   "id": "empty-named-then-position",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2 20\n[1]  2 20\n[1]  2 20\n[1]  2 20\n[1] 2 3\n"
+  },
+  {
+   "id": "empty-named-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE\n[1] FALSE  TRUE\n[1] TRUE TRUE\n[1]  TRUE FALSE\n[1]  TRUE FALSE\n[1] FALSE FALSE\n"
+  },
+  {
+   "id": "empty-named-body-reads-the-other",
+   "status": 1,
+   "stderr": "Error in f(x = , 2) : argument \"y\" is missing, with no default\nExecution halted\n",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "empty-named-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE  TRUE\n[1] FALSE  TRUE  TRUE\n[1] FALSE FALSE  TRUE\n[1]  TRUE FALSE  TRUE\n[1] FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "empty-named-partial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE\n[1] FALSE  TRUE\n[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "empty-named-partial-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(val = , 2) : partial argument match of 'val' to 'value'\n",
+   "stdout": "[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "empty-unnamed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10  2\n[1]  1 20\n[1] 10 20\n[1] 10 20\n"
+  },
+  {
+   "id": "empty-named-nargs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n[1] 3\n[1] 2\n"
+  },
+  {
+   "id": "empty-named-twice",
+   "status": 1,
+   "stderr": "Error in f(x = , x = 1) : \n  formal argument \"x\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-named-partial-twice",
+   "status": 1,
+   "stderr": "Error in f(val = , va = 3) : \n  formal argument \"value\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-named-ambiguous",
+   "status": 1,
+   "stderr": "Error in f(v = , 2) : argument 1 matches multiple formal arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-named-exact-and-partial",
+   "status": 1,
+   "stderr": "Error in f(val = , value = 3) : unused argument (alist(val = ))\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-named-before-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] FALSE\n\n[[1]]\n[1] FALSE\n\n[[2]]\n[1] 3\n\n[[1]]\n[1] FALSE\n\n[[1]]\n[1] TRUE\n\n"
+  },
+  {
+   "id": "empty-named-after-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 5\n\n[[2]]\n[1] 1\n\n[[1]]\n[1] 5\n\n[[2]]\n[1] 1\n\n"
+  },
+  {
+   "id": "empty-named-into-dots",
+   "status": 1,
+   "stderr": "Error in f(z = , 1) : argument is missing, with no default\nExecution halted\n",
+   "stdout": "FALSE 2 \n"
+  },
+  {
+   "id": "empty-named-forwarded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE\n[1] FALSE  TRUE\n[1]  TRUE FALSE\n[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "empty-named-missing-formal-forwarded",
+   "status": 1,
+   "stderr": "Error in f() : argument \"p\" is missing, with no default\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-named-recall",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 0\n"
+  },
+  {
+   "id": "empty-named-anonymous",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2 20\n[1] 4 5\n"
+  },
+  {
+   "id": "empty-named-unused",
+   "status": 1,
+   "stderr": "Error in f(z = , 2) : unused argument (alist(z = ))\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-unnamed-unused",
+   "status": 1,
+   "stderr": "Error in f(1, 2, ) : unused argument (alist())\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-unused-several",
+   "status": 1,
+   "stderr": "Error in f(1, 2, a + b, , z = ) : unused arguments (alist(a + b, , z = ))\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-unused-forwarded",
+   "status": 1,
+   "stderr": "Error in f(...) : unused arguments (alist(z = , 3))\nCalls: g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-named-one-unused",
+   "status": 1,
+   "stderr": "Error in f(x = , 1, 2, 3) : unused argument (3)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "empty-named-match-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(x = 2)\nf(x = 2)\nf(x = 2)\nf()\nf(y = 1)\nf()\n"
+  },
+  {
+   "id": "empty-named-match-call-partial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(value = 2)\nf(value = 2)\n"
+  },
+  {
+   "id": "empty-named-match-call-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(x = 2)\nf(x = 1, z = , 3)\nf(x = 1, z = )\nf(1)\nf(1, a = )\n[1] 3\n"
+  },
+  {
+   "id": "empty-named-builtin-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n2 2 4\n  b\n1 3\n2 4\n  b\n2 4\n"
+  },
+  {
+   "id": "empty-named-builtins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \na b \n1 2 \n     [,1] [,2] [,3]\n[1,]    1    2    3\n[2,]    2    4    6\n     [,1] [,2] [,3]\n[1,]    2    3    4\n[2,]    3    4    5\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] NA NA\n[1] 0.8183913\n[1] 1\n"
+  },
+  {
+   "id": "empty-named-builtins-forwarded",
+   "status": 1,
+   "stderr": "Error in f(x = , 1:2, 2) : argument is missing, with no default\nExecution halted\n",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] 3 2 1\na b \n1 2 \n"
+  },
+  {
+   "id": "empty-named-first-setnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y \nb a \nLevels: a b\n           x            y \n\"1970-01-02\" \"1970-01-03\" \n$x\n[1] 1\n\n$y\n[1] 2\n\n  z\n1 1\n2 2\n"
+  },
+  {
+   "id": "empty-named-first-outer-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2]\na    1    2\nb    2    4\n     [,1] [,2] [,3]\n[1,]    0   -1   -2\n[2,]    1    0   -1\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] 1 2\n[1] \"a\" \"a\"\n"
+  },
+  {
+   "id": "empty-named-first-distributions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        a \n0.8183913 \n[1] 1.475884\n[1] 0.2196798\n[1] 0.5105656\n[1] 0.8811016\n[1] 0.4450508\n"
+  },
+  {
+   "id": "empty-named-first-library",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "empty-named-first-ifelse",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \n     [,1]\n[1,]    1\n"
+  },
+  {
+   "id": "empty-named-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "c\n[1] 1\na\nb\n[1] 1\n"
+  },
+  {
+   "id": "empty-named-match-arg",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"u\"\n[1] \"w\"\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}
