@@ -750,6 +750,66 @@
    "reason": "class<- refuses Rill's own classes (\"table\" here); pins R's arithmetic on a class-\"table\" vector without dim (plain arithmetic, class kept) for when it takes them (B)",
    "sha256": "c50b7ba31213712617fe65f26c7bd191ac13571cb8da232d307ca8a17120bd50"
   },
+  "rill-tests/table/test_5.R#tab5-kept-class-refused": {
+   "class": "not-implemented",
+   "reason": "tolower(), toupper(), trimws() and substr() of a table of strings keep it a table (A3: table methods; refused until checked)",
+   "sha256": "fd8709b1395ac4a27ea8055697a28950104f7d97342caf9c73f3f00a8368b413"
+  },
+  "rill-tests/table/test_5.R#tab5-kept-names-refused": {
+   "class": "not-implemented",
+   "reason": "which() of a logical table keeps the levels as names (A3: table methods; refused until checked)",
+   "sha256": "22b4886ce678059a7744fc7a10be81fade638c9f65407303858c1b638b83efc1"
+  },
+  "rill-tests/table/test_6.R#tab6-method-data-frame-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "45d8df5414d9645e9af6152eb6faf6b9ba18e9a4b5c2dccfe6be9cdedbaede70"
+  },
+  "rill-tests/table/test_6.R#tab6-method-default-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "79a57ff7628e87f943774a89c2031e89e9efbab43d6a21d066e1151b541d6c09"
+  },
+  "rill-tests/table/test_6.R#tab6-method-dimnames-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "feecf335141263e5e5b4797dc4481bbad37c431ebbc1a5d8392c977006786755"
+  },
+  "rill-tests/table/test_6.R#tab6-method-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "3356d246a8897c7f82335e9d7ed0e3c6fb9f9a11bfcf242b27813c5e78e58075"
+  },
+  "rill-tests/table/test_6.R#tab6-method-ops-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "de7f5e3b35994ed15f96f99fd4eef2353c8fd8a4620e9a80246047eab12a66b9"
+  },
+  "rill-tests/table/test_6.R#tab6-method-print-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "69b7beb11baa1f2eae055945f384ba417b6e27ba5f3b04d83d4b5733c3c28f6a"
+  },
+  "rill-tests/table/test_6.R#tab6-method-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own S3 method for a table or for as.table() (A3: table methods; refused, never ignored)",
+   "sha256": "07983d5bc23070a162cd0f30425e9af35557de633e504c1a8907fa1fe0bd1a5e"
+  },
+  "rill-tests/table/test_6.R#tab6-own-with-refused": {
+   "class": "not-implemented",
+   "reason": "f(x) <- value where the program defines f or `f<-` (A3; refused, never ignored)",
+   "sha256": "5bd942a058cfa77b3ec6581c7fd3c64dd0efe12771a0d402a5712549af68680c"
+  },
+  "rill-tests/table/test_6.R#tab6-value-call-refused": {
+   "class": "not-implemented",
+   "reason": "the value of dimnames(x) <- list(1:2, 1:2), which R converts to strings in place (A3; refused, never the numbers)",
+   "sha256": "f7342f9dc5938b952b545c7cc44e2147f2675cb0b268b75706ddeb2b9de27679"
+  },
+  "rill-tests/table/test_6.R#tab6-value-refused": {
+   "class": "not-implemented",
+   "reason": "the value of dimnames(x) <- list(1:2, 1:2), which R converts to strings in place (A3; refused, never the numbers)",
+   "sha256": "f7342f9dc5938b952b545c7cc44e2147f2675cb0b268b75706ddeb2b9de27679"
+  },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",
    "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",

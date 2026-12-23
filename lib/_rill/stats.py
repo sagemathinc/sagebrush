@@ -1230,10 +1230,18 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
     return RVector("character", data, attrs)
 
 
-def print_table(sess, v):
+def print_table(sess, v, opts, max_print, gap, right, na):
     """print() of a character "table" with dimnames (summary.data.frame's): unquoted, left-justified, NA blank,
     each column the width of its widest cell or head, in blocks narrower than the line (R 4.5.3 wraps a block that
     would fill it exactly)."""
+    d, dn = v.attrs.get("dim"), v.attrs.get("dimnames")
+    if d is None or len(d.data) != 2 or 0 not in d.data and (
+            gap != 1 or len(v.data) > max_print or dn is None or dn.attrs or
+            na is not None and getattr(na, "data", None) != [""]):
+        # (as.table()'s, or one printed with arguments)
+        from . import tables
+        tables.print_table(sess, v, opts, max_print, gap, right, na)
+        return
     from . import fmt
     from .base import _print_reservation
     nrow, ncol = v.attrs["dim"].data

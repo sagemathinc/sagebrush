@@ -1,5 +1,5 @@
-"""colSums, colMeans, rowSums and rowMeans of a matrix or a data frame, and colnames, rownames and their replacement
-forms, as R 4.5.3 gives them (black-box: the oracle's outputs only). A first-use module: Rill's start doesn't carry
+"""colSums, colMeans, rowSums and rowMeans of a matrix or a data frame, and colnames, rownames, their replacement
+forms and dimnames<-, as R 4.5.3 gives them (black-box: the oracle's outputs only). A first-use module: Rill's start doesn't carry
 it (base._lazy).
 - The sums are extended-precision (summary._LD, as sum()'s): colSums(m) is sum() of each column; a mean is that
   sum divided by n in extended precision and rounded once, without mean()'s second pass (R 4.5.3: colMeans of
@@ -10,7 +10,7 @@ it (base._lazy).
   numeric or complex". Arrays of other than two dimensions, complex values and dims other than 1 are refused."""
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, RList, RVector, Sym, sym
 from .summary import _LD
 
 
@@ -248,5 +248,89 @@ def rownames_assign(sess, call, args):
     return _set_names(x, value, 0, call)
 
 
+def dimnames_assign(sess, call, args):
+    """`dimnames<-`(x, value) of a matrix, an array or a table (R 4.5.3, rill-tests/table/): value is NULL, or a list
+    of at most one entry per extent, each NULL or as many names as the extent, as strings; an empty entry is NULL.
+    Refused: a data frame, entries with attributes, and leaving a table's extent without names."""
+    from .factors import is_factor, labels_of
+    from .frames import is_df
+    x, value = _assign_args(args, "dimnames<-")
+    attrs = getattr(x, "attrs", None) or {}
+    if x is NULL:
+        if value is NULL:
+            return x
+        raise RError("attempt to set an attribute on NULL", call)
+    if is_df(x):
+        raise NotSupported("dimnames<- of a data frame")
+    if "dim" not in attrs:
+        if value is NULL:
+            return x
+        raise RError("'dimnames' applied to non-array", call)
+    if value is not NULL and not isinstance(value, RList):
+        raise RError("'dimnames' must be a list", call)
+    if "class" in attrs:
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, "dimnames<-", attrs["class"].data)
+    if not isinstance(x, RVector) or "class" in attrs and "table" not in attrs["class"].data or set(attrs) - {"dim", "dimnames", "class"}:
+        raise NotSupported("dimnames<- of an array with other attributes")
+    extents, table = attrs["dim"].data, "class" in attrs
+    given = [] if value is NULL else value.data
+    if len(given) > len(extents):
+        raise RError("length of 'dimnames' [%d] must match that of 'dims' [%d]" % (len(given), len(extents)), call)
+    out = dict(attrs)
+    if not given:
+        if table:
+            raise NotSupported("removing a table's dimnames")
+        out.pop("dimnames", None)
+        return RVector(x.type, x.data, out)
+    if value.attrs and set(value.attrs) - {"names"}:
+        raise NotSupported("dimnames<- with this kind of list")
+    names = value.attrs.get("names") if value.attrs else None
+    if names is not None and None in names.data:
+        raise NotSupported("dimnames<- with these names of the dimnames")
+    from .base import coerce
+    with mem.reserve(sum(len(e.data) for e in given if isinstance(e, RVector)), "character"):
+        parts = []
+        for k, d in enumerate(extents):
+            e = given[k] if k < len(given) else NULL
+            if e is not NULL:
+                factor = is_factor(e)
+                if not isinstance(e, RVector) or e.type not in ("character", "logical", "integer", "double") or \
+                        e.attrs and not (factor and set(e.attrs) == {"levels", "class"}):
+                    raise NotSupported("dimnames<- with this kind of names")
+                if len(e.data) != d and e.data:
+                    raise RError("length of 'dimnames' [%d] not equal to array extent" % (k + 1), call)
+                e = RVector("character", list(labels_of(e)) if factor else coerce(e, "character")) \
+                    if e.data else NULL
+            if e is NULL and table and d:
+                raise NotSupported("leaving a table's extent without names")
+            parts.append(e)
+        out["dimnames"] = RList(parts, {"names": RVector("character", list(names.data)
+                                                         + [""] * (len(extents) - len(given)))} if names is not None else None)
+        if len(given) == len(extents) and isinstance(call.fn, Sym) and call.fn.name in ("<-", "=", "<<-") and \
+                call.args[0][1].fn == sym("dimnames") and not isinstance(call.args[1][1], Sym) and \
+                any(e is not NULL and (p is NULL or is_factor(e) or e.type != "character") for e, p in zip(given, parts)) and \
+                _value_used(sess):
+            # (r <- (dimnames(x) <- list(1:2, 1:2)) is the strings, where R converts a list nothing else holds in
+            # place, and a variable's stays as it was; what holds a call's value isn't known here:
+            # rill-tests/table/test_6.R tab6-value-refused)
+            raise NotSupported("the value of dimnames(x) <- a list R converts to strings")
+        return RVector(x.type, x.data, out)
+
+
+def _value_used(sess):
+    """Whether anything reads the value of the assignment being made: not when more of its { follows, in a loop's
+    body, or at top level, where it isn't printed."""
+    for k in reversed(sess.stacks[-1]):
+        if k[0] == "brace" and k[2] < len(k[1].args) or k[0] in ("for_body", "while_body", "repeat_body"):
+            return False
+        if k[0] not in ("brace", "if_branch", "branch", "closure", "closure_exit", "environment", "catch_error") and not (
+                # (dimnames(y) <- dimnames(x) <- list(...): y's own assignment is asked the same)
+                k[0] == "repl" and k[2] is None and k[1].args[0][1].fn == sym("dimnames")):
+            return True
+    return len(sess.stacks) > 1
+
+
 ENTRIES = {"colSums": col_sums, "colMeans": col_means, "rowSums": row_sums, "rowMeans": row_means,
-           "colnames": colnames, "rownames": rownames, "colnames<-": colnames_assign, "rownames<-": rownames_assign}
+           "colnames": colnames, "rownames": rownames, "colnames<-": colnames_assign, "rownames<-": rownames_assign,
+           "dimnames<-": dimnames_assign}

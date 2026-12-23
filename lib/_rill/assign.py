@@ -393,6 +393,9 @@ def names_assign(sess, call, args):
     # (an array of one extent keeps its names as its dimnames, R 4.5.3: names(x) <- c("u", "v") replaces the
     # dimnames with list(c("u", "v")), and names(x) <- NULL removes them)
     one_extent = "dim" in attrs and len(attrs["dim"].data) == 1
+    if one_extent and "names" in attrs:
+        # (R leaves that attribute as it was: rill-tests/table/test_5.R tab5-unary-named)
+        raise NotSupported("names<- of an array of one dimension that has names of its own")
     # (a data frame keeps a name, NA excepted, for every column: R 4.5.3 lets names<- give it an NA name or none, but
     # Rill's data frame code reads a column's name as a string, so those are refused rather than half-made)
     from .frames import is_df

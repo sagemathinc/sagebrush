@@ -610,6 +610,10 @@ def _labels(v, dates=True):
     from .factors import is_factor, labels_of
     if is_factor(v):
         return RVector("character", labels_of(v))
+    if has_class(v, "table"):
+        # (a table matches by its values' text: rill-tests/table/test_5.R tab5-match)
+        from .base import coerce
+        return RVector("character", coerce(RVector(v.type, v.data), "character"))
     if dates and has_class(v, "Date"):
         from .dates import text_of
         if v.type == "complex" and all(e is None or e.imag == 0 for e in v.data):
@@ -627,7 +631,7 @@ def _both_labels(x, table):
 def _label_reserve(*vs):
     """Keep both character vectors reserved through matching, including numeric text for out-of-range dates."""
     from .factors import is_factor
-    labels = [v for v in vs if is_factor(v) or has_class(v, "Date")]
+    labels = [v for v in vs if is_factor(v) or has_class(v, "Date") or has_class(v, "table")]
     return mem.reserve(0, "character", *[(len(v.data), "character") for v in labels],
                        extra_bytes=sum(mem.text_extra(v) for v in labels))
 
