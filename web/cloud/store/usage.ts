@@ -161,7 +161,8 @@ export class RateLimiter {
       if (this.b.size > 50000) this.b.clear();
       this.b.set(key, (s = { tokens: burst, at: t }));
     }
-    s.tokens = Math.min(burst, s.tokens + ((t - s.at) / 1000) * perSec);
+    // (a clock that stepped back refills nothing, and takes nothing away)
+    s.tokens = Math.min(burst, s.tokens + (Math.max(0, t - s.at) / 1000) * perSec);
     s.at = t;
     if (s.tokens < 1) return false;
     s.tokens -= 1;
