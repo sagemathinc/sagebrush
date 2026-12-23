@@ -1,4 +1,9 @@
 {
+ "lib/_sage_series_coerce.py :: _differ :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "no value to compare: the comparison stays undecided and its caller raises; refuses nothing for size"
+ },
  "lib/_sage_series_coerce.py :: _far :: except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -75,6 +80,16 @@
   "reason": "a TypeError for a series and an operand whose coefficient rings have no common parent (Sage's coercion refusal); refuses nothing for size"
  },
  "lib/_sage_series_coerce.py :: target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (R, P)) #1": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number whose field has no common ring with the coefficients (Sage's coercion refusal); refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (R, P)) #2": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number whose field has no common ring with the coefficients (Sage's coercion refusal); refuses nothing for size"
+ },
+ "lib/_sage_series_coerce.py :: target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (R, P)) #3": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a number whose field has no common ring with the coefficients (Sage's coercion refusal); refuses nothing for size"

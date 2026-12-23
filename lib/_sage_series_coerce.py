@@ -314,32 +314,47 @@ def target(R, o):
         N = P._R if _is_fraction_field(P) else P
         if not _is_poly_ring(N) and type(N).__name__ != "PolynomialRing_padic_":
             if _is_poly_ring(B):
-                k = _kind(P)
+                k, K = _kind(P), B.base_ring()
+                if _kind(K) == "inexact" and k is not None and k != "rational":
+                    c = common_ring(K, P, k == "nf")  # (GF(5)(1) is no real number)
+                    if c is None:
+                        raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, P))
+                    if c is K or c == K:
+                        raise Undecided
+                    return B.change_ring(c), laurent
                 if k in ("padic", "algebraic", "inexact") and common_ring(B.base_ring(), P, k == "inexact") is None:
                     raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, P))
                 if k in ("padic", "algebraic"):
                     raise _missing(B, P)
                 raise Undecided  # (Series._poly_target)
             T = common_ring(B, P)
-        elif _is_poly_ring(B) and N is P and type(N).__name__ not in ("PolynomialRingInexact", "PolynomialRing_padic_"):
+        elif _is_poly_ring(B) and _kind(B.base_ring()) != "inexact" and N is P and type(N).__name__ not in ("PolynomialRingInexact", "PolynomialRing_padic_"):
             raise Undecided  # (Series._poly_target)
         elif _polynomials(B) and set(_s._names(N)) <= set(_vars(B)):
             T = common_ring(B, P)  # (1/a times a series over QQ['a'] is over its fraction field)
         elif _s._names(N) == (R._name,) and type(N).__name__ != "MPolynomialRing_":
             if _s._is_padic(B) and _s._is_padic(N.base_ring()):
                 raise Undecided
+            exact = _kind(N.base_ring()) in ("rational", "nf")
+            if laurent and (N is not P and _is_poly_ring(B) or _polynomials(B) and not exact
+                            and N.base_ring() is not (B._R if _is_fraction_field(B) else B).base_ring()
+                            and not (_is_poly_ring(B) and _kind(B.base_ring()) == "inexact")):
+                # (a Laurent series over polynomials or their fractions meets no polynomial over a larger
+                # real, complex or algebraic field, in Sage, and one over polynomials no fraction)
+                raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, P))
+            if N is P and N.base_ring() is _s._sa().AA and _is_poly_ring(B) and _kind(B.base_ring()) == "inexact":
+                return B, laurent  # (AA is in every real and complex field)
             T = common_ring(B, N.base_ring())
-            if (N is not P and T is None and N.base_ring() is _s._sa().QQ and _polynomials(B)
+            if ((N is not P or _is_fraction_field(B)) and T is None and N.base_ring() is _s._sa().QQ and _polynomials(B)
                     and _s._coef_pushout(_s._sa().QQ, (B._R if _is_fraction_field(B) else B).base_ring())):
                 T = B  # (GF(5)['a'] with QQ, as for a polynomial)
             if N is not P and T is not None:
-                # (a fraction may have a pole at 0: a Laurent series over a field; a Laurent series
-                # over polynomials does not meet it)
-                T = None if laurent and _is_poly_ring(B) else _s._frac(T)
+                # (a fraction may have a pole at 0: a Laurent series over a field)
+                T = _s._frac(T)
                 if _is_poly_ring(T):
                     raise NotImplementedError("the fraction field of %s is not available in sagebrush yet" % (T,))
                 laurent = True
-            elif laurent and _is_poly_ring(B):
+            elif laurent and _is_poly_ring(B) and T != B:
                 T = None
         elif not _polynomials(B) and _kind(B) is None:
             raise Undecided
@@ -453,15 +468,23 @@ def _equal_polynomial(f, o):
     return g == _s.Series(g._R, 0, [d.get(e, g._R._zero()) for e in range(top)], None)
 
 
-def _coefficients(o):
+def _coefficients(o, R):
     """(ring of coefficients, {exponent: nonzero coefficient}, precision) of a series, a
-    polynomial in one variable or a number; None for a fraction."""
+    polynomial in one variable, a number, or a fraction (one in the variable of the series ring R
+    as its series over its own field); None where there is no rule."""
     if isinstance(o, _s.Series):
         return o._R._base, {o._v + i: c for i, c in enumerate(o._c) if not _s._is_zero(c)}, o._prec
     P = _s._inexact_parent(o) or o.parent()
     if _is_fraction_field(P):
-        return None
+        if R._name not in _vars(P):
+            return P, {} if _s._is_zero(o) else {0: o}, None
+        if len(_vars(P)) != 1 or _is_poly_ring(P._R.base_ring()):
+            return None
+        S = _s.LaurentSeriesRing(_s._frac(P._R.base_ring()), R._name, R._dp)
+        return _coefficients(S(o.numerator()) / S(o.denominator()), R)
     if _is_poly_ring(P) or type(P).__name__ == "PolynomialRing_padic_":
+        if R._name not in _s._names(P):
+            return P, {} if _s._is_zero(o) else {0: o}, None  # (a coefficient)
         if len(_s._names(P)) != 1 or not hasattr(o, "list"):
             return None
         return P.base_ring(), {i: c for i, c in enumerate(o.list()) if not _s._is_zero(c)}, None
@@ -473,7 +496,7 @@ def _equal_without_ring(f, o):
     Coercions of fields are injective: a coefficient that is zero on one side only decides it, and
     rational ones compare in any ring (but two number fields may have no common one; and a real
     number stands for all that round to it, sqrt(2) == RR(sqrt(2)): not taken as rational)."""
-    a, b = _coefficients(f), _coefficients(o)
+    a, b = _coefficients(f, f._R), _coefficients(o, f._R)
     if a is None or b is None:
         return None
     (A, a, p), (B, b, q) = a, b
@@ -489,7 +512,37 @@ def _equal_without_ring(f, o):
         q = {} if _kind(K) == "inexact" else {e: _rational(c) for e, c in d.items()}
         if len(q) == len(d) and None not in q.values():
             return all(bool(h[e] == c) for e, c in q.items())
-    return False if any(_far(a[e], b[e]) for e in a) else None
+    return False if any(_differ(a[e], b[e]) for e in a) else None
+
+
+def _constant(c):
+    """(True, c as a number) for a number, or a constant polynomial or fraction; (False, None) for
+    one that has a variable; None when that is not known."""
+    P = _s._inexact_parent(c) or c.parent()
+    if _is_fraction_field(P):
+        n, d = _constant(c.numerator()), _constant(c.denominator())
+        if n is None or d is None or _kind(P._R.base_ring()) == "inexact":
+            return None
+        return (True, n[1] / d[1]) if n[0] and d[0] else (False, None)  # (in lowest terms)
+    if not _is_poly_ring(P):
+        return None if type(P).__name__ == "PolynomialRing_padic_" else (True, c)
+    if _is_poly_ring(P.base_ring()):
+        return None
+    if c.degree() > 0:
+        return False, None
+    return True, c.constant_coefficient()
+
+
+def _differ(a, b):
+    """Whether two coefficients of rings without a common one here are known to differ: one has a
+    variable and the other has none, or their values are far apart."""
+    try:
+        a, b = _constant(a), _constant(b)
+    except (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError):
+        return False
+    if a is None or b is None:
+        return False
+    return _far(a[1], b[1]) if a[0] and b[0] else a[0] != b[0]
 
 
 def _value(c):

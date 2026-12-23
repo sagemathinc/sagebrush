@@ -26,7 +26,7 @@ test("values under an embedding that Sagebrush does not have are refused, not co
 K = QuadraticField(2, 's')
 for A, B in ((K, RR), (K, CC), (K, AA), (QQ['a'].fraction_field(), RR)):
     x = PowerSeriesRing(A, 'x').gen(); y = PowerSeriesRing(B, 'x').gen()
-    for f in (lambda: A.gen()*x + y, lambda: y + A.gen()*x, lambda: A.gen()*x*y, lambda: A.gen()*x == B(sqrt(2))*y):
+    for f in (lambda: A.gen()*x + y, lambda: y + A.gen()*x, lambda: A.gen()*x*y, lambda: K.gen()*PowerSeriesRing(K, 'x').gen() == B(sqrt(2))*y):
         try: print(f())
         except NotImplementedError: pass
 x = PowerSeriesRing(QQ, 'x').gen()
@@ -63,4 +63,13 @@ test("a power series and an element of Frac(QQ['u']) meet in the Laurent series 
 u = PowerSeriesRing(QQ, 'u').gen(); p = QQ['u'].gen()
 for r in (u + 1/(1 + p) + O(u^3), 1/(1 + p) + u + O(u^3), u + 1/p): print(r, '|', r.parent())
 `), ["1 + u^2 + O(u^3)", "1 + u^2 + O(u^3)", "u^-1 + u"].map((r) => r + " | Laurent Series Ring in u over Rational Field"));
+});
+
+test("a composition does not claim a coefficient that the unknown terms can change", () => {
+  // (6*x is 0 over GF(2); with x^6 added to f, its value has another coefficient of y^6)
+  assert.deepEqual(sage(`
+x = PowerSeriesRing(ZZ, 'x').gen(); y = PowerSeriesRing(GF(2), 'y').gen()
+f = 5 + 6*x + 3*x^2 + x^3 + x^4; g = y + y^4
+print((f + O(x^6))(g + O(y^9)), '|', f(g)[6], (f + x^6)(g)[6])
+`), ["1 + y^2 + y^3 + y^4 + O(y^6) | 1 0"]);
 });

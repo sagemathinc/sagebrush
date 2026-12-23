@@ -64,6 +64,11 @@
   "owner": "series rings",
   "reason": "Laurent series slicing is not available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"all roots not implemented over a non-integral domain\") #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "the list of all square roots over a ring with zero divisors: not available, as in Sage (an unsupported feature, not a cap)"
+ },
  "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"sqrt of a Laurent series with extend or all\") #0": {
   "class": "coverage",
   "owner": "series rings",

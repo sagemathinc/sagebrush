@@ -612,6 +612,14 @@ def _finite_base(B):
     return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext")
 
 
+def _integral_domain(B):
+    """Whether the coefficient ring B has no zero divisors (Zmod(n) has, for n not a prime, and
+    polynomials over it)."""
+    while _poly_base(B):
+        B = B.base_ring()
+    return type(B).__name__ != "IntegerModRing_" or bool(_sa().is_prime(B.characteristic()))
+
+
 def _frac(B):
     """The fraction field of the base B (QQ for ZZ, Qp for Zp); B itself
     for a field."""
@@ -1381,6 +1389,9 @@ class Series:
                 return self._R(convert(o, self._R._base))
         if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base):
             return None
+        if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
+            # (the a of QQ['a'] is a coefficient over RR['a']: it was read as the series variable)
+            o = self._R._base(o)
         try:
             return self._R(o)
         except (TypeError, ValueError, ArithmeticError):
@@ -2377,7 +2388,8 @@ class Series:
 
     def sqrt(self, prec=None, extend=False, all=False, name=None):
         """The square root, for a series with constant term a square; with all, the list of the
-        square roots.  (extend is accepted; the extension ring by a root that is not a series is
+        square roots, r and -r (refused over a ring with zero divisors, which can have more: 1, 3, 5
+        and 7 over Zmod(8)).  (extend is accepted; the extension ring by a root that is not a series is
         not available.)
 
         EXAMPLES::
@@ -2395,6 +2407,8 @@ class Series:
         """
         if (extend or all) and self._R._laurent:
             raise NotImplementedError("sqrt of a Laurent series with extend or all")
+        if all and not _integral_domain(self._R._base):
+            raise NotImplementedError("all roots not implemented over a non-integral domain")
         try:
             r = self._sqrt(prec)
         except ValueError as e:
@@ -2554,6 +2568,27 @@ class Series:
                 res = res + Series(R, 0, [c], k)
         return res
 
+    def _compose_over(self, x, T, up):
+        """self(x) over the common ring T, another one than x's; up moves self's coefficients there.
+
+        x's valuation w in its own ring makes self's O(t^P) an O(y^(P w)).  With k >= 1 the first
+        exponent in self over T, x mod y^(w (P - k + 1)) is enough for that, as x^k then has the error
+        y^(P w).  So x is cut there, before it moves to T; where its valuation is larger in T, so
+        is the precision of x^k (Sage's rule: x^2 + O(x^4) over GF(2) at 2*y + y^2 is y^4 + O(y^5))."""
+        P, w = self._prec, x._v
+        terms = [(self._v + i, up(c)) for i, c in enumerate(self._c)]
+        terms = [(n, c) for n, c in terms if not _is_zero(c)]
+        k = min([n for n, _ in terms if n], default=None)
+        if P is not None and k is not None:
+            x = x.add_bigoh(w * (P - k + 1))
+        S = x if T is x._R._base else x._over(T)
+        res = Series(S._R, 0, [], P * w if P is not None and k is None else None)
+        pw, e = Series(S._R, 0, [S._R._one()], None), 0
+        for n, c in terms:
+            pw, e = pw * S ** (n - e) if n > e else pw, n
+            res = res + pw * c
+        return res
+
     def __call__(self, x):
         """Substitute x (a number, or a series of positive valuation).
 
@@ -2588,6 +2623,14 @@ class Series:
                 from _sage_series_coerce import argument_base, converter
                 T = argument_base(self, x)
                 up = converter(self._R._base, T)
+            if not self._R._laurent or not self._v or not self._c:
+                return self._compose_over(x, T, up)
+            if T is not x._R._base:
+                # (t^v u(t): u(x) x^v, 1/x being x's in its own ring)
+                v = self._v
+                u = Series(self._R, 0, self._c, None if self._prec is None else self._prec - v)
+                pw = x._over(T) ** v if v > 0 else (x.inverse() ** -v)._over(T)
+                return pw * u._compose_over(x, T, up)
             p = None
             w = x._v
             if self._prec is not None:
