@@ -3693,8 +3693,8 @@ class Axes:
     def _child(self):
         # (matplotlib's label of an artist given none: '_child<n>', n the artists the Axes holds, a LineCollection
         # one whatever lines draw it (_lcx: the lines more than one))
-        # (the data limits kept by cla for the Axes sharing them are no artist)
-        return "_child%d" % (len(self._prims) - self._lcx - sum(isinstance(q, (_ClearedLim, _DataLim)) for q in self._prims))
+        # (the data limits kept by cla for the Axes sharing them, first in the list, are no artist)
+        return "_child%d" % (len(self._prims) - self._lcx - bool(self._prims and isinstance(self._prims[0], _DataLim)))
 
     def _drop_unheld_view(self, a):
         # (autoscaling asked for without a finite value: a view held goes when other data has a value on the axis,
