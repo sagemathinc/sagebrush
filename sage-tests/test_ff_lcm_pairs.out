@@ -1,0 +1,312 @@
+lcm(Mod(2,5), GF(5)(4)) | 4 | Integer Ring
+gcd(Mod(2,5), GF(5)(4)) | 1 | Finite Field of size 5
+lcm(GF(5)(4), Mod(2,5)) | 1 | Finite Field of size 5
+gcd(GF(5)(4), Mod(2,5)) | 1 | Finite Field of size 5
+lcm(Mod(2,5), GF(5)(0)) | 0 | Integer Ring
+gcd(Mod(2,5), GF(5)(0)) | 1 | Finite Field of size 5
+lcm(GF(5)(0), Mod(2,5)) | 0 | Finite Field of size 5
+gcd(GF(5)(0), Mod(2,5)) | 1 | Finite Field of size 5
+lcm(Mod(2,5), GF(7)(3)) | 6 | Integer Ring
+gcd(Mod(2,5), GF(7)(3)) | TypeError
+lcm(GF(7)(3), Mod(2,5)) | 6 | Integer Ring
+gcd(GF(7)(3), Mod(2,5)) | TypeError
+lcm(Mod(2,5), GF(2)(1)) | 2 | Integer Ring
+gcd(Mod(2,5), GF(2)(1)) | TypeError
+lcm(GF(2)(1), Mod(2,5)) | 2 | Integer Ring
+gcd(GF(2)(1), Mod(2,5)) | TypeError
+lcm(Mod(2,5), z) | TypeError
+gcd(Mod(2,5), z) | TypeError
+lcm(z, Mod(2,5)) | TypeError
+gcd(z, Mod(2,5)) | TypeError
+lcm(Mod(2,5), w) | TypeError
+gcd(Mod(2,5), w) | 1 | Finite Field in w of size 5^2
+lcm(w, Mod(2,5)) | 1 | Finite Field in w of size 5^2
+gcd(w, Mod(2,5)) | 1 | Finite Field in w of size 5^2
+lcm(Mod(0,5), GF(5)(4)) | 0 | Integer Ring
+gcd(Mod(0,5), GF(5)(4)) | 1 | Finite Field of size 5
+lcm(GF(5)(4), Mod(0,5)) | 0 | Finite Field of size 5
+gcd(GF(5)(4), Mod(0,5)) | 1 | Finite Field of size 5
+lcm(Mod(0,5), GF(5)(0)) | 0 | Integer Ring
+gcd(Mod(0,5), GF(5)(0)) | 0 | Finite Field of size 5
+lcm(GF(5)(0), Mod(0,5)) | 0 | Finite Field of size 5
+gcd(GF(5)(0), Mod(0,5)) | 0 | Finite Field of size 5
+lcm(Mod(0,5), GF(7)(3)) | 0 | Integer Ring
+gcd(Mod(0,5), GF(7)(3)) | TypeError
+lcm(GF(7)(3), Mod(0,5)) | 0 | Integer Ring
+gcd(GF(7)(3), Mod(0,5)) | TypeError
+lcm(Mod(0,5), GF(2)(1)) | 0 | Integer Ring
+gcd(Mod(0,5), GF(2)(1)) | TypeError
+lcm(GF(2)(1), Mod(0,5)) | 0 | Integer Ring
+gcd(GF(2)(1), Mod(0,5)) | TypeError
+lcm(Mod(0,5), z) | TypeError
+gcd(Mod(0,5), z) | TypeError
+lcm(z, Mod(0,5)) | TypeError
+gcd(z, Mod(0,5)) | TypeError
+lcm(Mod(0,5), w) | TypeError
+gcd(Mod(0,5), w) | 1 | Finite Field in w of size 5^2
+lcm(w, Mod(0,5)) | 0 | Finite Field in w of size 5^2
+gcd(w, Mod(0,5)) | 1 | Finite Field in w of size 5^2
+lcm(GF(5)(4), GF(5)(4)) | 1 | Finite Field of size 5
+gcd(GF(5)(4), GF(5)(4)) | 1 | Finite Field of size 5
+lcm(GF(5)(4), GF(5)(0)) | 0 | Finite Field of size 5
+gcd(GF(5)(4), GF(5)(0)) | 1 | Finite Field of size 5
+lcm(GF(5)(4), GF(7)(3)) | 12 | Integer Ring
+gcd(GF(5)(4), GF(7)(3)) | TypeError
+lcm(GF(5)(4), GF(2)(1)) | 4 | Integer Ring
+gcd(GF(5)(4), GF(2)(1)) | TypeError
+lcm(GF(5)(4), z) | TypeError
+gcd(GF(5)(4), z) | TypeError
+lcm(GF(5)(4), w) | 1 | Finite Field in w of size 5^2
+gcd(GF(5)(4), w) | 1 | Finite Field in w of size 5^2
+lcm(GF(5)(0), GF(5)(4)) | 0 | Finite Field of size 5
+gcd(GF(5)(0), GF(5)(4)) | 1 | Finite Field of size 5
+lcm(GF(5)(0), GF(5)(0)) | 0 | Finite Field of size 5
+gcd(GF(5)(0), GF(5)(0)) | 0 | Finite Field of size 5
+lcm(GF(5)(0), GF(7)(3)) | 0 | Integer Ring
+gcd(GF(5)(0), GF(7)(3)) | TypeError
+lcm(GF(5)(0), GF(2)(1)) | 0 | Integer Ring
+gcd(GF(5)(0), GF(2)(1)) | TypeError
+lcm(GF(5)(0), z) | TypeError
+gcd(GF(5)(0), z) | TypeError
+lcm(GF(5)(0), w) | 0 | Finite Field in w of size 5^2
+gcd(GF(5)(0), w) | 1 | Finite Field in w of size 5^2
+lcm(Mod(4,6), GF(5)(4)) | 4 | Integer Ring
+gcd(Mod(4,6), GF(5)(4)) | TypeError
+lcm(GF(5)(4), Mod(4,6)) | 4 | Integer Ring
+gcd(GF(5)(4), Mod(4,6)) | TypeError
+lcm(Mod(4,6), GF(5)(0)) | 0 | Integer Ring
+gcd(Mod(4,6), GF(5)(0)) | TypeError
+lcm(GF(5)(0), Mod(4,6)) | 0 | Integer Ring
+gcd(GF(5)(0), Mod(4,6)) | TypeError
+lcm(Mod(4,6), GF(7)(3)) | 12 | Integer Ring
+gcd(Mod(4,6), GF(7)(3)) | TypeError
+lcm(GF(7)(3), Mod(4,6)) | 12 | Integer Ring
+gcd(GF(7)(3), Mod(4,6)) | TypeError
+lcm(Mod(4,6), GF(2)(1)) | 4 | Integer Ring
+gcd(Mod(4,6), GF(2)(1)) | 1 | Finite Field of size 2
+lcm(GF(2)(1), Mod(4,6)) | 0 | Finite Field of size 2
+gcd(GF(2)(1), Mod(4,6)) | 1 | Finite Field of size 2
+lcm(Mod(4,6), z) | TypeError
+gcd(Mod(4,6), z) | 1 | Finite Field in z of size 2^2
+lcm(z, Mod(4,6)) | 0 | Finite Field in z of size 2^2
+gcd(z, Mod(4,6)) | 1 | Finite Field in z of size 2^2
+lcm(Mod(4,6), w) | TypeError
+gcd(Mod(4,6), w) | TypeError
+lcm(w, Mod(4,6)) | TypeError
+gcd(w, Mod(4,6)) | TypeError
+lcm(Mod(3,8), GF(5)(4)) | 12 | Integer Ring
+gcd(Mod(3,8), GF(5)(4)) | TypeError
+lcm(GF(5)(4), Mod(3,8)) | 12 | Integer Ring
+gcd(GF(5)(4), Mod(3,8)) | TypeError
+lcm(Mod(3,8), GF(5)(0)) | 0 | Integer Ring
+gcd(Mod(3,8), GF(5)(0)) | TypeError
+lcm(GF(5)(0), Mod(3,8)) | 0 | Integer Ring
+gcd(GF(5)(0), Mod(3,8)) | TypeError
+lcm(Mod(3,8), GF(7)(3)) | 3 | Integer Ring
+gcd(Mod(3,8), GF(7)(3)) | TypeError
+lcm(GF(7)(3), Mod(3,8)) | 3 | Integer Ring
+gcd(GF(7)(3), Mod(3,8)) | TypeError
+lcm(Mod(3,8), GF(2)(1)) | 3 | Integer Ring
+gcd(Mod(3,8), GF(2)(1)) | 1 | Finite Field of size 2
+lcm(GF(2)(1), Mod(3,8)) | 1 | Finite Field of size 2
+gcd(GF(2)(1), Mod(3,8)) | 1 | Finite Field of size 2
+lcm(Mod(3,8), z) | TypeError
+gcd(Mod(3,8), z) | 1 | Finite Field in z of size 2^2
+lcm(z, Mod(3,8)) | 1 | Finite Field in z of size 2^2
+gcd(z, Mod(3,8)) | 1 | Finite Field in z of size 2^2
+lcm(Mod(3,8), w) | TypeError
+gcd(Mod(3,8), w) | TypeError
+lcm(w, Mod(3,8)) | TypeError
+gcd(w, Mod(3,8)) | TypeError
+lcm(Mod(3,10), GF(5)(4)) | 12 | Integer Ring
+gcd(Mod(3,10), GF(5)(4)) | 1 | Finite Field of size 5
+lcm(GF(5)(4), Mod(3,10)) | 1 | Finite Field of size 5
+gcd(GF(5)(4), Mod(3,10)) | 1 | Finite Field of size 5
+lcm(Mod(3,10), GF(5)(0)) | 0 | Integer Ring
+gcd(Mod(3,10), GF(5)(0)) | 1 | Finite Field of size 5
+lcm(GF(5)(0), Mod(3,10)) | 0 | Finite Field of size 5
+gcd(GF(5)(0), Mod(3,10)) | 1 | Finite Field of size 5
+lcm(Mod(3,10), GF(7)(3)) | 3 | Integer Ring
+gcd(Mod(3,10), GF(7)(3)) | TypeError
+lcm(GF(7)(3), Mod(3,10)) | 3 | Integer Ring
+gcd(GF(7)(3), Mod(3,10)) | TypeError
+lcm(Mod(3,10), GF(2)(1)) | 3 | Integer Ring
+gcd(Mod(3,10), GF(2)(1)) | 1 | Finite Field of size 2
+lcm(GF(2)(1), Mod(3,10)) | 1 | Finite Field of size 2
+gcd(GF(2)(1), Mod(3,10)) | 1 | Finite Field of size 2
+lcm(Mod(3,10), z) | TypeError
+gcd(Mod(3,10), z) | 1 | Finite Field in z of size 2^2
+lcm(z, Mod(3,10)) | 1 | Finite Field in z of size 2^2
+gcd(z, Mod(3,10)) | 1 | Finite Field in z of size 2^2
+lcm(Mod(3,10), w) | TypeError
+gcd(Mod(3,10), w) | 1 | Finite Field in w of size 5^2
+lcm(w, Mod(3,10)) | 1 | Finite Field in w of size 5^2
+gcd(w, Mod(3,10)) | 1 | Finite Field in w of size 5^2
+lcm(Mod(10,25), GF(5)(4)) | 20 | Integer Ring
+gcd(Mod(10,25), GF(5)(4)) | 1 | Finite Field of size 5
+lcm(GF(5)(4), Mod(10,25)) | 0 | Finite Field of size 5
+gcd(GF(5)(4), Mod(10,25)) | 1 | Finite Field of size 5
+lcm(Mod(10,25), GF(5)(0)) | 0 | Integer Ring
+gcd(Mod(10,25), GF(5)(0)) | 0 | Finite Field of size 5
+lcm(GF(5)(0), Mod(10,25)) | 0 | Finite Field of size 5
+gcd(GF(5)(0), Mod(10,25)) | 0 | Finite Field of size 5
+lcm(Mod(10,25), GF(7)(3)) | 30 | Integer Ring
+gcd(Mod(10,25), GF(7)(3)) | TypeError
+lcm(GF(7)(3), Mod(10,25)) | 30 | Integer Ring
+gcd(GF(7)(3), Mod(10,25)) | TypeError
+lcm(Mod(10,25), GF(2)(1)) | 10 | Integer Ring
+gcd(Mod(10,25), GF(2)(1)) | TypeError
+lcm(GF(2)(1), Mod(10,25)) | 10 | Integer Ring
+gcd(GF(2)(1), Mod(10,25)) | TypeError
+lcm(Mod(10,25), z) | TypeError
+gcd(Mod(10,25), z) | TypeError
+lcm(z, Mod(10,25)) | TypeError
+gcd(z, Mod(10,25)) | TypeError
+lcm(Mod(10,25), w) | TypeError
+gcd(Mod(10,25), w) | 1 | Finite Field in w of size 5^2
+lcm(w, Mod(10,25)) | 0 | Finite Field in w of size 5^2
+gcd(w, Mod(10,25)) | 1 | Finite Field in w of size 5^2
+lcm(Mod(3,7), GF(5)(4)) | 12 | Integer Ring
+gcd(Mod(3,7), GF(5)(4)) | TypeError
+lcm(GF(5)(4), Mod(3,7)) | 12 | Integer Ring
+gcd(GF(5)(4), Mod(3,7)) | TypeError
+lcm(Mod(3,7), GF(5)(0)) | 0 | Integer Ring
+gcd(Mod(3,7), GF(5)(0)) | TypeError
+lcm(GF(5)(0), Mod(3,7)) | 0 | Integer Ring
+gcd(GF(5)(0), Mod(3,7)) | TypeError
+lcm(Mod(3,7), GF(7)(3)) | 3 | Integer Ring
+gcd(Mod(3,7), GF(7)(3)) | 1 | Finite Field of size 7
+lcm(GF(7)(3), Mod(3,7)) | 1 | Finite Field of size 7
+gcd(GF(7)(3), Mod(3,7)) | 1 | Finite Field of size 7
+lcm(Mod(3,7), GF(2)(1)) | 3 | Integer Ring
+gcd(Mod(3,7), GF(2)(1)) | TypeError
+lcm(GF(2)(1), Mod(3,7)) | 3 | Integer Ring
+gcd(GF(2)(1), Mod(3,7)) | TypeError
+lcm(Mod(3,7), z) | TypeError
+gcd(Mod(3,7), z) | TypeError
+lcm(z, Mod(3,7)) | TypeError
+gcd(z, Mod(3,7)) | TypeError
+lcm(Mod(3,7), w) | TypeError
+gcd(Mod(3,7), w) | TypeError
+lcm(w, Mod(3,7)) | TypeError
+gcd(w, Mod(3,7)) | TypeError
+lcm(GF(7)(3), GF(5)(4)) | 12 | Integer Ring
+gcd(GF(7)(3), GF(5)(4)) | TypeError
+lcm(GF(7)(3), GF(5)(0)) | 0 | Integer Ring
+gcd(GF(7)(3), GF(5)(0)) | TypeError
+lcm(GF(7)(3), GF(7)(3)) | 1 | Finite Field of size 7
+gcd(GF(7)(3), GF(7)(3)) | 1 | Finite Field of size 7
+lcm(GF(7)(3), GF(2)(1)) | 3 | Integer Ring
+gcd(GF(7)(3), GF(2)(1)) | TypeError
+lcm(GF(7)(3), z) | TypeError
+gcd(GF(7)(3), z) | TypeError
+lcm(GF(7)(3), w) | TypeError
+gcd(GF(7)(3), w) | TypeError
+lcm(GF(2)(1), GF(5)(4)) | 4 | Integer Ring
+gcd(GF(2)(1), GF(5)(4)) | TypeError
+lcm(GF(2)(1), GF(5)(0)) | 0 | Integer Ring
+gcd(GF(2)(1), GF(5)(0)) | TypeError
+lcm(GF(2)(1), GF(7)(3)) | 3 | Integer Ring
+gcd(GF(2)(1), GF(7)(3)) | TypeError
+lcm(GF(2)(1), GF(2)(1)) | 1 | Finite Field of size 2
+gcd(GF(2)(1), GF(2)(1)) | 1 | Finite Field of size 2
+lcm(GF(2)(1), z) | 1 | Finite Field in z of size 2^2
+gcd(GF(2)(1), z) | 1 | Finite Field in z of size 2^2
+lcm(GF(2)(1), w) | TypeError
+gcd(GF(2)(1), w) | TypeError
+lcm(z, GF(5)(4)) | TypeError
+gcd(z, GF(5)(4)) | TypeError
+lcm(z, GF(5)(0)) | TypeError
+gcd(z, GF(5)(0)) | TypeError
+lcm(z, GF(7)(3)) | TypeError
+gcd(z, GF(7)(3)) | TypeError
+lcm(z, GF(2)(1)) | 1 | Finite Field in z of size 2^2
+gcd(z, GF(2)(1)) | 1 | Finite Field in z of size 2^2
+lcm(z, z) | 1 | Finite Field in z of size 2^2
+gcd(z, z) | 1 | Finite Field in z of size 2^2
+lcm(z, w) | TypeError
+gcd(z, w) | TypeError
+lcm(w, GF(5)(4)) | 1 | Finite Field in w of size 5^2
+gcd(w, GF(5)(4)) | 1 | Finite Field in w of size 5^2
+lcm(w, GF(5)(0)) | 0 | Finite Field in w of size 5^2
+gcd(w, GF(5)(0)) | 1 | Finite Field in w of size 5^2
+lcm(w, GF(7)(3)) | TypeError
+gcd(w, GF(7)(3)) | TypeError
+lcm(w, GF(2)(1)) | TypeError
+gcd(w, GF(2)(1)) | TypeError
+lcm(w, z) | TypeError
+gcd(w, z) | TypeError
+lcm(w, w) | 1 | Finite Field in w of size 5^2
+gcd(w, w) | 1 | Finite Field in w of size 5^2
+lcm(6, GF(5)(4)) | 1 | Finite Field of size 5
+gcd(6, GF(5)(4)) | 1 | Finite Field of size 5
+lcm(GF(5)(4), 6) | 1 | Finite Field of size 5
+gcd(GF(5)(4), 6) | 1 | Finite Field of size 5
+lcm(6, GF(5)(0)) | 0 | Finite Field of size 5
+gcd(6, GF(5)(0)) | 1 | Finite Field of size 5
+lcm(GF(5)(0), 6) | 0 | Finite Field of size 5
+gcd(GF(5)(0), 6) | 1 | Finite Field of size 5
+lcm(6, GF(7)(3)) | 1 | Finite Field of size 7
+gcd(6, GF(7)(3)) | 1 | Finite Field of size 7
+lcm(GF(7)(3), 6) | 1 | Finite Field of size 7
+gcd(GF(7)(3), 6) | 1 | Finite Field of size 7
+lcm(6, GF(2)(1)) | 0 | Finite Field of size 2
+gcd(6, GF(2)(1)) | 1 | Finite Field of size 2
+lcm(GF(2)(1), 6) | 0 | Finite Field of size 2
+gcd(GF(2)(1), 6) | 1 | Finite Field of size 2
+lcm(6, z) | 0 | Finite Field in z of size 2^2
+gcd(6, z) | 1 | Finite Field in z of size 2^2
+lcm(z, 6) | 0 | Finite Field in z of size 2^2
+gcd(z, 6) | 1 | Finite Field in z of size 2^2
+lcm(6, w) | 1 | Finite Field in w of size 5^2
+gcd(6, w) | 1 | Finite Field in w of size 5^2
+lcm(w, 6) | 1 | Finite Field in w of size 5^2
+gcd(w, 6) | 1 | Finite Field in w of size 5^2
+lcm(0, GF(5)(4)) | 0 | Finite Field of size 5
+gcd(0, GF(5)(4)) | 1 | Finite Field of size 5
+lcm(GF(5)(4), 0) | 0 | Finite Field of size 5
+gcd(GF(5)(4), 0) | 1 | Finite Field of size 5
+lcm(0, GF(5)(0)) | 0 | Finite Field of size 5
+gcd(0, GF(5)(0)) | 0 | Finite Field of size 5
+lcm(GF(5)(0), 0) | 0 | Finite Field of size 5
+gcd(GF(5)(0), 0) | 0 | Finite Field of size 5
+lcm(0, GF(7)(3)) | 0 | Finite Field of size 7
+gcd(0, GF(7)(3)) | 1 | Finite Field of size 7
+lcm(GF(7)(3), 0) | 0 | Finite Field of size 7
+gcd(GF(7)(3), 0) | 1 | Finite Field of size 7
+lcm(0, GF(2)(1)) | 0 | Finite Field of size 2
+gcd(0, GF(2)(1)) | 1 | Finite Field of size 2
+lcm(GF(2)(1), 0) | 0 | Finite Field of size 2
+gcd(GF(2)(1), 0) | 1 | Finite Field of size 2
+lcm(0, z) | 0 | Finite Field in z of size 2^2
+gcd(0, z) | 1 | Finite Field in z of size 2^2
+lcm(z, 0) | 0 | Finite Field in z of size 2^2
+gcd(z, 0) | 1 | Finite Field in z of size 2^2
+lcm(0, w) | 0 | Finite Field in w of size 5^2
+gcd(0, w) | 1 | Finite Field in w of size 5^2
+lcm(w, 0) | 0 | Finite Field in w of size 5^2
+gcd(w, 0) | 1 | Finite Field in w of size 5^2
+lcm(3/2, GF(5)(4)) | TypeError
+gcd(3/2, GF(5)(4)) | TypeError
+lcm(GF(5)(4), 3/2) | TypeError
+gcd(GF(5)(4), 3/2) | TypeError
+lcm(3/2, GF(5)(0)) | TypeError
+gcd(3/2, GF(5)(0)) | TypeError
+lcm(GF(5)(0), 3/2) | TypeError
+gcd(GF(5)(0), 3/2) | TypeError
+lcm(3/2, GF(7)(3)) | TypeError
+gcd(3/2, GF(7)(3)) | TypeError
+lcm(GF(7)(3), 3/2) | TypeError
+gcd(GF(7)(3), 3/2) | TypeError
+lcm(3/2, GF(2)(1)) | TypeError
+gcd(3/2, GF(2)(1)) | TypeError
+lcm(GF(2)(1), 3/2) | TypeError
+gcd(GF(2)(1), 3/2) | TypeError
+lcm(3/2, z) | TypeError
+gcd(3/2, z) | TypeError
+lcm(z, 3/2) | TypeError
+gcd(z, 3/2) | TypeError
+lcm(3/2, w) | TypeError
+gcd(3/2, w) | TypeError
+lcm(w, 3/2) | TypeError
+gcd(w, 3/2) | TypeError

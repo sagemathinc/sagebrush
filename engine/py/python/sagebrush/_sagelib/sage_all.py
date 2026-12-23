@@ -3582,6 +3582,7 @@ def lcm(*args):
         sage: lcm(4, 6), lcm([2, 3, 4, 5]), lcm(2/3, 4/9)
         (12, 60, 4/3)
     """
+    pair = len(args) == 2
     if len(args) == 1:
         args = tuple(args[0])
     ints = all(isinstance(a, int) for a in args)
@@ -3594,7 +3595,17 @@ def lcm(*args):
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r
     if not ints and any(_ff_element(a) for a in args):
-        K = parent(sum(args))
+        # (as Sage: a pair whose first element has no lcm of its own, Mod(2, 5), or with no
+        # common parent, has the lcm of its integers; a list needs a common parent)
+        a = args[0]
+        if pair and not _ff_element(a) and type(a).__name__.startswith("IntegerMod"):
+            return ZZ(_math.lcm(int(ZZ(a)), int(ZZ(args[1]))))
+        try:
+            K = parent(sum(args))
+        except TypeError:
+            if not pair:
+                raise
+            return ZZ(_math.lcm(*(int(ZZ(a)) for a in args)))
         return K(0 if any(K(a) == 0 for a in args) else 1)
     if any(isinstance(a, _Fraction) for a in args):
         r = QQ(args[0])
