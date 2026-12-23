@@ -40,6 +40,11 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
     const want = [["only mine changed", f0, f1, f0, f1], ["only theirs changed", f0, f0, f1b, f1b], ["both: the later clear's, mine", f0, f2, f1b, f2], ["both: the later clear's, theirs", f0, f1b, f2, f2], ["both at one clear: mine", f0, other, f1b, other], ["no base: the later clear's", null, f2, f1b, f2], ["no base, one clear: theirs", null, other, f1b, f1b], ["no base, theirs has none", null, f1, {}, f1], ["mine took it away, theirs as it was", f1, {}, f1, {}]];
     const off = want.filter(([, b, m, t, w]) => JSON.stringify(fm(b, m, t)) !== JSON.stringify(w)).map(([n, b, m, t]) => [n, fm(b, m, t)]);
     check(off.length === 0, "an open model's working folder and what goes with it: from one copy", off);
+    // (but the files opened again since the last clear: both copies', whichever's folder it is, each once)
+    const b = (at, ...paths) => ({ at, paths }), g = F("/A/three", "c2", ["/A/one", "/A/two"], b("c2", "/A/one/x")), h = F("/A/two", "c1", ["/A/one"], b("c2", "/A/two/y", "/A/one/x")), k = F("/A/two", "c1", ["/A/one"]);
+    const backs = [[k, g, h, ["/A/two/y", "/A/one/x"]], [k, h, g, ["/A/one/x", "/A/two/y"]], [k, f2, h, h.omBack.paths], [k, h, f2, h.omBack.paths], [null, f2, h, h.omBack.paths], [k, F("/A/three", "c2", ["/A/one"], b("c1", "/A/one/z")), h, h.omBack.paths]];
+    const bad = backs.map(([o, m, t, w]) => [fm(o, m, t), w]).filter(([r, w]) => r.omFolder !== "/A/three" && r.omFolderAt !== "c1" || JSON.stringify(r.omBack) !== JSON.stringify(b("c2", ...w)));
+    check(bad.length === 0, "…the files opened again since the last clear: both copies'", bad);
   }
   // (each copy has messages the other lacks: all of them, each after what it followed)
   const a = thread("x", [user("u1", "one"), user("a2", "from A"), turn("t1", ["x"])]);

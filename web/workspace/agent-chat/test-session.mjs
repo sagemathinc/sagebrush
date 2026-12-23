@@ -968,7 +968,7 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
    *  `reload`: the page loaded again from what it kept (or only connected again), then the agent's log. */
   const pair = () => {
     const { h, host: hs } = host({ demo: undefined, mayDemo: () => false });
-    const A = { log: [], down: [], queue: [], running: null, steers: [], n: 0 };
+    const A = { log: [], down: [], queue: [], running: null, stopped: false, steers: [], n: 0 };
     const link = () => { const p = pairing(); p.sent = []; p.hello = { agent: { name: "Claude" }, features: ["chat.resume", "chat.steer"], log: { instance: RUN } }; return p; };
     h.pairing = link();
     const x = { h, A, s: new ChatSession(hs) };
@@ -981,9 +981,9 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
       A.log.push({ seq: A.log.length + 1, method: "chat.message", params: { conversation: x.t().id, id: p.id, author: "person", text: p.text, ...(p.steer ? { steer: true } : {}) } });
       if (p.steer && A.running) { A.steers.push(p.id); say("chat.receipt", { id: p.id, state: "steering" }); }
       else { if (p.steer) say("chat.receipt", { id: p.id, state: "queued", reason: "idle" }); A.queue.push(p.id); }
-    } };
+    } else if (m === "chat.interrupt") A.stopped = !!A.running; };
     x.begins = () => { A.running = { id: `T${++A.n}`, of: A.queue.shift() }; event(A.running, { type: "turn_started" }); };
-    x.ends = (first = 0) => { const left = A.steers.splice(0), r = A.running; A.running = null; A.queue.unshift(...left); event(r, { type: "turn_finished", outcome: "completed" }); for (const id of first ? [...left].reverse() : left) say("chat.receipt", { id, state: "queued", reason: "ended" }); };
+    x.ends = (first = 0) => { const left = A.steers.splice(0), r = A.running; A.running = null; A.queue.unshift(...left); event(r, { type: "turn_finished", outcome: A.stopped ? "interrupted" : "completed" }); A.stopped = false; for (const id of first ? [...left].reverse() : left) say("chat.receipt", { id, state: "queued", reason: "ended" }); };
     /** the page is given `n` of what the agent said (all, by default) */
     x.gets = (n = Infinity) => { for (const e of A.down.splice(0, n)) x.s.onAgent(e.method, { ...structuredClone(e.params), seq: e.seq }); };
     x.reload = (page = true) => {
@@ -1018,18 +1018,28 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
     x.ends(); x.gets();
     check(answers(x.t()) === "A", "a turn matched wrongly before: put right by the agent's next event", answers(x.t()));
   }
-  // Two steers sent while A runs, neither with its receipt as A's turn ends, then a message queued and a third steer; the
+  {
+    // (the same, the agent naming no message: its own turn, never the message waiting, whatever was guessed)
+    const x = pair();
+    x.s.submit("A", "sent"); x.took(); x.begins(); x.ends(); x.gets(); x.s.submit("D", "sent");
+    const ev = (event) => x.s.onAgent("turn.event", { conversation: x.t().id, turn_id: "own", seq: x.A.log.push({}), event });
+    ev({ type: "turn_started" });
+    x.t().entries.find((e) => e.turn_id === "own").answers = x.id("D");
+    ev({ type: "turn_finished", outcome: "completed" });
+    check(items(x.t()) === "A:T1,D:,:own", "…a turn that names none, matched before to the message waiting: by itself again", items(x.t()));
+  }
+  // Two steers sent while A runs, neither with its receipt as A's turn ends or is stopped (first: 2), then a message queued and a third steer; the
   // page loaded again, or the connection lost, before each step in turn, and between any two things the agent said.
   // Each turn with the message the agent ran it for, in the chat as kept
   // and in the Turns view.
   const script = (first) => [
     (x) => { x.s.submit("A", "sent"); x.took(); }, (x) => x.begins(),
     (x) => { x.s.submit("What is 2+2?", "steer"); x.took(); }, (x) => { x.s.submit("What is 3+3?", "steer"); x.took(); },
-    (x) => x.ends(first), (x) => x.begins(), (x) => { x.s.submit("What is 4+4?", "steer"); x.took(); }, (x) => x.ends(), (x) => x.begins(), (x) => x.ends(), (x) => x.begins(), (x) => x.ends(),
+    (x) => { if (first === 2) { x.s.interrupt(x.t()); x.took(); stops += x.A.stopped; } x.ends(first === 1); }, (x) => x.begins(), (x) => { x.s.submit("What is 4+4?", "steer"); x.took(); }, (x) => x.ends(), (x) => x.begins(), (x) => x.ends(), (x) => x.begins(), (x) => x.ends(),
   ];
   const wrong = [];
-  let played = 0;
-  for (const first of [0, 1]) for (const page of [true, false]) for (let at = 0; at <= 12; at++) for (const got of [0, 1, 2, 9]) {
+  let played = 0, stops = 0;
+  for (const first of [0, 1, 2]) for (const page of [true, false]) for (let at = 0; at <= 12; at++) for (const got of [0, 1, 2, 9]) {
     const x = pair();
     script(first).forEach((step, i) => { if (i === at) { x.gets(got); x.reload(page); } else x.gets(); step(x); });
     x.gets(at === 12 ? got : Infinity);
@@ -1039,7 +1049,7 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
     const turns = kept.entries.filter((e) => e.kind === "turn"), seen = new Map(readerItems(kept).flatMap((it) => it.turns.map((t) => [t.turn_id, it.start?.id])));
     if (truth.size !== 4 || turns.length !== 4 || new Set(truth.values()).size !== 4 || turns.some((t) => t.answers !== truth.get(t.turn_id) || seen.get(t.turn_id) !== truth.get(t.turn_id))) wrong.push({ first, page, at, got, truth: [...truth], turns: turns.map((t) => [t.turn_id, t.answers]), seen: [...seen] });
   }
-  check(wrong.length === 0 && played === 208, `steers the agent queued, the page loaded again or its connection lost at every step (${played} runs): each turn with its own message`, wrong.slice(0, 2));
+  check(wrong.length === 0 && played === 312 && stops === 104, `steers the agent queued as its turn ended or was stopped, the page loaded again or its connection lost at every step (${played} runs): each turn with its own message`, wrong.length ? wrong.slice(0, 2) : [played, stops]);
 }
 
 const failed = results.filter(([ok]) => !ok).length;

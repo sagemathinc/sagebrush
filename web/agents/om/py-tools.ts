@@ -198,6 +198,7 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
   return serial<ToolOut>(async () => {
     // (its folder's files now: given to the interpreter, each one's sha256 kept as the base of a change to it)
     const all = await folder.files().catch((): Awaited<ReturnType<PyFolder["files"]>> => []);
+    if (signal?.aborted) return { text: NOT_RUN, isError: true };
     const files = all.filter((f): f is typeof f & { bytes: Uint8Array } => !!f.bytes), pre = folder.path.replace(/\/$/, "") + "/";
     const left = all.filter((f) => !f.bytes).map((f) => (f.path.startsWith(pre) ? f.path.slice(pre.length) : f.path));
     const base = new Map<string, string>(files.map((f) => [f.path, f.sha256]));

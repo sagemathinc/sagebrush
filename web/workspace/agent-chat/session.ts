@@ -452,8 +452,9 @@ export class ChatSession {
     const turn = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === p.turn_id);
     if (turn && !turn.agent) turn.agent = this.host.pairing()?.hello?.agent.name ?? "agent";
     // (the message it answers is what the agent says, on each of its events, live and from its log; never guessed from
-    //  the order they went in. One that doesn't say, or a turn it began on its own: none, and it's shown by itself)
-    if (turn) { const m = p.in_reply_to; if (typeof m === "string" && m.length > 0 && m.length <= 200) turn.answers = m; else if (!known) turn.answers = ""; }
+    //  the order they went in. One that doesn't say, or a turn it began on its own: none, whatever an
+    //  earlier version of the page guessed, and it's shown by itself)
+    if (turn) { const m = p.in_reply_to; turn.answers = typeof m === "string" && m.length <= 200 ? m : ""; }
     if (p.event.type === "turn_finished") {
       this.liveRunning.delete(thread.id);
       this.next(thread);
