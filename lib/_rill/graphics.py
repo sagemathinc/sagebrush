@@ -2789,13 +2789,13 @@ def _hist_counts(call, x, at, tol):
     """The number of values in each cell, (a, b] and the first [a, b] (?hist, include.lowest): every break is moved
     up by the tolerance, so a value just above it is in the cell on its left, and the first is moved down (test_10
     hist-edge-3 and hist-edge-ends)."""
-    from bisect import bisect_left
+    import bisect
     first, tops = at[0] - tol, [b + tol for b in at[1:]]
     counts = [0] * len(tops)
     for v in x:
         # (a value on a moved break is still inside: R 4.5.3, breaks 0 .. 0.3 by 0.1, 0.30000001 is counted and the
         # next double isn't)
-        i = bisect_left(tops, v)
+        i = bisect.bisect_left(tops, v)
         if v < first or i == len(tops):
             raise _hist_error("some 'x' not counted; maybe 'breaks' do not span range of 'x'", call)
         counts[i] += 1

@@ -3,7 +3,7 @@
 read at the first of these calls."""
 
 import math
-from itertools import accumulate
+import itertools
 
 from . import fmt, mem
 from .eval import MISSING, NotSupported, RError
@@ -465,14 +465,14 @@ def _legend(sess, call, args, read, heading, labels):
     # (each column: the keys, x.intersp, the text; half a character after the last: legend-sizes-columns)
     steps = [to_text * char_w + t for t in texts]
     # (added from left to right: Python's sum() rounds floats differently from one version to another)
-    *starts, across_all = accumulate(steps, initial=0.0)
+    *starts, across_all = itertools.accumulate(steps, initial=0.0)
     w = across_all + _LEG_END * char_w
     # Rows: each y.intersp lines high, its own element of a vector, the text in the middle of it; half a line above and
     # below them all (legend-sizes-interspace). A title moves the rows down by y.intersp's first element (R 4.5.3's
     # returned h and y with 0.5, 3, c(3, 1) and c(1, 3)).
     gaps = [y_gap[r % len(y_gap)] for r in range(rows)]
     above = _LEG_END + (gaps[0] if heading is not None else 0)
-    *ends, below = accumulate(gaps, initial=above)
+    *ends, below = itertools.accumulate(gaps, initial=above)
     downs = [end + gap / 2 for end, gap in zip(ends, gaps)]
     h = (below + _LEG_END) * char_h
     shift = 0.0
