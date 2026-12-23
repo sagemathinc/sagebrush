@@ -296,7 +296,7 @@
    "new": "(self, n=, subs=, maxn=, chop=, strict=, quad=, verbose=)",
    "upstream": "SymPy 1.14.0",
    "reason": "SymPy Integer.n is an alias of evalf and takes decimal digits. The inherited integer method took a bit count as its first argument. The change is confined to the sympy facade (#16006).",
-   "pr": 22814
+   "pr": 0
   },
   {
    "name": "sage_all.primes",
