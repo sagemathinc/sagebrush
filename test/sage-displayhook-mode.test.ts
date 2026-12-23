@@ -72,3 +72,22 @@ test("Sage displays a sequence class as a type even beside a sequence", async ()
   assert.equal(result.err, "");
   assert.equal(result.out, "(<class 'sage.structure.sequence.Sequence_generic'>, [2, 3/5])\n");
 });
+
+// Sage 10.10 doctest display. A print() fixture alone misses wrapping.
+test("Sage wraps lists of matrices in bottom-aligned groups and long vector lists by element", async () => {
+  const run = await session();
+  assert.equal((await run("MatrixSpace(GF(2), 2).list()", true)).out, `[
+[0 0]  [1 0]  [0 1]  [0 0]  [0 0]  [1 1]  [1 0]  [1 0]  [0 1]  [0 1]
+[0 0], [0 0], [0 0], [1 0], [0 1], [0 0], [1 0], [0 1], [1 0], [0 1],
+
+[0 0]  [1 1]  [1 1]  [1 0]  [0 1]  [1 1]
+[1 1], [1 0], [0 1], [1 1], [1 1], [1 1]
+]
+`);
+  assert.equal((await run("[vector(row) for row in [[1,0,0,1,0], [0,1,0,0,1], [0,0,1,5,5], [3,6,5,4,2], [1,5,3,3,0]]]", true)).out, `[(1, 0, 0, 1, 0),
+ (0, 1, 0, 0, 1),
+ (0, 0, 1, 5, 5),
+ (3, 6, 5, 4, 2),
+ (1, 5, 3, 3, 0)]
+`);
+});

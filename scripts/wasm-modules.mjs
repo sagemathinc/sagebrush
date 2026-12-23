@@ -37,7 +37,8 @@ const sidecarPath = (name, root) => join(root, "wasm", `${name}.local.json`);
 // build scripts, and what cargo reads above engine/: the repository root's .cargo/ (config.toml, or the legacy
 // config; cargo merges every parent directory's) and a root Cargo.toml and Cargo.lock (cargo looks upward for a
 // workspace).  Paths absent today count as absent ("-"), so adding one changes the source.  scripts/engine-cache.mjs
-// keys its builds by the same paths.  SOURCE_EXCLUDED takes out what's under engine/ but no module is built from.
+// keys its builds by the same paths.  SOURCE_EXCLUDED and SOURCE_EXCLUDED_TESTS take out what's under engine/ but no
+// module is built from.
 export const SOURCE_PATHS = [
   "engine", // (with its rust-toolchain.toml)
   ".cargo",
@@ -59,9 +60,29 @@ export const SOURCE_PATHS = [
 // request: it fails, naming the crate and file, when any module's crate depends on, includes or reads an excluded path.
 // (each path one level below a SOURCE_PATHS entry; `keep`: the files directly in it that stay in the source)
 export const SOURCE_EXCLUDED = [{ path: "engine/py", keep: ["Cargo.toml"] }];
+// The SOURCE_PATHS whose crates' integration tests go into no module either: for "engine", everything in
+// engine/<crate>/tests/.  Cargo compiles those files only for `cargo test` (design/wasm-artifacts.md section 14), so a
+// change there leaves the pins current.  Only a crate's own tests/ directory: src/tests/ is compiled with its crate,
+// and a file or link named engine/<crate>/tests isn't a directory of tests.  The same test holds it to the truth.
+export const SOURCE_EXCLUDED_TESTS = ["engine"];
+// Is `path` in a crate's own tests/ directory, <p>/<crate>/tests/, for a `p` in `tests`?
+export const inCrateTests = (path, tests = SOURCE_EXCLUDED_TESTS) =>
+  tests.some((p) => {
+    if (!path.startsWith(`${p}/`)) return false;
+    const segs = path.slice(p.length + 1).split("/");
+    return segs.length > 2 && segs[1] === "tests";
+  });
 const gitOut = (root, args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
-// The object id of each source path at `rev` ("-" when absent), in SOURCE_PATHS order.
-// A path with an exclusion under it reads as its entries' listing without the excluded one, plus the kept files' ids.
+// The id of each source path at `rev`, in SOURCE_PATHS order.  Which form it takes depends on the rules and on what git
+// has at the path, never on what a listing of it happens to hold:
+//   - nothing there: "-";
+//   - a file, or a directory the rules exclude nothing under: its git object id (an empty tree has one too);
+//   - a directory the rules exclude something under: "less-excluded:" and the sha256 of its recursive listing (mode,
+//     type, object id and path of every file) without the excluded files, also when none is excluded or none is left.
+//     So a crate's first test added, or its last one removed, leaves the id as it was; and so does a tree left empty,
+//     which no checkout has.
+// (Rules without SOURCE_EXCLUDED_TESTS, "wasm-source v2" and before, hash the directory's own entries instead, the
+// excluded one left out and its kept files' ids added: a pins commit's source is hashed as its own rules did.)
 const objectId = (root, rev, p) => {
   try {
     return gitOut(root, ["rev-parse", "--verify", "--quiet", `${rev}:${p}`]).trim();
@@ -70,8 +91,18 @@ const objectId = (root, rev, p) => {
   }
 };
 // (`rules`: another revision's, sourceRulesOf; this file's by default)
-export function sourceIds(root, rev, { paths = SOURCE_PATHS, excluded: allExcluded = SOURCE_EXCLUDED } = {}) {
+export function sourceIds(root, rev, { paths = SOURCE_PATHS, excluded: allExcluded = SOURCE_EXCLUDED, tests = SOURCE_EXCLUDED_TESTS } = {}) {
   return paths.map((p) => {
+    if (tests.includes(p)) {
+      // (the entry itself, for its type: a listing can't tell an empty directory from a file or from nothing)
+      const entry = gitOut(root, ["ls-tree", "-z", "--full-name", rev, "--", p]).split("\0")[0];
+      if (!entry) return "-";
+      const [, type, id] = /^\d+ (\w+) ([0-9a-f]+)\t/.exec(entry);
+      if (type !== "tree") return id;
+      const drop = (f) => inCrateTests(f, [p]) || allExcluded.some((x) => f.startsWith(`${x.path}/`) && !x.keep.includes(f.slice(x.path.length + 1)));
+      const kept = gitOut(root, ["ls-tree", "-r", "-z", "--full-name", rev, "--", `${p}/`]).split("\0").filter((l) => l && !drop(l.slice(l.indexOf("\t") + 1)));
+      return "less-excluded:" + createHash("sha256").update(kept.join("\0")).digest("hex");
+    }
     const excluded = allExcluded.filter((x) => dirname(x.path) === p);
     if (!excluded.length) return objectId(root, rev, p);
     const tree = objectId(root, rev, p);
@@ -84,9 +115,10 @@ export function sourceIds(root, rev, { paths = SOURCE_PATHS, excluded: allExclud
   });
 }
 // The pathspecs of the source in the working tree (engine-cache.mjs's uncommitted changes): SOURCE_PATHS, less each
-// excluded path's entries at HEAD other than its kept files.  (An entry new there since HEAD stays in: a spare rebuild.)
+// excluded path's entries at HEAD other than its kept files (an entry new there since HEAD stays in: a spare rebuild),
+// and less every crate's tests/ (new files there too).
 export function sourcePathspecs(root = ROOT) {
-  const out = [...SOURCE_PATHS];
+  const out = [...SOURCE_PATHS, ...SOURCE_EXCLUDED_TESTS.map((p) => `:(exclude,glob)${p}/*/tests/**`)];
   for (const x of SOURCE_EXCLUDED) {
     let names = [];
     try {
@@ -99,8 +131,8 @@ export function sourcePathspecs(root = ROOT) {
 // The committed source at `rev`, as pins.json records it: the sha256 of its paths' object ids.  null when `root` is
 // no git checkout or `rev` no commit there (the source is then unknown, and no pin is its build).
 // `rules`: the source rules of another revision of this file (sourceRulesOf), to hash a commit as its own rules did.
-export const SOURCE_VERSION = "wasm-source v2";
-export const SOURCE_RULES = { modules: MODULES, paths: SOURCE_PATHS, excluded: SOURCE_EXCLUDED, version: SOURCE_VERSION };
+export const SOURCE_VERSION = "wasm-source v3";
+export const SOURCE_RULES = { modules: MODULES, paths: SOURCE_PATHS, excluded: SOURCE_EXCLUDED, tests: SOURCE_EXCLUDED_TESTS, version: SOURCE_VERSION };
 export function sourceOf(root = ROOT, rev = "HEAD", rules = SOURCE_RULES) {
   try {
     gitOut(root, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]);
@@ -112,7 +144,7 @@ export function sourceOf(root = ROOT, rev = "HEAD", rules = SOURCE_RULES) {
   return h.digest("hex");
 }
 // The source rules of another revision of this file, its text read as DATA, never run: its MODULES, SOURCE_PATHS,
-// SOURCE_EXCLUDED (none when it has none) and the version line sourceOf hashes first (pendingAge: a pins commit's source
+// SOURCE_EXCLUDED and SOURCE_EXCLUDED_TESTS (none when it has none) and the version line sourceOf hashes first (pendingAge: a pins commit's source
 // as its own rules computed it, the Codex review of #18053).  null when any of them can't be read exactly.
 export function sourceRulesOf(text) {
   const lit = (name) => {
@@ -127,7 +159,7 @@ export function sourceRulesOf(text) {
   // (the version: this file's SOURCE_VERSION, or the literal sourceOf hashed before there was one)
   const v = /^export const SOURCE_VERSION = "(wasm-source v\d+)";$/m.exec(text) ?? /createHash\("sha256"\)\.update\("(wasm-source v\d+)\\n"\)/.exec(text);
   if (modules === null || paths === null || !v) return null;
-  const rules = { modules: strings(modules), paths: strings(paths), excluded: [], version: v[1] };
+  const rules = { modules: strings(modules), paths: strings(paths), excluded: [], tests: [], version: v[1] };
   if (!rules.modules || !rules.paths) return null;
   const ex = lit("SOURCE_EXCLUDED");
   if (ex !== null) {
@@ -139,6 +171,8 @@ export function sourceRulesOf(text) {
     }
     if (ex.replace(one, "").replace(/[\s,]/g, "") !== "") return null;
   }
+  const tests = lit("SOURCE_EXCLUDED_TESTS");
+  if (tests !== null && !(rules.tests = strings(tests))) return null;
   return rules;
 }
 
