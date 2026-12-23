@@ -291,7 +291,7 @@
   {
    "id": "mm-removed-one-level-refused",
    "status": 1,
-   "stderr": "Error in `contrasts<-`(`*tmp*`, value = contr.funs[1 + isOF[nn]]) : \n  contrasts can be applied only to factors with 2 or more levels\nCalls: model.matrix -> model.matrix.default -> contrasts<-\nExecution halted\n",
+   "stderr": "Error: contrasts can be applied only to factors with 2 or more levels\nExecution halted\n",
    "stdout": ""
   },
   {

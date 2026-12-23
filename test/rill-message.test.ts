@@ -52,6 +52,8 @@ const PLAIN: [string, string, string, number][] = [
   ["as.Date(c(a = 0L, b = 1L)) + matrix(1L)\n", '[1] "1970-01-02" "1970-01-03"\n',
    "Warning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \n", 0],
   ['Reduce(mean, list("a", "b"))\n', "[1] NA\n", "Warning message:\nargument is not numeric or logical: returning NA \n", 0],
+  // (R's value there is a call of its own code)
+  ["x <- Map(warning, 1); warnings()[[1]]\n", "NULL\n", "Warning message:\n1 \n", 0],
   ["apply(matrix(1:4, 2), 1, seq, by = -1)\n", "", "Error: 'from' must be of length 1\n", 1],
   ["apply(matrix(1:4, 2), 1, diff, lag = 0)\n", "", "Error: 'lag' and 'differences' must be integers >= 1\n", 1],
   ['try(stop("x", call. = FALSE)); try(setNames(1:2, 1:3))\n', "",

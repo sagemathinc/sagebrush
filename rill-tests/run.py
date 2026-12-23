@@ -196,98 +196,294 @@ def remote(cj, rj):
 
 # R's own source must not reach a recorded file (rill-tests/README.md, "Clean room").  An error or warning header names
 # the call that failed, and that can be a line inside one of R's functions.  Such a header is recorded without its call,
-# as R writes a condition that has none ("Error: <message>"), and so is Rill's (design/rill.md, "Condition calls").
+# as R writes a condition that has none ("Error: <message>"), and so is Rill's (design/rill.md, "Condition calls").  A
+# header stays whole only where its call is found, token for token, in the program (own_call).
 PRINTED = ("<bytecode", "<environment: namespace:", ".Internal(", ".External", ".Call(")
 # (a header's call ends at the first " :" outside its strings, or at the first one where R cut a string short)
 CALL = r"""((?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`\n]*`|[^"'`\n])*?|.*?)"""
-ERROR_HEADER = re.compile(r"(?m)^Error in " + CALL + r" : (?:\n  )?")
-# (a message's further lines are indented)
-WARNING_HEADER = re.compile(r"(?m)^((?:\d+: | {0,2}))In (?!addition: )" + CALL + r" :(?: |\n  )(.*(?:\n  (?!In ).*)*)$")
+ERROR_HEADER = re.compile(r"Error(?:(?: in " + CALL + r")? : (?:\n  )?|: )")
+WARNING_REPORT = re.compile(r"(?:In addition: )?Warning message(s?):\n")
+WARNING_HEADER = re.compile(r"In " + CALL + r" :(?: |\n  )")
+REPORT_END = re.compile(r"(?m)^(?:Error\b|In addition: |Warning message|Execution halted$)")
 CONDITION = re.compile(r"<simple\w+ in (.*?): ")
+CALL_START = re.compile(r"(?<![\w.`$@])(?:`[^`\n]+`|[^\W\d][\w.]*|\.[A-Za-z][\w.]*)\(")
 TOKEN = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
-                   r"""|`[^`]*`|%[^%\s]*%|(?:0x[\da-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[Li]?(?P<number>)"""
-                   r"""|[^\W\d][\w.]*|\.[\w.]*|<<-|<-|\|\||&&|[<>=!]=|:=|\|>|\S""")
-# (words any call may show for a value: R writes the values of a method's or do.call()'s arguments with them)
+                   r"""|`[^`]+`|%[^%\s]*%|(?P<number>(?:0[xX][\da-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[Li]?)"""
+                   r"""|[^\W\d][\w.]*|\.[\w.]*|<<-|<-|->>|->|\|\||&&|[<>=!]=|:=|\|>|\\(?=\()|\n|\S""")
+# (what a value is written with: do.call()'s arguments and those of a group's method stand in a header as values)
 VALUE_WORDS = {"c", "list", "NULL", "TRUE", "FALSE", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "NaN", "Inf",
-               "logical", "integer", "numeric", "character", "in", "-", "+", ":"}
+               "logical", "integer", "numeric", "character", "-", "+", ":", "=", "(", ")", ",", "structure"}
+ASSIGNMENTS = {"<-", "<<-", "=", "->", "->>"}
+# (calls that a case's printed output may hold without the program's writing them, each read and judged: print()'s and
+# str()'s notation, an lm summary's Pr(>|t|), the note at max.print; and calls that R's own messages name)
+NOTATION = ("attr", "Pr", "getOption", "factor", "num", "chr", "cplx", "int", "logi")
+MESSAGE_CALLS = ("is.numeric(x)", "is.logical(x)", "length(n)")
+VECTORS = ("raw", "logical", "integer", "numeric", "character", "complex", "c")
+LOOPS = ("for", "if", "while", "repeat")
 OPERATORS = {"+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!"}
+CLOSING = {")": "(", "]": "["}
 
 
 def _tokens(text):
-    """The names, strings and operators of R code, without its comments, numbers and brackets."""
-    out = []
+    """The tokens of R code as a header writes them, without comments, line ends, semicolons and braces: a number by its
+    value, a string by its text, a name without its backticks."""
+    out, called = [], set()
     # (R writes 2i as 0+2i)
-    for m in TOKEN.finditer(re.sub(r"(?<![\w.])0\+([\d.]+(?:e[+-]?\d+)?i)", r"\1", _code_of(text))):
+    for m in TOKEN.finditer(re.sub(r"(?<![\w.])0(?:e\+00)?\+([\d.]+(?:e[+-]?\d+)?i)", r"\1", _code_of(text))):
         t = m.group(0)
-        if m.group("number") is None and t not in "()[]{},;":
-            out.append('"_"' if t == "_" else t.strip("`") if t[0] == "`" else '"' + t[1:-1].replace("\\", "") + '"' if t[0] in "'\"" and len(t) > 1 else t)
-    return out
+        if m.group("number"):
+            digits, unit = t.rstrip("Li"), "i" if t[-1] == "i" else ""
+            # (to the 15 digits a header shows)
+            t = "%.15g%s" % (float(int(digits, 16)) if digits[:2] in ("0x", "0X") else float(digits), unit)
+        elif len(t) > 1 and t[0] in "'\"":
+            t = '"' + re.sub(r"\\(.)", r"\1", t[1:-1], flags=re.S)
+        elif t[0] == "`" and len(t) > 1:
+            t = t[1:-1]
+            called.add(len(out))
+        elif t in ("\n", ";", "{", "}"):
+            t = ";"
+        elif t == "_":
+            t = '"_'
+        out.append({"\\": "function", "T": "TRUE", "F": "FALSE"}.get(t, t))
+    # (a tag or a $ name may be quoted in the program, or by R)
+    for k, t in enumerate(out):
+        if t[0] == '"' and len(t) > 1 and (k + 1 < len(out) and out[k + 1] == "=" and k and out[k - 1] in "(," or k and out[k - 1] in ("$", "@")):
+            out[k] = t[1:]
+    # (R brackets a complex number, (0+2i) < 1: a number or a name alone in brackets loses them)
+    k = 1
+    while k < len(out) - 1:
+        if out[k - 1] == "(" and out[k + 1] == ")" and out[k] not in "()[],=;" and (
+                k < 2 or k - 2 not in called and not re.match(r"[\w.\"]|[)\]]", out[k - 2])):
+            out[k - 1:k + 2] = [out[k]]
+            called = {i - 2 if i > k else i for i in called}
+        k += 1
+    return [t for t in out if t != ";"]
+
+
+def _within(theirs, mine):
+    """Whether theirs stands in mine, token for token."""
+    n = len(theirs)
+    return any(mine[i:i + n] == theirs for i in range(len(mine) - n + 1))
+
+
+def _is_value(tokens):
+    return all(t in VALUE_WORDS or t[0] in '"0123456789' or t in ("inf", "nan") or k + 1 < len(tokens) and tokens[k + 1] == "="
+               for k, t in enumerate(tokens))
+
+
+def _arguments(tokens):
+    """The arguments in tokens, those after a call's opening parenthesis: each as its tokens; the last may be cut short."""
+    out, cur, depth = [], [], 0
+    for t in tokens:
+        if depth == 0 and t in (",", ")"):
+            out.append(cur)
+            cur = []
+            if t == ")":
+                return out, True
+            continue
+        depth += (t in "([") - (t in ")]")
+        cur.append(t)
+    return [*out, cur], False
+
+
+def _targets(mine):
+    """The tokens of each assignment's target in the program."""
+    for k, t in enumerate(mine):
+        if t not in ASSIGNMENTS or not k:
+            continue
+        i = k
+        while i > 0:
+            if mine[i - 1] in CLOSING:
+                depth = 0
+                while i > 0:
+                    i -= 1
+                    depth += (mine[i] in CLOSING) - (mine[i] in ("(", "["))
+                    if depth == 0:
+                        break
+                # (what is before the bracket: a function's name, or the value subset)
+                if i > 0 and (re.match(r"[\w.\"]", mine[i - 1]) or mine[i - 1] in CLOSING or mine[i] == "["):
+                    if mine[i - 1] in CLOSING:
+                        continue
+                    i -= 1
+            else:
+                i -= 1
+            if i > 1 and mine[i - 1] in ("$", "@", "::"):
+                i -= 1
+                continue
+            break
+        if i < k:
+            yield mine[i:k]
 
 
 def own_call(code, call):
-    """Whether a header's call is the program's own.  R writes such a call with its own spacing and numbers, with the
-    values of its arguments (do.call(), a method of a group), or for the method it chose (print.foo(x)); every name in
-    it is then one the program has.  Any other call is a line of one of R's functions."""
+    """Whether a header's call is the program's own: written in it, token for token, or made by R's documented rules from
+    a call in it.  Those are: a method R chose, with the arguments as written or as values (print.foo(x),
+    Summary.Date(c(1, 2), na.rm = FALSE)); do.call()'s call of a named function with values; `f<-`(`*tmp*`, ...) and
+    `*tmp*`[[i]] for an assignment to f(x) or x[[i]] (R Language Definition 3.4.4); FUN(X[[i]], ...) (?lapply); and
+    rlang's `verb()`.  Any other call is a line of one of R's functions."""
     call = call.strip()
-    # (rlang's headers name the verb only, `mutate()`; ?lapply documents FUN(X[[i]], ...); the evaluator makes
-    # `f<-`(`*tmp*`, ...) and `*tmp*`[[i]] from the program's own assignment, R Language Definition 3.4.4)
-    if not call or re.match(r"`[\w.]+\(\)`:?$|FUN\(X\[\[i\]\], \.\.\.\)$|`[^`]*<-[^`]*`\(`\*tmp\*`,|`\*tmp\*`(?:\$|@|\[)", call):
+    if not call or call == "FUN(X[[i]], ...)":
         return True
     mine, theirs = _tokens(code), _tokens(call)
-    words = set(mine) | {w for t in mine if t[0] == '"' for w in re.findall(r"[^\W\d][\w.]*|\.[\w.]+", t)} | {
-        t[1:-1] for t in mine if t[0] == '"'} | VALUE_WORDS | ({"["} if "[" in code else set())
-    n = len(theirs)
-    head = re.match(r"(`[^`]*`|[^\W\d][\w.]*|\.[\w.]+)\(", call)
-    if head is None:
-        # (an operator's call: the same names and operators in the same order; `if`(), `%o%`(, y): written as calls)
-        return any(mine[i:i + n] == theirs for i in range(len(mine) - n + 1)) or \
-            all(t in words for t in theirs) and any("`%s`" % t in code for t in theirs) or \
-            call.startswith("(function") and all(t in words for t in theirs)
-    f = head.group(1).strip("`")
-    # (a group's method: Ops's only where the program has an operator)
-    method = any(f.startswith(w + ".") for w in words) or f.startswith(("Math.", "Summary.")) or \
-        f.startswith("Ops.") and any(t in OPERATORS for t in mine)
-    if f not in words and not method:
-        return False
-    # (a tag, name =, may be the method's own)
-    return re.search(r"\(X\[\[i\]\], \.\.\.\)$", call) is not None or all(
-        t in words or k + 1 < n and theirs[k + 1] == "=" or t == "=" or t[0] == '"' and re.search(r"\\[ux]", code)
-        for k, t in enumerate(theirs) if k)
+    if _is_value(theirs) or _within(theirs, mine):
+        return True
+    words = set(mine) | {t[1:] for t in mine if t[0] == '"'} | {w for t in mine if t[0] == '"' for w in re.findall(r"[^\W\d][\w.]*", t)}
+    verb = re.fullmatch(r"`([\w.]+)\(\)`:?", call)
+    if verb:
+        return verb.group(1) in words
+    if theirs[0] == "*tmp*":
+        rest = theirs[1:] or [""]
+        return any(_within(rest, t) or rest[0] in t and _is_value(rest[1:]) for t in _targets(mine))
+    if theirs[0] == "(" and theirs[1:2] == ["function"]:
+        # (do.call() of a function without a name: the function as written, and its arguments)
+        depth = 0
+        for k, t in enumerate(theirs):
+            depth += (t == "(") - (t == ")")
+            if depth == 0:
+                return _within(theirs[1:k], mine) and _own_arguments(theirs[k + 2:], mine, False)
+        return _within(theirs[1:], mine)
+    if theirs[1:2] != ["("] or theirs[0] in LOOPS or not re.match(r"`|[^\W\d]|\.", call):
+        # (an operator the program calls by its name: `for`(i, 1:3), do.call("+", list(1, "a")))
+        named = [t for t in theirs if t in LOOPS or not re.match(r"[\w.\"]", t)]
+        return any('"' + t in mine or "`%s`" % t in code for t in named) and _is_value(
+            [t for t in theirs if t not in words and t != "in"])
+    f, assigned = theirs[0], theirs[2:3] == ["*tmp*"]
+    if assigned:
+        name = f[:f.index("<-")] if "<-" in f else f
+        name = ["[", "["] if name == "[[" else [name]
+        return any(_within(name, t) for t in _targets(mine)) and _own_arguments(theirs[3:], mine, False)
+    group = f.split(".")[0] in ("Math", "Summary") or f.startswith("Ops.") and any(t in OPERATORS for t in mine)
+    method = f in words or f == "NA" and "NA_character_" in words or group or any(f.startswith(w + ".") for w in words)
+    return method and _own_arguments(theirs[2:], mine, method)
+
+
+def _own_arguments(tokens, mine, method):
+    if method and tokens == ["X", "[", "[", "i", "]", "]", ",", "...", ")"]:
+        return True
+    arguments, whole = _arguments(tokens)
+    for a in arguments:
+        if len(a) > 1 and a[1] == "=":
+            a = a[2:]
+        if not (_is_value(a) or _within(a, mine)):
+            return False
+    return True
 
 
 def plain_headers(code, text, failed=True):
     """text, a program's stderr, with the call taken out of every header that names one that isn't the program's;
     failed: the program ended in an error, the last one of text (try() wrote the others)."""
-    last = max((m.start() for m in ERROR_HEADER.finditer(text)), default=None) if failed else None
-    ended = []
-
-    def error(m):
-        if own_call(code, m.group(1)):
-            return m.group(0)
-        if m.start() != last:
+    out, at, marks = [], 0, []
+    # (a header's message is no header, so the rest of its line is passed over)
+    m = ERROR_HEADER.search(text)
+    while m:
+        marks.append(m)
+        end = text.find("\n", m.end())
+        m = ERROR_HEADER.search(text, len(text) if end < 0 else end)
+    for m in marks:
+        if m.group(1) is None or own_call(code, m.group(1)) or "Error in " in code:
+            continue
+        out.append(text[at:m.start()])
+        at = m.end()
+        if not failed or m is not marks[-1]:
             # (try()'s text for an error without a call)
-            return "Error : "
-        ended.append(1)
-        return "Error: "
-
-    # (R ends a warning that has no call with a space)
-    def warning(m):
-        return m.group(0) if own_call(code, m.group(2)) else m.group(1) + m.group(3) + " "
-
-    text = ERROR_HEADER.sub(error, text)
-    if ended:
-        # (the line after the message; a message may have such a line of its own)
-        i = max(text.rfind("\nCalls: "), -1)
-        if i >= 0:
-            text = text[:i + 1] + text[text.find("\n", i + 1) + 1:]
-    return WARNING_HEADER.sub(warning, text)
+            out.append("Error : ")
+            continue
+        out.append("Error: ")
+        # (the line R adds after the message; a message may have such a line of its own)
+        end = REPORT_END.search(text, m.end())
+        body = text[at:end.start() if end else len(text)]
+        lines = body.splitlines(True)
+        if len(lines) > 1 and lines[-1].startswith("Calls: "):
+            out.append("".join(lines[:-1]))
+            at += len(body)
+    # (rlang's backtrace lists calls inside packages)
+    text = re.sub(r"(?m)^Backtrace:\n(?: [^\n]*\n)*", "", "".join(out) + text[at:])
+    return _plain_warnings(code, text)
 
 
-def shows_r_source(code, output):
-    """Whether output still may show source of one of R's own functions: a printed function's marks, or a call in a
-    printed condition."""
-    return any(m in output and m not in code for m in PRINTED) or \
-        any(not own_call(code, c) for c in CONDITION.findall(output) + ERROR_HEADER.findall(output))
+def _plain_warnings(code, text):
+    out, at = [], 0
+    m = WARNING_REPORT.search(text)
+    while m:
+        end = REPORT_END.search(text, m.end())
+        end = end.start() if end else len(text)
+        body = text[m.end():end]
+        starts = [0]
+        if m.group(1):
+            starts = []
+            while True:
+                k = re.compile(r"(?m)^ ?%d: " % (len(starts) + 1)).search(body, starts[-1] if starts else 0)
+                if k is None:
+                    break
+                starts.append(k.end())
+        out.append(text[at:m.end()] + body[:starts[0] if starts else 0])
+        for i, s in enumerate(starts):
+            last = i + 1 == len(starts)
+            e = len(body) if last else body.rindex("\n", 0, starts[i + 1]) + 1
+            entry = body[s:e]
+            h = WARNING_HEADER.match(entry)
+            if h and not own_call(code, h.group(1)):
+                entry = entry[h.end():]
+                # (R ends a warning that has no call with a space.  A message's further lines run to the report's end,
+                # or, where the program writes to stderr itself, as far as they are indented)
+                n = entry.rfind("\n") if not last or not re.search(r"\bmessage\b|\bstderr\b|\bwarnings\b", code) else re.match(
+                    r"[^\n]*(?:\n  [^\n]*)*", entry).end()
+                n = len(entry) if n < 0 else n
+                entry = entry[:n] + " " + entry[n:]
+            out.append(entry)
+            if not last:
+                out.append(body[e:starts[i + 1]])
+        at = end
+        m = WARNING_REPORT.search(text, max(end, m.end()))
+    return "".join(out) + text[at:]
+
+
+def shown_calls(output):
+    """The calls that stand in output: name(...), with its brackets closed."""
+    output = output.replace("\\n", "\n").replace('\\"', '"')
+    for m in CALL_START.finditer(output):
+        depth, quote = 0, None
+        for k in range(m.end() - 1, min(len(output), m.end() + 2000)):
+            ch = output[k]
+            if quote:
+                quote = None if ch == quote else quote
+            elif ch in "\"'`":
+                quote = ch
+            elif ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+                if depth == 0:
+                    yield output[m.start():k + 1]
+                    break
+
+
+def _notation(code, call):
+    """Whether call, in a program's output, is how R writes a value or one of its messages: NOTATION and MESSAGE_CALLS;
+    c() or list() of the program's own expressions; the end of a word before integer(0) and the like; or part of a
+    string of the program's."""
+    f, rest = call.split("(", 1)
+    mine = _tokens(code)
+    if f in NOTATION or call in MESSAGE_CALLS or any(t[0] == '"' and f + "(" in t for t in mine):
+        return True
+    arguments = _tokens(rest)
+    if arguments == ["...", ")"] and f.strip("`") in mine:
+        return True
+    return f.endswith(VECTORS) and _is_value(arguments) or f in ("c", "list") and _own_arguments(arguments, mine, False)
+
+
+def shows_r_source(code, stdout, stderr=""):
+    """Whether a recorded case still may show source of one of R's own functions: a printed function's marks, a header or
+    a printed condition with a call that isn't the program's, or such a call anywhere in its printed output."""
+    both = stdout + "\n" + stderr
+    if re.search(r"\bconditionCall\(|(?<!names\()\bwarnings\(", code) and not all(
+            own_call(code, x) for x in stdout.split("\n") if not re.match(r"\s*$|NULL$|\[\[|\$|Warning message", x)):
+        # (a warning's or an error's call as a value, which prints as any expression)
+        return True
+    return any(m in both and m not in code for m in PRINTED) or \
+        any(not own_call(code, c) for c in CONDITION.findall(both)) or \
+        "Error in " not in code and any(m.group(1) and not own_call(code, m.group(1)) for m in ERROR_HEADER.finditer(both)) or \
+        any(not own_call(code, c) and not _notation(code, c) for c in shown_calls(stdout))
 
 
 def record_results(prov, paths, cases, results, everything):
@@ -321,9 +517,9 @@ def record_results(prov, paths, cases, results, everything):
             if need:
                 raise SystemExit("%s needs %s installed in the oracle" % (f, ", ".join(need)))
             packaged[f] = {"packages": more["packages"], "glibc": more["glibc"], "locale": more["locale"]}
-    # (the message names the cases only, never the text)
+    # (the message names the cases only, never the text; the introduction's cases show help pages)
     shown = ["%s#%s" % (f, c["id"]) for f, cs in by_file.items() for c in cs
-             if shows_r_source(codes[f].get(c["id"], ""), c["stdout"] + "\n" + c["stderr"])]
+             if not f.startswith("rill-tests/intro/") and shows_r_source(codes[f].get(c["id"], ""), c["stdout"], c["stderr"])]
     if shown:
         raise SystemExit("nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: %s" % ", ".join(shown))
     if everything:

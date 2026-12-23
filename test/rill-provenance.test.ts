@@ -306,9 +306,18 @@ for out, err in json.loads(sys.argv[2]):
     ["", "Error: bad\n", "Error: bad\n"], ["", own, own], ["", "Error in `foo()`:\n! bad\n", "Error in `foo()`:\n! bad\n"],
     // (try()'s text for an error without a call; " : " in a string of the call; a message's own "Calls: " line)
     ["", 'Error in inner("p : q") : bad\nError in inner(zz) : \n  worse\nCalls: none\nmore\nCalls: foo -> inner\n', "Error : bad\nError: worse\nCalls: none\nmore\n"],
-    ["", 'Error in foo("x : y", 1) : bad : worse\n', "Error: bad : worse\n"],
+    ["", 'Error in inner("x : y", 1) : bad : worse\n', "Error: bad : worse\n"],
+    // (a bare error at the end: the one before it is try()'s; a header after an unfinished line; a warning of two lines)
+    ["", "Error in inner(zz) : bad\nError: worse\n", "Error : bad\nError: worse\n"],
+    ["", "checking Error in inner(zz) : bad\nCalls: foo -> inner\nExecution halted\n", "checking Error: bad\nExecution halted\n"],
+    ["", "Warning message:\nIn inner(zz) : one\ntwo\n", "Warning message:\none\ntwo \n"],
+    // (the program's names in another call; R's assignment to a copy, where the program assigns nothing)
+    ["", 'Error in foo("x", 1 + 3) : bad\n', 'Error in foo("x", 1 + 3) : bad\n'],
+    ["", "Error in foo(inner) : bad\n", "Error: bad\n"], ["", "Error in x + 2i : bad\n", "Error: bad\n"],
+    ["", "Error in `names<-`(`*tmp*`, value = zz) : bad\nCalls: foo\n", "Error: bad\n"],
+    ["In data : missing\n", "", ""],
   ];
-  const refused: [string, string][] = [["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""]];
+  const refused: [string, string][] = [["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""]];
   const b = copyCorpus();
   const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify([...cases.map(([o, e]) => [o, e]), ...refused])], { encoding: "utf8", timeout: 60000 });
   assert.equal(r.status, 0, r.stderr);
