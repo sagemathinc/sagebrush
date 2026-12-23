@@ -230,6 +230,13 @@ def _pair(a, b, op, reverse=False):
     No common parent is Sage's TypeError, except that == is then False."""
     if type(b) is type(a) and (b._S is a._S if isinstance(a, QuotientElement) else b._num.parent() is a._num.parent()):
         return a, b
+    if isinstance(a, FractionFieldElement) and type(b).__name__ in ("NumberFieldElement", "_RelativeElement"):
+        R = a._num.parent()
+        K, k = b.parent(), R.base_ring()
+        if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ == "_RelativeElement" and k is K.base_field():
+            # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
+            P = K[R.variable_name()]
+            return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
     if op == "/" and not reverse and isinstance(a, QuotientElement) and _finite_polynomial(a._S._R, b) and not b.parent().is_integral_domain():
         raise TypeError("self must be an integral domain")
     if _tower(a) or _tower(b):
@@ -458,6 +465,13 @@ class FractionFieldElement:
         Fraction Field of Univariate Polynomial Ring in x over Rational Field
         sage: h(3), h.numerator(), h.denominator()
         (-7/2, x^3 + 1, x^2 - 17)
+
+    An element b of a number field K and a fraction over QQ meet in Frac(K[x])
+    (Sage has b/x and vector([b, 1])*(1/x), but raises a TypeError for b*(1/x))::
+
+        sage: K.<b> = NumberField(x^2 + 3)
+        sage: b/x, b*(1/x), 1/x + b, vector([b, 1])/x
+        (b/x, b/x, (b*x + 1)/x, (b/x, 1/x))
     """
 
     __slots__ = ("_num", "_den")
