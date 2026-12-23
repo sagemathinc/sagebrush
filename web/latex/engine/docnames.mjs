@@ -85,7 +85,6 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
     const n = m.intern.name(t), x = m.getS("m:" + n);
     return f(n) || (/^l?macro$/.test(x?.type) && uses(m, x.body, f, seen));
   });
-  const ACTS = /^(?:(?:ref)?stepcounter|(?:set|addto|new)(?:counter|length)|[gx]def|global|label|index|sage\w*|py\w*|magma\w*|write|footnote|cite\w*)$/;
   // (a title's or a date's names as they are where \maketitle prints it: the title again before it, if they have changed)
   const namesIn = (m, ts) => CAPS.filter((nm) => uses(m, ts, (n) => n === nm)).map((nm) => nm + ":" + m.getS("m:" + nm)?.vh).join();
   const TITLES = ["title", "date"];
@@ -114,32 +113,41 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
     abstract: () => "abstractname", proof: () => "proofname", tableofcontents: () => "contentsname",
     thebibliography: (m) => (book(m) ? "bibname" : "refname"),
   };
+  // (the kind of each label an \autoref names whose kind's name holds commands, by its key: the last render's, as LaTeX
+  //  has it from the last run's .aux; the pipeline renders again when they change)
+  let kinds = null;
   // (\autoref's names, every one that isn't as in English, the document's own among them (\lemmaautorefname, and \lemmaname,
-  //  hyperref's next choice): said when they change, those with commands each time; what is left to run)
+  //  hyperref's next choice): said when they change; of those with commands only the one this \autoref prints is run, its
+  //  label's kind's: what is left to run)
   const autos = (m) => {
-    const I = m.intern, out = [], now = {};
+    const I = m.intern, now = {}, runs = new Set();
     if (I !== m.nameI) { m.nameI = I; m.nameAt = 0; m.nameMore = []; }
     for (; m.nameAt < I.names.length; m.nameAt++) { const s = I.names[m.nameAt]; if (/^[A-Za-z@]+name$/.test(s) && !Object.hasOwn(NAMES, s)) m.nameMore.push(s); }
-    const old = m.getS("sb:autos")?.data ?? {};
+    const old = m.getS("sb:autos")?.data ?? {}, num = [m.intern.tok("\u0001~"), mkChar(CAT.OTHER, NUM.charCodeAt(0))];
     for (const nm of AUTOS.concat(m.nameMore)) {
       const x = m.getS("m:" + nm), auto = nm.endsWith("autorefname"), p = plain(x);
-      // (hyperref's next choice, \lemmaname, only where it has no \lemmaautorefname; one with commands, of an environment or a
-      //  counter)
-      const k = nm.slice(0, -4), next = !auto && !Object.hasOwn(NAMES, k + "autorefname") && m.getS("m:" + k + "autorefname") === undefined && (p || (bare(x) && (m.counterReg(k) >= 0 || m.getS("sb:thm:" + k))));
+      // (hyperref's next choice, \lemmaname, only where it has no \lemmaautorefname)
+      const k = nm.slice(0, -4), next = !auto && bare(x) && !Object.hasOwn(NAMES, k + "autorefname") && m.getS("m:" + k + "autorefname") === undefined;
       if (!/^l?macro$/.test(x?.type) || !(auto || next) || (p && Object.hasOwn(NAMES, nm) && m.toks2str(x.body) === NAMES[nm])) continue;
-      now[nm] = p ? x.vh : -1;
-      if (p && old[nm] === x.vh) continue;
-      const num = [m.intern.tok("\u0001~"), mkChar(CAT.OTHER, NUM.charCodeAt(0))];
+      // (one that tests its number, \ifnum#1=1, can't be run without it)
+      const no = !p && !bare(x) && x.body.some((t) => t < 0 && /^if(?!f$)/.test(I.name(t)));
+      if (!p && !no) runs.add(nm);
+      now[nm] = x.vh;
+      if (old[nm] === x.vh) continue;
       if (p) say(m, nm, false, [...x.body, ...num]);
-      // (one that tests its number, \ifnum#1=1, can't be run without it; nor one that does more than print, for its kind of
-      //  label may be none of those referred to)
-      else if ((!bare(x) && x.body.some((t) => t < 0 && /^if(?!f$)/.test(I.name(t)))) || uses(m, x.body, (n) => ACTS.test(n))) m.mark({ k: "nm", name: nm, lang: "?" });
-      // (as hyperref runs it, so \def\equationautorefname~#1\null{(#1)\null} takes the number)
-      else out.push(...run(m, nm, false, [...num, m.csTok("null")]));
+      else m.mark({ k: "nm", name: nm, lang: no ? "!" : "?" });
     }
     for (const nm of Object.keys(old)) if (!(nm in now)) m.mark({ k: "nm", name: nm, lang: "" });
     m.setS("sb:autos", meaning("data", { data: now }), true);
-    return out;
+    if (!runs.size || !kinds) return [];
+    // (its label, read and put back)
+    const s = m.skipSpacesRaw(); if (s !== star && s !== null) m.back(s);
+    if (next(m) !== open) { if (s === star) m.back(s); return []; }
+    const a = m.readArgRaw(), arg = [open, ...a, close]; m.pushList(arg);
+    const k = kinds.get(m.readArgString()), nm = [k + "autorefname", k + "name"].find((x) => runs.has(x));
+    m.pushList([...(s === star ? [s] : []), ...arg]);
+    // (as hyperref runs it, so \def\equationautorefname~#1\null{(#1)\null} takes the number)
+    return nm ? run(m, nm, false, [...num, m.csTok("null")]) : [];
   };
   const useLang = (m, l) => {
     // (one babel wasn't given is loaded where it is selected; French's dash in a caption is its own package file's)
@@ -202,12 +210,6 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
       if (n === "tableofcontents") return machine.first(m, n, t);
       if (n === "today" || n === "maketitle" || n === "titlepage") langNow(m);
       if ((n === "maketitle" || n === "titlepage") && again(m, t)) return true;
-      // (a theorem's environment, for \autoref's next choice of a name)
-      if (n === "newtheorem") {
-        const s = m.skipSpacesRaw(), a = (s === star ? next(m) === open : (s !== null && m.back(s), s === open)) ? m.readArgRaw() : null;
-        if (a) m.setS("sb:thm:" + m.toks2str(a).trim(), 1, true);
-        m.pushList([...(s === star ? [s] : []), ...(a ? [open, ...a, close] : [])]);
-      }
       if (n === "appendix") m.setS("sb:apx", 1, true);
       // (a title given in the preamble is printed by \maketitle, in the document's language)
       if (/^(title|author|date)$/.test(n)) {
@@ -273,15 +275,18 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
     },
   };
   const renderer = {
-    mark(r, n) { if (n.name) r.nm = { ...r.nm, [n.name]: n.lang === undefined ? r.inline(n.kids, { st: {} }) : n.lang || undefined }; else if (n.lang[0] === "=") r.mainLang = n.lang.slice(1); else r.lang = n.lang; },
+    setKinds(k) { kinds = k; },
+    mark(r, n) { if (n.lang === "?") (r.autoRun ??= new Set()).add(n.name); if (n.name) r.nm = { ...r.nm, [n.name]: n.lang === undefined ? r.inline(n.kids, { st: {} }) : n.lang || undefined }; else if (n.lang[0] === "=") r.mainLang = n.lang.slice(1); else r.lang = n.lang; },
     // (French sets a caption's number and text apart with a dash)
     sep: (r) => LANGS[r.mainLang]?.sep,
     today: (r, d) => LANGS[r.lang]?.today(d),
     // (\autoref's text for a number (HTML): the name of the counter as it was at the \autoref, or none. A reference inside
     //  a name, its text)
-    auto(r, k, num, nm) {
-      const d = NAMES[k + "autorefname"]; let h = nm[k + "autorefname"] ?? (d ? undefined : nm[k + "name"]);
-      if (h === "?") { r.problem("command", k + "autorefname"); h = undefined; }
+    auto(r, k, num, nm, key) {
+      const d = NAMES[k + "autorefname"], next = !d && nm[k + "autorefname"] === undefined; let h = nm[k + (next ? "name" : "autorefname")];
+      // (one with commands: its label's kind, for the machine to run it by (kinds))
+      if (r.autoRun?.has(k + (next ? "name" : "autorefname"))) (r.autoKinds ??= new Map()).set(key, k);
+      if (h === "?" || h === "!") { r.problem("command", k + "autorefname"); h = undefined; }
       if (h === undefined) return d ? d + " " + num : num;
       r.inAuto = (r.inAuto || 0) + 1;
       try { return h.replaceAll(NUM, () => num).replace(/\u0001R(\d+)\u0002/g, (_, j) => (r.inAuto > 8 ? "" : r.resolveRef(r.refs[+j], false).replace(/<a\b[^>]*>|<\/a>/g, ""))); } finally { r.inAuto--; }

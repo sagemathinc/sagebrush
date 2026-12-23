@@ -232,11 +232,31 @@ for (const [k, pre, body, want, cls] of [
   ["prov2", "\\providecommand{\\proofname}{Mine}\\usepackage{amsthm}", "\\begin{proof}q\\end{proof}", "Mine.q"],
   ["en2", "\\usepackage[ngerman,english]{babel}\\usepackage{hyperref}", "\\section{A}\\label{a}\\autoref{a}\\selectlanguage{ngerman}\\autoref{a}\\selectlanguage{english}\\autoref{a}", "1Asection1Abschnitt1section1"],
   ["nest", "\\usepackage{hyperref}\\renewcommand{\\sectionautorefname}{Sec.~\\ref{a}}", "\\section{A}\\label{a}See \\autoref{a}", "1ASeeSec.11"],
+  ["kind-u1", "\\usepackage{hyperref}\\newcounter{q}\\newtheorem{lem}{Lemma}\\newcommand{\\lemname}{\\stepcounter{q}Lemma}", "\\section{A}\\label{s}\\begin{lem}x\\end{lem}See \\autoref{s} Count \\arabic{q}", "1ALemma1xSeesection1Count0"],
+  ["kind-u2", "\\usepackage{hyperref}\\newcounter{q}\\newtheorem{lem}{Lemma}\\newcommand{\\lemname}{\\stepcounter{q}Lemma}", "\\section{A}\\label{s}\\begin{lem}x\\label{l}\\end{lem}See \\autoref{s}, \\autoref{l}, \\autoref{l} Count \\arabic{q}", "1ALemma1xSeesection1,Lemma1,Lemma1Count2"],
+  ["kind-u3", "\\usepackage{hyperref}\\newcounter{q}\\newtheorem{lem}{Lemma}\\newcommand{\\lemname}{\\stepcounter{q}Lemma}", "See \\autoref{l} and \\autoref*{l} Count \\arabic{q}\\begin{lem}x\\label{l}\\end{lem}", "SeeLemma1andLemma1Count2Lemma1x"],
+  ["kind-u4", "\\usepackage{hyperref}\\newcounter{q}\\renewcommand{\\sectionautorefname}{\\stepcounter{q}Sec\\arabic{q}}\\renewcommand{\\figureautorefname}{\\stepcounter{q}Fig}", "\\section{A}\\label{s}\\autoref{s}, \\autoref{s}, \\autoref{none} Count \\arabic{q}", "1ASec11,Sec21,??Count2"],
+  ["kind-u5", "\\usepackage{hyperref}\\newcounter{q}\\renewcommand{\\sectionautorefname}{\\stepcounter{q}Sec}", "\\section{A}\\label{s}{\\renewcommand{\\sectionautorefname}{\\textbf{Part}}\\autoref{s}} \\autoref{s} Count \\arabic{q}", "1APart1Sec1Count1"],
+  ["kind-u6", "\\usepackage{hyperref}\\renewcommand{\\sectionautorefname}{\\textbf{Sec}}", "\\section{A}\\label{s}\\autoref{s} \\autoref {s}", "1ASec1Sec1"],
+  ["kind-u7", "\\usepackage{hyperref}\\newtheorem{lem}{Lemma}\\newcommand{\\lemname}{\\textbf{Lem}}\\newcommand{\\lemautorefname}{\\emph{L}}", "\\begin{lem}x\\label{l}\\end{lem}\\autoref{l}", "Lemma1xL1"],
+  ["kind-u8", "\\usepackage{hyperref}\\newtheorem{lem}{Lemma}\\newtheorem{cor}[lem]{Cor}\\newcommand{\\lemname}{\\textbf{Lem}}\\newcommand{\\corname}{\\textbf{Cor}}", "\\begin{lem}x\\label{l}\\end{lem}\\begin{cor}y\\label{c}\\end{cor}\\autoref{l}, \\autoref{c}", "Lemma1xCor2yLem1,Lem2"],
+  ["kind-u9", "\\usepackage{hyperref}\\newcounter{q}\\renewcommand{\\figureautorefname}{\\stepcounter{q}Fig}\\renewcommand{\\equationautorefname}{\\textit{Eqn}}", "\\begin{equation}x\\label{e}\\end{equation}\\autoref{e} \\autoref{f} \\(\\autoref{f}\\) Count \\arabic{q}\\par\\begin{figure}[h]\\caption{f\\label{f}}\\end{figure}", "x(1)Eqn1Fig1Fig1Count2Figure1:f"],
   ["proof-stops", "\\usepackage{amsthm}", "\\begin{proof}[ab:]x\\end{proof} \\begin{proof}[ab,]x\\end{proof} \\begin{proof}[ab.]x\\end{proof} \\begin{proof}[ab;]x\\end{proof} \\begin{proof}[ab?]x\\end{proof} \\begin{proof}[ab!]x\\end{proof} \\begin{proof}[ab)]x\\end{proof} \\begin{proof}[ab.)]x\\end{proof} \\begin{proof}[ab'']x\\end{proof} \\begin{proof}[ab.'']x\\end{proof} \\begin{proof}[A.B.]x\\end{proof} \\begin{proof}[AB..]x\\end{proof} \\begin{proof}[a1.]x\\end{proof} \\begin{proof}[\\textbf{ab:}]x\\end{proof} \\begin{proof}[$x$.]x\\end{proof} \\begin{proof}[ab.\\,]x\\end{proof} \\begin{proof}[ab:~]x\\end{proof} \\begin{proof}[\\'E.]x\\end{proof}", "ab:xab,xab.xab;xab?xab!xab).xab.)xab”.xab.”xA.B..xAB..xa1.xab:xx.xab.xab:xÉ..x"],
 ]) { const m = /^(.*)\]\{(.*)$/.exec(cls ?? ""), r = new Engine().update("\\documentclass" + (m ? "[" + m[1] + "]" : "") + "{" + (m ? m[2] : cls ?? "article") + "}" + pre + "\\begin{document}" + body + "\\end{document}", { cold: true }), t = plain({ chunks: r.chunks.map((c) => c.replace(/<math[^]*?<\/math>/g, "")) }).replace(/[\s\u200b\u220e]+/g, "").replaceAll("\u2019", "'").normalize("NFKC"); check(t === want.replaceAll("\u2019", "'").normalize("NFKC"), "as pdfLaTeX: " + k, [t, want]); }
 // (a name that isn't printed runs nothing: no code to run, no counter stepped)
 for (const [pre, body] of [["\\newcommand{\\sectionname}{\\sage{1+1}}", "\\section{A}\\label{s}See \\autoref{s}."], ["\\newtheorem{lem}{Lemma}\\newcommand{\\lemname}{\\sage{1+1}Lemma}", "\\section{A}\\label{s}See \\autoref{s}."]]) {
   const r = new Engine().update(doc("\\usepackage{hyperref}" + pre, body), { cold: true }); check(r.sageItems.length === 0 && plain(r).endsWith("See section 1."), "a name \\autoref doesn't print is not run", [r.sageItems.length, plain(r)]);
+}
+// (a kind's name is run only for a label of that kind: \sage by another name in one no reference needs is no item, and one
+//  for each reference that does)
+{
+  const pre = "\\usepackage{hyperref}\\newtheorem{lem}{Lemma}\\let\\calc\\sage\\newcommand{\\lemname}{\\calc{1+1}Lemma}", A = "\\section{A}\\label{s}\\begin{lem}x\\label{l}\\end{lem}";
+  const items = (body, e = new Engine()) => e.update(doc(pre, body)).sageItems.length;
+  check(items(A + "See \\autoref{s}.") === 0, "an alias of \\sage in a name that isn't printed", items(A + "See \\autoref{s}."));
+  check(items(A + "See \\autoref{l}, \\autoref{l}.") === 2, "and in one printed twice", items(A + "See \\autoref{l}, \\autoref{l}."));
+  // (an edit that gives the label another kind, and back)
+  const e = new Engine(), B = A.replace("{s}", "{t}").replace("{l}", "{s}"), got = [A, B, A, B].map((x) => { const r = e.update(doc(pre, x + "See \\autoref{s}.")); return [r.sageItems.length, plain(r) === plain(new Engine().update(doc(pre, x + "See \\autoref{s}."), { cold: true }))]; });
+  check(JSON.stringify(got) === "[[0,true],[1,true],[0,true],[1,true]]", "a label's kind changed by an edit", got);
 }
 { const r = new Engine().update(doc("\\renewcommand{\\tablename}{\\sage{1+1}Tab}", FIG + FIG), { cold: true }); check(r.sageItems.length === 0, "an unused name's code isn't an item", r.sageItems.length); }
 { const r = new Engine().update(doc("\\usepackage{algpseudocode}", "\\begin{algorithmic}[1]\\State a\\addtocounter{ALG@line}{\\value{ALG@line}}\\State b\\end{algorithmic}"), { cold: true }); check(r.problems.some((p) => p.name === "value"), "a line number's \\value is said", r.problems); }

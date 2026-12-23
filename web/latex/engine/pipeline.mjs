@@ -172,7 +172,8 @@ export class Engine {
   // inputs: the files \input and \include read ({files: Map key -> text, resolve(name) -> {key} | {why}, jobname}, the host's:
   // the page's from the workspace, the CLI's from its folder); kept until the next is given; when they change, the
   // document is expanded again from the start (an included file's macros apply everywhere after it)
-  update(text, { cold = false, sage, inputs } = {}) {
+  // again: this call is update's own, the second run below
+  update(text, { cold = false, sage, inputs, again = false } = {}) {
     // A newly installed package command can change expansion from the preamble
     // onwards. Invalidate this engine's checkpoints and results pass together.
     if (this.docNames !== docNames) { this.docNames = docNames; cold = true; this.rp = null; }
@@ -187,6 +188,7 @@ export class Engine {
     }
     const t0 = now();
     setPosEpoch(++this.epoch);
+    docNames?.setKinds(this.kinds);
     setInputResolver(this.inputs ? this.inputs.resolve : null, this.inputs?.jobname ?? null);
     const files = new Map([["main.tex", text], ...(this.inputs ? [...this.inputs.files].filter(([k]) => k !== "main.tex") : [])]);
     let res, mode, inc = null;
@@ -252,6 +254,10 @@ export class Engine {
       if (rp.res.outcome !== "ok") outcome = rp.res.outcome;
       for (const e of rp.ev) if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
     }
+    // (an \autoref whose name holds commands: only the name its label's kind has is run, and the kinds are known now: the
+    //  document once more when they aren't those it was run with, as LaTeX's second run has them from its .aux)
+    const kindsKey = JSON.stringify([...(out.autoKinds ?? [])].sort());
+    if (kindsKey !== (this.kindsKey ?? "[]") && !again) { this.kinds = out.autoKinds; this.kindsKey = kindsKey; return this.update(text, { cold: true, again: true }); }
     // (each of the document's own packages left out, at its \usepackage: check says why; on the page as drawn last, the
     //  results pass's too)
     if (this.fellBack) for (const n of this.fellBack.names) out.problems.push({ kind: "localpkg", name: n, why: this.fellBack.why, at: -1 });

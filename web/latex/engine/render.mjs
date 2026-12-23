@@ -829,7 +829,7 @@ class Renderer {
   autoText(L, num, r) {
     const k = L.auto ?? this.thms[L.kind]?.shared ?? L.kind, d = AUTO[k];
     if (this.cls === "beamer") return num;
-    return docNames ? docNames.auto(this, k, num, r.names ?? this.nm) : d ? d + " " + num : num;
+    return docNames ? docNames.auto(this, k, num, r.names ?? this.nm, r.key) : d ? d + " " + num : num;
   }
   loaded(kind, name) { return this.loads.has(kind + ":" + name); }
   // (each environment ended by another's \end, or by \end{document}, in the body: said where the \end is, with its
@@ -2494,6 +2494,7 @@ export function render(events, intern, opts) {
     needJournals: !journals && !!R.needJournals,
     needNatbib: !!R.needNatbib,
     needRefNames: !!R.needRefNames,
+    autoKinds: R.autoKinds,
     needSageShow: !sageShow && R.sageItems.length > 0,
     stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }
