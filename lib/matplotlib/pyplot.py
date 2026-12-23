@@ -6060,10 +6060,11 @@ class Axes:
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
         if labelsize is not None:
-            # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
+            # (each axis's own major size kept too, for the tick count and tight_layout's measure, as matplotlib's; labels
+            # of both kinds are drawn in the one size)
             self._opts["tick_size"] = _size_px(labelsize, 10)
             for a in ("x", "y"):
-                if axis in (a, "both"):
+                if which != "minor" and axis in (a, "both"):
                     self._opts["_%stick_size" % a] = self._opts["tick_size"]
         # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
         # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks

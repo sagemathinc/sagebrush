@@ -106,7 +106,8 @@ print([round(float(v), 4) for v in a.get_xticks()])
 
 # each axis's tick count comes from its own labels' size, on the Axes whose locator it is
 for op in ("b.tick_params(axis='y', labelsize=5)", "b.tick_params(axis='x', labelsize=5)", "d.tick_params(labelsize=5)",
-           "b.tick_params(axis='y', labelsize=20)"):
+           "b.tick_params(axis='y', labelsize=20)", "a.tick_params(which='minor', labelsize=28)",
+           "d.tick_params(which='minor', labelsize=28)", "b.tick_params(which='both', labelsize=28)"):
     f, ((a, b), (c, d)) = plt.subplots(2, 2, sharex="col", sharey="row")
     exec(op)
     d.plot([0, 330], [-7, 27])
