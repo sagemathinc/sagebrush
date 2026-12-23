@@ -1457,7 +1457,7 @@ def _of_expression(R, e):
     try:
         v = value(e)
     except (TypeError, ZeroDivisionError):
-        if _generic(B) and B is not _sa().SR and B.characteristic() == 0:
+        if _generic(B) and B is not _sa().SR and "Interval" not in type(B).__name__ and "Ball" not in type(B).__name__ and B.characteristic() == 0:
             v = _of_expression(_sa().PolynomialRing(_sa().QQ, R._names), e)
             return MPolynomial(R, {t: R._dom._conv(B(c)) for t, c in v.dict().items()})
         if B is not _sa().ZZ and not (_ring_kind(B) == "mod" and not B.is_field()):
