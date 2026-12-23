@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { algorithmPlugins } from "./latex/algorithm-build.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
+import { UPDATE_MAX_BYTES } from "../src/output-cost";
 import { checkWire, distribution, publishSources } from "../scripts/octave-sources.mjs";
 import { wheels } from "./fallback/wheels.js";
 import { builtAt } from "./build-time.mjs";
@@ -141,6 +142,8 @@ const STARTS: Record<string, string[]> = {
   // but a python session given limits does at its start, and the sage
   // group's fetch would cost it ~0.3 s: kept in core, plan-coldstart-limits)
   py: ["-c", "import json, re, math, fractions, collections, random, itertools, functools, _limits"],
+  // Record ipywidgets here for its precompiled code and the shared _interact in core.
+  // Outside MODE_FAMILIES.sci it gets its own mod-ipywidgets group, fetched on import.
   // Leave the separate scipy.io package to compile on import, like other on-demand packages.
   sci: ["-c", "import numpy, matplotlib.pyplot, scipy, k3d, ipywidgets"],
   sage: ["--sage", "-c", "pass"],
@@ -655,7 +658,19 @@ mkdirSync(join(DIST, "runner"), { recursive: true });
 copyFileSync(join(here, "runner", "index.html"), join(DIST, "runner", "index.html"));
 // (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's CPython, GNU R and GNU Octave)
 mkdirSync(join(DIST, "fallback"), { recursive: true });
-copyFileSync(join(here, "fallback", "index.html"), join(DIST, "fallback", "index.html"));
+// (with Sagebrush's own widget modules inlined (lib/ipywidgets and its helpers): the Python
+//  (CPython) runtime's widgets, drawn by the page; inlined so the frame fetches nothing more, its CSP unchanged)
+{
+  const page = readFileSync(join(here, "fallback", "index.html"), "utf8");
+  const MARK = "/*SB:widget-modules*/{}";
+  if (page.split(MARK).length !== 2) throw new Error("web/fallback/index.html: the widget modules' mark isn't there exactly once");
+  const libDir = join(here, "..", "lib");
+  const files = ["_graphics.py", "_interact.py", "_sage_interact.py", "ipywidgets/__init__.py"];
+  const modules = Object.fromEntries(files.map((file) => [file, readFileSync(join(libDir, file), "utf8")]));
+  // (as a JSON literal: no </script> can end the page's script early)
+  const json = JSON.stringify(modules).replace(/</g, "\\u003c");
+  writeFileSync(join(DIST, "fallback", "index.html"), page.replace("/*SB:update-max*/0", String(UPDATE_MAX_BYTES)).replace(MARK, () => json));
+}
 // The optional Octave distribution is prepared separately (scripts/vendor-octave.mjs).
 // Ordinary builds stay offline.
 {

@@ -18,6 +18,7 @@ import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
 import { loadRemotePicture, safeHtml } from "../safe-html.ts";
+import { closePickerWithin, openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
@@ -26,6 +27,7 @@ import { createOutputFrames, PACKAGED_SHELL, OUTPUT_MATH, mathSrcdoc } from "./o
 import { LIMITS as FRAME_PROTOCOL } from "../output-shell/protocol.js";
 import { analysisFromWire } from "../../src/analysis-wire.ts";
 export { safeSvg };
+import { fallbackOf } from "./fallback-kernel.js";
 import { cellId } from "./ipynb.js";
 import { FALLBACK_BASE, withCellIds } from "./nbformat.js";
 import { PLOTLY, figureJSON } from "../plotly/figure.mjs";
@@ -149,10 +151,10 @@ function player(fig, svg) {
     range.value = k;
     label.textContent = `${k + 1} / ${frames.length}`;
   };
-  const stopPlay = () => { clearInterval(timer); timer = null; btn.textContent = "▶"; btn.setAttribute("aria-label", "Play"); };
+  const stopPlay = () => { clearInterval(timer); timer = null; btn.textContent = "▶"; btn.classList.remove("pause"); btn.setAttribute("aria-label", "Play"); };
   const play = () => {
     stopPlay();
-    btn.textContent = "❚❚";
+    btn.textContent = ""; btn.classList.add("pause");
     btn.setAttribute("aria-label", "Pause");
     loops = 0;
     timer = setInterval(() => {
@@ -333,6 +335,25 @@ export function createNotebook(root, opts = {}) {
   root.classList.add("sbnb");
   root.replaceChildren();
   const cellsEl = root.appendChild(h("div", "cells"));
+  // (a run's marks (the ring, Stop in place of the prompt) only once the cell has been queued or running a second:
+  // .slow, notebook.css. A cell rerun many times a second (a Play's reader, a slider's) keeps its prompt still, where
+  // it flashed between [106] and Stop with each rerun)
+  const SLOW_MS = 1000;
+  const slowTimers = new WeakMap();
+  const runMarked = (el) => el.classList.contains("running") || el.classList.contains("queued");
+  const runWatch = new MutationObserver((list) => {
+    for (const { target: el } of list) {
+      if (!(el instanceof HTMLElement) || !el.classList.contains("cell")) continue;
+      if (runMarked(el)) {
+        if (!slowTimers.has(el) && !el.classList.contains("slow")) slowTimers.set(el, setTimeout(() => { slowTimers.delete(el); if (runMarked(el)) el.classList.add("slow"); }, SLOW_MS));
+      } else {
+        if (slowTimers.has(el)) { clearTimeout(slowTimers.get(el)); slowTimers.delete(el); }
+        // (only when it is there: a remove() always writes the attribute, and would wake this observer again)
+        if (el.classList.contains("slow")) el.classList.remove("slow");
+      }
+    }
+  });
+  runWatch.observe(cellsEl, { subtree: true, attributes: true, attributeFilter: ["class"] });
   const addend = root.appendChild(h("div", "addend"));
   addend.append(h("button", "", { textContent: "+ Code", title: "Add a code cell at the end", onclick: () => addCell("", null, true) }),
     h("button", "", { textContent: "+ Text", title: "Add a Markdown (text) cell at the end", onclick: () => addCell("", null, true, "markdown") }));
@@ -798,11 +819,11 @@ export function createNotebook(root, opts = {}) {
   function areaSink(box, waiting, k = null, beforeDisplay = null) {
     if (!box) return null;
     return {
-      out: (text, isErr, kind) => appendText(box, text, isErr, kind),
+      out(text, isErr, kind) { beforeDisplay?.(); return appendText(box, text, isErr, kind); },
       display(b, md, result) { beforeDisplay?.(); return appendDisplay(box, b, md, result, !!k?.remote); },
-      interact: (spec) => renderInteract(box, spec),
-      clear: () => box.replaceChildren(),
-      input: (prompt, reply) => askInput(box, prompt, reply, waiting),
+      interact(spec) { beforeDisplay?.(); return renderInteract(box, spec, !!k?.remote, k ?? kernel); },
+      clear() { beforeDisplay?.(); forgetInteracts(box); box.replaceChildren(); },
+      input(prompt, reply) { beforeDisplay?.(); return askInput(box, prompt, reply, waiting); },
     };
   }
   // input(): a text field under the cell, as in Jupyter.  Enter sends the
@@ -961,11 +982,18 @@ export function createNotebook(root, opts = {}) {
   // interrupts it: the latest values run once it has stopped.
   const INTERACT_SWAP_MS = 150;
   const interacts = new Map(); // "generation:id" -> state
+  let destroyed = false; // (destroy() was called: interactLive)
   let controlCount = 0;
   // (which interpreter, and which start of it: interacts drawn by another are stale)
-  const generation = () => (kernel ? `${kernel.uid ?? 0}.${kernel.generation}` : "0");
-  function interactBox(iid) {
-    const it = interacts.get(generation() + ":" + iid);
+  // (an interpreter's interacts are keyed by it: two notebooks' interpreters number their interacts alike)
+  const genOf = (k) => (k ? `${k.uid ?? 0}.${k.generation}` : "0");
+  const generation = () => genOf(kernel);
+  // (an interact drawn off the page by a run of a notebook not shown (its output kept for when it is shown again):
+  // found by its interpreter's output and updates, never by api.interacts, and kept (adoptInteracts) once shown)
+  const away = new Map();
+  const findInteract = (key) => interacts.get(key) ?? away.get(key);
+  function interactBox(iid, k = kernel) {
+    const it = findInteract(genOf(k) + ":" + iid);
     return it ? (it.buffer ?? it.out) : null;
   }
   // An output is stale when this interpreter did not produce it: after a
@@ -1035,7 +1063,8 @@ export function createNotebook(root, opts = {}) {
     if (!k) return;
     // (a remote kernel runs only what this page approved: web/notebook/remote-gate.js, given by the page that made the kernel)
     if (k.remote && opts.remoteGate && !k.remoteGate) k.remoteGate = opts.remoteGate(k, gatePage(k));
-    k.targetSink = (target) => areaSink(interactBox(target), undefined, k);
+    k.targetSink = (target) => areaSink(interactBox(target, k), undefined, k);
+    k.interactUpdate = (u) => updateInteract(u, k);
     k.execCount ??= 0;
     k.ran ??= new Set(); // the cells whose output this interpreter computed
     k.ended ??= new Map(); // and how each one's last run in it ended (graph()'s state outside the reactive notebook)
@@ -1046,6 +1075,7 @@ export function createNotebook(root, opts = {}) {
         k.ran = new Set();
         k.ended = new Map();
         // (what a run kept while its notebook wasn't shown is that interpreter's: gone with it, never shown as fresh)
+        for (const r of k.parked?.values() ?? []) dropParked(r);
         k.parked?.clear();
         k.lastCellRun?.clear();
         k.reactive?.restarted();
@@ -1061,9 +1091,13 @@ export function createNotebook(root, opts = {}) {
   }
   bindKernel(kernel);
   // (an interact's output gone: its rerun, if one shows on the cell, no longer does)
-  const forgetInteracts = (box) => box.querySelectorAll(".interact").forEach((el) => {
+  // (only its own entry: one of another notebook's run with the same key, drawn off the page, never takes the place of
+  // the page's, nor is the page's forgotten with it)
+  const forgetInteracts = (box) => (closePickerWithin(box), box).querySelectorAll(".interact").forEach((el) => {
+    if (el.sbIt && away.get(el.dataset.key) === el.sbIt) away.delete(el.dataset.key);
     const it = interacts.get(el.dataset.key);
-    if (it?.cell?.interactRun === it) {
+    if (!it || (el.sbIt && it !== el.sbIt)) return;
+    if (it.cell?.interactRun === it) {
       releaseInteract(it.cell);
       settle(it.cell);
     }
@@ -1076,34 +1110,305 @@ export function createNotebook(root, opts = {}) {
     clearInterval(it.timer);
     cell.interactRun = null;
   }
-  function renderInteract(box, spec) {
-    const it = { iid: spec.id, gen: generation(), name: spec.name, values: {}, setters: {}, busy: false, dirty: false, buffer: null, waiters: [] };
+  function renderInteract(box, spec, remote = false, k = kernel) {
+    if (!spec || typeof spec !== "object") return;
+    // (its dictionaries without a prototype: a control may be named __proto__ or constructor)
+    const it = { iid: spec.id, gen: genOf(k), name: spec.name, values: Object.create(null), setters: Object.create(null), ctls: Object.create(null), remote: !!remote, busy: false, dirty: false, buffer: null, waiters: [] };
     const el = h("div", "interact");
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", `Controls of ${spec.name}`);
     const form = el.appendChild(h("div", "controls"));
-    for (const c of spec.controls) control(form, c, it);
+    // (each control in its own wrapper (display: contents, the grid's cells its own), so that Python's change to the
+    //  widget redraws just it: updateInteract)
+    // (laid out by the boxes each is in (ipywidgets' HBox: a row, VBox: a column, GridBox: its grid), outermost first:
+    //  [n, kind, columns]; a box made when its first control is met, inside its parent's)
+    const boxes = new Map();
+    const placeIn = (path) => {
+      let parent = form, key = "";
+      for (const b of Array.isArray(path) ? path.slice(0, 8) : []) {
+        if (!Array.isArray(b) || !Number.isInteger(b[0])) break;
+        key += "/" + b[0];
+        let el = boxes.get(key);
+        if (!el) {
+          const kind = b[1] === "h" || b[1] === "grid" ? b[1] : "v";
+          el = parent.appendChild(h("div", `box box-${kind}`));
+          // (a grid's columns as Python's own check let them through (lib/ipywidgets: units, repeat(), minmax(), fr), and
+          // as CSS takes them, else the default)
+          if (kind === "grid" && typeof b[2] === "string" && /^[0-9a-z.%(), -]{1,200}$/.test(b[2])) el.style.gridTemplateColumns = b[2];
+          boxes.set(key, el);
+        }
+        parent = el;
+      }
+      return parent;
+    };
+    for (const c of Array.isArray(spec.controls) ? spec.controls : []) { const w = placeIn(c?.box).appendChild(h("div", "ctl")); drawControl(w, c, it); it.ctls[c?.name] = w; }
     it.out = el.appendChild(h("div", "iout"));
     it.out.setAttribute("aria-live", "polite");
     box.appendChild(el);
     el.dataset.key = it.gen + ":" + it.iid;
-    interacts.set(el.dataset.key, it);
+    it.el = el;
+    el.sbIt = it;
+    // (kept only where it is part of this notebook's page, or of the buffered output of an interact that is: one a
+    // run of a notebook since replaced (load) or of a page since destroyed draws isn't kept, nor what is typed into it)
+    if (interactLive(box)) interacts.set(el.dataset.key, it);
+    else if (!destroyed && interactAway(box)) away.set(el.dataset.key, it);
+  }
+  // (off the page as a run's output kept for its notebook is: in a cell's output, or the rerun buffer of an interact
+  // found)
+  function interactAway(box) {
+    let n = box;
+    while (n.parentNode) n = n.parentNode;
+    if (n.classList?.contains("cell")) return true;
+    const owner = n.sbBufferOf;
+    return !!owner && findInteract(owner.el?.dataset.key) === owner;
+  }
+  // (a result kept for its notebook, never to be shown: the interacts in it forgotten too)
+  function dropParked(r) {
+    if (!r) return;
+    const box = document.createDocumentFragment();
+    box.append(...r.nodes);
+    forgetInteracts(box);
+  }
+  // Output moved onto the page (a run that ended while its notebook wasn't shown, execCell's done and showParked):
+  // the interacts it drew off the page kept now, so that they work; never in place of one the page shows.
+  function adoptInteracts(box) {
+    for (const el of box.querySelectorAll(".interact")) {
+      const it = el.sbIt, key = el.dataset.key;
+      if (away.get(key) === it) away.delete(key);
+      if (it && key && !interacts.get(key)?.el?.isConnected) interacts.set(key, it);
+    }
+  }
+  // (an interact forgotten with its notebook: what was typed into its Password and the files chosen in its FileUpload
+  // let go, on the page and in its values, so that showing the notebook again neither shows nor sends them)
+  function scrubInteract(it) {
+    for (const [name, kind] of Object.entries(it?.unkept ?? {})) {
+      const blank = kind === "password" ? "" : [];
+      if (!(name in it.values)) continue;
+      it.setters[name]?.(blank);
+      it.values[name] = blank;
+    }
+  }
+  // Whether output in `box` is the page's: in the document, or in the rerun buffer of an interact kept (whose own
+  // place is checked the same way when it was drawn, and is forgotten with its notebook).
+  function interactLive(box) {
+    if (destroyed) return false;
+    if (box.isConnected) return true;
+    let n = box;
+    while (n.parentNode) n = n.parentNode;
+    const owner = n.sbBufferOf;
+    return !!owner && interacts.get(owner.el?.dataset.key) === owner;
+  }
+  // A widget changed from Python (lib/ipywidgets: its value, bounds, options, while the cell runs): its controls redrawn
+  // where they are shown, as given ({id, controls: {name: spec}}); the function isn't run again.
+  function updateInteract(u, k = kernel) {
+    if (!u || typeof u !== "object" || u.controls == null || typeof u.controls !== "object") return;
+    const it = findInteract(genOf(k) + ":" + u.id);
+    if (!it) return;
+    for (const [name, spec] of Object.entries(u.controls)) {
+      const old = it.ctls[name];
+      // (the control where it is, shown or not yet (a rerun's output held in its buffer until it is swapped in))
+      if (!old?.parentNode || !spec || typeof spec !== "object") continue;
+      // An earlier callback can redraw a control with a newer edit in flight.
+      // Keep the new input on the redrawn control until its own callback responds.
+      const edit = it.edits?.get(name), newer = (edit && edit !== u.edit) || it.newer?.has(name) || it.sent?.has(name);
+      // (a choice is its place among the options (`rev` says which): given others, it isn't what was chosen, and the new
+      // spec's value stands)
+      const keep = newer && old.sbSpec?.rev === spec.rev;
+      if (newer && !keep) { it.newer?.delete(name); it.sent?.delete(name); }
+      const w = h("div", "ctl");
+      drawControl(w, { ...spec, name, value: keep ? it.values[name] : spec.value }, it);
+      // (a color picker open for the old control closes with it: the corrected value is what is shown)
+      closePickerWithin(old);
+      old.replaceWith(w);
+      it.ctls[name] = w;
+    }
+  }
+  // (a control its description can't draw (a kernel's mistake, or a crafted notebook's): said in its place, the others
+  // drawn; never an exception out of the kernel's message, nor half a control)
+  function drawControl(w, c, it) {
+    try {
+      if (!c || typeof c !== "object") throw new TypeError("not a control");
+      control(w, c, it);
+      w.sbSpec = c;
+      // (disabled=True: shown, its text still scrolled and selected, and nothing of it can be used; inert where more
+      // than the inputs takes the pointer, or its buttons are made again)
+      if (c.disabled === true) {
+        w.classList.add("off");
+        w.inert = ["range", "tags", "color"].includes(c.kind);
+        for (const el of w.querySelectorAll("input, select, textarea, button")) el.disabled = true;
+      }
+    } catch {
+      w.replaceChildren(h("div", "note", { textContent: "(a control that couldn't be drawn)" }));
+      if (c && typeof c === "object" && typeof c.name === "string") { delete it.values[c.name]; delete it.setters[c.name]; }
+    }
+  }
+  // HTMLMath's math: in the text of already sanitized HTML, $$...$$, \[...\] (display) and $...$, \(...\) (inline). A
+  // dollar after an odd number of backslashes (\$) is a dollar, never a delimiter (shown as $ outside math); math may
+  // span lines of one text. Each text node is read on its own: a pair split by an element (<b>, <br>, a paragraph)
+  // is never joined, deliberately (MathJax joins across <br>; here a dollar in one element can't pair with one in
+  // the next and turn the prose between into math). Math in <code> or <pre> stays text. It becomes the elements
+  // web/math.ts typesets (.math[data-tex], their source as text); never markup made from the text.
+  const EVEN = String.raw`(?<=(?:^|[^\\])(?:\\\\)*)`;
+  const MATH_IN_TEXT = new RegExp(String.raw`${EVEN}\$\$((?:\\[\s\S]|[^\\])+?)${EVEN}\$\$|${EVEN}\\\[([\s\S]+?)\\\]|${EVEN}\\\(([\s\S]+?)\\\)|${EVEN}\$((?:\\[\s\S]|[^$\\])+?)\$`, "g");
+  const DOLLAR = new RegExp(String.raw`${EVEN}\\\$`, "g");
+  // (an opening delimiter left open at the end of a text: what closes it, by kind)
+  const CLOSER = { "$$": "$$", "$": "$", "\\[": "\\]", "\\(": "\\)" };
+  const OPENER = new RegExp(String.raw`${EVEN}(\$\$|\$|\\\[|\\\()`, "g");
+  const closerAt = (s, close, from) => {
+    const re = new RegExp(EVEN + close.replace(/[$\\[\]()]/g, (c) => "\\" + c), "g");
+    re.lastIndex = from;
+    const m = re.exec(s);
+    return m ? m.index + close.length : -1;
+  };
+  // (whether text node b follows text node a with only <br>s between them)
+  const brJoined = (a, b) => {
+    if (!a || a.parentNode !== b.parentNode) return false;
+    let n = b.previousSibling;
+    while (n && n !== a) { if (!(n instanceof HTMLBRElement)) return false; n = n.previousSibling; }
+    return n === a;
+  };
+  function markMath(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest("code, pre, script, style")) texts.push(n);
+    // (which texts follow the one before with only <br>s between: read before any is replaced below)
+    const joined = texts.map((t, i) => i > 0 && brJoined(texts[i - 1], t));
+    let found = false, open = null;
+    for (const [i, node] of texts.entries()) {
+      const s = node.nodeValue;
+      // (a pair cut by a <br> is left as text, deliberately (MathJax would join it): its closer here is text too, never
+      // the opener of new math; cut by any other element, the opener is dropped)
+      let start = 0;
+      if (open && joined[i]) {
+        const k = closerAt(s, open, 0);
+        start = k < 0 ? s.length : k;
+        if (k >= 0) open = null;
+      } else open = null;
+      const list = [];
+      MATH_IN_TEXT.lastIndex = start;
+      for (let m; (m = MATH_IN_TEXT.exec(s)); ) list.push(m);
+      const tail = list.length ? list.at(-1).index + list.at(-1)[0].length : start;
+      if (open === null) { OPENER.lastIndex = tail; const o = OPENER.exec(s); open = o ? CLOSER[o[1]] : null; }
+      if (!list.length && !s.includes("\\$")) continue;
+      found ||= list.length > 0;
+      const frag = document.createDocumentFragment();
+      let pos = 0;
+      for (const m of list) {
+        if (m.index > pos) frag.append(s.slice(pos, m.index).replace(DOLLAR, () => "$"));
+        const display = m[1] !== undefined || m[2] !== undefined;
+        const el = h(display ? "div" : "span", display ? "math display" : "math", { textContent: m[0] });
+        el.dataset.tex = (m[1] ?? m[2] ?? m[3] ?? m[4]).trim();
+        frag.append(el);
+        pos = m.index + m[0].length;
+      }
+      if (pos < s.length) frag.append(s.slice(pos).replace(DOLLAR, () => "$"));
+      node.replaceWith(frag);
+    }
+    return found;
+  }
+  // The characters a slider's readout needs at most (its font is monospaced): its values' widest, read at every
+  // step (or 2000 of them, evenly, on a finer slider); a range's two and the dash between them.
+  function readoutWidth(c, fmt) {
+    const lo = +c.min, hi = +c.max, step = c.step === "any" || !(+c.step > 0) ? (hi - lo) / 2000 : +c.step;
+    const m = Number.isFinite(lo) && Number.isFinite(hi) && hi >= lo ? Math.floor((hi - lo) / step + 1e-9) : 0;
+    // (a range so wide, or a step so small, that the count of steps is past the largest number: counting to it would
+    // never end, so 2000 numbers evenly between its ends are read instead)
+    const n = Number.isFinite(m) ? m : 0;
+    const every = Math.max(1, Math.ceil(n / 2000));
+    let w = 1;
+    const see = (x) => { const s = fmt(x); if (s != null) w = Math.max(w, String(s).length); };
+    see(lo); see(hi);
+    for (let k = 0; k <= n; k += every) see(lo + k * step);
+    if (n !== m) for (let k = 1; k < 2000; k++) see(lo * (1 - k / 2000) + hi * (k / 2000));
+    // (an arbitrary step's values: up to six significant digits)
+    if (c.step === "any" && !c.labels && !c.ints) w = Math.max(w, 8);
+    // (and one to spare: a range's dash, from a fallback font, is a little wider than a digit)
+    return c.kind === "range" ? 2 * w + 4 : w;
+  }
+  // Where numbers lie between lo and hi: at(f) the number a fraction f of the way, of(x) the fraction x is at, span the
+  // distance and scale what it is measured in. (FloatSlider(max=sys.float_info.max) is a slider: from -1e308 to 1e308
+  // the distance itself is past the largest number, so it is taken of a quarter of each.)
+  function between(lo, hi) {
+    const scale = Number.isFinite(hi - lo) ? 1 : 4, a = lo / scale, span = hi / scale - a || 1;
+    return { scale, span, of: (x) => (x / scale - a) / span, at: (f) => (scale === 1 ? lo + f * (hi - lo) : Math.min(hi, Math.max(lo, (a + f * span) * scale))) };
   }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
-    const set = (v) => { it.values[c.name] = v; changed(it); };
+    const set = (v) => { it.values[c.name] = v; changed(it, [c.name], c.kind === "button"); };
     it.values[c.name] = c.value;
+    // (a Password's value and an upload's bytes are never kept: not in the journal (worker-kernel.js interact), nor
+    // in the text agents read)
+    if (c.password || c.kind === "upload") (it.unkept ??= Object.create(null))[c.name] = c.password ? "password" : "upload";
+    else if (it.unkept) delete it.unkept[c.name];
     if (c.kind === "text") return form.appendChild(h("div", "note", { textContent: c.value }));
+    // (shown only, never a value of the page's: a progress bar, HTML, an image, a check mark)
+    if (c.kind === "progress" || c.kind === "html" || c.kind === "media" || c.kind === "valid") {
+      delete it.values[c.name];
+      form.appendChild(h("label", "", { textContent: c.label ?? "" }));
+      const v = form.appendChild(h("div", "v"));
+      if (c.kind === "html") {
+        // (a local kernel's HTML, sanitized, as its other HTML output is; a remote kernel's as text, never markup)
+        const d = v.appendChild(h("div", "html"));
+        if (c.plain === true) { d.textContent = String(c.value ?? ""); return; } // (a Label's text)
+        if (it.remote) d.textContent = String(c.value ?? "");
+        else {
+          d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
+          // (HTMLMath: the math in its text typeset, as a cell's Markdown math is)
+          if (c.math === true && markMath(d)) typesetMath(d);
+        }
+        return;
+      }
+      if (c.kind === "valid") {
+        const ok = !!c.value, m = v.appendChild(h("span", "valid" + (ok ? " ok" : " bad"), { textContent: ok ? "✓" : "✗ " + String(c.readout ?? "") }));
+        m.setAttribute("role", "status");
+        if (ok) m.setAttribute("aria-label", "Valid");
+        return;
+      }
+      if (c.kind === "media") {
+        // (an image, a video or a sound, given as base64 in one of the formats a browser shows; any other is not drawn)
+        const kinds = { img: ["image", /^(png|jpeg|gif|webp|svg\+xml|bmp)$/], video: ["video", /^(mp4|webm|ogg)$/], audio: ["audio", /^(mpeg|wav|ogg|webm)$/] };
+        const k = kinds[c.tag], data = String(c.value ?? "");
+        if (!k || !k[1].test(String(c.format)) || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return void v.appendChild(h("span", "note", { textContent: "(media in a format not shown)" }));
+        const m = v.appendChild(h(c.tag, "media", { src: `data:${k[0]}/${c.format};base64,${data}` }));
+        const size = (x) => (/^\d{1,5}(px|%)?$/.test(String(x)) ? (/^\d+$/.test(String(x)) ? x + "px" : String(x)) : "");
+        if (size(c.width)) m.style.width = size(c.width);
+        if (size(c.height)) m.style.height = size(c.height);
+        if (c.tag === "img") m.alt = String(c.label || "image");
+        else {
+          m.controls = c.controls !== false;
+          m.loop = !!c.loop;
+          // (a browser starts a video by itself only muted)
+          if (c.autoplay) { m.muted = c.tag === "video"; m.autoplay = true; }
+        }
+        return;
+      }
+      const lo = Number(c.min) || 0, hi = Number(c.max), x = Number(c.value) || 0;
+      const frac = hi > lo ? Math.min(1, Math.max(0, between(lo, hi).of(x))) : 0;
+      const bar = v.appendChild(h("div", "progress" + (c.vertical ? " vertical" : "") + (c.bar_style ? " " + String(c.bar_style).replace(/[^a-z]/g, "") : "")));
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-valuemin", String(lo));
+      bar.setAttribute("aria-valuemax", String(hi));
+      bar.setAttribute("aria-valuenow", String(x));
+      if (c.label) bar.setAttribute("aria-label", String(c.label));
+      const fill = bar.appendChild(h("div", "fill"));
+      fill.style[c.vertical ? "height" : "width"] = (frac * 100).toFixed(2) + "%";
+      if (c.color && /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20}|(rgb|rgba|hsl|hsla)\([0-9.,%\s]+\))$/.test(String(c.color))) fill.style.background = String(c.color);
+      return;
+    }
     form.appendChild(h("label", "", { htmlFor: id, textContent: c.label }));
     const v = form.appendChild(h("div", "v"));
     if (c.kind === "slider" || c.kind === "range") {
-      const fmt = (x) => (c.labels ? c.labels[x] : c.ints ? String(Math.round(x)) : String(+(+x).toPrecision(6)));
+      // (a log slider moves its exponent, and shows base to it)
+      const fmt = (x) => (c.labels ? c.labels[x] : c.base ? String(+(Number(c.base) ** +x).toPrecision(4)) : c.ints ? String(Math.round(x)) : String(+(+x).toPrecision(6)));
       const one = (val, suffix) => {
         const inp = h("input", "", { type: "range", id: id + suffix, min: c.min, max: c.max, step: c.step, value: val });
         inp.setAttribute("aria-valuetext", fmt(val));
         return inp;
       };
       const show = document.createElement("output");
+      // (the readout as wide as its widest value, so that a value's length never moves the track: else, as the
+      // readout grew and shrank, the track narrowed and widened, and the handle not dragged shifted back and forth)
+      show.style.minWidth = `${readoutWidth(c, fmt)}ch`;
       if (c.kind === "slider") {
         // ▶ steps the slider through its values, rerunning the function for
         // each one as fast as it computes (at most 30 frames a second)
@@ -1113,26 +1418,127 @@ export function createNotebook(root, opts = {}) {
         v.appendChild(show).textContent = fmt(c.value);
         const update = (x) => { inp.value = x; show.textContent = fmt(x); inp.setAttribute("aria-valuetext", fmt(x)); };
         let playing = false;
-        const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.setAttribute("aria-label", `Play ${c.label}`); };
+        const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.classList.remove("pause"); playBtn.setAttribute("aria-label", `Play ${c.label}`); };
         const step = () => {
           if (!playing || !inp.isConnected || it.gen !== generation()) return halt();
-          let x = +inp.value + +c.step;
-          if (x > +c.max + 1e-9 * Math.abs(+c.step)) x = +c.min;
+          // (a step of "any": a hundredth of the range per frame; one that is no step: 1, as the browser's slider takes it)
+          const d = between(+c.min, +c.max), by = c.step === "any" ? (d.span / 100) * d.scale : +c.step > 0 ? +c.step : 1;
+          let x = +inp.value + by;
+          // (past the largest number, or no number: from the start again)
+          if (!Number.isFinite(x) || x > +c.max + 1e-9 * Math.min(by, d.span * d.scale)) x = +c.min;
+          x = Math.min(x, +c.max); // (.2 + .1 is a little past .3)
           update(x);
           const t0 = performance.now();
           it.waiters.push(() => setTimeout(step, Math.max(0, 33 - (performance.now() - t0))));
           set(+x);
         };
-        playBtn.onclick = () => { if (playing) return halt(); playing = true; playBtn.textContent = "❚❚"; playBtn.setAttribute("aria-label", `Pause ${c.label}`); step(); };
+        playBtn.onclick = () => { if (playing) return halt(); playing = true; playBtn.textContent = ""; playBtn.classList.add("pause"); playBtn.setAttribute("aria-label", `Pause ${c.label}`); step(); };
         inp.oninput = () => { halt(); update(inp.value); set(+inp.value); };
         it.setters[c.name] = (x) => { update(x); it.values[c.name] = +x; };
       } else {
-        const lo = v.appendChild(one(c.value[0], "")), hi = v.appendChild(one(c.value[1], "b"));
+        // (one track with two handles, as ipywidgets draws a range: two range inputs laid over each other, each moving
+        // its own end and stopping at the other's, the part between them filled)
+        // (a pair given high first, as Python accepts (SelectionRangeSlider(index=(2, 1))), is drawn low first)
+        const order = (x) => (+x[0] <= +x[1] ? [x[0], x[1]] : [x[1], x[0]]);
+        const v0 = order(c.value);
+        const wrap = v.appendChild(h("div", "range2"));
+        const fill = wrap.appendChild(h("div", "track")).appendChild(h("div", "fill"));
+        const lo = wrap.appendChild(one(v0[0], "")), hi = wrap.appendChild(one(v0[1], "b"));
+        lo.setAttribute("aria-label", c.label + " lower");
         hi.setAttribute("aria-label", c.label + " upper");
-        v.appendChild(show).textContent = `${fmt(c.value[0])} – ${fmt(c.value[1])}`;
-        const read = () => { const a = Math.min(+lo.value, +hi.value), b = Math.max(+lo.value, +hi.value); show.textContent = `${fmt(a)} – ${fmt(b)}`; return [a, b]; };
-        lo.oninput = hi.oninput = () => set(read());
-        it.setters[c.name] = (x) => { lo.value = x[0]; hi.value = x[1]; it.values[c.name] = read(); };
+        v.appendChild(show).textContent = `${fmt(v0[0])} – ${fmt(v0[1])}`;
+        const line = between(+c.min, +c.max);
+        // (a range input holds only its steps' values: an end between two steps, as .23 of a step of .1, is kept here,
+        // drawn at its own place and sent as it is, until that end is moved. An integer's are kept by lib/_interact.py)
+        const exact = new Map();
+        const place = (inp, x) => {
+          inp.value = x;
+          exact.delete(inp);
+          if (!c.ints && Number.isFinite(+x) && +x >= +c.min && +x <= +c.max && +x !== +inp.value) exact.set(inp, +x);
+        };
+        const val = (inp) => exact.get(inp) ?? +inp.value;
+        const paint = () => {
+          // (each handle's own input shifted: it draws only its thumb)
+          for (const inp of [lo, hi]) inp.style.transform = exact.has(inp) ? `translateX(calc(${line.of(val(inp)) - line.of(+inp.value)} * (100% - var(--thumb))))` : "";
+          const a = line.of(val(lo)), b = line.of(val(hi));
+          fill.style.left = `calc(${a} * (100% - var(--thumb)) + var(--thumb) / 2)`;
+          fill.style.width = `calc(${b - a} * (100% - var(--thumb)))`;
+        };
+        // (the pointer is the track's, not a handle's: a press moves the handle nearer to it, so two handles on one
+        // value, or a pixel apart, are each still reachable; on one value, the first move's direction picks: left the
+        // lower, right the upper. The keyboard moves the focused handle, as a range input does.)
+        const thumb = () => parseFloat(getComputedStyle(wrap).getPropertyValue("--thumb")) || 16;
+        const at = (x) => {
+          const r = wrap.getBoundingClientRect(), t = thumb();
+          const f = Math.min(1, Math.max(0, (x - r.left - t / 2) / Math.max(1, r.width - t)));
+          return line.at(f);
+        };
+        let drag = null;
+        const moveTo = (inp, x) => {
+          const was = val(inp);
+          exact.delete(inp);
+          inp.value = String(at(x));
+          if (+inp.value !== was) inp.oninput(); // (still on its value: no move)
+        };
+        wrap.onpointerdown = (e) => {
+          if (e.button !== 0 || lo.disabled) return;
+          e.preventDefault();
+          const x = at(e.clientX), away = (y) => Math.abs(x / line.scale - y / line.scale), dl = away(val(lo)), dh = away(val(hi));
+          // (a press on the knob where both handles sit, anywhere within it, waits for the first move to choose: a
+          // press a fraction of a value left of its middle took the lower handle, which then couldn't go right)
+          const r = wrap.getBoundingClientRect(), knob = (thumb() / 2 / Math.max(1, r.width - thumb())) * line.span;
+          const which = val(lo) === val(hi) ? (dl <= knob ? null : x < val(lo) ? lo : hi) : dl <= dh ? lo : hi;
+          // (a finger may be starting to scroll the page: its press moves nothing until it moves sideways or lifts, and
+          // a vertical scroll takes the pointer away (pointercancel), so it never changes the range)
+          drag = { id: e.pointerId, which, x0: e.clientX, waits: e.pointerType === "touch" };
+          try { wrap.setPointerCapture(e.pointerId); } catch {}
+          if (which && !drag.waits) { which.focus({ focusVisible: false }); moveTo(which, e.clientX); }
+        };
+        wrap.onpointermove = (e) => {
+          if (!drag || e.pointerId !== drag.id) return;
+          if (drag.waits && Math.abs(e.clientX - drag.x0) < 4) return;
+          if (!drag.which || drag.waits) {
+            if (e.clientX === drag.x0) return;
+            drag.which ??= e.clientX < drag.x0 ? lo : hi;
+            drag.waits = false;
+            drag.which.focus({ focusVisible: false });
+          }
+          moveTo(drag.which, e.clientX);
+        };
+        wrap.onpointerup = (e) => {
+          if (!drag || e.pointerId !== drag.id) return;
+          const { which, waits, x0 } = drag;
+          drag = null;
+          if (waits && which) { which.focus({ focusVisible: false }); moveTo(which, x0); } // (a tap)
+        };
+        wrap.onpointercancel = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+        const read = () => {
+          const a = Math.min(val(lo), val(hi)), b = Math.max(val(lo), val(hi));
+          show.textContent = `${fmt(a)} – ${fmt(b)}`;
+          lo.setAttribute("aria-valuetext", fmt(a));
+          hi.setAttribute("aria-valuetext", fmt(b));
+          paint();
+          return [a, b];
+        };
+        // (from an end between two steps, a key first goes to the step it is drawn from, the browser's own for it: a key
+        // towards that one would skip it, or, at the end of the track, do nothing)
+        wrap.onkeydown = (e) => {
+          const inp = e.target, up = ["ArrowRight", "ArrowUp", "PageUp", "End"].includes(e.key);
+          if (!exact.has(inp) || !(up || ["ArrowLeft", "ArrowDown", "PageDown", "Home"].includes(e.key)) || e.ctrlKey || e.altKey || e.metaKey) return;
+          const step = inp.value, x = val(inp);
+          inp.value = up ? c.max : c.min;
+          const last = inp.value === step;
+          inp.value = step;
+          if (!(last || e.key.startsWith("Arrow")) || !(up ? +step > x : +step < x)) return;
+          e.preventDefault();
+          inp.oninput();
+        };
+        lo.oninput = () => { exact.delete(lo); if (val(lo) > val(hi)) place(lo, val(hi)); set(read()); };
+        hi.oninput = () => { exact.delete(hi); if (val(hi) < val(lo)) place(hi, val(lo)); set(read()); };
+        place(lo, v0[0]);
+        place(hi, v0[1]);
+        paint();
+        it.setters[c.name] = (x) => { const [a, b] = order(x); place(lo, a); place(hi, b); it.values[c.name] = read(); };
       }
     } else if (c.kind === "selector" && c.buttons) {
       const seg = v.appendChild(h("div", "seg", { id }));
@@ -1145,61 +1551,318 @@ export function createNotebook(root, opts = {}) {
         return b;
       });
       const press = (i) => buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
-      it.setters[c.name] = (i) => { press(+i); it.values[c.name] = +i; };
+      // (null: nothing selected)
+      it.setters[c.name] = (i) => { const k = i == null ? null : +i; press(k); it.values[c.name] = k; };
+    } else if (c.kind === "selector" && c.radio) {
+      const group = v.appendChild(h("div", "radios", { id }));
+      group.setAttribute("role", "radiogroup");
+      group.setAttribute("aria-label", c.label);
+      const radios = c.options.map((o, i) => {
+        const l = group.appendChild(h("label", ""));
+        const r = l.appendChild(h("input", "", { type: "radio", name: id, value: i, checked: i === c.value }));
+        l.append(String(o));
+        r.onchange = () => { if (r.checked) set(i); };
+        return r;
+      });
+      it.setters[c.name] = (i) => { const k = i == null ? null : +i; radios.forEach((r, j) => { r.checked = j === k; }); it.values[c.name] = k; };
+    } else if (c.kind === "multi") {
+      const sel = v.appendChild(h("select", "", { id, multiple: true, size: Math.max(1, Math.min(100, Math.floor(+c.rows) || 5)) }));
+      const chosen = new Set((c.value ?? []).map(Number));
+      c.options.forEach((o, i) => sel.add(new Option(o, i, false, chosen.has(i))));
+      sel.onchange = () => set([...sel.selectedOptions].map((o) => +o.value));
+      it.setters[c.name] = (x) => { const on = new Set((x ?? []).map(Number)); for (const o of sel.options) o.selected = on.has(+o.value); it.values[c.name] = [...on]; };
     } else if (c.kind === "selector") {
       const sel = v.appendChild(h("select", "", { id }));
+      if (c.rows) sel.size = Math.max(1, Math.min(100, Math.floor(+c.rows) || 1));
       c.options.forEach((o, i) => sel.add(new Option(o, i, false, i === c.value)));
+      // (a value of null: nothing selected, as Python has it, until one is chosen)
+      if (c.value == null) sel.selectedIndex = -1;
       sel.onchange = () => set(+sel.value);
-      it.setters[c.name] = (i) => { sel.value = i; it.values[c.name] = +i; };
+      it.setters[c.name] = (i) => { if (i == null) sel.selectedIndex = -1; else sel.value = i; it.values[c.name] = i == null ? null : +i; };
     } else if (c.kind === "button") {
       // (ipywidgets' Button: the value counts the clicks)
       const b = v.appendChild(h("button", "", { id, textContent: c.text }));
       b.onclick = () => set((it.values[c.name] ?? 0) + 1);
       it.setters[c.name] = (x) => { it.values[c.name] = +x; };
+    } else if (c.kind === "toggle") {
+      const b = v.appendChild(h("button", "toggle" + (/^(primary|success|info|warning|danger)$/.test(c.button_style) ? " " + c.button_style : ""), { id, textContent: c.text || c.label || "" }));
+      if (c.tooltip) b.title = String(c.tooltip);
+      let on = !!c.value;
+      const draw = () => b.setAttribute("aria-pressed", String(on));
+      draw();
+      b.onclick = () => { on = !on; draw(); set(on); };
+      it.setters[c.name] = (x) => { on = !!x; draw(); it.values[c.name] = on; };
+    } else if (c.kind === "play") {
+      // (ipywidgets' Play: counts from min to max by step every interval ms, each value run before the next is taken)
+      const lo = +c.min, hi = +c.max, by = Math.max(1, Math.abs(+c.step) || 1), every = Math.max(10, +c.interval || 100);
+      const playBtn = v.appendChild(h("button", "play", { id, textContent: "▶" }));
+      const stopBtn = v.appendChild(h("button", "play", { textContent: "■" }));
+      const repBtn = v.appendChild(h("button", "play", { textContent: "↻" }));
+      stopBtn.setAttribute("aria-label", `Stop ${c.label}`);
+      repBtn.setAttribute("aria-label", `Repeat ${c.label}`);
+      const show = v.appendChild(document.createElement("output"));
+      let x = +c.value, playing = false, repeat = !!c.repeat, run = 0;
+      const draw = () => { show.textContent = String(x); repBtn.setAttribute("aria-pressed", String(repeat)); };
+      if (c.show_repeat === false) repBtn.hidden = true;
+      const label = () => { playBtn.textContent = playing ? "" : "▶"; playBtn.classList.toggle("pause", playing); playBtn.setAttribute("aria-label", `${playing ? "Pause" : "Play"} ${c.label}`); };
+      const halt = () => { playing = false; run++; label(); };
+      // (each start a run of its own: a pause and a resume within one interval leave one timer, not two)
+      const later = (r, t0) => it.waiters.push(() => setTimeout(() => step(r), Math.max(0, every - (performance.now() - t0))));
+      const step = (r) => {
+        if (r !== run) return;
+        if (!playing || !playBtn.isConnected || it.gen !== generation()) return halt();
+        let n = x + by;
+        if (n > hi) { if (!repeat) return halt(); n = lo; }
+        x = n;
+        draw();
+        later(r, performance.now());
+        set(x);
+      };
+      playBtn.onclick = () => {
+        if (playing) return halt();
+        playing = true;
+        const r = ++run;
+        label();
+        // (from its end: back to the start, shown for an interval first)
+        if (x >= hi) { x = lo; draw(); later(r, performance.now()); return set(x); }
+        step(r);
+      };
+      stopBtn.onclick = () => { halt(); x = lo; draw(); set(x); };
+      repBtn.onclick = () => { repeat = !repeat; draw(); };
+      draw();
+      label();
+      it.setters[c.name] = (y) => { x = +y; draw(); it.values[c.name] = x; };
+    } else if (c.kind === "date") {
+      // (a date, a time or both: ISO text; with tz, the page's own offset added, as ipywidgets' DatetimePicker is aware)
+      const type = ["date", "time", "datetime-local"].includes(c.type) ? c.type : "date";
+      const pad = (n) => String(n).padStart(2, "0");
+      const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      const shown = (x) => { if (!x || !c.tz) return String(x ?? "").replace(/(\.\d{3})\d+$/, "$1"); const d = new Date(String(x)); return isNaN(d) ? "" : local(d) + (d.getMilliseconds() ? "." + String(d.getMilliseconds()).padStart(3, "0") : ""); };
+      const sent = (x) => {
+        if (!x || !c.tz) return x;
+        const d = new Date(x), off = -d.getTimezoneOffset(), a = Math.abs(off);
+        return isNaN(d) ? "" : `${local(d)}${off < 0 ? "-" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
+      };
+      const inp = v.appendChild(h("input", "", { type, id, value: shown(c.value) }));
+      // (the widget's step: days for a date, seconds for a time, to the millisecond; a date and time to the second)
+      if (c.step !== undefined && c.step !== "" && Number(c.step) > 0) inp.step = String(Number(c.step));
+      else if (type !== "date") inp.step = "1";
+      if (c.min) inp.min = shown(c.min);
+      if (c.max) inp.max = shown(c.max);
+      it.values[c.name] = c.value ?? "";
+      inp.onchange = () => set(sent(inp.value));
+      it.setters[c.name] = (x) => { inp.value = shown(x); it.values[c.name] = x ?? ""; };
+    } else if (c.kind === "upload") {
+      // (files chosen here are read and sent to the kernel, at most 10 MB together; none is sent to any server)
+      const inp = h("input", "", { type: "file", id, multiple: !!c.multiple, accept: String(c.accept ?? "") });
+      inp.hidden = true;
+      const b = v.appendChild(h("button", "upload", { textContent: `${c.text || "Upload"} (${+c.count || 0})` }));
+      v.appendChild(inp);
+      const note = v.appendChild(h("span", "note"));
+      b.onclick = () => inp.click();
+      const b64 = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+      inp.onchange = async () => {
+        const files = [...inp.files];
+        const total = files.reduce((n, f) => n + f.size, 0);
+        if (total > 10 * 1024 * 1024) { note.textContent = "At most 10 MB of files together"; inp.value = ""; return; }
+        note.textContent = "";
+        const value = [];
+        for (const f of files) value.push({ name: f.name, type: f.type, size: f.size, last_modified: f.lastModified, content: b64(await f.arrayBuffer()) });
+        b.textContent = `${c.text || "Upload"} (${value.length})`;
+        inp.value = "";
+        set(value);
+      };
+      it.setters[c.name] = (x) => { it.values[c.name] = x; };
+    } else if (c.kind === "tags") {
+      // (TagsInput and its kinds: the tags, each removed with its ×, added by typing one and Enter)
+      const box = v.appendChild(h("div", "tags"));
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", c.label);
+      const allowed = Array.isArray(c.allowed) ? c.allowed.map(String) : [];
+      let tags = Array.isArray(c.value) ? [...c.value] : [];
+      // (colors chosen with the picker, unless only some are allowed: then typed, those suggested)
+      const picker = c.type === "color" && !allowed.length;
+      const inp = h("input", "", { type: picker ? "color" : "text", id, placeholder: picker ? "" : "add…", spellcheck: false });
+      const addBtn = picker ? h("button", "play", { textContent: "+" }) : null;
+      if (addBtn) addBtn.setAttribute("aria-label", `Add to ${c.label}`);
+      if (allowed.length) {
+        const list = h("datalist", "", { id: id + "l" });
+        for (const t of allowed) list.appendChild(h("option", "", { value: t }));
+        v.appendChild(list);
+        inp.setAttribute("list", id + "l");
+      }
+      const draw = () => {
+        box.replaceChildren();
+        tags.forEach((t, i) => {
+          const chip = box.appendChild(h("span", "tag"));
+          if (c.type === "color" && /^#[0-9a-fA-F]{3,8}$|^[a-zA-Z]{3,20}$/.test(String(t))) chip.appendChild(h("span", "swatch")).style.background = String(t);
+          chip.append(String(t));
+          const x = chip.appendChild(h("button", "", { textContent: "×" }));
+          x.setAttribute("aria-label", `Remove ${t}`);
+          x.onclick = () => { tags.splice(i, 1); draw(); set([...tags]); };
+        });
+        box.appendChild(inp);
+        if (addBtn) box.appendChild(addBtn);
+      };
+      const add = () => {
+        const raw = inp.value.trim();
+        if (!raw) return;
+        let t = raw;
+        const num = c.type === "int" || c.type === "float";
+        if (num) {
+          t = Number(raw);
+          if (!Number.isFinite(t) || (c.type === "int" && !Number.isInteger(t))) return;
+          if ((c.min != null && t < +c.min) || (c.max != null && t > +c.max)) return;
+        }
+        if (allowed.length && !(num ? allowed.some((a) => Number(a) === t) : allowed.includes(String(raw)))) return;
+        if (!c.dups && tags.some((u) => String(u) === String(t))) return;
+        tags.push(t);
+        if (!picker) inp.value = "";
+        draw();
+        inp.focus();
+        set([...tags]);
+      };
+      inp.onkeydown = (e) => { if (e.key === "Enter" || (e.key === "," && !picker)) { e.preventDefault(); add(); } else if (e.key === "Backspace" && !inp.value && tags.length) { tags.pop(); draw(); inp.focus(); set([...tags]); } };
+      if (addBtn) addBtn.onclick = add;
+      draw();
+      it.setters[c.name] = (x) => { tags = Array.isArray(x) ? [...x] : []; draw(); it.values[c.name] = [...tags]; };
     } else if (c.kind === "checkbox") {
       const box = v.appendChild(h("input", "", { type: "checkbox", id, checked: !!c.value }));
       box.onchange = () => set(box.checked);
       it.setters[c.name] = (x) => { box.checked = !!x; it.values[c.name] = !!x; };
     } else if (c.kind === "color") {
-      const inp = v.appendChild(h("input", "", { type: "color", id, value: c.value }));
-      inp.oninput = () => set(inp.value);
-      it.setters[c.name] = (x) => { inp.value = x; it.values[c.name] = x; };
+      // (the color as text, typed as hex or a CSS name, and its swatch, which opens Sagebrush's color picker
+      // (web/color-picker.ts): the color follows a drag in it, as a slider's value does)
+      const box = v.appendChild(h("span", "colorpick"));
+      const txt = box.appendChild(h("input", "", { type: "text", id, spellcheck: false, autocomplete: "off" }));
+      const swatch = box.appendChild(h("button", "swatch", { type: "button" }));
+      swatch.setAttribute("aria-haspopup", "dialog");
+      let cur = "", picker = null;
+      const show = (x) => {
+        cur = String(x ?? "");
+        txt.value = cur;
+        swatch.style.background = parseColor(cur) ? cur : "transparent";
+        swatch.setAttribute("aria-label", `${c.label ? c.label + ": " : ""}${cur}. Choose a color`);
+      };
+      show(c.value);
+      // (Sage's color_selector takes hex only (its spec says so): what is typed is sent as #rrggbb, and shown so)
+      const pick = (x) => { const v = c.hex ? toHex(parseColor(x) ?? { r: 0, g: 0, b: 0 }) : x; show(v); set(v); };
+      swatch.onclick = () => {
+        if (picker && openPicker() === picker) { picker.close(); picker = null; return; }
+        // (Esc puts back the color it opened with as it was written: "blue", not its hex)
+        const opened = cur, openedHex = parseColor(opened) ? toHex(parseColor(opened)) : null;
+        picker = openColorPicker({ anchor: swatch, value: cur, label: c.label, input: pick, close: (x, reverted) => { if (reverted && x === openedHex && cur !== opened) pick(opened); } });
+      };
+      txt.onchange = () => { const x = txt.value.trim(); if (!parseColor(x)) { txt.value = cur; return; } pick(x); };
+      // (Python's correction of a value sent from the page redraws the whole control (updateInteract), which closes a
+      // picker open for it: closePickerWithin; this setter is for a redraw in place)
+      it.setters[c.name] = (x) => { show(x); it.values[c.name] = x; };
     } else {
-      const inp = v.appendChild(h("input", "", { type: "text", id, value: c.value, spellcheck: false }));
-      inp.onchange = () => set(inp.value);
-      it.setters[c.name] = (x) => { inp.value = x; it.values[c.name] = String(x); };
+      // (a text box: Text, a Textarea (rows), a Password, a Combobox (options suggested))
+      const inp = v.appendChild(c.rows ? h("textarea", "", { id, value: c.value, rows: Math.max(1, Math.min(40, +c.rows)), spellcheck: false })
+        : h("input", "", { type: c.password ? "password" : "text", id, value: c.value, spellcheck: false }));
+      if (c.placeholder) inp.placeholder = String(c.placeholder);
+      if (Array.isArray(c.options) && c.options.length) {
+        const list = v.appendChild(h("datalist", "", { id: id + "l" }));
+        for (const o of c.options) list.appendChild(h("option", "", { value: String(o) }));
+        inp.setAttribute("list", id + "l");
+      }
+      if (c.password) inp.autocomplete = "off";
+      // (Combobox's ensure_option: text that isn't one of the options is not taken; the box shows the value again)
+      let kept = String(c.value ?? "");
+      inp.onchange = () => {
+        if (c.ensure && Array.isArray(c.options) && !c.options.map(String).includes(inp.value)) { inp.value = kept; return; }
+        kept = inp.value;
+        set(inp.value);
+      };
+      it.setters[c.name] = (x) => { inp.value = x; kept = String(x); it.values[c.name] = String(x); };
     }
   }
-  function changed(it) {
+  // One trailing move per fallback interpreter. Only consecutive changes to the same
+  // control can replace it, even when several controls share an interact.
+  // Clicks and multi-control changes have no coalescing key.
+  const lastMoves = new WeakMap();
+  function flushMove(last) {
+    if (!last?.pending) return;
+    const { it, pending } = last;
+    if (it.gen === generation() && interacts.get(it.el.dataset.key) === it) it.enqueue(pending);
+    else it.edits.delete(last.name);
+  }
+  // The values sent, with which options each choice was made among (its control's `rev`): Python drops a choice made
+  // among options it has replaced meanwhile (lib/_interact.py _update).
+  function withRevs(it, values) {
+    const revs = Object.keys(values).filter((n) => Number.isInteger(it.ctls[n]?.sbSpec?.rev)).map((n) => [n, it.ctls[n].sbSpec.rev]);
+    return revs.length ? { ...values, $rev: Object.fromEntries(revs) } : values;
+  }
+  function changed(it, names = [], click = false) {
+    // (one forgotten (its notebook replaced, the page destroyed, its output replaced) sends nothing more: a change
+    // queued while it ran, an upload read after)
+    if (interacts.get(it.el?.dataset.key) !== it) {
+      it.dirty = false;
+      for (const w of it.waiters.splice(0)) w(); // (a setInteract waiting on it settles)
+      return;
+    }
     if (!kernel || it.gen !== generation()) {
       it.out.replaceChildren();
       appendText(it.out, "The interpreter restarted: run this cell again.\n", true);
       for (const w of it.waiters.splice(0)) w();
       return;
     }
-    if (it.busy) {
+    const fb = fallbackOf(kernel);
+    let move;
+    if (fb?.owns(it.iid)) {
+      // Only send this edit. A queued form would replay siblings that Python
+      // changed in the meantime (a link, or a button resetting a slider).
+      const name = !click && names.length === 1 ? names[0] : null;
+      const values = withRevs(it, Object.fromEntries(names.map(n => [n, it.values[n]])));
+      const edit = { names }; // local identity for redraws, never sent to the frame
+      it.edits ??= new Map();
+      for (const n of names) it.edits.set(n, edit);
+      move = { values, edit };
+      const last = lastMoves.get(fb);
+      if (name != null && last?.it === it && last.name === name) {
+        last.pending = { values: structuredClone(values), edit };
+        return;
+      }
+      flushMove(last);
+      lastMoves.set(fb, { it, name });
+      if (it.busy) return it.enqueue(move);
+    } else {
+      // (what was changed here since the values Python has: a redraw it sends before it has these keeps them)
+      it.newer ??= new Set();
+      for (const n of names) it.newer.add(n);
+    }
+    if (!move && it.busy) {
       it.dirty = true;
       // (a rerun already showing its output is superseded: interrupted, what it still prints dropped, and the
       // latest values run when it has stopped; only where a Stop keeps the interpreter and stops nothing else)
       if (it.streaming && !it.superseded && kernel.pending?.size === 1 && (kernel.interruptFlag || kernel.worker?.interrupt)) {
         it.superseded = true;
         it.buffer = document.createElement("div");
+        it.buffer.sbBufferOf = it;
         kernel.interrupt(STOP_MESSAGE);
       }
       return;
     }
-    it.busy = true;
-    it.buffer = document.createElement("div");
-    // (the cell showing it, unless the cell itself is being run)
-    const cell = it.out.closest(".cell")?.cell;
-    const own = cell && !cell.el.classList.contains("queued") && !cell.el.classList.contains("running") ? cell : null;
-    if (own) {
-      it.cell = own;
-      own.interactRun = it;
-      own.el.classList.add("queued");
-      runBegan(own);
-      armStop(own);
-    }
+    // A flushed move joins the kernel queue immediately. Callbacks on this
+    // interact share a sink, each taking over its buffer and timer in turn.
+    let own, queued = 0;
+    const begin = () => {
+      it.busy = true;
+      it.buffer = document.createElement("div");
+      it.buffer.sbBufferOf = it;
+      // (the cell showing it, unless the cell itself is being run)
+      const cell = it.out.closest(".cell")?.cell;
+      own = cell && !cell.el.classList.contains("queued") && !cell.el.classList.contains("running") ? cell : null;
+      if (own) {
+        it.cell = own;
+        own.interactRun = it;
+        own.el.classList.add("queued");
+        runBegan(own);
+        armStop(own);
+      }
+    };
+    begin();
     let swap = 0;
     const ours = () => own && own.interactRun === it;
     // (the run is over: the cell shows its time, or nothing if it didn't finish)
@@ -1211,16 +1874,28 @@ export function createNotebook(root, opts = {}) {
       own.time.title = "";
       own.time.textContent = ms == null ? "" : `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
     };
-    const finish = () => {
+    const finish = (stopped = false) => {
       it.busy = false;
       it.streaming = false;
+      const last = fb && lastMoves.get(fb);
+      if (last?.it === it && (stopped || !queued)) {
+        lastMoves.delete(fb);
+        if (!stopped) flushMove(last);
+        else if (last.pending) it.edits.delete(last.name);
+      }
+      if (queued) {
+        queued--;
+        begin();
+        return sink.start();
+      }
+      it.enqueue = null;
       if (it.dirty) { it.dirty = false; return changed(it); }
       for (const w of it.waiters.splice(0)) w();
     };
     // (where its output goes now: the buffer until it is shown, then the interact's own output)
     const box = () => it.buffer ?? it.out;
     const ik = kernel;
-    ik.interact(it.iid, it.values, {
+    const sink = {
       start() {
         const t0 = performance.now();
         if (ours()) {
@@ -1231,6 +1906,7 @@ export function createNotebook(root, opts = {}) {
         }
         swap = setTimeout(() => {
           if (!it.buffer || it.superseded) return;
+          forgetInteracts(it.out);
           it.out.replaceChildren(...it.buffer.childNodes);
           it.buffer = null;
           it.streaming = true;
@@ -1238,8 +1914,8 @@ export function createNotebook(root, opts = {}) {
       },
       out: (text, isErr) => appendText(box(), text, isErr),
       display: (b, md) => appendDisplay(box(), b, md, false, !!ik?.remote),
-      interact: (spec) => renderInteract(box(), spec),
-      clear: () => box().replaceChildren(),
+      interact: (spec) => renderInteract(box(), spec, !!ik?.remote, ik),
+      clear: () => { forgetInteracts(box()); box().replaceChildren(); },
       input: (prompt, reply) => askInput(box(), prompt, reply),
       done(ms, info) {
         if (it.superseded) {
@@ -1248,27 +1924,50 @@ export function createNotebook(root, opts = {}) {
           end(null);
           return finish();
         }
-        if (it.buffer) it.out.replaceChildren(...it.buffer.childNodes);
+        if (it.buffer) { forgetInteracts(it.out); it.out.replaceChildren(...it.buffer.childNodes); }
         it.buffer = null;
         end(ms);
         // (a Stop: the changes made while it ran are dropped with it)
-        if (info?.interrupted) it.dirty = false;
+        if (info?.interrupted) { it.dirty = false; it.newer = null; }
         // widgets are inputs: the cells reading the ones that changed rerun (not the cell showing them)
         if (info?.names?.length && reactive() && kernel.reactive) {
           const owner = it.out.closest(".cell")?.cell;
           kernel.reactive.namesChanged(info.names, owner ? [owner.id] : []);
         }
-        finish();
+        finish(info?.interrupted);
       },
-      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; finish(); },
-    }, { figures: figures() });
+      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; it.newer = it.sent = null; finish(true); },
+    };
+    if (move) {
+      const send = ({ values, edit }, start) => {
+        const clear = () => {
+          for (const n of edit.names) if (it.edits.get(n) === edit) it.edits.delete(n);
+        };
+        ik.interact(it.iid, values, { ...sink, start, edit,
+          done(ms, info) { clear(); sink.done(ms, info); },
+          stopped(message) { clear(); sink.stopped(message); },
+        });
+      };
+      it.enqueue = (next) => { queued++; send(next, undefined); };
+      return send(move, sink.start);
+    }
+    it.sent = it.newer;
+    it.newer = null;
+    ik.interact(it.iid, withRevs(it, it.values), { ...sink, start() { it.sent = null; sink.start(); } }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
   // ---------------------------------------------------------- running cells
+  // (the whole cell's height, not its output's: an empty output and an empty time line take no room at all)
+  function holdHeight(cell) {
+    // (its exact height, fractions of a pixel too: offsetHeight rounds, and the page below moved by the remainder)
+    const h = cell.el.getBoundingClientRect().height;
+    if (h > 0) cell.el.style.minHeight = `${h}px`;
+  }
   // (the count a cell is saved with: a queued cell's ([*]) is the one it had, its outputs still that run's until its own
   //  run starts and clears them (execCell, the scheduler's queued status), as Jupyter keeps a queued cell's count)
   const countText = (c) => (c.n.textContent === "[*]" && c.nBefore !== undefined ? c.nBefore : c.n.textContent);
   function settle(cell) {
+    cell.el.style.minHeight = "";
     clearInterval(cell.timer);
     disarmStop(cell);
     cell.el.classList.remove("queued", "running");
@@ -1461,9 +2160,14 @@ export function createNotebook(root, opts = {}) {
     // the notebook, a person or an agent, sees it (graph()'s "failed"); a warning isn't an error, nor is a Stop)
     const rRun = mode === "r" || mode === "gnur";
     const rFailed = (info) => rRun && !!info?.error && !info?.interrupted;
+    let swapClear = 0;
     const clear = () => {
       if (cleared) return;
+      clearTimeout(swapClear);
       cleared = true;
+      // (the output's height held while the cell runs again: its new output, usually as tall, fills it in place, and
+      // nothing below moves up and back down, as it did on every slider move; let go when the run ends: settle)
+      holdHeight(cell);
       forgetInteracts(cell.out);
       cell.out.textContent = "";
       cell.nBefore = undefined;
@@ -1474,9 +2178,14 @@ export function createNotebook(root, opts = {}) {
       freshen(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
+    // (a rerun a widget's move caused, of a cell showing output: its old output stays until the new one's first part
+    //  arrives (or INTERACT_SWAP_MS, or the run's end), then is replaced in the same step: dragging a slider never
+    //  flashes the cell empty between frames, as an interact's own area never does)
+    const deferClear = !viaWave && !!runK?.reactive?.widgetDriven?.has(cell.id) && cell.out.childNodes.length > 0;
     // A board replay may spend seconds loading a new fallback runtime.
     // Keep the previous result until its first replacement, or a silent end.
-    const keep = opts.keepFallbackOutput && isFallback();
+    const replay = opts.keepFallbackOutput && isFallback();
+    const keep = replay || deferClear;
     // (a Run all's run (stopGroup) keeps the cell's outputs and count until it starts (start clears them): one the
     // interpreter skips, after an earlier cell of the Run all failed, ends as it was, as a cell Jupyter's Run all
     // doesn't reach keeps its saved outputs and execution count)
@@ -1499,10 +2208,13 @@ export function createNotebook(root, opts = {}) {
       // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
       kernel?.ran?.delete(cell.id);
       kernel?.ended?.delete(cell.id);
+      // (no run follows to let go of the held height: let go now)
+      cell.el.style.minHeight = "";
       return Promise.resolve({ ok: true, ms: 0 });
     }
     if (!kernel) {
       clear();
+      cell.el.style.minHeight = "";
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
       return Promise.resolve({ ok: false, ms: 0, stopped: true });
     }
@@ -1541,6 +2253,7 @@ export function createNotebook(root, opts = {}) {
         if (i >= 0) below = new Set(all.slice(i + 1).map((c) => c.id));
       }
       (k.lastCellRun ??= new Map()).set(cell.id, executed.token);
+      dropParked(k.parked?.get(cell.id));
       k.parked?.delete(cell.id);
     };
     counted.execs = (counted.execs || 0) + 1;
@@ -1557,7 +2270,8 @@ export function createNotebook(root, opts = {}) {
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode: runMode, cell: cell.id, count: ((n) => cell.position ?? n)(countNow()), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         begin();
-        if (!keep) replaceOutput();
+        if (deferClear && !replay) swapClear = setTimeout(replaceOutput, INTERACT_SWAP_MS);
+        else if (!keep) replaceOutput();
         cell.el.classList.replace("queued", "running");
         const t0 = (cell.t0 = performance.now());
         cell.timer = setInterval(() => {
@@ -1646,6 +2360,7 @@ export function createNotebook(root, opts = {}) {
           }
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
+          adoptInteracts(live.out);
           setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)
           settle(live);
           freshen(live);
@@ -1665,6 +2380,7 @@ export function createNotebook(root, opts = {}) {
       },
       stopped(message, title = STOPPED_TITLE) {
         unsent();
+        if (deferClear && !replay) clear();
         // (a running cell whose interpreter was ended, Stop's last resort:
         // how long it ran, and why it stopped, rather than no time at all)
         // (less any wait for a person at input(), as for a finished run)
@@ -1684,6 +2400,9 @@ export function createNotebook(root, opts = {}) {
       },
       skipped(info) {
         unsent();
+        // (a deferred clear (a widget's rerun) that never started: the old output goes now, as without one, never left
+        //  under a [ ] as if this run had made it)
+        if (deferClear && !grouped && !replay) clear();
         settle(cell);
         if (grouped && !cleared) {
           setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
@@ -2528,6 +3247,7 @@ export function createNotebook(root, opts = {}) {
     if (t.next?.isConnected) t.next.before(t.el);
     else if (t.prev?.isConnected) t.prev.after(t.el);
     else cellsEl.appendChild(t.el);
+    adoptInteracts(t.el); // (a widget its run drew while it was deleted)
     relabel();
     select(t.el.cell);
     announce("Cell restored");
@@ -3211,6 +3931,7 @@ export function createNotebook(root, opts = {}) {
     function release() {
       result.pending = false;
       if (k.parked?.get(cell.id) !== result) return;
+      dropParked(result);
       k.parked.delete(cell.id);
       if (currentRun(k, cell.id, result.executed)) forgetRun(k, cell.id);
     }
@@ -3300,7 +4021,10 @@ export function createNotebook(root, opts = {}) {
           } else if (kernel?.parked?.get(cell.id) === result) {
             kernel.parked.delete(cell.id);
             if (c) showResult(c, result);
-            else if (!cellById(cell.id)?.execs) forgetRun(k, cell.id);
+            else {
+              dropParked(result);
+              if (!cellById(cell.id)?.execs) forgetRun(k, cell.id);
+            }
           }
           // A save queued behind this write must take a fresh snapshot, including edits
           // made while the write was in flight. Leave the editor's autosave pending.
@@ -3623,6 +4347,13 @@ export function createNotebook(root, opts = {}) {
     kernel?.remoteGate?.documentReplaced(); // (another document: approvals and records start over)
     setMode(m ?? mode, false);
     closeCompleter(); closeMenu(false); activate(null);
+    // (the outgoing notebook's controls forgotten with it: their values, a typed password or an upload's bytes among
+    // them, aren't kept past it)
+    for (const el of cellsEl.querySelectorAll(".interact")) scrubInteract(el.sbIt);
+    forgetInteracts(cellsEl);
+    // (and those drawn off the page, in a rerun's buffer not yet shown)
+    for (const [k, it] of interacts) if (!it.el?.isConnected) { scrubInteract(it); interacts.delete(k); }
+    trash.length = 0; // (a cell deleted from the notebook replaced isn't Z's to restore into this one)
     cellsEl.textContent = "";
     execCount = 0; // (without a kernel; an interpreter keeps its own count)
     // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
@@ -3665,16 +4396,18 @@ export function createNotebook(root, opts = {}) {
       // A later save may already have replaced this output. Trust the loaded record then.
       const c = cellById(id);
       if (!acceptsRun(c, r.executed, r.before)) {
+        dropParked(r);
         if (!c?.execs) forgetRun(kernel, id);
         continue;
       }
-      if (r.rev !== undefined && r.rev !== shown.synced?.rev) continue;
+      if (r.rev !== undefined && r.rev !== shown.synced?.rev) { dropParked(r); continue; }
       showResult(c, r);
     }
   }
   function showResult(c, r) {
     forgetInteracts(c.out);
     c.out.replaceChildren(...r.nodes);
+    adoptInteracts(c.out);
     setHostOutputs(c, r.host); // (marked as the kernel that ran it was, whatever the copy loaded says)
     c.excluded = false;
     settle(c);
@@ -4071,7 +4804,13 @@ export function createNotebook(root, opts = {}) {
       else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
-        parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout")));
+        const shown = { ...(it?.values ?? {}) };
+        for (const [name, kind] of Object.entries(it?.unkept ?? {})) {
+          if (!(name in shown)) continue;
+          if (kind === "password") shown[name] = "(a password, not shown)";
+          else if (Array.isArray(shown[name])) shown[name] = shown[name].map((f) => (f && typeof f === "object" ? { ...f, content: "(not shown)" } : f));
+        }
+        parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(shown)}]\n` + outputText(el.querySelector(".iout")));
       }
     }
     return parts.join("");
@@ -4115,8 +4854,12 @@ export function createNotebook(root, opts = {}) {
   async function setInteract(key, values) {
     const it = interacts.get(key);
     if (!it) return null;
-    for (const [name, v] of Object.entries(values ?? {})) if (it.setters[name]) it.setters[name](v);
-    await new Promise((resolve) => { it.waiters.push(resolve); changed(it); });
+    const names = [];
+    for (const [name, v] of Object.entries(values ?? {})) if (it.setters[name]) {
+      it.setters[name](v);
+      names.push(name);
+    }
+    await new Promise((resolve) => { it.waiters.push(resolve); changed(it, names); });
     return it.out;
   }
 
@@ -4349,6 +5092,7 @@ export function createNotebook(root, opts = {}) {
       // (the images held for showing and exporting let go: their blob: URLs revoked, their bytes dropped)
       imageUrls?.dispose();
       observer.disconnect();
+      runWatch.disconnect();
       sizeObserver?.disconnect();
       removeEventListener("resize", resizeAll);
       removeEventListener("visibilitychange", onHidden);
@@ -4357,6 +5101,13 @@ export function createNotebook(root, opts = {}) {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("selectionchange", onSelectionChange);
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
+      activate(null);
+      forgetInteracts(root);
+      interacts.clear();
+      away.clear();
+      trash.length = 0;
+      cellsEl.textContent = ""; // (its cells, and what was typed into their controls, not kept by cells() either)
+      destroyed = true; // (a run still going draws no interact that is kept: interactLive)
       root.replaceChildren();
       root.classList.remove("sbnb", "readonly");
     },

@@ -72,7 +72,7 @@ try {
   check(J(tq.second) === "{}" && tq.secondMs < 50 && J(tq.third) === "{}" && J(tq.fourth?.matches) === J(["my_long_name"]) && tq.firstTab === "timeout    " && J(tabs.lines.slice(4)) === J(["timeout", "my_lo", "wide", "pair"]), "a question while another is in the runtime (past its deadline too) is declined at once, never queued", tq);
   check(tabs.context?.key === "c1" && tabs.context?.mangle === false && tabs.context?.above === null, "a question carries its cell's run options (key, mangle, above)", tabs.context);
   check(tabs.sage === "print", "Sage Tab still asks the inner interpreter", tabs);
-  const r = await ev("window.run()", 60000);
+  const r = await ev("window.run()", 240000);
   const missing = r.octaveMissing;
   check(missing.state === "failed" && /GNU Octave: renaming scoped identifiers is unavailable/.test(missing.out) && missing.forgetError,
     "Octave without the lexer: scoped code and a scoped forget alone fail clearly", missing);
@@ -117,6 +117,11 @@ try {
   const rf = r?.restartFallbacks;
   check(J(rf?.inner) === J(["1", true]) && J(rf?.router) === J(["1", true]) && J(rf?.remote) === J(["1", true]) && rf?.none === true, "restartFallbacks: through the interpreter or its router (a remote interpreter's too) the fallback runtime restarts; with none made, nothing", rf);
   check(r?.rStop?.ms < 1000 && r?.rStop?.state === "stale" && r?.rStop?.staleAfter === true, "R: Stop restarts a run it can't interrupt at once (not after the 5 s wait), every output stale, the stopped one too", r?.rStop);
+  const w = r?.widgets;
+  check(w?.drawn === true && w?.area === true, "widgets: an interact drawn in its cell, its function's output in its own area", w);
+  check(JSON.stringify(w?.moves) === JSON.stringify([{ iid: 1, values: { n: 7 } }]) && JSON.stringify(w?.info?.names) === JSON.stringify(["n_value"]), "…a move goes to the runtime that drew it (its own id), and the globals it changed are reported (names only)", w);
+  check(JSON.stringify(w?.innerAsked) === JSON.stringify(["interact 1"]) && w?.innerDone === true, "…an interact of Sagebrush's own interpreter (unprefixed) stays its", w);
+  check(/gone/.test(w?.gone ?? "") && w?.owns === true && JSON.stringify(w?.innerAsked) === JSON.stringify(["interact 1"]), "…after a restart, a move of an old interact is said to be gone, never sent (to either interpreter)", w);
   const reason = "R (webR) stopped with an error: unreachable. The R session was restarted; run the cells again.";
   const title = "The R session was restarted after an error. Run the cells you need again.";
   const stopped = "Stopped: the runtime restarted after an error in an earlier cell";

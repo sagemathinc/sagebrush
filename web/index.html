@@ -2415,7 +2415,7 @@ async function replayResumed({ plan, version }) {
   const t = `${(report.ms / 1000).toFixed(1)} s`;
   statusEl.textContent = report.diverged.length
     ? `Recreated version ${version}, with differences: ${report.diverged.slice(0, 3).map((d) => (d.n ? `run ${d.n}: ` : "") + d.reason).join("; ")}${report.diverged.length > 3 ? "; …" : ""}`
-    : `Recreated the session of version ${version}: ${report.runs} run${report.runs === 1 ? "" : "s"} replayed in ${t}, identical to the original`;
+    : `Recreated the session of version ${version}: ${report.runs} run${report.runs === 1 ? "" : "s"} replayed in ${t}, identical to the original${plan.warnings?.length ? `, but ${plan.warnings.join("; ")}` : ""}`;
   announce(statusEl.textContent);
   window.sagebrush.replayReport = report;
 }
@@ -2694,10 +2694,14 @@ modeEl.onchange = (e) => {
 };
 // Run all and Stop: one shows, by whether a cell is running or waiting to
 const runallBtn = $("#runall"), stopBtn = $("#stop");
+let fitBar;
 const showBusy = () => {
   const busy = !!document.querySelector("#cells .cell.running, #cells .cell.queued");
+  const switching = runallBtn.hidden !== busy;
   runallBtn.hidden = busy;
   stopBtn.hidden = !busy;
+  // Run all is wider than Stop. Fit it before a reader can see the toolbar wrap and the cells jump.
+  if (switching) fitBar?.();
 };
 new MutationObserver(showBusy).observe($("#cells"), { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });
 
@@ -4228,7 +4232,7 @@ function menuOf(btn, menu) {
     if (narrow.matches || root.classList.contains("phone")) return;
     for (const step of ["fit1", "fit2"]) { if (oneRow()) return; bar.classList.remove("fit1", "fit2"); bar.classList.add(step); }
   };
-  const fitBar = () => {
+  fitBar = () => {
     if (shifted) { shifted.style.marginLeft = ""; shifted = null; }
     fit();
     room();

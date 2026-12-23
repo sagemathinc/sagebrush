@@ -21,12 +21,15 @@
 //                    reproducible randomness is off)
 //   {type: "run", id: sid:n, sid, n, kind: "code" | "interact", at (the
 //    version when it was asked for), atAutosave?, cell?, code?, src (hash of the code),
-//    mode, repl?, iid?, values?, t, ms, out (hash of its output), clock?,
+//    mode, repl?, iid?, values?, unkept?, t, ms, out (hash of its output), clock?,
 //    overflow?, status?: "interrupted", foreign?, reads?}   (foreign: another
 //    notebook's run in the same interpreter, its code inline; reads: the
 //    versions of the page's files whose own bytes it read, web/shims/fs.ts
 //    origins ("s:<path>": one its session started with; else a file
 //    record's tok): a bundle carries only those, notebook/bundle-blobs.mjs)
+//                    (unkept: an interact's controls not journaled in full,
+//                    {name: "password" (kept as "") | "upload" (each file's
+//                    content kept as "")})
 //   {type: "file", id: sid:n, sid, n, t, path, hash | null, tok?}   a file put or deleted (tok: that version's)
 //
 // A run's code is the cell's input at version `at` (or `code`, for the
@@ -465,6 +468,7 @@ export class NotebookHistory extends PatchHistory {
     const last = runs.reduce((m, r) => Math.max(m, r.n), -1);
     const evs = [...runs.map((r) => ({ n: r.n, run: r })), ...files.filter((f) => f.n < last || runs.length === 0).map((f) => ({ n: f.n, file: f }))].sort((a, b) => a.n - b.n);
     const docs = new Map();
+    const unkept = {}; // (the runs whose password or uploaded files were not kept: one warning each names them)
     for (const e of evs) {
       if (e.file) { plan.events.push(e); continue; }
       const r = e.run;
@@ -476,10 +480,14 @@ export class NotebookHistory extends PatchHistory {
       if (r.kind === "code" && (code === undefined || (r.src && textHash(code) !== r.src))) plan.blocking.push(`the code of run ${r.n} is not in the history`);
       if (r.status === "interrupted") plan.blocking.push(`run ${r.n} was interrupted`);
       if (r.overflow) plan.warnings.push(`run ${r.n} read the clock too often to be replayed exactly`);
+      for (const kind of new Set(Object.values(r.unkept ?? {}))) (unkept[kind] ??= []).push(r.n);
       plan.events.push({ run: r, code });
       plan.runs++;
       plan.ms += r.ms ?? 0;
     }
+    const which = (ns) => `${ns.length === 1 ? "run" : "runs"} ${ns.join(", ")} ${ns.length === 1 ? "is" : "are"}`;
+    if (unkept.password) plan.warnings.push(`a password typed in a control isn't kept: ${which(unkept.password)} replayed with it empty`);
+    if (unkept.upload) plan.warnings.push(`the bytes of an uploaded file aren't kept: ${which(unkept.upload)} replayed with the file empty`);
     plan.blocking = [...new Set(plan.blocking)];
     plan.warnings = [...new Set(plan.warnings)];
     return plan;

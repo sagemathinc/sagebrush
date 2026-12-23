@@ -12,6 +12,11 @@
   "owner": "notebook/kernel",
   "row": "src-17"
  },
+ "src/notebook-session.ts ::  :: import { DISPLAY_ENVELOPE, displayCost, UPDATE_MAX_BYTES } from \"./output-cost\"; #0": {
+  "class": "none",
+  "owner": "notebook/kernel",
+  "reason": "Import of the shared redraw budget. The guard is registered at its definition."
+ },
  "src/notebook-session.ts :: aboveOf :: return m.above.filter((k: unknown): k is string => typeof k === \"string\" && /^[A-Za-z0-9]{1,128}$/.test(k)).slice(0, MAX_ABOVE); #0": {
   "class": "1",
   "disposition": {
@@ -72,5 +77,13 @@
   "class": "1",
   "owner": "notebook/kernel",
   "row": "src-17"
+ },
+ "src/notebook-session.ts :: update :: if (spec.length > UPDATE_MAX_BYTES) return true; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "notebook/kernel",
+  "reason": "a widget's redraw message (lib/ipywidgets update host op): a protocol guard on one control's description, not output; a real control's spec is a few hundred bytes, so 256 KiB refuses only a runaway one"
  }
 }
