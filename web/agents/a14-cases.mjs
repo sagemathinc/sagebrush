@@ -1985,9 +1985,10 @@ export async function runA14({ site, ok, want = () => true }) {
     await seedNext(P, THREE);
     const Q = await B.tab({ retry: true });
     await openNext(Q, "ui=next&chat=one");
-    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("__slowOnce")) { sessionStorage.setItem("__slowOnce", "1"); ${SLOW_WS_OPEN(3000, 1, "sagebrush-agents-chats")}; ${WATCH_WRITES}; }` });
+    // (both opens: the early read's, in the page's head, and the store's own, by when the page listens)
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("__slowOnce")) { sessionStorage.setItem("__slowOnce", "1"); ${SLOW_WS_OPEN(3000, 2, "sagebrush-agents-chats")}; ${WATCH_WRITES}; }` });
     void P.send("Page.navigate", { url: `${site}/agents/?ui=next&chat=two` }).catch(() => {});
-    await P.until(`window.__slowWs?.made > 0 && location.pathname === "/agents/"`);
+    await P.until(`window.__slowWs?.made > 1 && location.pathname === "/agents/"`);
     await markDoc(P);
     const early = await P.ev(`(${HIDE}, window.__writes.length = 0, window.__slowWs.answered === 0 && !window.__sbChatStore)`);
     await naming(Q, "two");
@@ -2068,7 +2069,7 @@ export async function runA14({ site, ok, want = () => true }) {
       const enc = new TextEncoder(), dec = new TextDecoder(), F = (window.__far = { t: "first", v: 1, fail: false }), subs = new Set();
       const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join("");
       const loc = { id: "machine:test", label: "Test machine", kind: "machine", caps: {}, writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
-        list: async (dir) => (dir === "/" ? [{ path: "/notes.md", kind: "file", size: F.t.length, mtime_ms: 0, version: String(F.v) }] : []),
+        list: async (dir) => (dir === "/" ? [{ path: "/notes.txt", kind: "file", size: F.t.length, mtime_ms: 0, version: String(F.v) }] : []),
         read: async () => ({ bytes: enc.encode(F.t), version: String(F.v), sha256: await sha(F.t) }),
         versions: async (ps) => ps.map((p) => ({ path: p, version: String(F.v) })),
         async writeIfUnchanged(p, bytes, base) { if (F.fail) throw new Error("offline"); if ((await sha(F.t)) !== base) return { conflict: true, current: { version: String(F.v), sha256: await sha(F.t) } }; F.t = dec.decode(bytes); F.v++; return { ok: true, version: String(F.v), sha256: await sha(F.t) }; },
@@ -2077,7 +2078,7 @@ export async function runA14({ site, ok, want = () => true }) {
       R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f();
       return true;
     })()`);
-    const row = `[...document.querySelectorAll('#side-files-body .ft-row[data-place="machine:test"]')].find((r) => r.querySelector('.ft-name')?.textContent === "notes.md")`;
+    const row = `[...document.querySelectorAll('#side-files-body .ft-row[data-place="machine:test"]')].find((r) => r.querySelector('.ft-name')?.textContent === "notes.txt")`;
     await P.until(`!!${row}`);
     await P.ev(`(${row}.click(), true)`);
     const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null && /Edit/.test(b.textContent))`;
@@ -2282,9 +2283,9 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.ev(`(localStorage.setItem("sb-ui", "next"), true)`);
     await pair(P, A, site, "page");
     await sleep(500);
-    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("__slowOnce")) { sessionStorage.setItem("__slowOnce", "1"); ${SLOW_WS_OPEN(3000, 1, "sagebrush-agents-chats")}; }` });
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("__slowOnce")) { sessionStorage.setItem("__slowOnce", "1"); ${SLOW_WS_OPEN(3000, 2, "sagebrush-agents-chats")}; }` });
     void P.send("Page.reload", {}).catch(() => {});
-    await P.until(`window.__slowWs?.made > 0`);
+    await P.until(`window.__slowWs?.made > 1`);
     await markDoc(P);
     await P.ev(`(${HIDE}, true)`);
     await sleep(100);
