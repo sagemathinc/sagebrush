@@ -1460,6 +1460,7 @@ class Polynomial:
     def __getitem__(self, i):
         if isinstance(i, slice):
             return _polynomial_slice(self, i)
+        i = _parents.coefficient_index(i)
         return self._out(self._c[i] if 0 <= i < len(self._c) else 0)
 
     def __len__(self):

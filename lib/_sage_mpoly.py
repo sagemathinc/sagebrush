@@ -11,6 +11,7 @@ GF(q).  Over QQ and ZZ the arithmetic (+, -, *, ^, ==) is done by the Rust
 engine (engine/mpoly): such a polynomial may hold only the engine's bytes,
 and its dict is made when something asks for it."""
 
+import _parents
 from fractions import Fraction as _F
 import math
 
@@ -5809,6 +5810,9 @@ class MPolynomialIdeal:
             sage: R.<x,y,z> = QQ[]; R.ideal(x^2, y^2, z^2, x*y*z).normal_basis()
             [y*z, x*z, z, x*y, y, x, 1]
         """
+        if _limit is not None:
+            # (an integer: a polynomial has an order with one too, and would be no limit at all)
+            _limit = _parents.coefficient_index(_limit)
         self._over_field("normal_basis")
         G = self._groebner()
         R = self._ring

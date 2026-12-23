@@ -8,6 +8,7 @@ A series is x^v (c_0 + c_1 x + ...) + O(x^prec), stored as the valuation v,
 the coefficients c_i (c_0 nonzero) and the absolute precision prec (None for
 an exact element, a polynomial)."""
 
+import _parents
 from fractions import Fraction as _F
 
 
@@ -1124,6 +1125,8 @@ class Series:
         L = self.list()
         if n is None:
             n = self._prec if self._prec is not None else len(L)
+        else:
+            n = _parents.coefficient_index(n)
         return (L + [_out(self._R._zero())] * n)[:n]
 
     def coefficients(self):
@@ -1163,6 +1166,11 @@ class Series:
         if isinstance(n, slice):
             return self._slice(n)
         if not isinstance(n, int) and type(n).__name__ != "Integer" and not (type(n).__name__ == "Rational" and n.denominator() == 1):
+            if hasattr(type(n), "_order"):
+                # (a polynomial, an element of a finite field, a complex number: ordered, but no place in the series)
+                if hasattr(type(n), "degree") and hasattr(type(n), "leading_coefficient"):
+                    raise IndexError("coefficient not known")
+                raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(n))
             # (as Sage: an index past the terms, before the first or after the last, is 0, x[3/2] and
             # x[1.5]; among them it must be an integer; truncated, x[3/2] was the coefficient of x)
             if self._prec is not None and n >= self._prec:

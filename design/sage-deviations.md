@@ -603,6 +603,20 @@ Here `c` is the generator of `NumberField(x^3 - 2, 'c')`, `t` that of the polyno
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
 
+## Symbolic ranges whose length has to be simplified
+
+`srange` and `[a..b]` count their steps first: (stop - start)/step, rounded up. With a symbolic end Sage 10.10 takes the float
+of that quotient as it stands, and stops if a variable is still in it. Sagebrush simplifies the quotient first, as a rational
+function, so a range of three steps isn't refused for the way its ends are written. A length that does depend on a variable is
+a `TypeError` in both.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `len(srange(x*(x + 1), 4*x^2 + 4*x, x^2 + x))` | `TypeError` | `3` |
+| `srange(0, x)` | `TypeError` | `TypeError` |
+
+Pinned by `test/sage-deviations.test.ts`.
+
 ## Modular forms: equal forms and forms of other levels
 
 | Input | Sage 10.10 | Sagebrush | Why |

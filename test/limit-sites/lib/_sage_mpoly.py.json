@@ -126,10 +126,20 @@
   "class": "coverage",
   "owner": "ideals/varieties"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: _limit = _parents.coefficient_index(_limit) #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "the argument must be an integer: a type check, no cap"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
   "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: if _limit is not None: #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "the argument must be an integer: a type check, no cap"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis.rec :: if _limit is not None and len(out) > _limit: #0": {
   "class": "2+3",

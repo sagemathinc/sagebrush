@@ -218,6 +218,7 @@ class _TowerPolynomial:
             if i.start is not None or i.step is not None:
                 raise IndexError("polynomial slicing with a start or step is not defined")
             return _TowerPolynomial(self._ring, self._c[:max(0, i.stop)] if i.stop is not None else self.list())
+        i = _parents.coefficient_index(i)
         return self._c[i] if 0 <= i < len(self._c) else self.base_ring()(0)
 
     def leading_coefficient(self):

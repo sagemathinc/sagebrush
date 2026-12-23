@@ -22,17 +22,39 @@ _COUNTED = frozenset((
 
 
 def _counted(vals):
-    """vals in their common parent if a complex number, an element of a finite field or a polynomial is among
-    them, else None.  These have an order that isn't the real line's: counting up until an end is passed may
+    """vals in their common parent if a complex number, an element of a finite field, a polynomial or a symbolic
+    expression with a variable is among them, else None.  These have an order that isn't the real line's: counting up until an end is passed may
     never stop, so the number of steps is found first, as in Sage."""
-    if not any(type(v).__name__ in _COUNTED for v in vals):
+    if not any(type(v).__name__ in _COUNTED or type(v).__name__ == "Expression" and v.variables() for v in vals):
         return None
+    fields = [v.parent() for v in vals if type(v).__name__.startswith("Complex")]
     if any(type(v).__name__ == "Expression" for v in vals):
-        # (I and its multiples are symbolic here, numbers of CC beside one in Sage)
-        fields = [v.parent() for v in vals if type(v).__name__.startswith("Complex")]
-        return [fields[0](v) for v in vals] if fields else None
+        # (a + b*I with rational a and b is symbolic here, but in Sage a number that a complex field beside it takes;
+        # anything else symbolic makes the range symbolic, so that pi stays pi)
+        from sage_all import SR
+        if not fields or not all(_is_gaussian(v) for v in vals if type(v).__name__ == "Expression"):
+            return [SR(v) for v in vals]
+        C = min(fields, key=lambda F: F.precision())
+        vals = [C(v) if type(v).__name__ == "Expression" else v for v in vals]
+    if fields:
+        low = min((v.parent() for v in vals if type(v).__name__ in ("RealNumber", "RealNumberMP")),
+                  key=lambda F: F.precision(), default=None)
+        if low is not None and low.precision() < min(F.precision() for F in fields):
+            from sage_all import ComplexField
+            C = ComplexField(low.precision())
+            vals = [C(v) for v in vals]
     zero = sum((v * 0 for v in vals[1:]), vals[0] * 0)
     return [v + zero for v in vals]
+
+
+def _is_gaussian(x):
+    """Whether the symbolic x is a + b*I with rational a and b."""
+    from sage_all import QQ
+    try:
+        QQ(x.real()), QQ(x.imag())
+        return True
+    except (TypeError, ValueError, ArithmeticError, RuntimeError):
+        return False
 
 
 def _count(start, stop, step):
@@ -41,6 +63,10 @@ def _count(start, stop, step):
     if not step:
         raise ValueError("step argument must not be zero")
     name = type(start).__name__
+    if name == "Expression":
+        q = _symbolic_float((stop - start) / step)
+        n = _m.ceil(q - 1e-5)
+        return n, abs(q - n) <= 1e-5
     if name.startswith("Complex"):
         q = (stop - start) / step
         re, im = q.real(), q.imag()
@@ -51,15 +77,37 @@ def _count(start, stop, step):
         n = -int((_Fraction(1, 10 ** 5) - _exact(re)) // 1)
         return n, abs(_exact(re) - n) <= _Fraction(1, 10 ** 5)
     R = start.parent()
-    if name in ("FiniteFieldElement", "PolynomialInexact", "Polynomial_padic") or (
+    if name not in _COUNTED or name in ("FiniteFieldElement", "PolynomialInexact", "Polynomial_padic") or (
             name == "Polynomial_ff" and not R.base_ring().is_field()):
         raise TypeError("a range over %r has no length" % (R,))
     n = -((start - stop) // step)
     if n.degree() > 0:
         raise TypeError("cannot convert nonconstant polynomial")
     from sage_all import ZZ
-    n = int(ZZ(n.constant_coefficient()))
+    n = n.constant_coefficient()
+    if type(n).__name__ == "FiniteFieldElement":
+        n = _prime_int(n)
+    n = int(ZZ(n))
     return n, start + n * step == stop
+
+
+def _symbolic_float(q):
+    """The float of a symbolic number of steps: a TypeError if it isn't a real number, as for t in srange(0, t, pi)."""
+    try:
+        q = float(q)
+    except TypeError:
+        q = float(q.simplify_rational())
+    if abs(q) == _m.inf:
+        raise OverflowError("cannot convert float infinity to integer")
+    return q
+
+
+def _prime_int(x):
+    """The least integer n >= 0 that x is in its finite field."""
+    c = x.polynomial().list() if x.parent().degree() > 1 else [x]
+    if len(c) > 1:
+        raise TypeError("not in prime subfield")
+    return int(c[0]) if c else 0
 
 
 def _exact(x):
@@ -74,6 +122,8 @@ def _counted_range(start, stop, step):
 
         sage: t = ZZ['t'].gen(); srange(0, 3*t, t), srange(CC(0), CC(0, 2), I)
         ([0, t, 2*t], [0.000000000000000, 1.00000000000000*I])
+        sage: srange(0, pi*t, t), srange(CC(0), pi, pi/2), [x, 2*x..4*x]
+        ([0, t, 2*t, 3*t], [0.000000000000000, 1/2*pi], [x, 2*x, 3*x, 4*x])
         sage: srange(t)
         Traceback (most recent call last):
         ...
@@ -92,9 +142,9 @@ def _steps(x, step, n):
         x = x + step
 
 
-def _segment(start, end, step):
+def _segment(start, end, step, counted):
     # start, start + step, ... up to end, inclusive when it is hit
-    if type(start).__name__ in _COUNTED:
+    if counted:
         n, hit = _count(start, end, step)
         return list(_steps(start, step, n)) + ([end] if hit and n >= 0 else [])
     if step == 0:
@@ -159,7 +209,7 @@ def _ellipsis(args, step, infinite):
                 start = start + cur
             return out, (start, cur)
         end = args[i + 1]
-        seg = _segment(start, end, cur)
+        seg = _segment(start, end, cur, counted is not None)
         if shared and hit and seg:
             seg = seg[1:]
         out.extend(seg)

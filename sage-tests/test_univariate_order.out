@@ -577,3 +577,230 @@ pair 93 | (1.00000000000000 < +Infinity, 1.00000000000000 <= +Infinity, 1.000000
 pair 94 | (1.0000000000000000000000000000 < +Infinity, 1.0000000000000000000000000000 <= +Infinity, 1.0000000000000000000000000000 > +Infinity, 1.0000000000000000000000000000 >= +Infinity, +Infinity < 1.0000000000000000000000000000, +Infinity <= 1.0000000000000000000000000000, +Infinity > 1.0000000000000000000000000000, +Infinity >= 1.0000000000000000000000000000)
 pair 95 | TypeError
 range by I | ([0.000000000000000, 1.00000000000000*I], [0.000000000000000, 1.00000000000000*I, 2.00000000000000*I, 3.00000000000000*I])
+later 0 | TypeError
+later 1 | TypeError
+later 2 | TypeError
+later 3 | OverflowError
+later 4 | ([0, 1, 2, 3, t], ['Univariate Polynomial Ring in t over Integer Ring'])
+later 5 | ([0, 1, 2, 3, t, +Infinity], ['Symbolic Ring'])
+later 6 | ([t, 2*t, 3*t, 4*t, 5*t, +Infinity], ['Symbolic Ring'])
+later 7 | ([t, 2*t, 3*t, 4*t, 5*t, pi], ['Symbolic Ring'])
+later 8 | TypeError
+later 9 | TypeError
+later 10 | TypeError
+later 11 | TypeError
+later 12 | ([0.000000000000000, 1, 2, 3, +Infinity], ['Symbolic Ring'])
+later 13 | ([0.000000000000000, 1, 2, 3, pi], ['Symbolic Ring'])
+later 14 | ([0.000000000000000, 1, 2, 3], ['Symbolic Ring'])
+later 15 | OverflowError
+later 16 | ([0.000000000000000, 1/2*pi, pi, 3/2*pi, 2*pi], ['Symbolic Ring'])
+later 17 | TypeError
+later 18 | ([0.000000000000000, 0.500000000000000*I, 1.00000000000000*I], ['Complex Field with 53 bits of precision'])
+later 19 | TypeError
+later 20 | ([0.000000000000000, 1.00000000000000*I, 2.00000000000000*I, 3.00000000000000*I], ['Complex Field with 53 bits of precision'])
+later 21 | TypeError
+later 22 | TypeError
+later 23 | OverflowError
+later 24 | ([0.000000000000000, 1/2*pi, pi, 3/2*pi], ['Symbolic Ring'])
+later 25 | True
+later 26 | ([0.0, 1/2*pi, pi, 3/2*pi], ['Symbolic Ring'])
+later 27 | ([0.000000000000000, I, 2*I, 3*I], ['Symbolic Ring'])
+later 28 | ([0.000000000000000, 1.00000000000000*I, 2.00000000000000*I], ['Complex Field with 53 bits of precision'])
+later 29 | ([0.000000000000000, 1.00000000000000 + 1.00000000000000*I, 2.00000000000000 + 2.00000000000000*I], ['Complex Field with 53 bits of precision'])
+later 30 | ([1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000], ['Symbolic Ring'])
+later 31 | ([0.000000000000000, sqrt(2), 2*sqrt(2)], ['Symbolic Ring'])
+later 32 | ([0.000000000000000, 1.00000000000000*I, 2.00000000000000*I], ['Complex Field with 53 bits of precision'])
+later 33 | ([0.00000000000000000000000, 1.0000000000000000000000*I, 2.0000000000000000000000*I], ['Complex Field with 80 bits of precision'])
+later 34 | ([0.00000, 1.0000, 2.0000], ['Complex Field with 20 bits of precision'])
+later 35 | ([0.000000000000000, 1.00000000000000, 2.00000000000000], ['Complex Field with 53 bits of precision'])
+later 36 | ([0.000000000000000, 1.00000000000000, 2.00000000000000], ['Complex Field with 53 bits of precision'])
+later 37 | ([0.000000000000000, 1.00000000000000, 2.00000000000000], ['Complex Field with 53 bits of precision'])
+later 38 | ([0.000000000000000, 1.50000000000000], ['Complex Field with 53 bits of precision'])
+later 39 | ([0, t, 2*t, 3*t], ['Symbolic Ring'])
+later 40 | ([0, t, 2*t, 3*t], ['Symbolic Ring'])
+later 41 | ([0, t, 2*t, 3*t], ['Univariate Polynomial Ring in t over Integer Ring'])
+later 42 | ([0, t, 2*t], ['Symbolic Ring'])
+later 43 | ([0, t, 2*t, 3*t], ['Symbolic Ring'])
+later 44 | TypeError
+later 45 | TypeError
+later 46 | TypeError
+later 47 | TypeError
+later 48 | TypeError
+later 49 | OverflowError
+later 50 | OverflowError
+later 51 | ([0, 1/2*pi*t, pi*t, 3/2*pi*t], ['Symbolic Ring'])
+later 52 | ([t, 2*t, 3*t], ['Symbolic Ring'])
+later 53 | TypeError
+later 54 | TypeError
+later 55 | TypeError
+later 56 | TypeError
+later 57 | TypeError
+later 58 | ([0, t, 2*t], ['Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field'])
+later 59 | ([0, t, 2*t, 3*t], ['Symbolic Ring'])
+later 60 | ArithmeticError
+later 61 | ([0, s*t, 2*s*t], ['Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field'])
+later 62 | ([0, 1], ['Univariate Polynomial Ring in t over Finite Field in a of size 3^2'])
+later 63 | TypeError
+later 64 | ([0, t], ['Univariate Polynomial Ring in t over Finite Field in a of size 3^2'])
+later 65 | TypeError
+later 66 | ([0, 1, 2], ['Univariate Polynomial Ring in t over Finite Field in a of size 3^2'])
+later 67 | ([0, t, 2*t], ['Univariate Polynomial Ring in t over Number Field in d with defining polynomial x^2 - 2 with d = 1.414213562373095?'])
+later 68 | TypeError
+later 69 | TypeError
+later 70 | TypeError
+later 71 | TypeError
+later 72 | TypeError
+later 73 | TypeError
+later 74 | ([0, t, 2*t], ['Univariate Polynomial Ring in t over Algebraic Field'])
+later 75 | TypeError
+later 76 | TypeError
+later 77 | TypeError
+later 78 | TypeError
+later 79 | TypeError
+later 80 | TypeError
+later 81 | ([t, t + 1, t + 2, t + 3, t + 4, t + 5, t + 6, t + 7], ['Univariate Polynomial Ring in t over Integer Ring'])
+later 82 | ([0, t, 2*t, 3*t, 4*t, 5*t, 6*t, 7*t], ['Univariate Polynomial Ring in t over Integer Ring'])
+later 83 | ([0, t, 2*t, 3*t], ['Symbolic Ring'])
+later 84 | TypeError
+later 85 | TypeError
+later 86 | TypeError
+later 87 | TypeError
+later 88 | TypeError
+later 89 | TypeError
+later 90 | TypeError
+later 91 | TypeError
+later 92 | TypeError
+later 93 | TypeError
+later 94 | TypeError
+later 95 | TypeError
+later 96 | TypeError
+later 97 | TypeError
+later 98 | 3
+later 99 | 1
+later 100 | TypeError
+later 101 | TypeError
+later 102 | TypeError
+later 103 | 1
+later 104 | 0
+later 105 | TypeError
+later 106 | TypeError
+later 107 | TypeError
+later 108 | TypeError
+later 109 | TypeError
+later 110 | 3
+later 111 | TypeError
+later 112 | TypeError
+later 113 | TypeError
+later 114 | 3
+later 115 | TypeError
+later 116 | TypeError
+later 117 | 0
+later 118 | 3
+later 119 | TypeError
+later 120 | TypeError
+later 121 | TypeError
+later 122 | TypeError
+later 123 | TypeError
+later 124 | TypeError
+later 125 | TypeError
+later 126 | 1
+later 127 | TypeError
+later 128 | TypeError
+later 129 | TypeError
+later 130 | TypeError
+later 131 | TypeError
+later 132 | TypeError
+later 133 | TypeError
+later 134 | TypeError
+later 135 | TypeError
+later 136 | TypeError
+later 137 | TypeError
+later 138 | TypeError
+later 139 | TypeError
+later 140 | TypeError
+later 141 | TypeError
+later 142 | TypeError
+later 143 | TypeError
+later 144 | TypeError
+later 145 | TypeError
+later 146 | TypeError
+later 147 | IndexError
+later 148 | TypeError
+later 149 | TypeError
+later 150 | TypeError
+later 151 | 0
+later 152 | TypeError
+later 153 | 0
+later 154 | IndexError
+later 155 | 0
+later 156 | IndexError
+later 157 | TypeError
+later 158 | TypeError
+later 159 | TypeError
+later 160 | TypeError
+later 161 | t^2 + 3*t + 1
+later 162 | IndexError
+later 163 | TypeError
+later 164 | TypeError
+later 165 | TypeError
+later 166 | TypeError
+later 167 | True
+later 168 | TypeError
+later 169 | TypeError
+later 170 | True
+later 171 | TypeError
+later 172 | ValueError
+later 173 | TypeError
+later 174 | TypeError
+later 175 | TypeError
+later 176 | ([x, x + 1, x + 2], ['Symbolic Ring'])
+later 177 | ([0, x, 2*x], ['Symbolic Ring'])
+later 178 | ([0, 1/2*pi*x, pi*x, 3/2*pi*x], ['Symbolic Ring'])
+later 179 | TypeError
+later 180 | OverflowError
+later 181 | ([], [])
+later 182 | ([x + 3, x + 2, x + 1], ['Symbolic Ring'])
+later 183 | TypeError
+later 184 | TypeError
+later 185 | ([0, x/y, 2*x/y], ['Symbolic Ring'])
+later 186 | TypeError
+later 187 | ([x, x + 1, x + 2, x + 3], ['Symbolic Ring'])
+later 188 | ([x, x + 2, x + 4, x + 6], ['Symbolic Ring'])
+later 189 | ([x + 3, x + 2, x + 1, x], ['Symbolic Ring'])
+later 190 | ([0, x, 2*x, 3*x], ['Symbolic Ring'])
+later 191 | ([0, x, 2*x, 3*x], ['Symbolic Ring'])
+later 192 | ([x, x + 1, x + 2, x + 3, y], ['Symbolic Ring'])
+later 193 | ([1, 2, 3, x], ['Symbolic Ring'])
+later 194 | ([1, 2, 3, x, x + 1, x + 2], ['Symbolic Ring'])
+later 195 | ([1, 2, 3, x, +Infinity], ['Symbolic Ring'])
+later 196 | OverflowError
+later 197 | ([x, x + 1, x + 2, x + 3, x + 4, x + 5, x + 6, x + 7], ['Symbolic Ring'])
+later 198 | TypeError
+later 199 | ([x, x + 1, x + 2], ['Symbolic Ring'])
+later 200 | ([1, 2, 3], ['Symbolic Ring'])
+later 201 | TypeError
+later 202 | ([0, I*x, 2*I*x], ['Symbolic Ring'])
+later 203 | ValueError
+later 204 | ([0, 1/2*x, x], ['Symbolic Ring'])
+later 205 | ([t^2 + t, 2*t^2 + 2*t, 3*t^2 + 3*t], ['Symbolic Ring'])
+later 206 | ([t, 2*t, 3*t], ['Symbolic Ring'])
+later 207 | ([t, 2*t, 3*t], ['Symbolic Ring'])
+later 208 | TypeError
+later 209 | ([0.000000000000000, x, 2*x], ['Symbolic Ring'])
+later 210 | TypeError
+later 211 | ([0, x, 2*x], ['Symbolic Ring'])
+later 212 | ([0, x], ['Symbolic Ring'])
+later 213 | ([0, x, 2.00000100000000*x], ['Symbolic Ring'])
+later 214 | ([0.000000000000000, 1.00000000000000, 2.00000100000000], ['Complex Field with 53 bits of precision'])
+later 215 | TypeError
+later 216 | ([0.000000000000000, 0.333333333333333*I], ['Complex Field with 53 bits of precision'])
+later 217 | ([0.0, 1.0*I, 2.0*I], ['Complex Double Field'])
+later 218 | ([0.000000000000000, 1.00000000000000 + 0.166666666666667*I, 2.00000000000000 + 0.333333333333333*I], ['Complex Field with 53 bits of precision'])
+later 219 | ([2], ['Symbolic Ring'])
+later 220 | ([0, 2*x, x], ['Symbolic Ring'])
+later 221 | 4*x + 6
+later 222 | ([t, t + 1, t + 2, 5], ['Symbolic Ring'])
+later 223 | TypeError
+later 224 | TypeError
+later 225 | 3*t^2 + 6
+later 226 | 2*t^2 + t + a

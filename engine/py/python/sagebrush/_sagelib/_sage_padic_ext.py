@@ -1619,7 +1619,7 @@ class Polynomial_padic:
             if c[-1] is None:
                 c[-1] = self._R._base(0)
             return Polynomial_padic(self._R, c)
-        c = self._coeff(int(i))
+        c = self._coeff(_parents.coefficient_index(i))
         return self._R._base(0) if c is None else c
 
     def __iter__(self):

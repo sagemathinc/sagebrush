@@ -303,6 +303,25 @@ def order_methods():
             lambda self, other: self._order(other, _op.gt), lambda self, other: self._order(other, _op.ge))
 
 
+def coefficient_index(i):
+    """i as the exponent of a coefficient: an integer, or what stands for one (4/2, an element of Zmod(n)), as in
+    Sage.  Anything else is a TypeError: a polynomial, which can be compared with 0 too, is no exponent.
+
+    EXAMPLES::
+
+        sage: R.<t> = QQ[]; f = t^2 + 3*t; f[1], f[4/2], f[-1], f[5]
+        (3, 1, 0, 0)
+        sage: f[t]
+        Traceback (most recent call last):
+        ...
+        TypeError: 'Polynomial' object cannot be interpreted as an integer
+    """
+    if type(i).__name__ == "Expression":
+        from sage_all import ZZ
+        return int(ZZ(i))
+    return i if issubclass(type(i), int) else _op.index(i)
+
+
 def polynomial_order(a, b, op):
     """op (operator.lt, le, gt or ge) of two polynomials given by their coefficients, constant first, none of
     them a leading zero.  As Sage: the larger degree is the larger polynomial (0 counts as a constant), then the

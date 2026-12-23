@@ -222,3 +222,13 @@ test("orders that contradict themselves (Sage 10.10: a > b and b > a) are refuse
   // Sage 10.10's first four lines: (True, True), (True, True), (True, True), (False, True)
   assert.deepEqual(out, ["TypeError", "TypeError", "(False, False)", "(False, False)", "(True, True)"]);
 });
+
+test("a symbolic range whose length needs simplifying is counted (Sage 10.10: TypeError); one that depends on a variable is refused", () => {
+  const src = [
+    "print(len(srange(x*(x + 1), 4*x^2 + 4*x, x^2 + x)))",
+    "try: srange(0, x)",
+    "except TypeError as e: print(e)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, ["3", "unable to simplify to float approximation"]);
+});

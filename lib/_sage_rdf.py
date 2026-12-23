@@ -1688,6 +1688,7 @@ def _numpy(M, dtype=None):
 
 
 def _is_symmetric(M, tol=0):
+    tol = float(tol)
     return M.is_square() and all(abs(complex(M._rows[i][j]) - complex(M._rows[j][i])) <= tol for i in range(M.nrows()) for j in range(M.ncols()))
 
 
