@@ -200,9 +200,9 @@ const boot = (ws, m, o = {}) => bootCloud(ws, { search: "?cloud=" + OLD, device:
   ok(/Its 2 files of unknown size may stay/.test(await askedFor([f("c"), f("d")])), "…two, said as two");
   const far = (name, more) => ({ ...f(name, 7), remote: true, ...more });
   const arriving = await askedFor([far("a")]);
-  ok(/upload its 0 files to it\? Its 1 file that hasn't finished arriving in this browser goes up once it has\. You'll/.test(arriving), "listed from the server, its hash not known yet: not counted as going up now", arriving);
+  ok(/upload its 0 files to it\? Its 1 file that hasn't finished arriving in this browser goes up once it has\. You'll/.test(arriving), "listed from the server, its bytes not here yet: not counted as going up now", arriving);
   const mixed = await askedFor([far("a"), far("b"), far("c", { sha256: "00" }), f("d", 1), far("e", { size: MAX + 1 })]);
-  ok(/upload its 2 files to it\? Its 2 files that haven't finished arriving in this browser go up once they have\. Its 1 file over 64 MiB stays/.test(mixed), "…with its hash known: counted; too big: stays here whatever else", mixed);
+  ok(/upload its 1 file to it\? Its 3 files that haven't finished arriving in this browser go up once they have\. Its 1 file over 64 MiB stays/.test(mixed), "…with its hash known too; too big: stays here whatever else", mixed);
   ok(!/MiB|unknown|arriving/.test(await askedFor([f("a", 1)])), "…none, not mentioned");
 }
 
@@ -339,11 +339,12 @@ for (const [how, o] of [["no", { ask: false }], ["yes, then the passphrase cance
 {
   const ws = fakeWs(), line = {}, asked = [], real = globalThis.fetch;
   let calls = 0;
-  globalThis.fetch = async () => (++calls === 1 ? new Promise(() => {}) : new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: { "content-type": "application/json" } }));
+  let dropped = false;
+  globalThis.fetch = async (_i, n) => (++calls === 1 ? new Promise((_r, no) => n.signal.addEventListener("abort", () => { dropped = true; no(n.signal.reason); })) : new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: { "content-type": "application/json" } }));
   const mountWith = async (vid, host) => { await host.client.read(vid, "config"); return null; };
   const got = await Promise.race([bootCloud(ws, { search: "?cloud=" + OLD, device: "here", mount: line, ask: (q) => { asked.push(q); return true; }, mountWith }).then(() => "opened", (e) => e), tick(8000).then(() => "still waiting")]);
   globalThis.fetch = real;
-  ok(got instanceof Error && got.status === 403 && calls === 2 && /couldn't sync/.test(line.textContent) && asked.length === 0, "access never answered, then refused: the refusal said, not waited for behind the first", { got: String(got), calls, line: line.textContent });
+  ok(got instanceof Error && got.status === 403 && calls === 2 && dropped && /couldn't sync/.test(line.textContent) && asked.length === 0, "access never answered, then refused: the refusal said, not waited for behind the first", { got: String(got), calls, line: line.textContent });
 }
 
 // ---- reopening, the server never answering whether the drive is gone: opened as usual after a bounded wait, not asked

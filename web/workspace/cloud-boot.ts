@@ -130,7 +130,7 @@ type Mounted = { vid: string; sync: VolumeSync };
 
 /** What the person is asked when a volume is gone from the server (deleted elsewhere, or swept): everything in its
  *  folder is still here; how many files would go up to a new drive, which only once they've arrived here (listed from the
- *  account's own sync, their hash not known yet), and what stays only in this browser: files over the per-file limit
+ *  account's own sync, their bytes not fetched yet), and what stays only in this browser: files over the per-file limit
  *  (and, perhaps, those whose size isn't known), notebooks and boards (a drive doesn't sync them yet). */
 export function recreateQuestion(vid: string, n: { files: number; documents: number; large?: number; unknown?: number; arriving?: number } = { files: 0, documents: 0 }): string {
   const files = `${n.files} file${n.files === 1 ? "" : "s"}`;
@@ -166,10 +166,10 @@ export async function recreateVolume(ws: Workspace, gone: string, host: MountHos
   const folder = await ws.stat(cloudFolder(gone));
   if (!folder || folder.kind !== "folder") return null;
   const inside = (await ws.list(folder.path, { recursive: true })).filter((e) => !e.trashed);
-  // (by the size each entry has: a file over the limit isn't sent, and one of unknown size isn't promised; nor one the
-  //  sync leaves out for now (workspaceFiles.list): still remote, without its hash)
+  // (by the size each entry has: a file over the limit isn't sent, and one of unknown size isn't promised; nor one
+  //  whose bytes aren't here yet)
   const n = { files: 0, large: 0, unknown: 0, arriving: 0 };
-  for (const e of inside) if (e.kind === "file") n[e.size !== undefined && e.size > MAX_FILE_BYTES ? "large" : e.remote && !e.sha256 ? "arriving" : e.size === undefined ? "unknown" : "files"]++;
+  for (const e of inside) if (e.kind === "file") n[e.size !== undefined && e.size > MAX_FILE_BYTES ? "large" : e.remote ? "arriving" : e.size === undefined ? "unknown" : "files"]++;
   const documents = inside.filter((e) => e.kind === "notebook" || e.kind === "board").length;
   if (!o.ask(recreateQuestion(gone, { ...n, documents }))) return null;
   let made: string | null = null;
@@ -202,13 +202,15 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     await ws.mkdir("/Cloud"); // keeps an existing folder, refuses a file of that name
     const ask = o.ask ?? ((q: string) => confirm(q));
     const mount = o.mountWith ?? mountCloud;
-    let client = new CloudClient("");
+    // (its requests can be given up: Chrome keeps a second request for the same address waiting behind the first)
+    const giveUp = new AbortController();
+    let client = new CloudClient("", { fetch: (i, n) => fetch(i, { ...n, signal: giveUp.signal }) });
     const host: MountHost = { ...cloudHost(ws, { device: o.device ?? deviceName(), onState, ask }), client };
     const gone = o.gone ?? ((vid: string) => volumeGone(client, vid));
     const goneSoon = async (vid: string) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      // (no answer in time: opened with a client of its own, not one still waiting for the same access)
-      const late = () => { host.client = client = new CloudClient(""); return false; };
+      // (no answer in time: that request given up, and opened with a new client, which asks for access afresh)
+      const late = () => { host.client = client = new CloudClient(""); giveUp.abort(); return false; };
       try { return await Promise.race([gone(vid), new Promise<boolean>((r) => { timer = setTimeout(() => r(late()), GONE_CHECK_MS); })]); }
       finally { clearTimeout(timer); }
     };
