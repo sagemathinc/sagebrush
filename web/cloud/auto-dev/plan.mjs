@@ -199,6 +199,7 @@ export const TOOLING_PATHS = [
   "web/cloud/sync/dev-dbsize-probe.mjs",
   "web/cloud/sync/dev-purge-canary.mjs",
   "web/cloud/sync/dev-delete-probe.mjs",
+  "web/cloud/sync/dev-volume-check.mjs",
   "web/cloud/sync/size-fixture.mts",
   "web/cloud/site/package.json",
   "web/cloud/site/package-lock.json",

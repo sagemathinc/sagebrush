@@ -56,8 +56,9 @@ export const SECRETS = {
   "keys-dev": ["CF_DEV_WORKER_TOKEN"],
   deploy: ["CF_DEV_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY"],
 };
-// The probe of DEV a person dispatches (dev-probe), its lines without comments and blank lines: one node command holds
-// DEV_AUTH_TOKEN, another the read-only repository token; no other secret, no script, no write permission.
+// The probes of DEV a person dispatches (dev-probe), their lines without comments and blank lines: two node commands
+// hold DEV_AUTH_TOKEN, never both in one run, another the read-only repository token; no other secret, no script, no
+// write permission.
 export const DEV_PROBE_JOB = [
   "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe'",
   "    runs-on: ubuntu-24.04",
@@ -76,12 +77,13 @@ export const DEV_PROBE_JOB = [
   "          node-version: \"24.21.0\"",
   "      - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)",
   "        id: dev",
-  "        if: inputs.probe != 'delete-cleanup'",
+  "        if: inputs.probe != 'delete-cleanup' && inputs.probe != 'volume-check'",
   "        env:",
   "          GITHUB_TOKEN: ${{ github.token }}",
   "          REPO: ${{ github.repository }}",
   "        run: node web/cloud/deploy/dev-version.mjs >> \"$GITHUB_OUTPUT\"",
   "      - name: the probe",
+  "        if: inputs.probe != 'volume-check'",
   "        env:",
   "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
   "          OP: ${{ inputs.probe }}",
@@ -89,8 +91,13 @@ export const DEV_PROBE_JOB = [
   "          EXPECT_VERSION: ${{ steps.dev.outputs.version }}",
   "          OUT_DIR: ${{ runner.temp }}/probe",
   "        run: node web/cloud/sync/dev-delete-probe.mjs",
+  "      - name: the cloud volumes' signed-in check",
+  "        if: inputs.probe == 'volume-check'",
+  "        env:",
+  "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
+  "        run: node web/cloud/sync/dev-volume-check.mjs",
   "      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2",
-  "        if: always()",
+  "        if: always() && inputs.probe != 'volume-check'",
   "        with:",
   "          name: dev-probe-${{ github.run_id }}",
   "          path: ${{ runner.temp }}/probe",
@@ -223,7 +230,7 @@ export function check(text, { enabled = false } = {}) {
   // (the probe of DEV: its whole job, to the letter; its two inputs in its own steps only)
   if ((jobs["dev-probe"] ?? []).map(([, l]) => l).filter((l) => l.trim() && !/^ *#/.test(l)).join("\n") !== DEV_PROBE_JOB) fail("job dev-probe isn't exactly DEV_PROBE_JOB");
   // (on the whole text, comments too: Actions substitutes an expression in a run: script's comment as well)
-  if (text.split("inputs.probe").length !== 4) fail("the inputs probe and probe_run are used outside dev-probe's steps");
+  if (text.split("inputs.probe").length !== 8) fail("the inputs probe and probe_run are used outside dev-probe's steps");
   if (text.split("'dev-probe'").length !== 3) fail("the mode dev-probe is named outside plan's and dev-probe's if:");
   // (an input by its own name only: inputs['probe_run'], inputs.*, toJSON(inputs) or the event itself would pass the rules above)
   if (/\binputs\s*\[|\binputs\s*\.\s*\*|\(\s*inputs\s*[,)]|\binputs\s*\}\}|\bgithub\s*(?:\[|\.\s*(?:event\b|\*))|\(\s*github\s*[,)]/.test(text)) fail("the inputs are used other than each by its name");

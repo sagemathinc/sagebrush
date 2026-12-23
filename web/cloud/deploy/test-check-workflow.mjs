@@ -240,6 +240,13 @@ test("dev-probe: exactly its text; another command, secret, permission, runner, 
   refuses(probe(CMD, CMD + "      - run: env\n"), RE);
   refuses(probe(CMD, "        continue-on-error: true\n" + CMD), RE);
   refuses(probe("      deployments: read\n", "      deployments: write\n"), RE);
+  // (the volume check's step: its own command and condition, DEV's token and nothing else)
+  const VOL = "        run: node web/cloud/sync/dev-volume-check.mjs\n";
+  refuses(probe(VOL, "        run: node web/cloud/sync/dev-volume-check.mjs | tee log\n"), RE);
+  refuses(probe("        if: inputs.probe == 'volume-check'\n", ""), RE);
+  refuses(probe("        if: inputs.probe != 'volume-check'\n", ""), RE);
+  refuses(probe("always() && inputs.probe != 'volume-check'", "always()"), RE);
+  refuses(probe(VOL, "          GITHUB_TOKEN: ${{ github.token }}\n" + VOL), RE);
   refuses(probe(" && github.ref == 'refs/heads/master'", ""), RE);
   refuses(probe("github.event_name == 'workflow_dispatch' && ", ""), RE);
   refuses(probe("inputs.mode == 'dev-probe'", "inputs.mode == 'deploy'"), RE);
@@ -348,7 +355,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-delete-probe.mjs", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-delete-probe.mjs", "web/cloud/sync/dev-volume-check.mjs", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }

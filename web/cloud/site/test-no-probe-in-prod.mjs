@@ -49,9 +49,9 @@ const cfg = readFileSync(join(here, "cloudflare.config.ts"), "utf8");
 const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
 const expDev = cfg.indexOf("...(dev ? { SyncDocProbe:"), expEnd = cfg.indexOf("\n", expDev);
 ok(envDev > 0 && envEnd > envDev && expDev > 0 && expEnd > expDev, "the config's two dev branches are where this test expects them");
-// (the delete probe: DEV's bucket is the one it names, and neither of its files names another site or bucket)
+// (the delete probe: DEV's bucket is the one it names, and none of the probes' files names another site or bucket)
 ok(cfg.slice(envDev, envEnd).includes('CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud-dev" })'), "DEV's CLOUD_BUCKET is sagebrush-cloud-dev");
-for (const f of ["dev-delete-probe.ts", "dev-delete-probe.mjs"]) {
+for (const f of ["dev-delete-probe.ts", "dev-delete-probe.mjs", "dev-volume-check.mjs"]) {
   const t = readFileSync(join(here, "../sync", f), "utf8").replace(/\\/g, "");
   ok(t.includes("dev.sagebrush.space") && !/(?<!dev\.)sagebrush\.space|sagebrush-cloud(?!-dev)/.test(t), `${f} names DEV's site and bucket only`);
 }

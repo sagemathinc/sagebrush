@@ -36,7 +36,8 @@
 #     run only; the deploy that follows is the new baseline (gates.mjs, dev-state.mjs prior).
 #   token-check: the DEV credential's pre-live check (Environment dev; GET only; status codes only).
 #   dev-probe: one probe of DEV by a person (Environment dev; no deploy): the inputs probe and probe_run; today the cloud
-#     volumes' delete probe on real R2 (web/cloud/sync/dev-delete-probe.mjs).
+#     volumes' delete probe on real R2 (web/cloud/sync/dev-delete-probe.mjs), or volume-check, their signed-in check: a
+#     scratch account's session of five minutes, ended before the step does (web/cloud/sync/dev-volume-check.mjs).
 # DEV's D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode dev, with the DEV Worker token, every cf output scanned
 # by scan-log.mjs before a line of it is printed), after the attempt record and before cf deploy.  Nothing named
 # (migrations_applied "" or [], a scheduled deploy included): the step does nothing, no cf call and no token use ("no
@@ -87,9 +88,9 @@ on:
         type: boolean
         default: false
       probe:
-        description: "dev-probe only: what to ask DEV (cloud volumes' deletes: run, then check 70 minutes to 40 hours later, then cleanup until it passes)"
+        description: "dev-probe only: what to ask DEV (cloud volumes' deletes: run, then check 70 minutes to 40 hours later, then cleanup until it passes; volume-check: a volume written and read back, signed in as a scratch account)"
         type: choice
-        options: [none, delete-run, delete-check, delete-cleanup]
+        options: [none, delete-run, delete-check, delete-cleanup, volume-check]
         default: none
       probe_run:
         description: "dev-probe only, for delete-check and delete-cleanup: the run id delete-run printed (16 hex digits)"
@@ -566,12 +567,13 @@ jobs:
           node-version: "24.21.0"
       - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)
         id: dev
-        if: inputs.probe != 'delete-cleanup'
+        if: inputs.probe != 'delete-cleanup' && inputs.probe != 'volume-check'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: node web/cloud/deploy/dev-version.mjs >> "$GITHUB_OUTPUT"
       - name: the probe
+        if: inputs.probe != 'volume-check'
         env:
           DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
           OP: ${{ inputs.probe }}
@@ -579,8 +581,13 @@ jobs:
           EXPECT_VERSION: ${{ steps.dev.outputs.version }}
           OUT_DIR: ${{ runner.temp }}/probe
         run: node web/cloud/sync/dev-delete-probe.mjs
+      - name: the cloud volumes' signed-in check
+        if: inputs.probe == 'volume-check'
+        env:
+          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
+        run: node web/cloud/sync/dev-volume-check.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && inputs.probe != 'volume-check'
         with:
           name: dev-probe-${{ github.run_id }}
           path: ${{ runner.temp }}/probe
