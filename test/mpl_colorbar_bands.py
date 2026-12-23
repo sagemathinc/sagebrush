@@ -222,3 +222,25 @@ spots("image, a norm", pic([[5, 5], [5, 5]], norm=Normalize()), **ends)
 spots("image, missing", pic([[5, float("nan")], [5, 5]]), **ends)
 spots("image, alpha", pic([[5, 5], [5, 5]], alpha=.5), **ends)
 spots("image, limits given", pic([[4, 9], [5, 5]], vmin=5, vmax=5), **ends)
+# (the colors a colormap has for missing values, and for those below and above the limits, kept)
+nan, inf = float("nan"), float("inf")
+all3 = ListedColormap(["blue", "white", "red"], bad="black", under="lime", over="orange")
+def pair(kind, u, v, **k):
+    # (u at the lower left and v at the upper right, as an image's cells or as points)
+    def make(ax):
+        if kind == "image":
+            return ax.imshow([[0, v], [u, 0]], cmap=all3, aspect="auto", **k)
+        ax.set_xlim(0, 4); ax.set_ylim(0, 4)
+        return ax.scatter([1, 3, 9], [1, 3, 9], c=[u, v, 0], cmap=all3, s=900, plotnonfinite=True, **k)
+    return make
+near = dict(boundaries=[-1, -.05, .05, 1])
+for kind in ("image", "points"):
+    for name, u, v, k in (("missing", 0, nan, {}), ("infinite", -inf, inf, {}), ("below and above", -3, 3, dict(vmin=0, vmax=0)),
+                          ("missing, below", nan, -3, dict(vmin=0, vmax=0)), ("missing, a norm", nan, 0, dict(norm=Normalize())),
+                          ("missing, alpha", 0, nan, dict(alpha=.5)), ("above, alpha", nan, 3, dict(vmin=0, vmax=0, alpha=.2)),
+                          ("limits kept", nan, 1, {}), ("missing, steps", nan, 3, dict(norm=BoundaryNorm([-1, 0, 1, 2], 3)))):
+        spots("%s, %s" % (kind, name), pair(kind, u, v, **k), **({} if name == "missing, steps" else near))
+def named(ax):
+    return ax.imshow([[0, nan], [0, 0]], cmap="viridis", aspect="auto")
+spots("image, a colormap's name", named, **near)
+spots("points, all missing", lambda ax: (ax.set_xlim(0, 4), ax.set_ylim(0, 4), ax.scatter([1, 3], [1, 3], c=[nan, nan], cmap=all3, s=900, plotnonfinite=True))[2], **near)

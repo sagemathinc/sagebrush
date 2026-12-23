@@ -1814,6 +1814,16 @@ def _css_own_alpha(v):
                                      ("%.6f" % a).rstrip("0").rstrip(".") or "0")
 
 
+def _point_css(vals, t, cmap, alpha=None):
+    """_mapped_css of a scatter's values vals, t of the norm: a missing one (kept by plotnonfinite) in the "bad" color,
+    whatever number the norm gave it (a BoundaryNorm's index, 0 between equal limits)"""
+    out = _mapped_css(t, cmap, alpha)
+    for i, v in enumerate(vals.tolist()):
+        if v != v:
+            out[i] = _mapped_css([math.nan], cmap, alpha[i:i + 1] if getattr(alpha, "ndim", 0) else alpha)[0]
+    return out
+
+
 def _mapped_css(t, cmap, alpha=None):
     """the CSS colors of normalized values t through a colormap object, as drawn: 'none' (no fill) for the
     transparent "bad" color (a value the norm masked, or a map of no colors); alpha, if given, replacing each color's
@@ -4847,9 +4857,10 @@ class Axes:
             mapped, carr = _scatter_c(c, n, c_mappable)
             edgecolors, clear = _first_of_two(edgecolors, alpha, n, clear)  # (after c is read, as matplotlib's)
             if mapped:
-                # (with plotnonfinite, a point at a non-finite position kept, not drawn until its offset is written)
+                # (with plotnonfinite, a point at a non-finite position kept, not drawn until its offset is written, and
+                # one of a value not finite, drawn in the colormap's "bad" color)
                 pnf = bool(kw.get("plotnonfinite"))
-                keep = [(pnf or math.isfinite(float(a)) and math.isfinite(float(b))) and math.isfinite(v)
+                keep = [pnf or math.isfinite(float(a)) and math.isfinite(float(b)) and math.isfinite(v)
                         for a, b, v in zip(xs, ys, carr.tolist())]
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
@@ -4874,7 +4885,7 @@ class Axes:
                 count = {"count": len(kept)}
                 xs = [v if k else math.nan for v, k in zip(xs, keep)]
                 ys = [v if k else math.nan for v, k in zip(ys, keep)]
-                vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
+                vals = np.array([v if math.isfinite(v) else math.nan for v, k in zip(carr.tolist(), keep) if k], dtype=float)
                 _scatter_pairs_refused(edgecolors, n)  # (as matplotlib's collection takes its edges, before its alpha)
                 alpha = check_alpha(alpha)  # (before the norm, as matplotlib's collection is made before it is scaled)
                 # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array; checked before the
@@ -4908,7 +4919,7 @@ class Axes:
                 if kw.get("plotnonfinite") and finite_c.size:
                     # (points at non-finite positions kept, as matplotlib's plotnonfinite: their values in the scaling)
                     nrm.autoscale_None(finite_c)
-                elif carr.size and not vals.size:
+                elif carr.size and not np.isfinite(vals).any():
                     # (every value left out: the norm autoscales as from matplotlib's wholly masked array, 0, its own
                     # adjustments too (TwoSlopeNorm's))
                     nrm.autoscale_None(np.array([0.0]))
@@ -4918,8 +4929,8 @@ class Axes:
                 t = nrm(vals)
                 kept_alpha = alpha[np.array(keep, dtype=bool)] if per_point else alpha
                 colors = [None] * n
-                for i, v in zip(kept, _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()),
-                                                  kept_alpha)):
+                for i, v in zip(kept, _point_css(vals, t if vals.size else vals, _cmap_object(cmap or _default_cmap()),
+                                                 kept_alpha)):
                     colors[i] = v
                 value_array, mapped_by = carr, (nrm, _cmap_object(cmap or _default_cmap()))
                 mapped_t, mapped_cm = (t if vals.size else vals), _cmap_object(cmap or _default_cmap())
@@ -5127,7 +5138,7 @@ class Axes:
                     p.options.update(paint_m(_alpha_values(mapped_alpha)))
                     return
                 new = [None] * n
-                for i, v in zip(kept, _mapped_css(mapped_t, mapped_cm, kept_alpha)):
+                for i, v in zip(kept, _point_css(vals, mapped_t, mapped_cm, kept_alpha)):
                     new[i] = v if alpha is None else _opaque(v)
                 p.options["colors"] = new
                 if face_edges:
@@ -6702,7 +6713,8 @@ class Axes:
                     if t.dtype.kind in "iu":
                         # (a BoundaryNorm's indices: entries of the table, below it the first, above it the last)
                         px = np.asarray(name(t, bytes=True), dtype=np.uint8)
-                        px[bad] = 0
+                        if bad.any():
+                            px[bad] = np.asarray(name(np.array([np.nan]), bytes=True), dtype=np.uint8)[0]
                     else:
                         px = np.asarray(name(np.where(bad, np.nan, t), bytes=True), dtype=np.uint8)
                 elif tab is not None:
@@ -6807,8 +6819,11 @@ class Axes:
                 # (the limits widened by a colorbar: the pixels by them, as matplotlib's cmap(norm(A), bytes=True))
                 t = np.asarray(norm(A if A.dtype.kind == "f" else F))
                 bad = ~np.isfinite(F) | (np.isnan(t) if t.dtype.kind == "f" else False)
-                px = np.array(_cmap_object(art.cmap)(t, bytes=True), dtype=np.uint8)
-                px[bad] = 0
+                map_ = _cmap_object(art.cmap)
+                px = np.array(map_(t, bytes=True), dtype=np.uint8)
+                if bad.any():
+                    # (the colormap's "bad" color, transparent unless it has one)
+                    px[bad] = np.asarray(map_(np.array([np.nan]), bytes=True), dtype=np.uint8)[0]
                 if alpha is not None:
                     px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
                 prim._px, prim.href = px, _png_url(px)
