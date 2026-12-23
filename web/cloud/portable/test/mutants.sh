@@ -96,6 +96,9 @@ mutant older-index-not-read alarms:renamed '    this.index.run("INSERT INTO obje
 mutant older-index-entry-kept alarms:renamed '    this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name);' ''
 mutant no-startup-discovery alarms:overdue '  start(): void {
     this.schedule();' '  start(): void {'
+mutant index-error-ends-the-process alarm-index '      this.indexFailed(e);' '      throw e;'
+mutant index-error-not-tried-again alarm-index '    this.timer = setTimeout(() => void this.fire(), INDEX_RETRY_MS);' ''
+mutant index-tried-again-after-a-disk-error alarm-index 'if (this.closed || gate()?.poisoned) return;' ''
 mutant stub-not-gated contract:outbound '      caller?.beforeOutbound(what);
       const actor = await this.get(cls, name);' '      const actor = await this.get(cls, name);'
 # (the server entry)

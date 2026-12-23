@@ -25,6 +25,8 @@ const ok = (c: unknown, what: string) => {
 /** A child's exit: at once if it has already exited (a server that refused to start), never a wait for an event gone by */
 const exitOf = (p: { exitCode: number | null; signalCode: string | null; once(e: "exit", f: () => void): unknown }) =>
   p.exitCode !== null || p.signalCode !== null ? Promise.resolve() : new Promise<void>((res) => p.once("exit", () => res()));
+/** How long a server may take to say it serves, in tenths of a second: a busy machine's start, not a hang */
+const STARTS = 600;
 const run = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8" });
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
 
@@ -291,7 +293,7 @@ const server = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share", 
 let log = "";
 server.stdout.on("data", (d) => (log += d));
 server.stderr.on("data", (d) => (log += d));
-for (let i = 0; i < 100 && !/Serving/.test(log); i++) await new Promise((r) => setTimeout(r, 100));
+for (let i = 0; i < STARTS && !/Serving/.test(log) && server.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
 ok(/Serving/.test(log), "the server starts");
 {
   const ck = run("check", "--data", dir, "--share", share);
@@ -377,7 +379,7 @@ await exitOf(server);
   let l = "";
   sv.stdout.on("data", (d) => (l += d));
   sv.stderr.on("data", (d) => (l += d));
-  for (let i = 0; i < 100 && !/Serving/.test(l) && sv.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < STARTS && !/Serving/.test(l) && sv.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
   ok(/The relay is on, for user@example\.org/.test(l) && (await relayStatus()) === 401, `started again: the relay is on, and says for whom (${l.trim()})`);
   ok(/isn't on for that account/.test(run("admin", "--data", dir, "relay-token", "admin@example.org").stderr), "relay-token for an account that isn't named: refused");
   const t = run("admin", "--data", dir, "relay-token", "user@example.org", "--label", "lab box");
@@ -426,7 +428,7 @@ const server2 = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share",
 let log2 = "";
 server2.stdout.on("data", (d) => (log2 += d));
 server2.stderr.on("data", (d) => (log2 += d));
-for (let i = 0; i < 100 && !/Serving/.test(log2); i++) await new Promise((r) => setTimeout(r, 100));
+for (let i = 0; i < STARTS && !/Serving/.test(log2) && server2.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
 ok(/user@example.org\tuser\tdisabled/.test(run("admin", "--data", dir, "list").stdout), "the next start finished the change left by the crash");
 server2.kill("SIGTERM");
 await exitOf(server2);
@@ -444,7 +446,7 @@ const server3 = spawn(process.execPath, [CLI, "serve", "--data", dir, "--share",
 let log3 = "";
 server3.stdout.on("data", (d) => (log3 += d));
 server3.stderr.on("data", (d) => (log3 += d));
-for (let i = 0; i < 100 && !/Serving/.test(log3); i++) await new Promise((r) => setTimeout(r, 100));
+for (let i = 0; i < STARTS && !/Serving/.test(log3) && server3.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
 ok(/1 account\(s\) left locked/.test(log3) && /user@example.org\tuser\tlocked/.test(run("admin", "--data", dir, "list").stdout), "a reset left by a crash: the next start leaves it locked and says so");
 const redo = run("admin", "--data", dir, "reset", "user@example.org");
 ok(redo.status === 0 && otpOf(redo.stdout) && /user@example.org\tuser\tactive\t\(password to set\)/.test(run("admin", "--data", dir, "list").stdout), "the admin's reset finishes it, and shows its one-time password");
@@ -459,7 +461,7 @@ await exitOf(server3);
     sv.stdout.on("data", (d) => (l += d));
     sv.stderr.on("data", (d) => (l += d));
     const exited = new Promise((res) => sv.once("exit", res));
-    for (let i = 0; i < 100 && !/Serving/.test(l) && sv.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < STARTS && !/Serving/.test(l) && sv.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
     return { sv, log: () => l, exited };
   };
   const a = await start();
@@ -505,7 +507,7 @@ await exitOf(server3);
   let log4 = "";
   server4.stdout.on("data", (d) => (log4 += d));
   server4.stderr.on("data", (d) => (log4 += d));
-  for (let i = 0; i < 100 && !/Serving/.test(log4); i++) await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < STARTS && !/Serving/.test(log4) && server4.exitCode === null; i++) await new Promise((r) => setTimeout(r, 100));
   server4.kill("SIGTERM");
   await exitOf(server4);
   const ck2 = run("check", "--data", dir, "--share", share);
