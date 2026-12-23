@@ -257,7 +257,7 @@ try {
   // (another chat while the save is on its way: the text is only here until it answers, so leaving the page asks till then)
   await ev(`(window.__hold = new Promise((r) => { window.__go = r; }), true)`);
   await typeEnd(" left");
-  const leftText = await ev(`${TA}?.value ?? ""`), leftChat = await ev(`JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? "null")?.current ?? ""`);
+  const leftText = await ev(`${TA}?.value ?? ""`), leftChat = await ev(`(async () => { await window.__sbChatStore.flush(); return (await window.__sbChatStore.read()).current ?? ""; })()`);
   await tap(`document.getElementById("new")`);
   await settle(`${TA}?.readOnly === true`);
   const whileClosing = { readOnly: await ev(`${TA}?.readOnly`), asks: await asksToLeave(), file: await ev(`${NOTES}.t`) };
@@ -279,7 +279,7 @@ try {
   await tap(closeX); await sleep(300);
   ok("LF-gone-place-close", await ev(`!!${closeX} && !!${barBtn("/Download a copy/")}`), "…Close doesn't drop it: the tab stays, the text offered as a download", await ev(bar));
   // (leaving the chat isn't held up: the text waits with its tab, there when the chat is shown again)
-  const chat = await ev(`JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? "null")?.current ?? ""`);
+  const chat = await ev(`(async () => { await window.__sbChatStore.flush(); return (await window.__sbChatStore.read()).current ?? ""; })()`);
   await tap(`document.getElementById("new")`);
   await settle(`!${TA} && !${closeX}`);
   const kept = await ev(`Object.keys(sessionStorage).filter((k) => k.startsWith("sb-location-unsaved:")).map((k) => JSON.parse(sessionStorage.getItem(k)).text)`);
@@ -351,13 +351,18 @@ try {
   await tap(row("notes.md", "machine:test"));
   await settle(`!!${closeX}`);
   await sleep(500);
-  await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
+  await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
   await sleep(500);
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`, 10000);
   const listening = await ev(watchers);
   await tap(closeX);
   await settle(`!${closeX}`);
+  // (the chat's other tab, shown now, is of a place that isn't connected here either: closed too)
+  const other = `[...document.querySelectorAll('#artifacts [data-close^="loc:cloud:"]')].find((x) => x.offsetParent !== null)`;
+  await settle(`!!${other}`);
+  await tap(other);
+  await settle(`!${other}`);
   ok("LF-no-leak-away", (await ev(watchers)) === listening - 1 && !(await ev(`!!${closeX}`)), "a tab whose place isn't connected, closed: gone, its listener with it", { listening, now: await ev(watchers) });
   ok("LF-review-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   // (a tab of it again, for the classic UI's case)
