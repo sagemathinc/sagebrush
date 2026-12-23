@@ -1789,6 +1789,8 @@ class Polynomial_padic:
             sage: R.<t> = Zp(3)[]; t < t^2, t > 5
             (True, True)
         """
+        if not (type(o) is Polynomial_padic or isinstance(o, (_Padic, pAdicCappedRelativeElement)) or _parents.is_exact_number(o)):
+            return NotImplemented
         t = self._common(o)
         if t is None:
             return NotImplemented

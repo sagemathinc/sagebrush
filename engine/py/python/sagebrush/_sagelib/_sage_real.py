@@ -4775,6 +4775,56 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
+def complex_order(z, o, op):
+    """z op o for an element z of CC, CDF or ComplexField(p): both in the field they meet in, then by the real
+    parts, then by the imaginary parts.  NotImplemented unless o is a number that field takes by coercion.
+
+    EXAMPLES::
+
+        sage: CC(0) < ComplexField(100)(2)^2000, CC(1, 1) > RealField(20)(1), CC(0) < 1/2^2000, 2 > CDF(1, 9)
+        (True, True, True, True)
+    """
+    kind, name = type(z).__name__, type(o).__name__
+    if name == "Expression" or not (
+            _parents.is_exact_number(o) or issubclass(type(o), (float, complex, RealNumberMP, ComplexNumberMP))
+            or name in ("ComplexDoubleElement", "RealDoubleElement", "AlgebraicNumber", "AlgebraicReal")):
+        return NotImplemented
+    if type(o) is complex and kind == "ComplexNumberMP" and z._C._prec > 53:
+        return NotImplemented  # (Sage has no common parent for these two)
+    prec = o.prec() if isinstance(o, (RealNumberMP, ComplexNumberMP)) else 53
+    if "ComplexDoubleElement" in (kind, name) and prec >= 53 and (kind != "ComplexNumberMP" or z._C._prec >= 53):
+        # (in CDF: a number past the doubles is an infinity or 0 there)
+        a, b = _cdf_parts(z), _cdf_parts(o)
+    else:
+        C = _cc_mp()
+        t = (z if kind == "ComplexNumberMP" else C(z))._pair(
+            o if _parents.is_exact_number(o) or isinstance(o, (RealNumberMP, ComplexNumberMP)) else C(o))
+        if t is None:
+            return NotImplemented
+        a, b = ((x._re, x._im) for x in t)
+    return _parents.complex_order(a, b, op)
+
+
+def _cdf_parts(z):
+    """The real and the imaginary part of a number as doubles."""
+    if issubclass(type(z), complex):
+        z = complex(z)
+        return z.real, z.imag
+    if type(z).__name__ == "ComplexDoubleElement":
+        return z._z.real, z._z.imag
+    if isinstance(z, ComplexNumberMP):
+        return _to_double(z._re), _to_double(z._im)
+    return _to_double(z), 0.0
+
+
+def _to_double(x):
+    """x rounded to a double, an infinity or a zero past them."""
+    try:
+        return float(x)
+    except OverflowError:
+        return math.inf if x > 0 else -math.inf
+
+
 class ComplexNumberMP:
     """A complex number of a ComplexField(prec).
 
@@ -5065,23 +5115,7 @@ class ComplexNumberMP:
             sage: C = ComplexField(100); C(1, 2) < C(1, 3), C(1, 2) > 1, C(1/3) <= CC(1/3)
             (True, True, True)
         """
-        if o is None or isinstance(o, (str, bytes)) or getattr(o, "_is_ffmatrix", False) or type(o).__name__ in (
-                "ndarray", "Expression"):
-            return NotImplemented
-        d = self._double(o)
-        if d is _CC_WIDE:
-            C = _cc_mp()
-            t = ComplexNumberMP(C, C._R(self._re), C._R(self._im)), C(o)
-        elif d is not None:
-            if type(d) is complex:
-                import _sage_rdf
-                d = _sage_rdf.CDF(d)
-            return op(d, o)
-        else:
-            t = self._pair(o)
-            if t is None:
-                return NotImplemented
-        return _parents.complex_order((t[0]._re, t[0]._im), (t[1]._re, t[1]._im), op)
+        return complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

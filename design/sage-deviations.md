@@ -589,7 +589,8 @@ and $b < a$) for the same two elements, so a sorted list depends on how it was g
 - **Number fields without a real embedding.** Such a field has no order. Sagebrush raises `TypeError` for two different
   irrational elements, and for two polynomials when such a coefficient decides. Polynomials of different degree, and
   those that differ first in a rational coefficient, are compared.
-- **A complex number whose real part is NaN.** Sagebrush gives `False` for all four, as both give for a real NaN.
+- **A complex number with a NaN part.** Sagebrush gives `False` for all four when that part is reached, as both give for a
+  real NaN. (Sage calls `CC(0, RR('NaN')) <= CC(0)` and its reverse `True`.)
 
 Here `c` is the generator of `NumberField(x^3 - 2, 'c')`, `t` that of the polynomial ring over it, and `n` is `CC(RR('NaN'))`.
 

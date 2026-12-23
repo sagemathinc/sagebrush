@@ -1089,10 +1089,8 @@ class ComplexDoubleElement:
             sage: CDF(1, 2) < CDF(1, 3), CDF(1, 2) > 1, CDF(0, 9) < CDF(1, -9)
             (True, True, True)
         """
-        if o is None or isinstance(o, (str, bytes)) or getattr(o, "_is_ffmatrix", False) or type(o).__name__ == "ndarray":
-            return NotImplemented
-        v = self._c(o)
-        return NotImplemented if v is None else _parents.complex_order((self._z.real, self._z.imag), (v.real, v.imag), op)
+        import _sage_real
+        return _sage_real.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

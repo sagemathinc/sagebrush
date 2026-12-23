@@ -16,8 +16,83 @@ def _is_real(v):
     return isinstance(v, float)
 
 
+_COUNTED = frozenset((
+    "ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement", "FiniteFieldElement", "Polynomial", "Polynomial_ff",
+    "Polynomial_nf", "Polynomial_padic", "PolynomialInexact", "_TowerPolynomial", "MPolynomial"))
+
+
+def _counted(vals):
+    """vals in their common parent if a complex number, an element of a finite field or a polynomial is among
+    them, else None.  These have an order that isn't the real line's: counting up until an end is passed may
+    never stop, so the number of steps is found first, as in Sage."""
+    if not any(type(v).__name__ in _COUNTED for v in vals):
+        return None
+    zero = sum((v * 0 for v in vals[1:]), vals[0] * 0)
+    return [v + zero for v in vals]
+
+
+def _count(start, stop, step):
+    """(n, hit): (stop - start)/step rounded up, for elements of one parent as _counted gives them, and whether
+    start + n*step is stop (up to 1/10^5 of a step for complex numbers, as in Sage)."""
+    if not step:
+        raise ValueError("step argument must not be zero")
+    name = type(start).__name__
+    if name.startswith("Complex"):
+        q = (stop - start) / step
+        re, im = q.real(), q.imag()
+        if re != re or im != im or abs(re) == _m.inf:
+            raise ValueError("cannot convert %r, the length of the range, to an integer" % (q,))
+        if im != 0:
+            raise TypeError("unable to convert %r to float; use abs() or real_part() as desired" % (q,))
+        n = -int((_Fraction(1, 10 ** 5) - _exact(re)) // 1)
+        return n, abs(_exact(re) - n) <= _Fraction(1, 10 ** 5)
+    R = start.parent()
+    if name in ("FiniteFieldElement", "PolynomialInexact", "Polynomial_padic") or (
+            name == "Polynomial_ff" and not R.base_ring().is_field()):
+        raise TypeError("a range over %r has no length" % (R,))
+    n = -((start - stop) // step)
+    if n.degree() > 0:
+        raise TypeError("cannot convert nonconstant polynomial")
+    from sage_all import ZZ
+    n = int(ZZ(n.constant_coefficient()))
+    return n, start + n * step == stop
+
+
+def _exact(x):
+    """The rational number that a real number is."""
+    return _Fraction(x.exact_rational()) if hasattr(x, "exact_rational") else _Fraction(float(x))
+
+
+def counted_range(start, stop, step):
+    """srange's values, as an iterator, where they have to be counted first (see _counted), else None.
+
+    EXAMPLES::
+
+        sage: t = ZZ['t'].gen(); srange(0, 3*t, t), srange(CC(0), CC(0, 2), I)
+        ([0, t, 2*t], [0.000000000000000, 1.00000000000000*I])
+        sage: srange(t)
+        Traceback (most recent call last):
+        ...
+        TypeError: cannot convert nonconstant polynomial
+    """
+    vals = _counted((start, stop, step))
+    if vals is None:
+        return None
+    start, stop, step = vals
+    return _steps(start, step, _count(start, stop, step)[0])
+
+
+def _steps(x, step, n):
+    for _ in range(n):
+        yield x
+        x = x + step
+
+
 def _segment(start, end, step):
     # start, start + step, ... up to end, inclusive when it is hit
+    if type(start).__name__ in _COUNTED:
+        n, hit = _count(start, end, step)
+        return list(_steps(start, step, n)) + ([end] if hit and n >= 0 else [])
     if step == 0:
         raise ValueError("step must not be zero")
     out, x = [], start
@@ -39,7 +114,13 @@ def _ellipsis(args, step, infinite):
     Returns (values, (start, step) of an infinite tail, or None)."""
     args = list(args)
     vals = [a for a in args if a is not Ellipsis]
-    if any(_is_real(a) for a in vals) or _is_real(step):
+    counted = _counted(vals + [1 if step is None else step])
+    if counted is not None:
+        if step is not None:
+            step = counted[-1]
+        vals = iter(counted)
+        args = [a if a is Ellipsis else next(vals) for a in args]
+    elif any(_is_real(a) for a in vals) or _is_real(step):
         args = [a if a is Ellipsis else RealNumber(a) for a in args]
         if step is not None:
             step = RealNumber(step)

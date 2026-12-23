@@ -816,11 +816,18 @@ class Polynomial_nf:
             sage: K.<a> = QuadraticField(2); R.<t> = K[]; t < a*t, t^2 > 9*t, sorted([a*t, t, R(a)])
             (True, True, [a, t, a*t])
         """
-        _refuse_inexact(self, b, _parents.SIGNS[op])
-        b = self._coerce(b)
-        if b is None:
+        R = self._ring
+        if type(b) is not Polynomial_nf:
+            from _sage_poly import Polynomial
+            if type(b) is Polynomial:
+                if b.variable_name() != R._name:
+                    return NotImplemented
+            elif not (_parents.is_exact_number(b) or getattr(b, "_K", None) is R._base):
+                return NotImplemented
+            b = self._coerce(b)
+        elif b._ring is not R and b._ring != R:
             return NotImplemented
-        return _parents.polynomial_order(self._c, b._c, op)
+        return NotImplemented if b is None else _parents.polynomial_order(self._c, b._c, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

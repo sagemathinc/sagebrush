@@ -1812,15 +1812,16 @@ class Polynomial:
             sage: sorted([t^2, 2*t, t, R(3)]), max(t, t/2), factor(12) < factor(t)
             ([3, t, 2*t, t^2], t, True)
         """
-        if _is_polynomial(other) and other._ring._name != self._ring._name:
-            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (_parents.SIGNS[op], self._ring, other._ring))
-        o = self._coerce(other)
-        if o is None:
-            if type(other).__name__ == "Expression":
-                return op(_sa().SR(self), other)
-            L = self._inexact(other)
+        if type(other) is Polynomial:
+            if other._ring._name != self._ring._name:
+                raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (_parents.SIGNS[op], self._ring, other._ring))
+        elif not _parents.is_exact_number(other):
+            # (a real or complex number takes this to its field; the class of any other operand decides, or
+            # Python's TypeError)
+            L = None if type(other).__name__ == "Expression" else self._inexact(other)
             return NotImplemented if L is None else op(L, other)
-        return _parents.polynomial_order(self._c, o._c, op)
+        o = self._coerce(other)
+        return NotImplemented if o is None else _parents.polynomial_order(self._c, o._c, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

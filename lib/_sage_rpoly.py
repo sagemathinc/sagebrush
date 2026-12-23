@@ -968,13 +968,12 @@ class PolynomialInexact:
             sage: R.<t> = RR[]; t < t + 1, t^2 > 5*t, t < 1.5*t
             (True, True, True)
         """
-        r = self._symbolic(other, op, False)
-        if r is not None and r is not NotImplemented:
-            return r
-        p = self._operands(other, False, _parents.SIGNS[op])
-        if p is None:
+        import _sage_poly
+        if type(other) not in (PolynomialInexact, _sage_poly.Polynomial) and (
+                type(other).__name__ == "Expression" or _scalar(other) is None):
             return NotImplemented
-        return _parents.polynomial_order(p[0]._c, p[1]._c, op)
+        p = self._operands(other, False, _parents.SIGNS[op])
+        return NotImplemented if p is None else _parents.polynomial_order(p[0]._c, p[1]._c, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

@@ -44,6 +44,7 @@ EXAMPLES::
 """
 
 import operator as _op
+from fractions import Fraction as _Fraction
 from weakref import ref as _ref
 
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
@@ -288,6 +289,12 @@ class FactorizationOrder:
 
 # an order's operator, as it is written
 SIGNS = {_op.lt: "<", _op.le: "<=", _op.gt: ">", _op.ge: ">="}
+
+
+def is_exact_number(x):
+    """Whether x is an integer or a rational number, which every ring of characteristic 0 (an integer: every
+    ring) takes by coercion."""
+    return issubclass(type(x), (int, _Fraction))
 
 
 def order_methods():

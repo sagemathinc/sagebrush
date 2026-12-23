@@ -3244,14 +3244,17 @@ class FiniteFieldElement:
             sage: k.<a> = GF(9); a > 2, a < a + 1, sorted(k)
             (True, True, [0, 1, 2, a, a + 1, a + 2, 2*a, 2*a + 1, 2*a + 2])
         """
-        if getattr(b, "_is_ffmatrix", False):
-            return NotImplemented
-        if isinstance(b, FiniteFieldElement) and b._parent is not self._parent:
-            self, b = _ff_pair(self, b, _parents.SIGNS[op])
-        else:
+        if type(b) is FiniteFieldElement:
+            if b._parent is not self._parent:
+                self, b = _ff_pair(self, b, _parents.SIGNS[op])
+        elif isinstance(b, IntegerMod):
+            if b._parent._n % self._parent._p:
+                _no_coercion(_parents.SIGNS[op], self, b)
+            b = self._parent._make([b._v % self._parent._p])
+        elif issubclass(type(b), int):
             b = self._coerce(b, _parents.SIGNS[op])
-            if b is None:
-                return NotImplemented
+        else:
+            return NotImplemented
         a, b = _ptrim(list(self._c)), _ptrim(list(b._c))
         if len(a) == len(b) and not (self._parent._p > 2 and self._parent._q >= 1 << 16):
             a, b = a[::-1], b[::-1]
@@ -5470,11 +5473,22 @@ class Polynomial_ff:
             sage: R.<t> = GF(5)[]; t < t + 1, t^2 > 4*t, sorted([t^2, 3*t, t, R(2)])
             (True, True, [2, t, 3*t, t^2])
         """
-        if not (isinstance(b, Polynomial_ff) and _both_algebraic(self, b)):
-            self, b = self._pair(b, _parents.SIGNS[op])
-            if b is None:
+        R = self._ring
+        if type(b) is Polynomial_ff:
+            if b._ring is not R and b._ring != R and not _both_algebraic(self, b):
+                if not (_is_ff_base(R._base) and _is_ff_base(b._ring._base)):
+                    return NotImplemented
+                self, b = self._pair(b, _parents.SIGNS[op])
+        elif _is_ff_base(R._base):
+            import _sage_poly
+            if not (isinstance(b, (IntegerMod, FiniteFieldElement)) or _parents.is_exact_number(b) or type(b) is _sage_poly.Polynomial):
                 return NotImplemented
-        return _parents.polynomial_order(self._c, b._c, op)
+            self, b = self._pair(b, _parents.SIGNS[op])
+        elif _parents.is_exact_number(b) and R._base.characteristic() == 0 or _parents.parent_of(b) is R._base:
+            b = Polynomial_ff(R, [R._base(b)])
+        else:
+            return NotImplemented
+        return NotImplemented if b is None else _parents.polynomial_order(self._c, b._c, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

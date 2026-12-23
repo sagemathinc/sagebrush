@@ -2602,6 +2602,7 @@ from _sage_lang import (RealNumber, ellipsis_range, ellipsis_iter, symbolic_expr
 
 
 from _sage_lang import _RealField, _RealBig
+from _sage_lang import counted_range as _counted_range
 RR = _RealField()
 
 from _sage_lang import proof
@@ -5486,21 +5487,6 @@ def sqrt(x):
     return r
 
 
-def _range_end(v):
-    """v, an end or the step of a range, or the TypeError of a value that isn't on the real line: elements of
-    finite fields, complex numbers and polynomials have an order, in which counting up to one may never end."""
-    name = type(v).__name__
-    if name in ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement"):
-        if v.imag() != 0:
-            raise TypeError("unable to convert %r to float; use abs() or real_part() as desired" % (v,))
-    elif "Polynomial" in name:
-        if v.degree() > 0:
-            raise TypeError("cannot convert nonconstant polynomial")
-    elif name == "FiniteFieldElement":
-        raise TypeError("must be real number, not %s" % name)
-    return v
-
-
 def srange(start, stop=None, step=1):
     """range() that also accepts Rationals.
 
@@ -5511,7 +5497,9 @@ def srange(start, stop=None, step=1):
     """
     if stop is None:
         start, stop = 0, start
-    start, stop, step = _range_end(start), _range_end(stop), _range_end(step)
+    counted = _counted_range(start, stop, step)
+    if counted is not None:
+        return list(counted)
     out = []
     x = start
     while (x < stop) if step > 0 else (x > stop):
@@ -5530,7 +5518,10 @@ def xsrange(start, stop=None, step=1):
     """
     if stop is None:
         start, stop = 0, start
-    start, stop, step = _range_end(start), _range_end(stop), _range_end(step)
+    counted = _counted_range(start, stop, step)
+    if counted is not None:
+        yield from counted
+        return
     if step == 0:
         raise ValueError("step must not be 0")
     x = start

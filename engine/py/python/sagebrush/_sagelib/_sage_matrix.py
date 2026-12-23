@@ -6974,27 +6974,8 @@ class ComplexNumber(complex):
             sage: sorted([CC(1, 1), CC(0, 3), CC(1, -1)])[0]
             3.00000000000000*I
         """
-        if o is None or isinstance(o, (str, bytes)) or getattr(o, "_is_ffmatrix", False) or type(o).__name__ == "ndarray":
-            return NotImplemented
-        if _RR_BIG is None:
-            _cc(0)
-        if isinstance(o, _RR_BIG):
-            import _sage_real
-            C = _sage_real._cc_mp()
-            a, b = C(self), C(o)
-            return _parents.complex_order((a._re, a._im), (b._re, b._im), op)
-        c = _cc_or_none(o)
-        if c is None and type(o).__name__ == "Expression":
-            c = _cc_of_nonreal_number(o)  # (I, 2*I: Sage holds them outside SR)
-            if c is None:
-                relation = op(_sa().SR(self), o)
-                if type(relation).__name__ == "Expression":
-                    relation._sides = self, o
-                return relation
-        if c is None:
-            return NotImplemented
-        a, b = complex(self), complex(c)
-        return _parents.complex_order((a.real, a.imag), (b.real, b.imag), op)
+        import _sage_real
+        return _sage_real.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
