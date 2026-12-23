@@ -26,14 +26,15 @@ const ROWS: [string, string, number, string][] = [
   ["a classmethod __getattribute__", sub("    @classmethod\n    def __getattribute__(cls, name): return 7"), 7, ""],
   ["a __getattr__ isn't asked for a deleted code", "class E(SystemExit):\n    def __getattr__(self, n): return 8\ne = E(7)\ndel e.code\nraise e", 0, ""],
   ["an int subclass whose __str__ raises", "class I(int):\n    def __str__(self): raise ValueError('no')\n" + sub("    @property\n    def code(self): return I(2)"), 2, ""],
+  // (code a field of the exception, #16458)
+  ["super().code + 1", sub("    @property\n    def code(self): return super().code + 1"), 8, ""],
+  ["a class-level code = 0", sub("    code = 0"), 0, ""],
+  ["__dict__['code'] set", "e = SystemExit(7)\ne.__dict__['code'] = 89\nraise e", 7, ""],
 ];
 // [what, program, Sagebrush's status, stderr, CPython 3.14.10's status, stderr] (#16508)
 const DEVIATIONS: [string, string, number, string, number, string][] = [
   ["a code property that raises", sub("    @property\n    def code(self): raise ValueError('boom')"), 7, "", 1, "7\n"],
-  ["super().code + 1", sub("    @property\n    def code(self): return super().code + 1"), 7, "", 8, ""],
   ["a staticmethod __getattribute__ returning 32", sub("    @staticmethod\n    def __getattribute__(name): return 32"), 7, "", 32, ""],
-  ["a class-level code = 0", sub("    code = 0"), 7, "", 0, ""],
-  ["__dict__['code'] set", "e = SystemExit(7)\ne.__dict__['code'] = 89\nraise e", 89, "", 7, ""],
 ];
 const ALL: [string, string, number, string][] = [...ROWS, ...DEVIATIONS.map(([w, p, s, e]) => [`${w} (deviation, #16508)`, p, s, e] as [string, string, number, string])];
 

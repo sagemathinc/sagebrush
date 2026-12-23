@@ -485,6 +485,7 @@ def parse(source, filename='<unknown>', mode='exec', *,
     else:
         # (a str: its UTF-8 first, a lone surrogate's UnicodeEncodeError; then a NUL refused; a BOM is a character
         # like another, never skipped, as CPython's tokenizer reads a str's)
+        source = str.__str__(source)  # (a str subclass's own characters)
         source.encode("utf-8")
         if "\0" in source:
             raise SyntaxError("source code string cannot contain null bytes")

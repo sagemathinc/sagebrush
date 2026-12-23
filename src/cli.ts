@@ -190,7 +190,7 @@ function exitCode(c: any): number {
 // A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
 // exception's MRO defines code or __getattribute__, that is asked (a property, a class attribute, an override);
 // otherwise SystemExit's own member, which is never missing (deleted or never set, it is None: a __getattr__ isn't
-// asked), the status this runtime keeps (exc.code).  If the lookup raises, that kept status, as before: the runtime's
+// asked), the status this runtime keeps (exc.$code).  If the lookup raises, that kept status, as before: the runtime's
 // lookup doesn't yet model every case CPython's does (super().code, a descriptor-bound __getattribute__, #16428's
 // review), so a raise isn't taken as the program's own.  src/cli.ts, src/exit-status.ts and
 // src/notebook-session.ts (the cell's and the kernel's) each have this rule.
@@ -203,11 +203,11 @@ function systemExitCode(exc: any): any {
       break;
     }
   }
-  if (!asked) return exc.code;
+  if (!asked) return exc.$code ?? null;
   try {
     return R.getattr(exc, "code");
   } catch {
-    return exc.code;
+    return exc.$code ?? null;
   }
 }
 
@@ -1389,6 +1389,8 @@ function execModuleAsMain(name: string): any {
   }
   R.importModule("sys").argv[0] = found[1];
   const ranMain = basename(found[1]) === "__main__.py" && name.split(".").pop() !== "__main__";
+  // (a package runs its __init__ first, as CPython's runpy imports it, #10990)
+  if (ranMain && existsSync(join(dirname(found[1]), "__init__.py"))) R.importModule(name);
   const pkg = ranMain ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
   return execModule(found[0], found[1], "__main__", false, undefined, markRunByDashM, undefined, pkg);
 }

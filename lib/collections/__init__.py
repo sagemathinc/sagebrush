@@ -615,7 +615,7 @@ class defaultdict(dict):
     # attribute, property or __setattr__ doesn't change them
     __slots__ = ("default_factory",)
 
-    def __init__(self, default_factory=None, *args, **kwargs):
+    def __init__(self, default_factory=None, /, *args, **kwargs):
         if default_factory is not None and not callable(default_factory):
             raise TypeError("first argument must be callable or None")
         dict.__init__(self, *args, **kwargs)
@@ -637,6 +637,14 @@ class defaultdict(dict):
         return self.__class__(_factory.__get__(self), self)
 
     __copy__ = copy
+
+    # (dict | defaultdict: a defaultdict with this one's factory, as CPython's, #10533)
+    def __ror__(self, other):
+        if not isinstance(other, dict):
+            return NotImplemented
+        new = self.__class__(_factory.__get__(self), other)
+        new.update(self)
+        return new
 
     def __reduce__(self, /):
         # CPython's: the factory as the argument, the items after, no state (a subclass's attributes aren't kept)

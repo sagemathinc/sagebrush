@@ -400,13 +400,19 @@ export const mappingproxy = builtinType("mappingproxy", [object], (m: any) => {
 bindClass(MappingProxy, mappingproxy);
 (mappingproxy as any).$collFlag = "map"; // (Py_TPFLAGS_MAPPING, finishType)
 const viaMapping = (name: string) => (p: MappingProxy, ...a: any[]) => callObj(getattr(p.m, name), a);
-method(mappingproxy, "__getitem__", (p: MappingProxy, k: any) => O.getitem(p.m, k));
-method(mappingproxy, "__contains__", (p: MappingProxy, k: any) => O.contains(p.m, k));
+method(mappingproxy, "__getitem__", (p: MappingProxy, k: any) => {
+  const v = attrOf(p, k);
+  return v !== undefined ? v : O.getitem(p.m, k);
+});
+method(mappingproxy, "__contains__", (p: MappingProxy, k: any) => attrOf(p, k) !== undefined || O.contains(p.m, k));
 method(mappingproxy, "__iter__", (p: MappingProxy) => O.iter(p.m));
 method(mappingproxy, "__len__", (p: MappingProxy) => O.len(p.m));
 method(mappingproxy, "__reversed__", (p: MappingProxy) => callObj(getattr(p.m, "__reversed__"), []));
 for (const n of ["keys", "values", "items", "copy"]) method(mappingproxy, n, viaMapping(n));
-method(mappingproxy, "get", (p: MappingProxy, k: any, dflt: any = null) => callObj(getattr(p.m, "get"), [k, dflt]));
+method(mappingproxy, "get", (p: MappingProxy, k: any, dflt: any = null) => {
+  const v = attrOf(p, k);
+  return v !== undefined ? v : callObj(getattr(p.m, "get"), [k, dflt]);
+});
 method(mappingproxy, "__repr__", (p: MappingProxy) => `mappingproxy(${repr(p.m)})`);
 method(mappingproxy, "__str__", (p: MappingProxy) => str(p.m));
 // (comparisons and | are the mapping's, with a proxy operand unwrapped)
@@ -422,13 +428,28 @@ method(mappingproxy, "__ror__", (p: MappingProxy, o: any) => O.or(unproxy(o), p.
 method(mappingproxy, "__ior__", (p: MappingProxy, o: any) => raise(T.TypeError, "'|=' is not supported by mappingproxy; use '|' instead"));
 method(mappingproxy, "__hash__", (p: MappingProxy) => O.hashExact(p.m)); // (as CPython's: the mapping's hash)
 
+// (a class's __dict__: a view of the class as it is when it is asked, as CPython's of the type's own dict, #5995; m, the
+// attributes as a dict, is made at each use, so a lookup by name reads the class itself)
+class ClassDictProxy extends MappingProxy {
+  constructor(public cls: any) {
+    super(null);
+    delete (this as any).m;
+  }
+}
+Object.defineProperty(ClassDictProxy.prototype, "m", { get(this: ClassDictProxy) { return classAttrs(this.cls); } });
+const classAttr = (v: any) => (v !== null && typeof v === "function" && v.$owner !== undefined ? selfChecked(v) : v);
+const attrOf = (p: MappingProxy, k: any): any => {
+  if (!(p instanceof ClassDictProxy) || typeof k !== "string") return undefined;
+  const v = p.cls.$dict.get(k);
+  return v === undefined ? undefined : classAttr(v);
+};
 // (a class's own __dict__ descriptor's get, set and delete: object's __dict__ getset's, below, but for a cleared class's)
 let classDict: { get: (o: any) => any; set: (o: any, v: any) => void; del: (o: any) => void };
-getset(type, "__dict__", (c) => {
+const classAttrs = (c: any): PyDict => {
   const d = new PyDict();
   // (a builtin method leaves the type's dict as its receiver-checking form, so
   // vars(cls)[name](receiver, ...) cannot run it on a wrong receiver)
-  for (const [k, v] of c.$dict) dictSet(d, k, v !== null && typeof v === "function" && v.$owner !== undefined ? selfChecked(v) : v);
+  for (const [k, v] of c.$dict) dictSet(d, k, classAttr(v));
   // The class that first gives its instances a __dict__ shows the slot: a descriptor of its own, as CPython's
   // (`<attribute '__dict__' of 'C' objects>`, __objclass__ C), made once, the object's __dict__ get and set.
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
@@ -436,9 +457,10 @@ getset(type, "__dict__", (c) => {
   if (c.$ctor !== null && c !== object && !(c as any).$dictDescrCleared && !c.$dict.has("__slots__") && !c.$dict.has("__dict__") && c.$bases.every((b: any) => b.$ctor === null || b === object || b.$jsBase !== null)) {
     dictSet(d, "__dict__", ((c as any).$dictDescr ??= new GetSet(c, "__dict__", classDict.get, classDict.set, classDict.del)));
   }
-  // (read-only, as CPython's: a class's attributes are set with setattr)
-  return new MappingProxy(d);
-});
+  return d;
+};
+// (read-only, as CPython's: a class's attributes are set with setattr)
+getset(type, "__dict__", (c) => new ClassDictProxy(c));
 getset(type, "__doc__", (c) => c.$dict.get("__doc__") ?? null, (c, v) => void c.$dict.set("__doc__", v));
 // A class's annotations (PEP 649/749): its own __annotations__ if its body
 // set one, else those kept in __annotations_cache__, else what its
@@ -1528,9 +1550,12 @@ const Exception = exc("Exception", BaseException);
 exc("SystemExit", BaseException, (c) => {
   method(c, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
-    self.code = args.length === 0 ? null : args.length === 1 ? args[0] : tuple(args);
+    self.$code = args.length === 0 ? null : args.length === 1 ? args[0] : tuple(args);
     return null;
   });
+  // (its code a field of the exception, as CPython's member descriptor, so a subclass's own `code = 0`, property or
+  // descriptor is what e.code and the exit status read, #16458; deleting it sets it to None)
+  getset(c, "code", (o: any) => o.$code ?? null, (o: any, v: any) => void (o.$code = v), (o: any) => void (o.$code = null));
 });
 exc("KeyboardInterrupt", BaseException);
 exc("GeneratorExit", BaseException);
