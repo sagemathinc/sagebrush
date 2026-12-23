@@ -3831,22 +3831,51 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('389a1').analytic_rank(algorithm='pari')  # Sage's default name
             2
 
-        A tiny nonzero lower derivative is not passed over: with a stand-in
-        evaluator where L(E,1) = 2^-60 (inside its 53-bit ball, outside its
-        106-bit one) and L''(E,1) = 5, the order is 0, not 2::
+        Tiny nonzero lower derivatives are not passed over: with a stand-in
+        evaluator where L(E,1) = 2^-150, L''(E,1) = 2^-60 and L''''(E,1) = 5,
+        the enclosures give order 4 at 53 bits, 2 at 106 and 0 at 212, and
+        the answer is 0::
 
             sage: import _sage_ec as _ec  # sagebrush only
             sage: from fractions import Fraction as Fr  # sagebrush only
             sage: def stand_in(E, s, k=0, prec=53, check=False):  # sagebrush only
-            ....:     tiny, rad = Fr(1, 2**60), Fr(1, 2**prec)
-            ....:     d = [(tiny - rad, tiny + rad, 0, 0, complex(2.0**-60))] + [(-rad, rad, 0, 0, 0j)] * k
-            ....:     if k >= 2:
-            ....:         d[2] = (5 - rad, 5 + rad, 0, 0, 5 + 0j)
-            ....:     return {"eps": 1, "derivs": d[:k + 1], "check": None}
+            ....:     vals, rad = {0: Fr(1, 2**150), 2: Fr(1, 2**60), 4: Fr(5)}, Fr(1, 2**prec)
+            ....:     d = [vals.get(j, Fr(0)) for j in range(k + 1)]
+            ....:     return {"eps": 1, "derivs": [(v - rad, v + rad, 0, 0, complex(float(v))) for v in d], "check": None}
             sage: real, _ec.lseries_values = _ec.lseries_values, stand_in  # sagebrush only
-            sage: r = _ec.analytic_rank_balls(EllipticCurve('11a1')); _ec.lseries_values = real  # sagebrush only
-            sage: r[0], r[1] == 2.0**-60  # sagebrush only
-            (0, True)
+            sage: try:  # sagebrush only
+            ....:     r = _ec.analytic_rank_balls(EllipticCurve('11a1'))
+            ....: finally:
+            ....:     _ec.lseries_values = real
+            sage: r[0], r[1] == 2.0**-150, r[2]  # sagebrush only
+            (0, True, 424)
+
+        No order past the one asked for is looked at::
+
+            sage: _ec.analytic_rank_balls(EllipticCurve('389a1'), max_rank=1)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: L(E,s) seems to vanish to order > 1 at s = 1 (no derivative's enclosure excludes 0 at 848 bits)
+
+        A root number that the functional equation left open, and that was
+        taken from the doubles, is checked on every later evaluation, those
+        of an equal curve included::
+
+            sage: from _sagebrush_lib import ap as _ap  # sagebrush only
+            sage: modes, engine = [], _ap.lfun  # sagebrush only
+            sage: def undecided_once(*args, check=True):  # sagebrush only
+            ....:     modes.append(check)
+            ....:     if len(modes) == 1:
+            ....:         raise ArithmeticError("RootNumberUndecided")
+            ....:     return engine(*args, check=check)
+            sage: _ap.lfun = undecided_once  # sagebrush only
+            sage: try:  # sagebrush only
+            ....:     r = [_ec.analytic_rank_balls(EllipticCurve('389a1'))[0] for _ in range(2)]
+            ....: finally:
+            ....:     _ap.lfun = engine
+            ....:     _ec._guessed_signs.discard(389)
+            sage: r, modes[0], set(modes[1:])  # sagebrush only
+            ([2, 2], True, {'always'})
             sage: EllipticCurve('389a1').analytic_rank(algorithm='lcalc')
             Traceback (most recent call last):
             ...

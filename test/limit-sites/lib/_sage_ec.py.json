@@ -29,6 +29,11 @@
   "owner": "elliptic curves",
   "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
  },
+ "lib/_sage_ec.py :: analytic_rank_balls :: k = min(max_rank, 3) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "analytic rank: an order of vanishing past 12, or a rank that is not proved, refused; not caps"
+ },
  "lib/_sage_ec.py :: analytic_rank_balls :: k = min(max_rank, k + 4) #0": {
   "class": "coverage",
   "owner": "elliptic curves",

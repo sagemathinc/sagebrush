@@ -323,31 +323,38 @@ def _f_bound(ld, t):
     return s, tail * 1.01 + ((M + 10) * 2.3e-16 + 1e-13) * sabs + 1e-300
 
 
+# conductors of the curves whose root number was taken from root_number()
+_guessed_signs = set()
+
+
 def lseries_values(E, s, k=0, prec=53, check=False):
     """L^(j)(E, s) for j <= k, enclosed on balls (engine/ap/src/lfun.rs):
     sagebrush.ap.lfun's dict.  More a_n are computed when the evaluator
     asks for them; the root number is decided by Dokchitser's check, or,
     where the check leaves both signs open, taken from root_number() and
     verified by the check.  The check runs on the curve's first evaluation
-    (and whenever check=True); later evaluations reuse its root number."""
+    (and whenever check=True), and later evaluations reuse its root number;
+    for a conductor where one was taken from root_number(), every
+    evaluation is checked."""
     from _sagebrush_lib import ap as _apm
     ld = E._ldata()
     # (the check runs on a curve's first evaluation; later ones reuse its
     # root number and skip the second splitting point)
     eps = getattr(ld, "lfun_eps", None)
     # (a root number taken from root_number(), in doubles, is verified by a
-    # check forced on every evaluation that uses it)
-    guessed = False
+    # check forced on every evaluation that uses it: the later ones too, and
+    # those of an equal curve, for which the engine remembers it.  Kept by
+    # conductor, so other curves of that conductor are checked as well)
     # (each rung of the engine's precision may ask for more a_n: at most a
     # few dozen requests, the list growing each time)
     for _ in range(40):
-        mode = "always" if (check == "always" or guessed) else (eps is None or check)
+        mode = "always" if (check == "always" or ld.N in _guessed_signs) else (eps is None or check)
         try:
             r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=mode)
         except ArithmeticError as e:
             if eps is None and "RootNumberUndecided" in str(e):
                 eps = root_number(ld)
-                guessed = True
+                _guessed_signs.add(ld.N)
                 continue
             raise
         if "need" not in r:
@@ -366,9 +373,11 @@ def analytic_rank_balls(E, max_rank=12):
     twice the precision, and if one of them then excludes 0 the search starts
     over from there: bits is the precision at which each lower derivative's
     ball still contains 0, so |L^(k)(E,1)| < 2^(1 - bits) roughly, relative
-    to max(1, |value|), for k < r.  A ball containing 0 is evidence that
+    to max(1, |value|), for k < r (for r = 0 or 1 there is no such
+    derivative, and bits says nothing).  A ball containing 0 is evidence that
     L^(k)(E,1) vanishes, not a proof: r is numerical (the proved rank is
-    analytic_rank(proof=True)'s).  ArithmeticError when no derivative up to
+    analytic_rank(proof=True)'s).  ArithmeticError when the search would
+    have to start over past 4096 bits, and when no derivative up to
     max_rank excludes 0 at 848 bits.  The value L^(r)(E,1) is a double near
     the enclosure."""
     precs = (53, 106, 212, 424, 848)
@@ -382,8 +391,8 @@ def analytic_rank_balls(E, max_rank=12):
                 return j, r["derivs"][j][4].real
         return None
 
-    k = 3
-    for i, prec in enumerate(precs):
+    k = min(max_rank, 3)
+    for prec in precs:
         while True:
             found = first_nonzero(k, prec)
             if found is not None:
@@ -395,15 +404,18 @@ def analytic_rank_balls(E, max_rank=12):
             continue
         j, v = found
         # (the lower derivatives again at twice the precision: one that was a
-        # small nonzero number, hidden in its ball, shows up here)
+        # small nonzero number, hidden in its ball, shows up here, and the
+        # search starts over from it; j falls each time, so this ends)
         check_prec = 2 * prec
-        again = first_nonzero(j, check_prec)
-        if again is not None and again[0] < j:
+        while j >= 2:
+            if check_prec > 4096:
+                # (engine/ap/src/lfun.rs works to at most 4096 bits)
+                raise ArithmeticError("L(E,s) at s = 1: the order of vanishing still changes at %d bits (a "
+                                      "derivative below the one of order %d may be nonzero but tiny)" % (check_prec // 2, j))
+            again = first_nonzero(j, check_prec)
+            if again is None or again[0] >= j:
+                break
             j, v = again
-            again = first_nonzero(j, 2 * check_prec)
-            if again is not None and again[0] < j:
-                raise ArithmeticError("L(E,s) at s = 1: the order of vanishing changes with the precision (a "
-                                      "derivative below %d is nonzero but tiny); use a higher precision" % j)
             check_prec *= 2
         return j, v, check_prec
     raise ArithmeticError("L(E,s) seems to vanish to order > %d at s = 1 (no derivative's enclosure excludes 0 "
