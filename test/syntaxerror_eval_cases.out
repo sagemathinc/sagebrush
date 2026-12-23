@@ -306,3 +306,106 @@ literal_eval "'\\d'" -> 'ok' ('"\\d" is an invalid escape sequence. Such sequenc
 'm (, line 2)'
 'm (, line 3)'
 'm (line 1)'
+== a code object runs in the mode it was compiled in
+'print(1)\n  ' eval eval -> IndentationError unexpected indent (<no file>, line 2) None
+'print(1)\n  ' eval exec -> IndentationError unexpected indent (<no file>, line 2) None
+1
+'print(1)\n  ' exec eval -> None None
+1
+'print(1)\n  ' exec exec -> None None
+1
+'print(1)\n  ' single eval -> None None
+1
+'print(1)\n  ' single exec -> None None
+'1+1\n  ' eval eval -> IndentationError unexpected indent (<no file>, line 2) None
+'1+1\n  ' eval exec -> IndentationError unexpected indent (<no file>, line 2) None
+'1+1\n  ' exec eval -> None None
+'1+1\n  ' exec exec -> None None
+2
+'1+1\n  ' single eval -> None None
+2
+'1+1\n  ' single exec -> None None
+'1+1' eval eval -> 2 None
+'1+1' eval exec -> None None
+'1+1' exec eval -> None None
+'1+1' exec exec -> None None
+2
+'1+1' single eval -> None None
+2
+'1+1' single exec -> None None
+'None' eval eval -> None None
+'None' eval exec -> None None
+'None' exec eval -> None None
+'None' exec exec -> None None
+'None' single eval -> None None
+'None' single exec -> None None
+'pass' eval eval -> SyntaxError invalid syntax (<no file>, line 1) None
+'pass' eval exec -> SyntaxError invalid syntax (<no file>, line 1) None
+'pass' exec eval -> None None
+'pass' exec exec -> None None
+'pass' single eval -> None None
+'pass' single exec -> None None
+'pass\n  ' eval eval -> SyntaxError invalid syntax (<no file>, line 1) None
+'pass\n  ' eval exec -> SyntaxError invalid syntax (<no file>, line 1) None
+'pass\n  ' exec eval -> None None
+'pass\n  ' exec exec -> None None
+'pass\n  ' single eval -> None None
+'pass\n  ' single exec -> None None
+'x = 3; x' eval eval -> SyntaxError invalid syntax (<no file>, line 1) None
+'x = 3; x' eval exec -> SyntaxError invalid syntax (<no file>, line 1) None
+'x = 3; x' exec eval -> None 3
+'x = 3; x' exec exec -> None 3
+3
+'x = 3; x' single eval -> None 3
+3
+'x = 3; x' single exec -> None 3
+'x = 4\n' eval eval -> SyntaxError invalid syntax (<no file>, line 1) None
+'x = 4\n' eval exec -> SyntaxError invalid syntax (<no file>, line 1) None
+'x = 4\n' exec eval -> None 4
+'x = 4\n' exec exec -> None 4
+'x = 4\n' single eval -> None 4
+'x = 4\n' single exec -> None 4
+'for i in 1, 2: i\n' eval eval -> SyntaxError invalid syntax (<no file>, line 1) None
+'for i in 1, 2: i\n' eval exec -> SyntaxError invalid syntax (<no file>, line 1) None
+'for i in 1, 2: i\n' exec eval -> None None
+'for i in 1, 2: i\n' exec exec -> None None
+1
+2
+'for i in 1, 2: i\n' single eval -> None None
+1
+2
+'for i in 1, 2: i\n' single exec -> None None
+"'a'; 'b'" eval eval -> SyntaxError invalid syntax (<no file>, line 1) None
+"'a'; 'b'" eval exec -> SyntaxError invalid syntax (<no file>, line 1) None
+"'a'; 'b'" exec eval -> None None
+"'a'; 'b'" exec exec -> None None
+'a'
+'b'
+"'a'; 'b'" single eval -> None None
+'a'
+'b'
+"'a'; 'b'" single exec -> None None
+' 1+1' eval eval -> IndentationError unexpected indent (<no file>, line 1) None
+' 1+1' eval exec -> IndentationError unexpected indent (<no file>, line 1) None
+' 1+1' exec eval -> IndentationError unexpected indent (<no file>, line 1) None
+' 1+1' exec exec -> IndentationError unexpected indent (<no file>, line 1) None
+' 1+1' single eval -> IndentationError unexpected indent (<no file>, line 1) None
+' 1+1' single exec -> IndentationError unexpected indent (<no file>, line 1) None
+1
+'print(1) # c' eval eval -> None None
+1
+'print(1) # c' eval exec -> None None
+1
+'print(1) # c' exec eval -> None None
+1
+'print(1) # c' exec exec -> None None
+1
+'print(1) # c' single eval -> None None
+1
+'print(1) # c' single exec -> None None
+'1/0' eval eval -> ZeroDivisionError division by zero None
+'1/0' eval exec -> ZeroDivisionError division by zero None
+'1/0' exec eval -> ZeroDivisionError division by zero None
+'1/0' exec exec -> ZeroDivisionError division by zero None
+'1/0' single eval -> ZeroDivisionError division by zero None
+'1/0' single exec -> ZeroDivisionError division by zero None

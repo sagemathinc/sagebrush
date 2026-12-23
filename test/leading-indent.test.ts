@@ -73,6 +73,12 @@ test("notebook: a cell with a common leading indent runs; its errors are at the 
   assert.equal((await run("  %%time\n  z = 3\n  print(z)")).out.split("\n")[0], "3");
   // (run_cell_magic's body, its last line only spaces: the value is still the expression's)
   assert.equal((await run("print(repr(get_ipython().run_cell_magic('time', '', '1+1\\n   ')))")).out.trim().split("\n").at(-1), "2");
+  // (a line continued by its last backslash is incomplete, never run: IPython's error)
+  for (const c of ["print(123)\\\\\\n", "print(123)\\\\"]) for (const m of [`run_line_magic("time", "${c}")`, `run_cell_magic("time", "", "${c}")`]) {
+    const r = await run(`get_ipython().${m}`);
+    assert.ok(r.ename === "SyntaxError" || r.ename === "_IncompleteInputError", `${m}: ${r.ename}`);
+    assert.doesNotMatch(r.out, /123/, m);
+  }
   // (a mixed cell keeps its error, as IPython's)
   assert.deepEqual([(await run("  x = 1\ny = 2")).ename, (await run("  x = 1\ny = 2")).evalue], ["IndentationError", "unexpected indent (<cell>, line 1)"]);
   assert.deepEqual([(await run("  x=1\n   y=2")).ename, (await run("  x=1\n   y=2")).evalue], ["IndentationError", "unexpected indent (<cell>, line 2)"]);

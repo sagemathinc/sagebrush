@@ -212,9 +212,12 @@ class API:
 
 def _compile_either(code, name):
     """(code object, whether it is an expression)"""
+    # (a last line of only spaces, an unexpected indent in eval mode, is dropped; no newline is added, which would end a
+    # line continued by the last backslash)
+    head, sep, last = code.rpartition("\n")
+    expr = head + sep if sep and not last.strip(" \t\f") and head[-1:] != "\\" else code
     try:
-        # (eval mode adds no newline: a last line of only spaces would be an unexpected indent)
-        return compile(code + "\n", name, "eval"), True
+        return compile(expr, name, "eval"), True
     except SyntaxError:
         return compile(code, name, "exec"), False
 

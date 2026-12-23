@@ -43,3 +43,14 @@ class S(str):
 
 for args in [(S("a/f.py"), 1, 1, "x", 1, 2), (S("f.py"), None, None, None), ("a/", 2, 1, "x"), (S(""), 3, 1, "x"), (b"f", 1, 1, "x")]:
     print(ascii(str(SyntaxError("m", args))))
+print("== a code object runs in the mode it was compiled in")
+for s in ["print(1)\n  ", "1+1\n  ", "1+1", "None", "pass", "pass\n  ", "x = 3; x", "x = 4\n", "for i in 1, 2: i\n", "'a'; 'b'", " 1+1", "print(1) # c", "1/0"]:
+    for mode in "eval", "exec", "single":
+        for run in eval, exec:
+            ns = {}
+            try:
+                c = compile(s, "<no file>", mode)
+                r = repr(run(c, ns))
+            except Exception as e:
+                r = type(e).__name__ + " " + str(e)
+            print(ascii(s), mode, run.__name__, "->", r, ns.get("x"))
