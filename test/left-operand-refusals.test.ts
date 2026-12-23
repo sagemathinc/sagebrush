@@ -11,7 +11,8 @@ test("an inexact number over a polynomial: sagebrush's own refusal, not a TypeEr
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", TEST + "left_operand_refusals.sage"], { encoding: "utf8", timeout: 120000 });
   const frac = (F: string) => `NotImplementedError: the fraction field of Univariate Polynomial Ring in t over ${F} is not available in sagebrush yet`;
   assert.deepEqual(out.trim().split("\n"), [
-    frac("Real Field with 53 bits of precision"),
+    // (RR now gives Sage's own answer: the fraction field over RR exists)
+    "1.50000000000000/t",
     frac("Real Double Field"),
     frac("Complex Field with 53 bits of precision"),
     frac("Complex Double Field"),

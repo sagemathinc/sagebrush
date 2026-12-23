@@ -1,0 +1,116 @@
+// The page for test-exact-numbers-page.mjs: one notebook file with NaN, through what a notebook goes through.
+import { W, N, H, IP, ON, OH, createNotebook, olderNotebook, WorkerKernel, fakeSession, CocalcProjectStore, MemoryPatchStore } from "./all.js";
+
+const J = JSON.stringify;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const NAN = { v: [9007199254740992, null, null], s: "NaN" };
+const FILE = `{"cells": [
+ {"cell_type": "code", "id": "a", "metadata": {"k": -Infinity}, "source": ["run"], "execution_count": 1, "outputs": [
+  {"output_type": "display_data", "metadata": {"m": 1e400}, "data": {"application/json": {"v": [9007199254740993, NaN, Infinity], "s": "NaN"}}}]},
+ {"cell_type": "code", "id": "b", "metadata": {}, "source": ["x = 1"], "execution_count": null, "outputs": []}],
+"metadata": {"w": NaN, "kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}, "language_info": {"name": "python"}},
+"nbformat": 4, "nbformat_minor": 5}`;
+// (what a file has of the numbers: its cell's, its output's metadata's, its output's value's and the notebook's)
+const ALL = { k: "-Infinity", m: "1e400", v: "9007199254740993,NaN,Infinity", w: "NaN" };
+const seen = (text) => {
+  const t = text.replace(/\s+/g, " "), one = (re) => re.exec(t)?.[1].replaceAll(" ", "") ?? null;
+  return { k: one(/"k": ([^,} ]+)/), m: one(/"m": ([^,} ]+)/), v: one(/"v": \[ ?([^\]]*?) ?\]/), w: one(/"w": ([^,} ]+)/) };
+};
+const clean = (text) => !text.includes('"numbers"') && !text.includes("sagebrush-number-");
+
+window.run = async () => {
+  const k = new WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+  k.execute = (code, opts, sink) => { sink.start(); sink.display({ "application/json": NAN }, {}); sink.done(1, {}); };
+  W.registerJournalWriter("notebooks");
+  W.registerJournalWriter("boards");
+  const w = await W.Workspace.open({ name: "exact", mainName: "exact-main" });
+  await w.activateJournal();
+  const hdb = await W.openHistoryDb();
+  const idb = { IdbStore: W.IdbStore, IdbPatchStore: W.IdbPatchStore };
+  const Kit = N.journalClasses(idb), OldKit = ON.journalClasses(idb);
+  const id = crypto.randomUUID(), out = {};
+  const client = async (initial, old = false) => {
+    const st = new (old ? OldKit : Kit).JournalStore(w.main, hdb, id, initial, old ? OH : H);
+    const root = document.body.appendChild(document.createElement("div"));
+    const nb = (old ? olderNotebook : createNotebook)(root, { kernel: k, reactive: false });
+    await nb.attach(st);
+    const type = async (i, text) => { const c = nb.cells()[i]; c.ta.value = text; c.ta.dispatchEvent(new Event("input")); await sleep(20); await nb.saved(); };
+    return { nb, st, root, type, text: () => IP.toIpynb(nb.snapshot()), done: async () => { await nb.saved(); nb.destroy(); await st.release(); root.remove(); } };
+  };
+  const row = (what, text, want, more = true) => { const got = seen(text); out[what] = { ok: J(got) === J(want) && clean(text) && more, got: { got, more, text: clean(text) ? undefined : text } }; };
+
+  let t = await client(IP.fromFile("nan.ipynb", FILE));
+  row("opened: every number in the file", t.text(), ALL);
+  await t.type(1, "x = 2");
+  row("another cell edited and saved", t.text(), ALL, t.text().includes("x = 2"));
+  await t.done();
+
+  t = await client(null);
+  row("reopened from its record", t.text(), ALL, t.text().includes("x = 2"));
+  const synced = t.nb.snapshot(), rev = 1000, changed = structuredClone(synced);
+  changed.cells[1].code = "x = 3";
+  t.nb.applyRemote({ ...structuredClone(synced), rev }, true);
+  t.nb.applyRemote({ ...changed, rev: rev + 2 }, true); await sleep(50);
+  row("another device's edit of another cell, merged", t.text(), ALL, t.text().includes("x = 3"));
+  // (that device changed the value itself, its note left beside it, as a client that doesn't know the notes would)
+  const other = structuredClone(changed);
+  other.cells[0].outputs[0].data["application/json"].v = [9007199254740992, 5, null];
+  t.nb.applyRemote({ ...other, rev: rev + 3 }, true); await sleep(50);
+  row("another device's change of the output: its value, the note for it dropped", t.text(), { ...ALL, v: "9007199254740993,5,Infinity" });
+  t.nb.applyRemote({ ...changed, rev: rev + 4 }, true); await sleep(50);
+  row("...and changed back", t.text(), ALL);
+  // (as index.html's Revert does: the version's sources, and the outputs here of each cell whose code is the same)
+  const now = new Map(t.nb.snapshot().cells.map((c) => [c.id, c])), version = H.fromRecords(H.toRecords(synced));
+  t.nb.replace({ mode: version.mode, cells: version.cells.map((c) => (now.get(c.id)?.code === c.code ? { ...c, outputs: now.get(c.id).outputs, n: now.get(c.id).n } : c)) });
+  await sleep(50); await t.nb.saved();
+  const reverted = t.text();
+  row("an earlier version restored from the history", reverted, ALL, reverted.includes("x = 2"));
+  await t.done();
+
+  // an older client opens the record, edits it and saves it
+  t = await client(null, true);
+  await t.type(1, "x = 4");
+  await t.done();
+  t = await client(null);
+  row("an older client's edit between", t.text(), ALL, t.text().includes("x = 4"));
+
+  // the cell run again: the values the page has, now the program's own
+  await t.nb.run(t.nb.cells()[0]); await sleep(50); await t.nb.saved();
+  row("the cell run again, null in the same places: null", t.text(), { ...ALL, m: null, v: "9007199254740992,null,null" });
+  await t.done();
+  t = await client(null);
+  row("...also reopened", t.text(), { ...ALL, m: null, v: "9007199254740992,null,null" });
+  await t.done();
+
+  // a CoCalc project's file: opened, edited and saved to disk, then opened again
+  {
+    const path = "nan.ipynb", s = fakeSession({ files: { [path]: FILE } });
+    const open = async () => {
+      const st = new CocalcProjectStore({ ...s, path, writes: true }), root = document.body.appendChild(document.createElement("div"));
+      const nb = createNotebook(root, { kernel: k, reactive: false });
+      await nb.attach(st);
+      return { st, nb, root, close: () => { st.close(); nb.destroy(); root.remove(); } };
+    };
+    const disk = async () => { const r = await s.files.read(path); return typeof r === "string" ? r : new TextDecoder().decode(r.bytes ?? r.data ?? r); };
+    let p = await open();
+    row("CoCalc: opened", IP.toIpynb(p.nb.snapshot()), ALL);
+    p.st.attachHistory?.(new H.NotebookHistory(new MemoryPatchStore()).init(), p.root);
+    const c = p.nb.cells()[1];
+    c.ta.value = "x = 9"; c.ta.dispatchEvent(new Event("input"));
+    p.st.markEdited(); await sleep(20); await p.nb.saved(); await sleep(1500);
+    p.close();
+    const text = await disk();
+    row("CoCalc: the file saved", text, ALL, text.includes("x = 9"));
+    p = await open();
+    row("CoCalc: opened again", IP.toIpynb(p.nb.snapshot()), ALL, p.nb.cells()[1].ta.value === "x = 9");
+    p.close();
+  }
+  // (a document's own copy through the workspace's record, exported there)
+  {
+    const f = await w.create("/copy.ipynb", { content: IP.fromFile("nan.ipynb", FILE) });
+    const r = await w.read(f?.path ?? "/copy.ipynb");
+    row("the workspace's file", IP.toIpynb(r.content), ALL);
+  }
+  return out;
+};
+window.ready = true;
