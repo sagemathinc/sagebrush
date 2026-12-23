@@ -9,6 +9,7 @@ import type { PixelBudget } from "./image-size";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
 import { ATTR, decodeEntities, TAG } from "./safe-markup";
+import { textRenderer } from "./markdown-text";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -87,9 +88,6 @@ function mathExtension() {
 const MAX_QUOTES = 64;
 const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
-/** Text for the page, its character references left as they are. */
-const escText = (s: string) => s.replace(/&(?!(?:#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
   md.use(mathExtension());
@@ -138,9 +136,7 @@ export function render(src: string, opts: Options = {}): string {
         return `<img src="${esc(src)}" alt="${esc(t.text)}"${t.title ? ` title="${esc(t.title)}"` : ""}>`;
       },
       // (all text the same way, its character references as they are)
-      text(t: Tokens.Text | Tokens.Escape) {
-        return "tokens" in t && t.tokens ? this.parser.parseInline(t.tokens) : escText(t.text);
-      },
+      ...textRenderer,
       code(t: Tokens.Code) {
         const lang = (t.lang ?? "").trim().split(/\s/)[0];
         const hl = opts.highlight?.(t.text, lang) ?? null;
