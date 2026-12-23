@@ -561,6 +561,13 @@ def _symmetric_pair(a, b, c):
     return v[:, ::-1] if a+c >= 0 else v
 
 
+def _eigh_complex(a):
+    """eigh of the full Hermitian matrix a, from its Schur form"""
+    t, v = schur(a)
+    ix = np.argsort(np.diag(t).real)
+    return np.diag(t).real[ix], v[:, ix]
+
+
 def _graded(a):
     """whether the triangle a of a symmetric matrix has rows, or entries, of very different sizes"""
     if not a.size or not np.isfinite(a).all():
@@ -617,7 +624,7 @@ def _eigh_uneven(a, lower):
             w[f], v[f, f] = float(full[f, f].real), 1.0
             continue
         b, k = _in_range(full[np.ix_(idx, idx)])
-        wb, vb = _jacobi(b) if b.dtype.kind != "c" and len(idx) <= 24 else np.linalg.eigh(b)
+        wb, vb = _eigh_complex(b) if b.dtype.kind == "c" else _jacobi(b) if len(idx) <= 24 else np.linalg.eigh(b)
         for c, x in enumerate(_times_power2(wb, k).tolist()):
             w[idx[c]] = x
         v[np.ix_(idx, idx)] = vb
@@ -683,9 +690,7 @@ def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwr
     if b is None and _graded(graded):
         w, v = _eigh_uneven(graded, lower)
     elif m.dtype.kind == "c":
-        t, v = schur(_structured(m, "her", lower))
-        ix = np.argsort(np.diag(t).real)
-        w, v = np.diag(t).real[ix], v[:, ix]
+        w, v = _eigh_complex(_structured(m, "her", lower))
     else:
         w, v = np.linalg.eigh(m, UPLO="L" if lower else "U")
         if n == 2 and not eigvals_only and subset_by_value is None and subset_by_index is None:
@@ -805,7 +810,7 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
         raise ValueError("incompatible shapes: a1.shape=%s and b1.shape=%s" % (a1.shape, b2.shape))
     single = _single_pair(a1, b1)
     if transposed and "c" in (a1.dtype.kind, b1.dtype.kind):
-        raise _unsupported("transposed=True for a complex matrix or right-hand side (nor in SciPy)")
+        raise NotImplementedError("scipy.linalg.solve can currently not solve a^T x = b or a^H x = b for complex matrices.")
     if a1.shape[-1] == 0 or not b2.size or not a1.size or a1.size == 1:
         # (nothing to solve, or a division: whatever the structure, but its name is checked)
         if assume_a is not None and assume_a not in _STRUCTURES:

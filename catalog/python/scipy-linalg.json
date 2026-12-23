@@ -102,7 +102,7 @@
     ],
     "differs": [
       "Driver choices share a solver.",
-      "With rows as different in size as 1e200 and 1e-200 the small eigenvalues keep their digits; SciPy 1.18.1's can lose them.",
+      "With rows of a real matrix as different in size as 1e200 and 1e-200 the small eigenvalues keep their digits; SciPy 1.18.1's can lose them.",
       "Eigenvalues can differ from SciPy's in their last bits.",
       "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
