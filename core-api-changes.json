@@ -865,6 +865,13 @@
    "new": "(D, name=, names=, embedding=, **kwds=)",
    "reason": "Sage's own parameter embedding of QuadraticField (10.10): a value near the wanted root, or None for no embedding. The recorded signature took embedding= in **kwds and ignored it, so QuadraticField(5, embedding=None) gave the embedded field.",
    "pr": 22995
+  },
+  {
+   "name": "sage_all.NumberField",
+   "old": "(polynomial, name=, names=, **kwds=)",
+   "new": "(polynomial, name=, names=, embedding=, **kwds=)",
+   "reason": "Sage's own parameter embedding of NumberField (10.10): a value near the wanted root, or an exact root. The recorded signature took embedding= in **kwds and ignored it, so NumberField(x^3 - 2, 'c', embedding=1.25) gave a field without an embedding.",
+   "pr": 23332
   }
  ]
 }
