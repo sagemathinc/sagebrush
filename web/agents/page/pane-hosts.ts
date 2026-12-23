@@ -5,7 +5,7 @@ import { diffHtml } from "../../workspace/agent-chat/view";
 import type { SpaceHost } from "../../workspace/space3d";
 import { mountNotebook, type NotebookUi } from "../notebook-artifact";
 import { $, esc, toast } from "./dom";
-import { mountFile, mountTexFrame } from "./files";
+import { askFrame, mountFile, mountTexFrame } from "./files";
 import { hooks } from "./hooks";
 import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
@@ -87,6 +87,11 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       host.className = "board-host";
       host.append(frame);
       body.append(host);
+      // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
+      //  files says no, and until it has said yes the browser asks before a reload by hand)
+      let kept = true;
+      h.leave = async () => (kept = await askFrame(frame, "html[data-asks]"));
+      h.unsaved = () => !kept;
     });
     let json: string | null = null;
     void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});

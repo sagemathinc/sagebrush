@@ -108,7 +108,7 @@ addEventListener("pagehide", (e) => {
   // (and a browser that never shows it again as from the cache but goes on with it: used, it comes back all the same.
   //  Used by a person: the page's own focus, given to an element of it as its storage opens, is no use)
   const used = (e: Event) => { if (document.visibilityState === "visible" && (e.type !== "focus" || e.target === window)) void comeBack(); };
-  for (const t of ["input", "focus", "pointerdown", "keydown"]) addEventListener(t, used, true);
+  for (const t of ["input", "focus", "pointerdown", "keydown", "click", "drop", "paste"]) addEventListener(t, used, true);
   document.addEventListener("visibilitychange", used);
 });
 addEventListener("pageshow", (e) => { if (e.persisted) void comeBack(); });
@@ -127,7 +127,9 @@ async function comeBack() {
   if (!saved.every(Boolean) || unsavedText()) return stay();
   endOverdue();
   reloading = true;
-  setTimeout(() => { reloading = false; stay(); }, 3000); // (the browser asked, for a notebook, and it was called off)
+  // (nothing typed or pressed from here until the new page is there: it would be lost)
+  document.body.inert = true;
+  setTimeout(() => { reloading = false; document.body.inert = false; stay(); }, 3000); // (the browser asked, for a notebook, and it was called off)
   location.reload();
 }
 const unsavedText = () => [...hosts.values()].some((h) => h.unsaved?.());

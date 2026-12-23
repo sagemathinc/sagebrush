@@ -1228,18 +1228,24 @@ async function departWork(what: string, work: (signal: AbortSignal) => Promise<s
  * (what was typed while the last save was made, kept too); true to go: then the page goes in the
  * same step, with nothing written between.  False, said why: this board stays open. */
 async function settled(what: string): Promise<boolean> {
+  const why = await unsettled();
+  if (why) alert(`"${what}" isn't opened: ${why}`);
+  return why === null;
+}
+/** The same, unsaid: null once everything is kept, or why it isn't ("" with nothing to say). */
+async function unsettled(): Promise<string | null> {
   for (let i = 0; ; i++) {
-    try { await mounted.keepWriting(); } catch (err) { alert(`"${what}" isn't opened: what was being written here couldn't be kept (${String((err as Error)?.message ?? err).slice(0, 200)}), so this board stays open.`); return false; }
+    try { await mounted.keepWriting(); } catch (err) { return `what was being written here couldn't be kept (${String((err as Error)?.message ?? err).slice(0, 200)}), so this board stays open.`; }
     // (the saves waited for, but not for good: one that waits on a lock another tab never gives up
     // goes on, and this board stays; LIMIT-59D-1)
     let late: ReturnType<typeof setTimeout> | undefined;
     const saved = await Promise.race([wsFlush().then(() => true), new Promise<boolean>((r) => (late = setTimeout(() => r(false), DEPART_MS)))]);
     clearTimeout(late);
-    if (!saved) { alert(`"${what}" isn't opened: this board's last changes are still being saved (your files are busy), so it stays open. Try again in a moment.`); return false; }
-    if (local && ws && wsRefused) { alert(`"${what}" isn't opened: this board's last changes aren't kept in your files (${String(wsRefused.message).slice(0, 200)}), so it stays open. Download it (File) to keep them.`); return false; }
-    if (!mounted.writing()) return true;
+    if (!saved) return "this board's last changes are still being saved (your files are busy), so it stays open. Try again in a moment.";
+    if (local && ws && wsRefused) return `this board's last changes aren't kept in your files (${String(wsRefused.message).slice(0, 200)}), so it stays open. Download it (File) to keep them.`;
+    if (!mounted.writing()) return null;
     // (someone writing on and on as the page tries to go: after 10 passes it stays, nothing lost)
-    if (i >= 9) return false;
+    if (i >= 9) return "";
   }
 }
 // (this board, opened: first in the File menu's Recent, both pages')
@@ -1685,6 +1691,17 @@ if (openAsFailed && host.store) {
   host.store.load = async () => { const r = await load0(); return r ? { ...r, notice: openAsFailed + (r.notice ? "\n\n" + r.notice : "") } : r; };
 }
 const mounted = mountBoard(document.getElementById("board")!, host);
+// (embedded in the Agents page's pane: that page asks before it loads afresh, {t: "may-close", id}, as it asks a .tex's
+//  editor, and hears whether everything here is kept, {t: "may-close", id, ok}; only from the frame's own parent, of this
+//  very origin. Marked in one step with the board: from here there may be something to keep)
+if (q.get("embed") === "1" && window.parent !== window) {
+  document.documentElement.dataset.asks = "may-close";
+  addEventListener("message", (e) => {
+    if (e.source !== parent || e.origin !== location.origin || e.data?.t !== "may-close") return;
+    const id = e.data.id;
+    void unsettled().catch(() => "").then((why) => parent.postMessage({ t: "may-close", id, ok: why === null }, location.origin));
+  });
+}
 // the account, right of Share (../workspace/account.ts): Sign in, or your initial and its menu; the site's board page
 // only, not a board saved as a file; hidden for any other answer
 {

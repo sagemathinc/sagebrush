@@ -1427,6 +1427,7 @@ export async function runA14({ site, ok, want = () => true }) {
   const does = async (A, method, params) => { const r = await A.call(method, params); if (!r.result) throw new Error(`${method}: ${JSON.stringify(r).slice(0, 300)}`); return r.result; };
   const fileText = async (A, path) => (await does(A, "workspace.read", { path })).content.text;
   const SHOW = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
+  const until2 = async (f, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await f().catch(() => false)) return true; return false; };
   /** The workspace's lock held by the page, so a save waits, until window.__letGo(). */
   const HOLD_WS = `new Promise((held) => void navigator.locks.request("sagebrush-workspace", () => (held(true), new Promise((r) => (window.__letGo = r)))))`;
 
@@ -1472,6 +1473,42 @@ export async function runA14({ site, ok, want = () => true }) {
     await freshDoc(P);
     const quiet = await A.quiet(2000), bar = await P.bar();
     ok(stays && quiet && A.hellos === h && !(await recordFacts(P)) && !(await P.connected()) && bar.act === "Connect", `${id}: it stays until reloaded by hand; past 10 min since it left: no hello, the record gone, Connect offered`, { stays, hellos: A.hellos - h, bar });
+  });
+
+  // A14-11s: a board open in the pane, in its frame: an edit not saved yet is saved before the page loads afresh; with one
+  // the store refuses the page stays, the edit in the board, and a reload by hand is asked about first
+  await run("A14-11s", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    let asked = 0;
+    B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } });
+    await pair(P, A, site, "page");
+    await chat(P, A);
+    const path = "/kept.board.json", F = "document.querySelector('#artifacts .board-frame')";
+    await does(A, "workspace.create", { path, content: { json: { title: "Kept", nodes: [{ id: "n", x: 40, y: 40, text: "first" }], edges: [] } } });
+    const row = `#side-files-body .frow[data-path="${path}"]`;
+    const shown = async () => {
+      if (!(await P.ev(`!!${F}`))) { await P.until(`!!document.querySelector('${row}')`); await click(P, row); }
+      await P.until(`!!${F}?.contentDocument?.documentElement?.dataset.asks && /"n"/.test(JSON.stringify(${F}.contentWindow.sagebrush?.board?.snapshot?.()?.doc ?? null))`, 30000); // (read, so it can be edited)
+    };
+    const edit = (text) => `${F}.contentWindow.sagebrush.board.edit((d) => { (d.pages ? d.pages[0].nodes : d.nodes).find((x) => x.id === "n").text = ${JSON.stringify(text)}; })`;
+    const saved = async () => JSON.stringify((await does(A, "workspace.read", { path })).content);
+    await shown();
+    await markDoc(P);
+    await P.ev(`(${edit("typed last")}, ${HIDE}, ${SHOW}, true)`);
+    await freshDoc(P);
+    await connectedNow(P);
+    ok(asked === 0 && (await saved()).includes("typed last"), "A14-11s: a board's edit still to be saved is saved before the page loads afresh, with no leave prompt", { asked, saved: await saved() });
+    await shown();
+    await markDoc(P);
+    await P.ev(`(${F}.contentWindow.IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); }, true)`);
+    await P.ev(`(${edit("never saved")}, ${HIDE}, ${SHOW}, true)`);
+    const said = await until2(() => olderCopy(P), 15000);
+    await sleep(1500);
+    const st = { doc: await P.ev(`!!window.__a14doc`), has: await P.ev(`JSON.stringify(${F}.contentWindow.sagebrush.board.snapshot().doc).includes("never saved")`), inert: await P.ev(`document.body.inert`), asked };
+    await click(P, "#editor"); // (a person's press: the browser asks only of a page that was used)
+    void P.send("Page.reload", {}).catch(() => {});
+    await waitFor(curCase, "the browser's question", () => asked === 1, 10000);
+    ok(said && st.doc && st.has && !st.inert && st.asked === 0 && (await P.ev(`!!window.__a14doc`)), "A14-11s: a board's edit that can't be saved: the page stays with it and says it is an older copy; a reload by hand is asked about first", { said, ...st });
   });
 
   // A14-11q: a save slower than the second it is given: not reloaded over, said meanwhile, and once it is written the

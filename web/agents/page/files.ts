@@ -269,6 +269,22 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
 // editor's leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only from that frame,
 // of this very origin. The file is the editor's to write: nothing here writes it.
 const TEX_CLOSE_MS = 30_000;
+/** Whether the page in `frame` (the LaTeX editor's, a board's) has everything kept, asked of it once `ready` is there
+ * (before that there is nothing in it to keep); no answer within 30 seconds counts as no. */
+export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promise<boolean> => new Promise((done) => {
+  const w = frame?.contentWindow;
+  if (!w || !frame?.contentDocument?.querySelector(ready)) return done(true);
+  const id = crypto.randomUUID();
+  const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
+  const on = (e: MessageEvent) => {
+    if (e.source !== w || e.origin !== location.origin || e.data?.t !== "may-close" || e.data.id !== id) return;
+    clearTimeout(t);
+    removeEventListener("message", on);
+    done(e.data.ok === true);
+  };
+  addEventListener("message", on);
+  w.postMessage({ t: "may-close", id }, location.origin);
+});
 export function mountTexFrame(path: string, box: HTMLElement): FileHost {
   let alive = true;
   let frame: HTMLIFrameElement | null = null;
@@ -291,22 +307,9 @@ export function mountTexFrame(path: string, box: HTMLElement): FileHost {
   );
   // (Copy: the file as read at open; the editor in the frame has the latest)
   void workspace!.read(path).then((r) => { if (typeof r.content === "string") text = r.content; else if (r.content instanceof Uint8Array) text = new TextDecoder().decode(r.content); }, () => {});
-  const mayClose = (): Promise<boolean> => new Promise((done) => {
-    const w = frame?.contentWindow;
-    // (no editor in the frame yet: nothing typed there to keep. Its parts are there before it has read the file; it can
-    //  be typed in, and hears this question, from when its view is set (data-view), in one step with both)
-    if (!w || !frame?.contentDocument?.querySelector(".tex-page[data-view] .tex-main")) return done(true);
-    const id = crypto.randomUUID();
-    const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
-    const on = (e: MessageEvent) => {
-      if (e.source !== w || e.origin !== location.origin || e.data?.t !== "may-close" || e.data.id !== id) return;
-      clearTimeout(t);
-      removeEventListener("message", on);
-      done(e.data.ok === true);
-    };
-    addEventListener("message", on);
-    w.postMessage({ t: "may-close", id }, location.origin);
-  });
+  // (no editor in the frame yet: nothing typed there to keep. Its parts are there before it has read the file; it can
+  //  be typed in, and hears this question, from when its view is set (data-view), in one step with both)
+  const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
   const dispose = async () => {
     alive = false;
     frame?.remove();
