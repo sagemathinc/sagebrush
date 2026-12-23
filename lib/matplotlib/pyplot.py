@@ -10728,7 +10728,7 @@ class Colorbar:
                  extend="neither"):
         self.mappable, self.ax, self.orientation = mappable, cax, orientation
         across = orientation == "horizontal"  # (the values along x, low at the left, as matplotlib's)
-        from matplotlib.colors import LogNorm
+        from matplotlib.colors import BoundaryNorm, LogNorm
         self.extend, self.spacing, self._tips = extend, spacing, None
         norm = getattr(mappable, "norm", None)
         contours = hasattr(mappable, "levels") and hasattr(mappable, "_band")
@@ -10742,7 +10742,11 @@ class Colorbar:
             steps = not log
         else:
             self._bounds, colors = self._boundary_bands(boundaries, values)
-            steps = self._bounds is not None and (values is None or boundaries is not None)
+            steps = self._bounds is not None and (values is None or boundaries is not None or isinstance(norm, BoundaryNorm))
+        # (how the lengths of its bands are measured for extendfrac='auto': in equal steps between boundaries, a log
+        # contour set's too, else on a scale of those values, or of values= alone by the norm)
+        self._measure = (None if self._bounds is None else "norm" if not (steps or contours) else
+                         "steps" if spacing != "proportional" else "values")
         if self._bounds is not None:
             L = self._bounds
             lo, hi = L[0], L[-1]
@@ -10841,17 +10845,30 @@ class Colorbar:
             if L is None:
                 L = [(p + q) / 2 for p, q in zip(at, at[1:])]
                 L = [2 * L[0] - L[1]] + L + [2 * L[-1] - L[-2]]
+            if norm is not None and (norm.vmin is None or norm.vmax is None):
+                # (limits the norm has none of: matplotlib calls it first with the boundaries values= has, or with
+                # boundaries= too with the color of an extension's end, else with the values)
+                norm.autoscale_None(L if boundaries is None else at[:1] if lower else at[-1:] if upper else at)
             L = L[lower:len(L) - upper]
         elif isinstance(norm, BoundaryNorm) or boundaries is not None:
             L = [float(v) for v in norm.boundaries] if isinstance(norm, BoundaryNorm) else boundaries
             at = [L[0] - 0.5] * lower + [(p + q) / 2 for p, q in zip(L, L[1:])] + [L[-1] + 0.5] * upper
         else:
             return None, None
-        if norm is None:
+        if values is None and not isinstance(norm, BoundaryNorm) or norm is None:
+            # (its limits as matplotlib's colorbar leaves them, in order and apart: 0 to 1 for an unscaled one, as a
+            # ScalarMappable's without values)
             lo, hi = m.get_clim()
-            norm = Normalize(*_colorbar_range(0.0 if lo is None else lo, 1.0 if hi is None else hi))
-        elif norm.vmin is None or norm.vmax is None:
-            norm.vmin, norm.vmax = 0.0, 1.0  # (an unscaled one, as a ScalarMappable's without values)
+            limits = _colorbar_range(0.0 if lo is None else float(lo), 1.0 if hi is None else float(hi))
+            if limits != (lo, hi):
+                if hasattr(m, "set_clim"):
+                    m.set_clim(*limits)
+                elif norm is None:
+                    m._clim = limits  # (an image's, which has no norm of its own)
+            if norm is None:
+                norm = Normalize(*limits)
+            else:
+                norm.vmin, norm.vmax = limits
         cmap = _cmap_object((m.get_cmap() if hasattr(m, "get_cmap") else None) or _default_cmap())
         alpha = getattr(m, "_alpha", None)
 
@@ -10865,9 +10882,11 @@ class Colorbar:
     def _band_ends(self):
         """the lengths of the first and the last band of the bar, in its length (extendfrac='auto')"""
         L = self._bounds
-        if self.ax._opts.get("%swarp" % self._long()):
+        if self._measure == "steps" and L[0] <= L[-1]:
             from _graphics import _even_steps
             L = [_even_steps(L, v) for v in L]
+        elif self._measure == "norm" and getattr(self.mappable, "norm", None) is not None:
+            L = [float(self.mappable.norm(v)) for v in L]
         whole = L[-1] - L[0]
         return ((L[1] - L[0]) / whole, (L[-1] - L[-2]) / whole) if len(L) > 1 and whole else (1.0, 1.0)
 

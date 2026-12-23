@@ -73,7 +73,7 @@ own ends both [0.214, 0.786] [['#ffffff', 39], ['#ffff00', 42], ['#ff0000', 114]
 ends of viridis both [0.214, 0.786] [['#ffffff', 39], ['#440154', 42], ['#440256', 114], ['#450457', 114], ['#46075a', 42], ['#ffffff', 39]] [0.0, 1.0, 10.0] function
 asked for max [0.1, 0.767] [['#ffffff', 39], ['#000000', 133], ['#0000ff', 134], ['#ff00ff', 48], ['#ffffff', 39]] [0.0, 1.0, 10.0] function
 twice neither [0.1, 0.9] [['#ffffff', 38], ['#440154', 212], ['#fde725', 105], ['#ffffff', 39]] [0.0, 1.0, 1.0, 10.0] function
-decreasing neither [0.1, 0.9] [['#ffffff', 38], ['#ffffff', 317], ['#ffffff', 39]] [10.0, 1.0, 0.0] function
+decreasing neither [0.1, 0.9] [['#ffffff', 394]] [10.0, 1.0, 0.0] function
 log neither [0.1, 0.9] [['#ffffff', 38], ['#440154', 159], ['#fde725', 158], ['#ffffff', 39]] [1.0, 10.0, 1000.0] function
 over boundaries neither [0.1, 0.9] [['#ffffff', 38], ['#440154', 159], ['#fde725', 158], ['#ffffff', 39]] [0.0, 1.0, 10.0] function
 boundaries given neither [0.1, 0.9] [['#ffffff', 38], ['#000000', 108], ['#ff0000', 106], ['#00ff00', 105], ['#ffffff', 39]] [0.0, 1.0, 4.0, 10.0] function
@@ -86,3 +86,46 @@ contours, plain neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 106], ['#008000
 tips ('#ffff00', '#ff00ff') ('#fff5f0', '#67000d')
 [[260.0, 40.0], [260.0, 93.333], [260.0, 146.667], [260.0, 293.333], [260.0, 360.0], [260.0, 680.0]] [[0.5, 0.0], [0.25, 1.5], [0.5, 10.0]]
 minor [0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0] [1.0, 2.0, 4.0, 5.0, 7.0, 8.0, 10.0, 11.0, 13.0, 14.0, 16.0, 17.0, 19.0, 20.0, 22.0, 23.0] uniform right
+log contours, ends both [0.26, 0.74] [['#ffffff', 39], ['#440154', 58], ['#443983', 64], ['#21918c', 64], ['#90d743', 64], ['#fde725', 58], ['#ffffff', 39]] [1.0, 10.0, 100.0, 1000.0] log
+log contours, uneven ends both [0.3, 0.7] [['#ffffff', 39], ['#440154', 73], ['#443983', 53], ['#35b779', 107], ['#fde725', 73], ['#ffffff', 39]] [1.0, 10.0, 1000.0] log
+log contours, proportional ends both [0.104, 0.504] [['#ffffff', 39], ['#443983', 54], ['#35b779', 106], ['#fde725', 146], ['#ffffff', 39]] [1.0, 10.0, 1000.0] log
+values neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 106], ['#00ff00', 106], ['#0000ff', 105], ['#ffffff', 39]] [5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0] linear
+  limits [5.0, 35.0]
+values, uneven neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 106], ['#00ff00', 106], ['#0000ff', 105], ['#ffffff', 39]] [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0] linear
+  limits [0.0, 45.0]
+values, ends both [0.26, 0.74] [['#ffffff', 39], ['#ff0000', 122], ['#00ff00', 64], ['#0000ff', 122], ['#ffffff', 39]] [15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0] linear
+  limits [5.0, 55.0]
+values, uneven ends both [0.173, 0.645] [['#ffffff', 39], ['#ff0000', 113], ['#00ff00', 102], ['#0000ff', 94], ['#ffffff', 39]] [20.0, 40.0] linear
+  limits [5.0, 115.0]
+values and boundaries neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 106], ['#00ff00', 106], ['#0000ff', 105], ['#ffffff', 39]] [5.0, 15.0, 25.0, 35.0] function
+  limits [10.0, 30.0]
+values and boundaries, ends both [0.136, 0.864] [['#ffffff', 39], ['#ff0000', 316], ['#ffffff', 39]] [5.0, 15.0, 25.0, 35.0] function
+  limits [0.0, 0.0]
+values and boundaries, upper end max [0.1, 0.862] [['#ffffff', 39], ['#ff0000', 317], ['#ffffff', 39]] [5.0, 15.0, 25.0, 35.0] function
+  limits [40.0, 40.0]
+values, one limit neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 106], ['#00ff00', 106], ['#0000ff', 105], ['#ffffff', 39]] [5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0] linear
+  limits [0.0, 35.0]
+values, limits neither [0.1, 0.9] [['#ffffff', 38], ['#00ff00', 106], ['#0000ff', 211], ['#ffffff', 39]] [5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0] linear
+  limits [0.0, 30.0]
+values, log ends both [0.26, 0.74] [['#ffffff', 39], ['#ff0000', 122], ['#00ff00', 64], ['#0000ff', 122], ['#ffffff', 39]] [1.0, 10.0, 100.0, 1000.0, 10000.0] log
+  limits [1.0, 10000.0]
+steps, values neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 79], ['#00ff00', 80], ['#0000ff', 80], ['#000000', 80], ['#ffffff', 39]] [0.0, 2.0, 4.0, 8.0, 12.0] function
+  limits [0.0, 12.0]
+steps, values, proportional neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 52], ['#00ff00', 54], ['#0000ff', 106], ['#000000', 107], ['#ffffff', 39]] [0.0, 2.0, 4.0, 8.0, 12.0] linear
+  limits [0.0, 12.0]
+steps, values, ends both [0.3, 0.7] [['#ffffff', 39], ['#ff0000', 73], ['#00ff00', 80], ['#0000ff', 80], ['#000000', 80], ['#ffffff', 39]] [0.0, 2.0, 4.0, 8.0, 12.0] function
+  limits [0.0, 12.0]
+one value neither [0.1, 0.9] [['#ffffff', 38], ['#ffff00', 106], ['#00ff00', 106], ['#ff00ff', 105], ['#ffffff', 39]] [0.0, 4.0, 6.0, 10.0] function
+  limits [4.5, 5.5]
+one value, 0 neither [0.1, 0.9] [['#ffffff', 38], ['#ffff00', 106], ['#00ff00', 106], ['#ff00ff', 105], ['#ffffff', 39]] [-1.0, -0.05, 0.05, 1.0] function
+  limits [-0.1, 0.1]
+two values neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 106], ['#00ff00', 106], ['#0000ff', 105], ['#ffffff', 39]] [0.0, 4.0, 6.0, 10.0] function
+  limits [2.0, 8.0]
+one value, image neither [0.1, 0.9] [['#ffffff', 38], ['#ffff00', 106], ['#00ff00', 106], ['#ff00ff', 105], ['#ffffff', 39]] [0.0, 4.0, 6.0, 10.0] function
+  limits [4.5, 5.5]
+one value, values neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 317], ['#ffffff', 39]] [0.0, 4.0, 6.0, 10.0] function
+  limits [5.0, 5.0]
+limits turned round neither [0.1, 0.9] [['#ffffff', 38], ['#ffff00', 106], ['#0000ff', 106], ['#ff00ff', 105], ['#ffffff', 39]] [0.0, 5.2, 5.8, 10.0] function
+  limits [4.5, 6.0]
+boundaries, no values neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 106], ['#00ff00', 106], ['#0000ff', 105], ['#ffffff', 39]] [0.0, 0.3, 0.6, 1.0] function
+  limits [0.0, 1.0]

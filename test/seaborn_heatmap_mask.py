@@ -43,6 +43,22 @@ show("twice in the mask", frames, "xy", "xx")
 show("twice in the data", frames, "xx", "xy")
 show("twice, one in the mask", frames, "xx", "x")
 show("nan reordered", frames, "ba", "ab", v=((float("nan"), 2.), (3., 4.)))
+# a missing value under a mask in another order, columns or rows the mask doesn't have, labels that can't be sorted
+nan, D = float("nan"), pd.DataFrame
+def fr(name, data, columns, mask, index=(0, 1), **k):
+    show(name, cells, D(data, index=list(index), columns=columns), mask=mask, **k)
+W = [[1., 2.], [3., 4.]]
+moved = D([[F, T], [F, F]], columns=["a", "b"])
+fr("nan moved", [[nan, 2.], [3., 4.]], ["b", "a"], moved)
+fr("nan moved, annot", [[nan, 2.], [3., 4.]], ["b", "a"], moved, annot=np.array([[10, 20], [30, 40]]))
+fr("columns not in the mask", W, ["a", "b"], D({"b": [F, T]}))
+fr("columns not in the mask, nan", [[1., 2.], [nan, 4.]], ["a", "b"], D({"b": [F, F]}))
+fr("rows not in the mask", W, ["a", "b"], D({"b": [F], "a": [T]}))
+fr("rows and columns not in the mask", W + [[5., 6.]], ["a", "b"], D({"b": [F, T]}), index=(0, 1, 2))
+fr("mixed labels", W, ["b", 1], D({1: [T, F], "b": [F, F]}))
+fr("mixed labels, one in the mask", W, ["b", 1], D({1: [T, F]}))
+fr("mixed labels, twice", [[1., 2., 3.], [4., 5., 6.]], ["b", 1, 1], D([[T, F], [F, F]], columns=[1, "b"]))
+fr("mixed rows", W, ["x", "y"], D([[T, F], [F, F]], index=[1, "b"], columns=["y", "x"]), index=["b", 1])
 A = np.array([[1., 2.], [3., 4.]])
 for i, c in (([0, 1], [0, 1]), ([1, 0], [0, 1]), ([0, 1], [1, 0]), ([0, 1], ["x", "y"])):
     show("array %r %r" % (i, c), cells, A, mask=pd.DataFrame([[T, F], [F, F]], index=i, columns=c))
