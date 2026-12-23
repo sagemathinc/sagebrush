@@ -88,7 +88,7 @@ def number_field_member(K, x):
     if kind is not None:
         return kind == "constant" and not _is_a(x, _SERIES) and c in K
     if _is_a(x, _NUMBER_FIELD):
-        P = x.parent()
+        P = x._K  # (x may be an element of an order)
         if P == K or not (_has_embedding(P) and _has_embedding(K)):
             return P == K
         # (one of the two fields contains the other, and the value is in K)
@@ -411,7 +411,7 @@ def fraction_member(F, x):
     if r is not None:
         # (Sage maps no number of the reals or of SR to a ring of positive characteristic; a rational number of an
         # embedded number field reaches GF(5)(x,y) only)
-        if q and not (_is_a(x, _NUMBER_FIELD) and _has_embedding(parent_of(x)) and R.ngens() > 1):
+        if q and not (_is_a(x, _NUMBER_FIELD) and _has_embedding(x._K) and R.ngens() > 1):
             return False
         return fraction_member(F, r)
     return polynomial_member(R, x, B)

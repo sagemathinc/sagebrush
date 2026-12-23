@@ -292,7 +292,7 @@ def _embedded(x, real):
     """Whether x, an element of a number field, has a value in the real
     (real=True) or the complex numbers: its field has an embedding, and x is
     rational or the embedding is a real one for the real numbers."""
-    K = x.parent()
+    K = x._K  # (x may be an element of an order)
     if not _has_embedding(K):
         return False
     return not real or _rational(x) is not None or getattr(K, "_cyclotomic_order", None) is None and "I" not in str(K._emb)
@@ -462,7 +462,7 @@ class FactorizationOrder:
         return list.__eq__(self, other) and _same_value(self.unit(), other.unit()) and _same_value(self.value(), other.value())
 
     def __eq__(self, other):
-        if hasattr(self, "value") and hasattr(other, "value"):
+        if hasattr(self, "unit") and hasattr(other, "unit"):
             return self._same(other)
         if isinstance(other, FactorizationOrder):
             # (of ideals)

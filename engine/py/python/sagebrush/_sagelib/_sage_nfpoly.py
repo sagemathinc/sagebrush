@@ -628,6 +628,9 @@ class Polynomial_nf:
     # ---- arithmetic
     def _coerce(self, b):
         R = self._ring
+        import _sage_nf
+        if _sage_nf._is_container(b):
+            return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
@@ -643,7 +646,6 @@ class Polynomial_nf:
         # (an element of another number field doesn't coerce, though K(x)
         # converts a rational one: mixed arithmetic is coercion, as Sage;
         # an element of a cyclotomic field inside R's does)
-        import _sage_nf
         if (isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base)
                 or _sage_nf._is_quotient_element(b) or _is_vector(b) or type(b).__name__ == "Polynomial_ff"):
             # (K(v) and K(f) convert a vector's coordinates or residue coefficients; arithmetic doesn't)
@@ -814,6 +816,8 @@ class Polynomial_nf:
         # anything else by the ring's conversion, as before: u / L['u'].gen()
         # with u a series over QQ is 1, in the fraction field)
         import _sage_nf
+        if _sage_nf._is_container(b):
+            return NotImplemented
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
             return NotImplemented
         # (nor anything over another number field, a series over K say: its
@@ -1244,6 +1248,10 @@ def _element_key(K):
     # coefficients h_i (-1)^(n - i).)
     s = -1 if K._uf[-1] < 0 else 1
     n = len(K._f) - 1
+    if n == 2 and K._embedding_key is not None:
+        # The chosen image supersedes the default root. The algebraic
+        # roots are ordered by real part, then by imaginary part.
+        s = 1 if K._embedding_key[1] else -1
     f = [_F(t) * s ** (n - i) for i, t in enumerate(K._f)]
 
     def co(x):

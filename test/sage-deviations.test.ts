@@ -79,13 +79,12 @@ test("algebraic numbers and exact constants: the values Sage 10.10 refuses or gi
     ["(AA['t'](10^400) == RDF(10^400), RDF(10^400))", "(True, +infinity)", "(False, +infinity)"],
     ["Integer((sqrt(2) + 1)^2 - 2*sqrt(2))", "TypeError", "3"],
     ["Integer(log(12)/log(2) - log(3)/log(2))", "TypeError", "2"],
-    ["Integer(Decimal('2'))", "TypeError", "2"],
     ["Integer(Fraction(4, 2))", "TypeError", "2"],
     ["SR('golden_ratio')", "golden_ratio", "1/2*sqrt(5) + 1/2"],
     ["SR('log2')", "log2", "log(2)"],
     ...["catalan", "khinchin", "glaisher", "twinprime", "mertens"].map((n): [string, string, string] => [`SR('${n}')`, n, "NotImplementedError"]),
   ];
-  const src = "from decimal import Decimal\nfrom fractions import Fraction\nt = AA['t'].gen()\n" +
+  const src = "from fractions import Fraction\nt = AA['t'].gen()\n" +
     rows.map(([s]) => `try:\n    print(${s})\nexcept Exception as e:\n    print(type(e).__name__)\n`).join("");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(out.trimEnd().split("\n"), rows.map((r) => r[2]));

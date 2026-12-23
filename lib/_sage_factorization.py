@@ -83,7 +83,7 @@ def _order(self, other, op):
             raise TypeError("'%s' not supported between instances of '%s' and '%s'"
                             % (op, type(self).__name__, type(other).__name__))
         return None
-    if not hasattr(self, "value") or not hasattr(other, "value"):
+    if hasattr(self, "_order_ideals") or hasattr(other, "_order_ideals"):
         if type(self) is not type(other):
             raise TypeError("'%s' not supported between factorizations of an ideal and of a number" % op)
         return self._order_ideals(other)

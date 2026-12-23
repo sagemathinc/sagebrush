@@ -189,7 +189,8 @@ export class Machine {
     const old = map.get(k);
     if (this.groups.length) {
       if (global || this.prefix & 1) { for (const g of this.groups) g.saved.delete(k); }
-      else { const g = this.groups[this.groups.length - 1]; if (!g.saved.has(k)) g.saved.set(k, { inC, old }); }
+      // (the value kept for the group's end is read: it is what the text after the group sees)
+      else { const g = this.groups[this.groups.length - 1]; if (!g.saved.has(k)) { g.saved.set(k, { inC, old }); if (inC && this.groups.length > this.docLevel) this.readSet.add(k); } }
     }
     const nm = v === undefined ? map.delete(k) : map.set(k, v);
     if (inC) { this.C = nm; this.writeSet.add(k); } else this.A = nm;
@@ -612,8 +613,9 @@ export class Machine {
     const n = this.counterReg(name);
     if (n < 0) { this.d("E-NO-COUNTER"); return; }
     this.regSet(n, this.regGet(n) + 1, true);
-    const cl = this.getS("cl:" + name);
-    if (cl) for (const sub of cl.data) { const r = this.counterReg(sub); if (r >= 0) this.regSet(r, 0, true); }
+    // (and the counters it resets, each resetting its own: a chapter's step the sections' and so the subsections')
+    const all = new Set([name]);
+    for (const c of all) for (const sub of this.getS("cl:" + c)?.data ?? []) { const r = this.counterReg(sub); if (r >= 0 && !all.has(sub)) this.regSet(r, 0, true); all.add(sub); }
   }
 
   // ---------------- the stomach (main loop)
@@ -937,7 +939,8 @@ export class Machine {
       if (env === "document") { this.beginGroup("env"); this.groups[this.groups.length - 1].env = env; this.inBody = true; this.docLevel = this.groups.length; return; }
       if (VERBATIM.has(env)) { this.skipVerbatim(env); return; }
       this.beginGroup("env"); this.groups[this.groups.length - 1].env = env;
-      if (EQ_ENVS.has(env)) this.stepCounterRef("equation");
+      const own = EQ_ENVS.has(env) ? "equation" : this.getS("sb:th:" + env);
+      if (own) this.stepCounterRef(own);
       const m = this.getS("m:" + env);
       if (m !== undefined) this.back(this.csTok(env));
       else if (!this.known.has(env) && !KNOWN_ENVS.has(env)) { this.d("E-UNDEF-ENV"); this.undef.set("env:" + env, (this.undef.get("env:" + env) || 0) + 1); }
