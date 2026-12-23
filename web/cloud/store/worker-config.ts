@@ -13,9 +13,9 @@ export function configProblem(w: Record<string, unknown>): string | null {
   if (typeof t === "string") return t;
   if (!t.has(DEFAULT_BUCKET)) return "BUCKET_JURISDICTIONS doesn't list the store's default bucket";
   // (the records of the volumes made here, all in the default bucket, are in one place, which must be in that bucket's
-  //  jurisdiction; everything else about a volume is in its own bucket and its own ledger)
+  //  jurisdiction, a stricter one no more than a looser; everything else about a volume is in its own bucket and its own ledger)
   const meta = t.get((w.META_BUCKET as string | undefined) ?? DEFAULT_BUCKET), own = t.get(DEFAULT_BUCKET);
   if (meta === undefined) return "BUCKET_JURISDICTIONS doesn't list the bucket of the store's records";
-  if (own !== "none" && own !== meta) return "the default bucket is bound to a jurisdiction the store's own records aren't in";
+  if (own !== meta) return "the store's own records aren't in the default bucket's jurisdiction";
   return null;
 }

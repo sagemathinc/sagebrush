@@ -71,9 +71,9 @@ export async function placeProblem(backend: Backend, bucket: string, volume: str
   const g = await backend.get(bucket, placeKey(volume));
   if (!g || !g.body) return "none";
   const text = await new Response(g.body as BodyInit).text();
-  let rec: { bucket?: unknown; jurisdiction?: unknown } | null = null;
+  let rec: { volume?: unknown; bucket?: unknown; jurisdiction?: unknown } | null = null;
   try { rec = JSON.parse(text); } catch { /* below */ }
-  if (!rec || typeof rec !== "object" || typeof rec.bucket !== "string" || typeof rec.jurisdiction !== "string") return "the volume's record is damaged";
+  if (!rec || typeof rec !== "object" || rec.volume !== volume || typeof rec.bucket !== "string" || typeof rec.jurisdiction !== "string") return "the volume's record is damaged";
   if (rec.bucket !== bucket) return "the volume was made under another name of its bucket";
   return rec.jurisdiction === now ? null : "the volume was made in another jurisdiction than its bucket's now";
 }
@@ -87,6 +87,9 @@ export async function checkPlace(env: Places, bucket: string, volume: string, fi
   if (!env.jurisdictionOf) return null;
   const now = env.jurisdictionOf(bucket), look = () => placeProblem(env.backend, bucket, volume, now);
   let why = await look();
+  // (the ledger is told, once by each caller that remembers the answer: of a volume whose record was written by hand it
+  //  may never have heard, and its alarm waits until it has)
+  if (why === null) await env.claimLedger?.(bucket, volume, true);
   if (why !== "none") return why;
   if (!first) return "the volume has no recorded jurisdiction: mint a token for it first";
   // (another ledger, or a used one with no record: the bucket's name was bound to another R2 bucket, its jurisdiction

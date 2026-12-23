@@ -563,7 +563,8 @@ try {
       const passed = bad.filter((t) => jp(t) === null);
       ok(passed.length === 0, `jurisdictions: ${bad.length} tables that are missing, malformed, unknown, without the default bucket or ambiguous: refused`, passed);
       ok(jp({ sb: "none", "region-a": "eu" }) === null && jp({ sb: "us", "region-a": "eu" }) === null, "jurisdictions: buckets in different ones: served");
-      ok(jp({ sb: "eu", m: "eu" }, { META_BUCKET: "other" }) !== null && jp({ sb: "eu", "region-m": "none" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "us" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "eu", "region-a": "us" }, { META_BUCKET: "region-m" }) === null, "jurisdictions: …but the records of the volumes made here are in the default bucket's, in a listed bucket");
+      ok(jp({ sb: "eu", m: "eu" }, { META_BUCKET: "other" }) !== null && jp({ sb: "eu", "region-m": "none" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "us" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "eu", "region-a": "us" }, { META_BUCKET: "region-m" }) === null
+        && ["eu", "us", "fedramp"].every((j) => jp({ sb: "none", "region-m": j }, { META_BUCKET: "region-m" }) !== null) && jp({ sb: "none", "region-m": "none" }, { META_BUCKET: "region-m" }) === null, "jurisdictions: …but the records of the volumes made here are in the default bucket's, in a listed bucket");
       const said = bad.map((t) => jp(t)).join(" ") + jp({ sb: "none", "region-a": "eu" });
       ok(!/region-a|Region A|a-b/.test(said), "jurisdictions: a refusal's reason names no bucket", said);
     }

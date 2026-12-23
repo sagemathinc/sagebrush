@@ -572,6 +572,14 @@ try {
           await run([["put", "A", 10, "old"], ["put", "B", 100, "old"], a, ["wait", "", 1100]], at("B", 100)),
           await run([["put", "A", 5, "old"], ["wait", "", 500], ["put", "B", 7, "old"], ["put", "C", 1, "old"], ["did", "C", 1], ["wait", "", 600], ["wait", "", 600]], at("B", 7))];
         const want = ["1,100,10,100,0,0", "1,100,0,10,0,0", "0,0,0,10,0,0", "0,0,0,0,0,0", "0,0,0,0,0,0", "0,0,0,5,0,0", "0,0,0,100,0,0", "0,0,0,7,0,0"]; ok(got.join(" ") === want.join(" "), "usage: requests begun under an earlier version aren't counted when they are answered here, and newer ones that cross them are", got); }
+      // two crossing writes of one length, and a look finds one of them: it can't say whose. Its late answer does
+      { const { L } = fresh(), res = (role) => L.reserve({ key: "k", bytes: 5, epoch: 0, limits: many, role }), a = await res("a"); t += 600; const b = await res("b"); t += 500; const at = async () => ({ etag: "a", size: 5 }); await L.reconcile(at);
+        await L.commit({ id: a.id, etag: "a", size: 5, role: "a" }, "k"); await L.abandon(b.id); await L.reconcile(at); const u = await L.usage(day), s = await L.state();
+        ok(u.roles.a?.bytesAdded === 5 && u.roles.a.A === 1 && u.bytesAdded === 5 && u.bytesRemoved === 0 && s.bytes === 5 && s.checking === 0, "usage: a write found by a look that couldn't say whose it was is counted in its role when its answer comes", { u, s }); }
+      // the object that was there before two writes crossed is found again, of one's length: it isn't that one's
+      { const { L } = fresh(), res = (bytes, role) => L.reserve({ key: "k", bytes, epoch: 0, limits: many, role }), o = await res(5, "o"); await L.commit({ id: o.id, etag: "o", size: 5 });
+        await res(5, "a"); const b = await res(7, "b"); await L.commit({ id: b.id, etag: "b", size: 7 }); t += 1100; for (let i = 0; i < 2; i++) await L.reconcile(async () => ({ etag: "o", size: 5 }));
+        const u = await L.usage(day), s = await L.state(); ok(!u.roles.a && u.A === 2 && u.bytesAdded - u.bytesRemoved === 5 && s.bytes === 5 && s.checking === 0, "usage: an object from before two crossing writes isn't counted as the one of its length", { u, s }); }
       // a crossing that nobody has looked at yet doesn't hide the write after it, whose answer is lost
       { const { L, open } = fresh(), a = await open(4), b = await open(5); await L.commit({ id: a.id, etag: "a", size: 4 }); await L.commit({ id: b.id, etag: "b", size: 5 }); await open(7); t += 1000; for (let i = 0; i < 2; i++) await L.reconcile(async () => ({ etag: "c", size: 7 }));
         const u = await L.usage(day); ok(is(u, 3, 16, 9), "usage: a write whose answer is lost, after two that crossed: counted, in its role", u); }
