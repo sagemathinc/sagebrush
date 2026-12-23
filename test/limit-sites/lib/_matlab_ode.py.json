@@ -23,5 +23,10 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+ },
+ "lib/_matlab_ode.py :: _solve.errnorm :: return float(np.max(np.abs(errv) / np.maximum(rtol * np.maximum(np.abs(y), np.abs(ynew)), atol))) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest entry of an error estimate in tolerances, no limit"
  }
 }
