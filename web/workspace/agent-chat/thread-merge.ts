@@ -121,6 +121,20 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 
 // (merged by their own rules below; every other field of a chat three ways, as a whole)
 const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent", "reader"]);
+// (an open model's working folder (web/agents/om/folder.ts): its name, the clear it was named at, the folders before it
+//  and the files of theirs opened again say one thing together, so they come from one copy)
+const FOLDER = ["omFolder", "omFolderAt", "omOld", "omBack"];
+
+/** The copy whose working folder a merged chat has: the only one that changed it since the base; of two that did, the one
+ *  named at the later clear, then (named at the same one) mine, as any other field; without a base, theirs if it has one. */
+function folderSide(M: Record<string, unknown>, T: Record<string, unknown>, B: Record<string, unknown> | undefined, entries: Entry[]): Record<string, unknown> {
+  const changed = (x: Record<string, unknown>) => FOLDER.some((k) => !same(x[k], B?.[k]));
+  if (!changed(M)) return T;
+  if (!changed(T)) return M;
+  const at = (x: Record<string, unknown>) => (x.omFolderAt ? entries.findIndex((e) => e.kind === "user" && e.id === x.omFolderAt) : -1);
+  const m = at(M), t = at(T);
+  return m !== t ? (m > t ? M : T) : B ? M : T;
+}
 
 /** One chat from two copies of it: `mine` (this tab's), `theirs` (the store's, or another tab's), and `base`, the copy
  *  this tab last read or wrote (undefined: none). A new object; the inputs are unchanged, but the result shares their
@@ -130,12 +144,14 @@ export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thre
   const M = mine as unknown as Record<string, unknown>, T = theirs as unknown as Record<string, unknown>, B = base as unknown as Record<string, unknown> | undefined;
   const keys = [...new Set([...Object.keys(T), ...Object.keys(M), ...(B ? Object.keys(B) : [])])];
   for (const k of keys) {
-    if (OWN.has(k)) continue;
+    if (OWN.has(k) || FOLDER.includes(k)) continue;
     // (changed here since the base: mine; else theirs (without a base, theirs if it has it))
     const v = B ? (!same(M[k], B[k]) ? M[k] : T[k]) : T[k] !== undefined ? T[k] : M[k];
     if (v !== undefined) out[k] = v;
   }
   out.entries = mergeEntries(mine.entries, theirs.entries);
+  const folder = folderSide(M, T, B, out.entries as Entry[]);
+  for (const k of FOLDER) if (folder[k] !== undefined) out[k] = folder[k];
   out.artifacts = mergeList3<Artifact>(base?.artifacts, mine.artifacts ?? [], theirs.artifacts ?? [], (a) => a.id);
   if (mine.closed || theirs.closed) out.closed = mergeList3<string>(base?.closed, mine.closed ?? [], theirs.closed ?? [], (x) => x);
   out.applied_seq = Math.max(mine.applied_seq || 0, theirs.applied_seq || 0);
