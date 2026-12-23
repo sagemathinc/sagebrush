@@ -1996,6 +1996,58 @@ newBuiltinModule("math", (m) => {
     if (r === 0n) return a < 0 || Object.is(a, -0) ? -0 : 0;
     return fromOrd(r);
   };
+  // math.fma(x, y, z), Python 3.13's: x*y + z rounded once. Exact in integers: each float is an integer times a power
+  // of two, so is the sum, whose leading bits are then rounded half to even
+  const parts = (x: number): [bigint, number] => {
+    bitsF[0] = x;
+    const b = bitsI[0];
+    const e = Number((b >> 52n) & 0x7ffn), f = b & 0xfffffffffffffn;
+    const m = e === 0 ? f : f | 0x10000000000000n;
+    return [x < 0 ? -m : m, (e === 0 ? 1 : e) - 1075];
+  };
+  // (a NaN with its sign and payload, quiet)
+  const quiet = (x: number): number => {
+    bitsF[0] = x;
+    bitsI[0] |= 0x8000000000000n;
+    return bitsF[0];
+  };
+  const fmaOf = (x: number, y: number, z: number): number => {
+    // (of several NaNs y's, then x's, then z's: what CPython's gives on x86-64, whose instruction chooses so)
+    for (const v of [y, x, z]) if (Number.isNaN(v)) return quiet(v);
+    // (a zero product or an infinity: no rounding of the product to avoid)
+    if (x === 0 || y === 0 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return Number.isFinite(x) && Number.isFinite(y) ? (Number.isFinite(z) ? x * y + z : z) : x * y + z;
+    const [mx, ex] = parts(x), [my, ey] = parts(y), [mz, ez] = parts(z);
+    const ep = ex + ey, e = z === 0 ? ep : Math.min(ep, ez);
+    const s = ((mx * my) << BigInt(ep - e)) + (z === 0 ? 0n : mz << BigInt(ez - e));
+    if (s === 0n) return 0;
+    const a = s < 0n ? -s : s;
+    // (drop: the bits below the last place of the result, a subnormal's 2^-1074 at least)
+    const drop = Math.max(a.toString(2).length - 53, -1074 - e);
+    let q = a, k = e;
+    if (drop > 0) {
+      const d = BigInt(drop), half = 1n << (d - 1n), rest = a & ((1n << d) - 1n);
+      q = a >> d;
+      if (rest > half || (rest === half && (q & 1n) === 1n)) q++;
+      k += drop;
+    }
+    // (q at most 2^53, k at least -1074: exact, in two steps where 2^k is no double)
+    let r = Number(q);
+    if (k > 1000) (r *= 2 ** 1000), (k -= 1000);
+    if (k > 1023) return s < 0n ? -Infinity : Infinity;
+    if (k < -1000) (r *= 2 ** -74), (k += 74);
+    r *= 2 ** k;
+    return s < 0n ? -r : r;
+  };
+  fn(m, "fma", (...args: any[]) => {
+    if (args.length !== 3) raise(T.TypeError, `fma expected 3 arguments, got ${args.length}`);
+    const [a, b, c] = args;
+    const x = F(a), y = F(b), z = F(c), r = fmaOf(x, y, z);
+    if (Number.isNaN(r) && !Number.isNaN(x) && !Number.isNaN(y) && !Number.isNaN(z)) raise(T.ValueError, "invalid operation in fma");
+    if (!Number.isFinite(r) && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) raise(T.OverflowError, "overflow in fma");
+    return O.mkfloat(r);
+  });
+  m.fma.$argRange = [3, 3]; // (its own check, with CPython's message)
+  m.fma.$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, "math.fma() takes no keyword arguments") : m.fma(...pos));
   m.nextafter = builtin((x: any, y: any, steps: any) => {
     let n = 1n;
     if (steps !== undefined && steps !== null) {
