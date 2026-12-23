@@ -166,8 +166,9 @@ def _room(nr, nc, subs):
     """The memory for x[subs] <- value of nr rows and nc columns: every column copied, with the rows up to the largest
     new position, and new columns.  Without new rows R's message names the cells, with them a column of row names."""
     i, j = subs if len(subs) == 2 else (MISSING, subs[0] if subs else MISSING)
-    # (each subscript of a column may name a new one: d[paste0("n", 1:1000)] <- 0)
-    more = len(j.data) if isinstance(j, RVector) else 0
+    # (each subscript of a column may name a new one: d[paste0("n", 1:1000)] <- 0; a mask of the cells,
+    # d[is.na(d)] <- 0, adds no row and no column)
+    more = len(j.data) if isinstance(j, RVector) and not (j.attrs and "dim" in j.attrs) else 0
     total = nr
     if isinstance(i, RVector) and i.data:
         if i.type == "character":
