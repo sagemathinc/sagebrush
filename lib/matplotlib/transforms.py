@@ -90,7 +90,7 @@ class IdentityTransform:
 
 class CompositeGenericTransform:
     """An Axes' transData, data coordinates to the display's (pixels from the figure's lower left corner at the
-    figure's dpi), as matplotlib's for linear axes: the Axes' box (get_position) and its limits as they are now;
+    figure's dpi), as matplotlib's for linear axes: the Axes' box and its limits as they are now;
     transData - transData is the IdentityTransform."""
 
     def __init__(self, ax=None, inverse=False, frozen=None):
@@ -113,7 +113,8 @@ class CompositeGenericTransform:
         fig = ax.figure
         w, h = fig.get_size_inches()
         w, h = w * fig.dpi, h * fig.dpi
-        (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+        # (not a read of the limits, as matplotlib's: an autoscale pending stays pending)
+        (x0, x1), (y0, y1) = ax._shown("x"), ax._shown("y")
         drawn = ax.__dict__.get("_drawn_box")
         if drawn is not None:
             # (while the figure is drawn: the box Sagebrush drew the Axes in (SVG units, 100 an inch, y down), so a
@@ -122,7 +123,7 @@ class CompositeGenericTransform:
             bx0, by1 = drawn[0] * k, h - drawn[1] * k
             bw, bh = drawn[2] * k, drawn[3] * k
         else:
-            b = ax.get_position()
+            b = ax._active_position()
             bx0, bw, bh = b.x0 * w, (b.x1 - b.x0) * w, (b.y1 - b.y0) * h
             by1 = b.y1 * h
         sx, sy = bw / (x1 - x0), bh / (y1 - y0)

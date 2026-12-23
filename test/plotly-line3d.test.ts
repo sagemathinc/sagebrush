@@ -528,3 +528,11 @@ print(json.dumps([f._figure() for f in figures]))
     }
   }
 });
+
+// A title that isn't a string (title=2024): plotly's string validator makes a number its string and refuses the rest,
+// as for the layout's other titles and the traces' texts; labels= must be strings. Recorded from plotly 7.1.0.
+test("numeric titles become strings, other values and numeric labels are refused, as plotly 7.1.0's", () => {
+  const fixtures = __dirname + "/../../test/fixtures/plotly/";
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", fixtures + "plotly-title-text.py"], { encoding: "utf8" });
+  assert.equal(out, readFileSync(fixtures + "plotly-title-text-7.1.0.txt", "utf8"));
+});
