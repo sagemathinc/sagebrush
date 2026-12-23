@@ -341,6 +341,54 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n[1] FALSE\n[1] \"x-by\"\n[1] FALSE  TRUE\n[1] FALSE\n[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "regex-skips-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b-\"\n"
+  },
+  {
+   "id": "regex-skips-first-gsub",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a- - a-\" \"a-a-\"   \n"
+  },
+  {
+   "id": "regex-skips-first-strsplit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"xa\" \"x\" \n\n"
+  },
+  {
+   "id": "regex-skips-first-ignore-case",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"B-\" \"b-\"\n"
+  },
+  {
+   "id": "regex-skips-first-middle",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab-c\"\n"
+  },
+  {
+   "id": "regex-two-ways-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-aabb\"\n[1] \"--\"\n[[1]]\n[1] \"x\" \"\"  \"x\"\n\n[1] \"-aabb\"\n"
+  },
+  {
+   "id": "regex-two-ways-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\" \"\"    \"\"    \"a\"  \n[1] \"x-\" \"-\"  \"b\" \n[1] \"- c -\"\n[[1]]\n[1] \"\"    \"a b\"\n\n[[2]]\n[1] \"ab\"\n\n[1] \"b\" \"\" \n"
+  },
+  {
+   "id": "regex-two-ways-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-\"    \"-c\"   \"-xab\"\n[1] \"-\"     \"-c-\"   \"-x-c-\"\n[[1]]\n[1] \"c\" \"\"  \"c\"\n\n[[2]]\ncharacter(0)\n\n[1] \"-xAB\"\n"
   }
  ],
  "file": "rill-tests/str/test_802.R",

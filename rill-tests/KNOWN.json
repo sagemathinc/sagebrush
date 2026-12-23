@@ -850,6 +850,31 @@
    "reason": "R names do.call's call g(1); Rill names the closure call f(), as master does (#16813); the Calls: line (f -> do.call) is R's (A1.1's evaluator)",
    "sha256": "851a1a3148fc4962f5af1a970f2b0cb1e68ff1a3ad1ec1641cb7ae43c3e361e0"
   },
+  "rill-tests/str/test_802.R#regex-skips-first": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-gsub": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "sha256": "ad1a8902db30c37d32962400623077ca80666b35d71b61db40ea92875cafa597"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-ignore-case": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-middle": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-strsplit": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen",
+   "sha256": "2e5e38e24ed6dd891e725826403cc04741293cb7d3373402a42cdee8795194fa"
+  },
   "rill-tests/syntax-shadow/test_1.R#function-formals-length": {
    "class": "not-implemented",
    "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
