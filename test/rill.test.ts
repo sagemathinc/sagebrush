@@ -1343,6 +1343,23 @@ print(json.dumps(out))
   }
 });
 
+// data frames and matrices: refused in words, never another answer than R 4.5.3's
+test("cor(), cov(), var() and expand.grid() refuse what they don't follow R in", () => {
+  for (const [src, what] of [
+    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3))", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
+    ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
+    ["cov(matrix(1:6, 3), use = 'pairwise.complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
+    ["cor(1:3, data.frame(a = 1:3))", "cor\\(\\) and cov\\(\\) of a data frame and another value"],
+    ["var(matrix(1:6, 3))", "var\\(\\) of a matrix or a value with attributes \\(A3's matrices\\)"],
+    ["expand.grid(x = c(a = 1, b = 2), y = 1:2)", "expand.grid\\(\\) of a vector with element names"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`Sagebrush's R doesn't support ${what} yet\n$`), src);
+  }
+});
+
 // setNames() (lib/_rill/setnames.py): what it refuses rather than answer differently from R 4.5.3
 test("setNames() refuses arrays and the names names<- refuses", () => {
   for (const [src, what] of [

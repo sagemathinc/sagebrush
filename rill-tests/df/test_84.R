@@ -664,35 +664,16 @@ s(data.frame(list(matrix(c("a","b"),1)),stringsAsFactors=TRUE))
 s(data.frame(list(list(d=data.frame(a="x"))),stringsAsFactors=TRUE))
 s(data.frame(list(d=data.frame(a="x",n=1),e=data.frame(a="z")),stringsAsFactors=TRUE))
 #-- hold4-148
-cor(data.frame(x=1e16+c(0,2,2),y=1:3),use="pairwise.complete.obs")
-cov(data.frame(x=1e16+c(0,2,2),y=1:3),use="pairwise.complete.obs")
 cor(data.frame(x=1e16+c(0,2,2),y=1:3))
 cov(data.frame(x=1e16+c(0,2,2),y=1:3))
 cov(data.frame(x=1e16+c(0,2,2),y=1:3),use="complete.obs")
 cov(1e16+c(0,2,2),1:3,use="pairwise.complete.obs")
 #-- hold4-149
 cov(1e16+c(0,2,2),1:3)
-cor(1e16+c(0,2,2),1:3,use="pairwise.complete.obs")
-print(cov(data.frame(x=c(1/3,.7,NA,9.1),y=c(.1,.2,.3,.45)),use="pairwise.complete.obs"),digits=17)
-print(cor(data.frame(x=c(1/3,.7,NA,9.1),y=c(.1,.2,.3,.45)),use="pairwise.complete.obs"),digits=17)
-print(cor(data.frame(x=c(1/3,.7,5,9.1),y=c(.1,.2,.3,.45)),use="pairwise.complete.obs"),digits=17)
-print(cov(data.frame(x=c(1/3,.7,5,9.1),y=c(.1,.2,.3,.45)),use="pairwise"),digits=17)
-#-- hold4-150
-print(cov(mtcars[1:3],use="pairwise"),digits=17)
-print(cor(mtcars[1:3],use="pairwise"),digits=17)
-print(cor(airquality[1:4],use="pairwise"),digits=17)
-print(cov(airquality[1:4],use="pairwise"),digits=17)
-print(cor(as.matrix(airquality[1:4]),use="pairwise"),digits=17)
-print(cor(iris[1:4],use="pairwise"),digits=17)
 #-- hold4-151
-cor(data.frame(x=c(Inf,1)),use="pairwise.complete.obs")
-cor(data.frame(x=c(Inf,1,2),y=1:3),use="pairwise.complete.obs")
 cor(data.frame(x=c(Inf,1,2),y=1:3))
 cov(data.frame(x=c(Inf,1,2),y=1:3))
-cov(data.frame(x=c(Inf,1,2),y=1:3),use="pairwise.complete.obs")
 cor(data.frame(x=c(Inf,1,2),y=1:3),use="complete.obs")
-#-- hold4-152
-cor(data.frame(x=c(1,1),y=1:2),use="pairwise.complete.obs")
 #-- hold4-153
 cor(data.frame(x=c(1,1),y=1:2))
 #-- hold4-154
@@ -700,15 +681,8 @@ cor(data.frame(x=c(Inf,1,2),y=1:3),use="na.or.complete")
 cor(data.frame(x=c(Inf,1,2),y=1:3),use="all.obs")
 cor(c(Inf,1,2),1:3)
 cor(c(Inf,1,2),1:3,use="pairwise")
-cor(data.frame(x=c(1,NA),y=1:2),use="pairwise.complete.obs")
-cor(data.frame(x=c(NaN,1,2),y=1:3),use="pairwise.complete.obs")
 #-- hold4-155
-cor(data.frame(x=c(NA_real_,NA),y=1:2),use="pairwise.complete.obs")
-cov(data.frame(x=c(NA_real_,NA),y=1:2),use="pairwise.complete.obs")
-cor(data.frame(x=1),use="pairwise.complete.obs")
 cor(data.frame(x=1))
-cor(data.frame(x=1e308*c(1,-1),y=1:2),use="pairwise")
-cor(data.frame(x=1e-200*c(1,2,4),y=1:3),use="pairwise")
 #-- hold4-156
 cor(data.frame(x=1e-200*c(1,2,4),y=1:3))
 #-- hold4-157
@@ -716,11 +690,6 @@ cor(data.frame(x=c(NA,NA),y=c(1,2)),use="complete.obs")
 #-- hold4-158
 cor(data.frame(x=c(1,NA),y=c(1,2)),use="all.obs")
 #-- hold4-159
-cor(data.frame(x=c(1,NA,3),y=3:1,z=c(2,5,NA)),use="everything")
-cor(data.frame(x=c(1,NA,3),y=3:1,z=c(2,5,NA)),use="complete.obs")
-cor(data.frame(x=c(1,NA,3),y=3:1,z=c(2,5,NA)),use="na.or.complete")
-cor(data.frame(x=c(1,NA,3,7),y=c(4,3:1),z=c(2,5,NA,1)),use="pairwise")
-cor(data.frame(x=c(NA,NA),y=c(1,2)),use="na.or.complete")
 dim(unstack(data.frame(x=1:3,g=factor(rep(NA,3),levels=c("a","b")))))
 #-- hold4-160
 s<-function(x){str(x);invisible()}

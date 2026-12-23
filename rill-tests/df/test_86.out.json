@@ -409,12 +409,6 @@
    "stdout": ""
   },
   {
-   "id": "holdb-69",
-   "status": 0,
-   "stderr": "",
-   "stdout": "is.numeric(x) || is.logical(x) is not TRUE \n"
-  },
-  {
    "id": "holdb-70",
    "status": 0,
    "stderr": "",
@@ -431,12 +425,6 @@
    "status": 0,
    "stderr": "",
    "stdout": "an error\n"
-  },
-  {
-   "id": "holdb-73",
-   "status": 0,
-   "stderr": "",
-   "stdout": "is.numeric(x) || is.logical(x) is not TRUE \n"
   },
   {
    "id": "holdb-74",

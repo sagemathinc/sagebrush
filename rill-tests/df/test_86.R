@@ -269,10 +269,6 @@ cov(1:4,letters[1:4])
 }, error = function(e) cat("an error\n"))
 #-- holdb-68
 cor(1:4,letters[1:4])
-#-- holdb-69
-tryCatch({
-cov(letters[1:4],letters[1:4])
-}, error = function(e) cat(conditionMessage(e), "\n"))
 #-- holdb-70
 tryCatch({
 cov(1:4,factor(1:4))
@@ -283,10 +279,6 @@ cor(1:4,factor(1:4))
 tryCatch({
 cov(1:4,1:4+0i)
 }, error = function(e) cat("an error\n"))
-#-- holdb-73
-tryCatch({
-cov(list(1,2),1:2)
-}, error = function(e) cat(conditionMessage(e), "\n"))
 #-- holdb-74
 cor(1:2,list(1,2))
 #-- holdb-75

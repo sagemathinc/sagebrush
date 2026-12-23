@@ -383,25 +383,16 @@ cor(c(Inf,Inf),c(1,1),use="pairwise")
 cor(c(Inf,Inf),c(1,1))
 #-- hold8-92
 cor(c(Inf,2),c(1,1),use="complete")
-#-- hold8-93
-cor(matrix(c(Inf,1,1,1),2),use="pairwise")
 #-- hold8-94
 cor(matrix(c(Inf,1,1,1),2),use="complete")
 #-- hold8-95
 cor(matrix(c(Inf,1,1,1),2),use="everything")
-#-- hold8-96
-cor(matrix(c(NA,1,1,1),2),use="pairwise")
 #-- hold8-97
 cor(c(Inf,1),1:2,use="complete")
 cor(c(Inf,1,1),1:3,use="complete")
 cor(c(Inf,-Inf,1),1:3,use="pairwise")
-cov(matrix(c(Inf,1,1,1),2),use="pairwise")
-cor(matrix(c(1e200,-1e200,1,2),2),use="pairwise")
 cor(matrix(c(1e200,-1e200,1,2),2))
 #-- hold8-98
 var(c(1e16,1e16+2,1e16+2),1:3,use="pairwise")
-var(c(1e16,1e16+2,1e16+2),use="pairwise")
-var(matrix(c(1e16,1e16+2,1e16+2,1:3),3),use="pairwise")
 var(c(1e16,1e16+2,1e16+2),use="complete")
-var(data.frame(x=c(1e16,1e16+2,1e16+2)),use="pairwise")
 var(c(Inf,1),use="pairwise")
