@@ -3836,6 +3836,13 @@ class Axes:
         return any(b is not None and b[i] is not None for ax in self._group(a) for b in (
             q.bbox() for q in ax._lim_prims() if not q.options.get("nolimits")))
 
+    def _off_data(self, t):
+        """whether the transform t given an artist has nothing of this Axes' data coordinates: None (the pixels), an
+        identity, Axes fractions, another Axes' data"""
+        from matplotlib.transforms import CompositeGenericTransform, IdentityTransform
+        return t is None or getattr(t, "_axes_fraction", False) or isinstance(t, IdentityTransform) \
+            or isinstance(t, CompositeGenericTransform) and t._ax is not self
+
     def _add(self, p, scalex=True, scaley=True, request=True, kw={}):
         """p drawn in this Axes, its data in the data limits (not if kw, its call's keywords, gives it a transform that
         isn't the data's); request: autoscaling asked for on the axes scalex and scaley (not for add_patch, texts and
@@ -3843,7 +3850,7 @@ class Axes:
         self._prims.append(p)
         if p.kind in ("text", "arrow", "table"):
             return p
-        if "transform" in kw and (kw["transform"] is None or getattr(kw["transform"], "_axes_fraction", False)):
+        if "transform" in kw and self._off_data(kw["transform"]):
             p.options["nolimits"] = True
             if request:
                 self._request(*[a for a, on in (("x", scalex), ("y", scaley)) if on])
@@ -5567,6 +5574,8 @@ class Axes:
                 given[name] = v
         (ecolor, elinewidth, capsize, barsabove, lolims, uplims, xlolims, xuplims, errorevery, capthick,
          elinestyle) = (given[k].value if isinstance(given[k], _EbDefault) else given[k] for k in names)
+        if kw.get("transform", self) is None:
+            del kw["transform"]  # (none given, as matplotlib's errorbar reads None)
         color, label = kw.pop("color", None), kw.pop("label", None)
         # (the arithmetic of matplotlib 3.11.1's Axes.errorbar, ported (matplotlib License, NOTICE.md): x, y and the
         # errors as given (a list's items as Python numbers), the bars' ends dep - err and dep + err, a limit's side

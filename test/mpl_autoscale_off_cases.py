@@ -392,6 +392,7 @@ for v in "xy":
 
 # Artists in Axes coordinates are not in the data limits; the scale set again after a shared Axes was cleared autoscales
 # a log axis; an aspect, and the other axis's labels, with a log axis whose view starts at 0.
+from matplotlib.transforms import IdentityTransform
 grid = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]
 for name, first, call in (
         ("plot", None, lambda a, t: a.plot([0], [34], transform=t)),
@@ -405,6 +406,9 @@ for name, first, call in (
         ("fill_between", None, lambda a, t: a.fill_between([5, 6], [7, 8], transform=t)),
         ("errorbar", None, lambda a, t: a.errorbar([5, 6], [7, 8], [1, 1], transform=t)),
         ("step", None, lambda a, t: a.step([5, 6], [7, 8], transform=t)),
+        ("errorbar, transform=None", None, lambda a, t: a.errorbar([5, 30], [7, 60], yerr=2, transform=None)),
+        ("contourf, another Axes' data", lambda a: a.contourf(grid), lambda a, t: a.plot([0, 1], [0, 34], transform=one().transData)),
+        ("scatter, an identity", None, lambda a, t: a.scatter([5, 30], [7, 60], transform=IdentityTransform())),
         ("transData", None, lambda a, t: a.plot([5, 6], [7, 8], transform=a.transData))):
     state("Axes coordinates, " + name, lambda: after(lambda a: first and first(a) and None, lambda a: call(a, a.transAxes) and None))
 
