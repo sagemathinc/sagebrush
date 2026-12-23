@@ -153,11 +153,20 @@ print(EllipticCurve('571a1').rank_bounds(), len(calls) > 0)
 del calls[:]
 for a in [[0, 0, 0, -1040, -10160], [1, 1, 0, -100, -2490]]:
     print(EllipticCurve(a).rank_bounds(), len(calls))
+E = EllipticCurve([0, 0, 0, -1040, -10160])
+print(E.rank())
+E._proven_analytic_rank = lambda: None
+try:
+    print(E.rank())
+except NotImplementedError as e:
+    print(str(e).split(":")[0])
 `);
   // the two curves' bad primes 267557 and 2194993: the 4-descent's local
   // images go through every residue mod p (533 s for the first), so the
   // 2-descent's bounds stand, as Sage 10.10's (0, 2)
-  assert.deepEqual(out.trim().split("\n"), ["2048", "True", "(0, 0) True", "(0, 2) 0", "(0, 2) 0"]);
+  // rank() never picks one of two bounds: the certified analytic rank decides
+  // (0), and without it rank() is refused
+  assert.deepEqual(out.trim().split("\n"), ["2048", "True", "(0, 0) True", "(0, 2) 0", "(0, 2) 0", "0", "rank bounds 0 <= r <= 2"]);
 });
 
 test("elliptic curves: generators in rank >= 2 (saturation)", () => {

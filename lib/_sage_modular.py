@@ -4418,7 +4418,9 @@ class EllipticCurve_rational_field:
         """(lower, upper) bounds for the rank from 2-descent, sharpened by
         4-descent: points found on the 4-coverings raise the lower bound, and
         a 2-Selmer class with no everywhere locally soluble 4-covering lowers
-        the upper bound by 2 (only when both descents are proved).  Sage's
+        the upper bound by 2 (only when both descents are proved).  Where a
+        quartic has a bad prime above 2048 there is no 4-descent, and the
+        result is the 2-descent's bounds, as Sage's.  Sage's
         bounds come from 2-descent alone (571a1: (0, 2), Sha[2] of order 4;
         here (0, 0)).  With a
         rational point of order 2 the descent is via 2-isogeny, weaker than
