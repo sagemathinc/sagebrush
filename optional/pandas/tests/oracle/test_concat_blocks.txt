@@ -1,0 +1,671 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== int.int
+(['int64'], [[1, 2, 1, 2]])
+== int.int.gap
+(['float64', 'float64'], [[1.0, 2.0, nan, nan], [nan, nan, 1.0, 2.0]])
+== int.bool
+(['int64'], [[1, 2, 1, 0]])
+== int.bool.gap
+(['float64', 'object'], [[1.0, 2.0, nan, nan], [nan, nan, True, False]])
+== int.float
+(['float64'], [[1.0, 2.0, 0.5, 2.0]])
+== int.float.gap
+(['float64', 'float64'], [[1.0, 2.0, nan, nan], [nan, nan, 0.5, 2.0]])
+== int.int8
+(['int64'], [[1, 2, 1, 2]])
+== int.int8.gap
+(['float64', 'float64'], [[1.0, 2.0, nan, nan], [nan, nan, 1.0, 2.0]])
+== int.float32
+(['float64'], [[1.0, 2.0, 0.5, 2.0]])
+== int.float32.gap
+(['float64', 'float32'], [[1.0, 2.0, nan, nan], [nan, nan, 0.5, 2.0]])
+== int.str
+(['object'], [[1, 2, 'a', nan]])
+== int.str.gap
+(['float64', 'str'], [[1.0, 2.0, nan, nan], [nan, nan, 'a', nan]])
+== int.object
+(['object'], [[1, 2, 1, 'z']])
+== int.object.gap
+(['float64', 'object'], [[1.0, 2.0, nan, nan], [nan, nan, 1, 'z']])
+== int.time
+(['object'], [[1, 2, Timestamp('2020-01-01 00:00:00'), NaT]])
+== int.time.gap
+(['float64', 'datetime64[us]'], [[1.0, 2.0, nan, nan], [NaT, NaT, Timestamp('2020-01-01 00:00:00'), NaT]])
+== int.no-floats
+(['float64'], [[1.0, 2.0]])
+== int.no-floats.gap
+(['float64', 'float64'], [[1.0, 2.0], [nan, nan]])
+== int.no-bools
+(['int64'], [[1, 2]])
+== int.no-bools.gap
+(['float64', 'object'], [[1.0, 2.0], [nan, nan]])
+== int.no-ints
+(['int64'], [[1, 2]])
+== int.no-ints.gap
+(['float64', 'float64'], [[1.0, 2.0], [nan, nan]])
+== int.no-objects
+(['object'], [[1, 2]])
+== int.no-objects.gap
+(['float64', 'object'], [[1.0, 2.0], [nan, nan]])
+== int.three
+(['int64'], [[1, 2, 1, 3]])
+== int.empty-frame
+(['int64'], [[1, 2]])
+== int.rows-only
+(['float64'], [[1.0, 2.0, nan]])
+== bool.int
+(['int64'], [[1, 0, 1, 2]])
+== bool.int.gap
+(['object', 'float64'], [[True, False, nan, nan], [nan, nan, 1.0, 2.0]])
+== bool.bool
+(['bool'], [[True, False, True, False]])
+== bool.bool.gap
+(['object', 'object'], [[True, False, nan, nan], [nan, nan, True, False]])
+== bool.float
+(['object'], [[True, False, 0.5, 2.0]])
+== bool.float.gap
+(['object', 'float64'], [[True, False, nan, nan], [nan, nan, 0.5, 2.0]])
+== bool.int8
+(['int8'], [[1, 0, 1, 2]])
+== bool.int8.gap
+(['object', 'float64'], [[True, False, nan, nan], [nan, nan, 1.0, 2.0]])
+== bool.float32
+(['object'], [[True, False, 0.5, 2.0]])
+== bool.float32.gap
+(['object', 'float32'], [[True, False, nan, nan], [nan, nan, 0.5, 2.0]])
+== bool.str
+(['object'], [[True, False, 'a', nan]])
+== bool.str.gap
+(['object', 'str'], [[True, False, nan, nan], [nan, nan, 'a', nan]])
+== bool.object
+(['object'], [[True, False, 1, 'z']])
+== bool.object.gap
+(['object', 'object'], [[True, False, nan, nan], [nan, nan, 1, 'z']])
+== bool.time
+(['object'], [[True, False, Timestamp('2020-01-01 00:00:00'), NaT]])
+== bool.time.gap
+(['object', 'datetime64[us]'], [[True, False, nan, nan], [NaT, NaT, Timestamp('2020-01-01 00:00:00'), NaT]])
+== bool.no-floats
+(['object'], [[True, False]])
+== bool.no-floats.gap
+(['object', 'float64'], [[True, False], [nan, nan]])
+== bool.no-bools
+(['bool'], [[True, False]])
+== bool.no-bools.gap
+(['object', 'object'], [[True, False], [nan, nan]])
+== bool.no-ints
+(['int64'], [[1, 0]])
+== bool.no-ints.gap
+(['object', 'float64'], [[True, False], [nan, nan]])
+== bool.no-objects
+(['object'], [[True, False]])
+== bool.no-objects.gap
+(['object', 'object'], [[True, False], [nan, nan]])
+== bool.three
+(['int64'], [[1, 0, 1, 3]])
+== bool.empty-frame
+(['bool'], [[True, False]])
+== bool.rows-only
+(['object'], [[True, False, nan]])
+== float.int
+(['float64'], [[0.5, 2.0, 1.0, 2.0]])
+== float.int.gap
+(['float64', 'float64'], [[0.5, 2.0, nan, nan], [nan, nan, 1.0, 2.0]])
+== float.bool
+(['float64'], [[0.5, 2.0, 1.0, 0.0]])
+== float.bool.gap
+(['float64', 'object'], [[0.5, 2.0, nan, nan], [nan, nan, True, False]])
+== float.float
+(['float64'], [[0.5, 2.0, 0.5, 2.0]])
+== float.float.gap
+(['float64', 'float64'], [[0.5, 2.0, nan, nan], [nan, nan, 0.5, 2.0]])
+== float.int8
+(['float64'], [[0.5, 2.0, 1.0, 2.0]])
+== float.int8.gap
+(['float64', 'float64'], [[0.5, 2.0, nan, nan], [nan, nan, 1.0, 2.0]])
+== float.float32
+(['float64'], [[0.5, 2.0, 0.5, 2.0]])
+== float.float32.gap
+(['float64', 'float32'], [[0.5, 2.0, nan, nan], [nan, nan, 0.5, 2.0]])
+== float.str
+(['object'], [[0.5, 2.0, 'a', nan]])
+== float.str.gap
+(['float64', 'str'], [[0.5, 2.0, nan, nan], [nan, nan, 'a', nan]])
+== float.object
+(['object'], [[0.5, 2.0, 1, 'z']])
+== float.object.gap
+(['float64', 'object'], [[0.5, 2.0, nan, nan], [nan, nan, 1, 'z']])
+== float.time
+(['object'], [[0.5, 2.0, Timestamp('2020-01-01 00:00:00'), NaT]])
+== float.time.gap
+(['float64', 'datetime64[us]'], [[0.5, 2.0, nan, nan], [NaT, NaT, Timestamp('2020-01-01 00:00:00'), NaT]])
+== float.no-floats
+(['float64'], [[0.5, 2.0]])
+== float.no-floats.gap
+(['float64', 'float64'], [[0.5, 2.0], [nan, nan]])
+== float.no-bools
+(['float64'], [[0.5, 2.0]])
+== float.no-bools.gap
+(['float64', 'object'], [[0.5, 2.0], [nan, nan]])
+== float.no-ints
+(['float64'], [[0.5, 2.0]])
+== float.no-ints.gap
+(['float64', 'float64'], [[0.5, 2.0], [nan, nan]])
+== float.no-objects
+(['object'], [[0.5, 2.0]])
+== float.no-objects.gap
+(['float64', 'object'], [[0.5, 2.0], [nan, nan]])
+== float.three
+(['float64'], [[0.5, 2.0, 1.0, 3.0]])
+== float.empty-frame
+(['float64'], [[0.5, 2.0]])
+== float.rows-only
+(['float64'], [[0.5, 2.0, nan]])
+== int8.int
+(['int64'], [[1, 2, 1, 2]])
+== int8.int.gap
+(['float64', 'float64'], [[1.0, 2.0, nan, nan], [nan, nan, 1.0, 2.0]])
+== int8.bool
+(['int8'], [[1, 2, 1, 0]])
+== int8.bool.gap
+(['float64', 'object'], [[1.0, 2.0, nan, nan], [nan, nan, True, False]])
+== int8.float
+(['float64'], [[1.0, 2.0, 0.5, 2.0]])
+== int8.float.gap
+(['float64', 'float64'], [[1.0, 2.0, nan, nan], [nan, nan, 0.5, 2.0]])
+== int8.int8
+(['int8'], [[1, 2, 1, 2]])
+== int8.int8.gap
+(['float64', 'float64'], [[1.0, 2.0, nan, nan], [nan, nan, 1.0, 2.0]])
+== int8.float32
+(['float32'], [[1.0, 2.0, 0.5, 2.0]])
+== int8.float32.gap
+(['float64', 'float32'], [[1.0, 2.0, nan, nan], [nan, nan, 0.5, 2.0]])
+== int8.str
+(['object'], [[1, 2, 'a', nan]])
+== int8.str.gap
+(['float64', 'str'], [[1.0, 2.0, nan, nan], [nan, nan, 'a', nan]])
+== int8.object
+(['object'], [[1, 2, 1, 'z']])
+== int8.object.gap
+(['float64', 'object'], [[1.0, 2.0, nan, nan], [nan, nan, 1, 'z']])
+== int8.time
+(['object'], [[1, 2, Timestamp('2020-01-01 00:00:00'), NaT]])
+== int8.time.gap
+(['float64', 'datetime64[us]'], [[1.0, 2.0, nan, nan], [NaT, NaT, Timestamp('2020-01-01 00:00:00'), NaT]])
+== int8.no-floats
+(['float64'], [[1.0, 2.0]])
+== int8.no-floats.gap
+(['float64', 'float64'], [[1.0, 2.0], [nan, nan]])
+== int8.no-bools
+(['int8'], [[1, 2]])
+== int8.no-bools.gap
+(['float64', 'object'], [[1.0, 2.0], [nan, nan]])
+== int8.no-ints
+(['int64'], [[1, 2]])
+== int8.no-ints.gap
+(['float64', 'float64'], [[1.0, 2.0], [nan, nan]])
+== int8.no-objects
+(['object'], [[1, 2]])
+== int8.no-objects.gap
+(['float64', 'object'], [[1.0, 2.0], [nan, nan]])
+== int8.three
+(['int64'], [[1, 2, 1, 3]])
+== int8.empty-frame
+(['int8'], [[1, 2]])
+== int8.rows-only
+(['float64'], [[1.0, 2.0, nan]])
+== float32.int
+(['float64'], [[0.5, 2.0, 1.0, 2.0]])
+== float32.int.gap
+(['float32', 'float64'], [[0.5, 2.0, nan, nan], [nan, nan, 1.0, 2.0]])
+== float32.bool
+(['float32'], [[0.5, 2.0, 1.0, 0.0]])
+== float32.bool.gap
+(['float32', 'object'], [[0.5, 2.0, nan, nan], [nan, nan, True, False]])
+== float32.float
+(['float64'], [[0.5, 2.0, 0.5, 2.0]])
+== float32.float.gap
+(['float32', 'float64'], [[0.5, 2.0, nan, nan], [nan, nan, 0.5, 2.0]])
+== float32.int8
+(['float32'], [[0.5, 2.0, 1.0, 2.0]])
+== float32.int8.gap
+(['float32', 'float64'], [[0.5, 2.0, nan, nan], [nan, nan, 1.0, 2.0]])
+== float32.float32
+(['float32'], [[0.5, 2.0, 0.5, 2.0]])
+== float32.float32.gap
+(['float32', 'float32'], [[0.5, 2.0, nan, nan], [nan, nan, 0.5, 2.0]])
+== float32.str
+(['object'], [[0.5, 2.0, 'a', nan]])
+== float32.str.gap
+(['float32', 'str'], [[0.5, 2.0, nan, nan], [nan, nan, 'a', nan]])
+== float32.object
+(['object'], [[0.5, 2.0, 1, 'z']])
+== float32.object.gap
+(['float32', 'object'], [[0.5, 2.0, nan, nan], [nan, nan, 1, 'z']])
+== float32.time
+(['object'], [[0.5, 2.0, Timestamp('2020-01-01 00:00:00'), NaT]])
+== float32.time.gap
+(['float32', 'datetime64[us]'], [[0.5, 2.0, nan, nan], [NaT, NaT, Timestamp('2020-01-01 00:00:00'), NaT]])
+== float32.no-floats
+(['float64'], [[0.5, 2.0]])
+== float32.no-floats.gap
+(['float32', 'float64'], [[0.5, 2.0], [nan, nan]])
+== float32.no-bools
+(['float32'], [[0.5, 2.0]])
+== float32.no-bools.gap
+(['float32', 'object'], [[0.5, 2.0], [nan, nan]])
+== float32.no-ints
+(['float64'], [[0.5, 2.0]])
+== float32.no-ints.gap
+(['float32', 'float64'], [[0.5, 2.0], [nan, nan]])
+== float32.no-objects
+(['object'], [[0.5, 2.0]])
+== float32.no-objects.gap
+(['float32', 'object'], [[0.5, 2.0], [nan, nan]])
+== float32.three
+(['float64'], [[0.5, 2.0, 1.0, 3.0]])
+== float32.empty-frame
+(['float32'], [[0.5, 2.0]])
+== float32.rows-only
+(['float32'], [[0.5, 2.0, nan]])
+== str.int
+(['object'], [['a', nan, 1, 2]])
+== str.int.gap
+(['str', 'float64'], [['a', nan, nan, nan], [nan, nan, 1.0, 2.0]])
+== str.bool
+(['object'], [['a', nan, True, False]])
+== str.bool.gap
+(['str', 'object'], [['a', nan, nan, nan], [nan, nan, True, False]])
+== str.float
+(['object'], [['a', nan, 0.5, 2.0]])
+== str.float.gap
+(['str', 'float64'], [['a', nan, nan, nan], [nan, nan, 0.5, 2.0]])
+== str.int8
+(['object'], [['a', nan, 1, 2]])
+== str.int8.gap
+(['str', 'float64'], [['a', nan, nan, nan], [nan, nan, 1.0, 2.0]])
+== str.float32
+(['object'], [['a', nan, 0.5, 2.0]])
+== str.float32.gap
+(['str', 'float32'], [['a', nan, nan, nan], [nan, nan, 0.5, 2.0]])
+== str.str
+(['str'], [['a', nan, 'a', nan]])
+== str.str.gap
+(['str', 'str'], [['a', nan, nan, nan], [nan, nan, 'a', nan]])
+== str.object
+(['object'], [['a', nan, 1, 'z']])
+== str.object.gap
+(['str', 'object'], [['a', nan, nan, nan], [nan, nan, 1, 'z']])
+== str.time
+(['object'], [['a', nan, Timestamp('2020-01-01 00:00:00'), NaT]])
+== str.time.gap
+(['str', 'datetime64[us]'], [['a', nan, nan, nan], [NaT, NaT, Timestamp('2020-01-01 00:00:00'), NaT]])
+== str.no-floats
+(['object'], [['a', nan]])
+== str.no-floats.gap
+(['str', 'float64'], [['a', nan], [nan, nan]])
+== str.no-bools
+(['object'], [['a', nan]])
+== str.no-bools.gap
+(['str', 'object'], [['a', nan], [nan, nan]])
+== str.no-ints
+(['object'], [['a', nan]])
+== str.no-ints.gap
+(['str', 'float64'], [['a', nan], [nan, nan]])
+== str.no-objects
+(['object'], [['a', nan]])
+== str.no-objects.gap
+(['str', 'object'], [['a', nan], [nan, nan]])
+== str.three
+(['object'], [['a', nan, True, 3]])
+== str.empty-frame
+(['str'], [['a', nan]])
+== str.rows-only
+(['str'], [['a', nan, nan]])
+== object.int
+(['object'], [[1, 'z', 1, 2]])
+== object.int.gap
+(['object', 'float64'], [[1, 'z', nan, nan], [nan, nan, 1.0, 2.0]])
+== object.bool
+(['object'], [[1, 'z', True, False]])
+== object.bool.gap
+(['object', 'object'], [[1, 'z', nan, nan], [nan, nan, True, False]])
+== object.float
+(['object'], [[1, 'z', 0.5, 2.0]])
+== object.float.gap
+(['object', 'float64'], [[1, 'z', nan, nan], [nan, nan, 0.5, 2.0]])
+== object.int8
+(['object'], [[1, 'z', 1, 2]])
+== object.int8.gap
+(['object', 'float64'], [[1, 'z', nan, nan], [nan, nan, 1.0, 2.0]])
+== object.float32
+(['object'], [[1, 'z', 0.5, 2.0]])
+== object.float32.gap
+(['object', 'float32'], [[1, 'z', nan, nan], [nan, nan, 0.5, 2.0]])
+== object.str
+(['object'], [[1, 'z', 'a', nan]])
+== object.str.gap
+(['object', 'str'], [[1, 'z', nan, nan], [nan, nan, 'a', nan]])
+== object.object
+(['object'], [[1, 'z', 1, 'z']])
+== object.object.gap
+(['object', 'object'], [[1, 'z', nan, nan], [nan, nan, 1, 'z']])
+== object.time
+(['object'], [[1, 'z', Timestamp('2020-01-01 00:00:00'), NaT]])
+== object.time.gap
+(['object', 'datetime64[us]'], [[1, 'z', nan, nan], [NaT, NaT, Timestamp('2020-01-01 00:00:00'), NaT]])
+== object.no-floats
+(['object'], [[1, 'z']])
+== object.no-floats.gap
+(['object', 'float64'], [[1, 'z'], [nan, nan]])
+== object.no-bools
+(['object'], [[1, 'z']])
+== object.no-bools.gap
+(['object', 'object'], [[1, 'z'], [nan, nan]])
+== object.no-ints
+(['object'], [[1, 'z']])
+== object.no-ints.gap
+(['object', 'float64'], [[1, 'z'], [nan, nan]])
+== object.no-objects
+(['object'], [[1, 'z']])
+== object.no-objects.gap
+(['object', 'object'], [[1, 'z'], [nan, nan]])
+== object.three
+(['object'], [[1, 'z', True, 3]])
+== object.empty-frame
+(['object'], [[1, 'z']])
+== object.rows-only
+(['object'], [[1, 'z', nan]])
+== time.int
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT, 1, 2]])
+== time.int.gap
+(['datetime64[us]', 'float64'], [[Timestamp('2020-01-01 00:00:00'), NaT, NaT, NaT], [nan, nan, 1.0, 2.0]])
+== time.bool
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT, True, False]])
+== time.bool.gap
+(['datetime64[us]', 'object'], [[Timestamp('2020-01-01 00:00:00'), NaT, NaT, NaT], [nan, nan, True, False]])
+== time.float
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT, 0.5, 2.0]])
+== time.float.gap
+(['datetime64[us]', 'float64'], [[Timestamp('2020-01-01 00:00:00'), NaT, NaT, NaT], [nan, nan, 0.5, 2.0]])
+== time.int8
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT, 1, 2]])
+== time.int8.gap
+(['datetime64[us]', 'float64'], [[Timestamp('2020-01-01 00:00:00'), NaT, NaT, NaT], [nan, nan, 1.0, 2.0]])
+== time.float32
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT, 0.5, 2.0]])
+== time.float32.gap
+(['datetime64[us]', 'float32'], [[Timestamp('2020-01-01 00:00:00'), NaT, NaT, NaT], [nan, nan, 0.5, 2.0]])
+== time.str
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT, 'a', nan]])
+== time.str.gap
+(['datetime64[us]', 'str'], [[Timestamp('2020-01-01 00:00:00'), NaT, NaT, NaT], [nan, nan, 'a', nan]])
+== time.object
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT, 1, 'z']])
+== time.object.gap
+(['datetime64[us]', 'object'], [[Timestamp('2020-01-01 00:00:00'), NaT, NaT, NaT], [nan, nan, 1, 'z']])
+== time.time
+(['datetime64[us]'], [[Timestamp('2020-01-01 00:00:00'), NaT, Timestamp('2020-01-01 00:00:00'), NaT]])
+== time.time.gap
+(['datetime64[us]', 'datetime64[us]'], [[Timestamp('2020-01-01 00:00:00'), NaT, NaT, NaT], [NaT, NaT, Timestamp('2020-01-01 00:00:00'), NaT]])
+== time.no-floats
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT]])
+== time.no-floats.gap
+(['datetime64[us]', 'float64'], [[Timestamp('2020-01-01 00:00:00'), NaT], [nan, nan]])
+== time.no-bools
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT]])
+== time.no-bools.gap
+(['datetime64[us]', 'object'], [[Timestamp('2020-01-01 00:00:00'), NaT], [nan, nan]])
+== time.no-ints
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT]])
+== time.no-ints.gap
+(['datetime64[us]', 'float64'], [[Timestamp('2020-01-01 00:00:00'), NaT], [nan, nan]])
+== time.no-objects
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT]])
+== time.no-objects.gap
+(['datetime64[us]', 'object'], [[Timestamp('2020-01-01 00:00:00'), NaT], [nan, nan]])
+== time.three
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT, True, 3]])
+== time.empty-frame
+(['datetime64[us]'], [[Timestamp('2020-01-01 00:00:00'), NaT]])
+== time.rows-only
+(['datetime64[us]'], [[Timestamp('2020-01-01 00:00:00'), NaT, NaT]])
+== no-floats.int
+(['float64'], [[1.0, 2.0]])
+== no-floats.int.gap
+(['float64', 'float64'], [[nan, nan], [1.0, 2.0]])
+== no-floats.bool
+(['float64'], [[1.0, 0.0]])
+== no-floats.bool.gap
+(['float64', 'object'], [[nan, nan], [True, False]])
+== no-floats.float
+(['float64'], [[0.5, 2.0]])
+== no-floats.float.gap
+(['float64', 'float64'], [[nan, nan], [0.5, 2.0]])
+== no-floats.int8
+(['float64'], [[1.0, 2.0]])
+== no-floats.int8.gap
+(['float64', 'float64'], [[nan, nan], [1.0, 2.0]])
+== no-floats.float32
+(['float64'], [[0.5, 2.0]])
+== no-floats.float32.gap
+(['float64', 'float32'], [[nan, nan], [0.5, 2.0]])
+== no-floats.str
+(['object'], [['a', nan]])
+== no-floats.str.gap
+(['float64', 'str'], [[nan, nan], ['a', nan]])
+== no-floats.object
+(['object'], [[1, 'z']])
+== no-floats.object.gap
+(['float64', 'object'], [[nan, nan], [1, 'z']])
+== no-floats.time
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT]])
+== no-floats.time.gap
+(['float64', 'datetime64[us]'], [[nan, nan], [Timestamp('2020-01-01 00:00:00'), NaT]])
+== no-floats.no-floats
+(['float64'], [[]])
+== no-floats.no-floats.gap
+(['float64', 'float64'], [[], []])
+== no-floats.no-bools
+(['float64'], [[]])
+== no-floats.no-bools.gap
+(['float64', 'object'], [[], []])
+== no-floats.no-ints
+(['float64'], [[]])
+== no-floats.no-ints.gap
+(['float64', 'float64'], [[], []])
+== no-floats.no-objects
+(['object'], [[]])
+== no-floats.no-objects.gap
+(['float64', 'object'], [[], []])
+== no-floats.three
+(['float64'], [[1.0, 3.0]])
+== no-floats.empty-frame
+(['float64'], [[]])
+== no-floats.rows-only
+(['float64'], [[nan]])
+== no-bools.int
+(['int64'], [[1, 2]])
+== no-bools.int.gap
+(['object', 'float64'], [[nan, nan], [1.0, 2.0]])
+== no-bools.bool
+(['bool'], [[True, False]])
+== no-bools.bool.gap
+(['object', 'object'], [[nan, nan], [True, False]])
+== no-bools.float
+(['object'], [[0.5, 2.0]])
+== no-bools.float.gap
+(['object', 'float64'], [[nan, nan], [0.5, 2.0]])
+== no-bools.int8
+(['int8'], [[1, 2]])
+== no-bools.int8.gap
+(['object', 'float64'], [[nan, nan], [1.0, 2.0]])
+== no-bools.float32
+(['object'], [[0.5, 2.0]])
+== no-bools.float32.gap
+(['object', 'float32'], [[nan, nan], [0.5, 2.0]])
+== no-bools.str
+(['object'], [['a', nan]])
+== no-bools.str.gap
+(['object', 'str'], [[nan, nan], ['a', nan]])
+== no-bools.object
+(['object'], [[1, 'z']])
+== no-bools.object.gap
+(['object', 'object'], [[nan, nan], [1, 'z']])
+== no-bools.time
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT]])
+== no-bools.time.gap
+(['object', 'datetime64[us]'], [[nan, nan], [Timestamp('2020-01-01 00:00:00'), NaT]])
+== no-bools.no-floats
+(['object'], [[]])
+== no-bools.no-floats.gap
+(['object', 'float64'], [[], []])
+== no-bools.no-bools
+(['bool'], [[]])
+== no-bools.no-bools.gap
+(['object', 'object'], [[], []])
+== no-bools.no-ints
+(['int64'], [[]])
+== no-bools.no-ints.gap
+(['object', 'float64'], [[], []])
+== no-bools.no-objects
+(['object'], [[]])
+== no-bools.no-objects.gap
+(['object', 'object'], [[], []])
+== no-bools.three
+(['int64'], [[1, 3]])
+== no-bools.empty-frame
+(['bool'], [[]])
+== no-bools.rows-only
+(['object'], [[nan]])
+== no-ints.int
+(['int64'], [[1, 2]])
+== no-ints.int.gap
+(['float64', 'float64'], [[nan, nan], [1.0, 2.0]])
+== no-ints.bool
+(['int64'], [[1, 0]])
+== no-ints.bool.gap
+(['float64', 'object'], [[nan, nan], [True, False]])
+== no-ints.float
+(['float64'], [[0.5, 2.0]])
+== no-ints.float.gap
+(['float64', 'float64'], [[nan, nan], [0.5, 2.0]])
+== no-ints.int8
+(['int64'], [[1, 2]])
+== no-ints.int8.gap
+(['float64', 'float64'], [[nan, nan], [1.0, 2.0]])
+== no-ints.float32
+(['float64'], [[0.5, 2.0]])
+== no-ints.float32.gap
+(['float64', 'float32'], [[nan, nan], [0.5, 2.0]])
+== no-ints.str
+(['object'], [['a', nan]])
+== no-ints.str.gap
+(['float64', 'str'], [[nan, nan], ['a', nan]])
+== no-ints.object
+(['object'], [[1, 'z']])
+== no-ints.object.gap
+(['float64', 'object'], [[nan, nan], [1, 'z']])
+== no-ints.time
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT]])
+== no-ints.time.gap
+(['float64', 'datetime64[us]'], [[nan, nan], [Timestamp('2020-01-01 00:00:00'), NaT]])
+== no-ints.no-floats
+(['float64'], [[]])
+== no-ints.no-floats.gap
+(['float64', 'float64'], [[], []])
+== no-ints.no-bools
+(['int64'], [[]])
+== no-ints.no-bools.gap
+(['float64', 'object'], [[], []])
+== no-ints.no-ints
+(['int64'], [[]])
+== no-ints.no-ints.gap
+(['float64', 'float64'], [[], []])
+== no-ints.no-objects
+(['object'], [[]])
+== no-ints.no-objects.gap
+(['float64', 'object'], [[], []])
+== no-ints.three
+(['int64'], [[1, 3]])
+== no-ints.empty-frame
+(['int64'], [[]])
+== no-ints.rows-only
+(['float64'], [[nan]])
+== no-objects.int
+(['object'], [[1, 2]])
+== no-objects.int.gap
+(['object', 'float64'], [[nan, nan], [1.0, 2.0]])
+== no-objects.bool
+(['object'], [[True, False]])
+== no-objects.bool.gap
+(['object', 'object'], [[nan, nan], [True, False]])
+== no-objects.float
+(['object'], [[0.5, 2.0]])
+== no-objects.float.gap
+(['object', 'float64'], [[nan, nan], [0.5, 2.0]])
+== no-objects.int8
+(['object'], [[1, 2]])
+== no-objects.int8.gap
+(['object', 'float64'], [[nan, nan], [1.0, 2.0]])
+== no-objects.float32
+(['object'], [[0.5, 2.0]])
+== no-objects.float32.gap
+(['object', 'float32'], [[nan, nan], [0.5, 2.0]])
+== no-objects.str
+(['object'], [['a', nan]])
+== no-objects.str.gap
+(['object', 'str'], [[nan, nan], ['a', nan]])
+== no-objects.object
+(['object'], [[1, 'z']])
+== no-objects.object.gap
+(['object', 'object'], [[nan, nan], [1, 'z']])
+== no-objects.time
+(['object'], [[Timestamp('2020-01-01 00:00:00'), NaT]])
+== no-objects.time.gap
+(['object', 'datetime64[us]'], [[nan, nan], [Timestamp('2020-01-01 00:00:00'), NaT]])
+== no-objects.no-floats
+(['object'], [[]])
+== no-objects.no-floats.gap
+(['object', 'float64'], [[], []])
+== no-objects.no-bools
+(['object'], [[]])
+== no-objects.no-bools.gap
+(['object', 'object'], [[], []])
+== no-objects.no-ints
+(['object'], [[]])
+== no-objects.no-ints.gap
+(['object', 'float64'], [[], []])
+== no-objects.no-objects
+(['object'], [[]])
+== no-objects.no-objects.gap
+(['object', 'object'], [[], []])
+== no-objects.three
+(['object'], [[True, 3]])
+== no-objects.empty-frame
+(['object'], [[]])
+== no-objects.rows-only
+(['object'], [[nan]])
+== series
+
+0       1
+0    True
+dtype: object

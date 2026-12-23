@@ -21,7 +21,7 @@ def _norm(c):
     """A coefficient as an int when integral, else a Sage Rational."""
     if isinstance(c, int):
         return int(c)
-    f = _F(c)
+    f = _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement") else c)
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
@@ -260,6 +260,9 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement"):
+            # (a rational element of a number field is in QQ, an integer in ZZ, as Sage)
+            return x._is_rational() and (self._field or x.is_integer())
         try:
             return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
         except Exception:
@@ -517,7 +520,11 @@ def _algebraic_extension(R, gens):
         emb = repr(_sage_qqbar.AA(a)) if a._is_real() else repr(a)
         if emb in ("I", "-I"):
             emb = emb[:-1] + "1*I"  # (as Sage prints the embeddings of QQ[I], QQ[-I])
-        return _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        K = _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        if a._is_real():
+            # Retain the exact embedding for ordering roots in this field.
+            K._real_embedding = _sage_qqbar.AA(a)
+        return K
     except (TypeError, ValueError, NotImplementedError) as e:
         # (e.g. a minimal polynomial with non-integral coefficients, as for
         # cos(2*pi/5): Sage's field is defined by x^2 + 1/2*x - 1/4)
@@ -856,7 +863,10 @@ class PolynomialRing_(_ParentMethods):
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, (list, tuple)):
-            return Polynomial(self, list(x))
+            f = Polynomial(self, list(x))
+            if f.parent() is not self:
+                raise TypeError("no conversion of this rational to integer")
+            return f
         if isinstance(x, str):
             # (integer literals are rationals: plain eval made '1/10' a float
             # and '3' a Python int; a rational result in ZZ['x'] is refused
@@ -864,6 +874,8 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
+        if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
+            x = ZZ(x)
         return Polynomial(self, [x])
 
     def is_field(self):
@@ -1219,7 +1231,26 @@ def PolynomialRing(base, *args, **kwds):
     import _sage_rpoly
     if _sage_rpoly.is_inexact_field(base):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
+    import _sage_tower
+    if _sage_tower.supports(base):
+        return _sage_tower.ring(base, names)
     raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
+
+
+def Frac(R):
+    """Return the fraction field of R.
+
+    EXAMPLES::
+
+        sage: Frac(QQ['s'])['t'].base_ring()
+        Fraction Field of Univariate Polynomial Ring in s over Rational Field
+    """
+    from _sage_expr import SR_parent
+    if R is SR_parent or R.is_field():
+        return R
+    if not hasattr(R, "fraction_field"):
+        raise TypeError("R must be an integral domain")
+    return R.fraction_field()
 
 
 def polygen(base=None, name="x"):
