@@ -3647,7 +3647,12 @@ def sigma(n, k=1):
     # nothing larger than the result is formed: q^(e+1) could pass the integer
     # limit where the result doesn't, sigma(2, 2^29).  n == 0 raises as Sage
     # does)
-    m, k = _int_arg(n), _int_arg(k)
+    m = _int_arg(n)
+    try:
+        k = _int_arg(k)
+    except (TypeError, ValueError):
+        # (a rational or real exponent: the sum itself, sigma(12, 1/2), where Sage raises)
+        return sum(d ** k for d in divisors(abs(m)))
     if m == 0:
         # (Sage factors n: its error, not divisors' "n must be nonzero")
         raise ArithmeticError("factorization of 0 is not defined")
