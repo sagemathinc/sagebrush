@@ -367,6 +367,26 @@ try {
   const vt = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before.trim(), c.after.trim()]))");
   ok(JSON.stringify(vt) === '[["sbclip3","sbclip2"]]', `verify finds a text difference, whatever the text (${JSON.stringify(vt)})`);
 
+  // (a long HTML output differing only in the part its text leaves out: said to be that, not a picture)
+  await set(["v = [1]", "w = v\nw[0] += 1", "class T:\n    def __repr__(self): return 'a\\n' * 6000 + str(v[0]) + '\\n' + 'b\\n' * 6000\n    def _repr_html_(self): return '<b>t</b>'\nT()"]);
+  await run([0, 1, 2]);
+  await run(1);
+  await run(2);
+  const vl = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before === c.after, c.after.length < 10200, c.left_out, c.pictures]))");
+  ok(JSON.stringify(vl) === "[[true,true,true,null]]", `verify says when the difference is in what a long output's text leaves out (${JSON.stringify(vl)})`);
+
+  // (and in an @interact, whose id is another one after the restart; its HTML counts in the cell's one limit)
+  await set(["v = [1]", "w = v\nw[0] += 1", "from ipywidgets import interact\nfrom IPython.display import HTML, display\n@interact\ndef f(i=(0, 1)):\n    display(HTML('a' * 5500 + 'xyz'[v[0] - 1] + 'b' * 5500))"]);
+  await run([0, 1, 2]);
+  await run(1);
+  await run(2);
+  const vi = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before.replace(/ id=\\S+/, '') === c.after.replace(/ id=\\S+/, ''), c.left_out, c.pictures]))");
+  ok(JSON.stringify(vi) === "[[true,true,null]]", `...in an interactive output too (${JSON.stringify(vi)})`);
+  await set(["from ipywidgets import interact\nfrom IPython.display import HTML, display\ndisplay(HTML('a' * 9900))\n@interact\ndef f(i=(0, 1)):\n    display(HTML('b' * 9900))"]);
+  await run([0]);
+  const ti = await ev("sagebrush.notebook.outputText(sagebrush.notebook.cells()[0].out)");
+  ok(ti.includes("a".repeat(9900)) && !ti.includes("b".repeat(10)) && ti.endsWith("[... 1 more HTML output left out ...]\n"), `one limit for a cell's HTML outputs, an @interact's too (${ti.length}: ${JSON.stringify(ti.slice(-160))})`);
+
   // second review, F5: away and back during a run: the output lands in the cell shown
   await fileNew();
   // (allowed, as the person's own notebooks were before confinement 1b: a notebook not allowed gets a fresh interpreter
