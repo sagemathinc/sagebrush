@@ -9,6 +9,10 @@ import { itemKey, sageTable } from "./engine/sagetex.mjs";
 import { setKatex, installTables } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
 import { interactsHtml, apply } from "./interact.ts";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 setKatex((src) => "<span class=\"katex\">" + src.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]) + "</span>");
 
 const results = [];

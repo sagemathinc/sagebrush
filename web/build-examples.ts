@@ -28,6 +28,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mathExtensions, tex } from "./markdown-math";
+import { textRenderer } from "./markdown-text";
 import { markdownLink, safeHtml } from "./safe-html";
 import { boardFromText } from "./board/mermaid";
 import { boardSvg } from "./board/svg";
@@ -55,6 +56,7 @@ const md = new Marked({ gfm: true });
 md.use({
   extensions: mathExtensions,
   renderer: {
+    ...textRenderer,
     html({ text: h }: Tokens.HTML | Tokens.Tag) {
       return safeHtml(h, { remote: false });
     },

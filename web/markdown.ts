@@ -11,6 +11,7 @@ import { masked } from "./markdown-scan";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, markdownLink, remotePicture, safeHtml, safeImage } from "./safe-html";
 import { ATTR, decodeEntities, TAG } from "./safe-markup";
+import { textRenderer } from "./markdown-text";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -63,9 +64,6 @@ function asWritten(token: any, written: (s: string) => string): any {
 // reads it. Too deep even then (lists in quotes in lists...): the source, escaped)
 const MAX_QUOTES = 64;
 const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
-
-/** Text for the page, its character references left as they are. */
-const escText = (s: string) => s.replace(/&(?!(?:#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
@@ -133,9 +131,7 @@ export function render(src: string, opts: Options = {}): string {
         return `<img src="${esc(src)}" alt="${esc(alt)}"${title}>`;
       },
       // (all text the same way, its character references as they are)
-      text(t: Tokens.Text | Tokens.Escape) {
-        return "tokens" in t && t.tokens ? this.parser.parseInline(t.tokens) : escText(t.text);
-      },
+      ...textRenderer,
       code(t: Tokens.Code) {
         const lang = written(t.lang ?? "").trim().split(/\s/)[0], text = written(t.text);
         const hl = opts.highlight?.(text, lang) ?? null;
