@@ -160,7 +160,7 @@ export class Machine extends CoreMachine {
     // (the same by register: \the of an alias or of \count n reaches the register, not the name)
     this.rendererReg = (n) => { for (const c of RENDER_OWNED) if (!SECTIONS.has(c) && this.counterReg(c) === n) return true; return false; };
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
-    this.installDemoPrimitives();
+    this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin");
   }
   // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
   // nested table group; ordinary documents and ungrouped row commands emit no additional events.
@@ -181,7 +181,8 @@ export class Machine extends CoreMachine {
   }
   regGet(n) { this.columnCounter(n); return super.regGet(n); }
   regSet(n, v, global) { this.columnCounter(n); return super.regSet(n, v, global); }
-  emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
+  // (\numberwithin is seen here, not defined, so \ifdefined still says whether amsmath is loaded: seen: sb@numberwithin's own)
+  emit(t, seen) { if (t === this.nwTok && !seen) { this.pushList([this.csTok("sb@numberwithin")]); return; } if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
   loadOwner(kind, name, opts = "") {
@@ -657,10 +658,9 @@ export class Machine extends CoreMachine {
           else if (cls === "elsarticle" || /^aastex/.test(cls)) this.mark({ k: "natbib", opt: pass.join(",") });
         }
       }
-      // (the class's own commands that number: the matter switches, memoir's secnumdepth by name, amsbook's \numberwithin)
+      // (the class's own commands that number: the matter switches, memoir's secnumdepth by name)
       const own = /^(book|amsbook|memoir|scrbook)$/.test(cls) ? ["frontmatter", "mainmatter", "backmatter"] : [];
       if (cls === "memoir") own.push("setsecnumdepth", "maxsecnumdepth");
-      if (cls === "amsbook") own.push("numberwithin");
       for (const nm of own) this.defineMacro(nm, meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@" + nm)], long: false, prot: false }), true);
       { const u = urlOwners(URL_CLASSES, cls); if (u) this.defineUrl(u); this.urlLoads(URL_CLASSES, cls); }
       // (a class not TeX Live's: asked of the host by its file name, as \input asks; marked for latex check only when the
@@ -950,15 +950,17 @@ export class Machine extends CoreMachine {
     //  own; then on to the renderer
     P.prim("newtheorem", function (t) {
       const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
-      const a = this.readArgRaw(), o = this.readOptRaw(), c = o && this.toks2str(o).trim(), ch = (x) => mkChar(CAT.OTHER, x);
-      if (SECTIONS.has(c)) this.setS("sb:th:" + this.toks2str(a).trim(), c, true);
-      this.emit(t); this.pushList([...(star ? [s] : []), mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125), ...(o ? [ch(91), ...o, ch(93)] : [])]);
+      const a = this.readArgString(), o = this.readOptRaw(), c = o && this.toks2str(o).trim();
+      if (SECTIONS.has(c)) this.setS("sb:th:" + a.trim(), c, true);
+      if (o) this.pushList(this.str2toks("[" + c + "]"));
+      this.pushArg(a); if (star) this.back(s);
+      this.emit(t);
     });
-    // amsbook's \numberwithin: of its sections within chapters, \thesection too; then on to the renderer
+    // \numberwithin: of a heading, \thesection too; then on to the renderer
     P.prim("sb@numberwithin", function () {
-      const a = this.readArgRaw(), b = this.readArgRaw(), l = mkChar(CAT.BGROUP, 123), r = mkChar(CAT.EGROUP, 125);
-      if (this.toks2str(a).trim() === "section" && this.toks2str(b).trim() === "chapter") { this.defThe("section", "\\thechapter.\\arabic{section}"); this.mark({ k: "fmt", name: "thesection", tpl: null }); }
-      this.emit(this.csTok("numberwithin")); this.pushList([l, ...a, r, l, ...b, r]);
+      const c = this.readArgString().trim(), w = this.readArgString().trim();
+      if (SECTIONS.has(c) && SECTIONS.has(w)) this.defThe(c, "\\the" + w + ".\\arabic{" + c + "}");
+      this.emit(this.nwTok, true); this.pushArg(w); this.pushArg(c);
     });
     // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with
     // it (\renewcommand{\paragraph}{\@startsection{paragraph}{4}\z@{..}{-.5em}{\bfseries}}): a heading at its level, a

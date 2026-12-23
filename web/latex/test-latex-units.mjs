@@ -2639,6 +2639,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   for (const [n, cls, pre, want] of [
     ["scrbook", "scrbook", own, "I I.1 1.1 G2 III I A.1"], ["scrbook-within", "scrbook", own + eq, "I I.1 I.1 G2 III I I.1"], ["memoir-within", "memoir", own + eq, "I I I.1 G2 III I I.1"],
     ["amsbook", "amsbook", own, "I I.1 1 G2 III I 2"], ["amsbook-within", "amsbook", own + eq + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1.1 G2 1.3 A.1 A.1.1"],
+    ["scrreprt-then-within", "scrreprt", own + "\\numberwithin{section}{chapter}", "1.1 1.1.1 1.1 G2 1.3 A.1 A.1"], ["amsbook-subsection-within-chapter", "amsbook", "\\numberwithin{subsection}{chapter}", "1 1.1 1 G2 3 1 2"],
     ["scrreprt-chapter", "scrreprt", "\\renewcommand{\\thechapter}{\\Alph{chapter}}", "A.1 A.1.1 A.1 G2 A.3 A.1 A.1"],
   ]) { const r = refs(cls, pre); check("own-heading-format-" + n, r === want, r); }
 }

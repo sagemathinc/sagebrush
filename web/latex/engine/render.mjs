@@ -1088,17 +1088,8 @@ class Renderer {
     for (const c of ["equation", "figure", "table", "footnote"]) { const w = this.win[c]; if (w ? SEC_LEVEL[w] >= level : !level && !(c === "equation" && this.cls === "amsbook")) this.ctr[c] = 0; }
     for (const [k, th] of Object.entries(this.thms)) if (SEC_LEVEL[th.within] >= level) this.thmCtr[k] = 0;
   }
-  // (amsbook's sections but for \numberwithin{section}{chapter}, and scrbook's in the front and back matter, without their chapter's number)
-  secTop() { return this.book && (this.cls !== "amsbook" || this.win.section) && !(this.koma && this.matter) ? 0 : 1; }
-  secNum(level) {
-    const top = level ? this.secTop() : 0;
-    const parts = [];
-    for (let l = top; l <= level; l++) {
-      const v = this.ctr[HEADS[l]];
-      parts.push(l === (this.book ? 0 : 1) && this.appendix && this.cls !== "beamer" ? Alph(v) : String(v));
-    }
-    return parts.join(".");
-  }
+  // (amsbook's sections, and scrbook's in the front and back matter, without their chapter's number)
+  secTop() { return this.book && this.cls !== "amsbook" && !(this.koma && this.matter) ? 0 : 1; }
 
   // ---- sectioning, captions, footnotes
   sec(n, ctx, flow) {
@@ -1147,9 +1138,9 @@ class Renderer {
     // (KOMA's chapter: its number alone, beside the title, without chapterprefix or an appendix's appendixprefix; so
     //  amsbook's back matter's)
     else if (n.cmd === "chapter") {
-      const last = (s, k) => s.match(RegExp("(" + k + ")prefix\\b(\\s*=\\s*\\w+)?", "g"))?.pop(), ap = this.appendix;
+      const last = (s, k) => s.match(RegExp("(" + k + ")prefix\\b(\\s*=\\s*\\w+)?", "g"))?.pop(), ap = this.appendix && "appendix";
       // (the last \KOMAoptions; else the class's appendixprefix for an appendix, wherever it stands, then its chapterprefix)
-      const pre = last(this.kopt, ap ? "chapter|appendix" : "chapter") || (ap && last(this.clsOpt, "appendix")) || last(this.clsOpt, "chapter");
+      const pre = last(this.kopt, "chapter|" + ap) || last(this.clsOpt, ap) || last(this.clsOpt, "chapter");
       const bare = this.koma ? !pre || /(false|no|off)$/.test(pre) : this.cls === "amsbook" && this.matter > 1;
       flow.block('<h1 class="chapter" id="' + id + '">' + (!num ? "" : bare ? '<span class="secnum">' + esc(num) + "</span>" : '<div class="chapnum">' + (this.appendix ? "Appendix " : "Chapter ") + esc(num) + "</div>") + title + "</h1>");
     }
@@ -1856,14 +1847,14 @@ class Renderer {
   //  {subsection}, \labelenumi \theenumi.): \the<name> replaced, then each \arabic, \alph, \Alph, \roman, \Roman of a
   //  counter with the renderer's own value (a heading's, a figure's, the enclosing items' in vals); null when anything
   //  else is left in it, or a counter this doesn't know, so the caller numbers as LaTeX's default does)
-  evalFmt(name, vals = {}) {
+  evalFmt(name, vals = {}, fmt = this.fmt) {
     // (LaTeX's own; after \appendix, \thesection (a book's \thechapter) is \Alph, as \appendix sets it)
     const book = this.book, ap = this.appendix && this.cls !== "beamer", R = { chapter: book && ap ? "\\Alph{chapter}" : "\\arabic{chapter}", section: !this.secTop() ? "\\thechapter.\\arabic{section}" : ap && !book ? "\\Alph{section}" : "\\arabic{section}", subsection: "\\thesection.\\arabic{subsection}",
       subsubsection: "\\thesubsection.\\arabic{subsubsection}", paragraph: "\\thesubsubsection.\\arabic{paragraph}", subparagraph: "\\theparagraph.\\arabic{subparagraph}",
       enumi: "\\arabic{enumi}", enumii: "\\alph{enumii}", enumiii: "\\roman{enumiii}", enumiv: "\\Alph{enumiv}" };
     const L = { i: "\\theenumi.", ii: "(\\theenumii)", iii: "\\theenumiii.", iv: "\\theenumiv." };
     // (null, a format given back to LaTeX's own or one this can't read: LaTeX's own)
-    const def = (k) => (Object.hasOwn(this.fmt, k) && this.fmt[k] !== null ? this.fmt[k] : k.startsWith("labelenum") ? L[k.slice(9)] : R[k.slice(3)]);
+    const def = (k) => (Object.hasOwn(fmt, k) && fmt[k] !== null ? fmt[k] : k.startsWith("labelenum") ? L[k.slice(9)] : R[k.slice(3)]);
     // (a format naming itself, or two each other, grows without end, n copies n times a round; LaTeX stops with an error:
     //  past FMT_MAX characters, counted as each is put in, LaTeX's own number)
     const FMT_MAX = 2000;
@@ -1877,11 +1868,8 @@ class Renderer {
   // (a heading level's number as the document's format gives it where it has one in the level's chain, else LaTeX's: what
   //  a theorem, an equation or a figure numbered within it is prefixed with)
   numOf(c) {
-    const lv = HEADS.indexOf(c);
     if (c === "part") return ARABIC_PART.test(this.cls) ? String(this.ctr.part) : roman(this.ctr.part).toUpperCase();
-    if (lv < 0) return this.secNum(SEC_LEVEL[c] ?? 1);
-    if (HEADS.slice(lv ? this.secTop() : 0, lv + 1).some((x) => Object.hasOwn(this.fmt, "the" + x))) { const f = this.evalFmt("the" + c); if (f !== null) return f; }
-    return this.secNum(lv);
+    c = "the" + (c in SEC_LEVEL ? c : "section"); return this.evalFmt(c) ?? this.evalFmt(c, {}, {});
   }
   // (the enclosing enumerate items' numbers, by counter: enumi, enumii, ...)
   enumVals() { const v = {}; this.lists.filter((x) => x.kind === "enum").forEach((x, k) => { if (k < 4) v["enum" + ["i", "ii", "iii", "iv"][k]] = x.n; }); return v; }
@@ -2409,10 +2397,10 @@ const CMDS = {
   theoremstyle: function (nodes, i) { const [a, j] = this.arg(nodes, i); const s = this.str(a).trim(); this.thmStyle = s === "definition" ? "definition" : s === "remark" ? "remark" : "plain"; return j; },
   // (KOMA's options given later, as if the class's)
   KOMAoptions: function (nodes, i) { const [a, j] = this.arg(nodes, i), o = "," + this.str(a); this.clsOpt += o; this.kopt += o; return j; },
-  // (of an equation, a figure, a table, a footnote, a theorem or amsbook's section, within a heading)
+  // (of an equation, a figure, a table, a footnote, a theorem or a heading (its format, whatever the document's was), within a heading)
   numberwithin: function (nodes, i) {
     const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), c = this.str(a).trim(), w = this.str(b).trim();
-    if (SEC_LEVEL[w] >= 0) { if (Object.hasOwn(this.thms, c)) this.thms[c].within = w; else this.win[c] = this.pfx[c] = w; }
+    if (SEC_LEVEL[w] >= 0) { if (Object.hasOwn(this.thms, c)) this.thms[c].within = w; else if (HEADS.includes(c)) this.fmt = { ...this.fmt, ["the" + c]: "\\the" + w + ".\\arabic{" + c + "}" }; else this.win[c] = this.pfx[c] = w; }
     return j2;
   },
   DeclareMathOperator: function (nodes, i) {
