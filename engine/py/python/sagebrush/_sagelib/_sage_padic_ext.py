@@ -1384,6 +1384,13 @@ def _scalar_base(B, o):
     return B
 
 
+def _refuse_foreign_series(f, o):
+    """A TypeError for a series o over numbers in another variable than f's."""
+    from _sage_ff import _foreign_series
+    if _foreign_series(o, f._R._name):
+        raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (f._R, o.parent()))
+
+
 def _over_QQ(o):
     """Whether o is a polynomial with coefficients in QQ."""
     P = o.parent() if callable(getattr(o, "parent", None)) else None
@@ -1723,6 +1730,7 @@ class Polynomial_padic:
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, S))
             T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name)
             return T(self), T(o)
+        _refuse_foreign_series(self, o)
         if not _coerces_to_padic(o, R._name):
             return None
         try:
@@ -1793,7 +1801,7 @@ class Polynomial_padic:
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
         if not _coerces_to_padic(o, self._R._name):
-            return NotImplemented
+            raise TypeError("unsupported operand type(s) for /: %r and %r" % (type(self).__name__, type(o).__name__))
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
         T = PolynomialRing_padic(B, self._R._name)

@@ -4803,6 +4803,29 @@ def _is_ff_base(base):
     return isinstance(base, (IntegerModRing_, FiniteField_ext))
 
 
+def _foreign_series(s, name):
+    """Whether s is a series in a variable other than name whose coefficients
+    are numbers, residues or p-adic numbers: it meets no polynomial in name,
+    where a series over GF(5)['y'] does.  Refused here, as the reflected
+    operators of the series would read the polynomial in their own variable.
+
+    EXAMPLES::
+
+        sage: y = GF(5)['y'].gen(); t = GF(5)[['t']].gen()
+        sage: y == t, y*GF(5)['y'][['t']].gen()
+        (False, y*t)
+        sage: y + t
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in y over Finite Field of size 5' and 'Power Series Ring in t over Finite Field of size 5'
+    """
+    if type(s).__name__ != "Series" or s.parent().variable_name() == name:
+        return False
+    from _sage_poly import QQ, ZZ
+    B = s.parent().base_ring()
+    return B is ZZ or B is QQ or _is_ff_base(B) or type(B).__name__.startswith("pAdic")
+
+
 def _acts_on_residues(b, B, op, name):
     """Whether b, neither a residue, a fraction nor a polynomial, may meet a
     polynomial over B, a finite field or ZZ/n: integers do, and a series in the polynomial's variable, name. B(b) also reads an
@@ -5166,6 +5189,9 @@ class Polynomial_ff:
         else:
             import _sage_poly
             if not _sage_poly._is_polynomial(b):
+                if op != "==" and _foreign_series(b, self._ring._name):
+                    left, right = (b.parent(), self._ring) if rev else (self._ring, b.parent())
+                    raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, left, right))
                 return self, (self._coerce(b) if _acts_on_residues(b, B, op, self._ring._name) else None)
             if b.base_ring() is _sage_poly.ZZ and b.parent().variable_name() == self._ring._name:
                 return self, self._ring(b)
@@ -5482,7 +5508,7 @@ class Polynomial_ff:
                 <= {"_AlgebraicField", "_AlgebraicRealField"}):
             # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
             return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
-        if type(b).__name__ == "Expression" and _is_ff_base(self._ring._base):
+        if _is_ff_base(self._ring._base) and (type(b).__name__ == "Expression" or _foreign_series(b, self._ring._name)):
             return False
         self, b = self._pair(b, "==")
         if b is None:

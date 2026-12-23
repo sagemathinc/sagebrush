@@ -36,3 +36,9 @@ print(F2 == np.int64(2), K["y"](2) == np.int64(2), Zp(5, 3)["y"](2) == np.int64(
 print(u == K[["y"]].gen(), w == ZZ[["y"]](2), show(lambda: (u + 1)/GF(5)[["y"]].gen()), (u/2 + ZZ[["y"]].gen())[1])
 for c in (y(ZZ), y(QQ), y(QQ)/5, QQ["y"](1/2), 1/2):
     print([show(f) for f in (lambda: z + c, lambda: c + z, lambda: z*c, lambda: u - c, lambda: z == c)])
+# a series in another variable, and one whose coefficients are the polynomials
+for t in (ZZ[["t"]].gen(), GF(5)[["t"]].gen(), GF(25, "t")[["t"]](2), Qp(5, 3)[["t"]].gen(), LaurentSeriesRing(GF(5), "t").gen()):
+    for p in (y(GF(5)), GF(25, "t")["y"].gen(), u, z):
+        print([show(f) for f in (lambda: p + t, lambda: p - t, lambda: p*t, lambda: p/t, lambda: p == t, lambda: p != t)])
+t = GF(5)["y"][["t"]].gen()
+print(y(GF(5)) + t == t + y(GF(5)), y(GF(5))*t, y(GF(5)) == t)
