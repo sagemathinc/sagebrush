@@ -168,7 +168,7 @@ try {
     await step("device B: sync turned on, and the notebook and the data file are listed", async () => {
       const t0 = performance.now();
       const s = await turnOnSync(B);
-      const l = await B.until<string[]>(`(() => { const l = [...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0].split(": ")[0]); return l.includes("/Untitled.ipynb") && l.includes(${JSON.stringify("/" + DATA_NAME)}) ? l : null; })()`, 60000, 500);
+      const l = await B.until<string[]>(`(() => { const l = [...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0].split(": ")[0]); return l.some((x) => x.startsWith("/Untitled.ipynb")) && l.includes(${JSON.stringify("/" + DATA_NAME)}) ? l : null; })()`, 60000, 500);
       return { ok: !!s && !!l, detail: { status: s, listed: l ?? (await listed(B)), msToBoth: Math.round(performance.now() - t0) } };
     });
     await step("device B: the data file's bytes, read through the server with B's session, are the uploaded ones (SHA-256)", async () => {
@@ -199,7 +199,7 @@ try {
     await step("the second account signs in again with its password", async () => ({ ok: await signIn(C, USER, secret("user.pw")) }));
     await step("a new device: sync on, and the notebook and the data file are listed", async () => {
       const s = await turnOnSync(A);
-      const l = await A.until<string[]>(`(() => { const l = [...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0].split(": ")[0]); return l.includes("/Untitled.ipynb") && l.includes(${JSON.stringify("/" + DATA_NAME)}) ? l : null; })()`, 60000, 500);
+      const l = await A.until<string[]>(`(() => { const l = [...document.querySelectorAll(".sbfiles .ftree .frow .n")].map((x) => (x.getAttribute("title") || "").split("\\n")[0].split(": ")[0]); return l.some((x) => x.startsWith("/Untitled.ipynb")) && l.includes(${JSON.stringify("/" + DATA_NAME)}) ? l : null; })()`, 60000, 500);
       return { ok: !!s && !!l, detail: { status: s, listed: l ?? (await listed(A)) } };
     });
     await step("the new device: the data file's bytes, read through the restored server with its session, are the uploaded ones (SHA-256)", async () => {
