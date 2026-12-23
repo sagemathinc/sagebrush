@@ -9,6 +9,11 @@
   "owner": "number fields",
   "reason": "sums and products of vectors over two different number fields of which one lies in the other by their embeddings (equality is decided); not available yet"
  },
+ "lib/_sage_ffmat_nf.py :: _rational_side :: NotImplementedError: matrices over Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? are not available in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "a doctest: M*x = b with a polynomial that is not constant in b needs matrices over K['t'], which are not available yet"
+ },
  "lib/_sage_ffmat_nf.py :: _scalar_meet :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), P)) #0": {
   "class": "none",
   "owner": "number fields",

@@ -3750,9 +3750,9 @@ class FFMatrix:
             (1, 0, 0)
         """
         from _sage_matrix import Matrix
-        p = _nf()._solve_meeting(self, b)
-        if p is not None:
-            return p[0].solve_right(p[1])
+        x = _nf()._solve_meeting(self, b)
+        if x is not None:
+            return x
         if isinstance(b, (FFMatrix, FFVector)) and b._base is not self._base and _num_kind(self._base) \
                 and _num_kind(b._base):
             # (two numerical fields: solved over their pushout, as Sage's
@@ -3893,9 +3893,9 @@ class FFMatrix:
             (1, 0)
         """
         from _sage_matrix import Matrix
-        p = _nf()._solve_meeting(self, b, True)
-        if p is not None:
-            return p[0].solve_left(p[1])
+        x = _nf()._solve_meeting(self, b, True)
+        if x is not None:
+            return x
         if isinstance(b, Matrix) and not isinstance(b, FFMatrix):
             # (over ZZ or QQ: as solve_right's, its columns checked, then
             # converted; a 0 x 1 one is RDF's [[1]]'s 0 x 1 solution, where

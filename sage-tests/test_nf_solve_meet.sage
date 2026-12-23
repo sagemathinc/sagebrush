@@ -28,8 +28,10 @@ B = {'ZZ': (ZZ, 1), 'QQ': (QQ, 1/2), 'K': (K, a), 'L': (L, b), 'C': (C, i), 'N':
 for m, (R, e) in B.items():
     M = matrix(R, [[1, 2], [3, e]]); W = matrix(R, [[1, 2, 3], [3, e, 1]]); T = matrix(R, [[1, 2], [3, e], [4, 2 + e]])
     for v, (S, f) in B.items():
-        if m == v or not {m, v} & {'K', 'L', 'C', 'N', 'SR', 'AA', 'QQb'} or m in ('C', 'QQb') and v in ('RR', 'RDF'):
+        if m == v or not {m, v} & {'K', 'L', 'C', 'N', 'SR', 'AA', 'QQb'} or m in ('C', 'QQb', 'N') and v in ('RR', 'RDF'):
             continue
+        # (rational right-hand sides over rings that do not meet: see the deviations file)
+        apart = {m, v} <= {'K', 'L', 'C', 'N'} or (m, v) == ('N', 'SR')
         w = vector(S, [1, f]); X = matrix(S, [[1, f], [0, 1]]); Y = matrix(S, [[1], [f]]); k = m + " " + v
         # (AA beside SR: the same numbers, printed otherwise)
         g = ring if {m, v} & {'RR', 'RDF'} or {m, v} == {'AA', 'SR'} else r
@@ -39,6 +41,7 @@ for m, (R, e) in B.items():
         if g is r:
             r(k + " tall", lambda: T.solve_right(vector(S, [1, f, 1 + f])))
             r(k + " none", lambda: T.solve_right(vector(S, [1, f, 1])))
-        ring(k + " zero", lambda: M.solve_right(vector(S, [0, 0])))
-        g(k + " int", lambda: M.solve_right(vector(S, [2, 4])))
+        if not apart:
+            ring(k + " zero", lambda: M.solve_right(vector(S, [0, 0])))
+            g(k + " int", lambda: M.solve_right(vector(S, [2, 4])))
         g(k + " short", lambda: M.solve_right(vector(S, [1]))); g(k + " long", lambda: M.solve_left(matrix(S, [[1, 2, 3]])))

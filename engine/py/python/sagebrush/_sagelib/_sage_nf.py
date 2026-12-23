@@ -1819,7 +1819,9 @@ _LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__"
 def _late(name):
     def f(self, *args):
         _more()
-        return _RationalValue.__dict__[name](self, *args)
+        # (an absolute field's element may have its own, by the embedding: float(sqrt2), also on first use)
+        own = NumberFieldElement.__dict__.get(name) if isinstance(self, NumberFieldElement) else None
+        return (own or _RationalValue.__dict__[name])(self, *args)
     f.__name__ = name
     return f
 
