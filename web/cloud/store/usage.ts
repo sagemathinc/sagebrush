@@ -1,8 +1,8 @@
 // sb-store's metering and rate limits.
 //
 // A volume's day counts live in its ledger (ledger.ts), which counts a write or a delete in the same step that changes
-// what the volume stores: bytes are never lost, and never counted twice. The ledger writes a copy into the meta bucket,
-// under `_sb/` (no token's prefix can reach it), at most once a minute per volume (COPY_MS):
+// what the volume stores: bytes are never lost, and never counted twice. The ledger writes a copy into the volume's
+// own bucket, under `_sb/` (no token's prefix can reach it), at most once a minute per volume (COPY_MS):
 //   _sb/usage/<bucket>/<volume>/total.json      {bytes, objects}: what the volume stores now
 //   _sb/usage/<bucket>/<volume>/<YYYY-MM-DD>.json {bytesAdded, bytesRemoved, A, B, roles: {role: {...}}} per UTC day
 // Each copy is the ledger's own numbers, whole: a missed or repeated one is late, never wrong.
