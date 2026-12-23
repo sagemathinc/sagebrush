@@ -480,6 +480,11 @@ def colorbar(fig, mappable, cax, ax, **kw):
             # (use_gridspec=False: placed once, in the parent's box as it is now, as matplotlib's make_axes)
             from matplotlib._axes_geometry import position as _position
             g["frozen"] = _position(parent, original=True)
+        if g["use_gridspec"] and _grid_now(parent, False):
+            # (its box taken from its cell again, whatever one made with use_gridspec=False took of it before)
+            for o in getattr(parent, "_cbs", ()):
+                if o.get("frozen") is not None:
+                    o["released"] = True
         if "_ss" in parent.__dict__:
             # (its active box is given again; a gridspec colorbar takes its room from the cell as its grid is now, as
             # matplotlib's set_subplotspec)

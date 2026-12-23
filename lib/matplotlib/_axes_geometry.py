@@ -68,6 +68,11 @@ def back_to_cell(ax):
         if g.get("frozen") is not None:
             g["released"] = True
         g["cell"] = ax.__dict__.get("_ss_box")
+    for c in ax.figure.axes if getattr(ax, "_cbs", None) else ():
+        # (a colorbar placed again with it: its whole box until its own aspect is applied)
+        owner = getattr(c, "_cb_of", None)
+        if owner is not None and owner[0] is ax and ax._cbs[owner[1]].get("frozen") is None:
+            c._cb_drawn = False
     _unaspected(ax)
     cell = getattr(ax, "_grid_cell", None)
     if cell is not None:

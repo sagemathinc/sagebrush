@@ -332,5 +332,7 @@ GRID_CASES = [
     ("twin_moved_tight", "fig = plt.figure()\na = fig.add_subplot(121)\na.set_position([0.1, 0.1, 0.2, 0.2])\na.twinx()\nfig.tight_layout()"),
     ("twin_moved_tight_grid", "fig = plt.figure()\ng = fig.add_gridspec(1, 2)\na = fig.add_subplot(g[0])\na.set_position([0.1, 0.1, 0.2, 0.2])\na.twinx()\nfig.tight_layout()"),
     ("nested_update", "fig = plt.figure()\ng = fig.add_gridspec(1, 2)\nfig.add_subplot(g[1].subgridspec(2, 1)[0])\ng.update(right=0.5)"),
+    ("colorbar_drawn_adjust", "fig = plt.figure()\ng = fig.add_gridspec(1, 2)\na = fig.add_subplot(g[0])\nm = a.scatter([0, 1], [0, 1], c=[0, 1])\nfig.colorbar(m, ax=a, location='bottom')\nfig.canvas.draw()\nfig.subplots_adjust(left=0.3)"),
+    ("own_colorbar_then_grid", "fig = plt.figure()\ng = fig.add_gridspec(1, 2)\na = fig.add_subplot(g[0])\nm = a.scatter([0, 1], [0, 1], c=[0, 1])\nfig.colorbar(m, ax=a, use_gridspec=False, location='bottom')\nfig.colorbar(m, ax=a)"),
 ]]
 CASES += GRID_CASES
