@@ -629,6 +629,147 @@ async function generation() {
   await stop(c);
 }
 
+async function aheadOfServer() {
+  // (the server went back to older data: its log ends before what this device has read.  Never "synced" again here: also
+  // once that log is longer, when it has given the same seqs to other ops)
+  await account();
+  const w = await fresh();
+  const c0 = viewClient(w);
+  await w.mkdir("/a1");
+  check(await until(async () => (await settled(w, c0)) && c0.debug().cursor > 0), "ahead: synced, the log read " + J(c0.debug().cursor));
+  const read = c0.debug().cursor;
+  await stop(c0);
+  // (as far as the device has read: nothing wrong)
+  const c1 = viewClient(w);
+  check(await until(() => c1.status.state === "synced"), "ahead: the log's end where this device is: synced");
+  await stop(c1);
+  // (a welcome on its way while another tab takes over and reads further: the place stored since then isn't compared.  The
+  // case's own hold: the place raised in the database once the hello is out)
+  const c2 = viewClient(w), welcome = c2.welcome.bind(c2);
+  let raised = 0;
+  c2.welcome = async (conn, m) => {
+    await rawPut(w.ws, "meta", (raised = m.index_head + 1), `sync:${nsOf(c2)}:cursor`);
+    await welcome(conn, m);
+    await rawPut(w.ws, "meta", read, `sync:${nsOf(c2)}:cursor`);
+  };
+  check(await until(() => c2.status.state === "synced") && raised === read + 1 && c2.debug().halted === undefined, "ahead: a place another tab stored after the hello: not stopped: " + J([raised, c2.status]));
+  check((await metaGet(w.ws, `sync:${nsOf(c2)}:ahead`)) === undefined, "ahead: …and nothing kept");
+  await stop(c2);
+  await w.mkdir("/a2");
+  await ctl("log", { reset: true });
+  await ctl("set", { set: { rewriteWelcome: { index_head: read - 1 } } });
+  const ns = nsOf(c2), older = (st) => st.state === "paused" && /older data/.test(st.reason ?? "");
+  const keep = W.CLIENT.aheadMs;
+  W.CLIENT.aheadMs = 100;
+  try {
+    // (then with a longer log again; then read-only, whose own words never hide these)
+    for (const at of ["", "a longer log again", "read-only"]) {
+      if (at) await ctl("set", { set: { rewriteWelcome: at === "read-only" ? { state: "readonly", index_head: read - 1 } : null } });
+      if (at === "read-only") await rawPut(w.ws, "meta", undefined, `sync:${ns}:ahead`);
+      await ctl("log", { reset: true });
+      const states = new Set(), c = viewClient(w);
+      c.onStatus((st) => states.add(st.state));
+      // (what comes while the stop is being recorded: a change here, a refresh, a notice, the sender's turn)
+      const put = c.metaPut.bind(c);
+      let held = 0;
+      c.metaPut = async (k, v) => {
+        if (k.endsWith(":ahead")) {
+          held++;
+          await w.mkdir("/during" + at.length);
+          c.refresh("duringstop01");
+          c.kick();
+          await ctl("notice", { head: read + 5 });
+          await sleep(150);
+        }
+        return put(k, v);
+      };
+      check(await until(() => c.debug().halted === "ahead" && older(c.status)), "ahead: stopped" + (at && ", " + at) + ": " + J(c.status));
+      check(held === (at === "a longer log again" ? 0 : 1), "ahead: …kept once: " + held);
+      await w.mkdir("/after" + at.length);
+      c.refresh("whilestop001");
+      // (the account's state asked again, several times)
+      await sleep(500);
+      const l = await ctl("log");
+      check(older(c.status) && !states.has("synced") && !!(await w.stat("/a2")), "ahead: …said, never synced, its change still here: " + J([c.status, [...states]]));
+      check(l.sent.every((m) => m.t === "hello") && l.sent.length === held && !c.conn, "ahead: …nothing sent and nothing read: " + J(l.sent.map((m) => m.t)));
+      check((await metaGet(w.ws, `sync:${ns}:rebuild`)) === undefined, "ahead: …and no rebuild asked for");
+      await stop(c);
+    }
+    // (deleted and turned on again: a new generation, which starts anew by itself)
+    await ctl("set", { set: { rewriteWelcome: null } });
+    const c = viewClient(w);
+    check(await until(() => older(c.status)), "ahead: stopped before the synced data is deleted");
+    check((await post("/api/sync/v1/delete", { confirm: "delete", generation: Number(ns.split(":")[1]) })).status === 202 && (await post("/api/sync/v1/enable", {})).ok, "(ahead: deleted, and sync on again)");
+    check(await until(async () => nsOf(c) !== ns && (await settled(w, c)) && (await serverOps(w)).mine.some((o) => o.path === "/a2"), 20_000), "ahead: a new generation: synced again, its change sent: " + J(c.status));
+    await stop(c);
+  } finally {
+    W.CLIENT.aheadMs = keep;
+    await ctl("set", { set: { rewriteWelcome: null } });
+  }
+}
+
+async function aheadRebuild() {
+  // (a rebuild interrupted after it read the log further than this device's own place: that counts too)
+  await account();
+  const w = await fresh();
+  const c0 = viewClient(w);
+  await w.mkdir("/r1");
+  await w.mkdir("/r2");
+  check(await until(async () => (await settled(w, c0)) && c0.debug().cursor > 1), "ahead, rebuild: synced");
+  const ns = nsOf(c0);
+  await stop(c0);
+  const f = await w.create("/gone.txt", { content: "bytes gone" });
+  await rawTx(w.ws, ["fileBytes"], (tx) => { tx.objectStore("fileBytes").delete(f.fid); });
+  const c1 = viewClient(w);
+  let at = 0;
+  const before = W.REBUILD.before;
+  W.REBUILD.before = async (phase) => { if (phase === "capture" && !at++) void c1.stop(); };
+  try {
+    check(await until(() => at > 0 && c1.status.state === "off"), "ahead, rebuild: interrupted once it had read the log");
+    await c1.run;
+  } finally {
+    W.REBUILD.before = before;
+  }
+  const passed = await metaGet(w.ws, `sync:${ns}:pass:cursor`);
+  check(passed > 1 && (await metaGet(w.ws, `sync:${ns}:pass`))?.phase === "capture", "ahead, rebuild: its place kept: " + passed);
+  // (this device's own place behind it, as when the last changes came while the rebuild ran)
+  await rawPut(w.ws, "meta", passed - 1, `sync:${ns}:cursor`);
+  await ctl("set", { set: { rewriteWelcome: { index_head: passed - 1 } } });
+  await ctl("log", { reset: true });
+  const c2 = viewClient(w);
+  try {
+    check(await until(() => c2.debug().halted === "ahead" && c2.status.state === "paused"), "ahead, rebuild: stopped: " + J(c2.status));
+    await sleep(100);
+    const l = await ctl("log");
+    check(l.sent.map((m) => m.t).join() === "hello" && !l.rebuilt.length, "ahead, rebuild: …not finished, not announced: " + J(l.sent.map((m) => m.t)));
+  } finally {
+    await stop(c2);
+    await ctl("set", { set: { rewriteWelcome: null } });
+  }
+}
+
+async function aheadDownload() {
+  // (a download waiting for its time when the server went back: never asked for)
+  const { a, b, ca, cb } = await twoDevices();
+  await ctl("set", { set: { fakeHttp: [{ method: "GET", path: "/api/sync/v1/blob/", status: 429, body: { error: "rate", retry_after: 1_500 }, times: 1 }] } });
+  await a.create("/q.bin", { content: bytes(1000, 1) });
+  check(await until(() => settled(a, ca)), "ahead, download: up");
+  await seen(b, cb, "/q.bin");
+  const ns = nsOf(cb);
+  check(await until(async () => (await metaGet(b.ws, `sync:${ns}:fetchPause`))?.until > 0), "ahead, download: waiting");
+  // (its own row confirmed, so its place is past it; the socket closed, and the server behind at the next welcome)
+  check(await until(() => settled(b, cb)), "ahead, download: read");
+  await ctl("set", { set: { rewriteWelcome: { index_head: cb.debug().cursor - 1 } } });
+  const urls = cb.stats.urls;
+  cb.conn.end("closed");
+  check(await until(() => cb.debug().halted === "ahead"), "ahead, download: stopped: " + J(cb.status));
+  await sleep(2_000);
+  check(cb.stats.urls === urls && (await b.stat("/q.bin")).remote && !cb.wakes.size, "ahead, download: …not asked for: " + J([urls, cb.stats.urls, cb.wakes.size]));
+  await stop(ca);
+  await stop(cb);
+  await ctl("set", { set: { rewriteWelcome: null } });
+}
+
 async function diverged() {
   await account();
   const w = await fresh();
@@ -6554,7 +6695,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, readopted, readoptedTrash, readoptedFolder, readoptedWhose, readoptedModel, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, readopted, readoptedTrash, readoptedFolder, readoptedWhose, readoptedModel, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 
