@@ -16,15 +16,18 @@ function sources(text) {
   });
 }
 
-// Which old cell each new one is: by its id; then a cell with the same type and text, wherever it is (ids given to cells
-// that had none, or new ones, change no source: #16228); then, where one of the two has no id, the next one left.
+// Which old cell each new one is: by its id; then a cell with the same type and text (ids given to cells that had none, or
+// new ones, change no source: #16228), in the order they stand in as far as they can be, else wherever it is; then, where
+// one of the two has no id, the next one left.
 // -> for each new cell, the old one's index, or -1
 function pairCells(old, current) {
   const from = current.map(() => -1), ids = new Map(), left = new Set(old.keys());
   const take = (i, j) => { from[i] = j; left.delete(j); };
   for (const [j, c] of old.entries()) if (c.id !== null) ids.set(c.id, j);
   for (const [i, c] of current.entries()) if (c.id !== null && ids.has(c.id)) take(i, ids.get(c.id));
-  const key = (c) => JSON.stringify([c.type, c.code]), same = new Map();
+  const key = (c) => JSON.stringify([c.type, c.code]), was = [...left], now = [...from.keys()].filter((i) => from[i] < 0);
+  for (const [i, j] of inOrder(now.map((i) => key(current[i])), was.map((j) => key(old[j])))) take(now[i], was[j]);
+  const same = new Map();
   for (const j of left) { const k = key(old[j]); if (!same.has(k)) same.set(k, []); same.get(k).push(j); }
   for (const list of same.values()) list.reverse();
   for (const [i, c] of current.entries()) {
@@ -40,11 +43,30 @@ function pairCells(old, current) {
   return from;
 }
 
-// The cells moved: the fewest whose move gives the new order, those outside a longest increasing run of the old places.
-function movedCells(from) {
+// The most pairs [i, j] of equal texts a[i], b[j] in one order in both: what both begin and end with, then a longest common
+// subsequence of the middle (left out when that would take more than a few million steps).
+function inOrder(a, b) {
+  const pairs = [];
+  let s = 0, x = a.length, y = b.length;
+  while (s < x && s < y && a[s] === b[s]) pairs.push([s, s++]);
+  while (x > s && y > s && a[x - 1] === b[y - 1]) pairs.push([--x, --y]);
+  const n = x - s, m = y - s, w = m + 1;
+  if (!n || !m || n * m > 4e6) return pairs;
+  const most = new Uint16Array((n + 1) * w);
+  for (let i = n; i--;) for (let j = m; j--;) most[i * w + j] = a[s + i] === b[s + j] ? most[(i + 1) * w + j + 1] + 1 : Math.max(most[(i + 1) * w + j], most[i * w + j + 1]);
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (a[s + i] === b[s + j]) pairs.push([s + i++, s + j++]);
+    else if (most[(i + 1) * w + j] >= most[i * w + j + 1]) i++; else j++;
+  }
+  return pairs;
+}
+
+// The cells moved, of those `kept` says are otherwise as they were (an edited cell is a changed one anyway, wherever it
+// is): the fewest whose move gives the new order, those outside a longest increasing run of the old places.
+function movedCells(from, kept) {
   const ends = [], before = new Map();
   for (const [i, j] of from.entries()) {
-    if (j < 0) continue;
+    if (j < 0 || !kept(i, j)) continue;
     let a = 0, b = ends.length;
     while (a < b) { const m = (a + b) >> 1; if (from[ends[m]] < j) a = m + 1; else b = m; }
     before.set(i, a ? ends[a - 1] : -1);
@@ -106,28 +128,22 @@ export function errorLines(el, { mode = null, source = "", typed = source } = {}
   return found.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
 }
 
-// How `old` cells became the `current` ones: `cells` changed, the texts of those edited (`pairs`), the characters of those
-// added or deleted, and `near`, a cheap measure of the whole change, to compare two.
+// How `old` cells became the `current` ones: `cells` changed, the texts of those edited (`pairs`), and `chars`, those of the
+// cells added or deleted.
 function compare(old, current) {
-  const from = pairCells(old, current), changed = movedCells(from), kept = new Set(from), pairs = [];
-  let chars = 0, near = 0;
+  const from = pairCells(old, current), kept = new Set(from), pairs = [];
+  const asWas = (i, j) => old[j].code === current[i].code && old[j].type === current[i].type;
+  const changed = movedCells(from, asWas);
+  let chars = 0;
   for (const [i, c] of current.entries()) {
-    const was = old[from[i]];
-    if (was && was.code === c.code && was.type === c.type) continue;
+    const j = from[i];
+    if (j >= 0 && asWas(i, j)) continue;
     changed.add(i);
-    if (was) { pairs.push([was.code, c.code]); near += between(was.code, c.code); } else chars += c.code.length;
+    if (j >= 0) pairs.push([old[j].code, c.code]); else chars += c.code.length;
   }
   let cells = changed.size;
   for (const [j, c] of old.entries()) if (!kept.has(j)) { cells++; chars += c.code.length; }
-  return { cells, pairs, chars, near: near + chars + cells };
-}
-// (the length left of the longer text once what both begin and end with is taken off)
-function between(a, b) {
-  const n = Math.min(a.length, b.length);
-  let i = 0, j = 0;
-  while (i < n && a[i] === b[i]) i++;
-  while (j < n - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
-  return Math.max(a.length, b.length) - i - j;
+  return { cells, pairs, chars };
 }
 
 // How many characters differ, in all, between the texts of each pair, and `plus`: counted by the history
@@ -137,6 +153,23 @@ class Later {
   constructor(pairs, plus) { this.pairs = pairs; this.plus = plus; }
   count(h) { return this.pairs.reduce((n, [from, to]) => n + h.changedChars(from, to), this.plus); }
   toJSON() { return Number.MAX_SAFE_INTEGER; } // (its place in a batch's size, never its text's)
+}
+
+/** What changed in a notebook file, now `next`, outside this tab, from one of `versions`: a text it is known to have had, and
+ *  maybe a write of this tab's that may have landed since: from the one it differs least from, so no more is put down to
+ *  someone else than was surely theirs. One event's fields, if any cell's text or type changed, or cells came, went or
+ *  moved (a moved cell is a changed one with no characters: #14046); null if none did; undefined if `next` isn't a notebook.
+ *  (`h`: the history, which counts; without it yet, the count is made when the batch is written) */
+export function outsideChange(versions, next, h) {
+  let current;
+  try { current = sources(next); } catch { return undefined; }
+  const ways = [];
+  for (const text of versions) try { ways.push(compare(sources(text), current)); } catch {}
+  if (!ways.length || ways.some((d) => !d.cells)) return null;
+  let best = null;
+  const pick = (h) => best ??= ways.map((d) => [d.cells, new Later(d.pairs, d.chars).count(h)]).reduce((x, y) => y[1] < x[1] || (y[1] === x[1] && y[0] < x[0]) ? y : x);
+  if (h) return pick(h);
+  return [0, 1].map((k) => { const l = new Later([], 0); l.count = (h) => pick(h)[k]; return l; });
 }
 
 /** One batch as a journal record: PatchHistory elides unchanged documents, so just one record advances, and the data is
@@ -307,19 +340,6 @@ export class InputJournal {
     this.add(null, "run", cell.id, [...lines]);
   }
 
-  /** The file is now `next`, changed outside from one of `versions` (texts it is known to have had: the last one read,
-   *  and a write of this tab's that may have landed since): from the one nearest to it, so no more is put down to someone
-   *  else than was surely theirs. One event, if any cell's text or type changed, or cells came, went or moved (a moved cell
-   *  is a changed one with no characters: #14046). -> whether it is dealt with; null if `next` isn't a notebook. */
-  outside(versions, next) {
-    let current, least = null;
-    try { current = sources(next); } catch { return null; }
-    for (const text of versions) {
-      let old;
-      try { old = sources(text); } catch { continue; }
-      const d = compare(old, current);
-      if (!least || d.near < least.near) least = d;
-    }
-    return !least?.cells || this.add(null, "outside", least.cells, this.changed(least.pairs, least.chars), "outside Sagebrush (author unknown)");
-  }
+  /** An outside change (outsideChange). -> whether it was recorded */
+  outside(change) { return this.add(null, "outside", ...change, "outside Sagebrush (author unknown)"); }
 }

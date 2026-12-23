@@ -744,6 +744,8 @@ export class HistoryRecorder {
           continue;
         }
         if (bytes) break;
+        // (too big for one file, the same: what was typed goes with the rest of it)
+        if (batch === envs && this.input?.rec) { this.input.flush(); batch = envs = this.open.concat(this.fresh()); continue; }
         if (batch.length <= Math.max(1, this.open.length)) throw { code: "SEGMENT_LIMIT" };
         force = true;
         batch = batch.slice(0, Math.max(this.open.length, Math.floor(batch.length / 2)));

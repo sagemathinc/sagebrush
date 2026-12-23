@@ -18,8 +18,11 @@
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { parseExact, stringifyExact } from "../../src/exact-json.ts";
 import { accountOf, canRecord, historyId, HistoryRecorder, historyUnsaved, saving } from "./history-recorder.js";
-import { InputJournal, writeInput } from "./input-journal.js";
+import { InputJournal, outsideChange, writeInput } from "./input-journal.js";
 import { placeholderShape, RECOVERY_KEEP_MS } from "./drafts.js";
+
+// (answers that say a write didn't land)
+const REFUSED = new Set(["CONFLICT", "NOT_FOUND", "DISK_FULL", "READ_ONLY", "FORBIDDEN", "TOO_LARGE"]);
 
 /** Sagebrush's own limit on a notebook it opens from a project (the service reads any size). */
 export const MAX_NOTEBOOK_BYTES = 50 * 1024 * 1024;
@@ -61,7 +64,7 @@ export class CocalcProjectStore {
     this.label = path;
     // (the file as last read: its exact text, its version's key, and the placement it was read on)
     this.diskText = null; this.diskKey = null; this.readPlacement = null;
-    this.outsideFrom = null; this.outsideTo = null; this.sentText = null; this.inputJournal = null; // (sawFile)
+    this.outsideFrom = null; this.outsideSeen = []; this.outsideEvents = []; this.sentText = null; this.sentOut = false; this.inputJournal = null; // (sawFile)
     // (edits since the last save: the notebook's "dirty" event raises editGen; nothing is saved in M1)
     this.editGen = 0; this.savedGen = 0; this.running = 0; this.refusedDoc = null;
     // (the placeholder a refused read showed, so an edit of it undone again is told from a real one)
@@ -117,7 +120,9 @@ export class CocalcProjectStore {
   // The page opens TimeTravel asynchronously. A switch or sign-out can win that race.
   attachHistory(ready, root) {
     if (!this.writes || this.closed) return;
+    const from = this.outsideFrom;
     this.detachHistory();
+    this.outsideFrom = from; // (the file as this opening read it)
     this.historyReady = ready;
     // (the input journal starts at once, and the notice with it: what is typed while the history opens waits in `early`,
     //  and no save comes before the notice: #16227)
@@ -135,7 +140,8 @@ export class CocalcProjectStore {
     if (root) { this.offInput = this.onState(journal); journal(); }
     ready.then((history) => {
       if (this.historyReady !== ready) return;
-      if (!history || this.session.caps?.write === false || ["readOnly", "refused", "missing"].includes(this.state)) return this.noHistory();
+      // (a file gone meanwhile may come back: its history waits for it)
+      if (!history || this.session.caps?.write === false || ["readOnly", "refused"].includes(this.state)) return this.noHistory();
       const recorder = new HistoryRecorder({
         files: this.files, session: this.session, path: this.path, history, store: this, env: this.env,
         onNotice: (notice) => { if (this.recorder === recorder) this.historyStatus?.(true, notice); },
@@ -157,10 +163,13 @@ export class CocalcProjectStore {
   noHistory() {
     this.offInput?.(); this.offInput = null;
     this.endInput();
+    this.outsideEvents = [];
     this.historyStatus?.(false);
   }
   detachHistory() {
     this.historyReady = null;
+    // (what changes while the notebook is closed isn't recorded: the first read after counts as where it starts)
+    this.outsideFrom = this.sentText = null; this.outsideSeen = []; this.outsideEvents = [];
     // A switch never waits for the background seal.
     this.offInput?.(); this.offInput = null;
     this.recorder?.retire();
@@ -168,27 +177,44 @@ export class CocalcProjectStore {
     this.recorder = null;
     this.historyStatus?.(false);
   }
-  // Outside changes, for the input journal: `outsideFrom` is the file as the journal last knew it (what it recorded, or
-  // a write of this tab's), `outsideTo` as it was last read, `sentText` this tab's last write not yet known to have
-  // landed. The two are compared whenever a read finds another file, so each change is recorded once, whichever read
-  // finds it: a poll, a refused save (#16221), or the first one after the file was gone or unreadable (#16222).
+  // Outside changes, for the input journal. `outsideFrom`: the file as last known here (read, or written by this tab; null:
+  // not known); `sentText`: this tab's last write, while it isn't known whether it landed: while its reply is out
+  // (`sentOut`), what is read meanwhile waits in `outsideSeen`, since only the reply says what it was made over (refused:
+  // never over that write, #16221); a reply that was lost leaves both possible. Each change is worked out as it is found,
+  // whichever read finds it, and waits in `outsideEvents` until the journal may record it (#16222).
   sawFile(text) {
-    if (text === this.sentText) return this.wroteFile(text);
-    this.outsideTo = text;
+    if (text === this.sentText) {
+      const held = this.outsideSeen.length;
+      this.wroteFile(text);
+      if (!held) return; // (else that write changed by others, and changed back)
+    }
+    if (text !== (this.outsideSeen.at(-1) ?? this.outsideFrom)) this.outsideSeen.push(text);
     this.journalOutside();
   }
   journalOutside() {
-    if (this.outsideTo === this.outsideFrom || !this.inputJournal) return;
-    // (a change made over a write of ours whose reply is out or lost: that write is never counted as an outside one)
-    const known = this.inputJournal.outside([this.outsideFrom, this.sentText].filter((t) => t !== null), this.outsideTo);
-    if (known) { this.outsideFrom = this.outsideTo; this.sentText = null; }
-    else if (known === null) this.outsideTo = this.outsideFrom; // (not a notebook now: the next one read is compared)
+    if (!this.sentOut) for (const text of this.outsideSeen.splice(0)) {
+      if (!this.offInput) { if (this.outsideFrom !== null) this.outsideFrom = text; continue; }
+      if (this.outsideFrom !== null) {
+        // (not a notebook this app opens, half written or of another version: the next one read is compared)
+        try { fromFile(this.name, text); } catch { continue; }
+        const change = outsideChange([this.outsideFrom, this.sentText].filter((t) => t !== null), text, this.recorder?.history);
+        if (change) this.outsideEvents.push(change);
+      }
+      this.outsideFrom = text; this.sentText = null;
+    }
+    while (this.outsideEvents.length && this.inputJournal?.outside(this.outsideEvents[0])) this.outsideEvents.shift();
   }
   // (this tab's own write, landed: not an outside change)
   wroteFile(text) {
-    this.sentText = null;
+    this.sentText = null; this.sentOut = false;
+    if (this.historyReady || this.outsideFrom !== null) this.outsideFrom = text;
     this.journalOutside();
-    this.outsideFrom = this.outsideTo = text;
+  }
+  // (the write's reply: `refused`, it never landed)
+  answered(refused) {
+    this.sentOut = false;
+    if (refused) this.sentText = null;
+    this.journalOutside();
   }
   /** The notebook's id in this browser's history; undefined: the page's own, for a view. */
   get historyId() { return this.writes ? historyId(this.session, this.path) : undefined; }
@@ -300,7 +326,7 @@ export class CocalcProjectStore {
       // (the page's own document kept instead: nothing read is taken, the store stays as it was (refused))
       if (this.state === "refused" && this.placeholderShown) { const keep = this.kept(); if (keep) return keep; }
       this.diskText = text; this.diskKey = versionKey(r.version); this.diskSha = r.sha256 ?? null; this.readPlacement = this.placement();
-      this.outsideFrom = this.outsideTo = text; this.sentText = null; // (opened: outside changes are counted from here)
+      this.outsideFrom = text; this.outsideSeen = []; this.sentText = null; // (opened: outside changes are counted from here)
       this.observed(r.sha256, true, at);
       this.dueScan = true;
       this.hostChanged = false;
@@ -591,7 +617,7 @@ export class CocalcProjectStore {
       if (this.pending && !this.asking && !outside) return this.retryUnverified(text, gen);
       this.verifyBeforeRetry = false;
       this.lostWrite = null;
-      if (echo) this.wroteFile(disk);
+      if (echo) this.sawFile(disk);
       if (this.asking || outside) {
         this.inflight = null;
         this.observed(r.sha256, false, at, epoch, moves);
@@ -610,17 +636,18 @@ export class CocalcProjectStore {
     // The write starts with current access, even if verification crossed a refresh.
     if (this.inflight.accessLost) this.inflight.accessLost = false;
     let reply;
-    this.sentText = text;
+    this.sentText = text; this.sentOut = true;
     try {
       reply = await this.files.writeIfUnchanged(this.path, new TextEncoder().encode(text), this.diskSha, { wanted: () => answers === this.answers });
     } catch (e) {
       if (answers === this.answers && e?.code === "OFFLINE") this.lostWrite = text;
+      this.answered(REFUSED.has(e?.code));
       return this.writeFailed(e, text, gen, answers, epoch);
     }
     this.inflight = null;
     if (this.closed) return;
-    // (unless a read has already found, and recorded, a later change made over it)
-    if (this.sentText === text && !this.hostChanged && !this.movedSince(at, moves)) this.wroteFile(text);
+    // (what was read meanwhile was made over it; not if a read already found it there, and maybe a later change)
+    if (this.sentText === text && !this.hostChanged && !this.movedSince(at, moves)) this.wroteFile(text); else this.answered(false);
     if (answers !== this.answers) return this.pump(true);
     this.writeBackoff = 0; this.serverWait = false; this.lastError = null;
     // (the project moved while the write was out: it landed on the old placement, which may not be the one serving the
@@ -1133,7 +1160,9 @@ export class CocalcProjectStore {
         this.takeRead(versionTicket);
         if (inflight) inflight.poll = { ticket: versionTicket, result: { bytes: this.diskText, sha256: this.diskSha, version: v } };
       }
-      this.journalOutside(); // (a change found while nothing could be recorded)
+      // (the notebook opened again on a file already read; a change found while nothing could be recorded)
+      this.outsideFrom ??= (this.asking ? this.lastDisk?.text ?? this.lastDisk?.known?.text : this.diskText) ?? null;
+      this.journalOutside();
       // (I2: read now, unchanged since the version asked about: its choices are back)
       if (this.asking && this.lastDisk?.unknown) { this.lastDisk = this.lastDisk.known; this.setState(this.asking, this.askProblem, this.lastDisk); }
       // (the file back after a deletion: the kept edit is sent again, a compare-and-swap against the version it was
