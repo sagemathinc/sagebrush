@@ -1148,6 +1148,8 @@ def _array_dtype(dt):
             return d
     if isinstance(dt, type) and issubclass(dt, _dtype_of):
         return _dtype_of("U") if dt is type(_dtype_of("U")) else _creation_dtype(dt)
+    if isinstance(dt, _dtype_of):
+        return dt
     if isinstance(dt, (ndarray, bytes, tuple)):
         return _creation_dtype(dt)
     return dt
@@ -1619,6 +1621,7 @@ class _NoValueType:
 _NoValue = _NoValueType()
 
 
+_OBJECT = _QUICK_DTYPES[object]
 _OBJECTS = frozenset([object, "O", "object", _dtype_of(object)])
 
 
@@ -1633,11 +1636,12 @@ def arange(start=_NoValue, stop=_NoValue, step=None, dtype=None, *, device=None,
         if t is _builtins.int and -2 ** 52 < a < 2 ** 52 or t is _builtins.float or t is float64:
             if d is not None:
                 t = type(d)
-                if t is type or t is str:
-                    d = _QUICK_DTYPES.get(d) or d
-                elif not isinstance(d, _dtype_of):
+                quick = _QUICK_DTYPES.get(d) if t is type or t is str else None
+                if quick is not None:
+                    d = quick
+                elif t is not str and t is not type and not isinstance(d, _dtype_of):
                     d = None
-                if d is None or d in _OBJECTS or type(d) is type and issubclass(d, _dtype_of):
+                if d is _OBJECT or quick is None and (d is None or d in _OBJECTS or type(d) is type and issubclass(d, _dtype_of)):
                     b = None  # (not here)
             if b is _NoValue:
                 if c is None:

@@ -9510,7 +9510,21 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     }
     return false;
   };
-  const nested = (v: any, k: number) => inArr[k] !== 2 && (anyArray(v) ? v.ndim > 0 : isSeq(v) ? !strLike(v) : v !== null && typeof v === "object" && (bufferItems(v) !== null || userSeq(v) !== null));
+  // (scalar: the class of the last items that are no sequence, one without __getitem__, looked up once for them all)
+  let scalar: any = null;
+  const nested = (v: any, k: number) => {
+    if (inArr[k] === 2 || v === null || typeof v !== "object") return false;
+    if (Array.isArray(v)) return true;
+    const t = Obj.typeOf(v);
+    if (t === scalar) return false;
+    if (anyArray(v)) return v.ndim > 0;
+    if (isSeq(v)) return !strLike(v);
+    if (Obj.lookupType(t, "__getitem__") === undefined) {
+      scalar = t;
+      return false;
+    }
+    return bufferItems(v) !== null || userSeq(v) !== null;
+  };
   const cutArray = () => {
     if (some((v, k) => inArr[k] === 1 && anyArray(v) && v.ndim > 0))
       raise(T.NotImplementedError, "this operation on object arrays is not supported by sagebrush's numpy yet (an array inside the data whose dimensions don't all fit the result's: NumPy assigns it whole, broadcasting)");
