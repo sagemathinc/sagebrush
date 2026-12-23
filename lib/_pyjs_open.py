@@ -164,7 +164,7 @@ class FileIO(io.RawIOBase):
         c = "x" if "x" in mode else "a" if "a" in mode else "r" if self._can_read else "w"
         self.mode = c + ("b+" if "+" in mode else "b")
         # (its handle, whether it seeks, whether it is a terminal, and the regular file it is, as _ident has it)
-        self._h, self._seeks, self._tty, self._key = _fs.hold(file, mode, self)
+        self._h, self._seeks, self._tty, self._key = _fs.hold(file, mode, self, closefd)
 
     def _closed_check(self):
         if self.closed:

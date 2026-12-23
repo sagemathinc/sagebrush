@@ -83,3 +83,23 @@ test("an open file is the file, not its path: a folder reached through a symboli
   // (CPython 3.14.10's lines)
   assert.equal(run(process.execPath, [CLI, "-c"]), "12\n1 False\nabc\nb'1' b'2'\n");
 });
+
+// (a notebook, as its event loop turns between cells; the collection is asked for by a file's name)
+test("a file that is collected unclosed closes the descriptor it was given only if it owns it and nobody has closed it since", () => {
+  const d = mkdtempSync(join(tmpdir(), "text-files-"));
+  try {
+    mkdirSync(join(d, "collect-now"));
+    writeFileSync(join(d, "gc.cjs"), "const fs = require('fs'), was = fs.readdirSync; fs.readdirSync = (p, ...a) => { if (String(p).endsWith('collect-now')) gc(); return was(p, ...a); };");
+    const cells = [
+      "import os\ndef on(name, **kw):\n    fd = os.open(name, os.O_RDWR | os.O_CREAT)\n    f = open(fd, 'w', **kw); f.write('q'); f.flush()\n    return fd",
+      "kept = on('a', closefd=False)\nowned = on('b')\ngiven = on('c')\nos.close(given)\nreused = os.open('d', os.O_RDWR | os.O_CREAT)\nx = 0",
+      ...Array.from({ length: 6 }, () => "x = x + 1; os.listdir('collect-now')"),
+      "print(reused == given, os.write(kept, b'k'), os.write(reused, b'r'), x)\ntry: os.fstat(owned)\nexcept OSError as e: print('closed', e.errno)\nos.close(kept); os.close(reused); print(open('a').read(), open('d').read())",
+    ];
+    writeFileSync(join(d, "n.ipynb"), JSON.stringify({ cells: cells.map((source, i) => ({ cell_type: "code", id: `c${i}`, metadata: {}, execution_count: null, outputs: [], source })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }));
+    const out = execFileSync(process.execPath, ["--expose-gc", "--require", join(d, "gc.cjs"), CLI, "notebook", "run", "n.ipynb", "--json"], { encoding: "utf8", cwd: d });
+    assert.equal(JSON.parse(out).cells.find((c: any) => c.id === "c8").stdout, "True 1 1 6\nclosed 9\nqk r\n");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});

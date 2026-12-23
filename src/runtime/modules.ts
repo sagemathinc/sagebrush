@@ -2619,17 +2619,27 @@ interface HeldFile {
   at: FdPos | null; // (null: a stream, no position)
   seq: boolean; // (a descriptor another program or the host opened: its position is the kernel's until a seek)
   lent: boolean;
+  own: boolean; // (collected unclosed, it closes its descriptor: false with closefd=False, and once that is closed)
 }
 const HELD_MAX = 200;
 const heldFiles = new Map<number, HeldFile>();
 const heldOpen = new Set<number>(); // (the handles with a descriptor that may be closed and opened again, by last use)
 let nextHeld = 1;
-const heldGone = new FinalizationRegistry<number>((h) => letGo(h, true));
+const heldLent = new Set<HeldFile>(); // (the files on a descriptor the program gave)
+// (nothing is raised here, between cells: no code asked for it)
+const heldGone = new FinalizationRegistry<number>((h) => { try { letGo(h, heldFiles.get(h)?.own ?? false); } catch {} });
+// (descriptor fd is closed: a file still on it closes nothing when it is collected, as the number may be another file's by
+// then)
+function fdGone(fd: number): void {
+  for (const f of heldLent) if (f.fd === fd) f.own = false;
+}
 function letGo(h: number, close: boolean): any {
   const f = heldFiles.get(h);
   heldFiles.delete(h);
   heldOpen.delete(h);
+  if (f !== undefined) heldLent.delete(f);
   if (f === undefined || f.fd < 0 || (f.lent && !close)) return null;
+  if (f.lent) fdGone(f.fd);
   cliPos.delete(f.fd);
   checkedFds.delete(f.fd);
   require("fs").closeSync(f.fd);
@@ -2718,9 +2728,9 @@ newBuiltinModule("_fs", (m) => {
         return fderr(e);
       }
     });
-  // (file opened as mode says, owner the Python file that has it: its handle, whether it seeks, whether it is a terminal,
+  // (file opened as mode says, owner the Python file that has it, own whether it closes a descriptor given to it: its handle, whether it seeks, whether it is a terminal,
   // and its (device, inode), None for what isn't a regular file)
-  fn(m, "hold", (file: any, mode: string, owner: any) => {
+  fn(m, "hold", (file: any, mode: string, owner: any, own: any) => {
     if (isinstance(file, T.str)) file = unbox(file);
     const lent = typeof file !== "string";
     try {
@@ -2742,12 +2752,13 @@ newBuiltinModule("_fs", (m) => {
       const known = lent ? cliPos.get(fd) : undefined;
       const h = nextHeld++;
       heldFiles.set(h, {
-        fd, path, flags, lent, key: file1 ? [st.dev, st.ino, st.mode] : null, seq: lent && known === undefined,
+        fd, path, flags, lent, own: O.truth(own), key: file1 ? [st.dev, st.ino, st.mode] : null, seq: lent && known === undefined,
         at: file1 || (chr && !tty) ? known ?? { pos: k === "a" || (lent && !shim) ? st.size : 0, append: k === "a" } : null,
       });
       if (file1 && !lent && !shim) heldOpen.add(h);
       heldGone.register(owner, h, owner);
       const f = heldFiles.get(h)!;
+      if (lent) heldLent.add(f);
       if (shim && f.at !== null && k === "a") fs.seekFd(fd, 0, 2);
       return tuple([h, f.at !== null, tty, file1 ? tuple([st.dev, st.ino]) : null]);
     } catch (e: any) {
@@ -2921,7 +2932,10 @@ newBuiltinModule("_fs", (m) => {
       if (k > 0 && !O.truth(close)) lentFds.set(f, k);
       else lentFds.delete(f);
     }
-    if (O.truth(close)) try { fs.closeSync(f); } catch {}
+    if (O.truth(close)) {
+      fdGone(f);
+      try { fs.closeSync(f); } catch {}
+    }
     return null;
   });
   fn(m, "write", (path: string, data: any, append: any) => {
@@ -3265,6 +3279,7 @@ newBuiltinModule("os", (m) => {
   fn(m, "close", (fd: any) => fdCall(() => {
     const n = cInt(fd);
     fs.closeSync(fdOpen(n));
+    fdGone(n);
     cliPos.delete(n);
     checkedFds.delete(n);
     return null;
