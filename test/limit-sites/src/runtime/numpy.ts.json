@@ -464,6 +464,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: an object whose own __array__ isn't supported here is asked another way, or stays the element it is"
  },
+ "src/runtime/numpy.ts :: ownArray :: if (!Obj.isinstance(e, T.NotImplementedError)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a NumPy integer no double holds is a scalar, not an object with an array of its own"
+ },
  "src/runtime/numpy.ts :: pastDouble :: if (typeof v === \"bigint\" && !Number.isFinite(Number(v))) raise(T.OverflowError, \"int too large to convert to float\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
