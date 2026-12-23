@@ -201,6 +201,12 @@ def _pair(a, b, op, reverse=False):
         # (Python's 0.0 and 0j are equal to the zero of every ring, over GF(p) too, as in Sage)
         return a, None if (a._num if fraction else a._p) else a
     R = a._num.parent() if fraction else a._S._R
+    if fraction and type(b).__name__ == "_RelativeElement":
+        K, k = b.parent(), R.base_ring()
+        if k is _sa().QQ or k is _sa().ZZ or k is K.base_field():
+            # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
+            P = K[R.variable_name()]
+            return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
     K = _wider_exact_field(R, b)
     if K is not None and (fraction or not type(K).__name__.startswith("NumberField")):
         S = R.change_ring(K)
@@ -763,6 +769,13 @@ class FractionFieldElement:
         Fraction Field of Univariate Polynomial Ring in x over Rational Field
         sage: h(3), h.numerator(), h.denominator()
         (-7/2, x^3 + 1, x^2 - 17)
+
+    An element b of a number field K and a fraction over QQ meet in Frac(K[x])
+    (Sage has b/x and vector([b, 1])*(1/x), but raises a TypeError for b*(1/x))::
+
+        sage: K.<b> = NumberField(x^2 + 3)
+        sage: b/x, b*(1/x), 1/x + b, vector([b, 1])/x
+        (b/x, b/x, (b*x + 1)/x, (b/x, 1/x))
     """
 
     __slots__ = ("_num", "_den")
