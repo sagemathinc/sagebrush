@@ -68,8 +68,18 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
 export const declaresFigures = (text) => declaresEnv(text, "\\begin{tikzpicture}");
-// (the same for the tables' chunk: tabular, tabular*, tabularx and longtable)
-export const declaresTables = (text) => declaresEnv(text, "\\begin{tabular") || declaresEnv(text, "\\begin{longtable}");
+// (the same for the tables' chunk: a tabular, tabular*, tabularx or longtable written in the document's body, not in a
+//  comment, a \verb or a verbatim listing. A preamble's macro may never be used: a table it makes is needTables', one render later)
+export const declaresTables = (text) => {
+  const re = /\\begin\{(?:(tabular[*x]?|longtable)|([vV]erbatim\*?|lstlisting|comment))\}|\\verb\*?([^A-Za-z\s*])|\\[^]|%.*/g;
+  re.lastIndex = Math.max(0, text.indexOf("\\begin{document}"));
+  for (let m; (m = re.exec(text)); ) {
+    if (m[1]) return true;
+    const e = m[2] ? text.indexOf("\\end{" + m[2] + "}", re.lastIndex) : m[3] ? text.indexOf(m[3], re.lastIndex) : re.lastIndex;
+    if (e < 0) { if (m[2]) return false; } else re.lastIndex = m[3] ? e + 1 : e;
+  }
+  return false;
+};
 function declaresEnv(text, begin) {
   let start = 0, end = -1, scanned = 0, slashes = 0;
   for (let i = text.indexOf(begin); i >= 0; ) {

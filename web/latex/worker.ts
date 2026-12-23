@@ -107,6 +107,7 @@ self.onmessage = async (e: MessageEvent) => {
     // (a table the text didn't declare, in an \input or made by a macro: its chunk first, and the inputs settled again with
     //  its cells read, as a \cite in one adds its entry to the .bbl and an overlay command asks for beamer)
     if (r.needTables && await loadTables().then(() => true, () => false)) r = settle(false);
+    const cited = hasBib ? JSON.stringify(r.cites?.keys) : "";
     // (beamer's, PythonTeX's and the figures' chunks, as the result needs them, in pipeline.mjs's order; the same text
     //  rendered again after each, not expanded again)
     r = await withChunks(r, {
@@ -120,6 +121,8 @@ self.onmessage = async (e: MessageEvent) => {
       journals: loadJournals,
       natbib: loadNatbib,
     }, () => eng.update(text, opts));
+    // (a \cite a chunk's render brought, in a table or a text a PythonTeX result makes: the .bbl made again with it)
+    if (hasBib && JSON.stringify(r.cites?.keys) !== cited) r = settle(false);
     // (the problems made exact with the names; the first time they are needed, the reply doesn't wait for their chunk: it
     //  goes now with the problems as far as known (unclassified), and a check-only reply for the same request follows
     //  once the chunk came, which the editor takes if the source is still the same)
