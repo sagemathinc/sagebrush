@@ -130,7 +130,8 @@ def _product(n, k):
     return r
 
 
-# (an exact binomial coefficient is built only for this many factors; beyond, Rill refuses: Rill's own limit, for time)
+# (an exact binomial coefficient is built only for this many factors, and beyond them Rill refuses. A limit of our own, for
+# time: the slowest case within it, n = 2^53, takes about 1.5 seconds, and the time grows faster than k)
 COMB_MAX_K = 100000
 
 

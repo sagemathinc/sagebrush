@@ -168,10 +168,7 @@ def _log2(e):
 
 
 def _exp(e):
-    return math.exp(e) if e < 709.7 else (INF if e > 710 else _exp_edge(e))
-
-
-def _exp_edge(e):
+    # (past the largest double Python raises, IEEE 754 arithmetic gives Inf)
     try:
         return math.exp(e)
     except OverflowError:
@@ -444,10 +441,9 @@ def _round1(x, d):
     if d > 308:
         # (R's answer for subnormal x here isn't fitted: round(1e-320, 330) is x but round(1e-310, 309) is 0)
         raise NotSupported("round() to more than 308 decimals")
+    # (|x| * 10^d stays below 10^13 here, sig being at most 12)
     p = 10.0 ** d
     y = x * p
-    if math.isinf(y):
-        return x
     if y == 0:
         # (x * 10^digits underflowed: x lies strictly between 0 and one unit, R 4.5.3's round(1e-320, -10) is 0)
         lo, hi = (0, 1) if x > 0 else (-1, 0)
