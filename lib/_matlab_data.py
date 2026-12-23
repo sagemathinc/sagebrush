@@ -68,51 +68,103 @@ def _vec(x):
 @_bi("filter")
 def filter_(nargout, b, a, x, zi=None, dim=None):
     """[y, zf] = filter(b, a, x, zi, dim): the rational transfer function
-    b(z)/a(z), in the transposed direct form II, along the first
-    non-singleton dimension (or dim)"""
-    B, A = _vec(b), _vec(a)
-    if not B.size or not A.size:
-        raise _err("Filter coefficients must be vectors.")
-    if A[0] == 0:
-        raise _err("First denominator filter coefficient must be non-zero.")
-    B, A = B / A[0], A / A[0]
-    n = max(B.size, A.size)
-    B = np.concatenate([B, np.zeros(n - B.size, dtype=B.dtype)])
-    A = np.concatenate([A, np.zeros(n - A.size, dtype=A.dtype)])
+    b(z)/a(z), in the page's transposed direct form II, along the first
+    non-singleton dimension (or dim), in single throughout for a single x. The
+    terms past the end of the shorter of b and a are left out, not products
+    with 0 (which an Inf would make NaN)"""
+    for c in (b, a):
+        if not _m._numel(c) or not (_m._isvec(c) or _m._numel(c) == 1):
+            raise _err("Filter coefficients must be vectors.")
+    single = _m.class_(x) == "single"
     X = _md(x)
     axis = _first_dim(X.shape) if dim is None else _dim_value(dim)
     F, how = _to_front(X, axis)
     L, R = F.shape
-    cplx = F.dtype.kind == "c" or B.dtype.kind == "c" or A.dtype.kind == "c"
-    dt = np.complex128 if cplx else np.float64
-    z = np.zeros((n - 1, R), dtype=dt)
+    B, A = _vec(b), _vec(a)
+    if A[0] == 0:
+        raise _err("First denominator filter coefficient must be non-zero.")
+    n = max(B.size, A.size)
+    Z = None
     if zi is not None and _m._numel(zi):
         Z = _md(zi)
-        if Z.size != (n - 1) * R:
-            raise _err("Initial conditions must be a vector of length max(length(a),length(b))-1, or an array with the "
-                       "leading dimension of size max(length(a),length(b))-1 and with remaining dimensions matching those of x.")
-        z = np.array(Z.reshape((n - 1, R)) if Z.ndim == 2 and Z.shape[0] == n - 1 else Z.reshape(-1).reshape((n - 1, R)), dtype=dt)
-        cplx = cplx or z.dtype.kind == "c"
-    Y = np.zeros((L, R), dtype=dt)
-    if n == 1:
-        Y = B[0] * F
-    elif not np.any(A[1:]) and not np.any(z) and nargout < 2:
-        # (FIR: a sum of the shifted inputs)
-        for j in range(min(n, L)):
-            if B[j] != 0:
-                Y[j:] += B[j] * F[:L - j]
-    else:
-        b1, a1 = B[1:].reshape((-1, 1)), A[1:].reshape((-1, 1))
-        for k in range(L):
-            xk = F[k]
-            yk = B[0] * xk + z[0]
-            Y[k] = yk
-            z = np.concatenate([z[1:], np.zeros((1, R), dtype=dt)]) + b1 * xk - a1 * yk
-    y = _out(_from_front(Y, how), _cls(b, a, x))
+        if Z.size == n - 1 and _m._isvec(zi):
+            # (a vector: the same initial state for every column)
+            Z = np.tile(Z.reshape((-1, 1)), (1, R))
+        else:
+            want = [n - 1] + [int(v) for v in how[1]]
+            got = list(Z.shape)
+            while len(want) > 2 and want[-1] == 1:
+                want.pop()
+            if got + [1] * (len(want) - len(got)) != want:
+                raise _err("Initial conditions must be a vector of length max(length(a),length(b))-1, or an array with the "
+                           "leading dimension of size max(length(a),length(b))-1 and with remaining dimensions matching those of x.")
+            Z = Z.reshape((n - 1, R))
+    cplx = any(v is not None and v.dtype.kind == "c" for v in (F, B, A, Z))
+    dt = (np.complex64 if cplx else np.float32) if single else (np.complex128 if cplx else np.float64)
+    if single and A[0] != 1:
+        c = np.abs(np.concatenate([B, A]))
+        if np.any((c >= 2.0 ** 128) | (c > 0) & (c < 2.0 ** -126)):
+            # (coefficients outside single's range: divided by a(1) before they are made single)
+            with np.errstate(all="ignore"):
+                B, A = B / A[0], A / A[0]
+    B, A, F = B.astype(dt), A.astype(dt), F.astype(dt)
+    z = np.zeros((n - 1, R), dtype=dt) if Z is None else np.array(Z, dtype=dt)
+    with np.errstate(all="ignore"):
+        if A[0] != 1:
+            B, A = B / A[0], A / A[0]
+        if n == 1:
+            Y = B[0] * F
+        elif A.size == 1:
+            # (no feedback: each state's whole history at once, from the last; s holds w_j(m) for every m)
+            s, zf = None, np.zeros((n - 1, R), dtype=dt)
+            for j in range(n - 1, -1, -1):
+                t = B[j] * F
+                if s is not None:
+                    prev = np.concatenate([z[j:j + 1], s])
+                    t = t + prev[:L]
+                    zf[j] = prev[L]
+                s = t
+            Y, z = s, zf
+        elif R <= 4 and not single:
+            # (few columns: Python's numbers are faster than arrays of them, with the same operations)
+            bs, as_, nb, na = B.tolist(), A.tolist(), B.size, A.size
+            cols, ends = [], []
+            for r in range(R):
+                w, out = z[:, r].tolist() + [None], []
+                for xk in F[:, r].tolist():
+                    yk = bs[0] * xk + w[0]
+                    out.append(yk)
+                    for j in range(1, n):
+                        t = w[j]
+                        if j < nb:
+                            t = bs[j] * xk if t is None else t + bs[j] * xk
+                        if j < na:
+                            t = -(as_[j] * yk) if t is None else t - as_[j] * yk
+                        w[j - 1] = t
+                cols.append(out)
+                ends.append(w[:n - 1])
+            Y = np.array(cols, dtype=dt).reshape((R, L)).T
+            z = np.array(ends, dtype=dt).reshape((R, n - 1)).T
+        else:
+            Y = np.zeros((L, R), dtype=dt)
+            nb, na = B.size - 1, A.size - 1
+            b1, a1 = B[1:].reshape((-1, 1)), A[1:].reshape((-1, 1))
+            for k in range(L):
+                xk = F[k]
+                yk = B[0] * xk + z[0]
+                Y[k] = yk
+                w = np.zeros((n - 1, R), dtype=dt)
+                w[:n - 2] = z[1:]
+                w[:nb] += b1 * xk
+                w[:na] -= a1 * yk
+                z = w
+    cls = "single" if single else "double"
+    y = _out(_from_front(Y, how).astype(np.complex128 if cplx else np.float64), cls)
     if nargout < 2:
         return y
     zshape = (n - 1,) + tuple(how[1])
-    return [y, _out(z.reshape(zshape) if len(zshape) > 1 else z.reshape((n - 1, 1)), _cls(b, a, x))]
+    z = z.astype(np.complex128 if cplx else np.float64)
+    return [y, _out(z.reshape(zshape) if len(zshape) > 1 else z.reshape((n - 1, 1)), cls)]
 
 
 # ------------------------------------------------------------------ conv2, filter2
@@ -145,6 +197,9 @@ def _shape_arg(s, default="full"):
 
 def _conv2_shape(C, ma, na, mb, nb, shape):
     if shape == "same":
+        if not mb or not nb:
+            # (an empty kernel: every sum is empty)
+            return np.zeros((ma, na), dtype=C.dtype)
         r0, c0 = mb // 2, nb // 2
         return C[r0:r0 + ma, c0:c0 + na]
     if shape == "valid":
@@ -159,6 +214,9 @@ def conv2_(*args):
     args = list(args)
     shape = _shape_arg(args.pop()) if args and _istext(args[-1]) else "full"
     if len(args) == 3:
+        for w in args[:2]:
+            if _m._numel(w) > 1 and not _m._isvec(w):
+                raise _err("conv2: the first two of three inputs must be vectors.")
         u, v = _vec(args[0]), _vec(args[1])
         A = _m._mat(args[2])
         K = u.reshape((-1, 1)) * v.reshape((1, -1))
@@ -1011,7 +1069,8 @@ def _moving(A, kb, kf, stat, w, omit, ends):
                         ss = ss + float(kf - cf) * dv
                 den = np.where((w == 0) & (count > 1), count - 1, count)
                 with np.errstate(invalid="ignore", divide="ignore"):
-                    res = np.where((count == 1) | same, 0.0, ss / den)
+                    # (one value, or equal ones: 0 when they are finite, NaN for infinite ones)
+                    res = np.where(same, 0.0, ss / den)
                     res = np.where(count == 0, _math.nan, res)
                 if stat == "std":
                     res = np.sqrt(res)

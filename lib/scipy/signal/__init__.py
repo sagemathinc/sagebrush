@@ -1,13 +1,4 @@
-"""scipy.signal for Sagebrush: peak finding (find_peaks, peak_prominences,
-peak_widths), as SciPy 1.18.1 finds them.
-
-The results are SciPy's to the last bit: the same peaks (a flat plateau's
-middle index, rounded down), the same properties dict with the same keys in
-the same order and the same dtypes, and the same errors.  The rest of
-scipy.signal (filters, spectral analysis, windows, convolution, ...) is not
-here yet: its names raise an AttributeError saying so, never a plausible
-answer.  (Under CPython, use SciPy itself.)
-"""
+"""Signal processing, filter design, windows, systems and spectral analysis."""
 import math as _math
 import warnings as _warnings
 import numpy as np
@@ -423,6 +414,80 @@ def find_peaks(x, height=None, threshold=None, distance=None, prominence=None, w
 
     return peaks, properties
 
+
+from . import windows
+from .windows import get_window
+
+__all__ += ["windows", "get_window"]
+
+from ._design import (
+    BadCoefficients, bessel, besselap, bilinear, bilinear_zpk, buttap, butter, buttord, cheb1ap, cheb1ord,
+    cheb2ap, cheb2ord, cheby1, cheby2, ellip, ellipap, ellipord, findfreqs, firwin, firwin2, freqs,
+    freqs_zpk, freqz, freqz_sos, freqz_zpk, group_delay, iirdesign, iirfilter, kaiser_atten, kaiser_beta,
+    kaiserord, lp2bp, lp2bp_zpk, lp2bs, lp2bs_zpk, lp2hp, lp2hp_zpk, lp2lp, lp2lp_zpk, normalize, remez,
+    sos2tf, sos2zpk, sosfreqz, tf2sos, tf2zpk, zpk2sos, zpk2tf,
+)
+
+__all__ += [
+    "BadCoefficients", "bessel", "besselap", "bilinear", "bilinear_zpk", "buttap", "butter", "buttord",
+    "cheb1ap", "cheb1ord", "cheb2ap", "cheb2ord", "cheby1", "cheby2", "ellip", "ellipap", "ellipord",
+    "findfreqs", "firwin", "firwin2", "freqs", "freqs_zpk", "freqz", "freqz_sos", "freqz_zpk",
+    "group_delay", "iirdesign", "iirfilter", "kaiser_atten", "kaiser_beta", "kaiserord", "lp2bp",
+    "lp2bp_zpk", "lp2bs", "lp2bs_zpk", "lp2hp", "lp2hp_zpk", "lp2lp", "lp2lp_zpk", "normalize", "remez",
+    "sos2tf", "sos2zpk", "sosfreqz", "tf2sos", "tf2zpk", "zpk2sos", "zpk2tf",
+]
+
+from ._filter import (
+    choose_conv_method, convolve, convolve2d, correlate, correlate2d, decimate, detrend, fftconvolve,
+    filtfilt, hilbert, lfilter, lfilter_zi, lfiltic, medfilt, oaconvolve, resample, resample_poly,
+    savgol_coeffs, savgol_filter, sosfilt, sosfilt_zi, sosfiltfilt, upfirdn, wiener,
+)
+
+__all__ += [
+    "choose_conv_method", "convolve", "convolve2d", "correlate", "correlate2d", "decimate", "detrend",
+    "fftconvolve", "filtfilt", "hilbert", "lfilter", "lfilter_zi", "lfiltic", "medfilt", "oaconvolve",
+    "resample", "resample_poly", "savgol_coeffs", "savgol_filter", "sosfilt", "sosfilt_zi", "sosfiltfilt",
+    "upfirdn", "wiener",
+]
+
+from ._splines import (
+    cspline1d, cspline1d_eval, cspline2d, qspline1d, qspline1d_eval, qspline2d, sepfir2d, symiirorder1,
+    symiirorder2,
+)
+
+__all__ += [
+    "cspline1d", "cspline1d_eval", "cspline2d", "qspline1d", "qspline1d_eval", "qspline2d", "sepfir2d",
+    "symiirorder1", "symiirorder2",
+]
+
+from ._systems import (
+    StateSpace, TransferFunction, ZerosPolesGain, abcd_normalize, bode, cont2discrete, dbode, dfreqresp,
+    dimpulse, dlsim, dlti, dstep, freqresp, impulse, lsim, lti, ss2tf, ss2zpk, step, tf2ss, zpk2ss,
+)
+
+__all__ += [
+    "StateSpace", "TransferFunction", "ZerosPolesGain", "abcd_normalize", "bode", "cont2discrete",
+    "dbode", "dfreqresp", "dimpulse", "dlsim", "dlti", "dstep", "freqresp", "impulse", "lsim", "lti",
+    "ss2tf", "ss2zpk", "step", "tf2ss", "zpk2ss",
+]
+
+from ._spectral import (
+    ShortTimeFFT, check_COLA, check_NOLA, coherence, csd, istft, lombscargle, periodogram, spectrogram,
+    stft, welch,
+)
+
+__all__ += [
+    "ShortTimeFFT", "check_COLA", "check_NOLA", "coherence", "csd", "istft", "lombscargle", "periodogram",
+    "spectrogram", "stft", "welch",
+]
+
+from ._waveforms import (
+    chirp, gausspulse, max_len_seq, sawtooth, square, unit_impulse,
+)
+
+__all__ += [
+    "chirp", "gausspulse", "max_len_seq", "sawtooth", "square", "unit_impulse",
+]
 
 try:
     __import__("_not_yet").install(__name__)

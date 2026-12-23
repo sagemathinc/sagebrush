@@ -338,6 +338,34 @@ def test_20_codex_19288_round_1_witnesses():
     assert extract.case_of([["(1 + # first\n2)", ["3"]]]) is None
 
 
+def test_21_chained_declarations_and_pari_methods():
+    # a call chained after var() gives the prompt its own value: an exception there is an exception
+    for final in ("var('TypeError', domain='real').n()", "var('TypeError').n()"):
+        assert extract.case_of([[final, ["TypeError"]]])["reported"] == "!TypeError", final
+    for final in ("var('TypeError', domain='real')", "var ('TypeError')", "t = SR.var('TypeError')", "TypeError"):
+        assert extract.names_in(final) == {"TypeError"}, final
+    # a method called on pari itself is refused; a method of a pari value is not
+    assert extract.case_of([["pari.allocatemem(10)", ["1"]]]) is None
+    assert extract.case_of([["pari(2).sqrt()", ["1.41"]]])
+
+
+def test_22_codex_22186_round_1_witnesses():
+    # 1: a chained call that succeeds and prints the name keeps the declaration in the setup
+    for decl in ("var('Error', domain='real').real_part()", "var('Error', domain='positive').abs()"):
+        c = extract.case_of(extract.sessions("sage: %s\nError\nsage: diff(Error^2, Error)\n0" % decl)[0])
+        assert c["setup"] == [decl] and c["reported"] == "0", c
+    # 2: a very long expression doesn't abort the extraction
+    for n in (400, 20000):
+        p = "(" + "+".join("x^" + str(i) for i in range(n)) + ").n()"
+        assert extract.case_of([['x = var("x")', []], [p, ["TypeError"]]])["reported"] == "!TypeError", n
+    # backlog: pari's own methods, parenthesized or split over lines
+    assert extract.case_of([["(pari).zeta(2)", ["1.64"]]]) is None
+    assert extract.case_of([["z = (pari\n.zeta(2))", []], ["z", ["1.64"]]]) is None
+    assert extract.case_of([["(pari)('1+1')", ["2"]]]) is None
+    for final in ("pari(2).sqrt()", "(pari(2)).sqrt()", "pari(-3).abs()"):
+        assert extract.case_of([[final, ["x"]]]), final
+
+
 def test_4b_dynamic_code_is_refused():
     for final in ("__import__('os').getcwd()", "eval('1+1')", "exec('x=1')", "compile('1', 'f', 'eval')",
                   "pari('1+1')", "pari( \"1+1\")", "libgap.eval('1+1')", "sage_eval('1+1')", "getattr(1, 'real')",

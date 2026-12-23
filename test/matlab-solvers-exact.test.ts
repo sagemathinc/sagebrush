@@ -1,0 +1,138 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// fzero, the ODE solvers, deval, quadgk and discretize where the result was silently wrong or the call never ended
+// (audits #2947, #2976): the expected values are exact solutions, or what MathWorks' page of the function states.
+const cli = join(__dirname, "..", "src", "cli.js");
+
+function run(text: string) {
+  const dir = mkdtempSync(join(tmpdir(), "sb-solvers-"));
+  try {
+    writeFileSync(join(dir, "main.m"), text);
+    const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** rows of statements and a condition that is true after them; prints those that are not */
+function checks(rows: [string, string][]) {
+  assert.equal(run(rows.map(([s, c], i) =>
+    `try, ${s} r = ${c}; catch e, r = false; disp(e.message), end, if ~isequal(r, true), disp('row ${i}: ${(s + c).replace(/'/g, "''")}'), end`).join("\n")), "");
+}
+
+/** each statement stops with an error whose message contains the text */
+function errors(rows: [string, string][]) {
+  const out = run(rows.map(([s]) => `try, ${s} disp('no error'), catch e, disp(e.message), end`).join("\n")).trimEnd().split("\n");
+  assert.equal(out.length, rows.length, out.join("\n"));
+  rows.forEach(([s, text], i) => assert.ok(out[i].includes(text), `${s}: ${out[i]}`));
+}
+
+test("fzero: a pole is exit flag -5, and the widest brackets and smallest starts end", () => {
+  checks([
+    ["o = optimset('Display','off'); [x,f,k] = fzero(@tan, [1 2], o);", "k == -5 && abs(x - pi/2) < 1e-15"],
+    ["[x,f,k] = fzero(@(x) 1./(x-1), [0 3], o);", "k == -5"],
+    ["[x,f,k] = fzero(@cos, [1 2]);", "k == 1 && abs(x - pi/2) < 1e-15"],
+    ["[x,f,k] = fzero(@(x) sign(x), [-1 2]);", "k == 1"],
+    ["[x,f,k] = fzero(@(x) x, [-1e308 1e308]);", "isequal([x f k], [0 0 1])"],
+    ["[x,f,k] = fzero(@(x) x/4 - 1e307, [-1.7e308 1.7e308]);", "k == 1 && abs(x/4e307 - 1) < 1e-15"],
+    ["[x,f,k] = fzero(@(x) x - 1, realmin*eps);", "isequal([x f k], [1 0 1])"],
+    ["[x,f,k] = fzero(@(x) x - 1, single(1e-45));", "isequal([x f k], single([1 0 1]))"],
+  ]);
+});
+
+test("the ODE solvers: tiny states under NormControl, times far from 0, and events at one time", () => {
+  checks([
+    ["o = odeset('NormControl','on','RelTol',1e-9,'AbsTol',1e-220); [t,y] = ode23(@(t,y) -y, [0 1], 1e-200, o);", "abs(y(end)/1e-200 - exp(-1)) < 1e-8"],
+    ["[t,y] = ode45(@(t,y) -y, [0 1], 1e-200, o);", "abs(y(end)/1e-200 - exp(-1)) < 1e-8"],
+    ["o = odeset('InitialStep',.00390625,'MaxStep',.0078125); [t,y] = ode45(@(t,y) 1, 1e12+[0 .125 .25], 0, o);", "numel(y) == 3 && norm(y - [0;.125;.25]) < 1e-12"],
+    ["o = odeset('Events', @(t,y) deal([t-.5;t-.5],[1;0],[1;1])); [t,y,te,ye,ie] = ode45(@(t,y) 0, [0 1], 1, o);", "isequal(ie, [1;2]) && abs(t(end) - .5) < 1e-12"],
+    ["[t,y,te,ye,ie] = ode15s(@(t,y) 0, [0 1], 1, o);", "isequal(ie, [1;2]) && abs(t(end) - .5) < 1e-12"],
+    ["o = odeset('Events', @(t,y) deal([t-.5;t-.6],[1;0],[1;1])); [t,y,te,ye,ie] = ode45(@(t,y) 0, [0 1], 1, o);", "isequal(ie, 1)"],
+    ["ode45(@(t,y) 1, [0 1], 0, odeset('OutputFcn', @(t,y,f) false));", "isempty(findobj(groot,'Type','figure'))"],
+    ["s = ode45(@(t,y) 1, 1e12+[0 4], 0);", "abs(deval(s, 1e12+4) - 4) < 1e-12"],
+    ["s = ode45(@(t,y) 1, [0 0.3], 0);", "abs(deval(s, 0.1+0.2) - 0.3) < 1e-12"],
+  ]);
+  errors([
+    ["ode45(@(t,y) 1, [0 1], NaN);", "initial conditions must be finite"],
+    ["ode15s(@(t,y) 1, [0 1], Inf);", "initial conditions must be finite"],
+    ["o = odeset(); o.RelTol = -1; ode45(@(t,y) 1, [0 1], 0, o);", "RelTol must be a positive scalar"],
+    ["ode45(@(t,y) 1, [0 1], 0, odeset('MinStep',.2,'MaxStep',.1));", "MinStep must not be greater than MaxStep"],
+    ["[t,y] = ode45(@(t,y) reshape(y,2,2), [0 1], ones(4,1));", "column vector"],
+    ["[t,y] = ode23(@(t,y) [y(2) -y(1)], [0 1], [1;0]);", "column vector"],
+    ["s = ode45(@(t,y) 1, 1e12+[0 4], 0); deval(s, 1e12+5);", "in the interval of integration"],
+    ["s = ode45(@(t,y) [0;0], [0 1], [1;2]); deval(s, .5, 1.5);", "idx must index"],
+  ]);
+  checks([["warning('off','all'); lastwarn(''); [t,y] = ode45(@(t,y) NaN, [0 1], 1);", "isequal(y, 1) && contains(lastwarn, 'step size fell below')"]]);
+});
+
+test("quadgk's error bound covers the rounding of a single result", () => {
+  checks([["[q,e] = quadgk(@(x) x.^2, single(0), 1, 'AbsTol', 1e-12, 'RelTol', 0);", "isa(q,'single') && e >= 9.9341e-9 && e < 1e-8"]]);
+});
+
+test("discretize: values of any class, the edges as given, empty sizes, and what is refused", () => {
+  checks([
+    ["y = discretize([-1 0], [0 1], uint8(7));", "isa(y,'uint8') && isequal(y, uint8([0 7]))"],
+    ["y = discretize([1 5 20], [0 5 10], single([7 8]));", "isa(y,'single') && isequaln(y, single([7 8 NaN]))"],
+    ["y = discretize([1;5], [0 5 10], {'low','high'});", "isequal(y, {'low';'high'})"],
+    ["y = discretize([1 9;5 0], [0 5 10], [\"a\" \"b\"]);", "isequal(y, [\"a\" \"b\";\"b\" \"a\"])"],
+    ["[y,E] = discretize(0, [0;1]);", "isequal(E, [0;1])"],
+    ["[y,E] = discretize(0, [0 1]);", "isequal(E, [0 1])"],
+    ["", "isequal(size(discretize(zeros(0,1),[0 1])), [0 1]) && isequal(size(discretize(zeros(2,0,3),[0 1])), [2 0 3])"],
+    ["", "isequaln(discretize([1 5 20 NaN], [0 5 10], 'IncludedEdge', 'right'), [1 1 NaN NaN])"],
+  ]);
+  errors([
+    ["discretize(0, [0 1], 'categorical', {'low'});", "categorical arrays are not in Sagebrush"],
+    ["discretize([1 20], [0 5 10], {'low','high'});", "must be in a bin"],
+    ["discretize(1, [0 5 10], [1 2 3]);", "one value for each of the 2 bins"],
+    ["discretize(1, [5 0 10]);", "increasing values"],
+  ]);
+});
+
+test("quadgk: intervals between waypoints of any length, tails beside waypoints, and limits near realmax (#16670)", () => {
+  checks([
+    ["[q,e] = quadgk(@(x)((x>0)&(x<1e-18))./1e-18, 0, 1, Waypoints=1e-18);", "abs(q - 1) < 1e-14 && e < 1e-6"],
+    ["q = quadgk(@(x)1./sqrt(x), 0, 1, Waypoints=1e-18);", "abs(q - 2) < 1e-12"],
+    ["q = quadgk(@(x)log(x), 1, 0, Waypoints=[1e-12 1e-3]);", "abs(q - 1) < 1e-12"],
+    // (e covers the true error, in the whole line, half of it and a wide interval)
+    ["g = @(x)exp(-(x-100).^2); W = [97 100 103]; [q,e] = quadgk(g, -Inf, Inf, Waypoints=W);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
+    ["[q,e] = quadgk(g, -Inf, Inf, Waypoints=100);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
+    ["[q,e] = quadgk(g, 0, Inf, Waypoints=W);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
+    ["[q,e] = quadgk(g, -1e5, 1e6, Waypoints=W);", "abs(q - sqrt(pi)) <= max(e, 1e-14) && e < 2e-6"],
+    ["h = @(x)exp(-x.^2); q = quadgk(h, -Inf, Inf, Waypoints=100);", "abs(q - sqrt(pi)) < 2e-6"],
+    ["q = quadgk(h, -Inf, Inf, Waypoints=[-1e4 1e4]);", "abs(q - sqrt(pi)) < 2e-6"],
+    ["q = quadgk(@(x)exp(-x), 0, Inf, Waypoints=1e8);", "abs(q - 1) < 1e-6"],
+    ["[q,e] = quadgk(@(x)ones(size(x))./1e308, -1.3e308, 1.3e308);", "abs(q - 2.6) < 1e-14 && e < 1e-6"],
+    ["[q,e] = quadgk(@(x)ones(size(x)), -7e307, 7e307);", "abs(q/1.4e308 - 1) < 1e-14 && isfinite(e)"],
+    // (a waypoint within rounding of a limit: no doubles between them. Left out when it cannot matter)
+    ["a = .005; q = quadgk(@(x)x, a, 1, Waypoints=a+1e-18);", "abs(q - (1-a^2)/2) < 1e-15"],
+  ]);
+  errors([["a = .005; w = a + 1e-18; quadgk(@(x)(x<w)./(w-a), a, 1, Waypoints=w);", "too close together"]]);
+});
+
+test("integral2 and integral3 share the tolerance among the nested integrals (#16674)", () => {
+  checks([
+    ["q = integral2(@(x,y)(abs(x./10-.45)+abs(y-.45))./10, 0, 10, 0, 1, Method=\"iterated\", AbsTol=2.5e-5, RelTol=0);", "abs(q - 0.505) <= 2.5e-5"],
+    ["q = integral3(@(x,y,z)abs(x-.3)+abs(y-.3)+abs(z-.3), 0, 1, 0, 1, 0, 1, AbsTol=1e-4, RelTol=0);", "abs(q - 0.87) <= 1e-4"],
+  ]);
+});
+
+test("fzero: a function that is single only at some points keeps the double zero, and fval is fun at x (#16695)", () => {
+  assert.equal(run([
+    "[x,v,k] = fzero(@g,[16777214 16777220]); fprintf('%s %d %d %d\\n', class(x), x, v, k);",
+    "[x,v,k] = fzero(@g,16777217); fprintf('%s %d %d %d\\n', class(x), x, v, k);",
+    "[x,v,k] = fzero(@g,[16777217 16777220]); fprintf('%s %d %d %d\\n', class(x), x, v, k);",
+    "[x,v,k] = fzero(@f,[0 1]); fprintf('%s %d %d\\n', class(x), k, v == f(x));",
+    // (single throughout: x is single)
+    "h = @(x) single(x)^2 - 2; [x,v] = fzero(h,[1 2]); fprintf('%s %d\\n', class(x), v == h(x));",
+    "x = fzero(@(x) x^2 - 2, single(1)); fprintf('%s\\n', class(x));",
+    "function y = g(x), y = double(x) - 16777217; if y == 0, y = single(y); end, end",
+    "function y = f(x), y = (double(x) - double(single(1/3)))*(double(x) + 1); if x > 0 && x < 1, y = single(y); end, end",
+  ].join("\n")), "double 16777217 0 1\ndouble 16777217 0 1\ndouble 16777217 0 1\ndouble 1 1\nsingle 1\nsingle\n");
+});
