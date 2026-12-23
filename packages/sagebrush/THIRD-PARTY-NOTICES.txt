@@ -684,8 +684,9 @@ from their paper ("Significant digit computation of the incomplete beta
 function ratios", ACM TOMS 18, 1992): the cancellation-free prefactor, the
 expansion for large a and the continued fraction in lambda, derived from the
 mathematics and written in Sagebrush's own form, not translated from the
-paper's Fortran (Algorithm 708). The inverses are Sagebrush's, with Numerical
-Recipes' starting values (invbetai, invgammp), formulas only.
+paper's Fortran (Algorithm 708). The inverses are Sagebrush's. Their starting
+values are from A&S 26.2.12, 26.2.23, 26.2.29 and 26.4.17, DLMF 5.5.2, 5.7.3,
+5.11, 8.7.1, 8.9.2, 8.11.2 and 8.17.7, and from derivations given beside them.
 
 ```
 BSD 3-Clause License
