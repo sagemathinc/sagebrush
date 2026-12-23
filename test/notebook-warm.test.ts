@@ -158,7 +158,7 @@ test("a load that fails is its own answer: an error, and nothing after it runs",
   R.loader.exec("import sys\nsys.modules.pop('_matlab', None)\n", R.newModule("_t"), "exec", "<t>");
 });
 
-test("reading ahead: Magma's later modules, one a request, in READ_AHEAD's order; a Stop leaves the step to do again", async () => {
+test("reading ahead: Magma's later modules, one a request, in READ_AHEAD's order; a Stop leaves the step to do again; no entropy drawn", async (t) => {
   const { READ_AHEAD } = require("../src/notebook-session");
   const all: string[] = READ_AHEAD.magma.map((x: string[]) => x[0]);
   const has = (n: string) => R.contains(R.importModule("sys").modules, n);
@@ -169,6 +169,18 @@ test("reading ahead: Magma's later modules, one a request, in READ_AHEAD's order
   const r = id();
   await s.handle({ id: r, code: "1+1;", magma: true });
   assert.deepEqual(all.filter(has), [], "Magma's start imports none of them");
+  // (what a session's replay gives again, web/replay-env.ts: the entropy drawn and the clock read. A replay reads
+  // nothing ahead, so an import here may touch neither; `random` draws entropy when it is imported)
+  let draws = 0, reads = 0;
+  const own = { grv: crypto.getRandomValues, now: Date.now, random: Math.random, import: R.importModule };
+  crypto.getRandomValues = ((a: any) => (draws++, own.grv.call(crypto, a))) as any;
+  Math.random = () => (draws++, own.random());
+  const perf = performance.now;
+  let inside = false;
+  Date.now = () => (inside && reads++, own.now());
+  performance.now = () => (inside && reads++, perf.call(performance));
+  R.importModule = (...a: any[]) => { const was = inside; inside = true; try { return own.import.apply(R, a as any); } finally { inside = was; } };
+  t.after(() => { crypto.getRandomValues = own.grv; Date.now = own.now; Math.random = own.random; performance.now = perf; R.importModule = own.import; });
   for (let k = 0; k < all.length; k++) {
     if (k === 1) {
       armed = true;
@@ -184,8 +196,9 @@ test("reading ahead: Magma's later modules, one a request, in READ_AHEAD's order
     assert.deepEqual(all.filter(has), all.slice(0, k + 1), "one module a request");
     // (what else a step imports is among its files, or is in the browser from its start: the core group, web/lib-chunks.mts)
     const more = (R.toArray(R.importModule("sys").modules) as string[]).filter((n) => !before.has(n) && !files.includes(n + ".py"));
-    assert.deepEqual(more.filter((n) => !["_random", "array", "random", "struct"].includes(n)), []);
+    assert.deepEqual(more.filter((n) => !["array", "struct"].includes(n)), []);
   }
+  assert.deepEqual([draws, reads, has("random")], [0, 0, false], "nothing a replay would miss");
   assert.deepEqual(s.aheadFiles("magma"), []);
   assert.equal((await ask()).ahead, 0);
   const loaded = new Set(R.toArray(R.importModule("sys").modules));

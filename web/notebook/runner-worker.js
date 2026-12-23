@@ -53,8 +53,8 @@ export function swControlled() {
 let RUNNER_FETCH;
 try { RUNNER_FETCH = __SB_RUNNER_FETCH__; } catch { RUNNER_FETCH = { files: [], tzIndex: null }; }
 
-/** The zone data's index (web/tzdata-chunks.mts), read by a closed grammar: the set of its zone files' paths
- * (lib/tzdata/<sha>.tzif), or null for anything else. Each bound is its own check (G-10 plan r2.3). */
+/** The zone data's index (web/tzdata-chunks.mts), read by a closed grammar: the set of its packs' paths
+ * (lib/tzdata/<sha>.tzif, each some zones' files), or null for anything else. Each bound is its own check (G-10 plan r2.3). */
 export function parseTzIndex(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > 262144) return null;
   let o;
@@ -190,6 +190,8 @@ export class RunnerWorker {
     this.indexes = new Map();
     if (this.base && RUNNER_FETCH.tzIndex) this.indexes.set(new URL(RUNNER_FETCH.tzIndex.file, this.base).href, [RUNNER_FETCH.tzIndex.sha256, parseTzIndex]);
     this.zones = new Set();
+    // (library files fetched before the interpreter asks for them, by URL: early)
+    this.ahead = new Map();
     const ch = new MessageChannel();
     ch.port1.onmessage = (e) => {
       const d = e.data;
@@ -213,6 +215,8 @@ export class RunnerWorker {
       if (typeof d.runnerFetch === "number") return void this.fetchFor(d.runnerFetch, d.url);
       if (typeof d.runnerError === "string") return this.onerror?.({ message: d.runnerError });
       if (d.ready) this.interruptible = !!d.interruptible;
+      // (the answer of a step read ahead is passed on once its files are here; what else the interpreter says is not held)
+      if (Array.isArray(d.need)) return void this.early(d.need).then((ok) => this.closed || this.onmessage?.({ data: ok ? d : { ...d, ahead: 0 } }));
       this.onmessage?.({ data: d });
     };
     const f = (this.frame = document.createElement("iframe"));
@@ -252,6 +256,15 @@ export class RunnerWorker {
     }, { once: true });
     document.body.appendChild(f);
   }
+  /** Fetch library files the interpreter will ask for (web/worker.ts `need`), only those it may (allowed); whether all
+   * could be had. They are kept until it asks, or until the next such request: the interpreter waits for a file it
+   * asks for, and a cell run meanwhile would wait with it. */
+  async early(urls) {
+    for (const u of this.ahead.keys()) if (!urls.includes(u)) this.ahead.delete(u);
+    if (!urls.every((u) => this.allowed.has(u))) return false;
+    for (const u of urls) if (!this.ahead.has(u)) this.ahead.set(u, fetchMovingRetried(u, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal }).catch(() => null));
+    return (await Promise.all(urls.map((u) => this.ahead.get(u)))).every(Boolean);
+  }
   async fetchFor(id, url) {
     let bytes = null;
     try {
@@ -269,9 +282,10 @@ export class RunnerWorker {
         // web/sw.js pkgGiveUps)
         const giveUp = () => { try { navigator.serviceWorker.controller?.postMessage({ pkgGiveUp: raw }); } catch {} };
         if (get === fetchMoving) this.fetches.signal.addEventListener("abort", giveUp, { once: true });
-        let u;
+        let u = await this.ahead.get(raw);
+        this.ahead.delete(raw);
         try {
-          u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
+          u ??= await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
         } catch (e) {
           if (get === fetchMoving) giveUp();
           throw e;

@@ -24,7 +24,9 @@ const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) pro
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let n = 0; const waiting = new Map();
-ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
+// (with `hold`, the page's requests for the files read ahead wait in `held`)
+let hold = false; const held = [];
+ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.method === "Fetch.requestPaused") { if (hold) held.push(m.params.requestId); else send("Fetch.continueRequest", { requestId: m.params.requestId }); } if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
 const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr)) return true; await sleep(100); } throw new Error("timeout: " + expr); };
@@ -151,6 +153,35 @@ try {
   await sleep(2500);
   ok((await warms()) - before7 === n7, "then no more");
   ok(/37/.test(await magma("Conductor(EllipticCurve([0,0,1,-1,0]));")), "an elliptic curve after it");
+
+  // 8. a step's download that takes long: a cell run meanwhile doesn't wait for it, and a Stop keeps the variables
+  if (idle) {
+    await send("Network.enable");
+    await send("Network.setBypassServiceWorker", { bypass: true });
+    await send("Network.setCacheDisabled", { cacheDisabled: true });
+    await fileNew();
+    // (asked of the interpreter itself: the notebook forgets a cell's names when the cell is run with other code)
+    const run = (code, mode, stop = 0) => ev(`new Promise((said) => {
+      let s = ""; const over = (m) => said(s + (m ?? ""));
+      sagebrush.kernel.execute(${JSON.stringify(code)}, { mode: "${mode}" }, { start() {}, out(t) { s += t; }, display() {}, interact() {}, clear() {}, done: () => over(), stopped: over, skipped: () => over("skipped") });
+      if (${stop}) setTimeout(() => sagebrush.kernel.interrupt(), ${stop});
+    })`);
+    await run("x := 42; 1+1;", "magma");
+    hold = true;
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/lib/mod-sage-*" }] });
+    for (let i = 0; i < 100 && !held.length; i++) await sleep(100);
+    ok(held.length > 0, `a step's files are on their way (${held.length} requests held)`);
+    const t = Date.now(), said = await run("x;", "magma");
+    ok(/42/.test(said) && Date.now() - t < 1500 && held.length > 0, `a cell run meanwhile answers at once (${Date.now() - t} ms)`);
+    ok(/KeyboardInterrupt/.test(await run("import time; time.sleep(10)", "python", 300)), "a Stop meanwhile stops the cell");
+    await sleep(2500);
+    ok(/42/.test(await run("x;", "magma")), "and the interpreter and its variables are kept");
+    hold = false;
+    for (const requestId of held.splice(0)) send("Fetch.continueRequest", { requestId });
+    await until("sagebrush.kernel.aheadOver === sagebrush.kernel.generation", 60000);
+    ok(/37/.test(await run("Conductor(EllipticCurve([0,0,1,-1,0]));", "magma")), "then the rest is read ahead");
+    await send("Fetch.disable");
+  }
 } catch (e) {
   ok(false, String(e?.message ?? e).slice(0, 300));
 } finally {
