@@ -4290,36 +4290,51 @@ def _root_complex_real(v):
 
 
 def _root_too_small(v, least, inclusive):
-    # v < least, or v <= least, as SciPy's comparisons with a Python int (xtol's) and a NumPy float (rtol's)
-    if not inclusive and isinstance(v, (int, complex, list, tuple)):
-        if type(v) is int:
-            v = float(v)
-        elif not isinstance(v, np.complexfloating):
-            v = np.complex128(v) if isinstance(v, complex) else np.asarray(v)
-    # (NumPy orders complex numbers by the real part and then the imaginary, and one with a NaN is less than nothing;
-    # but a scalar compared as one, with a Python int or in its own precision, is told by its real part alone)
-    if isinstance(v, np.ndarray) and v.dtype.kind == "c" or isinstance(v, np.complexfloating):
-        scalar = isinstance(v, np.complex128) or inclusive and not isinstance(v, np.ndarray)
-        if np.size(v) != 1:
-            return bool(v.real < least)
-        w = np.asarray(v).reshape(-1)[0]
-        re, im = float(w.real), float(w.imag)
-        if im != im and not scalar:
-            return False
+    # v <= least, xtol's test, or v < least, rtol's: SciPy compares them with a Python int and a NumPy float
+    if isinstance(v, np.complexfloating) and (inclusive or isinstance(v, np.complex128)):
+        # (two scalars of one precision: by the real parts, then the imaginary, a NaN being no more than unordered)
+        re, im = float(v.real), float(v.imag)
         return re < least or re == least and (im <= 0 if inclusive else im < 0)
+    if type(v) is int and not inclusive:
+        v = float(v)
+    elif not inclusive and not isinstance(v, (int, float, np.generic, np.ndarray)):
+        from array import array
+        from collections import deque
+        if isinstance(v, bytearray):
+            # (it compares itself with the bytes of the NumPy float)
+            return bytes(memoryview(v)) < least.tobytes()
+        if isinstance(v, (complex, list, tuple, range, memoryview, array, deque)):
+            return least > np.asarray(v)
     return v <= least if inclusive else v < least
 
 
-def _root_real(v):
-    # (an endpoint, xtol or rtol as SciPy's C layer reads a double: anything float() takes except text and Python
-    # complex numbers, a NumPy complex scalar by its real part; the rest (None, a list, an array of more than one
-    # element, an int too large for a double) is its RuntimeError)
-    text_or_list = str, bytes, bytearray, memoryview, list, tuple, dict
-    if v is None or isinstance(v, text_or_list) or type(v) is complex or (
-            isinstance(v, np.ndarray) and (v.ndim or v.dtype.kind == "c")):
-        raise RuntimeError("Unable to parse arguments")
+def _root_double(v):
+    # (v as CPython's C layer reads a double: a float's own value, else what the type's __float__ or __index__ gives.
+    # float() would parse text and buffers, which have neither, though a subclass may; TypeError for the rest)
+    t = type(v)
+    if t is float or t is int or t is np.float64:
+        return float(v)
+    if isinstance(v, float) and not isinstance(v, np.generic):
+        return float.__pos__(v)
+    from array import array
+    if (isinstance(v, (str, bytes, bytearray, memoryview, complex, array)) and (isinstance(v, np.generic) or not any(
+            getattr(t, name, None) is not None for name in ("__float__", "__index__")))
+            or isinstance(v, np.ndarray) and (v.ndim or v.dtype.kind == "c")):
+        raise TypeError("must be real number, not %s" % t.__name__)
+    if isinstance(v, np.ndarray) and v.dtype.kind in "SU":
+        v = v.item()  # (a 0-d array of text does convert, by its text)
     try:
-        return _root_complex_real(v) if isinstance(v, np.complexfloating) else float(v)
+        return float(v)
+    except TypeError:
+        if getattr(t, "__float__", None) is None and getattr(t, "__index__", None) is None:
+            raise TypeError("must be real number, not %s" % t.__name__) from None
+        raise
+
+
+def _root_real(v):
+    # (an endpoint, xtol or rtol: whatever goes wrong is SciPy's RuntimeError)
+    try:
+        return _root_complex_real(v) if isinstance(v, np.complexfloating) else _root_double(v)
     except Exception:  # (whatever __float__ raises, or a ComplexWarning made an error)
         raise RuntimeError("Unable to parse arguments") from None
 
@@ -4361,9 +4376,7 @@ def _root_value(v):
         raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
     if isinstance(v, np.complexfloating):
         return _root_complex_real(v)
-    if v is None or isinstance(v, (complex, str, bytes, list, tuple, dict)):
-        raise TypeError("must be real number, not %s" % type(v).__name__)
-    return float(v)
+    return _root_double(v)
 
 
 def _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp):
@@ -4376,8 +4389,8 @@ def _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp):
         args = (args,)
     a, b = _root_real(a), _root_real(b)
     xtol, rtol = _root_real(xtol), _root_real(rtol)
-    _root_flag(maxiter), _root_flag(full_output)
-    disp = _root_flag(disp)
+    _root_flag(maxiter)
+    full, disp = _root_flag(full_output), _root_flag(disp)
     if maxiter < 0:
         raise ValueError("maxiter must be >= 0")
     counter = [0]
@@ -4388,15 +4401,18 @@ def _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp):
         if np.isnan(v):
             raise ValueError("The function value at x=%s is NaN; solver cannot continue." % x)
         return _root_value(v)
-    return g, a, b, xtol, rtol, maxiter, counter, disp
+    return g, a, b, xtol, rtol, maxiter, counter, full, disp
 
 
-def _root_finish(x, iterations, counter, flag, method, full_output, disp):
+def _root_finish(x, iterations, counter, flag, method, full_output, full, disp):
     if disp and flag != _ECONVERGED:
         raise RuntimeError("Failed to converge after %d iterations." % iterations)
+    # (full, full_output's int, says what SciPy's C layer returns; full_output's truth what is made of it)
+    r = (x, counter[0], iterations, flag) if full else x
     if full_output:
-        return x, RootResults(root=x, iterations=iterations, function_calls=counter[0], flag=flag, method=method)
-    return x
+        x, calls, iterations, flag = r
+        return x, RootResults(root=x, iterations=iterations, function_calls=calls, flag=flag, method=method)
+    return r
 
 
 def _brent_zero(f, a, b, xtol, rtol, maxiter, hyperbolic):
@@ -4519,34 +4535,34 @@ def brentq(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_outp
     """A root of f in [a, b], where f(a) and f(b) differ in sign: Brent's
     method (secant and inverse quadratic interpolation, safeguarded by
     bisection).  The root is within xtol + rtol*|root| of a sign change of f."""
-    g, a, b, xtol, rtol, maxiter, n, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    g, a, b, xtol, rtol, maxiter, n, full, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _brent_zero(g, a, b, xtol, rtol, maxiter, False)
-    return _root_finish(x, it, n, flag, "brentq", full_output, disp)
+    return _root_finish(x, it, n, flag, "brentq", full_output, full, disp)
 
 
 def brenth(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
     """A root of f in [a, b], where f(a) and f(b) differ in sign: Brent's
     method with hyperbolic extrapolation in place of inverse quadratic
     interpolation."""
-    g, a, b, xtol, rtol, maxiter, n, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    g, a, b, xtol, rtol, maxiter, n, full, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _brent_zero(g, a, b, xtol, rtol, maxiter, True)
-    return _root_finish(x, it, n, flag, "brenth", full_output, disp)
+    return _root_finish(x, it, n, flag, "brenth", full_output, full, disp)
 
 
 def bisect(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
     """A root of f in [a, b], where f(a) and f(b) differ in sign, by
     bisection."""
-    g, a, b, xtol, rtol, maxiter, n, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    g, a, b, xtol, rtol, maxiter, n, full, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _bisect(g, a, b, xtol, rtol, maxiter)
-    return _root_finish(x, it, n, flag, "bisect", full_output, disp)
+    return _root_finish(x, it, n, flag, "bisect", full_output, full, disp)
 
 
 def ridder(f, a, b, args=(), xtol=2e-12, rtol=_ROOT_RTOL, maxiter=100, full_output=False, disp=True):
     """A root of f in [a, b], where f(a) and f(b) differ in sign: Ridders'
     method."""
-    g, a, b, xtol, rtol, maxiter, n, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
+    g, a, b, xtol, rtol, maxiter, n, full, disp = _root_setup(f, a, b, args, xtol, rtol, maxiter, full_output, disp)
     x, it, flag = _ridder(g, a, b, xtol, rtol, maxiter)
-    return _root_finish(x, it, n, flag, "ridder", full_output, disp)
+    return _root_finish(x, it, n, flag, "ridder", full_output, full, disp)
 
 
 _NO_ARRAY_METHOD = object()

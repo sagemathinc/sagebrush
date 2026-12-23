@@ -12,6 +12,7 @@
   "test_optimize_lbfgsb_memory.py",
   "test_optimize_memory.py",
   "test_quad.py",
+  "test_roots_edges.py",
   "test_roots_linalg.py",
   "test_samples.py",
   "test_signal.py",

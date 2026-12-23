@@ -3,6 +3,8 @@
 # are not here: SciPy's tolerance is wrong there (test/scipy-roots-ridder.test.ts).
 import random
 import warnings
+from array import array
+from collections import deque
 from fractions import Fraction
 import numpy as np
 from scipy.optimize import brentq, brenth, bisect, ridder
@@ -75,10 +77,9 @@ for name, v in (("128", np.complex128(1e-5 + 1j)), ("64", np.complex64(1e-5)), (
     show("rtol-" + name, lambda: brentq(shifted, 0, 1, rtol=v))
     show("a-" + name, lambda: bisect(shifted, v, 1))
     show("b-" + name, lambda: ridder(shifted, 0, v))
-# (NumPy orders a NaN imaginary part differently in a complex128 scalar, a complex64 one and an array; for the array and
-# a real part of 0 it warns too, which Sagebrush doesn't)
-for t in (np.complex128, np.complex64, np.array, lambda v: np.array([v])):
-    for re in (-1, 0, 1e-17, 1e-5) if isinstance(t, type) else (-1, 1e-17, 1e-5):
+# (NumPy orders a NaN imaginary part differently in a complex128 scalar, a complex64 one, an array and a Python complex)
+for t in (np.complex128, np.complex64, np.array, lambda v: np.array([v]), complex):
+    for re in (-1, 0, 1e-17, 2 ** -50, 1e-5, np.nan):
         show("xtol-nan-im", lambda: brentq(shifted, 0, 1, xtol=t(complex(re, np.nan))))
         show("rtol-nan-im", lambda: brentq(shifted, 0, 1, rtol=t(complex(re, np.nan))))
 
@@ -125,3 +126,57 @@ show("order-maxiter-disp", lambda: brentq(shifted, 0, 1, maxiter=-1, disp=2 ** 3
 show("order-maxiter-end", lambda: brentq(shifted, "a", 1, maxiter=-1))
 show("order-complex-disp", lambda: brentq(shifted, np.complex128(0), 1, disp=2 ** 31))
 show("order-signs-disp", lambda: brentq(shifted, 2, 3, disp=2 ** 31))
+
+# ---------------------------------------------------------------- what C reads as a double: the type's __float__ or __index__
+FLOAT = {"__float__": lambda self: 1.0}
+kinds = [type("%s_f" % t.__name__, (t,), FLOAT)(v) for t, v in (
+    (bytearray, b"1"), (float, 1), (str, "0"), (list, []), (complex, 2), (int, 1))]
+kinds += [type("float_0", (float,), {"__float__": lambda self: 0.0})(1), type("bytearray_i", (bytearray,), {"__index__": lambda self: 1})(b"1"),
+          type("none_f", (), {"__float__": None})(), type("int_f", (), {"__float__": lambda self: 1})(), type("both", (), {
+              "__float__": lambda self: 1.0, "__index__": lambda self: 0})()]
+attribute = type("Plain", (), {})()
+attribute.__float__ = lambda: 1.0
+kinds += [attribute, "1", b"1", bytearray(b"1"), bytearray(b"\0"), bytearray(), memoryview(b"1"), array("B", [49]), array("d", [1.0]), deque([1.0]), range(1),
+          range(1, 2), range(2), [], (), [1.0], [[1.0]], [1j], {}, {1}, None, 1 + 0j, len, float, Fraction(10 ** 400), 10 ** 400, np.array([]),
+          np.array("1"), np.array(b"1"), np.array("x"), np.array(["1"]), np.str_("1"), np.array(Fraction(1)), np.array(None),
+          np.array(1 + 0j), np.array([1.0]), np.True_]
+for k, v in enumerate(kinds):
+    show("b-kind-%d" % k, lambda: bisect(shifted, 0, v))
+    # (what cannot be compared with a float has NumPy's words for it, not always the same)
+    if not isinstance(v, (str, bytes, dict, set, type(None), type, type(len), np.str_)) and not (
+            isinstance(v, np.ndarray) and v.dtype.kind in "USO") and not type(v).__mro__[1:] == (object,):
+        show("rtol-kind-%d" % k, lambda: bisect(shifted, 0, 1, rtol=v))
+show("value-float-subclass", lambda: bisect(lambda x: kinds[6] if x else -1.0, 0, 1))
+show("value-bytearray", lambda: bisect(lambda x: kinds[0] if x else -1.0, 0, 1))
+show("value-complex-subclass", lambda: bisect(lambda x: kinds[4] if x else -1.0, 0, 1))
+with warnings.catch_warnings():
+    warnings.simplefilter("error", RuntimeWarning)
+    try:
+        print(bisect(shifted, 0, 1, rtol=np.complex64(complex(2 ** -50, np.nan))))
+    except RuntimeWarning as e:
+        print("RuntimeWarning", e)
+
+
+# (full_output's int says what C returns, its truth what is made of that)
+class Full:
+    def __init__(self, v, true):
+        self.v, self.true = v, true
+
+    def __index__(self):
+        return self.v
+
+    def __bool__(self):
+        return self.true
+
+
+for v in (0, 1, 2):
+    for true in (True, False):
+        for solver in (brentq, brenth, bisect, ridder):
+            show("full_output-%d-%s-%s" % (v, true, solver.__name__), lambda: solver(lambda x: x - .5, 0, 1, full_output=Full(v, true)))
+        show("full_output-fails-%d-%s" % (v, true), lambda: bisect(shifted, 0, 1.1, maxiter=2, disp=False, full_output=Full(v, true)))
+show("full_output-fails-disp", lambda: bisect(shifted, 0, 1.1, maxiter=2, full_output=Full(0, True)))
+
+# ---------------------------------------------------------------- ridder's first step, with a wide tolerance
+for lo, hi in ((0, 1), (1, 0)):
+    for rtol in (.01, .1, .5):
+        show("ridder-first", lambda: ridder(lambda x: x - .01, lo, hi, rtol=rtol, maxiter=1, disp=False, full_output=True))

@@ -10386,6 +10386,7 @@ newBuiltinModule("_numpy", (m) => {
   M("__repr__", (a: NDArray) => arrayRepr(a));
   M("__str__", (a: NDArray) => arrayStr(a));
   M("__bool__", (a: NDArray) => {
+    if (a.size === 0) raise(T.ValueError, "The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.");
     if (a.size !== 1) raise(T.ValueError, "The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()");
     if (isS(a)) return a.data[a.offset] !== "";
     if (isO(a)) return O.truth(a.data[a.offset]);
