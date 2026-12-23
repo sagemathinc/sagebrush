@@ -1,4 +1,9 @@
 {
+ "engine/web/src/bin_ops.rs ::  :: pub use mat_mul_wide::{mat_mul_wide_reply_len, mat_mul_wide_request_len, mat_mul_wide_reservation, WIDE_MAX_WORDS}; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ },
  "engine/web/src/bin_ops.rs ::  :: use crate::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN}; #0": {
   "class": "none",
   "owner": "engine web + finite-field polynomials",

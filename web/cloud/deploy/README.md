@@ -26,6 +26,25 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 - **Never back.** A deploy never goes back.  DEV (`gates.mjs`) and PROD (`prod.mjs order`) refuse an n below the
   last deployed one, and an equal n for another commit.  A rollback is a revert on master, deployed forward.
 
+## A self-hosted download from a track
+
+`cloud-selfhost.yml`, dispatched with `ref`, builds the download of a commit that has both:
+
+- **A release number.** As above, its first-parent line reaches the anchor.  A track begun before the anchor can't be
+  repaired by merging master into it: that adds a second parent, never the missing first ones.
+- **Current wasm pins**: `wasm/pins.json` records the build of that commit's own engine.  Otherwise the release build
+  refuses ("this core's wasm pins are pending").  `node scripts/wasm-pins.mjs --state` in the commit says which.
+
+A track gets current pins by merging master, whose CI alone commits them:
+
+- **A change to the engine's source makes the pins pending**, until master's CI has built it and committed the new ones.
+  A merge of master's newest commit may end in between.
+- **So merge master up to a pin commit**, `git log -1 --format=%H origin/master -- wasm/pins.json`, and run `--state` on
+  the result.  If the pins are still pending (that commit may be in the track already), the track has engine changes
+  that no pin records: wait for a newer pin commit that has them.  Land the merge as a merge commit, never squashed.
+- **The run's page names the commit the workflow file came from**, not what it built.  What it built is the
+  `assets.cloud` and `server.cloud` of the download's own `MANIFEST.json`.
+
 ## The rules (dev-auto-deploy r3)
 
 - **One switch.** `web/cloud/deploy/auto-dev.config.json` at master's head: `{"enabled": true}` turns on the scheduled

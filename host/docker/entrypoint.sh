@@ -1,0 +1,16 @@
+#!/bin/sh
+# The container's supervisor for the host: the image's executable adopted into the host's folder when it's newer than
+# the one there (sagebrush-host adopt --if-newer), then bin/current run, and run again whenever it exits with 75 (an
+# upgrade or a rollback asked for a restart). Any other exit ends the container (its restart policy decides).
+#   SB_HOST_DIR: the host's folder (default ~/.sagebrush-host, in the volume); SB_IMAGE_HOST: the image's executable.
+set -eu
+dir=${SB_HOST_DIR:-$HOME/.sagebrush-host}
+img=${SB_IMAGE_HOST:-/opt/sagebrush-host/sagebrush-host}
+"$img" adopt --if-newer --dir "$dir"
+export SB_HOST_SERVICE=1
+while :; do
+  code=0
+  "$dir/bin/current" run --dir "$dir" "$@" || code=$?
+  [ "$code" = 75 ] || exit "$code"
+  echo "sagebrush-host: restarting (upgrade)" >&2
+done
