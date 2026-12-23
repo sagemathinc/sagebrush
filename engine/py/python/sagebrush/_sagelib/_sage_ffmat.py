@@ -962,6 +962,10 @@ def _coerced_eq(x, y):
     or False, or NotImplemented when y is nothing it compares with.  Entry
     by entry, without a copy of either operand."""
     a, b = _shape(x), _shape(y)
+    # Python has no reflected equality operator. Pass the original order
+    # to a linear tensor when a vector is the left side of its equation.
+    if a is not None and a[0] == "vector" and getattr(type(y), "_milp_vector", False):
+        return y._left_equality(x)
     if a is None or b is None:
         return NotImplemented
     kind, R, rows, ncols = a
