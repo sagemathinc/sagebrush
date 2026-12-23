@@ -6,11 +6,12 @@ argument gives NA if any argument is NA, else NaN; and a NaN computed from argum
 "NaNs produced" warning, once per call.
 
 The numerics, on Python's math module (each function says its formulas and errors): the normal density by its formula,
-with z and its square in two doubles; the normal tail from erfc near the centre and, beyond, from the scaled erfc's
-continued fraction times exp(-x^2/2) with x^2 split exactly; the normal quantile by Wichura's AS 241 (PPND16) and by
-Newton's steps on log pnorm beyond its range; the binomial and Poisson probabilities by Loader's saddle-point
-formulas, in doubles where a bound of a few ulps holds and otherwise in integers (their section says how).  The
-runtime's special functions (lib/_special.py) import NumPy at load, so they are not used here.
+with z and its square in two doubles; the exponential functions by theirs, with rate x in two doubles; the normal tail
+from erfc near the centre and, beyond, from the scaled erfc's continued fraction times exp(-x^2/2) with x^2 split
+exactly; the normal quantile by Wichura's AS 241 (PPND16) and by Newton's steps on log pnorm beyond its range; the
+binomial and Poisson probabilities by Loader's saddle-point formulas, in doubles where a bound of a few ulps holds and
+otherwise in integers (their section says how).  The runtime's special functions (lib/_special.py) import NumPy at
+load, so they are not used here.
 """
 
 import functools
@@ -178,6 +179,17 @@ def _product(a, b):
     bh = t - (t - mb)
     bl = mb - bh
     return a * b, math.ldexp(((ah * bh - ma * mb) + ah * bl + al * bh) + al * bl, ea + eb)
+
+
+def _exp_minus(a, b):
+    """exp(-a b) for a b >= 0.  Rounding a b first would multiply its error by the exponent, up to 745;
+    with a b = h + l the factor exp(-l) is 1 - l, as |l| < 2^-43 where the result isn't 0.  Largest errors
+    found against mpmath: 1.04 ulps, and 1.2 units of 2^-1074 below 2^-1022."""
+    if a * b > 746.0:  # (exp(-746) < 2^-1075 rounds to 0)
+        return 0.0
+    h, l = _product(a, b)
+    e = math.exp(-h)
+    return e - e * l
 
 
 # ---------------------------------------------------------------- normal
@@ -449,54 +461,64 @@ def qunif(p, a, b, lower, log_p):
     return a + pl * (b - a)
 
 
-# ---------------------------------------------------------------- exponential (R's rate, as its scale 1/rate)
+# ---------------------------------------------------------------- exponential
 
-def _scale(rate):
-    """1 / rate, -Inf for a rate of -0: R 4.5.3 gives NaN from all three functions there (test_7.R, d7-exp-*)."""
-    return 1.0 / rate if rate != 0 else math.copysign(INF, rate)
+# The density rate exp(-rate x) for x >= 0 (R's help page Exponential) and its integral.  rate = 0 and rate = Inf are taken as
+# limits, a negative rate is NaN, and so is rate = -0, though not rate = -Inf: test_7.R, d7-exp-*, test_2.R, dist2-22 and dist2-37
+# to dist2-42.
+
+def _bad_rate(rate):
+    return rate < 0 and rate != -INF or rate == 0 and math.copysign(1.0, rate) < 0
 
 
 def dexp(x, rate, log_):
-    scale = _scale(rate)
-    if scale <= 0:
+    """The largest error found against mpmath (rill-tests/sample-dist.py) is 2.0 ulps, for rates of 1e-3 to 1e3 and rate x to 650.
+    Past rate x = 708 exp(-rate x) is subnormal, and has fewer digits the smaller it is."""
+    if _bad_rate(rate) or math.isinf(rate) or rate == 0 and x == INF:
         return NAN
-    if x < 0:
+    if x < 0 or rate == 0 or x == INF:
         return -INF if log_ else 0.0
-    return (-x / scale - math.log(scale)) if log_ else math.exp(-x / scale) / scale
+    if log_:
+        return math.log(rate) - rate * x
+    # (the exponential is a double of its own before rate multiplies it: dist-inexact/test_1.R, r-matched-dexp-10)
+    return rate * _exp_minus(rate, x)
 
 
 def pexp(x, rate, lower, log_p):
-    scale = _scale(rate)
-    if scale < 0:
+    """1 - exp(-rate x), by expm1, or the upper tail exp(-rate x).  Largest errors found against mpmath
+    (rill-tests/sample-dist.py): 1.4 and 1.1 ulps, 2.3 for the log of the lower tail."""
+    if _bad_rate(rate) or rate == 0 and x == INF:
         return NAN
     if x <= 0:
         return _certain(False, lower, log_p)
-    if rate == -INF:
-        # (deliberately R 4.5.3's output, though not a probability: -Inf for the lower tail, NaN for its log,
-        # Inf for the upper tail and its log; the oracle is the reference, so don't "fix" it)
-        if lower:
-            return NAN if log_p else -INF
-        return INF
-    u = -x / scale if scale > 0 else -INF  # (log of the upper tail; a zero scale, rate Inf, puts all mass at 0)
+    y = rate * x
+    if y == -INF:
+        # (rate = -Inf: the formulas' values, 1 - Inf and Inf: test_2.R, dist2-39 and dist2-42)
+        return INF if not lower else NAN if log_p else -INF
+    if log_p:
+        # (-0 for a lower tail that rounds to 1: test_6.R, d6-zero-punif-pexp)
+        # (expm1 up to y = log(2), then log1p, as in _log1mexp, but with the exact product in the exponent)
+        return -y if not lower else _ln(-math.expm1(-y)) if y < LN2 else _ln1p(-_exp_minus(rate, x))
     if lower:
-        # (1 - exp(u) without the cancellation of a small u: test_2.R, dist2-21, and its log, test_6.R, d6-zero-punif-pexp)
-        return _log1mexp(u) if log_p else -math.expm1(u)
-    return u if log_p else math.exp(u)
+        return -math.expm1(-y)
+    return _exp_minus(rate, x)
 
 
 def qexp(p, rate, lower, log_p):
-    scale = _scale(rate)
-    lo, hi = (-INF, 0.0) if log_p else (0.0, 1.0)
-    if p < lo or p > hi or scale < 0:
+    """-log(upper tail) / rate, the upper tail's log taken from p without forming 1 - p.  Largest errors
+    found against mpmath (rill-tests/sample-dist.py): 1.5 ulps, 1.9 from a lower log."""
+    if _bad_rate(rate) or (p > 0 if log_p else not 0 <= p <= 1):
         return NAN
-    # (the upper tail's log, then the quantile -scale * log(upper))
-    if lower:
-        lu = _log1mexp(p) if log_p else _ln1p(-p)
-    else:
-        lu = p if log_p else _ln(p)
-    if lu == 0:
+    if p == (-INF if log_p else 0.0) if lower else p == (0.0 if log_p else 1.0):
         return 0.0
-    return -scale * lu
+    if log_p:
+        # (0 where exp(p) underflows, however small the rate: dist-inexact/test_1.R, r-matched-qexp-35)
+        e = -_log1mexp(p) if lower else -p
+    else:
+        e = -_ln1p(-p) if lower else -_ln(p)
+    if rate == 0:
+        return INF if e > 0 else 0.0
+    return e / rate
 
 
 # ---------------------------------------------------------------- binomial and Poisson

@@ -1649,6 +1649,21 @@
    "class": "r-inexact",
    "reason": "R's density is 0 from z = 38.57 on whatever sd; at z = 40 the exact one is 1.23686027374622185e-77 (200 bits)",
    "sha256": "be1e6be1e48efb865d5e667696ad71e56f1c7dc41a7147ed47398fb2e0f14985"
+  },
+  "rill-tests/distributions/test_10.R#d10-exp-upper": {
+   "class": "r-inexact",
+   "reason": "R's exponent rate * x is off in its last bit, which counts rate * x times in the result: exact 1.88486415337185328e-92, 6.28288051123951116e-92, 1.91303759755611245e-22, 3.90415836235941316e-24 and, for the log, -3.90415836235941316e-24 (200 bits)",
+   "sha256": "709de0bccb4558cc91db44c962aa7e0758292d78bffc4429115e51bfe0d0a7b8"
+  },
+  "rill-tests/distributions/test_10.R#d10-qexp-quotient": {
+   "class": "r-inexact",
+   "reason": "exact 1.30898675982022153, 3.28940727570578007 and 0.373378234477725018 (200 bits): R is one double off",
+   "sha256": "bb4b14bdb9e0e8801b0f0431638a4b343a1c4d71efb859785508955329839483"
+  },
+  "rill-tests/distributions/test_10.R#d10-exp-small-rate": {
+   "class": "r-inexact",
+   "reason": "R takes a rate below 2^-1024 as 0; the exact values are 1 - exp(-0.01) = 0.00995, -0.01, 1e-310, its log -713.8 and 1e300",
+   "sha256": "443902a009fa4ba9c1a2d18355f817525e7e1807014a04ac59fa2cc255cd2002"
   }
  },
  "format": 1
