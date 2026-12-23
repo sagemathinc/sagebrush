@@ -619,10 +619,13 @@ async function prompt(check) {
     const ctl = new AbortController();
     p = surfaceOf([{ hold: true }]);
     const pr = exec(host, "python", { prompt: p.s, signal: ctl.signal });
-    await until(() => p.events.some((e) => e[0] === "line"), 30000);
+    const waiting = await until(() => p.events.some((e) => e[0] === "line"), 30000);
     ctl.abort();
     const r = await pr;
-    check(r.kind === "interrupted" && p.events.at(-1)?.[0] === "end" && (await until(() => live() === 0, 5000)), `Stop at the prompt: interrupted, ended, no worker left (${r.kind})`);
+    // The shell can report the interruption while the command worker is
+    // still unwinding. Its bridge ends the surface as it ends the worker.
+    const ended = await until(() => p.events.at(-1)?.[0] === "end" && live() === 0, 5000);
+    check(waiting && r.kind === "interrupted" && ended, `Stop at the prompt: interrupted, ended, no worker left (${JSON.stringify({ waiting, kind: r.kind, events: p.events, live: live() })})`);
   }
   // (the gate: only a bare command with the keyboard as its stdin, the person's, opens one; the surface is ignored
   //  otherwise and the command reads as before)

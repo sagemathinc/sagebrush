@@ -12,7 +12,7 @@ Clean room: only the user-visible input (the `sage:` lines) and the reported beh
 is reduced to its exception type: traceback lines quote Sage's source, which is never read or stored. Linked PRs,
 comments and diffs are never fetched (see fetch.py).
 """
-import io, json, os, re, sys, tokenize
+import ast, builtins, io, json, os, re, sys, tokenize
 
 if sys.version_info < (3, 12):
     # (code_lines relies on the tokenizer's f-string rules, which changed in Python 3.12)
@@ -122,13 +122,37 @@ def sessions(body):
 
 
 def names_in(prompt):
-    """The names whose value the prompt is, as a whole: the prompt is that bare name, or declares it with var()
-    (var('Error') prints Error). A name inside a guard, a call's arguments or a string elsewhere doesn't count."""
+    """The names whose lone appearance as output is the prompt's value, not an exception: the prompt is that bare
+    name, or declares it with var() (var('Error') prints Error). A name inside a guard, a call's arguments or a string
+    elsewhere doesn't count.
+    With calls chained after the declaration the value may still be the name (var('Error').real_part()), or the call
+    may raise (var('TypeError').n()): the name counts unless it is one of Python's own exceptions."""
     code = split_code_comment(prompt.strip())[0].strip()
     if re.fullmatch(r"\w+", code):
         return {code}
-    m = re.fullmatch(r"(?:\w+\s*=\s*)?(?:SR\.)?var\s*\(\s*(['\"])(\w+)\1\s*(?:,.*)?\)", code)
-    return {m.group(2)} if m else set()
+    try:
+        body = ast.parse(code).body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return set()
+    node = body[0].value if len(body) == 1 and isinstance(body[0], (ast.Expr, ast.Assign)) else None
+    chained = False
+    # (a loop over node types, never a recursive rendering: an expression can be thousands of nodes deep)
+    while isinstance(node, ast.Call):
+        f = node.func
+        if isinstance(f, ast.Name):
+            is_var = f.id == "var"
+        else:
+            is_var = (isinstance(f, ast.Attribute) and f.attr == "var" and isinstance(f.value, ast.Name)
+                      and f.value.id == "SR")
+        if is_var:
+            name = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else None
+            if not (isinstance(name, str) and re.fullmatch(r"\w+", name)):
+                return set()
+            builtin = getattr(builtins, name, None)
+            raises = isinstance(builtin, type) and issubclass(builtin, BaseException)
+            return set() if chained and raises else {name}
+        node, chained = (f.value if isinstance(f, ast.Attribute) else None), True
+    return set()
 
 
 def reported_value(rep, prompt=""):
@@ -229,12 +253,21 @@ def unsafe(prompt):
 
 
 def pari_ok(toks):
-    """Whether every pari(...) call takes exactly one number token (optionally signed) and nothing else: anything
-    else may be a string, which PARI evaluates as GP code."""
+    """Whether every pari(...) call takes exactly one number token (optionally signed) and nothing else (anything else
+    may be a string, which PARI evaluates as GP code), and no method is called on pari itself, however it is
+    parenthesized or split over lines."""
     code = [t for t in toks if t.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT, tokenize.INDENT,
                                               tokenize.DEDENT, tokenize.ENDMARKER)]
     for i, t in enumerate(code):
-        if t.type == tokenize.NAME and t.string == "pari" and i + 1 < len(code) and code[i + 1].string == "(":
+        if t.type != tokenize.NAME or t.string != "pari":
+            continue
+        k = i + 1
+        while k < len(code) and code[k].string == ")":
+            k += 1
+        after = [x.string for x in code[k:k + 3]]
+        if after[:1] == ["."] and after[2:] == ["("] or k > i + 1 and after[:1] == ["("]:
+            return False  # pari.method(, (pari).method(, (pari)(
+        if after[:1] == ["("]:
             rest = code[i + 2:]
             if rest and rest[0].type == tokenize.OP and rest[0].string in "+-":
                 rest = rest[1:]

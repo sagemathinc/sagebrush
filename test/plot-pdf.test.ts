@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { inflateSync } from "node:zlib";
 
 // Use the notebook's PDF.js reader. Text extraction needs no canvas,
 // but the browser build constructs a DOMMatrix at import.
@@ -77,4 +78,231 @@ graphics_array([p, g]).save(os.path.join(d, "grid.pdf"), figsize=(8, 3), fig_tig
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// The page's drawing operators for each Sage expression, saved as PDF.
+function drawings(...plots: string[]): string[] {
+  const dir = mkdtempSync(join(tmpdir(), "sbpdf-"));
+  try {
+    execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c",
+      plots.map((p, i) => `(${p}).save(${JSON.stringify(join(dir, i + ".pdf"))}, axes=False)`).join("\n")]);
+    return plots.map((_, i) => {
+      const pdf = readFileSync(join(dir, i + ".pdf")).toString("latin1");
+      checkOffsets(pdf);
+      return pdf;
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a PDF's points and polygons keep their alpha", () => {
+  const [none, half, full, circle] = drawings("point((0, 0), alpha=0)", "point([(0, 0), (1, 1)], alpha=0.5)",
+    "point((0, 0), alpha=1)", "polygon([(0, 0), (1, 0), (0, 1)], alpha=0.25)");
+  assert.match(none, /\/A0 << \/ca 0 \/CA 0 >>/);
+  assert.match(half, /\/A0 << \/ca 0\.5 \/CA 0\.5 >>/);
+  assert.equal(half.match(/\/A0 gs/g)?.length, 2); // each point on its own
+  assert.doesNotMatch(full, / gs\n/);
+  assert.match(circle, /\/ca 0\.25/);
+  // as given, not rounded to a byte or two decimals: many faint shapes add up
+  const [faint, polygon] = drawings("point([(0, 0)]*3, alpha=0.001)", "polygon([(0, 0), (1, 0), (0, 1)], alpha=0.004)");
+  assert.match(faint, /\/ca 0\.001 \/CA 0\.001 /);
+  assert.equal(faint.match(/\/A0 gs/g)?.length, 3);
+  assert.match(polygon, /\/ca 0\.004 /);
+});
+
+test("a PDF's outlines of polygons and circles keep their alpha", () => {
+  const T = "[(0, 0), (1, 0), (0, 1)]";
+  const [none, half, ring, solid] = drawings(`polygon(${T}, edgecolor='red', thickness=8, alpha=0)`, `polygon(${T}, fill=False, alpha=0.5)`,
+    "circle((0, 0), 1, alpha=0.5)", `polygon(${T}, edgecolor='red')`);
+  assert.match(none, /\/A0 << \/ca 0 \/CA 0 >>/);
+  assert.match(half, /\/CA 0\.5 /);
+  assert.match(ring, /\/CA 0\.5 /);
+  assert.doesNotMatch(solid, / gs\n/);
+});
+
+test("a PDF draws #rgb colors as #rrggbb", () => {
+  const [short, long, mixed] = drawings("line([(0, 0), (1, 1)], color='#f00')", "line([(0, 0), (1, 1)], color='#ff0000')",
+    "line([(0, 0), (1, 1)], color='#36c')");
+  assert.match(short, /\n1 0 0 RG\n/);
+  assert.equal(short, long);
+  assert.match(mixed, /\n0\.2 0\.4 0\.8 RG\n/);
+});
+
+test("a PDF has no line for thickness 0", () => {
+  const [zero, one] = drawings("line([(0, 0), (1, 1)], thickness=0)", "line([(0, 0), (1, 1)], thickness=1)");
+  assert.doesNotMatch(zero, /\nS\n/);
+  assert.match(one, /\nS\n/);
+  // a thin line is one: 0.001 points, in units of 1/100 inch
+  const [thin] = drawings("line([(0, 0), (1, 1)], thickness=0.001)");
+  assert.ok(Math.abs(Number(/\n([\d.]+) w\n/.exec(thin)![1]) * 0.72 - 0.001) < 2e-4);
+  assert.match(thin, /\nS\n/);
+});
+
+test("a PDF's aligned labels use the fonts' widths", () => {
+  const at = (pdf: string) => Number(/BT 1 0 0 -1 ([\d.]+) /.exec(pdf)![1]);
+  const label = (s: string, align: string) => `text(${JSON.stringify(s)}, (0, 0), horizontal_alignment='${align}', fontsize=32)`;
+  const [left, wide, narrow, middle, greek] = drawings(label("WWW", "left"), label("WWW", "right"), label("iii", "right"),
+    label("WWW", "center"), label("π", "right")).map(at);
+  const em = 32 * 100 / 72;
+  // Helvetica's W is 0.944 em wide and its i 0.222; Symbol's pi is 0.549.
+  for (const [got, want] of [[wide, 3 * 0.944], [narrow, 3 * 0.222], [middle, 1.5 * 0.944], [greek, 0.549]])
+    assert.ok(Math.abs(left - got - want * em) < 0.02, `${left} - ${got}, not ${want} em`);
+});
+
+test("a PDF tells x from its bar, and the two epsilons and phis apart", async () => {
+  const [x, bar, over, eps, vareps, phi, varphi] = drawings(...["x", "\\bar{x}", "\\overline{x}", "\\epsilon", "\\varepsilon",
+    "\\phi", "\\varphi"].map(s => `text(r"$${s}$", (0, 0))`));
+  const line = /ET\n[\d.]+ [\d.]+ [\d.]+ [\d.]+ re f\n/;
+  assert.doesNotMatch(x, line);
+  assert.match(bar, line);
+  assert.equal(bar, over);
+  assert.match(eps, /\/S [\d.]+ Tf 65 Tz \(\xce\) Tj 100 Tz/);
+  assert.match(vareps, /\/S [\d.]+ Tf \(e\) Tj/);
+  assert.match(phi, /\/S [\d.]+ Tf \(f\) Tj/); // the barred one
+  assert.match(varphi, /\/S [\d.]+ Tf \(j\) Tj/);
+  // and a reader copies the letter that was written
+  for (const [pdf, letter] of [[eps, "ϵ"], [vareps, "ε"], [phi, "ϕ"], [varphi, "φ"]]) {
+    const task = getDocument({ data: new Uint8Array(Buffer.from(pdf, "latin1")), stopAtErrors: true, verbosity: 0 });
+    try {
+      const page = await (await task.promise).getPage(1);
+      assert.equal((await page.getTextContent()).items.map((item: any) => item.str).join(""), letter);
+    } finally {
+      await task.destroy();
+    }
+  }
+});
+
+test("a PDF's overline is one line over the whole expression", () => {
+  const bars = (pdf: string) => [...pdf.matchAll(/\n([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re f(?=\n)/g)].map(m => m.slice(1).map(Number))
+    .filter(([x, y]) => x || y); // (the page's white background)
+  const [sum, two, twice, script, plain] = drawings(...["\\overline{x+y}", "\\bar{x}+\\bar{y}", "\\overline{\\overline{x}}", "\\overline{x^2}", "\\bar{x}"]
+    .map(s => `text(r"$${s}$", (0, 0), fontsize=36)`)).map(bars);
+  const em = 50;
+  assert.equal(sum.length, 1);
+  assert.equal(two.length, 2);
+  assert.ok(sum[0][2] > two[0][2] + two[1][2] + 0.5 * em); // over the + too
+  assert.equal(twice.length, 2);
+  assert.ok(Math.abs(twice[0][1] - twice[1][1]) >= 0.08 * em);
+  assert.equal(twice[0][2], twice[1][2]);
+  assert.equal(script.length, 1);
+  assert.ok(script[0][1] < plain[0][1] - 0.1 * em); // above the exponent
+});
+
+test("an SVG draws a label's bars as shapes", () => {
+  // Not every renderer draws a text-decoration on a tspan with others inside it (librsvg), nor two as two lines.
+  const label = (s: string, options = "") => `print((text(r"$${s}$", (0, 0), fontsize=36, axes=False${options}))._sagebrush_svg_())`;
+  const lines = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", [
+    ...["x", "\\bar{x}", "\\overline{x}", "\\overline{x+y}", "\\bar{x}+\\bar{y}", "\\overline{\\overline{x}}", "\\overline{x^2}", "\\mathbf{\\bar{x}}", "\\overline{\\hat{x}}"].map(s => label(s)),
+    label("\\bar{x}", ", color='red', rotation=30"),
+    "import matplotlib.pyplot as plt",
+    "fig, ax = plt.subplots()",
+    "ax.set_xticks([0, 1], ['0', r'$\\bar{a}$'], fontsize=20)",
+    "print(fig._svg())",
+  ].join("\n")], { encoding: "utf8" }).trim().split("\n");
+  const bars = (svg: string) => [...svg.matchAll(/M([-\d.]+) ([-\d.]+)h([\d.]+)v([\d.]+)h-[\d.]+z/g)].map(m => m.slice(1).map(Number));
+  const [plain, bar, over, sum, two, twice, script, bold, hat, styled, tick] = lines;
+  const em = 50, close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.02, `${a}, not ${b}`);
+  assert.equal(lines.length, 11);
+  assert.equal(bars(plain).length, 0);
+  assert.equal(bars(bar).length, 1);
+  close(bars(bar)[0][2], 0.5 * em); // Arial's x
+  assert.deepEqual(bars(over), bars(bar));
+  assert.equal(bars(sum).length, 1);
+  close(bars(sum)[0][2], (0.5 + 0.25 + 0.584 + 0.25 + 0.5) * em); // over the + and its spaces too
+  assert.equal(bars(two).length, 2);
+  assert.equal(bars(twice).length, 2);
+  close(bars(twice)[0][1] - bars(twice)[1][1], 0.1 * em);
+  assert.ok(bars(script)[0][1] < bars(bar)[0][1] - 0.1 * em); // above the exponent
+  close(bars(bold)[0][2], 0.556 * em);
+  close(bars(hat)[0][2], 0.5 * em); // an accent takes no room
+  for (const svg of lines.slice(1)) {
+    assert.doesNotMatch(svg, /<tspan[^>]*text-decoration/);
+    assert.match(svg, /<text font-family="Helvetica, Arial, /); // the font the bar is measured in
+    assert.doesNotMatch(svg, /<text font-family="Helvetica[^>]*dominant-baseline/); // which librsvg 2.58 ignores
+  }
+  // painted and turned as its label
+  assert.match(styled, /<path d="M[^"]*z"(?= [^>]*fill="red")(?= [^>]*transform="rotate\(-30 )[^>]*\/>/);
+  const size = Number(/<g font-size="([\d.]+)"[^>]*>(?:(?!<g ).)*<text font-family="Helvetica/.exec(tick)![1]);
+  assert.ok(size > 11);
+  close(bars(tick)[0][2], 0.556 * size); // a tick label's size is its group's
+});
+
+// A PNG's pixels that are not white, as [row, column].
+function inked(png: Buffer): [number, number][] {
+  const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+  assert.equal(png[24], 8);
+  const n = ({ 0: 1, 2: 3, 4: 2, 6: 4 } as Record<number, number>)[png[25]], idat: Buffer[] = [];
+  assert.ok(n);
+  for (let i = 8; i < png.length; i += 12 + png.readUInt32BE(i))
+    if (png.toString("latin1", i + 4, i + 8) === "IDAT") idat.push(png.subarray(i + 8, i + 8 + png.readUInt32BE(i)));
+  const raw = inflateSync(Buffer.concat(idat)), stride = width * n, out: [number, number][] = [];
+  let above = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)], row = Uint8Array.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i++) {
+      const a = i < n ? 0 : row[i - n], b = above[i], c = i < n ? 0 : above[i - n];
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      row[i] += [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter];
+    }
+    for (let x = 0; x < width; x++) if (row[x * n] < 200) out.push([y, x]);
+    above = row;
+  }
+  return out;
+}
+
+test("a drawn SVG has each label's bar above its letters", () => {
+  const labels = ["\\bar{x}", "0.\\overline{12}", "\\bar{X}", "\\bar{b}", "\\overline{x+y}", "\\bar{\\alpha}", "\\bar{\\bar{x}}",
+    "2^{\\overline{ab}}", "\\overline{\\hat{b}}", "\\overline{x^2}", "\\mathbf{\\overline{1b}}"];
+  // the bars alone, then the letters alone (by the PNG module, once the bars' mark that it refuses is off)
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
+import base64, re
+from _graphics import svg_png
+for s in ${JSON.stringify(labels)}:
+    for align in ("center", "top", "bottom"):
+        svg = text("$" + s + "$", (0, 0), fontsize=45, axes=False, vertical_alignment=align)._sagebrush_svg_().replace(' text-decoration="overline"', "")
+        for part in (r"<text.*?</text>", r'<path d="M[^"]*z"[^>]*/>'):
+            print(base64.b64encode(svg_png(re.sub(part, "", svg), 200)).decode())
+`], { encoding: "utf8", maxBuffer: 1 << 26 }).trim().split("\n").map(s => inked(Buffer.from(s, "base64")));
+  assert.equal(out.length, 6 * labels.length);
+  for (let i = 0; i < out.length; i += 2) {
+    const [bar, letters] = [out[i], out[i + 1]], name = labels[Math.floor(i / 6)];
+    assert.ok(bar.length && letters.length, name);
+    const columns = bar.map(([, x]) => x), left = Math.min(...columns), right = Math.max(...columns);
+    const lowest = Math.max(...bar.map(([y]) => y));
+    const first = letters.reduce((m, [y, x]) => x >= left && x <= right ? Math.min(m, y) : m, Infinity);
+    assert.ok(lowest < first, `${name}: the bar's last row is ${lowest}, the letters' first ${first}`);
+    assert.ok(first - lowest < 40, `${name}: ${first - lowest} rows apart`);
+  }
+});
+
+test("an SVG's texts are placed by dy", () => {
+  // librsvg 2.58 ignores dominant-baseline
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
+for s, v in (("a", "center"), ("a", "top"), ("a", "bottom"), ("$^2x$", "center")):
+    print(text(s, (0, 0), axes=False, vertical_alignment=v)._sagebrush_svg_())
+print(plot(x, (x, 0, 1), legend_label="$x^2$")._sagebrush_svg_())
+print(text3d("a", (0, 0, 0))._repr_svg_())
+`], { encoding: "utf8" }).trim().split("\n");
+  assert.equal(out.length, 6);
+  for (const svg of out) assert.doesNotMatch(svg, /dominant-baseline/);
+  const [middle, top, bottom, script, plot, space] = out;
+  assert.match(middle, /<text [^>]* dy="0\.26em"[^>]*>a</);
+  assert.match(top, /<text [^>]* dy="0\.724em"[^>]*>a</);
+  assert.doesNotMatch(bottom, /<text [^>]* dy=/);
+  // a browser takes a first tspan's dy in place of the text's: a zero-width space has the text's
+  assert.match(script, /<text [^>]* dy="0\.26em"[^>]*>\u200b<tspan [^>]*dy="-0\.55em"/);
+  assert.match(plot, /text-anchor="end" dy="0\.26em">0\.2</); // a tick label
+  assert.match(plot, /<text [^>]* dy="0\.26em"[^>]*><tspan font-style="italic">x</); // the legend's
+  assert.match(space, /<text [^>]* dy="0\.26em"[^>]*>a</);
+});
+
+test("a PNG and a PDF place their texts by the attribute", () => {
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c", String.raw`
+from _graphics import shift_text, unshift_text
+for s in ('<text x="1" y="2" dominant-baseline="middle" fill="red">a</text>', '<text x="1" dominant-baseline="central"><tspan font-size="70%" dy="-0.55em">2</tspan></text>',
+          '<text dominant-baseline="hanging">a</text>', '<text x="1"><tspan dy="0.26em">a</tspan></text>'):
+    print(shift_text(s) != s, unshift_text(shift_text(s)).replace(chr(0x200b), "") == s)
+`], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, ["True True", "True True", "True True", "False True"]);
 });

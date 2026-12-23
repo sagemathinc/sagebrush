@@ -39,8 +39,8 @@ export function makeSignIn(fetchAt, SITE) {
 }
 
 /** `socket(session, origin, path)`: a socket on the account object, with a queue of the messages it gets. `clientOfId`
- * names a patch id's client (for `ask`'s claims). */
-export function makeSocket(fetchAt, SITE, clientOfId) {
+ * names a patch id's client (for `ask`'s claims). A suite can supply a batch resend policy, applied after claims. */
+export function makeSocket(fetchAt, SITE, clientOfId, sendBatch) {
   return async function socket(session, origin = SITE, path = "/api/sync/v1/account") {
     const r = await fetchAt(SITE, path, { headers: { cookie: session, origin, upgrade: "websocket" } });
     if (r.status !== 101) return { status: r.status };
@@ -137,9 +137,12 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
           if (m.fgen === undefined) m = { ...m, fgen: Object.fromEntries(cs.map((c) => [c, 0])) };
         }
         const { noClaim: _, ...out } = m;
-        const r = ++req;
-        s.send({ ...out, req: r });
-        return answer(r, o.wait ?? 3000);
+        const send = () => {
+          const r = ++req;
+          s.send({ ...out, req: r });
+          return answer(r, o.wait ?? 3000);
+        };
+        return out.t === "batch" && sendBatch ? sendBatch(send) : send();
       },
     };
     const claimed = new Set();

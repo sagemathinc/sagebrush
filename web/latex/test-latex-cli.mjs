@@ -1,4 +1,4 @@
-// ci: checks.3 order=95 chrome env=LATEX_CLI_PNG=1
+// ci: web-browser/latex order=900 chrome env=LATEX_CLI_PNG=1
 // `sagebrush latex check|render` (src/latex-cli.ts, built as build/cli/sagebrush-latex.cjs) on real files in a temp
 // folder, through the CLI's own bundle: what an agent runs to verify a .tex and see it. Check's problems and their
 // lines, frames, images and exit codes; render's HTML (self-contained, no script); beamer frames as slides (titles,
@@ -123,6 +123,13 @@ try {
   // (#5907: a control sequence KaTeX doesn't know, in math, which KaTeX shows in red with no katex-error: a warning at
   //  its line naming it (pdfLaTeX: "! Undefined control sequence."), in display, inline, \text and align, the same
   //  formula again (KaTeX's cache) said again; the formula still shown, the typo in red; KaTeX's own errors still errors)
+  // (#13637, #13829: after a formula over two lines, a command on its last line is on that line)
+  { writeFileSync(join(dir, "typo2.tex"), "\\documentclass{article}\n\\begin{document}\n$a+\nb$ and $\\mbox{ok}+\\textbg{x}$\n\\end{document}\n");
+    const c = await run(dir, "check", "typo2.tex", "--json"), at = (c.json?.problems ?? []).filter((x) => x.kind === "mathcommand").map((x) => x.line + ":" + x.name).join(" ");
+    check("check-math-line-after-a-formula-over-two-lines", at === "4:mbox 4:textbg", c.json?.problems);
+    // (its closing $ alone on the next line)
+    writeFileSync(join(dir, "typo3.tex"), "\\documentclass{article}\n\\begin{document}\n$a+b\n$ and $\\textbg{x}$\n\\end{document}\n");
+    const c3 = await run(dir, "check", "typo3.tex", "--json"); check("check-math-line-after-a-closing-dollar", (c3.json?.problems ?? []).filter((x) => x.kind === "mathcommand").map((x) => x.line + ":" + x.name).join(" ") === "4:textbg", c3.json?.problems); }
   const TYPO = "\\documentclass{article}\n\\begin{document}\n\\[\\textbg{x}\\]\nA $\\textbg{x}$ b $\\text{\\nope{y}}$.\n\\begin{align}a&=\\foo+1\\end{align}\n$\\frac{1}{2}$ $\\textbg{x}$\n$\\frac{1}{$\n\\end{document}\n";
   writeFileSync(join(dir, "typo.tex"), TYPO);
   const cy = await run(dir, "check", "typo.tex", "--json"), cyp = cy.json?.problems ?? [];
@@ -805,6 +812,12 @@ $\sage{1/0}$ then $\sage{2+2}$.
     const h = existsSync(join(dir, name + ".html")) ? readFileSync(join(dir, name + ".html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
     check("render-" + name, r.code === 0 && /See manual\.pdf/.test(h), { code: r.code, err: r.err.slice(0, 300), h: h.slice(0, 200) });
   }
+  // (a \cite inside a TikZ picture in math (Codex round 1 on #22056): cited, so BibTeX's list keeps its entry; plain's
+  //  order is by author, so the later \cite{other} is [1] and tr's entry [2]; without the fix, tr's entry is missing)
+  writeFileSync(join(dir, "picite.tex"), "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n\\[\\begin{tikzpicture}\\node {\\cite{tr}};\\end{tikzpicture}\\]\nSee \\cite{other}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
+  const rpc = await run(dir, "render", "picite.tex", "-o", "picite.html");
+  const hpc = existsSync(join(dir, "picite.html")) ? readFileSync(join(dir, "picite.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+  check("render-cite-in-tikz-in-math", rpc.code === 0 && /See \[1\]\./.test(hpc) && /Bob Writer/.test(hpc) && /Ann Other/.test(hpc), { code: rpc.code, err: rpc.err.slice(0, 300), h: hpc.slice(-300) });
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);

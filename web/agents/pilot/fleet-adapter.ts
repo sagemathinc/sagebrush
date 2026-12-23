@@ -71,7 +71,8 @@ export class FleetBackend {
           if (by) this.files.unshift({ t: this.fleet.clock.now(), team: this.teamOf(by.id) ?? "", path: e.event.summary ?? e.event.name ?? "?", by: by.name, lines: 0 });
         }
       }
-      if (e.type === "scenario" && e.name === "team") this.at(50, () => this.noteTeam());
+      // The scenario has created all members. Install their network before the next fleet tick can send work.
+      if (e.type === "scenario" && e.name === "team") this.noteTeam();
       if (e.type === "pairing") this.pairings = this.F.pairings;
       this.notify();
     });
@@ -88,7 +89,6 @@ export class FleetBackend {
       get pairings() { return self.once("pairings", () => fl().pairings); }, logs: (id: string) => self.once(`logs:${id}`, () => fl().logs(id)),
     };
   })();
-  private at(ms: number, fn: () => void) { setTimeout(fn, ms); }
   private changed() { this.snap.clear(); this.notify(); }
   private notify() { for (const f of this.listeners) f(); }
   /** what an event can have changed (with 70 agents, a turn's events must not copy every agent again) */
@@ -523,7 +523,6 @@ export class FleetBackend {
     const coord = named.find((a) => /coordinator/.test(a.name)) ?? named[0];
     this.teams.push({ id: "team-1", name: "team", hostId: coord.host, dir: "~/work/project", coordinator: coord.id, members: named.map((a) => a.id), started: this.now });
     if (!this.networks.some((n) => n.name === "team")) this.networks.push({ id: `nw${++this.netSeq}`, name: "team", members: named.map((a) => a.id), rule: "via-coordinator", coordinator: coord.id });
-    this.changed();
   }
 
   // ---- acting (each an op of the fleet; errors are shown by the shell)

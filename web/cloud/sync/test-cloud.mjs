@@ -3,7 +3,7 @@
 // A1): the token, ownership on every call, the staging PUT's rules (its name is its SHA-256, its length declared and
 // counted, at most 64 MiB, a live lease of this device's), the commit (verify, copy, compare-and-swap HEAD; 409 on a
 // stale base or a lost race; a missing staged object fails with HEAD unchanged), reads as attachments with one range at
-// most, no delete route, and the volume_head notice on the account's sockets.
+// most, no delete route, the volume_head notice on the account's sockets, and the account's own volume (GET and POST own).
 //
 //   node web/cloud/sync/test-cloud.mjs
 import { createHash, createHmac } from "node:crypto";
@@ -374,6 +374,33 @@ try {
     ok(sts[0] === 200 && sts[1] === 409, "two concurrent commits with 60 MiB packs: one 200, one 409: " + sts);
     const after = await A1("GET", `volumes/${vid}/head`);
     ok(after.status === 200 && (await after.json()).generation === g + 1, "…and the volume still answers, HEAD one generation on");
+  }
+
+  // ---- the account's own volume (My files): none at first; claimed once, by the first claim, which stays; only a
+  // volume of the account's own; each account its own; the token required, as on every route
+  {
+    const mk = async (c) => (await (await c("POST", "volumes", { json: { sealed_meta: "own", config: b64("own config"), key_commitment: "kc" } })).json()).vid;
+    const own = async (c) => { const r = await c("GET", "own"); return { status: r.status, ...(await r.json()) }; };
+    ok(JSON.stringify(await own(A1)) === JSON.stringify({ status: 200, vid: null }), "own: none at first (200, vid null)");
+    ok((await call(cA1, null, "GET", "own")).status === 401 && (await call(cA1, null, "POST", "own", { json: { vid: "a".repeat(26) } })).status === 401, "own: the token required (401 without)");
+    const [v1, v2, vB] = [await mk(A1), await mk(A2), await mk(Bc)];
+    // (two of the account's sessions claim at once: one wins, both are told the winner)
+    const [r1, r2] = await Promise.all([A1("POST", "own", { json: { vid: v1 } }), A2("POST", "own", { json: { vid: v2 } })]);
+    const [j1, j2] = [await r1.json(), await r2.json()];
+    ok(r1.status === 200 && r2.status === 200 && j1.vid === j2.vid && [v1, v2].includes(j1.vid), "own: two sessions claiming at once agree on one, the first claim's: " + JSON.stringify({ j1, j2 }));
+    const won = j1.vid;
+    ok((await own(A2)).vid === won && (await own(A1)).vid === won, "own: then read as that volume from every session of the account");
+    const again = await A1("POST", "own", { json: { vid: won === v1 ? v2 : v1 } });
+    ok(again.status === 200 && (await again.json()).vid === won, "own: a later claim of another volume leaves it as it was");
+    ok((await A1("POST", "own", { json: { vid: vB } })).status === 403 && (await own(A1)).vid === won, "own: another account's volume can't be claimed (403), and nothing changes");
+    ok((await A1("POST", "own", { json: { vid: "z".repeat(26) } })).status === 404, "own: a volume that doesn't exist can't be claimed (404)");
+    ok((await A1("POST", "own", { json: { vid: "not a vid" } })).status === 400, "own: not a volume id: 400");
+    ok((await own(Bc)).vid === null, "own: another account has its own (none yet), never this one's");
+    const rb = await Bc("POST", "own", { json: { vid: vB } });
+    ok(rb.status === 200 && (await rb.json()).vid === vB && (await own(A1)).vid === won, "own: that account claims its own; this one's unchanged");
+    ok((await A1("DELETE", "own")).status === 405, "own: no route moves or drops it (DELETE 405)");
+    const cross = await call(cA1, tA1, "GET", "own", { headers: { origin: "https://elsewhere.example" } });
+    ok(cross.status === 403, "own: from another origin: 403");
   }
 } finally {
   await h.stop();
