@@ -1832,6 +1832,7 @@ sum | Finite Field of size 2 (usin | x
 [False, False, False, False, True, False, True, True, False, False, True, False, True, False]
 [False, False, False, False, False, False, False, False, False, False, False, False, False, False]
 [False, False, False, False, True, True, True, True, False, False, True, True, True, False]
+[[False, False, True, True, False, True, True], [False, False, True, True, False, True, True], [False, False, False, False, False, False, False]]
 524288 True
 Converting an expression of degree 1048576 to a dense polynomial 
 Converting an expression of degree 1099511627776 to a dense polynomial 
