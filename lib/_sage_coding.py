@@ -632,20 +632,19 @@ class _Cartesian:
 
 
 def _count_range(number, name):
-    """(number, number) for an integer, a list or tuple (least, most) as it
-    was given, as in Sage; ValueError for anything else (1.5 errors were 1),
-    a residue such as Mod(1, 4) too."""
-    pair = isinstance(number, (list, tuple))
+    """(number, number) for an integer; a list or tuple (least, most) as it
+    was given, as in Sage (rounding 9/2 down to 4 would hide that it is too
+    many); ValueError for anything else (1.5 errors were 1), a residue such
+    as Mod(1, 4) too."""
+    if isinstance(number, (list, tuple)):
+        return number
     try:
-        if pair:
-            _operator.index(number[0]), _operator.index(number[1])
-            return number
         if type(number).__name__ not in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement"):
             _operator.index(number)
             return (number, number)
     except TypeError:
         pass
-    raise ValueError("%s must be an integer or a pair of integers, not %r" % (name, number))
+    raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % name)
 
 
 def _random_count(ends):

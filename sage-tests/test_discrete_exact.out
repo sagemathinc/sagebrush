@@ -6,9 +6,6 @@
 6 [[1, 2], [2, 1]]
 7 [(2, 2), (2, 2)]
 8 (6, 8, [[0, 1], [0, 2], [1, 2]], [[3], [2, 1], [1, 1, 1]], 4)
-9 ValueError
-10 ValueError
-11 ValueError
 12 TypeError
 13 TypeError
 14 TypeError

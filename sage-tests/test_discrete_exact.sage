@@ -26,10 +26,6 @@ def f():
     n = np.int64(3)
     return Permutations(n).cardinality(), Subsets(n).cardinality(), Combinations(n,2).list(), Partitions(n).list(), Compositions(n).cardinality()
 T(8, f)
-# No number of errors is 1/2, within a pair either.
-T(9, lambda: channels.StaticErrorRateChannel(VectorSpace(GF(7),3),(1/2,1)))
-T(10, lambda: channels.StaticErrorRateChannel(VectorSpace(GF(7),3),(1,1.5)))
-T(11, lambda: channels.ErrorErasureChannel(VectorSpace(GF(7),3),(0,1/2),0))
 # A length of 1/2 or 1.5 is no length.
 T(12, lambda: Partitions(5,length=1/2))
 T(13, lambda: Combinations(3,1/2))

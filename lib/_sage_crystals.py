@@ -2241,7 +2241,7 @@ class KirillovReshetikhinGeneric(Crystal):
             self._dec = None
         self._space = self._classical._space
         # (each classical component's highest weight element, the largest component's last)
-        self.module_generators = tuple(_KRElement(self, g) for g in self._classical.module_generators)
+        self.module_generators = [_KRElement(self, g) for g in self._classical.module_generators]
 
     _comarks = _comarks
 
