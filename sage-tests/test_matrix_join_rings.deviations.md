@@ -26,5 +26,17 @@ Its .out file is Sage 10.10's output too. `s2` is `AA(2).sqrt()`; `y`, `w` gener
 | --- | --- | --- |
 | an integer matrix `augment` any of the others | an error where an entry is not an integer | over the common ring, as `stack` |
 | polynomials in `y`, `w` with `RR`, `RDF`, `CC`, `AA`, `QQbar`, a number field or GF(5); rational functions with `RR`, `RDF`, `CC` or a number field | polynomials or fractions over that ring, `TypeError` where there is none | `NotImplementedError` |
-| `matrix(SR,[[s2]])` times or plus `matrix(RR,[[1]])` | over `SR` | over `RR` |
 | `matrix(SR,[[s2]]).det()`, and its product with `matrix(SR,[[pi]])` | `1.414213562373095?`, `[1.414213562373095?*pi]` | `TypeError` or `NotImplementedError` |
+
+## test_matrix_symbolic_arith
+
+Its .out file is Sage 10.10's output too: arithmetic and comparison of matrices, vectors and scalars over `SR` with ones over `AA`, `QQbar` and the numerical fields. `s` is `AA(3).sqrt()`. These differ, so they are not in it:
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `s`, or a matrix or vector with it, with an expression in `pi` or a variable: `+`, `-`, `*`, `/` | over `SR`, e.g. `[1.732050807568878?*pi]` | `TypeError`: SR doesn't take an irrational algebraic number yet |
+| `s/matrix(SR,[[s]])`, `s/matrix([[pi]])`, `QQbar(I)/matrix(SR,[[2]])` | the quotient over `SR` | `TypeError` |
+| `matrix(SR,2,2,s)` | `s` times the identity | `TypeError` |
+| `matrix([[pi]])/RR(0)`, `vector(SR,[2,4])/RDF(0)` | entries `+infinity` | `ZeroDivisionError` |
+| `matrix(SR,[[1,2]]) + QQ(0)` | `TypeError` | the matrix |
+| `s*matrix([[s]])`, `matrix([[s]])/s` | `[3]`, `[1]` | `[3.000000000000000?]`, `[1.000000000000000?]`: the same numbers |

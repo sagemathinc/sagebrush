@@ -1,0 +1,908 @@
+matrices
+SR(s), AA + -> [3.968118785068667?] | Symbolic Ring
+SR(s), AA - -> [-0.504017169930913?] | Symbolic Ring
+SR(s), AA * -> [3.872983346207417?] | Symbolic Ring
+SR(s), AA == -> (False, True) | None
+AA, SR(s) + -> [3.968118785068667?] | Symbolic Ring
+AA, SR(s) - -> [0.504017169930913?] | Symbolic Ring
+AA, SR(s) * -> [3.872983346207417?] | Symbolic Ring
+AA, SR(s) == -> (False, True) | None
+SR(s), QQbar + -> [1.732050807568878? + 1*I] | Symbolic Ring
+SR(s), QQbar - -> [1.732050807568878? - 1*I] | Symbolic Ring
+SR(s), QQbar * -> [1.732050807568878?*I] | Symbolic Ring
+SR(s), QQbar == -> (False, True) | None
+QQbar, SR(s) + -> [1.732050807568878? + 1*I] | Symbolic Ring
+QQbar, SR(s) - -> [-1.732050807568878? + 1*I] | Symbolic Ring
+QQbar, SR(s) * -> [1.732050807568878?*I] | Symbolic Ring
+QQbar, SR(s) == -> (False, True) | None
+SR(s), RR + -> [3.73205080756888] | Symbolic Ring
+SR(s), RR - -> [-0.267949192431123] | Symbolic Ring
+SR(s), RR * -> [3.46410161513775] | Symbolic Ring
+SR(s), RR == -> (False, True) | None
+RR, SR(s) + -> [3.73205080756888] | Symbolic Ring
+RR, SR(s) - -> [0.267949192431123] | Symbolic Ring
+RR, SR(s) * -> [3.46410161513775] | Symbolic Ring
+RR, SR(s) == -> (False, True) | None
+SR(s), RDF + -> [3.732050807568877] | Symbolic Ring
+SR(s), RDF - -> [-0.2679491924311228] | Symbolic Ring
+SR(s), RDF * -> [3.4641016151377544] | Symbolic Ring
+SR(s), RDF == -> (False, True) | None
+RDF, SR(s) + -> [3.732050807568877] | Symbolic Ring
+RDF, SR(s) - -> [0.2679491924311228] | Symbolic Ring
+RDF, SR(s) * -> [3.4641016151377544] | Symbolic Ring
+RDF, SR(s) == -> (False, True) | None
+SR(s), CC + -> [1.73205080756888 + 1.00000000000000*I] | Symbolic Ring
+SR(s), CC - -> [1.73205080756888 - 1.00000000000000*I] | Symbolic Ring
+SR(s), CC * -> [1.73205080756888*I] | Symbolic Ring
+SR(s), CC == -> (False, True) | None
+CC, SR(s) + -> [1.73205080756888 + 1.00000000000000*I] | Symbolic Ring
+CC, SR(s) - -> [-1.73205080756888 + 1.00000000000000*I] | Symbolic Ring
+CC, SR(s) * -> [1.73205080756888*I] | Symbolic Ring
+CC, SR(s) == -> (False, True) | None
+SR(s), QQ + -> [2.232050807568878?] | Symbolic Ring
+SR(s), QQ - -> [1.232050807568878?] | Symbolic Ring
+SR(s), QQ * -> [0.866025403784439?] | Symbolic Ring
+SR(s), QQ == -> (False, True) | None
+QQ, SR(s) + -> [2.232050807568878?] | Symbolic Ring
+QQ, SR(s) - -> [-1.232050807568878?] | Symbolic Ring
+QQ, SR(s) * -> [0.866025403784439?] | Symbolic Ring
+QQ, SR(s) == -> (False, True) | None
+SR(s), ZZ + -> [3.732050807568878?] | Symbolic Ring
+SR(s), ZZ - -> [-0.2679491924311227?] | Symbolic Ring
+SR(s), ZZ * -> [3.464101615137755?] | Symbolic Ring
+SR(s), ZZ == -> (False, True) | None
+ZZ, SR(s) + -> [3.732050807568878?] | Symbolic Ring
+ZZ, SR(s) - -> [0.2679491924311227?] | Symbolic Ring
+ZZ, SR(s) * -> [3.464101615137755?] | Symbolic Ring
+ZZ, SR(s) == -> (False, True) | None
+SR(pi), QQbar + -> [pi + I] | Symbolic Ring
+SR(pi), QQbar - -> [pi - I] | Symbolic Ring
+SR(pi), QQbar * -> [I*pi] | Symbolic Ring
+SR(pi), QQbar == -> (False, True) | None
+QQbar, SR(pi) + -> [pi + I] | Symbolic Ring
+QQbar, SR(pi) - -> [-pi + I] | Symbolic Ring
+QQbar, SR(pi) * -> [I*pi] | Symbolic Ring
+QQbar, SR(pi) == -> (False, True) | None
+SR(pi), RR + -> [pi + 2.00000000000000] | Symbolic Ring
+SR(pi), RR - -> [pi - 2.00000000000000] | Symbolic Ring
+SR(pi), RR * -> [2.00000000000000*pi] | Symbolic Ring
+SR(pi), RR == -> (False, True) | None
+RR, SR(pi) + -> [pi + 2.00000000000000] | Symbolic Ring
+RR, SR(pi) - -> [-pi + 2.00000000000000] | Symbolic Ring
+RR, SR(pi) * -> [2.00000000000000*pi] | Symbolic Ring
+RR, SR(pi) == -> (False, True) | None
+SR(pi), RDF + -> [pi + 2.0] | Symbolic Ring
+SR(pi), RDF - -> [pi - 2.0] | Symbolic Ring
+SR(pi), RDF * -> [2.0*pi] | Symbolic Ring
+SR(pi), RDF == -> (False, True) | None
+RDF, SR(pi) + -> [pi + 2.0] | Symbolic Ring
+RDF, SR(pi) - -> [-pi + 2.0] | Symbolic Ring
+RDF, SR(pi) * -> [2.0*pi] | Symbolic Ring
+RDF, SR(pi) == -> (False, True) | None
+SR(pi), CC + -> [pi + 1.00000000000000*I] | Symbolic Ring
+SR(pi), CC - -> [pi - 1.00000000000000*I] | Symbolic Ring
+SR(pi), CC * -> [1.00000000000000*I*pi] | Symbolic Ring
+SR(pi), CC == -> (False, True) | None
+CC, SR(pi) + -> [pi + 1.00000000000000*I] | Symbolic Ring
+CC, SR(pi) - -> [-pi + 1.00000000000000*I] | Symbolic Ring
+CC, SR(pi) * -> [1.00000000000000*I*pi] | Symbolic Ring
+CC, SR(pi) == -> (False, True) | None
+SR(pi), QQ + -> [pi + 1/2] | Symbolic Ring
+SR(pi), QQ - -> [pi - 1/2] | Symbolic Ring
+SR(pi), QQ * -> [1/2*pi] | Symbolic Ring
+SR(pi), QQ == -> (False, True) | None
+QQ, SR(pi) + -> [pi + 1/2] | Symbolic Ring
+QQ, SR(pi) - -> [-pi + 1/2] | Symbolic Ring
+QQ, SR(pi) * -> [1/2*pi] | Symbolic Ring
+QQ, SR(pi) == -> (False, True) | None
+SR(pi), ZZ + -> [pi + 2] | Symbolic Ring
+SR(pi), ZZ - -> [pi - 2] | Symbolic Ring
+SR(pi), ZZ * -> [2*pi] | Symbolic Ring
+SR(pi), ZZ == -> (False, True) | None
+ZZ, SR(pi) + -> [pi + 2] | Symbolic Ring
+ZZ, SR(pi) - -> [-pi + 2] | Symbolic Ring
+ZZ, SR(pi) * -> [2*pi] | Symbolic Ring
+ZZ, SR(pi) == -> (False, True) | None
+SR(y), QQbar + -> [y + I] | Symbolic Ring
+SR(y), QQbar - -> [y - I] | Symbolic Ring
+SR(y), QQbar * -> [I*y] | Symbolic Ring
+SR(y), QQbar == -> (False, True) | None
+QQbar, SR(y) + -> [y + I] | Symbolic Ring
+QQbar, SR(y) - -> [-y + I] | Symbolic Ring
+QQbar, SR(y) * -> [I*y] | Symbolic Ring
+QQbar, SR(y) == -> (False, True) | None
+SR(y), RR + -> [y + 2.00000000000000] | Symbolic Ring
+SR(y), RR - -> [y - 2.00000000000000] | Symbolic Ring
+SR(y), RR * -> [2.00000000000000*y] | Symbolic Ring
+SR(y), RR == -> (False, True) | None
+RR, SR(y) + -> [y + 2.00000000000000] | Symbolic Ring
+RR, SR(y) - -> [-y + 2.00000000000000] | Symbolic Ring
+RR, SR(y) * -> [2.00000000000000*y] | Symbolic Ring
+RR, SR(y) == -> (False, True) | None
+SR(y), RDF + -> [y + 2.0] | Symbolic Ring
+SR(y), RDF - -> [y - 2.0] | Symbolic Ring
+SR(y), RDF * -> [2.0*y] | Symbolic Ring
+SR(y), RDF == -> (False, True) | None
+RDF, SR(y) + -> [y + 2.0] | Symbolic Ring
+RDF, SR(y) - -> [-y + 2.0] | Symbolic Ring
+RDF, SR(y) * -> [2.0*y] | Symbolic Ring
+RDF, SR(y) == -> (False, True) | None
+SR(y), CC + -> [y + 1.00000000000000*I] | Symbolic Ring
+SR(y), CC - -> [y - 1.00000000000000*I] | Symbolic Ring
+SR(y), CC * -> [1.00000000000000*I*y] | Symbolic Ring
+SR(y), CC == -> (False, True) | None
+CC, SR(y) + -> [y + 1.00000000000000*I] | Symbolic Ring
+CC, SR(y) - -> [-y + 1.00000000000000*I] | Symbolic Ring
+CC, SR(y) * -> [1.00000000000000*I*y] | Symbolic Ring
+CC, SR(y) == -> (False, True) | None
+SR(y), QQ + -> [y + 1/2] | Symbolic Ring
+SR(y), QQ - -> [y - 1/2] | Symbolic Ring
+SR(y), QQ * -> [1/2*y] | Symbolic Ring
+SR(y), QQ == -> (False, True) | None
+QQ, SR(y) + -> [y + 1/2] | Symbolic Ring
+QQ, SR(y) - -> [-y + 1/2] | Symbolic Ring
+QQ, SR(y) * -> [1/2*y] | Symbolic Ring
+QQ, SR(y) == -> (False, True) | None
+SR(y), ZZ + -> [y + 2] | Symbolic Ring
+SR(y), ZZ - -> [y - 2] | Symbolic Ring
+SR(y), ZZ * -> [2*y] | Symbolic Ring
+SR(y), ZZ == -> (False, True) | None
+ZZ, SR(y) + -> [y + 2] | Symbolic Ring
+ZZ, SR(y) - -> [-y + 2] | Symbolic Ring
+ZZ, SR(y) * -> [2*y] | Symbolic Ring
+ZZ, SR(y) == -> (False, True) | None
+SR(2), AA + -> [4.236067977499789?] | Symbolic Ring
+SR(2), AA - -> [-0.2360679774997897?] | Symbolic Ring
+SR(2), AA * -> [4.472135954999579?] | Symbolic Ring
+SR(2), AA == -> (False, True) | None
+AA, SR(2) + -> [4.236067977499789?] | Symbolic Ring
+AA, SR(2) - -> [0.2360679774997897?] | Symbolic Ring
+AA, SR(2) * -> [4.472135954999579?] | Symbolic Ring
+AA, SR(2) == -> (False, True) | None
+SR(2), QQbar + -> [I + 2] | Symbolic Ring
+SR(2), QQbar - -> [-I + 2] | Symbolic Ring
+SR(2), QQbar * -> [2*I] | Symbolic Ring
+SR(2), QQbar == -> (False, True) | None
+QQbar, SR(2) + -> [I + 2] | Symbolic Ring
+QQbar, SR(2) - -> [I - 2] | Symbolic Ring
+QQbar, SR(2) * -> [2*I] | Symbolic Ring
+QQbar, SR(2) == -> (False, True) | None
+SR(2), RR + -> [4.00000000000000] | Symbolic Ring
+SR(2), RR - -> [0.000000000000000] | Symbolic Ring
+SR(2), RR * -> [4.00000000000000] | Symbolic Ring
+SR(2), RR == -> (True, False) | None
+RR, SR(2) + -> [4.00000000000000] | Symbolic Ring
+RR, SR(2) - -> [0.000000000000000] | Symbolic Ring
+RR, SR(2) * -> [4.00000000000000] | Symbolic Ring
+RR, SR(2) == -> (True, False) | None
+SR(2), RDF + -> [4.0] | Symbolic Ring
+SR(2), RDF - -> [0.0] | Symbolic Ring
+SR(2), RDF * -> [4.0] | Symbolic Ring
+SR(2), RDF == -> (True, False) | None
+RDF, SR(2) + -> [4.0] | Symbolic Ring
+RDF, SR(2) - -> [0.0] | Symbolic Ring
+RDF, SR(2) * -> [4.0] | Symbolic Ring
+RDF, SR(2) == -> (True, False) | None
+SR(2), CC + -> [2.00000000000000 + 1.00000000000000*I] | Symbolic Ring
+SR(2), CC - -> [2.00000000000000 - 1.00000000000000*I] | Symbolic Ring
+SR(2), CC * -> [2.00000000000000*I] | Symbolic Ring
+SR(2), CC == -> (False, True) | None
+CC, SR(2) + -> [2.00000000000000 + 1.00000000000000*I] | Symbolic Ring
+CC, SR(2) - -> [-2.00000000000000 + 1.00000000000000*I] | Symbolic Ring
+CC, SR(2) * -> [2.00000000000000*I] | Symbolic Ring
+CC, SR(2) == -> (False, True) | None
+SR(2), QQ + -> [5/2] | Symbolic Ring
+SR(2), QQ - -> [3/2] | Symbolic Ring
+SR(2), QQ * -> [1] | Symbolic Ring
+SR(2), QQ == -> (False, True) | None
+QQ, SR(2) + -> [5/2] | Symbolic Ring
+QQ, SR(2) - -> [-3/2] | Symbolic Ring
+QQ, SR(2) * -> [1] | Symbolic Ring
+QQ, SR(2) == -> (False, True) | None
+SR(2), ZZ + -> [4] | Symbolic Ring
+SR(2), ZZ - -> [0] | Symbolic Ring
+SR(2), ZZ * -> [4] | Symbolic Ring
+SR(2), ZZ == -> (True, False) | None
+ZZ, SR(2) + -> [4] | Symbolic Ring
+ZZ, SR(2) - -> [0] | Symbolic Ring
+ZZ, SR(2) * -> [4] | Symbolic Ring
+ZZ, SR(2) == -> (True, False) | None
+SR(i), AA + -> [2.236067977499790? + 1*I] | Symbolic Ring
+SR(i), AA - -> [-2.236067977499790? + 1*I] | Symbolic Ring
+SR(i), AA * -> [2.236067977499790?*I] | Symbolic Ring
+SR(i), AA == -> (False, True) | None
+AA, SR(i) + -> [2.236067977499790? + 1*I] | Symbolic Ring
+AA, SR(i) - -> [2.236067977499790? - 1*I] | Symbolic Ring
+AA, SR(i) * -> [2.236067977499790?*I] | Symbolic Ring
+AA, SR(i) == -> (False, True) | None
+SR(i), QQbar + -> [2*I] | Symbolic Ring
+SR(i), QQbar - -> [0] | Symbolic Ring
+SR(i), QQbar * -> [-1] | Symbolic Ring
+SR(i), QQbar == -> (True, False) | None
+QQbar, SR(i) + -> [2*I] | Symbolic Ring
+QQbar, SR(i) - -> [0] | Symbolic Ring
+QQbar, SR(i) * -> [-1] | Symbolic Ring
+QQbar, SR(i) == -> (True, False) | None
+SR(i), RR + -> [2.00000000000000 + 1.00000000000000*I] | Symbolic Ring
+SR(i), RR - -> [-2.00000000000000 + 1.00000000000000*I] | Symbolic Ring
+SR(i), RR * -> [2.00000000000000*I] | Symbolic Ring
+SR(i), RR == -> (False, True) | None
+RR, SR(i) + -> [2.00000000000000 + 1.00000000000000*I] | Symbolic Ring
+RR, SR(i) - -> [2.00000000000000 - 1.00000000000000*I] | Symbolic Ring
+RR, SR(i) * -> [2.00000000000000*I] | Symbolic Ring
+RR, SR(i) == -> (False, True) | None
+SR(i), RDF + -> [2.0 + 1.0*I] | Symbolic Ring
+SR(i), RDF - -> [-2.0 + 1.0*I] | Symbolic Ring
+SR(i), RDF * -> [2.0*I] | Symbolic Ring
+SR(i), RDF == -> (False, True) | None
+RDF, SR(i) + -> [2.0 + 1.0*I] | Symbolic Ring
+RDF, SR(i) - -> [2.0 - 1.0*I] | Symbolic Ring
+RDF, SR(i) * -> [2.0*I] | Symbolic Ring
+RDF, SR(i) == -> (False, True) | None
+SR(i), CC + -> [2.00000000000000*I] | Symbolic Ring
+SR(i), CC - -> [0.000000000000000] | Symbolic Ring
+SR(i), CC * -> [-1.00000000000000] | Symbolic Ring
+SR(i), CC == -> (True, False) | None
+CC, SR(i) + -> [2.00000000000000*I] | Symbolic Ring
+CC, SR(i) - -> [0.000000000000000] | Symbolic Ring
+CC, SR(i) * -> [-1.00000000000000] | Symbolic Ring
+CC, SR(i) == -> (True, False) | None
+SR(i), QQ + -> [I + 1/2] | Symbolic Ring
+SR(i), QQ - -> [I - 1/2] | Symbolic Ring
+SR(i), QQ * -> [1/2*I] | Symbolic Ring
+SR(i), QQ == -> (False, True) | None
+QQ, SR(i) + -> [I + 1/2] | Symbolic Ring
+QQ, SR(i) - -> [-I + 1/2] | Symbolic Ring
+QQ, SR(i) * -> [1/2*I] | Symbolic Ring
+QQ, SR(i) == -> (False, True) | None
+SR(i), ZZ + -> [I + 2] | Symbolic Ring
+SR(i), ZZ - -> [I - 2] | Symbolic Ring
+SR(i), ZZ * -> [2*I] | Symbolic Ring
+SR(i), ZZ == -> (False, True) | None
+ZZ, SR(i) + -> [I + 2] | Symbolic Ring
+ZZ, SR(i) - -> [-I + 2] | Symbolic Ring
+ZZ, SR(i) * -> [2*I] | Symbolic Ring
+ZZ, SR(i) == -> (False, True) | None
+vectors
+SR(s), AA + -> (3.968118785068667?) | Symbolic Ring
+SR(s), AA - -> (-0.504017169930913?) | Symbolic Ring
+SR(s), AA * -> 3.872983346207417? | None
+SR(s), AA == -> (False, True) | None
+AA, SR(s) + -> (3.968118785068667?) | Symbolic Ring
+AA, SR(s) - -> (0.504017169930913?) | Symbolic Ring
+AA, SR(s) * -> 3.872983346207417? | None
+AA, SR(s) == -> (False, True) | None
+SR(s), QQbar + -> (1.732050807568878? + 1*I) | Symbolic Ring
+SR(s), QQbar - -> (1.732050807568878? - 1*I) | Symbolic Ring
+SR(s), QQbar * -> 1.732050807568878?*I | None
+SR(s), QQbar == -> (False, True) | None
+QQbar, SR(s) + -> (1.732050807568878? + 1*I) | Symbolic Ring
+QQbar, SR(s) - -> (-1.732050807568878? + 1*I) | Symbolic Ring
+QQbar, SR(s) * -> 1.732050807568878?*I | None
+QQbar, SR(s) == -> (False, True) | None
+SR(s), RR + -> (3.73205080756888) | Symbolic Ring
+SR(s), RR - -> (-0.267949192431123) | Symbolic Ring
+SR(s), RR * -> 3.46410161513775 | None
+SR(s), RR == -> (False, True) | None
+RR, SR(s) + -> (3.73205080756888) | Symbolic Ring
+RR, SR(s) - -> (0.267949192431123) | Symbolic Ring
+RR, SR(s) * -> 3.46410161513775 | None
+RR, SR(s) == -> (False, True) | None
+SR(s), QQ + -> (2.232050807568878?) | Symbolic Ring
+SR(s), QQ - -> (1.232050807568878?) | Symbolic Ring
+SR(s), QQ * -> 0.866025403784439? | None
+SR(s), QQ == -> (False, True) | None
+QQ, SR(s) + -> (2.232050807568878?) | Symbolic Ring
+QQ, SR(s) - -> (-1.232050807568878?) | Symbolic Ring
+QQ, SR(s) * -> 0.866025403784439? | None
+QQ, SR(s) == -> (False, True) | None
+SR(s), ZZ + -> (3.732050807568878?) | Symbolic Ring
+SR(s), ZZ - -> (-0.2679491924311227?) | Symbolic Ring
+SR(s), ZZ * -> 3.464101615137755? | None
+SR(s), ZZ == -> (False, True) | None
+ZZ, SR(s) + -> (3.732050807568878?) | Symbolic Ring
+ZZ, SR(s) - -> (0.2679491924311227?) | Symbolic Ring
+ZZ, SR(s) * -> 3.464101615137755? | None
+ZZ, SR(s) == -> (False, True) | None
+SR(pi), QQbar + -> (pi + I) | Symbolic Ring
+SR(pi), QQbar - -> (pi - I) | Symbolic Ring
+SR(pi), QQbar * -> I*pi | None
+SR(pi), QQbar == -> (False, True) | None
+QQbar, SR(pi) + -> (pi + I) | Symbolic Ring
+QQbar, SR(pi) - -> (-pi + I) | Symbolic Ring
+QQbar, SR(pi) * -> I*pi | None
+QQbar, SR(pi) == -> (False, True) | None
+SR(pi), RR + -> (pi + 2.00000000000000) | Symbolic Ring
+SR(pi), RR - -> (pi - 2.00000000000000) | Symbolic Ring
+SR(pi), RR * -> 2.00000000000000*pi | None
+SR(pi), RR == -> (False, True) | None
+RR, SR(pi) + -> (pi + 2.00000000000000) | Symbolic Ring
+RR, SR(pi) - -> (-pi + 2.00000000000000) | Symbolic Ring
+RR, SR(pi) * -> 2.00000000000000*pi | None
+RR, SR(pi) == -> (False, True) | None
+SR(pi), QQ + -> (pi + 1/2) | Symbolic Ring
+SR(pi), QQ - -> (pi - 1/2) | Symbolic Ring
+SR(pi), QQ * -> 1/2*pi | None
+SR(pi), QQ == -> (False, True) | None
+QQ, SR(pi) + -> (pi + 1/2) | Symbolic Ring
+QQ, SR(pi) - -> (-pi + 1/2) | Symbolic Ring
+QQ, SR(pi) * -> 1/2*pi | None
+QQ, SR(pi) == -> (False, True) | None
+SR(pi), ZZ + -> (pi + 2) | Symbolic Ring
+SR(pi), ZZ - -> (pi - 2) | Symbolic Ring
+SR(pi), ZZ * -> 2*pi | None
+SR(pi), ZZ == -> (False, True) | None
+ZZ, SR(pi) + -> (pi + 2) | Symbolic Ring
+ZZ, SR(pi) - -> (-pi + 2) | Symbolic Ring
+ZZ, SR(pi) * -> 2*pi | None
+ZZ, SR(pi) == -> (False, True) | None
+SR(2), AA + -> (4.236067977499789?) | Symbolic Ring
+SR(2), AA - -> (-0.2360679774997897?) | Symbolic Ring
+SR(2), AA * -> 4.472135954999579? | None
+SR(2), AA == -> (False, True) | None
+AA, SR(2) + -> (4.236067977499789?) | Symbolic Ring
+AA, SR(2) - -> (0.2360679774997897?) | Symbolic Ring
+AA, SR(2) * -> 4.472135954999579? | None
+AA, SR(2) == -> (False, True) | None
+SR(2), QQbar + -> (I + 2) | Symbolic Ring
+SR(2), QQbar - -> (-I + 2) | Symbolic Ring
+SR(2), QQbar * -> 2*I | None
+SR(2), QQbar == -> (False, True) | None
+QQbar, SR(2) + -> (I + 2) | Symbolic Ring
+QQbar, SR(2) - -> (I - 2) | Symbolic Ring
+QQbar, SR(2) * -> 2*I | None
+QQbar, SR(2) == -> (False, True) | None
+SR(2), RR + -> (4.00000000000000) | Symbolic Ring
+SR(2), RR - -> (0.000000000000000) | Symbolic Ring
+SR(2), RR * -> 4.00000000000000 | None
+SR(2), RR == -> (True, False) | None
+RR, SR(2) + -> (4.00000000000000) | Symbolic Ring
+RR, SR(2) - -> (0.000000000000000) | Symbolic Ring
+RR, SR(2) * -> 4.00000000000000 | None
+RR, SR(2) == -> (True, False) | None
+SR(2), QQ + -> (5/2) | Symbolic Ring
+SR(2), QQ - -> (3/2) | Symbolic Ring
+SR(2), QQ * -> 1 | None
+SR(2), QQ == -> (False, True) | None
+QQ, SR(2) + -> (5/2) | Symbolic Ring
+QQ, SR(2) - -> (-3/2) | Symbolic Ring
+QQ, SR(2) * -> 1 | None
+QQ, SR(2) == -> (False, True) | None
+SR(2), ZZ + -> (4) | Symbolic Ring
+SR(2), ZZ - -> (0) | Symbolic Ring
+SR(2), ZZ * -> 4 | None
+SR(2), ZZ == -> (True, False) | None
+ZZ, SR(2) + -> (4) | Symbolic Ring
+ZZ, SR(2) - -> (0) | Symbolic Ring
+ZZ, SR(2) * -> 4 | None
+ZZ, SR(2) == -> (True, False) | None
+a matrix and a vector
+SR(s), AA -> (3.872983346207417?) | Symbolic Ring
+AA, SR(s) -> (3.872983346207417?) | Symbolic Ring
+SR(s), QQbar -> (1.732050807568878?*I) | Symbolic Ring
+QQbar, SR(s) -> (1.732050807568878?*I) | Symbolic Ring
+SR(s), RR -> (3.46410161513775) | Symbolic Ring
+RR, SR(s) -> (3.46410161513775) | Symbolic Ring
+SR(s), QQ -> (0.866025403784439?) | Symbolic Ring
+QQ, SR(s) -> (0.866025403784439?) | Symbolic Ring
+SR(s), ZZ -> (3.464101615137755?) | Symbolic Ring
+ZZ, SR(s) -> (3.464101615137755?) | Symbolic Ring
+SR(pi), QQbar -> (I*pi) | Symbolic Ring
+QQbar, SR(pi) -> (I*pi) | Symbolic Ring
+SR(pi), RR -> (2.00000000000000*pi) | Symbolic Ring
+RR, SR(pi) -> (2.00000000000000*pi) | Symbolic Ring
+SR(pi), QQ -> (1/2*pi) | Symbolic Ring
+QQ, SR(pi) -> (1/2*pi) | Symbolic Ring
+SR(pi), ZZ -> (2*pi) | Symbolic Ring
+ZZ, SR(pi) -> (2*pi) | Symbolic Ring
+SR(y), QQbar -> (I*y) | Symbolic Ring
+QQbar, SR(y) -> (I*y) | Symbolic Ring
+SR(y), RR -> (2.00000000000000*y) | Symbolic Ring
+RR, SR(y) -> (2.00000000000000*y) | Symbolic Ring
+SR(y), QQ -> (1/2*y) | Symbolic Ring
+QQ, SR(y) -> (1/2*y) | Symbolic Ring
+SR(y), ZZ -> (2*y) | Symbolic Ring
+ZZ, SR(y) -> (2*y) | Symbolic Ring
+SR(2), AA -> (4.472135954999579?) | Symbolic Ring
+AA, SR(2) -> (4.472135954999579?) | Symbolic Ring
+SR(2), QQbar -> (2*I) | Symbolic Ring
+QQbar, SR(2) -> (2*I) | Symbolic Ring
+SR(2), RR -> (4.00000000000000) | Symbolic Ring
+RR, SR(2) -> (4.00000000000000) | Symbolic Ring
+SR(2), QQ -> (1) | Symbolic Ring
+QQ, SR(2) -> (1) | Symbolic Ring
+SR(2), ZZ -> (4) | Symbolic Ring
+ZZ, SR(2) -> (4) | Symbolic Ring
+SR(i), AA -> (2.236067977499790?*I) | Symbolic Ring
+AA, SR(i) -> (2.236067977499790?*I) | Symbolic Ring
+SR(i), QQbar -> (-1) | Symbolic Ring
+QQbar, SR(i) -> (-1) | Symbolic Ring
+SR(i), RR -> (2.00000000000000*I) | Symbolic Ring
+RR, SR(i) -> (2.00000000000000*I) | Symbolic Ring
+SR(i), QQ -> (1/2*I) | Symbolic Ring
+QQ, SR(i) -> (1/2*I) | Symbolic Ring
+SR(i), ZZ -> (2*I) | Symbolic Ring
+ZZ, SR(i) -> (2*I) | Symbolic Ring
+AA, SR(s) -> (3.872983346207417?) | Symbolic Ring
+SR(s), AA -> (3.872983346207417?) | Symbolic Ring
+AA, SR(2) -> (4.472135954999579?) | Symbolic Ring
+SR(2), AA -> (4.472135954999579?) | Symbolic Ring
+QQbar, SR(s) -> (1.732050807568878?*I) | Symbolic Ring
+SR(s), QQbar -> (1.732050807568878?*I) | Symbolic Ring
+QQbar, SR(pi) -> (I*pi) | Symbolic Ring
+SR(pi), QQbar -> (I*pi) | Symbolic Ring
+QQbar, SR(2) -> (2*I) | Symbolic Ring
+SR(2), QQbar -> (2*I) | Symbolic Ring
+RR, SR(s) -> (3.46410161513775) | Symbolic Ring
+SR(s), RR -> (3.46410161513775) | Symbolic Ring
+RR, SR(pi) -> (2.00000000000000*pi) | Symbolic Ring
+SR(pi), RR -> (2.00000000000000*pi) | Symbolic Ring
+RR, SR(2) -> (4.00000000000000) | Symbolic Ring
+SR(2), RR -> (4.00000000000000) | Symbolic Ring
+RDF, SR(s) -> (3.4641016151377544) | Symbolic Ring
+SR(s), RDF -> (3.4641016151377544) | Symbolic Ring
+RDF, SR(pi) -> (2.0*pi) | Symbolic Ring
+SR(pi), RDF -> (2.0*pi) | Symbolic Ring
+RDF, SR(2) -> (4.0) | Symbolic Ring
+SR(2), RDF -> (4.0) | Symbolic Ring
+CC, SR(s) -> (1.73205080756888*I) | Symbolic Ring
+SR(s), CC -> (1.73205080756888*I) | Symbolic Ring
+CC, SR(pi) -> (1.00000000000000*I*pi) | Symbolic Ring
+SR(pi), CC -> (1.00000000000000*I*pi) | Symbolic Ring
+CC, SR(2) -> (2.00000000000000*I) | Symbolic Ring
+SR(2), CC -> (2.00000000000000*I) | Symbolic Ring
+QQ, SR(s) -> (0.866025403784439?) | Symbolic Ring
+SR(s), QQ -> (0.866025403784439?) | Symbolic Ring
+QQ, SR(pi) -> (1/2*pi) | Symbolic Ring
+SR(pi), QQ -> (1/2*pi) | Symbolic Ring
+QQ, SR(2) -> (1) | Symbolic Ring
+SR(2), QQ -> (1) | Symbolic Ring
+ZZ, SR(s) -> (3.464101615137755?) | Symbolic Ring
+SR(s), ZZ -> (3.464101615137755?) | Symbolic Ring
+ZZ, SR(pi) -> (2*pi) | Symbolic Ring
+SR(pi), ZZ -> (2*pi) | Symbolic Ring
+ZZ, SR(2) -> (4) | Symbolic Ring
+SR(2), ZZ -> (4) | Symbolic Ring
+scalars
+AA, SR(2) * -> [4.472135954999579?] | Symbolic Ring
+SR(2), AA * -> [4.472135954999579?] | Symbolic Ring
+AA, SR(2) / -> [1.118033988749895?] | Symbolic Ring
+AA, SR(2) == -> (False, False) | None
+AA, SR(2) + -> [4.236067977499789?] | Symbolic Ring
+SR(2), AA - -> [-0.2360679774997897?] | Symbolic Ring
+QQbar, pi * -> [I*pi] | Symbolic Ring
+pi, QQbar * -> [I*pi] | Symbolic Ring
+QQbar, pi / -> [I/pi] | Symbolic Ring
+QQbar, pi == -> (False, False) | None
+QQbar, pi + -> [pi + I] | Symbolic Ring
+pi, QQbar - -> [pi - I] | Symbolic Ring
+QQbar, y * -> [I*y] | Symbolic Ring
+y, QQbar * -> [I*y] | Symbolic Ring
+QQbar, y / -> [I/y] | Symbolic Ring
+QQbar, y == -> (False, False) | None
+QQbar, y + -> [y + I] | Symbolic Ring
+y, QQbar - -> [y - I] | Symbolic Ring
+QQbar, SR(2) * -> [2*I] | Symbolic Ring
+SR(2), QQbar * -> [2*I] | Symbolic Ring
+QQbar, SR(2) / -> [1/2*I] | Symbolic Ring
+QQbar, SR(2) == -> (False, False) | None
+QQbar, SR(2) + -> [I + 2] | Symbolic Ring
+SR(2), QQbar - -> [-I + 2] | Symbolic Ring
+RR, pi * -> [2.00000000000000*pi] | Symbolic Ring
+pi, RR * -> [2.00000000000000*pi] | Symbolic Ring
+RR, pi / -> [2.00000000000000/pi] | Symbolic Ring
+RR, pi == -> (False, False) | None
+RR, pi + -> [pi + 2.00000000000000] | Symbolic Ring
+pi, RR - -> [pi - 2.00000000000000] | Symbolic Ring
+RR, y * -> [2.00000000000000*y] | Symbolic Ring
+y, RR * -> [2.00000000000000*y] | Symbolic Ring
+RR, y / -> [2.00000000000000/y] | Symbolic Ring
+RR, y == -> (False, False) | None
+RR, y + -> [y + 2.00000000000000] | Symbolic Ring
+y, RR - -> [y - 2.00000000000000] | Symbolic Ring
+RR, SR(2) * -> [4.00000000000000] | Symbolic Ring
+SR(2), RR * -> [4.00000000000000] | Symbolic Ring
+RR, SR(2) / -> [1.00000000000000] | Symbolic Ring
+RR, SR(2) == -> (True, True) | None
+RR, SR(2) + -> [4.00000000000000] | Symbolic Ring
+SR(2), RR - -> [0.000000000000000] | Symbolic Ring
+RDF, pi * -> [2.0*pi] | Symbolic Ring
+pi, RDF * -> [2.0*pi] | Symbolic Ring
+RDF, pi / -> [2.0/pi] | Symbolic Ring
+RDF, pi == -> (False, False) | None
+RDF, pi + -> [pi + 2.0] | Symbolic Ring
+pi, RDF - -> [pi - 2.0] | Symbolic Ring
+RDF, y * -> [2.0*y] | Symbolic Ring
+y, RDF * -> [2.0*y] | Symbolic Ring
+RDF, y / -> [2.0/y] | Symbolic Ring
+RDF, y == -> (False, False) | None
+RDF, y + -> [y + 2.0] | Symbolic Ring
+y, RDF - -> [y - 2.0] | Symbolic Ring
+RDF, SR(2) * -> [4.0] | Symbolic Ring
+SR(2), RDF * -> [4.0] | Symbolic Ring
+RDF, SR(2) / -> [1.0] | Symbolic Ring
+RDF, SR(2) == -> (True, True) | None
+RDF, SR(2) + -> [4.0] | Symbolic Ring
+SR(2), RDF - -> [0.0] | Symbolic Ring
+CC, pi * -> [1.00000000000000*I*pi] | Symbolic Ring
+pi, CC * -> [1.00000000000000*I*pi] | Symbolic Ring
+CC, pi / -> [1.00000000000000*I/pi] | Symbolic Ring
+CC, pi == -> (False, False) | None
+CC, pi + -> [pi + 1.00000000000000*I] | Symbolic Ring
+pi, CC - -> [pi - 1.00000000000000*I] | Symbolic Ring
+CC, y * -> [1.00000000000000*I*y] | Symbolic Ring
+y, CC * -> [1.00000000000000*I*y] | Symbolic Ring
+CC, y / -> [1.00000000000000*I/y] | Symbolic Ring
+CC, y == -> (False, False) | None
+CC, y + -> [y + 1.00000000000000*I] | Symbolic Ring
+y, CC - -> [y - 1.00000000000000*I] | Symbolic Ring
+CC, SR(2) * -> [2.00000000000000*I] | Symbolic Ring
+SR(2), CC * -> [2.00000000000000*I] | Symbolic Ring
+CC, SR(2) / -> [0.500000000000000*I] | Symbolic Ring
+CC, SR(2) == -> (False, False) | None
+CC, SR(2) + -> [2.00000000000000 + 1.00000000000000*I] | Symbolic Ring
+SR(2), CC - -> [2.00000000000000 - 1.00000000000000*I] | Symbolic Ring
+QQ, pi * -> [1/2*pi] | Symbolic Ring
+pi, QQ * -> [1/2*pi] | Symbolic Ring
+QQ, pi / -> [1/2/pi] | Symbolic Ring
+QQ, pi == -> (False, False) | None
+QQ, pi + -> [pi + 1/2] | Symbolic Ring
+pi, QQ - -> [pi - 1/2] | Symbolic Ring
+QQ, y * -> [1/2*y] | Symbolic Ring
+y, QQ * -> [1/2*y] | Symbolic Ring
+QQ, y / -> [1/2/y] | Symbolic Ring
+QQ, y == -> (False, False) | None
+QQ, y + -> [y + 1/2] | Symbolic Ring
+y, QQ - -> [y - 1/2] | Symbolic Ring
+QQ, SR(2) * -> [1] | Symbolic Ring
+SR(2), QQ * -> [1] | Symbolic Ring
+QQ, SR(2) / -> [1/4] | Symbolic Ring
+QQ, SR(2) == -> (False, False) | None
+QQ, SR(2) + -> [5/2] | Symbolic Ring
+SR(2), QQ - -> [3/2] | Symbolic Ring
+ZZ, pi * -> [2*pi] | Symbolic Ring
+pi, ZZ * -> [2*pi] | Symbolic Ring
+ZZ, pi / -> [2/pi] | Symbolic Ring
+ZZ, pi == -> (False, False) | None
+ZZ, pi + -> [pi + 2] | Symbolic Ring
+pi, ZZ - -> [pi - 2] | Symbolic Ring
+ZZ, y * -> [2*y] | Symbolic Ring
+y, ZZ * -> [2*y] | Symbolic Ring
+ZZ, y / -> [2/y] | Symbolic Ring
+ZZ, y == -> (False, False) | None
+ZZ, y + -> [y + 2] | Symbolic Ring
+y, ZZ - -> [y - 2] | Symbolic Ring
+ZZ, SR(2) * -> [4] | Symbolic Ring
+SR(2), ZZ * -> [4] | Symbolic Ring
+ZZ, SR(2) / -> [1] | Symbolic Ring
+ZZ, SR(2) == -> (True, True) | None
+ZZ, SR(2) + -> [4] | Symbolic Ring
+SR(2), ZZ - -> [0] | Symbolic Ring
+AA, SR(2) * -> (4.472135954999579?) | Symbolic Ring
+SR(2), AA * -> (4.472135954999579?) | Symbolic Ring
+AA, SR(2) / -> (1.118033988749895?) | Symbolic Ring
+AA, SR(2) == -> (False, False) | None
+QQbar, pi * -> (I*pi) | Symbolic Ring
+pi, QQbar * -> (I*pi) | Symbolic Ring
+QQbar, pi / -> (I/pi) | Symbolic Ring
+QQbar, pi == -> (False, False) | None
+QQbar, y * -> (I*y) | Symbolic Ring
+y, QQbar * -> (I*y) | Symbolic Ring
+QQbar, y / -> (I/y) | Symbolic Ring
+QQbar, y == -> (False, False) | None
+QQbar, SR(2) * -> (2*I) | Symbolic Ring
+SR(2), QQbar * -> (2*I) | Symbolic Ring
+QQbar, SR(2) / -> (1/2*I) | Symbolic Ring
+QQbar, SR(2) == -> (False, False) | None
+RR, pi * -> (2.00000000000000*pi) | Symbolic Ring
+pi, RR * -> (2.00000000000000*pi) | Symbolic Ring
+RR, pi / -> (2.00000000000000/pi) | Symbolic Ring
+RR, pi == -> (False, False) | None
+RR, y * -> (2.00000000000000*y) | Symbolic Ring
+y, RR * -> (2.00000000000000*y) | Symbolic Ring
+RR, y / -> (2.00000000000000/y) | Symbolic Ring
+RR, y == -> (False, False) | None
+RR, SR(2) * -> (4.00000000000000) | Symbolic Ring
+SR(2), RR * -> (4.00000000000000) | Symbolic Ring
+RR, SR(2) / -> (1.00000000000000) | Symbolic Ring
+RR, SR(2) == -> (False, False) | None
+QQ, pi * -> (1/2*pi) | Symbolic Ring
+pi, QQ * -> (1/2*pi) | Symbolic Ring
+QQ, pi / -> (1/2/pi) | Symbolic Ring
+QQ, pi == -> (False, False) | None
+QQ, y * -> (1/2*y) | Symbolic Ring
+y, QQ * -> (1/2*y) | Symbolic Ring
+QQ, y / -> (1/2/y) | Symbolic Ring
+QQ, y == -> (False, False) | None
+QQ, SR(2) * -> (1) | Symbolic Ring
+SR(2), QQ * -> (1) | Symbolic Ring
+QQ, SR(2) / -> (1/4) | Symbolic Ring
+QQ, SR(2) == -> (False, False) | None
+ZZ, pi * -> (2*pi) | Symbolic Ring
+pi, ZZ * -> (2*pi) | Symbolic Ring
+ZZ, pi / -> (2/pi) | Symbolic Ring
+ZZ, pi == -> (False, False) | None
+ZZ, y * -> (2*y) | Symbolic Ring
+y, ZZ * -> (2*y) | Symbolic Ring
+ZZ, y / -> (2/y) | Symbolic Ring
+ZZ, y == -> (False, False) | None
+ZZ, SR(2) * -> (4) | Symbolic Ring
+SR(2), ZZ * -> (4) | Symbolic Ring
+ZZ, SR(2) / -> (1) | Symbolic Ring
+ZZ, SR(2) == -> (False, False) | None
+SR(s), t * -> [3.872983346207417?] | Symbolic Ring
+t, SR(s) * -> [3.872983346207417?] | Symbolic Ring
+SR(s), t / -> [0.774596669241484?] | Symbolic Ring
+SR(s), t == -> (False, False) | None
+SR(s), t + -> [3.968118785068667?] | Symbolic Ring
+t, SR(s) - -> [0.504017169930913?] | Symbolic Ring
+SR(s), i * -> [1.732050807568878?*I] | Symbolic Ring
+i, SR(s) * -> [1.732050807568878?*I] | Symbolic Ring
+SR(s), i / -> [-1.732050807568878?*I] | Symbolic Ring
+SR(s), i == -> (False, False) | None
+SR(s), i + -> [1.732050807568878? + 1*I] | Symbolic Ring
+i, SR(s) - -> [-1.732050807568878? + 1*I] | Symbolic Ring
+SR(s), RR(2) * -> [3.46410161513775] | Symbolic Ring
+RR(2), SR(s) * -> [3.46410161513775] | Symbolic Ring
+SR(s), RR(2) / -> [0.866025403784439] | Symbolic Ring
+SR(s), RR(2) == -> (False, False) | None
+SR(s), RR(2) + -> [3.73205080756888] | Symbolic Ring
+RR(2), SR(s) - -> [0.267949192431123] | Symbolic Ring
+SR(s), 1/2 * -> [0.866025403784439?] | Symbolic Ring
+1/2, SR(s) * -> [0.866025403784439?] | Symbolic Ring
+SR(s), 1/2 / -> [3.464101615137755?] | Symbolic Ring
+SR(s), 1/2 == -> (False, False) | None
+SR(s), 1/2 + -> [2.232050807568878?] | Symbolic Ring
+1/2, SR(s) - -> [-1.232050807568878?] | Symbolic Ring
+SR(s), 2 * -> [3.464101615137755?] | Symbolic Ring
+2, SR(s) * -> [3.464101615137755?] | Symbolic Ring
+SR(s), 2 / -> [0.866025403784439?] | Symbolic Ring
+SR(s), 2 == -> (False, False) | None
+SR(s), 2 + -> [3.732050807568878?] | Symbolic Ring
+2, SR(s) - -> [0.2679491924311227?] | Symbolic Ring
+SR(pi), i * -> [I*pi] | Symbolic Ring
+i, SR(pi) * -> [I*pi] | Symbolic Ring
+SR(pi), i / -> [-I*pi] | Symbolic Ring
+SR(pi), i == -> (False, False) | None
+SR(pi), i + -> [pi + I] | Symbolic Ring
+i, SR(pi) - -> [-pi + I] | Symbolic Ring
+SR(pi), RR(2) * -> [2.00000000000000*pi] | Symbolic Ring
+RR(2), SR(pi) * -> [2.00000000000000*pi] | Symbolic Ring
+SR(pi), RR(2) / -> [0.500000000000000*pi] | Symbolic Ring
+SR(pi), RR(2) == -> (False, False) | None
+SR(pi), RR(2) + -> [pi + 2.00000000000000] | Symbolic Ring
+RR(2), SR(pi) - -> [-pi + 2.00000000000000] | Symbolic Ring
+SR(pi), 1/2 * -> [1/2*pi] | Symbolic Ring
+1/2, SR(pi) * -> [1/2*pi] | Symbolic Ring
+SR(pi), 1/2 / -> [2*pi] | Symbolic Ring
+SR(pi), 1/2 == -> (False, False) | None
+SR(pi), 1/2 + -> [pi + 1/2] | Symbolic Ring
+1/2, SR(pi) - -> [-pi + 1/2] | Symbolic Ring
+SR(pi), 2 * -> [2*pi] | Symbolic Ring
+2, SR(pi) * -> [2*pi] | Symbolic Ring
+SR(pi), 2 / -> [1/2*pi] | Symbolic Ring
+SR(pi), 2 == -> (False, False) | None
+SR(pi), 2 + -> [pi + 2] | Symbolic Ring
+2, SR(pi) - -> [-pi + 2] | Symbolic Ring
+SR(y), i * -> [I*y] | Symbolic Ring
+i, SR(y) * -> [I*y] | Symbolic Ring
+SR(y), i / -> [-I*y] | Symbolic Ring
+SR(y), i == -> (False, False) | None
+SR(y), i + -> [y + I] | Symbolic Ring
+i, SR(y) - -> [-y + I] | Symbolic Ring
+SR(y), RR(2) * -> [2.00000000000000*y] | Symbolic Ring
+RR(2), SR(y) * -> [2.00000000000000*y] | Symbolic Ring
+SR(y), RR(2) / -> [0.500000000000000*y] | Symbolic Ring
+SR(y), RR(2) == -> (False, False) | None
+SR(y), RR(2) + -> [y + 2.00000000000000] | Symbolic Ring
+RR(2), SR(y) - -> [-y + 2.00000000000000] | Symbolic Ring
+SR(y), 1/2 * -> [1/2*y] | Symbolic Ring
+1/2, SR(y) * -> [1/2*y] | Symbolic Ring
+SR(y), 1/2 / -> [2*y] | Symbolic Ring
+SR(y), 1/2 == -> (False, False) | None
+SR(y), 1/2 + -> [y + 1/2] | Symbolic Ring
+1/2, SR(y) - -> [-y + 1/2] | Symbolic Ring
+SR(y), 2 * -> [2*y] | Symbolic Ring
+2, SR(y) * -> [2*y] | Symbolic Ring
+SR(y), 2 / -> [1/2*y] | Symbolic Ring
+SR(y), 2 == -> (False, False) | None
+SR(y), 2 + -> [y + 2] | Symbolic Ring
+2, SR(y) - -> [-y + 2] | Symbolic Ring
+SR(2), t * -> [4.472135954999579?] | Symbolic Ring
+t, SR(2) * -> [4.472135954999579?] | Symbolic Ring
+SR(2), t / -> [0.8944271909999159?] | Symbolic Ring
+SR(2), t == -> (False, False) | None
+SR(2), t + -> [4.236067977499789?] | Symbolic Ring
+t, SR(2) - -> [0.2360679774997897?] | Symbolic Ring
+SR(2), i * -> [2*I] | Symbolic Ring
+i, SR(2) * -> [2*I] | Symbolic Ring
+SR(2), i / -> [-2*I] | Symbolic Ring
+SR(2), i == -> (False, False) | None
+SR(2), i + -> [I + 2] | Symbolic Ring
+i, SR(2) - -> [I - 2] | Symbolic Ring
+SR(2), RR(2) * -> [4.00000000000000] | Symbolic Ring
+RR(2), SR(2) * -> [4.00000000000000] | Symbolic Ring
+SR(2), RR(2) / -> [1.00000000000000] | Symbolic Ring
+SR(2), RR(2) == -> (True, True) | None
+SR(2), RR(2) + -> [4.00000000000000] | Symbolic Ring
+RR(2), SR(2) - -> [0.000000000000000] | Symbolic Ring
+SR(2), 1/2 * -> [1] | Symbolic Ring
+1/2, SR(2) * -> [1] | Symbolic Ring
+SR(2), 1/2 / -> [4] | Symbolic Ring
+SR(2), 1/2 == -> (False, False) | None
+SR(2), 1/2 + -> [5/2] | Symbolic Ring
+1/2, SR(2) - -> [-3/2] | Symbolic Ring
+SR(2), 2 * -> [4] | Symbolic Ring
+2, SR(2) * -> [4] | Symbolic Ring
+SR(2), 2 / -> [1] | Symbolic Ring
+SR(2), 2 == -> (True, True) | None
+SR(2), 2 + -> [4] | Symbolic Ring
+2, SR(2) - -> [0] | Symbolic Ring
+SR(i), t * -> [2.236067977499790?*I] | Symbolic Ring
+t, SR(i) * -> [2.236067977499790?*I] | Symbolic Ring
+SR(i), t / -> [0.4472135954999580?*I] | Symbolic Ring
+SR(i), t == -> (False, False) | None
+SR(i), t + -> [2.236067977499790? + 1*I] | Symbolic Ring
+t, SR(i) - -> [2.236067977499790? - 1*I] | Symbolic Ring
+SR(i), i * -> [-1] | Symbolic Ring
+i, SR(i) * -> [-1] | Symbolic Ring
+SR(i), i / -> [1] | Symbolic Ring
+SR(i), i == -> (True, True) | None
+SR(i), i + -> [2*I] | Symbolic Ring
+i, SR(i) - -> [0] | Symbolic Ring
+SR(i), RR(2) * -> [2.00000000000000*I] | Symbolic Ring
+RR(2), SR(i) * -> [2.00000000000000*I] | Symbolic Ring
+SR(i), RR(2) / -> [0.500000000000000*I] | Symbolic Ring
+SR(i), RR(2) == -> (False, False) | None
+SR(i), RR(2) + -> [2.00000000000000 + 1.00000000000000*I] | Symbolic Ring
+RR(2), SR(i) - -> [2.00000000000000 - 1.00000000000000*I] | Symbolic Ring
+SR(i), 1/2 * -> [1/2*I] | Symbolic Ring
+1/2, SR(i) * -> [1/2*I] | Symbolic Ring
+SR(i), 1/2 / -> [2*I] | Symbolic Ring
+SR(i), 1/2 == -> (False, False) | None
+SR(i), 1/2 + -> [I + 1/2] | Symbolic Ring
+1/2, SR(i) - -> [-I + 1/2] | Symbolic Ring
+SR(i), 2 * -> [2*I] | Symbolic Ring
+2, SR(i) * -> [2*I] | Symbolic Ring
+SR(i), 2 / -> [1/2*I] | Symbolic Ring
+SR(i), 2 == -> (False, False) | None
+SR(i), 2 + -> [I + 2] | Symbolic Ring
+2, SR(i) - -> [-I + 2] | Symbolic Ring
+SR(s), t * -> (3.872983346207417?) | Symbolic Ring
+t, SR(s) * -> (3.872983346207417?) | Symbolic Ring
+SR(s), t / -> (0.774596669241484?) | Symbolic Ring
+SR(s), t == -> (False, False) | None
+SR(s), i * -> (1.732050807568878?*I) | Symbolic Ring
+i, SR(s) * -> (1.732050807568878?*I) | Symbolic Ring
+SR(s), i / -> (-1.732050807568878?*I) | Symbolic Ring
+SR(s), i == -> (False, False) | None
+SR(s), RR(2) * -> (3.46410161513775) | Symbolic Ring
+RR(2), SR(s) * -> (3.46410161513775) | Symbolic Ring
+SR(s), RR(2) / -> (0.866025403784439) | Symbolic Ring
+SR(s), RR(2) == -> (False, False) | None
+SR(s), 1/2 * -> (0.866025403784439?) | Symbolic Ring
+1/2, SR(s) * -> (0.866025403784439?) | Symbolic Ring
+SR(s), 1/2 / -> (3.464101615137755?) | Symbolic Ring
+SR(s), 1/2 == -> (False, False) | None
+SR(s), 2 * -> (3.464101615137755?) | Symbolic Ring
+2, SR(s) * -> (3.464101615137755?) | Symbolic Ring
+SR(s), 2 / -> (0.866025403784439?) | Symbolic Ring
+SR(s), 2 == -> (False, False) | None
+SR(pi), i * -> (I*pi) | Symbolic Ring
+i, SR(pi) * -> (I*pi) | Symbolic Ring
+SR(pi), i / -> (-I*pi) | Symbolic Ring
+SR(pi), i == -> (False, False) | None
+SR(pi), RR(2) * -> (2.00000000000000*pi) | Symbolic Ring
+RR(2), SR(pi) * -> (2.00000000000000*pi) | Symbolic Ring
+SR(pi), RR(2) / -> (0.500000000000000*pi) | Symbolic Ring
+SR(pi), RR(2) == -> (False, False) | None
+SR(pi), 1/2 * -> (1/2*pi) | Symbolic Ring
+1/2, SR(pi) * -> (1/2*pi) | Symbolic Ring
+SR(pi), 1/2 / -> (2*pi) | Symbolic Ring
+SR(pi), 1/2 == -> (False, False) | None
+SR(pi), 2 * -> (2*pi) | Symbolic Ring
+2, SR(pi) * -> (2*pi) | Symbolic Ring
+SR(pi), 2 / -> (1/2*pi) | Symbolic Ring
+SR(pi), 2 == -> (False, False) | None
+SR(2), t * -> (4.472135954999579?) | Symbolic Ring
+t, SR(2) * -> (4.472135954999579?) | Symbolic Ring
+SR(2), t / -> (0.8944271909999159?) | Symbolic Ring
+SR(2), t == -> (False, False) | None
+SR(2), i * -> (2*I) | Symbolic Ring
+i, SR(2) * -> (2*I) | Symbolic Ring
+SR(2), i / -> (-2*I) | Symbolic Ring
+SR(2), i == -> (False, False) | None
+SR(2), RR(2) * -> (4.00000000000000) | Symbolic Ring
+RR(2), SR(2) * -> (4.00000000000000) | Symbolic Ring
+SR(2), RR(2) / -> (1.00000000000000) | Symbolic Ring
+SR(2), RR(2) == -> (False, False) | None
+SR(2), 1/2 * -> (1) | Symbolic Ring
+1/2, SR(2) * -> (1) | Symbolic Ring
+SR(2), 1/2 / -> (4) | Symbolic Ring
+SR(2), 1/2 == -> (False, False) | None
+SR(2), 2 * -> (4) | Symbolic Ring
+2, SR(2) * -> (4) | Symbolic Ring
+SR(2), 2 / -> (1) | Symbolic Ring
+SR(2), 2 == -> (False, False) | None
+AA, i * -> [2.236067977499790?*I] | Algebraic Field
+i, AA * -> [2.236067977499790?*I] | Algebraic Field
+AA, i / -> [-2.236067977499790?*I] | Algebraic Field
+AA, i == -> (False, False) | None
+AA, i + -> [2.236067977499790? + 1*I] | Algebraic Field
+i, AA - -> [-2.236067977499790? + 1*I] | Algebraic Field
+AA, RR(2) * -> [4.47213595499958] | Real Field with 53 bits of precision
+RR(2), AA * -> [4.47213595499958] | Real Field with 53 bits of precision
+AA, RR(2) / -> [1.11803398874989] | Real Field with 53 bits of precision
+AA, RR(2) == -> (False, False) | None
+AA, RR(2) + -> [4.23606797749979] | Real Field with 53 bits of precision
+RR(2), AA - -> [-0.236067977499790] | Real Field with 53 bits of precision
+AA, 2 * -> [4.472135954999579?] | Algebraic Real Field
+2, AA * -> [4.472135954999579?] | Algebraic Real Field
+AA, 2 / -> [1.118033988749895?] | Algebraic Real Field
+AA, 2 == -> (False, False) | None
+AA, 2 + -> [4.236067977499789?] | Algebraic Real Field
+2, AA - -> [-0.2360679774997897?] | Algebraic Real Field
+QQbar, i * -> [-1] | Algebraic Field
+i, QQbar * -> [-1] | Algebraic Field
+QQbar, i / -> [1] | Algebraic Field
+QQbar, i == -> (True, True) | None
+QQbar, i + -> [2*I] | Algebraic Field
+i, QQbar - -> [0] | Algebraic Field
+QQbar, RR(2) * -> [2.00000000000000*I] | Complex Field with 53 bits of precision
+RR(2), QQbar * -> [2.00000000000000*I] | Complex Field with 53 bits of precision
+QQbar, RR(2) / -> [0.500000000000000*I] | Complex Field with 53 bits of precision
+QQbar, RR(2) == -> (False, False) | None
+QQbar, RR(2) + -> [2.00000000000000 + 1.00000000000000*I] | Complex Field with 53 bits of precision
+RR(2), QQbar - -> [2.00000000000000 - 1.00000000000000*I] | Complex Field with 53 bits of precision
+QQbar, 2 * -> [2*I] | Algebraic Field
+2, QQbar * -> [2*I] | Algebraic Field
+QQbar, 2 / -> [1/2*I] | Algebraic Field
+QQbar, 2 == -> (False, False) | None
+QQbar, 2 + -> [I + 2] | Algebraic Field
+2, QQbar - -> [-I + 2] | Algebraic Field
+AA, i * -> (2.236067977499790?*I) | Algebraic Field
+i, AA * -> (2.236067977499790?*I) | Algebraic Field
+AA, i / -> (-2.236067977499790?*I) | Algebraic Field
+AA, i == -> (False, False) | None
+AA, i + -> TypeError
+i, AA - -> TypeError
+AA, RR(2) * -> (4.47213595499958) | Real Field with 53 bits of precision
+RR(2), AA * -> (4.47213595499958) | Real Field with 53 bits of precision
+AA, RR(2) / -> (1.11803398874989) | Real Field with 53 bits of precision
+AA, RR(2) == -> (False, False) | None
+AA, RR(2) + -> TypeError
+RR(2), AA - -> TypeError
+AA, 2 * -> (4.472135954999579?) | Algebraic Real Field
+2, AA * -> (4.472135954999579?) | Algebraic Real Field
+AA, 2 / -> (1.118033988749895?) | Algebraic Real Field
+AA, 2 == -> (False, False) | None
+AA, 2 + -> TypeError
+2, AA - -> TypeError
+QQbar, i * -> (-1) | Algebraic Field
+i, QQbar * -> (-1) | Algebraic Field
+QQbar, i / -> (1) | Algebraic Field
+QQbar, i == -> (False, False) | None
+QQbar, i + -> TypeError
+i, QQbar - -> TypeError
+QQbar, RR(2) * -> (2.00000000000000*I) | Complex Field with 53 bits of precision
+RR(2), QQbar * -> (2.00000000000000*I) | Complex Field with 53 bits of precision
+QQbar, RR(2) / -> (0.500000000000000*I) | Complex Field with 53 bits of precision
+QQbar, RR(2) == -> (False, False) | None
+QQbar, RR(2) + -> TypeError
+RR(2), QQbar - -> TypeError
+QQbar, 2 * -> (2*I) | Algebraic Field
+2, QQbar * -> (2*I) | Algebraic Field
+QQbar, 2 / -> (1/2*I) | Algebraic Field
+QQbar, 2 == -> (False, False) | None
+QQbar, 2 + -> TypeError
+2, QQbar - -> TypeError
+the ring stays symbolic, so a later join keeps the exact entry
+True True Symbolic Ring Symbolic Ring True [3.464101615137755?  0.500000000000000]
+Symbolic Ring Symbolic Ring Symbolic Ring Symbolic Ring
+methods of a matrix or vector over AA or QQbar
+{(0, 0): 1.732050807568878?, (0, 1): 1, (1, 1): 1.732050807568878?} {0: I} True True (1.732050807568878?, 1)
+[2.732050807568878?                  2]
+[                 1 2.732050807568878?] Integer Ring Symbolic Ring
+(1.73205080756888, 1.00000000000000) (1.0000000*I, 0.00000000) (1.732050808, 1.000000000) Vector space of dimension 2 over Real Field with 53 bits of precision
+Algebraic Field (1.732050807568878?*I, I) (-1.732050807568878?*I, -I) (3.46410161513775, 2.00000000000000) Real Double Field
+hash -> TypeError
