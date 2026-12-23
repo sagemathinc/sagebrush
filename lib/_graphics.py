@@ -1995,6 +1995,22 @@ def _label(p):
 
 # ------------------------------------------------------------------ a panel
 
+def _even_steps(vals, v):
+    """v's place among the increasing values vals: i at the i-th (the last of equal ones), linear between them; as far
+    again as they all are below the first and beyond the last.  Ported from Matplotlib 3.11.1's
+    Colorbar._forward_boundaries (matplotlib License; NOTICE.md)"""
+    n = len(vals) - 1
+    eps = (vals[-1] - vals[0]) * 1e-6
+    if v < vals[0] - eps:
+        return -n
+    if v >= vals[-1]:
+        return n if v <= vals[-1] + eps else 2 * n
+    i = 0
+    while v >= vals[i + 1]:
+        i += 1
+    return i + max(0.0, (v - vals[i]) / (vals[i + 1] - vals[i]))
+
+
 class _Placed:
     """Data -> pixel mapping of a laid-out panel."""
 
@@ -2007,23 +2023,15 @@ class _Placed:
         # (a box of negative width or height, as negative spacing gives: its axes fractions run the other way too)
         self.mirror = (False, False)
 
-    # (the axis with a scale of equal steps between given values, and those values: a BoundaryNorm's colorbar)
+    # (the axis with a scale of equal steps between given values, and those values: a boundary colorbar's)
     _warp = None
 
     def warp(self, a, vals):
-        self._warp = (a, [float(v) for v in vals])
+        self._warp = (a, vals)
         if a == "x":
-            self._x0, self._x1 = self._steps(self.xlo), self._steps(self.xhi)
+            self._x0, self._x1 = _even_steps(vals, self.xlo), _even_steps(vals, self.xhi)
         else:
-            self._y0, self._y1 = self._steps(self.ylo), self._steps(self.yhi)
-
-    def _steps(self, v):
-        """v's place among the warped axis' values: i at the i-th, linear between them, and on beyond the ends"""
-        vals = self._warp[1]
-        i = 0
-        while i < len(vals) - 2 and v >= vals[i + 1]:
-            i += 1
-        return i + (v - vals[i]) / (vals[i + 1] - vals[i])
+            self._y0, self._y1 = _even_steps(vals, self.ylo), _even_steps(vals, self.yhi)
 
     def frac(self, fx, fy):
         """Axes fractions (from the left and the bottom) in pixels."""
@@ -2047,9 +2055,9 @@ class _Placed:
             return None
         if self._warp is not None:
             if self._warp[0] == "x":
-                tx = self._steps(x)
+                tx = _even_steps(self._warp[1], x)
             else:
-                ty = self._steps(y)
+                ty = _even_steps(self._warp[1], y)
         px = self.left + (tx - self._x0) / (self._x1 - self._x0) * self.w
         py = self.top + self.h - (ty - self._y0) / (self._y1 - self._y0) * self.h
         if clamp:  # keep huge values (tan near a pole) from overflowing the SVG
