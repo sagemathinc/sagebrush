@@ -36,6 +36,9 @@ const fnFile = (name: string, v: number) => `function r = ${name}(varargin)\nr =
 const ALL = "h = @foo; f = @(x) foo(x); s = str2func('foo');\ndisp([foo(1) h(1) f(1) feval('foo', 1) s(1) cellfun(@foo, {1})])";
 const pub = { "+pk/foo.m": fnFile("foo", 77), "foo.m": fnFile("foo", 44) };
 const six = (v: number) => Array(6).fill(v).join(" ");
+// (feval's page: a local function is evaluated by its handle, "instead of the function name". So its name as text is
+// the other function of that name, w, in the row's fourth place)
+const local = (v: number, w: number) => [v, v, v, w, v, v].join(" ");
 
 test("an import with no private folder reaches handles, anonymous functions and names as text (#18859)", () => {
   assert.deepEqual(ok(pub, `import pk.foo\n${ALL}`), [six(77)]);
@@ -51,11 +54,11 @@ test("import ns.name comes before a local function, import ns.* after it (#18748
   const loc = "\nfunction r = foo(varargin)\nr = 55;\nend";
   const f = (imp: string) => `loc()\nfunction loc()\n${imp}\n${ALL}\nend${loc}`;
   assert.deepEqual(ok(pub, f("import pk.foo")), [six(77)]);
-  assert.deepEqual(ok(pub, f("import pk.*")), [six(55)]);
+  assert.deepEqual(ok(pub, f("import pk.*")), [local(55, 77)]);
   assert.deepEqual(ok(pub, `import pk.foo\n${ALL}${loc}`), [six(77)]);
-  assert.deepEqual(ok(pub, `import pk.*\n${ALL}${loc}`), [six(55)]);
+  assert.deepEqual(ok(pub, `import pk.*\n${ALL}${loc}`), [local(55, 77)]);
   assert.deepEqual(ok({ ...pub, "g.m": `function g()\nimport pk.foo\n${ALL}\nend${loc}`, "k.m": `function k()\nimport pk.*\n${ALL}\nend${loc}`,
-    "r1.m": `import pk.foo\n${ALL}${loc}`, "r2.m": `import pk.*\n${ALL}${loc}` }, "g(), k(), r1, r2"), [six(77), six(55), six(77), six(55)]);
+    "r1.m": `import pk.foo\n${ALL}${loc}`, "r2.m": `import pk.*\n${ALL}${loc}` }, "g(), k(), r1, r2"), [six(77), local(55, 77), six(77), local(55, 77)]);
   // (a workspace variable still comes first)
   assert.deepEqual(ok(pub, `foo = [5 6];\nr3\nfunction r3()\nimport pk.foo\ndisp(foo(1))\nend${loc}`), ["77"]);
 });
@@ -106,14 +109,14 @@ test("feval('name') and str2func('name') find the private folder's function (#18
   assert.deepEqual(ok(files, "f = @() feval('foo', 1); disp(f())\nn = 'foo'; disp(feval(n)), disp(feval('hypot', 3, 4)), disp(cellfun('isempty', {[], 1}))"),
     ["33", "33", "5", "1 0"]);
   // (a local function first)
-  assert.deepEqual(ok(files, `loc()\nfunction loc()\n${ALL}\nend\nfunction r = foo(varargin)\nr = 55;\nend`), [six(55)]);
+  assert.deepEqual(ok(files, `loc()\nfunction loc()\n${ALL}\nend\nfunction r = foo(varargin)\nr = 55;\nend`), [local(55, 33)]);
 });
 
 test("a path file's code never sees the calling program's local functions, by any way of naming one", () => {
   const code = "h = @sum; f = @(x) sum(x); s = str2func('sum');\ndisp([sum([1 2]) h([1 2]) f([1 2]) feval('sum', [1 2]) s([1 2]) cellfun(@sum, {[1 2]})])";
   const loc = "function r = sum(x)\nr = -1;\nend";
   assert.deepEqual(ok({ "ext.m": `function ext()\n${code}\nend`, "exts.m": code, "own.m": `function own()\n${code}\nend\nfunction r = sum(x)\nr = -2;\nend` },
-    `ext()\nexts\nown()\n${code}\n${loc}`), [six(3), six(3), six(-2), six(-1)]);
+    `ext()\nexts\nown()\n${code}\n${loc}`), [six(3), six(3), local(-2, 3), local(-1, 3)]);
   const un = "try, helper(), catch e, disp(e.message), end\ntry, feval('helper'), catch e, disp(e.message), end\ntry, h = str2func('helper'); h(), catch e, disp(e.message), end\ntry, h = @helper; h(), catch e, disp(e.message), end";
   assert.deepEqual(ok({ "ext.m": `function ext()\n${un}\nend`, "exts.m": un }, "ext()\nexts\nfunction helper()\ndisp('seen')\nend"),
     Array(8).fill("Unrecognized function or variable 'helper'."));
@@ -175,7 +178,7 @@ test("notebook cells: an import lasts to the next cells, for handles, anonymous 
     const cells = [ALL, "import pk.foo", ALL, "clear all", ALL, loc, "import pk.*", ALL, "import pk.foo", ALL];
     for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i], matlab: true });
     assert.equal(msgs.filter((m) => m.stream === "stderr").map((m) => m.text).join(""), "");
-    assert.deepEqual(out(msgs.filter((m) => m.stream === "stdout").map((m) => m.text).join("")), [six(44), six(77), six(44), "55", six(55), six(77)]);
+    assert.deepEqual(out(msgs.filter((m) => m.stream === "stdout").map((m) => m.text).join("")), [six(44), six(77), six(44), "55", local(55, 77), six(77)]);
   } finally {
     process.chdir(cwd);
     rmSync(dir, { recursive: true, force: true });

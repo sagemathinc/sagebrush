@@ -3054,8 +3054,8 @@ def paren_n(args, obj, nargout, scope):
         ns = _sys._getframe(1).f_globals if t in scope[5] else None
         if obj.name == "feval":
             # (feval's page: a local function is evaluated by its handle, so text names another function if there is one)
-            f = _explicit_import(t, scope[2]) if scope[2] else None
-            f = f or _imported_or_private(t, False, scope[2], scope[1]) or _not_local(t)
+            im = _base_imports if scope[2] is None and scope[3] else scope[2]
+            f = _imported_or_private(t, False, im, scope[1]) or _not_local(t)
             if f is not None:
                 return paren(obj, [f] + list(args[1:]), nargout)
         if obj.name == "str2func":
