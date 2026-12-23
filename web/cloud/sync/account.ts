@@ -4089,6 +4089,17 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
+  /** What a command-line device's token must be bound to now (cloud-cli.ts asks on every request), or null: not one of
+   *  this account's current devices of that kind. */
+  async cliDevice(a: { account: string; device: unknown }): Promise<Result<string | null>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account)).cliBind(a.device));
+  }
+  /** Whether a command-line device proved itself for a token: what to bind it to, or null. Nothing here is counted for a
+   *  failure: a stranger who knows an account and a device can use nothing up. */
+  async cliProof(a: { account: string; device: unknown; challenge: unknown; sig: unknown }): Promise<Result<string | null>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account)).cliProof(a.device, a.challenge, a.sig, Date.now()));
+  }
+
   // ---- the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), behind e2eOn (DEV only)
 
   /** The account this object was found to be for while it holds no registration (sync off), and its hash. */
@@ -4266,7 +4277,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_cli_used"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }

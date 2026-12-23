@@ -33,6 +33,7 @@ import * as E from "../workspace/e2e/core/index.mjs";
 import { e2eCore } from "../workspace/e2e/core-ready.ts";
 import { EPOCH_ID, SEALED_VOLUME_KEY, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_GENERATION, volumeKeyPutMessage } from "../workspace/e2e/volume-key.mjs";
 import { CLOUD_CHALLENGE, cloudTokenMessage } from "../workspace/e2e/cloud-token.mjs";
+import { CLI_CHALLENGE, cliTokenMessage } from "../workspace/e2e/cli-token.mjs";
 import { verifyStrict } from "../workspace/e2e/core/sealed-prims.mjs";
 
 export const E2E = Object.freeze({
@@ -80,6 +81,12 @@ export const E2E = Object.freeze({
   volumeKeyPutsPerMinute: 60,
   /** devices' proofs for a cloud token a minute, per account: each one checks a signature (a token lasts 15 minutes) */
   cloudProofsPerMinute: 120,
+  /** a command-line device's tokens in cliUsedMs, per device: counted once its signature is good, so nobody else can use
+   * them up */
+  cliTokens: 20,
+  /** how long a used challenge is kept: its two minutes (cloud-route.ts, CLOUD.challengeMs), and one for clocks that
+   * differ */
+  cliUsedMs: 3 * 60_000,
 });
 
 export const E2E_SCHEMA = [
@@ -97,10 +104,12 @@ export const E2E_SCHEMA = [
   // it and its signature, so a device can check who stored a row (and one not kept now could never be added). The table before this one, e2e_volume_keys, replaced wraps in place; no client used it and nothing reads
   // or makes it now)
   "CREATE TABLE IF NOT EXISTS e2e_volume_wraps (vid TEXT NOT NULL, key_gen INTEGER NOT NULL, recipient_kind TEXT NOT NULL, recipient_id TEXT NOT NULL, alg INTEGER NOT NULL, commitment TEXT NOT NULL, sealed BLOB NOT NULL, signer TEXT NOT NULL, sig TEXT NOT NULL, generation TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (vid, key_gen, recipient_kind, recipient_id))",
+  // (command-line devices' challenges that were used, until they would have lapsed anyway: each gives one token)
+  "CREATE TABLE IF NOT EXISTS e2e_cli_used (challenge TEXT PRIMARY KEY, device TEXT NOT NULL, until INTEGER NOT NULL)",
 ];
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
-export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps"]);
+export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_cli_used"]);
 /** How long an expired enrollment session's rows stay, refusing its reuse, before they are swept. */
 const TOMBSTONE_MS = 24 * 3600_000;
 
@@ -497,6 +506,44 @@ export class E2EStore {
     ready();
     const key = await this.currentSigner(id);
     return !!key && (await verifyStrict(key, cloudTokenMessage({ account: this.ctx.account, aud: this.ctx.aud, challenge, signer: id }), s));
+  }
+
+  /** A current device of kind "cli" at the stored head: its key, and what binds a token to that key and the chain's
+   * generation. Null for any other. */
+  private async cli(id: string): Promise<{ key: Uint8Array; bind: string; seq: number } | null> {
+    ready();
+    const st = await this.state();
+    const d = st?.devices.get(id) as { removed: number | null; kind?: unknown; sign?: unknown } | undefined;
+    if (!st || !d || d.removed !== null || d.kind !== "cli" || !(d.sign instanceof Uint8Array)) return null;
+    const h = await crypto.subtle.digest("SHA-256", utf8(["sagebrush.e2e.cli-bind.v1", this.ctx.aud, this.ctx.account, st.generation, id, b64(d.sign)].join("\n")));
+    return { key: d.sign, bind: [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join(""), seq: st.seq };
+  }
+  /** What a command-line device's token must be bound to now, or null if `id` isn't one of this account's. */
+  async cliBind(id: unknown): Promise<string | null> {
+    return typeof id === "string" && ID.test(id) ? ((await this.cli(id))?.bind ?? null) : null;
+  }
+  /**
+   * A command-line device's proof (cli-token.mjs): what its token is bound to, or null if the signature isn't a current
+   * one's or the challenge was used. Whose the challenge is and when it lapses are the caller's to check.
+   */
+  async cliProof(id: unknown, challenge: unknown, sig: unknown, now: number): Promise<string | null> {
+    if (typeof id !== "string" || !ID.test(id) || typeof challenge !== "string" || !CLI_CHALLENGE.test(challenge) || typeof sig !== "string") throw new SyncError("invalid", "send {device, challenge, sig}");
+    const s = unb64(sig);
+    if (s.length !== 64 || b64(s) !== sig) throw new SyncError("invalid", "a signature is 64 bytes, base64url");
+    const c = await this.cli(id);
+    if (!c || !(await verifyStrict(c.key, cliTokenMessage({ account: this.ctx.account, aud: this.ctx.aud, challenge, signer: id }), s))) return null;
+    await this.pause();
+    return this.transaction(() => {
+      for (const q of E2E_SCHEMA) this.sql.exec(q);
+      // (the chain moved during the check: this device may be the one that was removed)
+      if (this.storedSeq() !== c.seq) throw new SyncError("busy", "the key chain moved; try again");
+      this.sql.exec("DELETE FROM e2e_cli_used WHERE until <= ?", now);
+      if (this.sql.exec("SELECT 1 AS x FROM e2e_cli_used WHERE challenge = ?", challenge).toArray().length) return null;
+      const n = Number((this.sql.exec("SELECT COUNT(*) AS n FROM e2e_cli_used WHERE device = ?", id).toArray()[0] as Row).n);
+      if (n >= E2E.cliTokens) throw new SyncError("rate", "too many tokens; wait");
+      this.sql.exec("INSERT INTO e2e_cli_used (challenge, device, until) VALUES (?, ?, ?)", challenge, id, now + E2E.cliUsedMs);
+      return c.bind;
+    });
   }
 
   /** The E2E account id these are made for. */
