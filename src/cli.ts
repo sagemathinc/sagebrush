@@ -190,24 +190,22 @@ function exitCode(c: any): number {
 // A SystemExit's code as CPython reads it (Python/pythonrun.c, #12672): when a class before SystemExit in the
 // exception's MRO defines code or __getattribute__, that is asked (a property, a class attribute, an override);
 // otherwise SystemExit's own member, which is never missing (deleted or never set, it is None: a __getattr__ isn't
-// asked), the status this runtime keeps (exc.code).  If the lookup raises, that kept status, as before: the runtime's
-// lookup doesn't yet model every case CPython's does (super().code, a descriptor-bound __getattribute__, #16428's
-// review), so a raise isn't taken as the program's own.  src/cli.ts, src/exit-status.ts and
+// asked), the status this runtime keeps (exc.$code).  If the lookup raises, the
+// status is the exception itself, written as text, as CPython's; but where a class has its own __getattribute__, that
+// kept status: the runtime doesn't model every descriptor-bound one (#16428's review).  src/cli.ts, src/exit-status.ts and
 // src/notebook-session.ts (the cell's and the kernel's) each have this rule.
 function systemExitCode(exc: any): any {
-  let asked = false;
+  let asked = false, custom = false;
   for (const c of R.typeOf(exc).$mro) {
     if (c === R.T.SystemExit) break;
-    if (c.$dict.get("code") !== undefined || c.$dict.get("__getattribute__") !== undefined) {
-      asked = true;
-      break;
-    }
+    if (c.$dict.get("code") !== undefined) asked = true;
+    if (c.$dict.get("__getattribute__") !== undefined) asked = custom = true;
   }
-  if (!asked) return exc.code;
+  if (!asked) return exc.$code ?? null;
   try {
     return R.getattr(exc, "code");
   } catch {
-    return exc.code;
+    return custom ? (exc.$code ?? null) : exc;
   }
 }
 
@@ -1201,7 +1199,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   if (!interactive && !isatty(0)) R.stdinInput = true;
   const sys = R.importModule("sys");
   sys.argv.length = 0;
-  sys.argv.push(cmd !== null ? "-c" : mod !== null ? mod : file ?? "", ...argv);
+  sys.argv.push(cmd !== null ? "-c" : mod !== null ? "-m" : file ?? "", ...argv);
   const scriptAt = sys.path.length;
   if (file !== null && file !== "-") sys.path.push(dirname(resolve(file)));
   else sys.path.push(process.cwd());
@@ -1382,15 +1380,34 @@ function flushFiles() {
 // itself when a package's __main__ runs, else the module's parent ("" at the top level), which relative imports read;
 // and marked as -m's run, for importlib.resources.files() (markRunByDashM).
 function execModuleAsMain(name: string): any {
-  const found = findModuleSource(name);
+  // (__main__ is there, and sys.argv[0] is "-m", while the packages' __init__s run, as runpy has them)
+  const main = R.newModule("__main__");
+  main.__builtins__ = R.builtins;
+  R.dictSet(R.sysModules, "__main__", main);
+  let found = findModuleSource(name);
+  const leaf = name.split(".").pop();
+  const isPackage = leaf !== "__main__" && (found === null || basename(found[1]) === "__main__.py");
+  if (isPackage) {
+    // (a package runs its __init__ first, #10990, then its __main__, found by its __path__ as that left it)
+    let m: any = null;
+    try {
+      m = R.importModule(name);
+    } catch (e) {
+      // (no such module: said below; an ImportError of the package's own is the program's)
+      const exc = R.toPyExc(e);
+      if (found !== null || !R.typeOf(exc).$mro.includes(R.T.ModuleNotFoundError) || exc.name !== name) throw e;
+    }
+    // (a mounted package's __main__ isn't in every registry's list of its modules)
+    if (m !== null) found = (m.__path__ === undefined ? null : findModuleSource(`${name}.__main__`)) ?? (found !== null && !existsSync(found[1]) ? found : null);
+  }
   if (found === null) {
-    R.stderr.write(`pyjs: No module named ${name}\n`);
+    const bare = isPackage && R.sysModules.$m.get(name)?.__path__ !== undefined;
+    R.stderr.write(`pyjs: No module named ${bare ? `${name}.__main__; '${name}' is a package and cannot be directly executed` : name}\n`);
     throw R.T.SystemExit(1);
   }
   R.importModule("sys").argv[0] = found[1];
-  const ranMain = basename(found[1]) === "__main__.py" && name.split(".").pop() !== "__main__";
-  const pkg = ranMain ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
-  return execModule(found[0], found[1], "__main__", false, undefined, markRunByDashM, undefined, pkg);
+  const pkg = isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
+  return execModule(found[0], found[1], "__main__", false, undefined, markRunByDashM, undefined, pkg, main);
 }
 
 // (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine

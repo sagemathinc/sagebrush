@@ -760,12 +760,18 @@ class Convert {
         parts.push({
           expr: this.expr(v.value),
           conv: v.conversion >= 0 ? String.fromCharCode(v.conversion) : null,
-          spec: v.format_spec ? this.fparts(v.format_spec.values) : null,
+          spec: v.format_spec ? this.specParts(v.format_spec) : null,
           text: "",
         });
       } else this.unsupported(v, v._type);
     }
     return parts;
+  }
+
+  // (a format spec: a JoinedStr, or, where a "\N{...}" escape made its literal parts one, the Constant CPython's parser
+  // gives there)
+  specParts(spec: any): A.FPart[] {
+    return this.fparts(spec._type === "JoinedStr" ? spec.values : [spec]);
   }
 
   // A t-string: string.templatelib.Template's strings and, between them,
@@ -783,7 +789,7 @@ class Convert {
       else {
         args.push(str(text), this.expr(v.value), str(v.str),
           v.conversion >= 0 ? str(String.fromCharCode(v.conversion)) : { k: "Const", line, value: { t: "None" } },
-          v.format_spec ? { k: "FString", line, parts: this.fparts(v.format_spec.values) } : str(""));
+          v.format_spec ? { k: "FString", line, parts: this.specParts(v.format_spec) } : str(""));
         text = "";
       }
     }
