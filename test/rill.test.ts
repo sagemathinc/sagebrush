@@ -2069,7 +2069,7 @@ now = ['grepl("(a+)+$", %s)' % x, 'sub("a?(ab)?", %s, "a")' % x, 'gsub("(a)\\\\\
 later = ['p <- "(a*)*"; grepl(p, %s)' % x, 'grepl("(?=(?:a|a){30}c)", {cat("ran"); strrep("a", 40)}, perl = TRUE)',
          'gsub("([a-z]+[0-9])+", "", {cat("ran"); strrep("x", 1e5)})', 'grepl("(a{255}){255}b", {cat("ran"); strrep("a", 1e6)})',
          'strsplit({cat("ran"); strrep("a", 63000)}, "^(.*[xy])?", perl = TRUE)', 'grepl("[ab]{1,60}\\\\\\\\b", {cat("ran"); strrep("a", 1e6)})',
-         'cat("ran"); P <- paste(rep(paste0(c(letters, LETTERS, 0:9), "?", collapse = ""), 3), collapse = ""); strsplit("a", c("a", paste0(P, 1:20)))', 'sub("(b|c|cc)(b|c|cc)", "-", {cat("ran"); "bccc"})', 'strsplit({cat("ran"); "aaba"}, "(b|a.a?)a*")',
+         'cat("ran"); P <- paste(rep(paste0(c(letters, LETTERS, 0:9), "?", collapse = ""), 4), collapse = ""); strsplit("a", c("a", paste0(P, 1:20)))', 'sub("(b|c|cc)(b|c|cc)", "-", {cat("ran"); "bccc"})', 'strsplit({cat("ran"); "aaba"}, "(b|a.a?)a*")',
          'i <- TRUE; regexpr("a", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "(a*)*"))' % x + '; strsplit(c("a", "b"), c("b", "(a*)*"))',
          'grepl(paste0(strrep("(?:b|c|d|)", 100), "Q"), {cat("ran"); rep("", 1e6)}, perl = TRUE)', 'f <- factor(rep("bb", 3), levels = c("bb", "é")); cat("ran"); grepl("\\\\\\\\W{2}", f)',
          'grepl("(a", {cat("ran"); factor(c("a", "a"))})', 'grep("(a", {cat("ran"); factor(c("a", "a"))}, perl = TRUE)']
