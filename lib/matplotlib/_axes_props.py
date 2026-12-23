@@ -23,8 +23,8 @@ def _margin(ax, a, m):
             and (ax._opts.get(a + "scale") == "log" or ax._opts.get(a + "autoscale_empty")):
         # (a view autoscaled from no data stays as it is, as matplotlib's: a log axis's is made when its scale is set)
         ax._opts["_" + a + "view"] = tuple(sorted(ax._xlim() if a == "x" else ax._ylim()))
-    ax._opts[a + "margin"] = float(m)
     ax._request(a)
+    ax._opts[a + "margin"] = float(m)
     ax._opts[a + "autoscale_empty"] = True  # (autoscaled without data too, as matplotlib's)
 
 
@@ -41,22 +41,47 @@ def _inverted(ax, a, v):
         getattr(ax, "invert_%saxis" % a)()
 
 
+def _shown(ax, a):
+    """the view of the a axis before autoscaling was last asked for, not read since: matplotlib's viewLim"""
+    was = ax.__dict__.get("_seen", {}).get(a)
+    if was is None:
+        return (0.0, 1.0)
+    now = [(g, g._prims, g._opts) for g, _, _ in was]
+    try:
+        for g, g._prims, g._opts in was:
+            pass
+        r = ax._panel().ranges(500, 400)
+    finally:
+        for g, g._prims, g._opts in now:
+            pass
+    return r[:2] if a == "x" else r[2:4]
+
+
 def _autoscale(ax, a, v):
     # (the flag alone, as matplotlib's set_autoscalex_on: the view stays until something asks for autoscaling; None
     # changes nothing)
+    # (seen before any is set, which would read the other axis: one with nothing asked for as it is, another as it was)
+    asked = [b for b in a if ax._pending(b)]
+    r = ax._panel().ranges(500, 400) if v is not None and not v and len(asked) < len(a) else None
     for b in a:
         if v is None or bool(v) == ax._autoscale_on(b):
             continue
-        o, i, pending = ax._opts, 0 if b == "x" else 2, ax._pending(b)
+        o, pending = ax._opts, b in asked
         if not v:
             # (data not looked at since the view was last read: that view kept, 0 to 1 if none was)
-            lim = ax.__dict__.get("_seen", None if o.get(b + "scale") == "log" else (0.0, 1.0) * 2) if pending else None
-            lim = lim[i:i + 2] if lim else ax._xlim() if b == "x" else ax._ylim()
+            if pending:
+                if o.get("_" + b + "view_auto"):
+                    o[b + "autoscale_empty"] = True  # (autoscaled from no data, once it is on again)
+                lim = _shown(ax, b)
+            else:
+                lim = r[:2] if b == "x" else r[2:4]
             o[b + "min"], o[b + "max"] = lim
             o["_" + b + "fixed"] = o["_" + b + "off"] = True
             for k in (b + "invert", "_" + b + "auto_kept", "_" + b + "view", "_" + b + "view_auto"):
                 o.pop(k, None)
         elif pending:
+            if None not in (o.get(b + "min"), o.get(b + "max")):
+                o[b + "invert"] = bool(o[b + "max"] < o[b + "min"])
             for k in (b + "min", b + "max", "_" + b + "fixed", "_" + b + "off", "_" + b + "auto_kept"):
                 o.pop(k, None)
         else:

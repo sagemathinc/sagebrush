@@ -3844,22 +3844,26 @@ class Axes:
         """whether an Axes sharing the a axis has asked for an autoscale not yet read (matplotlib's stale view)"""
         return any(g.__dict__.get("_areq_" + a, 0) > g.__dict__.get("_aread_" + a, 0) for g in self._group(a))
 
+    def _add_collection(self, p):
+        self._look("xy")  # (matplotlib's add_collection reads the view before it widens the data limits)
+        return self._add(p)
+
     def _request(self, *axes):
         """an autoscale asked of this Axes on these axes (matplotlib's _request_autoscale_view): the shared view
         computed again by its next reader"""
         for a in axes:
+            if not self._pending(a) and len(self._axis_names) == 2:
+                # (what the view until then is made of: it stays if autoscaling is turned off before it is read again,
+                # _axes_props._shown)
+                was = [(g, list(g._prims), {k: list(v) if type(v) is list else v for k, v in g._opts.items()})
+                       for g in self._group(a)]
+                for g in self._group(a):
+                    g.__dict__.setdefault("_seen", {})[a] = was
+        for a in axes:
             self.__dict__["_areq_" + a] = self.__dict__.get("_areq_" + a, 0) + 1
 
     def _add(self, p, scalex=True, scaley=True, request=True):
-        if request and p.kind not in ("text", "arrow"):
-            self._flush_datalim(scalex, scaley)  # (new data asks to autoscale: update_datalim's limits seen then)
-            st = self.__dict__.setdefault("_stale_view", set())
-            if scalex:
-                st.add("x")
-            if scaley:
-                st.add("y")
-        self._prims.append(p)
-        # (request False, add_patch's: no autoscaling asked for, as matplotlib's; the limits take the shape at the next
+        # (autoscaling asked for; request False, add_patch's: not, as matplotlib's; the limits take the shape at the next
         # request)
         if request and p.kind == "axline":
             # (matplotlib's axvline/axhline request autoscaling of their own axis only, and only for a value outside
@@ -3868,6 +3872,14 @@ class Axes:
                 self._request("x" if p.vertical else "y")
         elif request and p.kind not in ("text", "arrow"):
             self._request(*[a for a, on in (("x", scalex), ("y", scaley)) if on])
+        if request and p.kind not in ("text", "arrow"):
+            self._flush_datalim(scalex, scaley)  # (new data asks to autoscale: update_datalim's limits seen then)
+            st = self.__dict__.setdefault("_stale_view", set())
+            if scalex:
+                st.add("x")
+            if scaley:
+                st.add("y")
+        self._prims.append(p)
         if p.kind in ("text", "arrow"):
             # (text and annotations aren't data: no autoscaling asked for, as matplotlib's)
             return p
@@ -3919,6 +3931,13 @@ class Axes:
         if self._has_data(a) or initial or self._opts.get("_" + a + "view_auto"):
             self._opts.pop("_" + a + "view", None)
             self._opts.pop("_" + a + "view_auto", None)
+
+    def _look(self, axes):
+        """the view of these axes read now (its autoscale asked for made), as a limit read does"""
+        for a in axes:
+            self._stale(a)
+        for a in axes:
+            self._settle(a)
 
     def _settle(self, a=None):
         """a read of the view (the limits, ticks, a draw), of both axes when a is None, as matplotlib's
@@ -4667,7 +4686,7 @@ class Axes:
                    headwidth=head[0], headlength=head[1], headaxislength=head[2], minshaft=head[3], minlength=head[4],
                    single=single and scale_units is None and angles != "xy")
         p.swatch = swatch
-        art = _Artist(self._add(p), "quiver.Quiver")
+        art = _Artist(self._add_collection(p), "quiver.Quiver")
         art.N, art.scale, art.width = n, scale_v if scale is None else scale, width_v if width is None else width
         art.X, art.Y, art.XY = X, Y, np.column_stack((X, Y))
         # (U and V flattened, copies, a masked value 1, as matplotlib's)
@@ -5102,7 +5121,7 @@ class Axes:
                 warnings.warn("No data for colormapping provided via 'c'. Parameters %s will be ignored"
                               % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
         from matplotlib._live import _PathCollection, _recolors
-        art = _PathCollection(self._add(p), value_array, *(mapped_by or (None, None)))
+        art = _PathCollection(self._add_collection(p), value_array, *(mapped_by or (None, None)))
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
@@ -5643,7 +5662,7 @@ class Axes:
             g = _given_rgba(given)
             # (numpy floats, as a collection's facecolors are an array)
             p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
-        a = _FillBetween(self._add(p), "collections.FillBetweenPolyCollection")
+        a = _FillBetween(self._add_collection(p), "collections.FillBetweenPolyCollection")
         a._rings = rings
         return a
 
@@ -5765,10 +5784,11 @@ class Axes:
         margins."""
         self._flush_datalim(scalex, scaley)
         stale = self.__dict__.get("_stale_view", set())
-        if scalex:
-            stale.discard("x")
-        if scaley:
-            stale.discard("y")
+        for a, on in (("x", scalex), ("y", scaley)):
+            if on:
+                stale.discard(a)
+                if self._autoscale_on(a):
+                    self._look(a)
 
     @property
     def axison(self):
@@ -7181,7 +7201,7 @@ class Axes:
                 if not (xlog and ylog):
                     now = (xs if xlog else x0, ys if ylog else y0, xlog, ylog)
                 place, idx = now, bands(*now)
-                prim.x0, prim.y0 = now[:2]
+                prim.x0, prim.y0 = prim.options["first_col_x"], _ = now[:2]
                 cs._stale = True
             if cs._stale:
                 prim.href, cs._stale = url(), False
@@ -7190,6 +7210,7 @@ class Axes:
         # (the grid's edges sticky, the limits those of all the data, as matplotlib's)
         self._opts.setdefault("_xsticky", []).extend((x0, x1))
         self._opts.setdefault("_ysticky", []).extend((y0, y1))
+        self._look([a for a in "xy" if self._autoscale_on(a)])  # (autoscaled to at once, as matplotlib's ContourSet)
         cs._ax = self
         return cs
 
@@ -7373,7 +7394,7 @@ class Axes:
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
         p = self._panel()
-        r = self._seen = p.ranges(500, 400)  # (the views as last read, both axes')
+        r = p.ranges(500, 400)
         return (r[0], r[1])
 
     def _ylim(self):
@@ -7386,7 +7407,7 @@ class Axes:
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
         p = self._panel()
-        r = self._seen = p.ranges(500, 400)
+        r = p.ranges(500, 400)
         return (r[2], r[3])
 
     def set_xscale(self, s, **kw):
@@ -7415,8 +7436,6 @@ class Axes:
             # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
             # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
             self._mark_read()
-            if not self._has_data("x"):
-                self._seen = self._panel().ranges(500, 400)  # (the view its new scale gives it)
         self._sync("x")
 
     def set_yscale(self, s, **kw):
@@ -7445,8 +7464,6 @@ class Axes:
             # (and that autoscale reads the view (viewLim), which takes every autoscale pending on both axes of the
             # Axes sharing them, as matplotlib's _unstale_viewLim: nothing is left pending for a later join)
             self._mark_read()
-            if not self._has_data("y"):
-                self._seen = self._panel().ranges(500, 400)  # (the view its new scale gives it)
         self._sync("y")
 
     def get_xscale(self):
@@ -7891,6 +7908,7 @@ class Axes:
                     # them first)
                     if arg != "tight":
                         set_aspect(self, "equal", "box")
+                    self._look([a for a in "xy" if self._autoscale_on(a)])
                     self.autoscale(False)
                 elif arg == "square":
                     # (square limits set, for every Axes sharing them, as matplotlib's set_xlim; emit= passed on)
@@ -7961,6 +7979,7 @@ class Axes:
             if p.__dict__.get("_patch") is not None:
                 p._patch.axes = None
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
+        self.__dict__.pop("_seen", None)
         for a in self.__dict__.pop("_live_artists", ()):
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         # (a pie's frame stays off (matplotlib's frameon, which cla keeps); the ticks are drawn again)
@@ -8799,7 +8818,7 @@ class Figure:
         # (projection='3d': mpl_toolkits.mplot3d's Axes3D, a new one each time, as matplotlib's add_subplot; from
         # plt.subplot (_reuse) the one already there when it is a 3-D one)
         reuse = kw.pop("_reuse", False)
-        given = kw.get("projection") is not None or bool(kw.get("polar"))
+        given = "projection" in kw or "polar" in kw
         cls = _projection_class(kw, "add_subplot")
         # (cls None: no projection asked for, so the Axes already at that place, of either kind, as before)
         if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
@@ -8813,7 +8832,7 @@ class Figure:
         for a in self.axes:
             # (with properties: a new Axes over the one there, as matplotlib's; plt.subplot's own when it was made
             # with the same, by plt.subplot or add_subplot, not by subplots, which gives them more)
-            if a._rect == rect and ((not kw and not given) or (type(a) is cls and (
+            if a._rect == rect and getattr(a, "_bounds", None) is None and ((not kw and not given) or (type(a) is cls and (
                     a.__dict__.get("_made_with") == kw if reuse else not kw and cls is Axes))):
                 return a
         # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
@@ -10065,7 +10084,7 @@ def figure(num=None, figsize=None, dpi=None, facecolor=None, **kw):
                 f.clear()
             return f
     f = Figure(figsize, dpi, facecolor, **({"edgecolor": kw["edgecolor"]} if kw.get("edgecolor") is not None else {}))
-    f._label = kw.get("label", "")
+    f.set_label(kw.get("label", ""))
     if label:
         f._label = label
     _activate(f, num)
@@ -10111,7 +10130,7 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
         from matplotlib._figures import refuse_existing
         refuse_existing(num, "subplots")
     sharex, sharey = _share_mode(sharex, "sharex"), _share_mode(sharey, "sharey")
-    fig = figure(num, figsize, dpi, facecolor, **{k: kw[k] for k in ("edgecolor", "clear", "label") if kw.get(k) is not None})
+    fig = figure(num, figsize, dpi, facecolor, **{k: kw[k] for k in ("edgecolor", "clear", "label") if k in kw and (kw[k] is not None or k == "label")})
     # (subplot_kw: the properties each Axes is made with, projection='3d' for a 3-D one; its sharex and sharey are
     # subplots' own)
     proj = {k: v for k, v in (kw.get("subplot_kw") or {}).items() if k not in ("sharex", "sharey")}

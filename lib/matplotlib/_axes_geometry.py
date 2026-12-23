@@ -584,11 +584,16 @@ def autoscale(ax, enable, axis, tight=None):
     # (autoscaling again gives matplotlib's once-per-autoscale warnings again, of the axes autoscaled)
     from matplotlib.pyplot import _unwarn
     _unwarn(ax, "xy" if axis == "both" or enable is None else axis)
+    if enable is False:
+        # (the view as it is, not read, this Axes' autoscaling alone off: the others sharing the axis still autoscale it,
+        # as matplotlib's flag is each Axes' own; their view is this one's again when they autoscale)
+        from matplotlib._axes_props import _autoscale
+        return _autoscale(ax, "xy" if axis == "both" else axis, False)
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
     # (tight is set before the views are read: a view still pending is computed lazily in matplotlib, so with the
     # _tight given here (no rounding to the ticks or decades))
-    if tight is not None and enable is not False:
+    if tight is not None:
         ax._opts["_tight"] = bool(tight)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
     # (reads matplotlib's autoscale doesn't make: a sibling's limits set apart left as they are, Axes._settle)
@@ -611,18 +616,15 @@ def autoscale(ax, enable, axis, tight=None):
         if axis not in ("both", a) and enable is not None:
             continue
         group = ax._group(a)
-        if tight and enable is not False:
+        ax._request(a)
+        if tight:
             # (this Axes' margin, as matplotlib's; a shared axis autoscales with the margins of the Axes that asked)
             ax._opts[a + "margin"] = 0.0
-        if tight is not None and enable is not False:
-            ax._opts["_tight"] = bool(tight)  # (matplotlib's _tight: no rounding of the view to its ticks)
-        if enable is not False:
-            ax._request(a)
-            for g in group:
-                g.__dict__["_mfrom_" + a] = ax
+        for g in group:
+            g.__dict__["_mfrom_" + a] = ax
         if enable is None and ax._opts.get("_" + a + "fixed"):
             continue
-        if (enable or enable is None) and any(g._opts.get("_" + a + "fixed") for g in group if g is not ax):
+        if any(g._opts.get("_" + a + "fixed") for g in group if g is not ax):
             # (another Axes sharing the axis keeps its limits: this one autoscales again, and the view is autoscaled
             # when first read, by the Axes read, as matplotlib's lazy autoscale_view)
             for k in ("_" + a + "fixed", "_" + a + "off", "_" + a + "auto_kept"):
@@ -638,53 +640,29 @@ def autoscale(ax, enable, axis, tight=None):
             for g in group:
                 g._opts["_" + a + "stale"] = True
             continue
-        if enable or enable is None:
-            # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
-            lo, hi = views[a]
-            # (a view only autoscaling made, never set: matplotlib computes it once, lazily, so with tight's margins;
-            # a log axis's was made when its scale was set, as matplotlib's set_xscale autoscales it then)
-            unset = auto_made[a] or (
-                ax._opts.get("_" + a + "view") is None and ax._opts.get(a + "min") is None
-                and ax._opts.get(a + "max") is None and ax._opts.get(a + "scale") != "log"
-                and not ax._opts.get(a + "invert"))
-            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off",
-                      "_" + a + "auto_kept"):
-                ax._opts.pop(k, None)
-            ax._opts[a + "invert"] = bool(hi < lo)
-            if not ax._has_data(a):
-                # (no data: a view set before kept, as matplotlib's mutated viewLim; the initial 0 to 1, or a view
-                # only this autoscaling made, autoscaled from nothing finite: -0.05 to 0.05 and the margins, a view
-                # that stays one autoscaling made, as matplotlib computes it once, lazily)
-                if (lo, hi) == (0.0, 1.0) or unset:
-                    from _graphics import _mpl_autoscale
-                    m = ax._opts.get(a + "margin")
-                    lo, hi = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
-                    ax._opts[a + "invert"] = False
-                    ax._opts["_" + a + "view_auto"] = True
-                ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
-        elif enable is False:
-            # (the view as it is, its direction in the limits: no invert flag
-            # left to turn them again; not a read either, as above)
-            _SETTLE_OFF[0] += 1
-            marks = {(id(g), k): (g, g.__dict__.get(k)) for b in ("x", "y") for g in ax._group(b)
-                     for k in ("_aread_x", "_aread_y")}
-            try:
-                lo, hi = ax._xlim() if a == "x" else ax._ylim()
-            finally:
-                _SETTLE_OFF[0] -= 1
-                for (_, k), (g, v) in marks.items():
-                    if v is None:
-                        g.__dict__.pop(k, None)
-                    else:
-                        g.__dict__[k] = v
-            ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
-            ax._opts["_" + a + "fixed"] = True
-            ax._opts.pop(a + "invert", None)
-            ax._opts.pop("_" + a + "auto_kept", None)
-            # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
-            # flag is each Axes' own; their view is this one's again when they autoscale)
-            ax._opts["_" + a + "off"] = True
-            continue
+        # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
+        lo, hi = views[a]
+        # (a view only autoscaling made, never set: matplotlib computes it once, lazily, so with tight's margins;
+        # a log axis's was made when its scale was set, as matplotlib's set_xscale autoscales it then)
+        unset = auto_made[a] or (
+            ax._opts.get("_" + a + "view") is None and ax._opts.get(a + "min") is None
+            and ax._opts.get(a + "max") is None and ax._opts.get(a + "scale") != "log"
+            and not ax._opts.get(a + "invert"))
+        for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off",
+                  "_" + a + "auto_kept"):
+            ax._opts.pop(k, None)
+        ax._opts[a + "invert"] = bool(hi < lo)
+        if not ax._has_data(a):
+            # (no data: a view set before kept, as matplotlib's mutated viewLim; the initial 0 to 1, or a view
+            # only this autoscaling made, autoscaled from nothing finite: -0.05 to 0.05 and the margins, a view
+            # that stays one autoscaling made, as matplotlib computes it once, lazily)
+            if (lo, hi) == (0.0, 1.0) or unset:
+                from _graphics import _mpl_autoscale
+                m = ax._opts.get(a + "margin")
+                lo, hi = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
+                ax._opts[a + "invert"] = False
+                ax._opts["_" + a + "view_auto"] = True
+            ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         ax._sync(a)
 
 

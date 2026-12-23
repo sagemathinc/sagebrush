@@ -1,0 +1,72 @@
+# What the view is when autoscaling is turned off before it is read (the one last shown), contours on reversed log axes and
+# of arrays changed afterwards, and what plt.subplot and figure labels find. test/mpl_wrong_5_view_cases.out is what
+# Matplotlib 3.11.1 prints.
+import io, warnings
+import matplotlib; matplotlib.use("agg")
+import matplotlib.pyplot as P, numpy as np
+r = lambda v: tuple(round(float(x), 4) + 0. for x in v)
+def val(n, f):
+    try: v = f()
+    except Exception as e: v = type(e).__name__ + ": " + str(e)[:120]
+    P.close("all"); print(n, v)
+sv = lambda a: a.figure.savefig(io.BytesIO()); off = lambda a: a.set(autoscale_on=False); on = lambda a: a.set(autoscale_on=True)
+offx = lambda a: a.set(autoscalex_on=False)
+p1 = lambda a: a.plot([2, 6], [4, 12]); p2 = lambda a: a.plot([10, 20], [30, 40])
+cf = lambda a: a.contourf([[0, 1], [2, 3]], extent=(2, 6, 4, 12)); im = lambda a: a.imshow([[1, 2], [3, 4]]); gx = lambda a: a.get_xlim(); gy = lambda a: a.get_ylim()
+sx = lambda a: a.set_xlim(3, 5); sxa = lambda a: a.set_xlim(3, 5, auto=True); sxn = lambda a: a.set_xlim(3, 5, auto=None); iv = lambda a: a.invert_xaxis(); lg = lambda a: a.set_xscale("log"); cl = lambda a: a.cla()
+tl = lambda a: a.figure.tight_layout(); mg = lambda a: a.set(xmargin=.3); tk = lambda a: a.set_xticks([0, 30]); br = lambda a: a.bar([1, 2], [3, 4]); at = lambda a: a.axis("tight"); ao = lambda a: a.axis("off"); av = lambda a: a.autoscale(); eq = lambda a: a.set_aspect("equal"); sc = lambda a: a.scatter([1, 5], [2, 9])
+T = dict(cf=cf, cf_p=(cf, p2), cf_im=(cf, im), p_cf=(p1, cf), p_sv_p=(p1, sv, p2), p_gx_p=(p1, gx, p2), p_p=(p1, p2), im=im, im_p=(im, p2), sx_p=(sx, p2), sxa_p=(sxa, p2), sxn_p=(sxn, p2), p_sxa_p=(p1, sxa, p2), iv_p=(p1, iv, p2), lg_p=(p1, lg, p2), p_lg_sv=(p1, lg, sv, p2), cl_p=(p1, gx, cl, p2), cl=(p1, gx, cl), sv_cl=(p1, sv, cl, p2), tl_p=(p1, tl, p2), mg_p=(p1, gx, mg), tk_p=(p1, gx, tk), tk_p2=(p1, tk, p2), br_sv=(br, sv, p2), at_p=(p1, at, p2), av_p=(p1, av, p2), av_g=(p1, gx, av), eq_sv=(p1, eq, sv, p2), sc_sv=(sc, sv, p1), cf_mg=(cf, mg), cf_lg=(cf, lg), lg_cf=(lg, cf), sv0=(sv, p1), gy_p=(p1, gy, p2), cf2=(cf, lambda a: a.contourf([[0, 1], [2, 3]], extent=(0, 9, 0, 9))), sx_cf=(sx, cf), off_cf=(off, cf, on), cf_off_on=(cf, off, on, p2), text=(p1, sv, lambda a: a.text(50, 50, "a")), xl=(p1, gx, lambda a: a.axvline(30)), sy=(p1, lambda a: a.set_ylim(0, 1), p2))
+for k, st in T.items():
+    for w, o in (("xy", off), ("x", offx)):
+        def go():
+            a = P.gca()
+            for s in (st if isinstance(st, tuple) else (st,)): s(a)
+            o(a); return r(a.get_xlim()), r(a.get_ylim())
+        val("f %s %s" % (k, w), go)
+        def go2(): x = go2.a = P.gca(); [s(x) for s in (st if isinstance(st, tuple) else (st,))]; o(x); p2(x); on(x); return r(x.get_xlim()), r(x.get_ylim())
+        val("g %s %s" % (k, w), go2)
+def sh(*steps):
+    f, (a, b) = P.subplots(1, 2, sharex=True)
+    for s in steps: s(a, b)
+    return r(a.get_xlim()), r(b.get_xlim())
+A = lambda g: (lambda a, b: g(a)); B = lambda g: (lambda a, b: g(b))
+for i, st in enumerate(((A(cf), A(offx)), (A(cf), B(offx)), (A(p1), B(gx), B(p2), A(offx)), (A(p1), A(gx), A(p2), B(offx)), (A(p1), A(sv), B(p2), A(offx)), (A(p1), B(cf), A(p2), A(offx)), (A(p1), B(sx), A(p2), A(offx)), (A(p1), B(sxa), A(p2), A(offx)), (A(p1), B(sxa), A(p2), B(offx)), (A(im), B(p2), B(offx)), (A(im), B(p2), A(offx)))):
+    val("sh %d" % i, lambda: sh(*st))
+K = dict(p1=p1, p2=p2, av=av, gx=gx, sc=sc, off=off, offx=offx, ax=lambda a: a.axvline(-4), avf=lambda a: a.autoscale(False))
+def two(names):
+    f, axs = P.subplots(1, 2, sharex=True, sharey=True)
+    for n in names: K[n[1:]](axs[int(n[0])])
+    return [r(b.get_xlim()) + r(b.get_ylim()) for b in axs]
+for q in ("1sc 0av 0ax 1avf","1sc 0ax 1avf","1sc 0av 0ax 1off","1sc 0av 1p2 1avf","1sc 0ax 1offx","1sc 1gx 0p2 1offx 0gx","1sc 0p2 1off 0gx","1sc 0sc 1off","0sc 0ax 1off","1sc 0av 1off","0p1 0ax 1avf 1p2","0p1 1avf 0p2","1avf 0p1 0gx","0p1 0gx 0av 0ax 1avf","0p1 0gx 0ax 1avf","0p1 0p2 1avf"):
+    val("two " + q, lambda: two(q.split()))
+avf = K["avf"]
+for k, st in dict(pl=(p1, avf), sv=(p1, sv, p2, avf), none=(av, avf, on), lines=(cf, lambda a: a.axhline(50), off, on), tight=(p1, at, p2), inv=(p1, iv, p2, avf)).items():
+    val("autoscale False " + k, lambda: (lambda a: ([s(a) for s in st], r(a.get_xlim()), r(a.get_ylim())))(P.gca())[1:])
+def px(setup, args, cols=(.05, .3, .7, .95), rows=(.05, .5, .95), mut=None, **k):
+    a = P.figure(figsize=(4, 4), dpi=100).add_axes([0, 0, 1, 1]); a.contourf(*args, colors=["red", "blue", "lime"][:len(k["levels"]) - 1], **k); setup(a)
+    if mut: mut()
+    b = io.BytesIO(); a.figure.savefig(b); b.seek(0); q = P.imread(b)
+    return " ".join("%02x%02x%02x" % tuple(int(round(float(c) * 255)) for c in q[min(399, int(400 * y)), int(400 * x)][:3]) for y in rows for x in cols), r(a.get_xlim()), r(a.get_ylim())
+z = np.array([np.arange(101.)] * 11); zy = np.array([np.arange(101.)] * 11).T
+for n, l1, l2 in (("inv", 100, 1), ("fwd", 1, 100), ("inv part", 60, 5)):
+    for e in ((0, 100, 0, 10), (1, 100, 0, 10), (-5, 100, 0, 10), None, (100, 0, 0, 10)):
+        val("p x %s %s" % (n, e), lambda: px(lambda a: (a.set_xscale("log"), a.set_xlim(l1, l2)), (z,), levels=[0, 19, 50, 100], extent=e))
+    for e in ((0, 10, 0, 100), (0, 10, 1, 100), None):
+        val("p y %s %s" % (n, e), lambda: px(lambda a: (a.set_yscale("log"), a.set_ylim(l1, l2)), (zy,), levels=[0, 19, 50, 100], extent=e))
+    val("p xy %s" % n, lambda: px(lambda a: (a.set_xscale("log"), a.set_xlim(l1, l2), a.set_yscale("log"), a.set_ylim(l1, l2)), (z[:, :11] * 5 + zy[:11] * 5,), levels=[0, 19, 50, 100], extent=(0, 100, 0, 100)))
+val("p back", lambda: px(lambda a: (a.set_xscale("log"), a.set_xlim(100, 1), a.figure.savefig(io.BytesIO()), a.set_xscale("linear"), a.set_xlim(100, 0)), (z,), levels=[0, 19, 50, 100], extent=(0, 100, 0, 10)))
+def mut(which, first):
+    x, y, zz, lv = np.arange(1., 101.), np.arange(1., 12.), np.array([np.arange(1., 101.)] * 11), np.array([1., 5, 30, 100])
+    if which == "x2": x, y = np.meshgrid(x, y)
+    def m():
+        if which in "x2": x[...] = x * 10
+        if which in "yx2": y[...] = y * 10
+        if which == "z": zz[...] = zz * 3
+        if which == "l": lv[...] = lv * 2
+    lx = lambda a: (a.set_xscale("log"), a.set_yscale("log"))
+    return px((lambda a: (m(), lx(a))) if first else lx, (x, y, zz), mut=None if first else m, levels=lv)
+for w in ("x", "y", "z", "l", "x2"):
+    for q in (0, 1): val("mut %s %d" % (w, q), lambda: mut(w, q))
+val("lab", lambda: (P.figure(label=3), P.get_figlabels(), P.figure("3").number, P.gcf().get_label())[1:]); val("lab none", lambda: (P.subplots(label=None), P.get_figlabels())[1]); val("lab f", lambda: (P.figure(label=None), P.get_figlabels())[1]); val("lab set", lambda: (P.figure().set_label(5), P.get_figlabels())[1])
+val("full", lambda: (lambda f: (lambda a: (a.set_title("c"), (lambda b: (a is b, len(f.axes), b.get_title()))(P.subplot(111, title="A")))[1])(f.add_axes([0, 0, 1, 1], title="A")))(P.figure()))
+val("full2", lambda: (lambda f: (lambda a: P.subplot(111) is a)(f.add_axes([0, 0, 1, 1])))(P.figure())); val("proj none", lambda: (lambda a: P.subplot(111, projection=None) is a)(P.subplots()[1])); val("proj none2", lambda: (lambda a: P.subplot(111, projection=None) is a)(P.subplot(111)));  val("proj none3", lambda: (lambda a: P.subplot(111, projection=None) is a)(P.subplot(111, projection=None)))

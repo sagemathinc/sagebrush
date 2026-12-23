@@ -339,7 +339,7 @@ def contour_grid(X, Y, shape, origin, extent):
     if ny < 2 or nx < 2:
         raise TypeError("Input z must be at least a (2, 2) shaped array, but has shape %r" % (tuple(shape),))
     if X is not None:
-        X, Y = np.asarray(X, dtype=float), np.asarray(Y, dtype=float)
+        X, Y = np.array(X, dtype=float), np.array(Y, dtype=float)  # (copies: read again when drawn)
         if X.ndim != Y.ndim:
             raise TypeError("Number of dimensions of x (%d) and y (%d) do not match" % (X.ndim, Y.ndim))
         if X.ndim == 1:

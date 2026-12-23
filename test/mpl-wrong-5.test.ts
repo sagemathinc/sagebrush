@@ -11,6 +11,11 @@ test("bar(log=), an Axes' properties where it is made, figure(num=), plot(drawst
   assert.deepEqual(got.trimEnd().split("\n"), readFileSync(join(TEST, "mpl_wrong_5_cases.out"), "utf8").trimEnd().split("\n"));
 });
 
+test("the view kept when autoscaling is turned off, contours on reversed log axes and of arrays changed later, as Matplotlib 3.11.1's", () => {
+  const got = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), join(TEST, "mpl_wrong_5_view_cases.py")], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  assert.deepEqual(got.trimEnd().split("\n"), readFileSync(join(TEST, "mpl_wrong_5_view_cases.out"), "utf8").trimEnd().split("\n"));
+});
+
 test("what is not supported among them is refused by name, never drawn as something else", () => {
   const got = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", `
 import matplotlib.pyplot as plt
