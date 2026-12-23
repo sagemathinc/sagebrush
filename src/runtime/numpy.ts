@@ -2350,6 +2350,11 @@ function boolScalarIndex(k: any): boolean | undefined {
   if (k !== null && typeof k === "object" && typeof k.$npscalar === "boolean") return k.$npscalar;
   return undefined;
 }
+// (a list, tuple or range indexing a flat iterator, as an index array)
+function flatSeqIndex(k: any): NDArray {
+  const r = fromPy(k);
+  return r.size === 0 && !r.dt.isInt && r.dt.kind !== "b" ? new NDArray(D.int64, new D.int64.ctor(0), r.shape.slice(), r.shape.map(() => 0)) : r;
+}
 const BAD_INDEX = "only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices";
 const invalidIndex = () => raise(T.IndexError, BAD_INDEX);
 
@@ -3154,7 +3159,7 @@ class FlatIter {
       shape = [count];
       visit = take => loop1(shape, [step], start, take);
     } else if (isSeq(key) || (key instanceof NDArray && key.ndim)) {
-      let idx = key instanceof NDArray ? key : seqIndex(key);
+      let idx = key instanceof NDArray ? key : flatSeqIndex(key);
       if (idx.dt.kind === "b") {
         if (!(key instanceof NDArray)) boolError();
         if (idx.ndim > 1) tooMany(idx.ndim);

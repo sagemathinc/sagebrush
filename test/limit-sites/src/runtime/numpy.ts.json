@@ -719,11 +719,6 @@
   "owner": "NumPy shim",
   "reason": "Unicode arrays store strings and have no swappable byte representation."
  },
- "src/runtime/numpy.ts :: hits :: if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, \"Maximum allowed size exceeded\"); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "NumPy's arange length must fit in a signed index."
- },
  "src/runtime/numpy.ts :: hits :: return raise(T.NotImplementedError, \"shares_memory with possibly interleaved strides is not supported\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
