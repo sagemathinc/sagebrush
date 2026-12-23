@@ -8091,7 +8091,12 @@ def _convolve(a, v, mode, correlation):
         ai = av[i]
         for j in range(m):
             full_[i + j] += ai * vv[j]
-    r = array(full_, dtype=result_type(a, v))
+    dt = result_type(a, v)
+    if dt.kind in "iu":
+        # (integer products and sums wrap in the result's dtype, as C's)
+        low, span = (-1 << 8 * dt.itemsize - 1) if dt.kind == "i" else 0, 1 << 8 * dt.itemsize
+        full_ = [(x - low) % span + low for x in full_]
+    r = array(full_, dtype=dt)
     if mode == "full":
         return r
     if mode == "same":

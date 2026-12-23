@@ -114,3 +114,23 @@ for f in (lambda: a.flat.__setitem__(slice(None), v), lambda: a.flat.__setitem__
   assert.equal(msgs.filter((m) => m.id === 2 && m.stream).map((m) => m.text).join(""),
     "None 1000\nflat assignment needs 11.7 KiB of working memory 1000\nNone 1000\nflat assignment needs 23.4 KiB of working memory 1000\nNone 1000\n");
 });
+
+test("__array__ of a big-endian array: its own dtype in any spelling is the array itself, the other byte order a copy", () => {
+  const program = `
+import numpy as np
+a = np.arange(3).astype(">i4")
+for d in (None, ">i4", "<i4", ">i04", a.dtype):
+    r = a.__array__(d)
+    print(r.dtype.str, r is a, r.tolist())
+try: a.__array__("<i4", copy=False)
+except ValueError as e: print(str(e)[:40])
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", program], { encoding: "utf8" });
+  assert.equal(out, `>i4 True [0, 1, 2]
+>i4 True [0, 1, 2]
+<i4 False [0, 1, 2]
+>i4 True [0, 1, 2]
+>i4 True [0, 1, 2]
+Unable to avoid copy while creating an a
+`);
+});
