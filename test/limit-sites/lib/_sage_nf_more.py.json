@@ -29,6 +29,11 @@
   "owner": "number fields",
   "reason": "an expression that is no element of the field: conversion is tried and the caller raises Sage's TypeError; refuses nothing for size"
  },
+ "lib/_sage_nf_more.py :: _gaussian_of :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode number fields",
+  "reason": "a field whose square root of -1 is not decided (_find_i refuses): its elements are then not known as a + b*I; equality and hashes go by coordinates"
+ },
  "lib/_sage_nf_more.py :: _nf_inside :: \"\"\"Whether the field S lies in K, both quadratic with an embedding or cyclotomic; NotImplementedError for #0": {
   "class": "coverage",
   "owner": "number fields",
