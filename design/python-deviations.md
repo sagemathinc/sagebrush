@@ -373,3 +373,21 @@ same data.  Sagebrush returns NaN in both.
 | `spearmanr([1, 3, 4, 6], [2, 2, 2, 2])` | `nan`, `nan` | the same |
 
 Pinned by `test/scipy-deviations.test.ts`.
+
+## ode's dop853 calls f once per stage
+
+SciPy 1.18.1's `dop853` calls `f` again at the start of a step when its flag `irtrn` is at least 2. That flag is the
+return value of a `solout` callback, and without one the code never sets it (`scipy/integrate/src/dop.c`: `dopri5` has
+the missing `else { irtrn = 0; }`), so SciPy reads an uninitialised variable. In one process the first run makes 25
+calls and every later run of the same problem makes 27. Sagebrush never makes the extra call.
+
+It shows only when `f` counts its calls or changes the state in place:
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| calls of `f` for `ode(f).set_integrator('dop853', first_step=.25, max_step=.25)`, `y' = 0` from 0 to 0.5 | 25 in a new process, then 27 | 25 |
+| the same with `if t == .5: y[0] += 1` in `f`: `integrate(.5)`, then `integrate(1.)` | `[2.]`, `[4.]` | `[2.]`, `[3.]` |
+
+**Proof.** The two integrations evaluate `f` at the state for t = 0.5 twice: at the end of the first and at the start of
+the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
+`test/python-deviations.test.ts`.

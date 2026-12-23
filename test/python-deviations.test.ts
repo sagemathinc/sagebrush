@@ -132,3 +132,11 @@ test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's 
   assert.equal(of("np.append(m, m)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
   assert.equal(of("np.concatenate([m, m], axis=None)"), "[[1, 2, 3, 4, 1, 2, 3, 4]]"); // (NumPy 2.5.1: ValueError)
 });
+
+test("ode's dop853 calls f once per stage (SciPy 1.18.1 reads an uninitialised flag and calls it again from the second run on)", () => {
+  const prog = (name: string) => `from scipy.integrate import ode\nout = []\nfor k in range(3):\n    calls = [0]\n    def f(t, y):\n        calls[0] += 1\n        if t == .5: y[0] += 1\n        return [0.]\n    q = ode(f).set_integrator('${name}', first_step=.25, max_step=.25).set_initial_value([1.])\n    out.append((q.integrate(.5).tolist(), calls[0], q.integrate(1.).tolist()))\nprint(out[0], out[0] == out[1] == out[2])`;
+  // (the deviation: SciPy 1.18.1 prints ([2.0], 25, [4.0]) False)
+  assert.equal(run(prog("dop853")), "([2.0], 25, [3.0]) True");
+  // (as SciPy's)
+  assert.equal(run(prog("dopri5")), "([2.0], 13, [3.0]) True");
+});
