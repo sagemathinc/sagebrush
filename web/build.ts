@@ -1039,10 +1039,23 @@ rmSync(join(DIST, "shell", "preview-set.json"), { force: true });
 rmSync(join(DIST, "agents"), { recursive: true, force: true });
 if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force: true });
 {
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE } });
+  // (the page's build id (agents/page/page-version.ts): a placeholder in agents.js, then the hash of the page's own files
+  //  (agents.js with the placeholder, index.html, chats-early.js) in its place and in build.json beside it, so an open
+  //  page can tell a newer one is there; the same sources, the same id)
+  const PAGE_BUILD_TOKEN = "sbpagebuild00000";
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
+  }
+  {
+    const js = join(DIST, "agents", "agents.js"), text = readFileSync(js, "utf8");
+    if (!text.includes(PAGE_BUILD_TOKEN)) throw new Error("agents.js: the page's build id placeholder isn't in it (agents/page/page-version.ts)");
+    const h = new Bun.CryptoHasher("sha256");
+    for (const part of [text, readFileSync(join(here, "agents", "index.html"), "utf8"), readFileSync(join(here, "agents", "chats-early.js"), "utf8")]) h.update(part);
+    const pageBuild = h.digest("hex").slice(0, PAGE_BUILD_TOKEN.length);
+    writeFileSync(js, text.replaceAll(PAGE_BUILD_TOKEN, pageBuild));
+    writeFileSync(join(DIST, "agents", "build.json"), JSON.stringify({ build: pageBuild }) + "\n");
   }
   // (the next UI's open models' chunk, built above with the bundles whose packages the notices list: /agents/open-models.js)
   copyFileSync(join(DIST, ".agents-om", "open-models.js"), join(DIST, "agents", "open-models.js"));
@@ -1053,7 +1066,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   mkdirSync(join(DIST, "agents", "connect"), { recursive: true });
   // (its Copy buttons' script, connect/copy.js, a file of the site's own: the page has no inline script; and the full
   //  reference for agents, connect.md, the long text the page's boxes stand on)
-  for (const f of ["index.html", "connect/index.html", "connect/copy.js", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
+  for (const f of ["index.html", "chats-early.js", "connect/index.html", "connect/copy.js", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
   // (the reviewed sagebrush-agent tarball the help box points to: not committed; placed in web/agents by the publisher)
   for (const f of readdirSync(join(here, "agents"))) if (/^sagebrush-agent-\d+\.\d+\.\d+\.tgz$/.test(f)) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
   // (the person's Autonomous fleet, read only: /agents/fleet/, a page and a script of its own, so none of the fleet
@@ -1078,7 +1091,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "open-models.js", "webllm-worker.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", "build.json", "chats-early.js", "open-models.js", "webllm-worker.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:

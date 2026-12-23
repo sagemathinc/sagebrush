@@ -11,6 +11,8 @@ import { imageFolder, saveImage } from "../workspace/image-store";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { docValue, ENVELOPE } from "../workspace/notebook-form";
 import type { Kept, PageRun } from "../workspace/run-verbs";
+import type { NotebookChrome } from "./notebook-chrome";
+import { analyzer, reactiveHere } from "./nb-analyzer";
 
 // (stores.js's FENCE, the workspace's record in the notebooks store; test-agents-artifacts checks they're equal)
 export const FENCE = "__sagebrush-workspace__";
@@ -170,22 +172,38 @@ const shownFor = (rec: any, snap: any) =>
 const sameContent = (rec: any, snap: any) => docValue(rec) === docValue(snap) ||
   (Array.isArray(rec?.cells) && Array.isArray(snap?.cells) && docValue(lineEnds(rec)) === docValue(shownFor(rec, snap)));
 
+/** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
+ *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
+export type NotebookExtras = {
+  chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; text(): string; flush(): Promise<void> }) => NotebookChrome;
+  reactive?: boolean;
+};
+export const NOTICE = "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
 /**
  * A notebook artifact, mounted into `box`. The handle is returned at once and owns everything the mount makes, so it
  * can be disposed at any point, even while the mount is still reading or loading (ART-C2); `ready` settles when the
  * notebook is shown (or the mount stopped).
  */
-export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui: NotebookUi, agentCellsOf: Promise<AgentCells | null>): NotebookHost {
+export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui: NotebookUi, agentCellsOf: Promise<AgentCells | null>, extras: NotebookExtras = {}): NotebookHost {
   const el = document.createElement("div");
   el.className = "nb-artifact";
   box.append(el);
   const notice = document.createElement("div");
   notice.className = "nb-notice";
-  notice.textContent =
-    "Runs here when you click Run, with this browser workspace's full notebook access: the code can read and change any file in your workspace, not only the folders you gave the agent. An agent allowed to read this folder can read the outputs.";
+  notice.textContent = NOTICE;
   const nbRoot = document.createElement("div");
   nbRoot.className = "nb-root";
   el.append(notice, nbRoot);
+  // (the next UI: the toolbar and its line above the notebook, the notice in the line's words and the kernel's details)
+  let modRef: any = null;
+  // (the next UI, as the prototype's: an edit made in this pane (a person's touch that changed it, or an agent's edit),
+  //  not saved yet, is what a close keeps as a copy if it must; a notebook only looked at here, its reactive state
+  //  differing from the store's, has nothing of this pane's to keep: copying it made a copy each time the pane let go
+  //  of it ("four copies of my empty notebook"))
+  const onlyEdits = !!extras.reactive;
+  let touched = false, unsaved = false;
+  const chrome = extras.chrome?.({ art: el, nbRoot, notice: NOTICE, comp: () => nb, mod: () => modRef, kernel: () => kernel, text: () => (nb && toIpynb ? toIpynb(nb.snapshot()) : ""), flush: () => host.flush() }) ?? null;
+  if (chrome) { box.insertBefore(chrome.top, el); notice.remove(); }
 
   let alive = true; // (false once disposed: every continuation of the mount stops at its next check)
   let bound = false; // (true while the pane may save this document: set at attach, false at let-go and dispose)
@@ -261,6 +279,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       kernel?.close();
       kernel = null;
       nb = null;
+      chrome?.dispose();
+      chrome?.top.remove();
       el.remove();
     },
     download: () => (kept && toIpynb ? { name: `${path.split("/").pop()!.replace(/\.ipynb$/i, "")} (copy).ipynb`, text: toIpynb(kept), type: "application/x-ipynb+json" } : null),
@@ -348,6 +368,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         const pre = preflight(e, before.cells, { hashes: false });
         if (!pre.ok) return { ok: false, code: "conflict", why: pre.why, ...(pre.ids ? { ids: pre.ids } : {}) };
         try {
+          // (the agent's edit is this pane's too: kept as a copy at a close if it isn't saved by then)
+          touched = unsaved = true;
           const apply = (globalThis as any).__sbTestApplyEdits && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? (globalThis as any).__sbTestApplyEdits : null;
           // (run: false: an edit runs nothing; applyEdits mutates synchronously, its promise settles at once)
           const r = apply ? apply(comp, pre.edits) : comp.applyEdits(pre.edits, { run: false, agent: comp.store?.recorder?.input ? ui.agentName() : undefined });
@@ -600,8 +622,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     // resolved "not saved", the pane may have let go with an edit pending, a save may still be waiting): if not, it
     // is kept as a copy first, whole
     const snap = comp.snapshot();
-    const rec = await stored().catch(() => undefined);
-    if (!rec || !sameContent(rec, snap)) {
+    const mayKeep = !onlyEdits || unsaved;
+    const rec = mayKeep ? await stored().catch(() => undefined) : undefined;
+    if (mayKeep && (!rec || !sameContent(rec, snap))) {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), CLOSE_COPY_MS);
       try {
@@ -667,6 +690,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const mod: any = await import(new URL("sagebrush-notebook.js", SITE).href);
     if (!alive) return;
     toIpynb = mod.toIpynb;
+    modRef = mod;
     // (sync's journal writes this workspace's notebooks: its module, the notebook page's TimeTravel bundle, and the
     // history's storage, as the page's storeFor takes them)
     const hist: any = journal ? await import(new URL("sagebrush-history.js", SITE).href) : null;
@@ -674,6 +698,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!alive) return;
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     const k = (kernel = lazyKernel(mod, () => frozen));
+    if (chrome) k.on?.("status", (t: string) => chrome.kernelStatus(String(t)));
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
     const images = {
@@ -691,7 +716,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       // (the mounted document's own folder, by its ref: the only one its references may name)
       folder: () => imageFolder("nb", ref),
     };
-    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: false, remotePictures: "click", images }));
+    // (reactive in the next UI, as the notebook page and the prototype's pane are: a person's Run reruns what depends on
+    //  what it changed; an agent's edit still runs nothing (applyEdits, run: false))
+    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images }));
 
     // The store, bound to this document while the pane shows it. The database it writes through refuses every write
     // transaction once the pane lets go (gone, dispose), so a save already on its way (past this wrapper, waiting for
@@ -745,6 +772,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     }
     attached = true;
     docRef = ref;
+    chrome?.wire();
     const owned = () => alive && nb === comp && comp.store === mine;
     ui.saved("Saved");
     if (jstore) showWriter(comp);
@@ -755,12 +783,14 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     let idle = 0, last = "Saved";
     const say = (t: string) => owned() && !frozen && ui.saved(t);
     comp.on("dirty", () => {
+      if (owned() && !frozen) touched = true;
       if (!owned() || frozen) return;
       ui.saved("Saving…");
       clearTimeout(idle);
       idle = window.setTimeout(() => say(last), 900);
     });
     comp.on("change", () => {
+      if (touched) unsaved = true;
       clearTimeout(idle);
       say("Saving…");
     });
@@ -768,12 +798,14 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     comp.on("saved", (t: unknown) => {
       if (!owned()) return;
       const refused = typeof t === "string" && t.startsWith("not saved");
+      if (!refused) unsaved = touched = false;
       last = refused ? (t as string) : "Saved";
       say(last);
       // (not while closing: the close says what became of it)
       if (refused && !frozen) void check();
     });
     comp.on("remote", () => {
+      touched = false;
       last = "Saved";
       say("Updated from elsewhere");
     });

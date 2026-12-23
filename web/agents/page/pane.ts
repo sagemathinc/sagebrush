@@ -7,11 +7,15 @@ import { entryUrl } from "../../workspace/entry-url";
 import { icon as panelIcon } from "../../workspace/files-toggle";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
+import { hooks } from "./hooks";
 import { mountHost } from "./pane-hosts";
+import { textWaits } from "./location-file";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
 import { uiNext } from "./ui-flag";
 import { current, save } from "./session";
+import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
+import { noteStale } from "./page-version";
 import { sidebarPressed } from "./sidebar";
 import { fullscreen, headKey, hosts, openArtifact, setArtifactsPending, setFullscreen, setHeadKey, setOpenArtifact, workspace } from "./state";
 
@@ -36,6 +40,12 @@ export type Host = {
   release?: () => Promise<Released>;
   /** Closing without keeping anything. */
   dispose?: () => Promise<void>;
+  /** Its file is about to be renamed or moved: everything typed written first, and no write of it left on its way. */
+  settle?: () => Promise<void>;
+  /** …and it wasn't, after all: written in again. */
+  stay?: () => void;
+  /** Its file is at `path` of the place `place` now: let go, what isn't written yet handed to the view opened there. */
+  handOver?: (place: string, path: string) => Promise<void>;
   /** After a failed close: what it kept frozen, as a file to download. */
   download?: () => { name: string; text: string; type: string } | null;
   /** Its own bar (a warning, a refusal, with its actions): shown whenever it is the host shown, and only then (ART-C5). */
@@ -97,7 +107,7 @@ export async function releaseHosts(threadId: string | null): Promise<boolean> {
 }
 
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */
-function saveDownload(f: { name: string; text: string; type: string } | null) {
+export function saveDownload(f: { name: string; text: string; type: string } | null) {
   if (!f) return;
   const url = URL.createObjectURL(new Blob([f.text], { type: f.type }));
   const a = Object.assign(document.createElement("a"), { href: url, download: f.name });
@@ -183,7 +193,7 @@ async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
 // artifacts, or the agent's writing it again bring the tab back.
 /** The thread's latest artifact whose tab the person hasn't closed (null: none). */
 export const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
-const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
+export const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
 function reopenTab(t: Thread, id: string) {
   const c = closedOf(t);
   if (!c.delete(id)) return;
@@ -197,6 +207,9 @@ const TAB_COPY = { stillRunning: "A cell is still running in this notebook, so i
 async function closeTab(threadId: string, id: string) {
   if (paneOf().id !== threadId) return;
   const k = hostKey(threadId, id);
+  // (text of the person's waits for a view of this tab's (its file moved while another was shown): shown first, so its
+  //  close saves it, or asks)
+  if (!hosts.has(k)) { const w = paneOf().artifacts.find((x) => x.id === id); if (w && textWaits(w)) { setOpenArtifact(id); renderArtifacts(); } }
   {
     const h = hosts.get(k);
     if (h?.nb?.isRunning()) {
@@ -299,6 +312,7 @@ export function renderArtifacts() {
   const a = thread.artifacts.find((x) => x.id === openArtifact);
   // (the next UI: Home's classes, its tab kept, the address following the place: page/home.ts)
   placeRender(a);
+  for (const f of hooks.paneShown) f(a ?? null);
   applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {
@@ -319,7 +333,7 @@ export function renderArtifacts() {
   const seenHost = hosts.get(hostKey(thread.id, a.id));
   if (seenHost) seenHost.changed = false;
   // the head: tabs (a running notebook's name says so, and one the agent changed behind another), copy, full screen, close
-  const hk = JSON.stringify([thread.id, thread.artifacts.map((x) => [x.id, x.title, hosts.get(hostKey(thread.id, x.id))?.running ?? false, hosts.get(hostKey(thread.id, x.id))?.changed ?? false, closed.has(x.id)]), a.id, fullscreen]);
+  const hk = JSON.stringify([thread.id, thread.artifacts.map((x) => [x.id, x.title, hosts.get(hostKey(thread.id, x.id))?.running ?? false, hosts.get(hostKey(thread.id, x.id))?.changed ?? false, closed.has(x.id), !!(x as TabArt).preview]), a.id, fullscreen]);
   if (hk !== headKey) {
     setHeadKey(hk);
     // (a tab and its ×, #1792: closed ones aren't shown, the one shown always is)
@@ -329,7 +343,11 @@ export function renderArtifacts() {
         const run = hosts.get(hostKey(thread.id, x.id))?.running;
         const changed = hosts.get(hostKey(thread.id, x.id))?.changed;
         const on = x.id === a.id ? " on" : "";
-        return `<span class="tab-wrap${on}"><button class="tab${on}" data-tab="${esc(x.id)}">${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
+        // (the next UI: a preview tab (a single click in Files), its title in italics, the next single click there
+        //  replaces it; every tab dragged into another order)
+        const pv = uiNext() && (x as TabArt).preview ? " preview" : "";
+        const drag = uiNext() ? ` draggable="true" data-drag="${esc(x.id)}"` : "";
+        return `<span class="tab-wrap${on}${pv}"${drag}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
       })
       .join("");
     // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)
@@ -339,30 +357,58 @@ export function renderArtifacts() {
     //  Artifacts (n)"; Home has no full screen (hiding the sidebar is that), and beside a chat a file of this browser's
     //  opens in Home at full width (⇱), anything else keeps full screen: the prototype's A9)
     const full = `<button class="icon" id="full" title="${fullscreen ? "Exit full screen" : "Full screen"}">${fullscreen ? "⤡" : "⤢"}</button>`;
-    head.innerHTML =
-      (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
-      `<div class="tabs">${tabs}</div>` +
-      (uiNext() ? "" : `<button class="icon" id="all-arts" title="All artifacts in this chat">☰</button>`) +
-      `<a class="open-full" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>` +
-      `<button class="icon" id="copy" title="Copy">⧉</button>` +
-      (!uiNext() ? full : fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
-      `<button class="icon" id="close" title="Close">✕</button>`;
+    // (the next UI, as the prototype's pane head: the tabs, then ⇱ (this browser's file, to Home at full width) or ⤢,
+    //  and ✕; each file's own head under it has Copy address, and its view its own File menu)
+    head.innerHTML = uiNext()
+      ? (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
+        `<div class="tabs">${tabs}</div>` +
+        (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
+        `<button class="icon" id="close" title="Close">✕</button>`
+      : `<div class="tabs">${tabs}</div>` +
+        `<button class="icon" id="all-arts" title="All artifacts in this chat">☰</button>` +
+        `<a class="open-full" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>` +
+        `<button class="icon" id="copy" title="Copy">⧉</button>` +
+        full +
+        `<button class="icon" id="close" title="Close">✕</button>`;
     for (const t of head.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
       t.onclick = () => (setOpenArtifact(t.dataset.tab!), fileOpened(thread, t.dataset.tab!), renderArtifacts());
+      // (a double click on a preview's tab keeps it)
+      if (uiNext()) t.ondblclick = () => pinTab(thread, t.dataset.tab!);
       // (a middle click closes it, as a browser's tab; its mousedown doesn't start the page's autoscroll)
       t.onmousedown = (e) => { if (e.button === 1) e.preventDefault(); };
       t.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); void closeTab(thread.id, t.dataset.tab!); } };
     }
     for (const x of head.querySelectorAll<HTMLButtonElement>("[data-close]")) x.onclick = () => void closeTab(thread.id, x.dataset.close!);
     head.querySelector<HTMLButtonElement>("#all-arts")?.addEventListener("click", () => artifactBrowser());
-    if (fileMode) { const b = $("#pane-side", head); b.replaceChildren(panelIcon()); b.onclick = () => $("#menu").click(); }
+    if (fileMode) { const b = $("#pane-side", head); b.replaceChildren(panelIcon()); noteStale(b); b.onclick = () => $("#menu").click(); }
     head.querySelector<HTMLButtonElement>("#to-home")?.addEventListener("click", () => void openInHome(a));
+    // (tabs dragged into another order, kept with the place: the left half of a tab is before it, the right half after
+    //  it, so a tab can go last too)
+    for (const w of head.querySelectorAll<HTMLElement>("[data-drag]")) {
+      w.addEventListener("dragstart", (e) => { e.dataTransfer?.setData("application/x-sb-tab", w.dataset.drag!); e.dataTransfer!.effectAllowed = "move"; w.classList.add("dragging"); });
+      w.addEventListener("dragend", () => w.classList.remove("dragging"));
+      const after = (e: DragEvent) => { const r = w.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
+      w.addEventListener("dragover", (e) => {
+        if (!e.dataTransfer?.types.includes("application/x-sb-tab")) return;
+        e.preventDefault();
+        const a2 = after(e);
+        w.classList.toggle("drop-after", a2); w.classList.toggle("drop-before", !a2);
+      });
+      w.addEventListener("dragleave", () => w.classList.remove("drop-before", "drop-after"));
+      w.addEventListener("drop", (e) => {
+        w.classList.remove("drop-before", "drop-after");
+        const from = e.dataTransfer?.getData("application/x-sb-tab");
+        if (!from || from === w.dataset.drag) return;
+        e.preventDefault();
+        moveTab(thread, from, w.dataset.drag!, after(e));
+      });
+    }
     // (Open: the artifact's file on its own page in Sagebrush, as the File menu opens it (web/workspace/entry-url.ts), in a
     //  new tab, so this page and its agent stay; found by the file's id when the head is drawn, and none for a file
     //  with no page of its own, #1614)
-    const open = $<HTMLAnchorElement>("#open-main", head);
+    const open = head.querySelector<HTMLAnchorElement>("#open-main");
     // (a file of another place (a.location) has no page of its own here: no Open, never the workspace file at that path)
-    if (a.path && !a.location && workspace)
+    if (open && a.path && !a.location && workspace)
       void workspace.stat(a.path).then((e) => {
         const url = e && entryUrl(e);
         // (a .tex opens in the LaTeX editor, which is on in every build that has it: in one without, no Open, as the
@@ -378,7 +424,8 @@ export function renderArtifacts() {
       if (!(await mayClosePane(thread.id)) || paneOf().id !== thread.id) return;
       await closePaneOf(thread.id);
     };
-    $("#copy", head).onclick = () => {
+    const copy = head.querySelector<HTMLButtonElement>("#copy");
+    if (copy) copy.onclick = () => {
       const h = hosts.get(hostKey(thread.id, openArtifact ?? ""));
       navigator.clipboard?.writeText(h?.copy() ?? "").then(() => toast("Copied"), () => toast("Couldn't copy"));
     };
@@ -399,6 +446,8 @@ export function renderArtifacts() {
     body.append(el);
     h = { key, el, body: staticBody, copy: () => a.body, running: false, bar: null };
     hosts.set(key, h);
+    // (the next UI: a preview tab is kept once the person works in it)
+    if (uiNext()) pinOnUse(key, a.id, el);
     mountHost(thread.id, a, h);
   }
   for (const x of hosts.values()) {
