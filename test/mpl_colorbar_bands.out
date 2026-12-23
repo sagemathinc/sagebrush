@@ -17,3 +17,72 @@ rgb floats 0.0 0.75
 {'ticklocation': 'left'} left True right False
 {'location': 'right'} left False right True
 {'ticklocation': 'right'} left False right True
+beside {'ticklocation': 'top'} vertical neither linear [1.0, 3.0] [1.0, 2.0, 3.0]
+  left, right, above, below [True, True, False, False]
+beside {'ticklocation': 'left'} vertical neither linear [1.0, 3.0] [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0]
+  left, right, above, below [True, True, False, False]
+beside {'location': 'top', 'ticklocation': 'bottom'} horizontal neither linear [1.0, 3.0] [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0]
+  left, right, above, below [False, False, True, True]
+beside {'location': 'left'} vertical neither linear [1.0, 3.0] [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0]
+  left, right, above, below [True, True, False, False]
+beside {'location': 'bogus'} ValueError 'bogus' is not a valid value for location. Supported values are 'left', 'right', 'top', 'bottom'
+beside {'orientation': 'up'} ValueError 'up' is not a valid value for orientation. Supported values are None, 'vertical', 'horizontal'
+beside {'location': 'top', 'orientation': 'vertical'} TypeError location and orientation are mutually exclusive
+beside {'extend': 'bogus'} ValueError 'bogus' is not a valid value for extend. Supported values are 'neither', 'both', 'min', 'max'
+given {'ticklocation': 'top'} ValueError 'top' is not a valid value for position. Supported values are 'left', 'right'
+given {'orientation': 'vertical', 'ticklocation': 'top'} ValueError 'top' is not a valid value for position. Supported values are 'left', 'right'
+given {'ticklocation': 'bogus'} ValueError 'bogus' is not a valid value for ticklocation. Supported values are 'auto', 'left', 'right', 'top', 'bottom'
+given {'location': 'bogus'} ValueError 'bogus' is not a valid value for location. Supported values are None, 'left', 'right', 'top', 'bottom'
+given {'orientation': 'horizontal', 'ticklocation': 'left'} ValueError 'left' is not a valid value for position. Supported values are 'top', 'bottom'
+given {'location': 'top', 'orientation': 'vertical'} TypeError location and orientation are mutually exclusive
+given {'location': 'top', 'ticklocation': 'bottom'} horizontal neither linear [0.0, 1.0] [0.0, 1.0]
+given {'spacing': 'bogus'} ValueError 'bogus' is not a valid value for spacing. Supported values are 'uniform', 'proportional'
+image limits vertical neither linear [0.0, 1.0] [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+image vmin vertical neither linear [0.0, 30.0] [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0]
+image clipped vertical neither linear [0.0, 1.0] [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+image clipped ints vertical neither linear [0.0, 255.0] [0.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0]
+image constant vertical neither linear [115.2, 140.8] [115.0, 120.0, 125.0, 130.0, 135.0, 140.0, 145.0]
+image zero vertical neither linear [-0.1, 0.1] [-0.1, -0.075, -0.05, -0.025, 0.0, 0.025, 0.05, 0.075, 0.1]
+image nan vertical neither linear [-0.1, 0.1] [-0.1, -0.075, -0.05, -0.025, 0.0, 0.025, 0.05, 0.075, 0.1]
+image norm vertical neither linear [5.0, 50.0] [5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0]
+image bands vertical neither function [0.0, 40.0] [0.0, 10.0, 40.0]
+image alpha vertical neither linear [0.1, 1.0] [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+image values vertical neither linear [4.5, 5.5] [4.4, 4.6, 4.8, 5.0, 5.2, 5.4, 5.6]
+image zeros vertical neither linear [-0.1, 0.1] [-0.1, -0.075, -0.05, -0.025, 0.0, 0.025, 0.05, 0.075, 0.1]
+limits 5 0 vertical neither linear [-0.1, 5.0] [-1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+limits 3 1 vertical neither linear [0.9, 3.0] [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0]
+limits 2 2 vertical neither linear [1.8, 2.2] [1.8, 1.85, 1.9, 1.95, 2.0, 2.05, 2.1, 2.15, 2.2]
+limits -1 -3 vertical neither linear [-3.3, -1.0] [-3.5, -3.0, -2.5, -2.0, -1.5, -1.0]
+limits 0 inf vertical neither linear [-0.1, 0.1] [-0.1, -0.075, -0.05, -0.025, 0.0, 0.025, 0.05, 0.075, 0.1]
+scatter vertical min function [0.0, 10.0] [0.0, 1.0, 10.0]
+extend refused ValueError 'foo' is not a valid value for extend. Supported values are 'neither', 'both', 'min', 'max'
+contour ticks vertical neither function [0.0, 10.0] [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]
+contour many vertical neither function [-3.0, 21.0] [-3.0, 0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0]
+contour log vertical neither log [1.0, 1000.0] [1.0, 10.0, 100.0, 1000.0]
+contour proportional vertical neither linear [0.0, 10.0] [0.0, 1.0, 10.0]
+contour extend vertical both function [1.0, 6.0] [1.0, 2.0, 6.0]
+boundaries [10, 1, 0] vertical neither function [10.0, 0.0] [10.0, 1.0, 0.0]
+boundaries [0, 1, 1, 10] vertical neither function [0.0, 10.0] [0.0, 1.0, 1.0, 10.0]
+boundaries [0, 0, 1] vertical neither function [0.0, 1.0] [0.0, 0.0, 1.0]
+boundaries [0, 1, 1] vertical neither function [0.0, 1.0] [0.0, 1.0, 1.0]
+scale linear vertical neither linear [0.0, 10.0] [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]
+scale log vertical neither log [1.0, 100.0] [0.1, 1.0, 10.0, 100.0, 1000.0]
+proportional ends both [0.14, 0.54] [['#ffffff', 39], ['#000000', 16], ['#ff0000', 16], ['#00ff00', 144], ['#0000ff', 132], ['#ffffff', 39]] [0.0, 1.0, 10.0] linear
+uniform ends both [0.3, 0.7] [['#ffffff', 39], ['#000000', 80], ['#ff0000', 80], ['#00ff00', 80], ['#0000ff', 73], ['#ffffff', 39]] [0.0, 1.0, 10.0] function
+own ends both [0.214, 0.786] [['#ffffff', 39], ['#ffff00', 42], ['#ff0000', 114], ['#00ff00', 114], ['#ff00ff', 42], ['#ffffff', 39]] [0.0, 1.0, 10.0] function
+ends of viridis both [0.214, 0.786] [['#ffffff', 39], ['#440154', 42], ['#440256', 114], ['#450457', 114], ['#46075a', 42], ['#ffffff', 39]] [0.0, 1.0, 10.0] function
+asked for max [0.1, 0.767] [['#ffffff', 39], ['#000000', 133], ['#0000ff', 134], ['#ff00ff', 48], ['#ffffff', 39]] [0.0, 1.0, 10.0] function
+twice neither [0.1, 0.9] [['#ffffff', 38], ['#440154', 212], ['#fde725', 105], ['#ffffff', 39]] [0.0, 1.0, 1.0, 10.0] function
+decreasing neither [0.1, 0.9] [['#ffffff', 38], ['#ffffff', 317], ['#ffffff', 39]] [10.0, 1.0, 0.0] function
+log neither [0.1, 0.9] [['#ffffff', 38], ['#440154', 159], ['#fde725', 158], ['#ffffff', 39]] [1.0, 10.0, 1000.0] function
+over boundaries neither [0.1, 0.9] [['#ffffff', 38], ['#440154', 159], ['#fde725', 158], ['#ffffff', 39]] [0.0, 1.0, 10.0] function
+boundaries given neither [0.1, 0.9] [['#ffffff', 38], ['#000000', 108], ['#ff0000', 106], ['#00ff00', 105], ['#ffffff', 39]] [0.0, 1.0, 4.0, 10.0] function
+boundaries, proportional neither [0.1, 0.9] [['#ffffff', 38], ['#000000', 33], ['#ff0000', 96], ['#00ff00', 190], ['#ffffff', 39]] [0.0, 1.0, 4.0, 10.0] linear
+boundaries, ends both [0.26, 0.74] [['#ffffff', 39], ['#000000', 128], ['#ff0000', 64], ['#00ff00', 64], ['#0000ff', 58], ['#ffffff', 39]] [0.0, 1.0, 4.0, 10.0] function
+boundaries and values neither [0.1, 0.9] [['#ffffff', 38], ['#0000ff', 106], ['#ff0000', 106], ['#000000', 107], ['#ffffff', 39]] [0.0, 1.0, 4.0, 10.0] function
+values given neither [0.1, 0.9] [['#ffffff', 38], ['#000000', 108], ['#ff0000', 106], ['#0000ff', 105], ['#ffffff', 39]] [-2.0, 0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0] linear
+contours neither [0.1, 0.9] [['#ffffff', 38], ['#440154', 159], ['#fde725', 158], ['#ffffff', 39]] [0.0, 1.0, 10.0] function
+contours, plain neither [0.1, 0.9] [['#ffffff', 38], ['#ff0000', 106], ['#008000', 106], ['#0000ff', 105], ['#ffffff', 39]] [0.0, 1.0, 4.0, 10.0] function
+tips ('#ffff00', '#ff00ff') ('#fff5f0', '#67000d')
+[[260.0, 40.0], [260.0, 93.333], [260.0, 146.667], [260.0, 293.333], [260.0, 360.0], [260.0, 680.0]] [[0.5, 0.0], [0.25, 1.5], [0.5, 10.0]]
+minor [0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0] [1.0, 2.0, 4.0, 5.0, 7.0, 8.0, 10.0, 11.0, 13.0, 14.0, 16.0, 17.0, 19.0, 20.0, 22.0, 23.0] uniform right

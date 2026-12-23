@@ -18,7 +18,7 @@ def paths(fig):
     return [[tuple(float(v) for v in p.split()) for p in d.split("L")] for d in re.findall(r'<path d="M([^"Z]*)Z" fill="#[0-9a-f]{6}"', fig._svg())]
 fig, ax = plt.subplots()
 ax.pie([1], startangle=-1e16)
-pts = paths(fig)[0][1:]
+pts = paths(fig)[0]  # the disc's outline alone, no line from its center, as matplotlib's Wedge of 360 degrees
 print(abs(pts[0][0] - pts[-1][0]) < 0.01 and abs(pts[0][1] - pts[-1][1]) < 0.01, len(pts) > 100)
 fig, ax = plt.subplots()
 ax.pie([1, 3], counterclock=False)

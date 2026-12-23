@@ -1,12 +1,14 @@
 # Colorbars: a BoundaryNorm's bands, ticks and extensions, an RGB image's limits, ticks above or left of an Axes given.
 # test/mpl_colorbar_bands.out is Matplotlib 3.11.1's output.
 import io
+import warnings
 import matplotlib
 matplotlib.use("agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.cm import ScalarMappable
-from matplotlib.colors import BoundaryNorm, ListedColormap
+from matplotlib.colors import BoundaryNorm, ListedColormap, Normalize
+warnings.simplefilter("ignore")
 def strip(f, cb):
     # the colors along the bar, at the middle of twelve equal parts
     b = io.BytesIO(); f.savefig(b, format="png"); b.seek(0); a = plt.imread(b)
@@ -50,3 +52,101 @@ for loc in ("left", "right"):
     for kw in ({"location": loc}, {"ticklocation": loc}):
         f = plt.figure(); cax = f.add_axes([.5, .2, .04, .6]); m = ScalarMappable(cmap="Reds")
         cb = f.colorbar(m, cax=cax, **kw); cb.set_label("Value"); print(kw, "left", dark(f, .3, .48, .2, .8), "right", dark(f, .56, .75, .2, .8))
+
+# the side of the ticks, the range, scales, extensions and boundaries given
+def tell(name, f):
+    try:
+        cb = f()
+        a = "x" if cb.orientation == "horizontal" else "y"
+        get = lambda s: getattr(cb.ax, "get_" + a + s)()
+        cb.ax.figure.canvas.draw()
+        print(name, cb.orientation, cb.extend, get("scale"), [round(float(v), 4) for v in get("lim")], [round(float(v), 4) for v in cb.get_ticks()])
+    except Exception as e:
+        print(name, type(e).__name__, e)
+    plt.close("all")
+def picture(f):
+    b = io.BytesIO(); f.savefig(b, format="png"); b.seek(0); return plt.imread(b)[:, :, :3]
+def color(f, x, y):
+    a = picture(f); return "#%02x%02x%02x" % tuple(round(float(v) * 255) for v in a[int((1 - y) * a.shape[0]), int(x * a.shape[1])])
+rgb = np.array([[[10, 20, 30]]], dtype=np.uint8)
+for kw in ({"ticklocation": "top"}, {"ticklocation": "left"}, {"location": "top", "ticklocation": "bottom"}, {"location": "left"},
+           {"location": "bogus"}, {"orientation": "up"}, {"location": "top", "orientation": "vertical"}, {"extend": "bogus"}):
+    tell("beside %s" % kw, lambda: plt.colorbar(plt.imshow([[1, 3]]), **kw))
+    def side():
+        f, ax = plt.subplots(); cb = f.colorbar(ax.imshow([[1, 3]], cmap="Reds"), **kw)
+        f.canvas.draw(); p = cb.ax.get_position()
+        return [dark(f, *b) for b in ((p.x0 - .06, p.x0 - .01, p.y0, p.y1), (p.x1 + .01, p.x1 + .06, p.y0, p.y1),
+                                      (p.x0, p.x1, p.y1 + .01, p.y1 + .06), (p.x0, p.x1, p.y0 - .06, p.y0 - .01))]
+    try:
+        print("  left, right, above, below", side())
+    except (ValueError, TypeError):
+        pass
+for kw in ({"ticklocation": "top"}, {"orientation": "vertical", "ticklocation": "top"}, {"ticklocation": "bogus"}, {"location": "bogus"},
+           {"orientation": "horizontal", "ticklocation": "left"}, {"location": "top", "orientation": "vertical"}, {"location": "top", "ticklocation": "bottom"},
+           {"spacing": "bogus"}):
+    tell("given %s" % kw, lambda: plt.colorbar(ScalarMappable(), cax=plt.figure().add_axes([.4, .1, .1, .8]), **kw))
+for name, X, kw in (("limits", rgb, {"vmin": 0, "vmax": 1}), ("vmin", rgb, {"vmin": 0}), ("clipped", [[[-.1, .2, 1.3]]], {}),
+                    ("clipped ints", [[[-1, 20, 500]]], {}), ("constant", np.full((1, 1, 3), 128, np.uint8), {}), ("zero", np.zeros((1, 1, 3), np.uint8), {}),
+                    ("nan", np.full((1, 1, 3), np.nan), {}), ("norm", rgb, {"norm": Normalize(5, 50)}), ("bands", rgb, {"norm": BoundaryNorm([0, 10, 40], 256)}),
+                    ("alpha", np.array([[[.1, .2, .3, 1.]]]), {}), ("values", [[5, 5]], {}), ("zeros", [[0, 0]], {}),):
+    tell("image " + name, lambda: plt.colorbar(plt.imshow(X, **kw)))
+for v in ((5, 0), (3, 1), (2, 2), (-1, -3), (0, float("inf"))):
+    tell("limits %s %s" % v, lambda: plt.colorbar(ScalarMappable(norm=Normalize(*v)), ax=plt.gca()))
+B = BoundaryNorm([0, 1, 10], 256)
+tell("scatter", lambda: plt.colorbar(plt.scatter([0, 1], [0, 1], c=[1, 3], norm=BoundaryNorm([0, 1, 10], 256, extend="min"))))
+tell("extend refused", lambda: plt.colorbar(plt.imshow([[1, 3]], norm=BoundaryNorm([0, 1, 10], 256, extend="foo"))))
+tell("contour ticks", lambda: plt.colorbar(plt.contourf([[0, 1], [2, 7]], levels=[0, 2, 4, 6, 8, 10], norm=B)))
+tell("contour many", lambda: plt.colorbar(plt.contourf([[0, 1], [2, 7]], levels=np.arange(25) - 3)))
+tell("contour log", lambda: plt.colorbar(plt.contourf([[1, 10], [20, 700]], levels=[1, 10, 100, 1000], norm="log")))
+tell("contour proportional", lambda: plt.colorbar(plt.contourf([[0, 1], [2, 7]], levels=[0, 1, 10]), spacing="proportional"))
+tell("contour extend", lambda: plt.colorbar(plt.contourf([[0, 1], [2, 7]], levels=[1, 2, 6], extend="both"), extendfrac="auto"))
+for b in ([10, 1, 0], [0, 1, 1, 10], [0, 0, 1], [0, 1, 1]):
+    tell("boundaries %s" % b, lambda: plt.colorbar(ScalarMappable(norm=BoundaryNorm(b, 256)), ax=plt.gca()))
+def scale(b, s):
+    cb = plt.colorbar(ScalarMappable(norm=BoundaryNorm(b, 256)), ax=plt.gca()); cb.ax.set_yscale(s); return cb
+tell("scale linear", lambda: scale([0, 1, 10], "linear"))
+tell("scale log", lambda: scale([1, 10, 100], "log"))
+def drawn(name, m, box=(.4, .1, .1, .8), **kw):
+    f = plt.figure(figsize=(4, 4)); cax = f.add_axes(box); cb = f.colorbar(m() if callable(m) else m, cax=cax, **kw)
+    a = picture(f)[:, int((box[0] + box[2] / 2) * 400)]
+    runs = []
+    for i in range(399, -1, -1):
+        c = "#%02x%02x%02x" % tuple(round(float(v) * 255) for v in a[i])
+        if not runs or runs[-1][0] != c:
+            runs.append([c, 0])
+        runs[-1][1] += 1
+    p = cb.ax.get_position()
+    # (the runs of one color up the middle of the bar, longer than ten pixels)
+    print(name, cb.extend, [round(float(v), 3) for v in (p.y0, p.y1)], [[c, n] for c, n in runs if n > 10], [round(float(v), 4) for v in cb.get_ticks()],
+          cb.ax.get_yscale())
+    plt.close("all")
+def bn(b=(0, 1, 10), n=256, cmap=None, **kw):
+    return ScalarMappable(norm=BoundaryNorm(b, n, **kw), cmap=cmap)
+four = ListedColormap(["black", "red", "lime", "blue"])
+drawn("proportional ends", bn(n=4, cmap=four, extend="both"), spacing="proportional", extendfrac="auto")
+drawn("uniform ends", bn(n=4, cmap=four, extend="both"), extendfrac="auto")
+drawn("own ends", bn(n=4, cmap=four.with_extremes(under="yellow", over="magenta"), extend="both"), extendfrac=.2)
+drawn("ends of viridis", bn(n=4, extend="both"), extendfrac=.2)
+drawn("asked for", bn(n=4, cmap=four.with_extremes(over="magenta")), extend="max", extendfrac=.2)
+drawn("twice", bn((0, 1, 1, 10)))
+drawn("decreasing", bn((10, 1, 0)))
+drawn("log", bn((1, 10, 1000)))
+plain = lambda **k: ScalarMappable(norm=Normalize(0, 10), cmap=ListedColormap(["black", "red", "lime", "blue"], **k))
+drawn("over boundaries", bn(), boundaries=[0, 1, 10])
+drawn("boundaries given", plain(), boundaries=[0, 1, 4, 10])
+drawn("boundaries, proportional", plain(), boundaries=[0, 1, 4, 10], spacing="proportional")
+drawn("boundaries, ends", plain(), boundaries=[0, 1, 4, 10], extend="both", extendfrac="auto")
+drawn("boundaries and values", plain(), boundaries=[0, 1, 4, 10], values=[9, 4, 1])
+drawn("values given", plain(), values=[1, 4, 9])
+drawn("contours", lambda: plt.figure().add_subplot().contourf([[0, 1], [2, 7]], levels=[0, 1, 10], norm=B))
+drawn("contours, plain", lambda: plt.figure().add_subplot().contourf([[0, 1], [2, 7]], levels=[0, 1, 4, 10], colors=["r", "g", "b"]))
+def tips(**k):
+    f = plt.figure(figsize=(4, 4)); cax = f.add_axes([.4, .1, .1, .8])
+    f.colorbar(ScalarMappable(norm=k.pop("norm", None), cmap=plt.get_cmap("Reds").with_extremes(under="yellow", over="magenta")), cax=cax, extend="both", extendfrac=.2, **k)
+    out = color(f, .45, .2), color(f, .45, .8); plt.close("all"); return out
+print("tips", tips(), tips(norm=Normalize(0, 1, clip=True)))
+f = plt.figure(figsize=(4, 4)); cax = f.add_axes([.6, .1, .1, .8]); f.colorbar(ScalarMappable(norm=BoundaryNorm([0, 1, 2, 10], 256)), cax=cax)
+t = cax.transData
+print([[round(float(v), 3) for v in t.transform((.5, y))] for y in (0, .5, 1, 5, 10, 11)], np.round(t.inverted().transform([(260, 40), (250, 200), (260, 360)]), 4).tolist())
+f, ax = plt.subplots(); cb = f.colorbar(ax.imshow([[0, 50]], norm=BoundaryNorm(np.arange(25), 256)))
+print("minor", list(map(float, cb.ax.get_yticks())), list(map(float, cb.ax.get_yticks(minor=True))), cb.spacing, cb.ticklocation)
