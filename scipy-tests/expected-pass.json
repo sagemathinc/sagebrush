@@ -23,6 +23,7 @@
   "test_special_edges.py",
   "test_special_logistic.py",
   "test_special_more.py",
+  "test_special_values.py",
   "test_stats.py",
   "test_stats_audit_b1408.py",
   "test_stats_audit_variance.py",
