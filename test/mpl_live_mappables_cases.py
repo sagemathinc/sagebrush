@@ -860,3 +860,65 @@ def bar_boundaries_to_plain_and_back():
     print(bar(cb))
     im.set_norm(BoundaryNorm([0, 2, 8], 256, extend="max"))
     print(" ".join(clean(v) for v in cb.ax.get_ylim()), " ".join(clean(v) for v in cb.ax.get_yticks()), cb.extend)
+
+
+def seen(im, save=True):
+    """the image's cells as they look in the figure's PNG, over white"""
+    fig, ax = plt.gcf(), plt.gca()
+    ax.set_position([0, 0, 1, 1]); ax.set_axis_off(); ax.set_aspect("auto")
+    b = io.BytesIO()
+    fig.savefig(b, format="png")
+    b.seek(0)
+    px, (m, n) = plt.imread(b), im.get_array().shape[:2]
+    h, w = px.shape[:2]
+    return hexes([[float(v) for v in px[int((i + 0.5) * h / m), int((j + 0.5) * w / n)]] for i in range(m) for j in range(n)])
+
+
+@case
+def contour_bands_given_colors_under_a_log_norm():
+    for kw in ({}, {"extend": "both"}, {"extend": "min"}):
+        plt.close("all")
+        cs = plt.contourf([[1, 10, 100]] * 2, levels=[1, 10, 100], colors=["#ff0000", "#0000ff"], norm=LogNorm(), **kw)
+        print(hexes(np.asarray(cs.get_facecolor()).tolist()))
+    cs.set_cmap(ListedColormap(["lime", "black"]))
+    print(hexes(np.asarray(cs.get_facecolor()).tolist()))
+    print(bands(plt.contourf([[1, 10, 100]] * 2, levels=[1, 10, 100], colors=["#ff0000", "#0000ff"], norm=LogNorm())))
+
+
+@case
+def image_colors_of_every_type():
+    m = np.array([[True, False], [True, False]])
+    im = plt.imshow(np.stack([m, ~m, m], axis=-1), interpolation="nearest")
+    print(im.get_array().dtype, seen(im))
+    for t in ("int8", "int16", "uint8", "uint16", "int64"):
+        plt.close("all")
+        im = plt.imshow(np.array([[[1, 0, 1], [100, 20, 3]]], dtype=t), interpolation="nearest")
+        print(t, im.get_array().dtype, seen(im))
+    plt.close("all")
+    im = plt.imshow(np.array([[[-1, 0, 1], [100, 20, 3]]], dtype="int8"), interpolation="nearest")
+    print(im.get_array().tolist(), seen(im))
+
+
+@case
+def image_colors_not_finite():
+    inf = float("inf")
+    for X in ([[[1.0, 0, 0], [0, inf, 0], [-inf, 1, 0]]], [[[1.0, 0, 0], [0, inf, 0], [0.5, 0.5, 2]]], [[[1.0, 0, 0], [inf, 1, 1], [0, -inf, -1]]]):
+        plt.close("all")
+        print(seen(plt.imshow(X, interpolation="nearest")))
+
+
+@case
+def image_alpha_written_in_place():
+    two = ListedColormap(["red", "blue"])
+    im = plt.imshow([[0.0, 1.0]], alpha=np.ones((1, 2)), cmap=two, interpolation="nearest")
+    im.get_alpha()[0, 0] = 0.0
+    print(im.get_alpha().tolist(), seen(im))
+    im.set_alpha(np.ones((1, 2)))
+    print(seen(im))
+    im.get_alpha()[0, 1] = 0.0
+    print(seen(im))
+    plt.close("all")
+    im = plt.imshow([[[1.0, 0, 0], [0, 0, 1.0]]], alpha=np.ones((1, 2)), interpolation="nearest")
+    print(seen(im))
+    im.get_alpha()[0, 0] = 0.0
+    print(seen(im))

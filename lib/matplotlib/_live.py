@@ -3,7 +3,7 @@ figure is drawn. In a module of its own, loaded at the first of them, not with p
 
 import math as _math
 
-from matplotlib.colors import ListedColormap, Normalize, _Mappable, to_rgba
+from matplotlib.colors import ListedColormap, LogNorm, Normalize, _Mappable, to_rgba
 from matplotlib.pyplot import (_Artist, _alpha_checked, _cmap_object, _css_own_alpha, _default_cmap, _opaque, _png_url,
                                _rgb, colormap, rcParams, to_color)
 
@@ -15,8 +15,11 @@ def _rgb_px(A):
     px = np.zeros(A.shape[:2] + (4,), dtype=np.uint8)
     n = A.shape[2]
     if A.dtype.kind == "f":
-        F = np.where(np.isnan(A), 0.0, A)
+        # (an infinite one left in, matplotlib's cast of it: 0)
+        F = np.where(np.isfinite(A), A, 0.0)
         px[:, :, :n] = (F * 255).astype(np.uint8)
+    elif A.dtype.kind == "b":
+        px[:, :, :n] = np.where(A, 255, 0).astype(np.uint8)
     else:
         px[:, :, :n] = A.astype(np.uint8)
     if n == 3:
@@ -87,9 +90,14 @@ def _image_array(X):
         if A.size == 0:
             # (matplotlib's reduction over no values, refused)
             raise ValueError("zero-size array to reduction operation minimum which has no identity")
-        A = np.clip(A, 0, 1 if A.dtype.kind == "f" else 255)
-        if A.dtype.kind == "i" or A.dtype.kind == "u":
-            A = A.astype(np.uint8)
+        if A.dtype.kind == "f":
+            # (clipped, its infinite ones too, only where a finite one is out of range)
+            F = A[np.isfinite(A)]
+            if F.size and (F.min() < 0 or F.max() > 1):
+                A = np.clip(A, 0, 1)
+        elif A.dtype.kind != "b":
+            A = np.maximum(A, 0)
+            A = (A if A.dtype.itemsize == 1 else np.minimum(A, 255)).astype(np.uint8)
     return A
 
 
@@ -282,7 +290,8 @@ class _AxesImage(_Artist, _Mappable):
     set_array = set_data
 
     def _redraw(self):
-        if not (self._stale or self._shared) or self._prim.options.get("hidden"):
+        # (an alpha for each cell may be written at any time too)
+        if not (self._stale or self._shared or getattr(self._alpha, "ndim", 0)) or self._prim.options.get("hidden"):
             return
         import numpy as np
         p, A = self._prim, self._A
@@ -323,7 +332,6 @@ class ContourSet(_Mappable):
         # (levels: an ndarray, as matplotlib's; _L the same floats, for drawing)
         self._L = L = [float(v) for v in levels]
         self.levels = np.asarray(L, dtype=np.float64)
-        from matplotlib.colors import LogNorm
         log = isinstance(norm, LogNorm) if log is None else log
         self.extend = "neither" if extend is None else extend
         lower, upper = self.extend in ("min", "both"), self.extend in ("max", "both")
@@ -392,7 +400,7 @@ class ContourSet(_Mappable):
 
     def _color(self, v):
         """the color of a value: its norm's, through the colormap; none where a log norm has no value for it"""
-        if self._log and not v > 0:
+        if isinstance(self.norm, LogNorm) and not v > 0:
             return (0.0, 0.0, 0.0, 0.0)
         t = self.norm(v)
         t = t.item() if hasattr(t, "item") else t
