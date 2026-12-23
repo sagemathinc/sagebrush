@@ -111,7 +111,7 @@
   {
    "id": "av-mode-invalid-factor",
    "status": 1,
-   "stderr": "Error in as.vector(unclass(x), mode) : invalid 'mode' argument\nCalls: as.vector -> as.vector -> as.vector.factor -> as.vector\nExecution halted\n",
+   "stderr": "Error: invalid 'mode' argument\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -135,7 +135,7 @@
   {
    "id": "av-mode-invalid-factor-number",
    "status": 1,
-   "stderr": "Error in as.vector(unclass(x), mode) : invalid 'mode' argument\nCalls: as.vector -> as.vector -> as.vector.factor -> as.vector\nExecution halted\n",
+   "stderr": "Error: invalid 'mode' argument\nExecution halted\n",
    "stdout": ""
   }
  ],

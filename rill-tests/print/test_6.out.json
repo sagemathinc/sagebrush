@@ -51,7 +51,7 @@
   {
    "id": "format-trim-missing",
    "status": 1,
-   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'trim' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stderr": "Error: invalid 'trim' argument\nExecution halted\n",
    "stdout": ""
   },
   {

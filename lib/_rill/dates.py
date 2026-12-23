@@ -11,8 +11,8 @@ import math
 import re
 
 from . import fmt, mem, seqrep, strings
-from .eval import NotSupported, RError, Shortened, plain_error
-from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym, written_args
+from .eval import PLAIN, NotSupported, RError, Shortened, method_call, plain_call, plain_error
+from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym
 
 EPOCH = datetime.date(1970, 1, 1)
 CYCLE = 146097  # days in 400 Gregorian years
@@ -244,7 +244,7 @@ def _patterns(v, what, allow_na=False):
 
 def _bad_date(origin=False):
     frames = (Shortened("as.Date ... as.Date.numeric"),) if origin else ()
-    err = RError("character string is not in a standard unambiguous format", Lang(sym("charToDate"), [(None, sym("x"))]))
+    err = RError("character string is not in a standard unambiguous format", PLAIN)
     err.frames = (*frames, "as.Date", "as.Date.character", "charToDate")
     return err
 
@@ -285,7 +285,7 @@ def _character_dates(sess, x, patterns, tries, optional, origin=False):
             out = [read(x.data[i % len(x.data)], parsed[i % len(parsed)]) for i in range(n)]
             if invalid_yeardays:
                 yd, year = invalid_yeardays[0]
-                where = Lang(sym("strptime"), [(None, sym("x")), (None, sym("format")), ("tz", chr_(["GMT"]))])
+                where = PLAIN
                 sess.warn("day-of-year %d in year %d is invalid" % (yd, year), where)
             return _date(vecops._with("double", out, [names.data[i % len(x.data)] for i in range(n)] if names else None))
 
@@ -321,7 +321,7 @@ def as_date(sess, call, args):
     if not _is_date(origin) and not (isinstance(origin, RVector) and origin.type in NUMERIC and not origin.attrs):
         raise NotSupported("as.Date() with this origin")
     from .base import arith
-    return _date(arith(sess, _op_call("+"), [(None, bare(origin)), (None, x)]))
+    return _date(arith(sess, plain_call("+"), [(None, bare(origin)), (None, x)]))
 
 
 _FORMAT_TOKEN = re.compile(r"%(?:OS[0-9]?|[EO][A-Za-z]|[_0^#-]?[0-9]*[A-Za-z%])|%|[^%]+")
@@ -590,17 +590,6 @@ def _printable(v):
     return len(dims) == 1 or not (any(d == 0 for d in dims[2:]) or len(v.data) > MAX_PRINT)
 
 
-def _op_call(op, left="e1", right="e2"):
-    return Lang(sym(op), [(None, Lang(sym("unclass"), [(None, sym(left))])),
-                          (None, Lang(sym("unclass"), [(None, sym(right))]))])
-
-
-# the calls R 4.5.3 names in a Date operator's errors and warnings: +.Date's unclass(e1) + unclass(e2), -.Date's
-# unclass(as.Date(e1)) - e2 for a number, and difftime's unclass(time1) - unclass(time2)
-_MINUS_NUMBER = Lang(sym("-"), [(None, Lang(sym("unclass"), [(None, Lang(sym("as.Date"), [(None, sym("e1"))]))])),
-                                (None, sym("e2"))])
-
-
 def _framed(err, *frames):
     """An error from inside a Date method, under its frames on Rscript's "Calls:" line."""
     err.frames = list(frames) + list(err.frames or [])
@@ -635,19 +624,16 @@ def arithmetic(sess, call, args):
         # (-.Date subtracts only plain numbers: a table or I(1) is its error, R 4.5.3)
         raise _method(call, name, 'can only subtract numbers from "Date" objects')
     if op == "-" and _is_date(y):
-        within = Lang(sym("difftime"), [(None, sym("e1")), (None, sym("e2")), ("units", chr_(["days"]))])
-        return _in_unit(_seconds_between(sess, x, y, within, name, "difftime"), "days")
+        return _in_unit(_seconds_between(sess, x, y, PLAIN, name, "difftime"), "days")
     if any(_named_array(v) for v in (x, y)):
         # (R 4.5.3 keeps a Date array's element names through + but not through -; not fitted yet)
         raise NotSupported("Date arithmetic on an array with element names")
-    # (R 4.5.3: the operation runs inside .Date(), under name -> .Date; an error the operation reports without a call
-    # is .Date's)
-    inner = _MINUS_NUMBER if op == "-" else _op_call(op)
+    # (R 4.5.3: the operation runs inside .Date(): its errors have no call shown)
     try:
-        out = arith(sess, inner, [(None, _unclassed(x)), (None, _unclassed(y))])
+        out = arith(sess, plain_call(op), [(None, _unclassed(x)), (None, _unclassed(y))])
     except RError as err:
         if err.call is None:
-            err.call = Lang(sym(".Date"), [(None, inner)])
+            err.call = PLAIN
         raise _framed(err, name, ".Date")
     return _date(_recycled_names(out, x, y))
 
@@ -675,13 +661,13 @@ def comparison(sess, call, args):
         if isinstance(v, RVector) and v.type == "character":
             vals[i] = as_date(sess, call, [("x", v)])
     # (R 4.5.3: Ops.Date's NextMethod runs the default method, named with the arguments as written in warnings and
-    # errors, `<.default`(d, m); an error R reports without a call is NextMethod's, under Ops.Date -> NextMethod)
+    # errors, `<.default`(d, m))
     default = Lang(sym(call.fn.name + ".default"), call.args)
     try:
         return compare(sess, default, [(None, _unclassed(v)) for v in vals], op=call.fn.name)
     except RError as err:
         if err.call is None:
-            err.call = Lang(sym("NextMethod"), [(None, sym(".Generic"))])
+            err.call = PLAIN
         raise _framed(err, "Ops.Date", "NextMethod")
 
 
@@ -717,7 +703,7 @@ def _seconds_between(sess, x, y, within=None, *frames):
     frames, those the subtraction reports without a call in within (difftime's call)."""
     from .base import arith
     try:
-        out = arith(sess, _op_call("-", "time1", "time2"), [(None, _seconds(x)), (None, _seconds(y))])
+        out = arith(sess, plain_call("-"), [(None, _seconds(x)), (None, _seconds(y))])
     except RError as err:
         if err.call is None:
             err.call = within
@@ -755,7 +741,7 @@ def julian(sess, call, args):
         # (R 4.5.3 keeps both the dim and the element names; not fitted yet)
         raise NotSupported("julian() of a Date array with element names")
     # (with x's names, dim and dimnames: julian() of a Date matrix is a matrix, R 4.5.3)
-    out = arith(sess, _op_call("-"), [(None, _unclassed(x)), (None, bare(origin))])
+    out = arith(sess, plain_call("-"), [(None, _unclassed(x)), (None, bare(origin))])
     return RVector(out.type, out.data, {**(out.attrs or {}), "origin": origin})
 
 
@@ -857,7 +843,7 @@ def _seq_by_string(sess, by, call, error):
     unit = unit[0][:-1]
     if len(parts) == 1:
         return 1, unit
-    where = Lang(sym("seq.Date"), written_args(call))
+    where = method_call(call, "seq.Date")
     if unit not in ("day", "week"):
         # (by months or years R's warning and error name a call inside its own code)
         where, error = None, plain_error
@@ -871,8 +857,7 @@ def _seq_by_string(sess, by, call, error):
     count = math.trunc(count)
     if unit == "week" and abs(count * 7) > 2147483647:
         # (weeks are days times 7 in integers: R 4.5.3, by = "306783379 weeks" overflows to NA)
-        from .parse import parse
-        sess.warn("NAs produced by integer overflow", parse("by * as.integer(by2[1L])")[0])
+        sess.warn("NAs produced by integer overflow", PLAIN)
         raise error("'by' is NA")
     return count, unit
 
@@ -994,9 +979,7 @@ def seq(sess, call, args):
     try:
         out = seqs._seq_by(_named_day(a), _named_day(b), by, call)
     except RError as exc:
-        where = Lang(sym("seq.int"), [("from", Lang(sym("unclass"), [(None, sym("from"))])),
-                                      ("to", Lang(sym("unclass"), [(None, sym("to"))])), ("by", sym("by"))])
-        err = RError(exc.message, where)
+        err = RError(exc.message, PLAIN)
         err.frames = ["seq", "seq.Date"]
         raise err
     if x != y and not (abs(y - x) < seqrep.TINY_SPAN * max(abs(x), abs(y)) and abs(s) != 1):
