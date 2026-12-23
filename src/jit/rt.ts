@@ -55,7 +55,7 @@ export interface Ctx {
   original?: any;
   bigints: number;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0 });
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0, originals: undefined, original: undefined });
 
 export function rollback(c: Ctx): void {
   if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
@@ -423,6 +423,11 @@ export const H = {
     a.data.fill(1);
     return a;
   },
+  boxed: boxScalar,
+  /** Two results equal to `v` that may be one object. (An ordinary float that is not whole has no identity here.) */
+  twins(v: any, k: string): void {
+    if (k !== "f64:py" || Number.isInteger(v)) bail("two equal results that may be the same object");
+  },
   copy(a: NDArray): NDArray {
     return ndCopy(a);
   },
@@ -438,11 +443,24 @@ export const H = {
   },
   /** A contiguous sum with a float64 accumulator (including integer means): the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
-    if (a.ndim === 1 && a.strides[0] > 0) return 0 + NS.pairwise(a.data, a.offset, a.size, a.strides[0]);
-    if (!a.isC()) bail("a strided sum");
+    if (!(a.ndim === 1 && a.strides[0] > 0) && !a.isC()) bail("a strided sum");
     // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
     //  would give -0.0 where NumPy gives 0.0)
-    return 0 + NS.pairwise(a.data, a.offset, a.size, 1);
+    const r = 0 + NS.pairwise(a.data, a.offset, a.size, a.ndim === 1 ? a.strides[0] : 1);
+    if (r - r !== 0) H.warns(a);
+    return r;
+  },
+  /** A sum that is not finite: where NumPy warns, or raises under np.errstate, the interpreter does. */
+  warns(a: NDArray): void {
+    const d = a.data, step = a.ndim === 1 ? a.strides[0] : 1;
+    let most = 0, up = false, down = false;
+    for (let k = 0, p = a.offset; k < a.size; k++, p += step) {
+      const x = d[p];
+      if (x === Infinity) up = true;
+      else if (x === -Infinity) down = true;
+      else if (Math.abs(x) > most) most = Math.abs(x);
+    }
+    if ((up && down) || most * a.size > 1e308) bail("a sum that overflows, or of both infinities");
   },
   meanF(a: NDArray): number {
     const n = a.size;

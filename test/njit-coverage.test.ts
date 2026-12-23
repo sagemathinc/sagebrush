@@ -15,3 +15,11 @@ test("marking a function never makes it slower, and its result is the same", () 
   assert.deepEqual(rows.filter(r => r[3] !== "fine").map(r => r.join(" ")), []);
   assert.deepEqual(rows.filter(r => r[1] !== "compiled").map(r => r[0]), NOT_YET);
 });
+
+test("the smallest marked functions cost no more than a fraction of a microsecond a call", () => {
+  // Without a loop there is nothing to gain: such a call has to cost next to nothing. (Codex measured 0.23 microseconds.)
+  const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/small_calls.py"], { encoding: "utf8" });
+  const rows = out.trim().split("\n").slice(2).map(line => line.split("|").map(x => x.trim()));
+  assert.equal(rows.length, 10, out);
+  for (const [, name, loop, plain, marked] of rows) assert.ok(Number(marked) - Number(plain) < (loop === "yes" ? 1500 : 300), `${name}\n${out}`);
+});

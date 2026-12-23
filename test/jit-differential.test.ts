@@ -12,6 +12,7 @@ import { NUMPY } from "../src/jit/dispatch";
 const header = `
 import numpy as np, math, sys, io, _njit
 from _njit import dispatcher as njit
+_njit.always(True)
 def run(f, args, on):
     _njit.enable(on)
     np.random.seed(17)
@@ -159,6 +160,26 @@ function edges(): Row[] {
     ["for i in range(y):\n    x *= 3\nreturn x, x / 2., -x, abs(x), bool(x)", "np.zeros(0), -2**52, 5", "wide"],
     ["print(x, y)\nreturn x", "np.zeros(0), 1, 2", "refuse"],
     ["return ~x, x << y, y << 60, 1 << 1100", "None, 2**53-2, 2"],
+// numbers that are in a result more than once: the same object as often as in the interpreter
+    ["z = x + 2.0\nreturn z, z, (z, x), x", "None, 1.0, 2"],
+    ["z = x + 2.0\nw = z\nfor i in range(y): w = w + 0.0 if i else z\nreturn z, w", "None, 1.0, 0", "undo"],
+    ["z = x + 2.0\nw = z\nfor i in range(y): w = w + 0.0 if i else z\nreturn z, w", "None, 1.0, 2", "any"],
+    ["z = x + 2.5\nw = z\nfor i in range(y): w = w + 1.0 if i else z\nreturn z, w, +w", "None, 1.0, 3"],
+    ["u, v = x + 1.0, x + 2.0\nfor i in range(y): u, v = v, u\nreturn u, v, u", "None, 1.0, 3"],
+    ["return +x, x, float(x), +y, y", "None, np.float64(2.0), 3.0"],
+    ["return +x, +y", "None, True, 2**60"],
+    ["() = (x,)\nreturn 5", "None, 1, 0", "refuse"],
+    // (a conversion chosen for an int, where a later round of the loop brings a float)
+    ["z = 1\nw = 0\nfor i in range(y):\n  w = +z\n  z = x\nreturn w, z", "None, 2.5, 3", "any"],
+    ["z = a[0]\nreturn z, z, a[0]", "np.array([2.0, 3.0]), 0, 0"],
+    ["return (x*3+9007199254740993) & 255, (x*3+9007199254740993) % 256", "None, 5, 0", "wide"],
+    ["return a.sum(), np.mean(a)", "np.array([1e308, 1e308]), 0, 0", "undo"],
+    ["return a.sum(), np.mean(a)", "np.array([np.inf, -np.inf]), 0, 0", "undo"],
+    ["return a.sum(), np.mean(a)", "np.array([np.inf, 1.0]), 0, 0"],
+    ["return a.sum(), np.mean(a)", "np.array([np.nan, 1.0]), 0, 0"],
+    ["b = np.copy(a)\nreturn b, a.copy(), b.sum()", "np.arange(6.0).reshape(2, 3).T, 0, 0", "undo"],
+    ["return x.sqrt()", "None, 2.0, 0", "refuse"],
+    ["return x.isfinite()", "None, np.float64(2.0), 0", "refuse"],
     ["return x & y, x | y, x ^ y", "None, True, False"],
     ["s = 0\nfor i in range(y):\n    x = (1103515245 * x + 12345) & 0x7fffffff\n    s ^= x >> 3\nreturn s, x", "None, 1, 50"],
     // the elements of a[i][j], a row that is kept, and one stored through
@@ -383,6 +404,7 @@ a = np.ones(1)
     "a negative shift count",
     "a non-finite float power",
     "a strided sum",
+    "a sum that overflows, or of both infinities",
     "an np.float64 NaN with a payload",
     "an np.float64 power that is NaN",
     "an np.float64 power the interpreter answers",
@@ -417,6 +439,7 @@ a = np.ones(1)
     "randint bounds",
     "shapes that do not broadcast",
     "sqrt of a negative number or NaN",
+    "two equal results that may be the same object",
     "wide integer comparison",
     "zero median element",
     "zero range step",

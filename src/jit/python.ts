@@ -7,7 +7,7 @@ import { infer, refuse } from "./infer";
 import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL } from "./contract-python";
 import { bail, type Ctx } from "./rt";
 import { SELF } from "./emit-js";
-import { arrayOp, pythonIndex, runtimeCall, randomDraw } from "./python-ops";
+import { arrayOp, pythonIndex, runtimeCall, randomDraw, copied } from "./python-ops";
 
 export type Def = Extract<Stmt, { k: "FunctionDef" }>;
 export interface Binding { kind: string; value: any }
@@ -138,7 +138,9 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       case "BinOp": return bin(e.op, expr(e.left), expr(e.right));
       case "UnaryOp": {
         const x = expr(e.operand);
-        if (e.op === "+") return b.emit("neg", [b.emit("neg", [x])]);
+        // (+x of a float is x itself)
+        if (e.op === "+") return defer([x], ([t]) => t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
+          { op: "cast", ty: t.rep === "bool" ? PY_INT : t } : refuse("+ of this value"));
         return b.emit(e.op === "not" ? "not" : e.op === "~" ? "inv" : "neg", [x]);
       }
       case "IfExp": return choose(expr(e.test), () => expr(e.body), () => expr(e.orelse));
@@ -236,7 +238,8 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       if (kind === "abs") return b.emit("abs", xs);
       if (kind === "int" || kind === "float" || kind === "bool")
         return b.emit("cast", xs, { ty: kind === "int" ? PY_INT : kind === "float" ? PY_FLOAT : PY_BOOL });
-      if (["np.copy", "method.copy"].includes(kind)) return b.emit("copy", xs);
+      if (kind === "method.copy") return b.emit("copy", xs);
+      if (kind === "np.copy") return defer(xs, ([t]) => copied(value, t));
       if (["np.median", "np.sum", "np.mean", "method.mean", "method.sum"].includes(kind))
         return b.emit("reduce", xs, { imm: kind.split(".")[1], deopt: kind });
       if (["math.sqrt", "math.floor", "math.ceil", "math.trunc", "math.fabs"].includes(kind))
@@ -251,6 +254,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   function assign(t: Expr, v: Value) {
     if (t.k === "Name") env.set(t.id, v);
     else if (t.k === "Subscript") b.emit("store", [...address(t), v], { flavor: "py", effect: "store" });
+    else if ((t.k === "Tuple" || t.k === "List") && !t.elts.length) refuse("unpacking into no variables");
     else if (t.k === "Tuple") t.elts.forEach((x, k) => {
       assign(x, defer([v], ([ty]) => ty.k === "tuple" && ty.els.length === t.elts.length ?
         { op: "item", imm: k, ty: ty.els[k] } : refuse("unpacking this value")));
@@ -379,7 +383,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   }
   statements(def.body);
   if (!b.block.term) b.ret(null);
-  infer(b.fn, { ...PYTHON, result(i, ts) {
+  infer(b.fn, { ...PYTHON, deferred: rules, result(i, ts) {
     const rule = rules.get(i);
     if (!rule && ts.some(t => t.k === "arr") &&
         ["neg", "cmp", "add", "sub", "mul", "div"].includes(i.op)) {
