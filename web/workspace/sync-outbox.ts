@@ -26,7 +26,7 @@ import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
 import { jsonTextSize } from "../notebook/stores.js";
 import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
-import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pin } from "./sync-pins";
+import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
 import type { Sealed } from "./sync-seal";
@@ -100,7 +100,7 @@ export async function bumpIntents(meta: IDBObjectStore, ns: string) {
   meta.put((((await req(meta.get(intentRevKey(ns)))) as number | undefined) ?? 0) + 1, intentRevKey(ns));
 }
 const JOURNAL_PAGE = 100;
-type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string };
+type JRec = { ns: string; id: string; parent: string; name: string; kind: Kind; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[] };
 /** A record's size, as the bound counts it: its JSON text, keys and all, as the workspace's inert JSON writer
  * writes it (notebook/stores.js, as TimeTravel's backlog counts an entry: 2a), two bytes a character, as the page
  * holds it. */
@@ -303,34 +303,37 @@ export class Outbox {
         if (op) {
           const id = (o.after?.id ?? o.fid ?? o.ref)!;
           const r: OutboxRecord = { ns: this.ns, dseq, lseq: o.seq!, id, op };
+          // (the same bytes again: nothing for the server to do, unless they never went up)
+          if (sameAgain(o) && !again(stateOf(await pendingOf(tx, id), this.ns), o)) {
+            await lg.scanned(o.seq!, "none", { reason: "not-synced" });
+            at = o.seq!;
+            continue;
+          }
           if (o.kind === "file" && o.sha256 && (o.op === "create" || o.op === "write" || o.op === "adopt")) {
             const p = await pendingOf(tx, id), st = stateOf(p, this.ns);
             const pin = (await req(tx.objectStore("pins").get([id, o.seq!]))) as Pin | undefined;
             const waiting = st.successor !== undefined || st.held || (st.allocated?.state === "undecided" && !st.allocated.pinned);
             const covered = o.seq! <= (st.collapsed ?? -1) || o.seq! <= (st.cutoff ?? -1);
+            // (its base: the version it was made from (#22836), whatever has come down since: this device's own last
+            // write, sent or not, or the server's version it was made on)
+            const base = baseOf(st, o);
+            // (one held by an earlier build has no `unsent`: none is begun here, and its successor goes on its record's answer)
+            const unsent = (st.held || st.successor) && !st.unsent ? undefined : { sha256: o.sha256, ...(base !== undefined ? { base } : {}) };
             // (collapsed or already represented: not sent, its pin let go; while a successor waits or an unpinned
             // record awaits its decision: held, not sent, its pin let go: its state goes as the current one)
             if (covered || waiting) {
               if (pin && !pin.owner) await release(tx, pin, true);
-              if (covered) await lg.scanned(o.seq!, "superseded", { reason: "local" });
-              else {
+              if (covered) {
+                await lg.scanned(o.seq!, "superseded", { reason: "local" });
+                // (one already in a successor's snapshot did go up, with it)
+                if (o.seq! > (st.cutoff ?? -1)) putPending(tx, p, this.ns, { ...st, ...(unsent ? { unsent } : {}) }, o.seq!);
+              } else {
                 // (held: the identity's newest held write, whose row the successor will own; an earlier held one is
                 // superseded by it, its content going with the same successor)
                 if (st.heldSeq !== undefined) await lg.supersede(st.heldSeq, "local", o.seq!);
                 await lg.scanned(o.seq!, "local");
-                putPending(tx, p, this.ns, { ...st, ...(st.successor === undefined ? { held: true } : {}), heldSeq: o.seq! }, o.seq!);
+                putPending(tx, p, this.ns, { ...st, ...(st.successor === undefined ? { held: true } : {}), heldSeq: o.seq!, ...(unsent ? { unsent } : {}) }, o.seq!);
               }
-              at = o.seq!;
-              continue;
-            }
-            // (its base: the newest record it follows, undecided or accepted; else the newest accepted, not yet
-            // confirmed; else the confirmed index's (its active generation's); else the op's own)
-            const gen = ((await req(meta.get(genKey(this.ns)))) as number | undefined) ?? 0;
-            const confirmed = (await req(tx.objectStore("syncIndex").get([genPrefix(this.ns, gen), id]))) as { sha256?: string; gone?: true } | undefined;
-            const base = (st.allocated && st.allocated.state !== "confirmed" ? st.allocated.sha256 : undefined) ?? st.acceptedTip?.sha256 ?? confirmed?.sha256 ?? o.base;
-            // (the same bytes as its base: nothing for the server to do)
-            if (o.op === "write" && base === o.sha256) {
-              await lg.scanned(o.seq!, "none", { reason: "not-synced" });
               at = o.seq!;
               continue;
             }
@@ -339,7 +342,8 @@ export class Outbox {
             if (pin) r.pin = pin.seq;
             if (!fits(r)) { full = true; break; }
             if (pin) tx.objectStore("pins").put({ ...pin, owner: { ns: this.ns, dseq } } satisfies Pin);
-            putPending(tx, p, this.ns, { ...st, allocated: { dseq, sha256: o.sha256, pinned: !!pin, state: "undecided" } }, o.seq!);
+            const { unsent: _u, ...sent } = st;
+            putPending(tx, p, this.ns, { ...sent, allocated: { dseq, sha256: o.sha256, pinned: !!pin, state: "undecided" } }, o.seq!);
             admit(r);
             await lg.scanned(o.seq!, "local", { dseq: r.dseq });
             at = o.seq!;
@@ -398,6 +402,7 @@ export class Outbox {
         const next: NsState = { ...st, held: false, cutoff: Math.max(st.cutoff ?? 0, lseq) };
         delete next.successor;
         delete next.heldSeq;
+        delete next.unsent;
         // (its current state gone (a forget or emptying Trash came first): no write made, no identity brought back;
         // the held write's row superseded by the op that took it)
         if (!e || e.kind !== "file" || !e.migrated || !e.sha256 || p.latest?.after === null) {
@@ -406,7 +411,9 @@ export class Outbox {
           continue;
         }
         if (e.trashed || within(e.path, TRASH)) { left.push(id); continue; }
-        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: "write", path: e.path, kind: "file", fid: e.fid!, sha256: e.sha256, size: e.size ?? 0, ...(st.successor.base ? { base: st.successor.base } : {}), ...(p.latest?.after?.parent ? { parent: p.latest.after.parent } : {}) };
+        // (its base: what the held writes were made from; one held before `unsent` was kept: its record's answer)
+        const base = st.unsent?.sha256 === e.sha256 ? st.unsent.base : st.successor.base;
+        const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: "write", path: e.path, kind: "file", fid: e.fid!, sha256: e.sha256, size: e.size ?? 0, ...(base ? { base } : {}), ...(p.latest?.after?.parent ? { parent: p.latest.after.parent } : {}) };
         // (heldSeq always set on a successor: 0 when its held write isn't known (held before task #14): then it owns no
         // row, never its bookkeeping lseq's)
         const r: OutboxRecord = { ns: this.ns, dseq, lseq, id, op, heldSeq: st.heldSeq ?? 0 };
@@ -447,7 +454,9 @@ export class Outbox {
    * active confirmed index:
    * - present here, absent there: `mkdir`, or `adopt` (which syncs as a create; a data file with its bytes' pin);
    * - present in both, another folder or name: `rename`, its `parent` the folder's identity;
-   * - another hash: `write`, its `base` the index's hash;
+   * - another hash: `write`, its `base` the index's hash if this device's bytes were made from that version (`bases`,
+   *   #22836), else the last version they were made from (the server then keeps both); nothing if they weren't edited
+   *   here (the index's version is shown).  With an earlier write of it still in the outbox, its `base` is that one's;
    * - in Trash here, not there: `remove`; out of Trash here, in it there: `restore`;
    * - gone here, present there (`forget`), after every present record has gone.
    * Each record is marked sent with its outbox records made, its pin handed to them.  When nothing is left the
@@ -509,16 +518,29 @@ export class Outbox {
           const parent = jr.parent ? { parent: jr.parent } : {};
           const content = jr.kind === "file" ? { ...(jr.sha256 ? { sha256: jr.sha256 } : {}), ...(jr.size !== undefined ? { size: jr.size } : {}) } : {};
           const trashTo = TRASH + "/" + jr.name;
-          if (!live) {
+          // (a file whose earlier write is still in the outbox (the server hadn't decided it when the rebuild began): that
+          // write goes up first, so this one is made on it, not on the index's version: #22836)
+          const before = jr.kind === "file" ? ((await req(out.index("byIdent").getAll([this.ns, jr.id]))) as OutboxRecord[]).filter((r) => r.op.sha256 && (r.op.op === "create" || r.op.op === "write" || r.op.op === "adopt")).sort((a, b) => b.dseq - a.dseq)[0]?.op : undefined;
+          if (!live && before) {
+            const at = jr.trashed ? before.path : placed;
+            if (before.path !== at) ops.push(mk("rename", before.path, { to: at, ...parent }));
+            if (jr.sha256 !== before.sha256) ops.push(mk("write", at, { ...(jr.trashed ? {} : parent), ...content, base: before.sha256 }));
+            if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
+          } else if (!live) {
             const at = jr.trashed ? (jr.from ?? "/" + jr.name) : placed;
             ops.push(mk(jr.kind === "folder" ? "mkdir" : "adopt", at, { ...(jr.trashed ? {} : parent), ...content }));
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
           } else {
             const inTrash = !!live.trashed;
-            if (jr.trashed && !inTrash) ops.push(mk("remove", live.path!, { to: trashTo }));
-            else if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
+            if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
             else if (!jr.trashed && live.path!.normalize("NFC") !== placed.normalize("NFC")) ops.push(mk("rename", live.path!, { to: placed, ...parent }));
-            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== live.sha256) ops.push(mk("write", jr.trashed ? live.path! : placed, { ...parent, ...content, ...(live.sha256 ? { base: live.sha256 as string } : {}) }));
+            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0) {
+              // (never its own bytes, which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
+              const base = before?.sha256 ?? (live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.filter((b) => b !== jr.sha256).at(-1));
+              ops.push(mk("write", jr.trashed ? live.path! : placed, { ...parent, ...content, ...(base ? { base } : {}) }));
+            }
+            // (after its write, which would bring it back out)
+            if (jr.trashed && !inTrash) ops.push(mk("remove", live.path!, { to: trashTo }));
           }
         }
         // (all of its records fit, or none of them now: the page stops, the record waits for room)
@@ -547,7 +569,7 @@ export class Outbox {
                 r.pin = np.seq;
               }
             }
-            const pd = await pendingOf(tx, jr.id), st = stateOf(pd, this.ns);
+            const pd = await pendingOf(tx, jr.id), { unsent: _u, ...st } = stateOf(pd, this.ns);
             putPending(tx, pd, this.ns, { ...st, allocated: { dseq: r.dseq, sha256: r.op.sha256, pinned: r.pin !== undefined, state: "undecided" } }, scanned);
           }
           out.add(r);
@@ -926,14 +948,22 @@ export class Outbox {
       if (sha !== undefined && (!st.acceptedTip || st.acceptedTip.dseq < r.dseq)) st.acceptedTip = { dseq: r.dseq, sha256: sha };
     } else if (how === "confirmed") {
       if (mine) st.allocated = { ...st.allocated!, state: "confirmed" };
+      // (its newest write is the server's, and nothing here is unscanned or held: no write is made from unsent bytes)
+      if (mine && !st.held && !st.successor && (!p.latest || (scanned !== undefined && p.latest.seq <= scanned))) delete st.unsent;
       if (st.acceptedTip && st.acceptedTip.dseq <= r.dseq) delete st.acceptedTip;
-    } else if (mine) delete st.allocated;
+    } else {
+      if (mine) delete st.allocated;
+      // (refused: its bytes never went up, so what was made from them was made from its own base)
+      if (sha !== undefined) {
+        const base = baseOf(st, r.op), u = st.unsent;
+        if (u && u.base === sha) st.unsent = { sha256: u.sha256, ...(base !== undefined ? { base } : {}) };
+        else if (!st.held && !st.successor) st.unsent = { sha256: sha, ...(base !== undefined ? { base } : {}) };
+      }
+    }
     // (a held identity's record decided: its successor scheduled, based on the answer: this record's hash if it was
-    // accepted (an echo first counts so), else the newest accepted, else the confirmed index's)
+    // accepted (an echo first counts so), else what this record was made from)
     if (st.held && mine) {
-      const gen = ((await req(tx.objectStore("meta").get(genKey(this.ns)))) as number | undefined) ?? 0;
-      const confirmedSha = ((await req(tx.objectStore("syncIndex").get([genPrefix(this.ns, gen), r.id]))) as { sha256?: string } | undefined)?.sha256;
-      const base = how === "refused" ? (st.acceptedTip?.sha256 ?? confirmedSha) : sha;
+      const base = how === "refused" ? r.op.base : sha;
       st.held = false;
       st.successor = base !== undefined ? { base } : {};
       const meta = tx.objectStore("meta"), k = key(this.ns, "successors");
