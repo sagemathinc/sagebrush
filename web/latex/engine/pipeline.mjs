@@ -1,8 +1,8 @@
 // The demo pipeline: text -> D4 expansion (cold, or incremental from the previous version) -> events -> HTML chunks.
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
 import { coldRun, incremental } from "./incremental-demo.mjs";
-import { render, installStale, algorithms } from "./render.mjs";
-import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead } from "./demo-machine.mjs";
+import { render, installStale, algorithms, docNames, frontmatter } from "./render.mjs";
+import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead, newClock, setClock, clockMoved } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
 const LIMITS = { B0: 1e8, B1: 5e7, k: 1e6, ku: 1e6, safetyWork: 3e8 };   // bounded: a runaway document stops with a bound error
@@ -67,11 +67,26 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  after a % on its line, a comment's (#18030: a commented-out picture fetched the chunk for nothing); \% is a percent
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
-const BEGIN_PICTURE = "\\begin{tikzpicture}";
-export function declaresFigures(text) {
+export const declaresFigures = (text) => has(text, "\\begin{tikzpicture}") || has(text, "\\begin{picture}");
+// (the same for the tables' chunk: a tabular, tabular*, tabularx or longtable written in the document's body, not in a
+//  comment, a \verb or a verbatim listing. A preamble's macro may never be used: a table it makes is needTables', one render later)
+export const declaresTables = (text) => {
+  const re = /\\begin\{(?:(tabular[*x]?|longtable)|([vV]erbatim\*?|lstlisting|comment))\}|\\verb\*?([^A-Za-z\s*])|\\[^]|%.*/g;
+  re.lastIndex = Math.max(0, text.indexOf("\\begin{document}"));
+  for (let m; (m = re.exec(text)); ) {
+    if (m[1]) return true;
+    const e = m[2] ? text.indexOf("\\end{" + m[2] + "}", re.lastIndex) : m[3] ? text.indexOf(m[3], re.lastIndex) : re.lastIndex;
+    if (e < 0) { if (m[2]) return false; } else re.lastIndex = m[3] ? e + 1 : e;
+  }
+  return false;
+};
+/** The same for cleveref's and \nameref's texts (engine/refnames.mjs), and for how code items are shown (sageshow.mjs). */
+export const declaresRefNames = (text) => /\\(?:[cC]ref|nameref)(?![A-Za-z])/.test(text);
+export const declaresSage = (text) => /\\(?:begin *\{)?(?:sage|py|magma)/.test(text);
+function has(text, begin) {
   let start = 0, end = -1, scanned = 0, slashes = 0;
-  for (let i = text.indexOf(BEGIN_PICTURE); i >= 0; ) {
-    if (i > end) { // (a picture on a new line: that line's bounds, its scan from its start)
+  for (let i = text.indexOf(begin); i >= 0; ) {
+    if (i > end) { // (one on a new line: that line's bounds, its scan from its start)
       start = text.lastIndexOf("\n", i - 1) + 1;
       end = text.indexOf("\n", i);
       if (end < 0) end = text.length;
@@ -84,7 +99,7 @@ export function declaresFigures(text) {
       slashes = c === 92 ? slashes + 1 : 0;
     }
     if (!comment) return true;
-    i = text.indexOf(BEGIN_PICTURE, end); // (the rest of this line is the comment's)
+    i = text.indexOf(begin, end); // (the rest of this line is the comment's)
   }
   return false;
 }
@@ -124,26 +139,43 @@ async function withChunk(r, what, kind, load, again) {
   return r2;
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
- *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a picture), then the
- *  figures' (TikZ's drawing; nothing it draws makes a result or a class), natbib's, then the math fix-ups', then geometry's
+ *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a table or a picture), the tables', then the
+ *  figures' (TikZ's drawing; nothing it draws makes a result or a class), natbib's, the references' names, then the math fix-ups', then geometry's
  *  and the journals'. Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
+// (whether the document needs the names chunk, docnames.mjs: it uses \figurename or its like or \sectionautorefname, loads
+//  babel, gives the caption package a name=, or has \autoref and a name of its own, hyperref's next choice: \lemmaname)
+const DOC_NAME = /^(?:(?:contents|ref|bib|figure|table|part|chapter|appendix|abstract|proof|listfigure|listtable|index)name|.+autorefname)$/;
+const wantsNames = (I, events, texts) => !docNames && (I.names.some((x) => DOC_NAME.test(x)) || events.some((e) => e.k === "pkg" && (e.names.includes("babel") || (e.names.some((x) => /^(sub)?caption$/.test(x)) && texts.some((t) => /name\s*=/.test(t)))) || (e.k === "ref" && e.cmd === "autoref" && texts.some((t) => /\\(?:(?:new|renew|provide)command\*?\s*\{?|[gx]?def\s*)\\[A-Za-z@]+name(?![A-Za-z@])/.test(t)))));
 export async function withChunks(r, {
   beamer,
   frontmatter,
   pythontex,
   algorithms: loadAlgorithms,
+  tables,
   figures,
   geometry,
   journals,
+  docnames,
   math,
   natbib,
+  sageshow,
+  refnames,
 }, again) {
   r = await withBeamer(r, beamer, again);
+  // (again after the pseudocode, whose commands can decide what the document loads)
+  const names = async () => { if (r && r.needDocNames && docnames) r = await withChunk(r, "The names of figures, tables and sections", "docnames", docnames, again); };
+  await names();
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
+  await names();
+  // (before PythonTeX's pass, which reads the results' states)
+  if (r && r.needSageShow && sageshow) r = await withChunk(r, "The code's results", "sageshow", sageshow, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
+  // (the tables' before the figures': a cell can hold a picture)
+  if (r && r.needTables && tables) r = await withChunk(r, "The tables", "tables", tables, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
   if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
+  if (r && r.needRefNames && refnames) r = await withChunk(r, "The references' names", "refnames", refnames, again);
   // (the math fix-ups after those: a formula another chunk's code makes is fixed too, and they make nothing the others need)
   if (r && r.needMath && math) r = await withMath(r, math, again);
   // (geometry's and the journals' text last: neither changes anything the others decide)
@@ -165,9 +197,12 @@ export class Engine {
   // inputs: the files \input and \include read ({files: Map key -> text, resolve(name) -> {key} | {why}, jobname}, the host's:
   // the page's from the workspace, the CLI's from its folder); kept until the next is given; when they change, the
   // document is expanded again from the start (an included file's macros apply everywhere after it)
-  update(text, { cold = false, sage, inputs } = {}) {
+  // again: this call is update's own, the second run below
+  update(text, { cold = false, sage, inputs, again = false } = {}) {
     // A newly installed package command can change expansion from the preamble
     // onwards. Invalidate this engine's checkpoints and results pass together.
+    if (this.docNames !== docNames) { this.docNames = docNames; cold = true; this.rp = null; }
+    if (this.frontmatter !== frontmatter) { this.frontmatter = frontmatter; cold = true; this.rp = null; }
     if (this.algorithms !== algorithms) { this.algorithms = algorithms; cold = true; this.rp = null; }
     if (sage !== undefined) this.opts = Object.assign({}, this.opts, { sage });
     if (inputs !== undefined) {
@@ -178,6 +213,7 @@ export class Engine {
     }
     const t0 = now();
     setPosEpoch(++this.epoch);
+    docNames?.setKinds(this.kinds);
     setInputResolver(this.inputs ? this.inputs.resolve : null, this.inputs?.jobname ?? null);
     const files = new Map([["main.tex", text], ...(this.inputs ? [...this.inputs.files].filter(([k]) => k !== "main.tex") : [])]);
     let res, mode, inc = null;
@@ -185,6 +221,11 @@ export class Engine {
     //  the next update, from the start (the edit may have removed the package, or made another fail))
     setLocalSty(true);
     if (this.fellBack) cold = true;
+    // (one clock for a whole result: a minute or a day later, a document that prints it is expanded again)
+    if (this.clock && clockMoved(this.clock)) cold = true;
+    if (!this.clock || cold) this.clock = newClock();
+    else this.clock.at = new Date();   // (what was read of it is the same now: a first \today or \time in an edit reads the present)
+    setClock(this.clock);
     this.fellBack = null;
     const edit = this.prev && this.text !== null ? diffEdit(this.text, text) : null;
     if (!cold && this.prev && this.prev.outcome === "ok" && edit) {
@@ -227,7 +268,7 @@ export class Engine {
     }
     // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
     //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
-    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(text, events) };
+    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(events) };
     let out = render(events, res.intern, renderOpts), outcome = res.outcome;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
@@ -243,6 +284,10 @@ export class Engine {
       if (rp.res.outcome !== "ok") outcome = rp.res.outcome;
       for (const e of rp.ev) if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
     }
+    // (an \autoref whose name holds commands: only the name its label's kind has is run, and the kinds are known now: the
+    //  document once more when they aren't those it was run with, as LaTeX's second run has them from its .aux)
+    const kindsKey = JSON.stringify([...(out.autoKinds ?? [])].sort());
+    if (kindsKey !== (this.kindsKey ?? "[]") && !again) { this.kinds = out.autoKinds; this.kindsKey = kindsKey; return this.update(text, { cold: true, again: true }); }
     // (each of the document's own packages left out, at its \usepackage: check says why; on the page as drawn last, the
     //  results pass's too)
     if (this.fellBack) for (const n of this.fellBack.names) out.problems.push({ kind: "localpkg", name: n, why: this.fellBack.why, at: -1 });
@@ -264,13 +309,17 @@ export class Engine {
       frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer,
       needBeamer: !!out.needBeamer,
       needFigures: !!out.needFigures,
+      needTables: !!out.needTables,
       needFrontmatter: !!out.needFrontmatter,
       needAlgorithms: !!out.needAlgorithms,
       page: out.page ?? null,
       needGeometry: !!out.needGeometry,
       needJournals: !!out.needJournals,
+      needDocNames: wantsNames(res.intern, events, [...files.values()]),
       needMath: !!out.needMath,
       needNatbib: !!out.needNatbib,
+      needRefNames: !!out.needRefNames,
+      needSageShow: !!out.needSageShow,
       needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
