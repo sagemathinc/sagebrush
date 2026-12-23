@@ -43,8 +43,6 @@ Two more results that SciPy leaves undefined:
   returns `zi`, which no sample has changed.
 
 Pinned by `test/scipy-deviations.test.ts`.
-||||||| 434603d3a4
-Ruling: December 21, 2026, as a general rule. Where the reference's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value. The case is recorded here as an intentional divergence, with the high-precision value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 11.
 
 ## `BPoly.construct_fast` evaluates in the Bernstein basis
 
