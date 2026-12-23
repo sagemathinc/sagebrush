@@ -42,3 +42,12 @@ for t in (ZZ[["t"]].gen(), GF(5)[["t"]].gen(), GF(25, "t")[["t"]](2), Qp(5, 3)[[
         print([show(f) for f in (lambda: p + t, lambda: p - t, lambda: p*t, lambda: p/t, lambda: p == t, lambda: p != t)])
 t = GF(5)["y"][["t"]].gen()
 print(y(GF(5)) + t == t + y(GF(5)), y(GF(5))*t, y(GF(5)) == t)
+# a class with its own reflected operators is asked
+class U:
+    def __rtruediv__(self, o): return "U /"
+    def __radd__(self, o): return "U +"
+    def __rmul__(self, o): return "U *"
+    def __rsub__(self, o): return "U -"
+for p in (u, z, y(GF(5)), GF(25, "t")["y"].gen()):
+    print(p/U(), p + U(), p*U(), p - U())
+print([show(lambda: p/GF(5)["y"][["t"]].gen()) for p in (u, z)])

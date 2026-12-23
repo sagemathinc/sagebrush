@@ -549,3 +549,8 @@ True True refused 4 + 2*5 + 2*5^2 + O(5^3)
 ['refused', 'refused', 'refused', 'refused', 'False', 'True']
 ['refused', 'refused', 'refused', 'refused', 'False', 'True']
 True y*t False
+U / U + U * U -
+U / U + U * U -
+U / U + U * U -
+U / U + U * U -
+['refused', 'refused']

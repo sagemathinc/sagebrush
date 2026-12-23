@@ -1801,7 +1801,10 @@ class Polynomial_padic:
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
         if not _coerces_to_padic(o, self._R._name):
-            raise TypeError("unsupported operand type(s) for /: %r and %r" % (type(self).__name__, type(o).__name__))
+            if type(o).__name__ in ("Series", "_TowerPolynomial"):
+                # (their reflected division would read self in their own ring)
+                raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
+            return NotImplemented
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
         T = PolynomialRing_padic(B, self._R._name)
