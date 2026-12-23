@@ -59,7 +59,7 @@ test("an int64 or uint64 value Sagebrush cannot hold exactly is refused, never r
     "np.sum(np.array([2**62, 2**62, 1]))", "~np.array([2**62])", "np.array([2**62]) // np.array([3])",
     "np.array([2**53], np.uint64) + np.array([1], np.uint64)", "(lambda a: a.__setitem__(0, 2**53 + 1))(np.zeros(3, dtype=np.int64))",
     "(lambda a: a.__setitem__(slice(None), 2**53 + 1))(np.zeros(3, dtype=np.int64))", "np.full(2, 2**53 + 1)", "np.full(2, 2**53 + 1, dtype=np.int64)",
-    "np.arange(2**53, 2**53 + 4)", "np.array([2**53]) == np.int64(2**53 + 1)", "np.array([0]) + np.int64(2**53 + 1)",
+    "np.arange(2**53, 2**53 + 4)", "np.array([0]) + np.int64(2**53 + 1)",
     "np.array([np.int64(2**53 + 1)])", "np.maximum(np.array([0], np.uint64), 2**63 - 1)",
     "-np.array([1], np.uint64)", "np.array([type('B', (), {'__int__': lambda s: 2**53 + 1, '__index__': lambda s: 7})()], dtype=np.int64)", "np.array([type('I', (), {'__int__': lambda s: 2**53 + 1, '__float__': lambda s: 2.0**53})()], dtype=np.int64)",
   ];
@@ -67,6 +67,17 @@ test("an int64 or uint64 value Sagebrush cannot hold exactly is refused, never r
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trimEnd().split("\n");
   assert.equal(out.length, cases.length);
   out.forEach((l, i) => assert.match(l, /^NotImplementedError u?int64 values beyond 2\*\*53 are not supported yet$/, cases[i]));
+});
+
+test("comparisons with a wide integer are exact (Python's integers give the expected values)", () => {
+  const src = `import numpy as np, operator as op
+for a in (2**53, 2**53 + 2, -2**53, 2**62):
+    for b in (2**53 + 1, 2**53, 2**62 + 1, -2**53 - 1):
+        for f in (op.eq, op.ne, op.lt, op.le, op.gt, op.ge):
+            for g in (int, np.int64):
+                assert (f(np.array([a]), g(b)).tolist(), f(g(b), np.array([a])).tolist()) == ([f(a, b)], [f(b, a)]), (a, b, f, g)
+print("ok")`;
+  assert.equal(execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }), "ok\n");
 });
 
 test("wide scalar arithmetic bypasses double-backed array storage", () => {
