@@ -10704,6 +10704,8 @@ newBuiltinModule("_numpy", (m) => {
 
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
+    // (the default skips the checks)
+    if (ndmin === 0) return construct(obj, dtype, copyFlag, order);
     if (Obj.isinstance(ndmin, T.float)) raise(T.TypeError, "integer argument expected, got float");
     ndmin = O.index(ndmin);
     ndminRange(ndmin);

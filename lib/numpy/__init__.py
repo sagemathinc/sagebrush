@@ -888,6 +888,12 @@ for _name, _cls in (("float64", float64), ("float32", float32), ("complex128", c
                     ("longlong", longlong), ("ulonglong", ulonglong)):
     _np.register_scalar(_name, _cls)
 _np.register_scalar("complex64", complex64)
+# (the dtypes most arrays are made with, by the argument that names each: _creation_dtype)
+_QUICK_DTYPES = {}
+for _name in (None, _builtins.float, _builtins.int, _builtins.bool, _builtins.complex, float64, float32, int64, int32, uint8, bool_,
+              complex128, "float", "int", "float64", "float32", "int64", "int32", "uint8", "bool", "complex", "complex128", "f8", "f4",
+              "i8", "i4", "u1"):
+    _QUICK_DTYPES[_name] = _dtype_of("float64" if _name is None else _name)
 _np.register_str(str_)
 
 
@@ -1127,6 +1133,10 @@ def can_cast(from_, to, casting="safe"):
 def _array_dtype(dt):
     # A DType class requests its descriptor, not np.dtype(cls) (object).
     # For conversions the string width comes from the data.
+    if type(dt) is type:
+        d = _QUICK_DTYPES.get(dt)
+        if d is not None:
+            return d
     if isinstance(dt, type) and issubclass(dt, _dtype_of):
         return _dtype_of("U") if dt is type(_dtype_of("U")) else _creation_dtype(dt)
     return dt
@@ -1136,7 +1146,7 @@ def _array_order(order, default="K"):
     """An order argument: C, F, A or K in either case, as str or bytes; None is the default."""
     if order is None:
         return default
-    if type(order) is str and order == "K":
+    if type(order) is str and order in ("C", "K", "F", "A"):
         return order
     # Read str and bytes values without invoking a subclass's own methods.
     if isinstance(order, bytes):
@@ -1159,7 +1169,8 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
     # (copy=None: object itself where it is an array of the dtype asked for, laid out as the order asks; copy=False:
     # that, or NumPy 2's ValueError; ndmin: a view of it with axes in front; subok has nothing to keep, as there are
     # no ndarray subclasses here)
-    return _np.array(object, _array_dtype(dtype), copy, ndmin, _array_order(order))
+    return _np.array(object, None if dtype is None else _array_dtype(dtype), copy, ndmin,
+                     "K" if type(order) is str and order == "K" else _array_order(order))
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
@@ -1248,6 +1259,10 @@ def _fortran(order, device=None, like=None):
 
 
 def _creation_dtype(dt):
+    if dt is None or type(dt) is type or type(dt) is str:
+        d = _QUICK_DTYPES.get(dt)
+        if d is not None:
+            return d
     # Array creation accepts a DType class as its default descriptor, even
     # though np.dtype(the_class) gives object. StrDType needs a width.
     if isinstance(dt, type) and issubclass(dt, _dtype_of):
