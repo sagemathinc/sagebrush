@@ -100,6 +100,24 @@ fn li_offset_is_li_minus_li_2() {
     }
 }
 
+// just below 1/e the fraction needs the most terms (mpmath; it was 90 ulp off there)
+#[test]
+fn li_by_the_fraction() {
+    for (x, want) in [
+        (0.3671875, -0.21869264354947532),
+        (0.359375, -0.2109770449858898),
+        (0.25, -0.1186620564471231),
+        (0.1, -0.03238978959329102),
+        (0.001, -0.00012815499334587106),
+        (1e-10, -4.168887750019648e-12),
+        (1e-100, -4.324245377202095e-103),
+        (1e-300, -1.4455586289196509e-303),
+    ] {
+        let err = (li(x) - want).abs() / ulp(want);
+        assert!(err <= 3.0, "li({x:e}): {err:.2} ulp");
+    }
+}
+
 #[test]
 fn li_special_values() {
     assert_eq!(li(0.0), 0.0);

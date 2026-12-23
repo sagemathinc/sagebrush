@@ -575,7 +575,9 @@ class OrderedDict(dict):
         return dict.__eq__(self, other)
 
     def __ne__(self, other):
-        return not self == other
+        # (NotImplemented passed on, as CPython's: a NumPy array answers for each of its values)
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     __hash__ = None
 
