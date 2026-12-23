@@ -484,6 +484,9 @@ def dollar_assign(sess, call, args):
     if value is not NULL and len(value.data) not in (1, nrow_of(x)):
         # (a tibble recycles one value only, and its error for another length isn't Rill's yet)
         raise NotSupported("$<- on a tibble with a value of another length than 1 or its rows")
+    if isinstance(value, RVector) and len(value.data) == 1 and not nrow_of(x):
+        # (one value for no rows is a column of none, tibble 3.3.1)
+        value = RVector(value.type, [], {k: v for k, v in (value.attrs or {}).items() if k != "names"} or None)
     return _grouped_again(x, name, dollar_column(x, name, value))
 
 

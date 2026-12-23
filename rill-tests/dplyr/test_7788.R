@@ -1040,3 +1040,9 @@ tryCatch({ drop_na <- 1; mutate(G,z=ncol(select(e,all_of(nope)))) }, error = fun
 tryCatch({ mutate(d,z=mutate(group_by(e,q1),b=nope)$b) }, error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch({ mutate(group_by(e,q1),z=mutate(d,b=mutate(d,c=nope)$c)$b) }, error = function(e) cat(conditionMessage(e), "\n"))
 tryCatch({ summarise(G,z=sum(summarise(e,a=q1)$a)) }, error = function(e) cat(conditionMessage(e), "\n"))
+#-- one-value-for-a-tibble-of-no-rows
+suppressPackageStartupMessages(library(dplyr))
+x <- tibble(g = character(0), y = integer(0))
+d <- x; d$y <- 1; print(d); print(summarise(d, s = sum(y)))
+d <- group_by(x, g); d$g <- "q"; print(d); print(group_vars(d))
+d <- x; d$z <- factor("u", levels = c("v", "u")); print(d); print(levels(d$z))

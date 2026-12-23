@@ -551,6 +551,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "ℹ In argument: `any_of(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `all_of(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = ncol(select(e, all_of(nope)))`.\nℹ In group 1: `v = 1`.\nCaused by error in `select()`:\nℹ In argument: `all_of(nope)`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = mutate(group_by(e, q1), b = nope)$b`.\nℹ In group 1: `q1 = 1`.\nCaused by error in `mutate()`:\nℹ In argument: `b = nope`.\nℹ In group 1: `q1 = 1`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = mutate(d, b = mutate(d, c = nope)$c)$b`.\nCaused by error in `mutate()`:\nℹ In argument: `b = mutate(d, c = nope)$c`.\nCaused by error in `mutate()`:\nℹ In argument: `c = nope`.\nCaused by error:\n! object 'nope' not found \nℹ In argument: `z = sum(summarise(e, a = q1)$a)`.\nCaused by error in `summarise()`:\nℹ In argument: `a = q1`.\nCaused by error:\n! `a` must be size 1, not 2.\nℹ To return more or less than 1 row per group, use `reframe()`. \n"
+  },
+  {
+   "id": "one-value-for-a-tibble-of-no-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 0 × 2\n# ℹ 2 variables: g <chr>, y <dbl>\n# A tibble: 1 × 1\n      s\n  <dbl>\n1     0\n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <chr>, y <int>\n[1] \"g\"\n# A tibble: 0 × 3\n# ℹ 3 variables: g <chr>, y <int>, z <fct>\n[1] \"v\" \"u\"\n"
   }
  ],
  "file": "rill-tests/dplyr/test_7788.R",
