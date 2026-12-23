@@ -2010,7 +2010,25 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["url", "\\path{C:\\d\\} B", "C:\\d\\ B"],
       ["url", "\\DeclareUrlCommand\\q{Q:}\\q{c} B", "Q: c B"],
       ["url", "\\newcommand{\\email}{\\begingroup\\urlstyle{rm}\\Url}A \\email{a_b%c@d} B", "A a_b%c@d B"],
-    ]) { const [t, e] = run(pk, b); check("url-command " + pk + " " + b, t === want && !e, [t, e]); }
+      ["url", "A \\url(a%b( B", "A a%b B"],
+      ["hyperref", "A {\\catcode37=12 \\nolinkurl{test}} B %hidden", "A test B"],
+      ["url", "{\\catcode37=12 \\url{x} \\path{y}} A %hidden", "x y A"],
+      ["url", "\\urldef{\\site}{\\url}{a%b}A \\site{} B", "A a%b B"],
+      ["hyperref", "\\def\\base{one}\\urldef{\\site}\\url{\\base/a}\\def\\base{two}A \\site{} B", "A one/a B"],
+      ["hyperref", "\\urldef{\\site}\\nolinkurl{a\\%b}A \\site{} B", "A a%b B"],
+      ["url", "\\urldef{\\site}\\path{a##b###c}A \\site{} \\path{a##b} B", "A a#b##c a##b B"],
+      ["url", "A \\path~a%b~ \\path(c%d( \\path[e%f[ \\path^g%h^ \\path xi%jx B", "A a%b c%d e%f g%h i%j B"],
+      ["url", "\\DeclareUrlCommand\\f{}A \\f~a%b~ \\f_c%d_ B", "A a%b c%d B"],
+      ["url", "\\newcommand\\file[1]{\\path|#1|}A \\file{a_b} \\textbf{\\path|x_y| z} B", "A a_b x_y z B"],
+      ["url", "\\newcommand\\g[1]{\\url|#1|}A \\g{a/b} B", "A a/b B"],
+      ["hyperref", "\\let\\showme\\nolinkurl A \\showme{a%b} B", "A a%b B"],
+      ["hyperref", "A \\nolinkurl{a b c} \\nolinkurl{a##b} \\nolinkurl{a\\\\b} B", "A abc a#b a\\b B"],
+      ["bookmark", "A \\path{a_b%c} B", "A a_b%c B"],
+      ["hyperref", "A \\url|a/b| B", "A | a/b| B"],
+    ]) { const [t, e] = run(pk, b); check("url-command " + pk + " " + b, t === want && e === (pk === "bookmark" ? "package:bookmark" : ""), [t, e]); }
+    for (const [b, want] of [["A \\path{a b} \\path|c d| B", "A a b c d B"], ["\\urldef\\x\\path{a b}\\DeclareUrlCommand\\f{}A \\x{} \\f{c d} B", "A a b c d B"]]) for (const pre of ["\\usepackage[obeyspaces]{url}", "\\PassOptionsToPackage{obeyspaces}{url}\\usepackage{url}"]) {
+      const r = new Engine().update("\\documentclass{article}" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }), t = r.chunks.join("").replace(/<[^>]+>/g, "").trim(); check("url-command-obeyspaces " + pre + b, t === want && !r.problems.length, [t, r.problems]);
+    }
     check("url-command-path-without-the-package", run("", "\\path{a}")[1] === "command:path", run("", "\\path{a}"));
     check("url-command-path-alone-said", run("url", "\\path a")[1] === "command:path", run("url", "\\path a"));
     for (const pic of ["\\begin{tikzpicture}\\path (0,0) -- (1,1) (2,0) -- (3,1);\\path[draw] (0,0) -- (1,1);\\path |a| b;\\end{tikzpicture}", "\\tikz\\path (0,0) -- (1,1); C"]) { const [a, b] = ["tikz", "url,tikz"].map((p) => run(p, pic + " D").join()); check("url-command-tikz-path " + pic, a === b, [a, b]); }
