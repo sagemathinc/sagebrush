@@ -488,10 +488,12 @@ def _first_zero_pivot(data, n, a=None):
     is exactly 0 (1-based), or 0 when none is.  The engine's unblocked elimination (lu_factors, stopping at the
     first zero pivot): the same pivots, scaling and row updates, natively.  From LU_ND_MIN rows engine/nd's blocked
     LU, several times faster, comes first (#11119's review: the unblocked one on every system cost about 1 s at
-    1024 rows): it rounds within about n eps times the growth of the unblocked one, so where that has an exact
-    zero, this has a pivot of about n eps times U's largest entry; only one within 1e-8 of it (or a NaN or Inf in
-    U) is looked at exactly.  Below LU_ND_MIN the blocked call is the unblocked elimination itself.  (a: the data
-    as an array, when the caller has it already.)"""
+    1024 rows), as a screen.  Each LU is the exact one of a matrix within n eps |L| |U| of the scaled a (Higham,
+    Accuracy and Stability of Numerical Algorithms, 2nd ed., theorem 9.3), so where the unblocked one has an exact
+    zero, this one has a pivot of the size n eps times U's largest entry: 1e-8 leaves a factor above 40,000 over
+    that at n = 1000.  A pivot nearer than that (or a NaN or Inf in U) sends the matrix to the unblocked one, which
+    decides; one further off never does.  Below LU_ND_MIN the blocked call is the unblocked elimination itself.
+    (a: the data as an array, when the caller has it already.)"""
     import math
     import _nplinalg
     import _numpy
@@ -523,9 +525,9 @@ def solve(sess, call, args):
     n, data = _square(a["a"], call, "solve.default")
     if n == 0:
         raise _method_error("'a' is 0-diml", call)
-    # (tol: the reciprocal condition number below which the system is refused, the machine epsilon by default;
-    # other arguments in ... are ignored, as R ignores them)
-    tol = 2.220446049250313e-16
+    # (tol: the reciprocal condition number below which the system is refused, by default .Machine$double.eps, 2^-52:
+    # ?solve; other arguments in ... are ignored, as R ignores them)
+    tol = 2.0 ** -52
     if "tol" in a:
         v = a["tol"]
         if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1 and
@@ -557,9 +559,9 @@ def solve(sess, call, args):
         return arrays[0]
 
     def lapack_lu():
-        # (R's dgesv refuses an exactly singular system before tol or b is looked at: a zero on the diagonal of
-        # LAPACK's LU, the first one named, where the engine's LU may not meet it, #6716; past _DGECON_MAX, R's
-        # blocked LU, whose updates round as the unblocked one's, by _first_zero_pivot at every size)
+        # (an exactly singular system is an error before tol or b counts: rill-tests/mat/test_8.R,
+        # solve-tol-zero-singular-first.  It is a zero on the diagonal of LAPACK's LU, the first one named, where the
+        # engine's LU may not meet it, #6716; past _DGECON_MAX by _first_zero_pivot)
         lu = _lapack_lu(data, n) if n <= _DGECON_MAX else None
         k = next((j + 1 for j in range(n) if lu[j][j] == 0), 0) if lu is not None else _first_zero_pivot(data, n, a_array())
         if k:
@@ -593,7 +595,7 @@ def solve(sess, call, args):
     with mem.reserve(n * m, "double", (n * n, "double"), (n * n, "double"), (n * m, "double")):
         lu = lapack_lu()
         anorm = _norm1(data, n)
-        # (R's estimate needs LAPACK's LU finite, or a whose 1-norm overflows)
+        # (the estimate is a number only for a finite LU, or for an a whose 1-norm overflows, where it is 0)
         estimate = lu is not None and (anorm > _DBL_MAX or all(math.isfinite(e) for row in lu for e in row[:n]))
         try:
             inv = _nplinalg.inv(a_array()).T.ravel().tolist()
@@ -609,8 +611,14 @@ def solve(sess, call, args):
         else:
             # (also where the reference LU of a finite matrix overflows: R's BLAS, adding in another order, can stay
             # finite where it doesn't, and the estimate on an infinite U would be NaN, which passes any tol)
-            # (past _DGECON_MAX, the exact 1-norm product, as before: LAPACK's estimate there is tech-debt, #3540)
+            # (past _DGECON_MAX first the condition number by the inverse, 1 / (|a| |inv(a)|) in the 1-norm.  LAPACK's
+            # estimate of |inv(a)| is |inv(a) x| for an x of 1-norm 1, never above it (Higham, "FORTRAN codes for
+            # estimating the one-norm of a real or complex matrix", ACM Trans. Math. Softw. 14 (1988), 381-396), so a
+            # system this one accepts, R's accepts too; one it refuses is decided, and its number printed, by the
+            # estimate)
             rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
+            if n > _DGECON_MAX and 0 < tol and rcond < tol:
+                rcond = _large_dgecon(a_array(), n, anorm, rcond)
         if tol <= 0:
             return _make("double", inv, n, n, cn, rn)
         if rcond < tol:
@@ -633,7 +641,7 @@ def solve(sess, call, args):
 # DGETRF2 in _lapack_lu. R's solve() compares their estimate of the reciprocal condition number with tol, and
 # prints it. Where R's LAPACK predates 3.12's DGECON (an infinite 1-norm), Rill follows 3.12 (#3671).
 
-# (the size up to which solve() takes LAPACK's estimate, its LU in Python; past it the exact 1-norm of the inverse)
+# (the size up to which solve() takes LAPACK's estimate at once, its LU in Python: a matter of time only, solve())
 _DGECON_MAX = 64
 _SFMIN = 2.0 ** -1022
 _EPS = 2.0 ** -52
@@ -903,6 +911,19 @@ def _dlatrs(a, n, upper, trans, unit, x, cnorm):
     return scale
 
 
+def _large_dgecon(a, n, anorm, otherwise):
+    """_dgecon on the engine's elimination of the array a (lu_factors: LAPACK's pivots, scaling and updates), or
+    `otherwise` where that isn't finite."""
+    import _nplinalg
+    import _numpy
+    # (the factors as an array and as rows, and the estimate's vectors)
+    with mem.reserve(n * n, "double", (n * n, "double"), (n * n, "double"), (4 * n, "double")):
+        lu = _nplinalg.lu_factors(a, False, False, False, False)[0]
+        if not bool(_numpy.all(_numpy.u_isfinite(lu))):
+            return otherwise
+        return _dgecon(lu.tolist(), n, anorm)
+
+
 def _dgecon(a, n, anorm):
     """LAPACK's estimate of the reciprocal condition number in the 1-norm from the LU a (DGECON with DLACN2)."""
     import math
@@ -994,10 +1015,6 @@ def _dgecon(a, n, anorm):
     return (1.0 / ainvnm) / anorm if ainvnm != 0 else 0.0
 
 
-# (the size up to which a zero or overflowing LU determinant is recomputed by LAPACK's LU)
-_LAPACK_DET_MAX = 32
-
-
 def _lapack_lu(data, n):
     """The LU of the n x n column-ordered data by LAPACK's recursive LU (dgetrf2: halves of the columns, the first
     largest pivot, the column below scaled by the pivot's reciprocal): its rows, L below the diagonal and U on and
@@ -1040,26 +1057,22 @@ def _lapack_lu(data, n):
     return a
 
 
-def _lapack_det(data, n):
-    """The determinant by LAPACK's recursive LU (_lapack_lu), its modulus summed in logs and exponentiated, as R's
-    det is defined: R 4.5.3's det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is
-    -2.337001075320916e+307 where dividing by the pivot overflows."""
+def _lapack_det(a):
+    """The determinant from the engine's elimination of the array a (lu_factors: LAPACK's pivots, scaling by the
+    pivot's reciprocal and updates), its modulus summed in logs and exponentiated (det()): R 4.5.3's
+    det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is -2.337001075320916e+307 where dividing by the
+    pivot overflows."""
     import math
-    a = _lapack_lu(data, n)
-    sign, seen, perm = 1, [False] * n, [row[n] for row in a]
-    for start in range(n):
-        j, length = start, 0
-        while not seen[j]:
-            seen[j], j, length = True, perm[j], length + 1
-        if length and length % 2 == 0:
-            sign = -sign
+    import _nplinalg
+    d, _, sign, info, _ = _nplinalg.lu_factors(a, False, False, True, True)
+    if info:
+        # (a zero pivot: 0; an entry that isn't finite, info -1, is refused by _square before)
+        return 0.0
     logmod = 0.0
-    for i in range(n):
-        if a[i][i] == 0:
-            return 0.0
-        if a[i][i] < 0:
+    for e in d.tolist():
+        if e < 0:
             sign = -sign
-        logmod += math.log(abs(a[i][i]))
+        logmod += math.log(abs(e))
     try:
         return sign * math.exp(logmod)
     except OverflowError:
@@ -1077,7 +1090,8 @@ def preflight_det(call, plan):
 
 
 def det(sess, call, args):
-    """det(x): sign times exp of the log modulus, as R computes it (determinant(x, logarithm = TRUE))."""
+    """det(x): sign times exp of the log modulus, the two parts ?det gives of determinant(x, logarithm = TRUE); the
+    product of the pivots has other last digits (rill-tests/mat/test_12.R, det-by-logarithm)."""
     import math
     import _nplinalg
     # (det(x, ...) passes its dots to determinant(x, logarithm = TRUE, ...), which ignores them, never forced; a
@@ -1098,11 +1112,11 @@ def det(sess, call, args):
             mod = math.exp(float(logdet)) if sign else 0.0
         except OverflowError:
             mod = float("inf")
-        if (not sign or mod == float("inf")) and n <= _LAPACK_DET_MAX:
+        if not sign or mod == float("inf"):
             # (an exact zero pivot or an overflowing modulus can come of the factorization's own rounding: then the
             # LU as LAPACK orders it, R 4.5.3: det(t(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3))) is 1, not 0;
             # the untransposed matrix is 1 in R only by OpenBLAS's order, and 0 here: a known difference)
-            return RVector("double", [_lapack_det(data, n)])
+            return RVector("double", [_lapack_det(_array(data, n, n))])
         return RVector("double", [float(sign) * mod])
 
 
@@ -1181,53 +1195,32 @@ def chol2inv(sess, call, args):
         for i in range(k):
             if block[i * k + i] == 0:
                 raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
-        if k >= CHOL2INV_ND and _nplinalg_upper_inverse() is not None:
-            w = _upper_inverse([float(block[j * k + i]) if i <= j else 0.0 for j in range(k) for i in range(k)], k)
-        else:
-            u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
-            inv = [[0.0] * k for _ in range(k)]
-            for c in range(k):
-                for i in range(c, -1, -1):
-                    acc = 1.0 if i == c else 0.0
-                    for j in range(i + 1, c + 1):
-                        acc -= u[i][j] * inv[j][c]
-                    inv[i][c] = acc / u[i][i]
-            w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
-        # (the inverse of t(R) %*% R is inv(R) %*% t(inv(R)))
-        p = _numpy.matmul(w, w.T).T
-        out = p.ravel().tolist()
-        if k <= 64 and not bool(_numpy.all(_numpy.u_isfinite(p))):
-            # (it overflowed: R's values are LAPACK's, whose order of operations decides where an Inf meets a zero
-            # and makes a NaN; that order, unblocked as R runs it up to 64 columns, LAPACK's block size.  Past it R's
-            # blocked order isn't fitted, and the product's values stand, as before.  The engine's route, from 64
-            # columns, has no rows of R yet)
+        if k <= CHOL2INV_LAPACK:
             u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
             out = _lapack_chol2inv(u, k)
+        else:
+            # (the inverse of t(R) %*% R is inv(R) %*% t(inv(R)): (AB)^-1 = B^-1 A^-1)
+            w = _upper_inverse([float(block[j * k + i]) if i <= j else 0.0 for j in range(k) for i in range(k)], k)
+            out = _numpy.matmul(w, w.T).T.ravel().tolist()
         return _make("double", out, k, k)
 
 
-# (chol2inv of this many columns inverts its factor on the runtime's upper_inverse (engine/nd's trinv: the loops
-# above, unblocked, in the same order, so the same bits); below it the Python loops are as fast)
-CHOL2INV_ND = 64
-
-
-def _nplinalg_upper_inverse():
-    """The runtime's _nplinalg.upper_inverse; None on a host CPython (Rill's memory measurements), which has no
-    runtime: the Python loops then, the same bits."""
-    try:
-        import _nplinalg
-    except ImportError:
-        return None
-    return _nplinalg.upper_inverse
+# (up to this many columns chol2inv takes LAPACK's unblocked order, as dtrtri.f and dlauum.f do up to their block size,
+# 64 (ilaenv.f): a small factor's last digits as R 4.5.3's, and where a result overflows the same Inf and NaN, an Inf
+# meeting a zero or not by the order (rill-tests/mat/test_12.R, chol2inv-digits; test_6.R,
+# chol2inv-mixed-scale-overflow).  Past it the runtime's upper_inverse (engine/nd's trinv) and a product, the last
+# digits its own)
+CHOL2INV_LAPACK = 64
 
 
 def _upper_inverse(data, k):
     """inv(R) for the k x k upper triangular R (column-major floats, zero below the diagonal, finite, no zero on the
     diagonal: checked by the caller), as an array, on the runtime's upper_inverse.  Memory decides only whether it
-    runs: past the runtime's limit it is Rill's allocation error, never the Python loops."""
+    runs: past the runtime's limit it is Rill's allocation error."""
     import _memguard
+    import _nplinalg
     try:
-        w = _nplinalg_upper_inverse()(_array(data, k, k))
+        w = _nplinalg.upper_inverse(_array(data, k, k))
     except _memguard.SagebrushMemoryError:
         raise
     except MemoryError as e:
@@ -1242,8 +1235,8 @@ def _upper_inverse(data, k):
 
 
 def _lapack_chol2inv(u, k):
-    """inv(R) %*% t(inv(R)) for an upper triangular R in LAPACK's reference order (dtrti2, then dlauu2, the BLAS
-    loops as R's own BLAS runs them), column-major: R's values where the result overflows."""
+    """inv(R) %*% t(inv(R)) for an upper triangular R in LAPACK's reference order (ported from LAPACK 3.12.0, dtrti2.f
+    then dlauu2.f, with the reference BLAS's loops, dtrmv.f and dgemv.f; NOTICE.md), column-major."""
     a = [row[:] for row in u]
     for j in range(k):
         a[j][j] = 1.0 / a[j][j]
@@ -1730,8 +1723,10 @@ def _as_cplx(e, t):
 
 # ---------------------------------------------------------------- eigen
 
-# (outside these bounds on its largest entry, LAPACK rescales the matrix before its eigenvalues (dsyevr, dsterf),
-# with a rounding Rill doesn't reproduce: refused)
+# (outside these bounds on its largest entry, LAPACK rescales the matrix before its eigenvalues, with a rounding Rill
+# doesn't reproduce: refused.  In LAPACK 3.12.0, with safmin 2^-1022 and eps 2^-53: dsterf.f scales below
+# sqrt(safmin) / eps^2 = 2^-405, 1.2e-122, and above sqrt(1 / safmin) / 3, 2.2e153; dsyevr.f above
+# safmin^(-1/4) = 2^255.5, 8.2e76, and below 2^-485)
 _EIGEN_RANGE = (1e-120, 1e75)
 # (the strings R's if() reads as TRUE and FALSE)
 _IF_STRINGS = {"TRUE": True, "true": True, "T": True, "True": True,
@@ -1871,7 +1866,9 @@ def _eigen(sess, call, a):
         values, vectors = sorted([low[0], low[3]], reverse=True), None
     else:
         rt1, rt2, cs, sn = _dlaev2(low[0], low[1], low[3])
-        # (rt2's vector is (-sn, cs); LAPACK orders them increasing, a tie unswapped; R reverses that)
+        # (rt2's vector is (-sn, cs).  They are put in increasing order, a tie left as it is, and then reversed: two
+        # equal values give the vectors (0, 1) and (-1, 0) that eigen(diag(2)) prints, rill-tests/mat/test_21.R,
+        # eigen-signs-diagonal; swapping a tie gives them the other way round)
         pairs = [(rt2, [-sn, cs]), (rt1, [cs, sn])]
         if rt2 > rt1:
             pairs.reverse()

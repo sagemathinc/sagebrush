@@ -1479,6 +1479,11 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/mat/test_12.R#solve-singular-hilbert-number": {
+   "class": "lapack-rounding",
+   "reason": "the condition number of a matrix this near to singular is all rounding: R 4.5.3 on OpenBLAS prints another one than LAPACK's reference order",
+   "sha256": "d1d5b28031d2e76e71351e713b7d0d13ca4e64995891e10ee459c7a63b5b92e8"
   }
  },
  "format": 1
