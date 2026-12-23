@@ -1342,6 +1342,8 @@ def _pieces(pts):
 def _narrow(pts, a, b):
     """whether two of the points, or ends, are closer than 1e-6 of the size of the interval, or on a line without an
     end of its points' distance from its map's origin, or 1"""
+    if len(pts) < 2:
+        return False
     if _math.isfinite(a) and _math.isfinite(b):
         size = b / 2 - a / 2
     else:
@@ -1675,7 +1677,7 @@ def _integrate(nargout, solver, fun, a, b, opts):
             if big * (q - p) > tol:
                 raise _err("%s: the points %.17g and %.17g are too close together for the integral between them to be "
                            "computed." % (solver, p, q))
-    if ways and not E and not np.any(Q) and not any(isinstance(v, complex) for v in ways) \
+    if ways and not E and not np.any(Q) and not any(isinstance(v, complex) for v in [A0, B0] + ways) \
             and _narrow([v for v in [min(A0, B0)] + sorted(ways) + [max(A0, B0)] if _math.isfinite(v)], min(A0, B0), max(A0, B0)):
         _m.warning_("%s: the integrand was 0 at every point tried, and the waypoints are close together; a narrow feature "
                     "may have been missed." % solver)
