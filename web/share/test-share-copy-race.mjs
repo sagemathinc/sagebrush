@@ -14,6 +14,7 @@
 //   bun web/share/test-share-copy-race.mjs
 import { readFileSync } from "node:fs";
 import { MemoryStore } from "../notebook/stores.js";
+import { ENVELOPE } from "../workspace/notebook-form.ts";
 
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
@@ -28,7 +29,8 @@ const sha = async (text) => hex(await crypto.subtle.digest("SHA-256", new TextEn
 
 const doc = (text, title = "original") => ({ cells: [{ id: "c1", type: "code", code: text, outputs: [] }], mode: "python", metadata: { title } });
 // (the stored record, as the workspace keeps one: the content and its envelope, which a write sets)
-const stored = (content, rev) => ({ content: { ...structuredClone(content), id: "ref1", name: "ch", updated: Date.now(), rev }, rev });
+const plain = (d) => Object.fromEntries(Object.entries(structuredClone(d)).filter(([k]) => k !== "stampOf" && !ENVELOPE.includes(k)));
+const stored = (content, rev) => ({ content: { ...plain(content), id: "ref1", name: "ch", updated: Date.now(), rev }, rev });
 const codeOf = (d) => d?.cells?.[0]?.code;
 const DATA = "x,y\n1,2\n";
 
@@ -65,12 +67,12 @@ async function run(competitor, o = {}) {
   // (the collection's file server: the data file's bytes, held until the test lets them through)
   const fetchStub = async () => { fetching(); await held; return new Response(served); };
   const remembered = [];
-  const CopyStore = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "fetch", "fileUrl", "hex", "remember", "yours", "textOf", "$", "keyOf", "gh", code)(
+  const CopyStore = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "fetch", "fileUrl", "hex", "remember", "yours", "textOf", "$", "keyOf", "gh", "ENVELOPE", code)(
     MemoryStore, async () => ws, folderOf, c, /\.ipynb$/i, fetchStub, (f) => "https://files.example/" + f.sha256, hex,
     (k, at) => remembered.push([k, at]), () => {},
     (d) => JSON.stringify(d.cells.map((x) => x.code)), () => status, (f) => f.path,
     // (a shared collection's page: no GitHub repository)
-    null,
+    null, ENVELOPE,
   );
   const store = new CopyStore(doc("the book's"), { path: "ch.ipynb" }, null, true);
   const first = store.save(o.first ?? doc("first edit"));
@@ -93,6 +95,14 @@ const bytes = (d) => (d?.content instanceof Uint8Array ? new TextDecoder().decod
   ok(r.final === "next edit" && r.rev === 2, `no other tab: both edits are kept in the copy (${r.final}, rev ${r.rev})`);
   ok(r.copy?.rev === 2 && r.copy?.at === "/Book/ch.ipynb" && !r.afterFirst && !r.afterNext, `and nothing is said (${JSON.stringify([r.afterFirst, r.afterNext])})`);
   ok(bytes(r.data) === DATA && r.remembered.length === 1, "the data file is copied beside it, its bytes checked, and the copy remembered");
+}
+{
+  // (#23139: the notebook as the page has it carries the store's own fields, an autosave's id once it has autosaved; the
+  // workspace keeps its own: a copy nobody else touched)
+  for (const k of [...ENVELOPE, "stampOf"].filter((k) => k !== "baseRev")) { // (baseRev: what the page's own store checks)
+    const r = await run(null, { first: { ...doc("first edit"), [k]: k === "rev" ? 7 : "page:3" } });
+    ok(r.final === "next edit" && r.copy?.rev === 2 && !r.afterFirst && !r.afterNext, `the page's own ${k} in what is copied is no change by another tab (${JSON.stringify([r.final, r.afterFirst, r.afterNext])})`);
+  }
 }
 for (const when of ["fetch", "read"]) {
   const what = when === "fetch" ? "while the data file is fetched" : "between the creation and its read";

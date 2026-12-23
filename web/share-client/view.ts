@@ -25,6 +25,7 @@ import { createNotebook, fromFile, MemoryStore, RunnerWorker, toIpynb, WorkerKer
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
 // (the workspace is web/share-client/copy.ts, a chunk fetched on the first need: types only here)
 import type { Entry, GhSource, Workspace } from "../workspace/api";
+import { ENVELOPE } from "../workspace/notebook-form";
 import { loadLti } from "./lti";
 import { GhError, ghPath, listGh, parseGh, type GhAddress, type GhListing } from "../gh/source";
 import { gitBlobSha1 } from "../../src/runtime/sha1";
@@ -348,11 +349,11 @@ async function main() {
     return { ws, at: target, rev: made.rev };
   }
   // (a notebook as written: all of it, cells with their outputs, its language, its metadata, everything a later save
-  // replaces; key order aside.  Not the store's own envelope, which the workspace sets on every write (the revision,
-  // the journal's marks, and the name, from the path): the correctness review B1-COPY-1)
+  // replaces; key order aside.  Not the store's own envelope, which the workspace sets or drops on every write (the
+  // revision, the journal's marks, the name, from the path, an autosave's id): the correctness review B1-COPY-1)
   const canon = (v: any): any => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
   const asWritten = (d: any) => {
-    const { id: _i, rev: _r, updated: _u, baseRev: _b, j: _j, hash: _h, unjournaled: _n, stampOf: _s, name: _m, ...rest } = d ?? {};
+    const rest: any = Object.fromEntries(Object.entries(d ?? {}).filter(([k]) => k !== "stampOf" && !ENVELOPE.includes(k)));
     return JSON.stringify(canon({ ...rest, cells: rest.cells ?? [], mode: rest.mode ?? "python" }));
   };
   const sameDoc = (a: any, b: any) => asWritten(a) === asWritten(b);
