@@ -9226,6 +9226,7 @@ def _ink_box(svg, x, y, w, h, dpi):
     import io
     import numpy as np
     import _sbraster
+    from _graphics import unshift_text
     from matplotlib import image
     if not (w > 0 and h > 0 and math.isfinite(w) and math.isfinite(h) and math.isfinite(x) and math.isfinite(y)):
         return None
@@ -9240,7 +9241,7 @@ def _ink_box(svg, x, y, w, h, dpi):
     region = _re.sub(r'viewBox="[^"]*"', 'viewBox="%s %s %s %s"' % (_svg_num(x), _svg_num(y), _svg_num(pw / k), _svg_num(ph / k)), svg, 1)
     region = _re.sub(r' width="[^"]*"', ' width="%s"' % _svg_num(pw / k), region, 1)
     region = _re.sub(r' height="[^"]*"', ' height="%s"' % _svg_num(ph / k), region, 1)
-    png, _missing = _sbraster.render(region, k, pw, ph, None, float(dpi), [])
+    png, _missing = _sbraster.render(unshift_text(region), k, pw, ph, None, float(dpi), [])
     alpha = image.imread(io.BytesIO(png))[..., 3] > 0
     rows, cols = np.nonzero(alpha.any(axis=1))[0], np.nonzero(alpha.any(axis=0))[0]
     if rows.size == 0:
