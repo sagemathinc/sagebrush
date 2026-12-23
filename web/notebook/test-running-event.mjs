@@ -214,6 +214,12 @@ try {
         b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush), `${kind}: Run all clears the blank's output, count and result flags in storage and on reopen`, v);
     }
   }
+  // (a cell run in this page, erased, then Run all: its old result goes too, whether the notebook stays open or not)
+  for (const kind of ["blankHere", "blankHereLeft", "blankHereJournal", "blankHereLeftJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && [v.record, v.reopened].every(([a, b, c]) => a.n === "8" && b.code === "" && b.n === null && b.outputs.length === 0 &&
+      c.n === "9" && c.outputs[0]?.text === "[1] 43\n"), `${kind}: Run all clears a cell run here and then erased`, v);
+  }
   for (const kind of ["blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankTag", "blankRaceCount"]) {
     const v = r.late[kind], tag = kind.endsWith("Tag");
     const n = kind.endsWith("Count") ? "10" : "6", text = kind.endsWith("Output") ? "newer" : "[1] 42\n";

@@ -29,7 +29,7 @@ window.run = async () => {
     late[action] = await lateCell(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun", "busy", "reopen", "leaveAgain",
     "blankStay", "blank", "blankEdit", "blankRerun", "blankOutput", "blankStop", "blankOpenEdit",
-    "blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankRestore", "blankNumber", "blankCRLF", "blankTag", "blankRaceCount", ...pendingEdits])
+    "blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankRestore", "blankNumber", "blankCRLF", "blankTag", "blankRaceCount", "blankHere", "blankHereLeft", ...pendingEdits])
     late[action] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   for (const action of pendingEdits)
     late[action + "MissedTag"] = await leftDuringRunAll(w, (id, doc) => new W.IdbStore(w.main, id, doc), action, true);
@@ -176,7 +176,7 @@ window.run = async () => {
   late.refused = await leftDuringRunAll(w, journal, "refused");
   late.blankJournal = await leftDuringRunAll(w, journal, "blank");
   late.blankOpen = await leftDuringRunAll(w, journal, "blankOpen");
-  for (const action of ["blankRestore", "blankNumber", "blankCRLF", ...pendingEdits])
+  for (const action of ["blankRestore", "blankNumber", "blankCRLF", "blankHere", "blankHereLeft", ...pendingEdits])
     late[action + "Journal"] = await leftDuringRunAll(w, journal, action);
   return out;
 };
@@ -187,13 +187,13 @@ window.ready = true;
 async function leftDuringRunAll(w, make, action, missedTag = false) {
   const id = crypto.randomUUID(), root = document.body.appendChild(document.createElement("div"));
   const blank = action.startsWith("blank"), success = blank && action !== "blankStop";
-  const restore = action === "blankRestore", afterRead = action.startsWith("blankRead");
+  const restore = action === "blankRestore", here = action.startsWith("blankHere"), afterRead = action.startsWith("blankRead");
   const openingBlank = action === "blankOpen" || action === "blankOpenEdit" || afterRead;
   const pendingEdit = pendingEdits.includes(action);
   const queued = Promise.withResolvers(), sinks = [];
   const k = { on() {}, execute(code, opts, sink) {
     if (!opts.cell) return sink.done(0, {});
-    if (restore && code === "42") {
+    if ((restore || here) && code === "42") {
       sink.start();
       sink.out("[1] 42\n");
       return sink.done(120, {});
@@ -218,7 +218,7 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
     c.n = String(6 + i);
     c.outputs = [{ output_type: "stream", name: "stdout", text: `[1] ${c.code}\n` }];
   }
-  if (blank && !restore) Object.assign(cells[1], { code: "", ms: 120, metadata: { tags: ["keep"], sagebrush: { failed: true, hostOutputs: true } } });
+  if (blank && !restore && !here) Object.assign(cells[1], { code: "", ms: 120, metadata: { tags: ["keep"], sagebrush: { failed: true, hostOutputs: true } } });
   if (pendingEdit) cells.push({ id: "d", code: "44" }, { id: "m", type: "markdown", code: "" });
   const imported = action === "blankNumber" || action === "blankCRLF";
   if (action === "blankCRLF") Object.assign(cells[1], { code: " \r\n", n: null });
@@ -239,7 +239,7 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
     if (unsaved) out.pending.push(nb.leftOutstanding);
   });
   await nb.attach(a);
-  if (restore) {
+  if (restore || here) {
     nb.setExecCount(5);
     await nb.run(nb.cells()[1]);
     nb.setInput(nb.cells()[1], "");
@@ -301,7 +301,7 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
     await leave();
     gate.resolve();
     while (!nb.saveFailure(key)) await sleep(1);
-  } else if (action !== "blankStay") await leave();
+  } else if (action !== "blankStay" && action !== "blankHere") await leave();
   const changeBlank = async () => {
     const writer = make(id), current = await writer.load(), c = current.cells[1];
     if (action.endsWith("Count")) c.n = "10";
