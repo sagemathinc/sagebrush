@@ -366,7 +366,7 @@ test("markdown: `$$...$$` ends in the list item, quote or heading it starts in, 
   // (price tiers)
   for (const src of [
     "| a | b |\n|---|---|\n| low | $$ |\n| high | $$$ |\n| mid | $$ |", "- pay $$\n- cost $$\n- free", "- pay $$\n  - cost $$", "pay $$\n- cost $$", "pay $$\n\n- cost $$", "> pay $$\n- cost $$", "# pay $$\ncost $$", "- $$\n\n- $$", "- pay $$\n- $$ cost",
-    "| a $$ | b $$ |\n|--|--|", "x $$\n|a $$|b|\n|-|-|", "|a|\n|-|\n|b $$|\n\nc $$", "- $$a\n- 1$$\n- b", "|a|\n|-|\n|\\\\(b|\n|c\\\\)|", "|a|\n|-|\n|\\\\[b|\n\nc\\\\]", "x \\\\[\n|a \\\\]|b|\n|-|-|", "price ($$$$)",
+    "| a $$ | b $$ |\n|--|--|", "x $$\n|a $$|b|\n|-|-|", "|a|\n|-|\n|b $$|\n\nc $$", "- $$a\n- 1$$\n- b", "|a|\n|-|\n|\\\\(b|\n|c\\\\)|", "|a|\n|-|\n|\\\\[b|\n\nc\\\\]", "x \\\\[\n|a \\\\]|b|\n|-|-|", "|a|\n|-|\n|\\\\[b|\n# c\\\\]", "|a|\n|-|\n|\\\\(b|\n- c\\\\)", "|a|\n|-|\n|b $$|\n> c$$", "price ($$$$)",
   ]) { assert.deepEqual(texOf(render(src)), [], src); assert.equal(render(src).replaceAll("$", "€"), render(src.replaceAll("$", "€")), src); }
   assert.deepEqual(texOf(render("|a|b|\n|-|-|\n|\\(a|b\\)|\n|\\[c|d|\n|e\\]|f|", { texParens: true })), []);
   // (brackets are no prices)
