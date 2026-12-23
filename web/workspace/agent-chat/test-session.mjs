@@ -809,6 +809,66 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check(keptA.entries.find((e) => e.text === "follow-up")?.agent === "Codex in browser" && keptA.entries.filter((e) => e.kind === "turn").map((t) => t.agent).join() === "Claude in browser,Codex in browser", "as stored (and so after a reload and in Copy chat): the follow-up and its turn are Codex's", keptA.entries.map((e) => [e.kind, e.agent]));
 }
 
+// a chat whose agent now runs in this page (an open model, chosen while a paired agent's turn ran): its next message
+// is that agent's, never a steer to the paired one, and runs here once the paired turn has ended
+{
+  const { h, host: hs } = host();
+  let inPage = false;
+  hs.inPage = () => inPage;
+  hs.localAgent = () => (inPage ? "Model · OpenRouter in browser" : null);
+  const p = pairing();
+  p.hello.features = ["chat.steer"];
+  h.pairing = p;
+  const s = new ChatSession(hs);
+  const t = s.current();
+  s.submit("to the paired agent", "sent");
+  s.onAgent("turn.event", { conversation: t.id, turn_id: "P1", event: { type: "turn_started" } });
+  inPage = true;
+  s.interrupt(t);
+  check(s.submit("to the open model", "steer") === true, "in-page agent chosen mid paired turn: the message is taken");
+  check(!p.sent.some(([m, q]) => m === "chat.message" && q.text === "to the open model"), "…and never sent to the paired agent, as a steer or otherwise", p.sent);
+  s.onAgent("turn.event", { conversation: t.id, turn_id: "P1", event: { type: "turn_finished", outcome: "interrupted" } });
+  await tick();
+  check(h.demos.length === 1 && h.demos[0].prompt === "to the open model", "…it runs in the page once the paired turn has ended", h.demos.map((d) => d.prompt));
+}
+
+// a chat away (its paired agent's turn, the pairing gone) switched to an agent in this page: its message is answered
+// here (the away turn ends interrupted: no one is left to say how it went), never left queued behind it
+{
+  const { h, host: hs } = host();
+  let inPage = false;
+  hs.inPage = () => inPage;
+  hs.localAgent = () => (inPage ? "Model · OpenRouter in browser" : null);
+  const s = new ChatSession(hs);
+  h.pairing = resumable();
+  const t = s.current();
+  s.submit("long job", "sent");
+  s.onAgent(...ev(t, 2, "T1", { type: "turn_started" }));
+  s.endLive(true);
+  h.pairing = null;
+  check(s.isAway(t), "the paired turn is away");
+  inPage = true;
+  check(s.submit("to the open model", "sent") === true, "switched to an in-page agent: the message is taken");
+  await tick();
+  check(h.demos.length === 1 && h.demos[0].prompt === "to the open model" && !s.isAway(t) && !(s.queues.get(t.id)?.length) && turnOf(t, "T1").outcome === "interrupted", "…answered in the page, the away turn ended, nothing left queued", { demos: h.demos.length, away: s.isAway(t), queued: s.queues.get(t.id)?.length });
+}
+
+// the page reloaded while an in-page agent's turn ran, in a chat a resumable paired agent was once in: that turn ends
+// interrupted (it can't go on, and no log will say), so the chat's next message is answered
+{
+  const { h, host: hs } = host();
+  hs.inPage = (t) => t.id === "om";
+  hs.localAgent = (id) => (id === "om" ? "Model · OpenRouter in browser" : null);
+  h.kept = { threads: [{ id: "om", title: "OM", entries: [{ kind: "turn", turn_id: "L1", state: "running", parts: [], tools: {}, attention: {}, started: 1, agent: "Model · OpenRouter in browser" }], artifacts: [], applied_seq: 1, agent_seq: 7, agent_instance: "aaaaaaaaaaaaaaaa", agent: true }], current: "om" };
+  const s = new ChatSession(hs);
+  s.endInterrupted();
+  const turn = s.state.threads[0].entries[0];
+  check(turn.outcome === "interrupted" && !turn.away, "reload: the in-page agent's turn ends interrupted, not away", turn);
+  check(s.submit("again", "sent") === true, "…the next message is taken");
+  await tick();
+  check(h.demos.length === 1 && h.demos[0].prompt === "again", "…and answered in the page", h.demos.map((d) => d.prompt));
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);

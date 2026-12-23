@@ -1,4 +1,9 @@
 {
+ "lib/_sage_ffmat_poly.py :: _Unknown.__eq__ :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % self._rings) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "domain refusal: == where a number field meets another field through its embedding, which is not modelled (only its rational numbers are compared there); not a size or work limit"
+ },
  "lib/_sage_ffmat_poly.py :: _ff_poly_work :: raise NotImplementedError(\"polynomial matrix operation exceeds the ff.work budget\") #0": {
   "class": "3",
   "disposition": {
@@ -51,6 +56,16 @@
    }
   },
   "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat_poly.py :: _poly_images :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "domain refusal: == where a number field meets another field through its embedding, which is not modelled (only its rational numbers are compared there); not a size or work limit"
+ },
+ "lib/_sage_ffmat_poly.py :: _poly_images :: raise NotImplementedError #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "domain refusal: == where a number field meets another field through its embedding, which is not modelled (only its rational numbers are compared there); not a size or work limit"
  },
  "lib/_sage_ffmat_poly.py :: _random_poly_matrix :: raise NotImplementedError(\"unsupported polynomial matrix randomization options\") #0": {
   "class": "coverage",

@@ -1,14 +1,17 @@
 """Matrices over polynomial rings, from lib/_sage_ffmat.py: over GF(p)[x],
 QQ[x, y, ...] and their fraction fields the echelon forms, solving, random
-entries and the sparse rows.  They load on first use, so that a session with
+entries and the sparse rows; and == between different rings of polynomials.
+They load on first use, so that a session with
 matrices over finite fields only does not hold them."""
 import itertools
+import math
 import random as _random
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, _admit_size, _common_field, _echelon, _poly_fraction, _qq_mpoly,
-                         _rhs_entries, _sa, _vec_base)
+from _sage_ffmat import (FFMatrix, FFVector, _admit_size, _admitted_rows, _characteristic, _common_field, _echelon, _entries,
+                         _fraction_entry, _has_variables, _poly_fraction, _qq_mpoly, _rhs_entries, _ring_class, _rows_ring, _sa,
+                         _vec_base, _vector_pushout)
 
 
 def _ff_poly_work(work):
@@ -235,6 +238,275 @@ def _random_poly_matrix(S, args, kwds):
                 top = [K.random_element() for _ in range(high - low + 1)]
         return R([K.random_element() for _ in range(low)] + top)
     return FFMatrix(R, [[entry() for j in range(n)] for i in range(m)], n, S._sparse)
+
+
+def _names_meet(a, b, ab, ba):
+    """Whether polynomials in the variables a and in b meet in a ring, as
+    observed in Sage 10.10 (768 pairs); ab and ba: whether a's coefficients
+    go into b's, and b's into a's.  Variables that all occur in the larger
+    ring do when the coefficients go the same way; else the two lists
+    interleave in exactly one way (x, y and y, z do; x, y and x, z don't).
+
+    EXAMPLES::
+
+        sage: from _sage_ffmat_poly import _names_meet  # sagebrush only
+        sage: _names_meet("xy", "yz", True, True), _names_meet("xy", "xz", True, True), _names_meet("xyz", "yx", True, False)  # sagebrush only
+        (True, False, False)
+    """
+    if ba and set(b) <= set(a) or ab and set(a) <= set(b):
+        return True
+    if len(a) == 1 or len(b) == 1:
+        return set(a) <= set(b) or set(b) <= set(a)
+    i = j = 0
+    while i < len(a) or j < len(b):
+        p, q = i, j
+        while p < len(a) and a[p] not in b[j:]:
+            p += 1
+        while q < len(b) and b[q] not in a[i:]:
+            q += 1
+        if p > i and q > j or a[p:p + 1] != b[q:q + 1]:
+            return False
+        i, j = p + 1, q + 1
+    return True
+
+
+class _Unknown:
+    """The image of an irrational element of a number field in a field its
+    embedding goes to: nonzero, and not compared with a number."""
+
+    def __init__(self, *rings):
+        self._rings = rings
+
+    def __eq__(self, other):
+        raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % self._rings)
+
+    __mul__ = __rmul__ = __eq__
+
+
+def _ring_parts(R):
+    """(coefficient ring, variable names, whether fractions) of a polynomial
+    ring or its fraction field; (R, (), False) of another ring."""
+    if not _has_variables(R):
+        return R, (), False
+    f = type(R).__name__ == "_FractionField"
+    P = R.ring() if f else R
+    return P.base_ring(), tuple(map(str, P.gens())), f
+
+
+def _poly_images(R, S):
+    """How elements of R and S, one of them a ring of polynomials or of
+    their fractions, compare in the ring where the two meet: (image of R's
+    elements, image of S's, equality of images); None where they don't meet
+    (Sage's x == y is then False).  An image is (numerator, denominator),
+    each the dictionary of its terms over the common coefficient ring, so
+    the ring itself, QQbar[x, y] say, needn't exist here.
+
+    EXAMPLES::
+
+        sage: x = GF(5)['x'].gen(); u = GF(5)['x,y'].gen(0); z = Frac(ZZ['x'])(ZZ['x'].gen())
+        sage: matrix([[x, 1]]) == matrix([[u, 1]]), matrix([[1/z, 6]]) == matrix([[1/x, 1]]), matrix([[z, 1]]) == matrix([[QQ['x,y'].gen(1), 1]])
+        (True, True, False)
+        sage: matrix(GF(7), [[1]]) == matrix([[QQ['x'](1)]]), matrix([[QQ['x,y'].gen(1)]]) == matrix([[QQ['y,z'].gen(0)]])
+        (False, True)
+    """
+    sa = _sa()
+    (A, a, f), (B, b, g) = _ring_parts(R), _ring_parts(S)
+    if sa.SR in (A, B):
+        P, names = (B, b) if A is sa.SR else (A, a)
+        if _ring_class(P) == "nf":
+            return NotImplemented
+        if _characteristic(P):
+            # (Sage meets several variables over GF(p), not one, with SR,
+            # where only the zeros are equal)
+            return (bool, bool, lambda u, v: not u and not v) if len(names) > 1 else None
+
+        def symbolic(x):
+            return sa.SR(x.numerator()) / sa.SR(x.denominator()) if _fraction_entry(x) else sa.SR(x)
+        return symbolic, symbolic, lambda u, v: bool(u == v)
+    # (a rational number is a fraction over ZZ, as the other ring's elements)
+    if A is sa.QQ and not a and g and _characteristic(B):
+        A = sa.ZZ
+    if B is sa.QQ and not b and f and _characteristic(A):
+        B = sa.ZZ
+    if not _ring_class(A) or not _ring_class(B):
+        return NotImplemented
+    import _sage_qqbar as qb
+    embedded = False
+    try:
+        C = _vector_pushout(A, B)
+        if C is None and "nf" in (_ring_class(A), _ring_class(B)) and {_ring_class(A), _ring_class(B)} & {"AA", "QQbar", "num"} and getattr(B if _ring_class(B) == "nf" else A, "_cyclotomic_order", None):
+            raise NotImplementedError
+    except NotImplementedError:
+        # (a number field with an embedding, which isn't modelled: its
+        # rational numbers only)
+        if _ring_class(A) == _ring_class(B) or sa.SR in (A, B):
+            raise
+        embedded = True
+        C, K = (B, A) if _ring_class(A) == "nf" else (A, B)
+        if C is qb.AA and getattr(K, "_cyclotomic_order", None):
+            return None
+    if A is qb.AA and not a and C != B or B is qb.AA and not b and C != A:
+        return None  # (as observed; between AA[x] and QQ[x, y] Sage's
+        # answer varies with what was asked before: here they meet)
+    if C is None or a and b and not _names_meet(a, b, C == B, C == A):
+        return None
+    if (f or g) and isinstance(C, _ff.IntegerModRing_) and not sa.is_prime(C._n):
+        return None  # (no field of fractions)
+    names = tuple(dict.fromkeys(a + b))
+    unit = {(0,) * len(names): C(1)}
+    reduced = _characteristic(C) and (A in (sa.ZZ, sa.QQ) or B in (sa.ZZ, sa.QQ))
+
+    def terms(p):
+        """{exponents in names: coefficient} of a polynomial or a constant."""
+        if not getattr(p, "_ring", None) or not _has_variables(p._ring):
+            return {(0,) * len(names): p}
+        own = tuple(map(str, p._ring.gens()))
+        at = [own.index(n) if n in own else None for n in names]
+        if hasattr(p, "exponents") and len(own) > 1 or type(p).__name__ == "MPolynomial":
+            return {tuple(0 if i is None else int(e[i]) for i in at): c for e, c in p.dict().items()}
+        return {tuple(0 if i is None else e for i in at): c for e, c in enumerate(p.list()) if c}
+
+    def image(x):
+        if _fraction_entry(x):
+            n, d = terms(x.numerator()), terms(x.denominator())
+        else:
+            n, d = terms(x), None
+        if reduced and (d is not None or isinstance(next(iter(n.values()), None), _F)):
+            # (to coprime integers first: 1/7*x/(x + 1/7) is x/(7*x + 1))
+            d = d or {(0,) * len(names): 1}
+            if all(isinstance(c, (int, _F)) for t in (n, d) for c in t.values()):
+                q = [_F(c) for t in (n, d) for c in t.values()]
+                m = _F(math.lcm(*[c.denominator for c in q]), math.gcd(*[c.numerator * (math.lcm(*[k.denominator for k in q]) // c.denominator) for c in q]) or 1)
+                n, d = ({e: int(_F(c) * m) for e, c in t.items()} for t in (n, d))
+        return tuple(unit if t is None else {e: c for e, c in ((e, coefficient(c)) for e, c in t.items()) if c} for t in (n, d))
+
+    def coefficient(c):
+        if embedded and _ring_class(c.parent() if hasattr(c, "parent") else sa.QQ) == "nf":
+            if any(c.list()[1:]):
+                return _Unknown(R, S)
+            c = c.list()[0]
+        return C(c)
+
+    def times(p, q):
+        if q is unit:
+            return p
+        out = {}
+        for e, c in p.items():
+            for k, d in q.items():
+                k = tuple(map(int.__add__, e, k))
+                out[k] = out[k] + c * d if k in out else c * d
+        return {e: c for e, c in out.items() if c}
+
+    def same(u, v):
+        # (a denominator that is 0 in C: the element has no image)
+        return bool(u[1] and v[1]) and times(u[0], v[1]) == times(v[0], u[1])
+    return image, image, same
+
+
+def _held_ring(R, rows, kinds=("AlgebraicNumber", "AlgebraicReal")):
+    """_rows_ring(R, rows), also of the polynomials over a number field or a
+    numerical one and the elements of kinds a matrix over SR holds."""
+    R = _rows_ring(R, rows)
+    if R is _sa().SR:
+        P = None
+        for x in _entries(rows):
+            if not isinstance(x, (int, _F)):
+                if not (_has_variables(getattr(x, "_ring", None)) or type(x).__name__ in kinds):
+                    return R
+                Q = x.parent()
+                if P is not None and P != Q:
+                    return R
+                P = Q
+        R = P or R
+    return R
+
+
+def _equal(R, rows, S, others, scalar=None):
+    """(whether the entries rows over R and others over S are equal in the
+    ring where R and S meet, R, S): others are entries, or None for the
+    identity times scalar.  With None for the first, neither is a ring of
+    polynomials, or both are the same: the caller compares over the R and S
+    given back, the rings of the entries a matrix over SR holds."""
+    own = () if others is None else others
+    A, B = _held_ring(R, rows), _held_ring(S, own)
+    if (_has_variables(A) or _has_variables(B)) and A != B:
+        nf = ("NumberFieldElement",)
+        f = _poly_images(_held_ring(A, rows, nf), _held_ring(B, own, nf))
+        if f is None:
+            return False, A, B
+        if f is not NotImplemented:
+            left, right, same = f
+            if others is None:
+                c, zero = right(scalar), right(S(0))
+                return all(same(left(e), c if i == j else zero) for i, r in enumerate(rows) for j, e in enumerate(r)), A, B
+            return all(same(left(u), right(v)) for u, v in zip(_entries(rows), _entries(others))), A, B
+    if A == B or _sa().SR not in (A, B) and not _has_variables(A) and not _has_variables(B):
+        return None, A, B
+    return None, R, S
+
+
+def _matrix_args(base, args, kwds):
+    """Normalize positional and keyword entries, preserving an inferred base."""
+    from _sage_matrix import Matrix, _dim, _is_matrix_row
+    m, n = kwds.pop("nrows", None), kwds.pop("ncols", None)
+    if m is None and n is None:
+        if args and isinstance(args[0], int):
+            m, args = args[0], args[1:]
+        if args and isinstance(args[0], int):
+            n, args = args[0], args[1:]
+    if len(args) > 1 or (args and "entries" in kwds):
+        raise TypeError("too many arguments in matrix constructor")
+    entries = args[0] if args else kwds.pop("entries", None)
+    if set(kwds) - {"sparse"}:
+        raise TypeError("unexpected keyword argument in matrix constructor")
+    if m is not None:
+        m = _dim(m)
+    if n is not None:
+        n = _dim(n, "columns")
+    if isinstance(entries, (Matrix, FFMatrix)):
+        if isinstance(entries, FFMatrix):
+            kwds.setdefault("sparse", entries.is_sparse())
+        if (m is not None and m != entries.nrows()) or (n is not None and n != entries.ncols()):
+            raise ValueError("inconsistent matrix dimensions")
+        if base is None:
+            base = entries.base_ring()
+        m, n = entries.dimensions()
+        entries = entries._rows
+    elif base is None:
+        base = _vec_base(entries)
+    if m is not None and n is not None:
+        return base, m, n, 0 if entries is None else entries
+    size = m if n is None else n
+    if isinstance(entries, dict):
+        return (base, entries) if size is None else (base, size, entries)
+    if not _is_matrix_row(entries):
+        if size is None:
+            if entries is not None and (isinstance(entries, _F) or
+                                        getattr(entries, "_sb_ring_element", False) or entries != 0):
+                raise TypeError("the dimensions of the matrix must be specified")
+            size = 0
+        return base, size, size, 0 if entries is None else entries
+
+    # Peek once, including for iterators. A sequence of scalars is one
+    # row unless a dimension was given. Keep explicit rows intact.
+    if type(entries) in (list, tuple, range):
+        first = entries[0] if entries else None
+    else:
+        it = iter(entries)
+        missing = object()
+        first = next(it, missing)
+        entries = itertools.chain((first,), it) if first is not missing else ()
+    if _is_matrix_row(first):
+        rows = _admitted_rows(base, entries)
+        return base, len(rows) if m is None else m, len(rows[0]) if n is None else n, rows
+    flat = entries if type(entries) in (list, tuple, range) else _admitted_rows(base, [entries])[0]
+    if m is None and n is None:
+        m = 1 if flat else 0
+    if m is None:
+        m = len(flat) // n if n else 0
+    if n is None:
+        n = len(flat) // m if m else 0
+    return base, m, n, flat
 
 
 class _SparseRow:
