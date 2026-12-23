@@ -3607,6 +3607,7 @@ class Axes:
         self._opts = {}
         if bounds is not None:
             self._bounds = bounds
+            self._free = True  # (no place in a grid, as add_axes')
             self._opts["exact"] = True
         _rc_margins(self._opts)
         self._ci = self._pi = self._lcx = 0
@@ -7170,7 +7171,7 @@ class Axes:
             raise NotImplementedError("twinx of a 3-D or colorbar Axes is not supported by sagebrush's matplotlib")
         tw = Axes(self.figure, _Cell(self._rect))
         # (drawn in the host's plot area, the adjustable of both 'datalim', as matplotlib's)
-        for a in ("_grid", "_bounds"):
+        for a in ("_grid", "_bounds", "_free"):
             if getattr(self, a, None) is not None:
                 setattr(tw, a, getattr(self, a))
         if self._opts.get("exact"):
@@ -8030,6 +8031,7 @@ class Figure:
         l, b, w, h = [float(v) for v in rect]
         ax = cls(self, _Cell((l, 1 - b - h, w, h)))
         ax._bounds = (l, b, w, h)
+        ax._free = True  # (no place in a grid)
         ax._opts["exact"] = True
         self.axes.append(ax)
         if cls is not Axes:
@@ -8131,8 +8133,8 @@ class Figure:
         right, top), the part of the figure the subplots and their labels fit in."""
         from matplotlib._tight_layout import tight_layout
         for ax in self.axes:
-            # (the tight box of each one with a place in a grid is asked for)
-            if getattr(ax, "_cb_of", None) is None and (getattr(ax, "_grid_cell", None) is not None or getattr(ax, "_bounds", None) is None):
+            # (the tight box of each one with a place in a grid is asked for, one moved by set_position included)
+            if getattr(ax, "_cb_of", None) is None and not getattr(ax, "_free", False):
                 ax._unstale()
         bad = [k for k in kw if k not in ("pad", "h_pad", "w_pad", "rect")]
         if bad:
