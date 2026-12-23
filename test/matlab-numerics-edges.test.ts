@@ -84,6 +84,7 @@ test("eigs: repeated eigenvalues with a sparse B, one just above another, and th
   checks([
     "near(eigs(diag([1:19 20 20]), speye(21), 2), [20; 20], 1e-12)",
     "near(diag(out(2, 3, @() eigs(diag([1:18 20-1e-8 20 20]), 2))), [20; 20], 1e-12) && out(3, 3, @() eigs(diag([1:18 20-1e-8 20 20]), 2)) == 0",
+    "near(eigs(diag([1 1 1 4:30]), 2, 'smallestreal'), [1; 1], 1e-12) && near(eigs(diag([1 1 1 1 1 4:30]), 6, 'smallestreal'), [1; 1; 1; 1; 1; 4], 1e-12)",
     "eigs(diag([1 2 3]), 1, 1e17) == 3 && isequal(eigs(diag([1 2 3]), 2, -1e17), [1; 2])",
   ]);
 });

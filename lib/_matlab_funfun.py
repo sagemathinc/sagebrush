@@ -1340,7 +1340,7 @@ def _pieces(pts):
 
 
 def _narrow(pts, a, b):
-    """whether two of the points, or limits, are closer than 1e-6 of the size of the interval, or on a line without an
+    """whether two of the points, or ends, are closer than 1e-6 of the size of the interval, or on a line without an
     end of its points' distance from its map's origin, or 1"""
     if _math.isfinite(a) and _math.isfinite(b):
         size = b / 2 - a / 2
@@ -1362,14 +1362,16 @@ def _cubic_start(g):
 
 
 def _runs(pts, extras):
-    """_pieces of the points; when there are several, of the points and _graded's further ones, which one change of
-    variable over a run between far apart points could not place"""
+    """(_pieces of the points, the extras). Where a run is so long that one change of variable over it could not place an
+    extra beside its end (exp(-x.^2) on [-1e100 1e100] with waypoints -1 and 1), the runs are of the extras too"""
     runs = _pieces(pts)
-    return _pieces(sorted(set(pts + extras))) if len(runs) > 1 and extras else runs
+    if any(p[0] < w < p[-1] and min(w / 2 - p[0] / 2, p[-1] / 2 - w / 2) < 1e-24 * (p[-1] / 2 - p[0] / 2) for w in extras for p in runs):
+        return _pieces(sorted(set(pts + extras))), ()
+    return runs, extras
 
 
-def _pieces_path(runs, sc, below=False, above=False):
-    """(breaks, x(t), dx/dt(t)): _gk_path's finite map on each run apart, run k on [2k, 2k + 2]: x is reckoned from the
+def _pieces_path(runs, extras, sign, sc=1.0, below=False, above=False):
+    """what _gk_path returns, of its finite map on each run apart, run k on [2k, 2k + 2]: x is reckoned from the
     nearer end of its run, so that a run of any length keeps its digits, and is never rounded to an end, where the
     integrand may be another's. below and above: a first and a last run with no end, by the map of a half line"""
     ends = [(p[0], p[-1]) for p in runs]
@@ -1386,6 +1388,18 @@ def _pieces_path(runs, sc, below=False, above=False):
     if above:
         ends.append((runs[-1][-1], runs[-1][-1]))
         breaks.append(breaks[-1] + 2)
+    marks = []
+    for w in extras:
+        k = next((i for i, (p, q) in enumerate(ends) if p < w < q), None)
+        if k is not None:
+            p, q = ends[k]
+            h = q / 2 - p / 2
+            marks.append(2 * k + _cubic_start((w - p) / h) if w - p <= h else 2 * k + 2 - _cubic_start((q - w) / h))
+        elif below and w < ends[0][0]:
+            marks.append(2 / (1 + _math.sqrt(ends[0][0] - w)))
+        elif above and w > ends[-1][0]:
+            r = _math.sqrt(w - ends[-1][0])
+            marks.append(2 * len(ends) - 2 + 2 * r / (1 + r))
     lo, hi = (np.array([e[i] for e in ends]) for i in (0, 1))
     h = hi / 2 - lo / 2
     last = len(ends) - 1
@@ -1417,7 +1431,7 @@ def _pieces_path(runs, sc, below=False, above=False):
             if above:
                 d = np.where(k == last, 4 * s / u ** 3, d)
         return d
-    return breaks, X, D
+    return breaks, X, D, sign, marks, sc
 
 
 def _gk_path(a, b, ways):
@@ -1462,12 +1476,12 @@ def _gk_path(a, b, ways):
     pts = [w for w in [a] + ways + [b] if _math.isfinite(w)]
     if ways and len(pts) > 1 and not (_math.isfinite(a) and _math.isfinite(b)) and _narrow(pts, a, b):
         # (waypoints closer than the map of a line without an end can tell apart)
-        return _pieces_path(_runs(pts, extras), 1.0, not _math.isfinite(a), not _math.isfinite(b)) + (sign, (), 1.0)
+        return _pieces_path(*_runs(pts, extras), sign, 1.0, not _math.isfinite(a), not _math.isfinite(b))
     if _math.isfinite(a) and _math.isfinite(b):
         sc = 2.0 ** -10 if b / 2 - a / 2 > 1e300 else 1.0
-        runs = _runs([a] + ways + [b], extras)
+        runs, more = _runs([a] + ways + [b], extras)
         if len(runs) > 1:
-            return _pieces_path(runs, sc) + (sign, (), sc)
+            return _pieces_path(runs, more, sign, sc)
         # (the center and half-width by halves first, so that limits near
         # the largest double do not overflow)
         c, h = a / 2 + b / 2, b / 2 - a / 2

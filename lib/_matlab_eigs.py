@@ -214,20 +214,21 @@ def _start_vector(n, given, cplx):
     return v.astype(complex) if cplx else v
 
 
-def _arnoldi(op, V, H, j0, m, hermitian, inner):
+def _arnoldi(op, V, H, j0, m, hermitian, inner, off=lambda w: w):
     """extend an Arnoldi factorization A V_j = V_j H_j + f e_j' from length
     j0 to m (the paper's Algorithm 2.1), with one step of
     reorthogonalization at each step, as section 2 says some form of it is
     needed (classical Gram-Schmidt applied twice, Sagebrush's choice); a
     breakdown (an invariant subspace) continues with a new direction
-    orthogonal to V, with a zero subdiagonal"""
+    orthogonal to V, with a zero subdiagonal. off keeps a new vector orthogonal
+    to a space that is left out"""
     n = V.shape[0]
     for j in range(j0, m):
         w = op(V[:, j])
         h = inner(V[:, :j + 1], w)
         w = w - V[:, :j + 1] @ h
         h2 = inner(V[:, :j + 1], w)
-        w = w - V[:, :j + 1] @ h2
+        w = off(w - V[:, :j + 1] @ h2)
         h = h + h2
         beta = _math.sqrt(max(float(np.real(inner(w.reshape((-1, 1)), w)[0])), 0.0))
         H[:j + 1, j] = h
@@ -235,9 +236,9 @@ def _arnoldi(op, V, H, j0, m, hermitian, inner):
             # (an invariant subspace: a new direction, the subdiagonal 0)
             rng = np.random.default_rng(1000 + j)
             for _ in range(3):
-                w = rng.standard_normal(n).astype(V.dtype)
+                w = off(rng.standard_normal(n).astype(V.dtype))
                 w = w - V[:, :j + 1] @ inner(V[:, :j + 1], w)
-                w = w - V[:, :j + 1] @ inner(V[:, :j + 1], w)
+                w = off(w - V[:, :j + 1] @ inner(V[:, :j + 1], w))
                 nw = _math.sqrt(max(float(np.real(inner(w.reshape((-1, 1)), w)[0])), 0.0))
                 if nw > 0:
                     break
@@ -715,7 +716,7 @@ def _repeated(op, inner, Q, found, k, kind, shift_invert, hermitian, tol, maxit,
         V[:, 0] = v / _math.sqrt(max(float(np.real(inner(v.reshape((-1, 1)), v)[0])), 1e-300))
         op2 = lambda x: off(op(x))  # noqa: E731
         w2 = min(two, m2)
-        _arnoldi(op2, V, H, 0, m2, hermitian, inner)
+        _arnoldi(op2, V, H, 0, m2, hermitian, inner, off)
         best = None
         for it in range(maxit):
             th, Y = _ritz(H[:m2, :m2], hermitian)
@@ -736,7 +737,7 @@ def _repeated(op, inner, Q, found, k, kind, shift_invert, hermitian, tol, maxit,
             W = _restart_basis(th, Y, list(sel), hermitian, dt is not complex)
             if W.shape[1] >= m2:
                 break
-            _arnoldi(op2, V, H, _restart(V, H, m2, W), m2, hermitian, inner)
+            _arnoldi(op2, V, H, _restart(V, H, m2, W), m2, hermitian, inner, off)
         if not best:
             break
         Q = np.concatenate([Q, V[:, :m2] @ _restart_basis(th, Y, best, hermitian, dt is not complex)], axis=1)
