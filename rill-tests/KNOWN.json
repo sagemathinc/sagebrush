@@ -1584,6 +1584,16 @@
    "class": "zero-sign",
    "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, -0 for some probabilities in R; print gives 0 in both",
    "sha256": "2b8aaa3ecfc9e22acd9e1fc2ad5b676f45f5212b7924ac85bf0e4b755bc5f9a6"
+  },
+  "rill-tests/distributions/test_5.R#d5-qbinom-size": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, for a size in [-1/2, 0) too, where R gives -0; print gives 0 in both",
+   "sha256": "bf086c3025688cf00cf3850d1a8d654f9477c482ceb002d0f2039a1fb09316e7"
+  },
+  "rill-tests/distributions/test_6.R#d6-zero-qbinom-prob": {
+   "class": "zero-sign",
+   "reason": "a deliberate deviation (design/rill.md section 14): a zero quantile is +0 in Rill, for a size in [-1/2, 0) too, where R gives -0; print gives 0 in both",
+   "sha256": "01369b751168492b1f6605456d0f41d23c67e293d52e90ab6359528a3a0cd7e8"
   }
  },
  "format": 1

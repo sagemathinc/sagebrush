@@ -151,11 +151,10 @@ def _ln1p(x):
 
 
 def _logp(p, lower, log_p):
-    """A probability p of the lower tail, as R gives it: of the upper tail when not lower, and logged when log_p."""
-    if lower:
-        return _ln(p) if log_p else p
-    # (a certain upper tail's log is +0: log1p(-0) is -0)
-    return (_ln1p(-p) if p else 0.0) if log_p else 1.0 - p
+    """The tail wanted, or its log, where P(X <= x) = p is 0 or 1."""
+    if not lower:
+        p = 1.0 - p
+    return _ln(p) if log_p else p
 
 
 def _log1mexp(lp):
@@ -995,13 +994,12 @@ def qbinom(pr, n, p, lower, log_p):
     if math.isinf(n) or not 0 <= p <= 1 or not _in01(pr, log_p):
         return NAN
     # (any size is rounded, half to even: 2.5 is 2, 3.5 is 4, with no warning: test_5.R, d5-qbinom-size)
-    size, n = n, round(n)
+    n = round(n)
     if n < 0:
         return NAN
     side = _at01(pr, lower, log_p)
     if side is not None:
-        # (a size in [-1/2, 0) is -0)
-        return math.copysign(n, size) if side else 0.0
+        return float(n) if side else 0.0
     if p == 0 or n == 0:
         return 0.0
     if p == 1:
