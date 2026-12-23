@@ -1,5 +1,5 @@
-# a rational element of a number field K beside a polynomial in several variables over QQ: over K, as in Sage (u^2 - 2
-# factors); beside a series over QQ: refused, not kept over QQ (in Sage it is over K)
+# a rational element of a number field K beside a polynomial in several variables over QQ, or beside a series over QQ:
+# over K, as in Sage (u^2 - 2 factors)
 R.<u,v> = QQ[]; p = ZZ["p,q"].gen(0); w = PowerSeriesRing(QQ, "w").gen()
 def t(s, f):
     try: print(s, "|", f())

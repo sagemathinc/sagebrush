@@ -68,7 +68,7 @@ def squarefree_part(x):
     if isinstance(x, _Polynomial) and x.base_ring() is QQ:
         return prod(f for f, e in x.squarefree_decomposition() if e % 2)
     if type(x).__name__ in _RESIDUES:
-        return residue_factor(x).unit
+        return residue_factor(x).unit()
     return x.squarefree_part()
 
 def radical(n, *args, **kwds):
@@ -961,9 +961,13 @@ def _power_mod(a, k, m):
         k = __import__("_sage_ff")._exponent(k)
     if _residue(a):
         # (a has a modulus already: the second one was ignored)
-        N = a.parent().characteristic()
-        if isinstance(m, int) and m and N % m == 0 and type(a).__name__ != "FiniteFieldElement":
-            return __import__("_sage_ff").IntegerModRing(abs(m))(a ** k)
+        # (the second one is the integer it stands for, as Sage: 3 for GF(7)(3) or 3.0)
+        N, m = a.parent().characteristic(), abs(int(_sa.ZZ(m)))
+        if not m:
+            raise ZeroDivisionError("Modulus must be nonzero.")
+        if N % m == 0 and type(a).__name__ != "FiniteFieldElement" or m == 1:
+            R = __import__("_sage_ff").IntegerModRing(m)
+            return R(0) if m == 1 else R(a ** k)
         raise ArithmeticError("reduction modulo %s not defined" % (m,))
     if (_real_kind(a) or _real_kind(m)) and all(_real_kind(x) or isinstance(x, (int, _Fraction)) for x in (a, m)):
         # (likewise, 2.0^2 modulo 3 was 4.0)

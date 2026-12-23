@@ -92,6 +92,59 @@ def _loose(x):
                and not sm._is_sr_scalar(e) and sm._inexact_parent(e) is None for r in rows for e in list.__iter__(r))
 
 
+def _beside(A, o):
+    """The matrix A over a number field as a plain Matrix that meets o where A's field doesn't hold o: over SR,
+    its entries by the embedding, beside a symbolic scalar or matrix; with its entries as they are beside
+    polynomials (the field's conversion reads a polynomial at the generator: matrix(K, 1, 1, [1]) +
+    matrix(1, 1, [x]) was [a + 1]); None where A's own operators take o.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); A = matrix([[a, 1], [1, a]]); y = SR.var('y')
+        sage: A*y
+        [sqrt(2)*y         y]
+        [        y sqrt(2)*y]
+        sage: A - y == -(y - A), A + matrix([[y, 0], [0, y]]) == A + y
+        (True, True)
+        sage: t = QQ['t'].gen(); A*t
+        [a*t   t]
+        [  t a*t]
+    """
+    import _sage_matrix as sm
+    import _sage_nf
+    if isinstance(o, sm.Matrix) or _vec_base(o) is not None:
+        if _loose(o):
+            return sm.Matrix(_sa().SR, A._rows, A._ncols)
+        if not isinstance(o, sm.Matrix) or o._base is not _sa().SR or _nf_view(o) is not o:
+            return None
+    else:
+        P = _scalar_parent(o)
+        if P is not _sa().SR:
+            return None if P is None or _ring_class(P) is not None else sm.Matrix(_sa().SR, A._rows, A._ncols)
+    if _sage_nf._nf_embedded(A._base):
+        return _sr_matrix(A)
+    if isinstance(o, sm.Matrix):
+        raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (A.parent(), o.parent()))
+    return None
+
+
+def _beside_scalar(A, o, op, left):
+    """A op o (o op A when left) for a scalar o that _beside takes, else None."""
+    M = _beside(A, o)
+    if M is None:
+        return None
+    if op == "*":
+        return o * M if left else M * o
+    if op == "/":
+        return M * (1 / o)
+    if A.nrows() != A.ncols():
+        pair = (_sa().parent(o), A.parent()) if left else (A.parent(), _sa().parent(o))
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ((op,) + pair))
+    import _sage_matrix as sm
+    d = sm.Matrix(_sa().SR, [[o if i == j else 0 for j in range(A.ncols())] for i in range(A.nrows())], A.ncols())
+    return M + d if op == "+" else d - M if left else M - d
+
+
 def _plain(v):
     """The vector v, or a list of entries, as a Vector whose ring its entries tell."""
     import _sage_matrix
@@ -129,18 +182,18 @@ def _matrix_times_vector(M, v, left):
     raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent())))
 
 
-def _solve_right(M, v):
+def _solve_right(M, v, check=True):
     """x with M x = v, for a matrix M over ZZ, QQ or SR and an FFVector v,
     over the ring where they meet."""
     M = _nf_view(M)
     if isinstance(M, FFMatrix):
-        return M.solve_right(v)
+        return M.solve_right(v, check)
     P = _vector_pushout(M._base, v._base)
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (M.parent(), v.parent()))
     if P is _sa().SR:
-        return _sr_matrix(M).solve_right(_over(P, [_sr_entry(x) for x in v._e]))
-    return FFMatrix(P, M._rows, M.ncols()).solve_right(v)
+        return _sr_matrix(M).solve_right(_over(P, [_sr_entry(x) for x in v._e]), check)
+    return FFMatrix(P, M._rows, M.ncols()).solve_right(v, check)
 
 
 def _nf_unrelated(R, S):

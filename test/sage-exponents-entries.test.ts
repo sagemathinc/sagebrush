@@ -66,6 +66,12 @@ print(A.list(), (5*A).list())
 V = (QQ^2).subspace([[1, 2]])
 print([vector(QQ[v], c) in V for v in ('x', 'x,y') for c in ([1, 2], [1, 3])])
 print([valuation(Mod(6, 12), Mod(2, n)) for n in (4, 6, 24)])
+print([vector(R, [1, 2]) in V for R in (SR, QQbar, RDF)], vector(SR, [1, 3]) in V, vector(SR, [1, 2]) in QQ^2)
+K.<a> = QuadraticField(2); t = QQ['t'].gen(); M = matrix([[a, 1], [1, a]])
+print((M/t).list(), M/t == M*(1/t))
+L.<b> = NumberField(x^3 - x - 1)
+try: print(matrix([[b, 1], [1, b]])*pi)
+except TypeError: print("TypeError")
 print([valuation(Mod(6, 12), Mod(6, 18)), valuation(Mod(3, 9), Mod(3, 6)), valuation(Mod(2, 4), Mod(2, 6))])
 `);
   assert.equal(out, `1.62500000000000 1.62500000000000 2.00000000000000 2
@@ -78,6 +84,9 @@ TypeError
 [5, 10] [1, 2]
 [True, False, True, False]
 [1, 1, 1]
+[True, True, True] False True
+[a/t, 1/t, 1/t, a/t] True
+TypeError
 [1, 1, 1]
 `);
 });

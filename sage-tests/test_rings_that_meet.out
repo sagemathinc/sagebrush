@@ -185,10 +185,10 @@
 15 ZeroDivisionError
 16 TypeError
 17 TypeError
-20 (1, 0) | Ambient free module of rank 2 over Ring of integers modulo 12
+20 (2, 6) | Ambient free module of rank 2 over Ring of integers modulo 12
 23 ValueError
 26 (0) | Ambient free module of rank 1 over Ring of integers modulo 12
-27 (8, 3) | Ambient free module of rank 2 over Ring of integers modulo 12
+27 (1, 2) | Ambient free module of rank 2 over Ring of integers modulo 12
 29 (0, 0) | Ambient free module of rank 2 over Ring of integers modulo 12
 30 (3, 0) | Ambient free module of rank 2 over Ring of integers modulo 12
 31 (0, 3) | Ambient free module of rank 2 over Ring of integers modulo 12

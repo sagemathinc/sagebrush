@@ -1,37 +1,23 @@
-# The order of polynomials in several variables (<, sorted) and of their fractions: the first term that differs
-# decides, by the sign of its coefficient if one side only has it.
-for B in (ZZ, QQ, GF(2), GF(7), GF(101), GF(2^31 - 1), Zmod(4), Zmod(6), Zmod(7)):
-    for o in ('degrevlex', 'lex', 'neglex'):
-        R = PolynomialRing(B, 'x,y', order=o)
-        x, y = R.gens()
-        L = [R(0), R(1), R(3), R(-1), x, -x, y, -y, x + y, x - y, -x + y, -x - y, x^2 - 1, x^2 + 1, -x^2 + y, x*y,
-             3*x + 5, -4*x + 5, x + 2*y + 3, x + 2*y - 3, -3*x, 2*x, 5*x]
-        print(B, o, "".join("<" if a < b else "=" if a == b else ">" for a in L for b in L))
-        if B in (ZZ, QQ):  # (over a residue ring the order is cyclic, 0 < -x < x < 0: no sorted list)
-            print(sorted(L))
-for B in (GF(9, 'a'), QuadraticField(2, 'a')):
-    R = PolynomialRing(B, 'x,y')
-    x, y = R.gens()
-    a = B.gen()
-    L = [R(0), x, -x, a*x, x + y, a*x - y]
-    print(B, "".join("<" if p < q else "=" if p == q else ">" for p in L for q in L))
-
-
-def compare(p, q):
-    out = []
-    for f in (lambda: p < q, lambda: p <= q, lambda: p > q, lambda: p >= q):
-        try:
-            out.append(str(f()))
-        except TypeError:
-            out.append("TypeError")
-    return " ".join(out)
-
-
-R = QQ['x,y']
-x, y = R.gens()
-zx, zy = ZZ['x,y'].gens()
-fx, fy = GF(7)['x,y'].gens()
-L = [x, x/y, y/x, -x/y, zx/zy, fx/fy, (fx + 3)/(2*fy + 1), 1/2, 3, zx, fx, 1/(y + 1)]
-for p in L:
-    for q in L:
-        print(p, "|", q, "|", compare(p, q))
+# the order of polynomials: by the sign of the leading coefficient of the difference over ZZ and QQ
+# (x - 1 < x was False), by residues and signs elsewhere, in one ring and across two
+def c(u, v):
+    r = []
+    for f in (lambda: u < v, lambda: u <= v, lambda: u > v, lambda: u >= v):
+        try: r.append("T" if f() else "F")
+        except TypeError: r.append("e")
+    return "".join(r)
+def polys(R):
+    x, y = R.gens(); return [x, x - 1, x + 1, -x, -x - 1, R(0), R(1), R(-1), R(3), x*y, x*y - 1, -x*y + 2, x - y, x^2 - x, 2*x, -2*x, 4*x + 3, -y - 2]
+P = [("ZZ", ZZ), ("QQ", QQ), ("GF(2)", GF(2)), ("GF(5)", GF(5)), ("GF(7)", GF(7)), ("GF(9)", GF(9, "z")), ("Zmod(4)", Zmod(4)), ("Zmod(6)", Zmod(6)), ("Zmod(7)", Zmod(7)), ("RR", RR), ("RDF", RDF), ("K", QuadraticField(2, "s")), ("AA", AA)]
+W = [(n + " " + o, polys(PolynomialRing(B, "x,y", order=o))) for n, B in P for o in (("degrevlex", "lex", "neglex") if n in ("ZZ", "QQ", "GF(5)", "GF(9)") else ("degrevlex",))]
+for n, L in W:
+    for i, u in enumerate(L): print(n, "|", i, "|", " ".join(c(u, v) for v in L))
+    if n[0] in "ZQGK" and "Zmod" not in n: print(n, "| sorted |", sorted(L), "|", min(L), "|", max(L))
+D = dict(W)
+for n, m in (("ZZ", "QQ"), ("QQ", "ZZ"), ("ZZ", "GF(5)"), ("GF(5)", "ZZ"), ("ZZ", "RR"), ("RDF", "QQ"), ("QQ", "K"), ("K", "ZZ"), ("GF(5)", "GF(2)"), ("ZZ", "Zmod(4)"), ("AA", "QQ")):
+    for i, u in enumerate(D[n + " degrevlex"]): print(n, m, "|", i, "|", " ".join(c(u, v) for v in D[m + " degrevlex"]))
+for n in ("ZZ degrevlex", "QQ lex", "GF(5) degrevlex", "RR degrevlex", "K degrevlex"):
+    for s in (0, 1/2, -1/2, -3, 1): print(n, s, "|", " ".join(c(u, s) for u in D[n]), "|", " ".join(c(s, u) for u in D[n]))
+def missing(B):
+    x, y = PolynomialRing(B, "x,y").gens(); return " ".join(c(B(t)*x + y, y)[0] for t in (-1, 1, 2, 3))
+for p in (32003, 65537, 536870909, 536870923, next_prime(2^40)): print(p, missing(GF(p)))

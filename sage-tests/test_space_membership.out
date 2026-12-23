@@ -8,7 +8,7 @@ V (1, 2, 3) Ambient free module of rank 3 over the principal ideal domain Intege
 V (1, 2) Vector space of dimension 2 over Finite Field of size 7 False
 V (1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision True
 V (1.50000000000000, 3.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision True
-V (1, 2) Vector space of dimension 2 over Symbolic Ring True
+V (1, 3) Vector space of dimension 2 over Symbolic Ring True
 V 0 Integer Ring True
 V 1 Integer Ring False
 V 'ab' <class 'str'> False
@@ -24,7 +24,7 @@ U (1, 2, 3) Ambient free module of rank 3 over the principal ideal domain Intege
 U (1, 2) Vector space of dimension 2 over Finite Field of size 7 False
 U (1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision True
 U (1.50000000000000, 3.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision True
-U (1, 2) Vector space of dimension 2 over Symbolic Ring False
+U (1, 3) Vector space of dimension 2 over Symbolic Ring False
 U 0 Integer Ring True
 U 1 Integer Ring False
 U 'ab' <class 'str'> False
@@ -40,7 +40,7 @@ G (1, 2, 3) Ambient free module of rank 3 over the principal ideal domain Intege
 G (1, 2) Vector space of dimension 2 over Finite Field of size 7 True
 G (1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision False
 G (1.50000000000000, 3.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision False
-G (1, 2) Vector space of dimension 2 over Symbolic Ring False
+G (1, 3) Vector space of dimension 2 over Symbolic Ring False
 G 0 Integer Ring True
 G 1 Integer Ring False
 G 'ab' <class 'str'> False
@@ -56,7 +56,7 @@ E (1, 2, 3) Ambient free module of rank 3 over the principal ideal domain Intege
 E (1, 2) Vector space of dimension 2 over Finite Field of size 7 False
 E (1.00000000000000, 2.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision False
 E (1.50000000000000, 3.00000000000000) Vector space of dimension 2 over Real Field with 53 bits of precision False
-E (1, 2) Vector space of dimension 2 over Symbolic Ring False
+E (1, 3) Vector space of dimension 2 over Symbolic Ring False
 E 0 Integer Ring True
 E 1 Integer Ring False
 E 'ab' <class 'str'> False

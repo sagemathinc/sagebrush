@@ -1,4 +1,9 @@
 {
+ "lib/_sage_ffmat_nf.py :: _beside_scalar :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op,) + pair)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError for a scalar added to a matrix that isn't square; not a cap"
+ },
  "lib/_sage_ffmat_nf.py :: _matrix_times_vector :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent()))) #0": {
   "class": "none",
   "owner": "number fields",

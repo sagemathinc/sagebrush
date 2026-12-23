@@ -4,6 +4,16 @@ The places where Sagebrush's Sage preparser and Sage mode knowingly differ from 
 oracle), each by a ruling, with the reason and the test that pins both texts.  Anything else that differs from Sage
 is a bug.
 
+## A number right after a keyword
+
+`x if y else.5` and `return.5` are valid Python: the number `.5` after a keyword. Sage 10.10's preparser reads the keyword
+as a name and writes `else.gen(5)` and `return.gen(5)`, a syntax error when the line runs. A keyword has no generators, so
+Sagebrush reads the number: `print(0 if 1 == 2 else.5)` prints `0.500000000000000`. Pinned by `KEYWORDS` in
+`test/sagepre-statements.test.ts`.
+
+A name may also end in a combining mark: with `R̂ = QQ['x']`, `R̂.0` is the generator `x`. Sage 10.10 writes
+`R̂RealNumber('.0')`, a call of an unknown name. Pinned by `GENERATORS` in the same file.
+
 ## A literal after a comment inside an f-string field is preparsed
 
 In an f-string's replacement field, Sage's preparser stops preparsing at a `#` comment and leaves the rest of the
@@ -514,6 +524,44 @@ Proofs:
 Basis: the project's rule to keep an answer that is proved right where Sage's is wrong.  Pinned by
 `test/sage-polynomial-deviations.test.ts`.
 
+## `factor` of NaN and of an infinity
+
+A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
+every element of RR, RDF and CC that isn't 0, and so returns NaN and the infinities as units. A unit u has an inverse,
+u * u^-1 = 1. For NaN and for an infinity that product is NaN (in Sage too), so neither is a unit, and neither has a
+factorization. Sagebrush raises the error Sage has for 0, and has itself for `CDF(NaN)`.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `factor(RR('NaN'))`, `factor(RDF('NaN'))`, `factor(float('nan'))` | `NaN` | `ArithmeticError: factorization of NaN is not defined` |
+| `factor(RR(oo))`, `factor(RDF(oo))`, `factor(float('inf'))` | `+infinity` | `ArithmeticError: factorization of +infinity is not defined` |
+| `factor(RR(-oo))` | `-infinity` | `ArithmeticError: factorization of -infinity is not defined` |
+| `factor(CC(RR('NaN')))` | `NaN` | `ArithmeticError: factorization of NaN is not defined` |
+| `is_squarefree(RR('NaN'))`, `is_squarefree(RR(oo))`, `is_squarefree(CC(1, RR('NaN')))` | `True` | `False`, as in Sage for `CDF('NaN')` and 0 |
+
+Ruling: December 22, 2026 (where Sage's answer is wrong and the right one can be proved, Sagebrush gives the right
+one). Pinned by `test/sage-deviations.test.ts`. The products u * u^-1 are pinned against Sage 10.10 by
+`sage-tests/test_factor_inexact.sage`.
+
+## `euler_phi` of a complex number that isn't real
+
+`euler_phi(n)` counts the integers from 1 to n that are prime to n, so it needs a real n. Sage 10.10 first compares n with
+0 and 2, and its order on CC and CDF goes by the real part, then the imaginary part.
+Below 2 it therefore gives a number, and above 2 it raises PARI's error. Sagebrush raises that error for every complex number that isn't real, and Sage's error for a real NaN
+where a part is NaN or an infinity (for CDF its PARI error, `overflow in dbltor [NaN or Infinity]`). For real numbers of CC and CDF both agree.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `euler_phi(CC(0, 1))` | `1` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
+| `euler_phi(CC(-3, 5))` | `0` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
+| `euler_phi(CC(RR('NaN')))` | `0` | `ValueError: cannot convert NaN or infinity to Pari float` |
+| `euler_phi(CC(1, RR('NaN')))` | `1` | `ValueError: cannot convert NaN or infinity to Pari float` |
+| `euler_phi(numpy.complex128(1 + 1j))` | `1` | `PariError: incorrect type in eulerphi (t_COMPLEX)` |
+| `euler_phi(CC(2, 1))` | `PariError: incorrect type in eulerphi (t_COMPLEX)` | the same |
+
+Ruling: December 22, 2026 (be better than Sage where the right answer is provable). Pinned by
+`test/sage-deviations.test.ts`.
+
 ## Roots that Sage rounds below its own precision
 
 For a root far below 1 that is exactly representable in the target field, Sage 10.10's `roots(RR)` and `roots(CC)` return 0.0: an accuracy loss, more than Sage's own working precision away from the true root. Sagebrush returns the correctly rounded root.
@@ -558,7 +606,9 @@ The proof: reduction is a continuous ring map $\varphi:\mathbb{Z}[[t]]\to\mathbb
 
 The new rows are the same rule: $\varphi(7t)=0$ and $\varphi(7)=0$, where a series without negative powers has its constant term as its value and one with a pole has none; $3$ is a unit of $\mathbb{F}_7$ with inverse $5$; and $7t$ has the inverse $\tfrac17t^{-1}$ in $\mathbb{Q}((t))$, the ring where the two meet.
 
-Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`).
+Where the common ring has nilpotents, a Laurent series $x^v u(x)$ with $v>0$ is the product of $\varphi(x)^v$ and $u(\varphi(x))$, whose precision can be higher still, as $\varphi(x)^v$ may start later than $v$ times $\varphi(x)$ does.
+
+Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`) and by `sage-tests/test_series_common_parent2` and `test_series_common_parent3`.
 
 ## Exponents and entries that Sage fails on by accident
 
@@ -573,7 +623,7 @@ where Sage 10.10 raises an error for the type alone. A conversion is exact, or i
 | `Zp(5)(2)^QQ(3)` | `NotImplementedError` | `3 + 5 + O(5^20)` | It is `Zp(5)(2)^3`, which Sage gives. |
 | `GF(49, 'a')('1/2')` | `0` | `4` | `2*4 = 1` in GF(7), and Sage's `GF(49, 'a')(1/2)` is `4`. |
 | `matrix(ZZ, [[1, 2]]).augment(vector([1/2]))` | `TypeError` | `[1, 2, 1/2]` over QQ | Sage's `stack` of the same operands is over QQ. |
-| `matrix(ZZ, [[1, 2]]).augment(matrix(QQ, [[1/2]]))` | `TypeError` | `[1, 2, 1/2]` over QQ | The same, and so for matrices over RR, CDF or SR. Where every entry is an integer the result is over ZZ, as in Sage. |
+| `matrix(ZZ, [[1, 2]]).augment(matrix(QQ, [[1/2]]))` | `TypeError` | `[1, 2, 1/2]` over QQ | The same, and so for matrices over RR, CDF or SR. Where every entry is an integer Sage's result is over ZZ, and here it is over the common ring as well (`sage-tests/test_matrix_join_basic.deviations.md`). |
 | `matrix(GF(2), [[1]]).augment(matrix(K, [[a]]))` with `K.<a> = GF(4)` | `TypeError` | `[1, a]` over GF(4) | The same: GF(2) is a subfield of GF(4), and Sage's `stack` is over GF(4). |
 | `matrix(QQ, [[1, 2], [3, 4]])*GF(2)(1)` | `ZeroDivisionError` | `[[1, 0], [1, 0]]` over GF(2) | Every denominator is 1. Sage's `vector(QQ, [1, 2])*GF(2)(1)` is `(1, 0)`, and its product with `GF(3)(1)` is `[[1, 2], [0, 1]]`. |
 | `ZZ['x']([1, 2])/Mod(5, 6)` | `TypeError` | `4*x + 5` over Z/6Z | `5*5 = 1` in Z/6Z, and Sage's `ZZ['x']([1, 2])*Mod(5, 6)^-1` is `4*x + 5`. |
@@ -583,13 +633,16 @@ where Sage 10.10 raises an error for the type alone. A conversion is exact, or i
 | `lcm([Mod(2, 6), Mod(3, 6)])` | `AttributeError` | `6` | Sage's `lcm(Mod(2, 6), Mod(3, 6))` is `6`. |
 | `matrix(Zmod(12), [[1, 2]])/Mod(5, 12)` | `TypeError` | `[5, 10]` over Z/12Z | `5*5 = 1` in Z/12Z. Sage divides square matrices only. |
 | `vector(QQ['x,y'], [1, 2]) in (QQ^2).subspace([[1, 2]])` | `False` | `True` | It is the image of the basis vector under `QQ -> QQ[x,y]`. Sage has `True` for `QQ['x']`, and for `QQ['x,y']` in `QQ^2`. |
+| `vector(SR, [1, 2]) in (QQ^2).subspace([[1, 2]])` | `False` in a fresh session, `True` after other operations | `True` | It equals the basis vector. Sage has `True` for the same vector in `QQ^2`, and for `vector(QQbar, [1, 2])` and `vector(RDF, [1, 2])` in the subspace. |
+| `matrix([[a, 1], [1, a]])/t` with `K.<a> = QuadraticField(2)` and `t` of `QQ['t']` | `RuntimeError` | `[[a/t, 1/t], [1/t, a/t]]` | Sage's product of the matrix with `1/t` is this matrix. |
+| `matrix([[b, 1], [1, b]])*pi` with `L.<b> = NumberField(x^3 - x - 1)` | `[[pi*x, pi], [pi, pi*x]]`, `b` replaced by the symbol `x` | `TypeError` | The field has no embedding, so `b` is no symbolic constant: `b^3 - b - 1` is 0 and `x^3 - x - 1` is not. |
 | `valuation(Mod(6, 12), Mod(2, 4))` | `TypeError` | `1` | `6 = 2*3`. Sage gives `1` for `Mod(2, 6)` and `Mod(2, 24)`. |
 | `valuation(Mod(6, 12), Mod(6, 18))` | `+Infinity` | `1` | `I = {0, 6}`, the ideal of `Z/12Z` that 6 generates, contains 6, and `I^2 = {0}` does not. Sage gives `1` for the same question at `Mod(2, 4)` and `Mod(2, 6)`. |
 | `valuation(Mod(3, 9), Mod(3, 6))` | no answer: it doesn't return | `1` | The same: 3 is in `(3)`, and `(3)^2 = (0)` in `Z/9Z`. |
 
 **Equations over Z/n, n not prime.** Where `A*x = b` has several solutions, Sagebrush may give another than Sage:
-`matrix(Zmod(12), [[2, 3]]).solve_right(vector(Zmod(12), [1]))` is `(2, 11)`, and `(11, 1)` in Sage. Both are solutions
-(`4 + 33 = 37 = 1` and `22 + 3 = 25 = 1`). A solution is found whenever there is one: over ZZ there are invertible `U`,
+`matrix(Zmod(12), [[2, 3]]).solve_right(vector(Zmod(12), [1]))` is `(2, 3)`, and `(11, 1)` in Sage. Both are solutions
+(`4 + 9 = 13 = 1` and `22 + 3 = 25 = 1`). A solution is found whenever there is one: over ZZ there are invertible `U`,
 `V` with `U*A*V = D` diagonal, so `A*x = b` is `D*y = U*b` with `x = V*y`, and `d*y = c` modulo `n` is solvable exactly
 when `gcd(d, n)` divides `c`.
 
@@ -694,3 +747,13 @@ In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
+
+## Modular forms: equal forms and forms of other levels
+
+| Input | Sage 10.10 | Sagebrush | Why |
+| --- | --- | --- | --- |
+| `f == h`, with `f = CuspForms(11).0`, `h = Newforms(11)[0]` | `False` | `True` | Sage has `h == f`. They are the same form, and equality is symmetric. |
+| `CuspForms(2, 2)(CuspForms(44, 2).basis()[-1])` | `0` | `ValueError` | The form is not 0. Sage compares only up to the Sturm bound of level 2. Forms of levels M and N are equal when they agree to the Sturm bound of the least common multiple, a level both have. |
+| `CuspForms(1, 12)(CuspForms(11).0)` | the form of weight 12 | `ValueError` | Nonzero forms of different weights are not equal. |
+
+Pinned by `engine/py/test_modular_forms.py`.
