@@ -186,7 +186,14 @@ try {
   }
   // (3b) its last words after its exit (a helper process it leaves holding stderr, as Chrome's zygote can): kept
   {
-    const { child, profile } = fake("late", `import { spawn } from "node:child_process"; spawn(process.execPath, ["-e", "setTimeout(() => process.stderr.write('[fake helper] crashed late\\\\n'), 300)"], { stdio: ["ignore", "ignore", "inherit"] }); process.exit(3);`);
+    // Start the helper before the launcher's exit starts the stderr drain
+    // deadline. Keep the late write after exit even on a slow process start.
+    const helper = `process.once("disconnect", () => setTimeout(() => process.stderr.write("[fake helper] crashed late\\n"), 300)); process.send("ready");`;
+    const { child, profile } = fake("late", `
+      import { spawn } from "node:child_process";
+      const helper = spawn(process.execPath, ["-e", ${JSON.stringify(helper)}], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+      helper.once("message", () => process.exit(3));
+    `);
     const r = await failure(devtoolsPort(profile, 30_000, { child }));
     check(/Chrome exited \(3\)/.test(r.message ?? "") && /\[fake helper\] crashed late/.test(r.message), "stderr written after the exit is waited for", r);
   }
@@ -233,26 +240,29 @@ try {
   {
     // (a server on port 0; `answer(ms since start)` gives the reply: "drop", or [body, delay ms])
     const serve = (answer) => new Promise((ready) => {
-      const t0 = Date.now();
+      // Measure the delay from the first request. Binding the socket and
+      // initializing fetch can take most of the delay on a busy runner.
+      let first;
       const server = createServer((req, res) => {
-        const a = answer(Date.now() - t0);
+        first ??= Date.now();
+        const a = answer(Date.now() - first);
         if (a === "drop") return void req.socket.destroy();
         setTimeout(() => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(a[0])); }, a[1]);
       }).listen(0, "127.0.0.1", () => ready({ port: server.address().port, close: () => { server.closeAllConnections?.(); server.close(); } }));
     });
     const page = (port) => [{ type: "page", webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/x` }];
-    const timed = async (p) => { const t = Date.now(); const r = await p.then((v) => ({ ok: v }), (e) => ({ err: String(e?.message ?? e) })); return { ...r, ms: Date.now() - t }; };
+    const timed = async (port, ms) => { const t = Date.now(); const r = await devtoolsTargets(port, ms).then((v) => ({ ok: v }), (e) => ({ err: String(e?.message ?? e) })); return { ...r, ms: Date.now() - t }; };
     {
-      let port = 0;
-      const s = await serve((t) => (t < 600 ? "drop" : [page(port), 0]));
+      let port = 0, dropped = 0;
+      const s = await serve((t) => (t < 600 ? (dropped++, "drop") : [page(port), 0]));
       port = s.port;
-      const r = await timed(devtoolsTargets(port, 20_000));
-      check(Array.isArray(r.ok) && r.ok[0]?.type === "page" && r.ms >= 500, "a listener that comes up late is asked again until it lists a page", r);
+      const r = await timed(port, 20_000);
+      check(Array.isArray(r.ok) && r.ok[0]?.type === "page" && dropped > 0 && r.ms >= 500, "a listener that comes up late is asked again until it lists a page", { ...r, dropped });
       s.close();
     }
     {
       const s = await serve(() => "drop");
-      const r = await timed(devtoolsTargets(s.port, 800));
+      const r = await timed(s.port, 800);
       check(/didn't list a page within 0\.8 s/.test(r.err ?? "") && r.ms < 1000, "a listener that never answers fails within its bound, in words", r);
       s.close();
     }
@@ -264,7 +274,7 @@ try {
       //  request short at the end, as a busy runner's can; the reason is still the no-page answer, a Codex review.)
       let asked = 0;
       const s = await serve(() => (asked++, [[{ type: "service_worker", webSocketDebuggerUrl: "ws://x" }], 105]));
-      const r = await timed(devtoolsTargets(s.port, 5000));
+      const r = await timed(s.port, 5000);
       check(r.ok === undefined && /didn't list a page within 5 s/.test(r.err ?? "") && /no page target yet/.test(r.err ?? "") && asked >= 1 && r.ms < 6000, "a target list with no page is not taken", { ...r, asked });
       s.close();
     }
@@ -273,7 +283,7 @@ try {
       let port = 0;
       const s = await serve((t) => (t < 600 ? [[], 0] : [page(port), 350]));
       port = s.port;
-      const r = await timed(devtoolsTargets(port, 800));
+      const r = await timed(port, 800);
       check(!r.ok && /didn't list a page within 0\.8 s/.test(r.err ?? "") && r.ms < 1000, "an answer that would come after the bound is refused, within the bound", r);
       s.close();
     }
@@ -334,13 +344,18 @@ try {
     const fakeSource = join(dir, "launch-fake.mjs");
     writeFileSync(fakeSource, [
       `import { spawn } from "node:child_process";`,
-      `import { writeFileSync } from "node:fs";`,
+      `import { renameSync, writeFileSync } from "node:fs";`,
       `import { join } from "node:path";`,
       `const profile = process.argv.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);`,
-      `const helper = spawn(process.execPath, ["-e", "const p = process.ppid; setInterval(() => { if (process.ppid !== p) { setTimeout(() => { try { require('fs').mkdirSync(process.argv[1] + '/late', { recursive: true }); } catch {} process.exit(0); }, 150); } }, 50)", profile], { stdio: "ignore" });`,
+      `const helper = spawn(process.execPath, ["-e", "const p = process.ppid; setInterval(() => { if (process.ppid !== p) { setTimeout(() => { try { require('fs').mkdirSync(process.argv[1] + '/late', { recursive: true }); } catch {} process.exit(0); }, 150); } }, 50); process.send('ready')", profile], { stdio: ["ignore", "ignore", "ignore", "ipc"] });`,
+      // Publish both PIDs only after the helper knows its parent. File
+      // creation alone can precede the JSON write on a loaded machine.
+      `await new Promise((r) => helper.once("message", r));`,
       `const files = Number(process.env.SB_LAUNCH_FILES ?? 0);`,
       `if (files) { const { mkdirSync } = await import("node:fs"); mkdirSync(join(profile, "many")); for (let i = 0; i < files; i++) writeFileSync(join(profile, "many", "f" + i), "x"); }`,
-      `writeFileSync(join(process.env.SB_LAUNCH_NOTES, "fake.json"), JSON.stringify({ pid: process.pid, helper: helper.pid, profile }));`,
+      `const note = join(process.env.SB_LAUNCH_NOTES, "fake.json");`,
+      `writeFileSync(note + ".tmp", JSON.stringify({ pid: process.pid, helper: helper.pid, profile }));`,
+      `renameSync(note + ".tmp", note);`,
       `setInterval(() => {}, 1000);`,
     ].join("\n"));
     const fakeChrome = join(dir, "launch-fake-chrome");
@@ -360,7 +375,7 @@ try {
       `}`,
       `const c = launchChrome("sb-launch-", ["--headless", "about:blank"], mode === "natural-pipe" ? { stdio: ["ignore", "ignore", "pipe"] } : {});`,
       `for (const t = Date.now(); !existsSync(join(notes, "fake.json")) && Date.now() - t < 20000; ) await new Promise((r) => setTimeout(r, 20));`,
-      `await new Promise((r) => setTimeout(r, 100));`,
+      `if (!existsSync(join(notes, "fake.json"))) throw new Error("fake Chrome did not report its PIDs");`,
       `console.log("READY");`,
       `if (mode === "exit") process.exit(3);`,
       `if (mode.startsWith("natural")) { console.log("END"); }`,
@@ -377,8 +392,10 @@ try {
     ].join("\n"));
     // (a zombie, dead but not yet reaped (as under a child subreaper), isn't alive)
     const alive = (pid) => {
-      try { process.kill(pid, 0); } catch { return false; }
-      try { return !/^\S+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return true; }
+      // A zombie can be reaped between kill(pid, 0) and reading stat.
+      // Check the PID only as a fallback when stat isn't available.
+      try { return !/^\S+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); }
+      catch { try { process.kill(pid, 0); return true; } catch { return false; } }
     };
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     /** @param {string} mode @param {{ signal?: NodeJS.Signals, again?: number, group?: boolean, env?: Record<string, string> }} [o] */
@@ -401,9 +418,11 @@ try {
       let watchdog;
       const end = await Promise.race([exited, new Promise((r) => { watchdog = setTimeout(() => { child.kill("SIGKILL"); r("timeout"); }, 20000); })]);
       clearTimeout(watchdog);
-      const pids = info ? [info.pid, info.helper] : [];
-      for (const t = Date.now(); pids.some(alive) && Date.now() - t < 3000; ) await pause(50);
-      const left = pids.filter(alive);
+      let left = info ? [info.pid, info.helper].filter(alive) : [];
+      for (const t = Date.now(); left.length && Date.now() - t < 3000; ) {
+        await pause(50);
+        left = left.filter(alive);
+      }
       for (const pid of left) try { process.kill(pid, "SIGKILL"); } catch {}
       const profileLeft = info ? existsSync(info.profile) : null;
       // (a profile left behind, as the group SIGKILL leaves one: removed here, never kept)
