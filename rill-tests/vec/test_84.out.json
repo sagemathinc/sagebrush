@@ -1,0 +1,97 @@
+{
+ "cases": [
+  {
+   "id": "ex2-empty-character-between",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"10\"\n[1] \"9\"\n[1] \"9\"\n[1] \"10\"\n[1] \"10\"\n[1] \"10\"\n"
+  },
+  {
+   "id": "ex2-removed-character-between",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"9\"\n[1] \"9\"\n[1] \"10\"\n"
+  },
+  {
+   "id": "ex2-empty-character-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"100000\"\n[1] \"100000\"\n[1] \"100000\"\n[1] \"1e+05\"\n"
+  },
+  {
+   "id": "ex2-nan-before-empty-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NaN\"\n[1] \"NaN\"\n[1] \"NaN\"\n[1] \"100\"\n[1] \"100\"\n"
+  },
+  {
+   "id": "ex2-na-rm-before-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NA in coercion to boolean \nNA in coercion to boolean \n'length = 2' in coercion to 'logical(1)' \n"
+  },
+  {
+   "id": "ex2-list-before-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'type' (complex) of argument \ninvalid 'type' (complex) of argument \ninvalid 'type' (complex) of argument \ninvalid 'type' (complex) of argument \n"
+  },
+  {
+   "id": "ex2-type-of-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer NA \ndouble NA \ndouble NA \ncharacter NA \ncharacter NA \ninteger 1 \ninteger 1 \ndouble NA \n"
+  },
+  {
+   "id": "ex2-ties-and-zeros",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n[1] Inf\n[1] Inf\n[1] -Inf\n[1] Inf\n[1] Inf\n[1] -Inf\n"
+  },
+  {
+   "id": "ex2-numbers-as-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0.3333333\"\n[1] \"1e+05\"\n[1] \"123456789\"\n[1] \"100000\"\n[1] \"1e-20\"\n[1] \"0.3\"\n[1] \"1\"\n[1] \"1e+15\"\n"
+  },
+  {
+   "id": "ex2-nan-and-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "double NA \ndouble NA \ndouble NA \ndouble NA \ndouble NA \ncharacter NaN \ncharacter NaN \ncharacter NA \n"
+  },
+  {
+   "id": "ex2-na-rm-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] NA\nNA in coercion to boolean \n[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "ex2-empty-arguments",
+   "status": 0,
+   "stderr": "Warning message:\nIn max() : no non-missing arguments to max; returning -Inf\nWarning message:\nIn min(NULL) : no non-missing arguments to min; returning Inf\nWarning message:\nIn max(integer(0), NULL) : no non-missing arguments to max; returning -Inf\nWarning message:\nIn max(character(0), numeric(0)) : no non-missing arguments, returning NA\nWarning message:\nIn max(NA, character(0), na.rm = TRUE) :\n  no non-missing arguments, returning NA\nWarning message:\nIn max(NA_integer_, na.rm = TRUE) :\n  no non-missing arguments to max; returning -Inf\n",
+   "stdout": "double -Inf \ndouble Inf \ndouble -Inf \ncharacter a \ncharacter NA \ndouble 3 \ncharacter NA \ndouble -Inf \n"
+  },
+  {
+   "id": "ex2-only-numbers-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] \"2.5\"\n[1] \"7\"\n[1] \"1e+05\"\n"
+  },
+  {
+   "id": "text-from-a-character-argument-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] \"3\"\n[1] \"20\"\n[1] \"1e+05\"\n[1] \"2\"\n[1] \"1e+05\"\n[1] \"-1\"\n[1] \"NaN\"\n[1] NA\n"
+  },
+  {
+   "id": "an-integer-beside-an-empty-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e+05\"\n[1] \"1e+05\"\n[1] \"100000\"\n[1] \"100000\"\n[1] \"100000\"\n[1] \"1e+05\"\n[1] \"1e+05\"\n[1] \"100000\"\n[1] \"100000\"\n[1] \"1e+05\"\n[1] \"1e+05\"\n[1] \"100000\"\n[1] \"1e+05\"\n[1] \"100000\"\n[1] \"1\"\n[1] \"1\"\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_84.R",
+ "format": "rill-out",
+ "v": 1
+}

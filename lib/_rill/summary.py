@@ -613,10 +613,22 @@ def _extreme(sess, call, args, which):
     with mem.reserve(1, rtype):
         # cur: the running result, ("num", x, its type) or ("str", s); an NA anywhere is the result
         cur = None
+        # (from a character argument on, one without values too, everything is compared as text: max(9, character(0),
+        # 10) is "9", max(9, 10, character(0)) "10")
+        # (an integer is then written as a double if a double argument, empty or not, came before the character one:
+        # max(100000L, numeric(0), character(0)) is "1e+05")
+        text = double = False
         for v in vs:
             got = _arg_extreme(v, which, na_rm, key)
             if got == "na":
                 return RVector(rtype, [None])
+            if v.type == "character" and not text:
+                text = True
+                if double and cur is not None:
+                    cur = (cur[0], cur[1], "double")
+            double = double or v.type == "double"
+            if text:
+                cur, got = _as_text(cur), _as_text(got)
             if got is not None:
                 cur = got if cur is None else _better(cur, got, which, key)
         if cur is None:
@@ -658,6 +670,10 @@ def _arg_extreme(v, which, na_rm, key):
     if nan:
         return ("num", math.nan, "double")
     return None if best is None else ("num", best, v.type)
+
+
+def _as_text(x):
+    return x if x is None or x[0] == "str" else ("str", _num_str(x[1], x[2]))
 
 
 def _better(cur, new, which, key):

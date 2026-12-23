@@ -772,9 +772,8 @@ test("a Date's empty replacement matches value and x by name as R's method, or r
   }
 });
 
-// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
-// aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
-// value, which is refused, never the global function's value
+// (the automatic Codex review of #3580 at 165286b7) aggregate() of a vector or by a formula never takes a global
+// function named as one of R's for R's own: without a recorded case for the name it is refused
 test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
   for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
                       'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
@@ -782,7 +781,7 @@ test("aggregate() with FUN = \"array\" shadowed globally is refused, not the glo
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+    assert.match(r.stderr, /doesn't support aggregate\(FUN = "array"\) through the default or formula method yet/, src);
   }
 });
 

@@ -1479,6 +1479,26 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/group/test_6.R#ag2-formula-drop-na": {
+   "class": "not-implemented",
+   "reason": "aggregate(drop =) other than TRUE (B)",
+   "sha256": "b64add866fe6f6cb3b03eb42645eef4f4b9101e6687a7fa59eecc5ae474c80c7"
+  },
+  "rill-tests/group/test_6.R#ag2-by-name-na": {
+   "class": "not-implemented",
+   "reason": "aggregate() by a list with a name that is NA (B)",
+   "sha256": "5b44b73bdc0b042c722e59cd70857a6ad83a01dcdaaae7bccac1606437b52591"
+  },
+  "rill-tests/group/test_6.R#another-functions-name-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(FUN = \"name\") where the program and R both have a function of that name (B)",
+   "sha256": "8de1e3bc02d2adc4cb009a1e321eeb969fd02d75f8a94595a0a2d5c278142348"
+  },
+  "rill-tests/group/test_6.R#formula-by-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula with by = (B)",
+   "sha256": "55990aa47d70cf130f27bc379c793566854076e1d7ec85de6fcfb9cc3a7a9dc2"
   }
  },
  "format": 1

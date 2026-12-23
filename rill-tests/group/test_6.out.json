@@ -1,0 +1,217 @@
+{
+ "cases": [
+  {
+   "id": "ag2-names-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 1\n2       2 2\n"
+  },
+  {
+   "id": "ag2-masked-default-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 3\n"
+  },
+  {
+   "id": "ag2-fun-not-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'TRUE' is not a function, character or symbol \n'2.5' is not a function, character or symbol \n'1e+10' is not a function, character or symbol \n'1L' is not a function, character or symbol \n'NA' is not a function, character or symbol \n"
+  },
+  {
+   "id": "ag2-fun-from-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 y\n1       1 3\n"
+  },
+  {
+   "id": "ag2-by-and-fun-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"FUN\" is missing, with no default \nargument \"FUN\" is missing, with no default \n'1' is not a function, character or symbol \n"
+  },
+  {
+   "id": "ag2-no-rows-and-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no rows to aggregate \n'1' is not a function, character or symbol \nno rows to aggregate \n"
+  },
+  {
+   "id": "ag2-numbers-by-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1      -1 5\n2       2 3\n3       9 2\n4      10 1\n5     100 4\n"
+  },
+  {
+   "id": "ag2-extra-arguments-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\nb\n  Group.1 x\n1       1 2\n2       2 2\n"
+  },
+  {
+   "id": "ag2-extra-argument-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "forced\nunused argument (foo = 1) \n"
+  },
+  {
+   "id": "ag2-types-differ",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ Group.1: num  1 2\n $ x      : num  1.5 5\n'data.frame':\t2 obs. of  2 variables:\n $ Group.1: num  1 2\n $ x      : num  1 5.5\n"
+  },
+  {
+   "id": "ag2-terms-functions-formals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "3 columns\n2 columns\n"
+  },
+  {
+   "id": "ag2-terms-nested-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"paste(paste(g), h)\" \"paste(paste(g, h))\" \"y\"                 \n"
+  },
+  {
+   "id": "ag2-lengths-differ-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "variable lengths differ (found for 'value total') \n"
+  },
+  {
+   "id": "ag2-na-in-group-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 4\n2 b 4\n  g h y\n1 a 1 1\n2 b 2 4\n  g y z\n1 a 3 1\n2 b 4 1\n  g y z\n1 a 2 2\n2 b 1 1\n"
+  },
+  {
+   "id": "ag2-na-action-null-exclude",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 2\n2 b 1\n  g y\n1 a 1\n2 b 1\n  g y\n1 a 2\n2 b 1\n"
+  },
+  {
+   "id": "ag2-formula-errors-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"FUN\" is missing, with no default \nobject 'nosuch' not found \nobject 'nosuch' of mode 'function' was not found \n"
+  },
+  {
+   "id": "ag2-formula-terms-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "left\nright\nB     cat(\"right\\n\")     y B|\nB     cat(\"left\\n\")     y B\n\n 1 2 1 2 \n"
+  },
+  {
+   "id": "ag2-formula-drop-simplify",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 a 3\n2 b 4\n  g y\n1 a 3\n2 b 4\n  g y\n1 a 2\n2 b 1\n"
+  },
+  {
+   "id": "ag2-formula-drop-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "ag2-formula-fun-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \nobject 'FUN' of mode 'function' was not found \n'1' is not a function, character or symbol \n"
+  },
+  {
+   "id": "ag2-by-name-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  <NA> x\n1    1 1\n2    2 2\n  Group.1 <NA> x\n1       1    3 1\n2       2    4 2\n"
+  },
+  {
+   "id": "ag2-dot-after-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    log(y)\n1 a 0.6931472\n2 b 1.3862944\n  g y * 2\n1 a     6\n2 b     8\n  g p\n1 a 6\n2 b 8\n  g (y)\n1 a   3\n2 b   4\n"
+  },
+  {
+   "id": "ag2-formula-group-all-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no rows to aggregate \n"
+  },
+  {
+   "id": "ag2-warning-extra-order",
+   "status": 0,
+   "stderr": "Warning message:\n12z \n",
+   "stdout": "c\ni\na\n"
+  },
+  {
+   "id": "ag2-formula-variable-before-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nosuch' not found \nobject 'nosuch' not found \n"
+  },
+  {
+   "id": "ag2-formula-left-before-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "p q   c(cat(\"q \"), y) c(cat(\"p \"), y)\n1               1               1\n2               2               2\n"
+  },
+  {
+   "id": "ag2-global-function-same-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 2\n  g y\n1 1 2\n  Group.1  y\n1       1 11\n"
+  },
+  {
+   "id": "own-functions-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mean 6.666667 \nmedian 6 \nmax 9 \nmin 5 \nlength 3 \nsd 2.081666 \nvar 4.333333 \nprod 270 \nIQR 2 \nmad 1.4826 \nNROW 3 \nsum 20 \n"
+  },
+  {
+   "id": "another-functions-name-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x.1 x.2\n1       1   1   1\n"
+  },
+  {
+   "id": "dot-and-names-on-the-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    log(y)\n1 a 0.6931472\n2 b 1.3862944\n  g log rev(y)\n1 a   1      6\n2 b   2      1\n  y g log e[[\"y\"]]\n1 1 a   1        1\n2 2 a   1        2\n3 4 b   2        4\n  g y         k\n1 a 3 0.0000000\n2 b 4 0.6931472\n"
+  },
+  {
+   "id": "no-rows-before-by",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"by\" is missing, with no default \nobject 'nosuch' not found \nby\nno rows to aggregate \nno rows to aggregate \nno rows to aggregate \n"
+  },
+  {
+   "id": "formula-flags-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fun\ndrop\nextra\n  g y\n1 a 8\n2 b 9\nno rows to aggregate \n"
+  },
+  {
+   "id": "formula-by-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must be a list \n"
+  },
+  {
+   "id": "formula-fun-other-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \nobject 'FUN' of mode 'function' was not found \nobject 'FUN' of mode 'function' was not found \nobject 'x y' of mode 'function' was not found \n"
+  },
+  {
+   "id": "three-vectors-in-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 Group.2 Group.3   x\n1       b       1   FALSE 3-8\n2       a       2   FALSE   5\n3       a       1    TRUE 2-7\n4       b       2    TRUE 1-6\n"
+  }
+ ],
+ "file": "rill-tests/group/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}
