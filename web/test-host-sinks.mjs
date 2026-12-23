@@ -184,9 +184,9 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
       "S-5: the math script's hash is in exactly the policies that list the shell's script, the math stylesheet's in exactly those that list the shell's style", { script: has(shell.scriptHash), math: has(m.scriptHash), style: has(shell.styleHash), mathStyle: has(m.styleHash) });
   } finally { rmSync(dir, { recursive: true, force: true }); }
   const shellSrc = readFileSync(join(here, "output-shell", "shell.js"), "utf8"), nb = readFileSync(join(here, "notebook", "notebook.js"), "utf8");
-  ok(/self\.katex\.render\(tex, el, \{ \.\.\.MATH_OPTIONS \}\)/.test(shellSrc) && !/renderToString|__renderToHTMLTree/.test(shellSrc)
+  ok(/self\.katex\.render\(tex, el, \{ \.\.\.sharedMacros\(tex, macros\), \.\.\.MATH_OPTIONS \}\)/.test(shellSrc) && /return \{ macros, globalGroup: true \};/.test(readFileSync(join(here, "math-macros.js"), "utf8")) && !/renderToString|__renderToHTMLTree/.test(shellSrc)
     && /MATH_OPTIONS = Object\.freeze\(\{ displayMode: true, trust: false, throwOnError: false, strict: "ignore", maxExpand: 1000, maxSize: 50 \}\)/.test(shellSrc),
-    "S-5 shell.js: math is katex.render into a node (never an HTML string), with the pinned options (trust false, maxExpand 1000, maxSize 50)");
+    "S-5 shell.js: math is katex.render into a node (never an HTML string), with the pinned options (trust false, maxExpand 1000, maxSize 50), and nothing beside them but one render's own macros");
   ok(/if \(drawingHost && PACKAGED_SHELL && OUTPUT_MATH && tex\.length <= FRAME_PROTOCOL\.mathChars\) return appendHostOutput\(box, b, "math", tex\);/.test(nb)
     && /export const MATH_FRAME_CAP = 8;/.test(nb) && /createOutputFrames\(\{ srcdoc, cap: MATH_FRAME_CAP \}\)/.test(nb)
     && /if \(!srcdoc\) \{ mathFramesP = null; return null; \}/.test(nb),
