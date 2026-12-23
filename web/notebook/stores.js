@@ -18,6 +18,7 @@
 // edits, and no write is lost to a stale one (the systematic review's
 // R2-DOC-F1).  A save without baseRev is written as it is.
 import { noteToken, HIST_STORES } from "../history/tokens";
+import { knocking } from "../board/idb-open";
 
 // The record to write for doc over cur (the stored one), or null on a conflict.
 function revise(cur, doc) {
@@ -134,7 +135,7 @@ function primaryDb(name) {
   if (!p) {
     p = new Promise((ok, no) => {
       let absent = false;
-      const r = indexedDB.open(name);
+      const r = knocking(indexedDB.open(name));
       r.onupgradeneeded = () => { absent = true; r.transaction.abort(); };
       r.onsuccess = () => {
         const db = r.result;
@@ -417,7 +418,7 @@ function open(name, stores, onVersionChange, version = undefined) {
   return new Promise((resolve) => {
     try {
       let blocked = false;
-      const r = version === undefined ? indexedDB.open(name) : indexedDB.open(name, version);
+      const r = knocking(version === undefined ? indexedDB.open(name) : indexedDB.open(name, version));
       r.onupgradeneeded = () => {
         for (const [store, opts] of Object.entries(stores)) if (!r.result.objectStoreNames.contains(store)) r.result.createObjectStore(store, opts ?? undefined);
       };

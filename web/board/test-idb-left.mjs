@@ -1,0 +1,219 @@
+// ci: web-runner order=575 runner=bun chrome
+// A page left while an open of its is unanswered (#23531): Chrome keeps such a page in its back/forward cache, frozen,
+// its open queued or its upgrade unfinished, and the next page's open of the same name waits behind it, for seconds or
+// for good.  With knocking() (web/board/idb-open.ts) the waiting page has Chrome drop the left one.  Real pages, databases
+// and Back here, with the workspace's own schema (web/workspace/db.ts) and the notebooks' (web/notebook/stores.js); an
+// upgrade is held unfinished by asking its transaction for one request after another.  The control is the same module with
+// no messages sent: the next page must wait there, in one of five tries.
+//   CHROME=google-chrome bun web/board/test-idb-left.mjs
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
+
+const here = new URL(".", import.meta.url).pathname, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0, count = 0, at = "building the pages";
+const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
+const is = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), what + (JSON.stringify(a) === JSON.stringify(b) ? "" : `: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`));
+
+// (a page that must still be in the cache; one Chrome dropped with its whole cache says nothing of the page: told, not failed)
+const kept = (back, t, what) => {
+  if (!back && t.why() === FLUSHED) return void console.log(`skip ${what}: Chrome emptied its cache`);
+  ok(back, what + (back ? "" : `: ${t.why()}`));
+  return back;
+};
+
+const src = mkdtempSync(join(tmpdir(), "sb-idb-left-"));
+const SENT = 'channel?.postMessage(0)', text = readFileSync(join(here, "idb-open.ts"), "utf8");
+if (text.split(SENT).length !== 2) throw new Error("the control's patch of idb-open.ts doesn't apply exactly once");
+writeFileSync(join(src, "old-open.ts"), text.replace(SENT, "0"));
+writeFileSync(join(src, "page.ts"), `
+import { openWorkspaceDb } from ${JSON.stringify(join(here, "../workspace/db"))};
+import { openDb } from ${JSON.stringify(join(here, "../notebook/stores"))};
+Object.assign(window, { openWorkspaceDb, openNotebooks: openDb });
+`);
+const bundle = async (old) => {
+  const b = await Bun.build({ entrypoints: [join(src, "page.ts")], target: "browser", format: "esm", plugins: old ? [{ name: "old", setup: (p) => p.onResolve({ filter: /board\/idb-open$/ }, () => ({ path: join(src, "old-open.ts") })) }] : [] });
+  if (!b.success) throw new Error(b.logs.join("\n"));
+  return b.outputs[0].text();
+};
+const JS = { "/new.js": await bundle(false), "/old.js": await bundle(true) };
+// (why Chrome loads a page anew on Back: a message on a channel it holds; or its whole cache emptied, as it does on a busy
+//  machine, whatever the pages do)
+const MESSAGE = "BroadcastChannelOnMessage", FLUSHED = "CacheFlushed";
+// (before the module: every open counted; with window.hold, an upgrade kept unfinished until window.halted)
+const PAGE = (js) => `<!doctype html><meta charset="utf-8"><title>left</title><script>
+window.opens = 0; window.shown = 0; window.held = 0; window.closings = 0; window.channels = 0; window.said = 0;
+addEventListener("pageshow", (e) => { if (e.persisted) shown++; });
+const open = IDBFactory.prototype.open;
+IDBFactory.prototype.open = function (...a) {
+  const r = open.apply(this, a);
+  opens++;
+  if (window.hold) queueMicrotask(() => r.addEventListener("upgradeneeded", () => {
+    held++;
+    const s = r.transaction.objectStore(r.result.objectStoreNames[0]), spin = () => { if (!window.halted) s.count().onsuccess = spin; };
+    spin();
+  }));
+  return r;
+};
+const Channel = window.BroadcastChannel;
+window.BroadcastChannel = class extends Channel { constructor(n) { super(n); channels++; } close() { super.close(); channels--; } postMessage(m) { said++; super.postMessage(m); } };
+const all = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const start = (p) => { window.db = null; window.failed = null; p.then((d) => (window.db = d ?? "none"), (e) => (window.failed = String(e))); return true; };
+const seen = async (p) => { const t = performance.now(), d = await Promise.race([p, new Promise((r) => setTimeout(() => r(null), 9000))]); return { ms: performance.now() - t, db: d }; };
+const schema = (d) => d && [d.version, [...d.objectStoreNames]];
+</script><script type="module" src="${js}"></script>`;
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
+  const p = new URL(req.url).pathname;
+  return JS[p] ? new Response(JS[p], { headers: { "content-type": "text/javascript" } }) : new Response(PAGE(p.startsWith("/old") ? "/old.js" : "/new.js"), { headers: { "content-type": "text/html" } });
+} });
+
+const c = launchChrome("sb-idb-left-", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "about:blank"]);
+setTimeout(() => { console.log(`FAIL the test did not end within 120 s; it was at: ${at}`); process.exit(1); }, 120_000).unref();
+try {
+  const port = await devtoolsPort(c.profile);
+  const tab = async () => {
+    const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json(), ws = new WebSocket(t.webSocketDebuggerUrl);
+    await new Promise((r) => (ws.onopen = r));
+    let n = 0, why = "";
+    const waiting = new Map();
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Page.backForwardCacheNotUsed") why = (m.params.notRestoredExplanations ?? []).map((x) => x.reason).join(); waiting.get(m.id)?.(m.result ?? m); waiting.delete(m.id); };
+    const send = (method, params = {}) => new Promise((r) => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+    const ev = async (expression, ms = 15000) => {
+      const r = await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }), sleep(ms).then(() => null)]);
+      return r?.exceptionDetails ? "threw: " + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text) : r?.result?.value;
+    };
+    const until = async (x, ms = 10000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if ((await ev(x, 1000)) === true) return true; return false; };
+    const go = async (path) => { await send("Page.navigate", { url: `http://127.0.0.1:${server.port}${path}` }); if (!(await until(`location.pathname === "${path}" && !!window.openWorkspaceDb`))) throw new Error(`${path} didn't load`); };
+    const back = async (path) => { await ev("history.back(); 1"); return until(`location.pathname === "${path}" && window.shown === 1`); };
+    await send("Page.enable");
+    return { ev, until, go, back, why: () => why, close: () => { ws.close(); return fetch(`http://127.0.0.1:${port}/json/close/${t.id}`); } };
+  };
+  const WS = JSON.parse(await (async () => { const t = await tab(); await t.go("/full"); const s = await t.ev(`openWorkspaceDb("full").then((d) => JSON.stringify(schema(d)))`); await t.close(); return s; })());
+  ok(WS[0] >= 11 && WS[1].includes("entries"), `(the workspace's schema: version ${WS[0]}, ${WS[1].length} stores)`);
+
+  // the first creation, left unfinished; left as it is asked for (its upgrade not begun: on "pagehide")
+  for (const [name, open, full] of [["ws", "openWorkspaceDb", WS], ["nb", "openNotebooks", [1, ["files", "notebooks", "pendingHistory"]]]]) for (const queued of [false, true]) {
+    const db = name + (queued ? "-queued" : "-held"), store = name === "ws" ? "meta" : "files";
+    at = `${db}: left while it is created`;
+    const t = await tab();
+    await t.go("/a");
+    if (queued) await t.ev(`addEventListener("pagehide", () => start(${open}("${db}"))); 1`);
+    else {
+      await t.ev(`window.hold = true; start(${open}("${db}"))`);
+      ok(await t.until("held === 1"), `(${db}: its creation is held unfinished)`);
+    }
+    await t.go("/b");
+    const next = await t.ev(`seen(${open}("${db}")).then((s) => { const r = { ms: s.ms, schema: schema(s.db) }; s.db?.close(); return r; })`);
+    ok(next?.ms < 1000, `${db}: the next page's open is answered soon (${Math.round(next?.ms)} ms)`);
+    is(next?.schema, full, `${db}: and has the whole schema`);
+    is(await t.ev("channels"), 0, `${db}: and the page holds no channel then`);
+    await t.ev("history.back(); 1");
+    ok(await t.until(`location.pathname === "/a" && !!window.openWorkspaceDb`), `(${db}: Back)`);
+    ok(t.why() === MESSAGE || t.why() === FLUSHED, `${db}: the first page was dropped for the message (${t.why()})`);
+    is(await t.ev(`${open}("${db}").then(async (d) => { await all(d.transaction("${store}", "readwrite").objectStore("${store}").put("text", "k")); return [schema(d), await all(d.transaction("${store}").objectStore("${store}").get("k"))]; })`), [full, "text"], `${db}: the first page, gone back to, opens it, writes and reads`);
+    await t.close();
+  }
+
+  // shown again before any other page asked: the upgrade goes on where it was, nothing done twice
+  {
+    at = "shown again first";
+    const t = await tab();
+    await t.go("/a");
+    await t.ev(`window.hold = true; start(openWorkspaceDb("again"))`);
+    await t.until("held === 1");
+    await t.go("/b");
+    if (kept(await t.back("/a"), t, "(Back, with no open by the next page: the first page as it was)")) {
+      await t.ev("window.halted = true");
+      ok(await t.until("!!db || !!failed"), "its open is answered");
+      is(await t.ev("[failed, opens, held, schema(db), channels]"), [null, 1, 1, WS, 0], "by the same open, with the whole schema");
+    }
+    await t.close();
+  }
+
+  // an upgrade of a database with a person's files in it
+  {
+    at = "an upgrade left";
+    const t = await tab(), v = WS[0] - 1, file = { path: "a.txt", kind: "file", ref: "r1" };
+    await t.go("/a");
+    const before = await t.ev(`openWorkspaceDb("files", undefined, 15000, undefined, ${v}).then(async (d) => { await all(d.transaction("entries", "readwrite").objectStore("entries").put(${JSON.stringify(file)})); const s = schema(d); d.close(); return s; })`);
+    await t.ev(`window.hold = true; start(openWorkspaceDb("files"))`);
+    ok(await t.until("held === 1"), `(the upgrade from version ${v} is held unfinished)`);
+    await t.go("/b");
+    // (one knock sent by hand: what is left of this one is then read as it is, with no upgrade asked for)
+    await t.ev(`new BroadcastChannel("sagebrush-idb-open").postMessage(0)`);
+    is(await t.ev(`seen(all(indexedDB.open("files"))).then(async (s) => { const r = [s.ms < 1000, schema(s.db), await all(s.db.transaction("entries").objectStore("entries").getAll())]; s.db.close(); return r; })`),
+      [true, before, [file]], "the next page finds the old version as it was, its files in it");
+    is(await t.ev(`openWorkspaceDb("files").then(async (d) => { const r = [schema(d), await all(d.transaction("entries").objectStore("entries").getAll())]; d.close(); return r; })`), [WS, [file]], "and upgrades it itself, the files kept");
+    await t.close();
+  }
+
+  // a finished open, with another page waiting for its own: never touched
+  {
+    at = "a finished open";
+    const t = await tab();
+    await t.go("/a");
+    await t.ev(`start(openWorkspaceDb("done", () => closings++))`);
+    await t.until("!!db");
+    await t.ev(`all(db.transaction("meta", "readwrite").objectStore("meta").put("kept", "k"))`);
+    is(await t.ev("channels"), 0, "a page whose opens are answered holds no channel");
+    await t.go("/b");
+    is(await t.ev(`seen(openWorkspaceDb("done")).then(async (s) => { const r = [s.ms < 1000, schema(s.db), await all(s.db.transaction("meta").objectStore("meta").get("k"))]; s.db.close(); return r; })`), [true, WS, "kept"], "its database is whole for the next page");
+    // (an open of the next page's held a while, so it knocks)
+    ok((await t.ev(`window.hold = true; start(openWorkspaceDb("other")); new Promise((r) => setTimeout(() => r(said), 450))`)) >= 2, "(the next page waits for an open of its own, and knocks)");
+    await t.ev(`window.halted = true`);
+    await t.until("!!db");
+    if (kept(await t.back("/a"), t, "the first page is still in the cache")) is(await t.ev(`all(db.transaction("meta").objectStore("meta").get("k")).then((x) => [x, opens, closings])`), ["kept", 1, 0], "and its connection still works, not opened again");
+    await t.close();
+  }
+
+  // a page being shown (another tab): its slow upgrade isn't ended by one that waits and knocks
+  {
+    at = "two tabs";
+    const a = await tab(), b = await tab();
+    await a.go("/a");
+    await b.go("/b");
+    await a.ev(`window.hold = true; start(openWorkspaceDb("tabs"))`);
+    await a.until("held === 1");
+    await b.ev(`start(openWorkspaceDb("tabs"))`);
+    ok(await b.until("said >= 5"), "(another tab waits, and knocks)");
+    is(await a.ev("[db, failed, held]"), [null, null, 1], "the upgrade of a page being shown goes on");
+    await a.ev("window.halted = true");
+    await a.until("!!db || !!failed");
+    await b.until("!!db || !!failed");
+    is([await a.ev("[failed, opens, schema(db), channels]"), await b.ev("[failed, opens, schema(db), channels]")], [[null, 1, WS, 0], [null, 1, WS, 0]], "and both have the database");
+    const said = await b.ev("said");
+    await sleep(250);
+    is(await b.ev("said"), said, "no knocking once answered");
+    await b.ev(`start(openWorkspaceDb("tabs", undefined, 3000, undefined, 1))`);
+    await b.until("!!failed");
+    is([/VersionError/.test(await b.ev("failed")), await b.ev("channels")], [true, 0], "an open that fails is told, and leaves no channel");
+    await a.close();
+    await b.close();
+  }
+
+  // the control, last: without a message the next page waits (mostly: now and then Chrome drops the left page at once)
+  {
+    at = "the control";
+    let ms = 0;
+    for (let i = 0; i < 5 && !(ms > 1000); i++) {
+      const t = await tab();
+      await t.go("/old-a");
+      await t.ev(`window.hold = true; start(openWorkspaceDb("control${i}"))`);
+      await t.until("held === 1");
+      await t.go("/old-b");
+      ms = await t.ev(`seen(openWorkspaceDb("control${i}")).then((s) => s.ms)`);
+      await t.close();
+    }
+    ok(ms > 1000, `(control: without a message the next page's open waits, ${Math.round(ms)} ms)`);
+  }
+} catch (e) {
+  failures++;
+  console.log(`FAIL at ${at}: ${e?.stack ?? e}`);
+} finally {
+  server.stop(true);
+  rmSync(src, { recursive: true, force: true });
+  await c.close();
+}
+console.log(failures ? `${failures} of ${count} failed` : `all ${count} passed`);
+process.exit(failures ? 1 : 0);

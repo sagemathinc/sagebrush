@@ -6,6 +6,31 @@
 // empty, rather than the board waiting on it (the board's code never ran:
 // web/board/test-idb-stall.mjs).  The connection closes itself when another
 // page asks for a version change, so this page never holds one up.
+
+let unanswered = 0, channel: BroadcastChannel | null = null;
+/** `r`, an open just asked for, kept from waiting for good behind a page that was left (#23531).  A page left while its
+ * open is still unanswered (queued, or its upgrade unfinished) can be frozen like that in Chrome's back/forward cache,
+ * and every later open of the same name then waits behind it.  Chrome drops a page from that cache when a
+ * BroadcastChannel it holds gets a message, and ends its unfinished upgrade (IndexedDB undoes all of it): so a page
+ * holds this channel while an open of its is unanswered, and only then, and one that waits sends a message on it every
+ * 100 ms.  A page being shown does nothing with it, and one whose opens are all answered holds no channel: neither it nor
+ * its databases are touched. */
+export function knocking(r: IDBOpenDBRequest): IDBOpenDBRequest {
+  // (none in some sandboxed frames: the open is as it was)
+  try { channel ??= new BroadcastChannel("sagebrush-idb-open"); } catch { return r; }
+  unanswered++;
+  const timer = setInterval(() => channel?.postMessage(0), 100);
+  const answered = () => {
+    clearInterval(timer);
+    if (--unanswered) return;
+    channel?.close();
+    channel = null;
+  };
+  r.addEventListener("success", answered);
+  r.addEventListener("error", answered);
+  return r;
+}
+
 export function openDb(name: string, version: number, upgrade: (db: IDBDatabase, oldVersion: number, tx: IDBTransaction, ev: IDBVersionChangeEvent) => void, onClose: () => void = () => {}, ms = 3000): Promise<IDBDatabase> {
   return new Promise((ok, no) => {
     let settled = false;
@@ -14,7 +39,7 @@ export function openDb(name: string, version: number, upgrade: (db: IDBDatabase,
       settled = true;
       no(new Error(`IndexedDB ${name} did not open in ${ms / 1000} s`));
     }, ms);
-    const r = indexedDB.open(name, version);
+    const r = knocking(indexedDB.open(name, version));
     r.onupgradeneeded = (ev) => upgrade(r.result, ev.oldVersion, r.transaction!, ev);
     r.onsuccess = () => {
       const db = r.result;
