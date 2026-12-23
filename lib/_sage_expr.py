@@ -7403,9 +7403,14 @@ def _in_ring(e, ring):
                     coeffs[m[1]] = coeffs[m[1]] + m[0] if m[1] in coeffs else m[0]
                     continue
                 a, b = fraction(t)
-                u, v = (u + a, v) if b is v or b == v else (u * b + a * v, v * b)
+                if b is v or b == v:
+                    u = u + a
+                    continue
+                guard(max(u.degree() + b.degree(), a.degree() + v.degree(), v.degree() + b.degree()))
+                u, v = u * b + a * v, v * b
             if coeffs:
                 a = ring([coeffs.get(i, 0) for i in range(max(coeffs) + 1)])
+                guard(a.degree() + v.degree())
                 u = u + (a if v is one else a * v)
             return u, v
         if tag == "mul":
@@ -7444,8 +7449,8 @@ def _in_ring(e, ring):
     except (TypeError, ZeroDivisionError):
         # (4*(x + 1/2)*(x - 1/2) is 4*x^2 - 1 over ZZ and Z/6 too)
         from sage_all import QQ, ZZ
-        if B is not ZZ and not B.characteristic() or _FLOAT_RE.search(e._s) or e._s[:1] in "fg":
-            raise
+        if B is not ZZ and (not B.characteristic() or _MP_RE.search(e._s)) or _FLOAT_RE.search(e._s) or e._s[:1] in "fg":
+            raise  # (a decimal is no element of GF(5), though 1/2 is: 3)
         try:
             q = _in_ring(e, QQ[name])
         except Exception:
@@ -7455,6 +7460,13 @@ def _in_ring(e, ring):
         return ring(q)
     if v is one:
         return u
+    if kind.startswith("pAdic"):
+        # (exact in Q(x): O(5^0) can't tell whether 7 is left over)
+        from sage_all import QQ
+        try:
+            return ring(_in_ring(e, QQ[name]))
+        except (TypeError, ValueError):
+            raise TypeError("%s is not a polynomial over %r" % (e, B)) from None
     if v == 0:
         raise ZeroDivisionError("division by zero")
     try:

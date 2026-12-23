@@ -960,6 +960,7 @@ def _dict_coefficient(B, c):
     a nonintegral coefficient in ZZ must not promote the ring to QQ)."""
     import _sage_ff
     import _sage_nfpoly
+    c = _numbers([c], B)[0]
     if isinstance(c, _sage_ff.IntegerMod) and (B is QQ or _sage_nfpoly.is_number_field(B)):
         c = c.lift()
     if isinstance(B, _sage_ff.FiniteField_ext):
