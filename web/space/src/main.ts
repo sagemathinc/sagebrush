@@ -1939,6 +1939,7 @@ let runningNode = null, runAbort: AbortController | null = null;
 // Each object's latest run. One that a newer run of the same object replaced (Run, then Run all) leaves the output and
 // the buttons to that one.
 const latestRun = new WeakMap<object, AbortController>();
+const replaced = (nd, abort) => latestRun.get(nd) !== abort;
 const shownRunner = (nd) => (!ui.overlay.hidden && drawerNode === nd && ui.overlay.querySelector<HTMLElement>(".runbar") ? ui.overlay : null);
 function runState(nd, text, busy) {
   const box = shownRunner(nd);
@@ -1966,7 +1967,6 @@ async function runNode(nd) {
     finally { if (runAbort === abort) { runningNode = null; runAbort = null; } }
   }
   latestRun.set(nd, abort);
-  const replaced = () => latestRun.get(nd) !== abort;
   current.cancel(nd, "Running");
   runState(nd, "starting the engine…", true);
   try {
@@ -1975,7 +1975,7 @@ async function runNode(nd) {
       start: () => runState(nd, "running…", true),
       update: (r) => { if (abort.signal.aborted) return; const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(".output").innerHTML = liveHtml(r); },
     });
-    if (current !== layers || replaced()) return { ok: false, stopped: true };
+    if (current !== layers || replaced(nd, abort)) return { ok: false, stopped: true };
     if (text !== String(nd.text ?? "") || mode !== language(nd)) {
       runState(nd, "Changed during run", false);
       return { ok: false, stopped: true };
@@ -2005,7 +2005,7 @@ async function runNode(nd) {
     if (current === layers) keep(nd);
     return { ok: !r.error && !r.stopped, stopped: !!r.stopped };
   } catch (e) {
-    if (replaced()) return { ok: false, stopped: true };
+    if (replaced(nd, abort)) return { ok: false, stopped: true };
     const box = shownRunner(nd);
     if (box) box.querySelector<HTMLElement>(".output").innerHTML = `<pre class="out err">${esc("couldn't start Sagebrush's engine: " + (e?.message ?? e))}</pre>`;
     current.cancel(nd, "Failed");
