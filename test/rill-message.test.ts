@@ -42,10 +42,28 @@ const ORDER: [string, string, string, number][] = [
   ["message(1e6,{options(scipen=20);\"!\"},appendLF={options(scipen=0);TRUE})\n",
    "", "1000000!\n", 0],
   ["message(\"a\",warning(\"x\")); warnings()[[1]]\n",
-   "lapply(list(...), as.character)\n", "ax\nWarning message:\nIn lapply(list(...), as.character) : x\n", 0],
+   "NULL\n", "ax\nWarning message:\nx \n", 0],
   ["message(\"x\",stop(\"bad\"))\n",
-   "", "Error in lapply(list(...), as.character) : bad\nCalls: message -> .makeMessage -> lapply\n", 1],
+   "", "Error: bad\n", 1],
 ];
+
+// (an error or a warning whose call is not the program's: the message alone, everything else as it was)
+const PLAIN: [string, string, string, number][] = [
+  ["as.Date(c(a = 0L, b = 1L)) + matrix(1L)\n", '[1] "1970-01-02" "1970-01-03"\n',
+   "Warning message:\nRecycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead. \n", 0],
+  ['Reduce(mean, list("a", "b"))\n', "[1] NA\n", "Warning message:\nargument is not numeric or logical: returning NA \n", 0],
+  ["apply(matrix(1:4, 2), 1, seq, by = -1)\n", "", "Error: 'from' must be of length 1\n", 1],
+  ["apply(matrix(1:4, 2), 1, diff, lag = 0)\n", "", "Error: 'lag' and 'differences' must be integers >= 1\n", 1],
+  ['try(stop("x", call. = FALSE)); try(setNames(1:2, 1:3))\n', "",
+   "Error : x\nError : 'names' attribute [3] must be the same length as the vector [2]\n", 0],
+  ['lapply(list("a"), mean)\n', "[[1]]\n[1] NA\n\n",
+   "Warning message:\nIn mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n", 0],
+];
+
+test("an error or a warning of a function's own code is its message alone", { timeout: 300000 }, () => {
+  const got = run(PLAIN.map(([p]) => p));
+  PLAIN.forEach(([p, out, err, status], i) => assert.deepEqual(got[i], [out, err, status], p));
+});
 
 test("message argument order, as R 4.5.3", { timeout: 300000 }, () => {
   const got = run(ORDER.map(([p]) => p));

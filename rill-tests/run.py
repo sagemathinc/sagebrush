@@ -194,6 +194,102 @@ def remote(cj, rj):
     return json.load(open(rj, encoding="utf-8"))
 
 
+# R's own source must not reach a recorded file (rill-tests/README.md, "Clean room").  An error or warning header names
+# the call that failed, and that can be a line inside one of R's functions.  Such a header is recorded without its call,
+# as R writes a condition that has none ("Error: <message>"), and so is Rill's (design/rill.md, "Condition calls").
+PRINTED = ("<bytecode", "<environment: namespace:", ".Internal(", ".External", ".Call(")
+# (a header's call ends at the first " :" outside its strings, or at the first one where R cut a string short)
+CALL = r"""((?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`\n]*`|[^"'`\n])*?|.*?)"""
+ERROR_HEADER = re.compile(r"(?m)^Error in " + CALL + r" : (?:\n  )?")
+# (a message's further lines are indented)
+WARNING_HEADER = re.compile(r"(?m)^((?:\d+: | {0,2}))In (?!addition: )" + CALL + r" :(?: |\n  )(.*(?:\n  (?!In ).*)*)$")
+CONDITION = re.compile(r"<simple\w+ in (.*?): ")
+TOKEN = re.compile(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"""
+                   r"""|`[^`]*`|%[^%\s]*%|(?:0x[\da-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[Li]?(?P<number>)"""
+                   r"""|[^\W\d][\w.]*|\.[\w.]*|<<-|<-|\|\||&&|[<>=!]=|:=|\|>|\S""")
+# (words any call may show for a value: R writes the values of a method's or do.call()'s arguments with them)
+VALUE_WORDS = {"c", "list", "NULL", "TRUE", "FALSE", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "NaN", "Inf",
+               "logical", "integer", "numeric", "character", "in", "-", "+", ":"}
+OPERATORS = {"+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!"}
+
+
+def _tokens(text):
+    """The names, strings and operators of R code, without its comments, numbers and brackets."""
+    out = []
+    # (R writes 2i as 0+2i)
+    for m in TOKEN.finditer(re.sub(r"(?<![\w.])0\+([\d.]+(?:e[+-]?\d+)?i)", r"\1", _code_of(text))):
+        t = m.group(0)
+        if m.group("number") is None and t not in "()[]{},;":
+            out.append('"_"' if t == "_" else t.strip("`") if t[0] == "`" else '"' + t[1:-1].replace("\\", "") + '"' if t[0] in "'\"" and len(t) > 1 else t)
+    return out
+
+
+def own_call(code, call):
+    """Whether a header's call is the program's own.  R writes such a call with its own spacing and numbers, with the
+    values of its arguments (do.call(), a method of a group), or for the method it chose (print.foo(x)); every name in
+    it is then one the program has.  Any other call is a line of one of R's functions."""
+    call = call.strip()
+    # (rlang's headers name the verb only, `mutate()`; ?lapply documents FUN(X[[i]], ...); the evaluator makes
+    # `f<-`(`*tmp*`, ...) and `*tmp*`[[i]] from the program's own assignment, R Language Definition 3.4.4)
+    if not call or re.match(r"`[\w.]+\(\)`:?$|FUN\(X\[\[i\]\], \.\.\.\)$|`[^`]*<-[^`]*`\(`\*tmp\*`,|`\*tmp\*`(?:\$|@|\[)", call):
+        return True
+    mine, theirs = _tokens(code), _tokens(call)
+    words = set(mine) | {w for t in mine if t[0] == '"' for w in re.findall(r"[^\W\d][\w.]*|\.[\w.]+", t)} | {
+        t[1:-1] for t in mine if t[0] == '"'} | VALUE_WORDS | ({"["} if "[" in code else set())
+    n = len(theirs)
+    head = re.match(r"(`[^`]*`|[^\W\d][\w.]*|\.[\w.]+)\(", call)
+    if head is None:
+        # (an operator's call: the same names and operators in the same order; `if`(), `%o%`(, y): written as calls)
+        return any(mine[i:i + n] == theirs for i in range(len(mine) - n + 1)) or \
+            all(t in words for t in theirs) and any("`%s`" % t in code for t in theirs) or \
+            call.startswith("(function") and all(t in words for t in theirs)
+    f = head.group(1).strip("`")
+    # (a group's method: Ops's only where the program has an operator)
+    method = any(f.startswith(w + ".") for w in words) or f.startswith(("Math.", "Summary.")) or \
+        f.startswith("Ops.") and any(t in OPERATORS for t in mine)
+    if f not in words and not method:
+        return False
+    # (a tag, name =, may be the method's own)
+    return re.search(r"\(X\[\[i\]\], \.\.\.\)$", call) is not None or all(
+        t in words or k + 1 < n and theirs[k + 1] == "=" or t == "=" or t[0] == '"' and re.search(r"\\[ux]", code)
+        for k, t in enumerate(theirs) if k)
+
+
+def plain_headers(code, text, failed=True):
+    """text, a program's stderr, with the call taken out of every header that names one that isn't the program's;
+    failed: the program ended in an error, the last one of text (try() wrote the others)."""
+    last = max((m.start() for m in ERROR_HEADER.finditer(text)), default=None) if failed else None
+    ended = []
+
+    def error(m):
+        if own_call(code, m.group(1)):
+            return m.group(0)
+        if m.start() != last:
+            # (try()'s text for an error without a call)
+            return "Error : "
+        ended.append(1)
+        return "Error: "
+
+    # (R ends a warning that has no call with a space)
+    def warning(m):
+        return m.group(0) if own_call(code, m.group(2)) else m.group(1) + m.group(3) + " "
+
+    text = ERROR_HEADER.sub(error, text)
+    if ended:
+        # (the line after the message; a message may have such a line of its own)
+        i = max(text.rfind("\nCalls: "), -1)
+        if i >= 0:
+            text = text[:i + 1] + text[text.find("\n", i + 1) + 1:]
+    return WARNING_HEADER.sub(warning, text)
+
+
+def shows_r_source(code, output):
+    """Whether output still may show source of one of R's own functions: a printed function's marks, or a call in a
+    printed condition."""
+    return any(m in output and m not in code for m in PRINTED) or \
+        any(not own_call(code, c) for c in CONDITION.findall(output) + ERROR_HEADER.findall(output))
+
+
 def record_results(prov, paths, cases, results, everything):
     if len(results) != len(cases):
         raise SystemExit("oracle returned %d results for %d cases" % (len(results), len(cases)))
@@ -206,9 +302,10 @@ def record_results(prov, paths, cases, results, everything):
         raise SystemExit("the oracle's environment record lacks %s" % missing)
     if prov["oracle"] and prov["oracle"]["record"] != record and not everything:
         raise SystemExit("the oracle's environment changed (an oracle bump): re-record everything with --regen --all")
-    by_file = {}
+    by_file, codes = {}, {rel(p): dict(parse_cases(p)) for p in paths}
     for r in results:
-        by_file.setdefault(r["file"], []).append({"id": r["id"], "stdout": r["stdout"], "stderr": r["stderr"], "status": r["status"]})
+        by_file.setdefault(r["file"], []).append({"id": r["id"], "stdout": r["stdout"], "stderr": plain_headers(
+            codes[r["file"]].get(r["id"], ""), r["stderr"], r["status"] != 0), "status": r["status"]})
     # (every selected file is checked before any output is written: a rejected regeneration leaves every output and
     # PROVENANCE.json as they were, #16065)
     more = results[0].get("extra") or {}
@@ -224,6 +321,11 @@ def record_results(prov, paths, cases, results, everything):
             if need:
                 raise SystemExit("%s needs %s installed in the oracle" % (f, ", ".join(need)))
             packaged[f] = {"packages": more["packages"], "glibc": more["glibc"], "locale": more["locale"]}
+    # (the message names the cases only, never the text)
+    shown = ["%s#%s" % (f, c["id"]) for f, cs in by_file.items() for c in cs
+             if shows_r_source(codes[f].get(c["id"], ""), c["stdout"] + "\n" + c["stderr"])]
+    if shown:
+        raise SystemExit("nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: %s" % ", ".join(shown))
     if everything:
         prov["files"] = {}
     # (entries for case files that no longer exist are dropped: a renamed or removed file)

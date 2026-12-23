@@ -417,19 +417,19 @@
   {
    "id": "env3-local-error",
    "status": 1,
-   "stderr": "Error in eval(quote(stop(\"boom\")), new.env()) : boom\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: boom\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "env3-local-error-envir",
    "status": 1,
-   "stderr": "Error in eval(quote(stop(\"s\")), e) : s\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: s\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "env3-local-missing-object",
    "status": 1,
-   "stderr": "Error in eval(quote(zz), new.env()) : object 'zz' not found\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'zz' not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -447,25 +447,25 @@
   {
    "id": "env3-local-warning",
    "status": 0,
-   "stderr": "Warning message:\nIn eval(quote(as.integer(\"a\")), new.env()) : NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "[1] NA\n[1] 1\n"
   },
   {
    "id": "env3-local-nested-error",
    "status": 1,
-   "stderr": "Error in eval(quote(stop(\"deep\")), new.env()) : deep\nCalls: local ... local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: deep\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "env3-local-in-function-error",
    "status": 1,
-   "stderr": "Error in eval(quote(stop(\"s\")), new.env()) : s\nCalls: f ... local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: s\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "env3-local-block-error",
    "status": 1,
-   "stderr": "Error in eval(quote({ : object 'zz' not found\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: object 'zz' not found\nExecution halted\n",
    "stdout": ""
   },
   {

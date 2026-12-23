@@ -9,7 +9,7 @@ it (base._lazy).
 - A data frame is taken as as.matrix() takes it: every column logical, integer or double, else "'x' must be
   numeric or complex". Arrays of other than two dimensions, complex values and dims other than 1 are refused."""
 from . import mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .values import NULL, RList, RVector
 from .summary import _LD
 
@@ -215,9 +215,7 @@ def _set_names(x, value, which, call):
     if d is None:
         raise NotSupported("%s of this kind of value" % what)
     if value is not NULL and len(value.data) != d[which]:
-        # (R's own dimnames(x) <- dn inside colnames<- or rownames<- is the call named, R 4.5.3)
-        from .parse import parse
-        err = RError("length of 'dimnames' [%d] not equal to array extent" % (which + 1), parse("dimnames(x) <- dn")[0])
+        err = RError("length of 'dimnames' [%d] not equal to array extent" % (which + 1), PLAIN)
         err.frames = (what,)
         raise err
     parts = list(dimnames(x))

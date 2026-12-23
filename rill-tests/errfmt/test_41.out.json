@@ -267,7 +267,7 @@
   {
    "id": "stop-local",
    "status": 1,
-   "stderr": "Error in eval(quote(stop(\"a\", 1)), new.env()) : a1\nCalls: f ... local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stderr": "Error: a1\nExecution halted\n",
    "stdout": ""
   },
   {
