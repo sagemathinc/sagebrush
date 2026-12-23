@@ -36,7 +36,7 @@ open(p, "w").write(s.replace(a, b, 1))
 EOF
   rm -rf "$run/$name"
   local test=durability.ts
-  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; disk-gate) test=disk-gate.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
+  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; disk-gate) test=disk-gate.ts; scenarios= ;; daily) test=daily.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
   if (cd "$here" && bun web/cloud/portable/test/$test "$run/$name" "$scenarios" >"$run/$name.log" 2>&1); then
     echo "MUTANT $name: SURVIVED ($scenarios passed)"; failures=$((failures+1))
   else
@@ -96,6 +96,12 @@ mutant older-index-not-read alarms:renamed '    this.index.run("INSERT INTO obje
 mutant older-index-entry-kept alarms:renamed '    this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name);' ''
 mutant no-startup-discovery alarms:overdue '  start(): void {
     this.schedule();' '  start(): void {'
+mutant index-error-ends-the-process alarm-index '      this.indexFailed(e);' '      throw e;'
+mutant index-error-not-tried-again alarm-index '    this.timer = setTimeout(() => void this.fire(), INDEX_RETRY_MS);' ''
+mutant index-tried-again-after-a-disk-error alarm-index 'if (this.closed || gate()?.poisoned) return;' ''
+mutant index-error-left-alone-on-a-stopped-site alarm-index 'if (this.closed || gate()?.poisoned) return;' 'if (this.closed) return;
+    if (gate()?.poisoned) throw e;'
+mutant index-read-again-at-once alarm-index '    this.timer = setTimeout(() => void this.fire(), INDEX_RETRY_MS);' '    this.schedule(INDEX_RETRY_MS);'
 mutant stub-not-gated contract:outbound '      caller?.beforeOutbound(what);
       const actor = await this.get(cls, name);' '      const actor = await this.get(cls, name);'
 # (the server entry)
@@ -166,5 +172,14 @@ mutant no-record-compared disk-gate 'if (r?.state !== "armed" || !compare) retur
     const c = compare({ at: r.at, up: r.up });' 'if ((r && r.state !== "armed") || !compare) return refused();
     const c = compare({ at: r?.at ?? "", up: r?.up });'
 mutant cannot-tell-served disk-gate 'if (c.cannot !== null)' 'if (false)'
+mutant left-alone-ends-a-stopped-site disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (true)'
+mutant only-the-gate-s-own-refusal-kept disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (!g.poisoned || !(e instanceof DiskPoisoned))'
+mutant refusals-kept-on-a-running-site disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (!(e instanceof Refused))'
+mutant any-error-kept-on-a-stopped-site disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (!g.poisoned)'
+mutant any-error-kept-on-a-running-site disk-gate 'if (!g.poisoned || !(e instanceof Refused))' 'if (false)'
+restore
+src=$here/web/cloud/portable/daily.ts
+cp "$src" "$orig"
+mutant daily-error-left-alone daily 'void tick().catch((e) => {' 'void tick().then(() => {}, (e) => { if (e) throw e;'
 echo "mutants surviving: $failures"
 exit $failures

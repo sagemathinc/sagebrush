@@ -25,7 +25,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PortableActor, type ActorOptions, type PortableState, type RuntimeHooks } from "./actor";
-import { openDatabase } from "./disk-gate";
+import { gate, openDatabase } from "./disk-gate";
 
 export interface ClassDef {
   /** Construct the server class for one object, given its state (and its object, for gated bindings). */
@@ -49,6 +49,8 @@ export interface RuntimeOptions {
 }
 
 const MAX_TIMER_MS = 3_600_000;
+/** The index couldn't be read: looked at again after this long */
+const INDEX_RETRY_MS = 5000;
 
 export class PortableRuntime {
   readonly index: Database;
@@ -56,6 +58,7 @@ export class PortableRuntime {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private timerAt = Infinity;
   private firing = false;
+  private closed = false;
   /** objects refused in this process: their index entries stay, for after an operator's clearance and a restart */
   private parked = new Set<string>();
   readonly alarmLog: Array<{ actor: string; at: number; ran: number; outcome: string }> = [];
@@ -197,11 +200,23 @@ export class PortableRuntime {
         }
         if (this.alarmLog.length < 1000) this.alarmLog.push({ actor: d.name, at: d.at, ran: Date.now(), outcome });
       }));
-    } finally {
       this.firing = false;
       // (an alarm still due here was busy, already running or its object opening: looked at again in a second, never in a loop)
       this.schedule(1000);
+    } catch (e) {
+      this.firing = false;
+      this.indexFailed(e);
     }
+  }
+
+  /** The timer's own read of the index failed, and nobody is waiting for it: an error left to itself would end the
+   * process.  After a disk error the site is stopped as it is (disk-gate.ts); else the alarms are looked at again */
+  private indexFailed(e: unknown): void {
+    if (this.closed || gate()?.poisoned) return;
+    console.error(`sagebrush: the alarms' index couldn't be read (${(e as Error)?.message ?? e}): tried again in ${INDEX_RETRY_MS / 1000} seconds`);
+    if (this.timer) clearTimeout(this.timer);
+    this.timerAt = Date.now() + INDEX_RETRY_MS;
+    this.timer = setTimeout(() => void this.fire(), INDEX_RETRY_MS);
   }
 
   /** Totals over the objects open now (cheap: no per-object detail). */
@@ -277,6 +292,7 @@ export class PortableRuntime {
   }
 
   close(): void {
+    this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     for (const t of this.timers.values()) clearTimeout(t);
     this.index.close();

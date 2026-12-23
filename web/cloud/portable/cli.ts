@@ -37,7 +37,7 @@ import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
 import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
-import { DiskGate, freshSite, integrityCheck, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
+import { DiskGate, freshSite, integrityCheck, keepStopped, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -389,6 +389,7 @@ async function serve(argv: string[]) {
   if (rec.note) console.log(`Disk state: ${rec.note}.`);
   const g = new DiskGate(p.state);
   setGate(g);
+  keepStopped(g);
   // (a start that fails for any reason but the disk's leaves nothing undecided: every database is closed, the record
   // "clean", so the next start needs no reboot)
   const fail = (why: string): never => {
