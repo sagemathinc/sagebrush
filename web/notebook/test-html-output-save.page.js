@@ -33,8 +33,10 @@ window.run = async () => {
   const root = document.body.appendChild(document.createElement("div"));
   const nb = createNotebook(root, { kernel: k, reactive: false });
   await nb.attach(st);
-  const shown = [];
-  for (let i = 0; i < HTML.length; i++) { await nb.run(nb.cells()[i]); await sleep(20); shown.push(nb.cells()[i].out.textContent); }
+  const shown = [], texts = [];
+  for (let i = 0; i < HTML.length; i++) { await nb.run(nb.cells()[i]); await sleep(20); shown.push(nb.cells()[i].out.textContent); texts.push(nb.outputText(nb.cells()[i].out)); }
+  // (and HTML with no text form, or none of its own)
+  const htmlText = [undefined, " ", "<foo.Bar object at 0x7f00Ab>", "<b> object>"].map((plain) => { const box = root.appendChild(document.createElement("div")); nb.output.display(box, { "text/html": HTML[1]["text/html"], ...(plain === undefined ? {} : { "text/plain": plain }) }, {}); const t = nb.outputText(box); box.remove(); return t; });
   await nb.saved();
   const snap = nb.snapshot(), rec = await get(w.main, "notebooks", id);
   const exported = IP.fromFile("saved.ipynb", IP.toIpynb(snap));
@@ -226,6 +228,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened, mathText };
+  return { html: HTML, shown, texts, htmlText, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened, mathText };
 };
 window.ready = true;

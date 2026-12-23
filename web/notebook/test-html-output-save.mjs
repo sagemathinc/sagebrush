@@ -83,6 +83,9 @@ try {
     check(v && v.now.before === false && v.now.tex && v.now.hosts === 0 && v.now.outs === 1 && !(v.now.cellMd?.sagebrush?.hostOutputs) && J(v.now.cellMd?.tags) === J(tags) && v.reopened.tex && !(v.reopened.cellMd?.sagebrush?.hostOutputs),
       `a collaborator's rerun with the same outputs, their mark cleared (${tags ? "a tag kept" : "no metadata left"}), received: the mark cleared here, the math drawn again typeset, also reopened`, v);
   }
+  check(J(r?.texts) === J(["KEEP\n", r?.html?.[1]["text/plain"] + "\n"]), "the text API reads an HTML output: as shown when its text form only names the object, else its text form", r?.texts);
+  const table = "\u03b1\t\u03b2\n\u03a9 1\t\u2713 2\n";
+  check(J(r?.htmlText) === J([table, table, table, "<b> object>\n"]), "...HTML with no text form: its text as shown, a table's rows as lines", r?.htmlText);
   check(r?.mathText === "\\frac{1}{2}\n", "the text API reads a host's math output with no text/plain as its TeX (#3601)", r?.mathText);
   check(r?.lag && r.lag.other === "x = 2" && r.lag.hosts === 1 && r.lag.inline === 0 && r.lag.cellMd?.sagebrush?.hostOutputs === true && r.lagReopened?.hosts === 1 && r.lagReopened.inline === 0 && r.lagReopened.cellMd?.sagebrush?.hostOutputs === true,
     "a merge arriving after a remote run here has ended but before its save (the copy: older outputs, no metadata): the run's outputs kept with their host mark, also reopened", { lag: r?.lag, reopened: r?.lagReopened });
