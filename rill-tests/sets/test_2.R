@@ -669,3 +669,179 @@ tryCatch({ show(sapply(list(c(NA), NULL), intersect, c(1e-20, NA, 2, 0.1 + 0.2))
 D <- function(...) as.Date(c(...)); T <- function(..., u = "days") as.difftime(c(...), units = u)
 show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\n") }
 tryCatch({ show(union(T(1/3, 1, 1e5, NA_real_), array(c('', ' a'), 2))) }, error = function(e) cat(conditionMessage(e), "\n"))
+#-- text-1
+print(is.element(noquote('TRUE'), I(0.3)))
+#-- text-2
+print(is.element(noquote(TRUE, right = TRUE), noquote('1')))
+#-- text-3
+print(is.element(noquote(0.333333333333333), noquote('1')))
+#-- text-4
+print(is.element(noquote(1L), '1'))
+#-- text-5
+print(is.element(noquote(1 + 0i), 1))
+#-- text-6
+print(is.element(noquote(TRUE, right = TRUE), noquote(c(NaN, NA, Inf))))
+#-- text-7
+print(is.element(noquote(c(NaN, NA, Inf)), 0.3))
+#-- text-8
+print(is.element(noquote(TRUE, right = TRUE), I(TRUE)))
+#-- text-9
+print(match(noquote(TRUE, right = TRUE), noquote(c(NaN, NA, Inf))))
+#-- text-10
+print(match(noquote(1), noquote(c(NaN, NA, Inf))))
+#-- text-11
+print(match(noquote(TRUE, right = TRUE), 1/3))
+#-- text-12
+print(match(noquote(TRUE), noquote(c(0.1 + 0.2, 0.3))))
+#-- text-13
+print(match(noquote(1/3), noquote(TRUE)))
+#-- text-14
+print(match(noquote(0.3), noquote(TRUE, right = TRUE)))
+#-- text-15
+print(match(noquote(0.333333333333333), '1'))
+#-- text-16
+print(match(1/3, noquote('TRUE')))
+#-- text-17
+print(noquote('TRUE') %in% noquote(1L))
+#-- text-18
+print(noquote(1/3) %in% noquote(TRUE))
+#-- text-19
+print(noquote(0.333333333333333) %in% noquote(TRUE, right = TRUE))
+#-- text-20
+print(TRUE %in% noquote(0.333333333333333))
+#-- text-21
+print(noquote(1/3) %in% noquote('1'))
+#-- text-22
+print(noquote(c(NA, 1e5, 100000L)) %in% noquote(0.333333333333333))
+#-- text-23
+print(1 %in% noquote(array(c(0.3, 0.1 + 0.2), 2)))
+#-- text-24
+print(noquote('1') %in% noquote(0.3))
+#-- text-25
+print(union(noquote('TRUE'), 1/3))
+#-- text-26
+print(union(noquote(array(c(0.3, 0.1 + 0.2), 2)), noquote(TRUE)))
+#-- text-27
+print(union(noquote('1'), noquote(1L)))
+#-- text-28
+print(union(noquote(1/3), 0.3))
+#-- text-29
+print(union(noquote(1 + 0i), as.Date(1)))
+#-- text-30
+print(union(noquote(TRUE), noquote(1 + 0i)))
+#-- text-31
+print(union(noquote(array(c(0.3, 0.1 + 0.2), 2)), 1/3))
+#-- text-32
+print(union(noquote(1), noquote(1 + 0i)))
+#-- text-33
+print(setdiff(noquote('1'), noquote(c(0.1 + 0.2, 0.3))))
+#-- text-34
+print(setdiff(noquote(TRUE, right = TRUE), noquote(1L)))
+#-- text-35
+print(setdiff(noquote(TRUE), I(0.3)))
+#-- text-36
+print(setdiff(noquote(c(0.1 + 0.2, 0.3)), noquote('TRUE')))
+#-- text-37
+print(setdiff(noquote(TRUE), TRUE))
+#-- text-38
+print(setdiff(noquote(0.3), noquote(TRUE, right = TRUE)))
+#-- text-39
+print(setdiff(noquote(c(NaN, NA, Inf)), 0.3))
+#-- text-40
+print(setdiff(noquote(TRUE, right = TRUE), noquote('TRUE')))
+#-- text-41
+print(intersect(noquote(1 + 0i), factor(1)))
+#-- text-42
+print(intersect(noquote(c(NA, 1e5, 100000L)), 1/3))
+#-- text-43
+print(intersect(noquote(c(NA, 1e5, 100000L)), noquote(1L)))
+#-- text-44
+print(intersect(noquote(0.333333333333333), I(TRUE)))
+#-- text-45
+print(intersect(noquote(c(NaN, NA, Inf)), noquote(1L)))
+#-- text-46
+print(intersect(noquote(1L), 1/3))
+#-- text-47
+print(intersect(noquote(1 + 0i), noquote(TRUE, right = TRUE)))
+#-- text-48
+print(intersect(noquote(1), as.Date(1)))
+#-- text-49
+print(is.element(I(TRUE), table(c(1, 1, 2)) / 3))
+#-- text-50
+print(is.element(I(1), noquote(1/3)))
+#-- text-51
+print(is.element(I(0.1 + 0.2), I(TRUE)))
+#-- text-52
+print(is.element(I(1L), noquote(1/3)))
+#-- text-53
+print(is.element(I('1'), I('1')))
+#-- text-54
+print(is.element(I(100000L), I(c(0.3, 0.1 + 0.2))))
+#-- text-55
+print(is.element(I(1 + 0i), I(0.1 + 0.2)))
+#-- text-56
+print(is.element(I(0.333333333333333), table(c('a', 'b', 'b'))))
+#-- text-57
+print(is.element(table(1) * 0.333333333333333, 0.333333333333333))
+#-- text-58
+print(is.element(table(c('a', 'b', 'b')), 0.333333333333333))
+#-- text-59
+print(is.element(table(1), prop.table(table(c('a', 'b', 'c')))))
+#-- text-60
+print(is.element(table(1) * 0.333333333333333, I(1)))
+#-- text-61
+print(is.element(table(1), I(c(NaN, NA, 1e5))))
+#-- text-62
+print(is.element(table(1) * 0.333333333333333, table(c('a', 'b', 'b'))))
+#-- text-63
+print(is.element(table(1), I(1L)))
+#-- text-64
+print(is.element(table(1) * 0.333333333333333, I(1 + 0i)))
+#-- text-65
+print(union(I(c(NaN, NA, 1e5)), I(1L)))
+#-- text-66
+print(union(I(c(0.3, 0.1 + 0.2)), table(1:3, 1:3) / 3))
+#-- text-67
+print(union(I(1L), 0.333333333333333))
+#-- text-68
+print(union(I(c(0.3, 0.1 + 0.2)), I(1L)))
+#-- text-69
+print(union(I(100000L), I(0.1 + 0.2)))
+#-- text-70
+print(union(I(TRUE), I(c(NaN, NA, 1e5))))
+#-- text-71
+print(union(I('1'), I(100000L)))
+#-- text-72
+print(union(I(c(NaN, NA, 1e5)), I(100000L)))
+#-- text-73
+print(setdiff(I(100000L), I('1')))
+#-- text-74
+print(setdiff(I(100000L), table(c('a', 'b', 'b'))))
+#-- text-75
+print(setdiff(I(1), table(1:3, 1:3) / 3))
+#-- text-76
+print(setdiff(I('1'), table(1:3, 1:3) / 3))
+#-- text-77
+print(setdiff(I(0.1 + 0.2), table(1)))
+#-- text-78
+print(setdiff(I(0.1 + 0.2), table(1:3, 1:3) / 3))
+#-- text-79
+print(setdiff(I(0.1 + 0.2), table(1) * 0.333333333333333))
+#-- text-80
+print(setdiff(I(1), I(1 + 0i)))
+#-- text-81
+print(intersect(table(1:3, 1:3) / 3, I(c(NaN, NA, 1e5))))
+#-- text-82
+print(intersect(table(1) * 0.333333333333333, table(1:3, 1:3) / 3))
+#-- text-83
+print(intersect(table(c('a', 'b', 'b')), I(0.1 + 0.2)))
+#-- text-84
+print(intersect(table(1) * 0.333333333333333, I(0.333333333333333)))
+#-- text-85
+print(intersect(table(1) * 0.333333333333333, table(c('a', 'b', 'b'))))
+#-- text-86
+print(intersect(table(c('a', 'b', 'b')), noquote(1/3)))
+#-- text-87
+print(intersect(table(c('a', 'b', 'b')), 1))
+#-- text-88
+print(intersect(table(c(1, 1, 2)) / 3, 1))

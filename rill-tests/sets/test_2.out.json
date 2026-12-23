@@ -1331,6 +1331,534 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"0.333333333333333\" \"1\"                 \"1e+05\"            \n[4] NA                  \"\"                  \" a\"               \ncharacter character / \n"
+  },
+  {
+   "id": "text-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "text-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "text-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "text-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "text-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "text-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "text-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "text-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "text-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "text-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "text-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "text-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "text-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "text-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"TRUE\"              \"0.333333333333333\"\n"
+  },
+  {
+   "id": "text-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3 0.3 1.0\n"
+  },
+  {
+   "id": "text-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "text-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3333333 0.3000000\n"
+  },
+  {
+   "id": "text-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1+0i\n"
+  },
+  {
+   "id": "text-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1+0i\n"
+  },
+  {
+   "id": "text-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3000000 0.3000000 0.3333333\n"
+  },
+  {
+   "id": "text-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1+0i\n"
+  },
+  {
+   "id": "text-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "text-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\n"
+  },
+  {
+   "id": "text-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "text-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3 0.3\n"
+  },
+  {
+   "id": "text-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\n"
+  },
+  {
+   "id": "text-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3\n"
+  },
+  {
+   "id": "text-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN  NA Inf\n"
+  },
+  {
+   "id": "text-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\n"
+  },
+  {
+   "id": "text-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "text-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1+0i\n"
+  },
+  {
+   "id": "text-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "text-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "text-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "text-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE\n"
+  },
+  {
+   "id": "text-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "text-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "text-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   NaN    NA 1e+05 1e+00\n"
+  },
+  {
+   "id": "text-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3000000 0.3000000 0.3333333 0.0000000\n"
+  },
+  {
+   "id": "text-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0000000 0.3333333\n"
+  },
+  {
+   "id": "text-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3 0.3 1.0\n"
+  },
+  {
+   "id": "text-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1e+05 3e-01\n"
+  },
+  {
+   "id": "text-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1e+00   NaN    NA 1e+05\n"
+  },
+  {
+   "id": "text-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"      \"100000\"\n"
+  },
+  {
+   "id": "text-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   NaN    NA 1e+05\n"
+  },
+  {
+   "id": "text-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100000\n"
+  },
+  {
+   "id": "text-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100000\n"
+  },
+  {
+   "id": "text-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "text-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "text-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3\n"
+  },
+  {
+   "id": "text-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3\n"
+  },
+  {
+   "id": "text-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3\n"
+  },
+  {
+   "id": "text-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3333333\n"
+  },
+  {
+   "id": "text-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "text-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "text-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
   }
  ],
  "file": "rill-tests/sets/test_2.R",

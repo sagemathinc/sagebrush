@@ -10,7 +10,7 @@ box; the manual's page "noquote").  Loaded at the first such value.
   extents, but the string functions and replacements that don't lengthen x keep the order x's attributes have, and
   names that a longer x gets come after it.
 - sort() and order() compare the values with >, which complex ones refuse unless all are equal.
-- PLAIN: those that see the plain value, and give what they give for it.
+- PLAIN: those that see the plain value, and give what they give for it; match() and %in% see its text.
 Every other builtin refuses the value (s3.checked), as it does a class of the user's own; so are noquote() of a list or
 of a value with another class, and this class beside another one or on a value with other attributes.
 """
@@ -98,6 +98,12 @@ def apply(sess, f, name, args, e):
         raise NotSupported('%s() of a value with a class and one of class "noquote"' % name)
     first = None if name in PLAIN else _first(name, args)
     plain = [(k, _bare(v) if is_noquote(v) else v) for k, v in args]
+    if name in ("match", "%in%"):
+        # (match() takes a value with a class by its text: noquote(TRUE) isn't 1, R 4.5.3)
+        from .base import coerce
+        with mem.reserve(sum(len(v.data) for _, v in args if is_noquote(v)), "character"):
+            return [(k, RVector("character", coerce(w, "character")) if w is not v else v)
+                    for (k, w), (_, v) in zip(plain, args)]
     if name == "rep" and is_noquote(x := _first(name, args)) and not x.data:
         # (an x without elements is its own value, class and all, unless length.out asks for some, R 4.5.3)
         out = sess._apply(f, e, plain)
