@@ -1604,7 +1604,8 @@ mod nth_root_tests {
             }
         }
         for a in [0u32, 1, 2, 3] {
-            assert_eq!(check(&UBig::from(a), 4_000_000_000).to_string(), if a == 0 { "0" } else { "1" });
+            // (not check(): 2^4000000000 would take 500 MB)
+            assert_eq!(nth_root(UBig::from(a), 4_000_000_000).0, UBig::from(a.min(1)));
         }
     }
 
@@ -1660,7 +1661,7 @@ mod nth_root_tests {
                 for k in (bits as u32 - 1).max(1)..bits as u32 + 3 {
                     check(&a, k);
                 }
-                for k in [2 * bits as u32, 1 << 31, u32::MAX] {
+                for k in [2 * bits as u32, 1 << 31, !0] {
                     assert_eq!(nth_root(a.clone(), k), (UBig::ONE, 0));
                 }
             }
