@@ -38,6 +38,8 @@ An entry says how it was seen, how much, and whether anything was used. It never
 | Dec 23, 2026 | A probe of 43 one-line programs, before any code was written, didn't catch its errors | One call each inside `Find()`/`Position()`, `match.fun()`, `xor()`, `toString()`, `Negate()`, `weighted.mean()` and `Vectorize()`; for `union()`, `setdiff()` and `intersect()` only the name of a helper | Not used; output deleted. The first eight are given to another author, who gets only clean probe outputs; the set functions are written from the manual and outputs, without that name |
 | Dec 23, 2026 | Two probes of `transform()` with a named vector that was too short, while testing functions that call the user's own | One call made by R's own code, in a warning header, each time | Not used; the probe harness now masks the headers of warnings as well as errors |
 | Dec 23, 2026 | Two probes of errors inside `with()`, by a reviewer of functions that call the user's own, printed the result of `try()`, whose text includes the error's header | One call made inside `with()`, in one line of output | Not used; both outputs deleted unopened by the author, the program withdrawn; the rules below now name `try()` |
+| Dec 23, 2026 | While `as.table()` was written, a case that the probe guard had withheld was recorded all the same, by the next command of a chain | Nothing: the recording was not opened | Deleted, on no branch; the case was rewritten and recorded after the guard passed it |
+| Dec 23, 2026 | The author of an unpublished `ks.test()` noticed that three steps matched what they remembered of R's program | From memory, no text | That code is dropped; `ks.test()` is written again by another author, from the manual, published papers and outputs |
 
 ## Rules for probes
 
