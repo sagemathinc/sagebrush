@@ -464,14 +464,9 @@ class NumberField_absolute(_ParentMethods):
             return self(v)  # (a constant of a ring of polynomials or fractions; Sage refuses a series)
         if _is_a(x, _ALGEBRAIC) or _is_expression(x):
             return self._from_algebraic(x)
-        if type(x).__name__ in ("Vector", "FFVector") and hasattr(x, "dot_product"):
-            # (a vector has the field's degree many coordinates, as in Sage; a list may be longer, and is reduced)
-            if len(x) != self._n:
-                raise ValueError("a vector of %d coordinates for a field of degree %d" % (len(x), self._n))
-            x = [a.lift() if hasattr(a, "lift") else a for a in x]
         if type(x).__name__ in ("PolynomialInexact", "Polynomial_ff") and x._ring._base is not self:
             # (real or residue coefficients on the powers of the generator: a residue's least lift, as Sage)
-            x = [a.lift() if hasattr(a, "lift") else a for a in x.list()]
+            return self._from_model(self._from_user([_real_to_q(a.lift() if hasattr(a, "lift") else a) for a in x.list()]))
         if isinstance(x, (list, tuple)):
             # A coordinate vector has exactly degree entries. Cyclotomic
             # lists instead give a polynomial in the distinguished root.
