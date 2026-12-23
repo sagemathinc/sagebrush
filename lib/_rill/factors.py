@@ -10,8 +10,8 @@ Levels are ordered as R orders them: numbers by value, strings by R's collation 
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
 
+import bisect
 import math
-from bisect import bisect_left, bisect_right
 
 from . import collate, mem
 from .eval import PLAIN, NotSupported, RError
@@ -375,7 +375,7 @@ def _equal_breaks(sess, xs, k, whole):
 def _interval(e, breaks, right, lowest):
     """The 1-based interval holding e, or None (outside, or on an excluded end)."""
     # (the breaks below e, with e's own when the intervals are closed on the left)
-    i = bisect_left(breaks, e) if right else bisect_right(breaks, e)
+    i = bisect.bisect_left(breaks, e) if right else bisect.bisect_right(breaks, e)
     if lowest and e == breaks[0 if right else -1]:
         return 1 if right else len(breaks) - 1
     return i if 0 < i < len(breaks) else None
