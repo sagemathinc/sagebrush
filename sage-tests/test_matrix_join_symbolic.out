@@ -1,0 +1,688 @@
+SRs augment SRs -> [1.414213562373095?, 1.414213562373095?]
+base SRs augment SRs -> Symbolic Ring
+SRs stack SRs -> [1.414213562373095?, 1.414213562373095?]
+base SRs stack SRs -> Symbolic Ring
+SRs augment SRq -> [1.414213562373095?, 1.414213562373095?*I]
+base SRs augment SRq -> Symbolic Ring
+SRs stack SRq -> [1.414213562373095?, 1.414213562373095?*I]
+base SRs stack SRq -> Symbolic Ring
+SRs augment SR1 -> [1.414213562373095?, 1]
+base SRs augment SR1 -> Symbolic Ring
+SRs stack SR1 -> [1.414213562373095?, 1]
+base SRs stack SR1 -> Symbolic Ring
+SRs augment SRpi -> [1.414213562373095?, pi]
+base SRs augment SRpi -> Symbolic Ring
+SRs stack SRpi -> [1.414213562373095?, pi]
+base SRs stack SRpi -> Symbolic Ring
+SRs augment SRf -> [1.414213562373095?, 1/x]
+base SRs augment SRf -> Symbolic Ring
+SRs stack SRf -> [1.414213562373095?, 1/x]
+base SRs stack SRf -> Symbolic Ring
+SRs augment F -> [1.414213562373095?, 1/x]
+base SRs augment F -> Symbolic Ring
+SRs stack F -> [1.414213562373095?, 1/x]
+base SRs stack F -> Symbolic Ring
+SRs augment M -> [1.414213562373095?, w + y]
+base SRs augment M -> Symbolic Ring
+SRs stack M -> [1.414213562373095?, w + y]
+base SRs stack M -> Symbolic Ring
+SRs augment SRm -> [1.414213562373095?, w + y]
+base SRs augment SRm -> Symbolic Ring
+SRs stack SRm -> [1.414213562373095?, w + y]
+base SRs stack SRm -> Symbolic Ring
+SRs augment X -> [1.414213562373095?, x]
+base SRs augment X -> Symbolic Ring
+SRs stack X -> [1.414213562373095?, x]
+base SRs stack X -> Symbolic Ring
+SRs augment RR -> [1.414213562373095?, 1.00000000000000]
+base SRs augment RR -> Symbolic Ring
+SRs stack RR -> [1.414213562373095?, 1.00000000000000]
+base SRs stack RR -> Symbolic Ring
+SRs augment RDF -> [1.414213562373095?, 1.0]
+base SRs augment RDF -> Symbolic Ring
+SRs stack RDF -> [1.414213562373095?, 1.0]
+base SRs stack RDF -> Symbolic Ring
+SRs augment CC -> [1.414213562373095?, 1.00000000000000*I]
+base SRs augment CC -> Symbolic Ring
+SRs stack CC -> [1.414213562373095?, 1.00000000000000*I]
+base SRs stack CC -> Symbolic Ring
+SRs augment QQ -> [1.414213562373095?, 1/2]
+base SRs augment QQ -> Symbolic Ring
+SRs stack QQ -> [1.414213562373095?, 1/2]
+base SRs stack QQ -> Symbolic Ring
+SRs augment ZZ -> [1.414213562373095?, 3]
+base SRs augment ZZ -> Symbolic Ring
+SRs stack ZZ -> [1.414213562373095?, 3]
+base SRs stack ZZ -> Symbolic Ring
+SRs augment AA -> [1.414213562373095?, 1.414213562373095?]
+base SRs augment AA -> Symbolic Ring
+SRs stack AA -> [1.414213562373095?, 1.414213562373095?]
+base SRs stack AA -> Symbolic Ring
+SRs augment QB -> [1.414213562373095?, I]
+base SRs augment QB -> Symbolic Ring
+SRs stack QB -> [1.414213562373095?, I]
+base SRs stack QB -> Symbolic Ring
+SRs augment K -> TypeError
+base SRs augment K -> TypeError
+SRs stack K -> TypeError
+base SRs stack K -> TypeError
+SRs augment T -> TypeError
+base SRs augment T -> TypeError
+SRs stack T -> TypeError
+base SRs stack T -> TypeError
+SRs augment G5 -> TypeError
+base SRs augment G5 -> TypeError
+SRs stack G5 -> TypeError
+base SRs stack G5 -> TypeError
+SRs augment t -> [1.414213562373095?, t]
+base SRs augment t -> Symbolic Ring
+SRs stack t -> [1.414213562373095?, t]
+base SRs stack t -> Symbolic Ring
+SRq augment SRs -> [1.414213562373095?*I, 1.414213562373095?]
+base SRq augment SRs -> Symbolic Ring
+SRq stack SRs -> [1.414213562373095?*I, 1.414213562373095?]
+base SRq stack SRs -> Symbolic Ring
+SRq augment SRq -> [1.414213562373095?*I, 1.414213562373095?*I]
+base SRq augment SRq -> Symbolic Ring
+SRq stack SRq -> [1.414213562373095?*I, 1.414213562373095?*I]
+base SRq stack SRq -> Symbolic Ring
+SRq augment SR1 -> [1.414213562373095?*I, 1]
+base SRq augment SR1 -> Symbolic Ring
+SRq stack SR1 -> [1.414213562373095?*I, 1]
+base SRq stack SR1 -> Symbolic Ring
+SRq augment SRpi -> [1.414213562373095?*I, pi]
+base SRq augment SRpi -> Symbolic Ring
+SRq stack SRpi -> [1.414213562373095?*I, pi]
+base SRq stack SRpi -> Symbolic Ring
+SRq augment SRf -> [1.414213562373095?*I, 1/x]
+base SRq augment SRf -> Symbolic Ring
+SRq stack SRf -> [1.414213562373095?*I, 1/x]
+base SRq stack SRf -> Symbolic Ring
+SRq augment F -> [1.414213562373095?*I, 1/x]
+base SRq augment F -> Symbolic Ring
+SRq stack F -> [1.414213562373095?*I, 1/x]
+base SRq stack F -> Symbolic Ring
+SRq augment M -> [1.414213562373095?*I, w + y]
+base SRq augment M -> Symbolic Ring
+SRq stack M -> [1.414213562373095?*I, w + y]
+base SRq stack M -> Symbolic Ring
+SRq augment SRm -> [1.414213562373095?*I, w + y]
+base SRq augment SRm -> Symbolic Ring
+SRq stack SRm -> [1.414213562373095?*I, w + y]
+base SRq stack SRm -> Symbolic Ring
+SRq augment X -> [1.414213562373095?*I, x]
+base SRq augment X -> Symbolic Ring
+SRq stack X -> [1.414213562373095?*I, x]
+base SRq stack X -> Symbolic Ring
+SRq augment RR -> [1.414213562373095?*I, 1.00000000000000]
+base SRq augment RR -> Symbolic Ring
+SRq stack RR -> [1.414213562373095?*I, 1.00000000000000]
+base SRq stack RR -> Symbolic Ring
+SRq augment RDF -> [1.414213562373095?*I, 1.0]
+base SRq augment RDF -> Symbolic Ring
+SRq stack RDF -> [1.414213562373095?*I, 1.0]
+base SRq stack RDF -> Symbolic Ring
+SRq augment CC -> [1.414213562373095?*I, 1.00000000000000*I]
+base SRq augment CC -> Symbolic Ring
+SRq stack CC -> [1.414213562373095?*I, 1.00000000000000*I]
+base SRq stack CC -> Symbolic Ring
+SRq augment QQ -> [1.414213562373095?*I, 1/2]
+base SRq augment QQ -> Symbolic Ring
+SRq stack QQ -> [1.414213562373095?*I, 1/2]
+base SRq stack QQ -> Symbolic Ring
+SRq augment ZZ -> [1.414213562373095?*I, 3]
+base SRq augment ZZ -> Symbolic Ring
+SRq stack ZZ -> [1.414213562373095?*I, 3]
+base SRq stack ZZ -> Symbolic Ring
+SRq augment AA -> [1.414213562373095?*I, 1.414213562373095?]
+base SRq augment AA -> Symbolic Ring
+SRq stack AA -> [1.414213562373095?*I, 1.414213562373095?]
+base SRq stack AA -> Symbolic Ring
+SRq augment QB -> [1.414213562373095?*I, I]
+base SRq augment QB -> Symbolic Ring
+SRq stack QB -> [1.414213562373095?*I, I]
+base SRq stack QB -> Symbolic Ring
+SRq augment K -> TypeError
+base SRq augment K -> TypeError
+SRq stack K -> TypeError
+base SRq stack K -> TypeError
+SRq augment T -> TypeError
+base SRq augment T -> TypeError
+SRq stack T -> TypeError
+base SRq stack T -> TypeError
+SRq augment G5 -> TypeError
+base SRq augment G5 -> TypeError
+SRq stack G5 -> TypeError
+base SRq stack G5 -> TypeError
+SRq augment t -> [1.414213562373095?*I, t]
+base SRq augment t -> Symbolic Ring
+SRq stack t -> [1.414213562373095?*I, t]
+base SRq stack t -> Symbolic Ring
+SR1 augment SRs -> [1, 1.414213562373095?]
+base SR1 augment SRs -> Symbolic Ring
+SR1 stack SRs -> [1, 1.414213562373095?]
+base SR1 stack SRs -> Symbolic Ring
+SR1 augment SRq -> [1, 1.414213562373095?*I]
+base SR1 augment SRq -> Symbolic Ring
+SR1 stack SRq -> [1, 1.414213562373095?*I]
+base SR1 stack SRq -> Symbolic Ring
+SR1 augment SRf -> [1, 1/x]
+base SR1 augment SRf -> Symbolic Ring
+SR1 stack SRf -> [1, 1/x]
+base SR1 stack SRf -> Symbolic Ring
+SR1 augment F -> [1, 1/x]
+base SR1 augment F -> Symbolic Ring
+SR1 stack F -> [1, 1/x]
+base SR1 stack F -> Symbolic Ring
+SR1 augment M -> [1, w + y]
+base SR1 augment M -> Symbolic Ring
+SR1 stack M -> [1, w + y]
+base SR1 stack M -> Symbolic Ring
+SR1 augment SRm -> [1, w + y]
+base SR1 augment SRm -> Symbolic Ring
+SR1 stack SRm -> [1, w + y]
+base SR1 stack SRm -> Symbolic Ring
+SRpi augment SRs -> [pi, 1.414213562373095?]
+base SRpi augment SRs -> Symbolic Ring
+SRpi stack SRs -> [pi, 1.414213562373095?]
+base SRpi stack SRs -> Symbolic Ring
+SRpi augment SRq -> [pi, 1.414213562373095?*I]
+base SRpi augment SRq -> Symbolic Ring
+SRpi stack SRq -> [pi, 1.414213562373095?*I]
+base SRpi stack SRq -> Symbolic Ring
+SRpi augment SRf -> [pi, 1/x]
+base SRpi augment SRf -> Symbolic Ring
+SRpi stack SRf -> [pi, 1/x]
+base SRpi stack SRf -> Symbolic Ring
+SRpi augment F -> [pi, 1/x]
+base SRpi augment F -> Symbolic Ring
+SRpi stack F -> [pi, 1/x]
+base SRpi stack F -> Symbolic Ring
+SRpi augment M -> [pi, w + y]
+base SRpi augment M -> Symbolic Ring
+SRpi stack M -> [pi, w + y]
+base SRpi stack M -> Symbolic Ring
+SRpi augment SRm -> [pi, w + y]
+base SRpi augment SRm -> Symbolic Ring
+SRpi stack SRm -> [pi, w + y]
+base SRpi stack SRm -> Symbolic Ring
+SRf augment SRs -> [1/x, 1.414213562373095?]
+base SRf augment SRs -> Symbolic Ring
+SRf stack SRs -> [1/x, 1.414213562373095?]
+base SRf stack SRs -> Symbolic Ring
+SRf augment SRq -> [1/x, 1.414213562373095?*I]
+base SRf augment SRq -> Symbolic Ring
+SRf stack SRq -> [1/x, 1.414213562373095?*I]
+base SRf stack SRq -> Symbolic Ring
+SRf augment SR1 -> [1/x, 1]
+base SRf augment SR1 -> Symbolic Ring
+SRf stack SR1 -> [1/x, 1]
+base SRf stack SR1 -> Symbolic Ring
+SRf augment SRpi -> [1/x, pi]
+base SRf augment SRpi -> Symbolic Ring
+SRf stack SRpi -> [1/x, pi]
+base SRf stack SRpi -> Symbolic Ring
+SRf augment SRf -> [1/x, 1/x]
+base SRf augment SRf -> Symbolic Ring
+SRf stack SRf -> [1/x, 1/x]
+base SRf stack SRf -> Symbolic Ring
+SRf augment F -> [1/x, 1/x]
+base SRf augment F -> Symbolic Ring
+SRf stack F -> [1/x, 1/x]
+base SRf stack F -> Symbolic Ring
+SRf augment M -> [1/x, w + y]
+base SRf augment M -> Symbolic Ring
+SRf stack M -> [1/x, w + y]
+base SRf stack M -> Symbolic Ring
+SRf augment SRm -> [1/x, w + y]
+base SRf augment SRm -> Symbolic Ring
+SRf stack SRm -> [1/x, w + y]
+base SRf stack SRm -> Symbolic Ring
+SRf augment X -> [1/x, x]
+base SRf augment X -> Symbolic Ring
+SRf stack X -> [1/x, x]
+base SRf stack X -> Symbolic Ring
+SRf augment RR -> [1/x, 1.00000000000000]
+base SRf augment RR -> Symbolic Ring
+SRf stack RR -> [1/x, 1.00000000000000]
+base SRf stack RR -> Symbolic Ring
+SRf augment RDF -> [1/x, 1.0]
+base SRf augment RDF -> Symbolic Ring
+SRf stack RDF -> [1/x, 1.0]
+base SRf stack RDF -> Symbolic Ring
+SRf augment CC -> [1/x, 1.00000000000000*I]
+base SRf augment CC -> Symbolic Ring
+SRf stack CC -> [1/x, 1.00000000000000*I]
+base SRf stack CC -> Symbolic Ring
+SRf augment QQ -> [1/x, 1/2]
+base SRf augment QQ -> Symbolic Ring
+SRf stack QQ -> [1/x, 1/2]
+base SRf stack QQ -> Symbolic Ring
+SRf augment ZZ -> [1/x, 3]
+base SRf augment ZZ -> Symbolic Ring
+SRf stack ZZ -> [1/x, 3]
+base SRf stack ZZ -> Symbolic Ring
+SRf augment AA -> [1/x, 1.414213562373095?]
+base SRf augment AA -> Symbolic Ring
+SRf stack AA -> [1/x, 1.414213562373095?]
+base SRf stack AA -> Symbolic Ring
+SRf augment QB -> [1/x, I]
+base SRf augment QB -> Symbolic Ring
+SRf stack QB -> [1/x, I]
+base SRf stack QB -> Symbolic Ring
+SRf augment K -> TypeError
+base SRf augment K -> TypeError
+SRf stack K -> TypeError
+base SRf stack K -> TypeError
+SRf augment T -> TypeError
+base SRf augment T -> TypeError
+SRf stack T -> TypeError
+base SRf stack T -> TypeError
+SRf augment G5 -> TypeError
+base SRf augment G5 -> TypeError
+SRf stack G5 -> TypeError
+base SRf stack G5 -> TypeError
+SRf augment t -> [1/x, t]
+base SRf augment t -> Symbolic Ring
+SRf stack t -> [1/x, t]
+base SRf stack t -> Symbolic Ring
+F augment SRs -> [1/x, 1.414213562373095?]
+base F augment SRs -> Symbolic Ring
+F stack SRs -> [1/x, 1.414213562373095?]
+base F stack SRs -> Symbolic Ring
+F augment SRq -> [1/x, 1.414213562373095?*I]
+base F augment SRq -> Symbolic Ring
+F stack SRq -> [1/x, 1.414213562373095?*I]
+base F stack SRq -> Symbolic Ring
+F augment SR1 -> [1/x, 1]
+base F augment SR1 -> Symbolic Ring
+F stack SR1 -> [1/x, 1]
+base F stack SR1 -> Symbolic Ring
+F augment SRpi -> [1/x, pi]
+base F augment SRpi -> Symbolic Ring
+F stack SRpi -> [1/x, pi]
+base F stack SRpi -> Symbolic Ring
+F augment SRf -> [1/x, 1/x]
+base F augment SRf -> Symbolic Ring
+F stack SRf -> [1/x, 1/x]
+base F stack SRf -> Symbolic Ring
+F augment F -> [1/x, 1/x]
+F stack F -> [1/x, 1/x]
+F augment M -> TypeError
+F stack M -> TypeError
+F augment SRm -> [1/x, w + y]
+base F augment SRm -> Symbolic Ring
+F stack SRm -> [1/x, w + y]
+base F stack SRm -> Symbolic Ring
+F augment X -> [1/x, x]
+F stack X -> [1/x, x]
+F augment QQ -> [1/x, 1/2]
+F stack QQ -> [1/x, 1/2]
+F augment ZZ -> [1/x, 3]
+F stack ZZ -> [1/x, 3]
+F augment AA -> [1/x, 1.414213562373095?]
+F stack AA -> [1/x, 1.414213562373095?]
+F augment QB -> [1/x, I]
+F stack QB -> [1/x, I]
+F augment G5 -> TypeError
+F stack G5 -> TypeError
+F augment t -> TypeError
+F stack t -> TypeError
+M augment SRs -> [w + y, 1.414213562373095?]
+base M augment SRs -> Symbolic Ring
+M stack SRs -> [w + y, 1.414213562373095?]
+base M stack SRs -> Symbolic Ring
+M augment SRq -> [w + y, 1.414213562373095?*I]
+base M augment SRq -> Symbolic Ring
+M stack SRq -> [w + y, 1.414213562373095?*I]
+base M stack SRq -> Symbolic Ring
+M augment SR1 -> [w + y, 1]
+base M augment SR1 -> Symbolic Ring
+M stack SR1 -> [w + y, 1]
+base M stack SR1 -> Symbolic Ring
+M augment SRpi -> [w + y, pi]
+base M augment SRpi -> Symbolic Ring
+M stack SRpi -> [w + y, pi]
+base M stack SRpi -> Symbolic Ring
+M augment SRf -> [w + y, 1/x]
+base M augment SRf -> Symbolic Ring
+M stack SRf -> [w + y, 1/x]
+base M stack SRf -> Symbolic Ring
+M augment F -> TypeError
+M stack F -> TypeError
+M augment M -> [y + w, y + w]
+M stack M -> [y + w, y + w]
+M augment SRm -> [w + y, w + y]
+base M augment SRm -> Symbolic Ring
+M stack SRm -> [w + y, w + y]
+base M stack SRm -> Symbolic Ring
+M augment X -> TypeError
+M stack X -> TypeError
+M augment QQ -> [y + w, 1/2]
+M stack QQ -> [y + w, 1/2]
+M augment ZZ -> [y + w, 3]
+M stack ZZ -> [y + w, 3]
+M augment T -> [y + w, b]
+M stack T -> [y + w, b]
+M augment t -> TypeError
+M stack t -> TypeError
+SRm augment SRs -> [w + y, 1.414213562373095?]
+base SRm augment SRs -> Symbolic Ring
+SRm stack SRs -> [w + y, 1.414213562373095?]
+base SRm stack SRs -> Symbolic Ring
+SRm augment SRq -> [w + y, 1.414213562373095?*I]
+base SRm augment SRq -> Symbolic Ring
+SRm stack SRq -> [w + y, 1.414213562373095?*I]
+base SRm stack SRq -> Symbolic Ring
+SRm augment SR1 -> [w + y, 1]
+base SRm augment SR1 -> Symbolic Ring
+SRm stack SR1 -> [w + y, 1]
+base SRm stack SR1 -> Symbolic Ring
+SRm augment SRpi -> [w + y, pi]
+base SRm augment SRpi -> Symbolic Ring
+SRm stack SRpi -> [w + y, pi]
+base SRm stack SRpi -> Symbolic Ring
+SRm augment SRf -> [w + y, 1/x]
+base SRm augment SRf -> Symbolic Ring
+SRm stack SRf -> [w + y, 1/x]
+base SRm stack SRf -> Symbolic Ring
+SRm augment F -> [w + y, 1/x]
+base SRm augment F -> Symbolic Ring
+SRm stack F -> [w + y, 1/x]
+base SRm stack F -> Symbolic Ring
+SRm augment M -> [w + y, w + y]
+base SRm augment M -> Symbolic Ring
+SRm stack M -> [w + y, w + y]
+base SRm stack M -> Symbolic Ring
+SRm augment SRm -> [w + y, w + y]
+base SRm augment SRm -> Symbolic Ring
+SRm stack SRm -> [w + y, w + y]
+base SRm stack SRm -> Symbolic Ring
+SRm augment X -> [w + y, x]
+base SRm augment X -> Symbolic Ring
+SRm stack X -> [w + y, x]
+base SRm stack X -> Symbolic Ring
+SRm augment RR -> [w + y, 1.00000000000000]
+base SRm augment RR -> Symbolic Ring
+SRm stack RR -> [w + y, 1.00000000000000]
+base SRm stack RR -> Symbolic Ring
+SRm augment RDF -> [w + y, 1.0]
+base SRm augment RDF -> Symbolic Ring
+SRm stack RDF -> [w + y, 1.0]
+base SRm stack RDF -> Symbolic Ring
+SRm augment CC -> [w + y, 1.00000000000000*I]
+base SRm augment CC -> Symbolic Ring
+SRm stack CC -> [w + y, 1.00000000000000*I]
+base SRm stack CC -> Symbolic Ring
+SRm augment QQ -> [w + y, 1/2]
+base SRm augment QQ -> Symbolic Ring
+SRm stack QQ -> [w + y, 1/2]
+base SRm stack QQ -> Symbolic Ring
+SRm augment ZZ -> [w + y, 3]
+base SRm augment ZZ -> Symbolic Ring
+SRm stack ZZ -> [w + y, 3]
+base SRm stack ZZ -> Symbolic Ring
+SRm augment AA -> [w + y, 1.414213562373095?]
+base SRm augment AA -> Symbolic Ring
+SRm stack AA -> [w + y, 1.414213562373095?]
+base SRm stack AA -> Symbolic Ring
+SRm augment QB -> [w + y, I]
+base SRm augment QB -> Symbolic Ring
+SRm stack QB -> [w + y, I]
+base SRm stack QB -> Symbolic Ring
+SRm augment K -> TypeError
+base SRm augment K -> TypeError
+SRm stack K -> TypeError
+base SRm stack K -> TypeError
+SRm augment T -> TypeError
+base SRm augment T -> TypeError
+SRm stack T -> TypeError
+base SRm stack T -> TypeError
+SRm augment G5 -> TypeError
+base SRm augment G5 -> TypeError
+SRm stack G5 -> TypeError
+base SRm stack G5 -> TypeError
+SRm augment t -> [w + y, t]
+base SRm augment t -> Symbolic Ring
+SRm stack t -> [w + y, t]
+base SRm stack t -> Symbolic Ring
+X augment SRs -> [x, 1.414213562373095?]
+base X augment SRs -> Symbolic Ring
+X stack SRs -> [x, 1.414213562373095?]
+base X stack SRs -> Symbolic Ring
+X augment SRq -> [x, 1.414213562373095?*I]
+base X augment SRq -> Symbolic Ring
+X stack SRq -> [x, 1.414213562373095?*I]
+base X stack SRq -> Symbolic Ring
+X augment SRf -> [x, 1/x]
+base X augment SRf -> Symbolic Ring
+X stack SRf -> [x, 1/x]
+base X stack SRf -> Symbolic Ring
+X augment F -> [x, 1/x]
+X stack F -> [x, 1/x]
+X augment M -> TypeError
+X stack M -> TypeError
+X augment SRm -> [x, w + y]
+base X augment SRm -> Symbolic Ring
+X stack SRm -> [x, w + y]
+base X stack SRm -> Symbolic Ring
+RR augment SRs -> [1.00000000000000, 1.414213562373095?]
+base RR augment SRs -> Symbolic Ring
+RR stack SRs -> [1.00000000000000, 1.414213562373095?]
+base RR stack SRs -> Symbolic Ring
+RR augment SRq -> [1.00000000000000, 1.414213562373095?*I]
+base RR augment SRq -> Symbolic Ring
+RR stack SRq -> [1.00000000000000, 1.414213562373095?*I]
+base RR stack SRq -> Symbolic Ring
+RR augment SRf -> [1.00000000000000, 1/x]
+base RR augment SRf -> Symbolic Ring
+RR stack SRf -> [1.00000000000000, 1/x]
+base RR stack SRf -> Symbolic Ring
+RR augment SRm -> [1.00000000000000, w + y]
+base RR augment SRm -> Symbolic Ring
+RR stack SRm -> [1.00000000000000, w + y]
+base RR stack SRm -> Symbolic Ring
+RDF augment SRs -> [1.0, 1.414213562373095?]
+base RDF augment SRs -> Symbolic Ring
+RDF stack SRs -> [1.0, 1.414213562373095?]
+base RDF stack SRs -> Symbolic Ring
+RDF augment SRq -> [1.0, 1.414213562373095?*I]
+base RDF augment SRq -> Symbolic Ring
+RDF stack SRq -> [1.0, 1.414213562373095?*I]
+base RDF stack SRq -> Symbolic Ring
+RDF augment SRf -> [1.0, 1/x]
+base RDF augment SRf -> Symbolic Ring
+RDF stack SRf -> [1.0, 1/x]
+base RDF stack SRf -> Symbolic Ring
+RDF augment SRm -> [1.0, w + y]
+base RDF augment SRm -> Symbolic Ring
+RDF stack SRm -> [1.0, w + y]
+base RDF stack SRm -> Symbolic Ring
+CC augment SRs -> [1.00000000000000*I, 1.414213562373095?]
+base CC augment SRs -> Symbolic Ring
+CC stack SRs -> [1.00000000000000*I, 1.414213562373095?]
+base CC stack SRs -> Symbolic Ring
+CC augment SRq -> [1.00000000000000*I, 1.414213562373095?*I]
+base CC augment SRq -> Symbolic Ring
+CC stack SRq -> [1.00000000000000*I, 1.414213562373095?*I]
+base CC stack SRq -> Symbolic Ring
+CC augment SRf -> [1.00000000000000*I, 1/x]
+base CC augment SRf -> Symbolic Ring
+CC stack SRf -> [1.00000000000000*I, 1/x]
+base CC stack SRf -> Symbolic Ring
+CC augment SRm -> [1.00000000000000*I, w + y]
+base CC augment SRm -> Symbolic Ring
+CC stack SRm -> [1.00000000000000*I, w + y]
+base CC stack SRm -> Symbolic Ring
+QQ augment SRs -> [1/2, 1.414213562373095?]
+base QQ augment SRs -> Symbolic Ring
+QQ stack SRs -> [1/2, 1.414213562373095?]
+base QQ stack SRs -> Symbolic Ring
+QQ augment SRq -> [1/2, 1.414213562373095?*I]
+base QQ augment SRq -> Symbolic Ring
+QQ stack SRq -> [1/2, 1.414213562373095?*I]
+base QQ stack SRq -> Symbolic Ring
+QQ augment SRf -> [1/2, 1/x]
+base QQ augment SRf -> Symbolic Ring
+QQ stack SRf -> [1/2, 1/x]
+base QQ stack SRf -> Symbolic Ring
+QQ augment F -> [1/2, 1/x]
+QQ stack F -> [1/2, 1/x]
+QQ augment M -> [1/2, y + w]
+QQ stack M -> [1/2, y + w]
+QQ augment SRm -> [1/2, w + y]
+base QQ augment SRm -> Symbolic Ring
+QQ stack SRm -> [1/2, w + y]
+base QQ stack SRm -> Symbolic Ring
+ZZ stack SRs -> [3, 1.414213562373095?]
+base ZZ stack SRs -> Symbolic Ring
+ZZ stack SRq -> [3, 1.414213562373095?*I]
+base ZZ stack SRq -> Symbolic Ring
+ZZ stack SRf -> [3, 1/x]
+base ZZ stack SRf -> Symbolic Ring
+ZZ stack F -> [3, 1/x]
+ZZ stack M -> [3, y + w]
+ZZ stack SRm -> [3, w + y]
+base ZZ stack SRm -> Symbolic Ring
+AA augment SRs -> [1.414213562373095?, 1.414213562373095?]
+base AA augment SRs -> Symbolic Ring
+AA stack SRs -> [1.414213562373095?, 1.414213562373095?]
+base AA stack SRs -> Symbolic Ring
+AA augment SRq -> [1.414213562373095?, 1.414213562373095?*I]
+base AA augment SRq -> Symbolic Ring
+AA stack SRq -> [1.414213562373095?, 1.414213562373095?*I]
+base AA stack SRq -> Symbolic Ring
+AA augment SRf -> [1.414213562373095?, 1/x]
+base AA augment SRf -> Symbolic Ring
+AA stack SRf -> [1.414213562373095?, 1/x]
+base AA stack SRf -> Symbolic Ring
+AA augment F -> [1.414213562373095?, 1/x]
+AA stack F -> [1.414213562373095?, 1/x]
+AA augment SRm -> [1.414213562373095?, w + y]
+base AA augment SRm -> Symbolic Ring
+AA stack SRm -> [1.414213562373095?, w + y]
+base AA stack SRm -> Symbolic Ring
+QB augment SRs -> [I, 1.414213562373095?]
+base QB augment SRs -> Symbolic Ring
+QB stack SRs -> [I, 1.414213562373095?]
+base QB stack SRs -> Symbolic Ring
+QB augment SRq -> [I, 1.414213562373095?*I]
+base QB augment SRq -> Symbolic Ring
+QB stack SRq -> [I, 1.414213562373095?*I]
+base QB stack SRq -> Symbolic Ring
+QB augment SRf -> [I, 1/x]
+base QB augment SRf -> Symbolic Ring
+QB stack SRf -> [I, 1/x]
+base QB stack SRf -> Symbolic Ring
+QB augment F -> [I, 1/x]
+QB stack F -> [I, 1/x]
+QB augment SRm -> [I, w + y]
+base QB augment SRm -> Symbolic Ring
+QB stack SRm -> [I, w + y]
+base QB stack SRm -> Symbolic Ring
+K augment SRs -> TypeError
+base K augment SRs -> TypeError
+K stack SRs -> TypeError
+base K stack SRs -> TypeError
+K augment SRq -> TypeError
+base K augment SRq -> TypeError
+K stack SRq -> TypeError
+base K stack SRq -> TypeError
+K augment SRf -> TypeError
+base K augment SRf -> TypeError
+K stack SRf -> TypeError
+base K stack SRf -> TypeError
+K augment SRm -> TypeError
+base K augment SRm -> TypeError
+K stack SRm -> TypeError
+base K stack SRm -> TypeError
+T augment SRs -> TypeError
+base T augment SRs -> TypeError
+T stack SRs -> TypeError
+base T stack SRs -> TypeError
+T augment SRq -> TypeError
+base T augment SRq -> TypeError
+T stack SRq -> TypeError
+base T stack SRq -> TypeError
+T augment SRf -> TypeError
+base T augment SRf -> TypeError
+T stack SRf -> TypeError
+base T stack SRf -> TypeError
+T augment M -> [b, y + w]
+T stack M -> [b, y + w]
+T augment SRm -> TypeError
+base T augment SRm -> TypeError
+T stack SRm -> TypeError
+base T stack SRm -> TypeError
+G5 augment SRs -> TypeError
+base G5 augment SRs -> TypeError
+G5 stack SRs -> TypeError
+base G5 stack SRs -> TypeError
+G5 augment SRq -> TypeError
+base G5 augment SRq -> TypeError
+G5 stack SRq -> TypeError
+base G5 stack SRq -> TypeError
+G5 augment SRf -> TypeError
+base G5 augment SRf -> TypeError
+G5 stack SRf -> TypeError
+base G5 stack SRf -> TypeError
+G5 augment F -> TypeError
+G5 stack F -> TypeError
+G5 augment SRm -> TypeError
+base G5 augment SRm -> TypeError
+G5 stack SRm -> TypeError
+base G5 stack SRm -> TypeError
+t augment SRs -> [t, 1.414213562373095?]
+base t augment SRs -> Symbolic Ring
+t stack SRs -> [t, 1.414213562373095?]
+base t stack SRs -> Symbolic Ring
+t augment SRq -> [t, 1.414213562373095?*I]
+base t augment SRq -> Symbolic Ring
+t stack SRq -> [t, 1.414213562373095?*I]
+base t stack SRq -> Symbolic Ring
+t augment SRf -> [t, 1/x]
+base t augment SRf -> Symbolic Ring
+t stack SRf -> [t, 1/x]
+base t stack SRf -> Symbolic Ring
+t augment F -> TypeError
+t stack F -> TypeError
+t augment M -> TypeError
+t stack M -> TypeError
+t augment SRm -> [t, w + y]
+base t augment SRm -> Symbolic Ring
+t stack SRm -> [t, w + y]
+base t stack SRm -> Symbolic Ring
+L(matrix(SR,[[s2]])+matrix(RR,[[1]])) -> [2.41421356237309]
+L(matrix(SR,[[s2]])*matrix(QQ,[[1/2]])) -> [0.7071067811865475?]
+B(matrix(SR,[[s2]])*matrix(QQ,[[1/2]])) -> Symbolic Ring
+B(vector(SR,[s2])) -> Symbolic Ring
+B(vector(SR,[s2])+vector(QQ,[1])) -> Symbolic Ring
+B(matrix(SR,[[s2]])^2) -> Symbolic Ring
+B(matrix(SR,[[s2]])*2) -> Symbolic Ring
+B(-matrix(SR,[[s2]])) -> Symbolic Ring
+B(matrix(SR,[[s2]]).transpose()) -> Symbolic Ring
+B(matrix([[s2]])) -> Algebraic Real Field
+B(matrix([[s2,1]])) -> Algebraic Real Field
+L(matrix([[y+w,1]]).stack(matrix(QQ,[[1/2,1]]))) -> [y + w, 1, 1/2, 1]
+matrix([[y+w,1]]).stack(matrix(QQ,[[1/2,1]])).det() -> y + w - 1/2
+B(matrix(SR,[[s2]]).change_ring(RR)) -> Real Field with 53 bits of precision
+L(matrix([[X]]).augment(vector(QQ,[1]))) -> [x, 1]
+B(matrix([[s2]]).augment(matrix(RR,[[1]]))) -> Real Field with 53 bits of precision
+B(matrix([[s2,1/2]])) -> Algebraic Real Field
+B(matrix([[s2,qi]])) -> Algebraic Field
+B(vector([s2,1])) -> Algebraic Real Field
+vector([s2,1])*vector([s2,1]) -> 3.000000000000000?
+matrix([[s2,1],[1,s2]]).det() -> 1.000000000000000?
+B(matrix([[s2,pi]])) -> Symbolic Ring
+matrix([[s2,pi]]) -> [1.414213562373095?                 pi]
+matrix([[X,s2]]) -> [                 x 1.414213562373095?]
+matrix(2,2,[s2,0,0,1]) -> [1.414213562373095?                  0];[                 0                  1]
+matrix(1,2,{(0,0):s2}) -> [1.414213562373095?                  0]
+B(diagonal_matrix([s2,1])) -> Algebraic Real Field
+matrix([[s2,1],[1,s2]]).rank() -> 2
+matrix([[s2,1],[1,s2]])*matrix(QQ,[[1/2],[1]]) -> [1.707106781186548?];[1.914213562373095?]
+matrix([[s2,1],[2,s2]]).kernel().dimension() -> 1
+vector([s2,1]).norm() -> 1.732050807568878?
+matrix([vector([s2,1]),vector([1,2])]) -> [1.414213562373095?                  1];[                 1                  2]
+vector([1,s2])+vector([1,2]) -> (2, 3.414213562373095?)
+2*vector([1,s2]) -> (2, 2.828427124746190?)
