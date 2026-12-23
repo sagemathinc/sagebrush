@@ -565,11 +565,14 @@ def _split_lines(t):
 
 
 def _file_place(f):
-    """Where an open file of io's own classes or open()'s is, None for any other or one that can't be moved"""
+    """Where an open file of io's own classes or open()'s is, None for any other or one that can't be moved, or opened to
+    append (its reads begin at its end)"""
     import io, sys
     files = sys.modules.get("_pyjs_open")
     kind = type(f)
     if kind is not io.BytesIO and kind is not io.StringIO and (files is None or kind is not files.BinaryFile and kind is not files.TextFile):
+        return None
+    if "a" in getattr(f, "mode", ""):
         return None
     try:
         at = f.tell()
@@ -956,7 +959,7 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             warnings.warn(np._ConversionWarning(msg), stacklevel=2)
     if skip_footer > 0:
         kept = kept[:-skip_footer]
-    if not kept:
+    if not kept and not errors:
         # (no data at all: NumPy's warning; data all in the footer: none)
         if not found:
             import warnings

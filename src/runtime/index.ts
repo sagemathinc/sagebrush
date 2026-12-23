@@ -1174,7 +1174,7 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
       const write = fout === B.stdout ? (s: any) => B.stdout.write(String(s)) : Obj.getattr(fout, "write");
       // (a str subclass's instance from __str__ is written as it is)
       const text = Obj.callObj(T.str, [args[0]]);
-      if (fout === B.stdout) write(F.str(text));
+      if (fout === B.stdout) write(Obj.unbox(text));
       else Obj.callObj(write, [text]);
     }
     if (fout === B.stdout) B.stdout.flush();

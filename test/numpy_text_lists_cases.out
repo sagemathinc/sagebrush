@@ -195,2023 +195,2043 @@
 "dtype 'i\\xa04'" -> "TypeError: data type 'i\\xa04' not understood"
 == what is read, and how often
 "loadtxt ['bad\\n', '2\\n'] {} iter" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left ['2\n'] 
+   left ['2\n'] -
 "loadtxt ['bad\\n', '2\\n'] {} counted" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
    left ['2\n'] 1
 "loadtxt ['bad\\n', '2\\n'] {} StringIO" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['bad\\n', '2\\n'] {} BytesIO" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left b'2\n' 
+   left b'2\n' -
 "loadtxt ['bad\\n', '2\\n'] {} file" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['bad\\n', '2\\n'] {} bytes file" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left b'2\n' 
+   left b'2\n' -
 "loadtxt ['bad\\n', '2\\n'] {} from line 2" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 1} iter" -> '() float64 2.0'
-   left [] 
+   left [] -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 1} counted" -> '() float64 2.0'
    left [] 1
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 1} StringIO" -> '() float64 2.0'
-   left '' 
+   left '' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 1} BytesIO" -> '() float64 2.0'
-   left b'' 
+   left b'' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 1} file" -> '() float64 2.0'
-   left '' 
+   left '' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 1} bytes file" -> '() float64 2.0'
-   left b'' 
+   left b'' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 1} from line 2" -> '() float64 2.0'
-   left '' 
+   left '' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['bad\\n', '2\\n'] {'skiprows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 0} iter" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left ['2\n'] 
+   left ['2\n'] -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 0} counted" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
    left ['2\n'] 1
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 0} StringIO" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 0} BytesIO" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left b'2\n' 
+   left b'2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 0} file" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 0} bytes file" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left b'2\n' 
+   left b'2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 0} from line 2" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 1} iter" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left ['2\n'] 
+   left ['2\n'] -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 1} counted" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
    left ['2\n'] 1
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 1} StringIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 1} BytesIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'2\n' 
+   left b'2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 1} file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 1} bytes file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'2\n' 
+   left b'2\n' -
 "loadtxt ['bad\\n', '2\\n'] {'usecols': 1} from line 2" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '2\n' 
+   left '2\n' -
 "genfromtxt ['bad\\n', '2\\n'] {} iter" -> '(2,) float64 [nan, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {} counted" -> '(2,) float64 [nan, 2.0]'
    left [] 2
 "genfromtxt ['bad\\n', '2\\n'] {} StringIO" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {} BytesIO" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {} file" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {} bytes file" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {} from line 2" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1} iter" -> '() float64 nan'
-   left ['2\n'] 
+   left ['2\n'] -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1} counted" -> '() float64 nan'
    left ['2\n'] 1
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1} StringIO" -> '() float64 nan'
-   left '2\n' 
+   left '2\n' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1} BytesIO" -> '() float64 nan'
-   left b'2\n' 
+   left b'2\n' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1} file" -> '() float64 nan'
-   left '2\n' 
+   left '2\n' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1} bytes file" -> '() float64 nan'
-   left b'2\n' 
+   left b'2\n' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1} from line 2" -> '() float64 nan'
-   left '2\n' 
+   left '2\n' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} iter" -> '(2,) float64 [nan, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} counted" -> '(2,) float64 [nan, 2.0]'
    left [] 2
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} StringIO" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} BytesIO" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} file" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} bytes file" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} from line 2" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'invalid_raise': False} iter" -> '(2,) float64 [nan, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {'invalid_raise': False} counted" -> '(2,) float64 [nan, 2.0]'
    left [] 2
 "genfromtxt ['bad\\n', '2\\n'] {'invalid_raise': False} StringIO" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'invalid_raise': False} BytesIO" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'invalid_raise': False} file" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'invalid_raise': False} bytes file" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'invalid_raise': False} from line 2" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 1} iter" -> '() float64 nan'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 1} counted" -> '() float64 nan'
    left [] 2
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 1} StringIO" -> '() float64 nan'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 1} BytesIO" -> '() float64 nan'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 1} file" -> '() float64 nan'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 1} bytes file" -> '() float64 nan'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 1} from line 2" -> '() float64 nan'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} iter" -> '(0,) float64 []'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} counted" -> '(0,) float64 []'
    left [] 2
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} StringIO" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} BytesIO" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} file" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} bytes file" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} from line 2" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} iter" -> '() float64 2.0'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} counted" -> '() float64 2.0'
    left [] 1
 "genfromtxt ['bad\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} StringIO" -> '() float64 2.0'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} BytesIO" -> '() float64 2.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} file" -> '() float64 2.0'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} bytes file" -> '() float64 2.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} from line 2" -> '() float64 2.0'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
    left [] 2
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': 1} file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} iter" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} counted" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} StringIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} BytesIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} bytes file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} from line 2" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1.5} iter" -> '(2,) float64 [nan, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1.5} counted" -> '(2,) float64 [nan, 2.0]'
    left [] 2
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1.5} StringIO" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1.5} BytesIO" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1.5} file" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1.5} bytes file" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 1.5} from line 2" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 9} iter" -> '(2,) float64 [nan, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 9} counted" -> '(2,) float64 [nan, 2.0]'
    left [] 2
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 9} StringIO" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 9} BytesIO" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 9} file" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 9} bytes file" -> '(2,) float64 [nan, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['bad\\n', '2\\n'] {'max_rows': 9} from line 2" -> '(2,) float64 [nan, 2.0]'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {} iter" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left ['3\n'] 
+   left ['3\n'] -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {} counted" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
    left ['3\n'] 1
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {} StringIO" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {} BytesIO" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left b'3\n' 
+   left b'3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {} file" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {} bytes file" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left b'3\n' 
+   left b'3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {} from line 2" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 1} iter" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left ['3\n'] 
+   left ['3\n'] -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 1} counted" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
    left ['3\n'] 1
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 1} StringIO" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 1} BytesIO" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left b'3\n' 
+   left b'3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 1} file" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 1} bytes file" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left b'3\n' 
+   left b'3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 1} from line 2" -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'skiprows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 0} iter" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left ['3\n'] 
+   left ['3\n'] -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 0} counted" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
    left ['3\n'] 1
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 0} StringIO" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 0} BytesIO" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left b'3\n' 
+   left b'3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 0} file" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 0} bytes file" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left b'3\n' 
+   left b'3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 0} from line 2" -> "ValueError: could not convert string 'bad' to float64 at row 1, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} iter" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left ['bad\n', '3\n'] 
+   left ['bad\n', '3\n'] -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} counted" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
    left ['bad\n', '3\n'] 1
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} StringIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left 'bad\n3\n' 
+   left 'bad\n3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} BytesIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'bad\n3\n' 
+   left b'bad\n3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left 'bad\n3\n' 
+   left 'bad\n3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} bytes file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'bad\n3\n' 
+   left b'bad\n3\n' -
 "loadtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} from line 2" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left 'bad\n3\n' 
+   left 'bad\n3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {} iter" -> '(3,) float64 [1.0, nan, 3.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {} counted" -> '(3,) float64 [1.0, nan, 3.0]'
    left [] 2
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {} StringIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {} BytesIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {} file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {} bytes file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {} from line 2" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1} iter" -> '() float64 1.0'
-   left ['bad\n', '3\n'] 
+   left ['bad\n', '3\n'] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1} counted" -> '() float64 1.0'
    left ['bad\n', '3\n'] 1
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1} StringIO" -> '() float64 1.0'
-   left 'bad\n3\n' 
+   left 'bad\n3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1} BytesIO" -> '() float64 1.0'
-   left b'bad\n3\n' 
+   left b'bad\n3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1} file" -> '() float64 1.0'
-   left 'bad\n3\n' 
+   left 'bad\n3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1} bytes file" -> '() float64 1.0'
-   left b'bad\n3\n' 
+   left b'bad\n3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1} from line 2" -> '() float64 1.0'
-   left 'bad\n3\n' 
+   left 'bad\n3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 2, 'invalid_raise': False} iter" -> '(2,) float64 [1.0, nan]'
-   left ['3\n'] 
+   left ['3\n'] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 2, 'invalid_raise': False} counted" -> '(2,) float64 [1.0, nan]'
    left ['3\n'] 2
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 2, 'invalid_raise': False} StringIO" -> '(2,) float64 [1.0, nan]'
-   left '3\n' 
+   left '3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 2, 'invalid_raise': False} BytesIO" -> '(2,) float64 [1.0, nan]'
-   left b'3\n' 
+   left b'3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 2, 'invalid_raise': False} file" -> '(2,) float64 [1.0, nan]'
-   left '3\n' 
+   left '3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 2, 'invalid_raise': False} bytes file" -> '(2,) float64 [1.0, nan]'
-   left b'3\n' 
+   left b'3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 2, 'invalid_raise': False} from line 2" -> '(2,) float64 [1.0, nan]'
-   left '3\n' 
+   left '3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'invalid_raise': False} iter" -> '(3,) float64 [1.0, nan, 3.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'invalid_raise': False} counted" -> '(3,) float64 [1.0, nan, 3.0]'
    left [] 2
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'invalid_raise': False} StringIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'invalid_raise': False} BytesIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'invalid_raise': False} file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'invalid_raise': False} bytes file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'invalid_raise': False} from line 2" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 1} iter" -> '(2,) float64 [1.0, nan]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 1} counted" -> '(2,) float64 [1.0, nan]'
    left [] 2
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 1} StringIO" -> '(2,) float64 [1.0, nan]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 1} BytesIO" -> '(2,) float64 [1.0, nan]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 1} file" -> '(2,) float64 [1.0, nan]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 1} bytes file" -> '(2,) float64 [1.0, nan]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 1} from line 2" -> '(2,) float64 [1.0, nan]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 2, 'invalid_raise': False} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 2, 'invalid_raise': False} counted" -> '() float64 1.0'
    left [] 2
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 2, 'invalid_raise': False} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 2, 'invalid_raise': False} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 2, 'invalid_raise': False} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 2, 'invalid_raise': False} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_footer': 2, 'invalid_raise': False} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_header': 1, 'max_rows': 1} iter" -> '() float64 nan'
-   left ['3\n'] 
+   left ['3\n'] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_header': 1, 'max_rows': 1} counted" -> '() float64 nan'
    left ['3\n'] 1
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_header': 1, 'max_rows': 1} StringIO" -> '() float64 nan'
-   left '3\n' 
+   left '3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_header': 1, 'max_rows': 1} BytesIO" -> '() float64 nan'
-   left b'3\n' 
+   left b'3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_header': 1, 'max_rows': 1} file" -> '() float64 nan'
-   left '3\n' 
+   left '3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_header': 1, 'max_rows': 1} bytes file" -> '() float64 nan'
-   left b'3\n' 
+   left b'3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'skip_header': 1, 'max_rows': 1} from line 2" -> '() float64 nan'
-   left '3\n' 
+   left '3\n' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
    left [] 2
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': (0, 1), 'invalid_raise': False} iter" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': (0, 1), 'invalid_raise': False} counted" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': (0, 1), 'invalid_raise': False} StringIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': (0, 1), 'invalid_raise': False} BytesIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': (0, 1), 'invalid_raise': False} file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': (0, 1), 'invalid_raise': False} bytes file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'usecols': (0, 1), 'invalid_raise': False} from line 2" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1.5} iter" -> '(3,) float64 [1.0, nan, 3.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1.5} counted" -> '(3,) float64 [1.0, nan, 3.0]'
    left [] 2
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1.5} StringIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1.5} BytesIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1.5} file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1.5} bytes file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 1.5} from line 2" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 9} iter" -> '(3,) float64 [1.0, nan, 3.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 9} counted" -> '(3,) float64 [1.0, nan, 3.0]'
    left [] 2
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 9} StringIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 9} BytesIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 9} file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 9} bytes file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', 'bad\\n', '3\\n'] {'max_rows': 9} from line 2" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} iter" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left ['4 5\n', '6 7\n'] 
+   left ['4 5\n', '6 7\n'] -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} counted" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
    left ['4 5\n', '6 7\n'] 1
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} StringIO" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left '4 5\n6 7\n' 
+   left '4 5\n6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} BytesIO" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left b'4 5\n6 7\n' 
+   left b'4 5\n6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} file" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left '4 5\n6 7\n' 
+   left '4 5\n6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} bytes file" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left b'4 5\n6 7\n' 
+   left b'4 5\n6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} from line 2" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left '4 5\n6 7\n' 
+   left '4 5\n6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 1} iter" -> 'ValueError: the number of columns changed from 1 to 2 at row 2; use `usecols` to select a subset and avoid this error'
-   left ['6 7\n'] 
+   left ['6 7\n'] -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 1} counted" -> 'ValueError: the number of columns changed from 1 to 2 at row 2; use `usecols` to select a subset and avoid this error'
    left ['6 7\n'] 1
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 1} StringIO" -> 'ValueError: the number of columns changed from 1 to 2 at row 2; use `usecols` to select a subset and avoid this error'
-   left '6 7\n' 
+   left '6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 1} BytesIO" -> 'ValueError: the number of columns changed from 1 to 2 at row 2; use `usecols` to select a subset and avoid this error'
-   left b'6 7\n' 
+   left b'6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 1} file" -> 'ValueError: the number of columns changed from 1 to 2 at row 2; use `usecols` to select a subset and avoid this error'
-   left '6 7\n' 
+   left '6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 1} bytes file" -> 'ValueError: the number of columns changed from 1 to 2 at row 2; use `usecols` to select a subset and avoid this error'
-   left b'6 7\n' 
+   left b'6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 1} from line 2" -> 'ValueError: the number of columns changed from 1 to 2 at row 2; use `usecols` to select a subset and avoid this error'
-   left '6 7\n' 
+   left '6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skiprows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 0} iter" -> '(4,) float64 [1.0, 3.0, 4.0, 6.0]'
-   left [] 
+   left [] -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 0} counted" -> '(4,) float64 [1.0, 3.0, 4.0, 6.0]'
    left [] 1
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 0} StringIO" -> '(4,) float64 [1.0, 3.0, 4.0, 6.0]'
-   left '' 
+   left '' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 0} BytesIO" -> '(4,) float64 [1.0, 3.0, 4.0, 6.0]'
-   left b'' 
+   left b'' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 0} file" -> '(4,) float64 [1.0, 3.0, 4.0, 6.0]'
-   left '' 
+   left '' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 0} bytes file" -> '(4,) float64 [1.0, 3.0, 4.0, 6.0]'
-   left b'' 
+   left b'' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 0} from line 2" -> '(4,) float64 [1.0, 3.0, 4.0, 6.0]'
-   left '' 
+   left '' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} iter" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left ['4 5\n', '6 7\n'] 
+   left ['4 5\n', '6 7\n'] -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} counted" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
    left ['4 5\n', '6 7\n'] 1
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} StringIO" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left '4 5\n6 7\n' 
+   left '4 5\n6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} BytesIO" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left b'4 5\n6 7\n' 
+   left b'4 5\n6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} file" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left '4 5\n6 7\n' 
+   left '4 5\n6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} bytes file" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left b'4 5\n6 7\n' 
+   left b'4 5\n6 7\n' -
 "loadtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} from line 2" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left '4 5\n6 7\n' 
+   left '4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1} iter" -> '(2,) float64 [1.0, 2.0]'
-   left ['3\n', '4 5\n', '6 7\n'] 
+   left ['3\n', '4 5\n', '6 7\n'] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1} counted" -> '(2,) float64 [1.0, 2.0]'
    left ['3\n', '4 5\n', '6 7\n'] 1
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '3\n4 5\n6 7\n' 
+   left '3\n4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'3\n4 5\n6 7\n' 
+   left b'3\n4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1} file" -> '(2,) float64 [1.0, 2.0]'
-   left '3\n4 5\n6 7\n' 
+   left '3\n4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'3\n4 5\n6 7\n' 
+   left b'3\n4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '3\n4 5\n6 7\n' 
+   left '3\n4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 2, 'invalid_raise': False} iter" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left ['6 7\n'] 
+   left ['6 7\n'] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 2, 'invalid_raise': False} counted" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left ['6 7\n'] 2
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 2, 'invalid_raise': False} StringIO" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '6 7\n' 
+   left '6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 2, 'invalid_raise': False} BytesIO" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'6 7\n' 
+   left b'6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 2, 'invalid_raise': False} file" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '6 7\n' 
+   left '6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 2, 'invalid_raise': False} bytes file" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'6 7\n' 
+   left b'6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 2, 'invalid_raise': False} from line 2" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '6 7\n' 
+   left '6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'invalid_raise': False} iter" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'invalid_raise': False} counted" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'invalid_raise': False} StringIO" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'invalid_raise': False} BytesIO" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'invalid_raise': False} file" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'invalid_raise': False} bytes file" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'invalid_raise': False} from line 2" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 1} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 2, 'invalid_raise': False} iter" -> '(2,) float64 [1.0, 2.0]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 2, 'invalid_raise': False} counted" -> '(2,) float64 [1.0, 2.0]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 2, 'invalid_raise': False} StringIO" -> '(2,) float64 [1.0, 2.0]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 2, 'invalid_raise': False} BytesIO" -> '(2,) float64 [1.0, 2.0]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 2, 'invalid_raise': False} file" -> '(2,) float64 [1.0, 2.0]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 2, 'invalid_raise': False} bytes file" -> '(2,) float64 [1.0, 2.0]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_footer': 2, 'invalid_raise': False} from line 2" -> '(2,) float64 [1.0, 2.0]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_header': 1, 'max_rows': 1} iter" -> '() float64 3.0'
-   left ['4 5\n', '6 7\n'] 
+   left ['4 5\n', '6 7\n'] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_header': 1, 'max_rows': 1} counted" -> '() float64 3.0'
    left ['4 5\n', '6 7\n'] 1
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_header': 1, 'max_rows': 1} StringIO" -> '() float64 3.0'
-   left '4 5\n6 7\n' 
+   left '4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_header': 1, 'max_rows': 1} BytesIO" -> '() float64 3.0'
-   left b'4 5\n6 7\n' 
+   left b'4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_header': 1, 'max_rows': 1} file" -> '() float64 3.0'
-   left '4 5\n6 7\n' 
+   left '4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_header': 1, 'max_rows': 1} bytes file" -> '() float64 3.0'
-   left b'4 5\n6 7\n' 
+   left b'4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'skip_header': 1, 'max_rows': 1} from line 2" -> '() float64 3.0'
-   left '4 5\n6 7\n' 
+   left '4 5\n6 7\n' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left [] 
+   left [] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
    left [] 2
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': (0, 1), 'invalid_raise': False} iter" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': (0, 1), 'invalid_raise': False} counted" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': (0, 1), 'invalid_raise': False} StringIO" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': (0, 1), 'invalid_raise': False} BytesIO" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': (0, 1), 'invalid_raise': False} file" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': (0, 1), 'invalid_raise': False} bytes file" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'usecols': (0, 1), 'invalid_raise': False} from line 2" -> '(3, 2) float64 [[1.0, 2.0], [4.0, 5.0], [6.0, 7.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1.5} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1.5} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1.5} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1.5} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1.5} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1.5} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 1.5} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 9} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 9} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 9} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 9} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 9} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 9} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1 2\\n', '3\\n', '4 5\\n', '6 7\\n'] {'max_rows': 9} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {} iter" -> '(2,) float64 [1.0, 2.0]'
-   left [] 
+   left [] -
 "loadtxt ['1\\n', '2\\n'] {} counted" -> '(2,) float64 [1.0, 2.0]'
    left [] 1
 "loadtxt ['1\\n', '2\\n'] {} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', '2\\n'] {} file" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', '2\\n'] {} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 1} iter" -> '() float64 2.0'
-   left [] 
+   left [] -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 1} counted" -> '() float64 2.0'
    left [] 1
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 1} StringIO" -> '() float64 2.0'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 1} BytesIO" -> '() float64 2.0'
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 1} file" -> '() float64 2.0'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 1} bytes file" -> '() float64 2.0'
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 1} from line 2" -> '() float64 2.0'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', '2\\n'] {'skiprows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 0} iter" -> '(2,) float64 [1.0, 2.0]'
-   left [] 
+   left [] -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 0} counted" -> '(2,) float64 [1.0, 2.0]'
    left [] 1
 "loadtxt ['1\\n', '2\\n'] {'usecols': 0} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 0} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 0} file" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 0} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 0} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 1} iter" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left ['2\n'] 
+   left ['2\n'] -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 1} counted" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
    left ['2\n'] 1
 "loadtxt ['1\\n', '2\\n'] {'usecols': 1} StringIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 1} BytesIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'2\n' 
+   left b'2\n' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 1} file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '2\n' 
+   left '2\n' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 1} bytes file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'2\n' 
+   left b'2\n' -
 "loadtxt ['1\\n', '2\\n'] {'usecols': 1} from line 2" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '2\n' 
+   left '2\n' -
 "genfromtxt ['1\\n', '2\\n'] {} iter" -> '(2,) float64 [1.0, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {} counted" -> '(2,) float64 [1.0, 2.0]'
    left [] 2
 "genfromtxt ['1\\n', '2\\n'] {} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {} file" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1} iter" -> '() float64 1.0'
-   left ['2\n'] 
+   left ['2\n'] -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1} counted" -> '() float64 1.0'
    left ['2\n'] 1
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1} StringIO" -> '() float64 1.0'
-   left '2\n' 
+   left '2\n' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1} BytesIO" -> '() float64 1.0'
-   left b'2\n' 
+   left b'2\n' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1} file" -> '() float64 1.0'
-   left '2\n' 
+   left '2\n' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1} bytes file" -> '() float64 1.0'
-   left b'2\n' 
+   left b'2\n' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1} from line 2" -> '() float64 1.0'
-   left '2\n' 
+   left '2\n' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} iter" -> '(2,) float64 [1.0, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} counted" -> '(2,) float64 [1.0, 2.0]'
    left [] 2
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} file" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 2, 'invalid_raise': False} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'invalid_raise': False} iter" -> '(2,) float64 [1.0, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {'invalid_raise': False} counted" -> '(2,) float64 [1.0, 2.0]'
    left [] 2
 "genfromtxt ['1\\n', '2\\n'] {'invalid_raise': False} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'invalid_raise': False} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'invalid_raise': False} file" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'invalid_raise': False} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'invalid_raise': False} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 1} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 1} counted" -> '() float64 1.0'
    left [] 2
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 1} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 1} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 1} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 1} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 1} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} iter" -> '(0,) float64 []'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} counted" -> '(0,) float64 []'
    left [] 2
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} StringIO" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} BytesIO" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} file" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} bytes file" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_footer': 2, 'invalid_raise': False} from line 2" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} iter" -> '() float64 2.0'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} counted" -> '() float64 2.0'
    left [] 1
 "genfromtxt ['1\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} StringIO" -> '() float64 2.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} BytesIO" -> '() float64 2.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} file" -> '() float64 2.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} bytes file" -> '() float64 2.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'skip_header': 1, 'max_rows': 1} from line 2" -> '() float64 2.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
    left [] 2
 "genfromtxt ['1\\n', '2\\n'] {'usecols': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': 1} file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} iter" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} counted" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} StringIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} BytesIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} bytes file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'usecols': (0, 1), 'invalid_raise': False} from line 2" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1.5} iter" -> '(2,) float64 [1.0, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1.5} counted" -> '(2,) float64 [1.0, 2.0]'
    left [] 2
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1.5} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1.5} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1.5} file" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1.5} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 1.5} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 9} iter" -> '(2,) float64 [1.0, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 9} counted" -> '(2,) float64 [1.0, 2.0]'
    left [] 2
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 9} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 9} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 9} file" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 9} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\n', '2\\n'] {'max_rows': 9} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} iter" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left ['4 5'] 
+   left ['4 5'] -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} counted" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
    left ['4 5'] 1
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} StringIO" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left '4 5' 
+   left '4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} BytesIO" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left b'4 5' 
+   left b'4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} file" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left '4 5' 
+   left '4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} bytes file" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left b'4 5' 
+   left b'4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} from line 2" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left '4 5' 
+   left '4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 1} iter" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left ['4 5'] 
+   left ['4 5'] -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 1} counted" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
    left ['4 5'] 1
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 1} StringIO" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left '4 5' 
+   left '4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 1} BytesIO" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left b'4 5' 
+   left b'4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 1} file" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left '4 5' 
+   left '4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 1} bytes file" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left b'4 5' 
+   left b'4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 1} from line 2" -> 'ValueError: the number of columns changed from 2 to 1 at row 2; use `usecols` to select a subset and avoid this error'
-   left '4 5' 
+   left '4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skiprows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 0} iter" -> '(3,) float64 [1.0, 3.0, 4.0]'
-   left [] 
+   left [] -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 0} counted" -> '(3,) float64 [1.0, 3.0, 4.0]'
    left [] 1
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 0} StringIO" -> '(3,) float64 [1.0, 3.0, 4.0]'
-   left '' 
+   left '' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 0} BytesIO" -> '(3,) float64 [1.0, 3.0, 4.0]'
-   left b'' 
+   left b'' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 0} file" -> '(3,) float64 [1.0, 3.0, 4.0]'
-   left '' 
+   left '' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 0} bytes file" -> '(3,) float64 [1.0, 3.0, 4.0]'
-   left b'' 
+   left b'' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 0} from line 2" -> '(3,) float64 [1.0, 3.0, 4.0]'
-   left '' 
+   left '' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} iter" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left ['4 5'] 
+   left ['4 5'] -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} counted" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
    left ['4 5'] 1
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} StringIO" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left '4 5' 
+   left '4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} BytesIO" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left b'4 5' 
+   left b'4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} file" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left '4 5' 
+   left '4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} bytes file" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left b'4 5' 
+   left b'4 5' -
 "loadtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} from line 2" -> 'ValueError: invalid column index 1 at row 2 with 1 columns'
-   left '4 5' 
+   left '4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1} iter" -> '(2,) float64 [1.0, 2.0]'
-   left ['3\n', '4 5'] 
+   left ['3\n', '4 5'] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1} counted" -> '(2,) float64 [1.0, 2.0]'
    left ['3\n', '4 5'] 1
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '3\n4 5' 
+   left '3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'3\n4 5' 
+   left b'3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1} file" -> '(2,) float64 [1.0, 2.0]'
-   left '3\n4 5' 
+   left '3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'3\n4 5' 
+   left b'3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '3\n4 5' 
+   left '3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 2, 'invalid_raise': False} iter" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 2, 'invalid_raise': False} counted" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 2, 'invalid_raise': False} StringIO" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 2, 'invalid_raise': False} BytesIO" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 2, 'invalid_raise': False} file" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 2, 'invalid_raise': False} bytes file" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 2, 'invalid_raise': False} from line 2" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'invalid_raise': False} iter" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'invalid_raise': False} counted" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'invalid_raise': False} StringIO" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'invalid_raise': False} BytesIO" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'invalid_raise': False} file" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'invalid_raise': False} bytes file" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'invalid_raise': False} from line 2" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 1} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 2, 'invalid_raise': False} iter" -> '(2,) float64 [1.0, 2.0]'
-   left [] 
+   left [] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 2, 'invalid_raise': False} counted" -> '(2,) float64 [1.0, 2.0]'
    left [] 2
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 2, 'invalid_raise': False} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 2, 'invalid_raise': False} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 2, 'invalid_raise': False} file" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 2, 'invalid_raise': False} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_footer': 2, 'invalid_raise': False} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_header': 1, 'max_rows': 1} iter" -> '(2,) float64 [1.0, 2.0]'
-   left ['3\n', '4 5'] 
+   left ['3\n', '4 5'] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_header': 1, 'max_rows': 1} counted" -> '(2,) float64 [1.0, 2.0]'
    left ['3\n', '4 5'] 1
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_header': 1, 'max_rows': 1} StringIO" -> '(2,) float64 [1.0, 2.0]'
-   left '3\n4 5' 
+   left '3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_header': 1, 'max_rows': 1} BytesIO" -> '(2,) float64 [1.0, 2.0]'
-   left b'3\n4 5' 
+   left b'3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_header': 1, 'max_rows': 1} file" -> '(2,) float64 [1.0, 2.0]'
-   left '3\n4 5' 
+   left '3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_header': 1, 'max_rows': 1} bytes file" -> '(2,) float64 [1.0, 2.0]'
-   left b'3\n4 5' 
+   left b'3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'skip_header': 1, 'max_rows': 1} from line 2" -> '(2,) float64 [1.0, 2.0]'
-   left '3\n4 5' 
+   left '3\n4 5' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left [] 
+   left [] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
    left [] 2
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': (0, 1), 'invalid_raise': False} iter" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': (0, 1), 'invalid_raise': False} counted" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': (0, 1), 'invalid_raise': False} StringIO" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': (0, 1), 'invalid_raise': False} BytesIO" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': (0, 1), 'invalid_raise': False} file" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': (0, 1), 'invalid_raise': False} bytes file" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'usecols': (0, 1), 'invalid_raise': False} from line 2" -> '(2, 2) float64 [[1.0, 2.0], [4.0, 5.0]]' ConversionWarning 'Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1.5} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1.5} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1.5} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1.5} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1.5} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1.5} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 1.5} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 9} iter" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 9} counted" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 9} StringIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 9} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 9} file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 9} bytes file" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['# c\\n', '\\n', '1 2\\n', '3\\n', '4 5'] {'max_rows': 9} from line 2" -> 'ValueError: Some errors were detected !\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "loadtxt ['', '1\\n'] {} counted" -> '() float64 1.0'
    left [] 1
 "loadtxt ['', '1\\n'] {} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'skiprows': 1} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "loadtxt ['', '1\\n'] {'skiprows': 1} counted" -> '() float64 1.0'
    left [] 1
 "loadtxt ['', '1\\n'] {'skiprows': 1} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'skiprows': 1} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {'skiprows': 1} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'skiprows': 1} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {'skiprows': 1} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'skiprows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt ['', '1\\n'] {'skiprows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt ['', '1\\n'] {'skiprows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'skiprows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {'skiprows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'skiprows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {'skiprows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'usecols': 0} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "loadtxt ['', '1\\n'] {'usecols': 0} counted" -> '() float64 1.0'
    left [] 1
 "loadtxt ['', '1\\n'] {'usecols': 0} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'usecols': 0} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {'usecols': 0} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'usecols': 0} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {'usecols': 0} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'usecols': 1} iter" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left [] 
+   left [] -
 "loadtxt ['', '1\\n'] {'usecols': 1} counted" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
    left [] 1
 "loadtxt ['', '1\\n'] {'usecols': 1} StringIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'usecols': 1} BytesIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {'usecols': 1} file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '' 
+   left '' -
 "loadtxt ['', '1\\n'] {'usecols': 1} bytes file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'' 
+   left b'' -
 "loadtxt ['', '1\\n'] {'usecols': 1} from line 2" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {} counted" -> '() float64 1.0'
    left [] 2
 "genfromtxt ['', '1\\n'] {} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'max_rows': 1} counted" -> '() float64 1.0'
    left [] 1
 "genfromtxt ['', '1\\n'] {'max_rows': 1} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 2, 'invalid_raise': False} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'max_rows': 2, 'invalid_raise': False} counted" -> '() float64 1.0'
    left [] 2
 "genfromtxt ['', '1\\n'] {'max_rows': 2, 'invalid_raise': False} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 2, 'invalid_raise': False} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'max_rows': 2, 'invalid_raise': False} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 2, 'invalid_raise': False} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'max_rows': 2, 'invalid_raise': False} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'invalid_raise': False} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'invalid_raise': False} counted" -> '() float64 1.0'
    left [] 2
 "genfromtxt ['', '1\\n'] {'invalid_raise': False} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'invalid_raise': False} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'invalid_raise': False} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'invalid_raise': False} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'invalid_raise': False} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 1} iter" -> '(0,) float64 []'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'skip_footer': 1} counted" -> '(0,) float64 []'
    left [] 2
 "genfromtxt ['', '1\\n'] {'skip_footer': 1} StringIO" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 1} BytesIO" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 1} file" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 1} bytes file" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 1} from line 2" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} iter" -> '(0,) float64 []'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} counted" -> '(0,) float64 []'
    left [] 2
 "genfromtxt ['', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} StringIO" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} BytesIO" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} file" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} bytes file" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} from line 2" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'skip_header': 1, 'max_rows': 1} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'skip_header': 1, 'max_rows': 1} counted" -> '() float64 1.0'
    left [] 1
 "genfromtxt ['', '1\\n'] {'skip_header': 1, 'max_rows': 1} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'skip_header': 1, 'max_rows': 1} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'skip_header': 1, 'max_rows': 1} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'skip_header': 1, 'max_rows': 1} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'skip_header': 1, 'max_rows': 1} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'usecols': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'usecols': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)'
    left [] 2
 "genfromtxt ['', '1\\n'] {'usecols': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'usecols': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'usecols': 1} file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'usecols': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'usecols': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} iter" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} counted" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} StringIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} BytesIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} bytes file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} from line 2" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1.5} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'max_rows': 1.5} counted" -> '() float64 1.0'
    left [] 2
 "genfromtxt ['', '1\\n'] {'max_rows': 1.5} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1.5} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1.5} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1.5} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'max_rows': 1.5} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 9} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['', '1\\n'] {'max_rows': 9} counted" -> '() float64 1.0'
    left [] 2
 "genfromtxt ['', '1\\n'] {'max_rows': 9} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 9} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'max_rows': 9} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['', '1\\n'] {'max_rows': 9} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['', '1\\n'] {'max_rows': 9} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} iter" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left ['3\r\n'] 
+   left ['3\r\n'] -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} counted" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
    left ['3\r\n'] 1
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} StringIO" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left '3\r\n' 
+   left '3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} BytesIO" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left b'3\r\n' 
+   left b'3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} file" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} bytes file" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left b'3\r\n' 
+   left b'3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} from line 2" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left '3\r\n' 
+   left '3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 1} iter" -> "ValueError: could not convert string 'x' to float64 at row 0, column 1."
-   left ['3\r\n'] 
+   left ['3\r\n'] -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 1} counted" -> "ValueError: could not convert string 'x' to float64 at row 0, column 1."
    left ['3\r\n'] 1
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 1} StringIO" -> "ValueError: could not convert string 'x' to float64 at row 0, column 1."
-   left '3\r\n' 
+   left '3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 1} BytesIO" -> "ValueError: could not convert string 'x' to float64 at row 0, column 1."
-   left b'3\r\n' 
+   left b'3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 1} file" -> "ValueError: could not convert string 'x' to float64 at row 0, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 1} bytes file" -> "ValueError: could not convert string 'x' to float64 at row 0, column 1."
-   left b'3\r\n' 
+   left b'3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 1} from line 2" -> "ValueError: could not convert string 'x' to float64 at row 0, column 1."
-   left '3\r\n' 
+   left '3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skiprows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 0} iter" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left ['3\r\n'] 
+   left ['3\r\n'] -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 0} counted" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
    left ['3\r\n'] 1
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 0} StringIO" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left '3\r\n' 
+   left '3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 0} BytesIO" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left b'3\r\n' 
+   left b'3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 0} file" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left '3\n' 
+   left '3\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 0} bytes file" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left b'3\r\n' 
+   left b'3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 0} from line 2" -> "ValueError: could not convert string 'x' to float64 at row 1, column 1."
-   left '3\r\n' 
+   left '3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} iter" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left ['x\r\n', '3\r\n'] 
+   left ['x\r\n', '3\r\n'] -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} counted" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
    left ['x\r\n', '3\r\n'] 1
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} StringIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left 'x\r\n3\r\n' 
+   left 'x\r\n3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} BytesIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'x\r\n3\r\n' 
+   left b'x\r\n3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left 'x\n3\n' 
+   left 'x\n3\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} bytes file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'x\r\n3\r\n' 
+   left b'x\r\n3\r\n' -
 "loadtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} from line 2" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left 'x\r\n3\r\n' 
+   left 'x\r\n3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} iter" -> '(3,) float64 [1.0, nan, 3.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} counted" -> '(3,) float64 [1.0, nan, 3.0]'
    left [] 2
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} StringIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} BytesIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} bytes file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {} from line 2" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1} iter" -> '() float64 1.0'
-   left ['x\r\n', '3\r\n'] 
+   left ['x\r\n', '3\r\n'] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1} counted" -> '() float64 1.0'
    left ['x\r\n', '3\r\n'] 1
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1} StringIO" -> '() float64 1.0'
-   left 'x\r\n3\r\n' 
+   left 'x\r\n3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1} BytesIO" -> '() float64 1.0'
-   left b'x\r\n3\r\n' 
+   left b'x\r\n3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1} file" -> '() float64 1.0'
-   left 'x\n3\n' 
+   left 'x\n3\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1} bytes file" -> '() float64 1.0'
-   left b'x\r\n3\r\n' 
+   left b'x\r\n3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1} from line 2" -> '() float64 1.0'
-   left 'x\r\n3\r\n' 
+   left 'x\r\n3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 2, 'invalid_raise': False} iter" -> '(2,) float64 [1.0, nan]'
-   left ['3\r\n'] 
+   left ['3\r\n'] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 2, 'invalid_raise': False} counted" -> '(2,) float64 [1.0, nan]'
    left ['3\r\n'] 2
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 2, 'invalid_raise': False} StringIO" -> '(2,) float64 [1.0, nan]'
-   left '3\r\n' 
+   left '3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 2, 'invalid_raise': False} BytesIO" -> '(2,) float64 [1.0, nan]'
-   left b'3\r\n' 
+   left b'3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 2, 'invalid_raise': False} file" -> '(2,) float64 [1.0, nan]'
-   left '3\n' 
+   left '3\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 2, 'invalid_raise': False} bytes file" -> '(2,) float64 [1.0, nan]'
-   left b'3\r\n' 
+   left b'3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 2, 'invalid_raise': False} from line 2" -> '(2,) float64 [1.0, nan]'
-   left '3\r\n' 
+   left '3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'invalid_raise': False} iter" -> '(3,) float64 [1.0, nan, 3.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'invalid_raise': False} counted" -> '(3,) float64 [1.0, nan, 3.0]'
    left [] 2
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'invalid_raise': False} StringIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'invalid_raise': False} BytesIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'invalid_raise': False} file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'invalid_raise': False} bytes file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'invalid_raise': False} from line 2" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 1} iter" -> '(2,) float64 [1.0, nan]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 1} counted" -> '(2,) float64 [1.0, nan]'
    left [] 2
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 1} StringIO" -> '(2,) float64 [1.0, nan]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 1} BytesIO" -> '(2,) float64 [1.0, nan]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 1} file" -> '(2,) float64 [1.0, nan]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 1} bytes file" -> '(2,) float64 [1.0, nan]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 1} from line 2" -> '(2,) float64 [1.0, nan]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 2, 'invalid_raise': False} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 2, 'invalid_raise': False} counted" -> '() float64 1.0'
    left [] 2
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 2, 'invalid_raise': False} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 2, 'invalid_raise': False} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 2, 'invalid_raise': False} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 2, 'invalid_raise': False} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_footer': 2, 'invalid_raise': False} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_header': 1, 'max_rows': 1} iter" -> '() float64 nan'
-   left ['3\r\n'] 
+   left ['3\r\n'] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_header': 1, 'max_rows': 1} counted" -> '() float64 nan'
    left ['3\r\n'] 1
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_header': 1, 'max_rows': 1} StringIO" -> '() float64 nan'
-   left '3\r\n' 
+   left '3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_header': 1, 'max_rows': 1} BytesIO" -> '() float64 nan'
-   left b'3\r\n' 
+   left b'3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_header': 1, 'max_rows': 1} file" -> '() float64 nan'
-   left '3\n' 
+   left '3\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_header': 1, 'max_rows': 1} bytes file" -> '() float64 nan'
-   left b'3\r\n' 
+   left b'3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'skip_header': 1, 'max_rows': 1} from line 2" -> '() float64 nan'
-   left '3\r\n' 
+   left '3\r\n' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left [] 
+   left [] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
    left [] 2
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)\n    Line #3 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': (0, 1), 'invalid_raise': False} iter" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': (0, 1), 'invalid_raise': False} counted" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': (0, 1), 'invalid_raise': False} StringIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': (0, 1), 'invalid_raise': False} BytesIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': (0, 1), 'invalid_raise': False} file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': (0, 1), 'invalid_raise': False} bytes file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'usecols': (0, 1), 'invalid_raise': False} from line 2" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)\n    Line #3 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1.5} iter" -> '(3,) float64 [1.0, nan, 3.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1.5} counted" -> '(3,) float64 [1.0, nan, 3.0]'
    left [] 2
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1.5} StringIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1.5} BytesIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1.5} file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1.5} bytes file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 1.5} from line 2" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 9} iter" -> '(3,) float64 [1.0, nan, 3.0]'
-   left [] 
+   left [] -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 9} counted" -> '(3,) float64 [1.0, nan, 3.0]'
    left [] 2
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 9} StringIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 9} BytesIO" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 9} file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 9} bytes file" -> '(3,) float64 [1.0, nan, 3.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['1\\r\\n', 'x\\r\\n', '3\\r\\n'] {'max_rows': 9} from line 2" -> '(3,) float64 [1.0, nan, 3.0]'
-   left '' 
+   left '' -
 "loadtxt ['\xe9\\n', '1\\n'] {} iter" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
-   left ['1\n'] 
+   left ['1\n'] -
 "loadtxt ['\xe9\\n', '1\\n'] {} counted" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
    left ['1\n'] 1
 "loadtxt ['\xe9\\n', '1\\n'] {} StringIO" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
-   left '1\n' 
+   left '1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {} BytesIO" -> "ValueError: could not convert string '\xc3\xa9' to float64 at row 0, column 1."
-   left b'1\n' 
+   left b'1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {} file" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
-   left '1\n' 
+   left '1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {} bytes file" -> "ValueError: could not convert string '\xc3\xa9' to float64 at row 0, column 1."
-   left b'1\n' 
+   left b'1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {} from line 2" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
-   left '1\n' 
+   left '1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 1} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 1} counted" -> '() float64 1.0'
    left [] 1
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 1} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 1} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 1} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 1} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 1} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt ['\xe9\\n', '1\\n'] {'skiprows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 0} iter" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
-   left ['1\n'] 
+   left ['1\n'] -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 0} counted" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
    left ['1\n'] 1
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 0} StringIO" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
-   left '1\n' 
+   left '1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 0} BytesIO" -> "ValueError: could not convert string '\xc3\xa9' to float64 at row 0, column 1."
-   left b'1\n' 
+   left b'1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 0} file" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
-   left '1\n' 
+   left '1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 0} bytes file" -> "ValueError: could not convert string '\xc3\xa9' to float64 at row 0, column 1."
-   left b'1\n' 
+   left b'1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 0} from line 2" -> "ValueError: could not convert string '\xe9' to float64 at row 0, column 1."
-   left '1\n' 
+   left '1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 1} iter" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left ['1\n'] 
+   left ['1\n'] -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 1} counted" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
    left ['1\n'] 1
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 1} StringIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '1\n' 
+   left '1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 1} BytesIO" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'1\n' 
+   left b'1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 1} file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '1\n' 
+   left '1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 1} bytes file" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left b'1\n' 
+   left b'1\n' -
 "loadtxt ['\xe9\\n', '1\\n'] {'usecols': 1} from line 2" -> 'ValueError: invalid column index 1 at row 1 with 1 columns'
-   left '1\n' 
+   left '1\n' -
 "genfromtxt ['\xe9\\n', '1\\n'] {} iter" -> '(2,) float64 [nan, 1.0]'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {} counted" -> '(2,) float64 [nan, 1.0]'
    left [] 2
 "genfromtxt ['\xe9\\n', '1\\n'] {} StringIO" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {} BytesIO" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {} file" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {} bytes file" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {} from line 2" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1} iter" -> '() float64 nan'
-   left ['1\n'] 
+   left ['1\n'] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1} counted" -> '() float64 nan'
    left ['1\n'] 1
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1} StringIO" -> '() float64 nan'
-   left '1\n' 
+   left '1\n' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1} BytesIO" -> '() float64 nan'
-   left b'1\n' 
+   left b'1\n' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1} file" -> '() float64 nan'
-   left '1\n' 
+   left '1\n' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1} bytes file" -> '() float64 nan'
-   left b'1\n' 
+   left b'1\n' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1} from line 2" -> '() float64 nan'
-   left '1\n' 
+   left '1\n' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 2, 'invalid_raise': False} iter" -> '(2,) float64 [nan, 1.0]'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 2, 'invalid_raise': False} counted" -> '(2,) float64 [nan, 1.0]'
    left [] 2
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 2, 'invalid_raise': False} StringIO" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 2, 'invalid_raise': False} BytesIO" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 2, 'invalid_raise': False} file" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 2, 'invalid_raise': False} bytes file" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 2, 'invalid_raise': False} from line 2" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'invalid_raise': False} iter" -> '(2,) float64 [nan, 1.0]'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'invalid_raise': False} counted" -> '(2,) float64 [nan, 1.0]'
    left [] 2
 "genfromtxt ['\xe9\\n', '1\\n'] {'invalid_raise': False} StringIO" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'invalid_raise': False} BytesIO" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'invalid_raise': False} file" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'invalid_raise': False} bytes file" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'invalid_raise': False} from line 2" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 1} iter" -> '() float64 nan'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 1} counted" -> '() float64 nan'
    left [] 2
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 1} StringIO" -> '() float64 nan'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 1} BytesIO" -> '() float64 nan'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 1} file" -> '() float64 nan'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 1} bytes file" -> '() float64 nan'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 1} from line 2" -> '() float64 nan'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} iter" -> '(0,) float64 []'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} counted" -> '(0,) float64 []'
    left [] 2
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} StringIO" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} BytesIO" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} file" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} bytes file" -> '(0,) float64 []'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_footer': 2, 'invalid_raise': False} from line 2" -> '(0,) float64 []'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_header': 1, 'max_rows': 1} iter" -> '() float64 1.0'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_header': 1, 'max_rows': 1} counted" -> '() float64 1.0'
    left [] 1
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_header': 1, 'max_rows': 1} StringIO" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_header': 1, 'max_rows': 1} BytesIO" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_header': 1, 'max_rows': 1} file" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_header': 1, 'max_rows': 1} bytes file" -> '() float64 1.0'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'skip_header': 1, 'max_rows': 1} from line 2" -> '() float64 1.0'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': 1} iter" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': 1} counted" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
    left [] 2
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': 1} StringIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': 1} BytesIO" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': 1} file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': 1} bytes file" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': 1} from line 2" -> 'ValueError: Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} iter" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} counted" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
    left [] 2
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} StringIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} BytesIO" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} bytes file" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'usecols': (0, 1), 'invalid_raise': False} from line 2" -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 2)\n    Line #2 (got 1 columns instead of 2)'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1.5} iter" -> '(2,) float64 [nan, 1.0]'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1.5} counted" -> '(2,) float64 [nan, 1.0]'
    left [] 2
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1.5} StringIO" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1.5} BytesIO" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1.5} file" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1.5} bytes file" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 1.5} from line 2" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 9} iter" -> '(2,) float64 [nan, 1.0]'
-   left [] 
+   left [] -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 9} counted" -> '(2,) float64 [nan, 1.0]'
    left [] 2
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 9} StringIO" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 9} BytesIO" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 9} file" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 9} bytes file" -> '(2,) float64 [nan, 1.0]'
-   left b'' 
+   left b'' -
 "genfromtxt ['\xe9\\n', '1\\n'] {'max_rows': 9} from line 2" -> '(2,) float64 [nan, 1.0]'
-   left '' 
+   left '' -
 'loadtxt [] {} iter' -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 'loadtxt [] {} counted' -> '(0,) float64 []' UserWarning
    left [] 1
 'loadtxt [] {} StringIO' -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 'loadtxt [] {} BytesIO' -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 'loadtxt [] {} file' -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 'loadtxt [] {} bytes file' -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 'loadtxt [] {} from line 2' -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'skiprows': 1} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt [] {'skiprows': 1} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt [] {'skiprows': 1} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'skiprows': 1} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt [] {'skiprows': 1} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'skiprows': 1} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt [] {'skiprows': 1} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'skiprows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt [] {'skiprows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt [] {'skiprows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'skiprows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt [] {'skiprows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'skiprows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt [] {'skiprows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'usecols': 0} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt [] {'usecols': 0} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt [] {'usecols': 0} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'usecols': 0} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt [] {'usecols': 0} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'usecols': 0} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt [] {'usecols': 0} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'usecols': 1} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "loadtxt [] {'usecols': 1} counted" -> '(0,) float64 []' UserWarning
    left [] 1
 "loadtxt [] {'usecols': 1} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'usecols': 1} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt [] {'usecols': 1} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "loadtxt [] {'usecols': 1} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "loadtxt [] {'usecols': 1} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 'genfromtxt [] {} iter' -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 'genfromtxt [] {} counted' -> '(0,) float64 []' UserWarning
    left [] 2
 'genfromtxt [] {} StringIO' -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 'genfromtxt [] {} BytesIO' -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 'genfromtxt [] {} file' -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 'genfromtxt [] {} bytes file' -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 'genfromtxt [] {} from line 2' -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 1} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'max_rows': 1} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'max_rows': 1} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 1} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'max_rows': 1} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 1} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'max_rows': 1} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 2, 'invalid_raise': False} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'max_rows': 2, 'invalid_raise': False} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'max_rows': 2, 'invalid_raise': False} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 2, 'invalid_raise': False} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'max_rows': 2, 'invalid_raise': False} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 2, 'invalid_raise': False} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'max_rows': 2, 'invalid_raise': False} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'invalid_raise': False} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'invalid_raise': False} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'invalid_raise': False} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'invalid_raise': False} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'invalid_raise': False} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'invalid_raise': False} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'invalid_raise': False} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'skip_footer': 1} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'skip_footer': 1} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'skip_footer': 1} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'skip_footer': 1} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'skip_footer': 1} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'skip_footer': 1} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'skip_footer': 1} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'skip_footer': 2, 'invalid_raise': False} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'skip_footer': 2, 'invalid_raise': False} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'skip_footer': 2, 'invalid_raise': False} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'skip_footer': 2, 'invalid_raise': False} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'skip_footer': 2, 'invalid_raise': False} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'skip_footer': 2, 'invalid_raise': False} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'skip_footer': 2, 'invalid_raise': False} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'skip_header': 1, 'max_rows': 1} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'skip_header': 1, 'max_rows': 1} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'skip_header': 1, 'max_rows': 1} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'skip_header': 1, 'max_rows': 1} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'skip_header': 1, 'max_rows': 1} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'skip_header': 1, 'max_rows': 1} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'skip_header': 1, 'max_rows': 1} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'usecols': 1} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'usecols': 1} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'usecols': 1} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'usecols': 1} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'usecols': 1} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'usecols': 1} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'usecols': 1} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'usecols': (0, 1), 'invalid_raise': False} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'usecols': (0, 1), 'invalid_raise': False} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'usecols': (0, 1), 'invalid_raise': False} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'usecols': (0, 1), 'invalid_raise': False} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'usecols': (0, 1), 'invalid_raise': False} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'usecols': (0, 1), 'invalid_raise': False} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'usecols': (0, 1), 'invalid_raise': False} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 1.5} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'max_rows': 1.5} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'max_rows': 1.5} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 1.5} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'max_rows': 1.5} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 1.5} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'max_rows': 1.5} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 9} iter" -> '(0,) float64 []' UserWarning
-   left [] 
+   left [] -
 "genfromtxt [] {'max_rows': 9} counted" -> '(0,) float64 []' UserWarning
    left [] 2
 "genfromtxt [] {'max_rows': 9} StringIO" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 9} BytesIO" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'max_rows': 9} file" -> '(0,) float64 []' UserWarning
-   left '' 
+   left '' -
 "genfromtxt [] {'max_rows': 9} bytes file" -> '(0,) float64 []' UserWarning
-   left b'' 
+   left b'' -
 "genfromtxt [] {'max_rows': 9} from line 2" -> '(0,) float64 []' UserWarning
-   left '' 
-'loadtxt np.str_ name' -> '(2,) float64 [1.0, 2.0]'
-'genfromtxt np.str_ name' -> '(2,) float64 [1.0, 2.0]'
+   left '' -
+'loadtxt ab+' -> '(0,) float64 []' UserWarning
+   left b'' -
+'loadtxt ab+ after a write' -> '(0,) float64 []' UserWarning
+   left b'' -
+'loadtxt ab+ from its start' -> 'ValueError: the number of columns changed from 1 to 2 at row 3; use `usecols` to select a subset and avoid this error'
+   left b'' -
+'loadtxt a+' -> '(0,) float64 []' UserWarning
+   left '' -
+'loadtxt a+ after a write' -> '(0,) float64 []' UserWarning
+   left '' -
+'genfromtxt ab+' -> '(0,) float64 []' UserWarning
+   left b'' -
+'genfromtxt ab+ after a write' -> '(0,) float64 []' UserWarning
+   left b'' -
+'genfromtxt ab+ from its start' -> 'ValueError: Some errors were detected !\n    Line #3 (got 2 columns instead of 1)\n    Line #4 (got 2 columns instead of 1)\n    Line #5 (got 2 columns instead of 1)'
+   left b'' -
+'genfromtxt a+' -> '(0,) float64 []' UserWarning
+   left '' -
+'genfromtxt a+ after a write' -> '(0,) float64 []' UserWarning
+   left '' -
+'loadtxt np.str_ name' -> 'ValueError: the number of columns changed from 1 to 2 at row 3; use `usecols` to select a subset and avoid this error'
+'genfromtxt np.str_ name' -> 'ValueError: Some errors were detected !\n    Line #3 (got 2 columns instead of 1)\n    Line #4 (got 2 columns instead of 1)\n    Line #5 (got 2 columns instead of 1)\n    Line #6 (got 2 columns instead of 1)'
 'loadtxt then a failing item' -> "ValueError: could not convert string 'bad' to float64 at row 0, column 1."
    left [OSError('x'), '2'] 1
 'loadtxt a failing item' -> 'OSError: x'
@@ -2350,6 +2370,9 @@ genfromtxt '1 2\n3 4\n' {'usecols': 0, 'ndmin': 2} True True
 "genfromtxt ['1%2'] {'delimiter': (1, 1)}" -> '(2,) float64 [1.0, nan]'
 "genfromtxt ['1%2'] {'delimiter': 1, 'comments': None}" -> '(3,) float64 [1.0, nan, 2.0]'
 "genfromtxt ['1%2'] {'delimiter': (1, 1), 'comments': None}" -> '(2,) float64 [1.0, nan]'
+'genfromtxt every row rejected {0: 2.5}' -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
+'genfromtxt every row rejected 7' -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
+'genfromtxt every row rejected, a filling value for no column' -> 'IndexError: list assignment index out of range'
 'genfromtxt skip_header 1.5' -> "TypeError: 'float' object cannot be interpreted as an integer"
 'loadtxt skiprows 1.5' -> 'TypeError: argument must be an integer'
 'genfromtxt skip_header True' -> '(2,) float64 [2.0, 3.0]'

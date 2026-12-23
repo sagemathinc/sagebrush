@@ -136,6 +136,19 @@ export function stdinReadline(): string {
 }
 export const stdin = new StdStream(0, "<stdin>");
 Ty.method(streamType, "readline", (s: StdStream, _n: any = -1) => (s.fd === 0 ? stdinReadline() : raise(T.OSError, "not readable")));
+// (its lines, one by one: `for line in sys.stdin`; what the last one leaves is still to be read)
+Ty.method(streamType, "__iter__", (s: StdStream) => s);
+Ty.method(streamType, "__next__", (s: StdStream) => {
+  if (s.fd !== 0) raise(T.OSError, "not readable");
+  return stdinReadline() || raise(T.StopIteration);
+});
+Ty.method(streamType, "readlines", (s: StdStream, hint: any = -1) => {
+  if (s.fd !== 0) raise(T.OSError, "not readable");
+  const most = hint === null || Number(hint) <= 0 ? Infinity : Number(hint);
+  const lines: string[] = [];
+  for (let line, n = 0; n < most && (line = stdinReadline()) !== ""; n += cpCount(line)) lines.push(line);
+  return lines;
+});
 Ty.method(streamType, "read", (s: StdStream, n: any = -1) => {
   if (s.fd !== 0) raise(T.OSError, "not readable");
   while (stdinFill());

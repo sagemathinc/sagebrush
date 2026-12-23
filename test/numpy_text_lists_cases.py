@@ -88,7 +88,7 @@ def left(label, f, src, **k):
             break
         except OSError as e:
             rest.append(e)
-    print("   left", ascii(src.read() if hasattr(src, "read") else rest), getattr(src, "n", ""))
+    print("   left", ascii(src.read() if hasattr(src, "read") else rest), getattr(src, "n", "-"))
 
 
 TEXTS = [["bad\n", "2\n"], ["1\n", "bad\n", "3\n"], ["1 2\n", "3\n", "4 5\n", "6 7\n"], ["1\n", "2\n"], ["# c\n", "\n", "1 2\n", "3\n", "4 5"], ["", "1\n"], ["1\r\n", "x\r\n", "3\r\n"], ["\xe9\n", "1\n"], []]
@@ -114,6 +114,15 @@ with tempfile.TemporaryDirectory() as d:
                 left(label + "from line 2", f, g, **k)
     path = os.path.join(d, "f3.txt")
     for f in np.loadtxt, np.genfromtxt:
+        for mode in "ab+", "a+":
+            with open(path, mode) as g:
+                left(f.__name__ + " " + mode, f, g)
+                g.write(b"5 6\n" if "b" in mode else "5 6\n")
+                left(f.__name__ + " %s after a write" % mode, f, g)
+                if "b" in mode:
+                    g.seek(0)
+                    left(f.__name__ + " ab+ from its start", f, g)
+    for f in np.loadtxt, np.genfromtxt:
         show(f.__name__ + " np.str_ name", lambda: f(np.str_(path)))
 for f in np.loadtxt, np.genfromtxt:
     n = f.__name__
@@ -127,6 +136,11 @@ for f in np.loadtxt, np.genfromtxt:
     for x in [[bytearray(b"12")], [1], [None], [b"12", "34"], ["12", bytearray(b"34")], ["1#2", "3 # 4 # 5"], ["1%2"]]:
         for k in [{}, {"comments": None}, {"comments": "#%"}, {"comments": b"#"}, {"comments": ["#", "%"]} if f is np.loadtxt else {}, {"delimiter": (1, 1)} if f is np.genfromtxt else {}, {"delimiter": 1, "comments": None} if f is np.genfromtxt else {}, {"delimiter": (1, 1), "comments": None} if f is np.genfromtxt else {}]:
             show("%s %r %r" % (n, x, k), lambda: f(x, **k))
+for fv in {0: 2.5}, 7:
+    show("genfromtxt every row rejected %r" % (fv,), lambda: np.genfromtxt(["1", "2"], usecols=3, filling_values=fv, invalid_raise=False))
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    show("genfromtxt every row rejected, a filling value for no column", lambda: np.genfromtxt(["1", "2"], usecols=3, filling_values={1: 2.5}, invalid_raise=False))
 for h in 1.5, True, -1, None, "1", 0:
     show("genfromtxt skip_header %r" % (h,), lambda: np.genfromtxt(["1", "2", "3"], skip_header=h))
     show("loadtxt skiprows %r" % (h,), lambda: np.loadtxt(["1", "2", "3"], skiprows=h))

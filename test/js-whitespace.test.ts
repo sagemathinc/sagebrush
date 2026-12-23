@@ -32,6 +32,17 @@ for (const [name, least] of [["js_whitespace_cases", 190], ["js_whitespace_numpy
   });
 }
 
+test("sys.stdin gives its lines one by one, as CPython's, to a for loop and to NumPy's readers", () => {
+  const run = (code: string, input: string) => execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8", input });
+  assert.equal(run("import sys\nfor l in sys.stdin: print(repr(l))", "a\n\nb\u00e9\n\u{1f600}"), "'a\\n'\n'\\n'\n'b\u00e9\\n'\n'\u{1f600}'\n");
+  assert.equal(run("import sys\ns = sys.stdin\nprint(iter(s) is s, repr(next(s)), repr(input()), s.readlines(1), s.readlines(3), s.readlines(), list(s), next(s, 5))", "1\n2\n3\n4\n5\n6\n7\n"),
+    "True '1\\n' '2' ['3\\n'] ['4\\n', '5\\n'] ['6\\n', '7\\n'] [] 5\n");
+  assert.equal(run("import sys, numpy as np\nprint(np.loadtxt(sys.stdin).tolist())", "1 2\n3 4\n"), "[[1.0, 2.0], [3.0, 4.0]]\n");
+  assert.equal(run("import sys, numpy as np\nprint(np.genfromtxt(sys.stdin, max_rows=1).tolist(), repr(sys.stdin.read()))", "1 2\n3 4\n"), "[1.0, 2.0] '3 4\\n'\n");
+  // (a prompt whose __str__ gives a str subclass is written by its characters)
+  assert.equal(run("class S(str):\n    def __str__(self): return 'other'\nclass P:\n    def __str__(self): return S('x')\nprint(input(P()))", "l\n"), "xl\n");
+});
+
 test("the browser's input() keeps a line's own U+FEFF, as the CLI's and CPython's", () => {
   const line = new TextEncoder().encode("\ufeffabc\ufeff ");
   const buffer = new SharedArrayBuffer(8 + 64);
