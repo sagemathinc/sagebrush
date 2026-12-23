@@ -372,7 +372,7 @@ try {
   server?.kill("SIGKILL");
   stub.close();
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(upDir, { recursive: true, force: true });
 }
 process.exit(code);

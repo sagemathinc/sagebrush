@@ -266,7 +266,7 @@ try {
   chrome?.kill("SIGKILL");
   for (const p of servers) p.kill("SIGKILL");
   await sleep(200);
-  if (profile) rmSync(profile, { recursive: true, force: true });
+  if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(tmp, { recursive: true, force: true });
 }
 process.exit(code);
