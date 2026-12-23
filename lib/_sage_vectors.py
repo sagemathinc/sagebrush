@@ -120,7 +120,12 @@ def times(c, v):
     number field, over the series ring their product is in."""
     from _sage_ffmat import _characteristic
     B, k, QQ = v.base_ring(), c._R._base, _sa().QQ
-    if (B is QQ or k is QQ) and bool(_characteristic(B)) != bool(_characteristic(k)):
+    if B is QQ and _characteristic(k):
+        # (Sage converts the rational entries, though it has no rational
+        # scalar times a series over GF(5): a denominator 5 is an error)
+        R = c.parent()
+        return ring_vector([c * R(a) for a in v], R)
+    if k is QQ and _characteristic(B):
         return NotImplemented
     if k in (_sa().ZZ, QQ) and type(B).__name__.startswith("NumberField"):
         c = c._over(B)
