@@ -126,10 +126,14 @@ def _cmul(a, b, c, d, matrix=False):
 
 def _cdiv(a, b, c, d):
     """(a+bi)/(c+di).  Finite parts: _divide.  With an infinite, NaN or missing part, the steps of the same method and,
-    where both parts come out NaN, C's recovery of infinities (C23, G.5.1): which NaN or infinity is left is in
+    where both parts come out NaN, C's recovery of infinities (C11, G.5.1): which NaN or infinity is left is in
     rill-tests/arith/test_9.R, cx-grid-divide and cx-grid-divide-far-apart."""
     if None not in (a, b, c, d) and all(map(math.isfinite, (a, b, c, d))):
         return _divide(a, b, c, d)
+    num, den = ([abs(p) for p in z if p is not None and p != 0 and math.isfinite(p)] for z in ((a, b), (c, d)))
+    if any(p > 2.0 ** 1000 or p < _DBL_MIN for p in num + den) or num and den and max(num) / 2.0 ** 1000 > max(den):
+        # (a sum or a quotient of the finite parts can leave the range of doubles)
+        raise NotSupported("complex division with a step outside the range of doubles")
     # (each step's operand order: _nan.  The branch by |c| < |d|, so a NaN part takes c's)
     if not abs(_v(c)) < abs(_v(d)):
         r = _d(d, c, 1)
@@ -169,27 +173,27 @@ def _divide(a, b, c, d):
     without limits on the exponent (_unlimited).  Where a step in doubles would leave their range and it shows, R's own
     scaling shows too, and the division is refused; so is a zero part from a subnormal one, whose sign shows it."""
     if c == 0 and d == 0:
-        # (C23, G.5.1: (x+iy)/u is x/u + i (y/u), here with u = c: rill-tests/arith/test_4.R, cx-div-zero-sign)
+        # (C11, G.5.1: (x+iy)/u is x/u + i (y/u), here with u = c: rill-tests/arith/test_4.R, cx-div-zero-sign)
         return tuple(_nan(p, p, 0) if p == 0 else math.copysign(math.inf, p) * math.copysign(1.0, c) for p in (a, b))
     plain = _smith(a, b, c, d)
     if all(p == 0 or _LOW < abs(p) < _HIGH for p in (a, b, c, d)):
         return plain
-    x, y, lost = _unlimited(a, b, c, d)
-    # (an exact 0 has no sign as a fraction: the steps in doubles have it)
-    out = [(p if p == 0 else 0.0) if w is None else w for w, p in zip((x, y), plain)]
+    x, y, lost, exact = _unlimited(a, b, c, d)
+    out = [x, y]
     near = lambda v, w: abs(w - v) <= abs(w) * 2.0 ** -51
     small, large = min(abs(c), abs(d)), max(abs(c), abs(d))
     if any(math.isinf(w) for w in out) and large < 1 or \
             not all(map(math.isfinite, plain)) and list(plain) != out or \
             any(l and not near(p, w) for l, p, w in zip(lost, plain, out)) or \
             any(w == 0 for w in out) and any(p != 0 and abs(p) < _DBL_MIN for p in (a, b, c, d)) or \
-            any(w == 0 == p and math.copysign(1, w) != math.copysign(1, p) for w, p in zip(out, plain)):
+            any(w == 0 == p and not z and math.copysign(1, w) != math.copysign(1, p)
+                for w, p, z in zip(out, plain, exact)):
         raise NotSupported("complex division with a step outside the range of doubles")
     if 0 < small and small / large < _DBL_MIN:
         # (figure 5's form is for a ratio of 0; a subnormal ratio has lost digits too: only where both agree, and for a
         # ratio of 0 other is the same)
         other = _unlimited(a, b, c, d, True)[:2]
-        if any(o is not None and w != o and not near(o, w) for w, o in zip(out, other)):
+        if any(w != o and not near(o, w) for w, o in zip(out, other)):
             raise NotSupported("complex division with a step outside the range of doubles")
     return tuple(out)
 
@@ -230,12 +234,15 @@ def _round53(q):
 
 def _unlimited(a, b, c, d, regroup=None):
     """_smith's operations in the same order, each rounded to 53 bits without limits on the exponent, then the two
-    divisions rounded to doubles (None for an exact 0); and for each part whether its product was below every double."""
+    divisions rounded to doubles; for each part whether its product was below every double, and whether it is exactly
+    0.  The sum of two numbers that cancel is +0, that of two zeros -0 only when both are, as doubles add."""
     import fractions
 
-    def double(q):
+    neg = lambda v: math.copysign(1.0, v) < 0
+
+    def double(q, both):
         if q == 0:
-            return None
+            return -0.0 if both != neg(large) else 0.0
         try:
             return float(q)
         except OverflowError:
@@ -246,16 +253,24 @@ def _unlimited(a, b, c, d, regroup=None):
     if regroup is None:
         # (figure 5, p. 11: where the ratio is 0 in doubles, small * (b / large) for b * (small / large))
         regroup = small != 0 and small / large == 0
-    a, b, small, large = map(fractions.Fraction, (a, b, small, large))
-    r = _round53(small / large)
-    den = _round53(large + _round53(small * r))
+    ratio, a0, b0 = neg(small) != neg(large), a, b
+    a, b, s, l = map(fractions.Fraction, (a, b, small, large))
+    r = _round53(s / l)
+    den = _round53(l + _round53(s * r))
     if regroup:
-        ar, br = _round53(small * _round53(a / large)), _round53(small * _round53(b / large))
+        ar, br = _round53(s * _round53(a / l)), _round53(s * _round53(b / l))
     else:
         ar, br = _round53(a * r), _round53(b * r)
-    lost = [0 < abs(v) < fractions.Fraction(1, 1 << 1074) for v in ((ar, br) if swap else (br, ar))]
-    x, y = (_round53(ar + b), _round53(br - a)) if swap else (_round53(a + br), _round53(b - ar))
-    return double(x / den), double(y / den), lost
+    # (both: whether both numbers of a sum are -0)
+    if swap:
+        x, y, u, v = _round53(ar + b), _round53(br - a), ar, br
+        both = (neg(a0) != ratio and neg(b0), neg(b0) != ratio and not neg(a0))
+    else:
+        x, y, u, v = _round53(a + br), _round53(b - ar), br, ar
+        both = (neg(a0) and neg(b0) != ratio, neg(b0) and neg(a0) == ratio)
+    both = (x == 0 and u == 0 and both[0], y == 0 and v == 0 and both[1])
+    lost = [0 < abs(t) < fractions.Fraction(1, 1 << 1074) for t in (u, v)]
+    return double(x / den, both[0]), double(y / den, both[1]), lost, (x == 0, y == 0)
 
 
 def _cpow(a, b, c, d):
@@ -264,7 +279,7 @@ def _cpow(a, b, c, d):
     integer n and complex z is more accurate now if |n| <= 65536" (R's NEWS, 2.10.0): there by multiplication, right to left
     (Menezes, van Oorschot and Vanstone, Handbook of Applied Cryptography, 1996, algorithm 14.76), a negative power
     1 / z^|n|, which is what it means (rill-tests/arith/test_9.R, cx-whole-power-digits; past it other digits:
-    cx-whole-power-past-65536).  Otherwise cexp((c+di) clog(a+bi)) (C23, G.6.4.1), an NA part read as NaN (Inf^1i is
+    cx-whole-power-past-65536).  Otherwise cexp((c+di) clog(a+bi)) (C11, G.6.4.1), an NA part read as NaN (Inf^1i is
     NaN+NaNi)."""
     if c == 0 and d == 0:
         return 1.0, 0.0
@@ -296,9 +311,9 @@ def _cpow(a, b, c, d):
 
 
 def _clog(x, y):
-    """C's complex log, log|z| + i arg(z), with C's values at the infinities and NaNs (C23, G.6 and G.6.3.2).  log|z|
+    """C's complex log, log|z| + i arg(z), with C's values at the infinities and NaNs (C11, G.6 and G.6.3.2).  log|z|
     is log(hypot(x, y)), but
-    - from a larger part of 2^1022 on hypot could overflow: log|z/2| + log 2;
+    - from a larger part of 2^1023 on hypot could overflow: log|z/2| + log 2;
     - with a larger part below 2^-1022, |z| would be subnormal, with fewer digits: log|2^52 z| - 52 log 2, 2^52 being
       the least factor that makes 2^-1074 normal;
     - for |z|^2 between 1/2 and 4, log1p(|z|^2 - 1) / 2, its argument exact and then rounded once.  A relative error u
@@ -312,7 +327,7 @@ def _clog(x, y):
     big, im = max(abs(x), abs(y)), math.atan2(y, x)
     if big == 0:
         return -math.inf, im
-    if big >= 2.0 ** 1022:
+    if big >= 2.0 ** 1023:
         return math.log(math.hypot(x / 2, y / 2)) + math.log(2), im
     if big < 2.0 ** -1022:
         return math.log(math.hypot(x * 2.0 ** 52, y * 2.0 ** 52)) - 52 * math.log(2), im
@@ -325,8 +340,8 @@ def _clog(x, y):
 
 
 def _cexp(x, y):
-    """C's complex exp: e^x cos y + i e^x sin y (DLMF 4.2.24), with C's values at the
-    infinities and NaNs (C23, G.6.3.1)."""
+    """C's complex exp: e^x cos y + i e^x sin y (C11, G.6), with C's values at the
+    infinities and NaNs (C11, G.6.3.1)."""
     if math.isinf(x):
         if x > 0:
             if y == 0:
@@ -353,6 +368,9 @@ def _cexp(x, y):
         try:
             h = math.exp(x / 2)
         except OverflowError:
+            # (then e^x f is past the doubles for every normal f)
+            if any(0 < abs(f) < _DBL_MIN for f in (math.cos(y), math.sin(y))):
+                raise NotSupported("exp() of a complex number this large")
             h = math.inf
         return h * math.cos(y) * h, h * math.sin(y) * h
     return m * math.cos(y), m * math.sin(y)

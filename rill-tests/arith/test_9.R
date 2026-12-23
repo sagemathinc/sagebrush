@@ -91,3 +91,17 @@ print(Im(x), digits = 17)
 x <- complex(real = b, imaginary = 2^-200 * 1.3) / complex(real = 2^-480 * 1.7, imaginary = 2^600 * 1.3)
 print(Re(x), digits = 17)
 print(Im(x), digits = 17)
+#-- cx-divide-equal-parts-of-the-divisor
+print(complex(real = 1, imaginary = 1) / complex(real = 1, imaginary = -1), digits = 17)
+print(complex(real = 0, imaginary = 0) / complex(real = 1, imaginary = -1), digits = 17)
+print(complex(real = 2.7, imaginary = 2.7) / complex(real = -1.3, imaginary = 1.3), digits = 17)
+z <- c(complex(real = 1, imaginary = 1) / complex(real = 1, imaginary = -1), complex(real = -3, imaginary = 3) / complex(real = 3, imaginary = 3))
+1 / Re(z); 1 / Im(z)
+#-- cx-log-far-from-one
+for (s in c(1e200, 1e-200, 3e5, 7e-9)) print(complex(real = 1.1 * s, imaginary = 0.7 * s)^complex(real = 0, imaginary = 0.001), digits = 14)
+#-- cx-divide-itself-far-apart
+z <- complex(real = c(1e-200, 1.5), imaginary = c(1e200, 1.797e308))
+1 / Im(z / z)
+Re(z / z)
+#-- cx-exp-past-the-largest-double
+for (x in c(709, 710, 1000, 1400)) print(exp(complex(real = x, imaginary = 1e-310)), digits = 12)
