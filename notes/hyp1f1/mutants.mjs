@@ -72,7 +72,7 @@ const mutants = [
   ["(=) U recurrence: rounded 1/x", K, "g = o / x, bj", "g = o * y, bj"],
   ["pole of M", K, "if (pole(b) && !(ends && b <= a)) return Infinity;", "if (pole(b)) return Infinity;"],
   ["term ratio: overflowing products", K, "if (abs(u) < Infinity && abs(v) < Infinity) return u / v;", "return u / v;"],
-  ["two-word series: overflowing products", K, "if (max(abs(a), 1) * max(z, 1) > 1e280 || abs(b) > 1e280) return false;", ""],
+  ["(=) two-word series: overflowing products", K, "if (max(abs(a), 1) * max(z, 1) > 1e280 || abs(b) > 1e280) return false;", ""],
   ["recurrences: the variances' own rounding ignored", K, "NOISE = 2 ** -50;", "NOISE = 0;"],
   ["infinity: a polynomial at b = -inf", K, "|| x === 0 || pole(a) ? 1 : NaN;", "|| x === 0 ? 1 : NaN;"],
   ["U at zero: polynomial by gammas", K, "if (pole(a) && a >= -30) {", "if (false) {"],
