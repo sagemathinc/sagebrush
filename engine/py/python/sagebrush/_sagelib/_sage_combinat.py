@@ -1836,3 +1836,37 @@ class Permutations(_FiniteFamily):
             r = r * len(pool) + pool.index(x)
             pool.remove(x)
         return _Z(r) if self._standard else r
+
+
+class DisjointUnionEnumeratedSets:
+    """Concatenate an ordered finite family, retaining repeated elements."""
+
+    def __init__(self, family, facade=True, keepkey=False, category=None):
+        if not facade or category is not None or not isinstance(family, (list, tuple)):
+            raise NotImplementedError("only finite lists of enumerated sets with facade=True are supported")
+        from _sage_matrix import _bounded_list
+        self._family = tuple(_bounded_list(family))
+        self._keepkey = keepkey
+
+    def __repr__(self):
+        return "Disjoint union of Family %r" % (self._family,)
+
+    def __iter__(self):
+        for i, part in enumerate(self._family):
+            for x in part:
+                yield (i, x) if self._keepkey else x
+
+    def cardinality(self):
+        return _Z(sum(part.cardinality() for part in self._family))
+
+    def list(self):
+        from _sage_matrix import _allocation_allowance, _check_allocation, _SLOT_BYTES
+        room = _allocation_allowance()
+        out, used = [], 0
+        for x in self:
+            item = x[1] if self._keepkey else x
+            size = len(item) if isinstance(item, (list, tuple, Permutation)) else 1
+            used += _STACK_LEVEL_BYTES + size * _SLOT_BYTES
+            _check_allocation("Listing a disjoint union", used, room, "one enumeration")
+            out.append(x)
+        return out

@@ -3,7 +3,7 @@
 // requests the handler's unit suite makes on the disk backend, here through the R2 backend:
 //   a volume is made; tokens minted with the owner key (rw, ro, prune); a create-only PUT, and the second one refused
 //   (412); HEAD moved by compare-and-swap, a stale If-Match refused; a Range GET; ListObjectsV2; rw and ro can't
-//   delete; prune deletes a pack but not HEAD; a wrong secret and an unsigned request are refused.
+//   delete; prune keeps a fresh pack and can't delete HEAD; cleanup deletes the pack; a wrong secret and an unsigned request are refused.
 //   bun web/cloud/store/test/test-store-worker.mjs      (Miniflare from web/cloud/site: `cd web/cloud/site && npm ci`;
 //                                                        or SB_MINIFLARE_DIR=<a miniflare package directory>)
 import { createRequire } from "node:module";
@@ -24,7 +24,7 @@ const ok = (c, m, d) => {
 
 const T = mkdtempSync(join(tmpdir(), "sbstore-w-"));
 const ADMIN = randomBytes(32).toString("base64url");
-const built = await Bun.build({ entrypoints: [join(HERE, "../worker.ts")], target: "browser", format: "esm" });
+const built = await Bun.build({ entrypoints: [join(HERE, "../worker.ts")], target: "browser", format: "esm", external: ["cloudflare:workers"] });
 if (!built.success) {
   console.log("FAIL the Worker entry doesn't bundle", built.logs);
   process.exit(1);
@@ -37,10 +37,11 @@ const req = process.env.SB_MINIFLARE_DIR
 const { Miniflare, convertV4MiniflareOptions } = req("miniflare");
 const mf = new Miniflare(convertV4MiniflareOptions({
   host: "127.0.0.1", port: 0,
-  r2Persist: join(T, "r2"),
+  resourcePersistencePath: join(T, "persist"),
   workers: [{
     name: "store", modules: true, script, compatibilityDate: "2026-10-01",
     r2Buckets: ["BUCKET"],
+    durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
     bindings: { STORE_KEY: randomBytes(32).toString("base64url"), ADMIN_KEY: ADMIN, OPEN_CREATE: "1" },
   }],
 }));
@@ -109,7 +110,13 @@ try {
   r = await s3(prune, "DELETE", "HEAD");
   ok(r.status === 403, "prune can't delete HEAD");
   r = await s3(prune, "DELETE", "repo/data/ab/pack1");
-  ok(r.status === 204, "prune deletes a pack", r.status);
+  ok(r.status === 403 && /younger than 48 h/.test(r.text), "prune doesn't delete a pack younger than 48 h", r.status);
+  {
+    const t = String(Math.floor(Date.now() / 1000)), body = JSON.stringify({ volume: vol.volume, mode: "cleanup" });
+    const cl = JSON.parse((await call(B + "/v1/tokens", { method: "POST", body, headers: { "x-sb-time": t, authorization: "SBAdmin " + createHmac("sha256", Buffer.from(ADMIN, "base64url")).update(`sb-admin\n${t}\n${body}`).digest("base64url") } })).text);
+    r = await s3(cl, "DELETE", "repo/data/ab/pack1");
+    ok(r.status === 204, "a cleanup token (the admin's, for a volume being deleted) deletes it", r.status);
+  }
   r = await s3(ro, "HEAD", "repo/data/ab/pack1");
   ok(r.status === 404, "…and it's gone");
 
@@ -123,6 +130,30 @@ try {
     ok(r.status === 200, "…its own bucket: minted", r.status);
   }
 
+  // ---- ranges and conditions: the same answers whether or not R2 takes the range ----
+  {
+    const ten = "0123456789";
+    await s3(rw, "PUT", "repo/data/ab/ten", { body: ten, headers: { "if-none-match": "*" } });
+    await s3(rw, "PUT", "repo/data/ab/empty", { body: "", headers: { "if-none-match": "*" } });
+    const etag = (await s3(ro, "HEAD", "repo/data/ab/ten")).headers.get("etag");
+    const rows = [
+      // key, range, more headers, status, body, content-range
+      ["ten", "bytes=2-5", {}, 206, "2345", "bytes 2-5/10"], ["ten", "bytes=7-", {}, 206, "789", "bytes 7-9/10"],
+      ["ten", "bytes=7-99", {}, 206, "789", "bytes 7-9/10"], ["ten", "bytes=0-0", {}, 206, "0", "bytes 0-0/10"],
+      ["ten", "bytes=-3", {}, 206, "789", "bytes 7-9/10"], ["ten", "bytes=-99", {}, 206, ten, "bytes 0-9/10"],
+      ["ten", "bytes=10-", {}, 416, null, "bytes */10"], ["ten", "bytes=20-30", {}, 416, null, "bytes */10"], ["ten", "bytes=-0", {}, 416, null, "bytes */10"],
+      ["empty", "bytes=0-", {}, 416, null, "bytes */0"], ["empty", "bytes=-5", {}, 416, null, "bytes */0"], ["none", "bytes=0-1", {}, 404, null, null],
+      ["ten", "bytes=2-5", { "if-match": etag }, 206, "2345", "bytes 2-5/10"], ["ten", "bytes=2-5", { "if-match": '"other"' }, 412, null, null],
+      ["ten", "bytes=2-5", { "if-none-match": etag }, 304, "", null], ["ten", "bytes=2-5", { "if-none-match": '"other"' }, 206, "2345", "bytes 2-5/10"],
+      ["ten", "bytes=20-", { "if-match": '"other"' }, 412, null, null], ["ten", "bytes=20-", { "if-match": etag }, 416, null, "bytes */10"],
+      ["ten", "bytes=20-", { "if-none-match": etag }, 304, "", null],
+    ];
+    for (const [k, range, more, status, body, cr] of rows) {
+      const g = await s3(ro, "GET", "repo/data/ab/" + k, { headers: { range, ...more } });
+      ok(g.status === status && (body === null || g.text === body) && g.headers.get("content-range") === cr && (status !== 416 || codeOf(g) === "InvalidRange"),
+        `${k}, ${range}${Object.entries(more).map(([h, x]) => `, ${h} ${x === etag ? "its etag" : "another"}`).join("")}: ${status}`, [g.status, g.text.slice(0, 80), g.headers.get("content-range")]);
+    }
+  }
   // ---- tokens ----
   r = await call(...signRequest({ ...rw, secretAccessKey: rw.secretAccessKey.slice(0, -2) + "AA" }, "GET", P + "HEAD"));
   ok(r.status === 403 && codeOf(r) === "SignatureDoesNotMatch", "a wrong secret: SignatureDoesNotMatch", r.text);
