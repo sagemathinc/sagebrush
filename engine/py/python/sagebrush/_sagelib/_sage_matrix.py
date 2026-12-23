@@ -109,6 +109,12 @@ def _is_sr_scalar(x):
     return type(x).__name__ == "Expression" and hasattr(x, "_s") and not x.is_relational()
 
 
+def _in_numbers(R):
+    """Whether R is AA, QQbar or a numerical field (no module is loaded for
+    the question: a matrix over GF(p) needs none of theirs)."""
+    return _ffmat()._algebraic(R) or _ffmat()._num_kind(R) is not None
+
+
 def _symbolic_pair(a, b):
     """The operands a and b over SR when one is symbolic (a matrix or vector
     over SR, a symbolic expression) and the other a matrix or vector over AA,
@@ -126,7 +132,7 @@ def _symbolic_pair(a, b):
     if not first and not (getattr(b, "_is_ffmatrix", False) or _is_ffvector(b)):
         return None
     F, S = (a, b) if first else (b, a)
-    if _ffmat()._ring_class(F._base) not in ("num", "AA", "QQbar") or not (_sr_operand(S) or _is_sr_scalar(S)):
+    if not (_sr_operand(S) or _is_sr_scalar(S)) or not _in_numbers(F._base):
         return None
     F = _symbolic_over(F)
     return (F, S) if first else (S, F)
@@ -158,7 +164,7 @@ def _symbolic_and_number(M, c):
     P = getattr(c, "parent", None)
     if not callable(P) or getattr(c, "_is_ffmatrix", False) or _is_ffvector(c):
         return None
-    if _ffmat()._ring_class(P()) not in ("num", "AA", "QQbar") or not _sr_operand(M):
+    if not _sr_operand(M) or not _in_numbers(P()):
         return None
     return M, _symbolic_entry(c)
 
