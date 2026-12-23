@@ -25,6 +25,22 @@ TABLE = {
     "RSpace": (["matrices"], "The full space of row vectors of degree n over the integers (or over the rationals)."),
     "Generators": (["matrices"], "The set of the unit vectors of a full vector space."),
     "Zero": (["structures"], "The zero of the integers, the rationals or a full vector space."),
+    "IdentityMatrix": (["matrices"], "The identity matrix of degree n over R. Without R the entries are integers."),
+    "ZeroMatrix": (["matrices"], "The m by n zero matrix over R. Without R the entries are integers."),
+    "ScalarMatrix": (["matrices"], "The n by n matrix with c on the diagonal and zeros elsewhere. An optional first argument gives the ring."),
+    "DiagonalMatrix": (["matrices"], "The square matrix with entries of Q down the diagonal, over R or the universe of Q if R is omitted."),
+    "HorizontalJoin": (["matrices"], "Place B to the right of A. Both matrices must have the same number of rows."),
+    "VerticalJoin": (["matrices"], "Place B below A. Both matrices must have the same number of columns."),
+    "DirectSum": (["matrices"], "The matrix with A and B as diagonal blocks and zeros elsewhere."),
+    "InsertBlock": (["matrices"], "A copy of A with B written into it starting at row i, column j."),
+    "BlockMatrix": (["matrices"], "Assemble the matrices of Q into m rows and n columns of blocks, in row order."),
+    "MatrixRing": (["matrices"], "The full algebra of n by n matrices over R. Coercing a scalar gives a scalar matrix."),
+    "MatrixAlgebra": (["matrices"], "The full algebra of n by n matrices over R, also called MatrixRing."),
+    "IsSymmetric": (["matrices"], "Whether A equals its transpose."),
+    "Minors": (["matrices"], "The determinants of square submatrices of order k, choosing rows then columns."),
+    "NullspaceMatrix": (["matrices"], "A matrix whose rows form a basis of the solutions of v * A = 0."),
+    "Adjoint": (["matrices"], "The transpose of the cofactor matrix of a square matrix A."),
+    "IsConsistent": (["matrices"], "Whether X * A = B has a solution. A unique solution and the left kernel of A are also returned."),
     "Submatrix": (["matrices"], "A block of a matrix, by its top left entry and its size."),
     "Subsets": (["sequences and sets"], "The set of the subsets of a set, or of those of a given size."),
     "Sym": (["structures"], "The symmetric group on 1 .. n, whose elements are permutations."),
@@ -125,6 +141,7 @@ TABLE = {
     # sequences and sets
     "Append": (["sequences and sets"], "A sequence with one more element at the end."),
     "Include": (["sequences and sets"], "A set or sequence with an element added (if not already there)."),
+    "Multiplicity": (["sequences and sets"], "How many times an element occurs in a multiset."),
     "Explode": (["sequences and sets"], "A sequence's elements as separate values, one per assigned name."),
     "Exclude": (["sequences and sets"], "A set or sequence with an element removed."),
     "Remove": (["sequences and sets"], "A sequence without its i-th element."),
@@ -270,6 +287,78 @@ EXAMPLES = {
 > A := Matrix(Rationals(), 2, 2, [1, 2, 3, 4]);
 > Solution(A, Vector(Rationals(), [4, 6]));
 (1 1)""",
+    "IdentityMatrix": """\
+> IdentityMatrix(Rationals(), 2);
+[1 0]
+[0 1]""",
+    "ZeroMatrix": """\
+> ZeroMatrix(Integers(), 2, 3);
+[0 0 0]
+[0 0 0]""",
+    "ScalarMatrix": """\
+> ScalarMatrix(2, 7);
+[7 0]
+[0 7]""",
+    "DiagonalMatrix": """\
+> DiagonalMatrix(Rationals(), [1,2,3]);
+[1 0 0]
+[0 2 0]
+[0 0 3]""",
+    "HorizontalJoin": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> HorizontalJoin(A, B);
+[1 2 1 0]
+[3 4 0 1]""",
+    "VerticalJoin": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> VerticalJoin(A, B);
+[1 2]
+[3 4]
+[1 0]
+[0 1]""",
+    "DirectSum": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> DirectSum(A, B);
+[1 2 0 0]
+[3 4 0 0]
+[0 0 1 0]
+[0 0 0 1]""",
+    "InsertBlock": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> InsertBlock(ZeroMatrix(Integers(),3,3), A, 2, 2);
+[0 0 0]
+[0 1 2]
+[0 3 4]""",
+    "BlockMatrix": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> BlockMatrix(1, 2, [A, B]);
+[1 2 1 0]
+[3 4 0 1]""",
+    "MatrixRing": """\
+> MatrixRing(Rationals(), 2);
+Full Matrix Algebra of degree 2 over Rational Field""",
+    "MatrixAlgebra": """\
+> MatrixAlgebra(GF(5), 2);
+Full Matrix Algebra of degree 2 over GF(5)""",
+    "IsSymmetric": """\
+> A3 := Matrix(Rationals(),3,3,[2,1,0, 1,3,1, 0,1,4]);
+> IsSymmetric(A3);
+true""",
+    "Minors": """\
+> Minors(Matrix(Integers(),2,3,[1,2,3,4,5,6]), 2);
+[ -3, -6, -3 ]""",
+    "NullspaceMatrix": """\
+> NullspaceMatrix(Matrix(Rationals(),2,3,[1,2,3,2,4,6]));
+[ 2 -1]""",
+    "Adjoint": """\
+> B2 := Matrix(Rationals(),2,2,[1,2,3,4]);
+> Adjoint(B2);
+[ 4 -2]
+[-3  1]""",
+    "IsConsistent": """\
+> B2 := Matrix(Rationals(),2,2,[1,2,3,4]);
+> b, X := IsConsistent(B2, Matrix(Rationals(),1,2,[1,1])); X;
+[-1/2  1/2]""",
     "Submatrix": """\
 > C := Matrix(Integers(), 3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
 > Submatrix(C, 2, 2, 2, 2);
@@ -665,6 +754,9 @@ FF""",
     "Include": """\
 > Include({1, 2}, 5);
 { 1, 2, 5 }""",
+    "Multiplicity": """\
+> Multiplicity({* 1, 1, 2 *}, 1);
+2""",
     "Explode": """\
 > a, b := Explode([1, 2]); a; b;
 1
@@ -1319,6 +1411,9 @@ def _magma_signature(name, f):
     """name(x, y [, z] : Param): from the parameters of Sagebrush's own
     function (optional positional arguments in brackets; capitalized ones
     with defaults are Magma's named parameters)."""
+    # The one-argument form omits R. Q is positional in both forms.
+    if name == "DiagonalMatrix":
+        return name + "(R, Q)"
     from _pyjs_help import signature
     try:
         sig = signature(f) or ""

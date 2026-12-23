@@ -1,4 +1,20 @@
 {
+ "lib/_sage_modular.py :: CremonaDatabase.allcurves :: raise NotImplementedError(\"Cremona database at conductor %d is not bundled\" % N) #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modular.py :: DirichletCharacter.__mul__ :: raise NotImplementedError(\"multiplying characters of different moduli\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modular.py :: DirichletCharacter.__mul__ :: raise NotImplementedError(\"no common character value group\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modular.py :: DirichletGroup.__init__ :: raise NotImplementedError(\"Dirichlet characters over %r\" % K) #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
  "lib/_sage_modular.py :: EllipticCurvePoint._multiplier :: raise TypeError(\"unsupported operand parent(s) for *: %s and %s\" % (names if left else names[::-1])) #0": {
   "class": "none",
   "owner": "elliptic curves/modular arithmetic",
@@ -188,10 +204,22 @@
   "owner": "Sage-mode modular forms",
   "reason": "Sage's own refusal of a weight below 1 (NotImplementedError: weight must be at least 1), input validation, not a cap"
  },
+ "lib/_sage_modular.py :: ModularForms._check_new :: raise NotImplementedError(\"newforms and new subspaces for Gamma1\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
  "lib/_sage_modular.py :: ModularSymbols.dimension :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "modular symbols",
   "reason": "A typed unavailable operation selects the existing presentation."
+ },
+ "lib/_sage_modular.py :: _Gamma1.dimension_cusp_forms :: raise NotImplementedError(\"Gamma1 cusp forms of weight one\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(\"bases of modular forms for Gamma1\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
  },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",
@@ -203,10 +231,22 @@
   "owner": "modular forms (Sage mode)",
   "reason": "spaces with a nontrivial character: their bases need the engine's forms over Q(chi), not available yet; refused, never a wrong basis"
  },
+ "lib/_sage_modular.py :: _check_base_ring :: raise NotImplementedError(\"base_ring %r is not supported (the spaces are over %s)\" % (base_ring, _character_ring(chi))) #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
  "lib/_sage_modular.py :: _dims :: raise NotImplementedError(\"weight 1 with a character: not yet\") #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
   "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
+ },
+ "lib/_sage_modular.py :: _dirichlet_root :: raise NotImplementedError(\"choice of a primitive root of unity in %r\" % K) #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
+ },
+ "lib/_sage_modular.py :: _group_and_char :: raise NotImplementedError(\"Gamma1 modular forms outside modular symbols\") #0": {
+  "class": "coverage",
+  "owner": "modular forms and elliptic curves"
  },
  "lib/_sage_modular.py :: _new_cusp_rows :: bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1 #0": {
   "class": "none",
@@ -217,5 +257,10 @@
   "class": "none",
   "owner": "modular forms (Sage mode)",
   "reason": "the trace-form bound for the Hecke translates, from the largest orbit's dimension; it doubles when short, so it refuses nothing"
+ },
+ "lib/_sage_modular.py :: _ring_key :: except (AttributeError, TypeError, ValueError, NotImplementedError, IndexError): #0": {
+  "class": "none",
+  "owner": "Sage modular forms",
+  "reason": "a ring without generator names: the key falls back to its description; catching, not a limit"
  }
 }
