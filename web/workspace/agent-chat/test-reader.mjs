@@ -184,8 +184,8 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   check(two.length === 2 && M.itemMeta(two[1]).subject === "second", "each item its own turns' subject");
 }
 {
-  // (events.ts applying turn_meta, where it does (the open models' slice adds the event): the last call wins, never on a
-  //  finished turn, never on a turn the chat lacks)
+  // (events.ts applying turn_meta (the event the open models' slice added): the last call wins, never on a finished
+  //  turn, never on a turn the chat lacks)
   const E = await import("./events.ts");
   const th = thread([]);
   let seq = 0;
@@ -195,16 +195,14 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   ev("t1", { type: "turn_meta", subject: "Looking at the build" });
   ev("t1", { type: "turn_meta", subject: "Fixed the build", priority: "high" });
   const t1 = th.entries.find((e) => e.kind === "turn");
-  if (typeof E.withTurnMeta !== "function") console.log("skip: events.ts doesn't apply turn_meta yet (the open models' slice adds it); the Turns view reads a turn's meta when it does");
-  else {
-    check(JSON.stringify(t1.meta) === JSON.stringify({ subject: "Fixed the build", priority: "high" }) && M.itemPriority(M.readerItems(th)[0]) === "high", "turn_meta applied: the item's subject and priority");
-    ev("t1", { type: "turn_finished", outcome: "completed" });
-    ev("t1", { type: "turn_meta", subject: "relabelled after the end", priority: "low" });
-    check(t1.meta.subject === "Fixed the build", "a finished turn can't be relabelled");
-    const n = th.entries.length;
-    ev("t-unknown", { type: "turn_meta", subject: "spoofed" });
-    check(th.entries.length === n, "a turn_meta for no turn here: nothing made");
-  }
+  check(typeof E.withTurnMeta === "function", "events.ts applies turn_meta");
+  check(JSON.stringify(t1.meta) === JSON.stringify({ subject: "Fixed the build", priority: "high" }) && M.itemPriority(M.readerItems(th)[0]) === "high", "turn_meta applied: the item's subject and priority");
+  ev("t1", { type: "turn_finished", outcome: "completed" });
+  ev("t1", { type: "turn_meta", subject: "relabelled after the end", priority: "low" });
+  check(t1.meta.subject === "Fixed the build", "a finished turn can't be relabelled");
+  const n = th.entries.length;
+  ev("t-unknown", { type: "turn_meta", subject: "spoofed" });
+  check(th.entries.length === n, "a turn_meta for no turn here: nothing made");
 }
 {
   // (the defaults by origin)

@@ -26,7 +26,7 @@
 //
 // The prototype's host items (a sensor's wake, a scheduled prompt, a proposal, another agent's message, a fresh run, a
 // memory request, a sign-in) come with the host lanes, as their fields come into events.ts.
-import type { Thread, Turn, UserEntry } from "./events";
+import { TURN_PRIORITIES, TURN_SUBJECT_MAX, type Thread, type Turn, type TurnMeta, type TurnPriority, type UserEntry } from "./events";
 
 export type Entry = UserEntry | Turn;
 export const entryKey = (e: Entry) => (e.kind === "turn" ? "t:" + e.turn_id : "u:" + e.id);
@@ -50,18 +50,14 @@ export const READER_LIMITS = { opened: 1000, unread: 1000, starred: 1000 };
  *  is never read by the watermark alone (those are read by their stamp). */
 export const WATERMARK_SLACK = 10_000;
 
-/** What an agent may say of its turn (its turn_meta tool): a subject, one line of plain text; a priority, high (it
- *  needs the person), normal or low (for the record). Read from a turn's `meta` where an agent set one, checked here:
- *  a thread kept from before may hold anything. */
-export type TurnPriority = "high" | "normal" | "low";
-export type TurnMeta = { subject?: string; priority?: TurnPriority };
-export const TURN_PRIORITIES: readonly TurnPriority[] = ["high", "normal", "low"];
-const SUBJECT_MAX = 120;
+/** What an agent said of its turn (its turn_meta tool; the types are events.ts's): a subject, one line of plain text; a
+ *  priority, high (it needs the person), normal or low (for the record). Read from a turn's `meta` where an agent set
+ *  one, checked here: a thread kept from before may hold anything. */
 function metaOf(t: Turn): TurnMeta | undefined {
   const m = (t as Turn & { meta?: unknown }).meta as { subject?: unknown; priority?: unknown } | undefined;
   if (!m || typeof m !== "object") return undefined;
   const out: TurnMeta = {};
-  if (typeof m.subject === "string" && m.subject.trim()) out.subject = Array.from(m.subject.replace(/\s+/g, " ").trim()).slice(0, SUBJECT_MAX).join("");
+  if (typeof m.subject === "string" && m.subject.trim()) out.subject = Array.from(m.subject.replace(/\s+/g, " ").trim()).slice(0, TURN_SUBJECT_MAX).join("");
   if (typeof m.priority === "string" && (TURN_PRIORITIES as readonly string[]).includes(m.priority)) out.priority = m.priority as TurnPriority;
   return out;
 }
