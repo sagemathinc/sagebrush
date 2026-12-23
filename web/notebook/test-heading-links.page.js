@@ -72,9 +72,9 @@ window.run = async () => {
     want["ctrl+click"] = { left: true };
     got["ctrl+click"] = await click(anchors()[0], { ctrlKey: true });
   });
-  // (nbconvert 7.17.1's ids: \[x^2\] is escaped brackets, its $$ formulas keep their spaces)
-  await notebook("math", [["#$$x%5E2$$-q", "m H1 1"], ["#%5Bx%5E2%5D-q", "m H1 0"], ["#$$-x-$$", "m H1 2"], ["#(y)-r", "m H1 3"]], [
-    md("m", "# \\[x^2\\] q\n\n# $$x^2$$ q\n\n# $$ x $$\n\n# \\(y\\) r"), pad("p1"),
+  // (nbconvert 7.17.1's ids: \[x^2\] is escaped brackets, its $$ formulas keep their spaces, \\(y\\) is $y$ and \\[y\\] $$y$$)
+  await notebook("math", [["#$$x%5E2$$-q", "m H1 1"], ["#%5Bx%5E2%5D-q", "m H1 0"], ["#$$-x-$$", "m H1 2"], ["#(y)-r", "m H1 3"], ["#$y_1$-s", "m H1 4"], ["#$$z$$-t", "m H1 5"]], [
+    md("m", "# \\[x^2\\] q\n\n# $$x^2$$ q\n\n# $$ x $$\n\n# \\(y\\) r\n\n# \\\\(y_1\\\\) s\n\n# \\\\[z\\\\] t"), pad("p1"),
   ]);
   // (a no-break space around a heading's text is in its id)
   await notebook("no-break spaces", [["#%C2%A0spaced%C2%A0", "n H1 0"], ["#%C2%A0under", "n H1 1"], ["#spaced", null], ["#closed", "n H1 2"], ["#after", "n H1 3"]], [md("n", "# \u00a0spaced\u00a0\n\n\u00a0under\n===\n\n# closed\u00a0 ##\n\n# after ##\u00a0"), pad("p1"), md("n2", "# closed"), pad("p2")]);
