@@ -3,27 +3,36 @@ manual's page "sets").  Loaded at the first call of one.
 
 - Each works on its operands as as.vector() gives them: names, dim and a class are dropped, a factor is its labels and
   a Date its number of days, so union(D, 1) is numeric.  Two factors, two Dates or two difftimes stay what they are.
-- union: the distinct elements of c(x, y).  setdiff: the distinct elements of x that y lacks, in x's type.  intersect:
-  the distinct elements of x that y has, in the type c(x, y) has.  All in x's order, then y's; elements are equal as
-  match() has it (NA matches NA, NaN NaN; numbers against strings as text).  is.element(el, set) is match() of the
-  plain vectors, so a Date never equals its text there.
+- union: the distinct elements of x, then those of y that x lacks.  setdiff: the distinct elements of x that y lacks, in
+  x's type.  intersect: the distinct elements of x that y has.  Repeats within one operand are dropped by its own type's
+  exact values, before anything is converted: union(c(0.3, 0.1 + 0.2), "0.3") is "0.3" "0.3".  Between the operands
+  elements are equal as match() has it (NA matches NA, NaN NaN; numbers against strings as text); then the result takes
+  the type c(x, y) has.  is.element(el, set) is match() of the plain vectors, so a Date never equals its text there.
+- Two Dates match when they are the same day (as.Date(1) and as.Date(1.5)), two difftimes when their numbers have the
+  same text at 15 digits (0.3 and 0.1 + 0.2); beside any other value they are their exact numbers.
 - NULL: setdiff(NULL, y), intersect with NULL on either side and union(NULL, NULL) are NULL; setdiff and intersect
-  don't evaluate y when x is NULL.
+  don't read y when x is NULL.  x is read first, however the call is written, and a missing argument is an error only
+  when it is read.
 - Two factors: union's and intersect's levels are x's, then y's new ones (union's of an ordered x and a
   plain y: y's first); ordered only when both are, with the same levels.  setdiff keeps x's levels and class.
-Refused: lists and data frames, values that aren't vectors, classes other than those above, difftimes in two units.
+Refused: lists and data frames, values that aren't vectors, classes other than those above, attributes of the user's
+own, factors with an NA level, difftimes in two units.
 
 Memory (design §8.5): each reserves both operands' copies, its result and its index before it builds them.
 """
 
+import math
+
 from . import mem
-from .eval import PLAIN, Callback, LazyArg, NotSupported
+from .eval import NotSupported
 from .factors import is_factor, labels_of, levels_of, make
-from .values import NULL, RVector
+from .noquote import is_noquote
+from .onneed import needed, on_need
+from .values import NULL, RVector, user_marked
 from .vecops import ORDER, _key, _match_positions
 
 # (the classes whose value is their plain vector's, R 4.5.3: union(I("a"), I("b")) is "a" "b")
-_DROPPED = frozenset(("AsIs", "table", "noquote"))
+_DROPPED = frozenset(("AsIs", "table"))
 
 
 def _elements(v, what):
@@ -32,7 +41,13 @@ def _elements(v, what):
         return v, None
     if not isinstance(v, RVector):
         raise NotSupported("%s() of this kind of value" % what)
+    if is_noquote(v):
+        return RVector(v.type, v.data), None
+    if user_marked(v):
+        raise NotSupported("%s() of a value with attributes or a class of its own" % what)
     cls = v.attrs["class"].data if v.attrs and "class" in v.attrs else ()
+    if cls and is_factor(v) and None in v.attrs["levels"].data:
+        raise NotSupported("%s() of a factor with an NA level" % what)
     if cls and is_factor(v) and set(cls) <= {"factor", "ordered"}:
         return RVector("character", labels_of(v)), "factor"
     plain = RVector(v.type, v.data)
@@ -55,22 +70,21 @@ def _both(x, y, what):
         return [p[0] for p in parts], parts[0][1] if parts[0][1] == parts[1][1] else None
 
 
-def _y_if_needed(name, work):
-    """The builtin name, whose y is evaluated only when x isn't NULL: work of x and y."""
-    def run(sess, call, args):
-        given = dict(args)
+def _matches(a, b, also):
+    """The position in b of each of a's elements, or None: as match() has the two values, both of them also."""
+    if also == "Date":
+        a, b = _days(a), _days(b)
+    elif isinstance(also, tuple):
+        from .base import coerce
+        a, b = (RVector("character", coerce(v, "character")) for v in (a, b))
+    return _match_positions(a, b)
 
-        def steps():
-            y = given["y"]
-            return work(given["x"], (yield y.expr) if isinstance(y, LazyArg) else y)
 
-        if given["x"] is NULL:
-            return NULL
-        if isinstance(given["y"], LazyArg):
-            return Callback(steps(), frame_call=PLAIN, frame_names=(name,))
-        # (called with values: by outer() or another builtin)
-        return work(given["x"], given["y"])
-    return run
+def _days(v):
+    """The Dates v by their day alone: 1.5 is 1, -0.5 is -1."""
+    if v.type != "double":
+        return v
+    return RVector("double", [e if e is None or not math.isfinite(e) else float(math.floor(e)) for e in v.data])
 
 
 def _joined(*parts):
@@ -107,59 +121,72 @@ def _as_given(out, x, y, also, what):
     return make([code.get(v) for v in out.data], [*levels, *new], ordered)
 
 
-def _work(x, y, t):
-    """What an operation on x and y in type t holds: both in t, the keys seen and the result."""
+def _work(x, y, t, also):
+    """What an operation on x and y in type t holds: both in t, the keys seen and the result; for two Dates or two
+    difftimes the days or the texts they are matched by too."""
     n = [0 if v is NULL else len(v.data) for v in (x, y)]
     text = sum(mem.text_extra(v, t) for v in (x, y) if v is not NULL)
     levels = [(2 * len(levels_of(v)), "character") for v in (x, y) if is_factor(v)]
+    if also == "Date" or isinstance(also, tuple):
+        levels.append((2 * sum(n), "character"))
     return mem.reserve(sum(n), t, (2 * sum(n), t), (sum(n), "integer"), *levels, extra_bytes=2 * text)
 
 
-def union(sess, call, args):
-    from .base import coerce
-    given = dict(args)
-    x, y = given["x"], given["y"]
-    parts, also = _both(x, y, "union")
-    parts = [p for p in parts if p is not NULL]
-    if not parts:
-        return NULL
-    t = _joined(*parts)
-    with _work(x, y, t):
-        seen, out = set(), []
-        for p in parts:
-            out.extend(_distinct(coerce(p, t), t, seen))
+def _union(x, y):
+    (a, b), also = _both(x, y, "union")
+    if a is NULL or b is NULL:
+        if a is b:
+            return NULL
+        a, b = (b if a is NULL else a), RVector("logical", [])
+    t = _joined(a, b)
+    with _work(x, y, t, also):
+        new = [e for e, at in zip(b.data, _matches(b, a, also)) if at is None]
+        out = [*_converted(_distinct(a.data, a.type, set()), a.type, t),
+               *_converted(_distinct(new, b.type, set()), b.type, t)]
         return _as_given(RVector(t, out), x, y, also, "union")
+
+
+def _converted(data, t, to):
+    from .base import coerce
+    return coerce(RVector(t, list(data)), to)
 
 
 def _setdiff(x, y):
     (a, b), also = _both(x, y, "setdiff")
     if b is NULL:
         b = RVector("logical", [])
-    with _work(x, y, _joined(a, b)):
-        left = [e for e, at in zip(a.data, _match_positions(a, b)) if at is None]
+    with _work(x, y, _joined(a, b), also):
+        left = [e for e, at in zip(a.data, _matches(a, b, also)) if at is None]
         return _as_given(RVector(a.type, list(_distinct(left, a.type, set()))), x, y, also, "setdiff")
 
 
 def _intersect(x, y):
-    from .base import coerce
     (a, b), also = _both(x, y, "intersect")
     if b is NULL:
         return NULL
     t = _joined(a, b)
-    with _work(x, y, t):
-        shared = [e for e, at in zip(a.data, _match_positions(a, b)) if at is not None]
-        out = list(_distinct(coerce(RVector(a.type, shared), t), t, set()))
-        return _as_given(RVector(t, out), x, y, also, "intersect")
+    with _work(x, y, t, also):
+        shared = [e for e, at in zip(a.data, _matches(a, b, also)) if at is not None]
+        return _as_given(RVector(t, _converted(_distinct(shared, a.type, set()), a.type, t)), x, y, also, "intersect")
 
 
-def is_element(sess, call, args):
-    given = dict(args)
-    x, y = given["el"], given["set"]
-    parts, _ = _both(x, y, "is.element")
-    a, b = (RVector("logical", []) if p is NULL else p for p in parts)
-    with _work(x, y, _joined(a, b)):
-        return RVector("logical", [at is not None for at in _match_positions(a, b)])
+def _is_element(x, y):
+    (a, b), also = _both(x, y, "is.element")
+    a, b = (RVector("logical", []) if p is NULL else p for p in (a, b))
+    with _work(x, y, _joined(a, b), also):
+        return RVector("logical", [at is not None for at in _matches(a, b, also)])
 
 
-ENTRIES = {"union": union, "is.element": is_element,
-           "setdiff": _y_if_needed("setdiff", _setdiff), "intersect": _y_if_needed("intersect", _intersect)}
+def _entry(name, work, formals=("x", "y"), null=False):
+    """The builtin name: work of its two arguments, the second not read when the first is NULL and null is true."""
+    def steps(sess, call, args):
+        given = dict(args)
+        x = yield from needed(given, formals[0], name, call, True)
+        if null and x is NULL:
+            return NULL
+        return work(x, (yield from needed(given, formals[1], name, call, True)))
+    return on_need(name, steps)
+
+
+ENTRIES = {"union": _entry("union", _union), "is.element": _entry("is.element", _is_element, ("el", "set")),
+           "setdiff": _entry("setdiff", _setdiff, null=True), "intersect": _entry("intersect", _intersect, null=True)}
