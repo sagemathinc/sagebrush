@@ -277,8 +277,8 @@ try {
     await chainOf(BUSY);
     const start = async (n) => { const got = []; for (let i = 0; i < n; i++) got.push((await req("POST", `/api/sync/v1/e2e/enroll/${newId()}/1`, { cookie: cookies[BUSY], json: { msg: "ordinary" } })).status); return got.join(); };
     const c = await opened(BUSY), k = await opened(BUSY);
-    ok((await start(15)) === Array(14).fill(201).concat(413).join(), "two codes and 14 browsers: no fifteenth browser");
-    ok((await join(c)).status === 200 && (await start(1)) === "413", "a code used: it has its place, and takes no other");
+    ok((await start(13)) === Array(13).fill(201).join() && (await join(c)).status === 200, "two codes and 13 browsers, then one code used");
+    ok((await start(2)) === "201,413", "a used code has one place: one browser more, and no other");
     ok((await open(await fresh(BUSY))).status === 413, "nor another code");
     await cancel(c);
     ok((await start(2)) === "201,413", "a used code cancelled makes room for one");

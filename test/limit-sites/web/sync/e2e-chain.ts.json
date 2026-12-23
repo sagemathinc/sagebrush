@@ -39,6 +39,22 @@
   "owner": "the E2E key chain and enrollment mailbox on the sync server",
   "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
  },
+ "web/sync/e2e-chain.ts :: sessions :: if (live >= E2E.cliCodes) throw new SyncError(\"limit\", \"too many open codes: cancel one, or wait\", { max: E2E.cliCodes }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the E2E key chain and enrollment mailbox on the sync server",
+  "reason": "one-time codes for a command-line device that one account may have open at once: a host bound on the account's sync object. Cancelling one, or its ten minutes, frees it. Never membership."
+ },
+ "web/sync/e2e-chain.ts :: sessions :: if (this.sessions(now) >= E2E.sessions) throw new SyncError(\"limit\", \"too many enrollments at once\", { max: E2E.sessions }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the E2E key chain and enrollment mailbox on the sync server",
+  "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
+ },
  "web/sync/e2e-chain.ts :: stale :: const all = this.sql.exec(\"SELECT entry FROM e2e_chain WHERE seq >= ? ORDER BY seq LIMIT ?\", from, E2E.page).toArray() as Row[]; #0": {
   "class": "1",
   "disposition": {
@@ -55,15 +71,7 @@
   "owner": "the E2E key chain and enrollment mailbox on the sync server",
   "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
  },
- "web/sync/e2e-chain.ts :: stale :: if (live >= E2E.cliCodes) throw new SyncError(\"limit\", \"too many open codes: cancel one, or wait\", { max: E2E.cliCodes }); #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the E2E key chain and enrollment mailbox on the sync server",
-  "reason": "one-time codes for a command-line device that one account may have open at once: a host bound on the account's sync object. Cancelling one, or its ten minutes, frees it. Never membership."
- },
- "web/sync/e2e-chain.ts :: stale :: if (live >= E2E.sessions) throw new SyncError(\"limit\", \"too many enrollments at once\", { max: E2E.sessions }); #0": {
+ "web/sync/e2e-chain.ts :: stale :: if (this.sessions(now) >= E2E.sessions) throw new SyncError(\"limit\", \"too many enrollments at once\", { max: E2E.sessions }); #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
