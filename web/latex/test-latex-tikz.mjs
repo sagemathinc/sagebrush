@@ -11,9 +11,14 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { renderTikz, TikzError, evalMath, colorRgb, TIKZ_LIMITS } from "./engine/tikz.mjs";
 import { Engine, withFigures, declaresFigures } from "./engine/pipeline.mjs";
-import { setKatex, installTables, tikzLabel, charWidthRenders, installFigures } from "./engine/render.mjs";
+import { setKatex, installTables, installFigures } from "./engine/render.mjs";
+import { tikzLabel, charWidthRenders } from "./engine/picture.mjs";
 installTables(await import("./engine/tables.mjs"));
 import * as figuresCode from "./engine/figures.mjs";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 
 const results = [];

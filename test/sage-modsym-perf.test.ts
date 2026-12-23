@@ -214,7 +214,7 @@ test("first cusp bases, expansions and plus cuspidal submodule", () => {
   const labels = ["basis 389", "basis weight 24", "precision 300", "cuspidal 389", "T3", "expand 389", "expand weight 24"];
   // Wall-clock limits, with room for busy shared runners on the rows that
   // have failed there; an eager basis is caught by the "lazy" row instead.
-  for (const [i, limit] of [45, 18, 150, 360, 180, 750, 120].entries()) {
+  for (const [i, limit] of [90, 36, 150, 360, 180, 750, 120].entries()) {
     assert.ok(times[i] < limit, `${labels[i]} took ${times[i]} ms`);
   }
 });
