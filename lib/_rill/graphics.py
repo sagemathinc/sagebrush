@@ -2196,7 +2196,6 @@ def graphics_off(sess, call, args):
 # (R 4.5.3, a black box), after the device opened.
 
 
-
 def _current(sess, call):
     return _started(sess, call)
 
@@ -2850,7 +2849,7 @@ def _annotation_prims(G, item, page):
     return []
 
 
-# ------------------------------------------------------------------ hist(), barplot(), boxplot()
+# ------------------------------------------------------------------ hist() and boxplot()
 
 
 def _plain_numbers(v, what):
@@ -2939,15 +2938,6 @@ def _yes(args, name, fn, default):
             and v.data[0] in (True, False):
         return bool(v.data[0])
     raise NotSupported("%s(%s =) other than TRUE or FALSE" % (fn, name))
-
-
-def _greys(n):
-    """gray.colors(n), a matrix's bars (?barplot). ?gray.colors gives the levels: seq(0.3^2.2, 0.9^2.2, length = n)
-    ^(1/2.2). A level's byte is 255 times it, rounded to the nearest: R 4.5.3's gray.colors(n) for n = 1 .. 120, every
-    colour; adding .49 or taking 254 misses n = 1, .51 n = 24 and 256 n = 3 (test/rill-graphics)."""
-    lo, hi = 0.3 ** 2.2, 0.9 ** 2.2
-    levels = [(lo + (hi - lo) * (i / (n - 1) if n > 1 else 0.0)) ** (1 / 2.2) for i in range(n)]
-    return ["#%02x%02x%02x" % ((int(255 * v + 0.5),) * 3) for v in levels]
 
 
 # (the arguments of hist() that Rill reads, in the order of ?hist's usage)
@@ -3288,196 +3278,6 @@ def _formals(name):
     return FORMALS[name]
 
 
-def _value_window(lim, values):
-    """par("usr") along the bars' value axis. lim: the user's limits or None; values: the bars' ends (None or NaN
-    where missing)."""
-    if lim is None:
-        ends = [v for v in values if v is not None and v == v]
-        if not ends or any(math.isinf(v) for v in ends):
-            raise NotSupported("bars without finite values")
-        # (each end counts, and so does the point a hundredth as far on the other side of 0: bars up to 3 give -0.03 .. 3,
-        # and so do -0.029 and 3, where -0.031 and 3 give -0.031 .. 3; -2 with 0.019 gives -2 .. 0.02, with 0.021
-        # -2 .. 0.021. R 4.5.3, and graphics/test_3 barplot-usr, barplot-stacked-usr)
-        lo = min(min(ends), -0.01 * max(ends))
-        hi = max(max(ends), -0.01 * min(ends))
-    else:
-        # (the limits as they are, without the 4% other axes add: graphics/test_3 barplot-usr)
-        lo, hi = lim
-    if lo > hi:
-        raise NotSupported("barplot() with reversed limits of the values")
-    if lo == hi:
-        # (40% of the value to each side, 1 around 0: graphics/test_3 barplot-equal-limits, test_5 factor-zero)
-        d = 0.4 * abs(lo) if lo != 0 else 1.0
-        lo, hi = lo - d, hi + d
-    span = hi - lo
-    # (limits of the renderer, not of R, which draws all of these:
-    # - a span past the largest double, by which a bar's place is divided (graphics/test_3 barplot-overflow-span);
-    # - a span whose fifth, the distance of the ticks (par("lab")'s 5 intervals), underflows
-    #   (barplot-subnormal-span): below 1.125 times the smallest normal double, 2.5e-308, where R 4.5.3 warns that it
-    #   uses that instead: for barplot(1.23e-307) and not for 1.24e-307;
-    # - limits that differ in their last digits only, where the ticks would be rounding noise: 2e-12 as in _window,
-    #   but of the limits' own size, so bars of 1e-300 are drawn (_placeable))
-    if not math.isfinite(span) or span / 5 < 1.125 * 2.2250738585072014e-308 or span < 2e-12 * max(abs(lo), abs(hi)):
-        raise NotSupported("barplot() with this extreme value range")
-    return lo, hi
-
-
-# (the arguments of ?barplot that are drawn; the others are refused by name)
-_BARPLOT_ARGS = ("height", "width", "space", "names.arg", "beside", "horiz", "col", "border", "main", "xlab", "ylab",
-                 "xlim", "ylim", "plot")
-
-
-def _bar_plotted(v):
-    """barplot(plot =) as TRUE or FALSE, or R's error for it."""
-    # (R 4.5.3's messages, which aren't _flag()'s: NULL, strings (also "TRUE") and lists have the first, whatever their
-    # length, two values the second, an NA, a NaN and logical(0) the third; other numbers are TRUE unless 0.
-    # graphics/test_3 barplot-plot-na, test_6 condition-length-barplot)
-    if v is MISSING:
-        return True
-    if v is NULL or isinstance(v, RList) or isinstance(v, RVector) and v.type == "character":
-        raise _error("invalid 'x' type in 'x && y'")
-    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "complex"):
-        raise NotSupported("barplot(plot =) of this kind of value")
-    if len(v.data) > 1:
-        raise _error("'length = %d' in coercion to 'logical(1)'" % len(v.data))
-    if not v.data or v.data[0] is None or v.data[0] != v.data[0]:
-        raise _error("missing value where TRUE/FALSE needed")
-    return v.data[0] != 0
-
-
-def _barplot_error(call, message):
-    """R's error for a height or a number of names it can't use, shown with the method's name and the caller's
-    arguments (graphics/test_3 barplot-names-count, test_11 barplot-null and barplot-factor)."""
-    if not (isinstance(call.fn, Sym) and call.fn.name == "barplot"):
-        return _error(message)  # (called by plot() of a factor: R's call isn't one the user wrote)
-    e = RError(message, _method_call("barplot.default", call))
-    e.frames = ["barplot", "barplot.default"]
-    return e
-
-
-def _bar_heights(v, call):
-    """barplot()'s height: (its values, None for NA and NaN; its rows and columns, None for a vector; the bars' or
-    columns' own names, or NULL)."""
-    from .factors import is_factor
-    dims = v.attrs["dim"].data if isinstance(v, RVector) and v.attrs and "dim" in v.attrs else ()
-    if v is NULL or isinstance(v, RVector) and (is_factor(v) or len(dims) > 2) or has_class(v, "data.frame"):
-        # (R 4.5.3 for NULL, a factor, a data frame and an array of three extents)
-        raise _barplot_error(call, "'height' must be a vector or a matrix")
-    values = _numbers(v, "barplot(height =)")
-    attrs = v.attrs or {}
-    if "class" in attrs and attrs["class"].data != ["table"]:
-        raise NotSupported("barplot() of an object of class \"%s\"" % attrs["class"].data[0])
-    if not values:
-        raise NotSupported("barplot() without bars")
-    values = [None if e is None or e != e else e for e in values]
-    own = attrs.get("names", NULL)
-    if dims and isinstance(attrs.get("dimnames"), RList):
-        # (?barplot, names.arg: "the column names if it is a matrix". A table or array of one extent is a vector, R
-        # 4.5.3: graphics/test_3 barplot-named-and-table)
-        own = attrs["dimnames"].data[-1]
-    return values, (tuple(dims) if len(dims) == 2 else None), own
-
-
-def _bar_positions(sess, args, n, shape, beside):
-    """The bars' places along their axis, one (left, middle, right) each, None where a width or space is NA."""
-    width, space = _arg(args, "width", _dv(1.0)), _arg(args, "space")
-    grouped = beside and shape is not None
-    # (the lengths are looked at before any copy is made: either may be far longer than the bars)
-    count = len(space.data) if isinstance(space, RVector) else 0
-    if grouped and count > 2 and count != n:
-        raise NotSupported("barplot(space =) of this length")
-    if not grouped and count > n:
-        raise NotSupported("barplot() with more spaces than bars")
-    # (only as many widths as there are bars are used, but every one counts in their average, below)
-    given = width.data if isinstance(width, RVector) else []
-    widths = _numbers(RVector(width.type, given[:n], width.attrs) if len(given) > n else width, "barplot(width =)")
-    # (?barplot, space: "it defaults to c(0,1) if height is a matrix and beside is TRUE, and to 0.2 otherwise")
-    spaces = ([0.0, 1.0] if grouped else [0.2]) if space in (MISSING, NULL) else _numbers(space, "barplot(space =)")
-    if not widths or not spaces or any(e is not None and not math.isfinite(e) for e in spaces) \
-            or any(e is not None and not math.isfinite(e) for e in given):
-        raise NotSupported("barplot() with no or infinite widths or spaces")
-    if grouped:
-        rows, cols = shape
-        # (the widths start again in each group, a longer vector's rest unused: graphics/test_3 barplot-beside-widths,
-        # and width = 1:4 for two groups of two in R 4.5.3)
-        own = [widths[i % len(widths)] for i in range(rows)]
-        if len(spaces) == 2:
-            # (?barplot: "the first is the space between bars in the same group, and the second the space between the
-            # groups"; the first group has the second too)
-            spaces = ([spaces[1]] + [spaces[0]] * (rows - 1)) * cols
-        elif len(spaces) == 1:
-            # (one space: the places of one group only, every group drawn over it. graphics/test_3
-            # barplot-beside-one-space)
-            n = rows
-    else:
-        own = [widths[i % len(widths)] for i in range(n)]
-    if n % len(spaces):
-        # (recycled with R's warning, given twice: graphics/test_3 barplot-space-recycled-warning)
-        for _ in range(2):
-            sess.warn("longer object length is not a multiple of shorter object length", PLAIN)
-    # (?barplot, space: "as a fraction of the average bar width". The average is of width as given, before it is recycled
-    # or cut: c(1, 2) for three bars gives spaces of 0.3, graphics/test_3 barplot-width-recycled, and 1:3 for two
-    # bars 0.4, R 4.5.3)
-    mean = None if any(e is None for e in given) else sum(float(e) for e in given) / len(given)
-    out, at = [], 0.0
-    for i in range(n):
-        s, w = spaces[i % len(spaces)], own[i % len(own)]
-        # (an NA is passed on to all later places, R 4.5.3)
-        at = None if None in (at, s, w, mean) else at + (s * mean + w)
-        out.append((None, None, None) if at is None else (at - w, at - w / 2, at))
-    return out
-
-
-def _bar_ends(values, shape, beside):
-    """Each bar's (base, end) on the value axis, None where missing: from 0, or from the end of the one below."""
-    if shape is None or beside:
-        return [(0.0, v) for v in values]
-    out = []
-    for j in range(shape[1]):
-        at = 0.0
-        for v in values[j * shape[0]:(j + 1) * shape[0]]:
-            # (a negative part goes back from the last end, not down from 0, and nothing is drawn after an NA in its
-            # column: graphics/test_3 barplot-stacked-usr)
-            end = None if at is None or v is None else at + v
-            out.append((at, end))
-            at = end
-    return out
-
-
-def _bar_names(args, own, places, mids, shape, beside, call):
-    """The names under the bars: (positions, words), a word None where it is NA and a position None where the bar has
-    no place."""
-    from .factors import is_factor
-    names = _arg(args, "names.arg")
-    names = own if names in (MISSING, NULL) else names
-    if names is NULL:
-        return [], []
-    if not isinstance(names, RVector):
-        raise NotSupported("barplot(names.arg =) of this kind of value")
-    at = [m for _, m, _ in places]
-    if shape is None or beside:
-        # (the midpoints' matrix: a vector's bars are one column of it)
-        cells = mids.data
-        rows, cols = mids.attrs["dim"].data
-        at = cells
-        if len(names.data) == cols != len(cells):
-            # (one name for each group, in its middle, ?barplot's colMeans(mp); one for a vector: in the middle of all
-            # its bars, graphics/test_8 barplot-names)
-            groups = [cells[j * rows:(j + 1) * rows] for j in range(cols)]
-            at = [None if None in g else sum(g) / rows for g in groups]
-    if len(names.data) != len(at):
-        raise _barplot_error(call, "incorrect number of names")
-    if is_factor(names):
-        levels = names.attrs["levels"].data
-        names = RVector("character", [None if k is None else levels[k - 1] for k in names.data])
-    if names.type == "logical":
-        # (TRUE: the positions themselves as names, those there are; FALSE or NA: none, _shown_names)
-        placed = [x for x in at if x is not None]
-        shown = dict(zip(placed, _shown_names(names, placed, "barplot(names.arg =)"))) if names.data[0] else {}
-        return at, [shown.get(x) for x in at]
-    return at, _strings(names, "barplot(names.arg =)", na=None)
-
-
 def _names_in_figure(sess, usr, positions, words, horiz):
     """The names R draws, as (positions, words): those whose middle is within the figure, its margins included, less
     the ones that would run into the name before. Widths are Helvetica's, as pdf()'s, for ASCII; other characters
@@ -3525,135 +3325,6 @@ def _names_in_figure(sess, usr, positions, words, horiz):
                 end = m[0] + half
     kept = [m for m in kept if m[2]]
     return [x for _, x, _ in kept], [w for _, _, w in kept]
-
-
-def barplot(sess, call, args):
-    """barplot(height): bars for a vector, stacked or (beside = TRUE) side by side for a matrix's columns. Its value is
-    the bars' midpoints, invisible when they are drawn (?barplot, Value; graphics/test_3)."""
-    _only(args, _BARPLOT_ARGS, "barplot")
-    _refuse(args, "barplot", ("width",))
-    # (plot is checked before height: barplot(NULL, plot = NA) has plot's error, R 4.5.3)
-    drawn = _bar_plotted(_arg(args, "plot"))
-    height = _arg(args, "height")
-    beside, horiz = _yes(args, "beside", "barplot", False), _yes(args, "horiz", "barplot", False)
-    main, xlab, ylab = (_string1(_arg(args, k), "barplot(%s =)" % k) for k in ("main", "xlab", "ylab"))
-    n = len(height.data) if isinstance(height, RVector) else 0
-    # (the midpoints; the heights, the bars' places, ends and rectangles, and their fills)
-    with mem.reserve(n, "double", (16 * n, "double"), (n, "character")):
-        values, shape, own = _bar_heights(height, call)
-        stacked = shape is not None and not beside
-        places = _bar_positions(sess, args, shape[1] if stacked else n, shape, beside)
-        mids = _dbl([m for _, m, _ in places])
-        if not stacked:
-            # (a column for a vector, also with beside = TRUE; a column for each group, with matrix()'s warning where one
-            # group's places don't fill them: graphics/test_3 barplot-beside-one-space)
-            from .mat import matrix
-            mids = matrix(sess, PLAIN, [("data", mids), ("ncol", _iv(1 if shape is None else shape[1]))])
-        ends = _bar_ends(values, shape, beside)
-        # (the range of a stacked bar's ends has its base, 0, in it: a matrix of NA draws an empty plot, a vector of NA
-        # has these warnings, without plotting too, and then the window's error. graphics/test_8 barplot-nothing)
-        reach = [e for _, e in ends if e is not None] + ([0.0] if stacked else [])
-        if not reach and _arg(args, "xlim" if horiz else "ylim") in (MISSING, NULL):
-            _warn_empty(sess)
-        if not drawn:
-            sess.visible = True
-            return mids
-
-        for name in ("xlim", "ylim"):
-            # (_lim's refusal, before it copies them)
-            lim = _arg(args, name)
-            if isinstance(lim, RVector) and len(lim.data) > 2:
-                raise NotSupported("barplot(%s =) other than two numbers" % name)
-
-        def window():
-            # (x's limits are checked before y's, whichever has the values: R 4.5.3 with NA in both)
-            usr = ()
-            for axis in ("x", "y"):
-                lim = _limits(args, "barplot", ((axis + "lim", axis),))[0]
-                on_values = (axis == "x") == horiz
-                along = reach if on_values else [e for p in places for e in (p[0], p[2])]
-                if lim is None and (not along or any(e is None or not math.isfinite(e) for e in along)):
-                    # (graphics/test_3 barplot-infinite-height and its horizontal one, test_8 barplot-nothing)
-                    raise _error("need finite '%slim' values" % axis)
-                if on_values:
-                    usr += _value_window(lim, reach)
-                    continue
-                # (from the first bar's left to the last one's right, 4% more at each end: graphics/test_3 barplot-usr;
-                # the least left and the greatest right with a negative width or space, R 4.5.3)
-                lo, hi = lim or (min(p[0] for p in places), max(p[2] for p in places))
-                if lo > hi:
-                    raise NotSupported("barplot() with a reversed %slim" % axis)
-                usr += _window((lo, hi), (), axis)
-            return usr
-
-        # (colours and names are read before the page is started, so that a refused one leaves no half-drawn page; their
-        # R errors come where R has them, below)
-        fills = border = colour_error = names = names_error = None
-        try:
-            fills, border = _bar_fills(args, call, shape), _bar_border(args, call)
-        except RError as e:
-            colour_error = e
-        try:
-            names = _bar_names(args, own, places, mids, shape, beside, call)
-        except RError as e:
-            names_error = e
-        # (the window left by an error: 0 to 1 along the values, with 4% more along the bars. graphics/test_8
-        # failed-window)
-        usr = _windowed(sess, window, (0.0, 1.0, -0.04, 1.04) if horiz else (-0.04, 1.04, 0.0, 1.0))
-        page = _bars_page(sess, args, usr, xlab or "", ylab or "", main, "barplot")
-        # (R draws no box around the bars, and no numbers along them: the names are an item of their own, below)
-        page.frame = False
-        page.xaxis, page.yaxis = (None, ([], [])) if horiz else (([], []), None)
-        # (the page is started by now: an invalid colour's error leaves its window, R 4.5.3)
-        if colour_error is not None:
-            raise _error(colour_error.message)
-        rows = shape[0] if stacked else 1
-        fig = tuple(_geometry(sess, "fig").data)
-        for i, (base, end) in enumerate(ends):
-            if base is None or end is None or not (math.isfinite(base) and math.isfinite(end)):
-                continue  # (not drawn: c(Inf, 1) with ylim = c(0, 5) has its second bar only, R 4.5.3)
-            left, _, right = places[i // rows if stacked else i % len(places)]
-            if left is None:
-                continue  # (no place, after an NA width or space, with limits given: R 4.5.3 draws the others)
-            # (a stacked bar's colours start again at each column's foot; side by side they go on over all bars, R 4.5.3
-            # and test/rill-graphics)
-            fill = fills[(i % rows if stacked else i) % len(fills)]
-            box = (base, left, end, right) if horiz else (left, base, right, end)
-            _add(sess, page, ("rect", [box], fill, border, fig))
-        # (the bars are there when the names' number is wrong: graphics/test_8 failed-window)
-        if names_error is not None:
-            raise names_error
-        if names[0] and all(x is None for x in names[0]):
-            # (R 4.5.3 with width = NA and xlim = c(0, 3): also when every name is empty or NA)
-            raise _error("no locations are finite")
-        names = _names_in_figure(sess, usr, *names, horiz)
-        _add(sess, page, ("names", 2 if horiz else 1, *names))
-    sess.visible = False
-    return mids
-
-
-def _bar_border(args, call):
-    v = _arg(args, "border")
-    if isinstance(v, RVector) and len(v.data) != 1:
-        raise NotSupported("barplot(border =) other than one colour")
-    return _border(args, "barplot", call)
-
-
-def _bar_fills(args, call, shape):
-    """The colours of barplot()'s bars, to be recycled; None for a bar without fill."""
-    v = _arg(args, "col")
-    count = len(v.data) if isinstance(v, RVector) else 1
-    if v is MISSING or v is NULL:
-        # (?barplot, col: "grey" for a vector, "a gamma-corrected grey palette if height is a matrix": one for each row,
-        # also for a matrix of one row, R 4.5.3)
-        return ["#BEBEBE"] if shape is None else _greys(shape[0])
-    # (every colour is read, also the ones past the last bar: R 4.5.3 stops at an invalid one there)
-    with mem.reserve(count, "character"):
-        if isinstance(v, RVector) and v.data and any(e is None for e in v.data):
-            # (an NA is a bar without fill, R 4.5.3)
-            return [None if e is None else _fills([("col", RVector(v.type, [e]))], "barplot", call, 1)[0]
-                    for e in v.data]
-        return _fills(args, "barplot", call, count)
 
 
 # (boxplot.default's own arguments, ?boxplot's usage. Any other named argument leaves the groups without names, _box_groups)
@@ -4494,7 +4165,7 @@ ENTRIES = {"plot": plot, "points": points, "lines": lines, "abline": abline, "pa
            "graphics.off": graphics_off, "text": text, "mtext": mtext, "title": title, "axis": axis, "box": box,
            "segments": segments, "arrows": arrows, "rect": rect, "polygon": polygon, "curve": curve,
            "layout": layout,
-           "hist": hist, "barplot": barplot, "boxplot": boxplot}
+           "hist": hist, "boxplot": boxplot}
 ENTRIES.update((name, _marking(ENTRIES[name])) for name in (
     "plot", "points", "lines", "abline", "text", "mtext", "title", "axis", "box", "segments", "arrows", "rect", "polygon",
-    "curve", "hist", "barplot", "boxplot"))
+    "curve", "hist", "boxplot"))
