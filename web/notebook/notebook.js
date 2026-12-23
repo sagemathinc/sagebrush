@@ -289,6 +289,10 @@ function nextAutosaveId() {
  * @param {boolean} [opts.readOnly]
  * @param {boolean} [opts.runOnly] its edits locked, its cells still run as ever: Run, input(), the prompts and offers
  *   around a run (setRunOnly; a CoCalc project's file that can't be written here, #6276)
+ * @param {boolean} [opts.errorInOutput] an error found without running a cell is drawn in its output's place, not said over
+ *   it: for a page that shows only the outputs (a board)
+ * @param {(mode: string) => boolean} [opts.cantRun] a language this page can't run: nothing is run in it, and no error
+ *   takes an output's place
  * @param {() => Promise<object | null>} [opts.mystBook] a MyST notebook's book (the workspace page's: web/workspace/book-cap.ts)
  * @param {{ save(bytes: Uint8Array): Promise<{ path: string } | { refused: string }>, read(path: string): Promise<Uint8Array | null>, say(text: string): void, folder(): string | null }} [opts.images]
  *   (folder: the folder of the document being shown, imageFolder of its owner, read at each load: only references into
@@ -2584,7 +2588,8 @@ export function createNotebook(root, opts = {}) {
           return analyses.get(key);
         },
         execute(id, code, forget, scoped, extra) {
-          if (!live()) {
+          // (nor a Run the page refuses (opts.refuseRun), however it was asked for: an automatic rerun too)
+          if (!live() || opts.refuseRun?.(null)) {
             const c = shown() && (actionMode === null || actionMode === mode) ? cellById(id) : null;
             if (c) unqueue(c);
             return Promise.resolve({ ok: false, ms: 0, stopped: true });
@@ -2636,6 +2641,7 @@ export function createNotebook(root, opts = {}) {
         } : {}),
         // page-order scoping (src/rename.ts in the analyzer's worker)
         ...(opts.analyzer?.rename ? { rename: (q) => opts.analyzer.rename({ ...q, mode: lang(), octave: mode === "octave", sep: SCOPE_SEP }) } : {}),
+        refused: () => live() && !!opts.cantRun?.(mode),
         status(id, st) {
           if (!shown()) return;
           // (out of the reactive notebook: nothing is shown for its runs, and a cell it had queued is runnable again)
@@ -2685,13 +2691,24 @@ export function createNotebook(root, opts = {}) {
     const code = kernel?.reactive?.submitted(cell.id);
     return cell.problem && cell.type === "code" && (code === undefined || code === cell.ta.value) ? cell.problem.map(errorText).join("\n") : null;
   };
+  // (whether an output's text says the error `m`: on lines of its own, or after an interpreter's "…Error: " and before its
+  //  "(line 2)"; not text a cell printed that happens to hold the error's words)
+  const tellsError = (text, m) => {
+    for (let i = m ? text.indexOf(m) : -1; i >= 0; i = text.indexOf(m, i + 1)) {
+      const before = text.slice(text.lastIndexOf("\n", i - 1) + 1, i), after = text.slice(i + m.length).split("\n", 1)[0];
+      if ((before === "" || /error: /i.test(before)) && /^\s*(\([^()]*\))?\s*$/.test(after)) return true;
+    }
+    return false;
+  };
   function sayProblem(cell) {
+    if (opts.errorInOutput) return;
     const said = problemOf(cell), was = cell.el.querySelector(".problem"), out = cell.out.firstChild;
     // (its own run said it: the output is this error, with its fixes; the same output, not another drawn since)
     const own = out && cell.errorRun?.out === out && cell.errorRun.errors === JSON.stringify(cell.problem);
     if (said === null || own) { was?.remove(); return; }
-    // (a saved output that is this error: said once, only its fixes over it)
-    const same = [...cell.out.querySelectorAll(":scope > pre")].map((p) => p.textContent).join("").trim() === said;
+    // (a saved output that has this error, as the interpreter's own lines about it do: said once, only its fixes over it)
+    const text = [...cell.out.querySelectorAll(":scope > pre")].map((p) => p.textContent).join("");
+    const same = cell.problem.every((e) => tellsError(text, errorText(e).trim().replace(/^SyntaxError: /, "")));
     if (!same) cell.el.classList.toggle("stale", !!out);
     if (was?.sbSaid === said && was.sbSame === same) return;
     was?.remove();
@@ -2726,6 +2743,11 @@ export function createNotebook(root, opts = {}) {
       // (an R cell whose last run raised (setFailed) keeps its mark: its output is still that error, stale)
       cls.remove("cancelled");
       if (cell.metadata?.sagebrush?.failed !== true) cls.remove("error");
+      // (an error drawn in the output's place, mended, and the cell not run again by itself (opts.errorInOutput: a board's
+      // held or slow item): the output it was drawn over is back, stale, unless something else has been drawn since)
+      const over = cell.drawnOver;
+      cell.drawnOver = null;
+      if (over && over.at === cell.out.firstChild) { cell.out.textContent = ""; loadOutputs(cell.out, over.outputs); }
       const ms = kernel?.reactive?.times.get(cell.id);
       const why = { budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it" }[st.why] ?? "";
       cls.add("stale");
@@ -2745,24 +2767,29 @@ export function createNotebook(root, opts = {}) {
     if (st.state === "error" && cell.type !== "code") return; // (made Markdown while it was analyzed)
     // (an error of a cell nobody ran just now: found by opening the notebook, or made or reported again by another cell's
     // run. Only running a cell replaces its output (#2891): it stays, dimmed as stale, with the error said over it; as
-    // it is if it already is this error)
-    if (st.state === "error" && !st.submitted) {
+    // it is if it already is this error. Where nothing runs in this language (opts.cantRun), one just run too)
+    if (st.state === "error" && (opts.cantRun?.(mode) || (!st.submitted && !opts.errorInOutput))) {
       cls.remove("cancelled");
       cls.add("error");
       cell.problem = st.errors;
       markEdited(cell);
       return;
     }
+    // (what this is drawn over, as it would be saved: drawn again from that, as a 3D view off the page gives its context up)
+    const was = cell.drawnOver;
+    const outputs = !opts.errorInOutput ? null : was && was.at === cell.out.firstChild ? was.outputs : cellOutputs(cell);
     forgetInteracts(cell.out);
     cell.out.textContent = "";
     cell.time.textContent = "";
     freshen(cell);
     setPrompt(cell, "[ ]");
+    const drawnOver = () => { cell.drawnOver = outputs && { at: cell.out.firstChild, outputs }; };
     if (st.state === "cancelled") {
       cls.remove("error");
       cls.add("cancelled");
       const what = { exception: "raised an error", error: "has an error", interrupted: "was interrupted" }[st.why];
       diagnostic(cell, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
+      drawnOver();
     } else if (st.state === "error") {
       // (its output is now this error)
       const ownError = () => { cell.problem = st.errors; cell.errorRun = { errors: JSON.stringify(st.errors), out: cell.out.firstChild }; sayProblem(cell); };
@@ -2780,6 +2807,7 @@ export function createNotebook(root, opts = {}) {
       for (const e of st.errors) diagnostic(cell, () => errorText(e));
       sayRename(cell, st.errors, cell.out);
       ownError();
+      drawnOver();
       markEdited(cell);
     }
   }
@@ -4873,8 +4901,10 @@ export function createNotebook(root, opts = {}) {
   // An agent's batch of changes, applied together and then run once (the
   // reactive notebook: what they affect reruns, in graph order):
   //   {set: [{id, code?, type?}], insert: [{code, type?, after?: id | null (first), id?}], remove: [id]}
+  // `run: false`: nothing runs; with `register` too (a language this page can't run, opts.cantRun), the reactive notebook's
+  // scheduler is still told of the cells changed, added and removed, and of no others.
   // Resolves to {ids (of inserted cells), report (the run's), outputs (id -> text of the cells that ran)}.
-  async function applyEdits(changes = {}, { run: doRun = true, budget: b, agent } = {}) {
+  async function applyEdits(changes = {}, { run: doRun = true, register = false, budget: b, agent } = {}) {
     const changed = [];
     for (const c of changes.set ?? []) {
       const cell = cellById(c.id);
@@ -4913,6 +4943,7 @@ export function createNotebook(root, opts = {}) {
     let report = null;
     if (doRun && reactive()) report = await engine().run(changed, { remove: removed, ...(b !== undefined ? { budget: b } : {}) });
     else if (doRun) for (const id of changed) await run(cellById(id));
+    else if (register && reactive()) await engine().run(changed, { remove: removed });
     const ran = report ? report.ran : changed;
     return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : ""])) };
   }
@@ -5148,7 +5179,7 @@ export function createNotebook(root, opts = {}) {
     // (programmatic: never with a person's consent)
     // (an explicit run, as run and runAll are (Run stale's, the page's): a permission widened since this interpreter
     // started starts a new one first (confinement phase 2), whose restart makes every cell stale)
-    runCells(ids, { consent: _consent, ...o } = {}) { opts.onExplicitRun?.(); return reactive() ? engine().run(ids, o) : Promise.all(ids.map((id) => cellById(id)).filter(Boolean).map((c) => run(c))); },
+    runCells(ids, { consent: _consent, ...o } = {}) { if (opts.refuseRun?.(null)) return Promise.resolve(null); opts.onExplicitRun?.(); return reactive() ? engine().run(ids, o) : Promise.all(ids.map((id) => cellById(id)).filter(Boolean).map((c) => run(c))); },
     applyEdits, graph, verify, fixRedefinitions,
     setMode, setType, setInput, renderMd, select, edit, figures, setFigures,
     /** X1: load the language's environment now, for the user's choice of it (index.html's menu). */

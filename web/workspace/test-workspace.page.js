@@ -2972,6 +2972,7 @@ async function rowWords() {
     remoteBoardHere: W.fileRowMeta({ path: "/b.board.json", kind: "board", ref: "bd-here", created: 1, updated: 1, remote: true }, here),
     remoteFile: W.fileRowMeta({ path: "/f.txt", kind: "file", ref: "/f.txt", created: 1, updated: 1, size: 3, remote: true }, here),
     remoteFileFailing: W.fileRowMeta({ path: "/f.txt", kind: "file", ref: "/f.txt", created: 1, updated: 1, size: 3, remote: true, fetchFailed: { why: "the files server answered 403", at: 1 } }, here),
+    remoteFileNoRoom: W.fileRowMeta({ path: "/f.txt", kind: "file", ref: "/f.txt", created: 1, updated: 1, size: 3, remote: true, fetchFailed: { why: "there is no room", at: 1, room: true } }, here),
     remoteFileApart: W.fileRowMeta({ path: "/f.txt", kind: "file", ref: "/f.txt", created: 1, updated: 1, size: 3, remote: true, fetchFailed: { why: "too large to sync", at: 1, final: true } }, here),
     ownFile: W.fileRowMeta({ path: "/f.txt", kind: "file", ref: "/f.txt", created: 1, updated: 1, size: 3 }, here),
     ownMissing: W.fileRowMeta({ ...nb, missing: true }, here),
@@ -2981,7 +2982,7 @@ async function rowWords() {
   check(words.remoteNotebook === "on another device" && words.remoteBoard === "on another device" && words.remoteFile === "on another device", "another device's notebook, board and file, their content not here: \"on another device\", never \"missing\": " + J(words));
   check(words.remoteNotebookHere === "Sage" && words.remoteBoardHere === "" && words.ownFile === "3 B", "…with their content here (or this device's own): the usual words: " + J(words));
   check(words.ownMissing === "missing", "this device's own whose contents aren't found: \"missing\" as before");
-  check(words.remoteFileFailing === "download failed, retrying" && words.remoteFileApart === "not downloaded: too large to sync", "another device's file whose download fails: said, never \"on another device\" in silence (B5): " + J([words.remoteFileFailing, words.remoteFileApart]));
+  check(words.remoteFileFailing === "download failed, retrying" && words.remoteFileNoRoom === "not synced: no room in this browser for both versions" && words.remoteFileApart === "not downloaded: too large to sync", "another device's file whose download fails: said, never \"on another device\" in silence (B5): " + J([words.remoteFileFailing, words.remoteFileApart]));
   // (the name's hover: the exact last-modified time on every file and document, besides why it reads as it does)
   const when = (t) => `t=${t}`;
   const titles = {
