@@ -163,7 +163,7 @@ s <- scale(matrix(c(1, 2, 4, 4), 2))
 t(s)
 #-- mar5-28
 s <- scale(matrix(c(1, 2, 4, 4), 2))
-cor(s)
+attributes(s)
 #-- mar5-29
 s <- scale(matrix(c(1, 2, 4, 4), 2))
 cbind(s, 1)

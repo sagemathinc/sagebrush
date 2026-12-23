@@ -97,8 +97,8 @@ def which(sess, call, args):
 
 def _which_arr(x, dim, use_names):
     """which(m, arr.ind = TRUE) for a matrix or an array (R 4.5.3): an integer matrix of the TRUE elements' rows,
-    columns, ..., in x's order, its columns named row and col (dim1, dim2, ... of an array) and its rows by the matrix's row names; no names with
-    useNames = FALSE."""
+    columns, ..., in x's order, its columns named row and col (dim1, dim2, ... of an array) and its rows by the matrix's
+    row names; no names with useNames = FALSE."""
     from .values import RList
     n = len(dim.data)
     if n < 2:

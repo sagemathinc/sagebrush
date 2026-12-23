@@ -166,7 +166,7 @@
    "id": "mar5-28",
    "status": 0,
    "stderr": "",
-   "stdout": "     [,1] [,2]\n[1,]    1   NA\n[2,]   NA    1\n"
+   "stdout": "$dim\n[1] 2 2\n\n$`scaled:center`\n[1] 1.5 4.0\n\n$`scaled:scale`\n[1] 0.7071068 0.0000000\n\n"
   },
   {
    "id": "mar5-29",
