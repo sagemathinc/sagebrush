@@ -15,9 +15,10 @@
 
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { DiskPoisoned, gate, openDatabase } from "./disk-gate";
+import { writeAll } from "./write-all";
 import {
   PortableR2Object,
   PortableR2ObjectBody,
@@ -168,7 +169,7 @@ export class PortableDiskBucket implements PortableR2Bucket {
     onDisk(`write ${key}`, true, () => {
       const fd = openSync(tmp, "w");
       try {
-        writeSync(fd, bytes);
+        writeAll(fd, bytes);
         fsyncSync(fd);
       } finally {
         closeSync(fd);

@@ -17,8 +17,9 @@
 // restore again; after it, the site is complete, so remove the markers and check it.
 import { Database } from "bun:sqlite";
 import { freshSite } from "../disk-gate.ts";
+import { writeAll } from "../write-all.ts";
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, unlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { BackupError, decrypt, openRecord, type BackupKey, type BackupRecord } from "./archive.ts";
 import type { BackupManifest, ManifestRow } from "./backup.ts";
@@ -40,7 +41,7 @@ const fsyncPath = (p: string) => {
 function writeNew(f: string, text: string) {
   const fd = openSync(f, "wx", 0o600);
   try {
-    writeSync(fd, text);
+    writeAll(fd, text);
     fsyncSync(fd);
   } finally {
     closeSync(fd);
@@ -161,7 +162,7 @@ export async function runRestore(opts: { store: Store; id: string | null; into: 
           n += c.length;
           if (n > record.bytes) throw new BackupError(`the archive is longer than its record says (${record.bytes} bytes)`);
           h.update(c);
-          for (let o = 0; o < c.length; ) o += writeSync(fd, c, o, c.length - o);
+          writeAll(fd, c);
         }
         fsyncSync(fd);
       } finally {
@@ -206,7 +207,7 @@ export async function runRestore(opts: { store: Store; id: string | null; into: 
         try {
           await tar.body((c) => {
             h.update(c);
-            for (let o = 0; o < c.length; ) o += writeSync(fd, c, o, c.length - o);
+            writeAll(fd, c);
           });
         } finally {
           closeSync(fd);
@@ -248,7 +249,7 @@ export async function runRestore(opts: { store: Store; id: string | null; into: 
       const tmp = f + ".tmp";
       const fd = openSync(tmp, "wx", 0o600);
       try {
-        writeSync(fd, JSON.stringify(c, null, 2) + "\n");
+        writeAll(fd, JSON.stringify(c, null, 2) + "\n");
         fsyncSync(fd);
       } finally {
         closeSync(fd);

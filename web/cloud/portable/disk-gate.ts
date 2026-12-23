@@ -17,9 +17,10 @@
 //   (a server killed while writing, no disk error seen) can be, and only once every file on the disk has been compared
 //   with the kernel's cache too (disk-compare.ts), so that the check sees what it would see after a reboot.
 import { Database, type Statement } from "bun:sqlite";
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isProbe, uptime, type Armed, type Compared } from "./disk-compare.ts";
+import { writeAll } from "./write-all.ts";
 
 export type DiskState = "clean" | "armed" | "poisoned";
 export interface DiskRecord {
@@ -84,7 +85,7 @@ export function writeRecord(stateDir: string, r: DiskRecord): void {
   const tmp = file + ".tmp";
   const fd = openSync(tmp, "w", 0o600);
   try {
-    writeSync(fd, JSON.stringify(r) + "\n");
+    writeAll(fd, JSON.stringify(r) + "\n");
     fsyncSync(fd);
   } finally {
     closeSync(fd);
@@ -110,7 +111,7 @@ export function makeReserve(stateDir: string): void {
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const fd = openSync(file + ".tmp", "w", 0o600);
   try {
-    writeSync(fd, new Uint8Array(RESERVE_BYTES));
+    writeAll(fd, new Uint8Array(RESERVE_BYTES));
     fsyncSync(fd);
   } finally {
     closeSync(fd);
