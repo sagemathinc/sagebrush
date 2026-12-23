@@ -105,7 +105,7 @@
     "kind": "function",
     "signature": "[A, count] = fscanf(fileID, formatSpec)\n[A, count] = fscanf(fileID, formatSpec, sizeA)",
     "summary": "Reads formatted text until a mismatch, the requested size or end of file.",
-    "doc": "Repeats the format and fills columns in order. A field width restricts the characters read. Put `*` after `%` to skip a field. Numeric formats return a column by default. The size and the count are in fields: `fscanf(f,'%s',1)` reads one word.",
+    "doc": "Repeats the format and fills columns in order. A field width restricts the characters read. Put `*` after `%` to skip a field. Numeric formats return a column by default. The size and the count are in fields: `fscanf(f,'%s',1)` reads one word. `%d` does not read a number with a decimal point, nor `%i` one such as `08`.",
     "examples": [
       {
         "code": "f=fopen('a.txt','w'); fprintf(f,'1+2I'); fclose(f);\nf=fopen('a.txt'); [a,n]=fscanf(f,'%f'); fclose(f); fprintf('%d %d %d\\n',a,n)",
@@ -113,12 +113,15 @@
       }
     ],
     "differs": [
-      "Reads local files in the encodings fopen takes; invalid UTF-8 is refused. Bracket patterns accept a list of literal nonspace characters. Inexact 64-bit integer results are refused."
+      "Reads local files in the encodings fopen takes; invalid UTF-8 is refused. White space listed in a bracket pattern is refused. Inexact 64-bit integer results are refused."
     ],
     "tags": [
       "files"
     ],
-    "status": "partial"
+    "status": "partial",
+    "see_also": [
+      "sscanf"
+    ]
   },
   {
     "name": "fseek",
