@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 path = "src/lib.rs"
 
 [dependencies]
+sagebrush-kernels-geev = { path = "geev" }
 sagebrush-kernels-pocketfft = { path = "pocketfft" }
 
 [features]
@@ -27,6 +28,10 @@ strip = true
 # numpy.fft's transforms: at opt-level 3 LLVM's loop versioning and vectorization of pocketfft's passes triple their
 # bytes, for little speed
 [profile.release.package.sagebrush-kernels-pocketfft]
+opt-level = "s"
+
+# (numpy.linalg.eig: a quarter fewer bytes, as fast)
+[profile.release.package.sagebrush-kernels-geev]
 opt-level = "s"
 
 [workspace]

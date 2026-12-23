@@ -1,5 +1,6 @@
 //! WebAssembly SIMD kernels for sagebrush's numpy (src/runtime/numpy*.ts):
-//! matmul and LU here, QR, eigenproblems and the SVD in eigen.rs, the FFT
+//! matmul and LU here, QR, the symmetric eigenproblem and the SVD in
+//! eigen.rs, the general eigenproblem (LAPACK's dgeev) in the crate kernels/geev, the FFT
 //! (NumPy's pocketfft) in the crate kernels/pocketfft, glibc's exp and log
 //! over arrays in libm.rs, correctly rounded sin and cos in crsin.rs, radix
 //! sorts in sort.rs, numpy.random's generators in random.rs.
@@ -68,6 +69,16 @@ pub(crate) fn hypot(a: f64, b: f64) -> f64 {
     }
     let (x, y) = (a / max, b / max);
     sqrt(x * x + y * y) * max
+}
+
+/// numpy.linalg.eig's kernel: kernels/geev (LAPACK's dgeev), whose dgeev and dgeev_work say what the arguments are.
+#[no_mangle]
+pub unsafe extern "C" fn dgeev(h: *mut f64, n: usize, lo: usize, hi: usize, z: *mut f64, vectors: i32, d: *mut f64, e: *mut f64, work: *mut f64) -> i32 {
+    sagebrush_kernels_geev::dgeev(h, n, lo, hi, z, vectors, d, e, work)
+}
+#[no_mangle]
+pub extern "C" fn dgeev_work(n: usize) -> usize {
+    sagebrush_kernels_geev::dgeev_work(n)
 }
 
 /// numpy.fft's transforms: kernels/pocketfft (NumPy's pocketfft), whose pocketfft_rows says what the arguments are.

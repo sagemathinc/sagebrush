@@ -39,6 +39,26 @@
   "owner": "pyjs runtime",
   "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
  },
+ "src/runtime/numpy_linalg.ts :: exchange :: const sfmin1 = 2 ** -970, sfmax1 = 2 ** 970, sfmin2 = 2 ** -969, sfmax2 = 2 ** 969; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "numpy.linalg.eig's dgeev (src/runtime/geev.ts, and dgebal in src/runtime/numpy_linalg.ts): LAPACK's names (nwmax, nsmax, cmax, bcmax, xmax, safmax), its overflow tests and its iteration count for convergence, the same as NumPy's; not a cap on the input"
+ },
+ "src/runtime/numpy_linalg.ts :: exchange :: if (f > 1 && scale[i] > 1 && scale[i] >= sfmax1 / f) continue; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "numpy.linalg.eig's dgeev (src/runtime/geev.ts, and dgebal in src/runtime/numpy_linalg.ts): LAPACK's names (nwmax, nsmax, cmax, bcmax, xmax, safmax), its overflow tests and its iteration count for convergence, the same as NumPy's; not a cap on the input"
+ },
+ "src/runtime/numpy_linalg.ts :: exchange :: while (c < g && Math.max(f, c, ca) < sfmax2 && Math.min(r, g, ra) > sfmin2) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "numpy.linalg.eig's dgeev (src/runtime/geev.ts, and dgebal in src/runtime/numpy_linalg.ts): LAPACK's names (nwmax, nsmax, cmax, bcmax, xmax, safmax), its overflow tests and its iteration count for convergence, the same as NumPy's; not a cap on the input"
+ },
+ "src/runtime/numpy_linalg.ts :: exchange :: while (g >= r && Math.max(r, ra) < sfmax2 && Math.min(f, c, g, ca) > sfmin2) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "numpy.linalg.eig's dgeev (src/runtime/geev.ts, and dgebal in src/runtime/numpy_linalg.ts): LAPACK's names (nwmax, nsmax, cmax, bcmax, xmax, safmax), its overflow tests and its iteration count for convergence, the same as NumPy's; not a cap on the input"
+ },
  "src/runtime/numpy_linalg.ts :: finish :: if (!(v <= Number.MAX_VALUE)) linalgError(\"SVD did not converge in Linear Least Squares\"); #0": {
   "class": "none",
   "owner": "pyjs runtime",

@@ -126,10 +126,18 @@ pass, and CI runs them.
   `bincount`, `digitize`, `interp`, `convolve`, `gradient`, `trapezoid`,
   `diff`, `cross`, `einsum` (without repeated indices), `tensordot`, `kron`.
 - **`linalg`:** `solve`, `inv`, `det`, `slogdet`, `qr`, `cholesky`,
-  `eigh`/`eigvalsh` (tred2/tql2), general `eig`/`eigvals` (orthes/hqr2, with
-  complex eigenvectors normalized as LAPACK does), `svd` (one-sided Jacobi),
+  `eigh`/`eigvalsh` (tred2/tql2), general `eig`/`eigvals` (LAPACK's `dgeev`,
+  ported: the eigenvalues come in NumPy's order, see below), `svd` (one-sided Jacobi),
   `pinv`, `lstsq`, `matrix_rank`, `norm`, `cond`, `matrix_power`, and stacked
   (batched) inputs.
+  - `eig` and `eigvals` of a real matrix, and so `roots`, are a port of LAPACK's `dgeev`, which stores each
+    eigenvalue where it deflates, so they come in NumPy's order. Its vector norms are rounded as NumPy's OpenBLAS rounds
+    them on x86-64 (in 80-bit registers), since a last bit can decide which eigenvalue deflates first. For the same reason
+    the order of a larger matrix's eigenvalues depends on the BLAS, in NumPy too: on 1,075 test matrices the order was
+    NumPy's (Haswell kernels) for all up to 12×12, 93% at 40×40 and 83% at 75×75. NumPy with its Nehalem kernels agrees
+    with its Haswell ones as often (93% and 83%), and with neither is the order kept from about 200×200.
+  - Where `dgeev` would scale a matrix of very large entries down and lose its small ones, `eig` and `eigvals` keep them:
+    `eigvals(diag([1e300, 1e-300]))` is `[1e300, 1e-300]`, where NumPy gives `[1e300, 0]`.
   - `lstsq` is a port of LAPACK's `dgelsd`. Where an exactly or nearly
     rank-deficient matrix's smallest singular value is computed as a rounding
     residue near eps·max(s), which side of the cutoff it lands on depends on
@@ -244,14 +252,14 @@ Dense linear algebra, the FFT, `exp`, `log`, `sin`, `cos`, sorting and random
 number generation run in Rust
 ([kernels/src](kernels/src)). They are compiled for
 `wasm32-unknown-unknown` with `simd128`, `no_std` and without wasm-bindgen,
-to a 74 KB module:
+to a 150 KB module:
 
 - `dgemm`: matmul, register-blocked 4×4 with `f64x2`;
 - `dgetrf`/`dgetrs`: LU with partial pivoting (`det`, `slogdet`, `solve`,
   `inv`);
 - `dgeqr`: Householder QR (`qr`, and tall matrices before the SVD);
 - `dsyev`: tred2 + tql2 (`eigh`, `eigvalsh`);
-- `dgeev`: orthes + hqr2 (`eig`, `eigvals`, `roots`);
+- `dgeev`: LAPACK's (`eig`, `eigvals`, `roots`), in `kernels/geev`;
 - `dgesvd`: Golub–Kahan–Reinsch (`svd`, `pinv`, `lstsq`, `matrix_rank`,
   `polyfit`);
 - `fft_stockham`/`rfft_rows`: the mixed-radix Stockham FFT (radix 4, 2, 3,

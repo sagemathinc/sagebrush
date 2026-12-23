@@ -62,7 +62,8 @@ test("solves, inverses, determinants and eigenvalues near the ends of the double
     "det(diag([2^-1025 2^1023])) == 0.25 && isinf(det(2^600 * eye(2))) && det(2^-600 * eye(2)) == 0",
     "det([2^1023 2^1023; 2^1022 -2^1023]) == -Inf && det([2^1000*[1 1 0; 1 -1 0]; 0 0 2^-1040]) == -2^961",
     "det(diag([2^600*ones(1, 20) 2^-600*ones(1, 20)])) == 1 && det([0 1; 1 0]) == -1 && det(magic(3)) == -360",
-    "isequal(eig([0 2^520; -2^520 0]), [1i; -1i] * 2^520) && isequal(eig([0 2^-540; -2^-540 0]), [1i; -1i] * 2^-540)",
+    // (LAPACK's dlanv2 takes sqrt(2^520)*sqrt(2^520) for these, one unit in the last place above 2^520, as NumPy's do.)
+    "max(abs(eig([0 2^520; -2^520 0]) / 2^520 - [1i; -1i])) <= 2*eps && max(abs(eig([0 2^-540; -2^-540 0]) / 2^-540 - [1i; -1i])) <= 2*eps",
     "norm(eig(2^-540 * [2 1; 1 2]) * 2^540 - [1; 3]) < 1e-14",
   ]);
 });
