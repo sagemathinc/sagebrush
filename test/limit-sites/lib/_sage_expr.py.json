@@ -782,5 +782,35 @@
   "class": "coverage",
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ },
+ "lib/_sage_expr.py :: Expression._maxima_ :: def _maxima_(self): #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "The name identifies a symbolic interface."
+ },
+ "lib/_sage_expr.py :: _LogArc.ev :: raise NotImplementedError(\"logarc currently supports arcsinh\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only the arcsinh logarithmic identity is supported."
+ },
+ "lib/_sage_expr.py :: _Piecewise.fourier_series_partial_sum.coefficient :: raise NotImplementedError(\"cannot evaluate this Fourier coefficient\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
+ "lib/_sage_expr.py :: _Piecewise.integral :: raise NotImplementedError(\"piecewise integration requires the piecewise variable\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
+ "lib/_sage_expr.py :: desolve :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Retry a separable equation after extracting a positive scale factor."
+ },
+ "lib/_sage_expr.py :: piecewise :: raise NotImplementedError(\"piecewise supports open intervals given as pairs\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "The supported domains are disjoint open intervals."
  }
 }

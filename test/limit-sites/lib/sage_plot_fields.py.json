@@ -4,12 +4,27 @@
   "owner": "Sage graphics",
   "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
  },
+ "lib/sage_plot_fields.py :: _matrix_rgba :: raise ValueError(\"minvalue must be less than or equal to maxvalue\") #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
+ },
+ "lib/sage_plot_fields.py :: complex_plot :: raise NotImplementedError(\"complex_plot supports the standard color wheel without contours or tiles\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Only the standard color wheel is supported."
+ },
  "lib/sage_plot_fields.py :: matrix_plot :: \"subdivisions\": False, \"vmax\": None, \"vmin\": None} #0": {
   "class": "none",
   "owner": "Sage graphics",
   "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
  },
  "lib/sage_plot_fields.py :: matrix_plot :: hi = float(opts[\"vmax\"]) if opts[\"vmax\"] is not None else (float(finite.max()) if finite.size else 1.0) #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ },
+ "lib/sage_plot_fields.py :: matrix_plot :: hi = float(opts[\"vmax\"]) if opts[\"vmax\"] is not None else max( #0": {
   "class": "none",
   "owner": "Sage graphics",
   "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"

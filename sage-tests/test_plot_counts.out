@@ -1,0 +1,46 @@
+bands (Graphics object consisting of 1 graphics primitive, ContourPlot defined by a 9 x 11 data grid, 2)
+lines (Graphics object consisting of 1 graphics primitive, ContourPlot defined by a 9 x 11 data grid, 2)
+empty level Graphics object consisting of 1 graphics primitive
+phase (Graphics object consisting of 1 graphics primitive, ComplexPlot defined by a 3 x 3 data grid, 'automatic', [[0, 0, 0], [771, 0, 0], [385, 771, 0], [0, 771, 771], [385, 0, 771], [846, 0, 634]])
+pole [1, 1, 1]
+complex cos ComplexPlot defined by a 5 x 8 data grid
+zero width ValueError plot start point and end point must be different
+polar (Graphics object consisting of 2 graphics primitives, 1.0, [2, 3])
+polar fill Graphics object consisting of 4 graphics primitives
+polar empty Graphics object consisting of 0 graphics primitives
+Animation with 2 frames [x, x^3]
+frames OSError
+Fourier (-1, 1, 8/3, Graphics object consisting of 2 graphics primitives)
+initial values ((_C + x)*x^2, x^3 - 3*x^2, x^3 - 4/5*x^2, x^3 + x^2, Graphics object consisting of 20 graphics primitives)
+family (x == _C*e^arcsinh(u(x)), 4, Graphics object consisting of 19 graphics primitives)
+open ranges ([0.100000000000000, 0.200000000000000, 0.300000000000000], [0.100000000000000, 0.200000000000000, 0.300000000000000], [0.400000000000000, 0.300000000000000, 0.200000000000000], 10, [3, 4, 4])
+reversed grid [(0, 1, -1, 2), (0, 1, -1, 2)]
+periods ([1, 1], -2*sin(pi*x)/pi)
+default period 2*sin(pi*x)/pi
+invalid period ValueError the width of the domain of piecewise(x|-->1 on (-1, 1); x) is not a multiple of the given period
+harmonic (sin(x), 1, sin(x))
+piece integrals (1/24, 1/24, -5/8)
+open boundary ValueError point 1 is not in the domain
+callable piece 2
+named point 1/2
+nested logarc False
+argument [[0, 0, 0], [869, 0, 0], [1000, 12, 12]]
+shifted argument [[772, 0, 0], [896, 0, 0], [772, 0, 0]]
+complex callable [[772, 0, 0], [0, 0, 0], [0, 772, 772]]
+callback error ValueError could not convert string to float: 'invalid'
+duplicate ranges ValueError range variables should be distinct, but there are duplicates
+polar styles [((1, 0, 0), 'curve', '-'), ((1, 0, 0), 'curve', '--')]
+polar indices (3, [-2.0, 2.0, 1.0, -1.0], 2, ['red', '2'])
+frame sums (x^2 + x, [x, x^2])
+float period -sin(2.00000000000000*pi*x)/pi
+negative magnitude [[12, 1000, 1000], [0, 0, 0], [12, 1000, 1000], [12, 1000, 1000]]
+shifted square root [[423, 846, 0], [386, 772, 0], [423, 846, 0], [0, 0, 0]]
+square phase [[12, 1000, 1000], [0, 0, 0], [1000, 12, 12], [0, 0, 0]]
+fourth power phase [[12, 1000, 1000], [0, 0, 0], [1000, 12, 12], [12, 1000, 1000]]
+product phase [[869, 0, 0], [0, 0, 0], [0, 869, 869], [1000, 12, 12]]
+negative coefficient [[1000, 12, 12], [0, 0, 0], [1000, 12, 12], [1000, 12, 12]]
+nested phase [[1000, 12, 12], [0, 0, 0], [1000, 12, 12], [1000, 12, 12]]
+automatic polar [('1', '#0000cc', '-'), ('2', '#3bcc00', '--'), ('x', '#cc0077', '-.'), ('x^2', '#00b2cc', ':'), ('sin(x)', '#cca900', '-')]
+automatic labels ['1', '2']
+2 [[1, 2], [1, 2]]
+polar thickness TypeError
