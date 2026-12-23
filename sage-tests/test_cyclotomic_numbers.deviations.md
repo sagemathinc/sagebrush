@@ -4,7 +4,7 @@ Every line of test_cyclotomic_numbers.out is Sage 10.10's output. The inputs bel
 
 Ours is a value where Sage raises, or a different value:
 
-- `c(2) < 1`, `sorted(c(n) for n in range(6))`, `max(c.values())`, `K(-3/2) < 1`. Sage: False, [0, 1, -1, 0, 1, -1], -1, False. Ours: True, [-1, -1, 0, 0, 1, 1], 1, True. Proof: -1 < 0 < 1 and -3/2 < 1 as rational numbers. Irrational elements are ordered here in a real quadratic field with an embedding only (TypeError elsewhere).
+- `c(2) < 1`, `sorted(c(n) for n in range(6))`, `max(c.values())`, `K(-3/2) < 1`. Sage: False, [0, 1, -1, 0, 1, -1], -1, False. Ours: True, [-1, -1, 0, 0, 1, 1], 1, True. Proof: -1 < 0 < 1 and -3/2 < 1 as rational numbers. Two elements whose difference is rational are ordered by it; `z + 1 < z + 2` is True, in Sage False.
 - `c(2)^(1/2)`. Sage: ValueError. Ours: I. Proof: I^2 = -1.
 - `c(2) + AA(1)`, `c(2) in RR`. Sage: TypeError, False. Ours: 0, True. Proof: -1 is a real number, and -1 + 1 = 0.
 - `K(3) + I`. Sage: TypeError, as its I is in Q(i) and not in SR. Ours: I + 3, in SR, where I is here.
