@@ -881,3 +881,42 @@ print(json.dumps([_rill.run_cases([["x", p]])[0]["stderr"].split("\\nCalls: ")[0
 `);
   assert.deepEqual(got, cases.map(([, header]) => header));
 });
+
+test("R graphics: names under bars and boxes are left out by their size in the layout", () => {
+  const got = run(SHOW + `
+import re
+def names(layout, call):
+    svg = figures("{ %s; %s }" % (layout, call))[-1][0]
+    return [w for w in re.findall(r"<text[^>]*>([^<]*)</text>", svg) if re.match("[A-Za-z]", w)]
+# (per layout: the distance of two names at 3 and 3 + d in a window from 0 to 10, 0.1 point below the limit and 0.1
+# above it, upright and then horizontal)
+near = {
+    'par(mfrow = c(1, 1))': [0.857, 0.862, 0.957, 0.963],
+    'par(mfrow = c(1, 2))': [2.184, 2.198, 0.957, 0.963],
+    'par(mfrow = c(2, 2))': [1.664, 1.676, 2.084, 2.099],
+    'layout(matrix(1:9, 3))': [2.169, 2.189, 2.937, 2.964],
+}
+MONTHS = "January February March April May June July August".split()
+pairs, months, sizes = [], [], []
+for layout, d in near.items():
+    for k, (flat, lim) in enumerate((("", "xlim"), (", horiz = TRUE", "ylim"))):
+        for u in d[2 * k:2 * k + 2]:
+            pairs.append(len(names(layout, 'barplot(c(1, 1), names.arg = c("alpha", "bet"), space = c(2.5, %r), %s = c(0, 10)%s)' % (round(u - 1, 3), lim, flat))))
+            pairs.append(len(names(layout, 'boxplot(list(1:3, 2:4), names = c("alpha", "bet"), at = c(3, %r), xlim = c(0, 10)%s)' % (round(3 + u, 3), flat.replace("horiz", "horizontal")))))
+        months.append(sorted(names(layout, 'barplot(rep(1, 8), names.arg = month.name[1:8]%s)' % flat), key=lambda w: MONTHS.index(w)))
+        months.append(sorted(names(layout, 'boxplot(rep(list(1:3), 8), names = month.name[1:8]%s)' % flat.replace("horiz", "horizontal")), key=lambda w: MONTHS.index(w)))
+    svg = figures("{ %s; barplot(1, names.arg = 'alpha') }" % layout)[-1][0]
+    sizes.append(float(re.search(r'font-size="([^"]+)"[^>]*>alpha<', svg)[1]))
+print(json.dumps([pairs, months, sizes]))
+`);
+  // (the names in R 4.5.3's pdf(compress = FALSE) output of the same calls; bars and boxes alike)
+  assert.deepEqual(got[0], Array(8).fill([1, 1, 2, 2]).flat(), "one name below the limit, both above it");
+  const most = ["January", "March", "April", "May", "June", "July", "August"];
+  const third = ["January", "April", "June"];
+  const second = ["January", "March", "May", "July"];
+  const fourth = ["January", "May", "August"];
+  assert.deepEqual(got[1], [most, most, third, most, second, third, third, fourth].flatMap(m => [m, m]),
+    "one panel, 1 x 2, 2 x 2 and 3 x 3, each upright and then horizontal");
+  // (R's 12, 12, 10 and 8 points: design/rill.md section 14)
+  assert.deepEqual(got[2], [12, 12, 9.96, 7.92]);
+});
