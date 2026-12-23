@@ -1,0 +1,27 @@
+neglex [y^2 + y^3 - x, x^2] ['x^2', 'y^2'] [True, True] [False, False, False, True, False, False, False, True, True, True] 4 True
+neglex [y^3 + x^2, -y^4 + x*y] ['x*y', 'x^3', 'y^3'] [True, True] [False, False, False, False, False, True, False, True, True, True] 5 True
+neglex [y^2 + x - x^2*y, y^3 - x^4] ['x*y', 'x^2', 'y^2'] [True, True] [False, False, False, True, False, True, True, True, True, True] 3 True
+neglex [-y^2 + x*y^2 + x^3, y^3 + x^2*y] ['x^2*y', 'x^5', 'y^2'] [True, True] [False, False, False, False, False, False, True, False, True, True] 7 True
+neglex [y + x, -y + x + x^2*y] ['x', 'y'] [True, True] [True, True, True, True, True, True, True, True, True, True] 1 True
+neglex [y*z + x + 2*x*y + x^2, y^3 + x*z^2, z^2 + 2*y^2 - y^2*z - x*y] ['x*y^2', 'x*z', 'x^2', 'y*z', 'y^3', 'z^2'] [True, True, True] [False, False, False, True, False, False, True, False, True, True, True, False] 6 True
+neglex [y*z + x^3, 4*y, z + z^2 + x] ['x^3', 'y', 'z'] [True, True, True] [False, True, False, False, True, False, True, True, True, True, True, False] 3 True
+neglex [z - y + y*z^2 + x, y - x*y, z + 2*x*y] ['x', 'y', 'z'] [True, True, True] [True, True, True, True, True, True, True, True, True, True, True, True] 1 True
+neglex [-y*z + x^2, y^2 - x*z^2, z^2 - x*y + x^3] ['x^2*y', 'x^2*z', 'x^4', 'y*z', 'y^2', 'z^2'] [True, True, True] [False, False, False, False, True, False, False, False, True, True, True, False] 8 True
+negdegrevlex [-x + y^2 + y^3, x^2] ['x', 'y^4'] [True, True] [False, False, False, True, False, False, False, True, True, True] 4 True
+negdegrevlex [x^2 + y^3, x*y - y^4] ['x*y', 'x^2', 'y^4'] [True, True] [False, False, False, False, False, True, False, True, True, True] 5 True
+negdegrevlex [x + y^2 - x^2*y, y^3 - x^4] ['x', 'y^3'] [True, True] [False, False, False, True, False, True, True, True, True, True] 3 True
+negdegrevlex [-y^2 + x^3 + x*y^2, x^2*y + y^3] ['x^2*y', 'x^5', 'y^2'] [True, True] [False, False, False, False, False, False, True, False, True, True] 7 True
+negdegrevlex [x + y, x - y + x^2*y] ['x', 'y'] [True, True] [True, True, True, True, True, True, True, True, True, True] 1 True
+negdegrevlex [x + x^2 + 2*x*y + y*z, y^3 + x*z^2, -x*y + 2*y^2 + z^2 - y^2*z] ['x', 'y*z^2', 'y^2', 'z^4'] [True, True, True] [False, False, False, True, False, False, True, False, True, True, True, False] 6 True
+negdegrevlex [y*z + x^3, 4*y, x + z + z^2] ['x', 'y', 'z^3'] [True, True, True] [False, True, False, False, True, False, True, True, True, True, True, False] 3 True
+negdegrevlex [x - y + z + y*z^2, y - x*y, z + 2*x*y] ['x', 'y', 'z'] [True, True, True] [True, True, True, True, True, True, True, True, True, True, True, True] 1 True
+negdegrevlex [x^2 - y*z, y^2 - x*z^2, -x*y + z^2 + x^3] ['x*y', 'x*z^2', 'x^2', 'y*z^2', 'y^2', 'z^4'] [True, True, True] [False, False, False, False, True, False, False, False, True, True, True, False] 8 True
+negdeglex [-x + y^2 + y^3, x^2] ['x', 'y^4'] [True, True] [False, False, False, True, False, False, False, True, True, True] 4 True
+negdeglex [x^2 + y^3, x*y - y^4] ['x*y', 'x^2', 'y^4'] [True, True] [False, False, False, False, False, True, False, True, True, True] 5 True
+negdeglex [x + y^2 - x^2*y, y^3 - x^4] ['x', 'y^3'] [True, True] [False, False, False, True, False, True, True, True, True, True] 3 True
+negdeglex [-y^2 + x^3 + x*y^2, x^2*y + y^3] ['x^2*y', 'x^5', 'y^2'] [True, True] [False, False, False, False, False, False, True, False, True, True] 7 True
+negdeglex [x + y, x - y + x^2*y] ['x', 'y'] [True, True] [True, True, True, True, True, True, True, True, True, True] 1 True
+negdeglex [x + x^2 + 2*x*y + y*z, x*z^2 + y^3, -x*y + 2*y^2 + z^2 - y^2*z] ['x', 'y*z^2', 'y^2', 'z^4'] [True, True, True] [False, False, False, True, False, False, True, False, True, True, True, False] 6 True
+negdeglex [y*z + x^3, 4*y, x + z + z^2] ['x', 'y', 'z^3'] [True, True, True] [False, True, False, False, True, False, True, True, True, True, True, False] 3 True
+negdeglex [x - y + z + y*z^2, y - x*y, z + 2*x*y] ['x', 'y', 'z'] [True, True, True] [True, True, True, True, True, True, True, True, True, True, True, True] 1 True
+negdeglex [x^2 - y*z, y^2 - x*z^2, -x*y + z^2 + x^3] ['x*y', 'x*z^2', 'x^2', 'y*z^2', 'y^2', 'z^4'] [True, True, True] [False, False, False, False, True, False, False, False, True, True, True, False] 8 True

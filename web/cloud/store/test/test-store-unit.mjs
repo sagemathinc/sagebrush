@@ -563,7 +563,8 @@ try {
       const passed = bad.filter((t) => jp(t) === null);
       ok(passed.length === 0, `jurisdictions: ${bad.length} tables that are missing, malformed, unknown, without the default bucket or ambiguous: refused`, passed);
       ok(jp({ sb: "none", "region-a": "eu" }) === null && jp({ sb: "us", "region-a": "eu" }) === null, "jurisdictions: buckets in different ones: served");
-      ok(jp({ sb: "eu", m: "eu" }, { META_BUCKET: "other" }) !== null && jp({ sb: "eu", "region-m": "none" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "us" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "eu", "region-a": "us" }, { META_BUCKET: "region-m" }) === null, "jurisdictions: …but the records of the volumes made here are in the default bucket's, in a listed bucket");
+      ok(jp({ sb: "eu", m: "eu" }, { META_BUCKET: "other" }) !== null && jp({ sb: "eu", "region-m": "none" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "us" }, { META_BUCKET: "region-m" }) !== null && jp({ sb: "eu", "region-m": "eu", "region-a": "us" }, { META_BUCKET: "region-m" }) === null
+        && ["eu", "us", "fedramp"].every((j) => jp({ sb: "none", "region-m": j }, { META_BUCKET: "region-m" }) !== null) && jp({ sb: "none", "region-m": "none" }, { META_BUCKET: "region-m" }) === null, "jurisdictions: …but the records of the volumes made here are in the default bucket's, in a listed bucket");
       const said = bad.map((t) => jp(t)).join(" ") + jp({ sb: "none", "region-a": "eu" });
       ok(!/region-a|Region A|a-b/.test(said), "jurisdictions: a refusal's reason names no bucket", said);
     }
@@ -578,6 +579,17 @@ try {
       ok((await checkPlace({ backend }, "sb", "v2", false)) === null, "jurisdictions: a store with no table (the Bun entry) has none");
       const used = { ...at("eu"), strayLedger: async () => ["jurisdiction us, used"] };
       ok((await checkPlace(used, "sb", "v3", true)) !== null && (await checkPlace(used, "sb", "v3", true)) !== null && !(await backend.head("sb", "_sb/places/v3.json")), "jurisdictions: a volume with a used ledger and no record isn't given one");
+      // (the record is written by hand while a first request looks for other ledgers: before the claim, and after it)
+      const told = [];
+      for (const [i, v] of ["v4", "v5"].entries()) {
+        let looks = 0; const said = [], body = new TextEncoder().encode(JSON.stringify({ volume: v, bucket: "sb", jurisdiction: "eu" }));
+        const why = await checkPlace({ ...at("eu"), claimLedger: async (b, w, recorded = false) => { said.push(`${b}/${w}:${recorded}`); }, strayLedger: async () => {
+          if (looks++ < i) return [];
+          await backend.put("sb", `_sb/places/${v}.json`, body, { size: body.length, ifNoneMatch: true }); return ["jurisdiction us, never used"];
+        } }, "sb", v, true);
+        told.push(why, said.join());
+      }
+      ok(told.join() === [null, "sb/v4:true", null, "sb/v5:false,sb/v5:true"].join(), "jurisdictions: a record written by hand during the first request: the ledger is told all the same", told);
     }
 
     // key rotation: tokens and owner keys from the previous key keep working during the window, and stop after it
