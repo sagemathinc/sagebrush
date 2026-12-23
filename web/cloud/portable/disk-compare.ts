@@ -101,7 +101,9 @@ function* filesUnder(dir: string, folder: (dir: string) => void, take: (name: st
   folder(dir);
   for (const n of readdirSync(dir).sort()) {
     const f = join(dir, n);
-    const st = lstatSync(f);
+    // (a `check` beside this one makes and removes its small file meanwhile; anything else that goes is an error)
+    const st = lstatSync(f, { throwIfNoEntry: !isProbe(n) });
+    if (!st) continue;
     if (st.isDirectory()) yield* filesUnder(f, folder, take);
     else if (st.isFile() && take(n, Math.max(st.ctimeMs, st.mtimeMs))) yield f;
   }
@@ -181,6 +183,11 @@ function tryWrite(dir: string, name: string, seams: CompareSeams): Outcome {
     }
     syncPath(a, seams);
     const direct = tryDirect(a, seams);
+    // (a lost write stays one, whatever its removal runs into)
+    if (direct && "lost" in direct) {
+      try { rmSync(a, { force: true }); } catch {}
+      return direct;
+    }
     renameSync(a, b);
     syncPath(dir, seams);
     rmSync(b);

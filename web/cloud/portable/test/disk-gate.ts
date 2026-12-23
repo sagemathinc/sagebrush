@@ -10,7 +10,7 @@
 // gate's test seam where a statement or a bucket write would raise them.
 import { Database } from "bun:sqlite";
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
 import { compareSince, compareWithDisk, filesToCompare, type CompareSeams } from "../disk-compare";
@@ -442,6 +442,28 @@ async function killedThenCompared(root: string) {
     ok(w.files.map((f) => f.slice(b.length + 1)).join() === "data/.disk-probe,x" && r.cannot === null && !r.lost.length && r.files === 2, "a small file left by a comparison that was killed isn't compared, nor in the way: " + JSON.stringify(r));
     ok(readdirSync(b).join() === ".disk-probe-0123abce.tmp,data,x" || readdirSync(b).sort().join() === ".disk-probe-0123abce.tmp,data,x", "…it is removed, but one that a `check` may be using now: " + readdirSync(b).sort().join());
   }
+  if (process.getuid?.() !== 0) {
+    // (wrong bytes, and then the small file can't be removed either: still a lost write)
+    const s = await site("probe stuck"), data = join(s.dir, "data");
+    const r = s.start({ probe: (_fd, into) => { chmodSync(data, 0o500); return into.fill(0).length; } });
+    chmodSync(data, 0o700);
+    ok(!r.ok && /to try: the disk doesn't have what was written/.test(r.message) && readRecord(s.state)?.state === "poisoned", "wrong bytes read back, and a folder that takes no change after: a lost write: " + JSON.stringify(r).slice(0, 200));
+  }
+  {
+    // (a `check` beside the comparison makes and removes its small file while the folders are listed)
+    const d = join(root, "compare-beside");
+    mkdirSync(d);
+    const beside = spawn("bash", ["-c", `for i in $(seq 100000); do : > ${JSON.stringify(join(d, ".disk-probe-0123abcd.tmp"))}; rm ${JSON.stringify(join(d, ".disk-probe-0123abcd.tmp"))}; done`], { stdio: "ignore" });
+    let threw = "", listed = 0, seen = 0;
+    try {
+      for (const end = Date.now() + 1500; Date.now() < end; ) {
+        listed += filesToCompare([], [d], 0).files.length;
+        if (existsSync(join(d, ".disk-probe-0123abcd.tmp"))) seen++;
+      }
+    } catch (e) { threw = (e as Error).message; }
+    beside.kill("SIGKILL");
+    ok(threw === "" && listed === 0 && seen > 0, `another process's small file coming and going isn't an error (there ${seen} times): ${threw}`);
+  }
   {
     // (the clock set back while the site runs, a write, and the clock right again before the start)
     const dir = join(root, "compare-clock"), state = join(dir, "state");
@@ -504,7 +526,7 @@ async function killedThenCompared(root: string) {
     // (one that isn't on the list, whatever it says of itself)
     // (written by another program between the two reads: the bytes differ, and nothing was lost)
     ["written meanwhile", { direct: (fd, into, at, f) => { const n = readSync(fd, into, 0, into.length, at); into[0] ^= 1; utimesSync(f, new Date(), new Date()); return n; } }, /changed while it was being read/],
-    ["no journal", { journal: () => false }, /ext4 whose own journal isn't found/],
+    ["no journal", { fsType: () => 0xef53, journal: () => false }, /ext4 whose own journal isn't found/],
     // (the small file's own read: the right bytes, and the kernel's count stands still)
     ["probe cached", { probe: (_fd, into) => into.fill(0x5b).length }, /to try: this file system answers a direct read from its cache/],
     ["unlisted", { fsType: () => 0x9123683e }, /isn't ext4 or XFS \(type 0x9123683e\)/],

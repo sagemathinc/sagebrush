@@ -59,4 +59,8 @@ touch "$W/m/x" 2> /dev/null; sync -f "$W/m" 2> /dev/null; sleep 1; kill -9 $P 2>
 rebooted && start && armed; ok $? "after a reboot: checked, serving"
 killed; start; ok $? "and killed there: compared, checked, serving by itself"
 kill $P; wait $P; P=""; state clean; ok $? "stopped: clean"
+# an ext4 made without a journal: nothing stops it after a failed write of a folder, so it isn't believed
+sudo umount "$W/m"; healthy; sudo mkfs.ext4 -qF -O ^has_journal "/dev/mapper/$N"; mnt; sudo chown "$(id -u)" "$W/m"
+"$B" init --data "$D" --public-url $U --files-url http://localhost:8992 --admin-email admin@example.org --listen 127.0.0.1:8991 --listen-files 127.0.0.1:8992 > "$W/log" 2>&1; start && armed; ok $? "a site on an ext4 without a journal"
+kill -9 $P; wait $P 2> /dev/null; P=""; ! start && grep -q "whose own journal isn't found" "$W/log"; ok $? "killed there: refused until a reboot, and says why"
 echo "$((n-bad)) of $n ok"; [ $bad = 0 ]

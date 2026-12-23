@@ -137,6 +137,8 @@ mutant probe-fsync-not-a-loss disk-gate 'e instanceof SyncFailed || (e as { code
 mutant probe-left-compared disk-gate 'if (!(dirname(f) === b && isProbe(basename(f)))) files.add(f)' 'files.add(f)'
 mutant direct-read-error-passed disk-gate '            r.lost.push(`${f}: ${(e as Error).message}`);' ''
 mutant written-meanwhile-a-loss disk-gate 'if (now.size !== before.size || now.ctimeNs !== before.ctimeNs)' 'if (false)'
+mutant probe-beside-an-error disk-gate '{ throwIfNoEntry: !isProbe(n) }' '{ throwIfNoEntry: true }'
+mutant probe-removal-hides-a-loss disk-gate 'if (direct && "lost" in direct) {' 'if (false) {'
 mutant ext4-without-a-journal disk-gate 'if (type === EXT4 && !(seams.journal ?? ownJournal)(path))' 'if (false)'
 restore
 src=$here/web/cloud/portable/disk-gate.ts
