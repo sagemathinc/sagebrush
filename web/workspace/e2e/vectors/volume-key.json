@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "description": "A volume's key. mk = encrypt(32) || mac.k(16) || mac.r(16). sealed = alg(1, 0x01) || nonce(12) || AES-256-GCM(kWrap, nonce, mk, aad), tag last: 93 bytes. kWrap = HKDF-SHA256(epochSecret, no salt, utf8(epochWrapLabel) || field(account) || u64(epoch)), 32 bytes. aad = each of [\"sagebrush.wrap\", byte alg, purpose, u32 version, account, key.kind, key.id, u32 key.generation, recipient.kind, recipient.id] as a u16 length and its bytes. commitment = base64url(SHA-256(utf8(commitLabel) || field(account) || field(vid) || field(decimal keyGen) || mk)). field = a u32 length and UTF-8 bytes; integers are big-endian. Each negative doesn't open with the first case's kWrap and context. put: the bytes a device signs to store the first case's row, utf8(domain) || canonical JSON, with sealed as base64url(SHA-256(sealed)), and their Ed25519 signature.",
+  "epochWrapLabel": "sagebrush.e2e.epoch.wrap.v1",
+  "commitLabel": "sagebrush.e2e.volume.key-commit.v1",
+  "cases": [
+    {
+      "account": "lfwf2owrnworletd6okvdi7awi",
+      "vid": "k3v7qd2mxw5tjz4hbn6rcy2fgs",
+      "keyGen": 1,
+      "mk": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f404142434445464748494a4b4c4d4e4f606162636465666768696a6b6c6d6e6f",
+      "epoch": 0,
+      "epochSecret": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "nonce": "a0a1a2a3a4a5a6a7a8a9aaab",
+      "context": {
+        "alg": 1,
+        "purpose": "volume-key",
+        "version": 1,
+        "account": "lfwf2owrnworletd6okvdi7awi",
+        "key": {
+          "kind": "volume",
+          "id": "k3v7qd2mxw5tjz4hbn6rcy2fgs",
+          "generation": 1
+        },
+        "recipient": {
+          "kind": "account-epoch",
+          "id": "0"
+        }
+      },
+      "kWrap": "190ec1e1d02a2f780d399ab1aacd684da941739d194a86cee9177fc27b8173a3",
+      "aad": "000e7361676562727573682e77726170000101000a766f6c756d652d6b6579000400000001001a6c667766326f77726e776f726c657464366f6b766469376177690006766f6c756d65001a6b3376377164326d787735746a7a3468626e3672637932666773000400000001000d6163636f756e742d65706f6368000130",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1bded8de146a550e94648c9baa8264c21a",
+      "commitment": "ndWKylwGCZTxdY43-jwkrwmN3DQGEcu47-zwgyzMRK0"
+    },
+    {
+      "account": "lfwf2owrnworletd6okvdi7awi",
+      "vid": "k3v7qd2mxw5tjz4hbn6rcy2fgs",
+      "keyGen": 1,
+      "mk": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f404142434445464748494a4b4c4d4e4f606162636465666768696a6b6c6d6e6f",
+      "epoch": 7,
+      "epochSecret": "55565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f7071727374",
+      "nonce": "030405060708090a0b0c0d0e",
+      "note": "the same volume's key, sealed for a later epoch: the same commitment",
+      "context": {
+        "alg": 1,
+        "purpose": "volume-key",
+        "version": 1,
+        "account": "lfwf2owrnworletd6okvdi7awi",
+        "key": {
+          "kind": "volume",
+          "id": "k3v7qd2mxw5tjz4hbn6rcy2fgs",
+          "generation": 1
+        },
+        "recipient": {
+          "kind": "account-epoch",
+          "id": "7"
+        }
+      },
+      "kWrap": "698403bde7c29c15b522f95f86a45979736bb7f7be9360d49bd9fa7c7628a0a9",
+      "aad": "000e7361676562727573682e77726170000101000a766f6c756d652d6b6579000400000001001a6c667766326f77726e776f726c657464366f6b766469376177690006766f6c756d65001a6b3376377164326d787735746a7a3468626e3672637932666773000400000001000d6163636f756e742d65706f6368000137",
+      "sealed": "01030405060708090a0b0c0d0e2b317eeed219cd5bd61b86940fd5885577f865f0d0e3ada28db2728bd49dcfdb05a4bcd08116bc5b8fb08a4e9eb764fa62f00d71b1f2da313b0595e3edeebff28925f0f246923d596c631e5c49a0d057",
+      "commitment": "ndWKylwGCZTxdY43-jwkrwmN3DQGEcu47-zwgyzMRK0"
+    },
+    {
+      "account": "lfwf2owrnworletd6okvdi7awi",
+      "vid": "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "keyGen": 1,
+      "mk": "8182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+      "epoch": 100000,
+      "epochSecret": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+      "nonce": "f0f1f2f3f4f5f6f7f8f9fafb",
+      "note": "another volume, and an epoch of several digits",
+      "context": {
+        "alg": 1,
+        "purpose": "volume-key",
+        "version": 1,
+        "account": "lfwf2owrnworletd6okvdi7awi",
+        "key": {
+          "kind": "volume",
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "generation": 1
+        },
+        "recipient": {
+          "kind": "account-epoch",
+          "id": "100000"
+        }
+      },
+      "kWrap": "b395ef0df647433502227dd71a15a049bd79925a64831e2e24cdda70e10969fb",
+      "aad": "000e7361676562727573682e77726170000101000a766f6c756d652d6b6579000400000001001a6c667766326f77726e776f726c657464366f6b766469376177690006766f6c756d65001a6161616161616161616161616161616161616161616161616161000400000001000d6163636f756e742d65706f63680006313030303030",
+      "sealed": "01f0f1f2f3f4f5f6f7f8f9fafb5bfda0bc71bdc9e2156c44eba13b5d6a57c5a728a4ee90bf6a264cdf28f0dd18178c1644c804ac449cdb64b8f4d8b3290966b3031d00cfefb1f8f15b649463384465756cff87db20f6e053e56e93aef3",
+      "commitment": "N9FyWB7tRgqvf3vKYSetLXSnhBGcXoOYZ1cDElh3lVY"
+    }
+  ],
+  "negatives": [
+    {
+      "note": "sealed for another account",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1b57b3a38a3697d4fa7b0c26dd4106d5f0"
+    },
+    {
+      "note": "sealed for another volume",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1b360d000c2918695518d1c05376c4d186"
+    },
+    {
+      "note": "sealed for another key generation",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1bec409761cb9a4f678bec4718a5d7f0d9"
+    },
+    {
+      "note": "sealed for another epoch's row, under this epoch's key",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1b675a6313fea10f77c1395ac62f89389f"
+    },
+    {
+      "note": "sealed for another kind of recipient",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1b5af3065167c9156b5b39b4d9ee10696b"
+    },
+    {
+      "note": "sealed for another purpose",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1b2104fa23d7e850992bf83a4ea3229066"
+    },
+    {
+      "note": "sealed under another epoch's key",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaabb91227f6abe70b145402f15334e4c03093a0d3bfe0294e39664475cba485960eade5168824e5bf8c7213095bca067ecf96981e0d56bc61687b21471582372a5030f760445a705191528a4df9ba6881bc"
+    },
+    {
+      "note": "one bit changed",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78d9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1bded8de146a550e94648c9baa8264c21a"
+    },
+    {
+      "note": "another format byte",
+      "sealed": "02a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1bded8de146a550e94648c9baa8264c21a"
+    },
+    {
+      "note": "the encoding before this one (92 bytes, no format byte)",
+      "sealed": "a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1bc551404d9557b3f72a18c581401471ff"
+    },
+    {
+      "note": "the encoding before this one, a format byte put in front",
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1bc551404d9557b3f72a18c581401471ff"
+    }
+  ],
+  "put": {
+    "domain": "sagebrush.e2e.volume-key-row.put.v1\n",
+    "input": {
+      "account": "lfwf2owrnworletd6okvdi7awi",
+      "chainGeneration": "jJc5jabfIYhKUoJ4sw84Sean1Dsfps6FC9P4WYWh1HU",
+      "vid": "k3v7qd2mxw5tjz4hbn6rcy2fgs",
+      "keyGen": 1,
+      "recipientKind": "account-epoch",
+      "recipientId": "0",
+      "alg": 1,
+      "sealed": "01a0a1a2a3a4a5a6a7a8a9aaab20d232c89b8e2884cbdcd277b3bf69f43e9045ea34c5221b4439c78c9a63660550b73072c825967c71215fa2b9b24bc8fef92acea66cf5249c3a19d16b3e8f1bded8de146a550e94648c9baa8264c21a",
+      "commitment": "ndWKylwGCZTxdY43-jwkrwmN3DQGEcu47-zwgyzMRK0",
+      "signer": "w6e5vqp5frs44f7cckeozce46q"
+    },
+    "signSeed": "06500f28c90861a618b698fe13558d2064a6f287576808a903b04925bb6a8ffe",
+    "signPublic": "amAXRnMkM_MA0yUV65HYqpVXejoFLN7oRPJ9OJ-n2jE",
+    "message": "7361676562727573682e6532652e766f6c756d652d6b65792d726f772e7075742e76310a7b226163636f756e74223a226c667766326f77726e776f726c657464366f6b76646937617769222c22616c67223a312c22636861696e5f67656e65726174696f6e223a226a4a63356a6162664959684b556f4a34737738345365616e31447366707336464339503457595768314855222c22636f6d6d69746d656e74223a226e64574b796c7747435a5478645934332d6a776b72776d4e3344514745637534372d7a7767797a4d524b30222c226b65795f67656e223a312c22726563697069656e745f6964223a2230222c22726563697069656e745f6b696e64223a226163636f756e742d65706f6368222c227365616c6564223a22593531714833457a444936704862572d316266757956333261715273313648416b4e4a736e486b2d66494d222c227369676e6572223a2277366535767170356672733434663763636b656f7a6365343671222c22766964223a226b3376377164326d787735746a7a3468626e3672637932666773227d",
+    "messageText": "sagebrush.e2e.volume-key-row.put.v1\n{\"account\":\"lfwf2owrnworletd6okvdi7awi\",\"alg\":1,\"chain_generation\":\"jJc5jabfIYhKUoJ4sw84Sean1Dsfps6FC9P4WYWh1HU\",\"commitment\":\"ndWKylwGCZTxdY43-jwkrwmN3DQGEcu47-zwgyzMRK0\",\"key_gen\":1,\"recipient_id\":\"0\",\"recipient_kind\":\"account-epoch\",\"sealed\":\"Y51qH3EzDI6pHbW-1bfuyV32aqRs16HAkNJsnHk-fIM\",\"signer\":\"w6e5vqp5frs44f7cckeozce46q\",\"vid\":\"k3v7qd2mxw5tjz4hbn6rcy2fgs\"}",
+    "sig": "PCvgkOqgWOSS5Yd3fjtj3ge-BFH8kPmLAO3IoSAHvgE9mkeyyw8YDaQdDoRUuhp26jW4zOsU53AxghGveC6wCg"
+  }
+}

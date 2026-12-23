@@ -286,7 +286,8 @@ export function historyOf(t: Thread): Msg[] {
   // (the message now being answered, and any after it, aren't history: everything up to the last finished turn is)
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
   // (nor when it's sent again (Retry), its first turn failed and finished; nor a message still queued, not sent yet)
-  const now = es.findLast((e): e is Turn => e.kind === "turn" && !e.outcome)?.answers;
+  //  (the page's own turn, not one of the paired agent's still running beside it)
+  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome), now = (open.findLast((e) => e.here) ?? open.at(-1))?.answers;
   const out: Msg[] = [];
   for (const e of es.slice(0, lastTurn + 1)) {
     if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && e.id !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
