@@ -1209,6 +1209,7 @@ export class ChatSession {
   /** The pairing ended. With an agent that keeps a log (`resumable`), its running turns are away until the page is
    *  paired again; otherwise they end here, as interrupted. */
   endLive(resumable = false) {
+    const ran = this.liveRunning.size > 0;
     this.dropHeld();
     for (const thread of this.state.threads) {
       // (also one a part of its log began, the rest still to come, and one beside a turn of the page's own)
@@ -1225,7 +1226,8 @@ export class ChatSession {
     for (const [tid, q] of this.went) this.went.set(tid, resumable ? q.filter((x) => x.has || x.steer) : []);
     // (a message that waited for such a turn, in a chat whose agent runs in this page, waits for nothing now)
     for (const thread of [...this.state.threads]) if (this.host.inPage?.(thread)) this.goOn(thread); else this.ended(thread);
-    // (kept now, as other tabs are told that nothing of the agent's runs here any more)
-    this.save();
+    // (kept now, as other tabs are told that nothing of the agent's runs here any more; an attempt to connect that failed
+    //  changes nothing and writes nothing: in the classic page a write is every chat, over what another tab wrote)
+    if (ran) this.save();
   }
 }

@@ -2422,6 +2422,38 @@ for (const how of ["remove", "taken from the list"]) {
   check(own.outcome === "completed" && !s.isRunning(t) && s.canRetry(t), "…and it ends as its own agent says", own);
 }
 
+// an attempt to connect that failed, with nothing of the agent's running: nothing is written (the classic page keeps all
+// its chats in one record, so a tab that only tries again would put its old copy over another tab's)
+{
+  const { h, host: hs } = host(), s = new ChatSession(hs), t = s.current();
+  h.pairing = resumable();
+  s.submit("go", "sent");
+  s.onAgent(...ev(t, 2, "T1", { type: "turn_started" }));
+  s.endLive(true);
+  check(h.stored?.threads[0].entries.at(-1).away === true, "the connection lost: the turn is kept as away", h.stored);
+  h.stored = null;
+  h.pairing = null;
+  s.endLive(true);
+  s.endLive(false);
+  check(turnOf(t, "T1").away === true && !turnOf(t, "T1").outcome && h.stored === null, "attempts that failed after that: still away, nothing written again", h.stored);
+  const { h: h2, host: hs2 } = host(), s2 = new ChatSession(hs2);
+  h2.stored = null;
+  s2.endLive(true);
+  s2.endLive();
+  check(h2.stored === null, "an attempt that failed writes nothing", h2.stored);
+}
+
+// the agent runs one turn at a time: one that a merge put after the turn running here goes before it, with its message
+{
+  const { h, host: hs } = host(), s = new ChatSession(hs), t = s.current();
+  h.pairing = resumable();
+  s.submit("go", "sent");
+  s.onAgent(...ev(t, 2, "T1", { type: "turn_started" }));
+  t.entries.push({ kind: "user", id: "u0", text: "earlier", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T0", state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, agent: "Claude", answers: "u0" });
+  s.merged([t.id]);
+  check(t.entries.map((e) => e.turn_id ?? e.text).join() === "go,earlier,T0,T1" && s.isRunning(t), "a turn of another tab's put after the one running here: before it", t.entries.map((e) => e.turn_id ?? e.text));
+}
+
 // two tabs of one browser with the chats' store (thread-store.ts): what one writes comes into the other's chat while its
 // turn runs, or between two parts of its log
 {

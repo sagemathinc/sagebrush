@@ -74,6 +74,8 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   const m = mergeThread(undefined, long, lost, here).entries[1], n = mergeThread(undefined, long, lost).entries[1];
   check(!m.outcome && m.parts.length === 3, "a turn that runs here isn't ended by a tab that found it left", m);
   check(n.outcome === "interrupted" && n.left && n.parts.length === 3, "…elsewhere it is, with the text of the copy that has more", n);
+  const stopped = thread("x", [user("u1", "one"), running(["a", "b", "c"], { outcome: "interrupted" })], run(4));
+  check(!mergeThread(clone(long), clone(long), stopped, here).entries[1].outcome && mergeThread(clone(long), clone(long), stopped).entries[1].outcome === "interrupted", "…nor by one that ended it, no further on in the log than this tab");
   // (what is lacking of the log)
   const gap = { after: 2, turns: [{ id: "t1", last: 6 }] };
   const holed = thread("x", [user("u1", "one"), running(["a", "z"])], run(6, { agent_gap: gap })), full = thread("x", [user("u1", "one"), running(["a", "b", "c", "z"])], run(6));
