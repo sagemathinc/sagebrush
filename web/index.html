@@ -3355,6 +3355,7 @@ const hostFile = (f) => (f.grant ? {
 });
 async function bindDiskFile(o, doc = null) {
   const end = await navLease();
+  try {
   let held = false;
   try {
     const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
@@ -3372,6 +3373,8 @@ async function bindDiskFile(o, doc = null) {
     try { await TAURI.window.getCurrentWindow().setTitle(name + " — Sagebrush"); } catch {}
   } finally {
     if (held) nb.lockEdits(false);
+  }
+  } finally {
     end();
   }
 }
