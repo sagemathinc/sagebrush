@@ -1397,6 +1397,9 @@ _ENGINE_POLY_MUL_MAX = 1 << 15
 _ENGINE_POLY_DIV_MAX = 1 << 15
 _ENGINE_POLY_GCD_MAX = 1 << 14
 _ENGINE_POLY_MIN_WORK = 256
+# SBW1 frame less 100 bytes (header, longest name, p, counts and
+# lengths), split between the two vectors as in bin_ops.rs.
+_ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16
 
 
 def _engine_poly(f, p, a, b):
@@ -1568,6 +1571,8 @@ def _engine_bin_op(op, p, *args):
         return out
     if err[0] == 3:
         return None
+    if err[0] == 7 and op == "nmod_poly_resultant":
+        raise MemoryError(err[2])
     raise (RuntimeError if err[0] == 8 else ValueError)(err[2])
 
 
@@ -5450,6 +5455,19 @@ class Polynomial_ff:
             (4, 0)
             sage: S.<y> = Zmod(6)[]; (2 + 4*y).resultant(y + 1)
             2
+            sage: R.<x> = GF(101)[]; (x^5 + 3*x + 1).resultant(x^2 + 2), R(5).resultant(x^5 + 3*x + 1)
+            (99, 95)
+            sage: (x^2 - 1).resultant(x - 1), R(0).resultant(x)
+            (0, 0)
+            sage: f, g = 2*x^5 + 3*x + 1, 3*x^3 - 5
+            sage: f.resultant(g), g.resultant(f), f.discriminant()
+            (10, 91, 42)
+            sage: f = R([i*i + 7*i + 2 for i in range(4098)])
+            sage: f.resultant(5*x^4095 + x + 7), f.discriminant()
+            (91, 73)
+            sage: K.<a> = GF(9); T.<z> = K[]
+            sage: (z^4 + a*z + 1).resultant(z^2 + z + a)
+            a
         """
         import _sage_polyops as P
         self, b = P._pair(self, other)
@@ -5457,6 +5475,22 @@ class Polynomial_ff:
             return self.resultant(b)
         B = self._ring._base
         if B.is_field():
+            if not self or not b:
+                return B.zero()
+            p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
+            if p and max(_flen(self), _flen(b)) <= _ENGINE_RESULTANT_MAX:
+                # Admit packing before _words builds an int list, arrays
+                # and byte copies. The engine reserves frames and transforms
+                # separately, at the actual lengths, before decoding.
+                import _capacity
+                import _memguard
+                need = 4096 + 160 * (_flen(self) + _flen(b))
+                limit = _capacity.heap_figure() // 4
+                if need > limit:
+                    raise _memguard.memory_guard("Packing a polynomial resultant", need, limit, "one polynomial computation")
+                w = _engine_bin_op("nmod_poly_resultant", p, self, b)
+                if w is not None:
+                    return B(w[0][0])
             return P._field_resultant(self, b, B.zero(), B.one())
         if not self._c or not b._c:
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
@@ -5485,6 +5519,10 @@ class Polynomial_ff:
             (1, 0)
             sage: T.<z> = Zmod(6)[]; (3*z^2 + z + 1).discriminant()  # sagebrush only
             1
+            sage: R.<x> = GF(101)[]; (x^5 + 3*x + 1).discriminant(), (x^2 + 1).discriminant(), (x + 3).discriminant()
+            (87, 97, 1)
+            sage: T.<z> = GF(3)[]; (z^3 + 2).discriminant(), (z^4 + z + 2).discriminant()
+            (0, 2)
         """
         B = self._ring._base
         n = self.degree()
@@ -5494,14 +5532,13 @@ class Polynomial_ff:
             return self if n < 0 else B(self._lift().discriminant())
         if n < 1:
             return self if n < 0 else B.zero()
-        import _sage_polyops as P
         d = self.derivative()
         if not d:
             return B.zero()
         # (res(f, f') with f' at its true degree k; the Sylvester matrix at
         # the formal degree n - 1 has the extra factor lc^(n - 1 - k))
         lc = self._c[-1]
-        r = P._field_resultant(self, d, B.zero(), B.one()) * lc ** (n - 1 - d.degree()) / lc
+        r = self.resultant(d) * lc ** (n - 1 - d.degree()) / lc
         return -r if n * (n - 1) // 2 % 2 else r
 
     def gcd(self, b):

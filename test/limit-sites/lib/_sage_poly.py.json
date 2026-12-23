@@ -55,7 +55,7 @@
    }
   },
   "owner": "univariate polynomials/runtime memory",
-  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+  "reason": "Check Hadamard size, reconstruction workspace and denominator powers against the polynomial memory share before the engine call."
  },
  "lib/_sage_poly.py :: _admit_resultant :: if need > limit: #0": {
   "class": "2",
@@ -65,7 +65,7 @@
    }
   },
   "owner": "univariate polynomials/runtime memory",
-  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+  "reason": "Check Hadamard size, reconstruction workspace and denominator powers against the polynomial memory share before the engine call."
  },
  "lib/_sage_poly.py :: _admit_resultant :: limit = _ENGINE_POLY_DEFAULT_BYTES #0": {
   "class": "2",
@@ -75,7 +75,7 @@
    }
   },
   "owner": "univariate polynomials/runtime memory",
-  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+  "reason": "Check Hadamard size, reconstruction workspace and denominator powers against the polynomial memory share before the engine call."
  },
  "lib/_sage_poly.py :: _admit_resultant :: limit = _capacity.poly_share() #0": {
   "class": "2",
@@ -85,7 +85,7 @@
    }
   },
   "owner": "univariate polynomials/runtime memory",
-  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+  "reason": "Check Hadamard size, reconstruction workspace and denominator powers against the polynomial memory share before the engine call."
  },
  "lib/_sage_poly.py :: _admit_resultant :: need, limit, \"one polynomial computation\") #0": {
   "class": "2",
@@ -95,7 +95,7 @@
    }
   },
   "owner": "univariate polynomials/runtime memory",
-  "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+  "reason": "Check Hadamard size, reconstruction workspace and denominator powers against the polynomial memory share before the engine call."
  },
  "lib/_sage_poly.py :: _admit_terms :: if n > _MAX_DENSE_COEFFS: #0": {
   "class": "2",

@@ -162,6 +162,14 @@
   "owner": "engine web + finite-field polynomials",
   "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
  },
+ "engine/web/src/bin_ops.rs :: request_cap :: BinOp { name: \"nmod_poly_resultant\", kind: Kind::Resultant, polys: 2, max_len: RESULTANT_MAX_LEN }, #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "SBW1 frame bytes divided between the two polynomial arguments after framing. The engine also reserves memory at the actual lengths."
+ },
  "engine/web/src/bin_ops.rs :: request_cap :: assert!(matches!(request_cap(BIN_OPS[i].polys, BIN_OPS[i].max_len), Some(c) if c <= wire::FRAME_CAP)); #0": {
   "class": "none",
   "owner": "engine web + finite-field polynomials",
@@ -174,6 +182,14 @@
   },
   "owner": "engine web + finite-field polynomials",
   "reason": "the binary GF(p)[x] ops' admission: the JSON ops' length caps and the modulus range, per op; past them the library keeps its Python path, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops.rs :: request_cap :: const RESULTANT_MAX_LEN: usize = (wire::FRAME_CAP - request_cap(2, 0).unwrap()) / 16; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "univariate polynomials (engine)",
+  "reason": "SBW1 frame bytes divided between the two polynomial arguments after framing. The engine also reserves memory at the actual lengths."
  },
  "engine/web/src/bin_ops.rs :: request_cap :: let Some(frame) = (4 + 4 + wire::OP_NAME_MAX + 4 + 12 + 8).checked_add(lengths) else { return None }; #0": {
   "class": "none",
