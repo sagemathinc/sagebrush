@@ -1616,7 +1616,7 @@ function writeDisk(home, name, data, may = () => true) {
     const f = home.file;
     if (!f) return;
     // (a content: address, a notebook saved from a phone's dialog, has no folder to write into)
-    if (isContent(f)) { if (may()) statusEl.textContent = `${name} is kept in the app, not written beside ${f.name}`; return; }
+    if (isContent(f)) { if (may()) statusEl.textContent = `${name} isn't written beside ${f.name}: the app has no access to its folder`; return; }
     diskTurn(diskKey(f, name), () => (may() ? hostFile(f).write(name, data) : undefined)).catch((e) => { console.warn(e); statusEl.textContent = `${name} couldn't be written beside ${f.name}: ${e?.message ?? e}`; });
   });
 }
@@ -3029,7 +3029,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   }
   showName(doc.name);
   nameHold = null;
-  $("#copybar").hidden = true; // (the last notebook's: sayCopy)
+  if ($("#copybar").dataset.id !== id) $("#copybar").hidden = true; // (another notebook's: sayCopy)
   showWriter(store, id);
   showMode(nb.mode);
   $("#ttrepro").checked = nb.meta.reproducible !== false;
@@ -3512,6 +3512,7 @@ const copyBar = $("#copybar");
 copyBar.querySelector("button").onclick = () => { copyBar.hidden = true; };
 function sayCopy(name) {
   copyBar.querySelector("span").textContent = `This is a copy of ${name}. Changes are saved in the app, not in that file. To save to a file, use File → Save as….`;
+  copyBar.dataset.id = current.id;
   copyBar.hidden = false;
 }
 async function openDiskFile(o) {
@@ -3526,6 +3527,8 @@ async function openDiskFile(o) {
     const isNb = /\.ipynb$/i.test(name), copied = isContent(f);
     if (isNb && !copied) await bindDiskFile(f);
     else {
+      // (saved here as that file, its last saves may be under way: read once they are done)
+      if (copied) await nb.settled("file:" + diskKey(f));
       const text = await io.readText();
       await openDocument(fromFile(copied && !isNb && isNotebookText(text) ? name + ".ipynb" : name, text, nb.mode), false, "person");
       if (copied) sayCopy(name);

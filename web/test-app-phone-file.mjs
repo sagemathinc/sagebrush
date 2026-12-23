@@ -669,6 +669,8 @@ try {
   check(v1.cells.join("|") === "print(42)|hello", "…and nbformat 1's, which names no version: " + JSON.stringify(v1));
   const json = await pickFile(at + "49", "data.json", JSON.stringify({ cells: [1, 2], k: 3 }));
   check(json.cells.length === 1 && json.cells[0].includes('"cells"'), "…but other JSON with \"cells\" is no notebook: " + JSON.stringify(json));
+  const sheets = await pickFile(at + "51", "sheet.json", JSON.stringify({ worksheets: [{ name: "Sheet1", rows: [1] }] }));
+  check(sheets.cells.length === 1 && sheets.cells[0].includes("Sheet1"), "…nor a spreadsheet's worksheets: " + JSON.stringify(sheets));
   const script = await pickFile(at + "45", "prog.py", "x = 1\nprint(x)\n");
   check(script.cells.join("\n").includes("print(x)") && script.name === "prog", "a Python file so picked opens as one: " + JSON.stringify(script));
 
@@ -680,6 +682,15 @@ try {
   check(savedAs.name === "foo" && savedAs.file && savedAs.cells.join().includes("print(x)") && !savedAs.cells.join().includes("nbformat"), "Save As under a name without .ipynb stays the notebook: " + JSON.stringify(savedAs));
   check((await bar()).hidden, "…and is no copy any more: the notice goes");
 
+  // the same file picked while its last save is still being written: opened with it
+  await ev(`(() => { const fs = window.__TAURI__.fs, w = fs.writeTextFile; window.__slow = null; fs.writeTextFile = async (p, t) => { await new Promise((ok) => (window.__slow = ok)); fs.writeTextFile = w; return w(p, t); }; const t = document.querySelector(".cell textarea"); t.value = "x = 'last edit'"; t.dispatchEvent(new Event("input", { bubbles: true })); sagebrush.notebook.flush(); return 1; })()`);
+  await until("!!window.__slow", 10000);
+  await ev(`(async () => { window.__TAURI__.dialog.open = async () => ${JSON.stringify(at + "46")}; document.querySelector('[data-f="openfile"]').click(); return 1; })()`);
+  await sleep(500); await ev("window.__slow(), 1");
+  await until(`!document.querySelector("#copybar").hidden`, 10000);
+  const picked = await ev("sagebrush.notebook.snapshot().cells.map((c) => c.code)");
+  check(picked.join().includes("last edit"), "a file picked again while its last save is being written opens with it: " + JSON.stringify(picked));
+
   // Save As whose name comes late, another notebook opened meanwhile: the file gets the one it was asked for
   await ev(`(async () => { const p = window.__phone; window.__basename = window.__TAURI__.path.basename; window.__TAURI__.path.basename = () => new Promise((r) => { window.__named = () => r("intended.ipynb"); }); window.__TAURI__.dialog = { save: async () => ${JSON.stringify(at + "50")} }; document.querySelector('[data-f="saveas"]').click(); return 1; })()`);
   await until("window.__named", 10000);
@@ -687,8 +698,8 @@ try {
   await ev("window.__named(), window.__TAURI__.path.basename = window.__basename, 1");
   await until(`window.__phone.files.has(${JSON.stringify(at + "50")})`, 10000);
   await sleep(500);
-  const late = await ev(`({ file: window.__phone.files.get(${JSON.stringify(at + "50")}), cells: sagebrush.notebook.snapshot().cells.map((c) => c.code), status: document.querySelector("#status").textContent })`);
-  check(late.file.includes("print(x)") && !late.file.includes("other notebook") && late.cells.join() === "print('other notebook')", "a Save As whose file's name comes late writes the notebook it was asked for, and the one opened meanwhile stays: " + JSON.stringify({ ...late, file: late.file.length }));
+  const lateAs = await ev(`({ file: window.__phone.files.get(${JSON.stringify(at + "50")}), cells: sagebrush.notebook.snapshot().cells.map((c) => c.code), status: document.querySelector("#status").textContent })`);
+  check(lateAs.file.includes("last edit") && !lateAs.file.includes("other notebook") && lateAs.cells.join() === "print('other notebook')", "a Save As whose file's name comes late writes the notebook it was asked for, and the one opened meanwhile stays: " + JSON.stringify({ ...lateAs, file: lateAs.file.length }));
 
   // the page reloaded while the text shown is nowhere but here (its file changed since, its copy refused by the browser):
   // the browser asks first, and staying keeps it; once its copy is kept, a reload asks nothing
