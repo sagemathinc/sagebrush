@@ -133,6 +133,7 @@ const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interp
 // ------------------------------------------------------------ highlighting
 // (web/notebook/highlight.js, which the board's editor uses too)
 import { esc, highlight, highlightMarkdown } from "./highlight.js";
+import { HEADINGS, headingOf } from "./heading-links.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
 import { highlightR } from "./highlight-r.js";
@@ -361,6 +362,17 @@ export function createNotebook(root, opts = {}) {
   root.classList.add("sbnb");
   root.replaceChildren();
   const cellsEl = root.appendChild(h("div", "cells"));
+  // (a link to a heading: shown here, the page's own address left alone; the heading's cell, if it is being edited)
+  cellsEl.addEventListener("click", (e) => {
+    const to = headingOf(e, cells(), (cell) => renderMarkdown(cell.ta.value, { headingIds: true, myst: mystFor(cell, true) }));
+    if (!to) return;
+    e.preventDefault();
+    select(to.cell);
+    const at = (to.cell.el.classList.contains("rendered") && to.cell.md.querySelectorAll(HEADINGS)[to.n]) || to.cell.el;
+    // (one in a closed <details>: opened, as the browser does for an id)
+    for (let d = at.closest("details"); d && cellsEl.contains(d); d = d.parentElement.closest("details")) d.open = true;
+    at.scrollIntoView({ block: "center" });
+  });
   // (a run's marks (the ring, Stop in place of the prompt) only once the cell has been queued or running a second:
   // .slow, notebook.css. A cell rerun many times a second (a Play's reader, a slider's) keeps its prompt still, where
   // it flashed between [106] and Stop with each rerun)
