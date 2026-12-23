@@ -179,8 +179,10 @@ def transformed(I, algorithm, other_ring):
             fixed.append(f)
         else:
             moved.append(f)
-    # (by the coefficients from the largest term down)
-    key = lambda g: g._cmp_key()
+    # (by the monomials from the leading one down, not by <, which compares
+    # the coefficients of the first term that differs)
+    def key(f):
+        return f._cmp_key()
     return PolynomialSequence(R, sorted(fixed, key=key, reverse=True) + sorted(moved, key=key))
 
 
