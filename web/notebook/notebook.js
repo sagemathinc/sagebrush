@@ -2241,13 +2241,11 @@ export function createNotebook(root, opts = {}) {
   // object replaced with the text; the input listener replaces it for typing and execCommand).
   function setText(cell, text) {
     cell.ta.value = text;
-    newText(cell);
+    cell.version = Object.freeze({ text: cell.ta.value });
+    fitNote(cell);
   }
   // (its file's text, noted when that has other line ends (nbformat.js), goes with the text it was of)
-  function newText(cell) {
-    cell.version = Object.freeze({ text: cell.ta.value });
-    cell.metadata = fitSource(cell.metadata, cell.ta.value);
-  }
+  const fitNote = (cell) => { cell.metadata = fitSource(cell.metadata, cell.ta.value); };
   function addCell(code = "", where = null, focus = false, type = "code", id = null) {
     const el = h("div", "cell");
     el.tabIndex = -1;
@@ -2263,7 +2261,7 @@ export function createNotebook(root, opts = {}) {
     setText(cell, code);
     cell.ta.readOnly = locked();
     // (typing and execCommand edits: a new text version first)
-    cell.ta.addEventListener("input", () => { newText(cell); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
+    cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); fitNote(cell); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
     // (an image pasted or dropped into a Markdown cell: before the editor's own paste, which takes text only)
     el.addEventListener("paste", (e) => takeImages(cell, e), true);
     el.addEventListener("drop", (e) => takeImages(cell, e), true);
