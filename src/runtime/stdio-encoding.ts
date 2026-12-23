@@ -15,7 +15,8 @@ class TextCodec implements StreamCodec {
   encoding: string;
   // (the next write is the stream's first, which carries the codec's BOM)
   private bom: boolean;
-  private pending = new Uint8Array(0);
+  // (not private: the ArrayBuffer check reads it from the class type, which hides private members)
+  pending = new Uint8Array(0);
   // (the codec's name once a BOM is written or read: its own, in the byte order that BOM says)
   private plain: string;
   constructor(private codec: Codec, public errors: string, fd: number, atStart: AtStart) {
