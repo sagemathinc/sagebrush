@@ -47,3 +47,17 @@ print(r.normal([0.0, 1.0], 1.0).round(6).tolist(), r.uniform(0, [1.0, 2.0, 3.0])
 print(r.exponential([1.0, 2.0]).round(6).tolist(), r.poisson([1.0, 3.0, 100.0]).tolist(), r.poisson(4.0, size=3).tolist())
 print(type(r.normal()).__name__, type(g.normal()).__name__, r.normal(size=2).round(6).tolist())
 print(r.exponential(np.array([[1.0], [2.0]]), size=(2, 3)).round(6).tolist())
+
+# Full-width draws cannot reject. Check their PCG64 state against consuming
+# exactly the corresponding number of whole words through bytes(), and print
+# the state too so both paths are checked against NumPy's.
+for dt, bits in ((np.bool_, 1), (np.int8, 8), (np.uint8, 8), (np.int16, 16), (np.uint16, 16)):
+    per_word = 32 // bits
+    lo = -(2**(bits - 1)) if np.dtype(dt).kind == "i" else 0
+    for k in (1, per_word, per_word + 1, 2 * per_word + 1):
+        g = np.random.default_rng(42)
+        words = np.random.default_rng(42)
+        a = g.integers(lo, lo + 2**bits, k, dtype=dt)
+        words.bytes(4 * ((k + per_word - 1) // per_word))
+        state = g.bit_generator.state
+        print(a.tolist(), state == words.bit_generator.state, state)
