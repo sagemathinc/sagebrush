@@ -112,5 +112,5 @@ for f in (lambda: a.flat.__setitem__(slice(None), v), lambda: a.flat.__setitem__
     Object.assign(np.ARRAY_LIMITS, saved);
   }
   assert.equal(msgs.filter((m) => m.id === 2 && m.stream).map((m) => m.text).join(""),
-    "None 1000\nflat assignment needs 11.7 KiB of working memory 1000\nNone 1000\nNone 1000\nNone 1000\n");
+    "None 1000\nflat assignment needs 11.7 KiB of working memory 1000\nNone 1000\nflat assignment needs 23.4 KiB of working memory 1000\nNone 1000\n");
 });

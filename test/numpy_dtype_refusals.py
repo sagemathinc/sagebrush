@@ -83,7 +83,7 @@ check("np.dtype('f8', align=True)", "<f8", "dtype with align=True is not support
 check("np.dtype('f8', align=False)", "<f8")
 check("np.dtype('f8', copy=True)", "<f8", "dtype with copy=True or metadata is not supported yet")
 check("np.dtype('>i2')", ">i2")
-check("np.zeros(1, '>h')", ">i2", "dtype '>h' is not supported yet")
+check("np.zeros(1, '>h')", ">i2")
 check("np.dtype('<u4')", "<u4")
 check("np.dtype('>u1')", "|u1")
 check("np.ndarray((2,), 'i2')", "<i2")

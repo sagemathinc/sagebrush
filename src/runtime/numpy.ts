@@ -348,8 +348,8 @@ function sameKind(from: DType, to: DType): boolean {
 
 // The common type of two dtypes (np.result_type for arrays).
 function promote(a: DType, b: DType): DType {
-  a = D[a.name] ?? a;
-  b = D[b.name] ?? b;
+  a = D[scalarName(a)] ?? a;
+  b = D[scalarName(b)] ?? b;
   if (a === b) return a;
   const order = { b: 0, i: 1, u: 1, f: 2, c: 3 } as Record<Kind, number>;
   if (order[a.kind] < order[b.kind]) [a, b] = [b, a];
@@ -422,7 +422,7 @@ function pyScalar(x: any, exactWide = false): Weak | null {
 
 // NEP 50: a Python scalar takes the array's dtype when it fits its kind.
 function weakType(arr: DType, w: Weak): DType {
-  arr = D[arr.name] ?? arr;
+  arr = D[scalarName(arr)] ?? arr;
   if (w.dt) return promote(arr, w.dt);
   switch (w.kind) {
     case "b":
@@ -817,11 +817,11 @@ function loopArray(a: NDArray): NDArray {
   if (w === 8) {
     if (constant && a.size * 64 >= dv.byteLength && Number.isInteger(a.offset) && a.strides.every(Number.isInteger)) {
       const kept = constantCopy(dv, little, dt);
-      if (kept !== null) return new NDArray(D[dt.name], kept, a.shape, a.strides, a.offset);
+      if (kept !== null) return new NDArray(D[scalarName(dt)], kept, a.shape, a.strides, a.offset);
     }
-    return compactCopy(a, D[dt.name], wideReader(dv, little, dt));
+    return compactCopy(a, D[scalarName(dt)], wideReader(dv, little, dt));
   }
-  return compactCopy(a, D[dt.name], (out, p, step, n, q) => {
+  return compactCopy(a, D[scalarName(dt)], (out, p, step, n, q) => {
     const b = p * w, s = step * w;
     if (w === 4) for (let i = 0; i < n; i++) out[q + i] = dv.getInt32(b + i * s, little);
     else if (w === 2) for (let i = 0; i < n; i++) out[q + i] = dv.getInt16(b + i * s, little);
@@ -1877,7 +1877,7 @@ function fill(out: NDArray, x: any) {
       // (complex() takes no bytes: NumPy reads them as UTF-8 text)
       if (cplx && v instanceof Obj.PyBytes) v = Obj.callObj(Obj.getattr(v, "decode"), ["utf-8"]);
       v = Obj.callObj(cplx ? T.complex : dt.isInt ? T.int : T.float, [v]);
-      if (dt === D.float32) floatCastOverflow(dt, toNum(v));
+      if (dt.name === "float32") floatCastOverflow(dt, toNum(v));
     }
     if (cplx && v !== null && typeof v === "object" && putCplxWords(d, k, v.$cw)) {
       // (a complex scalar's NaN words, pyScalarOf's)
@@ -5276,7 +5276,7 @@ function unaryRaw(op: string, x: any, call: ComplexLoop = {}): any {
   else if (spec.float && (a.dt.isInt || a.dt.kind === "b")) rt = floatFor(op, a.dt);
   else if ((op === "reciprocal" || op === "square") && a.dt.kind === "b") rt = D.int8;
   else rt = a.dt;
-  rt = D[rt.name] ?? rt;
+  rt = D[scalarName(rt)] ?? rt;
   if (spec.float && a.dt.isInt && a.dt.itemsize >= 4) rt = D.float64;
   const out = empty(a.shape, rt);
   const od = out.data, ad = a.data;
@@ -5557,7 +5557,7 @@ function axesArg(axis: any, nd: number): number[] | null {
 }
 
 function sumType(dt: DType): DType {
-  dt = D[dt.name] ?? dt;
+  dt = D[scalarName(dt)] ?? dt;
   if (dt.kind === "b" || (dt.kind === "i" && dt.itemsize < 8)) return D.int64;
   if (dt.kind === "u" && dt.itemsize < 8) return D.uint64;
   return dt;
@@ -6789,7 +6789,7 @@ function minmax(a: NDArray, axis: any, keepdims: boolean, isMax: boolean, initia
   const fold = firstWins
     ? isMax ? (x: number, y: number) => (x !== x ? y : y !== y ? x : y > x ? y : x) : (x: number, y: number) => (x !== x ? y : y !== y ? x : y < x ? y : x)
     : isMax ? (x: number, y: number) => (x !== x || y !== y ? NaN : x > y ? x : y) : (x: number, y: number) => (x !== x || y !== y ? NaN : x < y ? x : y);
-  return finish(reduceAxes(a, axes, keepdims, D[a.dt.name], init, fold), axis, keepdims);
+  return finish(reduceAxes(a, axes, keepdims, D[scalarName(a.dt)], init, fold), axis, keepdims);
 }
 
 // A complex array's extremum, as NumPy orders complex numbers: by the real part, then the imaginary part; a NaN in
@@ -6808,7 +6808,7 @@ function cplxMinmax(a: NDArray, axes: number[] | null, keepdims: boolean, isMax:
   const red = ax.slice().sort((x, y) => Math.abs(a.strides[y]) - Math.abs(a.strides[x]) || x - y);
   const rshape = red.map((i) => a.shape[i]), rstr = red.map((i) => a.strides[i]);
   admitWork(prod(outShape) * a.dt.itemsize, "the reduction");
-  const out = empty(outShape, D[a.dt.name]);
+  const out = empty(outShape, D[scalarName(a.dt)]);
   const d = a.data, od = out.data;
   let i0r = NaN, i0i = NaN;
   if (initial !== null) {
@@ -7058,7 +7058,7 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
   // (accumulated in the dtype's own precision and given in the machine's byte order, whatever the operand's or dtype='s)
   if (a.ndim === 1 && a.isC() && (dtype === null || dtype === undefined) && a.dt.kind === "f") {
     // (the first element is copied, as NumPy does: 0 + -0.0 would be +0.0)
-    const dt = D[a.dt.name], out = empty(a.shape, dt), d = a.data, od = out.data, n = a.size;
+    const dt = D[scalarName(a.dt)], out = empty(a.shape, dt), d = a.data, od = out.data, n = a.size;
     if (!n) return out;
     let acc = d[a.offset];
     od[0] = acc;
@@ -7067,7 +7067,7 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
     return out;
   }
   const ax = axis === null || axis === undefined ? 0 : normAxis(intNum(axis), a.ndim);
-  const rt = D[(dtype !== null && dtype !== undefined ? toDtype(dtype) : sumType(a.dt)).name];
+  const rt = D[scalarName(dtype !== null && dtype !== undefined ? toDtype(dtype) : sumType(a.dt))];
   // (a complex operand in a real dtype: its real parts with NumPy's ComplexWarning, as sum's (a bool dtype both parts))
   if (a.dt.cplx && !rt.cplx) {
     if (rt.kind === "b") a = unary("logical_not", unary("logical_not", a));
@@ -10406,6 +10406,20 @@ function flatSelection(f: FlatIter, key: any, set = false) {
     return { shape: idx.shape, strides: idx.strides, offset: idx.offset, idx };
   }
   if (anyArray(key) && !key.dt.isInt) raise(T.IndexError, "arrays used as indices must be of integer (or boolean) type");
+  // (one index that is no integer: int() of it, f[1.5] the element 1, as NumPy's flat iterators still take it)
+  if (key !== Obj.Ellipsis && !(typeof key === "number" && Number.isInteger(key)) && !(key instanceof O.PySlice) && !anyArray(key)) {
+    try {
+      key = O.index(key);
+    } catch (e) {
+      if (!Obj.isinstance(e, T.TypeError)) throw e;
+      try {
+        key = Ty.intCall(key);
+      } catch (err) {
+        if (!Obj.isinstance(err, T.TypeError) && !Obj.isinstance(err, T.ValueError)) throw err;
+        raise(T.IndexError, "only integers, slices (`:`), ellipsis (`...`) and integer or boolean arrays are valid indices");
+      }
+    }
+  }
   f.seek(0);
   if (key === Obj.Ellipsis) return { shape: [n], strides: [1], offset: 0 };
   if (key instanceof O.PySlice) {
@@ -11390,7 +11404,7 @@ newBuiltinModule("_numpy", (m) => {
   const conj = (a: NDArray) => {
     if (isS(a)) raise(T.TypeError, "cannot conjugate non-numeric dtype");
     if (!a.dt.cplx) return isO(a) ? objRefuse() : a;
-    const c = copyOrder(a, D[a.dt.name], "K");
+    const c = copyOrder(a, D[scalarName(a.dt)], "K");
     for (let k = 0; k < c.size; k++) c.data[2 * k + 1] = -c.data[2 * k + 1];
     return c;
   };
@@ -12293,7 +12307,7 @@ newBuiltinModule("_numpy", (m) => {
       return strDtype(unicode);
     }
     let r: DType | null = dts.length ? promoteSeq(dts) : null;
-    if (r && r.order !== "=") r = D[r.name];
+    if (r && r.order !== "=") r = D[scalarName(r)];
     for (const w of weak) r = r ? weakType(r, w) : scalarDtype(w);
     return r ?? D.float64;
   });
@@ -12884,7 +12898,7 @@ function concat(arrs: NDArray[], axis: number): NDArray {
   if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
   const ax = normAxis(axis, nd);
   concatShapes(arrs.map((a) => a.shape), ax);
-  const dt = promoteSeq(arrs.map((a) => D[a.dt.name]));
+  const dt = promoteSeq(arrs.map((a) => D[scalarName(a.dt)]));
   const shape = arrs[0].shape.slice();
   shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
   const out = empty(shape, dt);
