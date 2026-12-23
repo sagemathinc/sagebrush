@@ -105,7 +105,12 @@ export function installAlgorithms(m) { algorithms = m; }
 // TikZ's drawing is engine/figures.mjs (tikz.mjs), installed by the host (installFigures) as beamer's is: until then a
 // tikzpicture is a placeholder and the render says it needs the figures (needFigures), and the host renders it again
 let figures = false;
-export function installFigures(m) { m.install(Renderer.prototype, { texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf }); figures = true; }
+export function installFigures(m) { m.install(Renderer.prototype, { texMath, KATEX_ERROR, tree: () => renderToHTMLTree, dimPt, isCs, codeOf, mathSrc, mathMacros }); figures = true; }
+// the math fix-ups (engine/mathfix.mjs: macros and column specifications for what KaTeX lacks) are installed by the
+// host as beamer's code is: until then a formula KaTeX failed on, or with a command it doesn't know, says the render
+// needs them (needMath), and the host renders it again
+let mathfix = null;
+export function installMathfix(m) { mathfix = m; }
 // journal classes' front matter (revtex, aastex, elsarticle) is engine/frontmatter.mjs, installed as beamer's is: until
 // then such a document's title block is the article's, and the render says it needs it (needFrontmatter)
 const FM_CLASS = /^(revtex4-[12]|aastex\d*|elsarticle)$/;
@@ -205,9 +210,9 @@ export function buildTree(events, items = []) {
       case "ee": { let i = st.length - 1; while (i > 0 && !(st[i].t === "e" && st[i].env === e.env)) i--; if (i > 0) st.length = i; break; }
       case "sec": { const n = { t: "s", cmd: e.cmd, star: !!e.star, short: e.short, runin: e.runin, num: e.num, lvl: e.lvl, nonum: !!e.nonum, kids: [] }; top().kids.push(n); st.push(n); break; }
       case "eot": { let i = st.length - 1; while (i > 0 && st[i].t !== "s" && st[i].t !== "nm") i--; if (i > 0) st.length = i; break; }
-      case "verb": top().kids.push({ t: "v", text: e.text }); break;
+      case "verb": top().kids.push({ t: "v", text: e.text, ...(e.star ? { star: true } : {}) }); break;
       case "colcounter": top().counter = true; break;
-      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add }); break;
+      case "ctr": top().kids.push({ t: "C", name: e.name, v: e.v, add: e.add, ...(e.op ? { op: e.op } : {}) }); break;
       case "rsc": top().kids.push({ t: "K", name: e.name, num: e.num }); break;
       case "ctrstep": top().kids.push({ t: "C+", name: e.name }); break;
       case "verbenv": {
@@ -408,18 +413,26 @@ const macroHash = (t) => {
 //  its name in errorColor without a katex-error (pdfLaTeX: "! Undefined control sequence."); named from the ParseError
 //  of a render with throwOnError: true, the formula then rendered as before. A katex-error: KaTeX can't typeset it)
 export const UNDEF_MAX = 8;
+// (a formula's source and macros as KaTeX gets them, the one way for drawing (texMath) and for a TikZ node's layout
+//  (tikzLabel): accents' fonts braced, and the math fix-ups when installed (installMathfix): the source made one KaTeX
+//  reads, their macros under the document's own)
+const mathSrc = (src, macros) => (mathfix ? mathfix.fix(braceAccentFonts(src), macros) : braceAccentFonts(src));
+const mathMacros = (macros) => Object.assign({}, mathfix?.MACROS, macros);
 function texMath(src, display, macros, macroSig, stats) {
-  src = braceAccentFonts(src);
-  const key = (display ? "D" : "I") + macroSig + "\u0000" + src;
+  src = mathSrc(src, macros);
+  // (with the math fix-ups the key is marked, so a formula cached before they came is drawn again; the macros are
+  //  merged where KaTeX's copy of them is made, on a miss only, so a definition made in the body after the signature
+  //  is still seen)
+  const key = (mathfix ? "M" : "") + (display ? "D" : "I") + macroSig + "\u0000" + src;
   let hit = KCACHE.get(key);
   if (hit === undefined) {
     let warnings = 0, html, undef = [];
     const opts = (throwOnError) => ({ displayMode: display, throwOnError, trust: false, maxSize: 20, maxExpand: 1000,
-      strict: () => { warnings++; return "ignore"; }, macros: Object.assign({}, macros), output: "htmlAndMathml" });
+      strict: () => { warnings++; return "ignore"; }, macros: mathMacros(macros), output: "htmlAndMathml" });
     try { html = renderToString(src, opts(true)); }
     catch (e0) {
       // (the others after the first: each named in turn, made known as KaTeX shows it, text, at most UNDEF_MAX)
-      const found = [], more = Object.assign({}, macros), U = "Undefined control sequence: ";
+      const found = [], more = mathMacros(macros), U = "Undefined control sequence: ";
       for (let e = e0; e && String(e.rawMessage).startsWith(U) && found.length < UNDEF_MAX; ) {
         const u = String(e.rawMessage).slice(U.length); found.push(u); more[u] = "\\text{}"; e = null;
         try { renderToString(src, { ...opts(true), macros: Object.assign({}, more) }); } catch (e1) { e = e1; }
@@ -537,7 +550,7 @@ class Renderer {
     // (frames: a beamer document's frames, in order {n, title, at}; problems: what the preview can't show or found wrong,
     //  each {kind, name, at} with at the source offset of the nearest node before it, or -1: `sagebrush latex check`)
     this.frameList = []; this.problems = []; this.lastPos = -1; this.lastFile = null; this.ov = null;
-    this.ctr = { part: 0, chapter: 0, section: 0, subsection: 0, subsubsection: 0, paragraph: 0, subparagraph: 0, equation: 0, figure: 0, table: 0, footnote: 0 };
+    this.ctr = { part: 0, chapter: 0, section: 0, subsection: 0, subsubsection: 0, paragraph: 0, subparagraph: 0, equation: 0, figure: 0, table: 0, footnote: 0, mpfootnote: 0 };
     this.appendix = false; this.nm = {};
     this.thmCtr = {}; this.thms = {}; this.thmStyle = "plain"; this.eqWithin = null;
     this.labels = new Map(); this.target = { text: "", id: "", kind: "" };
@@ -687,6 +700,7 @@ class Renderer {
             if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
             if (nm === "tag" && row) row.tag = true;
             if (nm === "par") break;
+            if (nm === "footnotemark") { const [o, j] = this.opt(nodes, i); s += "{}^{" + (o ? this.mathStr(o) : (this.ctr.footnote = step(this.ctr.footnote))) + "}"; i = j; break; }
             if (nm === "\r" || nm === "\t") { s += "\\ "; break; }   // (\<return>, \<tab>: control spaces, as in text)
             if (this.opCites && Object.hasOwn(this.opCites, nm)) for (const k of this.opCites[nm]) this.cited(null, k);
             s += "\\" + nm + (/^[A-Za-z@]+$/.test(nm) ? " " : "");
@@ -764,6 +778,7 @@ class Renderer {
     const sig = this.inPreamble ? macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";")) : this.macroSig;
     const { html: h, undef } = texMath(src, display, this.macros, sig, this.stats);
     const cs = this.mCs, end = this.mCur; this.mCur = this.mCs = null;
+    if (!mathfix && (undef.length || h.includes(KATEX_ERROR))) this.needMath = true;
     if (h.includes(KATEX_ERROR)) this.problem("math", String(src).slice(0, 120));
     // (each control sequence KaTeX doesn't know: shown in red, and said as text mode says one, at its own line; a typo
     //  to pdfLaTeX, or a command the preview doesn't have, so a warning; a character that doesn't show, as U+hex)
@@ -848,7 +863,8 @@ class Renderer {
           break;
         }
         case "s": this.sec(n, ctx, flow); break;
-        case "v": flow.html('<code class="verb">' + esc(n.text) + "</code>", ctx.st); break;
+        // (\verb*: its spaces shown, as LaTeX prints them, ␣)
+        case "v": flow.html('<code class="verb">' + esc(n.star ? n.text.replace(/ /g, "\u2423") : n.text) + "</code>", ctx.st); break;
         // (a counter set or added to (\setcounter, \addtocounter): the renderer's own numbering follows it; enumi..enumiv,
         //  the enclosing enumerate of that depth)
         case "C": {
@@ -856,6 +872,8 @@ class Renderer {
           // (a pseudocode line's own number: a \label after it has the new one)
           if (this.target.kind === "algline" && /^AL[GC]@line$/.test(n.name)) this.target = { ...this.target, text: String(this.ctr[n.name]) };
           if (n.add !== undefined && n.name === "theorem" && this.thms.theorem) this.thmCtr.theorem = (n.add ? this.thmCtr.theorem || 0 : 0) + n.v;
+          // (a theorem's own counter, \setcounter{claim}{4}: the next one is 5, as LaTeX numbers it; a shared one's by its name)
+          else if (n.op && Object.hasOwn(this.thms, n.name) && !this.thms[n.name].shared) this.thmCtr[n.name] = (n.op === "addtocounter" ? this.thmCtr[n.name] || 0 : 0) + n.v;
           // (secnumdepth: which levels are numbered, as in LaTeX: 0 none below chapter, 4 and 5 \paragraph and \subparagraph)
           if (n.name === "secnumdepth") this.secnumdepth = n.v;
           const d = { enumi: 1, enumii: 2, enumiii: 3, enumiv: 4 }[n.name], L = d && this.lists.filter((x) => x.kind === "enum")[d - 1];
@@ -1037,6 +1055,7 @@ class Renderer {
     if (this.fm && this.fmSec(n, ctx, flow)) return;
     // (in a title's field a \footnote is a note of the title's, marked as \thanks's; not in the journal classes)
     if (n.cmd === "footnote" && (!this.inTF || n.short || this.fm)) return this.footnote(n, ctx, flow);
+    if (n.cmd === "footnotetext") return this.footnote(n, ctx, flow);
     if (n.cmd === "caption") return this.caption(n, ctx, flow);
     // (\thanks: its note with the first page's notes (titleNotes), marked (thanksOrder) in the order \maketitle prints
     //  them; unmarked in the AMS classes, as their output has it)
@@ -1110,19 +1129,24 @@ class Renderer {
     if (level <= 2 && (num || n.cmd === "chapter" || n.cmd === "part")) this.toc.push({ level, num, title: noHt(title), id });
     flow.noindent = true;
   }
+  // (\footnote, and \footnotetext, the note alone, with the counter as it stands, as \footnotemark left it)
   footnote(n, ctx, flow) {
     // (\footnote[n]: that number, signed, within TeX's limit, the counter not stepped, as in LaTeX; anything else (TeX
     //  would read its leading number and set the rest as text, \footnote[2a] as 2 and a stray "a") the counter, and said)
-    const opt = n.short ?? "", num = /^\s*[+-]?\d+\s*$/.test(opt);
-    if (!num && opt.trim()) this.problem("footnote", "\\footnote[" + opt.trim().slice(0, 40) + "]: not a number; TeX would read its leading digits and set the rest as text");
-    const k = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : (this.ctr.footnote = step(this.ctr.footnote)), id = this.nid("fn");
+    const opt = n.short ?? "", num = /^\s*[+-]?\d+\s*$/.test(opt), text = n.cmd === "footnotetext";
+    if (!num && opt.trim()) this.problem("footnote", "\\" + (text ? "footnotetext" : "footnote") + "[" + opt.trim().slice(0, 40) + "]: not a number; TeX would read its leading digits and set the rest as text");
+    // (in a minipage, its own notes: lettered, a, b, from the minipage's counter, no letter at 0, set at its foot; the
+    //  page's counter untouched)
+    const c = this.inMini ? "mpfootnote" : "footnote";
+    if (!num && !text) this.ctr[c] = step(this.ctr[c]);
+    const v = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : this.ctr[c], k = !this.inMini ? v : v > 0 ? alph(v) : "", id = this.nid("fn");
     const save = this.target;
-    this.setTarget(String(k), id, "footnote");
+    this.setTarget(k, id, "footnote"); if (k === "") this.target.empty = true;
     const f = new Flow(false);
     this.walk(n.kids, Object.assign({}, ctx, { st: { al: "" } }), f);
     this.fnotes.push({ k, id, html: f.finish().join("") });
     this.target = save;
-    flow.html('<sup class="fnref"><a href="#' + id + '">' + k + "</a></sup>", ctx.st);
+    if (!text) flow.html('<sup class="fnref"><a href="#' + id + '">' + k + "</a></sup>", ctx.st);
   }
   // (a title field's \thanks: the field's own notes, replaced when the field is (an article's second \author), added to
   //  when it adds (amsart's))
@@ -1177,11 +1201,11 @@ class Renderer {
     // (the paragraph first: a page break it holds ends its page, and that page's notes are set there, once)
     if (!flow.inline) flow.par();
     // (the title's notes (\thanks; the AMS classes' date, subject classes and key words) ahead of the first page's
-    //  footnotes: titleNotes, once the title is known)
-    this.titleNotesHere(flow);
+    //  footnotes: titleNotes, once the title is known; never at a minipage's foot)
+    if (!this.inMini) this.titleNotesHere(flow);
     if (!this.fnotes.length) return;
     const fs = this.fnotes; this.fnotes = [];
-    flow.block('<div class="footnotes">' + fs.map((x) => '<div class="fn" id="' + x.id + '"><sup>' + x.k + "</sup> " + x.html.replace(/^<div class="p[^"]*">|<\/div>$/g, "") + "</div>").join("") + "</div>");
+    flow.block('<div class="footnotes">' + fs.map((x) => '<div class="fn" id="' + x.id + '">' + (x.k === "" ? "" : "<sup>" + x.k + "</sup> ") + x.html.replace(/^<div class="p[^"]*">|<\/div>$/g, "") + "</div>").join("") + "</div>");
   }
   caption(n, ctx, flow) {
     const fl = this.floatKind || "figure";
@@ -1264,7 +1288,8 @@ class Renderer {
         const [w, j2] = this.arg(n.kids, j); const width = cssDim(this.str(w)) || "100%";
         const b = flow.open("div", ' class="minipage va-' + esc(pos) + '" style="width:' + width + '"');
         this.inMini = (this.inMini || 0) + 1;
-        try { this.walk(n.kids.slice(j2 + 1), c2, flow); } finally { this.inMini--; }
+        const notes0 = this.fnotes; this.fnotes = []; this.ctr.mpfootnote = 0;
+        try { this.walk(n.kids.slice(j2 + 1), c2, flow); this.flushFootnotes(flow); } finally { this.inMini--; this.fnotes = notes0; }
         flow.close(b); return;
       }
       case "figure": case "figure*": case "table": case "table*": case "wrapfigure": case "wraptable": {
@@ -2103,14 +2128,21 @@ const CMDS = {
   includepdf: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.block('<div class="placeholder">[included PDF: ' + esc(this.str(a)) + "]</div>"); return j; },
   bibnote: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); this.footnote({ kids: a }, ctx, flow); return j; },
   nocite: function (nodes, i) { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); return j; },
-  // (in a title's field the next of the title's marks, without a note)
-  // (\footnotemark[n]: that number, in a title's field as its notes are marked, and nothing counted; without it a note's
-  //  mark in a title's field, the next footnote's number elsewhere)
+  // (\footnotemark steps the footnote counter and prints it, as LaTeX; \footnotemark[n], a number by now (the machine's),
+  //  prints n, the counter left; what isn't one, \ref{fn:a}, as it reads. In a title's field the next of the title's
+  //  marks, without a note, and [n] as its notes are marked)
   footnotemark: function (nodes, i, ctx, flow) {
-    const [o, j] = this.opt(nodes, i), t = o && this.str(o).trim(), n = /^\+?\d+$/.test(t) ? +t : null, tf = this.inTF && !this.fm;
+    const [o, j] = this.opt(nodes, i), t = o && this.str(o).trim(), tf = this.inTF && !this.fm;
     if (tf && !o) this.sec({ cmd: "thanks", kids: [] }, ctx, flow);
-    else flow.html("<sup>" + (n === null ? this.ctr.footnote + 1 : tf ? this.noteSym(n) : n) + "</sup>", ctx.st);
+    else flow.html("<sup>" + (!o ? (this.ctr.footnote = step(this.ctr.footnote)) : tf && /^\+?\d+$/.test(t) ? this.noteSym(+t) : this.inline(o, ctx)) + "</sup>", ctx.st);
     return j;
+  },
+  // (\thepage, \arabic{page}: the page isn't known until the document is laid out in pages, so the mark says so, as
+  //  \pageref's; data-thepage for a pass after layout. Any other counter as before)
+  arabic: function (nodes, i, ctx, flow) {
+    const [a, j] = this.arg(nodes, i);
+    if (a && this.str(a).trim() === "page") { flow.html('<span class="thepage" data-thepage="" title="page numbers aren\u2019t known until the document is laid out in pages">#</span>', ctx.st); return j; }
+    this.unk("arabic", flow, ctx.st); return i;
   },
   centerline: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.block('<div class="center"><div class="p al-c">' + this.inline(a, ctx) + "</div></div>"); return j; },
   bibitem: function (nodes, i) { const [, j0] = this.opt(nodes, i); const [, j] = this.arg(nodes, j0); return j; },
@@ -2300,6 +2332,7 @@ export function render(events, intern, opts) {
     page: R.cls === "beamer" ? null : pageOf(R.cls, R.clsOpt, R.geom ?? null, geometry),
     needGeometry: !geometry && !!R.geom && R.cls !== "beamer",
     needJournals: !journals && !!R.needJournals,
+    needMath: !mathfix && !!R.needMath,
     needNatbib: !!R.needNatbib,
     needRefNames: !!R.needRefNames,
     autoKinds: R.autoKinds,
