@@ -353,10 +353,24 @@ def _complex_order(op, x, y, where=True):
     return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
 
+def _other_sequence(other):
+    """Whether other is a sequence of a class NumPy knows nothing of (a deque, a UserList), which it reads as an array."""
+    t = type(other)
+    return hasattr(t, "__getitem__") and hasattr(t, "__len__") and not isinstance(other, (str, bytes, bytearray, dict)) \
+        and not hasattr(t, "leading_coefficient") \
+        and not _builtins.any(hasattr(t, a) for a in _ARRAYISH)
+
+
+def _repeats(other):
+    """Whether * with a number is the sequence's own repetition: a list's, a tuple's, a deque's and an array.array's (a
+    slot of the type in CPython), not a class's __mul__."""
+    return isinstance(other, (_builtins.list, _builtins.tuple)) or _builtins.any((c.__module__, c.__name__) in (("collections", "deque"), ("array", "array")) for c in type(other).__mro__)
+
+
 def _scalar_compare(name, self, other):
     """A NumPy number compared with a string or bytes (equal to none, no order), or with a sequence or an object with
     __array__, as its 0-d array is: an array, of one answer for each value."""
-    if not isinstance(other, (list, tuple, range, str, bytes, bytearray, memoryview, type)):
+    if not isinstance(other, (list, tuple, range, str, bytes, bytearray, memoryview, type)) and not _other_sequence(other):
         t = type(other)
         if _builtins.any(hasattr(t, a) for a in ("__array_ufunc__", "__array_priority__")) or not hasattr(t, "__array__"):
             return NotImplemented
@@ -403,6 +417,9 @@ def _binop(name, rev=False, py=None):
             if pyop is not None and not no_loop and _object_operand(other):
                 v = _plain(self)
                 return pyop(other, v) if rev else pyop(v, other)
+            if not compares and (py is not None or not _repeats(other)) and _other_sequence(other) \
+                    and not (py == "__rtruediv__" and type(other).__module__.startswith("_sage_")):
+                return getattr(array(self), py or ("__rmul__" if rev else "__mul__"))(other)
             return _scalar_compare(name, self, other) if compares else NotImplemented
         return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name

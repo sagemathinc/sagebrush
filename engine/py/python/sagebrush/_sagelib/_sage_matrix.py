@@ -344,7 +344,7 @@ class Vector(list):
     # vector over another field (an FFVector), in the ring where the two
     # meet (_sage_ffmat._vector_op); over QQ when either vector is over QQ
     def __add__(self, other):
-        if getattr(type(other), "_milp_vector", False):
+        if getattr(type(other), "_milp_vector", False) or type(other).__name__ == "ndarray":
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
@@ -353,7 +353,7 @@ class Vector(list):
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
 
     def __sub__(self, other):
-        if getattr(type(other), "_milp_vector", False):
+        if getattr(type(other), "_milp_vector", False) or type(other).__name__ == "ndarray":
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
@@ -402,6 +402,8 @@ class Vector(list):
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
+        if type(other).__name__ == "ndarray":
+            return NotImplemented
         if self._ring is not None and self._ring is _sa().SR:
             other = _ffmat()._sr_entry(other)
         L = self._inexact_lift(other)
@@ -448,6 +450,8 @@ class Vector(list):
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
+        if type(other).__name__ == "ndarray":
+            raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (self.parent(), type(other)))
         r = _ffmat()._nf_divide(self, other)
         if r is not None:
             return r

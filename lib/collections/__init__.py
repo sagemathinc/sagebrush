@@ -128,6 +128,13 @@ def _same(item, x):
     return item is x or bool(item == x)
 
 
+def _is_array(n):
+    # (a NumPy array, or what is made like one: a number of NumPy's has no items to set)
+    t = type(n)
+    return hasattr(t, "__array__") and hasattr(t, "__setitem__") and hasattr(t, "__rmul__") \
+        and not hasattr(t, "_pyjs_numpy_scalar")
+
+
 class deque:
     """Two stacks: _l holds the left part reversed, _r the right part, so
     both ends and indexing are O(1) (amortized). _state counts the
@@ -403,6 +410,8 @@ class deque:
         return self
 
     def __mul__(self, n):
+        if _is_array(n):
+            return NotImplemented  # (a NumPy array's * comes first, as in CPython, where a deque's is only a repeat)
         d = deque((), self._maxlen)
         d.extend(self._items() * n)
         return d
@@ -410,6 +419,8 @@ class deque:
     __rmul__ = __mul__
 
     def __imul__(self, n):
+        if _is_array(n):
+            return NotImplemented
         items = self._items() * n
         # (an empty deque, or a repeat by 1, is not changed, as CPython's)
         if len(items) == _dlen(self):

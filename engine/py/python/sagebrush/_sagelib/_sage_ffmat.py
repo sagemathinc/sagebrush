@@ -1913,6 +1913,8 @@ class FFVector:
             inv = _sa()._QQ(1, o)
         else:
             try:
+                if type(o).__name__ == "ndarray":
+                    raise TypeError
                 inv = 1 / o
             except TypeError:
                 # (Sage's refusal, naming the vector's parent and o's class, whether
