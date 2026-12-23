@@ -245,6 +245,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0.46 1.54 0.88 4.12\nerror: invalid color name '-1' \nerror: invalid color name ' 2' \n"
+  },
+  {
+   "id": "boxplot-formula-error-header",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-formula-error-header",
+   "status": 1,
+   "stderr": "Error: object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-subset-default-names-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n[1]  0.88  4.12 -0.96 51.96\n"
+  },
+  {
+   "id": "plot-subset-default-passed-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.88  4.12 -0.96 51.96\n[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n[1]  0.88  4.12 -0.96 51.96\n[1] 0.96 2.04 0.96 2.04\n"
+  },
+  {
+   "id": "plot-subset-default-stops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: promise already under evaluation: recursive default argument reference or earlier problems? \nerror: promise already under evaluation: recursive default argument reference or earlier problems? \nerror: promise already under evaluation: recursive default argument reference or earlier problems? \nerror: promise already under evaluation: recursive default argument reference or earlier problems? \nerror: promise already under evaluation: recursive default argument reference or earlier problems? \n"
+  },
+  {
+   "id": "plot-subset-outer-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.96 2.04 0.96 2.04\nerror: the ... list contains fewer than 1 element \n"
   }
  ],
  "file": "rill-tests/graphics/test_12.R",

@@ -19,6 +19,7 @@ the command line is one cell, each page it replaces shown when replaced, as SVG 
 them; Rscript writes Rplots.pdf).  Without that, nothing is drawn or printed.
 """
 
+import copy
 import math
 
 import _graphics
@@ -3568,6 +3569,11 @@ def _in_formula(sess, call, x, expr, fn, scope=None, here=False):
         elif not _only_data(sess, expr, scope):
             # (boxplot-formula-environment-values: Rill's formulas don't keep a function's environment)
             raise NotSupported("%s() of a formula made in another function, with variables that aren't in data =" % fn)
+    frame, written = held[0], getattr(held[0], "call", None)
+    if written is not None:
+        # (a copy of its own, to tell an error of expr itself from one of the same call further in: the function
+        # calling itself in expr: rill-graphics.test.ts, "an error in an argument")
+        frame.call = copy.copy(written)
     try:
         if scope is not None:
             # (a copy: an assignment in one argument isn't seen in the next, plot-formula-assign-in-argument)
@@ -3578,12 +3584,17 @@ def _in_formula(sess, call, x, expr, fn, scope=None, here=False):
     except _LoopJump:
         raise NotSupported("break or next in an argument of %s()" % fn)
     except RError as err:
-        if err.call is None:
-            # (R's header names a call of its own code there: none is shown, plot-forwarded-missing-variable)
+        if written is not None and err.call is frame.call:
+            # (R's header names a call of its own code there, not the function that calls fn: none is shown,
+            # boxplot-formula-error-header, plot-formula-error-header. A call in expr
+            # with an error of its own, or the function where a forwarded argument was written, is shown:
+            # rill-graphics.test.ts, "an error in an argument")
             err.call = PLAIN
         raise
     finally:
         sess.frame, sess.scopes, sess.data_columns, sess.visible = held
+        if written is not None:
+            frame.call = written
     return value
 
 
@@ -3706,22 +3717,36 @@ def _left_out(sess, v):
     """Whether subset = v is the bare name of an argument that the calling function's own call left out, perhaps through
     several functions or a default that names another such argument: plot(y ~ x) draws every row then
     (plot-subset-not-given, plot-subset-default-not-given). (keep) or keep > 1 is an error (plot-subset-not-given-stops)."""
-    from .eval import LazyArg, _dot_index, _Promise
+    from .eval import LazyArg, _dot_index, _Promise, _RELEASED
     if not isinstance(v, LazyArg):
         return False
     e, frame, seen = v.expr, sess.frame, set()
     while True:
         while isinstance(e, _Promise):
+            if e.env is _RELEASED:
+                # (used before, and its answer kept)
+                return isinstance(e.expr, Sym) and e.absent
             e, frame = e.expr, e.env
-        if not isinstance(e, Sym) or not hasattr(frame, "missing") or (frame, e.name) in seen:
-            return False
-        if sess._leads_to_missing(e.name, frame):
+        if e is MISSING:
             return True
-        if e.name not in frame.missing or _dot_index(e.name) is not None:
+        if not isinstance(e, Sym) or not hasattr(frame, "missing"):
             return False
-        # (the argument has its default, which may be the name of another one)
+        if (frame, e.name) in seen:
+            # (defaults that name themselves or each other, k = k or k = j, j = k: plot-subset-default-names-itself)
+            return True
         seen.add((frame, e.name))
-        e = frame.bindings.get(e.name)
+        # (what the argument was given or has as its default, which may be the name of another one:
+        # plot-subset-default-passed-on)
+        index = _dot_index(e.name)
+        if index is None:
+            e = frame.bindings.get(e.name)
+        elif frame.dots is None:
+            # (the ... of a function around this one: plot-subset-outer-dots)
+            return False
+        elif index > len(frame.dots):
+            return True
+        else:
+            e = frame.dots[index - 1][1]
 
 
 def _box_dots(sess, call, args, scoped=("subset",), fn="boxplot"):

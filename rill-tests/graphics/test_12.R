@@ -103,3 +103,21 @@ d <- data.frame(x = 1:4, y = c(1, 2, 3, 50), k = 4:1); e <- data.frame(k = c(0, 
 #-- colour-number-string
 say <- function(e) cat("error:", conditionMessage(e), "\n"); boxplot(1:4, col = "2", border = "03"); par("usr")
 tryCatch(boxplot(1:4, col = "-1"), error = say); tryCatch(boxplot(1:4, col = " 2"), error = say)
+#-- boxplot-formula-error-header
+f <- function(d) boxplot(y ~ g, d, subset = nosuch > 1); f(data.frame(y = 1:4, g = c("a", "b")))
+#-- plot-formula-error-header
+f <- function(d) plot(nosuch ~ x, d); f(data.frame(x = 1:4))
+#-- plot-subset-default-names-itself
+x <- 1:4; y <- c(1, 2, 3, 50); f <- function(k = k) plot(y ~ x, subset = k); f(); par("usr"); f(1:2); par("usr")
+f <- function(k = j, j = k) plot(y ~ x, subset = k); f(); par("usr"); f(j = 1:2); par("usr"); f <- function(k = j, j = i, i = k) plot(y ~ x, subset = k); f(); par("usr")
+#-- plot-subset-default-passed-on
+x <- 1:4; y <- c(1, 2, 3, 50); f <- function(k) plot(y ~ x, subset = k); g <- function(j = j) f(j); g(); par("usr"); g <- function(j = i, i) f(j); g(); par("usr"); g(i = 1:2); par("usr")
+g <- function(...) f(...); h <- function(j = j) g(j); h(); par("usr"); h(1:2); par("usr"); g <- function(...) plot(y ~ x, subset = ..1); h(); par("usr"); h(1:2); par("usr")
+#-- plot-subset-default-stops
+say <- function(e) cat("error:", conditionMessage(e), "\n"); x <- 1:4; y <- c(1, 2, 3, 50); g <- c("a", "b", "a", "b")
+f <- function(k = (k)) plot(y ~ x, subset = k); tryCatch(f(), error = say); f <- function(k = k) plot(y ~ x, subset = (k)); tryCatch(f(), error = say)
+f <- function(k = k) boxplot(y ~ g, subset = k); tryCatch(f(), error = say); f <- function(k = j, j = k) boxplot(y ~ g, subset = k); tryCatch(f(), error = say)
+f <- function(k = k) { h <- function() plot(y ~ x, subset = k); h() }; tryCatch(f(), error = say)
+#-- plot-subset-outer-dots
+say <- function(e) cat("error:", conditionMessage(e), "\n"); x <- 1:4; y <- c(1, 2, 3, 50)
+f <- function(...) { g <- function() plot(y ~ x, subset = ..1); g() }; f(1:2); par("usr"); tryCatch(f(), error = say)

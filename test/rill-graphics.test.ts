@@ -714,3 +714,26 @@ print(json.dumps([lab, sub, curves, adds, logs, again, [[c["col"] for c in serie
     ["", [1, 2, 3], ["10", "9", "x"]],
   ], "a table's dimension names the axis, and names that are numbers are places");
 });
+
+test("R graphics: an error in an argument of a formula's plot has the header of the program's own call, or none", () => {
+  // (the first line of each error in R 4.5.3. Where R names a call the program didn't write there is no header; an error in a
+  // call of the program's, or in the function that wrote the argument, keeps its own)
+  const cases: [string, string][] = [
+    ["f <- function(d, keep) plot(y ~ x, d, ylim = keep); f(data.frame(x = 1:4, y = 1:4))",
+      "Error: argument \"keep\" is missing, with no default"],
+    ["f <- function(d) plot(y ~ x, d, ylab = nosuch); f(data.frame(x = 1:4, y = 1:4))",
+      "Error in f(data.frame(x = 1:4, y = 1:4)) : object 'nosuch' not found"],
+    ["d <- data.frame(x = 1:4, y = 1:4); f <- function(...) plot(y ~ x, d, ...); g <- function() f(ylim = nosuch); g()",
+      "Error in g() : object 'nosuch' not found"],
+    ["f <- function(d) boxplot(y ~ g, d, subset = y + \"a\"); f(data.frame(y = 1:4, g = c(\"a\", \"b\")))",
+      "Error in y + \"a\" : non-numeric argument to binary operator"],
+    ["x <- 1:4; y <- 1:4; f <- function(n) if (n == 0) stop(\"no\") else plot(y ~ x, subset = f(n - 1)); f(2)",
+      "Error in f(n - 1) : no"],
+  ];
+  const got = run(`
+import json, _rill
+programs = json.loads(${JSON.stringify(JSON.stringify(cases.map(([program]) => program)))})
+print(json.dumps([_rill.run_cases([["x", p]])[0]["stderr"].split("\\nCalls: ")[0].rstrip("\\n") for p in programs]))
+`);
+  assert.deepEqual(got, cases.map(([, header]) => header));
+});
