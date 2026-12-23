@@ -4143,6 +4143,48 @@ def _as_struct(cur):
     raise _err("Unable to perform assignment because dot indexing is not supported for variables of this type.", "MATLAB:dotAssignToNonStruct")
 
 
+def _empty_selection(dims, args):
+    """the indices of each subscript (None for a colon) if dims is empty and, beside a colon, a subscript selects
+    nothing; else None"""
+    if len(args) < max(len(dims), 2) or 0 not in dims or not any(a is COLON for a in args):
+        return None
+    d = list(dims) + [1] * (len(args) - len(dims))
+    sel = [None if a is COLON else _ivec(a, d[k], k, True)[0] for k, a in enumerate(args)]
+    return sel if any(x is not None and x.size == 0 for x in sel) else None
+
+
+def _grow_empty(dims, sel, vdims):
+    """_grow_dims for an empty array and subscripts of which one selects nothing (sel: their indices, None for a colon):
+    no element is assigned, but the size can change. If the right side is a scalar or has the selection's shape, single
+    dimensions aside, an index past the end extends its dimension; and in an array whose dimensions are all 0 a colon
+    takes its length from the right side, 1 from a scalar. Otherwise the size stays. (As GNU Octave does.)"""
+    new = not any(dims)
+    d = list(dims) + [1] * (len(sel) - len(dims))
+    sizes = [x.size if x is not None else None if new else d[k] for k, x in enumerate(sel)]
+    keep = [c for c in sizes if c != 1]
+    rest = None if _prod(vdims) == 1 else list(vdims)
+    if rest is not None:
+        if new and len(rest) < len(keep):
+            return dims
+        if not new or len(rest) > len(keep):
+            rest = [x for x in rest if x != 1]
+            if new:
+                rest += [1] * (len(keep) - len(rest))
+        if len(rest) != len(keep) or any(c is not None and c != x for c, x in zip(keep, rest)):
+            return dims
+    out = []
+    for k, x in enumerate(sel):
+        length = 1 if rest is None or sizes[k] == 1 else rest.pop(0)
+        if x is None:
+            out.append(length if new else d[k])
+        else:
+            need = int(np.max(x)) + 1 if x.size else 0
+            out.append(need if new else max(d[k], need))
+    while len(out) > 2 and out[-1] == 1:
+        out.pop()
+    return tuple(out)
+
+
 def _grow_dims(dims, args, vdims):
     """the dimensions after an assignment through args (grown as needed)"""
     n = len(args)
@@ -4183,14 +4225,9 @@ def _grow_dims(dims, args, vdims):
         return tuple(list(grown[:n - 1]) + list(dims[n - 1:])) if grown[:n - 1] != d[:n - 1] else dims
     # vdims: the right side's non-singleton dimensions, for colons over empty dimensions
     vnon = [x for x in vdims if x != 1]
-    # (an empty right side, and a subscript that selects nothing: [] itself still takes the right side's size)
-    none = 0 in vdims and _prod(dims) == 0 and any(dims) and any(a is not COLON and _ivec(a, d[k], k, True)[0].size == 0 for k, a in enumerate(args))
     for k in range(n):
         a = args[k]
         if a is COLON:
-            if none:
-                # (another subscript selects nothing: nothing is assigned, and the colon adds nothing)
-                continue
             if d[k] == 0 and _prod(dims) == 0:
                 d[k] = vnon.pop(0) if vnon else 1
             elif vnon and d[k] == vnon[0]:
@@ -4327,7 +4364,9 @@ def _assign_paren_any(cur, args, v, brace=False):
         cur.a.append(v.a[0])
         cur.shape = (len(cur.a), 1) if dims[1] == 1 and dims[0] != 1 else (1, len(cur.a))
         return cur
-    nd = _grow_dims(dims, args, vd)
+    # (an empty array and a subscript that selects nothing: only the size can change)
+    none = _empty_selection(dims, args)
+    nd = _grow_dims(dims, args, vd) if none is None else _grow_empty(dims, none, vd)
     # (the growth's refusals first, MATLAB:pmaxsize past 2^48 bytes, before any index is made: A(:,1) = 1 on a
     # 2^45-by-0 A is refused, its 2^45 positions never built)
     grows = tuple(nd) != tuple(dims)
@@ -4337,7 +4376,7 @@ def _assign_paren_any(cur, args, v, brace=False):
         # or more is MATLAB:array:SizeLimitExceeded, as when the array itself is made)
         with made:
             pass
-    pos, out = _positions(nd, args)
+    pos, out = _positions(nd, args) if none is None else (np.zeros(0, dtype=np.int64), (0,))
     pos = pos.reshape(-1)
     nv = _numel(v)
     if brace and pos.size != 1:
