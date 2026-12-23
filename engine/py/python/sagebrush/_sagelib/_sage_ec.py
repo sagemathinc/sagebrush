@@ -311,6 +311,35 @@ def _f_bound(ld, t):
     return s, tail * 1.01 + ((M + 10) * 2.3e-16 + 1e-13) * sabs + 1e-300
 
 
+def lseries_values(E, s, k=0, prec=53, check=False):
+    """L^(j)(E, s) for j <= k, enclosed on balls (engine/ap/src/lfun.rs):
+    sagebrush.ap.lfun's dict.  More a_n are computed when the evaluator
+    asks for them; the root number is decided by Dokchitser's check, or,
+    where the check leaves both signs open, taken from root_number() and
+    verified by the check.  The check runs on the curve's first evaluation
+    (and whenever check=True); later evaluations reuse its root number."""
+    from _sagebrush_lib import ap as _apm
+    ld = E._ldata()
+    # (the check runs on a curve's first evaluation; later ones reuse its
+    # root number and skip the second splitting point)
+    eps = getattr(ld, "lfun_eps", None)
+    # (each rung of the engine's precision may ask for more a_n: at most a
+    # few dozen requests, the list growing each time)
+    for _ in range(40):
+        try:
+            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=check if check == "always" else (eps is None or check))
+        except ArithmeticError as e:
+            if eps is None and "RootNumberUndecided" in str(e):
+                eps = root_number(ld)
+                continue
+            raise
+        if "need" not in r:
+            ld.lfun_eps = r["eps"]
+            return r
+        ld.an = E.minimal_model().anlist(int(r["need"]) + 1)
+    raise ArithmeticError("L-function evaluation did not settle")
+
+
 def certified_low_rank(ld):
     """The analytic rank if it is 0 or 1, decided on balls by the engine
     (engine/ap/src/lcert.rs: every exp, E_1 and sum enclosed, tails
