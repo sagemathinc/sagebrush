@@ -77,5 +77,7 @@ straight-line, with no loops and at most 16 statements, so the result is the sam
 900-second timeout and a 120-second cap per program only end a hang. Pinned seeds are
 the ones Sagebrush matched when they were pinned. A change that makes one differ fails the test. A re-pin,
 `pin.py out.jsonl --n N --keep pinned/files.out`, keeps every pinned seed and fails if one no longer agrees, then adds
-new ones; it never drops a regressed seed. `test/fuzz-python-tools.test.ts` covers the comparison, the gate, the nightly
+new ones; it never drops a regressed seed. Seed 133 also has `held`, the files Sagebrush leaves: its program opens a
+file again while an earlier appender of it is still open, and the bytes of the two come in the other order, as
+`design/python-deviations.md` says. `test/fuzz-python-tools.test.ts` covers the comparison, the gate, the nightly
 mode, shrink's classes and the re-pin.
