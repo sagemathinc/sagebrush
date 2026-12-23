@@ -847,6 +847,8 @@ function display(doc, room = directory) {
 // (`opts.room`: a room being entered or left (rooms.js below): Back's history is kept, and `opts.P` gives the places
 //  the space had, so a room left is as it was)
 async function load(name, data = null, again = false, opts: { room?: boolean; edit?: boolean; write?: WriteSpace; P?: Float64Array | null } = {}) {
+  // (why an object wasn't entered stays said when the space is written again)
+  const refused = again && !opts.edit && refusal !== null && ui.status.textContent === refusal;
   ui.status.textContent = "loading " + name + "…";
   let next = checkSpace(data ?? JSON.parse(await readText(sameSite(name, { space: true }))));
   const opening = !opts.edit && !opts.room;
@@ -873,11 +875,14 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     return;
   }
   const view = again && space ? { pos: camera.position.clone(), target: controls.target.clone(), sel: selected } : null;
+  // (on the way somewhere, as after Back: the flight goes on in the new copy)
+  const going = view ? flight : null;
   if (!opts.room) { scopes.length = 0; spaceName = name; }
   // (the same space written again, on a tour of it: the tour goes on in the new copy, if it is still there)
   if (view && tour && tour.space === space) refreshTour(next);
   if (runAll) runAll.stop = true;
   if (!opts.edit || runningNode?.kind !== "math") runAbort?.abort();
+  const running = opts.edit && runningNode?.kind === "math" ? runningNode : null;
   layers?.close();
   if (!opts.edit) {
     math?.close();
@@ -891,6 +896,8 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   space = { ...next, nodes: next.nodes.map((n) => ({ ...n })) };
   if (tour?.space === next) tour.space = space;
   const nodes = space.nodes, index = new Map(nodes.map((n, i) => [n.id, i]));
+  // (a math object's run goes on through an edit: it is the object drawn anew that is running)
+  if (running && runningNode === running) runningNode = nodes.find((n) => n.id === running.id) ?? running;
   for (const nd of nodes) {
     const p = preset(nd);
     if (p) { nd.text ??= p.text; nd.lang ??= p.lang; }
@@ -969,6 +976,20 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     camera.position.copy(view.pos);
     controls.target.copy(view.target);
     if (deskWalk) land(); // (standing where you were, not falling)
+    if (going?.jumped) {
+      // (walking, the blink's second half: there already, so stand at the new view of everything, and it goes on)
+      if (going.home) {
+        const h = homeView(positions);
+        flight = { ...going, to: h.to, toT: h.toT };
+        camera.position.copy(h.to);
+        controls.target.copy(h.toT);
+        land();
+      }
+    } else if (going) {
+      const ms = Math.max(200, going.ms - (performance.now() - going.t0));
+      if (going.home) flyHome(positions, ms);
+      else flyToView(going.to, going.toT, ms, going.cruise);
+    }
     const nd = view.sel === null ? null : nodes.find((n) => n.id === view.sel);
     if (nd) { selected = nd.id; setGlow(nd, 0.4); edgeColors(); }
   } else {
@@ -984,7 +1005,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   renderTours();
   document.title = (space.title ?? name) + " · 3D view";
   crumbs();
-  ui.status.textContent = `${nodes.length} objects, ${pairs.length} links · ${r3.laid ? "laid out in " + Math.round(performance.now() - t0) + " ms" : "at their saved places"}`;
+  ui.status.textContent = refused ? refusal : `${nodes.length} objects, ${pairs.length} links · ${r3.laid ? "laid out in " + Math.round(performance.now() - t0) + " ms" : "at their saved places"}`;
   if (!view || selected === null) closeOverlay();
   else if (!ui.overlay.hidden) showOverlay(nodes.find((n) => n.id === selected));
   chatButton.disabled = false;
@@ -1055,6 +1076,7 @@ function frame(P, remember = false, ms = remember ? 900 : 1) {
   if (scene.fog) { scene.fog.near = r * 1.2; scene.fog.far = r * 6; }
   camera.updateProjectionMatrix();
   flyToView(to, c, ms);
+  flight.home = true;
 }
 
 // ---------------------------------------------------------------- flying, Back and Forward
@@ -1078,6 +1100,13 @@ function flyToView(to, toT, ms = 900, cruise = false) {
   brake();
   flight = { from: camera.position.clone(), fromT: controls.target.clone(), to, toT, t0: performance.now(), ms: reduced.matches ? 1 : ms, cruise };
 }
+// (to the view of everything, which moves if the space is written again on the way; and to where Back leads)
+function flyHome(P, ms = 900) {
+  const h = homeView(P);
+  flyToView(h.to, h.toT, ms);
+  flight.home = true;
+}
+const flyBack = (v) => (v.home ? flyHome(positions) : flyToView(v.pos, v.target));
 // (where to see object i from: in front of its face (the slabs face +z), or a plot from in front and below its middle,
 //  far enough to have it whole)
 function viewOf(i, dist) {
@@ -1115,7 +1144,7 @@ function go(from, to) {
     if (!v) return;
     const i = v.sel === null ? -1 : space.nodes.findIndex((n) => n.id === v.sel);
     if (i >= 0) showOverlay(space.nodes[i]); else closeOverlay();
-    flyToView(v.pos, v.target);
+    flyBack(v);
     return;
   }
   const v = from.pop();
@@ -1659,6 +1688,10 @@ async function loadResolvers() {
 // (a file's whole text: from its `src` (a file of this site, or of the person's workspace, which the page that opened
 //  this view reads for it), once; the faces drawn again with it)
 const fetched = new Map();
+// (the text each object had before: Back puts it back, or a folder whose files were opened could pass the limits)
+const excerpts = new WeakMap<object, { short: unknown; full: string }>();
+// (and the whole texts by their `src`: searched still, once Back put the short one back, while it is the same)
+const whole = new Map<string, { short: unknown; full: string }>();
 async function fullText(nd) {
   if (!nd.src || nd._full) return String(nd.text ?? "");
   const src = String(nd.src), mine = src.startsWith("workspace:");
@@ -1666,6 +1699,11 @@ async function fullText(nd) {
   if (!fetched.has(key)) fetched.set(key, mine ? askPage(decodeURIComponent(src.slice("workspace:".length))) : readText(readable(src)));
   let text;
   try { text = await fetched.get(key); } catch (e) { fetched.delete(key); throw e; }
+  // (asked for twice, by two clicks say: the first answer put it there)
+  if (nd._full) return String(nd.text ?? "");
+  const both = { short: nd.text, full: text };
+  excerpts.set(nd, both);
+  whole.set(src, both);
   nd.text = text; nd._full = true;
   const o = objects[space.nodes.indexOf(nd)];
   if (o) { for (const t of o.userData.tex) t?.dispose(); o.userData.tex = []; o.userData.level = -1; }
@@ -1730,6 +1768,7 @@ async function roomFor(nd, k) {
   if (space.tree) r.tree = space.tree;
   return r;
 }
+let refusal: string | null = null; // (why an object wasn't entered: said until something else is, load)
 async function enterRoom(nd, direct = false) {
   const k = enterKind(nd);
   if (!k || entering || editing.active || editing.loading || editing.saving) return false;
@@ -1765,7 +1804,7 @@ async function enterRoom(nd, direct = false) {
       if (k2 >= 0) history.length = k2;
       try { await load(spaceName, from, false, { room: true, P }); } catch {}
     }
-    ui.status.textContent = "couldn't enter " + shortTitle(nd) + ": " + (e?.message ?? e);
+    ui.status.textContent = refusal = "couldn't enter " + shortTitle(nd) + ": " + (e?.message ?? e);
     return false;
   } finally {
     entering = false;
@@ -1782,15 +1821,20 @@ function leaveRoom() {
   if (k >= 0) history.length = k;
   future.length = 0;
   // (the space you come back to is checked again, as any space is, without what drawing it added: its objects' links
-  //  to each other (_in, _out), which load draws anew. Refused (it was changed meanwhile, past the limits), you stay in
+  //  to each other (_in, _out), which load draws anew, and the whole text of a file opened, fetched again if asked. Refused (it was changed meanwhile, past the limits), you stay in
   //  the room you are in)
-  for (const n of Array.isArray(s.space?.nodes) ? s.space.nodes : []) if (n && typeof n === "object") { delete n._in; delete n._out; }
+  for (const n of Array.isArray(s.space?.nodes) ? s.space.nodes : []) if (n && typeof n === "object") {
+    delete n._in; delete n._out;
+    const was = excerpts.get(n);
+    // (not one edited since)
+    if (was && n.text === was.full) { delete n._full; if (was.short === undefined) delete n.text; else n.text = was.short; }
+  }
   load(spaceName, s.space, false, { room: true, P: s.P }).catch((e) => { scopes.push(s); fail(e); });
   xr.roomChanged();
   // (frame the folder as it is now, including any update while inside)
   if (v?.home) {
     const h = homeView(positions);
-    return { pos: h.to, target: h.toT, sel: null };
+    return { pos: h.to, target: h.toT, sel: null, home: true };
   }
   return v ?? { pos: camera.position.clone(), target: controls.target.clone(), sel: null };
 }
@@ -1798,7 +1842,7 @@ function leaveTo(k) {
   if (entering) return;
   let v = null;
   while (scopes.length > k) v = leaveRoom() ?? v;
-  if (v) flyToView(v.pos, v.target);
+  if (v) flyBack(v);
 }
 function labelOf(s) {
   const r = s.room;
@@ -1879,6 +1923,7 @@ function mountRunner(nd) {
       }
       if (modeChanged) nd.mode = ed.lang = mode.value;
       else nd.code = ed.value;
+      unindexed = true;
       clearOutput(nd);
       math.edited(nd);
     }
@@ -1912,6 +1957,7 @@ function mountRunner(nd) {
     if (!scopes.length && editing.code(i, nd, modeChanged) === false) return false;
     if (!scopes.length && i < 0) space.textures = editing.document.textures;
     if (runningNode === nd) runAbort?.abort();
+    unindexed = true;
     layers.cancel(nd, "Earlier output · Run to update");
     if (objects[i]?.userData.plot) setPlot(objects[i], null);
     clearOutput(nd);
@@ -1940,6 +1986,13 @@ let runningNode = null, runAbort: AbortController | null = null;
 // the buttons to that one.
 const latestRun = new WeakMap<object, AbortController>();
 const replaced = (nd, abort) => latestRun.get(nd) !== abort;
+// (a math object's own run that goes on while Run all runs another)
+let refining: AbortController | null = null;
+function stopRuns() {
+  runAbort?.abort();
+  refining?.abort();
+  refining = null;
+}
 const shownRunner = (nd) => (!ui.overlay.hidden && drawerNode === nd && ui.overlay.querySelector<HTMLElement>(".runbar") ? ui.overlay : null);
 function runState(nd, text, busy) {
   const box = shownRunner(nd);
@@ -1953,11 +2006,17 @@ function runState(nd, text, busy) {
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
 // A person's own run lasts until they stop it. The headset's panel has no Stop, so runs there keep the 30 s limit.
-async function runNode(nd) {
+async function runNode(nd, all = false) {
   const mode = language(nd);
   const t0 = performance.now();
   const current = layers, text = String(nd.text ?? "");
-  runAbort?.abort();
+  // (a math object its own Run is refining goes on through Run all, which joins it there: its end is the answer
+  //  (compute))
+  if (runningNode !== nd || nd.kind !== "math") {
+    if (!all) stopRuns();
+    else if (runningNode?.kind === "math") refining = runAbort;
+    else runAbort?.abort();
+  }
   runningNode = nd;
   const abort = runAbort = new AbortController();
   if (nd.kind === "math") {
@@ -2020,7 +2079,7 @@ async function runNode(nd) {
 // the button stops it
 let runAll = null;
 ui.runall.onclick = async () => {
-  if (runAll) { runAll.stop = true; runAbort?.abort(); return; }
+  if (runAll) { runAll.stop = true; stopRuns(); return; }
   if (!space) return;
   const todo = space.nodes.filter(runnable);
   if (!todo.length) { ui.status.textContent = "nothing here has code to run"; return; }
@@ -2031,7 +2090,7 @@ ui.runall.onclick = async () => {
     if (runAll.stop) break;
     btn.textContent = `Stop (${i + 1} of ${todo.length})`;
     ui.status.textContent = `running ${i + 1} of ${todo.length}: ${nd.title}`;
-    const r = await runNode(nd);
+    const r = await runNode(nd, true);
     // (the one Stop interrupted is stopped, not failed)
     if (runAll.stop) break;
     if ("failed" in r && r.failed) { failed++; break; }
@@ -2612,21 +2671,28 @@ function goToFloor(p) {
 }
 
 // ---------------------------------------------------------------- search: full text, click to fly there
-let docs = [];
+let docs = [], unindexed = true; // (unindexed: a program was edited since)
+// (an object's texts: its own, the whole file's when that was read, a math object's program (its `code`))
+const wholeOf = (n) => { const w = n._full ? null : whole.get(String(n.src ?? "")); return w && w.short === n.text ? w.full : null; };
+const textsOf = (n) => [n.text, wholeOf(n), n.kind === "math" ? n.code : null].filter((t) => t != null).map(String);
 function buildIndex() {
-  docs = space.nodes.map((n, i) => ({ i, title: (n.title ?? "").toLowerCase(), all: [n.title, n.summary, n.text, n.output, n.group].join("\n").toLowerCase() }));
+  unindexed = true;
   search();
 }
 function search() {
   const q = ui.q.value.trim().toLowerCase();
   const ul = ui.results;
   if (!q || !space) { ul.innerHTML = ""; return; }
+  if (unindexed) {
+    docs = space.nodes.map((n, i) => ({ i, title: (n.title ?? "").toLowerCase(), all: [n.title, n.summary, ...textsOf(n), n.output, n.group].join("\n").toLowerCase() }));
+    unindexed = false;
+  }
   const words = q.split(/\s+/);
   const hits = docs.filter((d) => words.every((w) => d.all.includes(w)))
     .map((d) => ({ ...d, score: words.reduce((s, w) => s + (d.title.includes(w) ? 10 : 0) + (d.all.split(w).length - 1), 0) }))
     .sort((a, b) => b.score - a.score).slice(0, 60);
   ul.innerHTML = hits.map((h) => {
-    const nd = space.nodes[h.i], text = String(nd.text ?? "");
+    const nd = space.nodes[h.i], text = textsOf(nd).find((t) => t.toLowerCase().includes(words[0])) ?? "";
     const k = text.toLowerCase().indexOf(words[0]);
     const snip = k >= 0 ? text.slice(Math.max(0, k - 30), k + 60).replace(/\s+/g, " ") : "";
     return `<li data-i="${h.i}"><b>${esc(nd.title)}</b><span>${esc(snip)}</span></li>`;
@@ -3156,7 +3222,7 @@ window.space3d = {
   back, forward, frame: () => frame(positions, true), flyTo,
   // (rooms: enter the object with this id; leave the room you are in; where you are)
   enter(id) { const nd = space?.nodes.find((n) => n.id === id); return nd ? enterRoom(nd) : Promise.resolve(false); },
-  leave() { const v = leaveRoom(); if (v) flyToView(v.pos, v.target); return !!v; },
+  leave() { const v = leaveRoom(); if (v) flyBack(v); return !!v; },
   get room() { return scopes.length ? roomPath() : null; },
   get floorY() { return floorY; },
   groundAt: (x, z) => groundAt(x, z),
