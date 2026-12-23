@@ -1346,7 +1346,8 @@ function ownImport(s: Stmt): boolean {
 const importsName = (name: string, imports?: string[]): boolean => !!imports && imports.some((i) => i.endsWith("." + name));
 
 /** the built-ins whose first argument may be a function's name as text, which the calling code's scope resolves */
-const TAKES_NAME = new Set(("feval str2func cellfun arrayfun structfun spfun bsxfun fzero fminbnd fminsearch integral integral2 integral3 " +
+// (cellfun is not one: the few names it takes as text are the built-ins, whatever the code has of the name)
+const TAKES_NAME = new Set(("feval str2func nargin nargout arrayfun structfun spfun bsxfun fzero fminbnd fminsearch integral integral2 integral3 " +
   "quad quadl quadgk quadv quad2d dblquad triplequad ode45 ode23 ode113 ode15s ode23s ode23t ode23tb eigs").split(" "));
 
 /** the names a statement list assigns (for loops' bodies and functions) */
@@ -1630,7 +1631,8 @@ class Emitter {
       const changed = nestedUsed(f, indexAssigned(f.body));
       // (a nested function that changes a variable it shares may have been given that variable's value)
       if (shared.some((v) => changed.has(v))) for (const p of f.params) changed.add(p);
-      for (const p of f.params) if (p !== "~" && changed.has(p)) this.emit(`${pyName(p)} = _m.cp(${pyName(p)})`);
+      // (not the name-value structure, which argumentChecks makes)
+      for (const p of params) if (p !== "~" && changed.has(p)) this.emit(`${pyName(p)} = _m.cp(${pyName(p)})`);
       // every other local starts undefined
       const locals = [...new Set([...f.outs, ...assigned(f.body), ...fromNested])].filter((n) => !f.params.includes(n) && !sharedSet.has(n));
       // (a class's constructor: its output starts as the object being made, defaults set)
@@ -1746,7 +1748,9 @@ class Emitter {
   retCall(f: FuncDef) {
     const varargout = f.outs[f.outs.length - 1] === "varargout";
     // (an output that is also an argument may still be the caller's value: b = f(a) of function x = f(x))
-    const out = (n: string) => (!f.params.includes(n) ? pyName(n) : n === "varargin" ? `_m.cp(${pyName(n)})` : `_m.own(${pyName(n)}, _a)`);
+    // (one that a nested function uses may be read or changed later, through a handle to that function)
+    const kept = nestedUsed(f);
+    const out = (n: string) => (kept.has(n) ? `_m.cp(${pyName(n)})` : !f.params.includes(n) ? pyName(n) : n === "varargin" ? `_m.cp(${pyName(n)})` : `_m.own(${pyName(n)}, _a)`);
     return `_m.ret(_nargout, [${f.outs.map(out).join(", ")}], ${JSON.stringify(f.name)}, ${varargout ? "True" : "False"})`;
   }
 
@@ -1844,7 +1848,7 @@ class Emitter {
         for (const n of s.names) {
           scope.vars.add(n);
           scope.globals.add(n);
-          this.emit(`${pyName(n)} = _m.global_get(${JSON.stringify(n)})`);
+          this.emit(`${pyName(n)} = _m.${scope.fn ? "global_get" : "global_decl"}(${JSON.stringify(n)})`);
         }
         return;
       case "persistent":

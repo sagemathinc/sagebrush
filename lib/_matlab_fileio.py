@@ -24,7 +24,10 @@ def fseek_(fid, offset, origin=Char("bof")):
     """fseek(fid, offset, origin): 0, or -1 when the position is before the file's start or after its end (the
     position then stays)"""
     fh = _fh(fid)
-    key = _text(origin).lower() if _istext(origin) else origin if type(origin) is float else None
+    if _istext(origin):
+        key = _text(origin).lower()
+    else:
+        key = float(_m._scalar(origin)) if _m._isnumlike(origin) and _m._numel(origin) == 1 and not np.iscomplexobj(_m._arr(origin)) else None
     base = {"bof": 0, -1.0: 0, "cof": 1, 0.0: 1, "eof": 2, 1.0: 2}.get(key)
     if base is None:
         raise _err("fseek: the origin must be 'bof', 'cof', 'eof', -1, 0 or 1.")

@@ -15,7 +15,9 @@ function check(lines: string[], expected: string[], files: Record<string, string
     const cli = join(__dirname, "..", "src", "cli.js");
     const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
-
+    // (the lines, but for blank ones and trailing spaces)
+    const text = (a: string[]) => a.map((l) => l.trimEnd()).filter(Boolean);
+    assert.deepEqual(text(r.stdout.split("\n")), text(expected));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -91,7 +91,7 @@ test("struct: sizes, names, and assignment between structures", () => {
     ["[struct('a',1), struct('b',{})];", "their fields be the same"],
     ["struct('1a',2);", "Invalid field name"],
     ["S = struct(); S.('a.b') = 1;", "Invalid field name"],
-    ["S = struct(); S.(repmat('a',1,64)) = 1;", "Invalid field name"],
+    ["S = struct(); S.(repmat('a',1,2049)) = 1;", "Invalid field name"],
   ]);
 });
 

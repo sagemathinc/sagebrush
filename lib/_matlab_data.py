@@ -504,6 +504,12 @@ def _missing_mask(A, ind, name):
     elif isinstance(A, _m.ValueObj):
         if type(ind) is type(A) and A.a.ndim == 1:
             out = np.isin(A.a, ind.a) | (np.isnan(A.a) & bool(np.any(np.isnan(ind.a))))
+        elif type(ind) is type(A):
+            # (calendar durations: rows of months, days and milliseconds, equal in all three; a missing one is NaN)
+            gone = A.missing()
+            out = gone & bool(np.any(ind.missing()))
+            for k in ind.a[~ind.missing()]:
+                out = out | (A.a == k).all(axis=1)
     elif _m._isnumlike(A) and not _is_text(ind) and _m._isnumlike(ind):
         if ca == ci or ci == "double" and ca != "logical" or ca == "double":
             M, K = _md(A), _m._arr(ind).reshape(-1)

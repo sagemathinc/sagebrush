@@ -2566,15 +2566,15 @@ class Function:
         if nargout > self.nout and not self.varargout and not (nargout == 1 and self.nout == 0):
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
         if _globals:
-            # (a global's value given as an argument: the function may change the global while it holds it, so that
-            # change is then made to a copy, global_own)
-            lent = [n for n, g in _globals.items() if n not in _lent and type(g) is not float and any(a is g for a in args)]
-            if lent:
-                _lent.update(lent)
+            # (an argument that may be a global's value, or part of one: global_own looks when the function changes a
+            # global in place, and makes the change to a copy)
+            held = [a for a in args if type(a) not in _PLAIN]
+            if held:
+                _lent.append((held, set()))
                 try:
                     return self.f(nargout, *args)
                 finally:
-                    _lent.difference_update(lent)
+                    _lent.pop()
         return self.f(nargout, *args)
 
     def __repr__(self):
@@ -3037,20 +3037,34 @@ def paren_r(args, obj, nargout=1):
     return paren(obj, args, nargout)
 
 
+def _not_local(name):
+    """the function a name is apart from the program's own local functions, or None"""
+    try:
+        return fnf(name)
+    except MatlabError:
+        return None
+
+
 def paren_n(args, obj, nargout, scope):
     """paren_r for a built-in that takes a function's name as text (feval, str2func, cellfun, ...): the name is the
     function it is where the call is written, as the handle @name there (scope: handle's arguments, then the names of
     the file's local functions), not where the built-in would find it"""
-    if args and type(args[0]) in (Char, Str) and type(obj) is Builtin and _B.get(obj.name) is obj:
+    if args and type(args[0]) in (Char, Str) and type(obj) is Builtin and (_B.get(obj.name) is obj or obj.name in ("nargin", "nargout")):
         t = _text(args[0]).strip()
         ns = _sys._getframe(1).f_globals if t in scope[5] else None
+        if obj.name == "feval":
+            # (feval's page: a local function is evaluated by its handle, so text names another function if there is one)
+            f = _explicit_import(t, scope[2]) if scope[2] else None
+            f = f or _imported_or_private(t, False, scope[2], scope[1]) or _not_local(t)
+            if f is not None:
+                return paren(obj, [f] + list(args[1:]), nargout)
         if obj.name == "str2func":
             if len(args) == 1 and not t.startswith("@"):
                 return handle(t, *scope[:5], ns)
         else:
             h = handle(t, *scope[:5], ns)
             # (any other name is found the same way by the built-in, which has rules of its own for some)
-            if h.own or type(_workspace().get(t)) is Function:
+            if h.own or obj.name in ("nargin", "nargout") or type(_workspace().get(t)) is Function:
                 args = [h] + list(args[1:])
     return paren(obj, args, nargout)
 
@@ -3165,8 +3179,12 @@ def ret(nargout, outs, name, varargout):
 
 _globals = {}
 _persistents = {}
-# (the globals whose value is an argument of a function that is running: Function.call)
-_lent = set()
+# (the globals the base workspace has declared)
+_base_globals = set()
+# (for each running function that was given values an assignment could change in place: those values, and the globals
+# already seen not to share them: Function.call, global_own)
+_lent = []
+_PLAIN = frozenset((float, bool, complex, Str))
 
 
 def global_get(name):
@@ -3175,12 +3193,44 @@ def global_get(name):
     return _globals[name]
 
 
-def global_own(name):
-    """a global's value to change in place: a copy of it while a running function holds it as an argument"""
-    if name in _lent:
-        _lent.discard(name)
-        _globals[name] = cp(_globals[name])
+def global_decl(name):
+    """global_get for the base workspace's `global name`"""
+    _base_globals.add(name)
     return global_get(name)
+
+
+def _holds(v, ids):
+    """whether v is one of the objects with these ids, or a cell array or structure with one of them in it"""
+    todo = [v]
+    while todo:
+        v = todo.pop()
+        if id(v) in ids:
+            return True
+        if type(v) is Cell:
+            todo += [x for x in v.a if type(x) not in _PLAIN]
+        elif type(v) is Struct:
+            todo += [x for d in v.a for x in d.values() if type(x) not in _PLAIN]
+    return False
+
+
+def global_own(name):
+    """a global's value to change in place: a copy of it while a running function holds it, or part of it, as an
+    argument (looked for once in each call)"""
+    v = global_get(name)
+    if _lent and type(v) not in _PLAIN:
+        ids = set()
+        for held, seen in _lent:
+            if name not in seen:
+                seen.add(name)
+                ids.update(map(id, held))
+        if ids and _holds(v, ids):
+            v = _globals[name] = cp(v)
+    return v
+
+
+def _clear_globals():
+    _globals.clear()
+    _base_globals.clear()
 
 
 def global_set(name, v):
@@ -3833,8 +3883,8 @@ def assign(base, path, v):
 
 def _new_field(name):
     """a structure field's name, checked where the field is made: a letter, then letters, digits and underscores,
-    namelengthmax (63) characters at most (struct's page)"""
-    if not _re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,62}", name):
+    namelengthmax (2048 since R2025a) characters at most (struct's page)"""
+    if not _re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,2047}", name):
         raise _err('Invalid field name: "%s".' % name, "MATLAB:AddField:InvalidFieldName")
     return name
 
@@ -3874,12 +3924,15 @@ def _asg(cur, path, i, v):
             else:
                 raise _err("Scalar structure required for this assignment.")
         d = s.a[0]
-        if arg not in d:
+        # (the value first: a field is not added when what goes in it can't be made)
+        new = arg not in d
+        if new:
             _new_field(arg)
+        if not last:
+            v = _asg(None if new or _isempty_double(d[arg]) else d[arg], path, i + 1, v)
+        if new:
             s.fields.append(arg)
-            for e in s.a:
-                e[arg] = _empty_double()
-        d[arg] = v if last else _asg(d[arg] if not _isempty_double(d[arg]) else None, path, i + 1, v)
+        d[arg] = v
         return s
     if kind == "p":
         if last:
@@ -3897,12 +3950,24 @@ def _asg(cur, path, i, v):
                 cur = Struct([], (0, 0), list(nv.fields))
             elif type(cur) is Struct:
                 # (S(k).f = v: a field new to S is added to every element, [] in the others, and a new element has all of S's)
+                added = []
                 for S, T in ((cur, nv), (nv, cur)):
                     for f in T.fields:
                         if f not in S.fields:
                             S.fields.append(f)
                             for e in S.a:
                                 e[f] = _empty_double()
+                            if S is cur:
+                                added.append(f)
+                try:
+                    return _assign_paren(cur, arg, nv)
+                except BaseException:
+                    # (S(0).f = v: refused, and S as it was)
+                    for f in added:
+                        cur.fields.remove(f)
+                        for e in cur.a:
+                            e.pop(f, None)
+                    raise
         return _assign_paren(cur, arg, nv)
     # brace
     c = cur
@@ -6269,7 +6334,7 @@ def string_(x, *rest):
     if _isnumlike(x):
         a = _arr(x)
         if a.dtype.kind == "c":
-            return _strarr([_num2str_scalar(complex(v)) for v in a.reshape(-1)], _dims(x))
+            return _strarr([None if v.real != v.real and v.imag == 0 else _num2str_scalar(complex(v)) for v in a.reshape(-1)], _dims(x))
         # (NaN is <missing>, string's page)
         return _strarr([("true" if v else "false") if a.dtype.kind == "b" else None if v != v else _num2str_g(float(v))
                         for v in a.reshape(-1)], _dims(x))
@@ -12137,7 +12202,7 @@ def str2func_(s):
 
 @_bi("feval")
 def feval_(nargout, f, *args):
-    fh = _fn_arg(f)
+    fh = _istext(f) and _not_local(_text(f)) or _fn_arg(f)
     return fh.call(nargout, list(args))
 
 
@@ -12865,6 +12930,18 @@ def ws_own(name, pv=None):
     return f
 
 
+def _local_running(name):
+    """whether the program's own function (no path file's) of the name is being called now: its code's name is the
+    translation's, with a prefix for a Python keyword or a nested function"""
+    names = {p + name for p in ("", "_k_", "_nf_", "_nf__k_")}
+    f = _sys._getframe(1)
+    while f is not None:
+        if f.f_code.co_name in names and "_mpath" not in f.f_globals:
+            return True
+        f = f.f_back
+    return False
+
+
 def _running(path):
     """whether a function of the file at path is being called now"""
     f = _sys._getframe(1)
@@ -12894,10 +12971,10 @@ def clear_functions(names, pv=None, kw=False):
         if w not in ("all", "functions", "classes", "java"):
             return NOVAL
         if w == "all":
-            _globals.clear()
+            _clear_globals()
         for q in list(_persistents):
             path, sep, _ = q.rpartition(">")
-            if not _running(path) if sep else w == "all":
+            if not _running(path) if sep else w == "all" and not _local_running(q):
                 del _persistents[q]
         if w in ("all", "functions"):
             _path_cache.clear()
@@ -12935,13 +13012,14 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
             # compiler handles clear in functions; anything reaching here is refused)
             raise _err("This form of %s inside a function is not supported." % name)
         if name == "clear" and tokens == ["global"] and "global" not in _ws_vars(ns):
-            _globals.clear()
+            _clear_globals()
             return NOVAL
         if name == "clear" and tokens == ["import"] and "import" not in _ws_vars(ns):
             _base_imports.clear()
             return NOVAL
         for v in clear_select(name, tokens, _ws_vars(ns), fns=True, pv=pv):
             key = "_k_" + v if v in _PYKW else v
+            _base_globals.discard(v)
             if key in ns:
                 try:
                     del ns[key]
@@ -13013,7 +13091,7 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
             if vs:
                 _write("\nYour variables are:\n\n" + "  ".join(vs) + "  \n\n")
             return NOVAL
-        vals = [(v, src[v] if src is not ns else ns["_k_" + v if v in _PYKW else v]) for v in vs]
+        vals = [(v, src[v] if src is not ns else _ws_value(ns, decl, v)) for v in vs]
         # (in the workspace: global and persistent as the calling scope declares them (decl, from the translation);
         # a local that only shares a global's name is neither)
         per = set()
@@ -13932,7 +14010,7 @@ def clear_select(fn, tokens, defined, protected=(), fns=False, pv=None):
                 # so a function that declares a global or persistent is refused)
                 if protected:
                     raise _err("clear global inside a function that declares global or persistent variables is not supported.")
-                _globals.clear()
+                _clear_globals()
                 chosen = []
             else:
                 chosen = []
@@ -14801,8 +14879,16 @@ def _ws_globals(ns, decl, vs):
     elsewhere a local that only shares a global's name is not one"""
     gl = set(decl[0]) if decl else set()
     if "__name__" in ns:
-        gl |= {v for v in vs if v in _globals}
+        gl |= {v for v in vs if v in _base_globals}
     return gl
+
+
+def _ws_value(ns, decl, v):
+    """the value of a workspace's variable: of one the calling scope declares global, the global's now, which another
+    function may have changed"""
+    if decl and v in decl[0] and v in _globals:
+        return _globals[v]
+    return ns["_k_" + v if v in _PYKW else v]
 
 
 # ------------------------------------------------------------------ files and folders
@@ -15504,7 +15590,7 @@ def fresh_session():
     """a new session's state, for a catalog example (lib/_matlab_examples.py run): no
     globals or persistent variables, the display format, generator and warnings a
     session starts with, and no failed cell"""
-    _globals.clear()
+    _clear_globals()
     _persistents.clear()
     _format.clear()
     _format.update(_FRESH_FORMAT)

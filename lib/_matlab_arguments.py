@@ -23,7 +23,7 @@ def _arg_count(fun, output):
         return _current(output, name)
     f = _fn_arg(fun)
     if type(f) is Handle:
-        f = f.target or _handle_target(f.name)
+        f = f.target or _handle_target(f.name, f.file)
     if type(f) is Anon:
         if output:
             raise _err("nargout of an anonymous function is not supported in Sagebrush yet.")

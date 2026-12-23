@@ -155,7 +155,7 @@ def _setfn(nargout, op, a, b, opts):
     stable = "stable" in flags
     legacy = "legacy" in flags
     cls = class_(a) if b is None else _set_class(op, a, b)
-    if op == "union" and class_(a) != class_(b) and (cls == "single" or cls in _m._INTS):
+    if op in ("union", "setxor") and class_(a) != class_(b) and (cls == "single" or cls in _m._INTS):
         # (both sets in C's class first: a double that C rounds is the element it rounds to)
         a, b = (v if class_(v) == cls else _finish(_farr(v), cls) for v in (a, b))
 

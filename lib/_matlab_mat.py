@@ -738,13 +738,13 @@ def save(ns, args, decl=None):
         s = source
         if s is None:
             sname = names.pop(0) if names else ""
-            s = ns.get("_k_" + sname if sname in _m._PYKW else sname)
+            s = _m._ws_value(ns, decl, sname) if ("_k_" + sname if sname in _m._PYKW else sname) in ns else None
             if type(s) is not _m.Struct or len(s.a) != 1:
                 raise _m._err("The argument to -STRUCT must be the name of a scalar structure variable.")
         variables = [(f, s.a[0][f]) for f in _chosen(list(s.fields), names, exprs, missing)]
     else:
         have = _m._ws_vars(ns)
-        variables = [(v, ns["_k_" + v if v in _m._PYKW else v]) for v in _chosen(have, names, exprs, missing)]
+        variables = [(v, _m._ws_value(ns, decl, v)) for v in _chosen(have, names, exprs, missing)]
         variables = [(n, v) for n, v in variables if not _m._iscallable(v) or type(v) in (_m.Anon, _m.Handle)]
         glob = _m._ws_globals(ns, decl, have)
     if exprs and not variables:

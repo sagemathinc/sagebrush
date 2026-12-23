@@ -143,7 +143,7 @@ def typecast_(x, newtype, prototype=None):
     out = np.frombuffer(raw, dtype=dtype).copy()
     shape = a.shape if not raw else (out.size, 1) if _dims(x)[0] == 1 else (1, out.size)
     out = out.reshape(shape)
-    return Char(out) if cls == "char" else out
+    return Char(out) if cls == "char" else _box(out) if cls == "double" else out
 
 
 @_bi("setxor")
