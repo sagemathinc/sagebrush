@@ -338,10 +338,8 @@ assert str(_R.ideal(_x*_x - _y, _x*_y - 2147483647).groebner_basis()) == "[x - 1
 _R = PolynomialRing(GF(2), "x,y"); _x, _y = _R.gens()
 assert str(_R.ideal(_x*_x, _y).radical().gens()) in ("[y, x]", "(y, x)")
 _R = PolynomialRing(ZZ, "x,y"); _x, _y = _R.gens()
-try:
-    _x in _R.ideal(2*_x); assert False
-except NotImplementedError:
-    pass
+assert _x not in _R.ideal(2*_x) and 2*_x*_y in _R.ideal(2*_x)
+assert str(_R.ideal(2*_x, 3*_y).groebner_basis()) == "[x*y, 2*x, 3*y]"
 print("groebner2 ok")
 # systematic review ROOT-F1..F3
 from sagebrush.sage import QQbar, AA, RIF, exp, sin, polygen as _pg

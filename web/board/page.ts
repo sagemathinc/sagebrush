@@ -105,6 +105,7 @@ import { within } from "./idb-open";
 declare const __SB_TEX_EDITOR__: boolean;
 import { modeOf, modeKey, rememberMode } from "../doc-mode";
 import { tauri } from "../tauri-ipc";
+import { exact } from "../shell/exact";
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
 const TAURI = tauri();
 // (this build's boards work under an active journal (plan-sync-slice2-client r4 §2, option (ii) of Oct 27): a
@@ -349,6 +350,9 @@ let unsaved: string | null = null;
   const made = q.getAll("new"), recent = !made.length, asked = (recent ? q.getAll("recent") : made)[0];
   if (asked !== undefined && !embedded()) {
     const mode = MODES.includes(asked) ? asked : "python";
+    // (a notebook's language that boards don't have: the board is Python's, said on it)
+    const other = ({ r: "R", octave: "MATLAB (GNU Octave)" } as Record<string, string>)[asked];
+    if (other) carryNotice(`Boards don't run ${other}. This board is in Python; choose another language from its menu.`);
     let id: string | null = null;
     if (ws) {
       try { id = (recent ? await latestInWorkspace(ws, mode) : null) ?? (await makeInWorkspace(ws, blankBoard(mode), true, undefined, { person: true })); } catch (e) { console.warn("workspace:", e); }
@@ -1791,7 +1795,7 @@ if (ws && !file && !TAURI) {
           keep = await termKeep(ws);
           if (term) return term.toggle();
         } while (was !== clearing);
-        term = openTerminal({ ws, S, base: "../", open, here, tab: TAB });
+        term = openTerminal({ ws, S, base: "../", exact, open, here, tab: TAB });
         keep.attach(term);
         term.onEnd = () => {
           term = null; (window as any).__sbTerm = null; if (termEnd) termEnd.hidden = true;
