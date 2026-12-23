@@ -2077,10 +2077,10 @@ export async function runA14({ site, ok, want = () => true }) {
       R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f();
       return true;
     })()`);
-    const row = `[...document.querySelectorAll('#side-files-body .lrow[data-location="machine:test"]')].find((r) => r.querySelector('.n')?.textContent === "notes.md")`;
+    const row = `[...document.querySelectorAll('#side-files-body .ft-row[data-place="machine:test"]')].find((r) => r.querySelector('.ft-name')?.textContent === "notes.md")`;
     await P.until(`!!${row}`);
     await P.ev(`(${row}.click(), true)`);
-    const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null)`;
+    const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null && /Edit/.test(b.textContent))`;
     await P.until(`!!${toggle}`);
     await P.ev(`(${toggle}.click(), true)`);
     await P.until(`!!document.querySelector('#artifacts textarea.lf-edit')`);
