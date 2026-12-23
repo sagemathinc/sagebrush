@@ -167,3 +167,73 @@ print(proc.time() + NULL)
 print(class(NULL - proc.time()))
 print(class(proc.time() * integer(0)))
 print(class(proc.time() + c(a = 1)))
+#-- kept-1
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); print(x/x)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-2
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); print(x/0)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-3
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); print(x*Inf)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-4
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); print(x*c(1,1,1,NaN,1))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-5
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); print(x*c(NaN,NA,1,4,NaN))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-6
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); print(summary(x/x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-7
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(x, digits=3)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-8
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(x, digits=-5)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-9
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(x, digits="a")}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-10
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(list(x), digits=3)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-11
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(list(1/3, x), digits=3)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-12
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(x, 3)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-13
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(x, quote=TRUE)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-14
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(x, max=2)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-15
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; options(digits=3); print(x)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-16
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); print.proc_time <- function(x, ...) {cat("own\n"); print(unclass(x)); invisible(x)}; print(x)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-17
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); as.character.proc_time <- function(x, ...) {"mine"}; print(as.character(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-18
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); as.double.proc_time <- function(x, ...) {77}; print(as.double(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-19
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); as.numeric.proc_time <- function(x, ...) {77}; print(as.numeric(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-20
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); as.numeric.proc_time <- function(x, ...) {77}; print(as.double(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-21
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); as.vector.proc_time <- function(x, mode) {77}; print(as.vector(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-22
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); mean.proc_time <- function(x, ...) {77}; print(mean(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-23
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); Summary.proc_time <- function(..., na.rm) {77}; print(max(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-24
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); Ops.proc_time <- function(e1, e2) {77}; print(x + 1)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-25
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); round.proc_time <- function(x, digits, ...) {77}; print(round(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-26
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); length.proc_time <- function(x) {2}; print(paste(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-27
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); "[.proc_time" <- function(x, i) {"sub"}; print(x[1])}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-28
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); print(round(x / 7, NULL))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-29
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); print(signif(x / 7, NULL))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-30
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); round.proc_time <- function(x, digits, ...) NextMethod(); print(round(x/7, 1))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-31
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); mean.proc_time <- function(x, ...) NextMethod(); print(mean(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-32
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); Ops.proc_time <- function(e1, e2) NextMethod(); print(x+1)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-33
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0); format.proc_time <- function(x, ...) NextMethod(); print(format(x))}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-34
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; print(x, FALSE)}, error = function(e) cat(conditionMessage(e), "\n"))
+#-- kept-35
+tryCatch({x <- system.time(1)*0+c(1,2,3,0,0)+1/3; L <- list(a=x, b=list(x)); print(L, digits=2)}, error = function(e) cat(conditionMessage(e), "\n"))

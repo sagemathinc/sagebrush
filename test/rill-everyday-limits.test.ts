@@ -56,3 +56,34 @@ test("combn of nothing from many, and modifyList removing many, are immediate", 
   for (const [i, got] of (JSON.parse(r.stdout) as [string, string, number][]).entries())
     assert.deepEqual(got, [forms[i][1], "", 0], forms[i][0]);
 });
+
+// system.time()'s line about an error nothing catches follows the error, as in R 4.5.3 (its times aren't a recording's to
+// keep); inside try() it comes first.  And what the everyday functions refuse rather than answer wrongly.
+test("system.time() of an error, and the everyday functions' refusals", { timeout: 120000 }, () => {
+  const x = "x <- system.time(1) * 0 + c(1, 2, 3, 0, 0); ";
+  const forms: [string, RegExp][] = [
+    ['system.time(stop("no"))', /^Error in system.time\(stop\("no"\)\) : no\nTiming stopped at: \S+ \S+ \S+\n$/],
+    ['f <- function() system.time(system.time(stop("no"))); f()', /^Error in .*\n(Calls: .*\n)?(Timing stopped at: .*\n){2}$/],
+    ['try(system.time(stop("no"))); stop("end")', /^Timing stopped at: .*\nError in system.time\(stop\("no"\)\) : no\nError: end\n$/],
+    ['try(system.time(stop("no")), silent = TRUE); f <- function() {system.time(return(1))}; f(); stop("end")',
+      /^(Timing stopped at: .*\n){2}Error: end\n$/],
+    [x + "print.proc_time <- function(x, ...) NextMethod(); x", /NextMethod\(\) from the program's own print.proc_time\(\)/],
+    [x + "summary.proc_time <- function(object, ...) NextMethod(); summary(x)", /NextMethod\(\) from the program's own summary/],
+    [x + 'as.character.proc_time <- function(x, ...) "a"; paste(x)', /calling as.character.proc_time as the program defines it/],
+    [x + "as.double.proc_time <- function(x, ...) 7; as.numeric(x)", /calling as.double.proc_time as the program defines it/],
+    ["arrayInd(3e9, c(4e9, 2))", /arrayInd\(\) with a subscript past R's largest integer/],
+    ["arrayInd(1e300, c(10, 10))", /arrayInd\(\) with a position this large/],
+    ["arrayInd(-.Machine$integer.max, c(10L, 10L))", /arrayInd\(\) with a position this large/],
+    ["arrayInd(0, c(Inf, 2))", /arrayInd\(\) with a subscript past R's largest integer/],
+    ["arrayInd(1, c(-Inf, 2))", /arrayInd\(\) with an extent of -Inf/],
+    ["x <- matrix(0, 0, 1e5); kronecker(x, x)", /kronecker\(\) with an extent past R's largest integer/],
+  ];
+  const src = "import json, _rill\nprogs = json.loads(" + JSON.stringify(JSON.stringify(forms.map(([f]) => f + "\n"))) + ")\n" +
+    "print(json.dumps([[r['stderr'], r['status']] for r in _rill.run_cases([(str(i), p) for i, p in enumerate(progs)])]))\n";
+  const r = spawnSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", timeout: 100000, maxBuffer: 16 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [i, [err, status]] of (JSON.parse(r.stdout) as [string, number][]).entries()) {
+    assert.match(err, forms[i][1], forms[i][0]);
+    assert.equal(status, 1, forms[i][0]);
+  }
+});

@@ -14,6 +14,7 @@ from run to run: what is R's is their shape.
 
 import time
 
+from .dispatch import refuse_own_method
 from .eval import NotSupported, RError
 from .onneed import flag, on_need
 from .strings import _arg, _as_chars
@@ -23,6 +24,9 @@ NAMES = "user_self sys_self elapsed user_child sys_child".replace("_", ".").spli
 KEEPS = frozenset(("+", "-", "*", "/", "^", "round", "signif", "sqrt"))
 PLAIN = frozenset(("sum", "max", "min", "mean", "range", "paste", "paste0", "cat", "as.numeric", "as.double",
                    "as.vector", "as.character", "format", "sprintf", "is.na", "==", "!=", "<", ">", "<=", ">="))
+
+# (what R converts the value with there, when the user has a method of it)
+OWN = {**dict.fromkeys(("paste", "paste0", "sprintf"), ("as.character",)), "as.numeric": ("as.double",)}
 
 
 # (the zero of elapsed: as long ago as the processor time this process has used, so that it is never the smaller)
@@ -67,8 +71,13 @@ def _system_time(sess, call, args):
         # (the evaluator closes this on an error, a return() or a break in expr)
         taken = _made([_less(b, a) for a, b in zip(start, _now())])
         if not done:
-            sess.write_err("Timing stopped at: %s\n" % " ".join(
-                "NA" if s is None else s for s in _as_chars(shown(taken), "system.time()")))
+            text = "Timing stopped at: %s\n" % " ".join(
+                "NA" if s is None else s for s in _as_chars(shown(taken), "system.time()"))
+            if sess.uncaught and not any(k[0] in ("catching", "catch_error") for ks in sess.stacks for k in ks):
+                # (R prints an error nothing catches first, then unwinds)
+                sess.after_error.append(text)
+            else:
+                sess.write_err(text)
     return taken
 
 
@@ -98,7 +107,7 @@ def shown(v):
     if len(d) != 5 or v.type not in ("double", "integer"):
         raise NotSupported("printing this value of class \"proc_time\"")
     def with_child(a, b):
-        return a if b is None or a is None else a + b
+        return a if b is None or b != b or a is None else a + b
     return dbl([with_child(d[0], d[3]), with_child(d[1], d[4]), d[2]], {"names": chr_(["user", "system", "elapsed"])})
 
 
@@ -110,6 +119,8 @@ def apply(sess, f, name, args, e):
     if name not in KEEPS and name not in PLAIN or any(
             isinstance(v, (RVector, RList)) and "class" in (v.attrs or ()) and not is_proc_time(v) for _, v in args):
         return None
+    for generic in OWN.get(name, ()):
+        refuse_own_method(sess, generic, ["proc_time"])
     plain = [(k, RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
               if is_proc_time(v) else v) for k, v in args]
     if name in PLAIN:

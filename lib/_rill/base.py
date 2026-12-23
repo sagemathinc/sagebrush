@@ -1008,7 +1008,7 @@ def print_(sess, call, args):
     for name, a in _print_control_order(args):
         if name == "x":
             v = a
-        elif name == "digits" and a is not NULL:
+        elif name == "digits" and a is not NULL and not any(k == "x" and has_class(x, "proc_time") for k, x in args):
             # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
             # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
             d, warning = _digits_integer(a)

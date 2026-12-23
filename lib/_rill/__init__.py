@@ -350,6 +350,8 @@ def _run_statements(sess, src, write_err, error):
         if error is not None:
             error[0] = [message, text]
         write_err(text)
+        for late in sess.after_error:
+            sess.write_err(late)
         return 1
     parser = Parser(src)
     while True:
@@ -362,6 +364,7 @@ def _run_statements(sess, src, write_err, error):
         if expr is None:
             return 0
         sess.warnings = [(None, w) for w in parser.warnings]
+        sess.uncaught, sess.after_error = False, []
         try:
             value = sess.evaluate(expr)
             if sess.visible and not (getattr(sess, "shows_values", False) and _shown(sess, value)):

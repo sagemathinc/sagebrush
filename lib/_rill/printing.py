@@ -89,7 +89,8 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
         return
     if list(getattr(v.attrs.get("class"), "data", ())) == ["proc_time"] and isinstance(v, RVector):
         from .timing import shown
-        rest = _print(sess, shown(v), digits, width, max_print, args=given)
+        # (R 4.5.3: its print method takes no notice of digits or any other argument)
+        rest = _print(sess, shown(v), None, None, None)
         if rest is not None:
             yield from rest
         return

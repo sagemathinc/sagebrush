@@ -481,6 +481,10 @@ class Session:
         self.write_out = write_out
         self.write_err = write_err
         self.visible = True
+        # (whether the unwinding under way is of an error no handler of this evaluate() takes, and what goes to stderr
+        # once the error is written: timing.py)
+        self.uncaught = False
+        self.after_error = []
         self.depth = 0
         self.data_columns = None
         self._eval_level = 0
@@ -1221,6 +1225,7 @@ class Session:
 
     def _transfer(self, signal, stop, handler, konts):
         """Unwind to a return or handler, running exit expressions on the same stack."""
+        self.uncaught = handler is None and not isinstance(signal, (_ReturnJump, _LoopJump))
         while len(konts) > stop:
             k = konts.pop()
             if k[0] == "closure":
