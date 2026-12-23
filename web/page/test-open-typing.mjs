@@ -256,7 +256,11 @@ try {
         const png = { sagebrush: { figures: "png" } }, svg = { sagebrush: { figures: "svg" } }, more = { sagebrush: { figures: "png", x: 1 }, k: 1 };
         const got = [await merged(png, png, null), await merged(svg, png, null), await merged(more, png, null), await merged(png, png, svg), await merged(svg, null, null), await merged(png, png, null, false)];
         say(J(got) === J(["null", J(svg), J({ sagebrush: { x: 1 }, k: 1 }), J(svg), J(svg), "null"]), "Figures taken back elsewhere, the last of the metadata: taken back here, unless chosen here since; a revert takes it back", got);
-        await ev(`${NB}.saved().then(() => 1, () => 0)`);
+        // (the language: chosen here since, elsewhere, on both sides)
+        const lang = (mine, theirs) => ev(`(() => { const nb = ${NB}, doc = nb.snapshot(), rev = 1e6 * ++window.__revs; nb.applyRemote({ ...doc, mode: "python", rev }, false); nb.applyRemote({ ...doc, mode: "python", rev: rev + 1 }); nb.setMode(${J(mine)}); nb.applyRemote({ ...doc, mode: ${J(theirs)}, rev: rev + 2 }); return nb.mode; })()`);
+        const langs = [await lang("sage", "python"), await lang("python", "r"), await lang("sage", "r"), await lang("r", "r")];
+        say(J(langs) === J(["sage", "r", "sage", "r"]), "the language chosen here stays over another chosen elsewhere meanwhile; one chosen only there is taken", langs);
+        await ev(`${NB}.setMode("python"), ${NB}.saved().then(() => 1, () => 0)`);
       }
       if (!on) {
         // …in a second tab with the same notebook, and the first one's next edit doesn't bring it back

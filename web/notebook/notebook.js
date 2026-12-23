@@ -4041,7 +4041,9 @@ export function createNotebook(root, opts = {}) {
     meta = merged;
     gateCfg = null;
     if (!keepLocal) kernel?.remoteGate?.documentReplaced(); // (a revert replaces the document)
-    if (m && m !== mode) { if (prior && prior.doc.mode === m) dirty = true; else setMode(m, false); }
+    // (the language, the same way: the one chosen here since the base stays)
+    const was = prior?.doc.mode;
+    if (m && m !== mode) { if (prior && (was === m || (MODES.includes(was) && was !== mode))) dirty = true; else setMode(m, false); }
     const order = cells().map((c) => c.id);
     const sameOrder = prior && prior.doc.cells.length === list?.length && prior.doc.cells.every((c, i) => c.id === list[i].id);
     const mine = new Map(cells().map((c) => [c.id, c]));
@@ -4244,9 +4246,10 @@ export function createNotebook(root, opts = {}) {
     markEdited(cell);
     schedule();
   }
+  const MODES = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur", "octave"];
   function setMode(m, notify = true) {
     const before = mode, wasReactive = reactive();
-    mode = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur", "octave"].includes(m) ? m : "python";
+    mode = MODES.includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
     // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted
