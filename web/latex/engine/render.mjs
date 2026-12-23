@@ -712,7 +712,7 @@ class Renderer {
     }
     return s;
   }
-  inline(nodes, ctx) { const f = new Flow(true); this.walk(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
+  inline(nodes, ctx) { const f = new Flow(true); this.group(nodes, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), f); return f.inlineHtml(); }
 
   // ---- math source from nodes (expanded tokens back to TeX for KaTeX)
   // (a formula is a group: a \refstepcounter's target set in it ends with it)
@@ -833,6 +833,8 @@ class Renderer {
     const t0 = this.target;
     try { this.walk1(nodes, ctx, flow); } finally { this.groupTarget(t0); }
   }
+  // (a walk that is a TeX group, braces or a command's argument: the \tikzset in it ends with it, as with an environment)
+  group(nodes, ctx, flow) { const ts = this.tikzStyles, tb = this.tikzBytes; this.walk(nodes, ctx, flow); this.tikzStyles = ts; this.tikzBytes = tb; }
   loaded(kind, name) { return this.loads.has(kind + ":" + name); }
   walk1(nodes, ctx, flow) {
     for (let i = 0; i < nodes.length; i++) {
@@ -842,8 +844,7 @@ class Renderer {
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
         case "x": i = this.tok(nodes, i, ctx, flow); break;
-        // (a group or an environment: the \tikzset in it ends with it)
-        case "g": { const t0 = this.target, ts = this.tikzStyles, tb = this.tikzBytes; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); this.tikzStyles = ts; this.tikzBytes = tb; break; }
+        case "g": { const t0 = this.target; this.group(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
         case "K": this.counterTarget(n); break;
         case "C+": if (Object.hasOwn(this.ctr, n.name)) this.ctr[n.name] = step(this.ctr[n.name]); break;
         case "e": {
@@ -1058,7 +1059,7 @@ class Renderer {
     const save = this.target;
     this.setTarget(String(k), id, "footnote");
     const f = new Flow(false);
-    this.walk(n.kids, Object.assign({}, ctx, { st: { al: "" } }), f);
+    this.group(n.kids, Object.assign({}, ctx, { st: { al: "" } }), f);
     this.fnotes.push({ k, id, html: f.finish().join("") });
     this.target = save;
     flow.html('<sup class="fnref"><a href="#' + id + '">' + k + "</a></sup>", ctx.st);
@@ -1914,7 +1915,7 @@ class Renderer {
 const st1 = (fn) => function (nodes, i, ctx, flow) {   // a style command with one argument
   const [a, j] = this.arg(nodes, i);
   const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }); fn(c2.st);
-  this.walk(a, c2, flow); return j;
+  this.group(a, c2, flow); return j;
 };
 const decl = (fn) => function (nodes, i, ctx) { fn(ctx.st); return i; };
 const box = (render) => function (nodes, i, ctx, flow) { return render.call(this, nodes, i, ctx, flow); };
@@ -1975,12 +1976,12 @@ const CMDS = {
   note: function (nodes, i) { const j0 = this.spec(nodes, i); const [, j1] = this.opt(nodes, j0); const [, j] = this.arg(nodes, j1); return j; },
   institute: function (nodes, i, ctx) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); [this.meta.institute, this.metaSage.institute] = this.captured(() => this.inline(a, ctx)); return j; },
   tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC\u0002"); return i; },
-  // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, beamer's colours and templates) is
-  //  restored at its end)
-  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, target: this.target }); return i; },
+  // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, \tikzset's, beamer's colours and
+  //  templates) is restored at its end)
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl, target: this.target, ts: this.tikzStyles, tb: this.tikzBytes }); return i; },
   endgroup: function (nodes, i, ctx) {
     const g = this.semi?.pop();
-    if (g) this.groupTarget(g.target);
+    if (g) { this.groupTarget(g.target); this.tikzStyles = g.ts; this.tikzBytes = g.tb; }
     if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; }
     return i;
   },
@@ -2032,7 +2033,7 @@ const CMDS = {
     [o, j] = this.opt(nodes, j); if (o) ipos = this.str(o).trim()[0] || null;
     const [w, j2] = this.arg(nodes, j); const [a, j3] = this.arg(nodes, j2);
     const width = cssDim(this.str(w)) || "auto";
-    const f = new Flow(false); this.walk(a, Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { al: "" }) }), f);
+    const f = new Flow(false); this.group(a, Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { al: "" }) }), f);
     const inner = f.finish().join("");
     const ip = ipos || pos;
     flow.html('<span class="parbox va-' + esc(pos === "m" ? "c" : pos) + '" style="width:' + width + (h ? ";height:" + h : "") + '"><span class="pbin ip-' + esc(ip === "m" ? "c" : ip) + '">' + inner + "</span></span>", ctx.st);
@@ -2098,7 +2099,7 @@ const CMDS = {
   symbol: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const c = this.charCode(this.str(a)); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j; },
   char: function (nodes, i, ctx, flow) { let s = "", j = i + 1; while (j < nodes.length && nodes[j].t === "x" && !isCs(nodes[j].v) && catOf(nodes[j].v) !== CAT.SPACE && /["'`0-9A-Fa-f]/.test(String.fromCodePoint(codeOf(nodes[j].v)))) { s += String.fromCodePoint(codeOf(nodes[j].v)); j++; } if (this.isSp(nodes[j])) j++; const c = this.charCode(s); if (c !== null) flow.text(String.fromCodePoint(c), ctx.st); return j - 1; },
   color: function (nodes, i, ctx) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); const c = this.colorOf(this.str(a).trim(), o ? this.str(o) : null); if (c) ctx.st.color = c; return j; },
-  textcolor: function (nodes, i, ctx, flow) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); const [b, j2] = this.arg(nodes, j); const c = this.colorOf(this.str(a).trim(), o ? this.str(o) : null); const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, c ? { color: c } : {}) }); this.walk(b, c2, flow); return j2; },
+  textcolor: function (nodes, i, ctx, flow) { const [o, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); const [b, j2] = this.arg(nodes, j); const c = this.colorOf(this.str(a).trim(), o ? this.str(o) : null); const c2 = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, c ? { color: c } : {}) }); this.group(b, c2, flow); return j2; },
   colorbox: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const [b, j2] = this.arg(nodes, j); const c = this.colorOf(this.str(a).trim(), null); flow.html('<span class="cbox"' + (c ? ' style="background:' + c + '"' : "") + ">" + this.inline(b, this.innerCtx(ctx)) + "</span>", ctx.st); return j2; },
   // (TikZ's styles for the document's pictures, kept for tikz.mjs; at most TIKZ_LIMITS.TIKZSET bytes of them, in UTF-8)
   tikzset: function (nodes, i) { const [a, j] = this.arg(nodes, i); const t = this.str(a); const n = (this.tikzStyles ? this.tikzBytes + 1 : 0) + utf8Len(t); if (n <= TIKZ_LIMITS.TIKZSET) { this.tikzStyles = (this.tikzStyles ? this.tikzStyles + "," : "") + t; this.tikzBytes = n; } else this.problem("not-rendered", "\\tikzset past " + TIKZ_LIMITS.TIKZSET / 1024 + " KiB"); return j; },

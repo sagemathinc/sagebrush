@@ -350,12 +350,19 @@ section("tex-boxes", () => {
   for (const [n, src] of [["par", "\\foreach \\x in {1,2} \\draw (\\x,0) \\par -- (\\x,1);"], ["blank-line", "\\foreach \\x in {1,2} \\draw (\\x,0)\n\n-- (\\x,1);"]])
     check("par-in-unbraced-foreach-named-" + n, /unbraced \\foreach body/.test(named(src) ?? ""), named(src));
   check("par-inside-operation-named", typeof named("\\draw (0,0) -- \\par (1,1);") === "string", named("\\draw (0,0) -- \\par (1,1);"));
-  // (#18672: a doubled tip is two of the path's default tip, the second as far behind as pdflatex 3.1.11a puts it, at 0.4 and
-  //  0.8 pt lines; the default's own two arms as before)
+  // (#18672: a doubled tip is two of the path's default tip, the second as far behind as pdflatex 3.1.11a puts it, read off
+  //  its PDF at lines of 0.4, 0.8, 1.2 and 1.6 pt; at either end)
   const heads = (src) => { const m = /<marker[\s\S]*?<\/marker>/.exec(draw(src))?.[0] ?? "", ps = [...m.matchAll(/<path (?:transform="translate\(-([\d.]+) 0\)" )?(d="[^"]*")/g)]; return [ps.length, ps[0]?.[1], ps.length > 1 && ps[0][2] === ps[1][2], ps.at(-1)?.[2]]; };
-  for (const [d, a, b] of [["Stealth", 4.8, 6.6], ["Latex", 4.8, 6.6], ["latex", 4, 5.2], ["stealth", 3.2, 4.16], ["|", 0.4, 0.8]])
-    for (const [w, gap] of [["thin", a], ["thick", b]]) { const h = heads("\\draw[" + w + ",>=" + d + ",->>] (0,0) -- (1,0);"), one = heads("\\draw[" + w + ",>=" + d + ",->] (0,0) -- (1,0);"); check("doubled-tip-" + d + "-" + w, h[0] === 2 && +h[1] === gap && h[2] && one[0] === 1 && one[3] === h[3], [h, one]); }
-  { const h = heads("\\draw[->>] (0,0) -- (1,0);"); check("doubled-tip-default", h[0] === 1 && (h[3].match(/M/g) || []).length === 2, h); }
+  const LW = [0.4, 0.8, 1.2, 1.6];
+  for (const [d, ...gaps] of [["", 2.48, 3.36, 4.24, 5.12], ["to", 1.82, 2.59, 3.36, 4.13], ["Stealth", 4.8, 6.6, 8.4, 10.2], ["Latex", 4.8, 6.6, 8.4, 10.2], ["Triangle", 3.585, 4.832, 6.08, 7.327], ["latex", 4, 5.2, 6.4, 7.6], ["stealth", 3.2, 4.16, 5.12, 6.08], ["|", 0.4, 0.8, 1.2, 1.6]]) {
+    const src = (w, a) => "\\draw[line width=" + w + "pt," + (d && ">=" + d + ",") + a + "] (0,0) -- (3,0);";
+    const bad = LW.flatMap((w, k) => ["->>", "<<-", "<<->>", "|->>"].map((a) => [w, a, heads(src(w, a)), heads(src(w, "->"))]).filter(([, , h, one]) => !(h[0] === 2 && Math.abs(h[1] - gaps[k]) < 0.006 && h[2] && one[0] === 1 && one[3] === h[3])));
+    check("doubled-tip-" + (d || "default"), bad.length === 0, bad);
+  }
+  // (a Triangle: its outline's corners and its picture's height, read off the same PDFs)
+  { const got = LW.map((w) => { const h = draw("\\draw[line width=" + w + "pt,>=Triangle,->] (0,0) -- (2,0);"), p = /<marker[^>]*><path d="M(\S+) (\S+)L(\S+) 0L(\S+) (\S+)Z"/.exec(h)?.slice(1).map(Number), b = /data-box="([^"]*)"/.exec(h)[1].split(" ").map(Number); return p && [p[2] - p[0], p[4], b[3] - b[1]]; });
+    const want = [[2.985, 1.77, 4.14], [3.633, 2.19, 5.58], [4.28, 2.61, 7.02], [4.927, 3.03, 8.46]];
+    check("triangle-tip", got.every((g, k) => g?.every((x, j) => Math.abs(x - want[k][j]) < 0.016)), got); }
   // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
   //  \useasboundingbox paints nothing, its draw or a style's draw paints it, a path outside the fixed box is painted)
   const painted = (src) => (draw(src).match(/<path /g) || []).length;
@@ -934,6 +941,20 @@ section("plot", () => {
     const one = String.raw`\begin{tikzpicture}` + line + String.raw`\end{tikzpicture}`, two = (b) => paints(new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\begin{document}` + b + one + String.raw`\end{document}`, { cold: true }).chunks.join(""));
     const got = [two("{" + S("every picture/.style={red}") + one + "}"), two(String.raw`\begin{center}` + S("every picture/.style={red}") + one + String.raw`\end{center}`), two(S("every picture/.style={red}") + one)];
     check("tikzset-ends-with-its-group", got.join() === "-/red -/black,-/red -/black,-/red -/red", got);
+    // (\begingroup is a group, and a command's argument is one)
+    const red = S("every picture/.style={red}"), B = String.raw`\begingroup`, E = String.raw`\endgroup`;
+    for (const [n, b, want] of [
+      ["begingroup", B + red + E, "-/black"], ["begingroup-inside", B + red + one + E, "-/red -/black"], ["begingroup-nested", B + B + red + E + one + E, "-/black -/black"], ["begingroup-braces", B + "{" + red + one + "}" + E, "-/red -/black"],
+      ["begingroup-outer-kept", red + B + S("every picture/.style={blue}") + one + E, "-/blue -/red"], ["mbox", String.raw`\mbox{` + red + "}", "-/black"], ["fbox", String.raw`\fbox{` + red + "}", "-/black"], ["textbf", String.raw`\textbf{` + red + "}", "-/black"], ["textcolor", String.raw`\textcolor{blue}{` + red + "}", "-/black"],
+      ["parbox", String.raw`\parbox{3cm}{` + red + "}", "-/black"], ["footnote", String.raw`A\footnote{` + red + "}", "-/black"], ["cell", String.raw`\begin{tabular}{ll}` + red + one + "&" + one + String.raw`\end{tabular}`, "-/red -/black -/black"],
+    ]) { const g = two(b); check("tikzset-ends-with-" + n, g === want, g); }
+    // (a style that every path defines for nodes ends with each node: their centres 1 cm apart, as written, in cm)
+    const app = "every node/.append style={xshift=1cm}", at = (b) => ((c) => c.map((x) => ((x - c[0]) * 2.54 / 72.27).toFixed(1)).join(" "))([...page("", b).matchAll(/data-c="(\S+)/g)].map((m) => +m[1]));
+    for (const [n, b, want] of [
+      ["path", `[every path/.style={${app}}]` + String.raw`\node{A};\node at (1,0){B};\node at (2,0){C};`, "0.0 1.0 2.0"], ["scope", `[every path/.style={${app}}]` + String.raw`\begin{scope}\node{A};\node at (1,0){B};\end{scope}\node at (2,0){C};`, "0.0 1.0 2.0"],
+      ["every-scope", `[every scope/.style={${app}}]` + String.raw`\begin{scope}\node{A};\node at (1,0){B};\end{scope}\node at (2,0){C};`, "0.0 1.0 1.0"], ["foreach", `[every path/.style={${app}}]` + String.raw`\foreach \x in {0,1,2}\node at (\x,0){A};`, "0.0 1.0 2.0"],
+      ["itself", `[every path/.style={every path/.append style={xshift=1cm},${app}}]` + String.raw`\node{A};\node at (1,0){B};`, "0.0 1.0"], ["on-a-path", `[every path/.style={${app}}]` + String.raw`\path (0,0) node{A};\path (1,0) node{B} (2,0) node{C};`, "0.0 1.0 2.0"],
+    ]) { const g = at(b); check("every-path-styles-end-with-the-node-" + n, g === want, g); }
     const texts = (b) => [...page(S("foo/.style={blue}"), b).matchAll(/class="tikz-n"[^>]*color:([^"]*)"/g)].map((m) => m[1]).join(" ");
     const g2 = [texts(String.raw`\node[foo/.style={red}]{A};\node[foo] at (1,0){B};`), texts(String.raw`\path (0,0) node[foo/.style={red}]{A} (1,0) node[foo]{B};`), texts(String.raw`\node[every node/.style={red}]{B};\node at (1,0){C};`)];
     check("node-options-styles-end-with-the-node", g2.join() === "rgb(0,0,0) rgb(0,0,255),rgb(0,0,0) rgb(0,0,255),rgb(0,0,0) rgb(0,0,0)", g2);
@@ -954,8 +975,25 @@ section("plot", () => {
   // (a last part that is only a move, as a grid's end is, has both tips there, pointing up; a line after a grid has them)
   {
     const tips = (b) => [...page("", b).matchAll(/<path d="([^"]*)" fill="none" stroke="none"([^>]*)/g)].map((m) => m[1] + (m[2].match(/marker-\w+/g) || []).join("+")).join(" ");
-    const got = [String.raw`\draw[->] (0,0) grid (1,1);`, String.raw`\draw[<->] (0,0) -- (1,0) (2,0);`, String.raw`\draw[<->] (0,0) grid (2,2) (0,0) -- (3,0);`, String.raw`\draw[->,opacity=.3] (0,0) -- (2,0);`].map(tips);
-    check("tips-on-a-bare-end-a-grid-and-a-see-through-line", got.join() === "M28.65,0.3L28.65,0.2marker-end,M57.11,0.3L57.11,0.2marker-end M57.11,0.3L57.11,0.2marker-end,M0.2,57.11L85.56,57.11marker-end+marker-start,M0.2,2.6L57.11,2.6marker-end", got);
+    const got = [String.raw`\draw[->] (0,0) grid (1,1);`, String.raw`\draw[<->] (0,0) -- (1,0) (2,0);`, String.raw`\draw[<->] (0,0) grid (2,2) (0,0) -- (3,0);`].map(tips);
+    check("tips-on-a-bare-end-and-a-grid", got.join() === "M28.65,0.3L28.65,0.2marker-end,M57.11,0.3L57.11,0.2marker-end M57.11,0.3L57.11,0.2marker-end,M0.2,57.11L85.56,57.11marker-end+marker-start", got);
+  }
+  // (opacity sets draw opacity and fill opacity, the last written wins, a style's or a scope's before the path's own; a tip
+  //  that is only a line (>, |) has the line's, a filled one the filling's, arrows.meta's with an outline in the line's:
+  //  fill/stroke opacities of the path, then of its tip, - for not painted)
+  {
+    const ops = (tag) => ["fill", "stroke"].map((k) => { const c = new RegExp(" " + k + '="([^"]*)"').exec(tag)?.[1]; return !c || c === "none" ? "-" : new RegExp(k + '-opacity="([^"]*)"').exec(tag)?.[1] ?? "1"; }).join("/");
+    const both = (b) => { const h = page("", b); return [...h.replace(/<defs>.*<\/defs>/, "").matchAll(/<path [^>]*>/g)].map((m) => ops(m[0])).join(" ") + ((t) => (t ? " | " + ops(t[1]) : ""))(/<marker[^>]*>(<path [^>]*>)/.exec(h)); };
+    const L = "(0,0)--(1,0);";
+    for (const [n, b, want] of [
+      ["over-every-path", String.raw`[every path/.style={draw opacity=0}]\draw[opacity=1,->] ` + L, "-/1 | -/1"], ["then-draw", String.raw`\draw[opacity=.5,draw opacity=.2] ` + L, "-/0.2"], ["draw-then", String.raw`\draw[draw opacity=.2,opacity=.5] ` + L, "-/0.5"],
+      ["fill-then", String.raw`\draw[fill opacity=.2,opacity=.5,fill] ` + L, "0.5/0.5"], ["then-fill", String.raw`\draw[opacity=.5,fill opacity=.2,fill] ` + L, "0.2/0.5"], ["draw-over-every-path", String.raw`[every path/.style={opacity=.3}]\draw[draw opacity=1,fill] ` + L, "0.3/1"],
+      ["scope", String.raw`\begin{scope}[draw opacity=.2]\draw[opacity=.7] ` + L + String.raw`\draw ` + L + String.raw`\end{scope}`, "-/0.7 -/0.2"],
+      ...["stealth", "latex"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | 1/-"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | 0/-"]]),
+      ...["Stealth", "Latex", "Triangle"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | 1/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | 0/1"]]),
+      ...["to", "|"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | -/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | -/1"]]),
+      ["see-through", String.raw`\draw[>=stealth,->,opacity=.3] ` + L, "-/0.3 | 0.3/-"],
+    ]) { const got = both(b); check("opacity-" + n, got === want, got); }
   }
   { const h = page("", String.raw`\draw[<->] (0,0) -- (1,0) (2,0) -- (3,0);`), m = [...h.matchAll(/<path d="([^"]*)"[^>]*marker-end[^>]*marker-start/g)].map((x) => x[1]); check("tips-on-the-last-part", m.length === 1 && m[0] === "M57.11,2.6L85.56,2.6", m); }
   // (#16390: + is from the last point that wasn't a +, a move's too, and from the origin at a path's start; #16396: a

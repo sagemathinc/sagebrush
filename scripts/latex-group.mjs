@@ -216,7 +216,8 @@ export const LATEX_LAZY_CAPS = {
   //  58,007 / 22,031: Dec 22, rounded corners at every joint, nodes by pos on every kind of segment (57,943 / 21,967 measured + 64)
   //  59,954 / 22,719: Dec 22, styles that end with their group, every picture, scope and path, tips on open paths only (59,890 / 22,655
   //  measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 59954, gzip: 22719 },
+  //  60,188 / 22,862: Dec 23, doubled tips' measured spacing, the Triangle tip, a filled tip's own opacity (60,124 / 22,798 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 60188, gzip: 22862 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)
