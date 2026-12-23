@@ -90,6 +90,11 @@ _RK23 = dict(
     A=_rows([[], [1 / 2], [0.0, 3 / 4]]),
     B=[2 / 9, 1 / 3, 4 / 9],
     E=[5 / 72, -1 / 12, -1 / 9, 1 / 8],
+    # A second estimate from the same stages, of the same order, for a first step that _initial_step chose. For
+    # y' = L y and z = h L the pair's own is z^3 (1 + z) / 48 in size, 0 at z = -1 whatever the error is, and the
+    # rule for the first step lands there exactly on a fast decay. This one is z^3 / 48: the weights 1, -3, 2 cancel
+    # a constant and a linear slope, and 1/36 makes it the pair's own for small z.
+    E_START=[1 / 36, -1 / 12, 1 / 18, 0.0],
     P=[[1.0, -4 / 3, 5 / 9], [0.0, 1.0, -2 / 3], [0.0, 4 / 3, -8 / 9], [0.0, -1.0, 1.0]],
 )
 
@@ -811,6 +816,8 @@ class _RungeKutta(OdeSolver):
             if first_step > abs(t_bound - t0):
                 raise ValueError("`first_step` exceeds bounds.")
             self.h_abs = float(first_step)
+        # (the second estimate of the first step, while that step is one _initial_step chose; None: no more, or none)
+        self._start_error = tab.get("E_START") if first_step is None else None
         self._K = [None] * (len(tab["C"]) + 1 + len(tab.get("C_EXTRA", ())))
         self._error_exponent = -1 / (tab["err_order"] + 1)
         self.h_previous = None
@@ -889,6 +896,11 @@ class _RungeKutta(OdeSolver):
                 yl = read()
             scale = _rk_weights(atol, rtol, yl, box[0] if shape is None else self._state(box[0]))
             err = _error_norm(tab, self._K, h, scale)
+            if err < 1 and self._start_error is not None:
+                # (it only refuses: a step both estimates accept goes on with SciPy's numbers)
+                other = _error_norm({"E": self._start_error}, self._K, h, scale)
+                if other >= 1:
+                    err = other
             if err < 1:
                 factor = _MAX_FACTOR if err == 0 else min(_MAX_FACTOR, _SAFETY * err ** self._error_exponent)
                 if rejected:
@@ -898,6 +910,7 @@ class _RungeKutta(OdeSolver):
             else:
                 h_abs *= max(_MIN_FACTOR, _SAFETY * err ** self._error_exponent)
                 rejected = True
+        self._start_error = None
         self.h_previous = h
         self.y_old = y
         self.t = t_new

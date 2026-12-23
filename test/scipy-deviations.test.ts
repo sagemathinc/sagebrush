@@ -92,3 +92,35 @@ for alternative in ("two-sided", "less", "greater"):
     assert np.isnan([omitted.statistic, omitted.pvalue, dropped.statistic, dropped.pvalue]).all()
 `);
 });
+
+// (design/scipy-deviations.md, #23445: h = 1/L, where the pair's own error estimate is 0, gave 1/3 for exp(-1))
+test("RK23's first step on a fast decay is within the tolerance", () => {
+  run(`
+import numpy as np
+from scipy.integrate import RK23, solve_ivp
+
+def worst(s, L):
+    e = np.abs(s.y[0] - np.exp(-L * s.t)) / (1e-3 * np.exp(-L * s.t) + 1e-6)
+    return float(e[1]), float(e.max())
+
+for L in (1e5, 1e6, 1e8):
+    s = solve_ivp(lambda t, y: -L * y, (0, 15 / L), [1.0], method="RK23")
+    first, most = worst(s, L)
+    # (about 14 tolerances come from later steps, as on the slow problem below)
+    assert s.status == 0 and first < 1 and most < 20, (L, first, most)
+    # the native arithmetic, and the Python loops, which take the complex state
+    c = solve_ivp(lambda t, y: -L * y, (0, 15 / L), [1 + 1j], method="RK23")
+    assert abs(c.y[0][1] / (1 + 1j) - np.exp(-L * c.t[1])) < 1e-3, L
+
+# backwards, and with the solver's own steps
+s = RK23(lambda t, y: 1e6 * y, 0, [1.0], -15e-6)
+s.step()
+assert abs(s.y[0] - np.exp(1e6 * s.t)) < 1e-3, (s.t, s.y)
+
+# a first step the user gives is not questioned, and a step both estimates accept is SciPy's
+s = solve_ivp(lambda t, y: -1e6 * y, (0, 15e-6), [1.0], method="RK23", first_step=1e-6)
+assert s.t[1] == 1e-6 and abs(s.y[0][1] - 1 / 3) < 1e-15
+s = solve_ivp(lambda t, y: -1e3 * y, (0, 15e-3), [1.0], method="RK23")
+assert abs(s.t[1] * 1e3 - 0.2155) < 1e-4 and s.nfev == 80 and len(s.t) == 27
+`);
+});

@@ -34,3 +34,27 @@ Proof. On $[0, 1]$ the Bernstein polynomial of degree 1 with coefficients $1$ an
 Pinned by `test/scipy-interpolate.test.ts` ("BPoly.construct_fast is the Bernstein polynomial of its constructor").
 
 Ruling: December 23, 2026 (project ruling), under the general rule of December 21, 2026: the reference contradicts its own constructor.
+
+## `solve_ivp` with `RK23`: the first step on a fast decay
+
+SciPy 1.18.1's RK23 can accept a first step that is wrong by about 100 tolerances, with status 0. For $y' = -Ly$, $y(0) = 1$, `t_span = (0, 15/L)` and the default tolerances:
+
+| $L$ | | First step $hL$ | Its value, and $e^{-hL}$ | Worst error of the run, in tolerances |
+|---|---|---|---|---|
+| $10^3$ | SciPy 1.18.1 and Sagebrush | `0.2155` | `0.80604`, `0.80614` | 14 |
+| $10^5$, $10^6$, $10^8$ | SciPy 1.18.1 | `1.0000` | `0.33333`, `0.36788` | 98 |
+| $10^5$, $10^6$, $10^8$ | Sagebrush | `0.3272` | `0.72050`, `0.72094` | 14 |
+
+A tolerance is `rtol * exp(-L t) + atol`.
+
+Proof. One step of the Bogacki-Shampine pair on $y' = \lambda y$, with $z = h\lambda$, has the error estimate $-z^3(1+z)/48$ times $y$. It is $0$ at $z = -1$, whatever the error is. The rule for the first step limits it to $100 h_0$ with $h_0 = 0.01\,\lVert y\rVert/\lVert y'\rVert$, which is $h = 1/L$ exactly, so $z = -1$. There the pair gives $1 - 1 + \frac12 - \frac16 = \frac13$, not $e^{-1}$.
+
+Sagebrush asks a second estimate about the first step, when the user gave no `first_step`: $\frac{h}{36}(k_1 - 3k_2 + 2k_3)$, from the slopes the step has already computed. The weights cancel a constant and a linear slope, so it is of the same order. On $y' = \lambda y$ it is $z^3/48$, the pair's own estimate for small $z$ without the factor that vanishes. If it is above the tolerance, the step is repeated with a smaller $h$ by the usual rule. A step that both estimates accept continues with SciPy's numbers, bit for bit.
+
+What changes elsewhere: none of the RK23 values recorded in `scipy-tests/` and `test/scipy_rk_native_cases.expected`. On 10,800 random problems of nine kinds, with SciPy's own RK23, the second estimate refuses 743 first steps (7%). Of these, 501 were off by more than the tolerance, up to 345 times. Of the 10,057 it keeps, 66 were, up to 2.4 times.
+
+`RK45` and `DOP853` are as in SciPy: RK45's estimate on $y' = \lambda y$ is $-z^5(5z^2 - 39z + 97)/120000$, with no real zero but $0$, and DOP853 combines two estimates. A `first_step` given by the user is not questioned. Later steps are SciPy's too; the errors of about 14 tolerances in the table come from them.
+
+Pinned by `test/scipy-deviations.test.ts` ("RK23's first step on a fast decay"). MATLAB's `ode23` in Sagebrush uses the same pair and the same second estimate (`design/matlab.md`).
+
+Ruling: December 23, 2026 (project ruling, #23445), under the general rule of December 21, 2026.

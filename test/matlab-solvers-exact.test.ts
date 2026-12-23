@@ -47,6 +47,21 @@ test("fzero: a pole is exit flag -5, and the widest brackets and smallest starts
   ]);
 });
 
+test("ode23: the first step on a fast decay is within the tolerance (#23445)", () => {
+  // (h = 1/L, where the pair's own error estimate is 0, gave 1/3 for exp(-1), 100 tolerances off; the later steps of
+  // the slow problem are off by up to 21, those of the fast ones must not be worse)
+  const fast = "[t,y] = ode23(@(t,y) -L*y, [0 15/L], 1, o); e = abs(y - exp(-L*t))./max(1e-3*exp(-L*t), 1e-6);";
+  checks([
+    ...["1e5", "1e6", "1e8"].flatMap((L): [string, string][] => ["odeset()", "odeset('NormControl','on')"].map((o) =>
+      [`L = ${L}; o = ${o}; ${fast}`, "e(2) < 1 && max(e) < 25"])),
+    ["[t,y] = ode23(@(t,y) 1e6*y, [0 -15e-6], 1); e = abs(y(2) - exp(1e6*t(2)));", "e < 1e-3"],
+    // (a first step limited by InitialStep is the user's)
+    ["[t,y] = ode23(@(t,y) -1e6*y, [0 15e-6], 1, odeset('InitialStep',1e-6));", "t(2) == 1e-6 && abs(y(2) - 1/3) < 1e-15"],
+    // (a problem both estimates accept keeps its first step)
+    ["[t,y] = ode23(@(t,y) -1e3*y, [0 15e-3], 1);", "abs(t(2)*1e3 - 0.2155) < 1e-4"],
+  ]);
+});
+
 test("the ODE solvers: tiny states under NormControl, times far from 0, and events at one time", () => {
   checks([
     ["o = odeset('NormControl','on','RelTol',1e-9,'AbsTol',1e-220); [t,y] = ode23(@(t,y) -y, [0 1], 1e-200, o);", "abs(y(end)/1e-200 - exp(-1)) < 1e-8"],
