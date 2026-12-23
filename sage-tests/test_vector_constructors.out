@@ -23,3 +23,41 @@ vector(SR,2) -> (0, 0) Symbolic Ring
 vector(range(3)) -> (0, 1, 2) Integer Ring
 vector(QQ,x) -> TypeError
 block_diagonal_matrix(M,P) -> [  x   1|  0   0];[  2   y|  0   0];[-------+-------];[  0   0|1/2   1];[  0   0|  0   1] Symbolic Ring
+(3, 2) True (1, 2)
+(3, 2) True (1, 2)
+(3, 2) True (1, 2)
+(3, -2) True (1, 2)
+(3, 6) True (1, 2)
+TypeError
+(3, 2) True (1, 2)
+(3, 2) True (1, 2)
+(3, 2) True (1, 2)
+(3, -2) True (1, 2)
+(3, 6) True (1, 2)
+TypeError
+(3, x) True (1, x)
+(3, x) True (1, x)
+(3, x) True (1, x)
+(3, -x) True (1, x)
+(3, 3*x) True (1, x)
+TypeError
+(3, 2) True (1, 2)
+(3, 2) True (1, 2)
+(3, 2) True (1, 2)
+(3, 3) True (1, 2)
+(3, 1) True (1, 2)
+TypeError
+(3.00000000000000, 2.00000000000000) True (1.00000000000000, 2.00000000000000)
+(3.00000000000000, 2.00000000000000) True (1.00000000000000, 2.00000000000000)
+(3.00000000000000, 2.00000000000000) True (1.00000000000000, 2.00000000000000)
+(3.00000000000000, -2.00000000000000) True (1.00000000000000, 2.00000000000000)
+(3.00000000000000, 6.00000000000000) True (1.00000000000000, 2.00000000000000)
+TypeError
+(3, 2) True (1, 2)
+(3, 2) True (1, 2)
+(3, 2) True (1, 2)
+(3, -2) True (1, 2)
+(3, 6) True (1, 2)
+TypeError
+Vector space of dimension 2 over Symbolic Ring True False True True 2 (0, 0) (x, 1) True False
+True True

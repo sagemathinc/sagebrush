@@ -1739,12 +1739,12 @@ class FFVector:
     # a vector, as in Sage)
     def __add__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return FFVector(self._base, self._e) if type(o).__name__ in ("int", "Integer") and o == 0 else NotImplemented
         return _vector_op(self, o, "+")
 
     def __radd__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return FFVector(self._base, self._e) if type(o).__name__ in ("int", "Integer") and o == 0 else NotImplemented
         return _vector_op(o, self, "+")
 
     def __neg__(self):
@@ -1752,12 +1752,12 @@ class FFVector:
 
     def __sub__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return FFVector(self._base, self._e) if type(o).__name__ in ("int", "Integer") and o == 0 else NotImplemented
         return _vector_op(self, o, "-")
 
     def __rsub__(self, o):
         if _vec_base(o) is None:
-            return NotImplemented
+            return -self if type(o).__name__ in ("int", "Integer") and o == 0 else NotImplemented
         return _vector_op(o, self, "-")
 
     def _inexact_meet(self, o):

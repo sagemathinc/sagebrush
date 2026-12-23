@@ -795,6 +795,8 @@ def VectorSpace(base, n):
     if base is QQ:
         import _sage_matrix
         return _sage_matrix.VectorSpace_QQ(n)
+    if base is SR:
+        return base**n
     raise NotImplementedError("VectorSpace over %r is not available in sagebrush yet" % (base,))
 
 

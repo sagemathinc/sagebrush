@@ -3367,6 +3367,11 @@ class _SymbolicRing:
         (t + 1)*(t - 1)
     """
 
+    def __pow__(self, n):
+        """SR^n: the vectors of n symbolic expressions."""
+        from _sage_matrix import _AmbientOther, _dim
+        return _AmbientOther(self, _dim(n, "entries", ValueError))
+
     def __repr__(self):
         return "Symbolic Ring"
 

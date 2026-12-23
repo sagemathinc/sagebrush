@@ -354,7 +354,7 @@ class Vector(list):
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if type(other).__name__ in ("int", "Integer") and other == 0:
-            return self  # (sum() starts at 0)
+            return self._copy()  # (sum() starts at 0)
         if len(other) != len(self):
             _different_degrees(self, other, "+")
         return _over_qq(Vector(_norm(a + b) for a, b in zip(self, other)), self, other)
@@ -365,14 +365,22 @@ class Vector(list):
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
         if type(other).__name__ in ("int", "Integer") and other == 0:
-            return self  # (sum() starts at 0)
+            return self._copy()  # (sum() starts at 0)
         if len(other) != len(self):
             _different_degrees(self, other, "-")
         return _over_qq(self + (-Vector(other)), self, other)
 
     def __radd__(self, other):
         # (0 + v, where sum() starts)
-        return self if type(other).__name__ in ("int", "Integer") and other == 0 else NotImplemented
+        return self._copy() if type(other).__name__ in ("int", "Integer") and other == 0 else NotImplemented
+
+    def __rsub__(self, other):
+        return -self if type(other).__name__ in ("int", "Integer") and other == 0 else NotImplemented
+
+    def _copy(self):
+        w = Vector(list.__iter__(self))
+        w._ring = self._ring
+        return w
 
     def __neg__(self):
         return _over_qq(Vector(-a for a in self), self)
@@ -4217,6 +4225,50 @@ class _AmbientOther:
         if repr(self._R) == "Symbolic Ring":
             return "Vector space of dimension %d over Symbolic Ring" % self._n
         return "Vector space of dimension %d over %r" % (self._n, self._R)
+
+    def __eq__(self, other):
+        """The same ring and the same dimension.
+
+        EXAMPLES::
+
+            sage: V = vector([x, 1]).parent(); V == SR^2, V == SR^3, V.zero(), V([x, 2]), vector([1, x]) in V
+            (True, False, (0, 0), (x, 2), True)
+            sage: V.dimension(), V.basis()
+            (2, [(1, 0), (0, 1)])
+        """
+        return isinstance(other, _AmbientOther) and other._n == self._n and other._R == self._R
+
+    def __hash__(self):
+        return hash((_AmbientOther, self._n))
+
+    def __call__(self, entries=0):
+        v = _sa().vector(self._R, self._n, entries)
+        return v
+
+    def __contains__(self, v):
+        try:
+            return v.parent() == self or bool(self(v) == v)
+        except (TypeError, ValueError, AttributeError):
+            return False
+
+    def dimension(self):
+        """The number of entries (rank and degree are the same)."""
+        return _sa().Integer(self._n)
+
+    rank = degree = dimension
+
+    def zero(self):
+        """The zero vector."""
+        return self()
+
+    def basis(self):
+        """The unit vectors."""
+        _shape(self._n, self._n)
+        return [self([int(i == j) for j in range(self._n)]) for i in range(self._n)]
+
+    def gens(self):
+        """The unit vectors, in a tuple."""
+        return tuple(self.basis())
 
     def base_ring(self):
         """The base ring.
