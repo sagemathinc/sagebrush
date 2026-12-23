@@ -41,3 +41,13 @@ test("integer precisions: whole numbers exactly, halves away from zero, saturate
   assert.equal(bytes("fwrite(f, [0.5 - 2^-54, 0.5, 2.5, 300, -1, NaN]);"), "[0 1 3 255 0 0]");
   assert.equal(bytes("fwrite(f, [-0.5 -2.5 -200], 'int8');"), "[255 253 128]");
 });
+
+test("characters past 65535, fractional codes and refusals that write nothing", () => {
+  assert.equal(bytes("c = fwrite(f, \"x😀y\", 'char'); disp(c);"), "4\n[120 240 159 152 128 121]");
+  // (two UTF-16 code units, 55357 and 56832, little-endian; each is 255 as a uint8)
+  assert.equal(bytes("fwrite(f, \"😀\", 'uint16');"), "[61 216 0 222]");
+  assert.equal(bytes("fwrite(f, \"😀\");"), "[255 255]");
+  assert.equal(bytes("fwrite(f, char(65.25), 'char');"), "65");
+  for (const bad of ["[55357 56832.5]", "[65 66.5]", "[65 -1]", "[65 NaN]", "[65 Inf]", "[65 65536]"])
+    assert.match(bytes(`try, fwrite(f, ${bad}, 'char'); catch e, disp(e.message); end;`), /whole numbers from 0 to 65535 in Sagebrush\.\n(\[\]|zeros\(0,0\)|zeros\(1,0\)|zeros\(0,1\))$/);
+});

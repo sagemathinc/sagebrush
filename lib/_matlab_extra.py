@@ -164,20 +164,24 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
     if type(A) is Char or type(A) is Str:
         # (a char array's characters in column order: its storage's own order, as every array here is stored
-        # transposed; a string's as the character vector's)
-        vals = [float(v) for v in _farr(Char(A.s) if type(A) is Str else A).reshape(-1)]
+        # transposed; a string's as the character vector's.  Each is a whole number, and a character past 65535 is two
+        # code units, as in MATLAB)
+        vals = []
+        for v in _farr(Char(A.s) if type(A) is Str else A).reshape(-1).tolist():
+            c = min(max(int(v), 0), 0x10FFFF) if v == v else 0
+            vals += [float(c)] if c < 0x10000 else [float(0xD800 + (c - 0x10000 >> 10)), float(0xDC00 + (c - 0x10000 & 0x3FF))]
     else:
         # (column order: the storage's own order (the transpose of MATLAB's), as fread reads it back)
         vals = [float(v) for v in _farr(A, "fwrite").reshape(-1)]
     raw = h.fh.raw
     if cls == "char":
         # (characters, in the encoding fopen was given: their number of bytes depends on it, as fread's char does)
+        if any(not 0 <= v <= 65535 or v != int(v) for v in vals):
+            # (before anything is written)
+            raise _err("fwrite: the precision 'char' takes text or whole numbers from 0 to 65535 in Sagebrush.")
         i = 0
         while i < len(vals):
-            v = vals[i]
-            if v != _math.trunc(v) or not 0 <= v <= 65535:
-                raise _err("fwrite: the precision 'char' takes text or whole numbers from 0 to 65535 in Sagebrush.")
-            c = chr(int(v))
+            c = chr(int(vals[i]))
             i += 1
             if "\ud800" <= c <= "\udbff" and i < len(vals) and 0xDC00 <= vals[i] <= 0xDFFF:
                 # (a character of two code units)
