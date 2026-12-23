@@ -194,6 +194,39 @@ def remote(cj, rj):
     return json.load(open(rj, encoding="utf-8"))
 
 
+# R's own source must not reach a recorded file (rill-tests/README.md, "Clean room").  An error or warning header
+# shows the call that failed, and that can be a line inside one of R's functions; a printed function shows all of it.
+HEADERS = (re.compile(r"(?m)^(?:Error in | {0,2}In (?!addition: )|\d+: In |Warning in )(.*?)(?: : ?|$)"),
+           re.compile(r"<simple\w+ in (.*?): "))
+PRINTED = ("<bytecode", "<environment: namespace:", ".Internal(", ".External", ".Call(")
+
+
+def _squash(text):
+    return re.sub(r"[\s;]+", "", text).replace("'", '"')
+
+
+def shows_r_source(code, output):
+    """Whether output may show source of one of R's own functions: a header's call that isn't text of the case's code,
+    or marks of a printed function.  It errs towards True: the case is then written with conditionMessage(e)."""
+    if any(m in output and m not in code for m in PRINTED):
+        return True
+    own, names = _squash(code), set(re.findall(r"[A-Za-z.][\w.]*", code))
+    for pattern in HEADERS:
+        for call in pattern.findall(output):
+            c = _squash(call)
+            if not c or c in own:
+                continue
+            # (a method called in place of the case's own generic, with the case's own arguments: print.foo(x))
+            m = re.match(r"([\w.]+)(\(.*)$", c)
+            if m and m.group(2) in own and any(m.group(1).startswith(n + ".") for n in names):
+                continue
+            # (rlang's headers name the verb only, without arguments: `mutate()`:)
+            if re.match(r"`[\w.]+\(\)`:?$", c):
+                continue
+            return True
+    return False
+
+
 def record_results(prov, paths, cases, results, everything):
     if len(results) != len(cases):
         raise SystemExit("oracle returned %d results for %d cases" % (len(results), len(cases)))
@@ -224,6 +257,17 @@ def record_results(prov, paths, cases, results, everything):
             if need:
                 raise SystemExit("%s needs %s installed in the oracle" % (f, ", ".join(need)))
             packaged[f] = {"packages": more["packages"], "glibc": more["glibc"], "locale": more["locale"]}
+    # (the message names the cases only, never the text; a case whose output is the one already recorded passes, so
+    # that older files can still be re-recorded)
+    shown = []
+    for p in paths:
+        f, code, old = rel(p), dict(parse_cases(p)), {}
+        if os.path.exists(out_path(p)):
+            old = {c["id"]: c for c in json.load(open(out_path(p), encoding="utf-8"))["cases"]}
+        shown += ["%s#%s" % (f, c["id"]) for c in by_file[f] if c != old.get(c["id"])
+                  and shows_r_source(code.get(c["id"], ""), c["stdout"] + "\n" + c["stderr"])]
+    if shown:
+        raise SystemExit("nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: %s" % ", ".join(shown))
     if everything:
         prov["files"] = {}
     # (entries for case files that no longer exist are dropped: a renamed or removed file)

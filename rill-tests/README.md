@@ -13,7 +13,7 @@ Rill is Sagebrush's R mode (the design: `design/rill.md`). This directory holds 
 
 **Dataset values.** With the local oracle configured, `python3 rill-tests/check-datasets.py` checks the stored data frames against R 4.5.3's default and full-precision `dput()` bytes.
 
-**Clean room.** R is used only by calling functions and recording what they print. No R source is read, and no function's code is printed.
+**Clean room.** R is used only by calling functions and recording what they print. No R source is read, and no function's code is printed. An error header can show a line of one of R's functions, so `--regen` records nothing when a header's call isn't text of the case itself; it names the cases, not the text. Write such a case with `tryCatch(..., error = function(e) cat(conditionMessage(e)))`.
 
 ## Distribution accuracy
 

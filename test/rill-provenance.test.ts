@@ -270,6 +270,51 @@ except SystemExit as e:
   }
 });
 
+// An error header can show a line of one of R's own functions: --regen then records nothing and names the case, not
+// the text. (The calls here are made up.)
+test("control: a regeneration whose header shows a call that isn't the case's own records nothing", () => {
+  const src = `
+import importlib.util, json, os, sys
+base = sys.argv[1]
+spec = importlib.util.spec_from_file_location("run", os.path.join(base, "rill-tests", "run.py"))
+run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run)
+f = "rill-tests/arith/test_990.R"
+p = os.path.join(base, f)
+open(p, "w").write("#-- a\\nfoo('x', 1)\\n#-- b\\ng <- function(u) stop(u)\\ng(2)\\n")
+prov = run.load_prov()
+record = json.dumps(prov["oracle"]["record"])
+def go(a, out=""):
+    results = [{"file": f, "id": i, "stdout": o, "stderr": e, "status": 1, "provenance": record}
+               for i, o, e in (("a", out, a), ("b", "", "Error in g(2) : 2\\n"))]
+    try:
+        run.record_results(prov, [p], [0, 0], results, False)
+    except SystemExit as e:
+        print("refused: %s" % e, os.path.exists(run.out_path(p)))
+for a in json.loads(sys.argv[2]):
+    go(a)
+go("", "<bytecode: 0x1>\\n")
+for a in json.loads(sys.argv[3]):
+    go(a)
+# (output already recorded passes again)
+q = run.out_path(p)
+j = json.load(open(q))
+j["cases"][0].update(stdout="", stderr="Error in inner(zz) : bad\\n")
+json.dump(j, open(q, "w"))
+go("Error in inner(zz) : bad\\n")
+`;
+  const refused = ["Error in inner(zz) : bad\n", "Error in if (zz) y : bad\n", "Error in foo(zz) : bad\n", "Warning message:\nIn inner(zz) : bad\n",
+    "Warning messages:\n1: In foo(\"x\", 1) : fine\n2: In zz <- inner(1) : bad\n"];
+  const kept = ["Error: bad\n", "Error in foo(\"x\", 1) : bad\n", "Error in foo.character(\"x\", 1) : bad\n",
+    "Error in foo(\"x\", 1) : bad\nIn addition: Warning message:\nIn foo(\"x\", 1) : bad\n", "Error in \x60foo()\x60:\n! bad\n"];
+  const b = copyCorpus();
+  const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify(refused), JSON.stringify(kept)], { encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trimEnd().split("\n");
+  const no = "refused: nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: rill-tests/arith/test_990.R#a False";
+  assert.deepEqual(lines, [...Array(refused.length + 1).fill(no), ...Array(kept.length + 1).fill("recorded 2 cases in 1 files")]);
+});
+
 // (last in the file: the controls' copies are all removed, and none is left behind)
 test("the controls' corpus copies are removed when they finish", () => {
   assert.ok(copies.length > 0, "the controls made their copies");
