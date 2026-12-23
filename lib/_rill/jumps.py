@@ -5,18 +5,21 @@ the end of the host's own stack in deeply nested evaluations."""
 from .eval import LOOP_FRAMES, UNFORCED, EnvFrame, LazyArg, NotSupported, RError, _Promise, _ReturnJump
 from .values import NULL, Lang, Sym
 
-# (R closures whose arguments R 4.5.3 compiles in place, in a call with at least so many of them, and primitives whose
-# arguments it doesn't: a return() in them, in a global loop, ends the loop or is an error.
-# rill-tests/conditions/test_4.R, return-in-an-argument-*)
+# (a return() in an argument, in a loop at top level, R 4.5.3.  Of the first, called with at least so many arguments, it
+# ends the loop: for (i in 1:2) { cat(i, ""); identical(return(5), 5) } writes 1, conditions/test_4.R
+# return-in-an-argument-ends-the-loop; with fewer it is an error, -of-identical.  Of the second it is always an error:
+# rep(return(5)), -of-rep, -of-round, -of-signif, -of-call, -of-stop)
 COMPILED_CLOSURES = {"identical": 2, "rep_len": 2, "choose": 2, "inherits": 2, "is.vector": 1, "match": 2, "nchar": 1,
                      "typeof": 1}
 UNCOMPILED_CALLS = frozenset(("rep", "round", "signif", "call", "stop"))
 
 
 def _needs_context(loop):
-    """Whether a loop R has compiled keeps a context that a break or next from outside its code finds (R 4.5.3): its
-    body, or a while's condition, has a break or next in an argument of a call, or calls eval(), evalq() or source()
-    by name; its nested loops and functions don't count."""
+    """Whether a loop ends at a break or next from outside its text because of what its text has (R 4.5.3): a break or
+    next in an argument of a call, or a call of eval(), evalq() or source() by name, in its body or a while's condition.
+    With g <- function() evalq(break, parent.frame()), for (i in 1:3) { eval(1); g() } ends at 1 (lang/test_6.R
+    helper-context, test_13.R loop-break-from-outside-*) and for (i in 1:3) g() is an error (helper-no-context).  Its
+    nested loops and functions don't count (helper-context-not)."""
     args = [a for _, a in loop.args]
     stack = [(a, True) for a in (args[2:] if loop.fn.name == "for" else args)]
     while stack:
@@ -41,7 +44,8 @@ def names_caller(sess, name):
     """Whether the error of calling a missing argument of this name is under the call of the function running, not under
     the call itself: for a primitive's name but a replacement's, in the running function's own text, where that
     function, or one whose text it is made in, has a loop's word anywhere in its body (R 4.5.3: all 488 names Rill has
-    compared, rill-tests/syntax-shadow/test_1.R missing-*, rill-tests/lang/test_8.R lang-missing-function-*)."""
+    compared: f <- function(sum) { sum(1); while (FALSE) 1 }; f() is "Error in f()", lang/test_8.R
+    lang-missing-function-loop, and without the loop "Error in sum(1)", syntax-shadow/test_1.R missing-sum-direct)."""
     from .callfns import _type
     if name not in sess.builtins or name.endswith("<-") or _type(sess, name) == "closure" or not _own_text(sess):
         return False
@@ -76,7 +80,8 @@ def _own_text(sess):
 
 
 def _loops(body, inner):
-    """Whether body has a loop's word anywhere, and whether the function definition inner is in it unquoted."""
+    """Whether body has a loop's word anywhere, and whether the function definition inner is in it unquoted
+    (lang/test_8.R lang-missing-function-made, -nested)."""
     looped = within = False
     stack = [(body, True)]
     while stack:
@@ -145,21 +150,24 @@ def _outward(sess, i):
 
 def has_context(sess, loop, scope, i):
     """Whether loop, running in scope at the innermost stack's i-th place, catches a break or next from outside
-    its own code.  R 4.5.3: one it evaluates as written does (eval()'s in an environment other than the global
-    one, local()'s, an on.exit()'s); one it has compiled (a function's or the global environment's) only when
-    its text needs a context (_needs_context)."""
+    its own code.  R 4.5.3: one in eval() in an environment other than the global one, in local() or in
+    on.exit() does (lang/test_6.R helper-eval-env); one at top level, in a function's own text or in eval() in the
+    global environment only for what its text has (_needs_context; helper-no-context, helper-no-context-function,
+    helper-eval-global)."""
     if _needs_context(loop):
         return True
     compiled = _compiled(sess, scope, i)
     if compiled is None:
-        # (R compiles such a function after some calls: the first two calls of one end their loop, the third not)
+        # (R 4.5.3's answer changes with the calls: with g as in _needs_context and f <- local(function() { for (i in
+        # 1:3) g(); i }), the first f() is 1 and the second an error.  Refused: test/rill.test.ts)
         raise NotSupported("break or next, evaluated elsewhere, for a loop of a function made in local() or new.env()")
     return not compiled
 
 
 def _compiled(sess, scope, i):
-    """Whether the loop at the innermost stack's i-th place, running in scope, is code R has compiled; None where
-    that depends on the calls so far."""
+    """Whether the loop at the innermost stack's i-th place, running in scope, is one of those that a break or next from
+    outside ends only for what their text has (has_context: lang/test_6.R helper-no-context, helper-eval-env); None
+    where that depends on the calls so far."""
     local, looped = False, True
     for k in _outward(sess, i):
         kind = k[0]
