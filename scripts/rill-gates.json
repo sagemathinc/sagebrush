@@ -870,6 +870,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "import:functools": {
+   "decision": "internal",
+   "why": "lru_cache of numbers only: the distributions' constants and the last tails computed, bounded"
+  },
   "import:itertools": {
    "decision": "internal",
    "why": "iteration over R values only (chain, islice, repeat: building results without copies)"
