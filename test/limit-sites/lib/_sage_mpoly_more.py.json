@@ -1,0 +1,12 @@
+{
+ "lib/_sage_mpoly_more.py :: int_basis :: raise NotImplementedError(\"bases over ZZ in a local term order are available in sagebrush only for principal and homogeneous ideals\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "other ideals over ZZ in a local term order (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_mpoly_more.py :: int_normal_form :: raise NotImplementedError(\"reduction modulo an inhomogeneous ideal over ZZ in a local term order is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "reduction over ZZ in a local term order (an unsupported feature, not a cap)"
+ }
+}

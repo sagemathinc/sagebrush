@@ -3,7 +3,7 @@
 // URL. Nothing is trusted because it's local: on a shared computer every agent and every user is local.
 //   - Pairing: the host's one-time code (newCode, shown only in the host's own terminal or panel), given at hello by an
 //     unknown key. Single use; it expires (codeTtlMs); after maxWrongCodes wrong tries it locks, and the person makes
-//     a new one. Without the code an unknown key is refused, on loopback too.
+//     a new one there (`sagebrush-host pair`: release/admin.ts). Without the code an unknown key is refused, on loopback too.
 //   - Adding from a device the host knows (device.add): two steps, never one. The known device asks (the new key; the
 //     host answers its fingerprint); the person compares that with the fingerprint the new device shows, and only then
 //     does the known device confirm it, with that fingerprint. A confirmation with no request before it, a wrong
@@ -78,12 +78,14 @@ export type SessionsOptions = {
 
 export class DeviceError extends Error {}
 
+// (said to a device that isn't paired, so never this host's real paths or user name)
+const NEW_LINK = "To get a new one, run `~/.sagebrush-host/bin/current pair` on the host's computer (`bin/current pair --dir FOLDER` in the host's own folder, if it was installed in another)";
 const MSG: Record<Refusal, string> = {
-  unknown: "This device isn't paired with this host: open a pairing link from the host's own terminal or panel, or add it from a device already paired.",
-  "no-code": "This pairing link has expired or was already used: each link works once. The host shows a new one in its own terminal or panel.",
-  "bad-code": "That pairing code is wrong. Open the link from the host's own terminal or panel.",
-  locked: "Pairing is locked after too many wrong codes. Make a new pairing link on the host itself.",
-  expired: "This pairing link has expired. The host shows a new one in its own terminal or panel.",
+  unknown: "This device isn't paired with this host: open a pairing link from the host's own terminal or panel, or add it from a device already paired. " + NEW_LINK.replace("a new one", "a link") + ".",
+  "no-code": "This pairing link has expired or was already used: each link works once. " + NEW_LINK + ".",
+  "bad-code": "That pairing code is wrong, or a newer link has replaced this one. Open the newest link from the host's own terminal or panel. " + NEW_LINK + ".",
+  locked: "Pairing is locked after too many wrong codes. A new link made on the host itself unlocks it. " + NEW_LINK + ".",
+  expired: "This pairing link has expired. " + NEW_LINK + ".",
   removed: "This device was removed from this host. To use it again, it makes a new key and pairs again.",
   full: "This host has as many devices as it keeps: remove one first.",
   kind: "This device paired as another kind of client.",
