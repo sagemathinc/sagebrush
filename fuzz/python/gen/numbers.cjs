@@ -59,6 +59,11 @@ def P(f):
 if 0:
     print('missing')`;
 
+// Not drawn: a sequence repeated a huge number of times (all of memory), and a hash that differs from one process to the
+// next (a str's, a bytes', Ellipsis's, a NaN's).
+const SEQ = /'1'|\[1\]|\(1,\)/, HUGE = /\*\*|\d{4}/;
+const refused = (e) => (SEQ.test(e) && HUGE.test(e) && / \* |prod\(/.test(e)) || /^hash\(.*(nan|'|Ellipsis)/.test(e);
+
 function program(seed) {
   const r = mulberry32(seed);
   const total = OPS.reduce((s, o) => s + o[1], 0);
@@ -71,7 +76,9 @@ function program(seed) {
         break;
       }
     }
-    lines.push(`P(lambda: ${op[2](r)})`);
+    let e = op[2](r);
+    while (refused(e)) e = op[2](r);
+    lines.push(`P(lambda: ${e})`);
   }
   return lines.join("\n") + "\n";
 }

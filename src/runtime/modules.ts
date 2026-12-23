@@ -2005,8 +2005,16 @@ newBuiltinModule("math", (m) => {
     const m = e === 0 ? f : f | 0x10000000000000n;
     return [x < 0 ? -m : m, (e === 0 ? 1 : e) - 1075];
   };
+  // (a NaN with its sign and payload, quiet)
+  const quiet = (x: number): number => {
+    bitsF[0] = x;
+    bitsI[0] |= 0x8000000000000n;
+    return bitsF[0];
+  };
   const fmaOf = (x: number, y: number, z: number): number => {
-    // (a zero product, an infinity or a NaN: no rounding of the product to avoid)
+    // (of several NaNs y's, then x's, then z's: what CPython's gives on x86-64, whose instruction chooses so)
+    for (const v of [y, x, z]) if (Number.isNaN(v)) return quiet(v);
+    // (a zero product or an infinity: no rounding of the product to avoid)
     if (x === 0 || y === 0 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return Number.isFinite(x) && Number.isFinite(y) ? (Number.isFinite(z) ? x * y + z : z) : x * y + z;
     const [mx, ex] = parts(x), [my, ey] = parts(y), [mz, ez] = parts(z);
     const ep = ex + ey, e = z === 0 ? ep : Math.min(ep, ez);

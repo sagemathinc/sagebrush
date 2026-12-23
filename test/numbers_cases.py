@@ -32,3 +32,15 @@ for i in range(300):
     z = random.choice([-1, 1]) * x * y * random.choice([1, 0.5, 2**-53, 1 + 2**-52])
     bad += math.fma(x, y, z) != float(Fraction(x) * Fraction(y) + Fraction(z))
 print("bad", bad)
+# NaNs by their bits: y's first, then x's, then z's, each quiet
+import struct
+bits = ["7ff8000000000000", "fff8000000000000", "7ff0000000000001", "fff0000000000002", "7ff8000000000abc", "7ff0000000000000", "fff0000000000000", "0000000000000000", "3ff0000000000000", "c000000000000000"]
+vals = [struct.unpack(">d", bytes.fromhex(b))[0] for b in bits]
+for i, x in enumerate(vals):
+    for y in vals:
+        row = []
+        for z in vals:
+            try: row.append(struct.pack(">d", math.fma(x, y, z)).hex())
+            except ValueError as e: row.append(str(e))
+        print(i, *row)
+print(math.copysign(1.0, math.fma(math.nan, 1.0, -math.nan)), math.copysign(1.0, math.fma(-math.nan, 1.0, math.nan)))
