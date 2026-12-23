@@ -34,6 +34,26 @@ _PREFER_SUBMODULE = {"sage"} | {"sage." + p for p in (
 _EXPLICIT = {"sage.manifolds.operators": ["grad", "div", "curl", "laplacian"]}
 
 
+# Names of an interactive session that few modules have, as in Sage: any other
+# `from sage.x import *` leaves the user's own i, reset and restore alone.
+_SESSION_HOMES = ("sage.all", "sage.all_cmdline", "sage.misc.benchmark", "sage.repl.ipython_kernel.all_jupyter")
+_HOMES = {
+    "i": _SESSION_HOMES,
+    "reset": _SESSION_HOMES + ("sage.misc.all", "sage.misc.reset"),
+    "restore": _SESSION_HOMES + ("sage.misc.all", "sage.misc.reset"),
+}
+
+# Modules of Sage that have an i of their own, an int.
+_OWN = {"sage.structure.factory": {"i": 1}, "sage.rings.number_field.totallyreal_data": {"i": 46}}
+
+
+def _gives(module, name):
+    """Whether a sage.* module has this public name of the Sage layer, or a
+    submodule or a value of its own in its place (_HOMES, _OWN)."""
+    return (name not in _HOMES or module in _HOMES[name] or name in _OWN.get(module, ())
+            or (module in _PREFER_SUBMODULE and _child_exists(module, name)))
+
+
 def _source_of(name):
     """The Sage-layer module whose attribute `name` a sage.* module gives, as
     the name index records it (the session's names, then the names only Sage's
@@ -93,7 +113,8 @@ class _SageModule(types.ModuleType):
             # the Sage layer, so the whole layer is imported then, not before
             # (the root package has no name sage, as Sage's: its star import
             # leaves it out)
-            self.__all__ = [n for n in _star_names() if n != "sage" or self.__name__ != "sage"]
+            self.__all__ = [n for n in _star_names() if (n != "sage" or self.__name__ != "sage")
+                            and _gives(self.__name__, n)]
             return self.__all__
         if name.startswith("__"):
             raise AttributeError(name)
@@ -108,7 +129,9 @@ class _SageModule(types.ModuleType):
         if (name.islower() and name != "all" and self.__name__ in _PREFER_SUBMODULE
                 and _child_exists(self.__name__, name)):
             return self._submodule(name)
-        if not name.startswith("_"):
+        if name in _OWN.get(self.__name__, ()):
+            return _OWN[self.__name__][name]
+        if not name.startswith("_") and _gives(self.__name__, name):
             src = _source_of(name)
             if src is not None:
                 return getattr(sys.modules.get(src) or __import__(src), name)
