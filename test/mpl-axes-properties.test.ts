@@ -655,3 +655,23 @@ a[0, 0].errorbar([1, 2], [1, 2], yerr=1); a[0, 0].fill_between([1, 2], [1, 2]); 
 print(seen())`);
   assert.deepEqual(out.trimEnd().split("\n").slice(-2), ["[]", "['_axes_props', '_errorbar', '_fill_between', '_quiver']"]);
 });
+
+test("autoscale(False) keeps the view last resolved, data added since not in it, as Matplotlib's (#7354)", () => {
+  const mpl = (body: string) => run("import matplotlib.pyplot as plt\nr = lambda t: tuple(round(float(v), 6) for v in t)\n" + body).trimEnd();
+  // (the issue's rows: a shared x axis, its other Axes' limits set with emit=False in between)
+  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\nb.plot([0, 5], [0, 5])\nb.get_xlim()\na.set_xlim(1, 2, emit=False)\nb.plot([1, 10], [1, 5])\nb.autoscale(False, axis='x')\nprint(r(b.get_xlim()), r(a.get_xlim()))"), "(-0.25, 5.25) (1.0, 2.0)");
+  // (no read since the data came: Matplotlib keeps the view never resolved)
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False)\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(0.0, 1.0) (0.0, 1.0)");
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.autoscale(False, axis='x')\na.plot([1, 10], [1, 20])\nprint(r(a.get_xlim()), r(a.get_ylim()))"), "(0.0, 1.0) (-1.0, 21.0)");
+  // (a view set (auto=True) or expanded by ticks, then read)
+  assert.equal(mpl("a = plt.subplots()[1]\na.set_xlim(2, 4, auto=True)\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(2.0, 4.0)");
+  assert.equal(mpl("a = plt.subplots()[1]\na.set_xticks([-2, 2])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(-2.0, 2.0)");
+  // (tight margins pending when the view was read)
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.get_xlim()\na.autoscale(tight=True)\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(-0.25, 5.25)");
+  // (an image's view read)
+  assert.equal(mpl("a = plt.subplots()[1]\na.plot([0, 5], [0, 5])\na.imshow([[1, 2], [3, 4]])\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(-0.5, 1.5)");
+  // (both Axes sharing x turned off, the second one's data pending)
+  assert.equal(mpl("_, (a, b) = plt.subplots(2, sharex=True)\na.plot([0, 5], [0, 5])\na.get_xlim()\nb.plot([1, 10], [1, 10])\na.autoscale(False, 'x')\nb.autoscale(False, 'x')\nprint(r(a.get_xlim()), r(b.get_xlim()))"), "(-0.25, 5.25) (-0.25, 5.25)");
+  // (an inverted axis made logarithmic, then read)
+  assert.equal(mpl("a = plt.subplots()[1]\na.invert_xaxis()\na.set_xscale('log')\na.get_xlim()\na.plot([1, 10], [1, 10])\na.autoscale(False)\nprint(r(a.get_xlim()))"), "(1.0, 0.0)");
+});
