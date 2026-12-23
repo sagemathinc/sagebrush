@@ -463,13 +463,24 @@
 :where(.sbb, .sbb-layer) [data-sbb=sharebtn] svg { width: 14px; height: 14px; }
 /* (on a phone, the top bar's one line with room for its title: no Share button, since what it offers is File ▸ Download
    ▸ HTML, there too; the name a size down) */
-@media (max-width: 600px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } [data-sbb=home] { font-size: 17px; } }
-/* (a narrow phone, below 460 px: the bar fits the window, the account at its right end whole. Sagebrush is its S, a
+@media (max-width: 600px) { [data-sbb=home] { font-size: 17px; } }
+/* (up to 660 px, not 600: with Share the plain bar, signed out, is about 613 px in a wide system font) */
+@media (max-width: 659.98px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } }
+/* (a bar with a page menu or a paused board's Run, up to 960 px: its labels short, as on a phone, else its account ends
+   past the window's edge, on a tablet held upright too: paused, with pages and signed out, it is 850 px wide and the
+   page's name) */
+@media (max-width: 959.98px) {
+  [data-sbb=top]:has([data-sbb=pages]:not([hidden]), [data-sbb=runpaused]:not([hidden])) :is(.sbb-wide, [data-sbb=edit] .lbl, [data-sbb=pgprev], [data-sbb=pgnext], [data-sbb=help]) { display: none; }
+}
+/* (the page menu, as wide as its longest page's name, gives way before anything else in the bar) */
+[data-sbb=top] > [data-sbb=pages] { flex: 0 1000 auto; min-width: 48px; }
+[data-sbb=pages] > [data-sbb=pgsel] { flex: 0 1 auto; min-width: 0; }
+/* (a narrow window, below 560 px: the bar fits the window, the account at its right end whole. Sagebrush is its S, a
    44-px target still; ⤢ is in ⋯, Show everything (0); the paused board's Run is ▶ Run, its name still the whole
-   "Run this board's code". Wider, none of this shows. Not 400: the wide bar of the default board, signed out, is
-   about 420 px at its narrowest (435 in DejaVu Sans), so from 400 px its Sign in went past the window's edge) */
+   "Run this board's code". Wider, none of this shows. Not 460: the bar
+   of a paused board with pages, signed out, needs about 550 px, and its Sign in went past the window's edge (#10720)) */
 :where(.sbb, .sbb-layer) .menu .sbb-narrow, :where(.sbb, .sbb-layer) .menu .sbb-pagelist { display: none; }
-@media (max-width: 459.98px) {
+@media (max-width: 559.98px) {
   [data-sbb=top] { gap: 3px; padding-right: 8px; }
   .sbb-wide { display: none; }
   [data-sbb=home] { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 44px; min-height: 44px; margin: -6px 0; }
@@ -497,6 +508,12 @@
   [data-sbb=top] { gap: 2px; }
   [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 5px; padding-right: 5px; }
   [data-sbb=top] .sbacct-in { padding-left: 6px; padding-right: 6px; }
+}
+/* (the board being renamed: up to 1100 px the bar is its name's, else hidden or without room beside a page menu or Run) */
+[data-sbb=top] > [data-sbb=title]:has(> input) { min-width: 200px; }
+@media (max-width: 1099.98px) {
+  [data-sbb=top]:has(> [data-sbb=title] > input) > :not([data-sbb=home], [data-sbb=title]) { display: none !important; }
+  [data-sbb=top] > [data-sbb=title]:has(> input) { display: block !important; }
 }
 /* (below 310 px, the paused board's ▶ Run is ▶ alone, its name still the whole "Run this board's code", and the bar's
    buttons a pixel closer, each still a 24-px target at least (WCAG 2.2's 2.5.8): the bar paused and signed out is
