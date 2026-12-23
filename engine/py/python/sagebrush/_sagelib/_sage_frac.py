@@ -244,6 +244,13 @@ def _fraction_meet(a, b, R, op, reverse):
         return a, None
 
 
+def _inexact_ring(x):
+    """The field of the real or complex number x (RDF or CDF for a Python one), None for anything else."""
+    if isinstance(x, (float, complex)) or type(x).__name__ in ("RealNumberMP", "ComplexNumberMP"):
+        return x.parent() if hasattr(x, "parent") else _sa().CDF if isinstance(x, complex) else _sa().RDF
+    return None
+
+
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
@@ -252,6 +259,18 @@ def _pair(a, b, op, reverse=False):
         m = _fraction_meet(a, b, R, op, reverse)
         if m is not None:
             return m
+    if fraction and type(a._num).__name__ == "PolynomialInexact":
+        p = b._num if isinstance(b, FractionFieldElement) else b
+        kind = type(p).__name__
+        if kind in _UNIVARIATE + ("PolynomialInexact",) and (p.parent().variable_name() != R.variable_name() or p.parent().characteristic()) \
+                or kind == "FiniteFieldElement" or kind.startswith("IntegerMod"):
+            return a, None
+    if fraction and type(a._num).__name__ == "Polynomial":
+        F = _inexact_ring(b)
+        if F is not None:
+            # (a real or complex number and a fraction over ZZ or QQ meet in the fractions over its field)
+            P = F[R.variable_name()]
+            return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
     if fraction and type(b).__name__ in ("NumberFieldElement", "_RelativeElement"):
         K, k = b.parent(), R.base_ring()
         if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ == "_RelativeElement" and k is K.base_field():
