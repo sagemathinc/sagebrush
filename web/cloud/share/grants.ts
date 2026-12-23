@@ -8,10 +8,11 @@
 //   GET  /api/admin/grants?account=<id>   { grants, audit }
 //
 // An admin request needs, in order: one of the three routes (anything else under /api/admin/ is the router's 404); a
-// live session; its account in SAGEBRUSH_ADMINS (parsed exactly, adminSet); a re-authentication of that very session
-// within ADMIN_REAUTH_MS (sessions.reauth_ms, a forced AuthKit sign-in); and for a write, POST, same-origin, JSON, at
+// live session; a re-authentication of that very session within 5 minutes (auth/sensitive.ts, admin.grants and
+// admin.classes); its account in SAGEBRUSH_ADMINS (parsed exactly, adminSet); and for a write, POST, same-origin, JSON, at
 // most ADMIN_BODY_MAX bytes, a valid request, and then ADMIN_RATE.  Every refusal writes nothing (not even a rate hit)
 // and says nothing about who is an admin; an exact retry of a made grant writes nothing either.
+import { requireFresh } from "../auth/sensitive.ts";
 import type { D1 } from "./server.ts";
 
 /** A grant's storage cap and longest window, as the migration's CHECKs (seconds). */
@@ -20,8 +21,7 @@ export const GRANT_STORAGE_MAX = 1099511627776;
  * one storage budget in sharing and sync */
 export const FREE_STORAGE_BYTES = 256 * 1024 * 1024;
 export const GRANT_WINDOW_MAX_S = 2 * 365 * 86400;
-/** How fresh an admin's re-authentication must be (ms), and an admin's writes per minute. */
-export const ADMIN_REAUTH_MS = 300_000;
+/** An admin's writes per minute. */
 export const ADMIN_RATE = Object.freeze({ limit: 30, windowS: 60 });
 export const ADMIN_BODY_MAX = 4096;
 
@@ -89,8 +89,9 @@ export async function entitlements(db: D1, account: string, t: number): Promise<
   }
 }
 
-/** The admin's session, as the mounting code resolves it: the account, and its re-authentication (ms) or null. */
-export type AdminSession = { kind: "ok"; id: string; session: string; reauthMs: number | null } | { kind: "none" } | { kind: "unavailable" };
+/** The admin's session, as the mounting code resolves it: the account, its re-authentication (ms) or null, and the end
+ * of its fresh-auth grant (ms) or null. */
+export type AdminSession = { kind: "ok"; id: string; session: string; reauthMs: number | null; freshUntil: number | null } | { kind: "none" } | { kind: "unavailable" };
 /** The acting admin: the account and the token hash of the session it was checked with. */
 export type Actor = { id: string; session: string };
 /** SQL: the actor's own session still exists, hasn't expired AT THE WRITE (unixepoch(), D1's clock as the statement
@@ -115,8 +116,9 @@ export interface AdminDeps {
 
 const HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 export const json = (status: number, v: unknown) => new Response(JSON.stringify(v), { status, headers: HEADERS });
-/** the one refusal for "not an admin" and for a stale or missing re-authentication alike: nothing about who is one */
-const forbidden = () => json(403, { error: "admin only", reauth: "/auth/login?reauth=1" });
+/** the refusal of an account that isn't an admin's (its re-authentication is checked first, so a stale one is told the
+ * same thing whether or not it is an admin's) */
+const forbidden = () => json(403, { error: "admin only" });
 const GRANT_COLS = "id, account_id, storage_bytes, private_links, remote, gpu, seats, valid_from, valid_until, source, source_ref, note, created_at, created_by, revoked_at, revoked_by, revoke_reason";
 
 export function newGrantId(): string {
@@ -154,8 +156,9 @@ export async function handleGrantsAdmin(req: Request, url: URL, db: D1, adminsRa
 
 /**
  * Steps 1 to 4 of every admin route (the grant routes here, the class routes in classes.ts), in order: a live session,
- * the exact allow-list, a fresh re-authentication of that very session, and for a write, same-origin.  The actor and
- * the clock in seconds, or the refusal.
+ * a fresh re-authentication of that very session, the exact allow-list, and for a write, same-origin.  The actor and
+ * the clock in seconds, or the refusal.  Freshness comes before the allow-list so that its refusal says nothing about
+ * who is an admin: every signed-in account gets it alike.
  */
 export async function adminGate(req: Request, adminsRaw: string | undefined, deps: AdminDeps, write: boolean): Promise<{ actor: Actor; tS: number } | Response> {
   // 1. a live session
@@ -163,13 +166,14 @@ export async function adminGate(req: Request, adminsRaw: string | undefined, dep
   try { s = await deps.session(req); } catch { return json(503, { error: "sign-in can't be checked right now" }); }
   if (s.kind === "unavailable") return json(503, { error: "sign-in can't be checked right now" });
   if (s.kind !== "ok") return json(401, { error: "sign in first" });
-  // 2. the allow-list, exactly
+  // 2. a fresh re-authentication of this very session
+  const t = deps.now();
+  const stale = requireFresh(req.method, new URL(req.url).pathname, s, t);
+  if (stale) return stale;
+  // 3. the allow-list, exactly
   const { admins, why } = adminSet(adminsRaw);
   if (why) console.log(why);
   if (!admins.has(s.id)) return forbidden();
-  // 3. a fresh re-authentication of this very session
-  const t = deps.now();
-  if (s.reauthMs === null || !Number.isSafeInteger(s.reauthMs) || !(t - s.reauthMs <= ADMIN_REAUTH_MS)) return forbidden();
   const tS = Math.floor(t / 1000);
   // 4. a write: from this site's own pages
   if (write && !deps.sameSite(req)) return json(403, { error: "cross-site request" });
