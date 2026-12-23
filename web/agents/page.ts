@@ -18,6 +18,8 @@
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
 import "../workspace/pair-link";
+// (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
+import "./page/hosts";
 import "../workspace/space-gate";
 import "../board/blocks";
 import "../markdown";
@@ -63,7 +65,7 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftFits, draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
@@ -279,17 +281,7 @@ addEventListener("keydown", (e) => {
 
 // (a turn that was running when the page closed can't go on: it ends interrupted; the next UI: not one another tab of
 //  this browser is running now, which is left to it)
-{ const elsewhere = chatStore?.liveElsewhere();
-  // (the next UI: a message that waited its turn as the page went is back in its chat's box, before what's there, once)
-  session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined, !uiNext() ? undefined : (t, texts) => {
-    const have = draftOf === t.id ? editor.value : draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "", text = [...texts.filter((x) => !`\n\n${have}\n\n`.includes(`\n\n${x}\n\n`)), ...(have.trim() ? [have] : [])].join("\n\n");
-    if (text === have) return true;
-    // (too long for a draft to be kept: the words stay in the chat, marked as not sent)
-    if (!draftFits(text)) return false;
-    if (draftOf === t.id) editor.value = text;
-    putDraft(t.id, text, true);
-    return true;
-  }); }
+{ const elsewhere = chatStore?.liveElsewhere(); session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined); }
 // (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
 if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });
 // (A14: a reload record of this page waiting for its restore says this page was connected: no demo, even before the

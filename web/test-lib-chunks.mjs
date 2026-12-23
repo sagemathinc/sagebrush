@@ -136,6 +136,16 @@ for (const family of ["arguments", "arrays", "text", "fileio"]) {
 }
 const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }, { py: rec({}), matlab: rec({ "py|_matlab": mod("_matlab.py"), "py|_matlab_lu": mod("_matlab_lu.py") }) }, "b");
 ok(luRec.manifest.files["_matlab_lu.py"] === "matlab", "a start that compiled _matlab_lu keeps it in its own group (the recordings first)");
+// (scipy.interpolate with _bsplines and _fitpack: mod-scipy-interpolate; root's and least_squares' solvers, _minpack
+// and _lsq: mod-scipy-minpack; sources only, fetched by no start; scipy's other files stay in mod-scipy)
+const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "" },
+  { py: rec({ "py|core": mod("core.py") }) }, "b");
+for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]]]) {
+  const c = spi.manifest.chunks[group];
+  ok(c?.src && !c.pre && Object.values(spi.manifest.modes).every((g) => !g.includes(group)), group + ": sources only, and no mode's start fetches it");
+  ok(JSON.stringify(Object.keys(JSON.parse(spi.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));
+}
+ok(spi.manifest.files["scipy/_lsq_extra.py"] === "mod-scipy" && spi.manifest.files["scipy/__init__.py"] === "mod-scipy" && spi.manifest.files["scipy/optimize.py"] === "mod-scipy-optimize", "a name that only starts alike stays in mod-scipy: " + JSON.stringify(spi.manifest.files));
 // (live data, fredapi, yfinance and their bridge _sbdata_live, is one group, mod-live-data: three top-level
 // names, let through the clash check on purpose; a name that only starts alike stays in its own mod- group)
 const ld = libChunks({ "core.py": "", "fredapi.py": "F = 1\n", "yfinance.py": "Y = 1\n", "_sbdata_live.py": "S = 1\n", "fredapi_extra.py": "" }, { py: rec({ "py|core": mod("core.py") }) }, "b");
@@ -169,9 +179,10 @@ const fb = libChunks({ "core.py": "", "_magma.py": "", "_sage_ffmat.py": "M = 1\
 ok(fb.manifest.files["_sage_ffmat.py"] === "mod-sage-ffmat" && fb.manifest.files["_sage_ffmat_bin.py"] === "mod-sage-ffmat-bin", "_sage_ffmat: mod-sage-ffmat, _sage_ffmat_bin: mod-sage-ffmat-bin: " + JSON.stringify(fb.manifest.files));
 ok(fb.manifest.chunks["mod-sage-ffmat-bin"]?.src && !fb.manifest.chunks["mod-sage-ffmat-bin"].pre && Object.values(fb.manifest.modes).every((g) => !g.includes("mod-sage-ffmat-bin")), "mod-sage-ffmat-bin: sources only, and no mode's start fetches it");
 // (web/build.ts's ff recording, no mode's start: _sage_ff has its compiled code though no mode fetches it at its start,
-// and _sage_ffmat and _sage_ffsub (DEPS: _sage_ff) keep groups of their own, sources only)
-const lz = libChunks({ "core.py": "", "_magma.py": "", "_sage_frac.py": "", "_sage_ff.py": "F = 1\n", "_sage_ffmat.py": "", "_sage_ffsub.py": "" },
-  { py: rec({ "py|core": mod("core.py") }), magma: rec({ "py|core": mod("core.py"), "py|_magma": mod("_magma.py"), "py|_sage_frac": mod("_sage_frac.py") }), ff: rec({ "py|core": mod("core.py"), "py|_sage_ff": mod("_sage_ff.py") }) }, "b");
+// and _sage_ffmat (DEPS: _sage_ff, and _sage_matrix, which the starts of Sage and Magma load) and _sage_ffsub (DEPS:
+// _sage_ff) keep groups of their own, sources only)
+const lz = libChunks({ "core.py": "", "_magma.py": "", "_sage_frac.py": "", "_sage_matrix.py": "", "_sage_ff.py": "F = 1\n", "_sage_ffmat.py": "", "_sage_ffsub.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), magma: rec({ "py|core": mod("core.py"), "py|_magma": mod("_magma.py"), "py|_sage_frac": mod("_sage_frac.py"), "py|_sage_matrix": mod("_sage_matrix.py") }), ff: rec({ "py|core": mod("core.py"), "py|_sage_ff": mod("_sage_ff.py") }) }, "b");
 ok(lz.manifest.files["_sage_ff.py"] === "mod-sage-ff" && lz.manifest.chunks["mod-sage-ff"].pre && !Object.values(lz.manifest.modes).flat().includes("mod-sage-ff"), "a module recorded apart from the modes' starts has its compiled code, and no mode's start fetches it: " + JSON.stringify(lz.manifest.modes));
 ok(["ffmat", "ffsub"].every((x) => lz.manifest.files[`_sage_${x}.py`] === `mod-sage-${x}` && !lz.manifest.chunks[`mod-sage-${x}`].pre), "_sage_ffmat and _sage_ffsub: groups of their own, sources only: " + JSON.stringify(lz.manifest.files));
 // (Rill's routing, design/rill.md §6.1 and §6.5: Rill's start is checked last, so a file another start uses stays in
