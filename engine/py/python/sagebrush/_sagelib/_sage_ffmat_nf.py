@@ -241,6 +241,9 @@ def _beside_scalar(A, o):
     or where they do not meet."""
     sa = _sa()
     S = sa.RDF if type(o) is float else sa.CDF if type(o) is complex else _scalar_parent(o)
+    import _sage_matrix as sm
+    if sm._polynomial_scalar(o) and _nf_ring(A._base):
+        return sm._loose_matrix(A._rows, A.ncols())
     if S is None or _ring_class(S) not in ("SR", "num"):
         return None
     P = _matrix_ring(A._base, S, "*")

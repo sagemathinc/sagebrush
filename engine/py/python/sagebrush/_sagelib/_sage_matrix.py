@@ -477,7 +477,7 @@ class Vector(list):
         L = self._nf_lift(other)
         if L is not None:
             return L * other
-        R = _strict_scalar_ring(self.base_ring(), other)
+        R = _strict_scalar_ring(self.base_ring(), other, self)
         if R is not None:
             return _sa().vector(R, list(self)) * other
         if _is_ffvector(other):
@@ -520,7 +520,7 @@ class Vector(list):
             return L * other
         # (list * vector: the list repeated by each entry; Sage's TypeError)
         _no_sequence(other, self, "*")
-        R = _strict_scalar_ring(self.base_ring(), other)
+        R = _strict_scalar_ring(self.base_ring(), other, self)
         if R is not None:
             return other * _sa().vector(R, list(self))
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
@@ -542,7 +542,7 @@ class Vector(list):
             return L * ~other
         if self._ring is not None and self._ring is _sa().SR:
             other = _ffmat()._sr_entry(other)
-        R = _strict_scalar_ring(self.base_ring(), other)
+        R = _strict_scalar_ring(self.base_ring(), other, self)
         if R is not None:
             return _sa().vector(R, list(self)) / other
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
@@ -870,7 +870,16 @@ def _no_sequence(u, v, op):
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, P(u), P(v)))
 
 
-def _strict_scalar_ring(base, s):
+def _polynomial_scalar(c):
+    """Whether c is a scalar of a ring whose matrices keep their entries as
+    they are (a polynomial, a rational function)."""
+    if isinstance(c, (int, _F, float, complex, str)) or c is None or type(c).__name__ in ("Rational", "Expression"):
+        return False
+    P = getattr(c, "parent", None)
+    return callable(P) and hasattr(P(), "gen") and hasattr(P(), "base_ring") and _ffmat()._ring_class(P()) is None
+
+
+def _strict_scalar_ring(base, s, holder=None):
     """The ring where a vector or matrix over ZZ or QQ (base) meets the
     scalar s when s is an element of GF(q), Z/n, a number field, AA or
     QQbar: Sage's coercion (_sage_ffmat._vector_pushout), so that
@@ -882,6 +891,9 @@ def _strict_scalar_ring(base, s):
     f = _ffmat()
     P = f._scalar_parent(s)
     if P is None or f._ring_class(P) not in ("mod", "nf", "AA", "QQbar"):
+        return None
+    if base is sa.SR and holder is not None and f._nf()._loose(holder):
+        # (its entries' ring isn't recorded: polynomials times GF(7)(3))
         return None
     if base is sa.SR:
         # (SR meets no GF(q) or Z/n, nor a number field without an
@@ -2256,7 +2268,7 @@ class Matrix:
             return L * ((_inexact_parent(other) or _number_field_of(other))(1) / other)
         if self._base is _sa().SR:
             other = _ffmat()._sr_entry(other)
-        R = _strict_scalar_ring(self._base, other)
+        R = _strict_scalar_ring(self._base, other, self)
         if R is not None:
             return self.change_ring(R) / other
         if isinstance(other, bool):
@@ -2320,6 +2332,26 @@ class Matrix:
             raise ValueError("matrix equation has no solutions") from None
         return other * inv
 
+    def _scaled(self, rows, c):
+        """The matrix of rows, this one's times the scalar c: over this
+        ring, QQ or SR; for a polynomial c its entries as they are (the
+        product was labelled as over QQ, and x*identity_matrix(2) - A, A
+        over a number field, read its x as the field's generator).
+
+        TESTS::
+
+            sage: K.<s> = QuadraticField(2); x = polygen(QQ); A = matrix([[s, 1], [2, 1/2]])
+            sage: (x*identity_matrix(2) - A).det(), A*x, x - A
+            (
+                                             [  s*x     x]  [  x - s      -1]
+            x^2 + (-s - 1/2)*x + 1/2*s - 2, [  2*x 1/2*x], [     -2 x - 1/2]
+            )
+        """
+        if _polynomial_scalar(c):
+            return _loose_matrix(rows, self.ncols())
+        base = self._base if isinstance(c, int) else _sa().SR if self._base is _sa().SR or hasattr(c, "_s") else _sa().QQ
+        return Matrix(base, rows, self.ncols())
+
     def _scalar_matrix(self, c, op):
         """c times the identity, for M + c, c - M and the like (Sage reads
         a scalar as that multiple of the identity of a square matrix; 0 is
@@ -2370,7 +2402,7 @@ class Matrix:
         f = self._finite(other, "+")
         if f is not None:
             return f + other
-        if isinstance(other, (int, _F)) or _is_sr_scalar(other):
+        if isinstance(other, (int, _F)) or _is_sr_scalar(other) or _polynomial_scalar(other):
             return self + self._scalar_matrix(int(other) if isinstance(other, bool) else other, "+")
         if not isinstance(other, Matrix):
             return NotImplemented
@@ -2382,7 +2414,7 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             return other + L
-        if isinstance(other, (int, _F)) or _is_sr_scalar(other):
+        if isinstance(other, (int, _F)) or _is_sr_scalar(other) or _polynomial_scalar(other):
             return self._scalar_matrix(int(other) if isinstance(other, bool) else other, "+") + self
         return NotImplemented
 
@@ -2397,7 +2429,7 @@ class Matrix:
         f = self._finite(other, "-")
         if f is not None:
             return f - other
-        if isinstance(other, (int, _F)) or _is_sr_scalar(other):
+        if isinstance(other, (int, _F)) or _is_sr_scalar(other) or _polynomial_scalar(other):
             return self - self._scalar_matrix(int(other) if isinstance(other, bool) else other, "-")
         if not isinstance(other, Matrix):
             return NotImplemented
@@ -2409,7 +2441,7 @@ class Matrix:
         L = self._inexact_lift(other)
         if L is not None:
             return other - L
-        if isinstance(other, (int, _F)) or _is_sr_scalar(other):
+        if isinstance(other, (int, _F)) or _is_sr_scalar(other) or _polynomial_scalar(other):
             return self._scalar_matrix(int(other) if isinstance(other, bool) else other, "-") - self
         return NotImplemented
 
@@ -2469,12 +2501,11 @@ class Matrix:
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
-        R = _strict_scalar_ring(self._base, other)
+        R = _strict_scalar_ring(self._base, other, self)
         if R is not None:
             # (over the ring where the two meet: M * GF(5)(3) was over QQ)
             return self.change_ring(R) * other
-        base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
-        return Matrix(base, [[a * other for a in r] for r in self._rows], self.ncols())
+        return self._scaled([[a * other for a in r] for r in self._rows], other)
 
     def __rmul__(self, other):
         other = self._sr_number(other)
@@ -2483,11 +2514,10 @@ class Matrix:
             return other * L
         if isinstance(other, (list, tuple)):
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
-        R = _strict_scalar_ring(self._base, other)
+        R = _strict_scalar_ring(self._base, other, self)
         if R is not None:
             return other * self.change_ring(R)
-        base = self._base if isinstance(other, int) else _sa().SR if self._base is _sa().SR or hasattr(other, "_s") else _sa().QQ
-        return Matrix(base, [[other * a for a in r] for r in self._rows], self.ncols())
+        return self._scaled([[other * a for a in r] for r in self._rows], other)
 
     def __xor__(self, other):
         # plain Python (sagebrush.sage under CPython): ^ is xor, with the
@@ -6003,6 +6033,13 @@ def _ff_block_matrix(grid, heights, row_widths, ncols, base):
     return FFMatrix(base, rows, ncols)
 
 
+def _block_lines(m, heights, widths):
+    """m subdivided between blocks of these heights and widths."""
+    from itertools import accumulate
+    m._subdiv = list(accumulate(heights[:-1])), list(accumulate(widths[:-1]))
+    return m
+
+
 def block_matrix(*args, **kwds):
     """The matrix made of blocks: block_matrix(nrows, ncols, blocks),
     block_matrix([[A, B], [C, D]]); 0 and other scalars stand for multiples
@@ -6244,7 +6281,8 @@ def block_matrix(*args, **kwds):
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
             base = j
     if base is not None and _field_base(base):
-        return _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
+        m = _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
+        return _block_lines(m, heights, widths) if subdivide else m
     if base is None and any(is_m(b) and b._base is sa.SR for r in grid for b in r) and not any(_is_sr_scalar(b) for r in grid for b in r):
         base = sa.SR
     if base is None:
@@ -6256,17 +6294,7 @@ def block_matrix(*args, **kwds):
         for t in range(heights[i]):
             rows.append([x for b in bs for x in b._rows[t]])
     m = Matrix(base, rows, total)
-    if subdivide:
-        rc, cc, acc = [], [], 0
-        for h in heights[:-1]:
-            acc += h
-            rc.append(acc)
-        acc = 0
-        for w in widths[:-1]:
-            acc += w
-            cc.append(acc)
-        m._subdiv = (rc, cc)
-    return m
+    return _block_lines(m, heights, widths) if subdivide else m
 
 
 def block_diagonal_matrix(*blocks, **kwds):

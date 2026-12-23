@@ -612,6 +612,9 @@ class Polynomial_nf:
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
+        if isinstance(b, (list, tuple)) or type(b).__name__ in ("Vector", "FFVector"):
+            # (the field converts a list or a vector as an element's coordinates: x*vector([1, 1]) was (s + 1)*x)
+            return None
         if isinstance(b, Polynomial_nf):
             if b._ring is R or b._ring == R:
                 return b

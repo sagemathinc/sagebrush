@@ -1,0 +1,156 @@
+x^2 + (-s - 1/2)*x + 1/2*s - 2 | z^2 + (-s - 1/2)*z + 1/2*s - 2 | x^2 + (-s - 1/2)*x + 1/2*s - 2 | x^2 + (-s - 1/2)*x + 1/2*s - 2
+x^2 - 9/2*x - 1
+x A p*M [s*x, x, 2*x, 1/2*x]
+x A M*p [s*x, x, 2*x, 1/2*x]
+x A p - M [x - s, -1, -2, x - 1/2]
+x A M + p [x + s, 1, 2, x + 1/2]
+x A p*I - M [x - s, -1, -2, x - 1/2]
+x A M*(p*I) [s*x, x, 2*x, 1/2*x]
+x A augment [x, 0, s, 1, 0, x, 2, 1/2]
+x A stack [s, 1, 2, 1/2, x, 0, 0, x]
+x A diagonal [x - s, -1, -2, x - 1/2]
+x A M*vector (s*x + 1, 2*x + 1/2)
+x A p*row (s*x, x)
+x Q p*M [1/2*x, x, 3*x, 4*x]
+x Q M*p [1/2*x, x, 3*x, 4*x]
+x Q p - M [x - 1/2, -1, -3, x - 4]
+x Q M + p [x + 1/2, 1, 3, x + 4]
+x Q p*I - M [x - 1/2, -1, -3, x - 4]
+x Q M*(p*I) [1/2*x, x, 3*x, 4*x]
+x Q augment [x, 0, 1/2, 1, 0, x, 3, 4]
+x Q stack [1/2, 1, 3, 4, x, 0, 0, x]
+x Q diagonal [x - 1/2, -1, -3, x - 4]
+x Q M*vector (1/2*x + 1, 3*x + 4)
+x Q p*row (1/2*x, x)
+x Z p*M [x, x, 3*x, 4*x]
+x Z M*p [x, x, 3*x, 4*x]
+x Z p - M [x - 1, -1, -3, x - 4]
+x Z M + p [x + 1, 1, 3, x + 4]
+x Z p*I - M [x - 1, -1, -3, x - 4]
+x Z M*(p*I) [x, x, 3*x, 4*x]
+x Z augment [x, 0, 1, 1, 0, x, 3, 4]
+x Z stack [1, 1, 3, 4, x, 0, 0, x]
+x Z diagonal [x - 1, -1, -3, x - 4]
+x Z M*vector (x + 1, 3*x + 4)
+x Z p*row (x, x)
+z A p*M [s*z, z, 2*z, 1/2*z]
+z A M*p [s*z, z, 2*z, 1/2*z]
+z A p - M [z - s, -1, -2, z - 1/2]
+z A M + p [z + s, 1, 2, z + 1/2]
+z A p*I - M [z - s, -1, -2, z - 1/2]
+z A M*(p*I) [s*z, z, 2*z, 1/2*z]
+z A augment [z, 0, s, 1, 0, z, 2, 1/2]
+z A stack [s, 1, 2, 1/2, z, 0, 0, z]
+z A diagonal [z - s, -1, -2, z - 1/2]
+z A M*vector (s*z + 1, 2*z + 1/2)
+z A p*row (s*z, z)
+z Q p*M [1/2*z, z, 3*z, 4*z]
+z Q M*p [1/2*z, z, 3*z, 4*z]
+z Q p - M [z - 1/2, -1, -3, z - 4]
+z Q M + p [z + 1/2, 1, 3, z + 4]
+z Q p*I - M [z - 1/2, -1, -3, z - 4]
+z Q M*(p*I) [1/2*z, z, 3*z, 4*z]
+z Q augment [z, 0, 1/2, 1, 0, z, 3, 4]
+z Q stack [1/2, 1, 3, 4, z, 0, 0, z]
+z Q diagonal [z - 1/2, -1, -3, z - 4]
+z Q M*vector (1/2*z + 1, 3*z + 4)
+z Q p*row (1/2*z, z)
+z Z p*M [z, z, 3*z, 4*z]
+z Z M*p [z, z, 3*z, 4*z]
+z Z p - M [z - 1, -1, -3, z - 4]
+z Z M + p [z + 1, 1, 3, z + 4]
+z Z p*I - M [z - 1, -1, -3, z - 4]
+z Z M*(p*I) [z, z, 3*z, 4*z]
+z Z augment [z, 0, 1, 1, 0, z, 3, 4]
+z Z stack [1, 1, 3, 4, z, 0, 0, z]
+z Z diagonal [z - 1, -1, -3, z - 4]
+z Z M*vector (z + 1, 3*z + 4)
+z Z p*row (z, z)
+y A p*M [s*x, x, 2*x, 1/2*x]
+y A M*p [s*x, x, 2*x, 1/2*x]
+y A p - M [x - s, -1, -2, x - 1/2]
+y A M + p [x + s, 1, 2, x + 1/2]
+y A p*I - M [x - s, -1, -2, x - 1/2]
+y A M*(p*I) [s*x, x, 2*x, 1/2*x]
+y A augment [x, 0, s, 1, 0, x, 2, 1/2]
+y A stack [s, 1, 2, 1/2, x, 0, 0, x]
+y A diagonal [x - s, -1, -2, x - 1/2]
+y A M*vector (s*x + 1, 2*x + 1/2)
+y A p*row (s*x, x)
+y Q p*M [1/2*x, x, 3*x, 4*x]
+y Q M*p [1/2*x, x, 3*x, 4*x]
+y Q p - M [x - 1/2, -1, -3, x - 4]
+y Q M + p [x + 1/2, 1, 3, x + 4]
+y Q p*I - M [x - 1/2, -1, -3, x - 4]
+y Q M*(p*I) [1/2*x, x, 3*x, 4*x]
+y Q augment [x, 0, 1/2, 1, 0, x, 3, 4]
+y Q stack [1/2, 1, 3, 4, x, 0, 0, x]
+y Q diagonal [x - 1/2, -1, -3, x - 4]
+y Q M*vector (1/2*x + 1, 3*x + 4)
+y Q p*row (1/2*x, x)
+y Z p*M [x, x, 3*x, 4*x]
+y Z M*p [x, x, 3*x, 4*x]
+y Z p - M [x - 1, -1, -3, x - 4]
+y Z M + p [x + 1, 1, 3, x + 4]
+y Z p*I - M [x - 1, -1, -3, x - 4]
+y Z M*(p*I) [x, x, 3*x, 4*x]
+y Z augment [x, 0, 1, 1, 0, x, 3, 4]
+y Z stack [1, 1, 3, 4, x, 0, 0, x]
+y Z diagonal [x - 1, -1, -3, x - 4]
+y Z M*vector (x + 1, 3*x + 4)
+y Z p*row (x, x)
+x*C5 [zeta5*x, x, 0, 2*x]
+det(x*I - C5) x^2 + (-zeta5 - 2)*x + 2*zeta5
+QQ y*v (1/2*x, x)
+QQ y + v TypeError
+QQ v + y TypeError
+QQ y - v TypeError
+QQ y/v TypeError
+QQ y % v TypeError
+QQ y == v False
+ZZ y*v (x, x)
+ZZ y + v TypeError
+ZZ v + y TypeError
+ZZ y - v TypeError
+ZZ y/v TypeError
+ZZ y % v TypeError
+ZZ y == v False
+ZZ^4 y*v (x, 2*x, 3*x, 4*x)
+ZZ^4 y + v TypeError
+ZZ^4 v + y TypeError
+ZZ^4 y - v TypeError
+ZZ^4 y/v TypeError
+ZZ^4 y % v TypeError
+ZZ^4 y == v False
+K y*v (s*x, x)
+K y + v TypeError
+K v + y TypeError
+K y - v TypeError
+K y/v TypeError
+K y % v TypeError
+K y == v False
+list y*v TypeError
+list y + v TypeError
+list v + y TypeError
+list y - v TypeError
+list y/v TypeError
+list y % v TypeError
+list y == v False
+tuple y*v TypeError
+tuple y + v TypeError
+tuple v + y TypeError
+tuple y - v TypeError
+tuple y/v TypeError
+tuple y % v TypeError
+tuple y == v False
+[  s   1|  1   2]
+[  2 1/2|  3   4]
+[  1   2|  s   1]
+[  3   4|  2 1/2]
+[  s   1|  1   0]
+[  2 1/2|  0   1]
+[-------+-------]
+[  0   0|  s   1]
+[  0   0|  2 1/2]
+[  s   1   1   2]
+[  2 1/2   3   4]
