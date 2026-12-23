@@ -27,7 +27,7 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, MATCH_ATTRS, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched
+from .values import GLOBAL_ENV, MATCH_ATTRS, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -950,7 +950,7 @@ def print_(sess, call, args):
     # (quote and right are None where they aren't given: a data frame's defaults are FALSE and TRUE, a vector's TRUE and
     # FALSE, R 4.5.3)
     v, digits, width, max_print, quote, right, gap = NULL, None, None, None, None, None, 1
-    method = Lang(sym("print.default"), call.args)
+    method = Lang(sym("print.default"), written_args(call))
     # (print(df) alone has nothing to check, and loads nothing)
     if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
         from .tables import frame_print_args
@@ -1015,7 +1015,10 @@ def print_(sess, call, args):
     if quote is not None or right is not None:
         from .tables import check_print_args
         check_print_args(v, quote, right, date, table)
-    print_value(sess, v, digits, width, max_print, gap, quote=quote, right=right)
+    steps = _print(sess, v, digits, width, max_print, gap, quote, args, right)
+    if steps is not None:
+        from .printing import called
+        return called(sess, call, v, steps)
     sess.visible = False
     return v
 
@@ -1077,13 +1080,29 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, right=None):
+def print_value(sess, v, digits=None, width=None, right=None):
+    """Print v, by the user's own print method for its class, if there is one."""
+    steps = _print(sess, v, digits, width, right=right)
+    if steps is not None:
+        from .printing import run
+        run(sess, steps)
+
+
+def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, args=None, right=None):
+    """Print v as print.default() does; or, unless it prints as Rill's own values do, printing.py's generator that
+    does.  args: print()'s own, None for a value whose print method is looked for."""
     from .eval import is_language
     # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
     if sess.s3_methods:
         from .dispatch import print_method
         if print_method(sess, v):
             return
+    attrs = getattr(v, "attrs", None)
+    if attrs and not attrs.keys() <= PLAIN_ATTRS and ("class" not in attrs or user_marked(v)):
+        from .printing import steps
+        found = steps(sess, v, digits, width, max_print, args)
+        if found is not None:
+            return found
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table_class(v) and not (
             # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)
@@ -1174,7 +1193,11 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
         print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
-        _print_list(sess, v, opts, bool(right))
+        if _print_list(sess, v, opts, bool(right)) is not None:
+            if right:
+                raise NotSupported("print(right = TRUE) of this kind of value")
+            from .printing import list_steps
+            return list_steps(sess, v, opts, digits, width, args)
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
@@ -1331,7 +1354,9 @@ def _print_list(sess, v, opts, right=False):
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
-    with the longest tag (§8.5).  right justifies its strings (fmt.print_value).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
+    with the longest tag (§8.5).  right justifies its strings (fmt.print_value).  The walks keep their own stacks
+    (nesting is as deep as the evaluator allows).
+    A list holding a value with a class or an attribute of the user's own isn't printed: that value is returned."""
     write = sess.write_out
     cls = v.attrs.get("class") if v.attrs else None
     if cls is not None and set(v.attrs) == {"names", "class"} and list(cls.data) == ["histogram"]:
@@ -1348,6 +1373,8 @@ def _print_list(sess, v, opts, right=False):
         for i, e in enumerate(x.data):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
+            if getattr(e, "attrs", None) and user_marked(e):
+                return e
             if isinstance(e, RList):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
@@ -1791,6 +1818,8 @@ def _lazy(module, name):
             from .specfn import ENTRIES
         elif module == "binfn":
             from .binfn import ENTRIES
+        elif module == "attrs":
+            from .attrs import ENTRIES
         elif module == "library":
             from .library import ENTRIES
         elif module == "sysenv":
@@ -2897,6 +2926,28 @@ FORMALS["nextn"] = Closure("n", "factors", required=("n",))
 FORMALS["bitwNot"] = Closure("a", required=("a",))
 for _f in ("bitwAnd", "bitwOr", "bitwXor"):
     FORMALS[_f] = Closure("a", "b", required=("a", "b"))
+# (plan80 family 4: structure, attr<-, attributes, attributes<-, class<-, oldClass, oldClass<-, unclass and
+# is.object, attrs.py)
+structure_ = _lazy("attrs", "structure")
+attr_assign_ = _lazy("attrs", "attr<-")
+attributes_ = _lazy("attrs", "attributes")
+attributes_assign_ = _lazy("attrs", "attributes<-")
+class_assign_ = _lazy("attrs", "class<-")
+oldClass_ = _lazy("attrs", "oldClass")
+oldClass_assign_ = _lazy("attrs", "oldClass<-")
+unclass_ = _lazy("attrs", "unclass")
+is_object_ = _lazy("attrs", "is.object")
+BUILTINS["structure"] = structure_
+BUILTINS["attr<-"] = attr_assign_
+BUILTINS["attributes"] = attributes_
+BUILTINS["attributes<-"] = attributes_assign_
+BUILTINS["class<-"] = class_assign_
+BUILTINS["oldClass"] = oldClass_
+BUILTINS["oldClass<-"] = oldClass_assign_
+BUILTINS["unclass"] = unclass_
+BUILTINS["is.object"] = is_object_
+FORMALS["structure"] = Closure(".Data", DOTS, required=(".Data",))
+FORMALS["attributes"] = FORMALS["oldClass"] = FORMALS["unclass"] = FORMALS["is.object"] = Primitive("x")
 FORMALS["sqrt"] = Primitive("x")
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
 FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))

@@ -89,6 +89,9 @@ def forwarded(sess, e, name, data, verb):
         # (..1 alone is that argument, as `...` would hand it over: mutate(d, z = ..1))
         if sess._dots(sess.frame) is None:
             raise RError("'...' used in an incorrect context")
+        if len(sess._dots(sess.frame)) < _dot_index(e.name):
+            # (rlang's own message: "1 elements", where R's ..1 says "1 element", R 4.5.3)
+            raise RError("the ... list contains fewer than %d elements" % _dot_index(e.name))
         dot = sess._dot(e.name, _dot_index(e.name), sess.frame)
         e = dot if isinstance(dot, _Promise) else e
     if name in OPTIONS.get(verb, ()):
