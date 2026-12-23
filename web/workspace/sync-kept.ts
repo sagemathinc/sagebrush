@@ -17,6 +17,7 @@ import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
 import { nameOf, parentOf, splitExt } from "./paths";
 import { IdbStore, bytesHash, openHistoryDb } from "../notebook/stores.js";
+import { readCursor, readSync } from "../notebook/journal-rows.js";
 
 const KEPT = "firstVisit:kept";
 /** What a first visit makes, by its name: its language, and the SHA-256 of its cells' types and texts (madeDigest;
@@ -58,7 +59,7 @@ async function cellsAsMade(doc: { mode?: string; cells?: unknown } | undefined, 
   return (await madeDigest(doc.cells)) === want.sha256;
 }
 /** Whether the notebook at `e` is stored exactly as a first visit made it: its record and its history.  `first`: and its
- * contents never began to sync here (before a reset of this browser's sync, say: the account may have it). */
+ * contents were never sent from here, nor received (before a reset of this browser's sync, say: the account may have it). */
 async function asMade(w: Workspace, e: Entry | undefined, first = false): Promise<boolean> {
   if (!w.main || e?.kind !== "notebook" || !e.ref || e.trashed || e.remote || e.missing) return false;
   const made = keptAt(e);
@@ -75,11 +76,14 @@ async function asMade(w: Workspace, e: Entry | undefined, first = false): Promis
   // edit taken back, or a run, left more)
   const hdb = await openHistoryDb();
   try {
-    const [own, synced] = await inTx(hdb, "history", "readonly", (tx) => {
+    const [own, synced, { slot }, { cursor }] = await inTx(hdb, "history", "readonly", (tx) => {
       const st = tx.objectStore("history"), count = (a: string, b: string) => req(st.count(IDBKeyRange.bound([a, ""], [b, "\uffff"])));
-      return Promise.all([count(e.ref!, e.ref!), count(e.ref! + ":s", e.ref! + ":s\uffff")]);
-    }) as [number, number];
-    return own <= 1 && synced <= (first ? 0 : 1) && own + synced > 0;
+      return Promise.all([count(e.ref!, e.ref!), count(e.ref! + ":s", e.ref! + ":s\uffff"), readSync(st, e.ref!), readCursor(st, e.ref!)]);
+    }) as [number, number, { slot: any }, { cursor: unknown }];
+    // (the page's own first save may come after sync is turned on and before this look, and make that root: it is this
+    // browser's alone while its first client has claimed nothing, which comes before any send, and nothing was pulled)
+    const here = !synced || (slot?.gen === 1 && slot.claimed === null && cursor === null);
+    return own <= 1 && synced <= 1 && own + synced > 0 && (!first || here);
   } finally { hdb.close(); }
 }
 

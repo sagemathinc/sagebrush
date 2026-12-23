@@ -15,7 +15,7 @@ import { welcomeNotebooks } from "../examples/welcome.ts";
 const here = new URL(".", import.meta.url).pathname;
 const site = mkdtempSync(join(tmpdir(), "sb-kept-site-"));
 const entry = join(site, "entry.ts");
-writeFileSync(entry, [["{ Workspace }", "api.ts"], ["* as K", "sync-kept.ts"], ["{ capture }", "sync-adopt.ts"], ["{ readNotebooks }", "sync-panel.ts"], ["{ SyncOwner }", "sync-owner.ts"], ["{ wireOf }", "sync-outbox.ts"], ["{ SyncIndex, reduce }", "sync-reduce.ts"], ["{ applyView, VIEW_STORES }", "sync-view.ts"], ["{ capNow }", "sync-pins.ts"], ["{ IdbStore, openHistoryDb }", "../notebook/stores.js"]].map(([what, from]) => `export ${what} from ${JSON.stringify(join(here, from))};`).join("\n"));
+writeFileSync(entry, [["{ Workspace }", "api.ts"], ["* as K", "sync-kept.ts"], ["* as R", "../journal/rows.js"], ["{ capture }", "sync-adopt.ts"], ["{ readNotebooks }", "sync-panel.ts"], ["{ SyncOwner }", "sync-owner.ts"], ["{ wireOf }", "sync-outbox.ts"], ["{ SyncIndex, reduce }", "sync-reduce.ts"], ["{ applyView, VIEW_STORES }", "sync-view.ts"], ["{ capNow }", "sync-pins.ts"], ["{ IdbStore, openHistoryDb }", "../notebook/stores.js"]].map(([what, from]) => `export ${what} from ${JSON.stringify(join(here, from))};`).join("\n"));
 const built = await Bun.build({ entrypoints: [entry], outdir: site, naming: "m.js", target: "browser", format: "esm" });
 if (!built.success) {
   console.error(built.logs.join("\n"));

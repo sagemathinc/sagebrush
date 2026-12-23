@@ -1,5 +1,5 @@
 // test-sync-kept.mjs's cases, in the page.
-import { Workspace, K, capture, readNotebooks, SyncOwner, wireOf, SyncIndex, reduce, applyView, VIEW_STORES, capNow, IdbStore, openHistoryDb } from "./m.js";
+import { Workspace, K, R, capture, readNotebooks, SyncOwner, wireOf, SyncIndex, reduce, applyView, VIEW_STORES, capNow, IdbStore, openHistoryDb } from "./m.js";
 
 const J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tx = (db, store, mode, f) => new Promise((ok, no) => { const t = db.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); });
@@ -89,6 +89,28 @@ export async function run() {
     ok(was && (await b.pick()), "once kept, its synced history's root: still kept");
     await put(b.h, "history", { nb: b.ref + ":s1", time: "2" });
     ok(!(await b.pick()), "a second synced version: let go");
+  }
+  // (its root made by the page's own first save, after sync was turned on and before this look)
+  {
+    const at = (c, i = 0) => String(i).padStart(11, "0") + "_" + c, C = "c".repeat(16), D = "d".repeat(16);
+    const in1 = (v, f) => new Promise((yes, no) => { const t = v.h.transaction("history", "readwrite"); void f(t.objectStore("history")).catch(no); t.oncomplete = yes; t.onerror = t.onabort = () => no(t.error); });
+    const save = (v, i, start) => in1(v, (st) => R.t1Write(st, v.ref, { row: { nb: v.ref + ":s1", time: at(C, i), env: {} }, start }));
+    const began = async () => { const v = await visit(); await save(v, 1, { n: 1, client: C }); return v; };
+    ok(await (await began()).pick(), "its synced history begun by its first save, nothing sent: kept");
+    const SENT = {
+      "a client claimed": (v, st) => R.recordClaim(st, v.ref, { gen: 1, client: C, epoch: 1, fgen: 1 }),
+      "a claim since dropped": (v, st) => R.recordClaim(st, v.ref, { gen: 1, client: C, epoch: null, fgen: 1 }),
+      "a second client": (v, st) => R.rotate(st, v.ref, D),
+      "a page of the account's pulled": (v, st) => R.applyPage(st, v.ref, { expect: null, next: { epoch: 1, after: 1, chain: "" }, rows: [], start: { client: C } }),
+    };
+    for (const [what, f] of Object.entries(SENT)) {
+      const v = await began();
+      await in1(v, (st) => f(v, st));
+      ok(!(await v.pick()), `its synced history begun, ${what}: not kept`);
+    }
+    const v = await began();
+    await save(v, 2);
+    ok(!(await v.pick()), "its synced history begun, a second version in it: not kept");
   }
   // ---- what was done to it
   {
