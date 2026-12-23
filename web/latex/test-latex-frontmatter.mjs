@@ -6,7 +6,8 @@
 // \corref, \cortext, \sep, keyword and acknowledgments were unknown.
 //   bun web/latex/test-latex-frontmatter.mjs
 import katex from "katex";
-import { setKatex, installFrontmatter } from "./engine/render.mjs";
+import { setKatex, installTables, installFrontmatter } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import { Engine, declaresFrontmatter } from "./engine/pipeline.mjs";
 import * as frontmatterCode from "./engine/frontmatter.mjs";
 

@@ -106,6 +106,7 @@ const lazyPinned = {
   PYTHONTEX: [5120, 2304],
   RUN: [20122, 7934],
   SHARE: [4473, 2270],
+  TABLES: [10770, 4659],
   TOOLS: [26346, 10692],
   VIEW: [3378, 1672],
 };
