@@ -121,7 +121,8 @@ export class Editor {
     this.later = null;
     if (!this.comp) return;
     this.comp = null;
-    if (this.focused) { this.c.blur(); this.c.focus({ preventScroll: true }); } // (the browser's own part of it ends too)
+    const on = this.ta ?? this.c;
+    if (document.activeElement === on) { on.blur(); on.focus({ preventScroll: true }); } // (the browser's own part of it ends too)
     this.fresh(); this.draw();
   }
   /** All of the text another; `stay`: the caret stays about where it was, and the page isn't told. */
@@ -167,7 +168,7 @@ export class Editor {
   clear() { this.stop(); this.whole("clear", ""); }
   /** Everything to come back to later: the text, the caret, the history. */
   state() { let n = 0; return { v: 1, text: this.value, a: this.m.a, f: this.m.f, raw: !!this.ta, undo: this.undos.slice(-200).reverse().filter((u) => (n += u.del.length + u.ins.length + (u.was ?? []).reduce((n, w) => n + (w?.v ? w.v.length + w.T.length : 0), 0)) < 5e5).reverse().map((u) => ({ ...u })) }; }
-  restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); this.setRaw(!!s.raw); if (this.ta) { const at = (p) => Math.max(0, Math.min(this.m.T.length, p ?? 0)); this.m.a = at(s.a); this.m.f = at(s.f ?? s.a); this.ta.setSelectionRange(this.m.lo, this.m.hi); } }
+  restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); this.setRaw(!!s.raw); if (this.ta) { const at = (p) => Math.max(0, Math.min(this.m.T.length, p ?? 0)); this.m.a = at(s.a); this.m.f = at(s.f ?? s.a); this.ta.setSelectionRange(this.m.lo, this.m.hi, this.m.f < this.m.a ? "backward" : "forward"); } }
   focus(at?: "start" | "end") {
     if (at === "end") this.m.set(this.m.T.length); else if (at === "start") this.m.set(0);
     if (this.ta) { this.ta.focus({ preventScroll: true }); this.ta.setSelectionRange(this.m.lo, this.m.hi); }
@@ -972,22 +973,36 @@ export class Editor {
   setRaw(on) {
     if (on === !!this.ta) return;
     const m = this.m, had = this.focused || document.activeElement === this.ta;
-    if (this.comp) { this.c.blur(); this.stop(); } // (what an input method has so far goes into the text first)
+    if (this.comp) { (this.ta ?? this.c).blur(); this.stop(); } // (what an input method has so far goes into the text first)
     m.slot = null; this.menu(null);
     if (on) {
       const ta = (this.ta = h("textarea", "me-rawt")), hl = (this.hl = h("pre", "me-rawh")), w = (this.w = h("div", "me-raww", hl, ta));
       ta.spellcheck = false; ta.rows = 1; ta.setAttribute("aria-label", "Markdown source"); ta.placeholder = this.o.placeholder ?? "";
-      const keep = () => { if (document.activeElement === ta) { const b = ta.selectionDirection === "backward"; m.a = b ? ta.selectionEnd : ta.selectionStart; m.f = b ? ta.selectionStart : ta.selectionEnd; } };
+      const keep = () => { if (document.activeElement === ta && !this.comp) { const b = ta.selectionDirection === "backward"; m.a = b ? ta.selectionEnd : ta.selectionStart; m.f = b ? ta.selectionStart : ta.selectionEnd; } };
       ta.onselect = ta.onkeyup = ta.onmouseup = keep;
       ta.onfocus = () => { this.el.classList.add("me-on"); this.o.onFocus?.(this); }; ta.onblur = () => this.el.classList.remove("me-on");
       let a = m.a, f = m.f;
       ta.addEventListener("beforeinput", (e) => { keep(); a = m.a; f = m.f; if (e.inputType === "historyUndo") { e.preventDefault(); this.undo(); } if (e.inputType === "historyRedo") { e.preventDefault(); this.redo(); } });
       ta.oninput = () => {
+        if (this.comp) return this.paintRaw(ta.value); // (shown; in the text when it is done)
         const v = ta.value, p = ta.selectionEnd;
         m.a = a; m.f = f;
         this.edit("type", (m) => { m.T = v; m.a = m.f = p; });
       };
+      ta.addEventListener("compositionstart", () => { keep(); this.comp = { a: m.a, f: m.f, pend: null }; });
+      // (as in the page itself: a change made elsewhere meanwhile first, then what was composed, at the caret's place)
+      ta.addEventListener("compositionend", () => {
+        const k = this.comp, late = this.later, v = ta.value, p = ta.selectionEnd;
+        this.comp = this.later = null;
+        if (!k) return this.fillRaw();
+        const [s, , y] = span(m.T, v);
+        m.a = k.a; m.f = k.f;
+        if (late === null || late === this.value) this.edit("type", (m) => { m.T = v; m.a = m.f = p; });
+        else { m.a = m.f; this.setFromOutside(late); this.edit("type", (m) => { const at = m.f; m.T = m.T.slice(0, at) + v.slice(s, y) + m.T.slice(at); m.a = m.f = at + y - s; }); }
+        if (document.activeElement === ta) ta.setSelectionRange(m.f, m.f);
+      });
       ta.onkeydown = (e) => {
+        if (e.isComposing) return;
         const mod = MAC ? e.metaKey : e.ctrlKey, k = e.key.toLowerCase();
         this.note("raw", e.key);
         if (mod && k === "z") { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); }
@@ -1008,17 +1023,21 @@ export class Editor {
       this.ta = this.hl = null;
       this.el.replaceChildren(this.c, this.gap);
       m.norm();
-      this.draw();
+      this.fresh(); this.draw(); // (a picture may have come meanwhile)
       if (had) this.focus();
     }
     this.o.onMode?.(on);
   }
   fillRaw() {
-    const { ta, hl, m } = this;
+    const { ta, m } = this;
     if (ta.value !== m.T) { ta.value = m.T; if (document.activeElement === ta) ta.setSelectionRange(m.lo, m.hi); }
-    hl.textContent = m.T + "\n";
+    this.paintRaw(m.T);
+  }
+  paintRaw(T) {
+    const hl = this.hl;
+    hl.textContent = T + "\n";
     const v = { map: [{ k: "t", d: hl.firstChild }], hl: hl._hl };
-    colours(v, "\0source", m.T.length < 2e5); hl._hl = v.hl;
+    colours(v, "\0source", T.length < 2e5); hl._hl = v.hl;
   }
 }
 
