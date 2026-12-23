@@ -1,0 +1,28 @@
+{
+ "engine/web/src/bin_ops/mat_mul_wide.rs ::  :: pub const WIDE_MAX_WORDS: usize = 64; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's admission: the modulus length its setup is measured for; past it the library keeps its memory-admitted loop, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide.rs :: mat_mul_wide :: if l == 0 || l > WIDE_MAX_WORDS { #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's admission: the modulus length its setup is measured for; past it the library keeps its memory-admitted loop, so no user computation is limited"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide.rs :: mat_mul_wide :: let len = mat_mul_wide_reply_len(r, c, l).ok_or(fail(Code::Internal, 0, \"a result too large to frame\"))?; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ },
+ "engine/web/src/bin_ops/mat_mul_wide.rs :: mat_mul_wide :: let mut n = [0u64; WIDE_MAX_WORDS]; #0": {
+  "class": "none",
+  "owner": "engine web + finite-field linear algebra",
+  "reason": "the wide product's plumbing (word maxima in its bounds, the reply's exact length, names imported); refuses nothing itself"
+ }
+}
