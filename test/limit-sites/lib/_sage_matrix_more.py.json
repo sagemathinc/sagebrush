@@ -1,4 +1,14 @@
 {
+ "lib/_sage_matrix_more.py :: _parameter :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an LLL parameter that is neither rational nor algebraic (pi/4) can't be compared exactly, so it is refused; not a cap"
+ },
+ "lib/_sage_matrix_more.py :: _parameter :: raise NotImplementedError(\"LLL's parameter %s is not a rational or algebraic number, so it can't be \" #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "an LLL parameter that is neither rational nor algebraic (pi/4) can't be compared exactly, so it is refused; not a cap"
+ },
  "lib/_sage_matrix_more.py :: polynomial_divisors :: budget -= cost * (1 + degree) #0": {
   "class": "3",
   "disposition": {

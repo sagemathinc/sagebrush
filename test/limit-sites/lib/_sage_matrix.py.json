@@ -235,10 +235,20 @@
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
  },
+ "lib/_sage_matrix.py :: Matrix.right_kernel :: raise NotImplementedError(\"right_kernel(basis=%r) over %s is not available in sagebrush yet\" % (basis, self._base)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
+ },
  "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix over %s is not available in sagebrush yet\" % (self._base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
+ },
+ "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix(basis='computed') over %s is not available in sagebrush yet\" % (self._base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
  },
  "lib/_sage_matrix.py :: MatrixSpace_.list :: raise NotImplementedError(\"cannot list an infinite set\") #0": {
   "class": "coverage",
