@@ -4,6 +4,16 @@ The places where Sagebrush's Sage preparser and Sage mode knowingly differ from 
 oracle), each by a ruling, with the reason and the test that pins both texts.  Anything else that differs from Sage
 is a bug.
 
+## A number right after a keyword
+
+`x if y else.5` and `return.5` are valid Python: the number `.5` after a keyword. Sage 10.10's preparser reads the keyword
+as a name and writes `else.gen(5)` and `return.gen(5)`, a syntax error when the line runs. A keyword has no generators, so
+Sagebrush reads the number: `print(0 if 1 == 2 else.5)` prints `0.500000000000000`. Pinned by `KEYWORDS` in
+`test/sagepre-statements.test.ts`.
+
+A name may also end in a combining mark: with `R̂ = QQ['x']`, `R̂.0` is the generator `x`. Sage 10.10 writes
+`R̂RealNumber('.0')`, a call of an unknown name. Pinned by `GENERATORS` in the same file.
+
 ## A literal after a comment inside an f-string field is preparsed
 
 In an f-string's replacement field, Sage's preparser stops preparsing at a `#` comment and leaves the rest of the
@@ -627,3 +637,13 @@ In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
+
+## Modular forms: equal forms and forms of other levels
+
+| Input | Sage 10.10 | Sagebrush | Why |
+| --- | --- | --- | --- |
+| `f == h`, with `f = CuspForms(11).0`, `h = Newforms(11)[0]` | `False` | `True` | Sage has `h == f`. They are the same form, and equality is symmetric. |
+| `CuspForms(2, 2)(CuspForms(44, 2).basis()[-1])` | `0` | `ValueError` | The form is not 0. Sage compares only up to the Sturm bound of level 2. Forms of levels M and N are equal when they agree to the Sturm bound of the least common multiple, a level both have. |
+| `CuspForms(1, 12)(CuspForms(11).0)` | the form of weight 12 | `ValueError` | Nonzero forms of different weights are not equal. |
+
+Pinned by `engine/py/test_modular_forms.py`.

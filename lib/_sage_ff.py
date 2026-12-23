@@ -90,6 +90,8 @@ def refuse_inexact(a, b, op, rev=False):
         return None
     is_poly = isinstance(a, Polynomial_ff) or type(a).__name__ == "Polynomial_nf"
     B = a.parent().base_ring() if is_poly else a.parent()
+    if not is_poly:
+        B = getattr(a, "_K", B)  # (an element of an order: its field)
     if not _exact_base(B):
         return None
     import _sage_ff_inexact
@@ -4231,7 +4233,7 @@ class FiniteFieldHomset:
 
 
 def Hom(X, Y, category=None):
-    """The set of homomorphisms from X to Y (finite fields only, here).
+    """The set of homomorphisms from X to Y (finite fields or number fields).
 
     EXAMPLES::
 
@@ -4240,6 +4242,11 @@ def Hom(X, Y, category=None):
     """
     if _is_finite_field(X) and _is_finite_field(Y):
         return FiniteFieldHomset(X, Y)
+    from _sage_nf import NumberField_absolute
+    from _sage_nf_relative import _TowerField, _NumberFieldHomset
+    fields = (NumberField_absolute, _TowerField)
+    if isinstance(X, fields) and isinstance(Y, fields):
+        return _NumberFieldHomset(X, Y)
     raise NotImplementedError("Hom of %r and %r is not supported yet" % (X, Y))
 
 
@@ -4808,6 +4815,67 @@ def _is_ff_base(base):
     return isinstance(base, (IntegerModRing_, FiniteField_ext))
 
 
+def _foreign_series(s, name):
+    """Whether s is a series in a variable other than name whose coefficients
+    are numbers, residues or p-adic numbers: it meets no polynomial in name,
+    where a series over GF(5)['y'] does.  Refused here, as the reflected
+    operators of the series would read the polynomial in their own variable.
+
+    EXAMPLES::
+
+        sage: y = GF(5)['y'].gen(); t = GF(5)[['t']].gen()
+        sage: y == t, y*GF(5)['y'][['t']].gen()
+        (False, y*t)
+        sage: y + t
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in y over Finite Field of size 5' and 'Power Series Ring in t over Finite Field of size 5'
+    """
+    if type(s).__name__ != "Series" or s.parent().variable_name() == name:
+        return False
+    from _sage_poly import QQ, ZZ
+    B = s.parent().base_ring()
+    return B is ZZ or B is QQ or _is_ff_base(B) or type(B).__name__.startswith("pAdic")
+
+
+def _acts_on_residues(b, B, op, name):
+    """Whether b, neither a residue, a fraction nor a polynomial, may meet a
+    polynomial over B, a finite field or ZZ/n: integers do, and a series in the polynomial's variable, name. B(b) also reads an
+    algebraic number, a p-adic number, a power series or a list, which no
+    coercion takes to B. A p-adic integer still multiplies: ZZ_p maps onto
+    ZZ/p^k.
+
+    EXAMPLES::
+
+        sage: y = GF(5)['y'].gen()
+        sage: for c in (AA(2), Qp(5)(3), GF(5)[['t']].gen()):
+        ....:     try: print(y + c)
+        ....:     except TypeError: print('TypeError')
+        TypeError
+        TypeError
+        TypeError
+        sage: y == Zp(5)['y'].gen(), y + 7
+        (False, y + 2)
+        sage: y*Zp(5)(3)  # sagebrush only (Sage: over Zp(5)/(5), a copy of GF(5))
+        3*y
+    """
+    parent = getattr(b, "parent", None)
+    if not callable(parent):
+        return hasattr(type(b), "__index__")
+    P = parent()
+    if type(b).__name__ == "Series":
+        return P.variable_name() == name
+    from _sage_poly import ZZ
+    if P is ZZ:
+        return True
+    if op != "*" or type(P).__name__ != "pAdicRingCappedRelative":
+        return False
+    n, p = B.characteristic(), P.prime()
+    while n % p == 0:
+        n //= p
+    return n == 1
+
+
 class Polynomial_ff:
     """A polynomial over GF(q) or Z/nZ.
 
@@ -5096,6 +5164,10 @@ class Polynomial_ff:
             raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._ring, theirs))
         return a, c
 
+    def _over_residues(self):
+        """Whether the coefficients are in a finite field or ZZ/n."""
+        return _is_ff_base(self._ring._base)
+
     def _pair(self, b, op, rev=False):
         """Find a common parent before converting a scalar. Explicit
         conversion into the base can also reduce rationals and lift
@@ -5129,7 +5201,10 @@ class Polynomial_ff:
         else:
             import _sage_poly
             if not _sage_poly._is_polynomial(b):
-                return self, self._coerce(b)
+                if op != "==" and _foreign_series(b, self._ring._name):
+                    left, right = (b.parent(), self._ring) if rev else (self._ring, b.parent())
+                    raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, left, right))
+                return self, (self._coerce(b) if _acts_on_residues(b, B, op, self._ring._name) else None)
             if b.base_ring() is _sage_poly.ZZ and b.parent().variable_name() == self._ring._name:
                 return self, self._ring(b)
             A = None
@@ -5356,7 +5431,8 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^3 + 1).quo_rem(x + 2)
             (x^2 + 5*x + 4, 0)
         """
-        b = self._coerce(b)
+        if not isinstance(b, Polynomial_ff) or b._ring is not self._ring:
+            self, b = self._common(b)
         la, lb = _flen(self), _flen(b)
         if not lb:
             raise ZeroDivisionError("division by zero polynomial")
@@ -5444,6 +5520,8 @@ class Polynomial_ff:
                 <= {"_AlgebraicField", "_AlgebraicRealField"}):
             # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
             return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
+        if _is_ff_base(self._ring._base) and (type(b).__name__ == "Expression" or _foreign_series(b, self._ring._name)):
+            return False
         self, b = self._pair(b, "==")
         if b is None:
             return NotImplemented

@@ -377,8 +377,9 @@ export class ChatStore {
 
   static async open(env: StoreEnv): Promise<ChatStore> {
     const s = new ChatStore(env);
-    await s.load();
+    // (heard from the start: what another tab writes while the chats are read is taken once they are attached)
     env.channel?.listen((m) => s.heard(m));
+    await s.load();
     return s;
   }
 
@@ -412,6 +413,8 @@ export class ChatStore {
       this.born.set(r.id, now);
     }
     const revs = new Map(recs.map((r) => [r.id, r.rev]));
+    // (the records as read: what each journal's changes are over, whatever another journal brought in before it)
+    const read = new Map(threads);
     // (a copy from elsewhere: merged into the stored one, unless a tombstone after `born` says it was deleted. Where
     //  the two differ and can't be ranked, the stored one's; but a journal's copy of a chat no other tab wrote since
     //  (`rev`, the record it began from): its changes over that record, which is its base)
@@ -425,11 +428,11 @@ export class ChatStore {
       //  them, so what it changed (a rename just before it left) is kept, and what it didn't is the stored copy's)
       // (the old key's copy: against the copy of it last merged, so the classic page's changes since win, and what it
       //  never changed doesn't undo this page's)
-      const base = seen ?? (rev !== undefined && revs.get(t.id) === rev ? had : fields ? ({ ...fields, entries: [], artifacts: [] } as unknown as Thread) : undefined);
+      const base = seen ?? (rev !== undefined && revs.get(t.id) === rev ? read.get(t.id) : fields ? ({ ...fields, entries: [], artifacts: [] } as unknown as Thread) : undefined);
       // (the old key's copy never takes an artifact away, nor back to an earlier turn's content: a stale classic tab's
       //  save lacks the ones made since, and has older copies of the ones updated since)
       const mine = seen && had ? { ...t, artifacts: legacyArtifacts(t, had) } : t;
-      try { threads.set(t.id, had ? mergeThread(base, mine, had) : t); } catch { return; }
+      try { threads.set(t.id, had ? mergeThread(base, mine, had, true) : t); } catch { return; }
       if (!this.born.has(t.id)) this.born.set(t.id, Math.max(born, d === undefined ? 0 : d + 1));
     };
     type Legacy = { threads?: unknown[]; current?: unknown };
@@ -517,6 +520,7 @@ export class ChatStore {
    *  from elsewhere at load are written now. */
   attach(state: Saved) {
     this.state = state;
+    if (this.remote.size) void this.takeRemote();
     if (this.extras.legacy !== null || this.extras.keys.length || [...this.present].some((id) => !state.threads.some((t) => t.id === id))) this.later(0);
   }
 
@@ -569,7 +573,9 @@ export class ChatStore {
 
   private async write() {
     this.writing++;
-    try { await this.writeNow(); } finally { this.writing--; }
+    // (what runs as this write is taken: what ended by then is in it)
+    const live = this.liveNow;
+    try { await this.writeNow(); } finally { this.writing--; if (live === this.liveNow && this.liveSaid.length > live.length) this.sayLive(live); }
   }
   private writing = 0;
 
@@ -664,7 +670,11 @@ export class ChatStore {
       this.base.set(id, { rev: rec.rev, json: rec.json! });
       // (the merge brought something from another tab: into memory too; not for a chat deleted here while it was
       //  written, whose tombstone is written next)
-      if (rec.json !== snap && s.threads.some((t) => t.id === id) && this.absorb(id, snap, JSON.parse(rec.json!) as Thread)) changed.push(id);
+      if (rec.json !== snap && s.threads.some((t) => t.id === id) && this.absorb(id, snap, JSON.parse(rec.json!) as Thread)) {
+        changed.push(id);
+        // (changed here since the write was taken: written next)
+        if (JSON.stringify(s.threads.find((t) => t.id === id)) !== rec.json) this.later(this.env.hidden?.() ? 2000 : 300);
+      }
     }
     this.present = present;
     if (out.size) this.env.channel?.post({ chats: [...out.keys()], from: this.tab });
@@ -686,7 +696,7 @@ export class ChatStore {
       if (!this.born.has(id)) this.born.set(id, born ?? this.now());
       return true;
     }
-    const merged = older ? mergeThread(undefined, theirs, t) : mergeThread(base ? (JSON.parse(base) as Thread) : undefined, t, theirs);
+    const merged = older ? mergeThread(undefined, theirs, t, true) : mergeThread(base ? (JSON.parse(base) as Thread) : undefined, t, theirs);
     // (in place: the page holds this object; every key again, in the merge's order, so its JSON is the merge's. Its
     //  messages and turns too: the session holds them (a queued message it marks sent, a running turn), so each keeps
     //  its object, given the merged copy's content)
@@ -827,7 +837,9 @@ export class ChatStore {
   /** The page goes away: what's waiting is put in this tab's journal at once, and written; the next page that loads
    *  merges the journal in, if the write didn't finish. */
   pagehide() {
+    this.left = true;
     this.setLive([]);
+    this.left = false;
     if (!this.state || (!this.timer && !this.writing && !this.failures)) return;
     this.journal();
     void this.flush();
@@ -839,9 +851,20 @@ export class ChatStore {
     return !this.journal();
   }
 
-  /** This tab's turns running now (its agents' turns, in it): said to the other tabs (localStorage), so one that opens
-   *  meanwhile doesn't end them as interrupted (see liveElsewhere). Said again at each change while any runs. */
+  /** This tab's turns running now (its agents' turns, in it; and their chats' ids): said to the other tabs (localStorage),
+   *  so one that opens meanwhile doesn't end them as interrupted (see liveElsewhere). Said again at each change while any
+   *  runs. One that ended is said until the copy that says how it did is written: till then another tab, whose copy still
+   *  has it running, would take it for one left by a tab that is gone. */
   setLive(turns: string[]) {
+    const ends = this.liveSaid.filter((x) => !turns.includes(x));
+    this.liveNow = turns;
+    this.sayLive(ends.length && !this.left ? [...turns, ...ends] : turns);
+  }
+  private liveSaid: string[] = [];
+  private liveNow: string[] = [];
+  private left = false;
+  private sayLive(turns: string[]) {
+    this.liveSaid = turns;
     const local = this.env.local;
     if (!local) return;
     const k = LIVE_PREFIX + this.tab;

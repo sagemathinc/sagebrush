@@ -1,0 +1,88 @@
+('sign', 1/2) -> TypeError
+('sign', 0.500000000000000) -> TypeError
+('sign', 1.50000000000000) -> TypeError
+('sign', 2) -> ValueError
+('sign', 3) -> ValueError
+('sign', -1.00000000000000) -> 1
+('sign', 1) -> 2
+('sign', 0) -> 3
+precision -> [6, 6, 6]
+11 2 [[True, True, False, False, True, False, False], [True, True, False, False, True, False, False], [False, False, True, False, False, False, True], [False, False, False, True, False, True, False], [True, True, False, False, True, False, False], [False, False, False, True, False, True, False], [False, False, True, False, False, False, True]] 0
+precision -> [6, 9, 6]
+22 2 [[True, True, False, False, False, False, False], [True, True, False, False, False, False, False], [False, False, True, False, False, False, False], [False, False, False, True, False, False, False], [False, False, False, False, True, True, True], [False, False, False, False, True, True, True], [False, False, False, False, True, True, True]] 0
+precision -> [6, 10, 6]
+33 2 [[True, True, False, False, False, False, False], [True, True, False, False, False, False, False], [False, False, True, False, False, False, False], [False, False, False, True, False, False, False], [False, False, False, False, True, True, False], [False, False, False, False, True, True, False], [False, False, False, False, False, False, True]] 0
+precision -> [6, 7, 6]
+4 6 [[True, True, False, False, True, True, False], [True, True, False, False, True, True, False], [False, False, True, False, False, False, False], [False, False, False, True, False, False, False], [True, True, False, False, True, True, False], [True, True, False, False, True, True, False], [False, False, False, False, False, False, True]] 0
+precision -> [6, 6, 6]
+1 12 [[True, True, False, False], [True, True, False, False], [False, False, True, False], [False, False, False, True]] 0
+precision -> [6, 6, 6]
+5 4 [[True, True, False, False, True], [True, True, False, False, True], [False, False, True, False, False], [False, False, False, True, False], [True, True, False, False, True]] 0
+precision -> [9, 16, 10]
+25 4 [[True, True, False, False, False], [True, True, False, False, False], [False, False, True, False, False], [False, False, False, True, False], [False, False, False, False, True]] 0
+precision -> [6, 6]
+10 2 [[True, True, False, False, True, True, True], [True, True, False, False, True, True, True], [False, False, True, True, False, False, False], [False, False, True, True, False, False, False], [True, True, False, False, True, True, True], [True, True, False, False, True, True, True], [True, True, False, False, True, True, True]] 0
+False True False [True, True]
+('times', 0.500000000000000) -> TypeError
+('times', 2.00000000000000) -> TypeError
+('times', 2.0) -> TypeError
+('times', 1/2) -> (1/2*q - q^2 - 1/2*q^3 + q^4 + 1/2*q^5 + O(q^6), 1/2*q - q^2 - 1/2*q^3 + q^4 + 1/2*q^5 + O(q^6))
+('times', 3) -> (3*q - 6*q^2 - 3*q^3 + 6*q^4 + 3*q^5 + O(q^6), 3*q - 6*q^2 - 3*q^3 + 6*q^4 + 3*q^5 + O(q^6))
+('times', 'a') -> TypeError
+('times', None) -> TypeError
+True False False False True False
+('index', None) -> TypeError
+('index', '2') -> TypeError
+('index', b'2') -> TypeError
+('index', [2]) -> TypeError
+('index', 5/2) -> TypeError
+('index', 2.00000000000000) -> -2
+('index', 2) -> -2
+O(q^0) -> TypeError
+O(q^1) -> TypeError
+O(q^2) -> TypeError
+0 -> 0
+up -> [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6), q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6), q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
+not in -> ValueError
+('character', 26, 2) -> (2, 0, False, False, 2, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 7, 3) -> (1, 1, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 7, 4) -> (1, 1, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 13, 2) -> (1, 1, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 13, 4) -> (2, 2, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 5, 4) -> (0, 0, True, True, 1, False, False, True)
+('character', 25, 4) -> (4, 4, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 26, 4) -> (8, 4, False, False, 2, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+Gamma1 -> (False, False, False, False, False, False, False, False, True)
+zeros -> (False, False, True, False)
+('Decimal', '1.5') -> TypeError
+('Decimal', '1.5') -> TypeError
+('Decimal', '1.5') -> TypeError
+('Decimal', '1.5') -> TypeError
+('Decimal', '2.5') -> TypeError
+('Decimal', '2.5') -> TypeError
+('Decimal', '2.5') -> TypeError
+('Decimal', '2.5') -> TypeError
+('Decimal', '2') -> TypeError
+('Decimal', '2') -> TypeError
+('Decimal', '2') -> TypeError
+('Decimal', '2') -> TypeError
+an -> -2
+an -> -2
+an -> -2
+an -> -2
+an -> -2
+an refuses 2.0
+an refuses 2e0
+an refuses 2.00000000000000
+an refuses 2.00000000000000
+an refuses sqrt(5)
+an refuses pi
+an refuses 1.414213562373095?
+an refuses 5/2
