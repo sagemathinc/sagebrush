@@ -2315,7 +2315,7 @@ class Matrix:
             if self._base is _sa().SR:
                 return _ffmat()._nf()._matrices_meet(self, other, op)
             return _ffmat().FFMatrix(base, self._rows, self.ncols()), other
-        return None
+        return _ffmat()._beside_loose(self, other) if self._base is _sa().SR else None
 
     def _scalar_lift(self, other):
         """Extend a rational matrix or vector to the scalar's field.
@@ -5085,12 +5085,19 @@ def _row_rings(data):
 
 
 def _beside_polynomials(rows):
-    """Whether rows hold elements of AA or QQbar and of a ring that no
-    pushout here knows (polynomials), but no other element that meets one:
-    their matrix keeps the entries as they are."""
+    """Whether rows hold elements of a number field, AA or QQbar and of a
+    ring that no pushout here knows (polynomials), but no other element that
+    meets one: their matrix keeps the entries as they are.
+
+    EXAMPLES::
+
+        sage: K.<s> = QuadraticField(2); x = polygen(QQ); y = polygen(K)
+        sage: vector([x, s]), matrix([[y, s], [s, y]]).det(), matrix([[x, 1], [2, s]]).det()
+        ((x, s), x^2 - 2, s*x - 2)
+    """
     f = _ffmat()
     kinds = {f._ring_class(f._scalar_parent(x)) for r in rows for x in r if not isinstance(x, (int, _F, float, complex, str)) and x is not None}
-    return None in kinds and bool(kinds & {"AA", "QQbar"}) and kinds <= {None, "AA", "QQbar", "ZZ", "QQ"}
+    return None in kinds and bool(kinds & {"nf", "AA", "QQbar"}) and kinds <= {None, "nf", "AA", "QQbar", "ZZ", "QQ"}
 
 
 def _inferred_field(rows, extra=(), adapt=True):
@@ -5975,6 +5982,8 @@ def matrix(*args, **kwds):
         return _sage_padic.padic_matrix(pb, rows)
     if base is None:
         base = _inferred_field(rows, _row_rings(args[-1]) if args else ())
+        if base is None and _beside_polynomials(rows):
+            return _loose_matrix(rows, ncols)
         if _sage_ffmat._is_ff(base):
             return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols)
         if base is sa.SR:

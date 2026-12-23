@@ -994,6 +994,30 @@ def _loose(M):
     return not any(isinstance(x, Expression) for x in es)
 
 
+def _beside_loose(A, B):
+    """The matrices A and B, one over a finite field or Z/n and the other of
+    polynomials over it (_loose), over the ring where their entries meet;
+    None for any others.
+
+    EXAMPLES::
+
+        sage: R.<z> = GF(7)[]; W = matrix([[z, 1], [0, z]]); A = matrix(GF(7), [[1, 2], [3, 4]])
+        sage: (GF(7)(3)*identity_matrix(2) - W).det(), (W - A).det(), W*A
+        (
+                                   [z + 3     2*z + 4]
+        z^2 + z + 2, z^2 + 2*z + 1, [  3*z       4*z]
+        )
+    """
+    from _sage_matrix import Matrix, _loose_matrix
+    F, W = (A, B) if isinstance(A, FFMatrix) else (B, A)
+    if not isinstance(F, FFMatrix) or not _is_ff(F._base) or not isinstance(W, Matrix) or not _loose(W):
+        return None
+    P = _meet_ring(F._base, _entry_ring(W))
+    if P is None or _is_ff(P):
+        return None
+    return tuple(_loose_matrix([[P(x) for x in r] for r in M._rows], M.ncols()) for M in (A, B))
+
+
 def _entry_ring(M):
     """The base ring of the matrix M; for a _loose one the ring where its
     entries meet (Sage's TypeError when they don't)."""
@@ -1051,12 +1075,16 @@ def _meet_ring(R, S):
 
 def _vector_matrix(v, column=False):
     """The vector v as a matrix of one row, or of one column."""
-    from _sage_matrix import Matrix, _plain_base
+    from _sage_matrix import Matrix, _loose_matrix, _plain_base
     rows, n = ([[x] for x in v], 1) if column else ([list(v)], len(v))
     S = _vec_base(v)
     if _is_ff(S):
         return FFMatrix(S, rows, n)
-    return Matrix(S if _plain_base(S) else _sa().SR, rows, n)
+    if S is _sa().SR or not _plain_base(S):
+        # (polynomials beside elements of a number field stay as they are)
+        M = _loose_matrix(rows, n)
+        return M if _loose(M) else Matrix(_sa().SR, rows, n)
+    return Matrix(S, rows, n)
 
 
 def _join_ring(R, S):
@@ -1134,7 +1162,7 @@ def _joined(A, B, how):
         P = A.base_ring()
     if P is None:
         raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (A.parent(), B.parent()))
-    from _sage_matrix import Matrix, _plain_base, _shape
+    from _sage_matrix import Matrix, _loose_matrix, _plain_base, _shape
     m, n = (a[0], a[1] + b[1]) if k == 0 else (a[0] + b[0], a[1])
     if _is_ff(P):
         _admit_size(P, m, n)
@@ -1149,7 +1177,7 @@ def _joined(A, B, how):
     if _is_ff(P):
         return FFMatrix(P, rows, n)
     # (polynomials: over a ring sagebrush doesn't record, _loose)
-    return Matrix(P if _plain_base(P) else _sa().SR, rows, n)
+    return Matrix(P, rows, n) if _plain_base(P) else _loose_matrix(rows, n)
 
 
 def _matrix_divide(A, B):
@@ -2848,7 +2876,7 @@ class FFMatrix:
         from _sage_matrix import Matrix
         if isinstance(o, Matrix) and o._base is _sa().SR and getattr(self._base, "_is_generic_field", False):
             return _nf()._matrices_meet(self, o, op)
-        return None
+        return _beside_loose(self, o)
 
     def _solve_meet(self, b):
         """This matrix and the right-hand side b (a matrix or vector) over
