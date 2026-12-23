@@ -72,6 +72,18 @@ def _calls_line(frames):
     return line
 
 
+def _shown_message(e):
+    """The message as the top-level error report shows it: its own final newline ends the line (R 4.5.3: stop("a\\n")
+    prints one), and a long one is cut, on a character, to 1000 bytes with "Error: ", or 991 under a call."""
+    m = e.message
+    if len(m) > 240:
+        limit = 993 if e.call is None else 991
+        b = m.encode("utf-8", "surrogatepass")
+        if len(b) > limit:
+            return b[:limit].decode("utf-8", "ignore")
+    return m.removesuffix("\n")
+
+
 def _warning_lines(sess):
     """R's report of a statement's warnings (R 4.5.3): one as "Warning message:", up to ten numbered under "Warning
     messages:", and more than ten only counted (50 or more as "50 or more")."""
@@ -354,7 +366,7 @@ def _run_statements(sess, src, write_err, error):
         except RError as e:
             # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
             text = (e.top_level() if hasattr(e, "top_level") else
-                    _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
+                    _error_text(_shown_message(e), e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning

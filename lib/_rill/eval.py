@@ -47,7 +47,7 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 # (runif and rnorm force n, then the parameters, in their formals' order whatever the call's: R 4.5.3, #16132)
-FORMAL_ORDER = {"warning", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl", "lengths"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "rnorm", "gl", "lengths"} | _T_F_DISTRIBUTIONS
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -61,7 +61,7 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "array", "setNa
 # .pretty force x first, and with no finite value nothing else: .pretty(NA, n = stop("x")) is NULL, pretty.py)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
                  "pretty", ".pretty"}
-LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "with", "transform", "subset", "det", "aggregate", "plot", "boxplot", "seq"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
@@ -77,6 +77,8 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
+# (a context that is a call inside R's own code: the message is given without a call)
+INSIDE_R = object()
 
 
 class _Frame:
@@ -315,6 +317,16 @@ class RError(Exception):
         self.contextualized = False
         # (options(scipen) when the evaluator first saw it: R writes "Error in <call> :" before on.exit runs)
         self.scipen = None
+        # (stop(call. = FALSE): no call, and none to be filled in from the function running)
+        self.callless = False
+
+
+def plain_error(message):
+    """An error printed as "Error: <message>": where R's header names a call inside R's own code, which Rill doesn't
+    reproduce."""
+    err = RError(message)
+    err.callless = True
+    return err
 
 
 class NotSupported(Exception):
@@ -406,6 +418,8 @@ class Session:
             call = warning_call(self)
         if caller is not False and call is None:
             call = self._context_call(explicit=caller)
+            if call is INSIDE_R:
+                call = None
         # R 4.5.3 drops a split character in warning(). Builtin diagnostics
         # (e.g. sprintf) fill its remaining bytes with the start of the suffix.
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -1210,7 +1224,7 @@ class Session:
         err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and self.frame is not None:
+        if err.call is None and not err.callless and self.frame is not None:
             err.call = self.frame.call
         frames = []
         for k in konts:
@@ -1290,21 +1304,22 @@ class Session:
         """The call stop() names: as R's sys.call(-1), the innermost function running, a promise's forcing included,
         so g <- function(x) x; g(stop("boom")) is "Error in g(stop(\"boom\"))", not the frame the promise is
         evaluated in (R 4.5.3, #16776)."""
-        c = self._context_call()
+        c = self._context_call(body=False)
         if c is None:
             c = self._callback_call()
         if c is not None:
             return c
         return self.frame.call if self.frame is not None else None
 
-    def _context_call(self, explicit=False):
+    def _context_call(self, explicit=False, body=True):
         """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_5.R): the
         innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), a builtin
         that is a closure in R while its arguments run (mean(as.integer("a"))), or a closure-in-R builtin's frame
         call; None at top level.  A function or builtin a builtin called (lapply()'s FUN,
         do.call("as.integer", ...)) R names by that builtin's own call, which Rill doesn't keep: None there too."""
-        if not explicit and self._bodies and self._bodies[-1] == len(self.stacks):
-            # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own)
+        if body and not explicit and self._bodies and self._bodies[-1] == len(self.stacks):
+            # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own;
+            # stop()'s own body, body False, is looked past)
             return None
         for konts in reversed(self.stacks):
             for k in reversed(konts):
@@ -1322,6 +1337,10 @@ class Session:
                     # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
                     # f <- function() mean(as.integer("a")) warns in mean(as.integer("a")), sum(...) in f(); through
                     # another name, the call as written, g(as.integer("a")))
+                    if k[1].fn.name == "stop":
+                        at = k[5][k[6][k[4] - 1]]
+                        if at == "domain" or at is None and k[5].count(None) > 1:
+                            return INSIDE_R
                     if k[1].fn.name == "warning":
                         _, _, _, _, i, plan, order = k
                         if plan[order[i - 1]] is None and plan.count(None) > 1:
@@ -1633,7 +1652,7 @@ class Session:
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)
         if name in LAZY_DOTS and plan is not None or not order:
-            order = order if plan is None else [j for j in order if plan[j] is not None]
+            order = order if plan is None else [j for j in order if plan[j] is not None or not j and name == "seq"]
             if not order:
                 return self._apply_now(f, e, self._call_values(name, _in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
@@ -1868,12 +1887,37 @@ def condition_message(sess, call, args):
 
 
 def stop(sess, call, args):
-    parts = [value for _, value in args]
-    if not all(isinstance(v, RVector) and v.type == "character" and len(v) == 1 and v.data[0] is not None for v in parts):
-        raise NotSupported("stop with arguments other than character scalars")
-    from .mem import reserve
-    with reserve(1, "character", extra_bytes=sum(len(v.data[0]) for v in parts)):
-        raise RError("".join(v.data[0] for v in parts), sess.stop_call())
+    """stop(..., call. = TRUE, domain = NULL): every element of every argument as as.character() gives it, joined with
+    nothing between, as warning() and message() join theirs (R 4.5.3: stop("a", 1, c("b", "c")) is "Error: a1bc").
+    domain only picks a translation, and Rill's locale has none.  A condition object, a list or a call isn't written
+    for yet."""
+    from . import mem
+    from .strings import CHAR_BYTES, _as_chars
+    if all(name is None and type(v) is RVector and v.type == "character" and not v.attrs and len(v.data) == 1
+           and v.data[0] is not None for name, v in args):
+        # (plain strings, the usual call)
+        with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * sum(len(v.data[0]) for _, v in args)):
+            raise _stop_error(sess, call, "".join([v.data[0] for _, v in args]), True)
+    from .rare import stop_error
+    raise stop_error(sess, call, args)
+
+
+def _stop_error(sess, call, text, show_call):
+    if len(text) > 2047 and len(text.encode("utf-8", "surrogatepass")) > 8190:
+        # (R 4.5.3 keeps a message's first 8190 bytes, whole characters)
+        text = text.encode("utf-8", "surrogatepass")[:8190].decode("utf-8", "ignore")
+    where = sess.stop_call() if show_call else INSIDE_R
+    if (isinstance(call, _AliasCall) and isinstance(where, Lang) and isinstance(where.fn, Sym)
+            and where.fn.name in ("sapply", "Map")):
+        # (stop as their FUN: R names the call they make, not their own)
+        where = INSIDE_R
+    if where is INSIDE_R:
+        return plain_error(text)
+    err = RError(text, where)
+    if isinstance(call, _AliasCall):
+        # (stop through another name is on the "Calls:" line, stop itself never: s <- stop; f -> s, R 4.5.3)
+        err.frames = ("stop",)
+    return err
 
 
 def _dot_index(name):
@@ -2012,15 +2056,19 @@ def _argument_order(name, sig, plan, count):
     order = list(range(count))
     if plan is not None:
         if name in LAZY_DOTS:
-            order = [j for j in order if plan[j] is not None]
+            # (seq forces its first argument, whichever that is, to choose its method: R 4.5.3)
+            order = [j for j in order if plan[j] is not None or not j and name == "seq"]
         if name in LAZY_FORMALS:
             order = [j for j in order if plan[j] not in LAZY_FORMALS[name]]
-        if name in FORMAL_ORDER:
+        if name in FORMAL_ORDER and count > 1:
             fs = sig.formals
             # warning checks a lone argument for a condition before forcing its
             # flags. With several arguments it forces the flags before the dots.
             if name == "warning" and plan.count(None) > 1:
                 fs = (*fs[1:], "...")
+            # (stop does the same, but forces its domain last: R 4.5.3)
+            if name == "stop" and plan.count(None) > 1:
+                fs = ("call.", "...", "domain")
             order.sort(key=lambda j: fs.index(plan[j] or "..."))
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
