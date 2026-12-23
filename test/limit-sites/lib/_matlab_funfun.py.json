@@ -14,20 +14,40 @@
   "owner": "MATLAB front end",
   "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
  },
- "lib/_matlab_funfun.py :: _gk_core :: def _gk_core(F, breaks, xmap, atol, rtol, maxint, solver, nocount_warning, warn=None, extras=(), sc=1.0): #0": {
-  "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
- },
  "lib/_matlab_funfun.py :: _gk_path :: breaks (_graded) and sc 1, or for limits near the largest double a #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
  },
- "lib/_matlab_funfun.py :: _integrate :: Q, E = _gk_core(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, maxint, solver, solver == \"integral\", #0": {
+ "lib/_matlab_funfun.py :: _integrate :: Q, E = _integrate_panels(F, breaks, lambda t: X(np.asarray(t, dtype=float)), atol * sc, rtol, maxint, solver, solver == \"integral\", #0": {
   "class": "none",
-  "owner": "MATLAB front end",
-  "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: def _integrate_panels(F, breaks, xmap, atol, rtol, max_panels, solver, name_in_warning, warn=None, extras=(), scale=1.0): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: if 2 * len(lo) > max_panels: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: short = abs(v - u) <= 100 * _EPS * np.maximum(abs(u), abs(v)) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: text = (\"Reached the limit on the maximum number of intervals in use. \" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
+ },
+ "lib/_matlab_funfun.py :: _integrate_panels :: tol = np.maximum(atol, rtol * abs(Q)) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
  },
  "lib/_matlab_funfun.py :: _short_gaps :: out[-1] = w # (the limit stays, not the waypoint beside it) #0": {
   "class": "none",
@@ -45,11 +65,6 @@
   "row": "inv-23"
  },
  "lib/_matlab_funfun.py :: quad_ :: if count[0] + 2 > _QUAD_MAX_EVALS: #0": {
-  "class": "3",
-  "owner": "MATLAB numerical methods",
-  "row": "inv-23"
- },
- "lib/_matlab_funfun.py :: quad_ :: otherwise its halves are integrated in turn. There is no limit on the #0": {
   "class": "3",
   "owner": "MATLAB numerical methods",
   "row": "inv-23"
