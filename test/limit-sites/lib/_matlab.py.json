@@ -24,6 +24,11 @@
   "owner": "matlab",
   "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
  },
+ "lib/_matlab.py ::  :: for _n in (\"blkdiag\", \"condest\", \"normest\", \"nzmax\", \"spalloc\", \"sparse\", \"spdiags\", \"speye\", \"spfun\", \"spones\", \"sprand\", #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a list of built-in names (nzmax), not a limit"
+ },
  "lib/_matlab.py :: _admit_bytes :: if need > _UNMEASURED_MAX_BYTES: #0": {
   "class": "2",
   "disposition": {

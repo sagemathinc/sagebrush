@@ -831,7 +831,7 @@ test("fzero reproduces its published examples: results, output structures and it
   assert.ok(zero.includes("    5          -0.004        -1.004         0.004        -0.996               search"));
 });
 
-test("fzero's other exits: no sign change, overflow, a sign change at a pole (never -5), and its refusals", () => {
+test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5), and its refusals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "o = optimset('Display', 'off');",
@@ -855,7 +855,7 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (ne
     "x = fzero(@(x) x.^2 + 1, 1);",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 1]", "[0 0 1 1]",
+    "[NaN NaN -4]", "MATLAB:fzero:ValueAtInitGuessComplexOrNotFinite Initial function value must be finite and real.", "[NaN NaN -3]", "[NaN NaN -6]", "[1 1 -5]", "[0 0 1 1]",
     "fzero: the function values at the interval endpoints must differ in sign.",
     "fzero: the interval x0 must be finite.",
     "fzero: x0 must be a real scalar or a two-element real vector.",
@@ -1383,7 +1383,8 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
     "try, eig([1 1i; 2 3]), catch e, disp(e.message), end",
     "try, eig(eye(2), 'bogus'), catch e, disp(e.message), end",
     "try, eig(eye(2), 'chol'), catch e, disp(e.message), end",
-    "try, eig([1 NaN; 0 1]), catch e, disp(e.message), end",
+    // (one output: NaN for each eigenvalue, the page's result for an Inf or NaN since R2021b; eigenvectors are refused)
+    "disp(mat2str(eig([1 NaN; 0 1]))); disp(mat2str(eig([Inf 0; 0 1])));", "try, [V, D] = eig([1 NaN; 0 1]); catch e, disp(e.message), end",
     "try, eig([1 2;3 4],[1 1;1 1+1e-12]), catch e, disp(e.message), end",
     // (single inputs give single outputs; a symmetric but indefinite pencil's W is not V)
     "disp(class(eig(single([1 2;3 4])))); disp(class(eig(single([1 0;0 2]), single(eye(2)))));",
@@ -1399,7 +1400,7 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
     "eig: the QZ algorithm is not supported in Sagebrush.",
     "eig: complex matrices are not supported in Sagebrush.",
     "eig: invalid option 'bogus'.", "eig: invalid option 'chol'.",
-    "eig: the input must not contain Inf or NaN.",
+    "[NaN;NaN]", "[NaN;NaN]", "eig: the input must not contain Inf or NaN.",
     "eig: B is badly conditioned (cond(B)*eps > 1e-8, Sagebrush's limit for solving through B \\ A), and the QZ algorithm it needs is not supported in Sagebrush.",
     "single", "single", "single single single", "0", "1",
     ...Array(2).fill("eig: the \"chol\" algorithm needs a symmetric A and a symmetric positive definite B; Sagebrush does not fall back to another algorithm when it is asked for."),
@@ -2223,11 +2224,12 @@ test("sum and prod 'native' of logical, sprintf's %s of character codes, strspli
     tryIt("strsplit('a b', ' ', 'Foo', 1)"), tryIt("strsplit('a b', ' ', 'CollapseDelimiters')"), tryIt("strsplit('a b', ' ', 'DelimiterType', 'glob')"),
   ].join("\n")), ["a|b", "a||b", "refused", "refused", "refused", "refused", "refused"]);
   assert.deepEqual(run([
-    "disp(interp1([1 2 3], [10 20 30], 2.5))", "disp(interp1([1 2 3 4], [1 4 9 16], 2.5, 'cubic') == interp1([1 2 3 4], [1 4 9 16], 2.5, 'pchip'))",
+    "disp(interp1([1 2 3], [10 20 30], 2.5))", "disp(interp1([1 2 3 4], [1 4 9 16], 2.5, 'cubic'))",
+    // ('cubic' is cubic convolution since R2020b, exact for a parabola, not pchip's value; makima is documented)
     tryIt("interp1([1 2 3 4], [1 4 9 16], 2.5, 'makima')"), tryIt("interp1([1 2 3], [1 4 9], 'linear', 'pp')"), tryIt("interp1([1 2 3], [1 2 3], 1.5, 'linaer')"),
     tryIt("interp1([1 2 2], [1 2 3], 1.5)"), tryIt("interp1([1 2 3], [1 2], 1.5)"), tryIt("interp1(1, 2, 1)"), tryIt("interp1([1 NaN 3], [1 2 3], 2)"),
     tryIt("interp1([1 2 3], [1 2 3], 2, 'linear', 'nearest')"),
-  ].join("\n")), ["25", "1", "refused", "refused", "refused", "refused", "refused", "refused", "refused", "refused"]);
+  ].join("\n")), ["25", "6.2500", "ran", "refused", "refused", "refused", "refused", "refused", "refused", "refused"]);
   assert.deepEqual(run([
     tryIt("rand(2, 'like', 1i)"), tryIt("rand(2, 'int8')"), tryIt("rand(2, 'like', sparse(1))"), tryIt("randn(1, 'like', 1i)"), tryIt("rand(1, 'like', true)"),
     tryIt("randi(10, 1, 'like', 1i)"), tryIt("randi([3 2])"), tryIt("randi(0)"), tryIt("randi(2.5)"), tryIt("randi(2^60)"),
@@ -2524,7 +2526,7 @@ test("interp1's pchip and spline methods with single values are refused (their s
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [msg("pchip"), msg("spline"), "single", "4"]);
 });
 
-test("polyval, conv and interp1 in single: a double query distance stays double, the work is capped before the loops start (a large double interp1 is not), cubic setups are bounded, and makima's refusal points only at methods that work", () => {
+test("polyval, conv and interp1 in single: a double query distance stays double, the work is capped before the loops start (a large double interp1 is not), cubic setups are bounded, and makima gives its page's value", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "y = interp1([0 2], single([0 3]), 1+2^-24); disp(sprintf('%s %.17g', class(y), y))",
@@ -2533,7 +2535,7 @@ test("polyval, conv and interp1 in single: a double query distance stays double,
     "try, y = polyval(single(ones(1, 5000)), single(ones(1, 5000))); catch e, disp(e.message), end",
     "try, y = interp1([1 2], single(ones(2, 5000)), ones(1, 5000)); catch e, disp(e.message), end",
     "try, y = interp1([1 2], ones(2, 1000), ones(1, 1001), 'pchip'); catch e, disp(e.message), end",
-    "try, y = interp1([1 2 3], [4 5 7], 1.5, 'makima'); catch e, disp(e.message), end",
+    "disp(sprintf('%.6f', interp1([1 2 3], [4 5 7], 1.5, 'makima')))",
     "try, y = interp1([1:1000 Inf], 1:1001, 1.5, 'spline'); catch e, disp(e.message), end",
     "try, y = interp1([1:999 Inf], complex(1:1000, 1), 2.5, 'spline'); catch e, disp(e.message), end",
     "try, y = interp1(1:1000001, 1:1000001, 2.5, 'pchip'); catch e, disp(e.message), end",
@@ -2546,7 +2548,7 @@ test("polyval, conv and interp1 in single: a double query distance stays double,
     "polyval of a single polynomial with 5000 coefficients at 5000 points is not supported in Sagebrush: too much work.",
     "interp1 at 5000 query points for 5000 columns of values is not supported in Sagebrush: too much work.",
     "interp1's 'pchip' method at 1001 query points for 1000 columns of values is not supported in Sagebrush: too much work.",
-    "interp1: the 'makima' method is not supported in Sagebrush; for double values, 'pchip' and 'spline' are.",
+    "4.384375"  /* the page's formula: slopes 0.375 and 1.3, so 4.5 + (0.375 - 1.3)/8 */,
     "interp1's 'spline' method with 1001 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
     "interp1's 'spline' method with 1000 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
     "interp1's 'pchip' method with 1000001 sample points for 1 column of values is not supported in Sagebrush: too much work.",
@@ -2663,13 +2665,13 @@ test("trapz in single admits its steps' work before making them: refused in word
   // (the bound itself, and its two sides with the budget lowered, on small arrays: an 11-by-10
   // single array is (11 - 1) * 10 = 100 steps, a 12-by-10 one 110; stored transposed)
   const unit = execFileSync(process.execPath, [cli, "-c", [
-    "import numpy as np, _matlab as m",
-    "print(m._SINGLE_STEPS_WORK)",
-    "m._SINGLE_STEPS_WORK = 100",
-    "q = m.trapz_n(m._finish(np.ones((10, 11)), 'single'))",
+    "import numpy as np, _matlab as m, _matlab_poly as p",
+    "print(p._SINGLE_STEPS_WORK)",
+    "p._SINGLE_STEPS_WORK = 100",
+    "q = p.trapz_n(m._finish(np.ones((10, 11)), 'single'))",
     "print(m.class_(q), m._dims(q), float(m._farr(q).reshape(-1)[0]))",
     "try:",
-    "    m.trapz_n(m._finish(np.ones((10, 12)), 'single'))",
+    "    p.trapz_n(m._finish(np.ones((10, 12)), 'single'))",
     "except m.MatlabError as e:",
     "    print(e)",
   ].join("\n")], { encoding: "utf8" });

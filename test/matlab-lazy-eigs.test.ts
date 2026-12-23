@@ -41,6 +41,8 @@ test("matlab-eigs: _matlab's stubs are exactly the built-ins _matlab_eigs regist
     // directions, is a stub filed under another family, a declared name left without a stub, or one the module lacks)
     "fam = set(m._LAZY_FAMILIES['_matlab_eigs'])",
     "live = {k for k, v in m._B.items() if getattr(v.f, '_lazy_module', None) == '_matlab_eigs'}",
+    // (_matlab_sparse, which _matlab_eigs imports, registers its own first)
+    "import _matlab_sparse",
     "before = {k: v.f for k, v in m._B.items()}",
     "import _matlab_eigs",
     "real = {k for k, v in m._B.items() if before.get(k) is not v.f}",
