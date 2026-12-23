@@ -1,10 +1,57 @@
 {
+ "lib/_sage_graph.py :: GenericGraph._from_matrix :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a matrix entry that is no whole number is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: GenericGraph.relabel :: NotImplementedError: Non injective relabeling #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: the docstring's example of the refusal below, no size is limited"
+ },
  "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"Non injective relabeling\") #0": {
   "class": "coverage",
-  "owner": "sage"
+  "owner": "Sage graphs"
  },
- "lib/_sage_graph.py :: _DiGraphGenerators.DeBruijn :: raise NotImplementedError(\"DeBruijn(k, 0) has k loops at one vertex: multigraphs are not supported yet\") #0": {
+ "lib/_sage_graph.py :: GenericGraph.weighted_adjacency_matrix :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
   "class": "coverage",
-  "owner": "sage"
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _edge_weight :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _guard_graph_memory :: if need > memory_limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _guard_graph_memory :: memory_limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _guard_graph_memory :: raise memory_guard(what, need, memory_limit, operation) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _real_number :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
  }
 }
