@@ -1602,10 +1602,9 @@ def identity(sess, call, args):
     prints nothing, R 4.5.3)."""
     e = call.args[0][1] if len(call.args) == 1 else None
     if isinstance(e, Lang) and isinstance(e.fn, Sym):
-        f = sess.builtins.get(e.fn.name)
-        if e.fn.name in ("invisible", "(") and f is not None:
-            sess.visible = e.fn.name == "("
-        elif f is None and sess.frame is None:
+        if e.fn.name == "invisible":
+            sess.visible = False
+        elif e.fn.name not in sess.builtins and e.fn.name != "(" and sess.frame is None:
             raise NotSupported("identity() of a call of a function that may hide its value")
     return args[0][1]
 
