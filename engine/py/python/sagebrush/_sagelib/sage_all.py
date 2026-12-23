@@ -3062,7 +3062,17 @@ class Factorization(_parents.FactorizationOrder, list):
     """
     def __init__(self, pairs, unit=1):
         super().__init__(pairs)
-        self.unit = unit
+        self._unit = unit
+
+    def unit(self):
+        """The unit: 1 or -1, for an integer or a rational number.
+
+        EXAMPLES::
+
+            sage: factor(-12).unit(), factor(3/4).unit(), Factorization([(2, 3)], unit=-1).unit()
+            (-1, 1, -1)
+        """
+        return self._unit
 
     def _parts(self, show, power):
         """The printed unit and factors: show(p) is a factor's text, and
@@ -3085,8 +3095,8 @@ class Factorization(_parents.FactorizationOrder, list):
             elif not real and any(c in s for c in "+- "):
                 s = "(%s)" % s
             parts.append(s)
-        unit = None if bool(self.unit == 1) else show(self.unit)
-        return unit, parts, real and _is_real_number(self.unit)
+        unit = None if bool(self._unit == 1) else show(self._unit)
+        return unit, parts, real and _is_real_number(self._unit)
 
     def __repr__(self):
         """The factorization, as Sage prints it.
@@ -3106,8 +3116,8 @@ class Factorization(_parents.FactorizationOrder, list):
             ((-3)^2, (1/2)^3)
         """
         if not self:
-            return str(self.unit)
-        if len(self) == 1 and self[0][1] == 1 and bool(self.unit == 1):
+            return str(self._unit)
+        if len(self) == 1 and self[0][1] == 1 and bool(self._unit == 1):
             return str(self[0][0])
         unit, parts, bare = self._parts(str, lambda s, e: "%s^%s" % (s, e))
         if unit is not None:
@@ -3128,7 +3138,7 @@ class Factorization(_parents.FactorizationOrder, list):
             (-x)^{2}
         """
         if not self:
-            return str(latex(self.unit))
+            return str(latex(self._unit))
         unit, parts, bare = self._parts(lambda p: str(latex(p)), lambda s, e: "%s^{%s}" % (s, e))
         if unit is not None:
             parts.insert(0, unit if bare else "\\left(%s\\right)" % unit)
@@ -3153,7 +3163,7 @@ class Factorization(_parents.FactorizationOrder, list):
             -360
         """
         # exact (rationally for negative exponents): never a float
-        v = self.unit
+        v = self._unit
         for p, e in self:
             v *= (QQ(p) ** e) if e < 0 else p ** e
         return v
@@ -3223,7 +3233,7 @@ def factor(n, proof=None, **kwds):
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
-        return Factorization(pairs, num.unit)
+        return Factorization(pairs, num.unit())
     n = _integer_exactly(n)
     if n == 0:
         raise ArithmeticError("factorization of 0 is not defined")

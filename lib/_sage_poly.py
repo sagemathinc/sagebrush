@@ -2761,6 +2761,8 @@ class PolyFactorization(_parents.FactorizationOrder, list):
             sage: (-3*x^2 + 3).factor().value()
             -3*x^2 + 3
         """
+        if self._constant:
+            return self._unit * self._constant.value()  # (2^-1 is 1/2)
         v = self._unit if self._cv is None else self._unit * self._cv
         for f, e in self:
             v = f ** e * v

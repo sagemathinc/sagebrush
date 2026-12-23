@@ -600,7 +600,7 @@ def _factor_data(n):
             continue
         if not ok:
             raise RuntimeError("factor: %s was reported prime but is composite" % p)
-    result = {"n": str(n), "unit": int(F.unit), "factors": [[str(p), int(e)] for p, e in F]}
+    result = {"n": str(n), "unit": int(F.unit()), "factors": [[str(p), int(e)] for p, e in F]}
     return {"result": result, "text": str(F), "status": _status(assumes), "assumes": assumes}
 
 

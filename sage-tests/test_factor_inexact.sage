@@ -73,7 +73,21 @@ reals = [("1", factor(1)), ("-7", factor(-7)), ("12", factor(12)), ("3/4", facto
     ("RDF(12)", factor(RDF(12))), ("RealField(100)(13)", factor(R100(13)))]
 for la, F in reals:
     show("order " + la, lambda: ([lb for lb, H in reals if F < H], [lb for lb, H in reals if F <= H], [lb for lb, H in reals if F > H], [lb for lb, H in reals if F >= H]))
+show("unit", lambda: ([factor(c).unit() for c in (1, -1, 12, -12, 3/4, -3/4)], parent(factor(-12).unit()), Factorization([(2, 3)], unit=-3).unit()))
 show("sorted", lambda: (sorted(H for _, H in reals), max(H for _, H in reals)))
+# (the two values meet in one parent first: 1/10 is 0.1 in RR, and then the units decide)
+show("rational and decimal", lambda: (sorted([factor(1/10), factor(0.1)]), sorted([factor(0.1), factor(1/10)]), factor(1/10) < factor(0.1), factor(1/10) > factor(0.1), factor(1/3) > factor(RR(1/3)), factor(R100(1/10)) == factor(0.1)))
+# multivariate polynomials and their factorizations, in Sage's order
+for name, P in [("ZZ", ZZ['x,y']), ("QQ", M), ("QQ lex", PolynomialRing(QQ, 'x,y', order='lex')), ("GF(2)", GF(2)['x,y']), ("GF(5)", GF(5)['x,y']), ("GF(2^31 - 1)", GF(2^31 - 1)['x,y']), ("RR", RR['x,y'])]:
+    X, Y = P.gens()
+    V = [P(0), P(1), P(-1), P(3), X, -X, 2*X, 3*X, Y, X - 1, X + 1, 1 - X, X^2 - X*Y, X^2 - Y^2, X^2 + X*Y, X*Y - 2, -X*Y, X + Y, Y - X, -X^2 + 1, -3*X*Y^2]
+    show("order of polynomials " + name, lambda: [sum(2^j for j, g in enumerate(V) if f < g) for f in V])
+    show("order of polynomials " + name + ", <= > >=", lambda: all((f <= g) == (not g < f) and (f > g) == (g < f) and (f >= g) == (not f < g) for f in V for g in V))
+W = [2, 12, x, 2*x, x - 1, x + 1, x^2 - x*y, x^2 - y^2, x*y - y, -x*y, 6*x - 6*y]
+show("order of factorizations", lambda: [[factor(M(f)) < factor(M(g)) for g in W] for f in W])
+show("sorted factorizations", lambda: ([F.value() for F in sorted(factor(M(f)) for f in W)], [F.value() for F in sorted([factor(x^2 - y^2), factor(x^2 - x*y)])]))
+for c in [1, -1, 2, 6, -12, 1/2, -3/4]:
+    show("constant %s" % c, lambda: (factor(M(c)), list(factor(M(c))), factor(M(c)).unit(), factor(M(c)).value(), latex(factor(M(c))), factor(M(c)) == factor(c), factor(M(c)) > factor(c), factor(c) < factor(M(c))))
 for label, H in [("list", []), ("list of pairs", [(2, 2), (3, 1)]), ("tuple", ()), ("None", None), ("int", 5)]:
     show("order with " + label, lambda: factor(12) < H)
     show("order of " + label, lambda: H >= factor(12.0))

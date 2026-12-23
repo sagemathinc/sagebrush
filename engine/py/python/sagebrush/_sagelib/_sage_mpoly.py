@@ -1872,21 +1872,49 @@ class MPolynomial:
         dom = self._ring._dom
         return [(k(e), dom._out(c)) for e, c in self._terms()]
 
+    def _order(self, o):
+        """-1, 0 or 1 as self is below, equal to or above o, a polynomial of
+        the same ring, in Sage's order.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]
+            sage: x - 1 < x, x < x + 1, -x < 0, x^2 - x*y < x^2 - y^2
+            (True, True, True, True)
+        """
+        dom, k = self._ring._dom, self._ring._key
+        base = self._ring._base
+        if dom.generic or not (dom.p or base is _sa().ZZ or base is _sa().QQ):
+            a, b = self._cmp_key(), o._cmp_key()
+            return (a > b) - (a < b)
+        # (at the largest monomial where the two differ, by its coefficients.  One that is missing counts as 0; in GF(p)
+        # they compare by their lifts to 0..p-1, but for a p below 2^29 one with 0 by its lift nearest to 0)
+        diff = [m for m in {**self._d, **o._d} if self._d.get(m, 0) != o._d.get(m, 0)]
+        if not diff:
+            return 0
+        m = max(diff, key=k)
+        c, e = self._d.get(m, 0), o._d.get(m, 0)
+        if dom.p:
+            c, e = int(c) % dom.p, int(e) % dom.p
+            if dom.balanced and (not c or not e):
+                c, e = (u - dom.p if u > dom.p // 2 else u for u in (c, e))
+        return 1 if c > e else -1
+
     def __lt__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() < o._cmp_key()
+        return NotImplemented if o is None else self._order(o) < 0
 
     def __le__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() <= o._cmp_key()
+        return NotImplemented if o is None else self._order(o) <= 0
 
     def __gt__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() > o._cmp_key()
+        return NotImplemented if o is None else self._order(o) > 0
 
     def __ge__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() >= o._cmp_key()
+        return NotImplemented if o is None else self._order(o) >= 0
 
     # ---- evaluation
     def __call__(self, *args, **kwds):
@@ -3413,6 +3441,12 @@ def _factor(f):
         return _factor_nf(f)
     if dom.p is not None or dom.generic:
         return _factor_ff(f)
+    if f.is_constant():
+        # (a number's factorization, as Sage: 2^2 * 3, whose unit is 1 or -1)
+        from _sage_poly import PolyFactorization
+        c = dom._out(next(iter(f._d.values())))
+        F = sa.factor(abs(c))
+        return PolyFactorization(F, -1 if c < 0 else 1, constant=F, constant_value=1)
     S = R if R._base is sa.QQ else R.change_ring(sa.QQ)
     g = MPolynomial(S, f._d)
     # integral primitive part

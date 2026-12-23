@@ -189,9 +189,27 @@ def parent_of(x):
     return T
 
 
+def _in_one_parent(a, b):
+    """a and b in one parent where one's coerces into the other's: 1/10 and
+    0.1 in RR, 2 and t in ZZ[t].  As they are otherwise."""
+    P, Q = parent_of(a), parent_of(b)
+    if P is not Q and not (isinstance(P, type) or isinstance(Q, type)):
+        # (polynomial rings over a number field have no such method, and number fields don't answer for every ring:
+        # the two values' own comparison decides then)
+        try:
+            if hasattr(Q, "has_coerce_map_from") and Q.has_coerce_map_from(P):
+                return Q(a), b
+            if hasattr(P, "has_coerce_map_from") and P.has_coerce_map_from(Q):
+                return a, P(b)
+        except (TypeError, ValueError, NotImplementedError):
+            pass
+    return a, b
+
+
 def _same_value(a, b):
     """Whether two values or units of factorizations are equal."""
     try:
+        a, b = _in_one_parent(a, b)
         return bool(a == b)
     except NotImplementedError:
         # (a number field, or polynomials over one, with real numbers: no
@@ -223,11 +241,6 @@ class FactorizationOrder:
     """
     __slots__ = ()
 
-    def _the_unit(self):
-        # (a method, as in Sage, but an attribute of the integers' class)
-        u = self.unit
-        return u() if callable(u) else u
-
     def __eq__(self, other):
         if not issubclass(type(other), FactorizationOrder):
             # (not NotImplemented for a list: its own comparison would answer)
@@ -235,7 +248,7 @@ class FactorizationOrder:
         # (all three must agree; the values, the most work, last)
         if not list.__eq__(self, other):
             return False
-        return _same_value(self._the_unit(), other._the_unit()) and _same_value(self.value(), other.value())
+        return _same_value(self.unit(), other.unit()) and _same_value(self.value(), other.value())
 
     def __ne__(self, other):
         r = self.__eq__(other)
@@ -249,16 +262,10 @@ class FactorizationOrder:
                 sign, type(self).__name__, type(other).__name__))
         a, b = self.value(), other.value()
         if _same_value(a, b):
-            a, b = self._the_unit(), other._the_unit()
+            a, b = self.unit(), other.unit()
             if _same_value(a, b):
                 return op(list(self), list(other))
-        # (in one parent where one coerces into the other's: 2 < t in ZZ[t])
-        P, Q = parent_of(a), parent_of(b)
-        if P is not Q and not (isinstance(P, type) or isinstance(Q, type)):
-            if Q.has_coerce_map_from(P):
-                a = Q(a)
-            elif P.has_coerce_map_from(Q):
-                b = P(b)
+        a, b = _in_one_parent(a, b)
         try:
             return op(a, b)
         except (AttributeError, NotImplementedError):

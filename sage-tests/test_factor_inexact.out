@@ -229,7 +229,32 @@ order float 3 | (['12', 'RDF(12)', 'RealField(100)(13)'], ['12', 'float 3', 'RDF
 order -2.5 | (['1', '12', '3/4', 'float 1', 'float 2', 'float 3', 'RDF(12)', 'RealField(100)(13)'], ['1', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)', 'RealField(100)(13)'], ['-7'], ['-7', '-2.5'])
 order RDF(12) | (['RealField(100)(13)'], ['RDF(12)', 'RealField(100)(13)'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)'])
 order RealField(100)(13) | ([], ['RealField(100)(13)'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)'], ['1', '-7', '12', '3/4', 'float 1', 'float 2', 'float 3', '-2.5', 'RDF(12)', 'RealField(100)(13)'])
+unit | ([1, -1, 1, -1, 1, -1], Integer Ring, -3)
 sorted | ([-1 * 7, -2.50000000000000, 2^-2 * 3, 1, 1.0, 2.0, 3.0, 2^2 * 3, 12.0, 13.000000000000000000000000000], 13.000000000000000000000000000)
+rational and decimal | ([0.100000000000000, 2^-1 * 5^-1], [0.100000000000000, 2^-1 * 5^-1], False, True, True, True)
+order of polynomials ZZ | [194522, 194520, 194523, 194512, 193728, 458719, 61568, 61440, 194256, 193744, 192704, 456671, 24576, 16384, 0, 28672, 458751, 61632, 194527, 524287, 1048575]
+order of polynomials ZZ, <= > >= | True
+order of polynomials QQ | [194522, 194520, 194523, 194512, 193728, 458719, 61568, 61440, 194256, 193744, 192704, 456671, 24576, 16384, 0, 28672, 458751, 61632, 194527, 524287, 1048575]
+order of polynomials QQ, <= > >= | True
+order of polynomials QQ lex | [194522, 194520, 194523, 194512, 193728, 458719, 61568, 61440, 194256, 193744, 192704, 456671, 24576, 16384, 0, 28672, 458751, 61632, 194527, 1572863, 524287]
+order of polynomials QQ lex, <= > >= | True
+order of polynomials GF(2) | [2097086, 2097072, 2097072, 2097072, 2096640, 2096640, 2097086, 2096640, 2096816, 2093056, 2093056, 2093056, 1048576, 1069056, 1048576, 1601536, 1601536, 1699840, 1699840, 1077248, 0]
+order of polynomials GF(2), <= > >= | True
+order of polynomials GF(5) | [1242962, 1242972, 1242961, 1242965, 1506528, 1374479, 1374368, 1374511, 1242704, 1505520, 1506016, 1372431, 1581056, 1589248, 1576960, 1142784, 1474559, 1374432, 1110287, 1544191, 0]
+order of polynomials GF(5), <= > >= | True
+order of polynomials GF(2^31 - 1) | [2097150, 2097148, 2097136, 2097140, 2096864, 1964032, 1964192, 1964064, 2096880, 2095328, 2095840, 1961984, 1572864, 1593344, 1576960, 1667072, 1601536, 1964256, 1699840, 1048576, 0]
+order of polynomials GF(2^31 - 1), <= > >= | True
+order of polynomials RR | [2097150, 2097144, 2097146, 2097136, 1832640, 2096848, 1699968, 1699840, 2096880, 1832128, 1831104, 2094800, 1064960, 1069056, 1048576, 1601536, 1634304, 1700032, 1832656, 1077248, 0]
+order of polynomials RR, <= > >= | True
+order of factorizations | [[False, True, True, True, True, True, True, True, True, False, True], [False, False, True, True, True, True, True, True, True, False, True], [False, False, False, True, False, True, True, True, True, False, True], [False, False, False, False, False, False, True, True, True, False, True], [False, False, True, True, False, True, True, True, True, False, True], [False, False, False, True, False, False, True, True, True, False, True], [False, False, False, False, False, False, False, True, False, False, False], [False, False, False, False, False, False, False, False, False, False, False], [False, False, False, False, False, False, True, True, False, False, False], [True, True, True, True, True, True, True, True, True, False, True], [False, False, False, False, False, False, True, True, True, False, False]]
+sorted factorizations | ([-x*y, 2, 12, x - 1, x, x + 1, 2*x, 6*x - 6*y, x*y - y, x^2 - x*y, x^2 - y^2], [x^2 - x*y, x^2 - y^2])
+constant 1 | (1, [], 1, 1, 1, True, False, False)
+constant -1 | (-1, [], -1, -1, -1, True, False, False)
+constant 2 | (2, [(2, 1)], 1, 2, 2, True, False, False)
+constant 6 | (2 * 3, [(2, 1), (3, 1)], 1, 6, 2 \cdot 3, True, False, False)
+constant -12 | (-1 * 2^2 * 3, [(2, 2), (3, 1)], -1, -12, -1 \cdot 2^{2} \cdot 3, True, False, False)
+constant 1/2 | (2^-1, [(2, -1)], 1, 1/2, 2^{-1}, True, False, False)
+constant -3/4 | (-1 * 2^-2 * 3, [(2, -2), (3, 1)], -1, -3/4, -1 \cdot 2^{-2} \cdot 3, True, False, False)
 order with list | TypeError
 order of list | TypeError
 order with list of pairs | TypeError

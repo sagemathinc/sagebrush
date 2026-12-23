@@ -100,6 +100,11 @@
   "owner": "coercion model",
   "reason": "catches an undecided coercion to read it as not sufficient; refuses nothing"
  },
+ "lib/_parents.py :: _in_one_parent :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "a catch around bringing two factorizations' values into one parent: without a conversion their own comparison decides; no cap"
+ },
  "lib/_parents.py :: _same_value :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "coercion model",
