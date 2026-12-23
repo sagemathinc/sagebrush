@@ -171,8 +171,9 @@ class GenericGraph:
             format = self._fill(data, format, loops, multiedges, weighted, name, convert_empty_dict_labels_to_None, immutable)
         self._loops = bool(self._loops)
         if immutable:
-            # (as Sage: edges and vertices given one by one as they come, other data as a graph lists it)
-            come = format in ("list_of_edges", "vertices_and_edges", "rule")
+            # (as Sage: edges and vertices given one by one as they come, but not with
+            # multiedges=True; other data as a graph lists it)
+            come = format == "rule" or format in ("list_of_edges", "vertices_and_edges") and not multiedges
             self._freeze(list(self._adj) if come else self._vertex_order(), sort=format != "vertices_and_edges")
 
     def _freeze(self, order, sort=True):
@@ -199,11 +200,12 @@ class GenericGraph:
                 u, v = [x[0] if type(x) is list else x for x in (u, v)]
             yield (u, v, label)
 
-    def _fill(self, data, format, loops, multiedges, weighted, name, empty_to_none, in_turn=False):
+    def _fill(self, data, format, loops, multiedges, weighted, name, empty_to_none, immutable=False):
         """The constructor's data, by its format (found from the data itself when none is given): the format."""
         if format is not None and (format not in _FORMATS or format in (_GRAPH_ONLY if self._directed else _DIGRAPH_ONLY)):
             raise ValueError("Unknown input format '%s'" % (format,))
         given = format is not None
+        in_turn = immutable and not multiedges
         if not given:
             if data is None:
                 return
@@ -233,7 +235,7 @@ class GenericGraph:
                 self._from_matrix(data, multiedges, format)
         elif format == "rule":
             rule = data[1]
-            self._from_rule(list(data[0]), rule)
+            self._from_rule(list(data[0]), rule, immutable)
         elif format == "vertices_and_edges":
             vertices, edges = data[0], data[1]
             if in_turn:
@@ -337,8 +339,9 @@ class GenericGraph:
         elif not self._loops:
             raise ValueError(message)
 
-    def _from_rule(self, vertices, rule):
-        self.add_vertices(vertices)
+    def _from_rule(self, vertices, rule, in_turn=False):
+        for vs in [[v] for v in vertices] if in_turn else [vertices]:
+            self.add_vertices(vs)
         if vertices and not callable(rule):
             raise TypeError("%r object is not callable" % type(rule).__name__)
         for i, u in enumerate(vertices):
@@ -1883,8 +1886,10 @@ class GenericGraph:
             raise ValueError("To make an immutable copy use inplace=False")
         if inplace and self._immutable:
             raise TypeError("to relabel an immutable graph use inplace=False")
-        # (an immutable graph is copied to a mutable one, which is relabelled)
-        vs, ids = (self.copy(immutable=False) if self._immutable else self)._layout()
+        # (as in Sage a mutable copy is relabelled, by the order of its own vertices: a copy
+        # gives them new places, so it can list them in another order than the graph)
+        H = self if inplace else self.copy(immutable=False)
+        vs, ids = H._layout()
         if perm is None:
             perm = {v: i for i, v in enumerate(vs)}
         elif isinstance(perm, dict):
@@ -1902,7 +1907,6 @@ class GenericGraph:
         if len(set(perm.values())) != len(perm):
             raise NotImplementedError("Non injective relabeling")
 
-        H = self if inplace else self.copy(immutable=immutable)
         adj = {perm[v]: {perm[w]: bundle for w, bundle in H._adj[v].items()} for v in vs}
         inn = {perm[v]: {perm[w]: bundle for w, bundle in H._in[v].items()} for v in vs}
         pos = H.get_pos()
@@ -1914,7 +1918,7 @@ class GenericGraph:
         H._placed = None if all(v == i for (v, i) in places.items()) and list(places) == sorted(places) else places
         if inplace:
             return perm if return_map else None
-        if H._immutable:
+        if self._immutable if immutable is None else immutable:
             H._placed = None
             H._freeze(H._vertex_order())
         return (H, perm) if return_map else H
@@ -2186,7 +2190,7 @@ class Graph(GenericGraph):
         D.add_edges(arc for u, v, labels in self._edge_buckets() for label in labels
                     for arc in (((u, v, label), (v, u, label)) if u != v or self._multiedges else ((u, v, label),)))
         if frozen:
-            D._freeze(self._vertex_order(), sort=False)
+            D._freeze((D if D._multiedges else self)._vertex_order(), sort=False)
         return D
 
     def to_undirected(self, data_structure=None, sparse=None, immutable=None):
@@ -2276,7 +2280,7 @@ class DiGraph(GenericGraph):
         G.add_vertices(self._vertex_order())
         G.add_edges((u, v, label) for u, v, labels in self._edge_buckets(by_tail=not self._multiedges) for label in labels)
         if frozen:
-            G._freeze(self._vertex_order(), sort=False)
+            G._freeze((G if G._multiedges else self)._vertex_order(), sort=False)
         return G
 
     def to_directed(self, data_structure=None, sparse=None, immutable=None):
@@ -2292,7 +2296,8 @@ class DiGraph(GenericGraph):
         """
         D = DiGraph(name=self._name, weighted=self._weighted, multiedges=self._multiedges, loops=self._loops, pos=self._pos,
                     hash_labels=self._hash_labels)
-        D.add_vertices(self._vertex_order())
+        # (as Sage: the vertices of an immutable digraph in the order of a mutable copy)
+        D.add_vertices((self.copy(immutable=False) if self._immutable else self)._vertex_order())
         D.add_edges((v, u, label) for u, v, labels in self._edge_buckets() for label in labels)
         if self._immutable if immutable is None else immutable:
             D._freeze(D._vertex_order())
