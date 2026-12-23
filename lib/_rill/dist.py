@@ -784,7 +784,7 @@ def _series(ratio):
 
 
 def _binom_upper(x, n, a, b):
-    """(log P(X >= x), log P(X = x)) with _FP fraction bits, for x >= 1 above the mean n a / (a + b)."""
+    """log P(X >= x) with _FP fraction bits, for x >= 1 above the mean n a / (a + b)."""
     mass = _binom_log(x, n, a, b)
     factor = _series(((n - j) * a, (j + 1) * b) for j in range(x, n + 1))
     if factor is None:
@@ -792,17 +792,17 @@ def _binom_upper(x, n, a, b):
         one = 1 << bits
         factor = x * _integral(lambda v: -(x - 1) * _ln_ratio(one - v, one, bits)
                                - (n - x) * _ln_ratio(one + v * a // b, one, bits), bits) >> (bits - _FP)
-    return mass + _ln_ratio(factor, 1 << _FP, _FP), mass
+    return mass + _ln_ratio(factor, 1 << _FP, _FP)
 
 
 @functools.lru_cache(maxsize=1024)
 def _binom_tail(k, n, a, b):
-    """The tail of 0 <= k < n away from the mean: (its log, log of its nearest mass, whether it is P(X > k)); the
-    other tail is P(X <= k)."""
+    """The tail of 0 <= k < n away from the mean: (its log, whether it is P(X > k)); the other
+    tail is P(X <= k)."""
     # (k + 1 past the mean, P(X > k); if not, n - k failures are past theirs)
     if (k + 1) * (a + b) > n * a:
-        return *_binom_upper(k + 1, n, a, b), True
-    return *_binom_upper(n - k, n, b, a), False
+        return _binom_upper(k + 1, n, a, b), True
+    return _binom_upper(n - k, n, b, a), False
 
 
 @functools.lru_cache(maxsize=1024)
@@ -821,7 +821,7 @@ def _pois_tail(k, a, b):
         else:
             integral = a * _integral(lambda v: v * a // b - x * _ln_ratio(one + v, one, bits), bits) // b
         factor = integral >> (bits - _FP)
-    return mass + _ln_ratio(factor, 1 << _FP, _FP), mass, upper
+    return mass + _ln_ratio(factor, 1 << _FP, _FP), upper
 
 
 def _whole(x):
@@ -1055,55 +1055,240 @@ def _target(p, lower, log_p, binom):
     return _log_complement(lp), lower
 
 
-def _quantile(p, lower, log_p, mean, sd, skew, tail, top):
-    """The smallest k with P(X <= k) at p's target.  mean is a pair of integers, its ratio; skew is the skewness times
-    sd; tail(k) is as _binom_tail's; top is the support's last value (None: no end).
+# The search of qbinom and qpois.  It asks one question of a k, whether the distribution function there reaches the target, and the
+# result rests on nothing else.  A model of the tails, in doubles, only proposes where to ask: it decides how many tails are taken,
+# never the result.
+#
+# The model: with a = k + 1, m = lambda, or m = (n + 1) p, b = n - k and m' = (n + 1) q, and
+#   W^2 / 2 = a log(a / m) + m - a  (Poisson),    a log(a / m) + b log(b / m')  (binomial),    W with the sign of a - m,
+# W is the normal quantile of P(X <= k), to leading order for large means and uniformly in k: DLMF 8.12.1-8.12.4 for
+# P(X <= k) = Q(k + 1, lambda), and 8.18.9-8.18.10 for P(X > k) = I_p(k + 1, n - k).
+_MODEL_STEPS = 8  # (tails at the model's points before bisection takes over; at most 5 were needed for 140,000 arguments over the whole range)
+# (To 2^53 a mass added to a tail gives the neighbour's: up to _WALK of them after a tail, and the first point lies _MARGIN farther
+# out than the model says, so that they lead towards the quantile.)
+_WALK = 3
+_MARGIN = 0.5
+_LAST = (1 << 53) + 971 * (1 << 52)  # (the index of 2^1024, which stands for Inf)
 
-    The search starts from the Cornish-Fisher expansion R's help page names (the normal quantile z corrected for the
-    skewness, z + skewness (z^2 - 1) / 6), and takes Newton steps on the log of the smaller tail, which is concave in k,
-    kept between the last k that fell short and the first that didn't."""
-    from ._distmath import _exp_float, _log_complement, _to_float
-    z = _qnorm_std(p, lower, log_p)
-    away = sd * z + skew * (z * z - 1.0) / 6.0
-    goal, goal_upper = _target(p, lower, log_p, top is not None)
-    lo, hi, last = -1, top, None
-    # (the mean's integer part apart: a double near 1e300 is many standard deviations from its neighbours.  1e308 here and
-    # below only keeps an infinite value, z^2 or a gap over a small slope, from int() and ceil(): any finite double would
-    # do, as k is kept inside the bracket and a cut step is taken up by the next one)
-    k = mean[0] // mean[1] + int(max(-1e308, min(away, 1e308)))
-    # (to the integer up to 2^60, and beyond to a relative 2^-60, an error of 1/128 of an ulp in the double returned.  Stopping
-    # at 2^-56 or 2^-53 gives the same 900 random quantiles, at 2^-64 it takes half as many tails again: there the masses are too
-    # small to tell neighbours apart)
-    while hi is None or hi - lo > max(1, hi >> 60):
-        k = max(lo + 1, k if hi is None else min(hi - 1, k))
-        value, mass, upper = tail(k)
-        if upper == goal_upper:
-            # (the log of this tail to the next one's, without the nearest mass: log(1 - mass / tail).  A mass that is the whole tail
-            # to the tail's own 2^-70 (_SUM_STOP) may come out equal to it, and -1e-30, under 2^-99, only keeps log(0) away.
-            # The slope chooses the next k, never the answer: with 1e-20 or 1e-37 all of 900 random quantiles and
-            # the number of tails, 2,004, are the same; with 1e-3 the quantiles are, for 2,125 tails)
-            slope = -_log1mexp(min(_to_float(mass - value), -1e-30))
-        else:
-            value = _log_complement(value)
-            slope = _exp_float(mass - value)
-        gap = value - goal if goal_upper else goal - value
-        # (a mass can leave the doubles where its tail doesn't, and a slope of 0 can't be divided by.  1e-300 is any small
-        # positive number: with 1e-200 or 5e-324 the 900 quantiles and the number of tails are the same)
-        step = math.ceil(max(-1e308, min(_to_float(gap) / max(slope, 1e-300), 1e308)))
-        if gap <= 0:
-            hi, step = k, min(step, -max(1, k >> 61))
-        else:
-            lo, step = k, max(step, 1, k >> 61)
-        k += step
-        # (a tail so far out that it is its nearest mass alone, to 2^-100, has no slope left: qpois(-1e100, 1, FALSE, TRUE).
-        # Halving the bracket when a step isn't half the last one bounds the search at about a thousand tails)
-        if last is not None and hi is not None and 2 * abs(step) > last:
-            k = (lo + hi) // 2
-        last = abs(step)
+
+def _index_of(k):
+    """The index of the double nearest to the integer k >= 0 (half to even): k itself up to 2^53, then one more a double."""
+    if k <= 1 << 53:
+        return k
     try:
-        return float(hi)
-    except OverflowError:  # (a quantile that rounds to no double)
-        return INF
+        k = int(float(k))
+    except OverflowError:
+        return _LAST
+    s = k.bit_length() - 53
+    return (k >> s) + (s << 52)
+
+
+def _double_at(i):
+    """The double of an index, as an integer, and the largest integer that rounds to it."""
+    if i < 1 << 53:
+        return i, i
+    s = (i >> 52) - 1
+    m = i - (s << 52)
+    return m << s, (m << s) + (1 << s >> 1) - (m & 1)
+
+
+def _whole_from(k, d):
+    """The integer k + d, d rounded up, and at least 0; for an infinite d the bottom, or 2^1024; None for NaN."""
+    if d != d:
+        return None
+    return (1 << 1024 if d > 0 else 0) if math.isinf(d) else max(k + math.ceil(d), 0)
+
+
+def _near(n, d=1):
+    """n / d in the doubles, for the model only: kept off 0 and Inf."""
+    try:
+        return max(n / d, 1e-290)
+    except OverflowError:
+        return 1.7976931348623157e308
+
+
+def _bend(a, d):
+    """a ((1 + r) log(1 + r) - r) at r = d / a >= -1, for a > 0; Inf where it leaves the doubles."""
+    if abs(d) < 0.1 * a:
+        # (the power series, r^2 times the sum of (-r)^(j - 2) / (j (j - 1)) from j = 2 to 17, 0.1^16 / 306 being left)
+        r, s = d / a, 0.0
+        for j in range(17, 1, -1):
+            s = 1.0 / (j * (j - 1)) - r * s
+        return d * r * s
+    y = a + d
+    return y * (math.log(y) - math.log(a)) - d if y > 0 else -d
+
+
+def _move(slope, a, b, t, d):
+    """The d with g(d) = d slope + _bend(a, d) + _bend(b, -d) = t, which is W^2 / 2 at a + d less its value at a, slope being
+    log((a / m) / (b / m')) there (expand the logs); b None: no such term.  -Inf or Inf if the end, -a or b, doesn't reach t.
+
+    By Newton's rule (DLMF 3.8.4) from the d given.  g is convex, so from a point where g > t the steps go to the root
+    monotonically (3.8(ii)); one that would leave -a < d < b goes half the way to that end."""
+    if t >= 0:
+        # (away from g's least value; a t < 0 lies between it and g(0) = 0)
+        if (d or slope) < 0:
+            if t >= a - a * slope + (_bend(b, a) if b else 0.0):
+                return -INF
+        elif b and t >= b * slope + _bend(a, b) + b:
+            return INF
+    for _ in range(60):
+        g = d * slope + _bend(a, d) + (_bend(b, -d) if b else 0.0)
+        s = slope + (math.log1p(d / a) if abs(d) < a else math.log(a + d) - math.log(a))
+        if b:
+            s -= math.log1p(-d / b)
+        if not math.isfinite(g):
+            new = d / 2
+        elif s == 0:
+            break
+        else:
+            new = d - (g - t) / s
+        if new <= -a:
+            new = 0.5 * d - 0.5 * a
+        elif b and new >= b:
+            new = 0.5 * d + 0.5 * b
+        if abs(new - d) <= 1e-15 * abs(d):
+            return new
+        d = new
+    return d
+
+
+def _from_mean(w, params):
+    """The model's a where W = w: (the floor of the mean m, the rest as a double)."""
+    if len(params) == 3:
+        n, u, v = params
+        n += 1
+        mean, rest = divmod(n * u, u + v)
+        frac, m, m1 = rest / (u + v), _near(n * u, u + v), _near(n * v, u + v)
+        sd = math.sqrt(m) * math.sqrt(v / (u + v))
+    else:
+        u, v = params
+        mean, rest = divmod(u, v)
+        frac, m, m1 = rest / v, _near(u, v), None
+        sd = math.sqrt(m)
+    # (W is near d / sd: from there, but not past half the way to an end)
+    first = max(-0.5 * m, min(sd * w, 0.5 * m1 if m1 else INF))
+    return mean, frac + (_move(0.0, m, m1, min(0.5 * w * w, 1.7e308), first) if first else 0.0)
+
+
+def _w_at(a, params):
+    """W and _move's slope, a and b at the integer a = k + 1."""
+    from ._distmath import _to_float
+    if len(params) == 3:
+        n, u, v = params
+        n += 1
+        b = n - a
+        bits = _FP + n.bit_length()
+        la, lb = _ln_ratio(a * (u + v), n * u, bits), _ln_ratio(b * (u + v), n * v, bits)
+        half, slope, b = a * la + b * lb, la - lb, _near(b)
+    else:
+        u, v = params
+        bits = _FP + max(a.bit_length(), u.bit_length() - v.bit_length())
+        slope, b = _ln_ratio(a * v, u, bits), None
+        half = a * slope - (a << bits) + (u << bits) // v
+    # (the square root taken so that W^2 / 2 can pass the largest double)
+    half = max(half >> (bits - _FP), 0)
+    e = max(half.bit_length() - _FP - 1000, 0) + 1 >> 1
+    w = math.ldexp(math.sqrt(2.0) * math.sqrt(_to_float(half >> 2 * e)), e)
+    slope = _to_float(slope >> (bits - _FP))
+    return w if slope >= 0 else -w, slope, _near(a), b
+
+
+def _z_of(value, upper):
+    """The normal quantile of a tail's log in fixed point: z with P(Z > z), or P(Z <= z), = exp(value); NaN where that is 1."""
+    from ._distmath import _to_float
+    v = max(_to_float(value), -1.7976931348623157e308)
+    return _qnorm_log(v, not upper) if v < 0 else NAN
+
+
+def _z_step(value, goal, z, z_goal, upper):
+    """z_goal - z, the quantiles of two logs of the same tail: past 5 by the difference of the logs, which the doubles of z would
+    lose.  From log(tail) = -y^2 / 2 + log(_scaled_tail(y)), y = |z|."""
+    from ._distmath import _to_float
+    y, y1 = (z, z_goal) if upper else (-z, -z_goal)
+    if y < 5 or y1 < 5:
+        return z_goal - z
+    s = (_to_float(value - goal) + math.log(_scaled_tail(y1)) - math.log(_scaled_tail(y))) / (0.5 * y + 0.5 * y1)
+    return s if upper else -s
+
+
+def _quantile(p, lower, log_p, params, tail, top):
+    """The smallest whole k >= 0 whose distribution function reaches what _target asks for at p, as a double; Inf when it is
+    past the largest one.  params: the binomial's (n, a, b), n trials of probability a / (a + b), or the Poisson's (a, b),
+    of mean a / b, all exact integers.  tail(k): _binom_tail or _pois_tail at k.  top: the support's last value n, or None.
+
+    The search is over the index i of the results: x_i = i to 2^53, then the doubles in order.  With r_i the largest integer that
+    rounds to x_i, the quantile rounds to the x_i of the least i whose r_i passes, as rounding is monotone.  lo never passes and hi
+    does: at first -1, where the distribution function is 0, and n, where it is 1, or the index of 2^1024, for Inf; these take no
+    tail.  Each tail moves one of them, so after _MODEL_STEPS tails bisection (DLMF 3.8(iii)) ends in at most 62 more, as
+    hi - lo < 2^62: never more than 70 in all.
+
+    To 2^53 a tail also gives its neighbour's on the side where it grows, P(X > k - 1) = P(X > k) + P(X = k) and
+    P(X <= k + 1) = P(X <= k) + P(X = k + 1), as exactly as the tail and the mass: so one tail can settle it."""
+    from ._distmath import _exp, _log_complement
+    goal, goal_upper = _target(p, lower, log_p, len(params) == 3)
+    below_half = -_ln2(_FP) - (1 << (_FP - 60))
+    # (log(3/4): a sum of masses isn't taken past it.  With an error of 2^-70 in a tail t, its complement's is t / (1 - t) times
+    # that, 3 at 3/4, but without limit nearer to 1: for 3 trials and 1 - p = 2^-53, P(X > 0) is 1 - 2^-159)
+    near_one = _ln_ratio(3, 4, _FP)
+
+    def passes(value, upper):
+        if upper != goal_upper:
+            # (the target is at most 1/2, up to 2^-70 for its ties: the complement of a tail clearly below 1/2 is more)
+            if value < below_half:
+                return not goal_upper
+            value = _log_complement(value)
+        return value <= goal if goal_upper else value >= goal
+
+    lo, hi = -1, _LAST if top is None else _index_of(top)
+    z_goal = _z_of(goal, goal_upper)
+    k, d = _from_mean(z_goal, params)
+    # (past the mean tail(k) is P(X > k), from which k - 1 can be reached: from the model's k = a - 1 and up.  Before it, it is
+    # P(X <= k), and k + 1 can: from a - 2 and down)
+    k = _whole_from(k - 1, d + _MARGIN) if d > 0 else _whole_from(k - 2, d - _MARGIN)
+    taken = 0
+    while hi - lo > 1:
+        i = (lo + hi) // 2 if k is None or taken >= _MODEL_STEPS else min(max(_index_of(k), lo + 1), hi - 1)
+        k = _double_at(i)[1]
+        value, upper = tail(k)
+        taken += 1
+        ok = passes(value, upper)
+        if ok:
+            hi = i
+        else:
+            lo = i
+        for _ in range(_WALK if k < 1 << 53 else 0):
+            if hi - lo <= 1 or ok != upper:
+                break
+            x = k if upper else k + 1
+            r, e = _exp((_binom_log if len(params) == 3 else _pois_log)(x, *params) - value)
+            wider = value + _ln_ratio((1 << _FP) + (r << e if e >= 0 else r >> -e), 1 << _FP, _FP)
+            if wider > near_one:
+                break
+            value = wider
+            k += -1 if upper else 1
+            ok = passes(value, upper)
+            if ok:
+                hi = k
+            else:
+                lo = k
+        if hi - lo <= 1:
+            break
+        # The next point: the tail at k has the quantile z, and the model's error there, z - W, is taken to stay the same
+        z = _z_of(value, upper)
+        step = _z_step(value, goal, z, z_goal, upper) if upper == goal_upper else z_goal - z
+        if not math.isfinite(step):
+            k = None
+            continue
+        w, slope, a, b = _w_at(k + 1, params)
+        if w * (w + step) > 0 and abs(w) > 1e-3:
+            # (W^2 / 2 changes by step (w + step / 2))
+            k = _whole_from(k, _move(slope, a, b, step * (w + 0.5 * step), 0.0))
+        else:
+            # (next to the mean, or across it)
+            k, d = _from_mean(w + step, params)
+            k = _whole_from(k - 1, d)
+    return float(_double_at(hi)[0]) if hi < _LAST else INF
 
 
 def dbinom(x, n, p, log_):
@@ -1149,7 +1334,7 @@ def pbinom(x, n, p, lower, log_p):
     if p == 1:
         return _certain(False, lower, log_p)
     from ._distmath import _prob
-    value, _, upper = _binom_tail(math.floor(x + FLOOR_FUZZ), n, *_odds(p))
+    value, upper = _binom_tail(math.floor(x + FLOOR_FUZZ), n, *_odds(p))
     return _prob(value, upper == lower, log_p)
 
 
@@ -1168,8 +1353,7 @@ def qbinom(pr, n, p, lower, log_p):
     if p == 1:
         return float(n)
     a, b = _odds(p)
-    return _quantile(pr, lower, log_p, (n * a, a + b), math.sqrt(n * p * (1 - p)), (1 - p) - p,
-                     lambda k: _binom_tail(k, n, a, b), n)
+    return _quantile(pr, lower, log_p, (n, a, b), lambda k: _binom_tail(k, n, a, b), n)
 
 
 def dpois(x, lam, log_):
@@ -1202,7 +1386,7 @@ def ppois(x, lam, lower, log_p):
     if math.isinf(lam):
         return _certain(False, lower, log_p)
     from ._distmath import _prob
-    value, _, upper = _pois_tail(math.floor(x + FLOOR_FUZZ), *lam.as_integer_ratio())
+    value, upper = _pois_tail(math.floor(x + FLOOR_FUZZ), *lam.as_integer_ratio())
     return _prob(value, upper == lower, log_p)
 
 
@@ -1215,7 +1399,7 @@ def qpois(pr, lam, lower, log_p):
     if side is not None:
         return INF if side else 0.0
     a, b = lam.as_integer_ratio()
-    return _quantile(pr, lower, log_p, (a, b), math.sqrt(lam), 1.0, lambda k: _pois_tail(k, a, b), None)
+    return _quantile(pr, lower, log_p, (a, b), lambda k: _pois_tail(k, a, b), None)
 
 
 # ---------------------------------------------------------------- Student t and F
