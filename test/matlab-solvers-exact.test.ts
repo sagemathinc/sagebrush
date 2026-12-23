@@ -57,7 +57,13 @@ test("ode23: the first step on a fast decay is within the tolerance (#23445)", (
     ["[t,y] = ode23(@(t,y) 1e6*y, [0 -15e-6], 1); e = abs(y(2) - exp(1e6*t(2)));", "e < 1e-3"],
     // (a first step limited by InitialStep is the user's)
     ["[t,y] = ode23(@(t,y) -1e6*y, [0 15e-6], 1, odeset('InitialStep',1e-6));", "t(2) == 1e-6 && abs(y(2) - 1/3) < 1e-15"],
-    // (a problem both estimates accept keeps its first step)
+    ["[t,y] = ode23(@(t,y) -1e6*y, [0 15e-6], 4e-5);", "abs(y(2) - 4e-5*exp(-1e6*t(2))) < 1e-6"],
+    // (other equations keep their step: these two are exact at it, and the first allows no smaller one)
+    ["[t,y] = ode23(@(t,y) 2*t-(y-t^2)/(4*t+1), [0 10], 0, odeset('MinStep',1));", "t(end) == 10 && abs(y(end) - 100) < 1e-9"],
+    ["[t,y] = ode23(@(t,y) 2e8*t-12e6*(1-1e6*t)^2*(y-1e8*t^2), [0 2e-7 1e-6], 0, odeset('MaxStep',1e-6));", "abs(y(2) - 4e-6) < 1e-15"],
+    // (and so does a decay whose first step cannot be smaller)
+    ["[t,y] = ode23(@(t,y) -y, [0 15], 1, odeset('MinStep',1));", "numel(t) > 1 && t(2) == 1 && abs(y(2) - 1/3) < 1e-15"],
+    // (a problem whose first step is good keeps it)
     ["[t,y] = ode23(@(t,y) -1e3*y, [0 15e-3], 1);", "abs(t(2)*1e3 - 0.2155) < 1e-4"],
   ]);
 });

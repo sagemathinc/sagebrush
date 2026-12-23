@@ -43,18 +43,24 @@ SciPy 1.18.1's RK23 can accept a first step that is wrong by about 100 tolerance
 |---|---|---|---|---|
 | $10^3$ | SciPy 1.18.1 and Sagebrush | `0.2155` | `0.80604`, `0.80614` | 14 |
 | $10^5$, $10^6$, $10^8$ | SciPy 1.18.1 | `1.0000` | `0.33333`, `0.36788` | 98 |
-| $10^5$, $10^6$, $10^8$ | Sagebrush | `0.3272` | `0.72050`, `0.72094` | 14 |
+| $10^5$, $10^6$, $10^8$ | Sagebrush | `0.2764` | `0.75826`, `0.75850` | 14 |
 
 A tolerance is `rtol * exp(-L t) + atol`.
 
 Proof. One step of the Bogacki-Shampine pair on $y' = \lambda y$, with $z = h\lambda$, has the error estimate $-z^3(1+z)/48$ times $y$. It is $0$ at $z = -1$, whatever the error is. The rule for the first step limits it to $100 h_0$ with $h_0 = 0.01\,\lVert y\rVert/\lVert y'\rVert$, which is $h = 1/L$ exactly, so $z = -1$. There the pair gives $1 - 1 + \frac12 - \frac16 = \frac13$, not $e^{-1}$.
 
-Sagebrush asks a second estimate about the first step, when the user gave no `first_step`: $\frac{h}{36}(k_1 - 3k_2 + 2k_3)$, from the slopes the step has already computed. The weights cancel a constant and a linear slope, so it is of the same order. On $y' = \lambda y$ it is $z^3/48$, the pair's own estimate for small $z$ without the factor that vanishes. If it is above the tolerance, the step is repeated with a smaller $h$ by the usual rule. A step that both estimates accept continues with SciPy's numbers, bit for bit.
+Sagebrush looks for this case in the slopes $k_1, \dots, k_4$ that the first step has already computed, when the user gave no `first_step`. On $y' = \lambda(y - c)$, with $d = k_2 - k_1$:
 
-What changes elsewhere: none of the RK23 values recorded in `scipy-tests/` and `test/scipy_rk_native_cases.expected`. On 10,800 random problems of nine kinds, with SciPy's own RK23, the second estimate refuses 743 first steps (7%). Of these, 501 were off by more than the tolerance, up to 345 times. Of the 10,057 it keeps, 66 were, up to 2.4 times.
+$$k_3 - k_1 = \left(\tfrac32 + \tfrac34 z\right) d, \qquad k_4 - k_1 = \left(2 + z + \tfrac13 z^2\right) d, \qquad y - c = \frac{2h}{z^2}\, d.$$
+
+The first relation gives $z$, and the second must confirm it, both to within one tolerance. Then the error of the step is known, not estimated: $\left(e^z - 1 - z - \frac{z^2}{2} - \frac{z^3}{6}\right)(y - c)$. If it is above the tolerance and $-2 < z < 0$, where the pair's estimate is too small, the step is repeated with a smaller $h$ by the usual rule. The relations also hold for a system in which one component decays fast and the others hardly change.
+
+Any other first step continues with SciPy's numbers, bit for bit. So does a decay whose step cannot be made smaller, where SciPy's rule would end the run.
+
+What changes elsewhere: none of the RK23 values recorded in `scipy-tests/` and `test/scipy_rk_native_cases.expected`. On 10,800 random problems of nine kinds, with SciPy's own RK23, the check refuses 269 first steps, and every one of them was off by more than the tolerance, up to 345 times. Of the 10,531 it keeps, 290 were off by more than the tolerance too, as in SciPy: they are nonlinear problems or larger systems, up to 136 times on the logistic equation.
 
 `RK45` and `DOP853` are as in SciPy: RK45's estimate on $y' = \lambda y$ is $-z^5(5z^2 - 39z + 97)/120000$, with no real zero but $0$, and DOP853 combines two estimates. A `first_step` given by the user is not questioned. Later steps are SciPy's too; the errors of about 14 tolerances in the table come from them.
 
-Pinned by `test/scipy-deviations.test.ts` ("RK23's first step on a fast decay"). MATLAB's `ode23` in Sagebrush uses the same pair and the same second estimate (`design/matlab.md`).
+Pinned by `test/scipy-deviations.test.ts` ("RK23's first step on a fast decay"). MATLAB's `ode23` in Sagebrush uses the same pair and the same check (`design/matlab.md`).
 
 Ruling: December 23, 2026 (project ruling, #23445), under the general rule of December 21, 2026.

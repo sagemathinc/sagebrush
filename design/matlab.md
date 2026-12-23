@@ -44,9 +44,10 @@ and runs on a runtime library with MATLAB's semantics:
     Hairer, Norsett and Wanner II.4; see NOTICE.md), Sagebrush's choice,
     so steps and Stats counts differ from MATLAB's published ones while
     solutions agree to the tolerances; the error test is odeset's
-    documented one. ode23's first step must also pass a second error
-    estimate from the same slopes, unless InitialStep is given: the
-    pair's own is 0 at h = 1/L for y' = -L y, where the rule for the
+    documented one. ode23's first step is refused where
+    its slopes are those of a decay y' = L (y - c) and its error on
+    that decay is above the tolerance, unless InitialStep is given: the
+    pair's own estimate is 0 at h = 1/L, where the rule for the
     starting step lands on a fast decay (design/scipy-deviations.md has
     the proof). Also Sagebrush's own: RelTol raised to 100*eps,
     events located by regula falsi on the interpolant, the smallest step

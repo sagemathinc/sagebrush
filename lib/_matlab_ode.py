@@ -20,7 +20,7 @@ Wanner, "Solving Ordinary Differential Equations I", section II.4: the
 starting step from the derivative's size and a trial Euler step, and a new
 step 0.9 err^(-1/(q+1)) times the last, between 0.2 and 10 times it (no
 growth after a rejection).  The error test is the one the odeset page
-documents.  ode23's first step has a second error estimate, _BS_START.  These choices are Sagebrush's, so its steps and statistics
+documents.  ode23's first step is also checked by _decay_error.  These choices are Sagebrush's, so its steps and statistics
 differ from MATLAB's published ones while its solutions agree to the
 tolerances.
 """
@@ -167,18 +167,12 @@ _BS_C = [0.0, 1 / 2, 3 / 4, 1.0]
 _BS_A = [[], [1 / 2], [0.0, 3 / 4], [2 / 9, 1 / 3, 4 / 9]]
 _BS_B3 = [2 / 9, 1 / 3, 4 / 9, 0.0]
 _BS_B2 = [7 / 24, 1 / 4, 1 / 3, 1 / 8]
-# (a second error estimate from the same slopes, for the first step only.
-# For y' = L y and z = h L the pair's own is z^3 (1 + z)/48 in size, 0 at
-# z = -1 whatever the error is, where the rule for the starting step lands
-# on a fast decay.  This one is z^3/48: 1, -3, 2 cancel a constant and a
-# linear slope, and 1/36 makes it the pair's own for small z)
-_BS_START = [1 / 36, -1 / 12, 1 / 18, 0.0]
 
 _METHODS = {
     "ode45": {"c": _DP_C, "a": _DP_A, "b": _DP_B5, "e": [b5 - b4 for b5, b4 in zip(_DP_B5, _DP_B4)], "q": 4,
               "refine": 4},
     "ode23": {"c": _BS_C, "a": _BS_A, "b": _BS_B3, "e": [b3 - b2 for b3, b2 in zip(_BS_B3, _BS_B2)], "q": 2,
-              "refine": 1, "e_start": _BS_START},
+              "refine": 1},
 }
 
 # (the quartic through y(0), y'(0), y(1/2), y(1), y'(1), in s = (t - t_n)/h:
@@ -230,6 +224,24 @@ def _norm(x):
         return float(np.linalg.norm(x))
     s = _math.ldexp(1.0, _math.frexp(m)[1] - 1)
     return s * float(np.linalg.norm(x / s))
+
+
+def _decay_error(K, hs, w, size):
+    """the error of an ode23 step on the decay that its slopes show, as size gives it in tolerances (w: the weights);
+    0 if they show none.  scipy.integrate's _decay_error has the derivation: on y' = L (y - c), z = h L, the slopes'
+    differences from the first are d, (3/2 + 3z/4) d and (2 + z + z^2/3) d, and y - c is 2 h d / z^2"""
+    d, e, g = (hs * (K[:, i] - K[:, 0]) for i in (1, 2, 3))
+    u = d / w
+    dd = float(np.vdot(u, u).real)
+    if not 0 < dd < _math.inf:
+        return 0.0
+    q = float(np.vdot(u, e / w).real) / dd
+    z = 4 * q / 3 - 2
+    if not -2 < z < 0:
+        return 0.0
+    if not (size(e - q * d, w) < 1 and size(g - (2 + z + z * z / 3) * d, w) < 1):
+        return 0.0
+    return 2 / (z * z) * abs(_math.exp(z) - (1 + z * (1 + z * (1 / 2 + z / 6)))) * size(d, w)
 
 
 def _rms(x):
@@ -331,11 +343,9 @@ def _solve(solver, nargout, args):
             raise _err("%s: the event function's value, isterminal and direction must have the same length." % solver)
         return val, term, dirn
 
-    def errnorm(errv, y, ynew):
-        """the size of an error estimate in tolerances (err <= 1 is accepted)"""
-        if normc:
-            return _norm(errv) / max(rtol * max(_norm(y), _norm(ynew)), float(np.max(atol)))
-        return float(np.max(np.abs(errv) / np.maximum(rtol * np.maximum(np.abs(y), np.abs(ynew)), atol)))
+    def errnorm(errv, w):
+        """the size of an error estimate in tolerances (err <= 1 is accepted); w: the weights"""
+        return _norm(errv) / w if normc else float(np.max(np.abs(errv) / w))
 
     sol_struct = nargout == 1
     y = y0.copy()
@@ -372,8 +382,8 @@ def _solve(solver, nargout, args):
     if events is not None:
         ev_prev, _, _ = evfun(t, y)
     failed_msg = None
-    # (the first step's second estimate, unless InitialStep limits that step)
-    e_start = np.array(meth["e_start"]) if "e_start" in meth and _opt(opts, "InitialStep") is None else None
+    # (ode23's first step is checked by _decay_error too, unless InitialStep limits it)
+    start_check = solver == "ode23" and _opt(opts, "InitialStep") is None
     while direction * (tf - t) > 0 and not halt:
         # (the smallest step: 100 spacings of the floating-point numbers at
         # t, Sagebrush's choice, or MinStep; a step that must be smaller ends
@@ -400,15 +410,19 @@ def _solve(solver, nargout, args):
             for i in range(1, s_count):
                 K[:, i] = fun(t + c[i] * hs, y + hs * (K[:, :i] @ np.array(A[i])))
             ynew = y + hs * (K @ np.array(b))
-            err = errnorm(hs * (K @ E), y, ynew)
-            if e_start is not None and err <= 1:
-                # (it only refuses: a step both accept goes on with the pair's own)
-                other = errnorm(hs * (K @ e_start), y, ynew)
-                if other > 1:
+            if normc:
+                w = max(rtol * max(_norm(y), _norm(ynew)), float(np.max(atol)))
+            else:
+                w = np.maximum(rtol * np.maximum(np.abs(y), np.abs(ynew)), atol)
+            err = errnorm(hs * (K @ E), w)
+            expo = -1.0 / (meth["q"] + 1)
+            if start_check and err <= 1:
+                # (it only refuses, and only where a smaller step is allowed)
+                other = _decay_error(K, hs, w, errnorm)
+                if other > 1 and abs(hs) * max(0.2, 0.9 * other ** expo) >= min_step:
                     err = other
             if not _math.isfinite(err):
                 err = _math.inf
-            expo = -1.0 / (meth["q"] + 1)
             if err <= 1:
                 factor = 10.0 if err == 0 else min(10.0, 0.9 * err ** expo)
                 if rejected:
@@ -422,7 +436,7 @@ def _solve(solver, nargout, args):
             _m.warning_(failed_msg)
             break
         nsteps += 1
-        e_start = None
+        start_check = False
         step = (t, hs, y.copy(), ynew.copy(), K.copy())
         steps_data.append(step)
         # (events: sign changes between the ends of the step, located on the

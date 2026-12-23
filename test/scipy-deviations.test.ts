@@ -117,7 +117,25 @@ s = RK23(lambda t, y: 1e6 * y, 0, [1.0], -15e-6)
 s.step()
 assert abs(s.y[0] - np.exp(1e6 * s.t)) < 1e-3, (s.t, s.y)
 
-# a first step the user gives is not questioned, and a step both estimates accept is SciPy's
+# a small state, whose step is only 1.3 tolerances off; a driven decay, and one beside a slow component
+s = solve_ivp(lambda t, y: -1e6 * y, (0, 15e-6), [4e-5], method="RK23")
+assert abs(s.y[0][1] - 4e-5 * np.exp(-1e6 * s.t[1])) < 1e-6 and s.t[1] < 1e-6
+s = solve_ivp(lambda t, y: -1e6 * (y - 3), (0, 15e-6), [1.0], method="RK23")
+assert abs(s.y[0][1] - (3 - 2 * np.exp(-1e6 * s.t[1]))) < 4e-3
+s = solve_ivp(lambda t, y: [-1e6 * y[0], -y[1]], (0, 15e-6), [1.0, 1e-3], method="RK23")
+assert abs(s.y[0][1] - np.exp(-1e6 * s.t[1])) < 2e-3
+
+# other equations keep SciPy's step: these two are exact at it, and the first allows no smaller one
+T = 1e15
+s = solve_ivp(lambda t, y: 2 * (t - T) - (y - (t - T)**2) / (4 * (t - T) + 1), (T, T + 1), [0.0], method="RK23")
+assert s.status == 0 and abs(s.y[0][-1] - 1) < 1e-12, s
+s = solve_ivp(lambda t, y: 2e8 * t - 12e6 * (1 - 1e6 * t)**2 * (y - 1e8 * t * t), (0, 1e-6), [0.0], method="RK23", t_eval=[2e-7])
+assert s.status == 0 and abs(s.y[0][0] - 4e-6) < 1e-15, s
+# a decay whose first step cannot be smaller goes on as in SciPy
+s = solve_ivp(lambda t, y: -0.8 * y, (T, T + 2), [1.0], method="RK23")
+assert len(s.t) > 1 and s.t[1] == T + 1.25 and abs(s.y[0][1] - 1 / 3) < 1e-15, s
+
+# a first step the user gives is not questioned, and a good one is SciPy's
 s = solve_ivp(lambda t, y: -1e6 * y, (0, 15e-6), [1.0], method="RK23", first_step=1e-6)
 assert s.t[1] == 1e-6 and abs(s.y[0][1] - 1 / 3) < 1e-15
 s = solve_ivp(lambda t, y: -1e3 * y, (0, 15e-3), [1.0], method="RK23")
