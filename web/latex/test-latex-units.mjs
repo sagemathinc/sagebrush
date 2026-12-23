@@ -2025,13 +2025,17 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["hyperref", "A \\nolinkurl{a b c} \\nolinkurl{a##b} \\nolinkurl{a\\\\b} B", "A abc a#b a\\b B"],
       ["bookmark", "A \\path{a_b%c} B", "A a_b%c B"],
       ["hyperref", "A \\url|a/b| B", "A | a/b| B"],
+      ["hyperref", "\\newcommand{\\file}{Project Plan.pdf}\\urldef{\\plan}\\url{\\file}A \\plan{} \\nolinkurl{\\file} B", "A ProjectPlan.pdf ProjectPlan.pdf B"],
+      ["hyperref", "\\newcommand{\\file}[1]{\\nolinkurl{x#1}}A \\file{a##b\\#c##1} B", "A xa#b#c#1 B"],
     ]) { const [t, e] = run(pk, b); check("url-command " + pk + " " + b, t === want && e === (pk === "bookmark" ? "package:bookmark" : ""), [t, e]); }
-    for (const [b, want] of [["A \\path{a b} \\path|c d| B", "A a b c d B"], ["\\urldef\\x\\path{a b}\\DeclareUrlCommand\\f{}A \\x{} \\f{c d} B", "A a b c d B"]]) for (const pre of ["\\usepackage[obeyspaces]{url}", "\\PassOptionsToPackage{obeyspaces}{url}\\usepackage{url}"]) {
-      const r = new Engine().update("\\documentclass{article}" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }), t = r.chunks.join("").replace(/<[^>]+>/g, "").trim(); check("url-command-obeyspaces " + pre + b, t === want && !r.problems.length, [t, r.problems]);
-    }
+    for (const [b, want, hy] of [["A \\path{a b} \\path|c d| B", "A a b c d B"], ["\\urldef\\x\\path{a b}\\DeclareUrlCommand\\f{}A \\x{} \\f{c d} B", "A a b c d B"],
+      ["A \\nolinkurl{Project Plan.pdf} B", "A Project Plan.pdf B", 1], ["\\urldef{\\p}\\url{Project Plan.pdf}\\urldef{\\q}\\nolinkurl{a b}A \\p{} \\q{} B", "A Project Plan.pdf a b B", 1]])
+      for (const [o, pre] of [["", "\\usepackage[obeyspaces]{url}"], ["", "\\PassOptionsToPackage{obeyspaces}{url}\\usepackage{url}"], ["[obeyspaces]", "\\usepackage{url}"]]) {
+        const r = new Engine().update("\\documentclass" + o + "{article}" + pre + (hy ? "\\usepackage{hyperref}" : "") + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }), t = r.chunks.join("").replace(/<[^>]+>/g, "").trim(); check("url-command-obeyspaces " + o + pre + b, t === want && !r.problems.length, [t, r.problems]);
+      }
     check("url-command-path-without-the-package", run("", "\\path{a}")[1] === "command:path", run("", "\\path{a}"));
     check("url-command-path-alone-said", run("url", "\\path a")[1] === "command:path", run("url", "\\path a"));
-    for (const pic of ["\\begin{tikzpicture}\\path (0,0) -- (1,1) (2,0) -- (3,1);\\path[draw] (0,0) -- (1,1);\\path |a| b;\\end{tikzpicture}", "\\tikz\\path (0,0) -- (1,1); C"]) { const [a, b] = ["tikz", "url,tikz"].map((p) => run(p, pic + " D").join()); check("url-command-tikz-path " + pic, a === b, [a, b]); }
+    for (const pic of ["\\begin{tikzpicture}\\path (0,0) -- (1,1) (2,0) -- (3,1);\\path[draw] (0,0) -- (1,1);\\path |a| b;\\end{tikzpicture}", "\\tikz\\path (0,0) -- (1,1); C", "\\tikz \\path node {green}; C"]) { const [a, b] = ["tikz", "url,tikz"].map((p) => run(p, pic + " D").join()); check("url-command-tikz-path " + pic, a === b, [a, b]); }
     { const [t, e] = run("url,tikz", "\\begin{tikzpicture}\\path (0,0);\\end{tikzpicture} \\path{a_b}"); check("url-command-path-after-a-picture", t === "a_b" && !e.includes("path"), [t, e]); }
   }
   // (\arabic, \roman, \Roman, \alph, \Alph and \fnsymbol of a counter in the text and in a \the of the document's own: they

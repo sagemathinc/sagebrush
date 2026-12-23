@@ -1660,12 +1660,13 @@ export class Machine extends CoreMachine {
     // see them; elsewhere a document's own \url is its own, and the renderer draws \url and \href as before
     const URL_CPS = [37, 35, 38, 126, 95, 94, 36], braced = (a) => [mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)];
     const hyper = (m) => ["hyperref", "bookmark"].some((p) => m.getS("ld:pkg:" + p) || m.getS("ldu:pkg:" + p));
+    const obey = (m) => /\bobeyspaces\b/.test([m.passed("url", m.getS("sb:urlopt")), ...(m.getS("opt:cls")?.data ?? []).map((o) => m.toks2str(o))].join()), coreEdef = core("edef"), coreDef0 = core("def");
     const hashes = (a) => { let h = false; return a.filter((x) => { const q = !isCs(x) && codeOf(x) === 35; h = q && !h; return h || !q; }); };   // ("##" is one)
     // (nm's address, read; null when there is none. \url's, \href's and \nolinkurl's: tokens. The rest, url's own (\path):
     //  the text as written, "\" an ordinary character too, its spaces dropped but for url's obeyspaces)
     const readUrl = (m, nm) => {
       const raw = !/^(url|href|nolinkurl)$/.test(nm), b = m.skipSpacesRaw(); if (b === null) return null;
-      const text = (s) => [...s.replace(/\s/g, raw && /\bobeyspaces\b/.test(m.passed("url", m.getS("sb:urlopt"))) ? " " : "")].map((c) => c === " " ? SPACE_TOK : mkChar(CAT.OTHER, c.codePointAt(0)));
+      const text = (s) => [...s.replace(/\s/g, obey(m) ? " " : "")].map((c) => c === " " ? SPACE_TOK : mkChar(CAT.OTHER, c.codePointAt(0)));
       if (b !== mkChar(CAT.BGROUP, 123)) {
         const s = raw || (nm === "url" && !hyper(m)) ? m.urlBetween(b, nm) : null; if (s === null) m.back(b);
         return s === null ? null : text(s);
@@ -1674,8 +1675,10 @@ export class Machine extends CoreMachine {
       const p = m.prefix; m.prefix = 0; m.beginGroup("url"); for (const cp of raw ? [...URL_CPS, 92] : URL_CPS) m.setS("cat:" + cp, CAT.OTHER);
       m.back(b); const arg = m.readArgRaw(); m.endGroup("url"); m.prefix = p;
       if (raw) return text(m.toks2str(arg));
-      // (\nolinkurl's spaces dropped, and \_ and \% without the "\", as the renderer has \url's)
-      return nm !== "nolinkurl" ? arg : hashes(arg.map((x) => isCs(x) && /^[#%&_~$\\]$/.test(m.intern.name(x)) ? mkChar(CAT.OTHER, m.intern.name(x).charCodeAt(0)) : x).filter((x) => x !== SPACE_TOK));
+      // (\nolinkurl's expanded, then its spaces dropped too, and \_ and \% without the "\", as the renderer has \url's)
+      if (nm !== "nolinkurl") return arg;
+      m.prefix = 0; m.beginGroup("url"); m.pushList([m.csTok("sb@url"), ...braced(hashes(arg).map((x) => isCs(x) ? /^[#%&_~$\\]$/.test(m.intern.name(x)) ? mkChar(CAT.OTHER, m.intern.name(x).charCodeAt(0)) : x : codeOf(x) === 35 ? mkChar(CAT.OTHER, 35) : x))]);
+      coreEdef.call(m); const d = m.getS("m:sb@url").body; m.endGroup("url"); return obey(m) ? d : d.filter((x) => x !== SPACE_TOK);
     };
     const urlPrim = (nm) => function (t) {
       if (nm === "href") this.readOptRaw();
@@ -1688,11 +1691,11 @@ export class Machine extends CoreMachine {
     };
     // (url's \url|address|, between two of one character, as \verb's: the address, as written, where the second is on the
     //  same line, or in the same argument; else null, and nothing is read. \url's not "[", \renewrobustcmd\url[1]'s, nor an
-    //  address with braces; \path's not "(" or "[" beside TikZ, \tikz\path (0,0)'s)
+    //  address with braces; \path's not "(", "[" or a letter beside TikZ, \tikz\path (0,0)'s)
     P.urlBetween = function (b, nm) {
       const f = this.stack[this.stack.length - 1], own = nm !== "url", w = isCs(b) ? this.intern.name(b) : "";
       const c = !isCs(b) ? String.fromCodePoint(codeOf(b)) : w[0] === "\u0001" ? w.slice(1) : "";
-      if (!c || !own && (catOf(b) !== CAT.OTHER || c === "[") || nm === "path" && /[([]/.test(c) && this.getS("ld:pkg:tikz")) return null;
+      if (!c || !own && (catOf(b) !== CAT.OTHER || c === "[") || nm === "path" && /[([a-z]/i.test(c) && this.getS("ld:pkg:tikz")) return null;
       if (f?.kind !== "file") {
         let k = f ? f.i : 0, d = 0; const ts = f?.toks ?? [];
         for (; k < ts.length && d >= 0 && (d || ts[k] !== b); k++) if (!isCs(ts[k])) d += catOf(ts[k]) === CAT.BGROUP ? 1 : catOf(ts[k]) === CAT.EGROUP ? -1 : 0;
@@ -1703,7 +1706,6 @@ export class Machine extends CoreMachine {
       this.charge(out.length); this.countSrc(f, end); f.li = end + 1; f.st = 1;
       return out;
     };
-    const coreEdef = core("edef"), coreDef0 = core("def");
     const URL_FNS = { url: urlPrim("url"), href: urlPrim("href"), nolinkurl: urlPrim("nolinkurl"), path: pathPrim("path", []), Url: pathPrim("Url", ["endgroup"]),
       // (\urldef{\x}\url{address}: \x, that command with the address, hyperref's own expanded there, url's as written;
       //  \DeclareUrlCommand\x{style}: a \path of its own)
@@ -1711,7 +1713,7 @@ export class Machine extends CoreMachine {
         const [cs] = this.readArgRaw(), [u] = this.readArgRaw(); if (!cs || !isCs(cs) || !u) return;
         const own = hyper(this) && isCs(u) && this.mean(u)?.type === "prim" && /^(url|nolinkurl)$/.test(this.mean(u).name), a = readUrl(this, own ? "nolinkurl" : "urldef");
         if (!a) { this.emit(t); return; }
-        this.pushList([cs, ...braced([u, ...braced(own ? a : hashes(a))])]); (own ? coreEdef : coreDef0).call(this);
+        this.pushList([cs, ...braced([u, ...braced(own ? a : hashes(a))])]); coreDef0.call(this);
       },
       DeclareUrlCommand() { const [cs] = this.readArgRaw(), style = this.readArgRaw(); if (cs && isCs(cs)) { this.pushList([cs, ...braced([this.csTok("begingroup"), ...style, this.csTok("Url")])]); coreDef0.call(this); } } };
     // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each: classes that load
