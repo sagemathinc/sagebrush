@@ -26,7 +26,7 @@ const J = JSON.stringify;
 
 // ---- the server: the sync Worker with the E2E routes on
 const SITE = "https://sagebrush.test";
-const A = "e7701100-0001-4e2e-8e2e-e2e2e2e2e201", Bacct = "e7701100-0002-4e2e-8e2e-e2e2e2e2e202", C = "e7701100-0003-4e2e-8e2e-e2e2e2e2e203", D = "e7701100-0004-4e2e-8e2e-e2e2e2e2e204", F = "e7701100-0006-4e2e-8e2e-e2e2e2e2e206";
+const A = "e7701100-0001-4e2e-8e2e-e2e2e2e2e201", Bacct = "e7701100-0002-4e2e-8e2e-e2e2e2e2e202", C = "e7701100-0003-4e2e-8e2e-e2e2e2e2e203", D = "e7701100-0004-4e2e-8e2e-e2e2e2e2e204", F = "e7701100-0006-4e2e-8e2e-e2e2e2e2e206", W = "e7701100-0007-4e2e-8e2e-e2e2e2e2e207";
 const script = execFileSync("bun", ["build", join(here, "../sync/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const rl = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
@@ -35,7 +35,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
     name: "on", routes: ["sagebrush.test/*"], outboundService: async () => Response.json(plan), ratelimits: rl("4311"),
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, Bacct, C, D, F].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, Bacct, C, D, F, W].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
   }],
 }));
 const db = await mf.getD1Database("SHARE_DB", "on");
@@ -47,7 +47,7 @@ const db = await mf.getD1Database("SHARE_DB", "on");
 const at = (path, init = {}) => dispatch(mf, SITE + path, { redirect: "manual", ...init });
 const signIn = async (id) => (await at("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: J({ token: "dev-token", account_id: id }) })).headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 const sessions = {};
-for (const [k, id] of Object.entries({ A, B: Bacct, C, D, F })) {
+for (const [k, id] of Object.entries({ A, B: Bacct, C, D, F, W })) {
   sessions[k] = await signIn(id);
   ok((await at("/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions[k], origin: SITE, "content-type": "application/json" }, body: "{}" })).status === 200, `(sync on for ${k})`);
 }
@@ -80,7 +80,7 @@ window.transport = (as, f = {}) => async (method, path, body) => {
   const r = await fetch(path, { method, headers: { "x-test-as": as, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
   return { status: r.status, json: await r.json().catch(() => ({})) };
 };
-window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, B: Bacct, C, D, F })}[as]));
+window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, B: Bacct, C, D, F, W })}[as]));
 window.fast = { pollMs: 50, waitMs: 8000 };
 window.ready = true;</script>`;
 const handler = async (req, res) => {
@@ -283,6 +283,64 @@ try {
   ok(res.ok?.out?.[0]?.outcome === "done" && res.ok.same === true, "E: a reload resumes the stored append with byte-identical request bytes", res);
   const n10 = await PN7.ev(`code(async () => !!(await req.finish(fast)).device.id)`);
   ok(n10.ok === true, "N: becomes the device after E's resumed append", n10);
+
+  // ---- the server wants a recent sign-in for the add: it is kept, and sent again only at the person's word
+  // (an account of its own: a mailbox takes 16 live setups an account, and A's are used below)
+  {
+    await PE.ev(`code(async () => { const r = await K.DeviceKeys.create("desk", await idOf("W"), transport("W")); await r.confirm(); return true; })`);
+    const PF = await open(ON2);
+    await PF.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
+    const s = await PF.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("waits", await idOf("W"), transport("W")); return req.session; })`);
+    const e = PE.ev(`code(async () => {
+      window.refusals = []; window.sentF = []; window.old = true;
+      // (as the site's server answers an add while the sign-in is old)
+      window.tf = async (m, path, body) => {
+        if (m === "POST" && path.endsWith("/e2e/chain")) { sentF.push(body); if (old) { refusals.push(body); return { status: 401, json: { error: "fresh_auth_required", max_age_ms: 900000, reauth: "/auth/login?reauth=1" } }; } }
+        return transport("W")(m, path, body);
+      };
+      const k = await K.DeviceKeys.load(await idOf("W"), tf);
+      window.apf0 = await k.approveEnrollment(${J(s.ok)}, fast); await apf0.code(fast); await apf0.approve(); return true; })`);
+    await PF.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
+    await e;
+    await PF.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
+    const n = (await chainOf("W")).entries.length, length = async () => (await chainOf("W")).entries.length;
+    const c = await PE.ev(`code(() => apf0.complete(fast))`);
+    ok(c.code === "sign_in" && (await length()) === n, "E: an add refused for want of a recent sign-in says so, and nothing is added", c);
+    // (each step on keys loaded anew, as a page opened again has)
+    const step = (f) => PE.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("W"), tf), n = sentF.length; const out = await (${f})(k); return { out, sent: sentF.length - n, held: await k.heldEnrollments() }; })`);
+    const HELD = J([{ session: s.ok, name: "waits" }]);
+    await PE.ev(`(window.old = false, true)`);
+    const load = await step(`(k) => k.resumeEnrollments()`);
+    ok(load.ok?.sent === 0 && J(load.ok.out) === "[]" && J(load.ok.held) === HELD && (await length()) === n, "E: the sign-in recent again, for whatever reason: a page's load doesn't send it; it is still there to ask about, by the new browser's name", load);
+    await PE.ev(`(window.old = true, true)`);
+    const early = await step(`(k) => k.finishEnrollment(${J(s.ok)})`);
+    ok(early.ok?.out === "sign_in" && early.ok.sent === 1 && J(early.ok.held) === HELD, "E: finished too early: asked again, and still kept", early);
+    await PE.ev(`(window.old = false, true)`);
+    // (copies of the record: one approved too long ago and never refused, one refused and too old, one dated ahead, one dropped)
+    const put = `(async (over) => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => ok(r.result); }); const st = db.transaction("pending", "readwrite").objectStore("pending");
+      const key = "E:" + (await_id) + ":"; await new Promise((ok) => { const g = st.get(key + ${J(s.ok)}); g.onsuccess = () => { const p = g.result; const q = { ...p, ...over(p) }; st.put(q, key + q.session).onsuccess = ok; }; }); db.close(); })`;
+    const copy = (f) => PE.ev(`code(async () => { const await_id = await idOf("W"); await ${put}(${f}); return true; })`);
+    const X = "x".repeat(25) + "a", there = async () => PE.ev(`code(async () => { const id = await idOf("W"); const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => ok(r.result); }); const g = db.transaction("pending").objectStore("pending").get("E:" + id + ":" + ${J(X)}); return await new Promise((ok) => { g.onsuccess = () => { db.close(); ok(!!g.result); }; }); })`);
+    for (const [what, over] of [
+      ["approved 16 minutes ago, its answer lost", `(p) => ({ session: ${J(X)}, created: Date.now() - 16 * 60000, pkg: { ...p.pkg, held: undefined } })`],
+      ["refused, and approved 16 minutes ago", `(p) => ({ session: ${J(X)}, created: Date.now() - 16 * 60000 })`],
+      ["dated an hour ahead", `(p) => ({ session: ${J(X)}, created: Date.now() + 3600000 })`],
+    ]) {
+      const put1 = await copy(over), was = await there(), r = await step(`(k) => k.resumeEnrollments()`);
+      ok(put1.ok && was.ok === true && r.ok?.sent === 0 && J(r.ok.out) === J([{ session: X, outcome: "stale" }]) && J(r.ok.held) === HELD && (await there()).ok === false && (await length()) === n, `E: an add ${what}: not sent, and dropped`, { was, r });
+      await copy(over);
+      const f = await step(`(k) => k.finishEnrollment(${J(X)})`);
+      ok(f.ok?.sent === 0 && f.ok.out === "stale" && (await length()) === n, `E: nor at the person's word: ${what}`, f);
+    }
+    await copy(`(p) => ({ session: ${J(X)} })`);
+    const drop = await step(`(k) => k.dropEnrollment(${J(X)})`), after = await step(`(k) => k.finishEnrollment(${J(X)})`);
+    ok(drop.ok?.sent === 0 && J(drop.ok.held) === HELD && after.ok?.sent === 0 && after.ok.out === "stale" && (await length()) === n, "E: one the person dropped is never sent", { drop, after });
+    const done = await step(`(k) => k.finishEnrollment(${J(s.ok)})`);
+    const same = await PE.ev(`new Set(sentF).size === 1 && refusals.length === 2`);
+    ok(done.ok?.out === "done" && done.ok.sent === 1 && J(done.ok.held) === "[]" && same === true && (await length()) === n + 1, "E: finished at the person's word: the same bytes, added once", { done, same });
+    const nf = await PF.ev(`code(async () => !!(await req.finish(fast)).device.id)`);
+    ok(nf.ok === true, "N: becomes the device, having only waited", nf);
+  }
 
   // ---- Start over after phase 5 (the person's action): the record goes; a late add is an orphan device, removable
   const PN8 = await open(ON2);

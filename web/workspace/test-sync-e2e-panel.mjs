@@ -66,7 +66,7 @@ writeFileSync(entry, [
 ].join("\n"));
 const js = execFileSync("bun", ["build", entry, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 rmSync(dir, { recursive: true, force: true });
-let as = "ONA";
+let as = "ONA", old = false, appends = 0;
 const html = `<!doctype html><body><div id="box"></div><script type="module">import * as m from "/s.js"; Object.assign(window, m);
 window.IDS = ${J(IDS)};
 window.T = { enableArgs: [], enabled: 0, reconciled: 0, confirms: [], prompts: [], answer: true, label: null, reason: undefined, sync: { on: false, used: false }, copied: null, urls: [], revoked: [], clicks: [], logs: [] };
@@ -103,6 +103,12 @@ const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (u.pathname === "/s.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(js);
   if (u.pathname.startsWith("/__as/")) { as = u.pathname.slice(6); return res.writeHead(204).end(); }
+  // (the sign-in old, or recent again: an append answered as the site's server answers an add then)
+  if (u.pathname.startsWith("/__old/")) { old = u.pathname.endsWith("1"); return res.writeHead(200).end(String(appends)); }
+  if (req.method === "POST" && u.pathname === "/api/sync/v1/e2e/chain") {
+    appends++;
+    if (old) return res.writeHead(401, { "content-type": "application/json" }).end(J({ error: "fresh_auth_required", max_age_ms: 900000, reauth: "/auth/login?reauth=1" }));
+  }
   if (!u.pathname.startsWith("/api/")) return res.writeHead(200, { "content-type": "text/html" }).end(html);
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -546,6 +552,42 @@ try {
     await P.until(`!dlg() && text().includes(Panel.MISMATCH_LINE)`, 20000);
     const q = await Q.ev(`(async () => ({ dev: !!(await deviceOf("ENR")), pending: (await pendingN()).length, enabled: T.enabled, buttons: buttons() }))()`);
     ok(!q.dev && q.pending === 0 && q.enabled === 0 && J(q.buttons) === J(["Set up this browser from another device…"]), "the codes differ: no device here, nothing pending, sync not turned on, the setup offered again", { q, codes: r.codes });
+  }
+
+  // ---- the server wants a recent sign-in: the section asks, by the new browser's name; it adds only at the click
+  {
+    const NAME = `<img src=x onerror="window.pwned=1"> tablet`;
+    const oldSignIn = (v) => P.ev(`fetch("/__old/${v}").then((r) => r.text()).then(Number)`);
+    await enrollRound(NAME);
+    await oldSignIn(1);
+    await P.ev(`click("The codes match: approve")`);
+    await Q.ev(`click("The codes match")`);
+    await P.until(`!dlg() && !sec.busy() && buttons().includes("Finish adding it")`, 30000);
+    const look = () => P.ev(`({ text: text(), buttons: buttons(), href: document.querySelector("#box a[href^='/auth/']")?.getAttribute("href"), tab: document.querySelector("#box a[href^='/auth/']")?.target, els: document.querySelectorAll("#box img").length, pwned: window.pwned === 1, errors: document.querySelectorAll("#box .error").length })`);
+    const held = await look(), line = await P.ev(`Panel.heldLine(${J(NAME)})`), at0 = await oldSignIn(0);
+    ok(held.text.includes(line) && !held.text.includes("Added") && held.href === "/auth/login?reauth=1&return=%2F" && held.tab === "_blank" && held.els === 0 && !held.pwned && held.errors === 0 && J(held.buttons) === J(["Finish adding it", "Don't add it", "Approve a new device…"]), "the add refused for want of a recent sign-in: the section names the device, as text, links to confirming the sign-in in a tab of its own, offers to finish or not, and says nothing failed", held);
+    // (the sign-in is recent again: drawn afresh three times, as pages opened later would, nothing is sent)
+    for (let i = 0; i < 3; i++) await P.ev(`section().refresh().then(() => new Promise((r) => setTimeout(r, 300)))`);
+    ok((await oldSignIn(1)) === at0 && (await look()).text.includes(line), "the sign-in recent again: opening the section sends nothing by itself");
+    await P.ev(`click("Finish adding it")`);
+    await P.until(`!sec.busy() && text().includes(Panel.STILL_HELD)`, 20000);
+    ok((await look()).text.includes(line), "finished before the sign-in is confirmed: said so, and still offered");
+    await oldSignIn(0);
+    await P.ev(`click("Finish adding it")`);
+    await P.until(`!sec.busy() && text().includes("Added")`, 20000);
+    const done = await look();
+    ok(done.text.includes("Added " + NAME) && !done.text.includes(line) && J(done.buttons) === J(["Approve a new device…"]) && done.els === 0, "the sign-in confirmed, and the click: added, and no longer asked about", done);
+    await Q.until(`!dlg() && !sec.busy() && text().includes(Panel.ON_LINE)`, 30000);
+    ok(await Q.ev(`deviceOf("ENR").then((d) => !!d)`), "the new browser, which only waited, is a device");
+    await Q.ev(`(async () => { await K.resetDevice(e2eAccountOf(await accountHash(IDS.ENR))); return true; })()`);
+    const drop = await P.ev(`(async () => { const calls = []; let left = [{ session: "s1", name: "one" }, { session: "s2", name: "two" }];
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => left, finishEnrollment: async (s) => { calls.push("finish " + s); return "stale"; }, dropEnrollment: async (s) => { calls.push("drop " + s); left = left.filter((x) => x.session !== s); } };
+      await section({ chunk: async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
+      const none = [...calls]; [...document.querySelectorAll("#box button")].filter((b) => b.textContent === "Don't add it")[1].click();
+      for (let i = 0; i < 100 && (sec.busy() || text().includes("two")); i++) await new Promise((r) => setTimeout(r, 25));
+      const after = text(); click("Finish adding it"); for (let i = 0; i < 100 && !text().includes(Panel.LAPSED_LINE); i++) await new Promise((r) => setTimeout(r, 25));
+      return { none, calls, after, lapsed: text().includes(Panel.LAPSED_LINE) }; })()`);
+    ok(drop.none.length === 0 && J(drop.calls) === J(["drop s2", "finish s1"]) && drop.after.includes("“one”") && !drop.after.includes("“two”") && drop.lapsed, "two waiting: Don't add it drops that one alone; one that lapsed says so", drop);
   }
 
   // ---- Cancel while waiting for the other device: no device, nothing pending, nothing said

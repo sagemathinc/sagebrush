@@ -62,6 +62,9 @@ export const COMPARE_THERE = "Check that the new browser shows this same code:";
 export const REMOVED_LINE = "This browser was removed from your account's devices, so it can't sync here. Reset this device, then set it up again from another device.";
 /** How often the section asks again while a setup from another device is finishing. */
 export const PENDING_POLL_MS = 4000;
+/** What a new device waits for when the sign-in here isn't recent, by the name it gave itself. */
+export const heldLine = (name: string) => `You approved a new device that calls itself “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here within 15 minutes. If you didn't approve it, choose Don't add it.`;
+export const STILL_HELD = "Your sign-in isn't recent enough. Choose Confirm it's you first, then finish adding the device.";
 export const MISMATCH_LINE = "Setup stopped. If the codes were different, someone may have interfered: start again, and tell us if it happens again.";
 const LABEL_MAX = 64;
 // (a setup code: an enrollment session id, 26 lowercase base32 characters, the mailbox's own form)
@@ -73,6 +76,9 @@ export function parseSession(typed: string): string | null {
   const s = typed.toLowerCase().replace(/[\s-]/g, "");
   return SESSION.test(s) ? s : null;
 }
+const addedLine = (name: string) => `Added ${name}. It syncs your encrypted files once it finishes setting up.`;
+export const LAPSED_LINE = "The device wasn't added: your approval is too old, or your account's devices changed since. Start again.";
+const UNCERTAIN_LINE = "The new browser's add couldn't be confirmed yet. Keep this page open, or reload it later, to finish.";
 /** A six-digit code as shown: two groups of three. */
 const showCode = (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`;
 /** Words for an enrollment step that failed, by its code: the person's words, never an internal message. */
@@ -340,16 +346,45 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       const dd = d;
       await a.complete({ signal: stop.signal, onCommit: () => dd.show(line("Adding the new browser…")) });
       sent = true;
-      outcome = { text: `Added ${a.device.name}. It syncs your encrypted files once it finishes setting up.`, cls: "note" };
+      outcome = { text: addedLine(a.device.name), cls: "note" };
     } catch (e) {
       const code = (e as { code?: string })?.code, message = (e as Error)?.message ?? "";
       if ((stop.signal.aborted || disposed) && code === "cancelled") outcome = null;
+      // (the server wants the sign-in confirmed: the add is kept, and the section asks (held, below))
+      else if (code === "sign_in") sent = true;
       // (the add stored, its answer not yet certain: finished on this page's next load, never signed again)
-      else if (code === "server" && /retried/.test(message)) { sent = true; outcome = { text: "The new browser's add couldn't be confirmed yet. Keep this page open, or reload it later, to finish.", cls: "note" }; }
+      else if (code === "server" && /retried/.test(message)) { sent = true; outcome = { text: UNCERTAIN_LINE, cls: "note" }; }
       else outcome = { text: enrollWords(e), cls: "note error" };
     } finally {
       if (ap && !sent) await ap.cancel().catch(() => {});
       d?.close();
+      working = false;
+    }
+    await refresh();
+    if (outcome) into.append(line(outcome.text, outcome.cls));
+  }
+
+  /** Finish, or drop, an add that waited for a recent sign-in: only at the person's click, never by itself. */
+  async function settleHeld(x: { session: string; name: string }, add: boolean) {
+    if (working) return;
+    working = true;
+    let outcome: { text: string; cls: string } | null = null;
+    try {
+      const hash = await deps.hash();
+      if (!hash) throw new Error("the signed-in account isn't known yet");
+      const k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
+      if (!k) throw Object.assign(new Error("no device here"), { code: "no_device" });
+      if (!add) await k.dropEnrollment(x.session);
+      else {
+        const r = await k.finishEnrollment(x.session);
+        outcome = r === "done" ? { text: addedLine(x.name), cls: "note" }
+          : r === "sign_in" ? { text: STILL_HELD, cls: "note warn" }
+          : r === "pending" ? { text: UNCERTAIN_LINE, cls: "note" }
+          : { text: r === "stale" ? LAPSED_LINE : enrollWords({ code: "server" }), cls: "note error" };
+      }
+    } catch (e) {
+      outcome = { text: enrollWords(e), cls: "note error" };
+    } finally {
       working = false;
     }
     await refresh();
@@ -425,7 +460,11 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       if (mine !== gen) return;
       if (k) {
         // (this device's approvals whose append answer was lost: finished here too, sync on or off, SEC H2)
-        void (k as { resumeEnrollments?: () => Promise<unknown> }).resumeEnrollments?.().catch(() => {});
+        // (one the server now refuses for want of a recent sign-in: drawn again, to ask)
+        const mineKeys = k as { resumeEnrollments?: () => Promise<{ outcome: string }[]>; heldEnrollments?: () => Promise<{ session: string; name: string }[]> };
+        void mineKeys.resumeEnrollments?.().then((r) => { if (r.some((x) => x.outcome === "sign_in") && !working && !disposed) void refresh(); }).catch(() => {});
+        const waiting = (await mineKeys.heldEnrollments?.().catch(() => [])) ?? [];
+        if (mine !== gen) return;
         // (a setup that was finishing here has landed: sync starts for it, as when the dialog finishes)
         // (only when this device is the one for the account the setup was finishing for, and that account is still
         //  the one signed in when sync is turned on)
@@ -438,6 +477,10 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         out.push(line(ON_LINE));
         if (k.recoveryUnconfirmed) out.push(line(UNCONFIRMED_LINE, "note warn"));
         if (reason) out.push(line(reason));
+        for (const x of waiting)
+          out.push(line(heldLine(x.name), "note warn"), h("p", {},
+            h("a", { className: "btn", href: "/auth/login?reauth=1&return=" + encodeURIComponent(location.pathname), target: "_blank", rel: "noopener", textContent: "Confirm it's you" }), " ",
+            btn("Finish adding it", () => void settleHeld(x, true)), " ", btn("Don't add it", () => void settleHeld(x, false))));
         out.push(h("p", {}, btn("Approve a new device…", () => void approveNew())));
       } else if (code === null) out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp())));
       // (a device record here that the chain no longer lists: removed from another device. Setting up again needs a reset)
