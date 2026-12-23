@@ -14,7 +14,7 @@ import { InkCapture, inkHit, inkOutline, inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
 import { LANGUAGE_NAMES as LANG_NAMES, ICON_NAME, GROUP_PAD, GROUP_TITLE, refLabel, askOptions, decideLabel, type AskAnswer, type DocAsk } from "./doc";
 import { answerProblem, scaleRange, ASK_LIMITS } from "./ask";
-import { typesetAnswer } from "./shown";
+import { answerField, severalLines, typesetAnswer } from "./shown";
 import { explainRefused } from "./refused";
 import { INK, readPalette, type Palette } from "./palette";
 
@@ -593,6 +593,7 @@ export class Board {
       el.classList.toggle("found", it.id === this.foundId);
       el.classList.toggle("reveal", it.id === this.revealed);
       if (el.dataset.untypeset) { delete el.dataset.untypeset; this.typesetSoon(el); }
+      explainRefused(el);
       frag.append(el);
       this.mounted.set(it.id, el);
       this.stats.mounts++;
@@ -938,10 +939,10 @@ export class Board {
       }
       box.append(quiet(list));
     } else if (a.input === "text") {
-      const t = a.lines && a.lines > 1 ? document.createElement("textarea") : document.createElement("input");
+      const t = severalLines(a) ? document.createElement("textarea") : document.createElement("input");
       if (t instanceof HTMLTextAreaElement) t.rows = Math.min(a.lines ?? 1, 50);
       t.className = "board-ask-text";
-      t.value = typeof ans === "string" ? ans : "";
+      t.value = answerField(a);
       t.disabled = !can;
       t.placeholder = "Your answer";
       t.onchange = () => { if (within(t.value)) set({ answer: t.value === "" ? null : t.value }); };
@@ -1152,7 +1153,7 @@ export class Board {
       if (now) this.typeset(el);
       else this.typesetSoon(el);
     }
-    // (in a downloaded file: a picture known not to load there is its line from the start, measured too)
+    // (in a downloaded file: a picture known not to load there is its line from the start, and measured so)
     explainRefused(el);
     return el;
   }
