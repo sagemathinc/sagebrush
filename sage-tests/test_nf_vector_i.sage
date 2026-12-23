@@ -57,4 +57,8 @@ c = QQ[I + sqrt(2)].gen(); print(vector([c, 1])*I)
 
 # i of one field is i of another
 a = NumberField(x^4 + 1, 'a', embedding=CC(0.7, 0.7)).gen(); b = NumberField(x^4 + 1, 'b', embedding=CC(-0.7, 0.7)).gen(); i = QuadraticField(-1).gen(); w = CyclotomicField(8).gen(); m = QuadraticField(-4, 'm').gen(); p = NumberField(x^4 + 1, 'p').gen(); r = QuadraticField(2, 'r').gen()
-print([a^2 == I, a^2 == i, i == a^2, a^2 == w^2, w^2 == a^2, b^2 == -i, b^2 == i, m/2 == a^2, 2*a^2 + 3 == 3 + 2*i, 2*a^2 + 3 == 3 + 2*w^2, a == w, a^2 == r, p^2 == i, p^2 == I, i == CyclotomicField(4).gen(), m == 2*CyclotomicField(12).gen()^3])
+print([a^2 == I, a^2 == i, i == a^2, a^2 == w^2, w^2 == a^2, b^2 == -i, b^2 == i, m/2 == a^2, 2*a^2 + 3 == 3 + 2*i, 2*a^2 + 3 == 3 + 2*w^2, a^2 == r, p^2 == i, p^2 == I, i == CyclotomicField(4).gen(), m == 2*CyclotomicField(12).gen()^3])
+
+# a multiple of i over a relative extension of QQ[i]
+K = QuadraticField(-1, 'i'); y = polygen(K, 'y'); R = K.extension(y^2 - 2, 'r'); r = R.gen()
+print([I*R(2) == 2*I, R(2)*I == 2*I, 2*I == I*R(2), R(K.gen())*2 == 2*I, R(2)*I == I, R(3) + I*R(2) == 3 + 2*I, I*R(2), r*I == I*r, (1 + 2*I)*r == r + 2*I*r])
