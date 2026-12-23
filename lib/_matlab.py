@@ -4272,6 +4272,8 @@ def _cat(vals, dim, narrow=True):
                 raise _err("Concatenation of structures requires that their fields be the same.", "MATLAB:catenate:structFieldBad")
         return _cat_containers(parts, dim, Struct)
     if cls == "string":
+        # (a char array is converted as string does it, a string per row, and '' is "", an element, not omitted)
+        parts = [string_(v) if type(v) is Char else v for v in vals if type(v) is Char or _numel(v) != 0] or parts
         items = [v if type(v) is StrArr else StrArr(_strings_of(v), (1, 1)) for v in parts]
         r = _cat_containers(items, dim, StrArr)
         return _strarr(r.a, r.shape)
@@ -4658,12 +4660,20 @@ def _rat1(x, tol=None):
 
 def _alt_blocks(M, a, cls, scalar, rows, cols):
     """the body of a double or single matrix (MATLAB-oriented M) under format
-    shortG, longG, shortE, longE, bank or hex; None under short and long (and rat)"""
+    shortG, longG, shortE, longE, bank, hex or +; None under short and long (and rat)"""
     mode = _format["num"]
-    if mode not in ("shortG", "longG", "shortE", "longE", "bank", "hex", "rat") or cls not in ("double", "single"):
+    if mode not in ("shortG", "longG", "shortE", "longE", "bank", "hex", "rat", "+") or cls not in ("double", "single"):
         return None
     single = cls == "single"
     cplx = a.dtype.kind == "c"
+    if mode == "+":
+        # (a sign per element, blank for zero, nothing between them; the page doesn't say what a complex number or
+        # NaN shows, nor how a row wider than the window is split)
+        if cplx or np.isnan(M).any():
+            raise _err("format + of complex numbers and NaN is not supported in Sagebrush yet.")
+        if cols >= _WIDTH and not _doc_layout():
+            raise _err("format + of more than %d columns is not supported in Sagebrush yet." % (_WIDTH - 1))
+        return ["\n".join("".join("+" if x > 0 else "-" if x < 0 else " " for x in row) for row in M.tolist())]
     R = M.real.astype(np.float64) if cplx else M.astype(np.float64)
     I = M.imag.astype(np.float64) if cplx else None
 
@@ -5067,7 +5077,13 @@ def _is_nd(v):
 
 
 def display(name, v):
-    name = _written(name)
+    """a value's display under its name, or (display of an expression) with no name line for None"""
+    if name is None and not _is_nd(v):
+        head, body, _ = _blocks(v)
+        loose = _format["spacing"] == "loose" and not _doc_layout()
+        _write(("\n\n" if loose else "\n").join(head + body) + ("\n\n" if loose else "\n"))
+        return
+    name = _written(name) if name is not None else ""
     if _is_nd(v):
         # A(:,:,1) = ... page by page (logical and integer arrays: their class first)
         cls = class_(v)
@@ -6007,34 +6023,44 @@ for _c in ("double", "single", "logical") + tuple(_INTS):
 
 @_bs("char")
 def char_(*args):
+    if args and isinstance(args[0], ValueObj) and hasattr(args[0], "texts"):
+        # (char(t) and char(t, fmt): one row per element, in column order)
+        return _pad_rows(_value_texts(args[0], args[1:]))
     if len(args) == 1:
         x = args[0]
         if type(x) is Char:
             return cp(x)
-        if type(x) is Str:
+        if type(x) is Str and x.s is not None:
             return Char(x.s)
-        if type(x) is StrArr:
-            return _pad_rows(list(x.a))
+        if type(x) is Str or type(x) is StrArr:
+            return _pad_rows([x.s] if type(x) is Str else list(x.a))
         if type(x) is Cell:
-            return _pad_rows([_text(e) for e in x.a])
+            return _pad_rows([r for e in x.a for r in _char_rows(e)])
         a = _farr(x)
-        return Char(_contig(a.real if a.dtype.kind == "c" else a))
-    rows = []
-    for x in args:
-        if type(x) is Cell:
-            rows.extend(_text(e) for e in x.a)
-        elif type(x) is Char:
-            rows.extend(x.rows() if x.a.size else [""])
-        elif type(x) is Str:
-            rows.append(x.s)
-        else:
-            rows.append("".join(chr(int(c)) for c in _arr(x).reshape(-1)))
-    return _pad_rows(rows)
+        a = a.real if a.dtype.kind == "c" else a
+        # (a few codes in range, the usual call: checked without numpy's per-call cost)
+        if a.size > 32 or not all(0 <= v <= 65535 and v == int(v) for v in a.reshape(-1).tolist()):
+            if np.isnan(a).any():
+                raise _err("char of NaN is not supported in Sagebrush yet.")
+            a = np.trunc(np.clip(a, 0.0, 65535.0))
+        return Char(_contig(a))
+    return _pad_rows([r for x in args for r in (list(x.a) if type(x) is StrArr else [r for e in x.a for r in _char_rows(e)] if type(x) is Cell else _char_rows(x))])
+
+
+def _char_rows(x):
+    """the rows of characters x gives in a char array: an empty one gives a blank row"""
+    if type(x) is Str:
+        return [x.s]
+    if type(x) is not Char:
+        x = char_(x)
+    return x.rows() if x.a.size else [""]
 
 
 def _pad_rows(rows):
     if not rows:
         return Char("")
+    if None in rows:
+        raise _err("char of a missing string is not supported in Sagebrush yet.")
     w = max(len(r) for r in rows)
     return _rows_char([r.ljust(w) for r in rows])
 
@@ -6088,6 +6114,8 @@ def string_(x, *rest):
         return _strarr([_text(e) for e in x.a], x.shape)
     if _isnumlike(x):
         a = _arr(x)
+        if a.dtype.kind == "c":
+            return _strarr([_num2str_scalar(complex(v)) for v in a.reshape(-1)], _dims(x))
         return _strarr([_num2str_g(float(v)) if a.dtype.kind != "b" else ("true" if v else "false") for v in a.reshape(-1)], _dims(x))
     raise _err("Conversion to string from %s is not possible." % class_(x))
 
@@ -8899,15 +8927,22 @@ def disp_(nargout, x):
 
 @_bi("display")
 def display_b(nargout, x):
-    display("ans", x)
+    display(None, x)
     return NOVAL
+
+
+def display_as(f, name):
+    """the function of a call display(X), X the variable called name (src/matlab.ts): the built-in shows that name"""
+    if f is not _B["display"]:
+        return f
+    return Builtin(lambda nargout, x: (display(name, x), NOVAL)[1], "display")
 
 
 _ESC = {"n": "\n", "t": "\t", "\\": "\\", "a": "\a", "r": "\r", "f": "\f", "v": "\v", "b": "\b", "'": "'", '"': '"'}
 
 
-def _escapes(s):
-    """the escape sequences of a format (\\n, \\t, \\x41, \\101)"""
+def _escapes(s, keep=""):
+    """the escape sequences of a format (\\n, \\t, \\x41, \\101), but those of the characters keep"""
     if "\\" not in s:
         return s
     out = []
@@ -8917,6 +8952,10 @@ def _escapes(s):
         c = s[i]
         if c == "\\" and i + 1 < n:
             d = s[i + 1]
+            if d in keep:
+                out.append(c + d)
+                i += 2
+                continue
             if d in _ESC:
                 out.append(_ESC[d])
                 i += 2
@@ -9015,6 +9054,19 @@ def _fmt_items(args):
     return items
 
 
+def _radix(m, conv, x, width, prec):
+    """a nonnegative integer under %o, %x or %X: with the # flag Python writes 0o10 where the formatting page's prefix
+    is 0, and prefixes 0, which has no prefix"""
+    spec = _pyspec(m, conv, width, prec)
+    if "#" in (m.group("flags") or ""):
+        if conv == "o" and x:
+            p = prec if prec is not None else m.group("prec")
+            spec = _pyspec(m, conv, width, max(int(p or 0), len("%o" % x) + 1))
+        if conv == "o" or not x:
+            spec = spec.replace("#", "", 1)
+    return spec % x
+
+
 def _pyspec(m, conv, width=None, prec=None):
     flags = m.group("flags") or ""
     w = width if width is not None else (m.group("width") or "")
@@ -9081,7 +9133,7 @@ def _conv(m, item, width, prec):
         if conv in "di":
             return _pyspec(m, "d", width, prec) % x
         if conv in "uoxX":
-            return _pyspec(m, conv if conv != "u" else "d", width, prec) % x
+            return _radix(m, conv, x, width, prec) if conv != "u" else _pyspec(m, "d", width, prec) % x
         x = float(x)
     if conv in "diuoxX":
         if not _math.isfinite(x):
@@ -9092,7 +9144,7 @@ def _conv(m, item, width, prec):
         if conv in "oxX":
             if x < 0:
                 return _pyspec(m, "e", width, prec) % x
-            return _pyspec(m, conv, width, prec) % int(x)
+            return _radix(m, conv, int(x), width, prec)
         return _pyspec(m, "d", width, prec) % int(x)
     if not _math.isfinite(x):
         return _nonfinite(x, m, width)
@@ -9248,8 +9300,8 @@ def fprintf_(nargout, *args):
     if not args:
         return NOVAL
     s = _sprintf(_text(args[0]), args[1:])
-    # (the number of bytes written: in the file's encoding for a file, UTF-8 for the screen)
-    nbytes = len(s.encode("utf-8"))
+    # (a file: the number of bytes written, in its encoding; the screen: the characters displayed, fprintf's page)
+    nbytes = len(s)
     if fid == 1:
         _write(_strip_links(s))
     elif fid == 2:
@@ -9597,6 +9649,10 @@ def strtrim_(x):
 
 @_bs("deblank")
 def deblank_(x):
+    if type(x) is Char and _dims(x)[0] > 1 and x.a.ndim == 2:
+        # (a matrix stays one: the columns blank in every row go, a shorter row keeps its padding)
+        w = max(len(r.rstrip(_WS)) for r in x.rows())
+        return Char(x.a[:w].copy())
     return _textlike_map(x, lambda s: s.rstrip(_WS))
 
 
@@ -9615,61 +9671,52 @@ def newline_():
     return Char("\n")
 
 
+# (the trailing whitespace strcat removes, as its page lists it: not the null character)
+_STRCAT_WS = " \t\n\r\f\v"
+
+
 @_bs("strcat")
 def strcat_(*args):
     for a in args:
         if not (_istext(a) or type(a) in (Char, Cell, StrArr)):
             raise _err("strcat of a %s is not supported; its inputs are character arrays, cell arrays of character vectors or string arrays." % class_(a))
-    if any(type(a) is Cell for a in args):
-        n = max(len(a.a) for a in args if type(a) is Cell)
-        shape = next(a.shape for a in args if type(a) is Cell and len(a.a) == n)
-        out = []
-        for k in range(n):
-            s = ""
-            for a in args:
-                if type(a) is Cell:
-                    s += _text(a.a[k if len(a.a) > 1 else 0])
-                else:
-                    s += _text(a)
-            out.append(Char(s))
-        return Cell(out, shape)
-    if any(type(a) is Str or type(a) is StrArr for a in args):
-        # (element by element, scalars expanded; a character vector's trailing whitespace removed,
-        # a string's kept, as strcat's page says)
+    if any(type(a) in (Cell, Str, StrArr) for a in args):
+        # (element by element, scalars expanded, a character matrix a column of its rows; the trailing whitespace
+        # of a character array removed, a string's or a cell's kept, as strcat's page says; a string array if any
+        # input is one, else a cell array)
         parts, shape = [], None
         for a in args:
-            if type(a) is StrArr:
-                if shape is not None and tuple(a.shape) != shape:
-                    raise _err("strcat: the string arrays must be the same size.")
-                shape = tuple(a.shape)
-                parts.append(list(a.a))
-            elif type(a) is Str:
-                parts.append([a.s])
-            elif type(a) is Char and _dims(a)[0] <= 1:
-                parts.append([a.text().rstrip(" \t\n\r\f\v\x00")])
+            if type(a) is Str:
+                v, d = [a.s], (1, 1)
+            elif type(a) is Char:
+                v = [r.rstrip(_STRCAT_WS) for r in _char_rows(a)]
+                d = (len(v), 1)
             else:
-                raise _err("strcat of a string array and a %s is not supported in Sagebrush." % class_(a))
-        n = _prod(shape) if shape is not None else 1
+                v, d = [e if e is None or type(e) is str else _text(e) for e in a.a], tuple(a.shape)
+            parts.append(v)
+            if d != (1, 1):
+                if shape is not None and d != shape:
+                    raise _err("strcat: the inputs must be the same size, or scalars; a character array counts as a column of its rows.")
+                shape = d
+        shape = shape if shape is not None else (1, 1)
         out = []
-        for k in range(n):
+        for k in range(_prod(shape)):
             vs = [p[k] if len(p) > 1 else p[0] for p in parts]
             out.append(None if None in vs else "".join(vs))
-        return _strarr(out, shape if shape is not None else (1, 1))
+        if any(type(a) in (Str, StrArr) for a in args):
+            return _strarr(out, shape)
+        return Cell([Char(t) for t in out], shape)
     if any(type(a) is Char and _dims(a)[0] > 1 for a in args):
-        # (character matrices: each row concatenated with the others' same row; MATLAB
-        # strips trailing whitespace, which would leave rows of different lengths, so a
-        # row ending in whitespace, or a different row count, is refused)
+        # (character matrices: each row concatenated with the others' same row, without the row's own trailing
+        # whitespace; the results are padded to one length)
         rows = [a.rows() if type(a) is Char else None for a in args]
         if any(r is None for r in rows) or len({len(r) for r in rows}) != 1:
             raise _err("strcat: character arrays must have the same number of rows.")
-        ws = " \t\n\r\f\v\x00"
-        if any(r and r[-1] in ws for rs in rows for r in rs):
-            raise _err("strcat: rows of a character array that end in whitespace are not supported.")
-        return _pad_rows(["".join(rs[i] for rs in rows) for i in range(len(rows[0]))])
+        return _pad_rows(["".join(rs[i].rstrip(_STRCAT_WS) for rs in rows) for i in range(len(rows[0]))])
     s = ""
     for a in args:
         if type(a) is Char:
-            s += a.text().rstrip(" \t\n\r\f\v\x00")
+            s += a.text().rstrip(_STRCAT_WS)
         elif _isnumlike(a):
             s += "".join(chr(int(c)) for c in _arr(a).reshape(-1))
     return Char(s)
@@ -10033,11 +10080,90 @@ def _group_names(p, freespacing=False):
     return out
 
 
+# (the escapes MATLAB's expressions and Python's spell differently)
+_RX_ESCAPES = ("\\<", "\\>", "\\b", "\\o", "\\x{", "\\k<")
+
+
+def _code_escape(p, i):
+    """(character, next index) of the \\xN, \\x{N}, \\oN or \\o{N} at p[i], N a hexadecimal or octal code; None if it is none"""
+    m = _re.compile(r"\\(?:x(?:\{([0-9a-fA-F]+)\}|([0-9a-fA-F]+))|o(?:\{([0-7]+)\}|([0-7]+)))").match(p, i)
+    if m is None:
+        return None
+    h, o = m.group(1) or m.group(2), m.group(3) or m.group(4)
+    code = int(h, 16) if h else int(o, 8)
+    return (chr(code), m.end()) if code <= 65535 else None
+
+
+def _regex_escape(p, i, cls):
+    """(Python's form, next index) of the escape at p[i], in a character class or not: \\< and \\> are a word's
+    start and end, and \\b a backspace, not Python's word boundary"""
+    d = p[i + 1]
+    if not cls and d == "<":
+        return r"\b(?=\w)", i + 2
+    if not cls and d == ">":
+        return r"\b(?<=\w)", i + 2
+    if d == "b":
+        return r"\x08", i + 2
+    if d == "o" or p.startswith("x{", i + 1):
+        e = _code_escape(p, i)
+        if e is not None:
+            return _re.escape(e[0]), e[1]
+    if not cls and p.startswith("k<", i + 1):
+        j = p.find(">", i)
+        if j > 0:
+            return "(?P=%s)" % p[i + 3:j], j + 1
+    return p[i:i + 2], i + 2
+
+
+def _outer_tokens(p, freespacing=False):
+    """a MATLAB pattern with every unnamed group inside a capturing one made (?:...): tokens are the outermost groups', as
+    MathWorks' Tokens in Regular Expressions says ('(and(y|rew))' has one)"""
+    if p.count("(") < 2:
+        return p
+    out, i, n, open_ = [], 0, len(p), []
+    while i < n:
+        c, j = p[i], i + 1
+        if c == "\\":
+            j = i + 2
+        elif p.startswith("(?#", i):
+            e = p.find(")", i)
+            j = n if e < 0 else e + 1
+        elif freespacing and c == "#":
+            e = p.find("\n", i)
+            j = n if e < 0 else e + 1
+        elif c == "[":
+            if j < n and p[j] == "^":
+                j += 1
+            if j < n and p[j] == "]":
+                j += 1
+            while j < n and p[j] != "]":
+                j += 2 if p[j] == "\\" else 1
+            j += 1
+        elif c == "(":
+            named = p.startswith(("(?<", "(?P<"), i) and p[i + 3:i + 4] not in ("=", "!")
+            flag = _re.match(r"\(\?([a-zA-Z]*)(?:-[a-zA-Z]*)?[):]", p[i:])
+            if flag and "x" in flag.group(1):
+                freespacing = True
+            plain = p[i + 1:i + 2] != "?"
+            if plain and any(open_):
+                out.append("(?:")
+                open_.append(False)
+                i = j
+                continue
+            open_.append(plain or named)
+        elif c == ")" and open_:
+            open_.pop()
+        out.append(p[i:j])
+        i = j
+    return "".join(out)
+
+
 def _regex(p, freespacing=False):
     """MATLAB's regular expression syntax as Python's: a named group (?<name>...) as (?P<name>...), outside a
     character class, a comment (?#...) and an escape only ([(?<] is the class of the three characters, audit B1852;
-    [a[] is the class of a and [, and (?# [) a comment, Codex round 1 on #9253)"""
-    if "(?<" not in p:
+    [a[] is the class of a and [, and (?# [) a comment, Codex round 1 on #9253); and the escapes the two spell
+    differently (_regex_escape)"""
+    if "(?<" not in p and not any(e in p for e in _RX_ESCAPES):
         return p
     out, i, n = [], 0, len(p)
     # (free-spacing mode, from a (?x) or (?x:...) flag group outside a character class on: # starts a comment to the
@@ -10047,8 +10173,8 @@ def _regex(p, freespacing=False):
     while i < n:
         c = p[i]
         if c == "\\" and i + 1 < n:
-            out.append(p[i:i + 2])
-            i += 2
+            e, i = _regex_escape(p, i, False)
+            out.append(e)
             continue
         if xmode and c == "#":
             j = p.find("\n", i)
@@ -10074,11 +10200,16 @@ def _regex(p, freespacing=False):
                 j += 1
             if j < n and p[j] == "]":
                 j += 1
-            while j < n and p[j] != "]":
-                j += 2 if p[j] == "\\" else 1
-            j = min(n, j + 1)
             out.append(p[i:j])
-            i = j
+            while j < n and p[j] != "]":
+                if p[j] == "\\" and j + 1 < n:
+                    e, j = _regex_escape(p, j, True)
+                    out.append(e)
+                else:
+                    out.append(p[j])
+                    j += 1
+            out.append(p[j:j + 1])
+            i = j + 1
             continue
         if p.startswith("(?<", i) and not p.startswith("(?<=", i) and not p.startswith("(?<!", i):
             out.append("(?P<")
@@ -10089,87 +10220,143 @@ def _regex(p, freespacing=False):
     return "".join(out)
 
 
-def _regex_words(p):
-    """_regex, with MATLAB's word anchors \\< (a word's start) and \\> (its end), which Python's re reads as a
-    literal < and >; outside a character class only, an escaped backslash left as it is"""
-    out, i, cls = [], 0, False
-    while i < len(p):
-        c = p[i]
-        if c == "\\" and i + 1 < len(p):
-            nxt = p[i + 1]
-            if not cls and nxt == "<":
-                out.append(r"\b(?=\w)")
-            elif not cls and nxt == ">":
-                out.append(r"\b(?<=\w)")
-            else:
-                out.append(c + nxt)
-            i += 2
-            continue
-        if c == "[" and not cls:
-            cls = True
-        elif c == "]" and cls:
-            cls = False
-        out.append(c)
-        i += 1
-    return _regex("".join(out))
-
-
 def _regex_rep(r):
-    out = []
+    """regexprep's replacement text as a list: its literal text (str), a token's number (int), a token's name
+    ((name,)), and "$&", "$`" and "$'" as (None, that operator)"""
+    out, lit = [], []
     i = 0
+
+    def op(v):
+        if lit:
+            out.append("".join(lit))
+            del lit[:]
+        out.append(v)
     while i < len(r):
         c = r[i]
-        if c == "$" and i + 1 < len(r) and r[i + 1].isdigit():
-            out.append("\\g<%s>" % r[i + 1])
-            i += 2
-            continue
-        if c == "\\" and i + 1 < len(r):
-            d = r[i + 1]
-            # (an escape the page lists is its character; any other escaped character is that character itself,
-            # '\.' a dot (audit B1852))
-            if d in "xo":
-                # (\xN and \oN: the character of that hexadecimal or octal code; \x or \o alone, the letter)
-                digits = "0123456789abcdefABCDEF" if d == "x" else "01234567"
-                j = i + 2
-                while j < len(r) and r[j] in digits:
-                    j += 1
-                if j > i + 2:
-                    ch = chr(int(r[i + 2:j], 16 if d == "x" else 8))
-                    out.append("\\\\" if ch == "\\" else ch)
-                    i = j
-                    continue
-                out.append(d)
+        d = r[i + 1:i + 2]
+        if c == "$" and d:
+            if d.isdigit():
+                op(int(d))
                 i += 2
                 continue
-            out.append({"n": "\n", "t": "\t", "a": "\a", "b": "\b", "f": "\f", "r": "\r", "v": "\v", "\\": "\\\\", "$": "$"}.get(d, d))
-            i += 2
+            if d in "&`'":
+                op((None, d) if d != "&" else 0)
+                i += 2
+                continue
+            j = r.find(">", i) if d == "<" else -1
+            if j > 0:
+                op((r[i + 2:j],))
+                i = j + 1
+                continue
+        if c == "\\" and d:
+            # (an escape the page lists is its character; any other escaped character is that character itself,
+            # '\.' a dot (audit B1852); \xN and \oN the character of that code, \x or \o alone the letter)
+            e = _code_escape(r, i) if d in "xo" else None
+            if e is None:
+                e = {"n": "\n", "t": "\t", "a": "\a", "b": "\b", "f": "\f", "r": "\r", "v": "\v"}.get(d, d), i + 2
+            lit.append(e[0])
+            i = e[1]
             continue
-        out.append(c)
+        lit.append(c)
         i += 1
-    return "".join(out)
+    if lit:
+        out.append("".join(lit))
+    return out
+
+
+# (regexp's and regexprep's options that are flags: the flag, and whether the option sets or clears it)
+_RX_FLAGS = {"ignorecase": (_re.IGNORECASE, True), "matchcase": (_re.IGNORECASE, False),
+             "dotall": (_re.DOTALL, True), "dotexceptnewline": (_re.DOTALL, False),
+             "lineanchors": (_re.MULTILINE, True), "stringanchors": (_re.MULTILINE, False),
+             "freespacing": (_re.VERBOSE, True), "literalspacing": (_re.VERBOSE, False)}
 
 
 @_bs("regexprep")
 def regexprep_(s, pat, rep, *opts):
-    flags = 0
-    count = 0
+    if type(pat) in (Cell, StrArr) or type(rep) in (Cell, StrArr):
+        # (several expressions, each applied to the last one's result, with its own replacement or the only one)
+        pats, reps = [list(v.a) if type(v) in (Cell, StrArr) else [v] for v in (pat, rep)]
+        if len(reps) == 1:
+            reps = reps * len(pats)
+        if len(reps) != len(pats):
+            raise _err("regexprep: several replacements need as many expressions; several for one expression are not "
+                       "supported in Sagebrush.")
+        if None in pats or None in reps:
+            raise _err("regexprep: an expression or a replacement is a missing string.")
+        for p, r in zip(pats, reps):
+            s = regexprep_(s, *[Char(e) if type(e) is str else e for e in (p, r)], *opts)
+        return s
+    # (the defaults, as regexp's: '.' matches newlines, zero-length matches are left alone)
+    flags = _re.DOTALL
+    nth = 0
+    empty_ok = False
     for o in opts:
+        if not _istext(o):
+            # (N: the Nth match alone is replaced)
+            nth = _int_arg(o)
+            if nth < 1:
+                raise _err("regexprep: the number of the match to replace must be a positive integer.")
+            continue
         t = _text(o).lower()
-        if t == "ignorecase":
-            flags |= _re.IGNORECASE
+        if t in _RX_FLAGS:
+            flags = flags | _RX_FLAGS[t][0] if _RX_FLAGS[t][1] else flags & ~_RX_FLAGS[t][0]
         elif t == "once":
-            count = 1
-        elif t != "matchcase":
-            # ('preservecase', 'emptymatch', a match number and the rest change the result:
-            # refused rather than ignored)
+            nth = 1
+        elif t == "all":
+            nth = 0
+        elif t in ("emptymatch", "noemptymatch"):
+            empty_ok = t == "emptymatch"
+        elif t not in ("warnings", "nowarnings"):
+            # ('preservecase' changes the result: refused rather than ignored)
             raise _err("regexprep: the option '%s' is not supported in Sagebrush." % _text(o))
-    if _re.search(r"(?<!\\)(?:\\\\)*\$\{", _text(rep)) or "(??@" in _text(pat) or "(?@" in _text(pat):
+    p, r = _outer_tokens(_text(pat), bool(flags & _re.VERBOSE)), _text(rep)
+    if _re.search(r"(?<!\\)(?:\\\\)*\$\{", r) or "(??@" in p or "(?@" in p:
         # (dynamic expressions run MATLAB code on each match: not supported, and not left as text)
         raise _err("regexprep: dynamic expressions ($" + "{...}, (??@...), (?@...)) are not supported in Sagebrush.")
+    rx = _re.compile(_regex(p, bool(flags & _re.VERBOSE)), flags)
+    segs = _regex_rep(r)
+    names = {}
+    if any(type(g) is tuple and g[0] is not None for g in segs):
+        for k, nm in _group_names(p, bool(rx.flags & _re.VERBOSE)):
+            names.setdefault(nm, []).append(k)
+    for g in segs:
+        if type(g) is int and g > rx.groups or type(g) is tuple and g[0] is not None and g[0] not in names:
+            raise _err("regexprep: the replacement refers to the token $%s, which the expression does not have." % (g if type(g) is int else "<%s>" % g[0]))
+    fixed = "".join(segs) if all(type(g) is str for g in segs) else None
+    seen = [0, 0]  # (the matches so far; the characters $` and $' have made, admitted before they are built)
+
+    def one(m):
+        if m.end() == m.start() and not empty_ok:
+            return ""
+        seen[0] += 1
+        if nth and seen[0] != nth:
+            return m.group(0)
+        if fixed is not None:
+            return fixed
+        out = []
+        for g in segs:
+            if type(g) is str:
+                out.append(g)
+            elif type(g) is int:
+                out.append(m.group(g) or "")
+            elif g[0] is not None:
+                out.append(next((m.group(k) for k in names[g[0]] if m.group(k) is not None), ""))
+            else:
+                seen[1] += m.start() if g[1] == "`" else len(m.string) - m.end()
+                _text_admit(seen[1], "regexprep")
+                out.append(m.string[:m.start()] if g[1] == "`" else m.string[m.end():])
+        return "".join(out)
+
+    def text(t):
+        seen[0] = 0
+        return rx.sub(one, t)
+    if type(s) is Str:
+        return Str(text(s.s)) if s.s is not None else s
+    if type(s) is StrArr:
+        return StrArr([text(e) if e is not None else None for e in s.a], s.shape)
     if type(s) is Cell:
-        return Cell([regexprep_(e, pat, rep, *opts) for e in s.a], s.shape)
-    rx = _re.compile(_regex(_text(pat)), flags)
-    return Char(rx.sub(_regex_rep(_text(rep)), _text(s), count=count)) if type(s) is not Str else Str(rx.sub(_regex_rep(_text(rep)), s.s, count=count))
+        return Cell([Char(text(_regexp_row(e, "regexprep").text())) for e in s.a], s.shape)
+    return Char(text(_regexp_row(s, "regexprep").text()))
 
 
 @_bi("regexp")
@@ -10182,11 +10369,11 @@ def regexpi_(nargout, s, pat, *opts):
     return _regexp(nargout, s, pat, opts, _re.IGNORECASE)
 
 
-def _regexp_row(e):
+def _regexp_row(e, name="regexp"):
     """a text or expression of regexp's cell forms as a character vector; a character matrix
     is outside its page's character-vector inputs, so it is refused rather than its rows joined"""
     if type(e) is Char and _dims(e)[0] > 1:
-        raise _err("regexp: character matrices are not supported; use a cell array of character vectors.")
+        raise _err("%s: character matrices are not supported; use a cell array of character vectors." % name)
     return Char(_text(e))
 
 
@@ -10246,22 +10433,8 @@ def _regexp(nargout, s, pat, opts, flags):
         k = _text(o).lower()
         if k == "once":
             once = True
-        elif k == "ignorecase":
-            flags |= _re.IGNORECASE
-        elif k == "matchcase":
-            flags &= ~_re.IGNORECASE
-        elif k == "dotexceptnewline":
-            flags &= ~_re.DOTALL
-        elif k == "dotall":
-            flags |= _re.DOTALL
-        elif k == "lineanchors":
-            flags |= _re.MULTILINE
-        elif k == "stringanchors":
-            flags &= ~_re.MULTILINE
-        elif k == "freespacing":
-            flags |= _re.VERBOSE
-        elif k == "literalspacing":
-            flags &= ~_re.VERBOSE
+        elif k in _RX_FLAGS:
+            flags = flags | _RX_FLAGS[k][0] if _RX_FLAGS[k][1] else flags & ~_RX_FLAGS[k][0]
         elif k == "emptymatch":
             empty_ok = True
         elif k == "noemptymatch":
@@ -10276,7 +10449,8 @@ def _regexp(nargout, s, pat, opts, flags):
             raise _err("regexp: the option '%s' is not supported in Sagebrush." % _text(o))
     if not wanted:
         wanted = ["start", "end", "tokenextents", "match", "tokens", "names", "split"]
-    rx = _re.compile(_regex(_text(pat), bool(flags & _re.VERBOSE)), flags)
+    p = _outer_tokens(_text(pat), bool(flags & _re.VERBOSE))
+    rx = _re.compile(_regex(p, bool(flags & _re.VERBOSE)), flags)
     # (the matches kept, and per match the outputs asked for, admitted as they are found:
     # each match holds its groups, start and end a number each, match and split a char
     # array, tokens, tokenExtents and names one entry per group; past _MATCH_SLOTS the call
@@ -10346,7 +10520,7 @@ def _regexp(nargout, s, pat, opts, flags):
                 # (a 1-by-n structure array, one element per match, as regexp's page says; 'once' one.
                 # The fields in the order the names first appear; a name used in several
                 # alternatives takes the group that took part in the match)
-                groups = _group_names(_text(pat), bool(rx.flags & _re.VERBOSE))
+                groups = _group_names(p, bool(rx.flags & _re.VERBOSE))
                 # (each name's groups found once, so a match costs O(groups); the fields built,
                 # matches times names, admitted first)
                 cands = {}
@@ -10906,7 +11080,8 @@ def isvalid_(x):
 
 @_bs("isobject")
 def isobject_(x):
-    return type(x) is Obj or type(x) is ObjArr
+    # (datetime, duration and calendarDuration are classes, not fundamental types)
+    return type(x) is Obj or type(x) is ObjArr or isinstance(x, ValueObj)
 
 
 @_bs("isprop")
@@ -10914,16 +11089,34 @@ def isprop_b(x, name):
     # (not an object: false for each element, as MATLAB's isprop gives)
     if type(x) is ObjArr:
         return _cd().isprop_array(x, name)
+    if isinstance(x, ValueObj) and hasattr(x, "getprop"):
+        try:
+            has = _istext(name) and x.getprop(_text(name)) is not None
+        except MatlabError:
+            has = False
+        return _box(np.full(tuple(reversed(_dims(x))), has, dtype=bool))
     return _cd().isprop_(x, name) if type(x) is Obj else _box(np.zeros(tuple(reversed(_dims(x))), dtype=bool))
 
 
 @_bs("isequal")
 def isequal_(a, b, *more):
+    if more:
+        # (a datetime or duration among several inputs reads the others' text, whatever the order)
+        every = (a, b) + more
+        for i, v in enumerate(every):
+            if isinstance(v, ValueObj):
+                # (by position: a value given twice is compared with itself, and NaT is not equal to NaT)
+                return all(_isequal2(v, x, False) for k, x in enumerate(every) if k != i)
     return all(_isequal2(a, x, False) for x in (b,) + more)
 
 
 @_bs("isequaln")
 def isequaln_(a, b, *more):
+    if more:
+        # (a datetime or duration among several inputs reads the others' text, whatever the order)
+        for v in (a, b) + more:
+            if isinstance(v, ValueObj):
+                return all(_isequal2(v, x, True) for x in (a, b) + more if x is not v)
     return all(_isequal2(a, x, True) for x in (b,) + more)
 
 # ---- errors
@@ -11548,7 +11741,7 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
         want = [w for w in words if not w.startswith("-")]
         if want:
             if regexp:
-                vs = [v for v in vs if any(_re.search(_regex_words(w), v) for w in want)]
+                vs = [v for v in vs if any(_re.search(_regex(w), v) for w in want)]
             else:
                 chosen = set(_glob_select(want, vs))
                 vs = [v for v in vs if v in chosen]
@@ -12771,6 +12964,11 @@ def _setfn(nargout, op, a, b, opts):
         if _isnumlike(b) and _farr(b).dtype.kind == "c":
             B = [tuple(complex(e).real for e in x) if rows else complex(x).real for x in B
                  if all(complex(e).imag == 0 for e in (x if rows else (x,)))]
+    elif op == "intersect" and cls in ("int64", "uint64"):
+        # (the integers exactly, not as complex doubles; an element that isn't real is in no intersection with them, as a
+        # NaN isn't)
+        real = lambda e: (e.real if e.imag == 0 else _math.nan) if type(e) is complex else e
+        A, B = ([tuple(real(e) for e in x) if rows else real(x) for x in X] for X in (A, B))
     else:
         A, B = _set_complex(A, B)
     plain = _set_plain(A) and _set_plain(B)
@@ -13162,30 +13360,6 @@ def cond_n(x, p=None):
     return norm_(x, p) * norm_(inv_(x), p)
 
 
-@_bs("char")
-def char_n(*args):
-    if args and isinstance(args[0], ValueObj) and hasattr(args[0], "texts"):
-        # (char(t) and char(t, fmt): one row per element, in column order)
-        return _pad_rows(_value_texts(args[0], args[1:]))
-    if len(args) == 1:
-        return char_(*args)
-    rows = []
-    for x in args:
-        if type(x) is Cell:
-            rows.extend(_text(e) for e in x.a)
-        elif type(x) is Char:
-            rows.extend(x.rows() if x.a.size else [""])
-        elif type(x) is Str:
-            rows.append(x.s)
-        elif type(x) is StrArr:
-            rows.extend(x.a)
-        else:
-            # (a numeric matrix: one row of characters per row)
-            M = _mat(x)
-            rows.extend("".join(chr(int(c)) for c in r) for r in M)
-    return _pad_rows(rows)
-
-
 def func2str_text2(f):
     if type(f) is Anon:
         return f.text
@@ -13430,7 +13604,7 @@ def _save(mat, ns, rest, flags, args):
     existing = []
     if "-append" in flags and os.path.exists(path):
         with open(path, "rb") as fh:
-            existing = [(n, v) for n, v, _ in mat.read(fh.read()) if n not in {x[0] for x in variables}]
+            existing = [(n, v) for n, v, _ in mat.read(fh.read(), True) if n not in {x[0] for x in variables}]
     data = mat.write(existing + variables, compress="-v6" not in flags and "-v4" not in flags)
     with open(path, "wb") as fh:
         fh.write(data)
@@ -14482,7 +14656,8 @@ _lazy_family("_matlab_datetime", ("datetime", "NaT", "duration", "milliseconds",
                                   "years", "calendarDuration", "calyears", "calquarters", "calmonths", "calweeks",
                                   "caldays", "isdatetime", "isduration", "iscalendarduration", "isnat",
                                   "year", "quarter", "month", "week", "day", "hour", "minute", "second", "ymd", "hms",
-                                  "timeofday", "isweekend", "isbetween", "dateshift"))
+                                  "timeofday", "isweekend", "isbetween", "dateshift",
+                                  "datenum", "datevec", "datestr", "weekday", "eomday", "addtodate", "calendar", "now", "etime"))
 # (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
 # matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
 _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",
