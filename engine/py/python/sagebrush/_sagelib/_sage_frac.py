@@ -191,12 +191,7 @@ def _compatible(R, p):
 _UNIVARIATE = ("Polynomial", "Polynomial_ff", "Polynomial_nf")
 
 
-def _decimal(b):
-    from _sage_matrix import _inexact_parent
-    return _inexact_parent(b) is not None
-
-
-def _fraction_meet(a, b, R, op):
+def _fraction_meet(a, b, R, op, reverse):
     """The fraction a over the ring R and b in the fraction field where Sage's coercion has them meet, (a,
     None) where there is none, or None for a b left to _pair's other rules.  R's own conversion takes much
     more: it read GF(5)['x']'s x, or QQ['x']'s, as y, and GF(7)(3) as 3 in GF(5)."""
@@ -209,18 +204,22 @@ def _fraction_meet(a, b, R, op):
         S = p.parent()
         if S == R:
             return (a, b) if fraction else None
+        if op == "/" and not reverse and not fraction and not S.is_integral_domain():
+            return a, None
         other = S.gen()
     elif fraction:
         return None
-    elif kind == "FiniteFieldElement" or kind.startswith("IntegerMod") or op != "==" and kind not in ("int", "bool", "Fraction", "Rational", "Integer") and _decimal(b):
-        other = b  # (a decimal keeps the result decimal: 1/y + 1.5 was (3/2*y + 1)/y)
-    elif kind == "str" or R.characteristic() and not isinstance(b, (int, _F)) and kind not in ("MPolynomial", "MFraction", "_TowerPolynomial"):
+    elif kind == "PolynomialInexact" and p.parent().variable_name() != R.variable_name():
+        return a, None
+    elif kind == "FiniteFieldElement" or kind.startswith("IntegerMod"):
+        other = b
+    elif kind == "str" or R.characteristic() and not isinstance(b, (int, _F)) and not (kind == "float" and not b) and kind not in ("MPolynomial", "MFraction", "_TowerPolynomial"):
         return a, None  # (a number, a series or a symbol of characteristic 0)
     else:
         return None
     try:
         P = (R.gen() + other).parent()
-        if P.variable_name() != R.variable_name() or type(P.gen()).__name__ not in _UNIVARIATE + ("PolynomialInexact",):
+        if P.variable_name() != R.variable_name() or type(P.gen()).__name__ not in _UNIVARIATE:
             return a, None
         F = P.fraction_field()
         lift = lambda q: F(P(q._num), P(q._den))
@@ -234,7 +233,7 @@ def _pair(a, b, op, reverse=False):
     fraction = isinstance(a, FractionFieldElement)
     R = a._num.parent() if fraction else a._S._R
     if fraction and type(b) is not int and type(a._num).__name__ in _UNIVARIATE:
-        m = _fraction_meet(a, b, R, op)
+        m = _fraction_meet(a, b, R, op, reverse)
         if m is not None:
             return m
     if fraction and type(b).__name__ in ("NumberFieldElement", "_RelativeElement"):

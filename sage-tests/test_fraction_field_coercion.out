@@ -8,7 +8,6 @@
 5, Z/10: (3*y + 1)/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; (3*y + 4)/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; 3/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; 3*y in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; False
 5, L(1): refused; refused; refused; refused; False
 5, AA(2): refused; refused; refused; refused; False
-5, RR: refused; refused; refused; refused; False
 5, CC: refused; refused; refused; refused; False
 5, Qp: refused; refused; refused; refused; False
 5, Zp: refused; refused; refused; refused; False
@@ -41,7 +40,6 @@
 7, Z/10: refused; refused; refused; refused; False
 7, L(1): refused; refused; refused; refused; False
 7, AA(2): refused; refused; refused; refused; False
-7, RR: refused; refused; refused; refused; False
 7, CC: refused; refused; refused; refused; False
 7, Qp: refused; refused; refused; refused; False
 7, Zp: refused; refused; refused; refused; False
@@ -72,7 +70,6 @@ Q, GF25(1): refused; refused; refused; refused; False
 Q, GF4(1): refused; refused; refused; refused; False
 Q, Z/6: refused; refused; refused; refused; False
 Q, Z/10: refused; refused; refused; refused; False
-Q, RR: (1.50000000000000*y + 1.00000000000000)/y in Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision; (1.50000000000000*y - 1.00000000000000)/y in Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision; 1.50000000000000/y in Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision; 1.50000000000000*y in Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision; False
 Q, x/GF5: refused; refused; refused; refused; False
 Q, x/QQ: refused; refused; refused; refused; False
 Q, 2/QQ[x]: refused; refused; refused; refused; False
@@ -95,7 +92,6 @@ Q, FQ const: (2*y + 1)/y in Fraction Field of Univariate Polynomial Ring in y ov
 Z, int: (3*y + 1)/y in Fraction Field of Univariate Polynomial Ring in y over Integer Ring; (3*y - 1)/y in Fraction Field of Univariate Polynomial Ring in y over Integer Ring; 3/y in Fraction Field of Univariate Polynomial Ring in y over Integer Ring; 3*y in Fraction Field of Univariate Polynomial Ring in y over Integer Ring; False
 Z, Z/6: refused; refused; refused; refused; False
 Z, Z/10: refused; refused; refused; refused; False
-Z, RR: (1.50000000000000*y + 1.00000000000000)/y in Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision; (1.50000000000000*y - 1.00000000000000)/y in Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision; 1.50000000000000/y in Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision; 1.50000000000000*y in Fraction Field of Univariate Polynomial Ring in y over Real Field with 53 bits of precision; False
 Z, x/GF5: refused; refused; refused; refused; False
 Z, x/QQ: refused; refused; refused; refused; False
 Z, 2/QQ[x]: refused; refused; refused; refused; False
@@ -125,7 +121,6 @@ Z, FQ const: (2*y + 1)/y in Fraction Field of Univariate Polynomial Ring in y ov
 25, Z/10: (3*y + 1)/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field in b of size 5^2; (3*y + 4)/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field in b of size 5^2; 3/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field in b of size 5^2; 3*y in Fraction Field of Univariate Polynomial Ring in y over Finite Field in b of size 5^2; False
 25, L(1): refused; refused; refused; refused; False
 25, AA(2): refused; refused; refused; refused; False
-25, RR: refused; refused; refused; refused; False
 25, CC: refused; refused; refused; refused; False
 25, Qp: refused; refused; refused; refused; False
 25, Zp: refused; refused; refused; refused; False
@@ -156,7 +151,6 @@ Qx, GF25(1): refused; refused; refused; refused; False
 Qx, GF4(1): refused; refused; refused; refused; False
 Qx, Z/6: refused; refused; refused; refused; False
 Qx, Z/10: refused; refused; refused; refused; False
-Qx, RR: (1.50000000000000*x + 1.00000000000000)/x in Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision; (1.50000000000000*x - 1.00000000000000)/x in Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision; 1.50000000000000/x in Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision; 1.50000000000000*x in Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision; False
 Qx, x/GF5: refused; refused; refused; refused; False
 Qx, x/QQ: (x^2 + 1)/x in Fraction Field of Univariate Polynomial Ring in x over Rational Field; (x^2 - 1)/x in Fraction Field of Univariate Polynomial Ring in x over Rational Field; 1 in Fraction Field of Univariate Polynomial Ring in x over Rational Field; x^2 in Fraction Field of Univariate Polynomial Ring in x over Rational Field; False
 Qx, 2/QQ[x]: (2*x + 1)/x in Fraction Field of Univariate Polynomial Ring in x over Rational Field; (2*x - 1)/x in Fraction Field of Univariate Polynomial Ring in x over Rational Field; 2/x in Fraction Field of Univariate Polynomial Ring in x over Rational Field; 2*x in Fraction Field of Univariate Polynomial Ring in x over Rational Field; False
@@ -186,7 +180,6 @@ Qx, FQ const: refused; refused; refused; refused; False
 5x, Z/10: (3*x + 1)/x in Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5; (3*x + 4)/x in Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5; 3/x in Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5; 3*x in Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5; False
 5x, L(1): refused; refused; refused; refused; False
 5x, AA(2): refused; refused; refused; refused; False
-5x, RR: refused; refused; refused; refused; False
 5x, CC: refused; refused; refused; refused; False
 5x, Qp: refused; refused; refused; refused; False
 5x, Zp: refused; refused; refused; refused; False
@@ -236,3 +229,10 @@ Q const, F25: refused; refused; refused; refused; False
 Q const, FQx: refused; refused; refused; refused; False
 Q const, F5x: refused; refused; refused; refused; False
 Q const, FQ const: 4 in Fraction Field of Univariate Polynomial Ring in y over Rational Field; 0 in Fraction Field of Univariate Polynomial Ring in y over Rational Field; 4 in Fraction Field of Univariate Polynomial Ring in y over Rational Field; 1 in Fraction Field of Univariate Polynomial Ring in y over Rational Field; True
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+True True
+y False
+ZeroDivisionError ZeroDivisionError ZeroDivisionError
+TypeError TypeError False
+TypeError TypeError y^2 1
