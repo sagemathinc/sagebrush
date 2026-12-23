@@ -29,7 +29,7 @@ class Column(object):
     """A dtype ('int64', 'float64', 'bool', STR or 'object') and its values
     (a numpy array or a list), of one length."""
 
-    __slots__ = ("_pd_dtype", "_pd_values", "_pd_writes")
+    __slots__ = ("_pd_dtype", "_pd_values", "_pd_writes", "_pd_source")
 
     def __init__(self, dtype, values):
         self._pd_dtype = dtype
@@ -37,6 +37,8 @@ class Column(object):
         # (the number of in-place writes to these values, by set_values: DataFrame.apply's check that its func
         # leaves the frame's columns unchanged)
         self._pd_writes = 0
+        # (a frame's column taken as a Series: that column and its writes then, for groupby(df["k"]), see is_column_of)
+        self._pd_source = None
 
     def __len__(self):
         return len(self._pd_values)
@@ -56,6 +58,12 @@ class Column(object):
     def copy(self):
         v = self._pd_values
         return Column(self._pd_dtype, list(v) if self.is_list else v.copy())
+
+    def is_column_of(self, col):
+        """Whether this is still the values taken from col, neither written
+        since (pandas: the two share their values)."""
+        src = self._pd_source
+        return src is not None and src[0] is col and src[1] == col._pd_writes and not self._pd_writes
 
     def take(self, positions):
         """A new column of the values at positions (a list of ints)."""

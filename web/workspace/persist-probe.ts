@@ -23,6 +23,7 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
   const SCOPE = `/sagebrush-persist-${token}-out`;
   const SETTING = "sagebrush-files-sort", dec = (c: any) => (typeof c === "string" ? c : new TextDecoder().decode(c));
   let ok = false, line = "", peer = false;
+  const log = (message: string) => host.invoke("app_log", { message }).catch(() => {});
   const caps = async () => {
     const worker = await new Promise<string>((res) => { const w = new Worker(URL.createObjectURL(new Blob(["postMessage(typeof SharedArrayBuffer)"], { type: "text/javascript" }))); w.onmessage = (e: MessageEvent) => { res(e.data); w.terminate(); }; w.onerror = () => res("error"); setTimeout(() => res("no answer"), 5000); });
     let opfs = "none";
@@ -79,7 +80,7 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
       for (const p of [f, n, b]) { const t = await ws.remove(p); await ws.emptyTrash([t.path]); }
       localStorage.removeItem(SETTING);
       await settled(m);
-      const left = [];
+      const left: string[] = [];
       for (const p of [f, n, b]) if ((await host.invoke("disk_stat", { path: p })) !== null) left.push(p);
       const c = await caps();
       ok = text === token + "-edited" && nbOk && bOk && setting === "probe-" + token && !left.length && c.need && grantBack;
@@ -106,19 +107,7 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
       const mainOk = typeof where === "string" && where.length > 0 && fsOk.startsWith("refused") && fsGlobal === "undefined";
       // (the frame's script, web/workspace/ipc-probe-frame.js: its own file from this origin, since the frame has this
       // page's policy, which runs no inline script; its job, the frame's name)
-      const probe = `<script src="${location.origin}/sagebrush-ipc-probe.js"><\/script>`;
-      const frameOut: any = await new Promise((res) => {
-        const f = document.createElement("iframe");
-        f.setAttribute("sandbox", "allow-scripts");
-        f.style.display = "none";
-        const done = (v: any) => { removeEventListener("message", on); f.remove(); res(v); };
-        const on = (e: MessageEvent) => { if (e.source === f.contentWindow && e.data?.sbIpcProbe) done(e.data.sbIpcProbe); };
-        addEventListener("message", on);
-        setTimeout(() => done(null), 20000);
-        f.name = JSON.stringify({ kind: "nav", where });
-        f.srcdoc = probe;
-        document.body.append(f);
-      });
+      const frameOut: any = await probeFrame({ kind: "nav", where }, "sbIpcProbe", { answer: 20000, log });
       const reached = frameOut ? Object.entries(frameOut).filter(([, v]) => String(v).startsWith("REACHED")).map(([k]) => k) : ["(no answer from the frame)"];
       // (3: the other origin, as a frame, a window, then this window itself)
       const ff = document.createElement("iframe");
@@ -194,19 +183,8 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
         return;
       }
       const open = await tryIt("signer_open");
-      const frameOut: any = await new Promise((res) => {
-        const f = document.createElement("iframe");
-        f.setAttribute("sandbox", "allow-scripts");
-        f.style.display = "none";
-        const done = (v: any) => { removeEventListener("message", on); f.remove(); res(v); };
-        const on = (e: MessageEvent) => { if (e.source === f.contentWindow && e.data?.sbSignerProbe) done(e.data.sbSignerProbe); };
-        addEventListener("message", on);
-        setTimeout(() => done(null), 15000);
-        // (web/workspace/ipc-probe-frame.js, as the "nav" probe's frame)
-        f.name = JSON.stringify({ kind: "signer" });
-        f.srcdoc = `<script src="${location.origin}/sagebrush-ipc-probe.js"><\/script>`;
-        document.body.append(f);
-      });
+      // (web/workspace/ipc-probe-frame.js, as the "nav" probe's frame)
+      const frameOut: any = await probeFrame({ kind: "signer" }, "sbSignerProbe", { answer: 15000, log });
       // (no frame of the other server in this window: on macOS and Linux its navigation guard refuses one before it loads
       // (nav.rs may_load); on Windows, where WebView2 doesn't ask the guard about frames, the frame loads and the
       // exact-origin capability refuses its calls. Both are shown by the "nav" probe and its controls; the signer
@@ -228,4 +206,44 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
   // (the second window of "windows" reports through the first)
   if (peer) return;
   await host.invoke("selftest_report", { report: `${ok ? "ok" : "FAIL"} persist: ${line}`, ok });
+}
+
+/**
+ * A notebook output's frame as the page makes one (sandbox="allow-scripts", srcdoc), running the self-test's script
+ * (ipc-probe-frame.js) with `job`; what the script says under `key`, or null if it said nothing.
+ *
+ * The script says first that it started, so two failures are told apart.  A frame that started has `answer` ms to
+ * answer, and is never tried again: no answer is what the check must see.  A frame that never started tested nothing
+ * (WebKitGTK, Dec 23 2026: once in 35 launches the frame's script was never even requested): it is said in the app's
+ * log and made again, `tries` times at most.
+ */
+export async function probeFrame(job: Record<string, unknown>, key: string, { answer, start = 10000, tries = 3, log = () => {} }: { answer: number; start?: number; tries?: number; log?: (message: string) => unknown }): Promise<any> {
+  for (let n = 1; n <= tries; n++) {
+    const r = await new Promise<{ started: boolean; said: any }>((res) => {
+      const f = document.createElement("iframe");
+      f.setAttribute("sandbox", "allow-scripts");
+      f.style.display = "none";
+      let started = false, loaded = false;
+      const done = (said: any) => {
+        clearTimeout(timer);
+        removeEventListener("message", on);
+        if (said === null && !started) log(`self-test: output frame ${n} of ${tries} never started (load event: ${loaded ? "yes" : "no"}, still in the page: ${f.isConnected ? "yes" : "no"})`);
+        f.remove();
+        res({ started, said });
+      };
+      const on = (e: MessageEvent) => {
+        if (e.source !== f.contentWindow || !e.data) return;
+        if (e.data[key]) done(e.data[key]);
+        else if (e.data.sbProbeStarted && !started) { started = true; clearTimeout(timer); timer = setTimeout(() => done(null), answer); }
+      };
+      addEventListener("message", on);
+      f.addEventListener("load", () => { loaded = true; });
+      let timer = setTimeout(() => done(null), start);
+      f.name = JSON.stringify(job);
+      f.srcdoc = `<script src="${location.origin}/sagebrush-ipc-probe.js"><\/script>`;
+      document.body.append(f);
+    });
+    if (r.started || r.said !== null) return r.said;
+  }
+  return null;
 }
