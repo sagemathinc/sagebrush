@@ -75,7 +75,14 @@ def _with_root(K, r):
         emb = repr(sa.AA(r)) if r._is_real() else repr(r)
         if emb in ("I", "-I"):
             emb = emb[:-1] + "1*I"
-    L = _unique(NumberField_absolute(K.polynomial(), K._name, emb, irreducible=True))
+    L = NumberField_absolute(K.polynomial(), K._name, emb, irreducible=True)
+    if K._n == 2:
+        # (which root it is, exactly: the two may print alike)
+        m = -_F(c[1]) / _F(c[2])
+        L._upper = bool(r > m / 2 if r._is_real() else r.imag() > 0)
+        if c[1] and r._is_real() and repr(sa.AA(m - r)) == emb:
+            L._twin = L._upper
+    L = _unique(L)
     if K._n > 2:
         if L._root is None:
             L._root = r
@@ -83,6 +90,15 @@ def _with_root(K, r):
             # (the printed digits are the field's identity)
             raise NotImplementedError("two roots of %s that agree to the digits %s: not available in sagebrush yet" % (K.polynomial(), emb))
     return L
+
+
+def _upper_root(K):
+    """Whether the generator of the quadratic field K is the larger of its polynomial's two real roots, or the one
+    with a positive imaginary part, by the embedding (True without one)."""
+    if K._upper is None:
+        # (QuadraticField(D)'s own embedding: sqrt(D))
+        K._upper = not str(K._emb or "").startswith("-")
+    return K._upper
 
 
 def _nearest_root(f, z):
@@ -93,7 +109,14 @@ def _nearest_root(f, z):
     def no_root():
         return ValueError("%s is not a root of %s" % (z, f))
 
-    roots = lambda: sorted(f.roots(sa.QQbar, multiplicities=False), key=lambda r: (r.real(), r.imag()))
+    def roots():
+        # (the real ones first, then by real and imaginary part: their exact order is slow.  Parts that are equal
+        # agree to 2^-200, whatever their last digits)
+        def key(r):
+            v = C(r)
+            return (not r._is_real(), round(_F(v.real().exact_rational()) * 2 ** 200), round(_F(v.imag().exact_rational()) * 2 ** 200))
+        C = sa.ComplexField(max(300, 260 + max(_F(t).numerator.bit_length() + _F(t).denominator.bit_length() for t in f.list())))
+        return sorted(f.roots(sa.QQbar, multiplicities=False), key=key)
     if isinstance(z, _sage_real.RealIntervalElement):
         inside = [r for r in roots() if r._is_real() and sa.AA(r) in z]
         if len(inside) != 1:
@@ -184,9 +207,16 @@ def _embedded_image(x, K):
 
 def _same_number(x, y):
     """Whether the elements x and y of two fields with embeddings are one complex number."""
-    if x._is_rational() or y._is_rational() or x.minpoly() != y.minpoly():
+    if x._is_rational() or y._is_rational():
         return False
-    return bool(_algebraic(x) == _algebraic(y))
+    s, t = _quadratic_parts(x), _quadratic_parts(y)
+    if s is not None and t is not None:
+        return s[0] == t[0] and s[1] ** 2 * s[2] == t[1] ** 2 * t[2] and (s[1] > 0) == (t[1] > 0)
+    a, b = _algebraic(x), _algebraic(y)
+    (p, q, d), (u, v, e) = a._ball(20), b._ball(20)
+    if max(abs(p - u), abs(q - v)) > d + e:
+        return False
+    return x.minpoly() == y.minpoly() and bool(a == b)
 
 
 def _embedded_hash(x):
@@ -245,9 +275,20 @@ def _embedded_value_eq(x, other):
     """x == other for an inexact number, or an element of SR, AA or QQbar beside a field with an embedding."""
     if _inexact_number(other):
         return _with_inexact(x, other, "==")
-    if _is_expression(other):
-        return _sa().SR(x) == other
+    if type(other).__name__.endswith("Infinity"):
+        return False
     import _sage_qqbar
+    if _is_expression(other):
+        try:
+            return _sa().SR(x) == other
+        except NotImplementedError:
+            # (no form in radicals: as algebraic numbers)
+            if other.variables():
+                raise
+            try:
+                other = _sage_qqbar._convert(other)
+            except TypeError:
+                return False  # (pi is not algebraic)
     return _sage_qqbar._convert(x) == other
 
 
@@ -277,17 +318,7 @@ def _quadratic_parts(x):
         return None
     h0, h1 = int(K._f[0]), int(K._f[1])
     D = h1 * h1 - 4 * h0
-    s = 1
-    emb = K._emb
-    if emb is not None:
-        t = str(emb).replace("?", "").replace(" ", "")
-        if D < 0:
-            import re
-            m = re.search(r"([+-]?)[0-9.]*(?:e[+-]?[0-9]+)?\*?I$", t)
-            s = -1 if m.group(1) == "-" else 1
-        else:
-            # (d times the generator is (-h1 +- sqrt(D))/2)
-            s = 1 if float(t) * K._d > -h1 / 2 else -1
+    s = 1 if _upper_root(K) else -1
     if h1 == 0:
         # (sqrt(-h0) as it is)
         return x._c[0], x._c[1] * s, -h0

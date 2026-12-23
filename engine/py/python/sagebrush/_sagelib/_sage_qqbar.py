@@ -829,6 +829,9 @@ class AlgebraicNumber:
         # 0 at a fixed precision (I / 10^100) is not 0
         if self._c == [0, 1]:
             return False  # the generator itself, isolated off the real axis
+        _, im, err = self._ball(20)
+        if abs(im) > err:
+            return False  # (certified: the exact test takes seconds in Q(zeta_101))
         return self._exact_is_real()
 
     def _exact_is_real(self):
@@ -2132,7 +2135,18 @@ def _from_nf_element(x):
     if n is None and K._root is None:
         raise NotImplementedError("%r of %r as an algebraic number is not available in sagebrush yet" % (x, K))
     # (the coordinates are in the powers of the root of the monic model, K._d times the generator)
-    z = _root_of_unity(n) if n is not None else K._root * K._d
+    z = K._root
+    if n is not None:
+        z = K.__dict__.get("_zeta")
+        if z is None:
+            z = K._zeta = _root_of_unity(n)
+    if z._gen is not None and z._c == [0, 1] and len(z._gen.g) == K._n + 1:
+        # (the generator itself: the coordinates are the element's own)
+        c = [_F(a) * K._d ** k for k, a in enumerate(x._c)]
+        while not c[-1]:
+            c.pop()
+        return AlgebraicNumber(z._gen, c)
+    z = z * K._d
     r = AlgebraicNumber(None, [0], None)
     for c in reversed(x._c):
         r = r * z + AlgebraicNumber(None, [c], None)

@@ -213,6 +213,8 @@ class NumberField_absolute(_ParentMethods):
         self._n = len(self._f) - 1
         self._emb = embedding_repr
         self._root = None  # (the generator in QQbar, of an embedded field of degree 3 or more)
+        self._upper = None  # (_sage_nf_more._upper_root)
+        self._twin = None  # (_upper, of a quadratic field whose two roots print alike)
         self._data = None
         self._bnf = None
         self._bnf_uncertified = None
@@ -447,6 +449,7 @@ class NumberField_absolute(_ParentMethods):
         # NumberField of the cyclotomic polynomial)
         return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
+                and other._twin == self._twin
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
@@ -2464,7 +2467,7 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None), K._twin)
     old = _FIELDS.get(key)
     if old is not None:
         return old

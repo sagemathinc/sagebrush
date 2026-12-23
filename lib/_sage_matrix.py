@@ -2077,6 +2077,13 @@ class Matrix:
             )
         """
         F = _inexact_parent(other) or _number_field_of(other)
+        if F is not None and self._base is _sa().SR and _inexact_parent(other) is not None:
+            # (matrix([[a, 1]]) for a in a number field: over the field)
+            M = _ffmat()._nf()._nf_view(self)
+            if M is self:
+                return None
+            nf = _sys.modules["_sage_nf"]._more()
+            return M.change_ring(F if nf._nf_real(M.base_ring()) else _ffmat()._complexified(F)) if _sys.modules["_sage_nf"]._nf_embedded(M.base_ring()) else M
         if F is None or self._base not in (_sa().ZZ, _sa().QQ):
             return None
         return self.change_ring(F)
