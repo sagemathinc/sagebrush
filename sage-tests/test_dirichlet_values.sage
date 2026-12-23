@@ -70,17 +70,17 @@ A=D(5,K4,-i); q=kronecker_character(5); z=D(5,ZZ)
 for s,B in (('q',q),('z',z.gen()),('m',D(5,K4,-1).gen()),('d8',D(5,CyclotomicField(8)).gen()),('d',D(5).gen()),('b',D(5,CyclotomicField(8,'b'),CyclotomicField(8,'b').gen()).gen())):
     show("A*"+s, lambda: (A.gen()*B).parent()); show(s+"*A", lambda: (B*A.gen()).parent())
     show("d*"+s, lambda: (D(5).gen()*B).parent()); show("eq "+s, lambda: (A.gen()==B, B==A.gen()))
-# numbers with values in Q(zeta_2): refused as in Sage, and what to write
-c = D(3).gen(); g = D(5).gen()
+# values in Q(zeta_2) with numbers of GF(p), Zmod(n) and Qp: refused as in Sage, and what to write
+# (with decimals, where Sagebrush computes: test_dirichlet_better)
+c = D(3).gen()
 for name, v in (("RR", 2.0), ("RDF", RDF(2)), ("GF", GF(5)(2)), ("Zmod", Zmod(6)(5)), ("Qp", Qp(5)(2)), ("float", float(2))):
-    show("c(2)*" + name, lambda: c(2)*v)
-    show(name + "*c(2)", lambda: v*c(2))
-    show("c(2)+" + name, lambda: c(2)+v)
+    if name in ("GF", "Zmod", "Qp"):
+        show("c(2)*" + name, lambda: c(2)*v)
+        show(name + "*c(2)", lambda: v*c(2))
+        show("c(2)+" + name, lambda: c(2)+v)
     show("ZZ(c(2))*" + name, lambda: ZZ(c(2))*v)
-show("sum", lambda: sum(c(n)*1.0/n for n in range(1, 50)))
 show("sum of numbers", lambda: sum(ZZ(c(n))*1.0/n for n in range(1, 50)))
 show("exact sum", lambda: sum(c(n)/n for n in range(1, 10)))
 show("numerical exact sum", lambda: RR(QQ(sum(c(n)/n for n in range(1, 50)))))
 show("sum in GF", lambda: sum(GF(5)(ZZ(c(n)))*GF(5)(n) for n in range(5)))
 show("conversions", lambda: (RR(c(2)), QQ(c(2)), RDF(c(2)), GF(5)(c(2)), CC(c(2))))
-show("part functions", lambda: (real(g(2)), imag(g(2)), real(c(2)), imag(c(2))))

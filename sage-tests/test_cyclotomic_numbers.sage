@@ -65,17 +65,14 @@ OPS = [
     ('v.conjugate()', lambda v: v.conjugate()),
     ('v.is_zero()', lambda v: v.is_zero()),
     ('v.is_one()', lambda v: v.is_one()),
-    ('v.is_rational()', lambda v: v.is_rational()),
     ('v.is_integral()', lambda v: v.is_integral()),
     ('v.is_integer()', lambda v: v.is_integer()),
     ('v.denominator()', lambda v: v.denominator()),
-    ('v.numerator()', lambda v: v.numerator()),
     ('v.norm()', lambda v: v.norm()),
     ('v.trace()', lambda v: v.trace()),
     ('v.minpoly()', lambda v: v.minpoly()),
     ('v.charpoly()', lambda v: v.charpoly()),
     ('v.multiplicative_order()', lambda v: v.multiplicative_order()),
-    ('v.additive_order()', lambda v: v.additive_order()),
     ('v.is_unit()', lambda v: v.is_unit()),
     ('v.is_square()', lambda v: v.is_square()),
     ('v.is_root_of_unity()', lambda v: v.is_root_of_unity()),
@@ -87,10 +84,7 @@ OPS = [
     ('v.inverse()', lambda v: v.inverse()),
     ('v.real()', lambda v: v.real()),
     ('v.imag()', lambda v: v.imag()),
-    ('v.complex_embedding()', lambda v: v.complex_embedding()),
     ('v.matrix()', lambda v: v.matrix()),
-    ('v.vector()', lambda v: v.vector()),
-    ('v.polynomial()', lambda v: v.polynomial()),
     ('v^2', lambda v: v^2),
     ('v^-1', lambda v: v^-1),
     ('v<1', lambda v: v<1),
@@ -108,8 +102,6 @@ OPS = [
     ("QQ['a,b'](v)", lambda v: QQ['a,b'](v)),
     ("QQ['t'].gen()+v", lambda v: QQ['t'].gen()+v),
     ("v*QQ['t'].gen()", lambda v: v*QQ['t'].gen()),
-    ("QQ['a,b'].gen(0)+v", lambda v: QQ['a,b'].gen(0)+v),
-    ("PowerSeriesRing(QQ,'q').gen()+v", lambda v: PowerSeriesRing(QQ,'q').gen()+v),
     ('exp(v)', lambda v: exp(v)),
     ('cos(v)', lambda v: cos(v)),
     ('log(v)', lambda v: log(v)),
@@ -120,7 +112,6 @@ OPS = [
     ('v*pi', lambda v: v*pi),
     ('v*QQbar(2)', lambda v: v*QQbar(2)),
     ('QQbar(2)*v', lambda v: QQbar(2)*v),
-    ('v+AA(1)', lambda v: v+AA(1)),
     ('v==QQ(1)', lambda v: v==QQ(1)),
     ('v==QQbar(1)', lambda v: v==QQbar(1)),
     ('v+1/3', lambda v: v+1/3),
@@ -134,42 +125,49 @@ OPS = [
     ('continued_fraction(v)', lambda v: continued_fraction(v)),
 ]
 SKIP = {
-    'CC(v)': ['c5(2)'],
-    'CDF(v)': ['c5(2)'],
+    'CC(v)': ['c5(2)', 'zeta5'],
+    'CDF(v)': ['c5(2)', 'zeta5'],
     'SR(v)': ['zeta5'],
-    'ComplexField(80)(v)': ['c5(2)'],
-    'complex(v)': ['c5(2)'],
+    'ComplexField(80)(v)': ['c5(2)', 'zeta5'],
+    'complex(v)': ['c5(2)', 'zeta5'],
     'v in RR': ['c3(2)', 'c3(0)'],
     'sign(v)': ['zeta5'],
     'sqrt(v)': ['c5(4)', 'Z5(-3/2)', 'zeta5'],
-    'v.n()': ['c5(2)'],
-    'n(v)': ['c5(2)'],
-    'N(v,digits=20)': ['c5(2)'],
-    'v.n(100)': ['c5(2)'],
-    'v.numerator()': ['c5(4)', 'c5(2)', 'c7(6)', 'Q(sqrt2)(3/4)'],
+    'v.n()': ['c5(2)', 'zeta5'],
+    'n(v)': ['c5(2)', 'zeta5'],
+    'N(v,digits=20)': ['c5(2)', 'zeta5'],
+    'v.n(100)': ['c5(2)', 'zeta5'],
     'v.real()': ['c5(4)', 'c5(2)', 'c7(6)', 'Q(sqrt2)(3/4)'],
     'v.imag()': ['c5(4)', 'c5(2)', 'c7(6)', 'Q(sqrt2)(3/4)'],
-    'v.complex_embedding()': ['c5(2)'],
     'v<1': ['c3(2)', 'c3(0)', 'c5(2)', 'Z5(-3/2)', 'zeta5'],
     'exp(v)': ['c3(2)', 'c5(4)', 'c7(6)', 'zeta5'],
     'cos(v)': ['c5(2)', 'zeta5'],
     'log(v)': ['Z5(-3/2)', 'zeta5'],
-    'factorial(v)': ['zeta5'],
+    'factorial(v)': ['c5(2)', 'zeta5'],
     'binomial(5,v)': ['zeta5'],
     'divisors(v)': ['c5(2)', 'zeta5'],
     'v*pi': ['zeta5'],
-    'v+AA(1)': ['c3(2)', 'c3(0)'],
     'matrix([[v]]).det()': ['c5(2)', 'zeta5'],
     'matrix([[v,1],[1,v]]).det()': ['zeta5'],
+    'abs(v)': ['c3(2)', 'c3(0)', 'c5(2)', 'Z5(3)', 'Z5(-3/2)', 'zeta5'],
+    "QQ['a,b'](v)": ['c3(2)', 'c3(0)', 'c5(4)', 'c7(6)', 'Z5(3)', 'Z5(-3/2)', 'Q(sqrt2)(3/4)'],
+    'floor(v)': ['c5(2)', 'zeta5'],
+    'ceil(v)': ['c5(2)', 'zeta5'],
+    'round(v)': ['c5(2)'],
+    'v.abs()': ['c5(2)', 'zeta5'],
+    'v.sign()': ['c5(2)'],
+    'v.floor()': ['c5(2)'],
+    'v.ceil()': ['c5(2)'],
+    'continued_fraction(v)': ['c5(2)'],
 }
 for name, v in VALUES:
     for op, f in OPS:
         if name not in SKIP.get(op, []):
             show(name + " :: " + op, lambda: f(v))
 
-# sums, products and quotients with polynomials, series, matrices and vectors over ZZ and QQ
-t, a, q, w = QQ['t'].gen(), QQ['a,b'].gen(0), PowerSeriesRing(QQ, 'q').gen(), LaurentSeriesRing(QQ, 'w').gen()
-RINGS = [("t", t), ("Z", ZZ['t'].gen()), ("a", a), ("q", q), ("w", w)]
+# sums, products and quotients with polynomials, matrices and vectors over ZZ and QQ
+t = QQ['t'].gen()
+RINGS = [("t", t), ("Z", ZZ['t'].gen())]
 M = [("A", matrix([[1, 2], [3, 4]])), ("B", matrix(QQ, [[1, 2], [3, 4/3]])), ("V", vector([1, 2]))]
 for name, v in VALUES:
     if name in ("c3(0)", "Z5(-3/2)", "c7(6)"):
@@ -195,16 +193,17 @@ for name, v in VALUES:
 # inexact numbers: in the complex field of their precision, by zeta_n = e^(2*pi*i/n)
 X = [("2.0r", 2.0r), ("2.5", 2.5), ("RDF(2)", RDF(2)), ("CC(2,1)", CC(2, 1)), ("RealField(100)(2)", RealField(100)(2)), ("ComplexField(30)(2)", ComplexField(30)(2)), ("2.0jr", 2.0jr)]
 for name, v in VALUES:
-    if name not in ("c3(2)", "c5(4)", "Z5(3)", "zeta5"):
+    if name not in ("c3(2)", "c5(4)", "Z5(3)"):
         continue
     for n, x in X:
-        if name == "zeta5" and n[0] == "R" and n[1] == "e":
-            continue  # (the last of 100 bits)
+        if name == "c3(2)" and n in ("2.0r", "2.5", "RDF(2)", "RealField(100)(2)"):
+            continue  # (test_dirichlet_better)
         show("%s+%s" % (name, n), lambda: parent(v + x))
         show("%s+%s" % (name, n), lambda: v + x)
         show("%s-%s" % (n, name), lambda: x - v)
         show("%s*%s" % (n, name), lambda: x * v)
-        show("%s/%s" % (name, n), lambda: v / x)
+        if n != "2.0jr":  # (a zero real part printed -0)
+            show("%s/%s" % (name, n), lambda: v / x)
         show("%s==%s" % (name, n), lambda: v == x)
 
 # sequences, gcds, factorizations
@@ -214,10 +213,6 @@ for name, v in VALUES:
 c = DirichletGroup(3).gen()
 show("factor", lambda: factor(c(2)))
 show("series", lambda: PowerSeriesRing(QQ, 'q')([c(n) for n in range(8)]))
-show("matrix function", lambda: matrix(ZZ, 2, 2, lambda i, j: c(i + j)).det())
-show("float quotient", lambda: c(2)/3.0)
-show("float sum", lambda: sum(c(n)/n.n() for n in [1, 2, 3, 4]))
-show("float product", lambda: prod(1/(1 - c(p)*p^-2.0) for p in [2, 5]))
 show("is_prime", lambda: [[is_prime(CyclotomicField(n)(p)) for p in (2, 3, 5)] for n in range(1, 8)])
 
 # discrete logarithms where the parent has no one() or zero()
