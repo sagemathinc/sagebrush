@@ -417,7 +417,7 @@ export class WorkerKernel {
         //  order of their keys (their timing, which coalescing changes, is not))
         if (m.update?.controls && typeof m.update.controls === "object") for (const [name, c] of Object.entries(m.update.controls)) (r.updates ??= new Map()).set(`${m.update.id}\u0000${name}`, canon(unkeptControl(c)));
       }
-      if (m.start) p.start?.();
+      if (m.start) { this.startedId = m.id; p.start?.(); }
       // (a widget changed from Python: its drawn controls redrawn, wherever they are: the page's interactUpdate)
       if (m.update) this.interactUpdate?.(m.update);
       // output of an @interact's function goes to that interact's area
@@ -500,8 +500,11 @@ export class WorkerKernel {
     this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...(Number.isSafeInteger(opts.count) ? { count: opts.count } : {}), ...forget }));
   }
 
+  /** The sink of the run last started, while it is under way (not one still queued, nor a question). */
+  get runUnderWay() { return this.pending.get(this.startedId); }
   // after the start, in the order asked, if this is still pending in the same worker
   whenStarted(id, entry, f) {
+    this.onRequest?.(entry); // (what the page binds to it as it is asked: the folder its files go to)
     const w = this.worker;
     if (this.startDone && !this.startError && this.queued === 0) return f();
     this.queued++;
