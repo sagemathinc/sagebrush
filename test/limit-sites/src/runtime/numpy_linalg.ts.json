@@ -39,6 +39,11 @@
   "owner": "pyjs runtime",
   "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
  },
+ "src/runtime/numpy_linalg.ts :: eig :: if (size > smlsiz) raise(T.NotImplementedError, \"gaussian_kde.resample: divide-and-conquer SVD merge required\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "a line of the compiled kernels in base64, whose letters happen to spell a word of the census; not code"
+ },
  "src/runtime/numpy_linalg.ts :: exchange :: const sfmin1 = 2 ** -970, sfmax1 = 2 ** 970, sfmin2 = 2 ** -969, sfmax2 = 2 ** 969; #0": {
   "class": "none",
   "owner": "python",
