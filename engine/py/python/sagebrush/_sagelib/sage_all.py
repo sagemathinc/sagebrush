@@ -2784,6 +2784,7 @@ def _nf_element_is_prime(K, a):
     also make up norm p^k, which needs the valuations of a, it is refused."""
     if a == 0 or not a.is_integral():
         return False
+    K = getattr(a, "_K", K)  # (the field of an element of an order)
     N = abs(Integer(a.norm()))
     if N == 1:
         return False
