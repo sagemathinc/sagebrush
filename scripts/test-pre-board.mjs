@@ -63,6 +63,13 @@ const meant = (name) => bare(structuredClone(ci.jobs[name].steps)).map((s) => {
   if (name === "web-runner") s.run = s.run?.replace(/(node scripts\/web-tests\.mjs run web-runner)$/m, `$1 --shard \${{ matrix.shard }}/${SHARDS[name]}`);
   return Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined));
 });
+// ---- ci.yml's own split of the two jobs, before it is replaced here: a shard's command there without all the shards that
+// go with it would leave suites unrun in ordinary CI, and look the same as the split meant here
+const command = (name, at) => ci.jobs[name].steps.flatMap((s) => (s.run ?? "").split("\n")).filter((l) => l.includes(at)).map((l) => l.trim());
+assert.equal(ci.jobs["web-runner"].strategy, undefined, "ci.yml's web-runner is one job");
+assert.deepEqual(command("web-runner", "web-tests.mjs"), ["node scripts/web-tests.mjs run web-runner"], "ci.yml's web-runner runs every suite");
+assert.deepEqual(ci.jobs["node-tests"].strategy, { "fail-fast": false, matrix: { shard: "${{ fromJSON(needs.changes.outputs.node_tests_shards) }}" } }, "ci.yml's node-tests: the shards scripts/ci-paths.mjs picks");
+assert.deepEqual(command("node-tests", "--shard").map((l) => l.match(/--shard (.*?) -- /)?.[1]), ["${{ matrix.shard }}/5"], "ci.yml's node-tests: K of 5");
 /** the jobs that read the quarantine list, which first take it from the merge's first parent */
 const QUARANTINE = "master's quarantine list", READS_LIST = /quarantine\.mjs run|web-tests\.mjs run/;
 const readsList = JOBS.filter((name) => ci.jobs[name].steps.some((s) => READS_LIST.test(s.run ?? "")));
@@ -151,6 +158,12 @@ try {
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });
+}
+
+// ---- the two jobs that are this file's own: a step that fails fails its job
+for (const name of ["changes", "pre-board"]) for (const x of [w.jobs[name], ...w.jobs[name].steps]) {
+  assert.equal(x["continue-on-error"], undefined, `${name}: no failure is passed over`);
+  if (x !== w.jobs[name]) assert.equal(x.if, undefined, `${name}: every step runs`);
 }
 
 // ---- the result
