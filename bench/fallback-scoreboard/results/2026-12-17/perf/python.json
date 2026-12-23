@@ -1,0 +1,103 @@
+{
+  "perf": true,
+  "started": "2026-12-17T06:21:49.334Z",
+  "sagebrush": "973a41d1266f3b1e2494007c5620e160198970e4",
+  "chrome": "Chrome/157.0.8103.78",
+  "oracle": {
+    "generated": "2026-12-17T06:17:29.340Z",
+    "integrity": "sha384-o8SQQvpVlZnOl04+3dFTJipKxul9GbViVusA379wlOrfHSgxbzt0yPiqCTxOiYES",
+    "pyodide": "v314.0.8",
+    "browser_python": "3.14.2",
+    "versions": {
+      "numpy": "2.4.6",
+      "pandas": "3.0.2",
+      "matplotlib": "3.10.8",
+      "scipy": "1.18.0",
+      "sympy": "1.14.0"
+    },
+    "corpus_sha256": "2f669f70e7542d90ee5f742ee231a72223e6862eb847ca3d022941f0b1b77d3c",
+    "python": "3.14.10",
+    "ipykernel": "7.4.0",
+    "jupyter_client": "8.10.0"
+  },
+  "rows": [
+    {
+      "id": "busy-stop",
+      "category": "interrupt",
+      "status": "pass",
+      "actual": {
+        "elapsed_ms": [
+          5.66
+        ],
+        "first_ms": 2198.51,
+        "interrupted": true
+      }
+    },
+    {
+      "id": "huge-array",
+      "category": "memory",
+      "status": "fail",
+      "reason": "expected MemoryError, got ValueError",
+      "actual": {
+        "elapsed_ms": [
+          3140.455,
+          8.48
+        ],
+        "first_ms": 3146.855
+      }
+    },
+    {
+      "id": "perf-cold",
+      "category": "perf",
+      "status": "pass",
+      "actual": {
+        "elapsed_ms": [
+          2294.885
+        ],
+        "first_ms": 2290.805,
+        "ready_ms": 2277.655,
+        "bytes": 6510746
+      }
+    },
+    {
+      "id": "perf-cached",
+      "category": "perf",
+      "status": "fail",
+      "reason": "download budget",
+      "actual": {
+        "elapsed_ms": [
+          2305.08
+        ],
+        "first_ms": 2302.235,
+        "ready_ms": 2290.305,
+        "bytes": 6506299
+      }
+    },
+    {
+      "id": "perf-restart",
+      "category": "perf",
+      "status": "pass",
+      "actual": {
+        "elapsed_ms": [
+          2161.545,
+          2228.39
+        ],
+        "first_ms": 2227.73,
+        "ready_ms": 2217.195
+      }
+    },
+    {
+      "id": "perf-refusal",
+      "category": "perf",
+      "status": "pass",
+      "actual": {
+        "elapsed_ms": [
+          2235.54,
+          7.375,
+          4.67
+        ],
+        "first_ms": 4.61
+      }
+    }
+  ]
+}
