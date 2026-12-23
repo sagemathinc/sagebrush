@@ -480,6 +480,17 @@ def _width(node):
     return widths[0] if len(set(widths)) == 1 else None
 
 
+def _long(node):
+    """What counts for the default dialect's limit, at most: the parts of node in a row, a branch as 1.6 of them (R
+    4.5.3 takes 1,462 characters in a row in sub() and 929 branches), with those of its longest part."""
+    kind = node[0]
+    if kind in ("set", "at"):
+        return 1
+    if kind in ("cat", "alt"):
+        return len(node[1]) * (1.6 if kind == "alt" else 1) + max(map(_long, node[1]), default=0)
+    return 1 + _long(node[3 if kind == "look" else 1])
+
+
 def _compiled(node):
     """The units PCRE2 compiles node to, at most: it writes out each copy of a group that is repeated."""
     kind = node[0]
@@ -1207,7 +1218,8 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
         raise NotSupported("%s with this pattern" % what)
     parser = _Parser(p, perl, fold, extra, what)
     tree = parser.parse()
-    if perl and _compiled(tree) > COMPILED_MAX:
+    from .textfns import LONGEST
+    if _compiled(tree) > COMPILED_MAX if perl else _long(tree) > LONGEST:
         raise NotSupported("%s with a regular expression this large" % what)
     hard = "%s with a regular expression that could take too long, or match in more than one way" % what
     try:

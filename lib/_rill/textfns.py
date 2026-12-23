@@ -23,6 +23,9 @@ from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, Sym, chr_, has_c
 # (every character that is special somewhere in R's default dialect or in perl = TRUE's; "]" and "}", special only
 # after their opening ones, are refused with them)
 SPECIAL = frozenset("\\.|()[]{}^$*+?")
+# (a longer pattern is an error in R 4.5.3's default dialect, "Out of memory": measured, more than 1,463 characters in
+# sub() and strsplit(), 2,559 in grepl(); a few less with groups around them)
+LONGEST = 1400
 _INT_MAX = 2147483647
 # (the functions that take regular expressions)
 REGEX = frozenset(("grepl", "grep", "sub", "gsub", "strsplit"))
@@ -137,6 +140,8 @@ def _options(sess, call, a, fn):
 def _check_plain(p, fixed, fn):
     if not fixed and p is not None and fn not in REGEX and not SPECIAL.isdisjoint(p):
         raise NotSupported("regular expressions in %s() (only plain text, or fixed = TRUE)" % fn)
+    if not fixed and p is not None and len(p) > LONGEST and SPECIAL.isdisjoint(p):
+        raise NotSupported("%s() with a pattern of more than %d characters" % (fn, LONGEST))
 
 
 def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False, wide=False, share=1):

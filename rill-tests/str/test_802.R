@@ -127,3 +127,5 @@ e <- function(p) tryCatch(suppressWarnings(grepl(p, "a")), error = function(e) c
 e("\\1"); e("(a)\\2"); e("\\2(a)"); e("(\\2)"); e("\\1["); e("\\1("); e("\\2(a)["); e("\\1a**"); e("\\1{3,2}")
 #-- regex-nested-lookaheads
 n <- function(k, open, x) grepl(paste0(strrep(open, k), "b", strrep(")", k)), x, perl = TRUE); n(22, "a(?=", "a"); n(45, "(?=a", c("a", "b")); n(40, "(?!a", c("a", "b")); n(3, "a(?=", "aaab"); grepl("a.c", "abc", perl = T)
+#-- regex-long-patterns
+k <- function(u, n) strrep(u, n); a <- k("a", 1390); nchar(sub(a, "", k("a", 1392))); grepl(paste0("(", a, ")b"), "ab"); w <- paste(paste0(rep(letters, 20), rep(letters[1:20], each = 26)), collapse = "|"); sub(w, "-", "xzaby", perl = TRUE); grepl(w, c("zz", "xzay")); grepl(k("a", 3000), "a", fixed = TRUE); grepl(k("a", 1400), c("a", k("a", 1401)))

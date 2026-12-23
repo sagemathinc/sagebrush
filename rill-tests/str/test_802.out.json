@@ -335,6 +335,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] FALSE\n[1] FALSE FALSE\n[1] TRUE TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "regex-long-patterns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] FALSE\n[1] \"x-by\"\n[1] FALSE  TRUE\n[1] FALSE\n[1] FALSE  TRUE\n"
   }
  ],
  "file": "rill-tests/str/test_802.R",
