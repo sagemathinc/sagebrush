@@ -104,8 +104,10 @@ strsplit(stop("x first"))
 #-- gsub-missing-replacement
 f <- function() gsub("a", x = { cat("ran\n"); "a" })
 f()
-#-- regmatches-lengths-before-invert
-regmatches("a", regexpr("a", c("a", "b")), invert = stop("not reached"))
+#-- regmatches-invert-invisible
+regmatches("abc", regexpr("b", "abc"), invert = invisible(FALSE))
+#-- outer-text-missing
+outer("a", "b", sub, fixed = { cat("not reached"); TRUE })
 #-- regmatches-invert-last
 x <- c("hello", "world")
 regmatches({ cat("x\n"); x }, invert = { cat("invert\n"); TRUE }, m = { cat("m\n"); regexpr("l", x) })

@@ -14,7 +14,7 @@ import bisect
 
 from . import mem
 from .args import TEXT_FORMAL
-from .eval import NotSupported, RError, force_arg
+from .eval import NotSupported, RError
 from .strings import CHAR_BYTES, _as_chars, _ints
 from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, chr_, has_class, int_, lgl
 
@@ -49,20 +49,21 @@ def _text(v, what):
     return out
 
 
-def _longest(v):
-    """The length of the longest string of v, 0 where v isn't character."""
-    return max((len(s) for s in v.data if s is not None), default=0) if getattr(v, "type", "") == "character" else 0
+def _longest(v, n):
+    """The length of the longest of v's first n strings, 0 where v isn't character."""
+    return max((len(s) for s in v.data[:n] if s is not None), default=0) if getattr(v, "type", "") == "character" else 0
 
 
 def _held(*params):
     """A builtin called with its arguments as a dict; those of `params` that aren't strings become text, which is
-    reserved through the call, and so is a copy of a long pattern, split or replacement: the host makes one, 4 bytes a
+    reserved through the call, and so is a copy of a long pattern or split: the host makes one, 4 bytes a
     character, to search a string of wider characters for it."""
     def wrap(f):
         def run(sess, call, args):
             a = dict(args)
             vs = [a[p] for p in params if isinstance(a.get(p), (RVector, RList)) and a[p].type != "character"]
-            wide = CHAR_BYTES * sum(_longest(a.get(k)) for k in ("pattern", "split", "replacement"))
+            wide = CHAR_BYTES * (_longest(a["pattern"], 1) if "pattern" in a else
+                                 _longest(a["split"], len(getattr(a["x"], "data", ()))) if "split" in a else 0)
             if not vs and wide < 4096:
                 return f(sess, call, a)
             with mem.reserve(0, "character", *[(len(v.data), "character") for v in vs],
@@ -391,9 +392,10 @@ def _substitute(fn, every):
                         longest = max(longest, size)
                         source = max(source, len(s))
             # (an unchanged string is x's own; the longest one twice, while its pieces are joined; a string is copied,
-            # 4 bytes a character, before wider characters go into it)
+            # 4 bytes a character, before wider characters go into it, and so is the replacement)
             with mem.reserve(len(x), "character",
-                             extra_bytes=CHAR_BYTES * (total + longest + (0 if not r or r.isascii() else source))):
+                             extra_bytes=CHAR_BYTES * (total + longest + (len(r) if longest else 0)
+                                                       + (0 if not r or r.isascii() else source))):
                 if longest > _INT_MAX:
                     raise NotSupported("strings longer than 2^31 - 1 characters")
                 if p is None:
@@ -533,8 +535,7 @@ def regmatches(sess, call, a):
         raise RError("\u2018x\u2019 and \u2018m\u2019 must have the same length", call)
     if m is NULL:
         raise NotSupported("regmatches() with match data of this kind")
-    # (R evaluates invert only now)
-    invert = force_arg(sess, a.get("invert", MISSING))
+    invert = a.get("invert", MISSING)
     if isinstance(invert, RVector) and invert.type != "logical":
         raise NotSupported("regmatches(invert =) other than TRUE, FALSE or NA")
     invert = _flag({"invert": invert}, "invert", "regmatches", na=True)
@@ -567,7 +568,7 @@ def regmatches(sess, call, a):
         for c in _pieces(x[i], *matches(i), invert):
             count += 1
             size += 0 if c is None else c[1] - c[0]
-    with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * size + VECTOR_BYTES * n):
+    with mem.reserve(n, "list", (count, "character"), extra_bytes=CHAR_BYTES * size + VECTOR_BYTES * n + 8192):
         return RList([chr_([None if c is None else x[i][c[0]:c[1]] for c in _pieces(x[i], *matches(i), invert)])
                       for i in range(n)], _name_attrs(names))
 

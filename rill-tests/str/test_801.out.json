@@ -223,9 +223,15 @@
    "stdout": "ran\n"
   },
   {
-   "id": "regmatches-lengths-before-invert",
+   "id": "regmatches-invert-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n"
+  },
+  {
+   "id": "outer-text-missing",
    "status": 1,
-   "stderr": "Error in regmatches(\"a\", regexpr(\"a\", c(\"a\", \"b\")), invert = stop(\"not reached\")) : \n  ‘x’ and ‘m’ must have the same length\nExecution halted\n",
+   "stderr": "Error in FUN(X, Y, ...) : argument \"x\" is missing, with no default\nCalls: outer -> FUN -> is.factor\nExecution halted\n",
    "stdout": ""
   },
   {
