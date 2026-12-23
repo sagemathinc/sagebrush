@@ -4,14 +4,16 @@
 // keeps it, a normal tab. Tabs are dragged into another order, kept with the place.
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { Released } from "./files";
+import { fileOpened } from "./hooks";
 import { FILES, paneOf, saveHome } from "./home";
 import { hostKey, renderArtifacts } from "./pane";
 import { save, state } from "./session";
 import { hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
-/** How a file is opened: a preview tab (the tree's single click), or kept (`pin`: a double click). */
-export type TabHow = { preview?: boolean; pin?: boolean };
+/** How a file is opened: a preview tab (the tree's single click), or kept (`pin`: a double click); `agent`: by the chat's
+ *  agent, not the person. */
+export type TabHow = { preview?: boolean; pin?: boolean; agent?: boolean };
 export type TabArt = Artifact & { preview?: boolean };
 const keep = (t: Thread) => (t === FILES ? saveHome() : save());
 
@@ -54,6 +56,8 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
     }
   } else if (a.preview && !how.preview) delete a.preview;
   keep(thread);
+  // (once it's among the tabs, where what follows the person's opens looks it up)
+  if (!how.agent) fileOpened(thread, a.id);
   if (paneOf() !== thread) return;
   setOpenArtifact(a.id);
   setHeadKey("");
