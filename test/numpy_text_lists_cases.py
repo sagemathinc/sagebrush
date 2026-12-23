@@ -140,7 +140,10 @@ for fv in {0: 2.5}, 7:
     show("genfromtxt every row rejected %r" % (fv,), lambda: np.genfromtxt(["1", "2"], usecols=3, filling_values=fv, invalid_raise=False))
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
-    show("genfromtxt every row rejected, a filling value for no column", lambda: np.genfromtxt(["1", "2"], usecols=3, filling_values={1: 2.5}, invalid_raise=False))
+    try:
+        print(np.genfromtxt(["1", "2"], usecols=3, filling_values={1: 2.5}, invalid_raise=False))
+    except IndexError as e:
+        print("genfromtxt every row rejected, a filling value for no column", e)
 for h in 1.5, True, -1, None, "1", 0:
     show("genfromtxt skip_header %r" % (h,), lambda: np.genfromtxt(["1", "2", "3"], skip_header=h))
     show("loadtxt skiprows %r" % (h,), lambda: np.loadtxt(["1", "2", "3"], skiprows=h))

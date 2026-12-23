@@ -2372,7 +2372,7 @@ genfromtxt '1 2\n3 4\n' {'usecols': 0, 'ndmin': 2} True True
 "genfromtxt ['1%2'] {'delimiter': (1, 1), 'comments': None}" -> '(2,) float64 [1.0, nan]'
 'genfromtxt every row rejected {0: 2.5}' -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
 'genfromtxt every row rejected 7' -> '(0,) float64 []' ConversionWarning 'Some errors were detected !\n    Line #1 (got 1 columns instead of 1)\n    Line #2 (got 1 columns instead of 1)'
-'genfromtxt every row rejected, a filling value for no column' -> 'IndexError: list assignment index out of range'
+genfromtxt every row rejected, a filling value for no column list assignment index out of range
 'genfromtxt skip_header 1.5' -> "TypeError: 'float' object cannot be interpreted as an integer"
 'loadtxt skiprows 1.5' -> 'TypeError: argument must be an integer'
 'genfromtxt skip_header True' -> '(2,) float64 [2.0, 3.0]'
