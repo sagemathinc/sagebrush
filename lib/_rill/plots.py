@@ -282,7 +282,10 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
     # (the sums below are in R's order, and pin and the character size as R has them, so that a legend's size and
     # text positions round and print as R's: 648 legends recorded, R 4.5.3. dx and dy are a character's par("cin"),
     # 0.15 and 0.2 inches. In R 4.5.3's legend(plot = FALSE)$rect and pdf(): fill adds 0.8 dx, its box 0.5 dy high;
-    # lines add seg.len dx, 0.7 dx less with merge; an empty legend is 2.5 dx wide and one line more than its labels high)
+    # lines add seg.len dx; an empty legend is 2.5 dx wide and one line more than its labels high. merge moves line and
+    # text left by 0.7 dx per column and centres the point on the line; without it the point is at the line's right
+    # end: found from drawn legends alone (widths, and 52 in pdf()), for seg.len 0 to 10, cex 0.5 to 1.7, x.intersp
+    # 0 to 3 and 1 to 3 columns, by someone who hadn't seen this code or any value for it)
     dx, dy = 0.15 * scale / (pin[0] / (b - a)), scale * (0.19999999999999996 * (d - c) / pin[1])
 
     def across(s):
