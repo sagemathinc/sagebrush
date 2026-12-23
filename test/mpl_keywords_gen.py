@@ -249,6 +249,7 @@ for m in (animation, collections, colors, container, gridspec, image, legend, li
     for n, c in vars(m).items():
         if inspect.isclass(c) and not n.startswith("_") and c.__module__.split(".")[0] in ("matplotlib", "mpl_toolkits"):
             CLASSES.setdefault(n, c)
+CLASSES["Grid"] = gridspec.GridSpecBase  # (the base class of the two grids: _Grid here)
 
 UNEXPECTED = re.compile(r"unexpected keyword argument|has no property|multiple values for|is not recognized; valid keywords")
 

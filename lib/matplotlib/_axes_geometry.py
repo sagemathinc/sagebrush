@@ -52,6 +52,13 @@ def _uses_grid(ax, bounds=True):
         and getattr(ax, "_bounds", None) is None
 
 
+def _unaspected(ax):
+    """An Axes given a box: that box is its own until its aspect is applied to it (drawn, or its position read)."""
+    ax.__dict__.pop("_active", None)
+    if ax.__dict__.get("_square") is not None:
+        ax._square = None  # (a 3-D one's)
+
+
 def back_to_cell(ax):
     """An Axes on a grid put back where its cell is now, a position set on it before gone. A colorbar made with
     use_gridspec=False stays where it was made, its parent in the whole cell, as matplotlib's."""
@@ -61,9 +68,7 @@ def back_to_cell(ax):
         if g.get("frozen") is not None:
             g["released"] = True
         g["cell"] = ax.__dict__.get("_ss_box")
-    ax.__dict__.pop("_active", None)
-    if getattr(ax, "_square", None) is not None:
-        ax._square = None  # (a 3-D one: square again when drawn)
+    _unaspected(ax)
     cell = getattr(ax, "_grid_cell", None)
     if cell is not None:
         ax._bounds = ax._grid_cell = None
@@ -713,7 +718,7 @@ def set_position(ax, pos):
     # (the colorbars made before: their room taken from the box this replaces)
     ax._bounds_cbs = len(getattr(ax, "_cbs", []))
     ax._opts["exact"] = True
-    ax.__dict__.pop("_active", None)
+    _unaspected(ax)
 
 
 def _autoscale_now(ax, a):

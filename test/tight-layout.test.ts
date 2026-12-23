@@ -202,3 +202,40 @@ for ax, box in zip(axs.flat, re.findall(r'data-box="([^"]+)"', svg)):
   assert.equal(out, "[True, True, True, True] 0.235 0.5775\n[True, True, True, True] 0.47 0.5775\n" +
     "[True, True, True, True] 0.235 0.1925\n[True, True, True, True] 0.47 0.1925\n");
 });
+
+// (the expected lines are what CPython 3.14.10's Matplotlib 3.11.1 prints for the same program)
+test("a place over several cells is told by its two ends, its errors and arrays are matplotlib's, and gs.subplots hands its options on", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+a, b, c = plt.subplot(2, 2, (2, 3)), plt.subplot(2, 2, (1, 4)), plt.subplot(2, 2, (2, 3))
+print(a is b, a is c, plt.subplot(2, 2, (1, 1)) is plt.subplot(2, 2, 1), len(plt.gcf().axes))
+def t(f):
+    try:
+        print("ok", f())
+    except Exception as e:
+        print(type(e).__name__, e)
+for k in (1,), (1, 1.5), 1.5, 0, (1, 2, 3):
+    t(lambda: plt.figure().add_subplot(2, 2, k))
+t(lambda: plt.subplots(1, 2, gridspec_kw={"figure": None}))
+fig = plt.figure()
+g = fig.add_gridspec(2, 2)
+print([p.shape for p in g.get_grid_positions(fig)], g[0].get_position(figure=fig).x0)
+axs = g.subplots(sharex=True, sharey="row", squeeze=False, subplot_kw={"title": "hello", "facecolor": "red"})
+axs[0, 0].set_xlim(3, 7)
+axs[1, 0].set_ylim(2, 5)
+print(axs[1, 1].get_title(), axs[1, 1].get_facecolor(), [float(v) for v in axs[1, 1].get_xlim() + axs[1, 1].get_ylim() + axs[0, 1].get_ylim()])
+print(fig.add_gridspec(1, 1).subplots(subplot_kw={"projection": "3d"}).name, fig.add_gridspec(1, 1).subplots(squeeze=False).shape)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "False True True 3",
+    "ValueError num must be an integer with 1 <= num <= 4, not (1,)",
+    "ValueError Subplot specifier tuple must contain integers, not (1, 1.5)",
+    "ValueError num must be an integer with 1 <= num <= 4, not 1.5",
+    "ValueError num must be an integer with 1 <= num <= 4, not 0",
+    "ValueError num must be an integer with 1 <= num <= 4, not (1, 2, 3)",
+    "TypeError matplotlib.figure.FigureBase.add_gridspec() got multiple values for keyword argument 'figure'",
+    "[(2,), (2,), (2,), (2,)] 0.125",
+    "hello (1.0, 0.0, 0.0, 1.0) [3.0, 7.0, 2.0, 5.0, 0.0, 1.0]",
+    "3d (1, 1)",
+  ]);
+});
