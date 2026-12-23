@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "functions-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x   y k\n1 u 1 2.5 3\n2 v 2  NA 5\n3 u 3 1.0 7\n# A tibble: 3 × 5\n# Groups:   g [2]\n  g         x     y     k     m\n  <chr> <int> <dbl> <dbl> <dbl>\n1 u         1   2.5     3     7\n2 v         2  NA       5    11\n3 u         3   1       7    15\n  g x  y\n1 v 2 NA\n2 u 3  1\n# A tibble: 0 × 3\n# Groups:   g [0]\n# ℹ 3 variables: g <chr>, x <int>, y <dbl>\n# A tibble: 2 × 3\n  g          m     n\n  <chr>  <dbl> <int>\n1 u       1.75     2\n2 v     NaN        1\n  a(x)\n1    2\n  g x   y\n1 u 3 1.0\n2 v 2  NA\n3 u 1 2.5\n      k n\n1 FALSE 1\n2  TRUE 2\n# A tibble: 2 × 2\n  k         n\n  <lgl> <int>\n1 FALSE     1\n2 TRUE      2\n  g x   y k\n1 u 1 2.5 3\n2 v 2  NA 5\n3 u 3 1.0 7\n  g x   y k\n1 u 1 2.5 1\n2 v 2  NA 2\n3 u 3 1.0 6\n"
+  },
+  {
+   "id": "functions-written-there",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x   y k\n1 u 1 2.5 7\n2 v 2  NA 8\n3 u 3 1.0 9\n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     y     k\n  <chr> <int> <dbl> <int>\n1 u         1   2.5     5\n2 v         2  NA       4\n3 u         3   1       7\n  g x   y   k\n1 u 1 2.5 3.5\n2 v 2  NA  NA\n3 u 3 1.0 4.0\n  g x   y k\n1 u 1 2.5 1\n2 v 2  NA 3\n3 u 3 1.0 6\n  g x   y   k\n1 u 1 2.5 3.5\n2 v 2  NA  NA\n3 u 3 1.0 4.0\n  g x   y   k\n1 u 1 2.5 2.5\n2 v 2  NA  NA\n3 u 3 1.0 3.0\n  g x   y k\n1 u 1 2.5 2\n2 v 2  NA 3\n3 u 3 1.0 4\n[1] FALSE\n  g x   y k\n1 u 1 2.5 2\n2 v 2  NA 1\n3 u 3 1.0 0\n  g x   y r\n1 u 1 2.5 2\n2 v 2  NA 4\n3 u 3 1.0 6\n"
+  },
+  {
+   "id": "what-functions-see",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y k  m\n1 1 2.5 5 10\n2 2  NA 5 20\n3 3 1.0 5 30\n  x   y  k\n1 1 2.5 25\n2 2  NA NA\n3 3 1.0 10\n  x   y k l\n1 1 2.5 2 1\n2 2  NA 3 2\n3 3 1.0 4 3\n  x   y   k\n1 1 2.5 2.5\n2 2  NA  NA\n3 3 1.0 1.0\n[1] 100\n  x   y k\n1 1 2.5 3\n2 2  NA 3\n3 3 1.0 3\n  x   y     k\n1 1 2.5 FALSE\n2 2  NA FALSE\n3 3 1.0 FALSE\n  x   y k\n1 1 2.5 7\n2 2  NA 7\n3 3 1.0 7\n  x   y k   m\n1 1 2.5 1 2.5\n2 2  NA 1 2.5\n3 3 1.0 1 2.5\nn 1 \nn 1 \nn 1 \n# A tibble: 3 × 3\n# Groups:   x [3]\n      x     y     k\n  <int> <dbl> <dbl>\n1     1   2.5   2.5\n2     2  NA    NA  \n3     3   1     1  \n  x   y f k\n1 1 2.5 5 2\n2 2  NA 5 4\n3 3 1.0 5 6\n"
+  },
+  {
+   "id": "functions-in-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y  k  l\n1 1 2.5  4  4\n2 2  NA  8  8\n3 3 1.0 12 12\n  x   y k\n1 1 2.5 3\n2 2  NA 6\n3 3 1.0 9\n  x   y k\n1 1 2.5 2\n2 2  NA 4\n3 3 1.0 6\n[[1]]\n[1] 2 4 6\n\n[[2]]\n[1] 2 4\n\n[1] 2 4\n  x  y k\n1 2 NA 4\n2 3  1 6\n# A tibble: 2 × 2\n      b     c\n  <dbl> <dbl>\n1     5     5\n2     5    10\n# A tibble: 2 × 2\n      a     b\n  <int> <dbl>\n1     1     2\n2     2     4\n"
+  },
+  {
+   "id": "errors-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `k = f(x)`.\nCaused by error in `f()`:\n! bad \nℹ In argument: `k = f(x)`.\nℹ In group 1: `g = \"u\"`.\nCaused by error in `f()`:\n! bad \nℹ In argument: `k = f(x)`.\nCaused by error in `-\"a\"`:\n! invalid argument to unary operator \nℹ In argument: `k = f(x)`.\nCaused by error in `f()`:\n! object 'nosuch' not found \nℹ In argument: `k = f(nosuch)`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `k = f()`.\nCaused by error in `f()`:\n! argument \"v\" is missing, with no default \nℹ In argument: `k = f(1, 2)`.\nCaused by error in `f()`:\n! unused argument (2) \nℹ In argument: `k = nrow(filter(d, nosuch))`.\nCaused by error in `filter()`:\nℹ In argument: `nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `k = nrow(filter(d, nosuch))`.\nCaused by error in `filter()`:\nℹ In argument: `nosuch`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `k = first(x, default = \"a\")`.\nCaused by error in `nth()`:\n! Can't convert `default` <character> to match type of `x` <integer>. \nℹ In argument: `k = nth(x, 1.5)`.\nℹ In group 1: `g = \"u\"`.\nCaused by error in `nth()`:\n! Can't convert from `n` <double> to <integer> due to loss of precision.\n• Locations: 1 \nℹ In argument: `k = lag(x, -1)`.\nCaused by error in `lag()`:\n! `n` must be positive. \n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

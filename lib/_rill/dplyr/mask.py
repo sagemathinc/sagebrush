@@ -6,13 +6,17 @@ is the caller's and messages show the name), and must give one column's name.  A
 when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun whose $ and [[ methods
 (pronoun_get, in dplyr's METHODS) look the name up.
 
-Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or across()).
+An argument that calls or makes the program's own functions is evaluated in an environment of the columns instead
+(column_frame): the functions then see what R's see.
+
+Scoped to the verbs' arguments: no general rlang (no quosures, !! or {{ }}).
 """
 
-from ..eval import UNFORCED, NotSupported, RError, _dot_index, _Literal, _Promise, _LoopJump, _ReturnJump
+from ..eval import (UNFORCED, EnvFrame, NotSupported, RError, _dot_index, _Literal, _LoopJump, _Promise,
+                    _ReturnJump)
 from ..fmt import deparse, deparse_lines, deparse_symbol, syntactic
-from ..values import NULL, Lang, RList, RVector, Sym
-from .rlang import RlangError
+from ..values import NULL, Lang, RClosure, RList, RVector, Sym
+from .rlang import OUTSIDE, RlangError
 
 
 class Mask:
@@ -295,6 +299,46 @@ SIZES = []
 MASKS = []
 
 
+class ColumnFrame(EnvFrame):
+    """An environment of a mask's columns, over the caller's: what a function written in a verb's argument is made in,
+    and what an argument that calls or makes the program's functions is evaluated in."""
+
+
+def column_frame(sess, mask):
+    frame = ColumnFrame(sess.frame, None)
+    frame.bindings.update(mask.scope())
+    sess.note_bindings(frame.bindings)
+    return frame
+
+
+def _calls_functions(sess, e):
+    """Whether e makes a function or an environment, or names one of the program's functions: these need the columns
+    in an environment of their own."""
+    if isinstance(e, Sym):
+        v, _ = sess._binding(e.name, sess.frame)
+        while isinstance(v, _Promise) and v.value is not UNFORCED:
+            v = v.value
+        return isinstance(v, RClosure) or isinstance(v, _Promise) and isinstance(v.expr, Lang) and \
+            isinstance(v.expr.fn, Sym) and v.expr.fn.name == "function"
+    return isinstance(e, Lang) and (isinstance(e.fn, Sym) and e.fn.name in ("function", "local") or _calls_functions(sess, e.fn) or
+                                    any(_calls_functions(sess, a) for _, a in e.args))
+
+
+def _in_mask(sess, mask, expr, verb):
+    """expr's value with the mask's columns as variables."""
+    if not sess.scopes and sess.data_columns is None and _calls_functions(sess, expr):
+        held, sess.frame = sess.frame, column_frame(sess, mask)
+        try:
+            return jumps(sess, expr, verb is not None)
+        finally:
+            sess.frame = held
+    sess.scopes.append((mask.scope(), len(sess.stacks)))
+    try:
+        return jumps(sess, expr, verb is not None)
+    finally:
+        sess.scopes.pop()
+
+
 def jumps(sess, expr, known=True):
     """expr's value, where a break, next or return that would leave the verb's argument is R's error (refused where
     R's call in it isn't known)."""
@@ -323,17 +367,21 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     try:
         # (.data$x and .data[["x"]] run as written: the pronoun's own $ and [[ (pronoun_get) give the column even
         # where the expression assigned x itself, dplyr 1.2.1: mutate(d, z = {x <- 9; .data$x}) is d$x)
-        sess.scopes.append((mask.scope(), len(sess.stacks)))
         SIZES.append(mask.size)
         MASKS.append(mask if verb is not None else None)
         try:
-            return jumps(sess, expr, verb is not None)
+            return _in_mask(sess, mask, expr, verb)
         finally:
             SIZES.pop()
             MASKS.pop()
-            sess.scopes.pop()
-    except RlangError:
-        raise
+    except RlangError as err:
+        if verb is None or err.message == OUTSIDE:
+            raise
+        # (a dplyr function's error inside the argument; a verb's own says nothing of the group)
+        inner = err.message.startswith("ℹ In argument")
+        raise RlangError("ℹ In argument: `%s`.\n%sCaused by error in `%s()`:\n%s%s" % (
+            argument_text(argname, expr), "" if group is None or inner else "ℹ In group %s.\n" % group, err.fn,
+            "" if err.message.startswith("ℹ") else "! ", err.message), call, verb)
     except RError as err:
         if verb is None:
             if isinstance(err, _NoColumn):

@@ -7,14 +7,14 @@ group_map() and group_walk(): what they do, observed as black boxes on R 4.5.3 (
 - .cols selects among the mask's columns but the grouping variables, where()'s predicate seeing whole columns, not a
   group's part.
 - A formula or a function written in the call sees the columns, as rlang's quosures make it: its enclosing frame here
-  is one of the mask's columns (_mask_frame).  A function from a variable keeps its own environment.
+  is one of the mask's columns (mask.py's column_frame).  A function from a variable keeps its own environment.
 """
 
-from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
+from ..eval import Callback, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
-from .mask import MASKS, _call_text, jumps
+from .mask import MASKS, ColumnFrame, _call_text, column_frame, jumps
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
 from .tidyselect import Names, SelectError, select_columns
@@ -35,6 +35,8 @@ class Plan:
         # for all of them, and how many there are)
         self.chosen = self.name_of = None
         self.fns = {}
+        # (what an argument that isn't a formula or a function's definition gave, by expression: evaluated once)
+        self.values = {}
         self.now, self.count = None if whole else 0, 0
 
 
@@ -44,6 +46,15 @@ PLANS = []
 def _plan(call):
     # (the evaluator may hand a builtin another call object, with the same arguments)
     return PLANS[-1] if PLANS and PLANS[-1] is not None and PLANS[-1].expr.args is call.args else None
+
+
+def _evaluated(sess, call, e):
+    plan = _plan(call)
+    if plan is None:
+        return sess.evaluate(e)
+    if id(e) not in plan.values:
+        plan.values[id(e)] = sess.evaluate(e)
+    return plan.values[id(e)]
 
 
 def planned(name, e, whole=False):
@@ -73,18 +84,6 @@ def _current(call, fn):
     if not MASKS or MASKS[-1] is None:
         raise RlangError(OUTSIDE, call, "across" if fn.startswith("if_") else fn)
     return MASKS[-1]
-
-
-class _ColumnFrame(EnvFrame):
-    """The environment of a function written in the call."""
-
-
-def _mask_frame(sess, mask):
-    """The environment a function written in the verb's argument is made in: the mask's columns, over the caller's."""
-    frame = _ColumnFrame(sess.frame, None)
-    frame.bindings.update(mask.scope())
-    sess.note_bindings(frame.bindings)
-    return frame
 
 
 def _calls(e, name):
@@ -163,7 +162,7 @@ def _closure(sess, e, frame):
     return RClosure(e, Closure(*names), frame)
 
 
-def function_of(sess, e, frame, other=None, mask=None):
+def function_of(sess, e, frame, other=None, mask=None, call=None):
     """The function expression e gives: a formula or a function's definition made in frame, or a variable's value.
     Anything else is other's error, or refused without one."""
     while _calls(e, "(") and len(e.args) == 1:
@@ -185,13 +184,18 @@ def function_of(sess, e, frame, other=None, mask=None):
     if _calls(e, "{"):
         # (dplyr evaluates it once, not in each group)
         raise NotSupported("across() with a block as .fns")
-    v = sess.evaluate(e)
+    v = sess.evaluate(e) if call is None else _evaluated(sess, call, e)
     if mask is not None and isinstance(e, Sym) and e.name in mask.cols and not isinstance(v, (RClosure, RBuiltin)):
         # (a column doesn't hide a function: mutate(d, mean = x, across(y, mean)))
+        held = sess.frame
+        while isinstance(sess.frame, ColumnFrame):
+            sess.frame = sess.frame.parent
         try:
             v = call_function(sess, None, (), e)
         except RError:
             raise other
+        finally:
+            sess.frame = held
     return _function_value(v, other)
 
 
@@ -261,12 +265,12 @@ def _selected(sess, mask, dots, fn, plan=None):
     return [(new, names[i], mask.cols[names[i]]) for new, i in chosen]
 
 
-def _planned_functions(sess, mask, e, fn, plan):
+def _planned_functions(sess, mask, e, fn, plan, call):
     """_functions(), once for each mask of a plan."""
     if plan is None:
-        return _functions(sess, mask, e, fn)
+        return _functions(sess, mask, e, fn, call)
     if mask not in plan.fns:
-        plan.fns[mask] = _functions(sess, mask, e, fn)
+        plan.fns[mask] = _functions(sess, mask, e, fn, call)
     return plan.fns[mask]
 
 
@@ -275,26 +279,26 @@ def _spread(e):
     return list(e.args) if _calls(e, "c") else [(None, e)]
 
 
-def _functions(sess, mask, e, fn):
+def _functions(sess, mask, e, fn, call):
     """(None for no function, else [(name, function)]; whether they came in a list)."""
     if e is None or e is MISSING or isinstance(e, Sym) and e.name == "NULL" or e is NULL:
         if e is None:
             return None, False
         raise _not_functions(fn)
-    frame = _mask_frame(sess, mask)
+    frame = column_frame(sess, mask)
     wrong = _not_functions(fn)
     if _calls(e, "list") and "list" not in sess.shadowed:
-        made = [(n, function_of(sess, a, frame, wrong, mask)) for n, a in e.args]
+        made = [(n, function_of(sess, a, frame, wrong, mask, call)) for n, a in e.args]
     elif isinstance(e, Lang) and not (_calls(e, "~") or _calls(e, "function") or _calls(e, "(") or _calls(e, "{")) \
             or isinstance(e, Sym):
-        v = sess.evaluate(e)
+        v = _evaluated(sess, call, e)
         if not isinstance(v, RList) or is_df(v):
-            return [("1", function_of(sess, e, frame, wrong, mask) if isinstance(e, Sym) else
+            return [("1", function_of(sess, e, frame, wrong, mask, call) if isinstance(e, Sym) else
                      _function_value(v, wrong))], False
         names = v.attrs["names"].data if v.attrs and "names" in v.attrs else [None] * len(v.data)
         made = [(n, _function_value(f, wrong)) for n, f in zip(names, v.data)]
     else:
-        return [("1", function_of(sess, e, frame, wrong, mask))], False
+        return [("1", function_of(sess, e, frame, wrong, mask, call))], False
     # (an empty list is no function)
     return [(n or str(i + 1), f) for i, (n, f) in enumerate(made)] or None, bool(made)
 
@@ -360,7 +364,7 @@ def _computed(sess, fn, col, value, f, name, apart):
         raise NotSupported("a dplyr error inside %s()'s function" % fn)
     except RError as err:
         own = _own(sess, err, call)
-        inline = apart and isinstance(f, RClosure) and isinstance(f.enclosing, _ColumnFrame)
+        inline = apart and isinstance(f, RClosure) and isinstance(f.enclosing, ColumnFrame)
         if not own and inline:
             made = f.definition
             err.call = _with_column(err.call, made.args[1][1], [nm for nm, _ in made.args[0][1].items][:1] + [".x", "."], col)
@@ -383,7 +387,7 @@ def across_(sess, call, args):
     given = _arguments(args, (".cols", ".fns", ".names"), "across")
     plan = _plan(call)
     chosen = _selected(sess, mask, _spread(given[".cols"]), "across", plan)
-    fns, in_list = _planned_functions(sess, mask, given.get(".fns"), "across", plan)
+    fns, in_list = _planned_functions(sess, mask, given.get(".fns"), "across", plan, call)
     if plan is None or plan.name_of is None:
         name_of = _glue(sess, given.get(".names"), in_list)
         names = [name_of(new, label) for new, _, _ in chosen for label, _ in fns or [("1", None)]]
@@ -438,7 +442,7 @@ def _if(fn, start, join):
             raise NotSupported("%s(.names =)" % fn)
         plan = _plan(call)
         chosen = _selected(sess, mask, _spread(given[".cols"]), fn, plan)
-        fns, _ = _planned_functions(sess, mask, given.get(".fns"), fn, plan)
+        fns, _ = _planned_functions(sess, mask, given.get(".fns"), fn, plan, call)
         n = mask.size
         out = [start] * n
         for new, col, value in chosen:
