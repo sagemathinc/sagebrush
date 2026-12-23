@@ -151,11 +151,12 @@ def _by_rows(M, f):
     return np.array([[float(c) for c in r + [32] * (w - len(r))] for r in rows]).reshape((len(rows), w)).T
 
 
-def _char_array(codes, dims):
-    """a char array's codes as the file has them, of UTF-16 code units or characters, in its size"""
+def _char_array(codes, dims, units_only):
+    """a char array's codes as the file has them, of UTF-16 code units or characters, in its size; with units_only, code
+    units, to be written again as they were"""
     units = _units(codes)
     a = np.array([float(c) for c in units]).reshape(_stored(dims))
-    if a.ndim == 2 and any(0xD800 <= c < 0xE000 for c in units):
+    if not units_only and a.ndim == 2 and any(0xD800 <= c < 0xE000 for c in units):
         # (a pair is one character here, along its row; a row's blanks that made up for another row's pairs, off)
         short = min(len(_joined([int(c) for c in r])) for r in a.T.tolist())
         a = _by_rows(a, _joined)
@@ -183,8 +184,8 @@ def _count(r):
     return k
 
 
-def _matrix(payload, e):
-    """a miMATRIX element's (name, value, global)"""
+def _matrix(payload, e, units=False):
+    """a miMATRIX element's (name, value, global); with units, its char arrays as UTF-16 code units (_char_array)"""
     if len(payload) == 0:
         return "", np.zeros((0, 0)), False
     r = _Reader(payload, 0, len(payload))
@@ -233,13 +234,13 @@ def _matrix(payload, e):
         if not r.done():
             t, raw = r.element()
             codes = _numbers(t, raw, e)
-        a = _char_array(codes, dims) if n else np.zeros(_stored(dims))
+        a = _char_array(codes, dims, units) if n else np.zeros(_stored(dims))
         return name, _m.Char(a), is_global
     if cls == 1:  # cell
         items = []
         for _ in range(n):
             t, raw = r.element()
-            items.append(_matrix(raw, e)[1])
+            items.append(_matrix(raw, e, units)[1])
         return name, _m.Cell(items, dims), is_global
     if cls == 2:  # struct
         t, raw = r.element()
@@ -252,7 +253,7 @@ def _matrix(payload, e):
             d = {}
             for f in names:
                 t, raw = r.element()
-                d[f] = _matrix(raw, e)[1]
+                d[f] = _matrix(raw, e, units)[1]
             elems.append(d)
         return name, _m.Struct(elems, dims, names), is_global
     if cls == 5:  # sparse: ir (nzmax row indices), jc (column starts), pr and pi (the nonzeros)
@@ -320,8 +321,8 @@ def _sparse(r, e, dims, nzmax, is_complex, is_logical):
     return S
 
 
-def read(data):
-    """the variables of a .mat file: [(name, value, global)]"""
+def read(data, units=False):
+    """the variables of a .mat file: [(name, value, global)]; with units, to be written again (_matrix)"""
     if data[:8] == b"\x89HDF\r\n\x1a\n" or data[512:520] == b"\x89HDF\r\n\x1a\n":
         raise MatError("MATLAB 7.3 files (HDF5) are not supported: save with -v7")
     if len(data) < 128:
@@ -347,7 +348,7 @@ def read(data):
             if ir.p < len(inner):
                 raise MatError("a compressed variable holds more than one data element")
         if t == miMATRIX:
-            out.append(_matrix(payload, e))
+            out.append(_matrix(payload, e, units))
     return out
 
 

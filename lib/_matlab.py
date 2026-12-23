@@ -14986,7 +14986,7 @@ def _save(mat, ns, rest, flags, args):
     existing = []
     if "-append" in flags and os.path.exists(path):
         with open(path, "rb") as fh:
-            existing = [(n, v) for n, v, _ in mat.read(fh.read()) if n not in {x[0] for x in variables}]
+            existing = [(n, v) for n, v, _ in mat.read(fh.read(), True) if n not in {x[0] for x in variables}]
     data = mat.write(existing + variables, compress="-v6" not in flags and "-v4" not in flags)
     with open(path, "wb") as fh:
         fh.write(data)

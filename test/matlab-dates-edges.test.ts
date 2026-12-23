@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -102,6 +102,45 @@ test("save writes characters past U+FFFF as UTF-16, and load reads them back", (
   checks([
     "saved(\"😀\") && saved([\"a😀b\" \"xy\"]) && saved(['😀😀';'xy']) && saved(['a😀 ';'xyz']) && saved(['ab  ';'x   '])",
   ]);
+});
+
+// (a Level 5 MAT-file by hand, in either byte order: char arrays of UTF-16 code units, given as their size and units)
+function matFile(big: boolean, vars: [string, number[], number[]][]): Buffer {
+  const u = (size: 2 | 4, v: number[]) => {
+    const b = Buffer.alloc(size * v.length);
+    v.forEach((x, k) => size === 2 ? (big ? b.writeUInt16BE(x, 2 * k) : b.writeUInt16LE(x, 2 * k)) : big ? b.writeUInt32BE(x, 4 * k) : b.writeUInt32LE(x, 4 * k));
+    return b;
+  };
+  // (up to four bytes of data go beside the type and size, in one word)
+  const el = (type: number, d: Buffer) => d.length && d.length <= 4 ? Buffer.concat([u(4, [d.length * 65536 + type]), d, Buffer.alloc(4 - d.length)]) : Buffer.concat([u(4, [type, d.length]), d, Buffer.alloc((8 - (d.length % 8)) % 8)]);
+  const char = (name: string, dims: number[], units: number[]) =>
+    el(14, Buffer.concat([el(6, u(4, [4, 0])), el(5, u(4, dims)), el(1, Buffer.from(name)), el(4, u(2, units))]));
+  const head = Buffer.alloc(128, " ");
+  head.write("MATLAB 5.0 MAT-file"); head.fill(0, 116, 124);
+  u(2, [0x0100, 0x4d49]).copy(head, 124);
+  return Buffer.concat([head, ...vars.map((v) => char(...v)),
+    el(14, Buffer.concat([el(6, u(4, [1, 0])), el(5, u(4, [1, 1])), el(1, Buffer.from("c")), char("", vars[0][1], vars[0][2])]))]);
+}
+
+test("save -append leaves the other variables as they are, characters past U+FFFF in matrices too", () => {
+  // (a 2-by-2 matrix whose first row is one character, two code units; one of three pages; one in a cell)
+  const vars: [string, number[], number[]][] = [["m", [2, 2], [0xd83d, 120, 0xde00, 121]], ["p", [1, 2, 2], [0xd83d, 0xde00, 97, 98]], ["t", [1, 2], [97, 98]]];
+  const little = matFile(false, vars);
+  for (const big of [false, true]) {
+    const dir = mkdtempSync(join(tmpdir(), "sb-append-"));
+    try {
+      writeFileSync(join(dir, "s.mat"), matFile(big, vars));
+      writeFileSync(join(dir, "main.m"), "x = 1; save('s.mat', 'x', '-append', '-v6'); x = 2; save('s.mat', 'x', '-append', '-v6'); s = load('s.mat'); disp([s.x size(s.m)])\n");
+      const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      // (its one character and a blank, as Sagebrush shows it)
+      assert.equal(r.stdout.trim().replace(/ +/g, " "), "2 2 2");
+      const after = readFileSync(join(dir, "s.mat"));
+      assert.deepEqual(after.subarray(128, little.length), little.subarray(128));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
 });
 
 test("tokens are the outermost groups', and regexprep takes several expressions", () => {
