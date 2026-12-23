@@ -147,7 +147,7 @@
   {
    "id": "csv-no-lines",
    "status": 1,
-   "stderr": "Error in read.table(file = file, header = header, sep = sep, quote = quote,  : \n  no lines available in input\nCalls: read.csv -> read.table\nExecution halted\n",
+   "stderr": "Error: no lines available in input\nExecution halted\n",
    "stdout": ""
   }
  ],

@@ -51,19 +51,19 @@
   {
    "id": "outer-nested-operator",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : operator needs one or two arguments\nCalls: outer -> FUN\nExecution halted\n",
+   "stderr": "Error: operator needs one or two arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-nested-lazy-dots",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : using ... with FUN = \"*\" is an error\nCalls: outer -> FUN\nExecution halted\n",
+   "stderr": "Error: using ... with FUN = \"*\" is an error\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-nested-fun-lookup",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: outer -> FUN -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -75,13 +75,13 @@
   {
    "id": "outer-nested-op-extra",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : unused argument (NULL)\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: unused argument (NULL)\nExecution halted\n",
    "stdout": "extra"
   },
   {
    "id": "outer-nested-op-frame",
    "status": 1,
-   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: outer -> FUN -> outer\nExecution halted\n",
+   "stderr": "Error: requires numeric/complex matrix/vector arguments\nExecution halted\n",
    "stdout": ""
   },
   {

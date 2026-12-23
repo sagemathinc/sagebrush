@@ -33,25 +33,25 @@
   {
    "id": "file-read-missing",
    "status": 1,
-   "stderr": "Error in file(con, \"r\") : cannot open the connection\nCalls: readLines -> file\nIn addition: Warning message:\nIn file(con, \"r\") :\n  cannot open file 'rill-tests/files/data/absent': No such file or directory\nExecution halted\n",
+   "stderr": "Error: cannot open the connection\nIn addition: Warning message:\ncannot open file 'rill-tests/files/data/absent': No such file or directory \nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "file-scan-missing",
    "status": 1,
-   "stderr": "Error in file(file, \"r\") : cannot open the connection\nCalls: scan -> file\nIn addition: Warning message:\nIn file(file, \"r\") :\n  cannot open file 'rill-tests/files/data/absent': No such file or directory\nExecution halted\n",
+   "stderr": "Error: cannot open the connection\nIn addition: Warning message:\ncannot open file 'rill-tests/files/data/absent': No such file or directory \nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "file-read-dir",
    "status": 1,
-   "stderr": "Error in file(con, \"r\") : cannot open the connection\nCalls: readLines -> file\nIn addition: Warning messages:\n1: In file(con, \"r\") :\n  'raw = FALSE' but 'rill-tests/files/data' is not a regular file\n2: In file(con, \"r\") :\n  cannot open file 'rill-tests/files/data': it is a directory\nExecution halted\n",
+   "stderr": "Error: cannot open the connection\nIn addition: Warning messages:\n1: 'raw = FALSE' but 'rill-tests/files/data' is not a regular file \n2: cannot open file 'rill-tests/files/data': it is a directory \nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "file-scan-dir",
    "status": 1,
-   "stderr": "Error in file(file, \"r\") : cannot open the connection\nCalls: scan -> file\nIn addition: Warning messages:\n1: In file(file, \"r\") :\n  'raw = FALSE' but 'rill-tests/files/data' is not a regular file\n2: In file(file, \"r\") :\n  cannot open file 'rill-tests/files/data': it is a directory\nExecution halted\n",
+   "stderr": "Error: cannot open the connection\nIn addition: Warning messages:\n1: 'raw = FALSE' but 'rill-tests/files/data' is not a regular file \n2: cannot open file 'rill-tests/files/data': it is a directory \nExecution halted\n",
    "stdout": ""
   },
   {
@@ -87,7 +87,7 @@
   {
    "id": "file-review-round1",
    "status": 0,
-   "stderr": "Warning message:\nIn file(con, \"r\") :\n  cannot open file 'rill-tests/files/data/absent': No such file or directory\n",
+   "stderr": "Warning message:\ncannot open file 'rill-tests/files/data/absent': No such file or directory \n",
    "stdout": "[1] \"BZhello\"\n[1] \"invalid connection\"\n[1] \"invalid connection\"\n[1] \"cannot open the connection\"\n"
   },
   {

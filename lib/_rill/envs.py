@@ -6,7 +6,7 @@ refused: design/rill.md section 5.9."""
 
 from . import mem
 from .collate import key
-from .eval import (DATASETS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
+from .eval import (DATASETS, PLAIN, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
                    _missing_error, force_arg)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector,
@@ -397,7 +397,6 @@ def _named_list(x, call):
     return names
 
 
-_NEW_ENV_CALL = Lang(sym("new.env"), [(n, sym(n)) for n in ("hash", "parent", "size")])
 
 
 def list2env(sess, call, args):
@@ -416,7 +415,7 @@ def list2env(sess, call, args):
                 # (an omitted hash or size defaults to a length of x, which forces x then: R 4.5.3,
                 # list2env(x, NULL, parent = {x <- ...; globalenv()}) binds x's first value)
                 # (inside new.env's frame: a call-less warning names new.env(hash = hash, ...), R 4.5.3)
-                konts.append(("callback", Callback(iter(()), frame_call=_NEW_ENV_CALL)))
+                konts.append(("callback", Callback(iter(()), frame_call=PLAIN)))
                 try:
                     f2 = given.get("x")
                     forced["x"] = force_arg(sess, f2) if isinstance(f2, LazyArg) else f2
@@ -496,14 +495,12 @@ def local(sess, call, args):
     envir = _arg(args, "envir")
     if envir is None:
         frame = _new_frame(_current(sess, "local()"), True, HASH_SIZE)
-        written = Lang(sym("new.env"), [])
     else:
         frame = _frame(sess, force_arg(sess, envir), call, "local()", kind="pos")
-        written = envir.expr
         if not isinstance(frame, EnvFrame):
             # (R names an error there by local()'s call, which Rill keeps only on an environment of its own)
             raise NotSupported("local() in the global environment, base's or a function's")
-    frame_call = Lang(sym("eval"), [(None, Lang(sym("quote"), [(None, expr.expr)])), (None, written)])
+    frame_call = PLAIN
     return Callback(_local(frame, frame_call, expr.expr), preserve_visibility=True, frame_call=frame_call,
                     frame_names=("local", "eval.parent", "eval", "eval", "eval", "eval"))
 
@@ -911,11 +908,14 @@ def eapply(sess, call, args):
 
 def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
     vals, extra = _args(args, ("env", "FUN", "all.names", "USE.NAMES"))
+    # (FUN is matched before env is forced, R 4.5.3: eapply(stop("x"), 3) is the non-function error, and a quoted
+    # name is looked up before env's own effects)
+    target = yield from _target(sess, vals["FUN"], call)
     env = yield from _force(vals["env"], call)
     if not isinstance(env, REnv):
         raise RError("argument must be an environment", call)
+    from .apply import FUN_ARGS
     frame = _frame(sess, env, call, "eapply()")
-    target = yield from _target(sess, vals["FUN"], call)
     every = _flag((yield from _force(vals["all.names"], call)), "all.names") if "all.names" in vals else False
     use = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
     total, count = _count(sess, frame, every, "eapply()")
@@ -934,7 +934,7 @@ def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
             values.append(v)
         out = []
         for v in values:
-            out.append((yield _invoke(target, [(None, v)], extra)))
+            out.append((yield _invoke(target, [(None, v)], extra, written=FUN_ARGS)))
         return RList(out, {"names": RVector("character", names)} if use else None)
 
 

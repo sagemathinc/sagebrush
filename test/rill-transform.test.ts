@@ -32,7 +32,7 @@ const MORE: [string, string, string, number][] = [
  [
   "x <- transform(data.frame(x=1),y=as.integer(\"a\")); print(x)\n",
   "  x  y\n1 1 NA\n",
-  "Warning message:\nIn eval(substitute(list(...)), `_data`, parent.frame()) :\n  NAs introduced by coercion\n",
+  "Warning message:\nNAs introduced by coercion \n",
   0
  ],
  [

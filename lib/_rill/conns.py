@@ -8,8 +8,8 @@ import re
 import stat
 
 from . import mem
-from .eval import NotSupported, RError
-from .values import Lang, MISSING, NULL, RBuiltin, RList, RVector, chr_, int_, sym
+from .eval import PLAIN, NotSupported, RError
+from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, chr_
 
 # (the console's connections, as R numbers them; a text connection is numbered from 3, in the session)
 STDIN, STDOUT, STDERR = 0, 1, 2
@@ -430,7 +430,7 @@ def _load(state):
 def _input(sess, con, call):
     if isinstance(con, RVector) and con.type == "character":
         state = _FileIn(_file_path(sess, con))
-        where = Lang(sym("file"), [(None, sym("file" if call.fn.name == "scan" else "con")), (None, chr_(["r"]))])
+        where = PLAIN
         _open(sess, state, where, [call.fn.name, "file"])
         return state
     state = _connection(sess, con, call)[1]
@@ -629,12 +629,7 @@ def output(sess, call, con, out, append=False):
         if call.fn.name == "cat" and con.data == [""]:
             sess.write_out(out)
             return
-        if call.fn.name == "cat":
-            mode = Lang(sym("ifelse"), [(None, sym("append")), (None, chr_(["a"])), (None, chr_(["w"]))])
-            where = Lang(sym("file"), [(None, sym("file")), (None, mode)])
-        else:
-            where = Lang(sym("file"), [(None, sym("con")), (None, chr_(["w"]))])
-        state = _FileOut(_file_path(sess, con), append, where, [call.fn.name, "file"])
+        state = _FileOut(_file_path(sess, con), append, PLAIN, [call.fn.name, "file"])
     else:
         k, state = _connection(sess, con, call)
         if state == "terminal":
@@ -915,8 +910,7 @@ def scan(sess, call, args):
             raise RError("either specify 'nmax' or 'n', but not both.", call)
         # (n counts fields: it is n / length(what) records, R 4.5.3)
         if n is not NULL and n.type == "character":
-            size = Lang(sym("pmax"), [(None, Lang(sym("length"), [(None, sym("what"))])), (None, int_([1]))])
-            raise RError("non-numeric argument to binary operator", Lang(sym("/"), [(None, sym("n")), (None, size)]))
+            raise RError("non-numeric argument to binary operator", PLAIN)
         x = _first(sess, n, call)
         nmax = NULL if x is None else RVector("double", [x / max(len(getattr(what, "data", ())), 1)])
     state = None

@@ -69,7 +69,7 @@
   {
    "id": "size-logical-error",
    "status": 1,
-   "stderr": "Error in sample.int(x, size, replace, prob) : invalid 'size' argument\nCalls: sample -> sample.int\nExecution halted\n",
+   "stderr": "Error: invalid 'size' argument\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -81,7 +81,7 @@
   {
    "id": "error-larger-than-population",
    "status": 1,
-   "stderr": "Error in sample.int(x, size, replace, prob) : \n  cannot take a sample larger than the population when 'replace = FALSE'\nCalls: sample -> sample.int\nExecution halted\n",
+   "stderr": "Error: cannot take a sample larger than the population when 'replace = FALSE'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -93,7 +93,7 @@
   {
    "id": "error-size",
    "status": 1,
-   "stderr": "Error in sample.int(length(x), size, replace, prob) : \n  invalid 'size' argument\nCalls: sample -> sample.int\nExecution halted\n",
+   "stderr": "Error: invalid 'size' argument\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -165,7 +165,7 @@
   {
    "id": "invalid-population-na-error",
    "status": 1,
-   "stderr": "Error in if (useHash) { : missing value where TRUE/FALSE needed\nCalls: sample.int\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {

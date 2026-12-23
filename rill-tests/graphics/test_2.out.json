@@ -327,7 +327,7 @@
   {
    "id": "plot-list-no-xy",
    "status": 1,
-   "stderr": "Error in xy.coords(x, y, xlabel, ylabel, log) : \n  'x' is a list, but does not have components 'x' and 'y'\nCalls: plot -> plot.default -> xy.coords\nExecution halted\n",
+   "stderr": "Error: 'x' is a list, but does not have components 'x' and 'y'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -465,7 +465,7 @@
   {
    "id": "curve-n-infinite-error",
    "status": 1,
-   "stderr": "Error in seq.int(from, to, length.out = n) : \n  'length.out' must be a finite number\nCalls: curve\nExecution halted\n",
+   "stderr": "Error: 'length.out' must be a finite number\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -489,19 +489,19 @@
   {
    "id": "curve-add-device-without-plot",
    "status": 1,
-   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  plot.new has not been called yet\nCalls: curve -> lines -> lines.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: plot.new has not been called yet\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "curve-type-invalid",
    "status": 1,
-   "stderr": "Error in plot.xy(xy, type, ...) : invalid plot type 'z'\nCalls: curve -> plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: invalid plot type 'z'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "curve-type-invalid-add",
    "status": 1,
-   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  invalid plot type 'z'\nCalls: curve -> lines -> lines.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: invalid plot type 'z'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -537,7 +537,7 @@
   {
    "id": "curve-col-invalid",
    "status": 1,
-   "stderr": "Error in plot.xy(xy, type, ...) : invalid color name 'garbage'\nCalls: curve -> plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: invalid color name 'garbage'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -561,7 +561,7 @@
   {
    "id": "plot-list-lengths-differ",
    "status": 1,
-   "stderr": "Error in xy.coords(x, y, xlabel, ylabel, log) : \n  'x' and 'y' lengths differ\nCalls: plot -> plot.default -> xy.coords\nExecution halted\n",
+   "stderr": "Error: 'x' and 'y' lengths differ\nExecution halted\n",
    "stdout": ""
   },
   {

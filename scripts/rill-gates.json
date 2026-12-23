@@ -1344,7 +1344,7 @@
   },
   "import:bisect": {
    "decision": "internal",
-   "why": "binary search on R's numbers only (findInterval and .bincode, binfn.py)"
+   "why": "standard-library binary search over in-memory lists (hist() bin lookup); no I/O, no host access"
   },
   "builtin:sample": {
    "decision": "internal",
@@ -1841,6 +1841,18 @@
   "preflight:gzcon": {
    "decision": "refused",
    "why": "unsupported connection, refused before arguments run"
+  },
+  "builtin:hist": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with plot = FALSE it only computes and returns the histogram's values, inside the session"
+  },
+  "builtin:barplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with plot = FALSE it only returns the bar midpoints, inside the session"
+  },
+  "builtin:boxplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; evaluates its formula, data and subset inside the session only; with plot = FALSE it only returns the box statistics"
   },
   "builtin:sink": {
    "decision": "refused",
