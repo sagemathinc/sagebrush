@@ -2285,7 +2285,7 @@ class KirillovReshetikhinGeneric(Crystal):
             sage: K = crystals.KirillovReshetikhin(["D",4,1], 2, 1); K.module_generator()
             [[1], [2]]
             sage: K.module_generators
-            ([], [[1], [2]])
+            [[], [[1], [2]]]
         """
         return self.module_generators[-1]
 
