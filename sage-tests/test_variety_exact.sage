@@ -1,0 +1,23 @@
+# Sage 10.10. A nontrivial lift and a repeated eliminant factor.
+P.<u,v,w> = QQ[]
+B = P.ideal(u-5*w^3, v+2*w^6, (w^7-1)*(w-1))
+print(B.variety(AA))
+W = B.variety(QQbar)
+a,b,c = QQbar['u,v,w'].gens()
+print(len(W), [q[a].degree() for q in W])
+print([q[c].rational_argument() for q in W])
+print([q[b].rational_argument() for q in W[-2:]])
+print(W[-1][c].minpoly(), W[-1][a].minpoly())
+print(all(abs(q[a]) == 5 and abs(q[b]) == 2 for q in W))
+print(all(f(q[a], q[b], q[c]) == 0 for f in B.gens() for q in W))
+print(W[-1][c] == QQbar.zeta(7))
+r = abs(W[-1][b])
+r.simplify()
+print(r)
+C = P.ideal(u+v, v-w^2, (w-4)*(w^2-3)*(w^2-2))
+print([q[w] for q in C.variety(AA)])
+R.<s,t> = QQ[]
+print(R.ideal(s^2-1,t^2-2).variety(AA))
+D = R.ideal(s-t^2,t^6-1)
+print([q[t].rational_argument() for q in D.variety(QQbar)])
+print(QQbar.zeta(), AA.zeta(), QQbar(0).rational_argument(), (QQbar.gen()+2).rational_argument())

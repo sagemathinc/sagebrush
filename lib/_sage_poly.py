@@ -84,10 +84,41 @@ def _qq_coeff(a):
     return _sa().Rational._from_coprime_ints(a, 1) if isinstance(a, int) and not isinstance(a, bool) else a
 
 
-def _poly_repr(coeffs, name):
-    # Sage's Polynomial._repr for atomic coefficients (_sage_modular has the general one)
-    from _sage_modular import _poly_repr as r
-    return r(coeffs, name)
+def _poly_repr(coeffs, name, atomic=True):
+    """A polynomial with coefficients coeffs (constant first), as Sage prints
+    it (Polynomial._repr): highest degree first, unit coefficients dropped,
+    non-atomic coefficients with several terms in parentheses."""
+    s = " "
+    m = len(coeffs)
+    for n in range(m - 1, -1, -1):
+        c = coeffs[n]
+        if c == 0 or (isinstance(c, str) and c == "0"):
+            continue
+        if s != " ":
+            s += " + "
+        x = y = c if isinstance(c, str) else repr(c)
+        if y.startswith("-"):
+            y = y[1:]
+        if not atomic and n > 0 and ("+" in y or "-" in y):
+            x = "(%s)" % x
+        if n > 1:
+            v = "*%s^%s" % (name, n)
+        elif n == 1:
+            v = "*%s" % name
+        else:
+            v = ""
+        s += x + v
+    s = s.replace(" + -", " - ")
+    s = _re.sub(r" 1\*", " ", s)
+    s = _re.sub(r" -1\*", " -", s)
+    if s == " ":
+        return "0"
+    s = s[1:]
+    if s.startswith("1*"):
+        s = s[2:]
+    elif s.startswith("-1*"):
+        s = "-" + s[3:]
+    return s
 
 
 # Greek letters with a LaTeX command (Sage leaves Alpha, omicron, varpi, ...
@@ -486,7 +517,11 @@ def _algebraic_extension(R, gens):
         emb = repr(_sage_qqbar.AA(a)) if a._is_real() else repr(a)
         if emb in ("I", "-I"):
             emb = emb[:-1] + "1*I"  # (as Sage prints the embeddings of QQ[I], QQ[-I])
-        return _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        K = _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        if a._is_real():
+            # Retain the exact embedding for ordering roots in this field.
+            K._real_embedding = _sage_qqbar.AA(a)
+        return K
     except (TypeError, ValueError, NotImplementedError) as e:
         # (e.g. a minimal polynomial with non-integral coefficients, as for
         # cos(2*pi/5): Sage's field is defined by x^2 + 1/2*x - 1/4)
@@ -825,7 +860,10 @@ class PolynomialRing_(_ParentMethods):
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, (list, tuple)):
-            return Polynomial(self, list(x))
+            f = Polynomial(self, list(x))
+            if f.parent() is not self:
+                raise TypeError("no conversion of this rational to integer")
+            return f
         if isinstance(x, str):
             # (integer literals are rationals: plain eval made '1/10' a float
             # and '3' a Python int; a rational result in ZZ['x'] is refused
@@ -833,6 +871,8 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
+        if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
+            x = ZZ(x)
         return Polynomial(self, [x])
 
     def is_field(self):
@@ -1188,7 +1228,26 @@ def PolynomialRing(base, *args, **kwds):
     import _sage_rpoly
     if _sage_rpoly.is_inexact_field(base):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
+    import _sage_tower
+    if _sage_tower.supports(base):
+        return _sage_tower.ring(base, names)
     raise NotImplementedError("polynomial rings over %r are not available in sagebrush yet" % (base,))
+
+
+def Frac(R):
+    """Return the fraction field of R.
+
+    EXAMPLES::
+
+        sage: Frac(QQ['s'])['t'].base_ring()
+        Fraction Field of Univariate Polynomial Ring in s over Rational Field
+    """
+    from _sage_expr import SR_parent
+    if R is SR_parent or R.is_field():
+        return R
+    if not hasattr(R, "fraction_field"):
+        raise TypeError("R must be an integral domain")
+    return R.fraction_field()
 
 
 def polygen(base=None, name="x"):
