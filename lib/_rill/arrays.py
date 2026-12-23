@@ -137,33 +137,44 @@ def _dimnames(dn, dims, call):
                  {"names": RVector("character", list(titles.data) + [""] * (len(dims) - len(dn.data)))})
 
 
-_XLEN_MAX = 2.0 ** 52  # (R's longest vector)
+# (the most elements a vector can have, ?LongVectors: 2^52)
+_MOST = 2 ** 52
+# (as far as rill-tests/arr/test_4.R has R 4.5.3's error for more, "vector is too large"; refused past it)
+_KNOWN_TO = 2 ** 62
 
 
 def _length_of(sess, call, v):
-    """array()'s length from its extents, as R 4.5.3 decides it: the product of the extents as a double, an NA
-    counting as the integer it is stored as (-2^31). Negative or past 2^63 is "negative length vectors are not
-    allowed"; past 2^52, "vector is too large"; otherwise the first NA or negative extent, in order, is `dim<-`'s
-    error (array(1, c(NA, NA)) is "vector is too large", array(1, c(NA, -1)) "the dims contain missing values")."""
-    count, coerced, p, bad = 0, False, 1.0, None
+    """array()'s length from its extents: their product, a whole number.  Its errors are R 4.5.3's (rill-tests/arr/
+    test_4.R): "negative length vectors are not allowed" for a negative product or one NA beside positive extents, "vector
+    is too large" for a product above 2^52, "the dims contain negative values" for the others with a negative extent.
+    An NA beside another, a 0 or a negative extent and a product past 2^62 are refused: R's error depends on them."""
+    count, coerced, missing, negative, zero, p = 0, False, 0, False, False, 1
     for d, c in _extent_values(v, "array(dim =)"):
         count += 1
         coerced = coerced or c
-        p *= -2147483648.0 if d is None else float(d)
-        if bad is None and (d is None or d < 0):
-            bad = "the dims contain missing values" if d is None else "the dims contain negative values"
+        if d is None:
+            missing += 1
+        elif d == 0:
+            zero = True
+        elif abs(p) <= _KNOWN_TO:
+            p *= int(d)
+        negative = negative or d is not None and d < 0
     if coerced:
         sess.warn("NAs introduced by coercion", call)
     if not count:
         raise RError("'dims' cannot be of length 0", call)
-    if not p >= 0 or p >= 2.0 ** 63:
-        # (NaN, an overflowing product times 0, counts as negative too: R 4.5.3)
+    if missing > 1 or missing and (zero or negative):
+        raise NotSupported("array() with these extents and NA")
+    if abs(p) > _KNOWN_TO:
+        raise NotSupported("array() with extents whose product is this large")
+    n = 0 if zero else p
+    if missing or n < 0:
         raise RError("negative length vectors are not allowed", call)
-    if p > _XLEN_MAX:
+    if n > _MOST:
         raise RError("vector is too large", call)
-    if bad is not None:
-        raise RError(bad, call)
-    return count, int(p)
+    if negative:
+        raise RError("the dims contain negative values", call)
+    return count, n
 
 
 def array(sess, call, args):

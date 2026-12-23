@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "product-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "negative length vectors are not allowed \nnegative length vectors are not allowed \nnegative length vectors are not allowed \nnegative length vectors are not allowed \nnegative length vectors are not allowed \n"
+  },
+  {
+   "id": "product-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "vector is too large \nvector is too large \nvector is too large \nvector is too large \nvector is too large \n"
+  },
+  {
+   "id": "product-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "negative length vectors are not allowed \nnegative length vectors are not allowed \nthe dims contain negative values \nthe dims contain negative values \nthe dims contain negative values \nthe dims contain negative values \nnegative length vectors are not allowed \n"
+  },
+  {
+   "id": "product-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 5\n[1] 1073741824          0 1073741824\n"
+  },
+  {
+   "id": "product-two-na-refused",
+   "status": 1,
+   "stderr": "Error in array(1, c(NA, NA)) : vector is too large\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "product-na-zero-refused",
+   "status": 1,
+   "stderr": "Error in array(1, c(0, NA)) : the dims contain missing values\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "product-past-refused",
+   "status": 1,
+   "stderr": "Error in array(1, c(2^30, 2^30, 8)) : \n  negative length vectors are not allowed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "product-past-zero-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  }
+ ],
+ "file": "rill-tests/arr/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

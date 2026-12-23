@@ -266,6 +266,7 @@ def _read_date(s, pattern, invalid_yeardays):
     if "year" in fields:
         year = int(fields["year"])
     elif "shortyear" in fields:
+        # (POSIX.1-2017, strptime(), %y: 69 to 99 are 1969 to 1999 and 00 to 68 are 2000 to 2068; so says ?strptime)
         y = int(fields["shortyear"])
         year = (2000 if y <= 68 else 1900) + y
     else:
@@ -727,7 +728,9 @@ def _scaled(x, unit):
 
 def _days_of(x):
     """A time difference as + and - of a Date take it: whole days, rounded half to even, without attributes (R 4.5.3:
-    as.Date(0) + 12 hours is 1970-01-01, + 36 hours 1970-01-03, + 2.5 days 1970-01-03)."""
+    as.Date(0) + 12 hours is 1970-01-01, + 36 hours 1970-01-03, + 2.5 days 1970-01-03).  A week is 7 days, a day 24
+    hours of 60 minutes of 60 seconds; a value is multiplied by 7, or divided by the units in a day, before it is
+    rounded (rill-tests/dates/test_92.R: a value of each unit, and the values just beside a half)."""
     unit = _unit(x)
     per = 86400 / UNIT_SECONDS[unit]
     with mem.reserve(len(x.data), "double", (len(x.data), "double")):
@@ -1510,17 +1513,18 @@ def _calendar_seq(a, b, months, n, unit="month"):
     field, step = (y - 1900, months // 12) if unit == "year" else (d.month - 1, months)
 
     def check(n, backward=False):
-        # (R steps a POSIXlt field held as an integer, the month's (0-11) or, by years, the year's since 1900: an
-        # element whose field passes the integer range is NA with a coercion warning in R 4.5.3, from 2020-01-31 by
-        # "715827883 quarters" the second, with length.out or with a to that makes two. Refused here, never an
-        # overflowed date)
+        # (a date's month is an integer from 0 to 11 and its year an integer counted from 1900, ?POSIXlt; R 4.5.3 gives
+        # NA, with a coercion warning, where month or year plus the steps passes .Machine$integer.max: from 2020-01-31
+        # by "715827882 quarters" the second is a date, by "715827883 quarters" NA, rill-tests/dates/test_92.R.  Refused
+        # here, never an overflowed date)
         if not n:
             return
         ends = (1 - n, 0) if backward else (0, n - 1)
         if max(abs(field + i * step) for i in ends) > 2147483647:
             raise NotSupported("seq.Date() with a calendar step past the integer range")
-        # (nor past the integer year: R holds the year as an integer too, so a date whose year passes it is NA,
-        # R 4.5.3: from as.Date(784352270706) by "quarter" the second and third are NA)
+        # (nor a year that is no integer, or that counted from 1900 is none, -2147483647 + 1900 the first that is: from
+        # as.Date(784352270706) by "quarter" the second and third are NA in R 4.5.3; by years, past the year 2147483647,
+        # it gives a date that has wrapped round)
         if any(not -2147481747 <= (start + i * months) // 12 <= 2147483647 for i in ends):
             raise NotSupported("seq.Date() with a calendar step past the integer year range")
 

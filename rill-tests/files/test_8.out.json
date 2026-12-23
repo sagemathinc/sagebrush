@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "longest-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\ntemporary name too long \nok\ntemporary name too long \nok\ntemporary name too long \n"
+  },
+  {
+   "id": "longest-name-bytes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\ntemporary name too long \nok\ntemporary name too long \n"
+  },
+  {
+   "id": "gl-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1\nLevels: 1 2\n[1] 1 1 1\nLevels: 1 2\n"
+  }
+ ],
+ "file": "rill-tests/files/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}
