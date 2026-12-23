@@ -18,3 +18,18 @@ colorbar horizontal True
 heatmap  4
 cleared  False
 png differs True
+minor    Only:B
+minor y  Only:B major:-
+major    Only:- major:B
+fontdict One:B
+math     <tspan font-weight="normal"><tspan font-
+cleared  Reset:-
+colorbar High:B Low:B
+columns  p:B q:-
+columns  p:- q:B
+3-D tick True
+3-D tick True
+turned   True
+light axes.titleweight True True
+light axes.labelweight True True
+light font.weight True True

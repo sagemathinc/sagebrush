@@ -14,3 +14,7 @@ test("a text's weight, its defaults and errors are Matplotlib 3.11.1's (test/mpl
 test("bold titles, labels, texts, tick labels, legends and figure titles are drawn bold, and measured as bold", () => {
   assert.equal(run("mpl_text_weights_drawn.py"), readFileSync(TEST + "mpl_text_weights_drawn.out", "utf8"));
 });
+
+test("one text's weight properties after another, titles let go by a figure cleared, tables' fitting and the errors are Matplotlib 3.11.1's", () => {
+  assert.equal(run("mpl_text_weight_rules.py"), readFileSync(TEST + "mpl_text_weight_rules.out", "utf8"));
+});
