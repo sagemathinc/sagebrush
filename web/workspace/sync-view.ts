@@ -594,7 +594,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       st.delete(cur.path);
       if (cur.kind === "file" && cur.fid) {
         meta.put(1, GONE + cur.fid);
-        if (cur.migrated && !cur.remote) {
+        // (another device's version listed, its bytes not down yet: this device's own may still be here (#23025))
+        if (cur.migrated) {
           const pin = lease ? await pinOfCurrent(tx, cur.fid, cur.sha256) : undefined;
           if (!pin || !(await charge(tx, pin, { orphan: true }, c.cap))) tx.objectStore("fileBytes").delete(cur.fid);
         }
@@ -612,6 +613,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
  * fetch queued (L1: `fetch`, the index byFetch).  Returns whether it changed. */
 function contentOf(n: Entry, v: SyncEntry): boolean {
   if (n.kind !== "file" || !v.sha256 || v.sha256 === n.sha256) return false;
+  // (the size of what is here until then, for the download's reservation: a value's length isn't known without reading it)
+  if (!n.remote) n.had = n.size ?? 0;
   n.sha256 = v.sha256;
   n.size = v.size ?? 0;
   n.rev = (n.rev ?? 0) + 1;
