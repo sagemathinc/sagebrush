@@ -64,7 +64,7 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: sayProblem :: const same = [...cell.out.querySelectorAll(\":scope > pre\")].map((p) => p.textContent).join(\"\").trim() === said; #0": {
+  "web/notebook/notebook.js :: sayProblem :: const text = [...cell.out.querySelectorAll(\":scope > pre\")].map((p) => p.textContent).join(\"\"); #0": {
    "owner": "phase-2",
    "role": "host"
   },
