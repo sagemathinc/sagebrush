@@ -45,85 +45,85 @@
   {
    "id": "points-before-plot-error",
    "status": 1,
-   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  plot.new has not been called yet\nCalls: points -> points.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: plot.new has not been called yet\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "lines-before-plot-error",
    "status": 1,
-   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  plot.new has not been called yet\nCalls: lines -> lines.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: plot.new has not been called yet\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "abline-before-plot-error",
    "status": 1,
-   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  plot.new has not been called yet\nCalls: abline -> int_abline\nExecution halted\n",
+   "stderr": "Error: plot.new has not been called yet\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "abline-before-plot-in-print-error",
    "status": 1,
-   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  plot.new has not been called yet\nCalls: print -> abline -> int_abline\nExecution halted\n",
+   "stderr": "Error: plot.new has not been called yet\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "plot-lengths-differ-error",
    "status": 1,
-   "stderr": "Error in xy.coords(x, y, xlabel, ylabel, log) : \n  'x' and 'y' lengths differ\nCalls: plot -> plot.default -> xy.coords\nExecution halted\n",
+   "stderr": "Error: 'x' and 'y' lengths differ\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "points-lengths-differ-error",
    "status": 1,
-   "stderr": "Error in xy.coords(x, y) : 'x' and 'y' lengths differ\nCalls: points -> points.default -> plot.xy -> xy.coords\nExecution halted\n",
+   "stderr": "Error: 'x' and 'y' lengths differ\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "lines-lengths-differ-error",
    "status": 1,
-   "stderr": "Error in xy.coords(x, y) : 'x' and 'y' lengths differ\nCalls: lines -> lines.default -> plot.xy -> xy.coords\nExecution halted\n",
+   "stderr": "Error: 'x' and 'y' lengths differ\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "plot-invalid-type-error",
    "status": 1,
-   "stderr": "Error in plot.xy(xy, type, ...) : invalid plot type 'q'\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: invalid plot type 'q'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "points-invalid-type-error",
    "status": 1,
-   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  invalid plot type 'z'\nCalls: points -> points.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: invalid plot type 'z'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "plot-invalid-color-error",
    "status": 1,
-   "stderr": "Error in plot.xy(xy, type, ...) : invalid color name 'nosuchcolor'\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: invalid color name 'nosuchcolor'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "abline-invalid-color-error",
    "status": 1,
-   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  invalid color name 'nosuchcolor'\nCalls: abline -> int_abline\nExecution halted\n",
+   "stderr": "Error: invalid color name 'nosuchcolor'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "output-before-error-kept",
    "status": 1,
-   "stderr": "Error in xy.coords(x, y) : 'x' and 'y' lengths differ\nCalls: lines -> lines.default -> plot.xy -> xy.coords\nExecution halted\n",
+   "stderr": "Error: 'x' and 'y' lengths differ\nExecution halted\n",
    "stdout": "[1] \"drawn\"\n"
   },
   {
    "id": "abline-nonfinite-coefficients-error",
    "status": 1,
-   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  'a' and 'b' must be finite\nCalls: abline -> int_abline\nExecution halted\n",
+   "stderr": "Error: 'a' and 'b' must be finite\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "abline-nonfinite-pair-error",
    "status": 1,
-   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  'a' and 'b' must be finite\nCalls: abline -> int_abline\nExecution halted\n",
+   "stderr": "Error: 'a' and 'b' must be finite\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -135,25 +135,25 @@
   {
    "id": "plot-nonfinite-xlim-error",
    "status": 1,
-   "stderr": "Error in plot.window(...) : need finite 'xlim' values\nCalls: plot -> plot.default -> localWindow -> plot.window\nExecution halted\n",
+   "stderr": "Error: need finite 'xlim' values\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "plot-missing-ylim-error",
    "status": 1,
-   "stderr": "Error in plot.window(...) : need finite 'ylim' values\nCalls: plot -> plot.default -> localWindow -> plot.window\nExecution halted\n",
+   "stderr": "Error: need finite 'ylim' values\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "plot-empty-type-error",
    "status": 1,
-   "stderr": "Error in plot.xy(xy, type, ...) : invalid plot type\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: invalid plot type\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "plot-negative-color-error",
    "status": 1,
-   "stderr": "Error in plot.xy(xy, type, ...) : \n  numerical color values must be >= 0, found -1\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stderr": "Error: numerical color values must be >= 0, found -1\nExecution halted\n",
    "stdout": ""
   },
   {

@@ -9,13 +9,10 @@ and print."""
 import math
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .factors import is_factor
 from .frames import _column_ok, _is_time_column, nrow_of
 from .values import NULL, Lang, RList, RVector, sym
-
-# (the call print() formats a list column under)
-FORMAT_CALL = Lang(sym("format"), [(None, sym("x"))])
 
 
 def _value_expr(v):
@@ -175,7 +172,7 @@ def _where(x, i):
 def shown(sess, x):
     """x with each list column as the text print() shows for it, format()'s."""
     from .listops import format_list
-    return RList([RVector("character", format_list(sess, sess.builtins["format"], FORMAT_CALL, c, []).data) if isinstance(c, RList)
+    return RList([RVector("character", format_list(sess, sess.builtins["format"], PLAIN, c, []).data) if isinstance(c, RList)
                   else c for c in x.data], x.attrs)
 
 

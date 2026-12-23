@@ -135,13 +135,13 @@
   {
    "id": "quantile-strings-type7",
    "status": 1,
-   "stderr": "Error in (1 - h) * qs[i] : non-numeric argument to binary operator\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stderr": "Error: non-numeric argument to binary operator\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "quantile-strings-probs",
    "status": 1,
-   "stderr": "Error in max(n - 1, 0) * probs : non-numeric argument to binary operator\nCalls: quantile -> quantile.default\nExecution halted\n",
+   "stderr": "Error: non-numeric argument to binary operator\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -183,7 +183,7 @@
   {
    "id": "median-strings-even",
    "status": 0,
-   "stderr": "Warning message:\nIn mean.default(sort(x, partial = half + 0L:1L)[half + 0L:1L]) :\n  argument is not numeric or logical: returning NA\n",
+   "stderr": "Warning message:\nargument is not numeric or logical: returning NA \n",
    "stdout": "[1] NA\n"
   },
   {
@@ -225,7 +225,7 @@
   {
    "id": "var-complex",
    "status": 0,
-   "stderr": "Warning message:\nIn var(c(0+1i, 2)) : imaginary parts discarded in coercion\nWarning message:\nIn var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) :\n  imaginary parts discarded in coercion\n",
+   "stderr": "Warning message:\nIn var(c(0+1i, 2)) : imaginary parts discarded in coercion\nWarning message:\nimaginary parts discarded in coercion \n",
    "stdout": "[1] 2\n[1] 1.414214\n"
   },
   {
@@ -243,25 +243,25 @@
   {
    "id": "sd-factor",
    "status": 1,
-   "stderr": "Error in var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) : \n  Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nCalls: sd -> var\nExecution halted\n",
+   "stderr": "Error: Calling var(x) on a factor x is defunct.\n  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "sd-strings",
    "status": 0,
-   "stderr": "Warning message:\nIn var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm) :\n  NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "[1] NA\n"
   },
   {
    "id": "var-na-rm-na",
    "status": 1,
-   "stderr": "Error in if (na.rm) \"na.or.complete\" else \"everything\" : \n  missing value where TRUE/FALSE needed\nCalls: var\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "sd-na-rm-na",
    "status": 1,
-   "stderr": "Error in if (na.rm) \"na.or.complete\" else \"everything\" : \n  missing value where TRUE/FALSE needed\nCalls: sd -> var\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -297,7 +297,7 @@
   {
    "id": "fivenum-strings",
    "status": 1,
-   "stderr": "Error in x[floor(d)] + x[ceiling(d)] : \n  non-numeric argument to binary operator\nCalls: fivenum\nExecution halted\n",
+   "stderr": "Error: non-numeric argument to binary operator\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -309,13 +309,13 @@
   {
    "id": "iqr-na",
    "status": 1,
-   "stderr": "Error in quantile.default(as.numeric(x), c(0.25, 0.75), na.rm = na.rm,  : \n  missing values and NaN's not allowed if 'na.rm' is FALSE\nCalls: IQR -> diff -> quantile -> quantile.default\nExecution halted\n",
+   "stderr": "Error: missing values and NaN's not allowed if 'na.rm' is FALSE\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "iqr-strings",
    "status": 1,
-   "stderr": "Error in quantile.default(as.numeric(x), c(0.25, 0.75), na.rm = na.rm,  : \n  missing values and NaN's not allowed if 'na.rm' is FALSE\nCalls: IQR -> diff -> quantile -> quantile.default\nIn addition: Warning message:\nIn quantile(as.numeric(x), c(0.25, 0.75), na.rm = na.rm, names = FALSE,  :\n  NAs introduced by coercion\nExecution halted\n",
+   "stderr": "Error: missing values and NaN's not allowed if 'na.rm' is FALSE\nIn addition: Warning message:\nNAs introduced by coercion \nExecution halted\n",
    "stdout": ""
   },
   {
@@ -423,7 +423,7 @@
   {
    "id": "quantile-digits-infinite",
    "status": 0,
-   "stderr": "Warning message:\nIn formatC(x, format = \"fg\", width = 1, digits = digits) :\n  'digits' reduced to 50\n",
+   "stderr": "Warning message:\n'digits' reduced to 50 \n",
    "stdout": "  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n"
   },
   {

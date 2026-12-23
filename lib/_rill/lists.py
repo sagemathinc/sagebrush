@@ -9,17 +9,20 @@ Nested lists can be as deep as the evaluator nests calls (options(expressions)),
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
 
-import math
-
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, unmatched
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
 
 def names_of(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
+
+
+# (classes whose lists R reads with a plain list's $ and [[ (no methods of their own), and prints as a plain list
+# followed by attr(,"class"): simple.list (R.version, version) and histogram (hist()'s value), R 4.5.3)
+PLAIN_CLASSES = (["simple.list"], ["histogram"])
 
 
 def plain(v):
@@ -30,11 +33,12 @@ def plain(v):
 
 
 def _only_names(v, what, simple_list=False):
-    """Refused unless v has no attributes but names; with simple_list, R's simple.list class (R.version, version) is
-    accepted too, as is warnings(): their $ and [[ extract a plain list element."""
+    """Refused unless v has no attributes but names; with simple_list, R's classes in PLAIN_CLASSES are accepted
+    too: their $ and [[ are a plain list's, an element with no class of its own; so is warnings()'s value, whose
+    $ and [[ extract a plain list element."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
-        if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["simple.list"]:
+        if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) in PLAIN_CLASSES:
             return
         if simple_list and cls is not None and list(cls.data) == ["warnings"]:
             return
@@ -113,64 +117,30 @@ def double_bracket(sess, call, args):
         raise NotSupported("[[ on this kind of value")
     if isinstance(i, RList):
         raise RError("invalid subscript type 'list'", call)
-    if not isinstance(i, RVector) or not i.data:
-        raise NotSupported("[[ with this subscript")
-    if len(i.data) > 1:
-        # (several subscripts: R's recursive indexing on a list, an error on an atomic vector; refused until a case
-        # needs them)
-        raise NotSupported("[[ with several subscripts")
+    x = unmatched(x)
     is_list = isinstance(x, RList)
     from .frames import double_bracket_df, is_df
     if is_df(x):
+        if not isinstance(i, RVector) or not i.data:
+            raise NotSupported("[[ with this subscript")
+        if len(i.data) > 1:
+            raise NotSupported("[[ with several subscripts")
         return double_bracket_df(x, i, call, exact)
     if is_list:
-        cls = x.attrs.get("class") if x.attrs else None
-        # (eigen()'s list has no [[ method of its own: its element comes out plain, R 4.5.3)
-        if not (cls is not None and set(x.attrs) == {"names", "class"} and list(cls.data) == ["eigen"]):
-            _only_names(x, "[[", simple_list=True)
-    elif x.attrs and set(x.attrs) != {"names"}:
-        # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
-        # plain, R 4.5.3)
-        cls = x.attrs.get("class")
-        if cls is not None and cls.data[-1] == "difftime" and "dim" not in x.attrs:
-            from .dates import _unclassed
-            x = _unclassed(x)
-        elif not (set(x.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["summaryDefault", "table"]):
-            raise NotSupported("[[ on a vector with attributes other than names")
-    n = len(x.data)
-    e = i.data[0]
-    if i.type == "logical" and e is None:
-        # (a bare NA: NULL from a list, an error from an atomic vector, R 4.5.3)
-        if is_list:
-            return NULL
-        raise RError("subscript out of bounds", call)
-    if i.type in ("integer", "double"):
-        if e is None or (i.type == "double" and e != e):
-            if is_list:
-                return NULL
-            raise RError("subscript out of bounds", call)
-        if i.type == "double" and math.isinf(e):
-            raise NotSupported("[[ with an infinite subscript")
-        k = int(e)  # (toward zero: 1.9 is 1)
-        if k < 0:
-            raise NotSupported("[[ with a negative subscript")
-        if k == 0:
-            where = "integerOneIndex" if i.type == "integer" else "get1index <real>"
-            raise RError("attempt to select less than one element in %s" % where, call)
-        if k > n:
-            raise RError("subscript out of bounds", call)
-        return _element(x, k - 1)
-    if i.type == "character":
-        if e is None:
-            raise NotSupported("[[ with an NA name")
-        names = names_of(x)
-        pos = _match_name(names.data if names is not None else [], e, exact)
-        if pos is None:
-            if is_list:
-                return NULL
-            raise RError("subscript out of bounds", call)
-        return _element(x, pos)
-    raise NotSupported("[[ with a %s subscript" % i.type)
+        plain = not x.attrs or set(x.attrs) == {"names"}
+    else:
+        plain = not x.attrs or set(x.attrs) <= {"names", "dim", "dimnames"} and len(x.attrs) == ("names" in x.attrs)
+    if plain and type(i) is RVector and len(i.data) == 1 and i.data[0] is not None:
+        e = i.data[0]
+        if i.type in ("integer", "double"):
+            if 1 <= e <= len(x.data):
+                return _element(x, int(e) - 1)
+        elif i.type == "character" and x.attrs:
+            pos = _match_name(x.attrs["names"].data, e, exact)
+            if pos is not None:
+                return _element(x, pos)
+    from .rare import element
+    return element(x, i, call, exact)
 
 
 def _call_part(x, i, call):
@@ -322,6 +292,7 @@ def _leaves(x):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
+        v = unmatched(v)
         if not plain(v):
             raise NotSupported("unlist() of a vector with attributes other than names")
         if names_of(v) is not None:

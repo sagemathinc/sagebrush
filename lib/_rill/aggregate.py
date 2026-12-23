@@ -31,7 +31,7 @@ grouping variables (the `~ 1` form) or without response columns.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, Shortened, force_arg
+from .eval import PLAIN, LazyArg, NotSupported, RError, Shortened, force_arg
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
 # unlist()'s order of types: a column's results take the highest
@@ -153,10 +153,9 @@ def aggregate(sess, call, args):
         return _data_frame(sess, path, list(x.attrs["names"].data), list(x.data), nrow_of(x), got, extra)
     f = _factors()
     if isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or f.is_factor(x)):
-        # (aggregate.default: aggregate.data.frame(as.data.frame(x), ...), x's names dropped)
+        # (aggregate.default: as aggregate.data.frame of x as one column, x's names dropped)
         got, extra = _matched(call, rest, _sig("x", "by", "FUN", "...", "simplify", "drop"), "aggregate.data.frame")
-        head = Lang(sym("aggregate.data.frame"), [(None, Lang(sym("as.data.frame"), [(None, sym("x"))])),
-                                                  (None, sym("..."))])
+        head = PLAIN
         attrs = {k: a for k, a in x.attrs.items() if k != "names"} if x.attrs else None
         col = RVector(x.type, x.data, attrs or None)
         return _data_frame(sess, _Path("aggregate.default", head), ["x"], [col], len(x.data), got, extra)
@@ -195,9 +194,7 @@ def _fun_name(sess, path, v, forced):
             # that binding, so mean <- 3; FUN = mean is still mean, R 4.5.3; through the formula method the name
             # match.fun looks up is FUN itself, which isn't found)
             if path.method == "aggregate.formula":
-                get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
-                                        ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
-                raise _error("object 'FUN' of mode 'function' was not found", get, path.frames("match.fun", "get"))
+                raise _error("object 'FUN' of mode 'function' was not found", PLAIN, path.frames("match.fun", "get"))
             if path.method == "aggregate.data.frame":
                 target = _bound_function(sess, v.expr.name)
                 if isinstance(target, RClosure):
@@ -206,9 +203,7 @@ def _fun_name(sess, path, v, forced):
                 if target is None and name not in sess.builtins and not _later(name):
                     # (no function of that name anywhere: match.fun's get() error, an R error tryCatch catches,
                     # before any term of a formula runs, R 4.5.3: fun <- 3; FUN = fun)
-                    get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
-                                            ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
-                    raise _error("object '%s' of mode 'function' was not found" % name, get,
+                    raise _error("object '%s' of mode 'function' was not found" % name, PLAIN,
                                  path.frames("match.fun", "get"))
             else:
                 # (through the default method R looks the name up from its own namespace: base's first)
@@ -226,7 +221,7 @@ def _fun_name(sess, path, v, forced):
             if text is None:
                 raise NotSupported("aggregate(FUN =) of this kind of value")
             raise _error("'%s' is not a function, character or symbol" % text,
-                         Lang(sym("match.fun"), [(None, sym("FUN"))]), path.frames("match.fun"))
+                         PLAIN, path.frames("match.fun"))
         name = val.data[0]
         if path.method == "aggregate.data.frame":
             # (called on a data frame directly, R's match.fun looks the name up from the caller: a binding there
@@ -248,9 +243,7 @@ def _fun_name(sess, path, v, forced):
         if name not in sess.builtins:
             if _later(name):
                 raise NotSupported('aggregate(FUN = "%s")' % name)
-            get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
-                                    ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
-            raise _error("object '%s' of mode 'function' was not found" % name, get, path.frames("match.fun", "get"))
+            raise _error("object '%s' of mode 'function' was not found" % name, PLAIN, path.frames("match.fun", "get"))
     if name in _LANGUAGE or name in _OPERANDS:
         raise NotSupported("aggregate(FUN = %s)" % name)
     return name
@@ -497,12 +490,10 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
 
 def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held):
     from .base import coerce_elt
-    from .eval import _named
+    from .eval import _named, plain_error, settled
     if name == "warning":
         from .warnings import warning
-        from .values import call
-        parent = Lang(sym("lapply"), [("X", call("unname", call("split", sym("e"), sym("grp")))),
-                                       ("FUN", sym("FUN")), (None, sym("..."))])
+        parent = PLAIN
     columns = []
     for col in xcols:
         attrs = {a: col.attrs[a] for a in ("levels", "class")} if _factors().is_factor(col) else None
@@ -515,8 +506,11 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
                 if name == "warning":
                     r = warning(sess, as_call, actual, parent=parent)
                 else:
-                    r = sess._apply(f, as_call, actual)
+                    r = settled(sess._apply(f, as_call, actual))
             except RError as err:
+                if name == "stop":
+                    # (under a call R's own code makes)
+                    raise plain_error(err.message)
                 if err.call is as_call or err.call is None:
                     err.call = fun_call
                 if err.frames:
@@ -631,9 +625,8 @@ def _formula_method(sess, call, x, rest):
         data = force_arg(sess, data_arg) if data_arg is not MISSING else NULL
     except RError as err:
         if err.call is None and err.frames is None:
-            # (R evaluates data as eval(m$data, parent.frame()))
-            err.call = Lang(sym("eval"), [(None, Lang(sym("$"), [(None, sym("m")), (None, sym("data"))])),
-                                          (None, Lang(sym("parent.frame"), []))])
+            # (R names a call of its own code)
+            err.call = PLAIN
             err.frames = ["aggregate", "aggregate.formula", "eval", "eval"]
         raise
     if data is not NULL and not is_df(data):
@@ -699,8 +692,7 @@ def _formula_method(sess, call, x, rest):
         if first is None:
             first = len(v.data)
         elif len(v.data) != first:
-            mf = [("formula", call.args[0][1])] + ([("data", data_arg.expr)] if isinstance(data_arg, LazyArg) else [])
-            raise _error("variable lengths differ (found for '%s')" % label(e), Lang(sym("model.frame.default"), mf),
+            raise _error("variable lengths differ (found for '%s')" % label(e), PLAIN,
                          [Shortened("aggregate ... aggregate.formula"), "eval", "eval", "<Anonymous>", "model.frame.default"])
         values.append(v)
     n = first
@@ -729,9 +721,7 @@ def _formula_method(sess, call, x, rest):
                 held = copies.nbytes
             keep = None
     if not n:
-        mf1 = Lang(sym("["), [(None, sym("mf")), (None, Lang(sym("-"), [(None, RVector("integer", [1]))]))])
-        raise _error("no rows to aggregate", Lang(sym("aggregate.data.frame"), [
-            (None, sym("lhs")), (None, mf1), ("FUN", sym("FUN")), (None, sym("..."))]),
+        raise _error("no rows to aggregate", PLAIN,
             ["aggregate", "aggregate.formula", "aggregate.data.frame"])
     path = _Path("aggregate.formula", head)
     name = _fun(sess, path, got.get("FUN", MISSING))

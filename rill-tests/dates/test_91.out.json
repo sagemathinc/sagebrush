@@ -15,7 +15,7 @@
   {
    "id": "list-beside-a-date-string",
    "status": 0,
-   "stderr": "Warning message:\nIn NextMethod(.Generic) : NAs introduced by coercion\n",
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "[1] NA\n"
   },
   {
@@ -27,7 +27,7 @@
   {
    "id": "ifelse-null-branch",
    "status": 1,
-   "stderr": "Error in ans[ypos] <- rep(yes, length.out = len)[ypos] : \n  replacement has length zero\nCalls: ifelse\nIn addition: Warning message:\nIn rep(yes, length.out = len) : 'x' is NULL so the result will be NULL\nExecution halted\n",
+   "stderr": "Error: replacement has length zero\nIn addition: Warning message:\n'x' is NULL so the result will be NULL \nExecution halted\n",
    "stdout": ""
   },
   {
@@ -39,7 +39,7 @@
   {
    "id": "joined-onto-a-date",
    "status": 1,
-   "stderr": "Error in as.Date.default(e) : \n  do not know how to convert 'e' to class “Date”\nCalls: c ... unlist -> lapply -> FUN -> as.Date -> as.Date.default\nExecution halted\n",
+   "stderr": "Error: do not know how to convert 'e' to class “Date”\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -69,7 +69,7 @@
   {
    "id": "date-element-from-a-duration",
    "status": 1,
-   "stderr": "Error in as.Date.default(value) : \n  do not know how to convert 'value' to class “Date”\nCalls: [<- -> [<-.Date -> as.Date -> as.Date.default\nExecution halted\n",
+   "stderr": "Error: do not know how to convert 'value' to class “Date”\nExecution halted\n",
    "stdout": ""
   },
   {

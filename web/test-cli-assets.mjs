@@ -38,7 +38,7 @@ const APP_ONLY = ["sagebrush-selftest.js", "sagebrush-desktop.js"];
 // (and the 3D view's hooks, fetched only on the hosts web/build.ts lists for them, never the CLI's 127.0.0.1)
 // (and the Files panel's PDF preview, the chunk PDF.js is in: the CLI doesn't carry it yet (its size), so a PDF's
 // preview there says it can't be shown)
-const SITE_ONLY = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm", "sagebrush-remote-terminal.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js"];
+const SITE_ONLY = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm", "sagebrush-remote-terminal.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-space3d.js", "sagebrush-e2e.js", "sagebrush-cloud.js"];
 // (and the math frame's KaTeX, #4884: the page names output-shell-math.js and .css (web/build.ts __SB_OUTPUT_MATH__), but
 // the CLI keeps a remote kernel's math as its text (its bundle's size gate, #4862), so it doesn't carry them: each must
 // be 404 here, and found in the page, so one the CLI starts serving, or a new one, can't go unnoticed)
@@ -74,7 +74,7 @@ try {
   // every sagebrush-*.js and output-shell-*.js or .css the page names, KaTeX's stylesheet, the notices
   const names = [...new Set(page.match(/(?:sagebrush-[a-z0-9]+\.js|output-shell-[a-z0-9-]+\.(?:js|css))\b/g) ?? [])].filter((n) => !["sagebrush-worker.js", "sagebrush-notebook.js"].includes(n));
   // (and the files the page names only through its code, lazily: the export's chunk and its worker, whose hyphenated
-  // name the pattern above can't catch (grader's N-1 on E1); each must be served; and the terminal on your computer's
+  // name the pattern above can't catch (the test review's N-1 on E1); each must be served; and the terminal on your computer's
   // chunk, T-3, site-only below: named here so its 404 is checked; and the examples gallery's panel, the sidecar's since
   // #18145)
   for (const f of ["sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-remote-terminal.js", "sagebrush-examples-panel.js"]) if (!names.includes(f)) names.push(f);

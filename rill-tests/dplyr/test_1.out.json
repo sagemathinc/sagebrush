@@ -267,7 +267,7 @@
   {
    "id": "error-filter-top-level",
    "status": 1,
-   "stderr": "Error in `filter()`:\nℹ In argument: `nosuch > 1`.\nCaused by error:\n! object 'nosuch' not found\nBacktrace:\n     ▆\n  1. ├─dplyr::filter(data.frame(x = 1), nosuch > 1)\n  2. ├─dplyr:::filter.data.frame(data.frame(x = 1), nosuch > 1)\n  3. │ └─dplyr:::filter_impl(...)\n  4. │   └─dplyr:::filter_rows(...)\n  5. │     └─dplyr:::filter_eval(...)\n  6. │       ├─base::withCallingHandlers(...)\n  7. │       └─mask$eval_all_filter(dots_expanded, invert, env_filter)\n  8. │         └─dplyr (local) eval()\n  9. └─base::.handleSimpleError(...)\n 10.   └─dplyr (local) h(simpleError(msg, call))\n 11.     └─rlang::abort(message, class = error_class, parent = parent, call = error_call)\nExecution halted\n",
+   "stderr": "Error in `filter()`:\nℹ In argument: `nosuch > 1`.\nCaused by error:\n! object 'nosuch' not found\nExecution halted\n",
    "stdout": ""
   },
   {

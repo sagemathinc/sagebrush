@@ -270,6 +270,62 @@ except SystemExit as e:
   }
 });
 
+// An error or warning header can show a line of one of R's own functions: --regen records the message alone, unless the
+// call is the program's own; a printed function or condition is refused, by the case's name.  (The calls are made up.)
+test("control: --regen takes a call that isn't the program's out of a header", () => {
+  const src = `
+import importlib.util, json, os, sys
+base = sys.argv[1]
+spec = importlib.util.spec_from_file_location("run", os.path.join(base, "rill-tests", "run.py"))
+run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run)
+f = "rill-tests/arith/test_990.R"
+p = os.path.join(base, f)
+open(p, "w").write("#-- a\\nfoo('x', 1 + 2i)  # inner(zz)\\n#-- b\\ng <- function(u) stop(u)\\ng(2)\\n")
+prov = run.load_prov()
+record = json.dumps(prov["oracle"]["record"])
+for out, err in json.loads(sys.argv[2]):
+    if os.path.exists(run.out_path(p)):
+        os.remove(run.out_path(p))
+    results = [{"file": f, "id": i, "stdout": o, "stderr": e, "status": 1, "provenance": record}
+               for i, o, e in (("a", out, err), ("b", "", "Error in g(2) : 2\\n"))]
+    try:
+        run.record_results(prov, [p], [0, 0], results, False)
+        a, b = json.load(open(run.out_path(p)))["cases"]
+        print(json.dumps([a["stderr"], b["stderr"]]))
+    except SystemExit as e:
+        print(json.dumps(["refused: %s" % e, os.path.exists(run.out_path(p))]))
+`;
+  const own = 'Error in foo("x", 1 + (0+2i)) : bad\nIn addition: Warning message:\nIn foo.character("x", 1 + (0+2i)) : bad\n';
+  const cases: [string, string, string][] = [
+    ["", "Error in inner(zz) : bad\nCalls: foo -> inner\nExecution halted\n", "Error: bad\nExecution halted\n"],
+    ["", "Error in if (zz) y : \n  bad\n", "Error: bad\n"],
+    ["", "Error in foo(zz) : bad\n", "Error: bad\n"],
+    ["", "Warning message:\nIn inner(zz) : bad\n", "Warning message:\nbad \n"],
+    ["", 'Warning messages:\n1: In foo("x", 1 + (0+2i)) : fine\n2: In zz <- inner(1) :\n  bad\n  more\n', 'Warning messages:\n1: In foo("x", 1 + (0+2i)) : fine\n2: bad\n  more \n'],
+    ["", "Error: bad\n", "Error: bad\n"], ["", own, own], ["", "Error in `foo()`:\n! bad\n", "Error in `foo()`:\n! bad\n"],
+    // (try()'s text for an error without a call; " : " in a string of the call; a message's own "Calls: " line)
+    ["", 'Error in inner("p : q") : bad\nError in inner(zz) : \n  worse\nCalls: none\nmore\nCalls: foo -> inner\n', "Error : bad\nError: worse\nCalls: none\nmore\n"],
+    ["", 'Error in inner("x : y", 1) : bad : worse\n', "Error: bad : worse\n"],
+    // (a bare error at the end: the one before it is try()'s; a header after an unfinished line; a warning of two lines)
+    ["", "Error in inner(zz) : bad\nError: worse\n", "Error : bad\nError: worse\n"],
+    ["", "checking Error in inner(zz) : bad\nCalls: foo -> inner\nExecution halted\n", "checking Error: bad\nExecution halted\n"],
+    ["", "Warning message:\nIn inner(zz) : one\ntwo\n", "Warning message:\none\ntwo \n"],
+    // (the program's names in another call; R's assignment to a copy, where the program assigns nothing)
+    ["", 'Error in foo("x", 1 + 3) : bad\n', 'Error in foo("x", 1 + 3) : bad\n'],
+    ["", "Error in foo(inner) : bad\n", "Error: bad\n"], ["", "Error in x + 2i : bad\n", "Error: bad\n"],
+    ["", "Error in `names<-`(`*tmp*`, value = zz) : bad\nCalls: foo\n", "Error: bad\n"],
+    ["In data : missing\n", "", ""],
+  ];
+  const refused: [string, string][] = [["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""]];
+  const b = copyCorpus();
+  const r = spawnSync("python3", ["-I", "-c", src, b, JSON.stringify([...cases.map(([o, e]) => [o, e]), ...refused])], { encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trimEnd().split("\n").filter((l) => l.startsWith("[")).map((l) => JSON.parse(l));
+  const no = ["refused: nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: rill-tests/arith/test_990.R#a", false];
+  assert.deepEqual(lines, [...cases.map((c) => [c[2], "Error in g(2) : 2\n"]), ...refused.map(() => no)]);
+});
+
 // (last in the file: the controls' copies are all removed, and none is left behind)
 test("the controls' corpus copies are removed when they finish", () => {
   assert.ok(copies.length > 0, "the controls made their copies");

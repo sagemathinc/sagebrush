@@ -33,13 +33,13 @@
   {
    "id": "outer-dots-operator",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : operator needs one or two arguments\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: operator needs one or two arguments\nExecution halted\n",
    "stdout": "forced"
   },
   {
    "id": "outer-dots-colon",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : 3 arguments passed to ':' which requires 2\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: 3 arguments passed to ':' which requires 2\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -57,25 +57,25 @@
   {
    "id": "outer-fun-unknown",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuchfn' of mode 'function' was not found\nCalls: outer -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'nosuchfn' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-fun-number",
    "status": 1,
-   "stderr": "Error in match.fun(FUN) : '3' is not a function, character or symbol\nCalls: outer -> match.fun\nExecution halted\n",
+   "stderr": "Error: '3' is not a function, character or symbol\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-fun-na",
    "status": 1,
-   "stderr": "Error in if (is.character(FUN) && FUN == \"*\") { : \n  missing value where TRUE/FALSE needed\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-fun-length-mismatch",
    "status": 1,
-   "stderr": "Error in dim(robj) <- c(dX, dY) : \n  dims [product 4] do not match the length of object [1]\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: dims [product 4] do not match the length of object [1]\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -87,19 +87,19 @@
   {
    "id": "outer-null-star-error",
    "status": 1,
-   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: requires numeric/complex matrix/vector arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-null-y-star",
    "status": 1,
-   "stderr": "Error in dim(robj) <- c(dX, dY) : \n  dims [product 0] do not match the length of object [4]\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: dims [product 0] do not match the length of object [4]\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-factor",
    "status": 0,
-   "stderr": "Warning message:\nIn Ops.factor(X, Y, ...) : ‘+’ not meaningful for factors\n",
+   "stderr": "Warning message:\n‘+’ not meaningful for factors \n",
    "stdout": "     [,1]\n[1,]   NA\n"
   },
   {
@@ -129,13 +129,13 @@
   {
    "id": "outer-warning-attribution",
    "status": 0,
-   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\n",
+   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \n",
    "stdout": "     [,1]\n[1,]    0\n"
   },
   {
    "id": "outer-inf-power-warning",
    "status": 0,
-   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\n",
+   "stderr": "Warning message:\nprobable complete loss of accuracy in modulus \n",
    "stdout": "     [,1]\n[1,]  Inf\n"
   },
   {
@@ -231,7 +231,7 @@
   {
    "id": "outer-fun-lookup-before-dots",
    "status": 1,
-   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nosuch' of mode 'function' was not found\nCalls: outer -> match.fun -> get\nExecution halted\n",
+   "stderr": "Error: object 'nosuch' of mode 'function' was not found\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -243,13 +243,13 @@
   {
    "id": "outer-unused-argument",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : unused argument (foo = 3)\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: unused argument (foo = 3)\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-unused-argument-value",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : unused argument (foo = NULL)\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: unused argument (foo = NULL)\nExecution halted\n",
    "stdout": "x"
   },
   {
@@ -261,19 +261,19 @@
   {
    "id": "outer-closure-frame",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : invalid 'length.out' value\nCalls: outer -> FUN\nExecution halted\n",
+   "stderr": "Error: invalid 'length.out' value\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-op-frame",
    "status": 1,
-   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: %o% -> outer\nExecution halted\n",
+   "stderr": "Error: requires numeric/complex matrix/vector arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "outer-null-result",
    "status": 1,
-   "stderr": "Error in dim(robj) <- c(dX, dY) : attempt to set an attribute on NULL\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: attempt to set an attribute on NULL\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -285,7 +285,7 @@
   {
    "id": "factor-malformed-print",
    "status": 1,
-   "stderr": "Error in as.character.factor(x) : malformed factor\nCalls: <Anonymous> ... print.factor -> as.character -> as.character.factor\nIn addition: Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nExecution halted\n",
+   "stderr": "Error: malformed factor\nIn addition: Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nExecution halted\n",
    "stdout": ""
   },
   {

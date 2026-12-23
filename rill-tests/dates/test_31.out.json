@@ -75,19 +75,19 @@
   {
    "id": "difftime-as-numeric-null-unit",
    "status": 1,
-   "stderr": "Error in if (units != \"auto\") units(x) <- units : \n  argument is of length zero\nCalls: as.numeric -> as.double.difftime\nExecution halted\n",
+   "stderr": "Error: argument is of length zero\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "difftime-as-numeric-na-unit",
    "status": 1,
-   "stderr": "Error in if (units != \"auto\") units(x) <- units : \n  missing value where TRUE/FALSE needed\nCalls: as.numeric -> as.double.difftime\nExecution halted\n",
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "difftime-as-numeric-two-units",
    "status": 1,
-   "stderr": "Error in if (units != \"auto\") units(x) <- units : \n  the condition has length > 1\nCalls: as.numeric -> as.double.difftime\nExecution halted\n",
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -129,13 +129,13 @@
   {
    "id": "difftime-max-number",
    "status": 1,
-   "stderr": "Error in units == units[1L] : \n  comparison of these types is not implemented\nCalls: Summary.difftime\nExecution halted\n",
+   "stderr": "Error: comparison of these types is not implemented\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "difftime-sum-null",
    "status": 1,
-   "stderr": "Error in units == units[1L] : \n  comparison of these types is not implemented\nCalls: f -> Summary.difftime\nExecution halted\n",
+   "stderr": "Error: comparison of these types is not implemented\nExecution halted\n",
    "stdout": ""
   },
   {

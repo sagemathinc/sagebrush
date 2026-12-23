@@ -27,7 +27,7 @@ import math
 
 from . import mem
 from .access import _positions, names_or_1d
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class, sym
 
 ORDER = ("logical", "integer", "double", "complex", "character", "list")
@@ -186,18 +186,17 @@ def _assign_empty(x, i, v, call):
 
 
 def _method_context(x, double):
-    """The call and frames R names an error or recycling warning by from inside x's `[<-` method (R 4.5.3:
-    "Error in x[...] <- m", "Calls: [<- -> [<-.factor"), or None where R's default runs."""
+    """The call (none shown: one of R's own code) and frames of an error or recycling warning from inside x's `[<-`
+    method, or None where R's default runs."""
     if has_class(x, "factor"):
         g = "[[" if double else "["
-        inner = Lang(sym("<-"), [(None, Lang(sym(g), [(None, sym("x")), (None, sym("..."))])), (None, sym("m"))])
-        return inner, [g + "<-", g + "<-.factor"]
+        return PLAIN, [g + "<-", g + "<-.factor"]
     if double:
         return None
     if has_class(x, "Date"):
-        return Lang(sym("NextMethod"), [(None, sym(".Generic"))]), ["[<-", "[<-.Date", ".Date", "NextMethod"]
+        return PLAIN, ["[<-", "[<-.Date", ".Date", "NextMethod"]
     if has_class(x, "difftime"):
-        return Lang(sym("NextMethod"), [(None, RVector("character", ["[<-"]))]), ["[<-", "[<-.difftime", "NextMethod"]
+        return PLAIN, ["[<-", "[<-.difftime", "NextMethod"]
     return None
 
 
