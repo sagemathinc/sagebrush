@@ -47,7 +47,7 @@ async function start(extra = {}) {
       name: "store", modules: true, script, compatibilityDate: "2026-10-01",
       r2Buckets: ["BUCKET"],
       durableObjects: { LEDGER: { className: "VolumeLedger", useSQLite: true } },
-      bindings: { STORE_KEY, ADMIN_KEY: ADMIN, OPEN_CREATE: "1", QUOTA_BYTES: "1000", QUOTA_OBJECTS: "100", ...extra },
+      bindings: { STORE_KEY, ADMIN_KEY: ADMIN, OPEN_CREATE: "1", QUOTA_BYTES: "1000", QUOTA_OBJECTS: "100", BUCKET_JURISDICTIONS: { sb: "none" }, ...extra },
     }],
   }));
   B = (await mf.ready).origin;
@@ -329,7 +329,10 @@ try {
     const h = await call(B + "/v1/health");
     ok(h.status === 500, "(alarm) with LEDGER_TEST_GRACE_MS set, the Worker answers 500 to every request", h.status);
     const v = { volume: "v_alarmtest" };
+    // (its place, as the store records it when a volume is made)
+    await (await mf.getR2Bucket("BUCKET", "store")).put("_sb/places/v_alarmtest.json", JSON.stringify({ ...v, bucket: "sb", jurisdiction: "none" }));
     const L = await ledgerOf(v.volume);
+    await L.claim("none");
     const key = `vols/${v.volume}/repo/data/al/lost`;
     const res = await L.reserve({ bucket: "sb", key, bytes: 64, epoch: 0, limits: { bytes: 1000, objects: 100 } });
     ok(res.ok && (await L.alarmAt()) !== null, "(alarm) a reservation leaves the ledger's alarm set", await L.alarmAt());
