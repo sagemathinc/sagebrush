@@ -637,6 +637,25 @@ class FFMatrixMethods:
         """
         return self.transpose().right_kernel_matrix(basis)
 
+    def subs(self, *args, **kwds):
+        """The matrix with subs of each entry.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; A = matrix([[1, x], [y, 1]]); A.subs(x=2), A.subs(x=2).base_ring() is R, A.subs(x=1/y)[0, 1]
+            (
+            [1 2]
+            [y 1], True, 1/y
+            )
+        """
+        rows = [[e.subs(*args, **kwds) if hasattr(e, "subs") else e for e in r] for r in self._rows]
+        try:
+            return FFMatrix(self._base, [[self._base(e) for e in r] for r in rows], self._ncols)
+        except (TypeError, ValueError):
+            return _sa().matrix(rows)
+
+    substitute = subs
+
     def adjugate(self):
         """The adjugate (classical adjoint): adj(A) A = A adj(A) = det(A) I.
         By Cayley-Hamilton: with charpoly x^n + c_{n-1} x^{n-1} + ... + c_0,
@@ -653,7 +672,11 @@ class FFMatrixMethods:
             raise ValueError("must be a square matrix")
         if n == 0:
             return FFMatrix(self._base, [], 0)
-        c = self.charpoly().list()
+        if _prime_poly(self._base) or _qq_mpoly(self._base):
+            from _sage_ffmat_poly import _poly_charpoly
+            c = _poly_charpoly(self)[::-1]
+        else:
+            c = self.charpoly().list()
         one, zero = self._base.one(), self._base.zero()
         # Horner: P = A^(n-1) + c_{n-1} A^(n-2) + ... + c_1 I
         I = FFMatrix(self._base, [[one if i == j else zero for j in range(n)] for i in range(n)], n)

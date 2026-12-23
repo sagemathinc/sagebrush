@@ -949,6 +949,9 @@ def _vector_pushout(R, S):
             return _sa().SR
     if _poly_base(R) or _poly_base(S):
         return _common_field(R, S)
+    P = _wider(R, S)
+    if P is not None:
+        return P
     a, b = _ring_class(R), _ring_class(S)
     if a is None or b is None:
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
@@ -1463,6 +1466,13 @@ def _entries_ring(M):
     return _rows_ring(M._base, M._rows)
 
 
+def _wider(P, Q):
+    """The one of two rings that is the other, or its field of fractions; None for unrelated ones."""
+    for A, B in ((P, Q), (Q, P)):
+        if A == B or type(A).__name__ == "_FractionField" and A.ring() == B:
+            return A
+
+
 def _rows_ring(R, rows):
     if R is not _sa().SR:
         return R
@@ -1475,9 +1485,9 @@ def _rows_ring(R, rows):
     for r in rows:
         for x in r:
             if getattr(x, "_sb_ring_element", False):
-                if P is not None and x.parent() != P:
+                P = x.parent() if P is None else _wider(P, x.parent())
+                if P is None:
                     return R
-                P = x.parent()
             elif not isinstance(x, (int, _F)):
                 return R
     return R if P is None else P
@@ -3333,6 +3343,9 @@ class FFMatrix:
         if _numpy_solve_field(self._base):
             import _sage_rdf
             return _sage_rdf._inverse(self)
+        if _qq_mpoly(self._base):
+            from _sage_ffmat_poly import _mpoly_inverse
+            return _mpoly_inverse(self, self._base)
         _admit_size(self._base, n, n, 3)
         x = _mp(self, "inverse") if _mp_solve_field(self._base) else None
         if x is not None:
@@ -3365,6 +3378,8 @@ class FFMatrix:
     def _kernel_basis(self):
         """A basis of {x : self x = 0} (echelonized), as lists."""
         r, c, base = self.nrows(), self._ncols, self._base
+        if (_prime_poly(base) or _qq_mpoly(base)) and c <= r and self.rank() == c:
+            return []
         B = _ech_bin(base, r, c)
         p = B._ech_bin_route(base, r, c, True, B._ech_kernel_out(r, c), lambda n: B._ech_kernel_out(n, n)) if B else None
         box = B._ech_bin_call(self._rows, base, r, c, p, True) if p else None
@@ -3556,7 +3571,12 @@ class FFMatrix:
             if _prime_poly(self._base):
                 return _poly_solve_right(self, b, check)
         if _qq_mpoly(self._base):
-            raise NotImplementedError("solve_right over %r is not available in sagebrush yet" % self._base)
+            from _sage_ffmat_poly import _mpoly_solve
+            X = _mpoly_solve(self, b, check) if isinstance(b, (FFMatrix, Matrix)) or _vec_base(b) is not None else None
+            if X is not None:
+                return X
+            F = self._base.fraction_field()
+            return FFMatrix(F, [[F(x) for x in r] for r in self._rows], self._ncols).solve_right(b, check)
         S = b.base_ring() if isinstance(b, (FFMatrix, Matrix)) else _vec_base(b)
         # (the right-hand side's size first, as Sage: zip dropped equations,
         # so a short b was solved as if the missing entries did not exist)
@@ -5276,7 +5296,7 @@ _MORE_MATRIX = frozenset([
     "_uncoerced", "_eigen_roots", "is_diagonalizable", "diagonalization", "_pivot_kernel",
     "_solve_right_complex", "solve_left", "minpoly", "multiplicative_order", "_rdivide",
     "_eigenspaces", "_jordan_chains", "_invariant_factors", "_square_for",
-    "apply_map", "dense_matrix", "dict", "is_mutable",
+    "apply_map", "dense_matrix", "dict", "is_mutable", "subs", "substitute",
 ])
 _MORE_SPACE = frozenset([
     "intersection", "is_subspace", "is_submodule", "subspace_with_basis", "span_of_basis", "echelonized_basis",

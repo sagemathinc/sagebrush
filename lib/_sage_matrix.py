@@ -2464,6 +2464,12 @@ class Matrix:
 
     det = determinant
 
+    def _mpolys(self):
+        """The ring K[x, y, ...] of the entries, kept over SR, else None."""
+        if any(type(x).__name__ in ("MPolynomial", "MFraction") for r in self._rows for x in r):
+            from _sage_ffmat_poly import _mpoly_lines
+            return _mpoly_lines(self)
+
     def _rref(self):
         from _sagebrush_lib import linalg
         return linalg.rref(self._rows)
@@ -2479,6 +2485,10 @@ class Matrix:
         if not self._rows or not self._rows[0]:
             return 0
         if self._base is _sa().SR:
+            R = self._mpolys()
+            if R is not None:
+                from _sage_ffmat_poly import _mpoly_echelons
+                return _mpoly_echelons(self, R, "rank")
             import _sage_matrix_sr
             return _sage_matrix_sr.rank(self)
         from _sagebrush_lib import linalg
@@ -2493,6 +2503,10 @@ class Matrix:
             (0, 1)
         """
         if self._base is _sa().SR:
+            R = self._mpolys()
+            if R is not None:
+                from _sage_ffmat_poly import _mpoly_echelons
+                return _mpoly_echelons(self, R, "pivots")
             import _sage_matrix_sr
             return _sage_matrix_sr.pivots(self)
         return tuple(self._rref()[1])
@@ -2511,6 +2525,10 @@ class Matrix:
         if not self.is_square():
             raise ArithmeticError("self must be a square matrix")
         if self._base is _sa().SR:
+            R = self._mpolys()
+            if R is not None:
+                from _sage_ffmat_poly import _mpoly_inverse
+                return _mpoly_inverse(self, R)
             import _sage_matrix_sr
             return _sage_matrix_sr.inverse(self)
         from _sagebrush_lib import linalg
@@ -2717,6 +2735,10 @@ class Matrix:
         d = self.det()
         if self._base is _sa().ZZ:
             return d in (1, -1)
+        if type(d).__name__ == "MPolynomial":
+            # (over K[x, y, ...] or ZZ[x, y, ...]: the constants that are units)
+            c = d.constant_coefficient()
+            return d.is_constant() and (c in (1, -1) if d.parent().base_ring() is _sa().ZZ else c != 0)
         return d != 0
 
     def is_symmetric(self):
@@ -2763,6 +2785,11 @@ class Matrix:
             sage: matrix(QQ, [[1], [1]]).solve_right(vector([2, 3]), check=False)
             (2)
         """
+        if self._base is _sa().SR and (isinstance(B, Vector) or _is_ffvector(B) or hasattr(B, "_rows")) and self._mpolys() is not None:
+            from _sage_ffmat_poly import _mpoly_solve
+            X = _mpoly_solve(self, B, check)
+            if X is not None:
+                return X
         if _is_ffvector(B) and _ffmat()._nf_ring(B.base_ring()):
             return _ffmat()._nf()._solve_right(self, B, check)
         if _is_ffvector(B) or getattr(B, "_is_ffmatrix", False):
@@ -2849,6 +2876,10 @@ class Matrix:
         if self._base is _sa().ZZ:
             return self.hermite_form(transformation=transformation)
         if self._base is _sa().SR:
+            R = self._mpolys()
+            if R is not None and R.base_ring() is not _sa().ZZ:
+                from _sage_ffmat_poly import _mpoly_echelons
+                return _mpoly_echelons(self, R, "echelon_form")
             if any(_is_polynomial(x) for r in self._rows for x in r):
                 # (over ZZ[x] x is no unit: [[x]] is its own form, where SR's is [[1]])
                 if _is_reduced(self._rows):
@@ -2876,6 +2907,10 @@ class Matrix:
             return Matrix(_sa().QQ, self._rows, self._nc).echelon_form()
         if self._base is _sa().SR:
             # (over the fraction field for polynomial entries, whose own echelon form is another)
+            R = self._mpolys()
+            if R is not None:
+                from _sage_ffmat_poly import _mpoly_echelons
+                return _mpoly_echelons(self, R, "rref")
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
         return self.echelon_form()

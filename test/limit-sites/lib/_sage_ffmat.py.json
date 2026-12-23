@@ -64,10 +64,6 @@
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
  },
- "lib/_sage_ffmat.py :: FFMatrix.solve_right :: raise NotImplementedError(\"solve_right over %r is not available in sagebrush yet\" % self._base) #0": {
-  "class": "coverage",
-  "owner": "Sage polynomial matrices"
- },
  "lib/_sage_ffmat.py :: FFMatrix.str :: _check_allocation(\"Formatting a matrix\", size + need, limit, \"one matrix string\") #0": {
   "class": "2",
   "disposition": {

@@ -6,12 +6,13 @@ matrices over finite fields only does not hold them."""
 import itertools
 import math
 import random as _random
+import sys as _sys
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
 from _sage_ffmat import (FFMatrix, FFVector, _admit_size, _admitted_rows, _characteristic, _common_field, _echelon, _entries,
                          _fraction_entry, _has_variables, _poly_fraction, _qq_mpoly, _rhs_entries, _ring_class, _rows_ring, _sa,
-                         _vec_base, _vector_pushout)
+                         _vec_base, _vector_pushout, _wider)
 
 
 def _ff_poly_work(work):
@@ -79,12 +80,95 @@ def _poly_solve_right(A, b, check=True):
     return FFMatrix(F, out, k)
 
 
-def _mpoly_echelon(A, fraction=False):
-    """Gauss-Jordan with unit pivots, or over the fraction field for rref."""
+def _mpoly_ring(*lines):
+    """The ring K[x, y, ...], K an exact field or ZZ, whose elements, fractions and coefficients the entries of the
+    lines are; None when there is none, or no polynomial."""
+    mp = _sys.modules.get("_sage_mpoly")
+    R, rest = None, []
+    for row in itertools.chain(*lines):
+        for x in row:
+            if isinstance(x, (mp.MPolynomial, mp.MFraction)):
+                S = x._ring if isinstance(x, mp.MPolynomial) else x._num._ring
+                if R is None:
+                    R = S
+                elif S is not R:
+                    return None
+            else:
+                rest.append(x)
+    B = R and R.base_ring()
+    if not R or B is not _sa().ZZ and (not B.is_field() or not getattr(B, "is_exact", lambda: True)()):
+        return None
+    for x in rest:
+        if not (isinstance(x, int) or isinstance(x, _F) and not B.characteristic() or getattr(x, "parent", lambda: None)() is B):
+            return None
+    return R
+
+
+def _mpoly_lines(M):
+    """_mpoly_ring of a matrix: the one it is over, or that of the entries of one over SR."""
+    if isinstance(M, FFMatrix):
+        return M._base if _qq_mpoly(M._base) else None
+    return _mpoly_ring(M._rows)
+
+
+def _mpoly_out(M, F, rows, ncols):
+    """A result over the fraction field F: a matrix over it for one over QQ[x, y, ...], else as M is kept, the
+    polynomials among the entries as such."""
+    if isinstance(M, FFMatrix) or not rows or not ncols:
+        return FFMatrix(F, rows, ncols)
+    return _sa().matrix([[x._num if x._den.is_one() else x for x in row] for row in rows])
+
+
+def _mpoly_reduce(rows, ncols, R):
+    """(F, reduced row echelon form, pivots) of the rows over R's fraction field F."""
+    F = R.fraction_field()
+    rows = [[F(x) for x in row] for row in rows]
+    _mpoly_admit([[y for x in row for y in (x._num, x._den)] for row in rows], len(rows), ncols, R, True)
+    if not rows:
+        return F, [], []
+    return (F,) + tuple(_echelon(rows, F, ncols)[:2])
+
+
+def _mpoly_inverse(M, R):
+    n = M.nrows()
+    F, rows, pivots = _mpoly_reduce([list(row) + [int(i == j) for j in range(n)] for i, row in enumerate(M._rows)], 2 * n, R)
+    if list(pivots) != list(range(n)):
+        raise ZeroDivisionError("input matrix must be nonsingular")
+    return _mpoly_out(M, F, [row[n:] for row in rows], n)
+
+
+def _mpoly_solve(M, b, check=True):
+    """The X with M X = b over the fraction field, the free variables zero; None when the entries of M and b
+    have no ring of polynomials in common."""
+    m, n = M.dimensions()
+    vector = _vec_base(b) is not None or type(b).__name__ == "Vector"
+    if len(b) != m if vector else b.nrows() != m:
+        raise ValueError("number of rows of self must equal %s" % (
+            "degree of right-hand side" if vector else "number of rows of right-hand side"))
+    rhs = [[x] for x in b] if vector else b._rows
+    k = 1 if vector else b.ncols()
+    R = _mpoly_ring(M._rows, rhs)
+    if R is None or isinstance(M, FFMatrix) and R is not M._base:
+        return None
+    F, rows, pivots = _mpoly_reduce([list(row) + list(br) for row, br in zip(M._rows, rhs)], n + k, R)
+    if any(p >= n for p in pivots):
+        if not check:
+            raise NotImplementedError("solve_right(check=False) of a system over %r without a solution is not available in sagebrush yet" % (R,))
+        raise ValueError("matrix equation has no solutions")
+    out = [[F.zero()] * k for _ in range(n)]
+    for i, j in enumerate(pivots):
+        out[j] = rows[i][n:]
+    if not vector:
+        return _mpoly_out(M, F, out, k)
+    if isinstance(M, FFMatrix):
+        return FFVector(F, [row[0] for row in out])
+    return _sa().vector([x._num if x._den.is_one() else x for row in out for x in row])
+
+
+def _mpoly_admit(rows, m, n, R, fraction):
+    """Charge the elimination of m x n rows of polynomials; (work, terms, the check of a further step)."""
     import _limits
     from _sage_matrix import _check_allocation, _allocation_allowance
-    R = A._base
-    m, n = A.dimensions()
     _admit_size(R, m, n, 2)
     available = _limits.finalize()["poly.work"]
 
@@ -94,22 +178,35 @@ def _mpoly_echelon(A, fraction=False):
 
     work = m * n * min(m, n)
     admit(work)
-    terms = sum(len(x._d) for row in A._rows for x in row)
+    terms = sum(len(x._d) for row in rows for x in row)
     term_bytes = 512 + 32 * R._n
     allowance = _allocation_allowance()
     _check_allocation("Multivariate echelon form", terms * term_bytes, allowance, "one matrix")
     if fraction:
         # The reduced entries are ratios of minors. Bound the number of
         # monomials of their total degree in the variables actually used.
-        degree = min(m, n) * max((int(x.degree()) for row in A._rows for x in row), default=0)
-        active = {i for row in A._rows for x in row for e in x._d for i, a in enumerate(e) if a}
+        # (Fractions, given as numerators and denominators: over the rows'
+        # common denominators.)
+        dens = sum(max((int(x.degree()) for x in row[1::2]), default=0) for row in rows) if rows and len(rows[0]) == 2 * n else 0
+        degree = min(m, n) * max((int(x.degree()) for row in rows for x in row), default=0) + n * dens
+        active = {i for row in rows for x in row for e in x._d for i, a in enumerate(e) if a}
         width = 1
         for k in range(1, len(active) + 1):
             width = width * (degree + k) // k
             _check_allocation("Multivariate row reduction", 4 * m * n * width * term_bytes, allowance, "one matrix")
         admit(work * width ** 2 * R._n)
+    return work, terms, admit, lambda t: _check_allocation("Multivariate row elimination", t * term_bytes, allowance, "one matrix")
+
+
+def _mpoly_echelon(A, fraction=False, R=None):
+    """Gauss-Jordan with unit pivots, or over the fraction field for rref."""
+    R, B = R or A._base, None if R is None else R.base_ring()
+    m, n = A.dimensions()
+    rows = A._rows if B is None else [[R(x) for x in row] for row in A._rows]
+    work, terms, admit, admit_terms = _mpoly_admit(rows, m, n, R, fraction)
+    if fraction:
         return _fraction_rref(A)
-    rows = [list(row) for row in A._rows]
+    rows = [list(row) for row in rows]
     r = 0
     for c in range(n):
         if r == m:
@@ -121,7 +218,7 @@ def _mpoly_echelon(A, fraction=False):
         pivot = rows[r]
         # Scale from the pivot on. A skipped nonunit column stays in
         # place, but participates in subsequent row additions.
-        inv = _F(1) / _F(pivot[c].constant_coefficient())
+        inv = _F(1) / _F(pivot[c].constant_coefficient()) if B is None else B(1) / B(pivot[c].constant_coefficient())
         pivot_terms = sum(len(x._d) for x in pivot)
         work += pivot_terms * R._n
         admit(work)
@@ -133,11 +230,11 @@ def _mpoly_echelon(A, fraction=False):
             products = len(f._d) * pivot_terms
             work += products * R._n
             admit(work)
-            _check_allocation("Multivariate row elimination", (terms + products) * term_bytes, allowance, "one matrix")
+            admit_terms(terms + products)
             rows[i] = [x - f * y for x, y in zip(row, pivot)]
             terms += sum(len(x._d) for x in rows[i]) - sum(len(x._d) for x in row)
         r += 1
-    result = FFMatrix(R, rows, n)
+    result = FFMatrix(R, rows, n) if B is None else _sa().matrix(rows)
     result._subdiv = A._subdiv
     result.set_immutable()
     return result
@@ -150,6 +247,19 @@ def _fraction_rref(A):
         rows, _, _ = _echelon(rows, F, A.ncols())
     result = FFMatrix(F, rows, A.ncols())
     result._subdiv = A._subdiv
+    result.set_immutable()
+    return result
+
+
+def _mpoly_echelons(M, R, name):
+    """M.rref(), .echelon_form(), .rank() or .pivots() for a matrix over SR with entries of R or its fractions."""
+    if name == "echelon_form" and R.base_ring() is not _sa().ZZ and all(type(x).__name__ != "MFraction" for row in M._rows for x in row):
+        return _mpoly_echelon(M, R=R)
+    F, rows, pivots = _mpoly_reduce(M._rows, M.ncols(), R)
+    if name in ("rank", "pivots"):
+        return len(pivots) if name == "rank" else tuple(pivots)
+    result = _mpoly_out(M, F, rows, M.ncols())
+    result._subdiv = M._subdiv
     result.set_immutable()
     return result
 
@@ -167,8 +277,14 @@ def _poly_rref(A):
 
 
 def _poly_det(A):
-    """The determinant over GF(p)[x] or QQ[x, y, ...], without divisions
-    (Samuelson and Berkowitz: the characteristic polynomials of the leading
+    """The determinant over GF(p)[x] or QQ[x, y, ...]."""
+    c = _poly_charpoly(A)
+    return c[-1] if len(c) % 2 else -c[-1]
+
+
+def _poly_charpoly(A):
+    """The coefficients of the characteristic polynomial over GF(p)[x] or QQ[x, y, ...], the leading one first,
+    without divisions (Samuelson and Berkowitz: the characteristic polynomials of the leading
     principal submatrices), its work counted by the terms multiplied."""
     import _limits
     R, n = A._base, A.nrows()
@@ -198,7 +314,7 @@ def _poly_det(A):
             if j < k - 1:
                 col = [dot(rows[i][:k], col) for i in range(k)]
         c = [dot([q[i - j] for j in range(max(0, i - k - 1), min(i, k) + 1)], c[max(0, i - k - 1):min(i, k) + 1]) for i in range(k + 2)]
-    return -c[n] if n % 2 else c[n]
+    return c
 
 
 def _random_poly_matrix(S, args, kwds):
@@ -415,10 +531,9 @@ def _held_ring(R, rows, kinds=("AlgebraicNumber", "AlgebraicReal")):
             if not isinstance(x, (int, _F)):
                 if not (_has_variables(getattr(x, "_ring", None)) or type(x).__name__ in kinds):
                     return R
-                Q = x.parent()
-                if P is not None and P != Q:
+                P = x.parent() if P is None else _wider(P, x.parent())
+                if P is None:
                     return R
-                P = Q
         R = P or R
     return R
 
