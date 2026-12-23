@@ -26,7 +26,7 @@ import { inTx, req, hex } from "./db";
 import { TRASH, join, parentOf, splitExt, nameOf, within } from "./paths";
 import { noteToken, chainOf, historyActive, indexGeneration } from "../history/tokens";
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
-import { genKey, genPrefix, idbStore, crecordKey, keepOvertaken, ledgerNs, againNs } from "./sync-confirmed";
+import { genKey, genPrefix, idbStore, crecordKey, keepOvertaken, broughtBack, ledgerNs, againNs } from "./sync-confirmed";
 import { VIEW_STORES, applyView, viewer, noteListed, type ListedWhy, type Viewer } from "./sync-view";
 import { capNow } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
@@ -54,6 +54,8 @@ export type Marker = {
   kind: "move" | "debts" | "forget";
   /** a "forget" by another device's emptied Trash (#22856) */
   emptied?: true;
+  /** …this device's own restores read with it, after it: their records are decided already */
+  back?: string[];
   /** the confirmed subtrees replayed: each its top's key in `gen` (the exact top and its descendants, r5 §1) */
   ranges: string[];
   phase: Phase;
@@ -122,9 +124,9 @@ export async function startReplay(tx: IDBTransaction, ns: string, gen: string, t
 
 /** (N6) the marker of a large forget's view, in its publication's transaction: replayed from its ledger once the
  * confirmed rewrite has made every row gone (producer-complete). */
-export function startForget(tx: IDBTransaction, ns: string, gen: string, emptied: boolean) {
+export function startForget(tx: IDBTransaction, ns: string, gen: string, emptied: boolean, back: string[] = []) {
   const now = Date.now();
-  tx.objectStore(META).put({ gen, rid: hex(8), kind: "forget", ...(emptied ? { emptied: true as const } : {}), ranges: [], phase: "forget", start: now, deadline: now + D11.deadlineMs, times: {} } satisfies Marker, markerKey(ns));
+  tx.objectStore(META).put({ gen, rid: hex(8), kind: "forget", ...(emptied ? { emptied: true as const, ...(back.length ? { back } : {}) } : {}), ranges: [], phase: "forget", start: now, deadline: now + D11.deadlineMs, times: {} } satisfies Marker, markerKey(ns));
 }
 
 /** Whether a replay is pending for `ns` (a barrier: later confirmed pages, and the rebuild's stage, wait for it). */
@@ -1084,9 +1086,9 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       const key = new Map(rows.map((x) => [x.id.slice(3), x.id]));
       const again: string[] = [], debts: string[] = [];
       // (deleted though in place, by a device that hadn't read that it was brought back: kept and made again (#22856))
-      const index = idbStore(tx, m.gen), live: string[] = [];
-      if (m.phase === "forget" && m.emptied) for (const id of key.keys()) { const was = await index.gone(id); if (was !== undefined && !within(was, TRASH)) live.push(id); }
-      await keepOvertaken(tx, ns, live);
+      const index = idbStore(tx, m.gen), live: string[] = [], inTrash: string[] = [];
+      if (m.phase === "forget" && m.emptied) for (const id of key.keys()) { const was = await index.gone(id); if (was !== undefined) (within(was, TRASH) ? inTrash : live).push(id); }
+      await keepOvertaken(tx, ns, [...live, ...(await broughtBack(tx, ns, inTrash, new Set(m.back)))]);
       const v = await applyView({
         w, tx, ns, store: idbStore(tx, m.gen), cap, prefetch: { ids: [...key.keys()], prefix: m.gen },
         large: { chunk: D11.chunk, debt: (it) => debts.push(it.id) },

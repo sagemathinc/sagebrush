@@ -3030,6 +3030,61 @@ async function overtakenAway() {
     }
   }
 }
+async function overtakenOffline() {
+  // (what the person brought back from Trash while offline, another device having emptied its Trash first: that counts like
+  // a write, so it stays, and is on both (a file edited too: its text, as a copy).  A connects after B's deletion is up, or sends its own op before reading of it)
+  const D = { "/k": "/", "/d": "/", "/d/f.txt": "f", "/d/s": "/", "/d/s/g.txt": "g" };
+  for (const [how, top, act, want] of [
+    ["the folder", "/d", (a) => a.restore("/Trash/d"), D],
+    ["the folder, a file edited", "/d", async (a) => { await a.restore("/Trash/d"); await a.write("/d/f.txt", "f2"); }, null],
+    ["one file", "/d/f.txt", (a) => a.restore("/Trash/f.txt"), D],
+    ["the folder, and in Trash again", "/d", async (a) => { await a.restore("/Trash/d"); await a.remove("/d"); }, []],
+    ["nothing", "/d", async () => {}, { "/k": "/" }],
+    ["a large folder", "/d", (a) => a.restore("/Trash/d"), D],
+  ]) for (const first of ["B's deletion read first", "A's op sent first"]) {
+    const what = `overtaken offline, ${how} (${first})`, chunk = W.D11.chunk;
+    let { a, b, ca, cb } = await twoDevices();
+    if (how === "a large folder") W.D11.chunk = 2;
+    try {
+      for (const p of ["/k", "/d", "/d/s"]) await a.mkdir(p);
+      await a.create("/d/f.txt", { content: "f" });
+      await a.create("/d/s/g.txt", { content: "g" });
+      const last = {}, tell = async () => { for (const w of [a, b]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq }); await sleep(150); };
+      const same = (w) => async () => { await tell(); [last.a, last.b] = [await treeOf(a), await treeOf(b)]; return J(last.a) === J(last.b) && (!w || J(last.a) === J(Object.fromEntries(Object.entries(w).sort()))) && !J(last).includes("(not here)") && (await settled(a, ca)) && (await settled(b, cb)); };
+      check(await until(same(D), 20_000), `${what}: on both`);
+      await a.remove(top);
+      check(await until(same(), 20_000), `${what}: in Trash on both`);
+      const later = async (f) => { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i > 100 || !String(e).includes("large move")) throw e; await sleep(100); } };
+      await stop(ca);
+      await later(() => act(a));
+      await later(() => b.emptyTrash());
+      check(await until(async () => (await serverOps(b)).mine.some((o) => o.op === "forget") && settled(b, cb), 20_000), `${what}: B's deletion up`);
+      if (first === "A's op sent first" && how !== "nothing") {
+        // (A hears nothing of the log until its op is there, then goes away once more)
+        const n = (await serverOps(a)).mine.length;
+        await stop(cb);
+        await ctl("set", { set: { dropPulled: 1000, dropIndex: 1000 } });
+        ca = viewClient(a);
+        const sent = await until(async () => (await serverOps(a)).mine.length > n, 8_000);
+        await sleep(200);
+        await stop(ca);
+        await ctl("set", { set: { dropPulled: 0, dropIndex: 0 } });
+        cb = viewClient(b);
+        check(sent, `${what}: A's op went first`);
+      }
+      ca = viewClient(a);
+      // (put in Trash again: nothing in place on either; an empty folder may stay in A's Trash)
+      const texts = want ?? ["f2", "g"], fine = Array.isArray(texts) ? async () => { await tell(); const l = await Promise.all([a, b].map(filesOf)); [last.a, last.b] = l; return l.every((o) => J(liveOf(o)) === J(texts)) && (await settled(a, ca)) && (await settled(b, cb)); } : same(want);
+      check(await until(fine, 20_000), `${what}: the same on both: ` + J([want, last, (await serverOps(a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
+      check(!((await metaGet(a.ws, `sync:${nsOf(ca)}:again`)) ?? []).length, `${what}: nothing left to make again`);
+    } finally {
+      W.D11.chunk = chunk;
+      await ctl("set", { set: { dropPulled: 0, dropIndex: 0 } });
+      await stop(ca);
+      await stop(cb);
+    }
+  }
+}
 async function overtakenThree() {
   // (#22856, a third device C: B empties its Trash without having read that A brought /d back.  Each connects by itself, so
   // the deletion and what came of it are read together by the one that comes last)
@@ -7674,7 +7729,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, readopted, readoptedTrash, readoptedFolder, readoptedWhose, readoptedModel, firstTrashFolder, firstTrashPlaces, readoptedPurged, overtakenTrash, overtakenAway, overtakenThree, overtakenOwnLater, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, aheadOfServer, aheadRebuild, aheadDownload, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, readopted, readoptedTrash, readoptedFolder, readoptedWhose, readoptedModel, firstTrashFolder, firstTrashPlaces, readoptedPurged, overtakenTrash, overtakenAway, overtakenOffline, overtakenThree, overtakenOwnLater, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 
