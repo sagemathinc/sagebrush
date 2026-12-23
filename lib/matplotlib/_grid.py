@@ -224,11 +224,20 @@ def _decades(ax, a, lo, hi):
 
 
 def _major(ax, a):
-    """where the major lines of a log axis are, a function of its view and Sagebrush's major ticks: the decades in view, not
-    Sagebrush's other ticks; None for another axis, at its ticks"""
+    """where the major lines of a log axis are, a function of its view and Sagebrush's major ticks: the decades ticked, not
+    Sagebrush's other ticks, or where it ticks none, matplotlib's decades in view; None for another axis, at its ticks"""
     if not _own_log(ax, a):
         return None
-    return lambda lo, hi, major: [v for v in _decades(ax, a, lo, hi) if lo <= v <= hi] if 0 < lo <= hi < math.inf else major
+
+    def places(lo, hi, major):
+        if not 0 < lo <= hi < math.inf:
+            return major
+        return _tens(major) or [v for v in _decades(ax, a, lo, hi) if lo <= v <= hi]
+    return places
+
+
+def _tens(ticks):
+    return [v for v in ticks if v > 0 and abs(math.log10(v) - round(math.log10(v))) < 1e-9]
 
 
 def _minor(ax, a):
@@ -240,7 +249,8 @@ def _minor(ax, a):
     def places(lo, hi, major):
         if not 0 < lo <= hi < math.inf:
             return []
-        return _minor_kept(_log_minor(ax, a, lo, hi), _decades(ax, a, lo, hi) if _own_log(ax, a) else major, lo, hi, True)
+        return _minor_kept(_log_minor(ax, a, lo, hi), _decades(ax, a, lo, hi) + _tens(major) if _own_log(ax, a) else major,
+                           lo, hi, True)
     return places
 
 

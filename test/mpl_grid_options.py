@@ -167,3 +167,5 @@ f = plt.figure(figsize=(4, 4)); a = f.add_axes([.125, .125, .75, .75]); a.set_ys
 f = plt.figure(figsize=(4, 4)); a = f.add_axes([.125, .125, .75, .75]); a.set_xscale("log"); a.set_xlim(3, 70); a.set_yticks([]); a.grid(True, axis="x", color="red", lw=3); print("one decade in view", cuts(f, x=230), pixel(f, 230, 159))
 do("reset, the other kind's lines", g(True, which="both", lw=3), tp(which="major", reset=True), get=lambda f: [pixel(f, 230, 100) == "#00ff00", pixel(f, 230, 150) == "#ffffff"], minor=True, rc={"grid.color": "lime"})
 do("reset, the other kind's color", g(True, which="both", lw=3, color="red"), tp(which="major", reset=True), get=lambda f: [pixel(f, 230, 100), pixel(f, 230, 150)], minor=True, rc={"grid.color": "lime"})
+# (many decades, a label on each here: a line on each label)
+f = plt.figure(figsize=(4, 4)); a = f.add_axes([.2, .2, .6, .6]); a.semilogy(range(63), 10. ** np.linspace(0, -10.4, 63)); a.grid(True); print("many decades", cuts(f, y=300) >= 5)
