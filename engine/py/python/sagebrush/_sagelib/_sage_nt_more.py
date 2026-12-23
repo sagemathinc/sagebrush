@@ -238,7 +238,8 @@ def rational_reconstruction(a, m, algorithm='fast'):
     """
     if algorithm != 'fast':
         raise ValueError("unknown algorithm %r" % algorithm)
-    a, m = ZZ(a), abs(ZZ(m))
+    a, modulus = ZZ(a), ZZ(m)
+    m = abs(modulus)
     if not m:
         raise ZeroDivisionError("rational reconstruction with zero modulus")
     # Each Euclidean remainder is congruent to a times its cofactor.
@@ -248,7 +249,7 @@ def rational_reconstruction(a, m, algorithm='fast'):
         q, t = divmod(r, s)
         r, s, u, v = s, t, v, u - q*v
     if abs(v) > bound or _math.gcd(s, v) != 1:
-        raise ArithmeticError("rational reconstruction of %s (mod %s) does not exist" % (a % m, m))
+        raise ArithmeticError("rational reconstruction of %s (mod %s) does not exist" % (a % modulus, modulus))
     return _QQ(s, v)
 
 def hilbert_symbol(a, b, p, algorithm='pari'):

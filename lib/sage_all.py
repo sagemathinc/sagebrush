@@ -19,6 +19,8 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
+    "flatten", "Sequence", "add", "mul", "reduce", "compose", "exists", "basis", "charpoly",
+    "gen", "objgen", "is_odd", "odd_part", "prime_to_m_part", "log2",
     # permutation groups (Sagebrush's engine)
     "GroupAlgebra", "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
@@ -92,7 +94,7 @@ from _sage_lazy import lazy_import as _lazy_import, LazyImport as _LazyImport
 # its first call; a session binds the stub and is rebound to what it resolves to then, _sage_lazy.bind)
 _lazy_import("_sage_table", "table", globals())
 _lazy_import("_sage_cached", ["cached_function", "cached_method"], globals())
-from _sage_expr import (Expression as _Expr, _expr, var, x, pi, e, I, oo, infinity, Infinity, symbolic_sum, assume, forget, assumptions, assuming,
+from _sage_expr import (Expression as _Expr, _expr, var, x, pi, log2, e, I, oo, infinity, Infinity, symbolic_sum, assume, forget, assumptions, assuming,
                         euler_gamma, SR, function, sin, cos, tan, cot, sec, csc, asin, acos, atan,
                         arcsin, arccos, arctan, arccot, arcsec, arccsc, atan2, arctan2, sinh, cosh,
                         tanh, coth, sech, csch, arcsinh, arccosh, arctanh, asinh, acosh, atanh, exp,
@@ -840,6 +842,8 @@ class Rational(_Fraction):
     """
 
     __slots__ = ()
+    __module__ = "sage.rings.rational"
+    _defined_in = "sage_all"
 
     def __new__(cls, x=0, base=0):
         # (as Sage: the second argument is a base, for a string only:
@@ -5122,6 +5126,109 @@ def prod(x, z=None, recursion_cutoff=5):
         raise ValueError("recursion_cutoff must be positive")
     r = _prod_halves(x, 0, len(x), cutoff)
     return r if z is None else z * r
+
+
+# Sage exposes Python's sum as add, separately from its symbolic sum.
+from builtins import sum as add
+from functools import reduce
+mul = prod
+
+
+def flatten(in_list, ltypes=(list, tuple), max_level=_sys_limit.maxsize):
+    """Flatten nested containers of the given types, up to max_level deep."""
+    len(in_list)  # Sage requires a sized input, even at the outer level.
+    from _sage_matrix import Vector
+    result = []
+    stack = [(in_list, iter(in_list))]
+    active = {id(in_list)}
+    while stack:
+        try:
+            item = next(stack[-1][1])
+        except StopIteration:
+            active.discard(id(stack.pop()[0]))
+            continue
+        descend = len(stack) - 1 < max_level and isinstance(item, ltypes)
+        # A list is only the storage for vectors and factorizations.
+        # They may still be requested explicitly through ltypes.
+        if descend and isinstance(item, (Vector, Factorization)):
+            types = ltypes if isinstance(ltypes, tuple) else (ltypes,)
+            descend = any(t is not list and isinstance(item, t) for t in types)
+        if descend:
+            if max_level == _sys_limit.maxsize and id(item) in active:
+                raise ValueError("cannot flatten a recursive container")
+            active.add(id(item))
+            stack.append((item, iter(item)))
+        else:
+            result.append(item)
+    return result
+
+
+def compose(f, g):
+    return lambda x: f(g(x))
+
+
+def exists(S, P):
+    """Return the first witness for P in S, stopping as soon as one is found."""
+    for x in S:
+        if P(x):
+            return True, x
+    return False, None
+
+
+def basis(x):
+    return x.basis()
+
+
+def charpoly(x, var='x'):
+    if not hasattr(x, "charpoly"):
+        raise NotImplementedError("computation of charpoly of M (=%s) not implemented" % (x,))
+    return x.charpoly(var)
+
+
+def gen(x):
+    try:
+        generator = x.gen
+    except AttributeError:
+        from _sage_real import RealField_
+        from _sage_rdf import RDF
+        if x is ZZ or x is QQ or x is RR or x is RDF or isinstance(x, RealField_):
+            return x(1)
+        raise
+    return generator()
+
+
+def objgen(x):
+    return x, gen(x)
+
+
+def is_odd(x):
+    ff = _sys0.modules.get("_sage_ff")
+    if ff is not None and isinstance(x, ff.IntegerMod):
+        if x.modulus() % 2:
+            raise ArithmeticError("reduction modulo 2 not defined")
+        x = x.lift()
+    return bool(x % 2)
+
+
+def odd_part(n):
+    """Remove all factors of two, keeping the sign."""
+    n = ZZ(n)
+    return Integer(n // (n & -n)) if n else n
+
+
+def prime_to_m_part(n, m):
+    """Remove all prime factors shared with m, including repeated powers."""
+    n, m = ZZ(n), ZZ(m)
+    if not n:
+        raise ArithmeticError("self must be nonzero")
+    if not m:
+        return Integer(1)
+    d = _math.gcd(n, m)
+    while d != 1:
+        n //= d
+        # Double the number of factors stripped on each pass for high powers.
+        d = _math.gcd(n, d*d)
+    return Integer(n)
 
 
 def _prod_halves(x, a, b, cutoff):

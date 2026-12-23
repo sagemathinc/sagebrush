@@ -908,6 +908,10 @@ class IntegerMod:
         """
         return _Integer(self._parent._n)
 
+    def rational_reconstruction(self):
+        """Recover a small fraction representing this residue."""
+        return _sa().rational_reconstruction(self.lift(), self.modulus())
+
     def lift(self):
         """The representative in [0, n), an Integer.
 

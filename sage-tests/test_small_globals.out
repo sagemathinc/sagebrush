@@ -1,0 +1,81 @@
+[4, [5, 6], 7, 8] [4, 5, 6, 7, 8]
+[[4], 5, 6] [[1]]
+30 120 5
+0 1 13
+(True, 7) 9 (False, None)
+True False True 0 -3 -7
+15 9 1
+ArithmeticError reduction modulo 2 not defined
+ArithmeticError self must be nonzero
+TypeError no conversion of this rational to integer
+3/4 3/4 1/2
+ArithmeticError rational reconstruction of -7 (mod -12) does not exist
+ArithmeticError rational reconstruction of 5 (mod 12) does not exist
+z^2 - 5*z - 2
+NotImplementedError computation of charpoly of M (=2) not implemented
+(Univariate Polynomial Ring in w over Rational Field, w) w^2
+log2 0.6931471805599453 0.693147180559945 0.69314718055994530941723212145817657
+-(log2 - 1)/(log2 + 1) 0.18123221829928249948761381864650311 log(2)
+[3, 5/7] <class 'sage.structure.sequence.Sequence_generic'> <class 'sage.rings.rational.Rational'> Rational Field False True
+[3, 4, 5] Rational Field Rational Field
+True False Rational Field
+ValueError object is immutable; please change a copy instead.
+ValueError object is immutable; please change a copy instead.
+Integer Ring Category of objects Category of objects
+Real Field with 53 bits of precision True
+Symbolic Ring Rational Field
+<class 'sage.structure.sequence.Sequence_generic'> Vector space of dimension 2 over Rational Field True [(1, 0), (0, 1)]
+Vector space of dimension 0 over Rational Field Vector space of dimension 2 over Finite Field of size 5
+\left[1, \frac{2}{3}\right] \left[\left(1,\,0\right), \left(0,\,1\right)\right]
+[(0, 1)] True
+[(0, 2)] Rational Field
+TypeError element [1, 0] is not in free module
+[(0, 1)] True
+[(0, 2)] Rational Field
+TypeError element [1, 0] is not in free module
+True
+True
+True
+TypeError category() needs an argument
+2 True
+TypeError category() needs an argument
+2 True
+True 1 Rational Field
+True 1 Finite Field of size 5
+True 1 Rational Field
+TypeError element [1, 0] is not in free module
+[(0, 2)] True
+5.69314718055995 log2 3
+[] None () False \log(2)
+log2 log2 - log2 log2 - log(2)
+[[[1]]] [[[9]]]
+Vector space of dimension 2 over Rational Field [(1, 2), (3, 4), (5, 6)] True
+Full MatrixSpace of 1 by 2 dense matrices over Rational Field [[1 2], [3 4], [5 6]] True
+Real Field with 53 bits of precision [1.00000000000000, 1.00000000000000]
+Real Double Field [1.0, 1.0]
+Finite Field of size 5 [1, 3]
+Finite Field of size 5 [3, 1]
+Complex Field with 53 bits of precision [1.00000000000000, 1.00000000000000*I]
+Complex Field with 53 bits of precision [1.00000000000000*I, 1.00000000000000]
+Univariate Polynomial Ring in t over Rational Field [t, 1/2]
+Univariate Polynomial Ring in t over Rational Field [1/2, t]
+Symbolic Ring [1.00000000000000, x]
+Symbolic Ring [x, 1.00000000000000]
+Category of objects [Rational Field, Integer Ring]
+Category of objects [Integer Ring, Rational Field]
+Integer Ring
+Integer Ring <class 'int'>
+[(1, 0), (0, 1)] [2^2 * 3]
+[(2, 2), (3, 1)]
+(1, 1) (1, 1)
+(1, 0) (Vector space of dimension 2 over Rational Field, (1, 0))
+(1, 0) (Vector space of dimension 2 over Finite Field of size 5, (1, 0))
+(1.00000000000000, 0.000000000000000) (Vector space of dimension 2 over Real Field with 53 bits of precision, (1.00000000000000, 0.000000000000000))
+ValueError Generator 0 not defined.
+NotImplementedError computation of charpoly of M (=(1, 2)) not implemented
+TypeError entries must be a list of length 2
+TypeError x must be a list of the right length
+[x, I, 1.00000000000000] [1.00000000000000, 1.00000000000000*I, x] Complex Field with 53 bits of precision
+0.000000000000000 0.00000000000000000000000000000000000
+True True False True True
+True True False True

@@ -95,7 +95,7 @@ pub fn ival(e: &Expr, x: &str, r: Iv) -> Option<Iv> {
             let n = num_traits::ToPrimitive::to_i64(e.as_rat().unwrap().numer()).unwrap() as f64;
             Some(Iv(n, n))
         }
-        Kind::Num(_) | Kind::Const(Const::Pi | Const::E | Const::EulerGamma) => {
+        Kind::Num(_) | Kind::Const(Const::Pi | Const::E | Const::EulerGamma | Const::Log2) => {
             let v = crate::eval::to_c64(e)?;
             if v.1 != 0.0 || !v.0.is_finite() {
                 return None;

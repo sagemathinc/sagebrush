@@ -265,6 +265,10 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
+ "lib/_sage_matrix.py :: _EigenSpace.__call__ :: raise NotImplementedError(\"coercion into this eigenspace is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
   "class": "2",
   "disposition": {

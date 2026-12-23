@@ -408,6 +408,26 @@
   "owner": "Sage layer (binomial)",
   "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
  },
+ "lib/sage_all.py :: charpoly :: raise NotImplementedError(\"computation of charpoly of M (=%s) not implemented\" % (x,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/sage_all.py :: flatten :: \"\"\"Flatten nested containers of the given types, up to max_level deep.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/sage_all.py :: flatten :: def flatten(in_list, ltypes=(list, tuple), max_level=_sys_limit.maxsize): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/sage_all.py :: flatten :: descend = len(stack) - 1 < max_level and isinstance(item, ltypes) #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/sage_all.py :: flatten :: if max_level == _sys_limit.maxsize and id(item) in active: #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/sage_all.py :: is_prime :: raises a resource error. #0": {
   "class": "none",
   "owner": "number theory",

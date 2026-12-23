@@ -231,6 +231,7 @@ fn eval(e: &Expr, p: u64, budget: &Budget) -> Result<CBall, Miss> {
             CBall::new(Ball::exact(z.re.m.clone(), z.re.e), Ball::exact(z.im.m.clone(), z.im.e)),
         Kind::Const(Const::Pi) => CBall::real(sagebrush_ball::pi(p)),
         Kind::Const(Const::EulerGamma) => CBall::real(sagebrush_ball::euler_gamma(p)),
+        Kind::Const(Const::Log2) => CBall::real(sagebrush_ball::ln2(p)),
         Kind::Const(Const::E) => CBall::real(Ball::one().exp(p).ok_or(Retry)?),
         Kind::Add(v) | Kind::Mul(v) => {
             let mut it = v.iter();

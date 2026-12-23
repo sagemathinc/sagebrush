@@ -32,6 +32,7 @@ pub fn to_c64_env(e: &Expr, env: &dyn Fn(&str) -> Option<C>) -> Option<C> {
             Const::Pi => (std::f64::consts::PI, 0.0),
             Const::E => (std::f64::consts::E, 0.0),
             Const::EulerGamma => (0.577_215_664_901_532_9, 0.0),
+            Const::Log2 => (std::f64::consts::LN_2, 0.0),
             Const::Infinity => (f64::INFINITY, 0.0),
             Const::MinusInfinity => (f64::NEG_INFINITY, 0.0),
             _ => (f64::NAN, 0.0),

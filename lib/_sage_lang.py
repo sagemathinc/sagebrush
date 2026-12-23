@@ -1621,6 +1621,10 @@ class _RealField(_ParentMethods):
     _is_generic_field = True
     _numeric = True
 
+    def __pow__(self, n):
+        from sage_all import VectorSpace
+        return VectorSpace(self, n)
+
     def __getitem__(self, names):
         """The polynomial ring over this field in the given variable(s): RR['t'].
 

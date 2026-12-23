@@ -37,6 +37,7 @@ pub enum Const {
     Pi,
     E,
     EulerGamma,
+    Log2,
     /// +Infinity
     Infinity,
     /// -Infinity

@@ -165,6 +165,7 @@ impl<'a> P<'a> {
                 "I" => i(),
                 "oo" | "Infinity" | "infinity" => infinity(),
                 "euler_gamma" => constant(Const::EulerGamma),
+                "log2" => constant(Const::Log2),
                 _ => sym(&name),
             };
         }
