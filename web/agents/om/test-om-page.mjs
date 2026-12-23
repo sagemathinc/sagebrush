@@ -26,7 +26,7 @@ const ok = (id, cond, msg, detail) => {
 };
 
 // ---- the stand-in: OpenRouter's API at /api/v1, answered as OpenRouter answers a browser (CORS)
-const seen = [];
+const seen = [], notes = [];
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
@@ -46,7 +46,9 @@ const stub = createServer((req, res) => {
     if (url !== "/api/v1/chat/completions" || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
     const j = JSON.parse(body || "{}");
     const users = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join("")));
-    const last = users.at(-1) ?? "";
+    // (the person's words, without the context note the page adds after them (N2); the note itself kept for a check)
+    const last = (users.at(-1) ?? "").replace(/\n\n\[Sagebrush: [\s\S]*\]$/, "");
+    notes.push(/\[Sagebrush: [\s\S]*\]$/.exec(users.at(-1) ?? "")?.[0] ?? "");
     if (/CREDIT/.test(last)) { res.writeHead(402, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 1024 tokens, but can only afford 3. To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit" } })); }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (/SLOW/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
@@ -90,10 +92,11 @@ try {
 
   /** The page loaded at `query`, its storage as `setup` leaves it (after a first load cleared it). */
   const open = async (query, setup = "") => {
-    const url = `${origin}/agents/?speed=20${query}`;
+    // (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat)
+    const url = `${origin}/agents/?speed=20&chat${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    if (setup !== null) await ev(`(() => { localStorage.clear(); ${setup} })()`);
+    if (setup !== null) await ev(`(async () => { localStorage.clear(); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); ${setup} })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
@@ -112,7 +115,8 @@ try {
     await sleep(500); // (the chats' save, 300 ms after the last change)
   };
   const logText = () => ev(`document.getElementById('log').innerText`);
-  const store = () => ev(`localStorage.getItem(${JSON.stringify(STORE)}) ?? ''`);
+  // (the chats as stored: the next UI keeps them in IndexedDB (agent-chat/thread-store.ts), the classic page in localStorage)
+  const store = () => ev(`(async () => { if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return JSON.stringify({ current: r.current, threads: r.threads }); } return localStorage.getItem(${JSON.stringify(STORE)}) ?? ""; })()`);
   const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
 
   // ---- the next UI: choose an open model from the header's popover
@@ -137,6 +141,7 @@ try {
   await say("hello there", `/hello: hello there/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   const calls = seen.slice(before).filter((s) => s.method === "POST" && s.url === "/api/v1/chat/completions");
   ok("OM-turn", calls.length === 1 && /hello: hello there \(1 msgs\)/.test(await logText()), "a message: its answer streamed into the chat", { calls: calls.length });
+  ok("OM-note", notes.at(-1) === "[Sagebrush: no file open beside this chat.]", "N2: the message ends with the context note (no file open)", notes.at(-1));
   ok("OM-key-header", calls.every((c) => c.auth === `Bearer ${KEY}` && !c.body.includes(KEY)), "the key goes in the Authorization header, never in a request's body");
   ok("OM-web-offered", calls.every((c) => /"openrouter:web_search"/.test(c.body)), "OpenRouter's web search is offered (on by default)");
   ok("OM-privacy", calls.every((c) => /"data_collection":"deny"/.test(c.body)), "providers that may store or train on prompts are refused unless allowed");
@@ -196,6 +201,33 @@ try {
     return { shown, filled, shownAfter, after, keys: JSON.parse(localStorage.getItem('sb-open-model-keys-v1') ?? '{}') };
   })()`);
   ok("OM-key-carry", carried.shown && carried.filled === "" && !carried.shownAfter && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "an endpoint's kept key shown as kept (never put in the field) for its URL only, and never saved for another", carried);
+
+  // ---- the chat's agent changed by the status's chooser (lp-proto, its in-browser agents not on this site): a line says
+  //  each change of model, also between two whose names are the same, and none when the same one is chosen again
+  await open("&ui=next", `localStorage.setItem('lp-proto', '1'); localStorage.setItem('sb-open-model-last-tab', 'endpoint');`);
+  const choose = async (model, opener) => {
+    await ev(`(${opener}, true)`);
+    await until(`!!document.querySelector('.om-dlg .om-model')`);
+    await ev(`(() => { const set = (s, v) => { const e = document.querySelector('.om-dlg ' + s); e.value = v; e.dispatchEvent(new Event('input')); }; set('.om-url', ${JSON.stringify(`${STUB}/api/v1`)}); set('.om-model', ${JSON.stringify(model)}); document.querySelector('.om-dlg .om-use').click(); return true; })()`);
+    await until(`!document.querySelector('.om-dlg')`);
+    await sleep(300);
+  };
+  const lines = async () => { const s = JSON.parse(await store()); return s.threads.find((t) => t.id === s.current).entries.filter((e) => e.marker === "agent-switched").map((e) => e.text); };
+  await ev(`(document.getElementById('who').click(), true)`);
+  await until(`!document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-use')`);
+  await choose("a/small", `document.querySelector('#who-info .om-who-use').click()`);
+  // (the message that those agents couldn't be loaded lies over the composer for a while)
+  await until(`!!document.querySelector('#agent-opts .om-line') && document.getElementById('toast').hidden`, 30000);
+  await say("hi small", `/hello: hi small/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const status = `document.getElementById('who').click()`;
+  await choose("b/small", status);
+  const l1 = await lines();
+  ok("OM-switch-same-name", l1.length === 1 && l1[0].includes("b/small") && /given the conversation so far/.test(l1[0]) && (await logText()).includes(l1[0]), "a/small changed for b/small at one endpoint: a line says so, by the model's id", l1);
+  await choose("b/small", status);
+  ok("OM-switch-none", (await lines()).length === l1.length, "the same model chosen again: no line", await lines());
+  await choose("b/medium", status);
+  const l3 = await lines();
+  ok("OM-switch-name", l3.length === l1.length + 1 && /^Switched to medium · [^(]*, which was given/.test(l3.at(-1)), "a model of another name: its name alone", l3);
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
   const before3 = seen.length;

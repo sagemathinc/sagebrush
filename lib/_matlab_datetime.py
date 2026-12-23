@@ -1,5 +1,5 @@
 """MATLAB's datetime, duration and calendarDuration (design/matlab-datetime.md), from MathWorks' documentation and
-black-box behaviour: construction and display (the first part; arithmetic, comparisons, text input and time zones
+black-box behaviour: construction from numbers and text, display, arithmetic and comparisons, and date numbers (time zones
 come next).
 
 Each class is a value object (_m.ValueObj): its whole array is one object, as in MATLAB, holding `a`, a float64 array
@@ -78,10 +78,17 @@ def _ms_of(Y, M, D, H=0.0, MI=0.0, S=0.0, MS=0.0):
     return out
 
 
+def _day_of(ms):
+    """the whole days before finite milliseconds: a time just before midnight stays in its day, though its quotient by a
+    day may round up"""
+    d = np.floor(ms / _MS_DAY)
+    return d - (ms - d * _MS_DAY < 0)
+
+
 def _fields(ms):
     """(year, month, day, hour, minute, seconds with fraction, day of week 1-7 Sunday first, day of year) of finite
     milliseconds (arrays)"""
-    days = np.floor(ms / _MS_DAY)
+    days = _day_of(ms)
     rem = ms - days * _MS_DAY
     y, mo, d = _civil_from_days(days.astype(np.int64))
     h = np.floor(rem / 3600000.0)
@@ -325,6 +332,156 @@ def _parse(fmt, text):
     return float(_ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, s, frac)[0])
 
 
+# (the formats text is read in when none is given: unambiguous ones, a fraction of seconds allowed after ss; datetime's page
+# lists none, and 03/04/2020 could be two dates)
+_AUTO_FORMATS = ("uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm", "uuuu-MM-dd", "uuuu-MM-dd'T'HH:mm:ss", "uuuu-MM-dd'T'HH:mm",
+                 "dd-MMM-uuuu HH:mm:ss", "dd-MMM-uuuu HH:mm", "dd-MMM-uuuu", "uuuu/MM/dd HH:mm:ss", "uuuu/MM/dd HH:mm",
+                 "uuuu/MM/dd")
+
+
+def _input_pattern(fmt, fraction):
+    """the regular expression that reads text in an input format, and the field of each of its groups"""
+    import re as _re
+    toks, pat, groups = _tokens(fmt), [], []
+    for k, (c, n) in enumerate(toks):
+        end = k + 1 == len(toks) or toks[k + 1][0] is None
+        if c is None:
+            pat.append("".join("\\s+" if x.isspace() else _re.escape(x) for x in n))
+            continue
+        if c in "yu":
+            f, r = ("yy", "\\d{2}") if c == "y" and n == 2 else \
+                ("y1" if c == "y" and n == 1 else "y", ("-?" if end and c == "u" else "") + ("\\d{%d,}" if end else "\\d{%d}") % n)
+        elif c in "MdHhms" and n <= 2:
+            # (one digit is enough where something else than a field follows)
+            f, r = c, "\\d{1,2}" if end else "\\d{2}"
+        elif c == "M" and n in (3, 4):
+            f, r = "Mname", "|".join(x if n == 4 else x[:3] for x in _MONTHS)
+        elif c in "eE" and n in (3, 4):
+            f, r = "", "|".join(x if n == 4 else x[:3] for x in _DAYS)
+        elif c == "D" and n <= 3:
+            f, r = "D", "\\d{1,3}" if end else "\\d{%d}" % n
+        elif c == "S":
+            f, r = "S", "\\d{%d}" % n
+        elif c == "a":
+            f, r = "a", "AM|PM"
+        elif c in "zZxXVvO":
+            raise _err("Time zones are not supported in Sagebrush yet: the input format '%s' has one." % fmt)
+        else:
+            raise _err("Reading text with '%s' in the input format '%s' is not supported in Sagebrush." % (c * n, fmt))
+        if f and f in groups:
+            raise _err("The input format '%s' has a field more than once." % fmt)
+        groups.append(f)
+        pat.append("(%s)" % r)
+        if fraction and c == "s":
+            groups.append("S")
+            pat.append("(?:\\.(\\d{1,9}))?")
+    if "D" in groups and {"M", "Mname", "d"} & set(groups):
+        raise _err("The input format '%s' has a day of the year (D) with a month or a day." % fmt)
+    if "h" in groups and "a" not in groups and "H" not in groups:
+        # (hh without AM or PM: MATLAB reads it as an hour before noon, and its page does not say so)
+        raise _err("The input format '%s' has 12-hour hours without AM or PM (a); use HH for 24-hour ones." % fmt)
+    return _re.compile("".join(pat), _re.IGNORECASE), groups
+
+
+def _read_input(pattern, groups, text, pivot, today):
+    """the milliseconds of text in an input format, or None when it is not in it or names no date"""
+    from decimal import Decimal as _Decimal
+    m = pattern.fullmatch(text.strip())
+    if m is None:
+        return None
+    got = {f: g for f, g in zip(groups, m.groups()) if f and g is not None}
+    if "y1" in got:
+        # (y alone: two digits are a year in the hundred years from the pivot, as with yy)
+        got["yy" if len(got["y1"]) == 2 else "y"] = got["y1"]
+    if not {"y", "yy", "M", "Mname", "d", "D"} & set(got):
+        y, mo, d = today
+    else:
+        y = int(got["y"]) if "y" in got else pivot + (int(got["yy"]) - pivot) % 100 if "yy" in got else today[0]
+        mo = int(got["M"]) if "M" in got else 1
+        if "Mname" in got:
+            mo = [x[:3].lower() for x in _MONTHS].index(got["Mname"][:3].lower()) + 1
+        d = int(got.get("d", 1))
+        if "D" in got:
+            if abs(y) > 10 ** 9:
+                return None
+            first = int(_days_from_civil(np.array([y]), np.array([1]), np.array([1]))[0])
+            y2, mo, d = (int(x[0]) for x in _civil_from_days(np.array([first + int(got["D"]) - 1])))
+            if y2 != y:
+                return None
+    h, mi, sec = int(got.get("H", 0)), int(got.get("m", 0)), int(got.get("s", 0))
+    if "h" in got:
+        h = int(got["h"])
+        if not 1 <= h <= 12:
+            return None
+        h = h % 12 + (12 if got["a"].lower() == "pm" else 0)
+    if not (abs(y) <= 10 ** 9 and 1 <= mo <= 12 and 1 <= d <= int(_days_in_month_one(y, mo)) and h <= 23 and mi <= 59 and sec <= 59):
+        return None
+    # (the fraction read exactly, in milliseconds)
+    frac = float(_Decimal("0." + got["S"]) * 1000) if "S" in got else 0.0
+    return float(_ms_of(np.array([y]), np.array([mo]), np.array([d]), h, mi, sec, frac)[0])
+
+
+def _datetime_text(v, infmt, opts, fmt, keep):
+    """datetime(DateStrings): text read in the input format, or in the first of the automatic ones that reads every element;
+    text without characters, 'NaT' and a missing string are NaT, as is an element not in the input format when others
+    are; the display is the default one, or with keep the input's"""
+    if type(v) is Char:
+        texts = v.rows() if _m._numel(v) else [""]
+        shape = (len(texts), 1)
+    else:
+        if type(v) is Cell and not all(type(e) is Char for e in v.a):
+            raise _err("Input data must be a numeric or a date/time character vector or string array.")
+        texts = [_m._text(e) for e in v.a] if type(v) is Cell else _m._strings_of(v)
+        shape = tuple(_m._dims(v))
+    today = [int(x[0]) for x in _fields(_now(0.0, None, True).a)[:3]]
+    pivot = today[0] - 50
+    if "PivotYear" in opts:
+        pivot = _m._real_scalar(opts["PivotYear"], "PivotYear")
+        if pivot != _math.floor(pivot) or abs(pivot) > 1e9:
+            raise _err("The pivot year must be an integer.")
+        pivot = int(pivot)
+    if "Locale" in opts:
+        loc = _m._text(opts["Locale"]) if _m._istext(opts["Locale"]) else ""
+        if loc != "system" and not loc.startswith("en"):
+            raise _err("Locale '%s' is not supported in Sagebrush: only English locales ('en_US', 'system')." % loc)
+    known = [k for k, t in enumerate(texts) if t is not None and t.strip() and t.strip().lower() != "nat"]
+    out = np.full(len(texts), np.nan)
+    used = infmt
+    formats = (infmt,) if infmt is not None else _AUTO_FORMATS
+    if infmt is None and fmt is not None:
+        # (a display format is tried first, datetime's page; one that cannot be read is for display only)
+        try:
+            _input_pattern(fmt, False)
+            formats = (fmt,) + formats
+        except _m.MatlabError:
+            pass
+    for f in formats:
+        pattern, groups = _input_pattern(f, infmt is None and f != fmt)
+        got = [_read_input(pattern, groups, texts[k], pivot, today) for k in known]
+        used = f
+        if None not in got or infmt is not None:
+            break
+    if known:
+        if infmt is not None and all(x is None for x in got):
+            raise _err("Unable to convert '%s' to datetime using the format '%s'." % (texts[known[0]], infmt),
+                       "MATLAB:datetime:ParseErr")
+        if infmt is None and None in got:
+            import re as _re
+            bad = texts[known[got.index(None)]]
+            if _re.fullmatch(r"\s*\d{1,2}/\d{1,2}/(\d{2}|\d{4})(\D.*)?", texts[known[0]]):
+                raise _err("Could not tell the month from the day in '%s': give the format, as in 'InputFormat','MM/dd/uuuu'."
+                           % texts[known[0]], "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
+            raise _err("Could not recognize the date/time format of '%s': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'." % bad,
+                       "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
+        out[known] = [np.nan if x is None else x for x in got]
+        if infmt is None and f != fmt and f.endswith("ss"):
+            # (the format read has as many digits of a second as the text with the most)
+            most = max(len(t.strip().partition(".")[2]) for t in (texts[k] for k in known))
+            used = f + "." * (most > 0) + "S" * most
+    timed = any(c is not None and c in "HhmsS" for c, _ in _tokens(used))
+    return Datetime(out, shape, used if keep and known else fmt, not timed)
+
+
 def _days_in_month_one(y, m):
     ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
     return _days_from_civil(np.array([ny]), np.array([nm]), np.array([1]))[0] - _days_from_civil(
@@ -336,8 +493,11 @@ _TEXT_DEFAULTS = ("yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.SSS"
 
 
 def _from_text(t, v):
-    """text compared with datetime t, read in t's format exactly: a datetime; text that isn't a date in that format
-    raises (never a guessed true or false)"""
+    """text compared with datetime t: a datetime. All of v's texts are read in one format, t's own or the first of the
+    default formats that reads every one exactly; text that no format reads raises (never a guessed true or false)"""
+    if type(v) is Char and _m._dims(v)[0] > 1:
+        raise _err("Text compared with a datetime must be a character vector, a string array or a cell array of character "
+                   "vectors.")
     if type(v) is Cell:
         texts = [_m._text(x) for x in v.a]
         shape = v.shape
@@ -347,25 +507,26 @@ def _from_text(t, v):
     else:
         texts = [_m._text(v)]
         shape = (1, 1)
-    vals = []
     fmt = t.format_()
-    for x in texts:
-        ms = _parse(fmt, x) if x is not None else None
-        if ms is None and x is not None:
-            # (text not in the value's own format, a format read exactly: MATLAB also reads the default text
-            # formats, ISO 'yyyy-MM-dd' among them ('2014-05-10' in a comparison), each exactly too)
-            for f in _TEXT_DEFAULTS:
-                ms = _parse(f, x)
-                if ms is not None:
+    vals = [_parse(fmt, x) if x is not None else None for x in texts]
+    if None in vals and None not in texts:
+        # (not all in the value's own format, a format read exactly: MATLAB also reads the default text formats, ISO
+        # 'yyyy-MM-dd' among them ('2014-05-10' in a comparison). An own format with the day before the month in the
+        # ISO layout would make that a guess, so there the ISO formats don't stand in for it)
+        swapped = "yyyy-dd-MM" in fmt.replace("uuuu", "yyyy")
+        for f in _TEXT_DEFAULTS:
+            if not (swapped and f.startswith("yyyy")):
+                got = [_parse(f, x) for x in texts]
+                if None not in got:
+                    vals = got
                     break
-        if ms is None:
-            raise _err("Unable to read the text '%s' as a datetime in the format '%s'." % (x, fmt),
-                       "MATLAB:datetime:ParseErr")
-        vals.append(ms)
+    if None in vals:
+        raise _err("Unable to read the text '%s' as a datetime in the format '%s'." % (texts[vals.index(None)], fmt),
+                   "MATLAB:datetime:ParseErr")
     return Datetime(np.array(vals), shape, t.fmt, t.dateonly)
 
 
-def _dur_from_text(d, v):
+def _dur_from_text(d, v, reading=False):
     """text compared with duration d, read exactly in d's digital format (dd:hh:mm:ss, hh:mm:ss, mm:ss or hh:mm, with an
     optional fraction of seconds); for a unit format (hours(1): '1 hr'), only hh:mm:ss or dd:hh:mm:ss text, the
     unambiguous layouts; anything else raises"""
@@ -378,7 +539,7 @@ def _dur_from_text(d, v):
         for x in texts:
             if x is None:
                 raise _err("Unable to read a missing or non-text element as a duration.", "MATLAB:duration:ParseErr")
-            vals.append(_dur_from_text(d, Char(x)).a[0])
+            vals.append(_dur_from_text(d, Char(x), reading).a[0])
         return Duration(np.array(vals), v.shape)
     if not _m._istext(v):
         return None
@@ -388,6 +549,9 @@ def _dur_from_text(d, v):
         n = text.split(".")[0].count(":") + 1
         layout = {3: ["hh", "mm", "ss"], 4: ["dd", "hh", "mm", "ss"]}.get(n)
         if layout is None:
+            if reading:
+                raise _err("The text '%s' is not read as a duration: give it as hh:mm:ss or dd:hh:mm:ss, or give its "
+                           "'InputFormat'." % text, "MATLAB:duration:ParseErr")
             raise _err("Comparison of a duration in the format '%s' with the text '%s' is not supported in Sagebrush "
                        "yet: give the text as hh:mm:ss or dd:hh:mm:ss." % (fmt, text))
     else:
@@ -669,7 +833,8 @@ class CalDuration(_m.ValueObj):
             _check_cal_format(fmt)
         f = fmt or self.format_()
         # (a zero shows the unit the array's other values use, as the display does: 0mo among months alone)
-        return [_cal_text(r, f, self._zero()) for r in self.a.tolist()]
+        zero = self._zero()
+        return [_cal_text(r, f, zero) for r in self.a.tolist()]
 
     def _zero(self):
         a = self.a
@@ -858,30 +1023,32 @@ def datetime_(nargout, *args):
                                  "Epoch", "TicksPerSecond", "TimeStandard"))
     fmt = _format_opt(opts)
     _no_zone(opts)
-    for k in ("InputFormat", "Locale", "PivotYear", "TimeStandard"):
-        if k in opts:
-            raise _err("datetime's '%s' option is not supported in Sagebrush yet." % k)
+    if "TimeStandard" in opts:
+        raise _err("datetime's 'TimeStandard' option is not supported in Sagebrush yet.")
+    text = len(pos) == 1 and type(pos[0]) in (Char, Str, StrArr, Cell)
+    if not text and any(k in opts for k in ("InputFormat", "Locale", "PivotYear")):
+        raise _err("datetime's 'InputFormat', 'Locale' and 'PivotYear' options go with text.")
     if "ConvertFrom" in opts:
         if len(pos) != 1:
             raise _err("datetime(X,'ConvertFrom',type) takes one array X.")
         return _convert_from(pos[0], opts, fmt)
     if not pos:
         return _now(0.0, fmt, False)
-    if len(pos) == 1 and _m._istext(pos[0]):
+    if text and _m._istext(pos[0]) and "InputFormat" not in opts and _m._text(pos[0]) is not None:
         word = _m._text(pos[0]).lower()
         if word == "now":
             return _now(0.0, fmt, False)
         if word in ("today", "tomorrow", "yesterday"):
             t = _now(0.0, fmt, True)
-            day = np.floor(t.a / _MS_DAY) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
+            day = _day_of(t.a) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
             return Datetime(day * _MS_DAY, (1, 1), fmt, True)
-        raise _err("Text input to datetime is not supported in Sagebrush yet: give the year, month and day as numbers "
-                   "(datetime(Y,M,D)), or 'now', 'today', 'tomorrow' or 'yesterday'.")
     if len(pos) == 1 and type(pos[0]) is Datetime:
         t = pos[0]
         return Datetime(t.a.copy(), t.shape, fmt if fmt is not None else t.fmt, t.dateonly)
-    if len(pos) == 1 and (type(pos[0]) is Cell or type(pos[0]) is StrArr or type(pos[0]) is Str):
-        raise _err("Text input to datetime is not supported in Sagebrush yet: give the year, month and day as numbers.")
+    if text:
+        infmt = _format_arg(opts["InputFormat"]) if "InputFormat" in opts else None
+        keep = "Format" in opts and _format_arg(opts["Format"]).lower() == "preserveinput"
+        return _datetime_text(pos[0], infmt, opts, fmt, keep)
     if len(pos) == 1:
         # (date vectors: rows of [Y M D] or [Y M D H MI S], one datetime per row)
         # (Sagebrush stores a matrix transposed, its reshape(-1) column-major: .T is MATLAB's rows and columns)
@@ -1015,12 +1182,19 @@ def duration_(nargout, *args):
     if "Format" in opts:
         fmt = _format_arg(opts["Format"])
         _check_dur_format(fmt)
-    if "InputFormat" in opts:
-        raise _err("duration's 'InputFormat' option is not supported in Sagebrush yet.")
+    text = len(pos) == 1 and (_m._istext(pos[0]) or type(pos[0]) in (Cell, StrArr))
+    if "InputFormat" in opts and not text:
+        raise _err("duration's 'InputFormat' option goes with text.")
     if len(pos) == 1:
-        if _m._istext(pos[0]) or type(pos[0]) in (Cell, StrArr):
-            raise _err("Text input to duration is not supported in Sagebrush yet: give the hours, minutes and seconds "
-                       "as numbers.")
+        if text:
+            # (hh:mm:ss or dd:hh:mm:ss, or the input format's fields, each of any size: 78:34 as mm:ss is 01:18:34)
+            infmt = _format_arg(opts["InputFormat"]) if "InputFormat" in opts else "s"
+            if infmt != "s":
+                _check_dur_format(infmt)
+                if infmt in _UNITS:
+                    raise _err("duration's input format must be 'dd:hh:mm:ss', 'hh:mm:ss', 'mm:ss' or 'hh:mm'.")
+            r = _dur_from_text(Duration(np.zeros(1), (1, 1), infmt), pos[0], True)
+            return Duration(r.a, r.shape, fmt)
         X = _numeric(pos[0], "The input").T
         if X.ndim != 2 or X.shape[1] != 3:
             raise _err("Numeric input to duration must be a matrix with three columns (hours, minutes and seconds).")
@@ -1206,7 +1380,7 @@ def _add_cal(ms, cal, sign=1.0):
         return out
     m = ms[ok]
     c = cal[ok] * sign
-    days = np.floor(m / _MS_DAY)
+    days = _day_of(m)
     tod = m - days * _MS_DAY
     y, mo, d = _civil_from_days(days.astype(np.int64))
     tot = y * 12 + (mo - 1) + c[:, 0].astype(np.int64)
@@ -1444,7 +1618,7 @@ def _colon(start, step, stop):
         st = float(_vals(step)[0][0]) if kt in "dn" else None
         if st is None:
             raise _bad("colon", start, step)
-        v = _range(a, st, b)
+        v = _range(a, st, b, True)
         return Datetime(v, (1, len(v)), start.fmt, start.dateonly)
     if ks in "dn" and ke in "dn" and kt in "dn" and "d" in (ks, ke, kt):
         d = next(x for x in (start, step, stop) if _kind(x) == "d")
@@ -1457,24 +1631,30 @@ def _colon(start, step, stop):
         _m.class_(start), _m.class_(step), _m.class_(stop)))
 
 
-def _range(a, st, b):
+def _range(a, st, b, exact=False):
     if not (np.isfinite(a) and np.isfinite(b) and np.isfinite(st)) or st == 0 or (b - a) / st < 0:
         return np.zeros(0)
     q = (b - a) / st
     if not np.isfinite(q):
         raise _err("Maximum variable size allowed on the device is exceeded.", "MATLAB:pmaxsize")
-    # (m = fix((k-j)/i), as the colon page gives, with a slack of the endpoints' own rounding only (a few units in
-    # the last place of the milliseconds, in steps): never a step's worth, and enough that t:d:t+2*d keeps its end)
-    ulp = 2.0 * np.spacing(max(abs(a), abs(b), 1.0))
-    n = int(_math.floor(q + ulp / abs(st))) + 1
-    # (never a point past the end: one beyond it by more than the endpoints' own rounding is dropped, so
-    # t:hours(1):z with z a microsecond before midnight ends at 23:00)
-    if n > 1 and (a + st * (n - 1) - b) * (1 if st > 0 else -1) > ulp:
-        n -= 1
+    # (m = fix((k-j)/i), as the colon page gives, exactly, with a slack of the rounding in the values only. A step's
+    # counts once for each step taken, and a datetime's end that is a sum was rounded once, by half a unit in its last
+    # place: t:d:t+2*d keeps its end, and t:hours(1):z with z a microsecond before midnight stops at 23:00. Durations
+    # are hours or days times their length in milliseconds, both ends rounded, twice)
+    from fractions import Fraction
+    slack = Fraction(np.spacing(abs(b)).item()) / 2 if exact else 2 * Fraction(np.spacing(max(abs(a), abs(b))).item())
+    if exact:
+        # (a start that is itself a sum, x(2) of a range x, was rounded too. Not one at a whole second; nor with a step
+        # that is a whole number of its last places, whose sums are exact, unless the end is stored more finely)
+        ua, ub = np.spacing(abs(a)).item(), np.spacing(abs(b)).item()
+        if a % 1000 and (_math.fmod(st, ua) or ua > ub):
+            slack += Fraction(ua) / 2
+    slack += Fraction(np.spacing(abs(st)).item()) * (int(q) + 1) / 2
+    n = int(((Fraction(b) - Fraction(a)) / Fraction(st) + slack / abs(Fraction(st))) // 1) + 1
     with _m._made((1, n), 8):
         out = a + st * np.arange(n)
     # (the last element is the end point itself when the range reaches it within that rounding)
-    if n > 1 and abs(out[-1] - b) <= ulp:
+    if n > 1 and abs(Fraction(a) + Fraction(st) * (n - 1) - Fraction(b)) <= slack:
         out[-1] = b
     return out
 
@@ -1593,7 +1773,7 @@ def week_(nargout, t, *kind):
         out = np.full(len(t.a), np.nan)
         ok = np.isfinite(t.a)
         if ok.any():
-            days = np.floor(t.a[ok] / _MS_DAY)
+            days = _day_of(t.a[ok])
             iso_dow = np.mod(days + 3, 7) + 1
             thursday = days - iso_dow + 4
             _, _, td = _civil_from_days(thursday.astype(np.int64))
@@ -1623,7 +1803,7 @@ def second_(nargout, t, *kind):
     _need(t, Datetime, "second")
     k = _m._text(kind[0]).lower() if kind else "secondofminute"
     if k == "secondofday":
-        tod = t.a - np.floor(t.a / _MS_DAY) * _MS_DAY
+        tod = t.a - _day_of(t.a) * _MS_DAY
         return _num_out(t, tod / 1000.0)
     if k != "secondofminute":
         raise _err("second: the kind must be 'secondofminute' or 'secondofday'.")
@@ -1655,7 +1835,7 @@ def hms_(nargout, t):
 @_bi("timeofday")
 def timeofday_(nargout, t):
     _need(t, Datetime, "timeofday")
-    tod = t.a - np.floor(t.a / _MS_DAY) * _MS_DAY
+    tod = t.a - _day_of(t.a) * _MS_DAY
     return Duration(tod, t.shape)
 
 
@@ -1938,6 +2118,11 @@ def split_(nargout, t, units=None, *rest):
             q = np.trunc(d / size)
             out[k] = q
             d = d - q * size
+    for left, asked, what in ((mo, {0, 1}, "months"), (d, {3}, "days")):
+        if asked & set(ks) and np.any((left != 0) & ~bad):
+            # (the page doesn't say what becomes of the rest: 15 months as 'years' alone)
+            raise _err("split: the calendar durations have %s left over that the units asked for don't hold; Sagebrush does "
+                       "not drop them. Ask for '%s' too." % (what, what))
     res = []
     for k in ks:
         if k == 5:
@@ -1947,3 +2132,523 @@ def split_(nargout, t, units=None, *rest):
             v = np.where(bad, np.nan, out[k])
             res.append(_num_out(t, v))
     return res[0] if nargout <= 1 else res[:nargout]
+
+
+# ------------------------------------------------------------------ date numbers, date vectors and their text
+
+# (datenum, datevec, datestr and the functions around them: a date number counts days, with the time of day as their
+# fraction, 1 on 1 January of year 0; their formats are not datetime's: mm is the month and MM the minute)
+
+_DN_FORMATS = ("dd-mmm-yyyy HH:MM:SS", "dd-mmm-yyyy", "mm/dd/yy", "mmm", "m", "mm", "mm/dd", "dd", "ddd", "d", "yyyy", "yy",
+               "mmmyy", "HH:MM:SS", "HH:MM:SS PM", "HH:MM", "HH:MM PM", "QQ-YY", "QQ", "dd/mm", "dd/mm/yy",
+               "mmm.dd,yyyy HH:MM:SS", "mmm.dd,yyyy", "mm/dd/yyyy", "dd/mm/yyyy", "yy/mm/dd", "yyyy/mm/dd", "QQ-YYYY",
+               "mmmyyyy", "yyyy-mm-dd", "yyyymmddTHHMMSS", "yyyy-mm-dd HH:MM:SS")
+# (the formats read without being named, as datenum's page lists them)
+_DN_READ = ("dd-mmm-yyyy HH:MM:SS", "dd-mmm-yyyy", "mm/dd/yyyy", "mm/dd/yy", "mm/dd", "mmm.dd,yyyy HH:MM:SS", "mmm.dd,yyyy",
+            "yyyy-mm-dd HH:MM:SS", "yyyy-mm-dd", "yyyy/mm/dd", "HH:MM:SS", "HH:MM:SS PM", "HH:MM", "HH:MM PM")
+_DN_KEYS = ("yyyy", "YYYY", "yy", "YY", "QQ", "mmmm", "mmm", "mm", "m", "dddd", "ddd", "dd", "d", "HH", "MM", "SS", "FFF",
+            "AM", "PM")
+_DN_FIELD = {"yyyy": "year", "YYYY": "year", "yy": "year", "YY": "year", "QQ": "quarter", "mmmm": "month", "mmm": "month",
+             "mm": "month", "m": "month", "dddd": "weekday", "ddd": "weekday", "d": "weekday", "dd": "day", "HH": "hour",
+             "MM": "minute", "SS": "second", "FFF": "millisecond", "AM": "half", "PM": "half"}
+
+
+def _dn_tokens(fmt):
+    """a date format's parts: (identifier, None) or (None, literal text), checked as its page says"""
+    out, i, seen = [], 0, set()
+    while i < len(fmt):
+        k = next((k for k in _DN_KEYS if fmt.startswith(k, i)), None)
+        if k is None:
+            out.append((None, fmt[i]))
+            i += 1
+            continue
+        f = _DN_FIELD[k]
+        if f in seen:
+            raise _err("The date format '%s' has its %s more than once." % (fmt, f))
+        seen.add(f)
+        out.append((k, None))
+        i += len(k)
+    if "half" in seen and "hour" not in seen:
+        raise _err("The date format '%s' has AM or PM without HH." % fmt)
+    if "quarter" in seen and seen - {"quarter", "year"}:
+        raise _err("The date format '%s' has QQ with more than a year." % fmt)
+    return out
+
+
+def _pivot_year(v):
+    if v is None:
+        return int(_fields(_now(0.0, None, True).a)[0][0]) - 50
+    x = _m._real_scalar(v, "PivotYear")
+    if x != _math.floor(x) or not _math.isfinite(x):
+        raise _err("The pivot year must be an integer.")
+    return int(x)
+
+
+def _dn_read(fmt, text, pivot, given):
+    """(year, month, day, hour, minute, second) of text in a date format, None for a field it does not have, or None when
+    the text is not in that format"""
+    import re as _re
+    toks = _dn_tokens(fmt)
+    pat = []
+    for k, (key, lit) in enumerate(toks):
+        # (one digit is enough for a field followed by something else than a field)
+        few = "\\d{1,2}" if k + 1 == len(toks) or toks[k + 1][0] is None else "\\d{2}"
+        if key is None:
+            pat.append("\\s*" if lit == " " else _re.escape(lit))
+        elif key in ("yyyy", "YYYY"):
+            pat.append("(\\d{4})")
+        elif key in ("yy", "YY"):
+            pat.append("(\\d{2})")
+        elif key in ("mm", "dd", "HH", "MM", "SS"):
+            pat.append("(%s)" % few)
+        elif key == "FFF":
+            pat.append("(\\d{1,3})")
+        elif key in ("mmm", "mmmm"):
+            pat.append("(%s)" % "|".join("%s|%s" % (x, x[:3]) if key == "mmmm" else x[:3] for x in _MONTHS))
+        elif key in ("dddd", "ddd"):
+            pat.append("(%s)" % "|".join(x if key == "dddd" else x[:3] for x in _DAYS))
+        elif key in ("AM", "PM"):
+            pat.append("([AaPp][Mm])")
+        elif key == "QQ":
+            pat.append("Q([1-4])")
+        else:
+            raise _err("Text cannot be read with '%s' in the date format." % key)
+    m = _re.fullmatch("".join(pat), text.strip(), _re.IGNORECASE)
+    if m is None:
+        return None
+    got = dict(zip([_DN_FIELD[k] for k, _ in toks if k is not None], zip([k for k, _ in toks if k is not None], m.groups())))
+    out = []
+    for f in ("year", "month", "day", "hour", "minute", "second"):
+        if f == "month" and "quarter" in got:
+            # (a quarter is its first day, Sagebrush's own choice: datenum's page does not say)
+            out.append(3.0 * int(got["quarter"][1]) - 2)
+            continue
+        if f not in got:
+            out.append(None)
+            continue
+        key, g = got[f]
+        if f == "month" and key in ("mmm", "mmmm"):
+            out.append(float([x[:3].lower() for x in _MONTHS].index(g[:3].lower()) + 1))
+        elif f == "year" and (len(key) == 2 or given):
+            # (a two-digit year in the hundred years from the pivot; with a pivot, a four-digit year's first two digits
+            # only, as datenum's page says)
+            y = pivot - pivot % 100 + int(g[:2])
+            out.append(float(y if y >= pivot else y + 100))
+        else:
+            out.append(float(g))
+    if "millisecond" in got:
+        # (.5 is half a second, not 5 milliseconds; the whole read at once, exactly)
+        out[5] = float("%s.%s" % (got["second"][1] if "second" in got else "0", got["millisecond"][1]))
+    if "half" in got:
+        if not 1 <= out[3] <= 12:
+            return None
+        out[3] = out[3] % 12 + (12.0 if got["half"][1].lower() == "pm" else 0.0)
+    return out
+
+
+def _dn_vectors(v, name, rest=()):
+    """text as date vectors, an m-by-6 array: with a format, or in the first of the formats known without one that reads
+    every text; the pivot year among rest, in either order"""
+    fmt = pivot = None
+    for r in rest:
+        if _m._istext(r) and fmt is None:
+            fmt = _m._text(r)
+        elif not _m._istext(r) and _m._isnumlike(r) and pivot is None:
+            pivot = r
+        else:
+            raise _err("%s: after the text come its format and a pivot year." % name)
+    given, pivot = pivot is not None, _pivot_year(pivot)
+    if type(v) is Char:
+        texts = v.rows() if _m._numel(v) else [""]
+    else:
+        texts = [None if e is None else e if type(e) is str else _m._text(e) for e in (v.a if type(v) is not Str else [v.s])]
+    if not texts:
+        return np.zeros((0, 6))
+    if None in texts:
+        raise _err("%s of a missing string is not supported in Sagebrush." % name)
+    got = None
+    for f in (fmt,) if fmt is not None else _DN_READ:
+        got = [_dn_read(f, t, pivot, given) for t in texts]
+        if fmt is None:
+            if f == "mm/dd/yy" and any(r is not None and r[1] > 12 and r[2] <= 12 for r in got):
+                # (yy/mm/dd, as datenum's page says, and all of them, as they must have the same format)
+                got = [_dn_read("yy/mm/dd", t, pivot, given) for t in texts]
+            for r in got:
+                if r is None:
+                    continue
+                if r[1] is not None and not 1 <= r[1] <= 12 or r[2] is not None and r[2] > 31 or r[3] is not None and r[3] > 24 \
+                        or (r[4] or 0) > 59 or (r[5] or 0) >= 60:
+                    got = [None]
+                    break
+        if None not in got:
+            break
+    if None in got:
+        known = (fmt,) if fmt is not None else _DN_READ
+        bad = next((t for t in texts if all(_dn_read(f, t, pivot, given) is None for f in known)), None)
+        if bad is None and len(texts) > 1:
+            raise _err("%s: the texts are not all in one date format; give each its format." % name,
+                       "MATLAB:%s:ConvertDateString" % name)
+        raise _err("%s: the text '%s' is not in %s." % (name, texts[0] if bad is None else bad, "the format '%s'" % fmt if fmt is not None else
+                                                       "a date format known without one; give its format"),
+                   "MATLAB:%s:ConvertDateString" % name)
+    year = float(_fields(_now(0.0, None, True).a)[0][0])
+    # (the current year, January, the first and midnight for the fields that are not given)
+    return np.array([[d if x is None else x for x, d in zip(r, (year, 1.0, 1.0, 0.0, 0.0, 0.0))] for r in got]).reshape((-1, 6))
+
+
+def _dn_of(cols):
+    """date numbers of years, months, days, hours, minutes and seconds (arrays of one length): a month below 1 is January,
+    everything else past its range carries over"""
+    Y, M, D, H, MI, S = [np.asarray(c, dtype=np.float64) for c in cols]
+    if np.any(np.isfinite(Y) & (Y != np.floor(Y))) or np.any(np.isfinite(M) & (M != np.floor(M))):
+        raise _err("The year and month of a date must be integers.")
+    if np.any(np.isfinite(Y) & (np.abs(Y) > 1e9)) or np.any(np.isfinite(M) & (np.abs(M) > 1e9)):
+        raise _err("The year of a date must be between -1e9 and 1e9 in Sagebrush.")
+    total = Y + M + D + H + MI + S
+    ok = np.isfinite(total)
+    out = np.where(np.isfinite(total), 0.0, total)
+    if ok.any():
+        mo = np.maximum(M[ok], 1.0)
+        y = Y[ok] + np.floor((mo - 1) / 12)
+        first = _days_from_civil(y.astype(np.int64), (np.mod(mo - 1, 12) + 1).astype(np.int64),
+                                 np.ones(mo.shape, dtype=np.int64)).astype(np.float64)
+        out[ok] = first + D[ok] - 1 + _EPOCH_DATENUM + (H[ok] * 3600 + MI[ok] * 60 + S[ok]) / 86400
+    return out
+
+
+def _dn_fields(n):
+    """(year, month, day, hour, minute, second) of finite date numbers, the second to the nearest millisecond (a date
+    number holds about a hundredth of one), but never to the next day"""
+    day = np.floor(n)
+    ms = np.minimum(np.round((n - day) * _MS_DAY), _MS_DAY - 1)
+    if np.any(np.abs(day) > 1e12):
+        raise _err("A date number must be between -1e12 and 1e12 in Sagebrush.")
+    y, mo, d = _civil_from_days((day - _EPOCH_DATENUM).astype(np.int64))
+    h = np.floor(ms / 3600000.0)
+    mi = np.floor((ms - h * 3600000.0) / 60000.0)
+    s = (ms - h * 3600000.0 - mi * 60000.0) / 1000.0
+    # (day 0: a time alone, year, month and day 0, as datevec's page says)
+    z = day == 0
+    return [np.where(z, 0.0, y), np.where(z, 0.0, mo), np.where(z, 0.0, d), h, mi, s]
+
+
+def _dn_datetime(t):
+    return t.a / _MS_DAY + _EPOCH_DATENUM
+
+
+def _is_date_text(v):
+    return type(v) in (Char, Str, StrArr, Cell)
+
+
+def _dn_matrix(v, name):
+    """a numeric matrix's rows (Sagebrush stores a matrix transposed)"""
+    X = _numeric(v, "The input to " + name).T
+    if X.ndim != 2:
+        raise _err("%s: a matrix of date vectors has 3 or 6 columns." % name)
+    return X
+
+
+def _dn_rows(X):
+    return [X[:, k] for k in range(X.shape[1])] + [np.zeros(X.shape[0])] * (6 - X.shape[1])
+
+
+def _column(vals):
+    return _m._box(np.asarray(vals, dtype=np.float64).reshape((1, -1)))
+
+
+@_bi("datenum")
+def datenum_(nargout, *args):
+    """n = datenum(t), datenum(DateString, formatIn, PivotYear), datenum(DateVector), datenum(Y,M,D), datenum(Y,M,D,H,MN,S):
+    dates as day numbers, the time of day their fraction"""
+    if not args:
+        raise _err("Not enough input arguments.")
+    v = args[0]
+    if _is_date_text(v):
+        return _column(_dn_of(list(_dn_vectors(v, "datenum", args[1:]).T)))
+    if len(args) == 1:
+        if type(v) is Datetime:
+            return _num_out(v, _dn_datetime(v))
+        if type(v) is Duration:
+            return _num_out(v, v.a / _MS_DAY)
+        X = _dn_matrix(v, "datenum")
+        if X.shape[1] not in (3, 6):
+            raise _err("datenum: a matrix of date vectors has 3 or 6 columns.")
+        return _column(_dn_of(_dn_rows(X)))
+    if len(args) not in (3, 6):
+        raise _err("datenum takes the year, month and day, or these and the hour, minute and second.")
+    arrays = [_numeric(x, "Each date and time component") for x in args]
+    shape = _common(args)
+    cols = [_flat(x, _m._prod(shape)) for x in arrays]
+    n = _dn_of(cols + [np.zeros(_m._prod(shape))] * (6 - len(cols)))
+    return _m._box(n.reshape(_m._stored(shape)))
+
+
+def _vectors_of(v, name, rest=()):
+    """dates given as text, datetimes, durations or date numbers as columns of year, month, day, hour, minute, second"""
+    if _is_date_text(v):
+        X = _dn_vectors(v, name, rest)
+        # (a field past its range carries over; the seconds stay as they were read)
+        n = _dn_of([X[:, 0], X[:, 1], X[:, 2], X[:, 3], X[:, 4], np.zeros(len(X))])
+        F = _dn_fields(n)
+        F[5] = F[5] + X[:, 5]
+        return F
+    if rest:
+        raise _err("%s: a format and a pivot year go with text only." % name)
+    if type(v) is Datetime:
+        out = [np.full(len(v.a), np.nan) for _ in range(6)]
+        ok = np.isfinite(v.a)
+        if ok.any():
+            for o, f in zip(out, _fields(v.a[ok])[:6]):
+                o[ok] = f
+        return out
+    if type(v) is Duration:
+        # (years of 365.2425 days, no months, days, hours, minutes and seconds, datevec's page)
+        a, sign = np.abs(v.a), np.sign(v.a)
+        y = np.floor(a / (365.2425 * _MS_DAY))
+        a = a - y * 365.2425 * _MS_DAY
+        d = _day_of(a)
+        a = a - d * _MS_DAY
+        h = np.floor(a / 3600000.0)
+        a = a - h * 3600000.0
+        mi = np.floor(a / 60000.0)
+        return [sign * x for x in (y, 0.0 * y, d, h, mi, (a - mi * 60000.0) / 1000.0)]
+    n = _numeric(v, "The input to " + name).reshape(-1)
+    out = [np.full(n.size, np.nan) for _ in range(6)]
+    ok = np.isfinite(n)
+    if ok.any():
+        for o, f in zip(out, _dn_fields(n[ok])):
+            o[ok] = f
+    return out
+
+
+@_bi("datevec")
+def datevec_(nargout, *args):
+    """V = datevec(t), datevec(DateString, formatIn, PivotYear), [Y,M,D,H,MN,S] = datevec(...): dates as rows of year,
+    month, day, hour, minute and second"""
+    if not args:
+        raise _err("Not enough input arguments.")
+    if nargout > 6:
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+    F = _vectors_of(args[0], "datevec", args[1:])
+    if nargout <= 1:
+        return _m._box(np.array(F, dtype=np.float64).reshape((6, -1)))
+    if isinstance(args[0], _m.ValueObj):
+        # (in the shape of t, as t.Year and the others are)
+        return [_num_out(args[0], f) for f in F[:nargout]]
+    return [_column(f) for f in F[:nargout]]
+
+
+def _dn_render(toks, f, half):
+    y, mo, d, h, mi, s, dow = f
+    out = []
+    ms = int(round(s * 1000))
+    for key, lit in toks:
+        if key is None:
+            out.append(lit)
+        elif key in ("yyyy", "YYYY"):
+            out.append("%04d" % y)
+        elif key in ("yy", "YY"):
+            out.append("%02d" % (y % 100))
+        elif key == "QQ":
+            out.append("Q%d" % ((mo - 1) // 3 + 1))
+        elif key in ("mmmm", "mmm", "m"):
+            out.append(_MONTHS[mo - 1][:{"mmmm": 99, "mmm": 3, "m": 1}[key]])
+        elif key in ("dddd", "ddd", "d"):
+            out.append(_DAYS[dow][:{"dddd": 99, "ddd": 3, "d": 1}[key]])
+        elif key == "HH":
+            # (with AM or PM, 12 hours, a space for the leading zero)
+            out.append("%2d" % ((h + 11) % 12 + 1) if half else "%02d" % h)
+        elif key in ("AM", "PM"):
+            out.append("PM" if h >= 12 else "AM")
+        else:
+            out.append("%02d" % {"mm": mo, "dd": d, "MM": mi, "SS": ms // 1000}[key] if key != "FFF" else "%03d" % (ms % 1000))
+    return "".join(out)
+
+
+def _looks_like_vectors(X):
+    """whether a numeric matrix with six columns holds date vectors, not date numbers: MathWorks' rule (Converting Date
+    Vector Returns Unexpected Output) is five columns of integers, and each row's sum from 1500 to 2500 in magnitude"""
+    if X.ndim != 2 or X.shape[1] != 6 or X.shape[0] == 0:
+        return False
+    total = np.abs(np.sum(X, axis=1))
+    return bool(np.all(X[:, :5] == np.floor(X[:, :5])) and np.all((total >= 1500) & (total <= 2500)))
+
+
+@_bi("datestr")
+def datestr_(nargout, *args):
+    """datestr(t), datestr(t, formatOut), datestr(DateString, formatOut, PivotYear), with 'local': dates as the rows of a
+    character array, in one of the numbered formats or in symbols"""
+    args = list(args)
+    if len(args) > 1 and _m._istext(args[-1]) and _m._text(args[-1]).lower() == "local":
+        # (US English is the only language here)
+        args.pop()
+    if not 1 <= len(args) <= 3:
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.")
+    v, code = args[0], -1
+    fmt = None
+    if len(args) > 1 and _m._numel(args[1]):
+        if _m._istext(args[1]):
+            fmt = _m._text(args[1])
+        else:
+            code = _m._real_scalar(args[1], "The date format")
+            if code not in range(-1, 32):
+                raise _err("datestr: a numbered date format is one from -1 to 31.")
+    if type(v) is Duration or type(v) is CalDuration:
+        raise _err("datestr: durations have no date.")
+    X = _dn_matrix(v, "datestr") if type(v) is np.ndarray and len(_m._dims(v)) == 2 else None
+    if X is not None and _looks_like_vectors(X):
+        n = _dn_of(_dn_rows(X))
+    elif _is_date_text(v):
+        n = _dn_of(list(_dn_vectors(v, "datestr", args[2:]).T))
+    elif type(v) is Datetime:
+        n = _dn_datetime(v)
+    else:
+        n = _numeric(v, "The input to datestr").reshape(-1)
+    if not np.all(np.isfinite(n)):
+        raise _err("datestr: every date must be finite, neither NaN nor NaT.")
+    F = _dn_fields(n)
+    if type(v) is Datetime and n.size:
+        # (a datetime's own time, finer than a date number's)
+        F = [np.asarray(f, dtype=np.float64) for f in _fields(np.floor(v.a))[:6]]
+    if fmt is None:
+        if code == -1:
+            code = 0 if any(np.any(f != 0) for f in F[3:]) else 1
+        fmt = _DN_FORMATS[int(code)]
+    toks = _dn_tokens(fmt)
+    half = any(k in ("AM", "PM") for k, _ in toks)
+    Y, MO, D, H, MI = [f.astype(np.int64).tolist() for f in F[:5]]
+    S = F[5].tolist()
+    # (day 0 shows as 00-Jan-0000)
+    dow = np.mod((_day_of(v.a) + _EPOCH_DATENUM if type(v) is Datetime else np.floor(n)) - 2, 7).astype(np.int64).tolist()
+    return _m._pad_rows([_dn_render(toks, (y, max(mo, 1), d, h, mi, s, w), half)
+                         for y, mo, d, h, mi, s, w in zip(Y, MO, D, H, MI, S, dow)])
+
+
+@_bi("weekday")
+def weekday_(nargout, *args):
+    """[N, S] = weekday(D, 'short'|'long', 'en_US'|'local'): days of the week, 1 on Sunday, and their names"""
+    if not 1 <= len(args) <= 3:
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.")
+    if nargout > 2:
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+    D, form = args[0], "short"
+    for a in args[1:]:
+        t = _m._text(a).lower() if _m._istext(a) else None
+        if t not in ("short", "long", "en_us", "local"):
+            raise _err("weekday: the options are 'short', 'long', 'en_US' and 'local'.")
+        form = t if t in ("short", "long") else form
+    if _is_date_text(D):
+        n = _dn_of(list(_dn_vectors(D, "weekday").T))
+        shape = (n.size, 1)
+    elif type(D) is Datetime:
+        # (its own day: the date number of a time just before midnight may round up to the next)
+        if not np.all(np.isfinite(D.a)):
+            raise _err("weekday: every date must be finite.")
+        n, shape = _day_of(D.a) + _EPOCH_DATENUM, D.shape
+    else:
+        n, shape = _numeric(D, "The input to weekday").reshape(-1), _m._dims(D)
+    if not np.all(np.isfinite(n)):
+        raise _err("weekday: every date must be finite.")
+    w = np.mod(np.floor(n) - 2, 7)
+    N = _m._box((w + 1).reshape(_m._stored(shape)))
+    if nargout <= 1:
+        return N
+    return [N, _m._pad_rows([_DAYS[int(k)] if form == "long" else _DAYS[int(k)][:3] for k in w])]
+
+
+@_bi("eomday")
+def eomday_(nargout, *args):
+    """E = eomday(Y, M): the last day of month M of year Y"""
+    if len(args) != 2:
+        raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.")
+    shape = _common(args)
+    Y, M = [_flat(_numeric(x, "The year and month"), _m._prod(shape)) for x in args]
+    if np.any(Y != np.floor(Y)) or np.any(np.abs(Y) > 1e9) or np.any(M != np.floor(M)) or np.any((M < 1) | (M > 12)):
+        raise _err("eomday: the year must be an integer, and the month one from 1 to 12.")
+    ones = np.ones(M.shape, dtype=np.int64)
+    y, m = Y.astype(np.int64), M.astype(np.int64)
+    E = _days_from_civil(y + (m == 12), np.where(m == 12, 1, m + 1), ones) - _days_from_civil(y, m, ones)
+    return _m._box(E.astype(np.float64).reshape(_m._stored(shape)))
+
+
+@_bi("addtodate")
+def addtodate_(nargout, *args):
+    """addtodate(d, t, unit): the date number d and t years, months, days, hours, minutes, seconds or milliseconds"""
+    if len(args) != 3:
+        raise _err("Not enough input arguments." if len(args) < 3 else "Too many input arguments.")
+    n = _numeric(args[0], "The date number")
+    t = _m._real_scalar(args[1], "The amount")
+    if t != _math.floor(t) or abs(t) > 1e16:
+        raise _err("addtodate: the amount must be an integer from -1e16 to 1e16.")
+    unit = _m._text(args[2]).lower() if _m._istext(args[2]) else ""
+    per = {"day": 1.0, "hour": 24.0, "minute": 1440.0, "second": 86400.0, "millisecond": 86400000.0}
+    unit = unit[:-1] if unit.endswith("s") else unit
+    if unit in per:
+        return _m._box(n + t / per[unit])
+    if unit not in ("year", "month"):
+        raise _err("addtodate: the unit must be 'year', 'month', 'day', 'hour', 'minute', 'second' or 'millisecond'.")
+    if not np.all(np.isfinite(n)):
+        raise _err("addtodate: the date number must be finite.")
+    # (the same day and time of another month; its last day when it has no such day, as calmonths does)
+    if abs(t) > 1e9:
+        raise _err("addtodate: more than 1e9 years or months are not supported in Sagebrush.")
+    day = np.floor(n)
+    y, mo, d = _civil_from_days((day - _EPOCH_DATENUM).astype(np.int64))
+    k = y * 12 + (mo - 1) + int(t) * (12 if unit == "year" else 1)
+    y2, m2 = np.floor_divide(k, 12), np.mod(k, 12) + 1
+    one = np.ones(m2.shape, dtype=np.int64)
+    first = _days_from_civil(y2, m2, one)
+    last = _days_from_civil(y2 + (m2 == 12), np.where(m2 == 12, 1, m2 + 1), one) - first
+    return _m._box((first + np.minimum(d, last) - 1).astype(np.float64) + _EPOCH_DATENUM + (n - day))
+
+
+@_bi("calendar")
+def calendar_(nargout, *args):
+    """calendar, calendar(y, m), calendar(d): a month's days in six weeks from Sunday, shown, or as a matrix"""
+    if len(args) == 2:
+        y, m = [_m._real_scalar(a, "The year and month") for a in args]
+        if y != _math.floor(y) or not 0 <= y <= 1e9 or m not in range(1, 13):
+            raise _err("calendar: the year must be a nonnegative integer, and the month one from 1 to 12.")
+    elif len(args) > 2:
+        raise _err("Too many input arguments.")
+    else:
+        F = _vectors_of(args[0] if args else _now(0.0, None, False), "calendar")
+        if len(F[0]) != 1 or not np.isfinite(F[0][0]):
+            raise _err("calendar: the date must be one finite date.")
+        y, m = float(F[0][0]), float(max(F[1][0], 1))
+    y, m = int(y), int(m)
+    first = int(_days_from_civil(np.array([y]), np.array([m]), np.array([1]))[0])
+    days = int(_days_in_month_one(y, m))
+    C = np.zeros(42)
+    lead = (first + 4) % 7
+    C[lead:lead + days] = np.arange(1.0, days + 1)
+    C = C.reshape((6, 7))
+    if nargout >= 1:
+        return _m._box(C.T.copy())
+    _m._write("%s%s %d\n" % (" " * 19, _MONTHS[m - 1][:3], y))
+    _m._write("".join("%6s" % x for x in ("S", "M", "Tu", "W", "Th", "F", "S")) + "\n")
+    for row in C.tolist():
+        _m._write("".join("%6d" % int(x) for x in row) + "\n")
+    return _m.NOVAL
+
+
+@_bi("now")
+def now_(nargout, *args):
+    """now: the local date and time as a date number"""
+    if args:
+        raise _err("Too many input arguments.", "MATLAB:maxrhs")
+    return float(_dn_datetime(_now(0.0, None, False))[0])
+
+
+@_bi("etime")
+def etime_(nargout, *args):
+    """etime(t2, t1): the seconds from date vector t1 to t2, or between the rows of two matrices of them"""
+    if len(args) != 2:
+        raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.")
+    A, B = [_dn_matrix(a, "etime") for a in args]
+    if A.shape[1] != 6 or B.shape != A.shape:
+        raise _err("etime: the times must be date vectors of six elements, or two matrices of them of one size.")
+    # (the days and the times apart: a date number would round them to a hundredth of a millisecond)
+    z = np.zeros(A.shape[0])
+    day = _dn_of([A[:, 0], A[:, 1], A[:, 2], z, z, z]) - _dn_of([B[:, 0], B[:, 1], B[:, 2], z, z, z])
+    return _column(86400 * day + 3600 * (A[:, 3] - B[:, 3]) + 60 * (A[:, 4] - B[:, 4]) + (A[:, 5] - B[:, 5]))
