@@ -282,7 +282,7 @@ self.addEventListener("message", (ev) => {
 // (a request made because the first answer had the wrong bytes says no-cache (web/lib-lazy.ts fetchOnce): it goes past
 // the browser's own cache here too, in every browser; the runner's says cache: "reload" itself)
 async function fetchAndKeep(req, key, p, ev) {
-  const res = await fetch(req.headers.get("cache-control") === "no-cache" && req.mode !== "navigate" ? new Request(req, { cache: "reload" }) : req);
+  const res = await fetch(req.headers.get("cache-control") === "no-cache" && req.mode !== "navigate" ? new Request(req, { cache: "reload", headers: {} }) : req);
   const copy = res.ok && res.type === "basic" && !res.redirected && wanted.has(p) && stored(p, res.clone().body);
   if (copy) {
     ev.waitUntil((async () => {

@@ -169,8 +169,9 @@ function fetchChecked(url: string, want: string, wrong: string): Uint8Array {
 function fetchOnce(url: string, again = false): Uint8Array {
   const x = new XMLHttpRequest();
   x.open("GET", url, false);
-  // (past the browser's cache, which then keeps the new answer; the service worker does the same for it: web/sw.js)
-  if (again) x.setRequestHeader("Cache-Control", "no-cache");
+  // (past the browser's cache: Safari ignores the first header here, and the second, naming no copy there is, makes any
+  // browser ask the server; the service worker knows the first and asks with cache: "reload": web/sw.js fetchAndKeep)
+  if (again) for (const [k, v] of [["Cache-Control", "no-cache"], ["If-None-Match", '"again"']]) x.setRequestHeader(k, v);
   x.responseType = "arraybuffer";
   x.timeout = SYNC_FETCH_MS;
   try {
