@@ -381,6 +381,63 @@ def _meet_quotients(a, b):
     return tuple(e if e._S is U else U(_over(e._p, U._R)) for e in (a, b))
 
 
+def _tower_meet(t, o):
+    """(t, o) in a common parent, for a nested polynomial t of A[y] (_sage_tower)
+    and a polynomial or a fraction o over another ring; TypeError if there is
+    none.  A variable is the one of its name, and the base rings meet in C:
+
+    - o in variables of A is a coefficient, over C; o in y alone is in A[y] over C;
+    - t is in o's ring over C if that has t's variables (Frac(ZZ[x,y]) and
+      QQ[x][y] meet in Frac(QQ[x,y])), but a polynomial in t's variables only,
+      over a smaller ring than C, is in A[y] over C.
+
+    EXAMPLES::
+
+        sage: R.<x,y> = QQ[]; t = QQ['x']['y'].gen() + 1; x/y + t, t*(1/x), (x*t).parent() is R
+        ((y^2 + x + y)/y, 1/x*y + 1/x, True)
+        sage: z = ZZ['x,y'].gen(); (z + t).parent() is t.parent(), t in ZZ['x,y'], z/2*t == t*x/2
+        (True, True, True)
+        sage: t + 1/GF(7)['x,y'].gen()
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s): 'Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field' and 'Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7'
+    """
+    from _sage_mpoly import MPolynomial, _common_base, _is_fraction, _univariate_ring
+    from _sage_poly import PolynomialRing
+    from _sage_tower import ring
+    R = t.parent()
+    A, y = R._inner, R._name
+    n, d = (o.numerator(), o.denominator()) if _is_fraction(o) else (o, None)
+    S = n._ring if isinstance(n, MPolynomial) else _univariate_ring(n)
+    try:
+        C = _common_base(A.base_ring(), S.base_ring())
+    except NotImplementedError:
+        C = None
+    names, own = tuple(A.variable_names()), tuple(S.variable_names())
+    both = names + (y,)
+    if C is not None and y not in names:
+        over = lambda B, v: B if B.base_ring() == C else PolynomialRing(C, v if len(v) > 1 or isinstance(n, MPolynomial) and B is S else v[0])
+        if set(own) <= set(both) and (y not in own or len(own) == 1 or d is None and not R._field and S.base_ring() != C):
+            B = over(A, names)
+            if R._field or d is not None and y not in own:
+                B = B.fraction_field()
+            T = ring(B, y)
+            if y not in own:
+                return T(t), T(B(n) if d is None else B(n) / B(d))
+            u = T(n)
+            if d is None:
+                return T(t), u
+            F = T.fraction_field()
+            return F(t), F(u, T(d))
+        if set(both) <= set(own) and (d is None or tuple(v for v in own if v in both) == both):
+            T = over(S, own)
+            if d is None:
+                return T(t), T(n)
+            F = T.fraction_field()
+            return F(T(t)), F(T(n), T(d))
+    raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (R, o.parent()))
+
+
 def _field_ideal(K, gens):
     """The ideal of the field K that the gens make: (1), or (0)."""
     return FieldIdeal(K, K(1) if any(gens) else K(0))

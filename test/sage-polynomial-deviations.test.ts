@@ -35,6 +35,18 @@ for e in (a + b, b + a): print(e, e.parent().base_ring())
 a, b = quo(GF(7), (z + 1)*(z^2 + 2)), quo(Zmod(14), (z + 1)*(z^3 + 2)); print(a == b, b == a, a - b)
 s = K.gen(); x = QQ['x'].gen(); print(s + 1/x, s*(1/x) == s/x, (K(2) + 1/x).parent().base_ring())
 x, y = QQ['x,y'].gens(); I = ideal(x/y); print(x in I, 1 in I, x/y in I, 0 in ideal(x/y - x/y), x in ideal(x/y - x/y))
+u = GF(7)['x,y'].gen(); v = 2*ZZ['x,y'].gen(1)
+print(3 % x, QQ(1)/2 % x, GF(7)(3) % u, GF(7)(3) % (GF(7)['x,y'].gen(1) + 1), Zmod(7)(2) % v)
+def quo(B): return B['x'].quotient(B['x'].gen()^2 + 1, 'w').gen()
+W, w, v1 = quo(ZZ), quo(GF(7)), quo(QQ)
+for a, b, S in ((w, W + 2, w), (W, w + 2, w), (W, v1 + 2, v1)): print(a/b, (a/b).parent() is S.parent(), (a/b)*b == a)
+print(x/(W + 1), x/(W + 1)*(W + 1) == W)
+t, X, c = QQ['x']['y'].gen(), K['x'].gen(), QQ['x'].gen()
+print(s*X/t, t/(s*X), (s*X/t)*t == s*X, (t/(s*X))*(s*X) == t)
+X3, Y3, Z3 = QQ['x,y,z'].gens(); print((X3 + Z3).lcm(s/X))
+print(v.gcd(Zmod(7)(2)), v.lcm(Zmod(7)(2)), v.gcd(GF(7)(2)))
+A.<y,x> = QQ[]; q = QQ['x'].quotient(c^2 + 1, 'w')
+print(t + c == y + x, t == y, t == x, t + y, t/y, y == t, t in A, x in q, q(x) == x, q.gen() + x, y in q)
 `], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(output.trim().split("\n"), [
     "1/3*s -1/3*s + 1 True",
@@ -57,5 +69,14 @@ x, y = QQ['x,y'].gens(); I = ideal(x/y); print(x in I, 1 in I, x/y in I, 0 in id
     "True True 0",
     "(s*x + 1)/x True Rational Field",
     "True True True True False",
+    "3 1/2 3 3 2",
+    "6*w + 3 True True",
+    "6*w + 3 True True",
+    "2/5*w + 1/5 True True",
+    "1/2*w + 1/2 True",
+    "s*x/y 1/2*s/x*y True True",
+    "s*x + s*z",
+    "1 y 1",
+    "True True False 2*y 1 True True True True 2*w False",
   ]);
 });

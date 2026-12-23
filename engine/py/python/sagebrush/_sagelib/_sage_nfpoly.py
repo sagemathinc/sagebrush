@@ -260,9 +260,26 @@ class PolynomialRing_nf_:
             import _sage_ff
             K = self._base
             return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _dict_coeffs, _mpoly_coeffs
+            return Polynomial_nf(self, _dict_coeffs(self._base, _mpoly_coeffs(x, self._name), indexed=True))
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
+
+    def __contains__(self, x):
+        """Whether x equals an element of this ring: its conversion there.
+
+        EXAMPLES::
+
+            sage: K.<a> = NumberField(polygen(QQ, 'x')^2 - 5); R = K['x']
+            sage: QQ['x'].gen() in R, QQ['y'].gen() in R, a in R, QQ['x']['y'].gen() in R, 1/R.gen() in R, K['x,y'].gen() + a in R
+            (True, False, True, False, False, True)
+        """
+        try:
+            return bool(self(x) == x)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError, NameError, SyntaxError):
+            return False
 
     def is_integral_domain(self, proof=None):
         """A polynomial ring over a number field is a domain.
@@ -788,8 +805,9 @@ class Polynomial_nf:
         # anything else by the ring's conversion, as before: u / L['u'].gen()
         # with u a series over QQ is 1, in the fraction field)
         import _sage_nf
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
-            return NotImplemented
+        from _sage_poly import Polynomial
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base or isinstance(b, Polynomial) and self._coerce(b) is None:
+            return NotImplemented  # (y/(a*x), for y of QQ['y']: the conversion renames y)
         # (nor anything over another number field, a series over K say: its
         # rational coefficients would convert, as master never did)
         try:

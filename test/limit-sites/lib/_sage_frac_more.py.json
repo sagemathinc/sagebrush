@@ -13,5 +13,20 @@
   "class": "coverage",
   "owner": "finite fields + configuration",
   "reason": "the inverse over Z/n with a modulus whose leading coefficient is no unit works modulo each prime of n, so n has to be factored; a unit leading coefficient has no such bound"
+ },
+ "lib/_sage_frac_more.py :: _tower_meet :: TypeError: unsupported operand parent(s): 'Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field' and 'Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a documented example of Sage's TypeError"
+ },
+ "lib/_sage_frac_more.py :: _tower_meet :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet or whether an element is in one is answered 'no'; refuses nothing"
+ },
+ "lib/_sage_frac_more.py :: _tower_meet :: raise TypeError(\"unsupported operand parent(s): '%s' and '%s'\" % (R, o.parent())) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's TypeError for operands with no common ring"
  }
 }

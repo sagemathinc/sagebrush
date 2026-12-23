@@ -5049,11 +5049,12 @@ class MFraction:
 
         EXAMPLES::
 
-            sage: R.<x,y> = QQ[]; (x/y).gcd(1/y), x.gcd(1/y), (x/y).gcd(R(0))
-            (1/y, 1/y, x/y)
+            sage: R.<x,y> = QQ[]; (x/y).gcd(1/y), x.gcd(1/(2*y)), (x/y).gcd(R(0))
+            (1/y, 1/(2*y), x/y)
         """
         a, b = self._common(other)
-        return MFraction(a._num.gcd(b._num), a._den.lcm(b._den))
+        # (not lcm(), which is monic: the product of the gcd and the lcm is self*other)
+        return MFraction(a._num.gcd(b._num), _exact_div(a._den * b._den, a._den.gcd(b._den)))
 
     def lcm(self, other):
         """The least common multiple of the numerators over the greatest common divisor of the

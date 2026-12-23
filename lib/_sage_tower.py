@@ -264,12 +264,21 @@ class _TowerPolynomial:
             if R._inner.variable_names() != S._inner.variable_names():
                 raise TypeError("incompatible coefficient variables")
             a, b = R._inner.base_ring(), S._inner.base_ring()
-            if a != b and a is not _poly.ZZ and b is not _poly.ZZ:
-                raise TypeError("incompatible coefficient rings")
-            A = S._inner if a is _poly.ZZ else R._inner
+            A = R._inner
+            if a != b:
+                try:
+                    C = _multi._common_base(a, b)
+                except NotImplementedError:
+                    C = None
+                if C is None:
+                    raise TypeError("incompatible coefficient rings")
+                A = A if C == a else S._inner if C == b else A.change_ring(C)
             R = ring(A.fraction_field() if R._field or S._field else A, R._name)
         elif not R._symbolic:
             A = R._inner
+            if (isinstance(other, (_frac.FractionFieldElement, _multi.MFraction, _multi.MPolynomial)) or _multi._univariate_ring(other) is not None) and (
+                    other.parent().ring() if _multi._is_fraction(other) else other.parent()) != A:
+                return _multi._frac_more()._tower_meet(self, other)
             from _sage_ff import IntegerMod, FiniteFieldElement, Polynomial_ff
             rational = isinstance(other, _poly._F) or type(other) is _poly._sa().Rational
             if isinstance(other, (_poly.Polynomial, Polynomial_ff, _multi.MPolynomial)):

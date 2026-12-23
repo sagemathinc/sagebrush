@@ -90,6 +90,11 @@ class _FractionField(_ParentMethods):
         if den is None and hasattr(num, "_num") and hasattr(num, "_den"):
             # (a fraction in several variables, of which it has this one)
             return self(num._num) / self(num._den)
+        if den is None and type(num).__name__ == "MPolynomial":
+            from _sage_poly import _mpoly_coeffs
+            # (over ZZ by QQ[x], whose denominators are cleared: x/2)
+            P = _sa().PolynomialRing(_sa().QQ, str(R.variable_name())) if _over_zz(R) and not num._ring.characteristic() else R
+            return self._quotient(P(_mpoly_coeffs(num, str(R.variable_name()))), R(1))
         if den is None and _over_zz(R) and (isinstance(num, _F) or type(num).__name__ == "Rational"):
             # (F(1/2) is 1/2 in Frac(ZZ[x]))
             q = _F(num)
@@ -242,7 +247,8 @@ def _pair(a, b, op, reverse=False):
     if op == "/" and not reverse and isinstance(a, QuotientElement) and _finite_polynomial(a._S._R, b) and not b.parent().is_integral_domain():
         raise TypeError("self must be an integral domain")
     if _tower(a) or _tower(b):
-        return a, a._coerce(b)
+        # (a fraction and a nested polynomial: that one's own arithmetic)
+        return a, None if isinstance(a, FractionFieldElement) and type(b).__name__ == "_TowerPolynomial" and not _tower(a) else a._coerce(b)
     try:
         t = _meet_fraction(a, b) if isinstance(a, FractionFieldElement) else _meet_quotient(a, b)
     except NotImplementedError:
@@ -362,7 +368,16 @@ def _meet_quotient(a, b):
     if isinstance(b, (FractionFieldElement, MFraction)):
         return False if type(Q) is QuotientRing_ else None  # (an element of a relative number field: b's own arithmetic)
     if isinstance(b, MPolynomial):
-        return (a, a._coerce(b)) if _exact_meet(B, b._ring._base) in (B,) else False
+        # (a polynomial in the quotient's variable alone, over the common base ring)
+        from _sage_poly import _mpoly_coeffs
+        x = str(R.variable_name())
+        C = _exact_meet(B, b._ring._base)
+        try:
+            b = None if C is None else PolynomialRing(C, x)(_mpoly_coeffs(b, x))
+        except TypeError:
+            b = None
+        if b is None:
+            return False
     S = _univariate_ring(b)
     if S is not None:
         P = S.base_ring()
@@ -1474,6 +1489,9 @@ class QuotientRing_:
                 if p.parent() == self._R:
                     return QuotientElement(self, p % self._f)
             raise TypeError("no natural map from %r to %r" % (x._S, self))
+        if type(x).__name__ == "MPolynomial":
+            from _sage_poly import _mpoly_coeffs
+            x = _mpoly_coeffs(x, str(self._R.variable_name()))
         p = self._R(x)
         if p.parent() is not self._R and p.parent() != self._R and self._f.degree() > 0:
             # (ZZ['x'](1/2) is in QQ[x]; the zero ring holds all of it)
