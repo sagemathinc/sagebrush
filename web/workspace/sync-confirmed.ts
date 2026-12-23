@@ -443,7 +443,7 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
     // (this device's own adopts and creates, by identity, with the path each asked for: the view says which the
     // reducer put at another name, P0 #1 (b1))
     const ownPlaced = new Map<string, string>();
-    for (const o of ops) if (o.device === w.device && (o.op === "adopt" || o.op === "create" || o.op === "mkdir")) {
+    for (const o of ops) if (o.device === w.device && (o.op === "adopt" || o.op === "create" || o.op === "mkdir" || (o.op === "write" && o.base === undefined))) {
       const id = o.kind === "file" || o.kind === "folder" ? o.fid : o.ref;
       if (typeof id === "string") ownPlaced.set(id, o.path);
     }

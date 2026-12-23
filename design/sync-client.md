@@ -594,7 +594,7 @@ The coordinator accepted these before the code (Oct 23). They come from what ste
 
 *The reissue journal drains* through the outbox as it has room, at fresh dseqs from `alloc_floor` up, diffed against the (now active) confirmed index. For each identity, in this order:
 - (a) top-down through `byParent` (parents before children):
-  - present locally and absent from the index: `mkdir` for a folder; `adopt` for a data file or document, which syncs as a create. Data files go with their bytes, uploaded first.
+  - present locally and absent from the index: `mkdir` for a folder; `adopt` for a data file or document, which syncs as a create. Data files go with their bytes, uploaded first. A data file goes as a `write` with no `base` (#22868): a create where the server has no such file, and kept beside it where another device has put other bytes there, unseen here. An `adopt` of a file already there does nothing, and this device's bytes would be lost.
   - present in both, but another parent or name: `rename`, its `parent` the folder's identity.
   - another hash: `write`. The record's `bases` are the versions this device's bytes were made from (#22836). If the index's hash is one of them, it is the write's `base`; if not, the newest of them is, and the server keeps both. With `bases` empty the bytes weren't edited here (a rename, a move): nothing is written, and the index's version is shown. Without `bases` (a first sync, or a journal of an earlier build) nothing is known, so both are kept. If an earlier write of the file is still in the outbox, that one goes first and is the `base`.
   - trashed locally, not in the index's Trash: `remove`;

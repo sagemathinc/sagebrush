@@ -2175,6 +2175,52 @@ async function rebuildBehind() {
 
 // ---- step 4: the first sync's adoption (C3)
 
+async function readopted() {
+  // (#22868: after "Delete my synced data" two devices that had one file each sync it anew, with other bytes: neither is
+  // lost, whichever comes first, and also when both send before either has read the other's)
+  for (const how of ["one after the other", "at once"]) {
+    let { a, b, ca, cb } = await twoDevices();
+    try {
+      for (const p of ["/same.txt", "/r.txt"]) await a.create(p, { content: "start" });
+      check(await until(() => settled(a, ca)), `readopted, ${how}: up`);
+      for (const p of ["/same.txt", "/r.txt"]) {
+        await seen(b, cb, p);
+        check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `readopted, ${how}: ${p} on B`);
+      }
+      await stop(ca);
+      await stop(cb);
+      await account();
+      await a.write("/r.txt", "device one");
+      await b.write("/r.txt", "device two");
+      if (how === "at once") {
+        const go = await holdDrains();
+        ca = viewClient(a);
+        cb = viewClient(b);
+        await go();
+      } else {
+        ca = viewClient(a);
+        check(await until(() => settled(a, ca), 20_000), `readopted, ${how}: A first`);
+        cb = viewClient(b);
+      }
+      const texts = async (w) => { const o = []; for (const e of await w.list("/")) if (e.kind === "file") o.push(e.remote ? "(not here)" : new TextDecoder().decode(await w.contents(e))); return o.sort(); };
+      const want = J(["device one", "device two", "start"]);
+      const both = async () => { for (const w of [a, b]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq }); await sleep(150); return J(await texts(a)) === want && J(await texts(b)) === want; };
+      check(await until(both, 15_000), `readopted, ${how}: both devices have both texts, and one copy of the file that is the same on both: ` + J([await texts(a), await texts(b)]));
+    } finally {
+      await stop(ca);
+      await stop(cb);
+    }
+  }
+}
+/** The next two clients' first drains held until each has one to make: neither has read the other's. */
+async function holdDrains() {
+  const was = W.Outbox.prototype.drainJournal;
+  let n = 0, open;
+  const both = new Promise((ok) => (open = ok));
+  W.Outbox.prototype.drainJournal = async function (...x) { if (!this.heldOnce) { this.heldOnce = true; if (++n >= 2) open(); await both; } return was.apply(this, x); };
+  return async () => { await Promise.race([both, sleep(8000)]); open(); W.Outbox.prototype.drainJournal = was; };
+}
+
 async function firstSync() {
   // (a tree made before sync: each identity up once, adopted or made; one in Trash as adopt then remove; one inside a
   // folder in Trash not adopted; the folder before what is in it)
@@ -2196,7 +2242,7 @@ async function firstSync() {
     const by = (id) => mine.filter((o) => o.fid === id || o.ref === id);
     const p = await w.stat("/p");
     check(by(p.fid).length === 1 && by(p.fid)[0].op === "mkdir", "first sync: the folder made once: " + J(by(p.fid).map((o) => o.op)));
-    check(by(f.fid).length === 1 && by(f.fid)[0].op === "adopt" && by(f.fid)[0].parent === p.fid && by(f.fid)[0].dseq > by(p.fid)[0].dseq, "first sync: its file adopted once, into it by identity, after it");
+    check(by(f.fid).length === 1 && by(f.fid)[0].op === "write" && by(f.fid)[0].base === undefined && by(f.fid)[0].parent === p.fid && by(f.fid)[0].dseq > by(p.fid)[0].dseq, "first sync: its file adopted once, into it by identity, after it");
     check(by(g.fid).length === 1 && by(nb.ref).length === 1, "first sync: a root file and a notebook adopted once each");
     check(J(by(t.fid).map((o) => o.op)) === J(["adopt", "remove"]), "first sync: one in Trash: adopted where it was, then removed: " + J(by(t.fid).map((o) => o.op)));
     check(by(inq.fid).length === 0, "first sync: inside a folder in Trash: not adopted");
@@ -6261,7 +6307,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, readopted, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 

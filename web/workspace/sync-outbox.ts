@@ -452,7 +452,10 @@ export class Outbox {
    * outbox has room.  Journal records are taken in rounds over their key order: a record goes once its folder has
    * gone (or is no journal record, or is the root), so parents go before their children.  Each is diffed against the
    * active confirmed index:
-   * - present here, absent there: `mkdir`, or `adopt` (which syncs as a create; a data file with its bytes' pin);
+   * - present here, absent there: `mkdir`, or `adopt` (which syncs as a create; a data file with its bytes' pin).  A data
+   *   file goes as a `write` with no `base` instead (#22868): the same where the server has no such file, but another
+   *   device may have put it there, unseen here, with other bytes; an `adopt` of a file already there does nothing, and
+   *   this device's bytes would be lost, where such a write is kept beside it;
    * - present in both, another folder or name: `rename`, its `parent` the folder's identity;
    * - another hash: `write`, its `base` the index's hash if this device's bytes were made from that version (`bases`,
    *   #22836), else the last version they were made from (the server then keeps both); nothing if they weren't edited
@@ -528,13 +531,14 @@ export class Outbox {
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
           } else if (!live) {
             const at = jr.trashed ? (jr.from ?? "/" + jr.name) : placed;
-            ops.push(mk(jr.kind === "folder" ? "mkdir" : "adopt", at, { ...(jr.trashed ? {} : parent), ...content }));
+            ops.push(mk(jr.kind === "folder" ? "mkdir" : jr.kind === "file" && jr.sha256 && !jr.trashed && !conf ? "write" : "adopt", at, { ...(jr.trashed ? {} : parent), ...content }));
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
           } else {
             const inTrash = !!live.trashed;
             if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
             else if (!jr.trashed && live.path!.normalize("NFC") !== placed.normalize("NFC")) ops.push(mk("rename", live.path!, { to: placed, ...parent }));
-            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0) {
+            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0 && !(jr.trashed && !jr.bases)) {
+              // (one in Trash here whose bytes aren't known to be an edit isn't brought out for them)
               const base = before?.sha256 ?? (live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.at(-1));
               ops.push(mk("write", jr.trashed ? live.path! : placed, { ...parent, ...content, ...(base ? { base } : {}) }));
             }
