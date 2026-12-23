@@ -30,21 +30,26 @@ function wire(w: WorkerEnv): Env {
     name === "sb" ? w.BUCKET : ((w[`R2_${name.toUpperCase().replace(/[-.]/g, "_")}`] as R2Bucket | undefined) ?? null);
   // (each volume's ledger: the Durable Object named "<bucket>/<volume>")
   const ledger = (b: string, v: string): Ledger => {
-    const stub = w.LEDGER.get(w.LEDGER.idFromName(`${b}/${v}`));
+    // (a new stub per call: one that saw its object restart stays broken)
+    const id = w.LEDGER.idFromName(`${b}/${v}`), stub = () => w.LEDGER.get(id);
     return {
-      state: () => stub.state(),
-      epoch: () => stub.epoch(),
-      current: (epoch) => stub.current(epoch),
-      reserve: (o: { key: string; bytes: number; epoch: number; limits: Limits }) => stub.reserve({ ...o, bucket: b }),
-      commit: (o, key) => stub.commit(o, key),
-      abandon: (id) => stub.abandon(id),
-      deleting: (key, epoch) => stub.deleting(key, epoch),
-      deleted: (key) => stub.deleted(key),
-      key: (key) => stub.key(key),
-      fence: () => stub.fence(),
+      state: () => stub().state(),
+      epoch: () => stub().epoch(),
+      current: (epoch) => stub().current(epoch),
+      reserve: (o: { key: string; bytes: number; epoch: number; limits: Limits; bindH?: string | null; pruning?: boolean }) => stub().reserve({ ...o, bucket: b }),
+      setBudget: (x) => stub().setBudget(x),
+      adopt: (items) => stub().adopt(items, b),
+      commit: (o, key) => stub().commit(o, key),
+      abandon: (id) => stub().abandon(id),
+      deleting: (key, epoch, alone) => stub().deleting(key, epoch, alone, b),
+      undelete: (key, id) => stub().undelete(key, id),
+      deleted: (key, id) => stub().deleted(key, id),
+      key: (key) => stub().key(key),
+      fence: () => stub().fence(),
     };
   };
-  const env: Env = { ...(w as unknown as Env), backend: new R2Backend(bucket), ledger };
+  // (prune's age guard is fixed on the Worker: whatever a binding says, the default)
+  const env: Env = { ...(w as unknown as Env), backend: new R2Backend(bucket), ledger, pruneGraceMs: undefined };
   wired = { from: w, env };
   return env;
 }
