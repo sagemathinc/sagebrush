@@ -580,6 +580,8 @@ where Sage 10.10 raises an error for the type alone. A conversion is exact, or i
 | `matrix(Zmod(12), [[1, 2]])/Mod(5, 12)` | `TypeError` | `[5, 10]` over Z/12Z | `5*5 = 1` in Z/12Z. Sage divides square matrices only. |
 | `vector(QQ['x,y'], [1, 2]) in (QQ^2).subspace([[1, 2]])` | `False` | `True` | It is the image of the basis vector under `QQ -> QQ[x,y]`. Sage has `True` for `QQ['x']`, and for `QQ['x,y']` in `QQ^2`. |
 | `valuation(Mod(6, 12), Mod(2, 4))` | `TypeError` | `1` | `6 = 2*3`. Sage gives `1` for `Mod(2, 6)` and `Mod(2, 24)`. |
+| `valuation(Mod(6, 12), Mod(6, 18))` | `+Infinity` | `1` | `I = {0, 6}`, the ideal of `Z/12Z` that 6 generates, contains 6, and `I^2 = {0}` does not. Sage gives `1` for the same question at `Mod(2, 4)` and `Mod(2, 6)`. |
+| `valuation(Mod(3, 9), Mod(3, 6))` | no answer: it doesn't return | `1` | The same: 3 is in `(3)`, and `(3)^2 = (0)` in `Z/9Z`. |
 
 **Equations over Z/n, n not prime.** Where `A*x = b` has several solutions, Sagebrush may give another than Sage:
 `matrix(Zmod(12), [[2, 3]]).solve_right(vector(Zmod(12), [1]))` is `(2, 11)`, and `(11, 1)` in Sage. Both are solutions

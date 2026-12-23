@@ -272,5 +272,7 @@ for i,W in enumerate([QQ^2,V,ZI,GF(7)^2,VectorSpace(RR,2)]):
 def v(a,n,p,m):
     try: return str(valuation(Mod(a,n),Mod(p,m)))
     except Exception as e: return type(e).__name__
-for n,m in ((6,4),(12,6),(12,9),(12,8),(18,12),(8,12),(9,6),(16,12)):
-    for a in range(n): t(1100+n,lambda:[v(a,n,p,m) for p in range(m)])
+# (left out: where Sage 10.10 raises an error or doesn't return, and the two cases of design/sage-deviations.md)
+OUT = {(12, 6): {0: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 2: [0, 4, 8], 3: [0, 3, 6, 9], 4: [0, 4, 8]}, (18, 12): {3: [0, 9], 9: [0, 9], 0: [6, 12], 6: [6, 12]}, (12, 18): {2: [0, 4, 8], 4: [0, 4, 8], 8: [0, 4, 8], 10: [0, 4, 8], 14: [0, 4, 8], 16: [0, 4, 8], 0: [6], 6: [6], 12: [6]}, (4, 6): {0: [0], 2: [0], 4: [0]}}
+for n,m in ((6,4),(12,6),(12,9),(12,8),(18,12),(12,18),(10,4),(4,6)):
+    for a in range(n): t(1100+n,lambda:[v(a,n,p,m) for p in range(m) if a not in OUT.get((n,m),{}).get(p,[])])
