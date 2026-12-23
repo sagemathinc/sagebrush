@@ -24,4 +24,3 @@ export function affectedRoots(modules: CachedModule[], changed: Set<string>): Se
   for (const root of roots) for (const user of users.get(root) ?? []) roots.add(user);
   return roots;
 }
-
