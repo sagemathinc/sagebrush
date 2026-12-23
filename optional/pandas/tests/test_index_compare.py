@@ -52,8 +52,6 @@ def show(f):
 for name, index in LEFT.items():
     print("== " + name)
     for rname, right in RIGHT.items():
-        if (name, rname) == ("float", "Index-object"):
-            continue  # (NaN < "a": pandas' TypeError, False here)
         print("%s: %s" % (rname, " | ".join(show(lambda: op(index, right)) for op in OPS)))
         if not isinstance(right, pd.Index):
             print("%s, left: %s" % (rname, " | ".join(show(lambda: op(right, index)) for op in OPS)))

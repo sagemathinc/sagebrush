@@ -492,6 +492,7 @@ Index-float: ndarray bool TFT | ndarray bool FTF | ndarray bool FFF | ndarray bo
 Index-bool: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
 Index-str: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
 Index-str-nan: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
+Index-object: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
 Index-dates: ndarray bool FFF | ndarray bool TTT | TypeError | TypeError | TypeError | TypeError
 Index-range: ndarray bool FFF | ndarray bool TTT | ndarray bool FFF | ndarray bool FFF | ndarray bool TFT | ndarray bool TFT
 Index-empty: ValueError | ValueError | ValueError | ValueError | ValueError | ValueError

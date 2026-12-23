@@ -87,10 +87,7 @@ def _compare_values(values, n, broadcast):
         raise ValueError("Lengths must match to compare", (n,), (m,))
     if isinstance(values, Index):
         values = values.tolist()
-    if isinstance(values, np.ndarray) and values.dtype.kind in "OU":
-        # (an array of strings or objects: its Python values)
-        return Column("object", values.tolist())
-    return column_from(values.copy() if isinstance(values, np.ndarray) else list(values))
+    return column_from(list(values))
 
 
 _HINT = hint("pandas.Series")
@@ -620,7 +617,7 @@ class Series(object):
                 left, right, index, name = series[0]._pd_operand(series[1], "numpy.%s" % ufunc.__name__)
                 aligned = iter([Series._pd_new(left, index, None), Series._pd_new(right, index, None)])
                 values = [next(aligned) if isinstance(x, Series) else x for x in inputs]
-            values = [np.asarray(x) if isinstance(x, Series) else x for x in values]
+            values = [np.asarray(x) if isinstance(x, (Series, Index)) else x for x in values]
             r = ufunc(*values, **kwargs)
 
             def wrap(v):
@@ -632,7 +629,7 @@ class Series(object):
                "at": ufunc.at}.get(method)
         if run is None:
             return NotImplemented
-        return run(*[np.asarray(x) if isinstance(x, Series) else x for x in inputs], **kwargs)
+        return run(*[np.asarray(x) if isinstance(x, (Series, Index)) else x for x in inputs], **kwargs)
 
     def __len__(self):
         return len(self._pd_col)
@@ -797,7 +794,7 @@ class Series(object):
                 raise ValueError("Can only compare identically-labeled Series objects")
             right = other._pd_col
             return Series._pd_new(R.compare(self._pd_col, right, op, R.array_name_of(right)), self._pd_index.copy(),
-                                  self._pd_name)
+                                  self._pd_name if self._pd_name == other._pd_name else None)
         elif isinstance(other, (range, tuple)):
             # (pandas passes a range or a tuple to the array's own comparison, without its length check; to an object
             # column's as one value)
@@ -810,8 +807,15 @@ class Series(object):
             _compare_values(other.tolist(), len(self), False)
             right = other._pd_column().copy()
             return Series._pd_new(R.compare(self._pd_col, right, op, R.array_name_of(right)), self._pd_index.copy(),
-                                  self._pd_name)
-        elif isinstance(other, (list, np.ndarray)):
+                                  self._pd_name if self._pd_name == other._pd_name else None)
+        elif isinstance(other, np.ndarray):
+            if len(other) != len(self):
+                raise ValueError("Lengths must match to compare", (len(self),), tuple(other.shape))
+            r = R.compare_array(self._pd_col, other, op)
+            if r.ndim != 1:
+                raise ValueError("Data must be 1-dimensional, got ndarray of shape %r instead" % (tuple(r.shape),))
+            return Series._pd_new(Column("bool", r), self._pd_index.copy(), self._pd_name)
+        elif isinstance(other, list):
             right = _compare_values(other, len(self), False)
         elif _is_scalar(other):
             right = other

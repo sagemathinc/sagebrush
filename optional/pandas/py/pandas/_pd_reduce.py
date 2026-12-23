@@ -233,6 +233,69 @@ _OPS = {
 }
 
 
+_REVERSED = {"lt": "gt", "le": "ge", "gt": "lt", "ge": "le"}
+
+
+def compare_array(col, a, op):
+    """A bool array: col <op> a, for an ndarray of one or more dimensions whose length is the column's. pandas leaves
+    numbers to numpy, whose broadcasting gives a wider array for a 2-D one; its other arrays take one dimension."""
+    from . import _pd_category as CT
+    from ._pd_datetime import DT
+    n, kind = len(col), a.dtype.kind
+    if isinstance(col, CT.CatColumn):
+        if a.ndim != 1:
+            raise ValueError("Data must be 1-dimensional, got ndarray of shape %r instead" % (tuple(a.shape),))
+        return compare(col, Column("object", a.tolist()), op)._pd_values
+    if col.dtype is STR:
+        if a.ndim != 1:
+            raise NotImplementedError("pandas: str values compared with an array of %d dimensions" % a.ndim)
+    elif col.dtype is DT:
+        if kind == "U" or kind == "O" and a.ndim > 1:
+            return _times_array(col, a, op)
+        if kind != "O":
+            return _no_order(col, op)
+    elif col.is_list:
+        if a.ndim != 1:
+            raise ValueError("Shapes must match", (n,), tuple(a.shape))
+    elif kind in "US":
+        return _no_order(col, op)
+    else:
+        return compare_numbers(col, a, op)
+    return compare(col, Column("object", a.tolist()), op, None)._pd_values
+
+
+def compare_numbers(col, a, op):
+    """A bool array: a numeric or bool column <op> an array, by numpy's operator (no number equals a string)."""
+    if a.dtype.kind == "U" and op in ("eq", "ne"):
+        return _no_order(col, op)
+    with np.errstate(all="ignore"):
+        return np.asarray(_OPS[op](col._pd_values, a), dtype=bool)
+
+
+def _no_order(col, op):
+    """A column with an array of values that none of it equals, and that have no order with it."""
+    if op in ("eq", "ne"):
+        return np.full(len(col), op == "ne", dtype=bool)
+    raise TypeError("Invalid comparison between dtype=%s and ndarray" % col.dtype)
+
+
+def _times_array(col, a, op):
+    """A datetime column with an array of strings, or a wider one of times: each read as a time."""
+    from ._pd_datetime import NAT_INT, Timestamp, to_us
+    from ._pd_index import inferred_times
+    values = a.reshape(-1).tolist()
+    if a.dtype.kind == "O" and not inferred_times([x for x in values if not is_missing(x)]):
+        raise ValueError("Buffer has wrong number of dimensions (expected 1, got %d)" % a.ndim)
+    try:
+        r = [NAT_INT if is_missing(x) else to_us(Timestamp(x)) for x in values]
+    except ValueError:
+        return _no_order(col, op)
+    v, r = col._pd_values, np.array(r, dtype=np.int64).reshape(a.shape)
+    out = np.asarray(_OPS[op](v, r), dtype=bool)
+    out[(v == NAT_INT) | (r == NAT_INT)] = op == "ne"
+    return out
+
+
 def array_name_of(col):
     """compare()'s array_name for a Series', an index's or a frame's column: an empty object or str one has an order
     with times (None); an empty one of numbers, or an empty list ("ndarray"), has none."""
@@ -253,18 +316,26 @@ def compare(col, right, op, array_name="ndarray"):
         return _compare_times(col, right, op, f, array_name)
     if isinstance(right, Column) and right.dtype is DT:
         # (pandas hands the comparison to the times' side)
-        mirror = {"lt": "gt", "le": "ge", "gt": "lt", "ge": "le"}.get(op, op)
+        mirror = _REVERSED.get(op, op)
         if col.dtype is STR:
             # (a str column's strings opposite a NaT aren't read)
             nat = (right._pd_values == NAT_INT).tolist()
             col = Column(STR, [float("nan") if m else v for m, v in zip(nat, col.tolist())])
         return _compare_times(right, col, mirror, _OPS[mirror], array_name_of(col))
+    if isinstance(right, Column) and right.dtype is STR and col.dtype is not STR:
+        # (pandas hands the comparison to the strings' side)
+        return compare(right, col, _REVERSED.get(op, op))
+    if isinstance(right, Column) and right.dtype == "object" and not col.is_list:
+        # (numbers with objects compare as numpy's object loop does, missing values too: 1 < None raises)
+        return Column("bool", np.array([bool(f(a, b)) for a, b in zip(col._pd_values.tolist(), right.tolist())], dtype=bool))
     if isinstance(right, (tuple, range)):
         # (an object column's labels each compared with the whole value: a tuple label can equal it)
         out = []
         for a in col.tolist():
             try:
-                out.append(op == "ne" if is_missing(a) else bool(f(a, right)))
+                # (a numpy number compares with each value: an array, true or false if it has one value)
+                b = np.array(list(right)) if isinstance(a, (np.number, np.bool_)) else right
+                out.append(op == "ne" if is_missing(a) else bool(f(a, b)))
             except TypeError:
                 raise TypeError("'%s' not supported between instances of '%s' and '%s'"
                                 % ({"lt": "<", "le": "<=", "gt": ">", "ge": ">="}[op],
