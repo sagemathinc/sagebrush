@@ -660,7 +660,8 @@ def main(names, check):
         sigs = _njit.signatures(g)
         what = "compiled" if jit and not python else "rolled back" if deopts else "refused"
         why = "" if what == "compiled" else "; ".join(str(s[2]) for s in sigs if not s[1]) or \
-            (_njit.report().split(name + ":")[-1].split("deopt x")[1].split("\n")[0] if deopts else "its arguments")
+            (_njit.report().split(name + ":")[-1].split("as ordinary Python: ")[1].split("\n")[0] if deopts else
+             _njit.report().split(name + ":")[-1].split(" where ")[1].split("\n")[0])
         tp, tm = best(f, g, make, 0.04 if check else 0.5)
         # A busy machine can make either one look slow: a marked function is slower only if it always is.
         for budget in (0.1, 0.3, 1.0) if check else ():
@@ -672,7 +673,7 @@ def main(names, check):
             print(name, what.replace(" ", "-"), "same" if ok else "DIFFERENT", "slower" if tm > 1.25 * tp else "fine", "%.2f" % (tp / tm), flush=True)
         else:
             print("| %s | `%s` | %s | %s | %.3g | %.3g | %.1f |%s" % (
-                group, name, what, why.replace("|", "or"), tp * 1e3, tm * 1e3, tp / tm, "" if ok else " DIFFERENT RESULT"), flush=True)
+                group, name, what, why.split("\n")[0].replace("|", "or"), tp * 1e3, tm * 1e3, tp / tm, "" if ok else " DIFFERENT RESULT"), flush=True)
     if not check:
         count = [sum(r[0] == w for r in rows) for w in ("compiled", "rolled back", "refused")]
         print("\n%d functions: %d compiled, %d rolled back, %d refused. %d different results." % (len(rows), *count, sum(not r[2] for r in rows)))

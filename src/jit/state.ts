@@ -8,6 +8,8 @@ export interface Spec {
   code?: Compiled;
   reason?: string;
   /** Rollbacks since the last compiled call that answered, and the calls left to the interpreter after many. */
+  /** How often this signature was compiled again, as a name was bound to something else. */
+  again?: number;
   undone?: number;
   rest?: number;
 }
@@ -21,6 +23,8 @@ export interface Dispatcher {
   deopts: number;
   /** The interpreter is repeating a call that was rolled back. */
   undoing: boolean;
+  /** Why calls had arguments no specialization can take. */
+  unfit: Set<string>;
   bigints: number;
   why: Map<string, number>;
 }

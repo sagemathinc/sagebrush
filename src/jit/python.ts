@@ -2,12 +2,13 @@
 // names defined on every incoming edge are readable at a join. A loop carries
 // the entry bindings it can change, with a private induction variable for for.
 import type { Expr, Stmt } from "../ast";
-import { Builder, type Block, type Fn, type Inst, type Op, type Ty, type Value, NONE, arr, rpo, successors, tyKey, union } from "./ir";
-import { infer, refuse } from "./infer";
+import { Builder, type Block, type Fn, type Inst, type Op, type Param, type Ty, type Value, NONE, arr, rpo, successors, tyKey, union } from "./ir";
+import { Refusal, atLine, infer, plain, refuse } from "./infer";
 import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL } from "./contract-python";
-import { bail, type Ctx } from "./rt";
+import { bail, typeOf, unboxValue, type Ctx } from "./rt";
 import { SELF } from "./emit-js";
-import { arrayOp, pythonIndex, runtimeCall, randomDraw } from "./python-ops";
+import { arrayOp, pythonIndex, runtimeCall, randomDraw, distribution, reseed, wholeArray, makeArray, fillArray, reshaped, flatElement, rounded,
+  DRAWS, MAKERS, REDUCTIONS } from "./python-ops";
 
 export type Def = Extract<Stmt, { k: "FunctionDef" }>;
 export interface Binding { kind: string; value: any }
@@ -17,18 +18,27 @@ export interface Scope {
   callee(f: any, args: Ty[]): { ty: Ty; run: Function };
   /** Whether `f` is the function being lowered. */
   self(f: any): boolean;
+  /** Whether a global name, or its attribute, is a module. */
+  module(e: Expr): boolean;
+  /** All the arguments of a call of the marked function `f`, defaults made values by `value`. Null: it can't be called so. */
+  complete(f: any, args: Value[], names: [string, Value][], value: (x: any) => Value): Value[] | null;
 }
 const binary: Record<string, Op> = { "+": "add", "-": "sub", "*": "mul", "/": "div", "//": "fdiv", "%": "mod", "**": "pow",
   "&": "band", "|": "bor", "^": "bxor", "<<": "shl", ">>": "shr" };
 const relations: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
 const ints = (ts: Ty[]) => {
-  if (!ts.every(t => tyKey(t) === "int:py")) refuse("expected integer sizes or range bounds");
+  if (!ts.every(t => tyKey(t) === "int:py")) refuse(`a size or a bound of a range is ${plain(ts.find(t => tyKey(t) !== "int:py")!)}`);
 };
+const EXPRESSIONS: Record<string, string> = { List: "lists are", Comp: "comprehensions are", Dict: "dictionaries are", Set: "sets are",
+  FString: "f-strings are", Lambda: "a lambda is", Slice: "a slice is", Starred: "* arguments are", NamedExpr: ":= is", Await: "await is" };
+const STATEMENTS: Record<string, string> = { Try: "try is", With: "with is", FunctionDef: "a function inside the function is", ClassDef: "a class is",
+  Import: "an import is", ImportFrom: "an import is", Delete: "del is", Global: "global is", Nonlocal: "nonlocal is", Match: "match is" };
+const spell = (e: Expr): string => e.k === "Name" ? e.id : e.k === "Attribute" ? `${spell(e.value)}.${e.attr}` : "(...)";
 
 function bindings(body: Stmt[], names = new Set<string>()) {
   function bind(x: Expr) {
     if (x.k === "Name") names.add(x.id);
-    if (x.k === "Tuple") x.elts.forEach(bind);
+    if (x.k === "Tuple" || x.k === "List") x.elts.forEach(bind);
   }
   for (const s of body) {
     if (s.k === "Assign") s.targets.forEach(bind);
@@ -69,18 +79,40 @@ function directElements(fn: Fn) {
 
 type Env = Map<string, Value>;
 type Rule = (args: Ty[]) => { ty: Ty | null; op?: Op; imm?: unknown };
+class Unset extends Refusal {
+  constructor(readonly variable: string) { super(`${variable} may have no value here`); }
+}
+/**
+ * The function as typed SSA. A variable read where some path gives it no value is lowered again with a flag that says
+ * whether it has one: compiled code rolls back where it has none, and Python raises.
+ */
 export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
+  const flagged = new Set<string>();
+  for (;;) try {
+    return lowerWith(def, types, bound, scope, flagged);
+  } catch (e) {
+    if (!(e instanceof Unset) || flagged.has(e.variable) || flagged.size >= 16) throw e;
+    flagged.add(e.variable);
+  }
+}
+function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flagged: Set<string>) {
   const p = def.args;
-  if (def.isAsync || p.vararg || p.kwarg || p.kwonly.length || types.length !== p.args.length) refuse("this parameter list");
+  if (def.isAsync || p.vararg || p.kwarg || p.kwonly.length || types.length !== p.args.length)
+    refuse("its parameters include *args, **kwargs or keyword-only ones, or the number of arguments is wrong");
   const b = new Builder(def.name, PYTHON.name, p.args.map(({ name }, i) => ({ name, ty: types[i] })));
   let env: Env = new Map(b.fn.params.map(v => [v.name, v]));
   const locals = new Set([...bound, ...env.keys()]);
+  const slots = new Map<string, Param[]>();
+  const slot = (p: Param) => {
+    env.set(p.name, p);
+    if (flagged.has(p.name)) slots.set(p.name, [...slots.get(p.name) ?? [], p]);
+  };
   const constant = (n: number) => b.const(n, PY_INT);
   const none = () => b.const(null, NONE);
   const checkGlobal = (e: Expr) => {
     let x = e;
     while (x.k === "Attribute") x = x.value;
-    if (x.k !== "Name" || locals.has(x.id)) return refuse("an indirect call");
+    if (x.k !== "Name" || locals.has(x.id)) return refuse(`${spell(e)} is not supported`);
     return e;
   };
   const resolve = (e: Expr) => scope.lookup(checkGlobal(e));
@@ -94,13 +126,13 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   };
   const len = (x: Value) => b.emit("len", [x, constant(0)]);
   const bin = (op: string, x: Value, y: Value) =>
-    b.emit(binary[op] ?? refuse("operator " + op), [x, y], { flavor: "py", deopt: op });
+    b.emit(binary[op] ?? refuse(`the operator ${op} is not supported`), [x, y], { flavor: "py", deopt: op });
   const cmp = (op: string, x: Value, y: Value) => {
     if (op === "is" || op === "is not") return defer([x, y], ([a, d]) => {
-      if (a.k !== "none" && d.k !== "none") return refuse("identity comparison");
+      if (a.k !== "none" && d.k !== "none") return refuse(`"${op}" is supported only with None`);
       return { ty: PY_BOOL, imm: (_: Ctx, left: any, right: any) => (left === right) === (op === "is") };
     });
-    return b.emit("cmp", [x, y], { imm: relations[op] ?? refuse("comparison " + op) });
+    return b.emit("cmp", [x, y], { imm: relations[op] ?? refuse(`"${op}" is not supported`) });
   };
   function choose(test: Value, yes: () => Value, no: () => Value) {
     const l = b.newBlock(), r = b.newBlock(), end = b.newBlock(["result"]);
@@ -110,20 +142,52 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     b.at(end);
     return end.params[0];
   }
+  // The name a chain of attributes starts from, if it is a global one.
+  const rootName = (e: Expr): string | null => {
+    while (e.k === "Attribute") e = e.value;
+    return e.k === "Name" && !locals.has(e.id) ? e.id : null;
+  };
   function expr(e: Expr): Value {
+    const outer = b.line;
+    b.line = e.line;
+    const v = atLine(e.line, () => value(e));
+    b.line = outer;
+    return v;
+  }
+  const flag = (n: string) => n + "?";
+  // The value a flagged variable has before it has one: any of its type.
+  for (const n of flagged) {
+    env.set(n, defer([], () => ({ ty: slots.get(n)?.find(p => p.ty)?.ty ?? null, imm: () => 0 })));
+    env.set(flag(n), b.const(false, PY_BOOL));
+  }
+  function read(n: string): Value {
+    const v = env.get(n);
+    if (!v) throw new Unset(n);
+    const set = flagged.has(n) ? env.get(flag(n)) as Inst : undefined;
+    if (set && set.imm !== true) {
+      const ok = b.newBlock(), fail = b.newBlock();
+      b.cbr(set, ok, fail);
+      b.at(fail).deopt("a variable without a value");
+      b.at(ok);
+      env.set(flag(n), b.const(true, PY_BOOL));
+    }
+    return v;
+  }
+  function value(e: Expr): Value {
     switch (e.k) {
       case "Name":
-        if (locals.has(e.id)) return env.get(e.id) ?? refuse("possibly unbound " + e.id);
+        if (locals.has(e.id)) return read(e.id);
         return global(e);
       case "Attribute": {
         if (e.attr === "shape" || e.attr === "size" || e.attr === "ndim") {
           const x = expr(e.value);
           if (e.attr === "shape") return b.emit("shape", [x], { flavor: "py" });
           return defer([x], ([a]) => {
-            if (a.k !== "arr") refuse("attribute of a non-array");
+            if (a.k !== "arr") refuse(`.${e.attr} of ${plain(a)} is not supported`);
             return { ty: PY_INT, imm: (_: Ctx, v: any) => v[e.attr] };
           });
         }
+        if (e.attr === "T" && !(rootName(e) !== null && scope.module(e.value))) return defer([expr(e.value)], ts => reshaped("T", ts));
         return global(e);
       }
       case "Const": {
@@ -132,7 +196,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
         if (v.t === "float") return b.const(v.v, PY_FLOAT);
         if (v.t === "bool") return b.const(v.v, PY_BOOL);
         if (v.t === "None") return none();
-        return refuse("a " + v.t + " constant");
+        return refuse(({ str: "strings are", bytes: "bytes are", complex: "complex numbers are" } as Record<string, string>)[v.t]?.concat(" not supported") ?? "this constant is not supported");
       }
       case "Tuple": return b.emit("tuple", e.elts.map(expr), { flavor: "py" });
       case "BinOp": return bin(e.op, expr(e.left), expr(e.right));
@@ -168,11 +232,11 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
           return x.k === "Slice";
         });
         return defer(args, ts => {
-          if (ts[0].k === "tuple" && e.index.k === "Tuple") return refuse("tuple index");
+          if (ts[0].k === "tuple" && e.index.k === "Tuple") return refuse("a tuple is indexed by several indices");
           return pythonIndex(args, ts, slices);
         });
       }
-      default: return refuse("the expression " + e.k);
+      default: return refuse(`${EXPRESSIONS[e.k] ?? `the expression ${e.k} is`} not supported`);
     }
   }
   function global(e: Expr) {
@@ -181,53 +245,65 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   }
   function call(e: Extract<Expr, { k: "Call" }>): Value {
     const f = e.func;
-    const method = f.k === "Attribute" && f.value.k === "Name" && locals.has(f.value.id);
+    const method = f.k === "Attribute" && !(rootName(f) !== null && scope.module(f.value));
     const { kind, value } = method ? { kind: "method." + f.attr, value: null } : resolve(f);
+    if (e.args.some(x => x.k === "Starred")) refuse("* arguments are not supported");
+    if (kind === "jit") return marked(value, e);
+    if (kind === "unknown") refuse(typeof value === "function" && value.$pyfn && f.k === "Name" ?
+      `it calls ${spell(f)}, which is not marked with @njit` : `it calls ${spell(f)}, which is not supported`);
     const kw = e.keywords[0];
     if (e.keywords.length > 1 || (kw && (!kw.arg || kw.arg !== (kind.startsWith("np.random.") ? "size" : "dtype"))))
-      refuse("keywords for " + kind);
+      refuse(`a keyword argument of ${spell(f)} is not supported`);
+    if (kind === "np.array") {
+      const list = e.args[0];
+      if (e.args.length !== 1 || (list.k !== "List" && list.k !== "Tuple")) refuse("np.array is supported only for a list of numbers");
+      const el = kw ? dtype(kw.value) : null;
+      return defer((list as { elts: Expr[] }).elts.map(expr), ts => fillArray(value, ts, el, 0), "alloc");
+    }
+    if (kind === "np.full") {
+      if (e.args.length !== 2) refuse("np.full is supported with a shape and a number");
+      const shape = e.args[0], dims = (shape.k === "Tuple" ? shape.elts.map(expr) : [expr(shape)]).map(whole);
+      const el = kw ? dtype(kw.value) : null;
+      return defer([...dims, expr(e.args[1])], ts => { ints(ts.slice(0, -1)); return fillArray(value, ts, el, dims.length); }, "alloc");
+    }
     if (["np.empty", "np.zeros", "np.ones"].includes(kind)) {
-      if (!e.args.length || e.args.length + e.keywords.length > 2) refuse("allocation arguments");
+      if (!e.args.length || e.args.length + e.keywords.length > 2) refuse(`these arguments of ${kind} are not supported`);
       const dt = e.args[1] ?? kw?.value;
-      const key = dt ? resolve(dt).kind : "float";
-      const el = ["float", "np.float64"].includes(key) ? NP_FLOAT : ["int", "np.int64"].includes(key) ? NP_INT :
-        ["bool", "np.bool_"].includes(key) ? NP_BOOL : refuse("array dtype");
+      const el = dt ? dtype(dt) : NP_FLOAT;
       const shape = e.args[0];
-      const dims = shape.k === "Tuple" ? shape.elts.map(expr) : [expr(shape)];
-      if (dims.length !== 1 && dims.length !== 2) refuse("array rank");
+      const dims = shape.k === "Tuple" ? shape.elts.map(x => whole(expr(x))) : [whole(expr(shape))];
+      if (dims.length !== 1 && dims.length !== 2) refuse("arrays of more than two dimensions are not supported");
       return defer(dims, ts => {
         const ds = shape.k !== "Tuple" && ts[0].k === "tuple" ? ts[0].els : ts;
         ints(ds);
-        if (ds.length !== 1 && ds.length !== 2) return refuse("shape rank");
+        if (ds.length !== 1 && ds.length !== 2) return refuse("arrays of more than two dimensions are not supported");
         return { ty: arr(el, ds.length), imm: kind };
       }, "alloc");
     }
     const xs = method ? [expr(f.value)] : e.args.map(expr);
+    if (kind === "np.random.seed" || DRAWS.includes(kind.slice(10))) {
+      if (kw) xs.push(expr(kw.value));
+      const i = defer(xs, ts => kind === "np.random.seed" ? reseed(value, ts) : distribution(kind, value, ts, !!kw));
+      i.effect = "rng";
+      return i;
+    }
     if (kind.startsWith("np.random.")) {
-      if (kw && (kind === "np.random.rand" || xs.length >= (kind === "np.random.randint" ? 3 : 1))) refuse("random size");
+      if (kw && (kind === "np.random.rand" || xs.length >= (kind === "np.random.randint" ? 3 : 1))) refuse(`these arguments of ${kind} are not supported`);
       if (kind === "np.random.randint" && xs.length === 1) xs.unshift(constant(0));
       if (kw) xs.push(expr(kw.value));
       const i = defer(xs, ts => { ints(ts); return randomDraw(kind, value, ts.length); }, "rng");
       i.effect = "rng";
       return i;
     }
-    if (kw || (method && e.args.length)) refuse("arguments for " + kind);
-    if (kind === "jit" && scope.self(value)) {
-      // The result has the type of the returns inferred so far. A recursion
-      // without a loop is still interruptible.
-      b.fn.entry.poll = true;
-      return defer(xs, ts => {
-        if (ts.length !== types.length || ts.some((t, k) => tyKey(t) !== tyKey(types[k])))
-          return refuse("a recursive call with arguments of other types");
-        return { ty: b.fn.ret, imm: SELF };
-      }, "call");
-    }
-    if (kind === "jit") return defer(xs, ts => {
-      const sub = scope.callee(value, ts);
-      return { ty: sub.ty, imm: sub.run };
-    }, "call");
+    if (kw || (method && e.args.length)) refuse(`these arguments of ${spell(f)} are not supported`);
+    if (REDUCTIONS.includes(kind.replace(/^(np|method)\./, "")) && xs.length === 1) return defer(xs, ts => wholeArray(kind, value, ts));
+    if (MAKERS.includes(kind.slice(3))) return defer(xs, ts => makeArray(kind, value, ts), "alloc");
+    if (["np.ravel", "method.ravel", "method.flatten"].includes(kind) && xs.length === 1) return defer(xs, ts => reshaped(kind.split(".")[1], ts));
+    if (kind === "round") return defer(xs, ts => rounded(value, ts));
+    if (kind === "pow" && xs.length === 2) return bin("**", xs[0], xs[1]);
+    if (kind === "divmod" && xs.length === 2) return b.emit("tuple", [bin("//", xs[0], xs[1]), bin("%", xs[0], xs[1])], { flavor: "py" });
     if (kind === "min" || kind === "max") {
-      if (xs.length < 2) refuse("one-argument " + kind);
+      if (xs.length < 2) refuse(`${kind} of one argument is not supported`);
       return xs.reduce((x, y) => choose(cmp(kind === "min" ? "<" : ">", y, x), () => y, () => x));
     }
     if (xs.length === 1) {
@@ -236,6 +312,8 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       if (kind === "abs") return b.emit("abs", xs);
       if (kind === "int" || kind === "float" || kind === "bool")
         return b.emit("cast", xs, { ty: kind === "int" ? PY_INT : kind === "float" ? PY_FLOAT : PY_BOOL });
+      if (kind === "np.float64" || kind === "np.int64" || kind === "np.bool_")
+        return b.emit("cast", xs, { ty: kind === "np.float64" ? NP_FLOAT : kind === "np.int64" ? NP_INT : NP_BOOL });
       if (["np.copy", "method.copy"].includes(kind)) return b.emit("copy", xs);
       if (["np.median", "np.sum", "np.mean", "method.mean", "method.sum"].includes(kind))
         return b.emit("reduce", xs, { imm: kind.split(".")[1], deopt: kind });
@@ -245,17 +323,55 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     return defer(xs, ts => runtimeCall(kind, value, ts));
   }
 
+  function dtype(e: Expr) {
+    const key = resolve(e).kind;
+    return ["float", "np.float64"].includes(key) ? NP_FLOAT : ["int", "np.int64"].includes(key) ? NP_INT :
+      ["bool", "np.bool_"].includes(key) ? NP_BOOL : refuse(`the dtype ${spell(e)} is not supported`);
+  }
+  // A size or bound that may be an np.int64, as Python's int.
+  const whole = (v: Value) => (v as Inst).op === "const" ? v : defer([v], ([t]) =>
+    ["int:py", "i64:np"].includes(tyKey(t)) ? { op: "cast", ty: PY_INT } : refuse(`a size or a bound of a range is ${plain(t)}`));
+  // A call of a function marked with @njit, this one included.
+  function marked(f: any, e: Extract<Expr, { k: "Call" }>): Value {
+    const args = e.args.map(expr);
+    const names = e.keywords.map(k => [k.arg ?? refuse("** arguments are not supported"), expr(k.value)] as [string, Value]);
+    const fixed = (x: any) => {
+      const ty = typeOf(x);
+      if (!ty || (ty.k !== "scalar" && ty.k !== "none")) return refuse(`a default argument of ${spell(e.func)} is not a number`);
+      return ty.k === "none" ? none() : b.emit("callRuntime", [], { ty, imm: () => unboxValue(ty, x) });
+    };
+    const xs = scope.complete(f, args, names, fixed) ?? refuse(`${spell(e.func)} can't be called with these arguments`);
+    if (scope.self(f)) {
+      // The result has the type of the returns inferred so far. A recursion
+      // without a loop is still interruptible.
+      b.fn.entry.poll = true;
+      return defer(xs, ts => {
+        ts.forEach((t, k) => { if (tyKey(t) !== tyKey(types[k]))
+          refuse(`it calls itself with ${plain(t)} for ${p.args[k].name}, which was ${plain(types[k])}`); });
+        return { ty: b.fn.ret, imm: SELF };
+      }, "call");
+    }
+    return defer(xs, ts => {
+      const sub = scope.callee(f, ts);
+      return { ty: sub.ty, imm: sub.run };
+    }, "call");
+  }
+
   function address(e: Extract<Expr, { k: "Subscript" }>) {
     return [expr(e.value), ...(e.index.k === "Tuple" ? e.index.elts : [e.index]).map(expr)];
   }
   function assign(t: Expr, v: Value) {
-    if (t.k === "Name") env.set(t.id, v);
+    if (t.k === "Name") {
+      env.set(t.id, v);
+      if (flagged.has(t.id)) env.set(flag(t.id), b.const(true, PY_BOOL));
+    }
     else if (t.k === "Subscript") b.emit("store", [...address(t), v], { flavor: "py", effect: "store" });
-    else if (t.k === "Tuple") t.elts.forEach((x, k) => {
+    else if (t.k === "Tuple" || t.k === "List") t.elts.forEach((x, k) => {
+      if (x.k === "Starred") refuse("* in an assignment is not supported");
       assign(x, defer([v], ([ty]) => ty.k === "tuple" && ty.els.length === t.elts.length ?
-        { op: "item", imm: k, ty: ty.els[k] } : refuse("unpacking this value")));
+        { op: "item", imm: k, ty: ty.els[k] } : refuse(`${plain(ty)} can't be unpacked into ${t.elts.length} variables here`)));
     });
-    else refuse("assignment to " + t.k);
+    else refuse(`an assignment to ${spell(t)} is not supported`);
   }
 
   type Exit = { block: Block; env: Env };
@@ -270,31 +386,108 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     for (const e of open) b.at(e.block).br(join, diff.map(n => e.env.get(n)!));
     b.at(join);
     env = new Map(names.map(n => [n, first.get(n)!]));
-    for (const p of join.params) env.set(p.name, p);
+    for (const p of join.params) slot(p);
+  }
+
+  // What a for loop goes over: the number of items and the k-th, which is a
+  // value or, for enumerate and zip, its parts.
+  type Item = Value | Item[];
+  interface Items { count: Value; at(k: Value): Item }
+  const one = (x: Expr | undefined, what: string) => x ?? refuse(`${what} without an argument`);
+  function items(e: Expr): Items {
+    const kind = e.k === "Call" && e.func.k === "Name" && !locals.has(e.func.id) ? resolve(e.func).kind : "";
+    if (e.k === "Call" && ["range", "enumerate", "zip", "reversed"].includes(kind)) {
+      const kw = e.keywords[0];
+      if (e.keywords.length > (kind === "enumerate" ? 1 : 0) || (kw && kw.arg !== "start")) refuse(`a keyword argument of ${kind} is not supported`);
+      if (kind === "range") {
+        const { start, stop, step, zero } = bounds(e), n = (step as Inst).op === "const" && Number((step as Inst).imm);
+        if (!n) return refuse("the step of a range inside enumerate, zip or reversed is not a constant");
+        const count = zero && n === 1 ? stop : bin("//", bin("+", bin("-", stop, start), constant(n - Math.sign(n))), step);
+        return { count, at: k => zero && n === 1 ? k : bin("+", start, n === 1 ? k : bin("*", k, step)) };
+      }
+      if (kind === "zip") {
+        const all = e.args.map(items);
+        one(e.args[0], "zip");
+        return { count: all.map(x => x.count).reduce((x, y) => choose(cmp("<", y, x), () => y, () => x)), at: k => all.map(x => x.at(k)) };
+      }
+      const from = items(one(e.args[0], kind));
+      if (e.args.length > (kind === "enumerate" && !kw ? 2 : 1)) refuse(`these arguments of ${kind} are not supported`);
+      if (kind === "reversed") return { count: from.count, at: k => from.at(bin("-", bin("-", from.count, constant(1)), k)) };
+      const start = kw ? expr(kw.value) : e.args[1] ? expr(e.args[1]) : null;
+      return { count: from.count, at: k => [start ? bin("+", whole(start), k) : k, from.at(k)] };
+    }
+    if (e.k === "Attribute" && e.attr === "flat" && !(rootName(e) !== null && scope.module(e.value))) {
+      const a = expr(e.value);
+      return { count: defer([a], ([t]) => t.k === "arr" ? { ty: PY_INT, imm: (_: Ctx, v: any) => v.size } : refuse(`.flat of ${plain(t)} is not supported`)),
+        at: k => defer([a, k], flatElement) };
+    }
+    const a = expr(e);
+    return { count: len(a), at: k => defer([a, k], ts => pythonIndex([a, k], ts, [false])) };
+  }
+  const pack = (x: Item): Value => Array.isArray(x) ? b.emit("tuple", x.map(pack), { flavor: "py" }) : x;
+  function bind(t: Expr, x: Item) {
+    if (Array.isArray(x) && (t.k === "Tuple" || t.k === "List") && t.elts.length === x.length && !t.elts.some(y => y.k === "Starred")) t.elts.forEach((y, k) => bind(y, x[k]));
+    else assign(t, pack(x));
+  }
+  function bounds(e: Extract<Expr, { k: "Call" }>) {
+    if (e.keywords.length || !e.args.length || e.args.length > 3) refuse("these arguments of range are not supported");
+    const xs = e.args.map(x => whole(expr(x)));
+    return { xs, start: xs.length === 1 ? constant(0) : xs[0], stop: xs.length === 1 ? xs[0] : xs[1], step: xs[2] ?? constant(1), zero: xs.length === 1 };
+  }
+
+  // A loop over a tuple or list written out, or over a tuple whose length is
+  // known: the body once for each item, as the items may have different types.
+  let copies = 0;
+  function unrolled(e: Expr): Value[] | null {
+    if (e.k === "Tuple" || e.k === "List") return e.elts.some(x => x.k === "Starred") ? null : e.elts.map(expr);
+    const v = e.k === "Name" && locals.has(e.id) ? env.get(e.id) : undefined;
+    if (!v) return null;
+    if ((v as Inst).op === "tuple") return (v as Inst).args;
+    const ty = v.ty;
+    return ty?.k === "tuple" ? ty.els.map((el, k) => defer([v], () => ({ op: "item", imm: k, ty: el }))) : null;
+  }
+  function unroll(s: Extract<Stmt, { k: "For" }>, values: Value[]) {
+    const outer = loop, breaks: Exit[] = [];
+    for (const v of values) {
+      if ((copies += s.body.length) > 400) refuse("a loop over a tuple is too long to write out");
+      const nexts: Exit[] = [], leave = (to: Exit[]) => () => {
+        const end = b.newBlock();
+        b.br(end);
+        to.push({ block: end, env });
+      };
+      loop = { next: leave(nexts), stop: leave(breaks) };
+      env = new Map(env);
+      assign(s.target, v);
+      statements(s.body);
+      nexts.push(here());
+      merge(nexts);
+      if (b.block.term) break;
+    }
+    loop = outer;
+    if (!b.block.term) statements(s.orelse);
+    merge([here(), ...breaks]);
   }
 
   let loop: { next(): void; stop(): void } | undefined;
   function repeat(s: Extract<Stmt, { k: "For" | "While" }>) {
+    const values = s.k === "For" ? unrolled(s.iter) : null;
+    if (values) return unroll(s as Extract<Stmt, { k: "For" }>, values);
     const outer = loop;
-    let source: Value | undefined, start: Value, stop: Value, step: Value;
-    const writes = bindings(s.body);
-    const names = [...env.keys()].filter(n => writes.has(n) || (s.k === "For" && s.target.k === "Name" && s.target.id === n));
+    let source: Items | undefined, start: Value, stop: Value, step: Value;
+    const writes = bindings([{ ...s, orelse: [] }]);
+    const names = [...env.keys()].filter(n => writes.has(n.replace("?", "")));
     const inputs = names.map(n => env.get(n)!);
     if (s.k === "For") {
       const e = s.iter;
-      if (s.target.k !== "Name") refuse("for target");
-      if (e.k === "Call" && resolve(e.func).kind === "range") {
-        if (e.keywords.length || !e.args.length || e.args.length > 3) refuse("range arguments");
-        const xs = e.args.map(expr);
-        start = xs.length === 1 ? constant(0) : xs[0];
-        stop = xs.length === 1 ? xs[0] : xs[1];
-        step = xs[2] ?? constant(1);
+      if (e.k === "Call" && e.func.k === "Name" && !locals.has(e.func.id) && resolve(e.func).kind === "range") {
+        const r = bounds(e), xs = r.xs;
+        ({ start, stop, step } = r);
         defer(xs, ts => {
           ints(ts);
           return { ty: NONE, imm: (_: Ctx, a: number, z: number, d: number) => d === 0 ? bail("zero range step") : null };
         });
       } else {
-        source = expr(e); start = constant(0); stop = len(source); step = constant(1);
+        source = items(e); start = constant(0); stop = source.count; step = constant(1);
       }
       inputs.push(start);
     }
@@ -302,7 +495,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     b.br(head, inputs);
     b.at(head);
     env = new Map(env);
-    head.params.forEach(p => env.set(p.name, p));
+    head.params.forEach(slot);
     const index = head.params[names.length];
     const test = s.k === "While" ? expr(s.test) : (step! as Inst).op === "const" ?
       cmp(Number((step! as Inst).imm) < 0 ? ">" : "<", index, stop!) : choose(cmp(">", step!, constant(0)), () => cmp("<", index, stop), () => cmp(">", index, stop));
@@ -323,7 +516,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     };
     const before = new Map(env);
     b.at(body);
-    if (s.k === "For") assign(s.target, source ? defer([source, index], ts => pythonIndex([source!, index], ts, [false])) : index);
+    if (s.k === "For") bind(s.target, source ? source.at(index) : index);
     statements(s.body);
     if (!b.block.term) loop.next();
     loop = outer;
@@ -335,46 +528,58 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   function statements(body: Stmt[]) {
     for (const s of body) {
       if (b.block.term) break;
-      switch (s.k) {
-        case "Pass": break;
-        case "Expr":
-          if (s.value.k !== "Const") expr(s.value);
-          break;
-        case "Return": b.ret(s.value ? expr(s.value) : null); break;
-        case "Raise": b.deopt("raise"); break;
-        case "Break": loop!.stop(); break;
-        case "Continue": loop!.next(); break;
-        case "For": case "While": repeat(s); break;
-        case "If": {
-          const x = expr(s.test), yes = b.newBlock(), no = b.newBlock(), old = new Map(env);
-          b.cbr(x, yes, no);
-          b.at(yes); statements(s.body); const left = here();
-          env = old; b.at(no); statements(s.orelse);
-          merge([left, here()]);
-          break;
-        }
-        case "Assign": {
-          const x = expr(s.value);
-          for (const t of s.targets) assign(t, x);
-          break;
-        }
-        case "AnnAssign": if (s.value) assign(s.target, expr(s.value)); break;
-        case "AugAssign": {
-          const t = s.target;
-          if (t.k === "Name") {
-            const v = bin(s.op, expr(t), expr(s.value));
-            v.flavor = "inplace";
-            assign(t, v);
-          }
-          else if (t.k === "Subscript") {
-            const addr = address(t);
-            const x = b.emit("load", addr, { flavor: "py" });
-            b.emit("store", [...addr, bin(s.op, x, expr(s.value))], { effect: "store", flavor: "py" });
-          } else refuse("augmented assignment target");
-          break;
-        }
-        default: refuse("statement " + s.k);
+      b.line = s.line;
+      atLine(s.line, () => statement(s));
+    }
+  }
+  function statement(s: Stmt) {
+    switch (s.k) {
+      case "Pass": break;
+      case "Expr":
+        if (s.value.k !== "Const") expr(s.value);
+        break;
+      case "Return": b.ret(s.value ? expr(s.value) : null); break;
+      case "Raise": b.deopt("raise"); break;
+      case "Assert": {
+        if (s.dropped) break;
+        const x = expr(s.test), ok = b.newBlock(), fail = b.newBlock();
+        b.cbr(x, ok, fail);
+        b.at(fail).deopt("a failed assertion");
+        b.at(ok);
+        break;
       }
+      case "Break": loop!.stop(); break;
+      case "Continue": loop!.next(); break;
+      case "For": case "While": repeat(s); break;
+      case "If": {
+        const x = expr(s.test), yes = b.newBlock(), no = b.newBlock(), old = new Map(env);
+        b.cbr(x, yes, no);
+        b.at(yes); statements(s.body); const left = here();
+        env = old; b.at(no); statements(s.orelse);
+        merge([left, here()]);
+        break;
+      }
+      case "Assign": {
+        const x = expr(s.value);
+        for (const t of s.targets) assign(t, x);
+        break;
+      }
+      case "AnnAssign": if (s.value) assign(s.target, expr(s.value)); break;
+      case "AugAssign": {
+        const t = s.target;
+        if (t.k === "Name") {
+          const v = bin(s.op, expr(t), expr(s.value));
+          v.flavor = "inplace";
+          assign(t, v);
+        }
+        else if (t.k === "Subscript") {
+          const addr = address(t);
+          const x = b.emit("load", addr, { flavor: "py" });
+          b.emit("store", [...addr, bin(s.op, x, expr(s.value))], { effect: "store", flavor: "py" });
+        } else refuse(`${s.op}= on ${spell(t)} is not supported`);
+        break;
+      }
+      default: refuse(`${STATEMENTS[s.k] ?? `the statement ${s.k} is`} not supported`);
     }
   }
   statements(def.body);
@@ -383,7 +588,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     const rule = rules.get(i);
     if (!rule && ts.some(t => t.k === "arr") &&
         ["neg", "cmp", "add", "sub", "mul", "div"].includes(i.op)) {
-      if (i.flavor === "inplace") return refuse("in-place array arithmetic");
+      if (i.flavor === "inplace") return refuse("an operation in place on a whole array is not supported");
       const op = i.op === "cmp" ? String(i.imm) : i.op;
       const resolve = (args: Ty[]) => arrayOp(op, args);
       rules.set(i, resolve);
@@ -397,7 +602,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       if (exponent.op !== "const" || Number(exponent.imm) < 0) {
         // Dynamic powers need the runtime: the result can be an int or float.
         rules.set(i, args => {
-          if (!args.every(t => tyKey(t) === "int:py")) return refuse("changing integer power operands");
+          if (!args.every(t => tyKey(t) === "int:py")) return refuse("the type of an operand of ** changes");
           return { op: "callRuntime", imm: "power", ty: union([PY_INT, PY_FLOAT]) };
         });
         i.op = "callRuntime";

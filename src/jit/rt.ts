@@ -54,6 +54,8 @@ export interface Ctx {
   originals?: any[];
   original?: any;
   bigints: number;
+  /** What else a rollback has to put back, newest last. */
+  undo?: (() => void)[];
 }
 export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0 });
 
@@ -69,6 +71,7 @@ export function rollback(c: Ctx): void {
       g.gauss = s.gauss;
     }
   }
+  while (c.undo?.length) c.undo.pop()!();
   c.log = c.snaps = c.gens = null;
   c.snapBytes = 0;
 }

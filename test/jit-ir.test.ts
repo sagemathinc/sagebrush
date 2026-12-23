@@ -163,7 +163,7 @@ test("a block reached only through a refused path leaves values untyped: refused
   // (one index into a 2-d array: the contract refuses)
   const x = b.emit("load", [b.fn.params[0], i]);
   b.ret(x);
-  assert.throws(() => infer(b.fn, PYTHON), /1 indices into a 2-d array/);
+  assert.throws(() => infer(b.fn, PYTHON), /one index into a 2-D array/);
 });
 
 test("an overflow edge is a CFG edge: its block is verified and typed, values after the checked op are not available there, its return is joined (engine review of #6544)", () => {
@@ -415,7 +415,7 @@ test("a loop rotating a type through more than MAX_ROUNDS slots settles; a contr
   b.br(head, [b.emit("neg", [head.params[0]])]);
   b.at(exit);
   b.ret(head.params[0]);
-  assert.throws(() => infer(b.fn, flip), /type inference did not settle/);
+  assert.throws(() => infer(b.fn, flip), /types of its variables keep changing/);
 
 test("inference: a type refined more than MAX_ROUNDS times in one round settles; a fault circulating through a loop is refused within MAX_ROUNDS plus its slots (Codex review of #7685)", () => {
   // t = ((0,) * 10,) * 10,) * 10, and 1,000 variants, each with a different leaf a float; return one of them
@@ -462,7 +462,7 @@ test("inference: a type refined more than MAX_ROUNDS times in one round settles;
   r.at(dead);
   r.ret(dead.params[0]);
   assert.deepEqual(verify(r.fn), []);
-  assert.throws(() => infer(r.fn, overwrite), /type inference did not settle/);
+  assert.throws(() => infer(r.fn, overwrite), /types of its variables keep changing/);
   assert.ok(rounds > MAX_ROUNDS && rounds <= MAX_ROUNDS + 32, `refused after ${rounds} rounds`);
 });
 });

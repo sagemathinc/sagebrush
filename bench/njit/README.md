@@ -38,6 +38,16 @@ Each generated case checks both the result and the expected execution path.
 what compiles. `test/njit-coverage.test.ts` runs the same functions and fails if a result differs, if one that
 compiled no longer does, or if a marked function is slower than the unmarked one beyond the noise.
 
+`_njit.report()` (`numba._sagebrush_report()` with the package) lists each marked function: its compiled calls, the calls
+run as ordinary Python, and for each signature the line that was refused and why.
+
+What the lowering takes beyond plain loops: `enumerate`, `zip`, `reversed`, `a.flat`, loops over a tuple or list written
+out (the body is repeated for each item), `assert`, default and keyword arguments, global arrays, `max`, `min`, `argmax`,
+`any`, `std` and other reductions of a whole array, arrays made by `zeros_like`, `full`, `arange`, `linspace`, `eye` or
+`np.array([x, y])`, and draws from NumPy's normal, uniform and exponential distributions. A variable that some path leaves
+without a value carries a flag, and the call is rolled back if it is read then. If a global or a called function is
+rebound, the signature is compiled again.
+
 Rules that keep marking free of cost:
 
 - `math` and scalar NumPy functions call the runtime's own kernels on plain numbers. If the result is not finite (for

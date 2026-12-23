@@ -7,7 +7,7 @@
 // differently from the interpreter, it declines to answer.
 //
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, rpo, tyKey, verify } from "./ir";
-import { type Contract, refuse } from "./infer";
+import { type Contract, atLine, plain, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, newCtx, rollback, unboxValue } from "./rt";
 import { structured } from "./structured";
 import { type Direct, drawPlan, gather, median, sample } from "./python-ops";
@@ -39,7 +39,7 @@ function lit(x: unknown, t: Ty): string {
     return String(x);
   }
   if (typeof x === "bigint" && t.rep === "int") return String(x) + "n";
-  if (typeof x !== "number") return refuse(`a ${tyKey(t)} constant that is not a JS number (the BigInt path is the lowering's)`);
+  if (typeof x !== "number") return refuse("this constant");
   if ((t.rep === "int" || t.rep === "i64") && !(Number.isSafeInteger(x) && !Object.is(x, -0))) return refuse(`the int constant ${x} past 2**53`);
   return Object.is(x, -0) ? "-0" : String(x);
 }
@@ -62,6 +62,7 @@ const ARITH: Record<string, Record<string, Bin>> = {
   shr: { "int:py": (x, y) => `H.shr(${x}, ${y})` },
 };
 // (bool & bool, | and ^: a bool, Python's)
+const SYMBOL: Record<string, string> = { add: "+", sub: "-", mul: "*", div: "/", fdiv: "//", mod: "%", pow: "**", band: "&", bor: "|", bxor: "^", shl: "<<", shr: ">>" };
 const BOOL_BIT: Record<string, string> = { band: "&", bor: "|", bxor: "^" };
 const UNARY: Record<string, Record<string, (x: string) => string>> = {
   neg: { "int:py": (x) => `(0 - ${x})`, "i64:np": (x) => `(0 - ${x})`, "f64:py": (x) => `(-${x})`, "f64:np": (x) => `(-${x})` },
@@ -109,10 +110,10 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
   const unionInTuple = (t: Ty, inTuple: boolean): boolean =>
     t.k === "tuple" ? t.els.some((e) => unionInTuple(e, true)) : t.k === "union" && inTuple;
   // (the function's own parameters and return type included: they are not in any block)
-  for (const v of fn.params) if (v.ty && unionInTuple(v.ty, false)) refuse("a tuple holding a union (phase C)");
+  for (const v of fn.params) if (v.ty && unionInTuple(v.ty, false)) refuse("a tuple whose items change type");
   const taggedTuple = (v: Value | null) => (v as Inst)?.op === "tuple" && (v as Inst).flavor === "py";
-  if (fn.ret && unionInTuple(fn.ret, false) && order.some(b => b.term?.k === "ret" && !taggedTuple(b.term.value))) refuse("a tuple holding a union (phase C)");
-  for (const b of order) for (const v of [...b.params, ...b.insts]) if (v.ty && unionInTuple(v.ty, false) && !taggedTuple(v)) refuse("a tuple holding a union (phase C)");
+  if (fn.ret && unionInTuple(fn.ret, false) && order.some(b => b.term?.k === "ret" && !taggedTuple(b.term.value))) refuse("it returns a tuple whose items change type");
+  for (const b of order) for (const v of [...b.params, ...b.insts]) if (v.ty && unionInTuple(v.ty, false) && !taggedTuple(v)) refuse("a tuple whose items change type");
   // (the arrays this call made: stores into them need no log)
   const fresh = new Set<number>();
   for (const b of order) for (const i of b.insts) if (i.op === "alloc" || i.op === "copy") fresh.add(i.id);
@@ -209,7 +210,8 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
           return [`${v} = H.power(c, ${a.map(name).join(", ")});`, `${tagName(i)} = c.rk;`];
         if (typeof i.imm !== "function") return refuse("unresolved " + i.op);
         const direct = i.imm as Direct;
-        if ((a.some(isU) && !direct.union) || (isU(i) && i.op !== "call")) return refuse("unresolved " + i.op);
+        if ((a.some(isU) && !direct.union) || (isU(i) && i.op !== "call"))
+          return refuse(`it calls a function with ${a.filter(isU).map(x => plain(tyOf(x))).join(" and ")}, and the type has to be one of them`);
         const xs = a.map(name).join(", ");
         // (the wide copy's integers may be BigInts, which only the boxed call takes)
         if (direct.kernel && !(slow && a.some(x => members(x).some(m => m.rep === "int")))) {
@@ -255,7 +257,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
           return f(l, r);
         };
         if (isU(x) || isU(y) || isU(i)) {
-          if (i.op === "pow" || i.op === "fdiv" || i.op === "mod" || BOOL_BIT[i.op] || i.op === "shl" || i.op === "shr") refuse(`${i.op} of a union (phase C)`);
+          if (i.op === "pow" || i.op === "fdiv" || i.op === "mod" || BOOL_BIT[i.op] || i.op === "shl" || i.op === "shr") refuse(`the operator ${SYMBOL[i.op]} is used on ${plain(tyOf(isU(x) ? x : y))}: the type has to be one of them`);
           const tbl = konst(table2(i, x, y));
           return byResult(i, `${tbl}[${tag(x)} + "|" + ${tag(y)}]`, binary);
         }
@@ -280,7 +282,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         return [`${v} = ${f(keyOf(i))};`];
       }
       case "inv":
-        if (isU(a[0])) refuse("~ of a union (phase C)");
+        if (isU(a[0])) refuse(`~ is used on ${plain(tyOf(a[0]))}: the type has to be one of them`);
         // (~True is -2 with a DeprecationWarning: the interpreter's)
         if (members(a[0]).some((m) => m.rep === "bool")) refuse("~ of a bool (it warns)");
         return [`${v} = ${slow ? `H.wide(c, "sub", -1, ${num(a[0])})` : exactInts ? `-1 - ${num(a[0])}` : `H.inv(${num(a[0])})`};`];
@@ -303,17 +305,19 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       }
       case "cast": {
         const [x] = a;
-        if (isU(x)) refuse("a cast of a union (phase C)");
-        const from = members(x)[0], to = tyOf(i);
+        const from = members(x)[isU(x) ? members(x).findIndex(m => m.rep === "f64") : 0] ?? members(x)[0], to = tyOf(i);
         if (to.k !== "scalar") return refuse(`a cast to a ${to.k}`);
         if (to.rep === "bool") return [`${v} = ${from.rep === "bool" ? name(x) : `${name(x)} !== 0`};`];
         if (to.rep === "f64") return [`${v} = H.asFloat(${num(x)});`];
-        if (to.rep === "int" || to.rep === "i64") return [`${v} = ${from.rep === "f64" ? `H.trunc(${name(x)})` : num(x)};`];
+        if (to.rep === "int" || to.rep === "i64") {
+          const e = from.rep !== "f64" ? num(x) : isU(x) && slow ? `(typeof ${name(x)} === "bigint" ? ${name(x)} : H.trunc(${name(x)}))` : `H.trunc(${num(x)})`;
+          return [`${v} = ${to.rep === "i64" && slow ? `H.safe(H.asFloat(${e}))` : e};`];
+        }
         return refuse(`a cast to ${tyKey(to)}`);
       }
       case "math": {
         const fnm = String(i.imm), [x] = a;
-        if (a.some(isU) && fnm !== "sqrt") refuse(`${fnm} of a union (phase C)`);
+        if (a.some(isU) && fnm !== "sqrt") refuse(`math.${fnm} of ${plain(tyOf(x))}: the type has to be one of them`);
         const rk = keyOf(i), np = i.flavor === "np";
         // (NumPy's functions of a bool give float16, which is not modelled: the interpreter's)
         if (np && a.some((x) => members(x).some((m) => m.rep === "bool"))) refuse(`np.${fnm} of a bool`);
@@ -352,18 +356,19 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       case "store": {
         const arr = tyOf(a[0]), val = a[a.length - 1];
         if (arr.k !== "arr") return refuse("a store into a non-array");
-        if (isU(val) && arr.el.rep === "i64") refuse("storing a union into an integer or bool array");
+        if (isU(val) && arr.el.rep === "i64") refuse(`it stores ${plain(tyOf(val))} into an array of integers`);
         const vt = members(val)[0], el = arr.el.rep;
         const x = el === "bool"
           ? `(${num(val)} !== 0 ? 1 : 0)`
           : slow && el === "f64" ? `H.asFloat(${num(val)})`
-          : el === "i64" && vt.rep === "f64" ? refuse("storing a float into an int64 array (NumPy's cast: phase C)") : num(val);
+          : el === "i64" && vt.rep === "f64" ? refuse("it stores a float into an array of integers") : num(val);
         const p = place(a[0], a.slice(1, -1));
         return [fresh.has(a[0].id) ? `${name(a[0])}.data[${p}] = ${x};` : `H.st(c, ${name(a[0])}.data, ${p}, ${x});`];
       }
       case "alloc": {
         const t = tyOf(i);
         if (t.k !== "arr") return refuse("an alloc of a non-array");
+        if (typeof i.imm === "function") return [`${v} = ${konst(i.imm)}(c${a.map(x => ", " + name(x)).join("")});`];
         const dims = tyOf(a[0]).k === "tuple" ? name(a[0]) : `[${a.map(num).join(", ")}]`;
         const make = `H.alloc(${JSON.stringify(tyKey(t.el))}, ${dims})`;
         return [`${v} = ${i.imm === "np.ones" ? `H.ones(${make})` : make};`];
@@ -380,7 +385,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         if (how === "median") return [poll, `${v} = ${konst(median)}(c, ${name(a[0])}, ${plan.partition.has(i)});`];
         if (how === "sum") return [poll, `${v} = ${arr.el.rep === "f64" ? `H.sumF(${name(a[0])})` : `H.sumI(c, ${name(a[0])})`};`];
         if (how === "mean") return [poll, `${v} = H.meanF(${name(a[0])});`];
-        return refuse(`np.${how} of an array of ${arr.el.rep} (phase C)`);
+        return refuse(`np.${how} of an array of ${arr.el.rep}`);
       }
       case "tuple":
         return [`${v} = [${a.map(x => isU(x) ? `[${name(x)}, ${tag(x)}]` : name(x)).join(", ")}];`];
@@ -465,7 +470,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
       if (b.poll) lines.push("if (INTR[0] & 17) H.intr(c);");
       for (const i of b.insts) {
         if (slow && checked(i)) lines.push(`case ${resume(i)}:`);
-        lines.push(...inst(i, b));
+        lines.push(...atLine(i.line, () => inst(i, b)));
         if (refsOf.has(i) && i.op === "tuple") lines.push(`${origin(i)} = [${i.args.map(origin).join(", ")}];`);
         if (refsOf.has(i) && i.op === "item") lines.push(`${origin(i)} = ${origin(i.args[0])}?.[${Number(i.imm)}];`);
         if (!slow && checked(i) && !lowBits.has(i) && !replaced.has(i)) {

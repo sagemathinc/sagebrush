@@ -1,0 +1,17 @@
+{
+ "src/jit/python-ops.ts :: ask :: if (fn === \"max\" || fn === \"min\") return best === 0 ? ask(a) : t.el.rep === \"i64\" ? H.safe(best) : best; #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "Names of Python builtins and compile report text, no resource limit"
+ },
+ "src/jit/python-ops.ts :: boxes :: export const REDUCTIONS = [\"max\", \"min\", \"amax\", \"amin\", \"argmax\", \"argmin\", \"any\", \"all\", \"prod\", \"std\", \"var\"]; #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "Names of Python builtins and compile report text, no resource limit"
+ },
+ "src/jit/python-ops.ts :: wholeArray :: const [t] = ts, fn = kind.split(\".\")[1].replace(\"amax\", \"max\").replace(\"amin\", \"min\"); #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "Names of Python builtins and compile report text, no resource limit"
+ }
+}

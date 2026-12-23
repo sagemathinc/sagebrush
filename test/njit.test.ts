@@ -245,12 +245,12 @@ test("deopts: an int past 2**53, exceptions, stores and draws undone, other type
     "array np.float64(1.5) (1, 1, 0)",
     "f32 np.float32(1.5) (1, 2, 0)",
     "oob IndexError: index 0 is out of bounds for axis 0 with size 0 (1, 3, 1)",
-    "kw np.float64(1.5) (1, 4, 1)",
+    "kw np.float64(1.5) (2, 3, 1)",
     "dict 4 (0, 1, 0)",
-    "[('int', False, 'the expression Dict')]",
+    "[('int', False, 'Line 94: dictionaries are not supported\\n    d = {}')]",
     "scale2 6.0 (1, 0, 0)",
     "scale10 30.0 (2, 0, 0)",
-    "scale-int 21.0 (2, 1, 1)",
+    "scale-int 21.0 (3, 0, 0)",
     "median np.float64(2.0) (1, 0, 0)",
     "median-nan np.float64(nan) (1, 1, 1)",
     "patched 'patched' (1, 2, 1)",
@@ -650,6 +650,117 @@ print([_njit.stats(f) for f in (shift, mask, invert)])
 `), ["64", "3", "-1180591620717411303428", "[(1, 0, 0), (1, 0, 0), (1, 0, 0)]"]);
 });
 
+test("default and keyword arguments, global arrays, and calls of marked functions with either", () => {
+  assert.deepEqual(regression(`
+table = np.array([1.0, 2.0, 4.0])
+@njit
+def f(x, k=2, scale=1.5):
+    return x * scale + table[k]
+print(f(1.0), f(1.0, 0), f(1.0, scale=2.0), f(scale=1, x=3), f(x=1, k=1), _njit.stats(f))
+for call in (lambda: f(), lambda: f(1, 2, 3, 4), lambda: f(1, x=2), lambda: f(1, y=2)):
+    try: call()
+    except TypeError as e: print(e)
+@njit
+def g(n):
+    s = table.sum()
+    for i in range(n):
+        s += f(float(i)) + f(1.0, scale=0.5, k=i % 3)
+    return s
+print(g(4) == g.py_func(4), _njit.stats(g))
+table[2] = 40.0
+print(g(4) == g.py_func(4), _njit.stats(g))
+table = np.array([1, 2, 3])
+print(g(4) == g.py_func(4), _njit.stats(g))
+print(g(4) == g.py_func(4), _njit.stats(g))
+@njit
+def f(x, k=2, scale=1.5):
+    return x * scale
+print(g(4) == g.py_func(4), _njit.stats(g))
+@njit
+def h(x, more=None, tag="a"):
+    return x if more is None else x + more
+print(h(2), h(2, 3), _njit.stats(h))
+def later(x, k=3): return x + k
+m = njit(later)
+@njit
+def through(x): return m(x)
+print(through(1), m(1), _njit.stats(through))
+later.__defaults__ = (10,)
+print(through(1), m(1))
+`), [
+    "5.5 2.5 6.0 7.0 3.5 (5, 0, 0)",
+    "f() missing 1 required positional argument: 'x'",
+    "f() takes from 1 to 3 positional arguments but 4 were given",
+    "f() got multiple values for argument 'x'",
+    "f() got an unexpected keyword argument 'y'",
+    "True (1, 0, 0)", "True (2, 0, 0)", "True (3, 0, 0)", "True (4, 0, 0)", "True (5, 0, 0)",
+    "2 5 (0, 2, 0)", "4 4 (1, 0, 0)", "11 11",
+  ]);
+});
+
+test("the report says in plain words which line was refused and why", () => {
+  assert.deepEqual(regression(`
+def helper(x): return x + 1
+@njit
+def one(x):
+    y = x + 1
+    return helper(y)
+@njit
+def two(a):
+    a[1:] = 0.0
+@njit
+def three(x):
+    r = 1
+    if x > 2:
+        r = (1, 2)
+    return r
+@njit
+def four(a):
+    return a[0]
+@njit
+def five(n):
+    with open("x") as f: pass
+@njit
+def six(x):
+    return x.real + 1
+@njit
+def seven(x):
+    if x > 0: z = 1
+    return z
+@njit
+def eight(a, x):
+    return a @ x
+one(1); two(np.zeros(3)); three(1); four(np.zeros(2, np.uint8)); four([1]); four(np.zeros((1, 1, 1)))
+try: five(1)
+except OSError: pass
+six(1); seven(1); eight(np.eye(2), np.ones(2))
+print(_njit.report())
+`).join("\n"), `one: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. Line 14: it calls helper, which is not marked with @njit
+    return helper(y)
+two: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (array(float64, 1d)): runs as ordinary Python. Line 17: a slice is not supported
+    a[1:] = 0.0
+three: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. Line 22: the variable r is an int in one place and a tuple in another
+    r = (1, 2)
+four: 0 compiled calls, 3 calls as ordinary Python, 0 undone
+  runs as ordinary Python where a is a 1-D array of uint8, which is not supported
+  runs as ordinary Python where a is of type list, which is not supported
+  runs as ordinary Python where a is a 3-D array of float64, which is not supported
+five: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. Line 29: with is not supported
+    with open("x") as f: pass
+six: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. Line 32: x.real is not supported
+    return x.real + 1
+seven: 1 compiled call, 0 calls as ordinary Python, 0 undone
+  (int) -> int: compiled
+eight: 0 compiled calls, 1 call as ordinary Python, 0 undone
+  (array(float64, 2d), array(float64, 1d)): runs as ordinary Python. Line 39: the operator @ is not supported
+    return a @ x`);
+});
+
 test("a function that always rolls back stops being tried, and is tried again now and then", () => {
   assert.deepEqual(regression(`
 @njit
@@ -730,10 +841,11 @@ print(widen(8), _njit.signatures(widen))
     "8.0 int (2, 0, 0) float | int",
     "None [0.0, 1.0, 2.0, 3.0, 4.0, 5.0] (1, 0, 0)",
     "index 7 is out of bounds for axis 0 with size 4 [1.0, 1.0, 1.0, 1.0] (0, 4, 1)",
-    "maximum recursion depth exceeded", "(False, '%3 (call) has no type') False",
+    "maximum recursion depth exceeded", `(False, "Line 44: the type of a value can't be worked out\\n    return forever(n + 1)") False`,
     "maximum recursion depth exceeded", "(True, 'int') True",
-     "True 0 [('int', False, 'callee: callee: recursion through another function')]",
-    "0 [('int', False, 'a recursive call with arguments of other types'), ('float', False, 'a recursive call with arguments of other types')]"]);
+     "True 0 [('int', False, 'Line 56: it calls odd, which is not compiled itself\\n    return odd(n - 1)')]",
+    "0 [('int', False, 'Line 65: it calls itself with a float or an int for n, which was an int\\n    return widen(n / 2 if n > 1 else 0)'), " +
+    "('float', False, 'Line 65: it calls itself with a float or an int for n, which was a float\\n    return widen(n / 2 if n > 1 else 0)')]"]);
 });
 
 test("recursive specialization at a global read falls back only for the inner call", async () => {
