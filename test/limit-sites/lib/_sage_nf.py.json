@@ -4,6 +4,11 @@
   "owner": "number fields",
   "row": "inv-28"
  },
+ "lib/_sage_nf.py :: CyclotomicField :: raise NotImplementedError(\"CyclotomicField(0), Sage's universal cyclotomic field, is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Sage's universal cyclotomic field, a different object that is not implemented (it was a field \"of order 0 and degree 1\"); refuses nothing for size"
+ },
  "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
   "class": "coverage",
   "owner": "number fields",

@@ -556,6 +556,38 @@ async function purgeStatus(rid) {
   ok(row.n === 0 && sts.length === 2 && sts.every((s) => s === "done"), `a purge finishing with a tombstone present removes the account row: ${row.n} rows, ${JSON.stringify(sts)}`);
 }
 
+{
+  // a sharing-only purge finishing doesn't finish an account deletion of the same account that another run is still
+  // running (its lease held): that one finishes itself, once its lease ends
+  const K = "66666666-6666-4666-8666-66666666666b";
+  const hK = sha("sagebrush-account\n" + K), t = Math.floor(Date.now() / 1000);
+  await db.batch([
+    db.prepare("INSERT INTO accounts (account_id, created, last_login, deleting) VALUES (?1, ?2, ?2, ?2)").bind(K, t),
+    db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('self-beside', ?1, ?2, 'self', 'files', ?3)").bind(hK, K, t),
+    db.prepare("INSERT INTO r2_deletes (key, prefix, account_id, created) VALUES (?1, 1, ?2, ?3)").bind(`a/${hK.slice(0, 32)}/`, K, t),
+    db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created, lease) VALUES ('admin-beside', ?1, ?2, 'admin', 'running', ?3, ?4)").bind(hK, K, t, t + 300),
+  ]);
+  const both = async () => Object.fromEntries((await db.prepare("SELECT request_id, status FROM purges WHERE request_id IN ('self-beside', 'admin-beside')").all()).results.map((r) => [r.request_id, r.status]));
+  await tick();
+  const held = await both();
+  await db.prepare("UPDATE purges SET lease = 1 WHERE request_id = 'admin-beside'").run();
+  await tick();
+  const after = await both();
+  const tomb = await db.prepare("SELECT 1 AS x FROM tombstones WHERE account_hash = ?1").bind(hK).first();
+  ok(held["self-beside"] === "done" && held["admin-beside"] === "running" && after["admin-beside"] === "done" && !!tomb,
+    "a sharing-only purge finishing leaves a running account deletion to finish itself after its lease: " + JSON.stringify({ held, after, tomb: !!tomb }));
+}
+{
+  // sync unbound (this Worker binds no SYNC_ACCOUNT), a row of sync's left in D1 from when it was bound: there is no
+  // account object to wait for, so an account deletion still finishes
+  const H = "66666666-6666-4666-8666-66666666666a";
+  const hH = sha("sagebrush-account\n" + H);
+  await db.prepare("INSERT INTO sync_accounts (account_hash, prefix, state, created, generation) VALUES (?1, substr(?1, 1, 32), 'active', 1, 1)").bind(hH).run();
+  await adminPurge(H, "9b2d6c1e-0000-4000-8000-0000000000b1");
+  const st = await purgeStatus("9b2d6c1e-0000-4000-8000-0000000000b1");
+  ok(st.status === "done", "with sync unbound, an account deletion finishes, whatever sync's old row says: " + JSON.stringify(st));
+}
+
 // ---- link previews: sharePreview, D1 only (share-ux-plan r2 §6.1-6.2)
 {
   const preview = async (id, at) => (await fetchSite(`/__preview/${id}${at ? "@" + at : ""}`)).json();

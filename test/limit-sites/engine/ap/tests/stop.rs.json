@@ -1,4 +1,14 @@
 {
+ "engine/ap/tests/stop.rs :: poll_bound :: (hooks::max_poll_gap_cpu_ns() as f64 / 1e6, \"CPU time\") #0": {
+  "class": "none",
+  "owner": "interrupt test hooks",
+  "reason": "test-hook timing (thread CPU time, or wall time where none is reported, between simulated wasm host polls) and its readout in ap Stop pins; measures, refuses nothing"
+ },
+ "engine/ap/tests/stop.rs :: poll_bound :: (hooks::max_poll_gap_ns() as f64 / 1e6, \"wall time\") #0": {
+  "class": "none",
+  "owner": "interrupt test hooks",
+  "reason": "test-hook timing (thread CPU time, or wall time where none is reported, between simulated wasm host polls) and its readout in ap Stop pins; measures, refuses nothing"
+ },
  "engine/ap/tests/stop.rs :: traced :: let (gap, poll) = (hooks::max_gap_ns() as f64 / 1e6, hooks::max_poll_gap_ns() as f64 / 1e6); #0": {
   "class": "none",
   "owner": "remote-compute",

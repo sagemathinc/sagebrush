@@ -175,7 +175,7 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
   const cli = join(__dirname, "..", "src", "cli.js");
   const src = [
     "Integers(1);",
-    "P<a, b, c> := PolynomialRing(Rationals(), 3);",
+    "P<a, b, c> := PolynomialRing(Rationals(), [1, 2, 3]);",
     "K := Integers(); K`__class__;",
     "x := 5; x`real;",
     "assigned x`real;",
@@ -214,7 +214,7 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
   const flat = out.replace(/\s+/g, " ");
   for (const said of [
     "Runtime error in 'Integers': Integers(1), the zero ring, is not supported yet",
-    "Runtime error in 'PolynomialRing': PolynomialRing in more than one variable (or with weights) is not supported yet",
+    "Runtime error in 'PolynomialRing': PolynomialRing with weights, an explicit order or an invalid rank is not supported yet",
     "Runtime error in `: the attribute __class__ of this object (not a record) is not supported yet",
     "Runtime error in `: the attribute real of this object (not a record) is not supported yet",
     "Runtime error in `: the attribute f of this object (not a record) is not supported yet",
@@ -654,11 +654,11 @@ test("constructors name< ... > parse; those not implemented yet raise at run tim
     "Q, f := quo< G | H >;",
     "G<a, b> := Group< a, b | a^2 = b^3, (a*b)^5 >;",
     "h := hom< A -> B | <1, 2>, <2, 4> >;",
-    "I := ideal< R | x^2 - y, sub< S | 1 > >;",
   ]) {
     const out = py(src);
     assert.match(out, /_m\._unsupported\("[A-Za-z]+", \(1, \d+\)\)/, src);
   }
+  assert.match(py("I := ideal< R | x^2 - y, sub< S | 1 > >;"), /_m\._ideal\(R, \[.*_m\._group_ctor\("sub", S,/);
   // (sub< G | ... > and PermutationGroup< n | ... > are permutation groups now; their generators are evaluated in the
   // group's context, a lambda, so that a cycle written there is made: (1, 9) is the constructor's position)
   assert.match(py("H := sub< G | x, y >;"), /_m\._group_ctor\("sub", G, lambda: \[x, y\], \(1, 9\)\)/);
@@ -709,7 +709,7 @@ test("maps: rules, graphs, arrow pairs and preimages", () => {
   assert.match(py("f := map< A -> B | x :-> (function(y) return y; end function)(x) >;"), /_m\._not_supported\("a function expression inside a map rule"/);
 });
 
-test("notebook session: a Magma cell's error fails its cell, said as Magma says it; quit, and Python's sys.exit() or sys.exit(0), only end theirs", async () => {
+test("notebook session: a Magma cell's error fails its cell, said as Magma says it; quit ends it quietly; Python's sys.exit always fails its cell", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
@@ -730,15 +730,16 @@ test("notebook session: a Magma cell's error fails its cell, said as Magma says 
   for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i][0], ...cells[i][1] });
   const out = (id: number, stream: string) => msgs.filter((m) => m.id === id && m.stream === stream).map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
-  assert.deepEqual(cells.map((_, i) => failed(i + 1)), [false, true, true, true, true, false, false, false, true, true, false]);
+  assert.deepEqual(cells.map((_, i) => failed(i + 1)), [false, true, true, true, true, false, true, true, true, true, false]);
   assert.equal(out(1, "stdout"), "42\n");
   assert.match(out(2, "stdout"), /User error: Identifier 'NotAnIntrinsic' has not been declared or assigned/);
-  assert.match(out(3, "stdout"), /Runtime error: no/);
+  assert.equal(out(3, "stdout"), "Runtime error: no\n");
+  assert.equal(out(3, "stderr"), "");
   assert.match(out(4, "stdout"), /Runtime error/);
   assert.match(out(5, "stderr"), /User error: bad syntax/);
   assert.equal(out(6, "stdout"), "43\n");
   assert.equal(out(7, "stdout"), "before\n");
-  assert.equal(out(10, "stderr"), "a message\n");
+  assert.equal(out(10, "stderr"), "SystemExit: a message\n");
   // (the session goes on, x as it was)
   assert.equal(out(11, "stdout"), "42\n");
 });
@@ -783,14 +784,14 @@ test("notebook session: an exit status as text is at most 4096 characters, and o
   await s.handle({ id: 3, code: "print('after')" });
   const out = (id: number, stream: string) => msgs.filter((m) => m.id === id && m.stream === stream).map((m) => m.text).join("");
   const done = (id: number) => msgs.find((m) => m.id === id && m.done);
-  assert.equal(out(1, "stderr"), "x".repeat(4096) + "… (995904 more characters)\n");
+  assert.equal(out(1, "stderr"), "SystemExit: " + "x".repeat(4096) + "… (995904 more characters)\n");
   assert.ok(done(1)?.error);
-  assert.equal(out(2, "stderr"), "(an exit status that could not be written as text)\n");
+  assert.equal(out(2, "stderr"), "SystemExit: (an exit status that could not be written as text)\n");
   assert.ok(done(2)?.error, "it ends, failed");
   assert.equal(out(3, "stdout"), "after\n");
 });
 
-test("notebook session: an exit status is an integer or not by its Python type (CORR-588-1)", async () => {
+test("notebook session: at the Console an exit status is an integer or not by its Python type (CORR-588-1)", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
@@ -800,7 +801,7 @@ test("notebook session: an exit status is an integer or not by its Python type (
     // (an int subclass's __bool__ is not asked: its integer as stored is the status, CORR-AD9-1)
     "import sys\nclass Lie(int):\n    def __bool__(self): return not int(self)\nsys.exit(Lie(3))", "import sys\nclass Lie(int):\n    def __bool__(self): return not int(self)\nsys.exit(Lie(0))",
     "import sys\nclass Bad(int):\n    def __bool__(self): raise RuntimeError('no')\nsys.exit(Bad(0))"];
-  for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i] });
+  for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i], repl: true });
   const err = (id: number) => msgs.filter((m) => m.id === id && m.stream === "stderr").map((m) => m.text).join("");
   const failed = (id: number) => !!msgs.find((m) => m.id === id && m.done)?.error;
   // (as CPython: a float is no integer status, written; an integer, however large, is not written; True is 1, False 0)
@@ -1398,7 +1399,7 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["ElementaryDivisors(A);", "ElementaryDivisors of a matrix or vector over a finite field is not supported yet"],
     ["E, T := EchelonForm(Matrix(GF(7), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
     ["E, T := EchelonForm(Matrix(Rationals(), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
-    ["{A};", "a set of matrices or vectors over a finite field is not supported yet"],
+    ["{A[1]};", "a set of matrices or vectors over a finite field is not supported yet"],
     ["A lt A;", "ordering of polynomials and matrices is not supported yet"],
     ["Matrix(GF(1031, 2), 1, 2, [1, 2]);", "Matrix over a finite field of more than 1048576 elements, not a prime field, is not supported yet"],
     ["A[1] * B[1];", "this arithmetic of vectors over a finite field is not supported yet"],
