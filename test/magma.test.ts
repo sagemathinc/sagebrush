@@ -242,7 +242,6 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in 'ChangeRing': ChangeRing of an elliptic curve over a finite field is not supported yet",
     "Runtime error in PermutationGroup< ... >: printing PermutationGroup< ... > itself (Magma prints its second value, a map, with it) is not supported yet: assign it, G := PermutationGroup< ... >",
     "Runtime error in 'Generators': Generators of a GrpPerm is not supported yet",
-    "Runtime error: printing a permutation group whose generators are longer than a line is not supported yet",
     "A permutation group of degree 12000 with 1 generator (its stabilizer chain and working space) needs about",
   ]) assert.ok(flat.includes(said), said + "\n" + out);
   // Integers(F) is F's maximal order
@@ -2381,9 +2380,8 @@ test("DihedralGroup as Magma's: its printing, generators, order, membership, equ
     ["G:=DihedralGroup(4); x:=G.3;", "Runtime error in '.': Argument 2 (3) should be in the range [-2 .. 2]"],
     ["G:=DihedralGroup(4); x:=G!(1,2);", "Runtime error in '!': Illegal coercion LHS: GrpPerm RHS: GrpPermElt"],
     ["x:=DihedralGroup(4) eq DihedralGroup(5);", "Runtime error in 'eq': Could not find a covering group"],
-    // (refused: Magma's element order, and its wrapping of a long generator)
+    // (refused: Magma's element order)
     ["G:=DihedralGroup(4); x:=[g : g in G];", "iterating over a dihedral group is not supported yet"],
-    ["G:=DihedralGroup(30); G;", "printing a dihedral group whose generators are longer than a line is not supported yet"],
   ];
   for (const [e, m] of errs) {
     const o = run(e).replace(/\s+/g, " ");
@@ -2391,14 +2389,12 @@ test("DihedralGroup as Magma's: its printing, generators, order, membership, equ
   }
 });
 
-test("a dihedral group too wide to print is refused before either generator is rendered (LIMIT-714-1)", () => {
+test("a dihedral group of degree over 100 prints without its generators, and none is rendered (LIMIT-714-1)", () => {
   const { mkdtempSync, writeFileSync } = require("node:fs");
   const { join } = require("node:path");
   const { tmpdir } = require("node:os");
   const { spawnSync } = require("node:child_process");
-  // (the refusal is decided by counting, at most about a line's worth of
-  // steps: no permutation is printed for DihedralGroup(10^4); and the count
-  // agrees with the generators' printed lengths where they are printed)
+  // (Magma prints no generators past degree 100)
   const f = join(mkdtempSync(join(tmpdir(), "magma-dihedral-")), "check.py");
   writeFileSync(f, [
     "import _magma as m",
@@ -2408,17 +2404,13 @@ test("a dihedral group too wide to print is refused before either generator is r
     "    calls[0] += 1",
     "    return orig(self)",
     "m._MPerm.__repr__ = spy",
-    "try:",
-    "    repr(m.DihedralGroup(10 ** 4))",
-    "    print('printed')",
-    "except m.MagmaError as e:",
-    "    print('refused', calls[0])",
-    "bad = [n for n in range(3, 60) if m._MDihedralGroup(n)._gens_fit(m.WIDTH - 5) != all(len(orig(g)) <= m.WIDTH - 5 for g in m._MDihedralGroup(n)._gens())]",
-    "print('disagree', bad)",
+    "text = repr(m.DihedralGroup(10 ** 4))",
+    "print(text)",
+    "print('rendered', calls[0])",
     "",
   ].join("\n"));
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), f], { encoding: "utf8", timeout: WALL(60000) });
-  assert.equal(r.stdout, "refused 0\ndisagree []\n", r.stdout + r.stderr);
+  assert.equal(r.stdout, "Permutation group acting on a set of cardinality 10000\nOrder = 20000 = 2^5 * 5^4\nrendered 0\n", r.stdout + r.stderr);
 });
 
 test("DihedralGroup(3) is Sym(3) in a set, and groups meet in collections as Magma's (CORR-DG-1)", () => {

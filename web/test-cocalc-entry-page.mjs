@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort } from "./test-port.mjs";
+import { devtoolsPort, devtoolsTargets, launchChrome } from "./test-port.mjs";
 import { runChild } from "./test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -37,8 +37,7 @@ await (build = runChild(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"
 const server = spawn("python3", [join(here, "serve.py"), "0"], { env: { ...process.env, SB_DIST: out }, stdio: ["ignore", "pipe", "ignore"] });
 const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number(String(d).trim()))));
 const base = `http://127.0.0.1:${port}/`;
-const profile = mkdtempSync(join(tmpdir(), "sb-entry-chrome-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const { chrome, profile, close } = launchChrome("sb-entry-chrome-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "about:blank"]);
 try {
   // the headers, as served
   at = "fetching the page's headers";
@@ -57,9 +56,8 @@ try {
   }
 
   at = "starting Chrome";
-  const cdp = await devtoolsPort(profile);
-  let targets;
-  for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); break; } catch { await sleep(100); } }
+  const cdp = await devtoolsPort(profile, undefined, { child: chrome });
+  const targets = await devtoolsTargets(cdp);
   const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let n = 0; const waiting = new Map();
@@ -109,24 +107,20 @@ try {
   ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42" && readOnlyAtRun === true && runAt.w > 0 && runShown, `Python runs under the entry's headers, by the cell's Run button, its text locked here (#6276: ${JSON.stringify({ readOnlyAtRun, runAt, runShown })})`);
 
   at = "the service worker's copy";
-  await until("navigator.serviceWorker.controller !== null || (location.reload(), false)", 60000).catch(() => {});
-  // (with no server, so the page can only come from the service worker's cache: a copy it keeps only if it is the page its
-  // record names, served with the record's headers)
-  await ev("navigator.serviceWorker.ready.then(() => true)");
-  await sleep(2000);
+  // Install caches the shell and activate claims this page. Reloading while
+  // registration is pending can cancel it and also loses the landing fragment.
+  await until('navigator.serviceWorker.controller?.state === "activated"', 60000,
+    `navigator.serviceWorker.getRegistration().then(r => ({ installing: r?.installing?.state, waiting: r?.waiting?.state, active: r?.active?.state, controller: navigator.serviceWorker.controller?.state }))`);
   // (the server stopped: the browser's offline emulation doesn't reach the service worker's own fetches)
-  server.kill("SIGKILL");
-  await sleep(300);
+  const stopped = new Promise((resolve) => server.once("exit", resolve));
+  if (!server.kill("SIGKILL")) throw new Error("the entry server was already gone");
+  await stopped;
   const sw = await ev(`(async () => { try { const r = await fetch("./"); return { via: !!navigator.serviceWorker.controller, status: r.status, xfo: r.headers.get("x-frame-options"), csp: r.headers.get("content-security-policy"), meta: (await r.text()).includes('name="sagebrush-entry"') }; } catch (e) { return { error: String(e) }; } })()`);
   ok(sw.via && sw.status === 200 && sw.meta && sw.xfo === "DENY" && /frame-ancestors 'none'/.test(sw.csp ?? ""), `with the server gone, the service worker serves the entry's page with the entry's headers (${JSON.stringify({ ...sw, csp: undefined })})`);
 
   at = "the notebook read-only while the entry can't write";
-  // (#6276: milestone M1's store can't write (entry-boot.js ENTRY_WRITES), so the notebook opens run-only (as it did
-  // before the reload above, where its cell ran): text typed into a cell isn't taken, nor a new text cell, a title or a
-  // language, so no edit is offered and then refused as a save.  The page may still be the one whose cell ran (the
-  // service worker already in control, no reload): the run's own save, of the notebook as it was, was refused then, and
-  // is kept.  What is checked is that no edit reached a refused save: a refused document, if any, is the notebook as
-  // it stood before the typing: its one cell's code, no new cell, the title not the one typed, its language)
+  // (#6276: no typing or page controls may reach a refused save. The run's
+  // own save can be refused, but only with the original code, title and mode.)
   const editRefused = `((d, b) => d != null && (d.cells?.length !== 1 || d.cells[0].code !== "print(6 * 7)" || /Renamed/.test(d.name ?? "") || d.mode !== b.mode))(sagebrush.notebook.store?.refusedDoc, globalThis.__before)`;
   const typed = await ev(`(() => {
     const nb = sagebrush.notebook, ta = nb.cells()[0].ta; globalThis.__before = nb.snapshot(); const refusedBefore = ${editRefused}; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -179,7 +173,7 @@ try {
     const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
     if (!document.execCommand("insertText", false, " # kept")) return "no insertText";
     // (this edit's own autosave not run yet: the document a save refused, if any, doesn't hold it.  One may be there
-    //  already: the run's output, refused on a page the service worker didn't reload first (#8383))
+    //  already: the run's output, refused before the edit (#8383))
     const before = !sagebrush.notebook.store?.refusedDoc?.cells?.some((c) => (c.code ?? "").includes("# kept"));
     const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === "Sign out of Sagebrush" && !x.hidden);
     if (!b) return "no Sign out button";
@@ -209,9 +203,9 @@ try {
 } catch (e) {
   ok(false, `${at}: ${e?.message ?? e}`);
 } finally {
-  chrome.kill("SIGKILL"); server.kill("SIGKILL");
-  await sleep(200);
-  rmSync(profile, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true });
+  server.kill("SIGKILL");
+  await close();
+  rmSync(out, { recursive: true, force: true });
 }
 console.log(failures ? `FAIL: ${failures} of ${count} checks` : `ok: the CoCalc entry's page, ${count} checks`);
 process.exit(failures ? 1 : 0);
