@@ -63,7 +63,7 @@ const texText = (h) => {
 };
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
-const roman = (n) => { if (n <= 0) return ""; if (n > 4999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
+const roman = (n) => { if (n <= 0) return ""; if (n > 99999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
 const alph = (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : String(n));
 const Alph = (n) => alph(n).toUpperCase();
 // enumitem's key=value options on a list, \begin{enumerate}[label=(T\arabic*),start=6,leftmargin=*]: its label and
@@ -1825,13 +1825,15 @@ class Renderer {
   // (acmart's and IEEEtran's \\maketitle print no date, \\date{} given or not; amsart's only one given. Its SageTeX is
   //  still run, as before: a hidden item stops the runners, so hiding it would block the body's items, issue #3594)
   noDate() { return /^(acmart|IEEEtran)$/.test(this.cls || ""); }
+  // (IEEEtran's conference: no memberships, no title's notes, unless \IEEEoverridecommandlockouts)
+  ieeeLocked() { const os = String(this.clsOpt || "").split(",").map((o) => o.trim()); return this.cls === "IEEEtran" && !this.ieeeOpen && ieeeConf((o) => os.includes(o)); }
   titleHtml() {
     const m = this.meta, bm = this.cls === "beamer", ams = this.ams();
     if (!m.title && !m.author && !m.subtitle) return "";
     // (the AMS classes' date is a note of the first page's, "Date: ...", as amsart prints it: titleNotes)
     const date = this.noDate() || ams ? "" : m.date !== null ? m.date : esc(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
     // (the AMS classes' authors joined as amsart joins them: "A and B", "A, B, and C")
-    const A = m.authors ?? [], au = /^ams(art|proc)$/.test(this.cls || "") && A.length > 1 ? A.slice(0, -1).join(", ") + (A.length > 2 ? ", and " : " and ") + A[A.length - 1] : m.author;
+    const A = m.authors ?? [], au = /^ams(art|proc)$/.test(this.cls || "") && A.length > 1 ? A.slice(0, -1).join(", ") + (A.length > 2 ? ", and " : " and ") + A[A.length - 1] : m.author && m.author.replace(/\u0001MB([^]*?)\u0001ME/g, this.ieeeLocked() ? "" : "$1");
     return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + (m.subtitle ? '<div class="subtitle">' + m.subtitle + "</div>" : "") + (this.titleRule?.() ?? "") + (au ? '<div class="author">' + au + "</div>" : "") + (m.institute ? '<div class="institute">' + m.institute + "</div>" : "") + (date ? '<div class="date">' + date + "</div>" : "") +
       (bm ? this.titleNotes() : "") + "</div>" + (this.absInTitle || "");
   }
@@ -1839,6 +1841,7 @@ class Renderer {
   //  the footnote symbols; in the AMS classes the date, the subject classes and the key words first, and \thanks's
   //  unmarked)
   titleNotes() {
+    if (this.ieeeLocked()) return "";
     const m = this.meta, art = /^ams(art|proc)$/.test(this.cls || ""), ams = this.ams(), tp = this.titlePage();
     // (a note closed by a period unless it ends in punctuation: every one in amsart and amsproc, only \thanks's in amsbook)
     const dot = (h) => (/[.,;:?!]$/.test(h.replace(/<[^>]*>/g, "").trim()) ? h : h + "."), end = (h) => (art ? dot(h) : h);
@@ -1957,20 +1960,37 @@ const CMDS = {
   author: function (nodes, i, ctx) {
     const [, j0] = this.amsShort(nodes, i);
     const [a, j] = this.arg(nodes, j0);
-    const parts = [[]], rows = new Set();
+    const parts = [[]], rows = new Map();
     // (IEEEtran's \linebreakand, as its users write it, ends the author table and begins another below: an unended
-    //  @IEEEauthorhalign holding the rest, after an \hfill, an empty \mbox, a \par or \\, a \vspace, which only end the row)
+    //  @IEEEauthorhalign holding the rest, after an \hfill, an empty \mbox, a \par or \\[..], a \vspace, an \hspace: the
+    //  row's own space, kept. Centered by an \hfill after the break, as the first is; else at the left margin)
+    const rowGap = (p) => {
+      const v = [], h = []; let fill = false, broke = false; const cs = (k = 1) => this.csName(p[p.length - k]) ?? "", dim = (ns) => cssDim(this.str(ns).trim());
+      for (let x; (x = p[p.length - 1]); ) {
+        if (x.t === "g") {
+          const k = this.isChar(p[p.length - 2], 42) ? 3 : 2, m = /^([hv])space$/.exec(cs(k));
+          if (m) { const d = dim(x.kids); if (d) (m[1] === "v" ? v : h).push(d); p.length -= k; }
+          else if (!x.kids.length) p.pop(); else break;
+        } else if (this.isChar(x, 93)) {
+          let k = p.length - 2; while (k > 0 && !this.isChar(p[k], 91)) k--;
+          if (this.csName(p[k - 1]) !== "\\") break;
+          const d = dim(p.slice(k + 1, -1)); if (d) v.push(d); p.length = k;
+        } else if (this.isSp(x) || /^(hfill|mbox|par|\\)$/.test(cs())) { if (/^(par|\\)$/.test(cs())) broke = true; else if (cs() === "hfill" && !broke) fill = true; p.pop(); }
+        else break;
+      }
+      const sum = (l) => (l.length > 1 ? "calc(" + l.join(" + ") + ")" : l[0]);
+      return "display:block" + (v.length ? ";margin-top:" + sum(v) : "") + (fill || !broke ? "" : ";text-align:left") + '">' + (h.length ? '<span class="hsp" style="width:' + sum(h) + '"></span>' : "");
+    };
     const split = (ns) => { for (const x of ns) {
       if (this.csName(x) === "and") parts.push([]);
       else if (x.t === "e" && x.env === "@IEEEauthorhalign") {
-        const p = parts[parts.length - 1], cs = (k) => this.csName(p[p.length - k]) ?? "", end = () => p[p.length - 1];
-        while (p.length && (this.isSp(end()) || /^(hfill|mbox|par|\\)$/.test(cs(1)) || (end().t === "g" && (!end().kids.length || /^[hv]space$/.test(cs(2)) && p.pop())))) p.pop();
-        if (p.length) parts.push([]); if (parts.length > 1) rows.add(parts.length - 1); split(x.kids);
+        const p = parts[parts.length - 1], gap = rowGap(p);
+        if (p.length) parts.push([]); if (parts.length > 1) rows.set(parts.length - 1, gap); split(x.kids);
       } else parts[parts.length - 1].push(x);
     } };
     split(a);
     let hs, keys;
-    this.fieldThanks("author", () => { [hs, keys] = this.captured(() => parts.map((p, k) => (rows.has(k) ? "<br><br>" : "") + '<span class="auth">' + this.inline(p, ctx) + "</span>")); }, this.ams() && !!this.meta.author);
+    this.fieldThanks("author", () => { [hs, keys] = this.captured(() => parts.map((p, k) => (rows.has(k) ? (k > rows.keys().next().value ? "</span>" : "") + '<span style="' + rows.get(k) : "") + '<span class="auth">' + this.inline(p, ctx) + "</span>" + (rows.size && k === parts.length - 1 ? "</span>" : ""))); }, this.ams() && !!this.meta.author);
     const h = hs.join("");
     // (in the AMS classes each \author adds one, as amsart's do, and each \and's part is one too; in the article class the
     //  last one is the author, as TeX's is)
@@ -1982,10 +2002,15 @@ const CMDS = {
   // (IEEEtran's author blocks: a line of their own each, the names' then the smaller affiliation's, but only in the modes
   //  that set the authors as a table; in the others, a journal's, the class prints them in the line, "AliceNorth")
   IEEEauthorblockN: ieeeBlock(""), IEEEauthorblockA: ieeeBlock(";font-size:.9em"),
-  // (\IEEEauthorrefmark{n}: \fnsymbol's marks, roman numerals after the ninth; transmag's are the numbers)
-  IEEEauthorrefmark: ieee(function (nodes, i, ctx, flow, opt) { const [a, j] = this.arg(nodes, i), n = parseInt(this.str(a), 10); if (!(n <= 0)) flow.html("<sup>" + (n > 0 ? (opt("transmag") ? n : FNSYM[n - 1] ?? roman(n)) : this.inline(a, this.innerCtx(ctx))) + "</sup>", ctx.st); return j; }),
-  // (a conference's author line has no memberships)
-  IEEEmembership: ieee(function (nodes, i, ctx, flow, opt) { const [a, j] = this.arg(nodes, i); if (!ieeeConf(opt)) this.walk(a, Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { i: true }) }), flow); return j; }),
+  // (\IEEEauthorrefmark{n}: \fnsymbol's marks, roman numerals after the ninth; transmag's are what is written)
+  IEEEauthorrefmark: ieee(function (nodes, i, ctx, flow, opt) { const [a, j] = this.arg(nodes, i), n = opt("transmag") ? NaN : parseInt(this.str(a), 10); if (!(n <= 0)) flow.html("<sup>" + (n > 0 ? FNSYM[n - 1] ?? roman(n) : this.inline(a, this.innerCtx(ctx))) + "</sup>", ctx.st); return j; }),
+  // (a conference's author line has no memberships, and its title no notes, unless \IEEEoverridecommandlockouts, before
+  //  \maketitle, keeps them: marked here, taken out where the title block is made)
+  IEEEmembership: ieee(function (nodes, i, ctx, flow, opt) {
+    const [a, j] = this.arg(nodes, i), conf = ieeeConf(opt), st = Object.assign({}, ctx.st, { i: true });
+    if (conf) flow.html("\u0001MB", ctx.st); this.walk(a, Object.assign({}, ctx, { st }), flow); if (conf) flow.html("\u0001ME", ctx.st); return j;
+  }),
+  IEEEoverridecommandlockouts: ieee(function (nodes, i) { this.ieeeOpen = true; return i; }),
   // (amsart's author data: printed at the article's end, by the author it follows; \keywords and \subjclass, the
   //  first page's notes)
   address: function (nodes, i, ctx) { return this.authorInfo(nodes, i, ctx, "address"); },

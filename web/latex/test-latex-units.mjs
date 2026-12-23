@@ -2109,22 +2109,35 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
 //      runs them together. Each expected text is pdflatex's
 {
   const R = String.raw, N = (n, a) => R`\IEEEauthorblockN{${n}}` + (a ? R`\IEEEauthorblockA{${a}}` : ""), one = N("Alice Ames", "North"), two = N("Alice Ames", R`North\\Oslo`) + R`\and` + N("Bob Bond", "South");
-  const NL = R`\newcommand{\linebreakand}{\end{@IEEEauthorhalign}\hfill\mbox{}\par\mbox{}\hfill\begin{@IEEEauthorhalign}}` + "\n";
+  const lb = (n, s) => R`\newcommand` + "{\\" + n + R`}{\end{@IEEEauthorhalign}\hfill\mbox{}${s}\begin{@IEEEauthorhalign}}`;
+  // (@ a letter where these are read, else pdflatex reads \end{@IEEEauthorhalign} as another environment's end)
+  const NL = R`\makeatletter` + lb("linebreakand", R`\par\mbox{}\hfill`) + lb("lbspace", R`\\\vspace{12mm}\hspace{4cm}`) + lb("lbopt", R`\\[12mm]`) + R`\makeatother` + "\n";
   const run = (opts, author, cls = "IEEEtran") => new Engine().update(R`\documentclass[${opts}]{${cls}}` + "\n" + NL + R`\begin{document}\title{T}\author{${author}}\maketitle` + "\nBody.\n" + R`\end{document}`);
-  const text = (r) => { const h = /<div class="author">([\s\S]*?)<\/div>/.exec(r.chunks.join(""))?.[1] ?? ""; return h.replace(/<br><br><span class="auth">/g, "//").replace(/<\/span><span class="auth">/g, "||").replace(/<span style="display:block[^>]*>/g, "|").replace(/<br>/g, "|").replace(/<[^>]*>/g, "").replace(/^\|/, "").replace(/(\|\||\/\/)\|/g, "$1"); };
+  const text = (r) => { const h = /<div class="author">([\s\S]*?)<\/div>/.exec(r.chunks.join(""))?.[1] ?? ""; return h.replace(/(<\/span>)?<span style="[^"]*">(<span class="hsp"[^>]*><\/span>)?<span class="auth">/g, "//").replace(/<\/span><span class="auth">/g, "||").replace(/<span style="display:block[^>]*>/g, "|").replace(/<br>/g, "|").replace(/<[^>]*>/g, "").replace(/^\|/, "").replace(/(\|\||\/\/)\|/g, "$1"); };
   const mark = R`\IEEEauthorrefmark`, marks = N(R`A${mark}{1} B${mark}{2}${mark}{10}`, R`${mark}{1}North`) + R`\IEEEauthorblockA{${mark}{2}South}`, member = R`Alice, \IEEEmembership{Member}`;
   for (const [n, o, a, want] of [
     ["one", "conference", one, "Alice Ames|North"], ["two", "conference", two, "Alice Ames|North|Oslo||Bob Bond|South"],
     ["four", "conference", [1, 2, 3, 4].map((k) => N("A" + k, R`D${k}\\C${k}`)).join(R`\and `), "A1|D1|C1||A2|D2|C2||A3|D3|C3||A4|D4|C4"],
     ["linebreakand", "conference", N("Al", "One") + R`\and` + N("Bo", "Two") + R`\linebreakand` + N("Cy", "Three") + R`\and` + N("Di", "Four"), "Al|One||Bo|Two//Cy|Three||Di|Four"],
-    ["linebreakand-vspace", "conference", N("Al", "One") + R`\end{@IEEEauthorhalign}\hfill\mbox{}\\\vspace{2mm}\hspace{1cm}\begin{@IEEEauthorhalign}` + N("Bo", "Two"), "Al|One//Bo|Two"],
+    ["linebreakand-vspace", "conference", N("Al", "One") + R`\lbspace` + N("Bo", "Two"), "Al|One//Bo|Two"],
+    ["linebreakand-three", "conference", N("Al", "One") + R`\linebreakand` + N("Bo", "Two") + R`\lbopt` + N("Cy", "Three"), "Al|One//Bo|Two//Cy|Three"],
+    ["transmag-list", "transmag", R`Al${mark}{1,2} Bo${mark}{01}`, "Al1,2 Bo01"], ["mark-5000", "conference", R`Al${mark}{5000}`, "Almmmmm"], ["mark-first-number", "conference", R`Al${mark}{1,2}`, "Al\u2217"],
     ["options", "10pt, conference, a4paper", two, "Alice Ames|North|Oslo||Bob Bond|South"], ["compsoc", "conference,compsoc", one, "Alice Ames|North"], ["transmag", "journal,transmag", N(R`Al${mark}{2}`, "One"), "Al2|One"], ["peerreviewca", "peerreviewca", one, "Alice Ames|North"],
-    ["marks", "conference", marks, "A\u2217 B\u2020x|\u2217North|\u2020South"], ["member-conference", "conference", member, "Alice,"], ["member-peerreviewca", "conference,peerreviewca", N(R`Al\IEEEmembership{MM}`), "AlMM"], ["member-journal", "journal", member, "Alice, Member"],
+    ["marks", "conference", marks, "A\u2217 B\u2020x|\u2217North|\u2020South"], ["member-conference", "conference", member, "Alice, "], ["member-peerreviewca", "conference,peerreviewca", N(R`Al\IEEEmembership{MM}`), "AlMM"], ["member-journal", "journal", member, "Alice, Member"],
     ["journal", "journal", one, "Alice AmesNorth"], ["no-option", "", one, "Alice AmesNorth"], ["peerreview", "conference,peerreview", one, "Alice AmesNorth"], ["technote", "conference,technote", one, "Alice AmesNorth"],
   ]) { const r = run(o, a), got = text(r), said = r.problems.filter((p) => p.kind === "command" || p.kind === "environment"); check("ieee-authors-" + n, got === want && !said.length, [got, said.map((p) => p.name)]); }
   // (the affiliation is smaller, the marks raised, a membership italic; \thanks's notes have no marks in this class)
   { const h = run("journal", R`Al${mark}{1}, \IEEEmembership{MM}\thanks{Note.}`).chunks.join(""), c = run("conference", one).chunks.join("");
     check("ieee-authors-style", /font-size:\.9em">North</.test(c) && h.includes("Al<sup>\u2217</sup>, <span class=\"it\">MM</span></span></div>") && h.includes('<div class="thanks"><div>Note.</div></div>'), [h, c]);
+  }
+  // (a row's own space, as pdflatex moves it: down 12mm, and from the left margin 4cm in; centered by the usual \hfill)
+  { const h = (a) => run("conference", N("Al", "One") + a + N("Bo", "Two")).chunks.join(""), a = h(R`\lbspace`), b = h(R`\lbopt`), c = h(R`\linebreakand`);
+    check("ieee-authors-row-space", a.includes('<span style="display:block;margin-top:34.14pt;text-align:left"><span class="hsp" style="width:113.81pt"></span><span class="auth">') && b.includes("margin-top:34.14pt;text-align:left") && c.includes('<span style="display:block"><span class="auth">'), [a, b, c]);
+  }
+  // (\IEEEoverridecommandlockouts keeps a conference's memberships and its title's notes)
+  for (const [n, pre, want] of [["locked", "", false], ["open", R`\IEEEoverridecommandlockouts`, true]]) {
+    const h = new Engine().update(R`\documentclass[conference]{IEEEtran}` + pre + R`\begin{document}\title{T}\author{Alice, \IEEEmembership{Member}\thanks{Note.}}\maketitle Body\end{document}`).chunks.join("");
+    check("ieee-authors-lockouts-" + n, h.includes('Alice, <span class="it">Member</span>') === want && h.includes("Note.") === want && !h.includes("\u0001"), h);
   }
   // (another class doesn't have them: undefined there, said as before)
   { const said = run("", one, "article").problems.filter((p) => p.kind === "command").map((p) => p.name).join(); check("ieee-authors-article-unknown", said === "IEEEauthorblockN,IEEEauthorblockA", said); }
