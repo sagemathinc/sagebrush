@@ -633,10 +633,10 @@ test("#14324: a caption with a picture: its other ** and __ stay, only the empha
     [`${I} before__after`, "before__after"], [`${I} x**2`, "x**2"], [`${I} 2 ** 3 and a__b`, "2 ** 3 and a__b"], [`${I} f(**kw)`, "f(**kw)"],
     [`**${I}** cap`, "cap"], [`*${I} cap*`, "cap"], [`*cap ${I}*`, "cap"], [`${I}*cap*`, "cap"], [`[*${I}*](u) t`, "t"], [`_${I}_ snake_case`, "snake_case"],
   ]) assert.equal(inlineText(caption, true).trim(), name, caption);
-  // (two pictures with a space between them are a caption, so their figure has a number; one alone, or two that touch, isn't)
+  // (two pictures with a space between them are a caption, so their figure has a number; one alone, or two that touch or have a hard break between, aren't)
   const next = (caption: string) => one(`\`\`\`{figure} q.png\n:name: a\n\n${caption}\n\`\`\`\n\n\`\`\`{figure} q.png\n:name: b\n\nLast\n\`\`\`\n`, 1).idx.labels.get("b")?.number;
-  for (const c of [`*${I} ${I}*`, `${I} ${I}`]) assert.equal(next(c), "1.2", c);
-  for (const c of [I, `*${I}*`, `${I}${I}`, `[${I}](u)`]) assert.equal(next(c), "1.1", c);
+  for (const c of [`*${I} ${I}*`, `${I} ${I}`, `${I}\n${I}`]) assert.equal(next(c), "1.2", c);
+  for (const c of [I, `*${I}*`, `${I}${I}`, `[${I}](u)`, `${I}  \n${I}`]) assert.equal(next(c), "1.1", c);
 });
 
 test("#5555 round 2, 1: a long run of targets above a table is read once, not once per target", () => {

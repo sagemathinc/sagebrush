@@ -163,8 +163,9 @@ export function inlineText(s: string, noAlt = false): string {
     // "*nix"), an _ inside a word (snake_case) stay; its text holds no * or _, so each try ends at the next one)
     .replace(/(^|[\s\p{P}\u0001])(\*{1,3}|_{1,3})(?=\S)([^*_]*?\S)\2(?=$|[\s\p{P}\u0001])/gu, "$1$3");
   t = (noAlt ? t.replace(/\u0001/g, "").replace(/ {2,}/g, " ") : t).replace(/\u0000(\d+)\u0000/g, (_, n: string) => code[+n]);
-  // (pictures alone with a space between them: a caption of that space, which numbers its figure)
-  return t.trim() || (noAlt && t ? " " : "");
+  // (pictures alone with a space between them: a caption of that space, which numbers its figure; a hard line break isn't
+  // one)
+  return t.trim() || (noAlt && t && !/ {2}\n/.test(s) ? " " : "");
 }
 // a :name: as docutils keeps it: lower case, its spaces one (fully_normalize_name); a reference finds it in any case
 export const fold = (lab: string) => lab.toLowerCase().replace(/\s+/g, " ");
