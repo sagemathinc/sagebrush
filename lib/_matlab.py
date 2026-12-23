@@ -767,17 +767,23 @@ def _elementwise(a, b, f, name):
 
 def _exact64(f, A, B, r):
     """r, the double result of a 64-bit integer class's +, -, .* or ./, with the elements a second rounding could
-    change recomputed: MATLAB rounds such a result once, to the integer class, where a double of 2^51 or more has
-    already been rounded to a half or a whole (int64(2^52 + 1) - 0.5 is a tie, int64(6755399441055745)./3 is just
+    change recomputed: MATLAB rounds such a result once, to the integer class, where a double of 2^51 or more, or one
+    at a tie, has already been rounded to it (int64(2^52 + 1) - 0.5 is a tie, int64(6755399441055745)./3 is just
     below one). An exact fraction for each, half away from zero; the others keep r"""
-    if r.dtype.kind == "c" or (r.size == 1 and abs(r.item()) < 2.0 ** 51):
+    if r.dtype.kind == "c" or (r.size == 1 and abs(r.item()) < 2.0 ** 51 and abs(r.item()) % 1.0 != 0.5):
         return r
     A, B = np.broadcast_arrays(A, B)
     with np.errstate(invalid="ignore"):
-        m = np.isfinite(A) & np.isfinite(B) & np.isfinite(r) & (np.abs(r) >= 2.0 ** 51) & (np.abs(r) < 2.0 ** 54)
-        if f is not _div:
+        m = np.isfinite(A) & np.isfinite(B) & np.isfinite(r) & (np.abs(r) < 2.0 ** 54)
+        whole = (A == np.floor(A)) & (B == np.floor(B))
+        # (below 2^51 only a double at a tie, which the exact value may be just beside: int64(5)*0.3 is below 1.5)
+        tie = np.abs(r - np.trunc(r)) == 0.5
+        if f is _div:
+            # (a quotient of whole numbers below 2^51 that is not a tie is further from one than its rounding)
+            m &= np.where(np.abs(r) >= 2.0 ** 51, True, tie & ~(whole & (np.abs(A) < 2.0 ** 51)))
+        else:
             # (two whole numbers: their double sum or product below 2^53 is exact)
-            m &= (A != np.floor(A)) | (B != np.floor(B))
+            m &= ~whole & ((np.abs(r) >= 2.0 ** 51) | tie)
     if not np.any(m):
         return r
     idx = np.flatnonzero(m)
@@ -6708,7 +6714,8 @@ def _round_half_away(A):
     # 2^52; a fraction and its double are exact)
     t = np.trunc(A)
     with np.errstate(invalid="ignore"):
-        return np.where(np.isfinite(A), t + np.trunc(2.0 * (A - t)), A)
+        # (the sum of two zeros is 0: a negative zero keeps its sign)
+        return np.where(np.isfinite(A), np.copysign(t + np.trunc(2.0 * (A - t)), A), A)
 
 
 def _by_parts(f):
@@ -6803,7 +6810,9 @@ def _round_shortest(x, k, significant, single=False):
         a = abs(x) * 10.0 ** k if k >= 0 else abs(x) / 10.0 ** -k
         a = float(np.float32(a)) if single else a
         h = _math.floor(a) + 0.5
-        if a < (2.0 ** 13 if single else 2.0 ** 42) and abs(a - h) <= (float(np.spacing(np.float32(h))) if single else _math.ulp(h)):
+        # (the number just below the tie. x itself, k = 0, has no roundoff)
+        below = float(np.nextafter(np.float32(h), np.float32(0))) if single else _math.nextafter(h, 0.0)
+        if k != 0 and a < (2.0 ** 13 if single else 2.0 ** 42) and a >= below:
             m = max(m, int(h + 0.5))
     if m == 0:
         return 0.0 * x
@@ -7031,12 +7040,32 @@ def _binary_fn(name, f):
 def _whole_quot(A, B, single):
     """where A./B is an integer up to rounding error (one eps of its size) and B is not whole: the remainder is 0
     there. mod's and rem's pages: they compensate for floating-point round-off to produce exact integer results when
-    possible, so mod(0.3, 0.1) is 0, though the double 0.3 is a little less than 3 times the double 0.1"""
-    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+    possible, so mod(0.3, 0.1) is 0, though the double 0.3 is a little less than 3 times the double 0.1. A quotient
+    that is exact has no rounding error (2^50 + 0.25 over 0.5), and one that underflows to 0 is not an integer"""
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
         q = np.abs(A / B)
         if single:
             q = q.astype(np.float32).astype(np.float64)
-        return (B != np.floor(B)) & np.isfinite(q) & (A != 0) & (np.abs(q - np.floor(q + 0.5)) <= q * (2.0 ** -23 if single else 2.0 ** -52))
+        n = np.floor(q + 0.5)
+        m = (B != np.floor(B)) & np.isfinite(q) & (n > 0) & (np.abs(q - n) <= q * (2.0 ** -23 if single else 2.0 ** -52))
+        at = m & (q != n)
+        if np.any(at):
+            a, b, k = (np.abs(v[at]) for v in np.broadcast_arrays(A, B, q))
+            m = np.array(m)
+            m[at] = ~_product_is(k, b, a)
+        return m
+
+
+def _product_is(q, b, a):
+    """whether q*b is a exactly, elementwise, for doubles 0.5 <= q < 2^53, b > 0 (Dekker's product)"""
+    u = np.where(b < 2.0 ** -900, 2.0 ** 600, np.where(b > 2.0 ** 900, 2.0 ** -600, 1.0))
+    a, b = a * u, b * u
+    p = q * b
+    s, t = 134217729.0 * q, 134217729.0 * b
+    qh, bh = s - (s - q), t - (t - b)
+    ql, bl = q - qh, b - bh
+    e = ((qh * bh - p) + qh * bl + ql * bh) + ql * bl
+    return (e == 0) & (p == a)
 
 
 def _mod(A, B, single=False):
@@ -7068,7 +7097,10 @@ def _whole_quot1(a, b):
     if not _math.isfinite(b) or b == _math.floor(b):
         return False
     q = abs(a / b)
-    return q < _math.inf and abs(q - _math.floor(q + 0.5)) <= q * 2.0 ** -52
+    if q == _math.inf or q < 0.5:
+        return False
+    d = abs(q - _math.floor(q + 0.5))
+    return d == 0 or d <= q * 2.0 ** -52 and _Fraction(q) * abs(_Fraction(b)) != abs(_Fraction(a))
 
 
 def _modrem(f, a, b):
@@ -7163,6 +7195,8 @@ def idivide_(a, b, opt=None):
     cls = _arith_class(a, b, "idivide")
     if cls not in _INTS:
         raise _err("At least one argument must belong to an integer class.", "MATLAB:idivide:InvalidDataTypes")
+    if cls in ("int64", "uint64") and class_(a) != class_(b):
+        raise _err("idivide: a double can't be combined with %s; convert it to %s." % (cls, cls), "MATLAB:idivide:InvalidDataTypes")
     A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
     with np.errstate(divide="ignore", invalid="ignore"):
         q = A / B
@@ -7972,6 +8006,19 @@ def all_(x, *args):
     return _reduce(_logical_val(x), args, lambda A, ax: np.all(A != 0, axis=ax), "all", 1.0, out_cls="logical")
 
 
+def _mod_angle(z):
+    """the modulus and phase angle that order the complex z: 0 has the angle 0 whatever its zeros' signs; a modulus past
+    the largest double is an exact fraction, still less than Inf"""
+    if z == 0:
+        return 0.0, 0.0
+    try:
+        r = abs(z)
+    except OverflowError:
+        r = 4 * _Fraction(abs(z / 4))
+    a = _math.atan2(z.imag, z.real)
+    return r, _math.pi if a == -_math.pi else a
+
+
 def _cumext_complex(A, ax, big, include):
     """cummax or cummin of complex values along axis ax: by magnitude, then by phase angle, as max and min compare
     them; a value with a NaN part is missing"""
@@ -7988,8 +8035,7 @@ def _cumext_complex(A, ax, big, include):
                     break
                 out[i, k] = z if best is None else best
                 continue
-            a = _math.atan2(z.imag, z.real)
-            zk = (abs(z), _math.pi if a == -_math.pi else a)
+            zk = _mod_angle(z)
             if best is None or (zk > key if big else zk < key):
                 best, key = z, zk
             out[i, k] = best
@@ -11026,15 +11072,12 @@ def strcat_(*args):
             return _strarr(out, shape)
         return Cell([Char(t) for t in out], shape)
     if any(type(a) is Char and _dims(a)[0] > 1 for a in args):
-        # (character matrices: each row concatenated with the others' same row; MATLAB
-        # strips trailing whitespace, which would leave rows of different lengths, so a
-        # row ending in whitespace, or a different row count, is refused)
+        # (character matrices: each row concatenated with the others' same row, without the row's own trailing
+        # whitespace; the results are padded to one length)
         rows = [a.rows() if type(a) is Char else None for a in args]
         if any(r is None for r in rows) or len({len(r) for r in rows}) != 1:
             raise _err("strcat: character arrays must have the same number of rows.")
-        if any(r and r[-1] in _STRCAT_WS for rs in rows for r in rs):
-            raise _err("strcat: rows of a character array that end in whitespace are not supported.")
-        return _pad_rows(["".join(rs[i] for rs in rows) for i in range(len(rows[0]))])
+        return _pad_rows(["".join(rs[i].rstrip(_STRCAT_WS) for rs in rows) for i in range(len(rows[0]))])
     s = ""
     for a in args:
         if type(a) is Char:
@@ -11447,6 +11490,49 @@ def _regex_escape(p, i, cls):
     return p[i:i + 2], i + 2
 
 
+def _outer_tokens(p, freespacing=False):
+    """a MATLAB pattern with every unnamed group inside a capturing one made (?:...): tokens are the outermost groups', as
+    MathWorks' Tokens in Regular Expressions says ('(and(y|rew))' has one)"""
+    if p.count("(") < 2:
+        return p
+    out, i, n, open_ = [], 0, len(p), []
+    while i < n:
+        c, j = p[i], i + 1
+        if c == "\\":
+            j = i + 2
+        elif p.startswith("(?#", i):
+            e = p.find(")", i)
+            j = n if e < 0 else e + 1
+        elif freespacing and c == "#":
+            e = p.find("\n", i)
+            j = n if e < 0 else e + 1
+        elif c == "[":
+            if j < n and p[j] == "^":
+                j += 1
+            if j < n and p[j] == "]":
+                j += 1
+            while j < n and p[j] != "]":
+                j += 2 if p[j] == "\\" else 1
+            j += 1
+        elif c == "(":
+            named = p.startswith(("(?<", "(?P<"), i) and p[i + 3:i + 4] not in ("=", "!")
+            flag = _re.match(r"\(\?([a-zA-Z]*)(?:-[a-zA-Z]*)?[):]", p[i:])
+            if flag and "x" in flag.group(1):
+                freespacing = True
+            plain = p[i + 1:i + 2] != "?"
+            if plain and any(open_):
+                out.append("(?:")
+                open_.append(False)
+                i = j
+                continue
+            open_.append(plain or named)
+        elif c == ")" and open_:
+            open_.pop()
+        out.append(p[i:j])
+        i = j
+    return "".join(out)
+
+
 def _regex(p, freespacing=False):
     """MATLAB's regular expression syntax as Python's: a named group (?<name>...) as (?P<name>...), outside a
     character class, a comment (?#...) and an escape only ([(?<] is the class of the three characters, audit B1852;
@@ -11562,6 +11648,19 @@ _RX_FLAGS = {"ignorecase": (_re.IGNORECASE, True), "matchcase": (_re.IGNORECASE,
 
 @_bs("regexprep")
 def regexprep_(s, pat, rep, *opts):
+    if type(pat) in (Cell, StrArr) or type(rep) in (Cell, StrArr):
+        # (several expressions, each applied to the last one's result, with its own replacement or the only one)
+        pats, reps = [list(v.a) if type(v) in (Cell, StrArr) else [v] for v in (pat, rep)]
+        if len(reps) == 1:
+            reps = reps * len(pats)
+        if len(reps) != len(pats):
+            raise _err("regexprep: several replacements need as many expressions; several for one expression are not "
+                       "supported in Sagebrush.")
+        if None in pats or None in reps:
+            raise _err("regexprep: an expression or a replacement is a missing string.")
+        for p, r in zip(pats, reps):
+            s = regexprep_(s, *[Char(e) if type(e) is str else e for e in (p, r)], *opts)
+        return s
     # (the defaults, as regexp's: '.' matches newlines, zero-length matches are left alone)
     flags = _re.DOTALL
     nth = 0
@@ -11585,7 +11684,7 @@ def regexprep_(s, pat, rep, *opts):
         elif t not in ("warnings", "nowarnings"):
             # ('preservecase' changes the result: refused rather than ignored)
             raise _err("regexprep: the option '%s' is not supported in Sagebrush." % _text(o))
-    p, r = _text(pat), _text(rep)
+    p, r = _outer_tokens(_text(pat), bool(flags & _re.VERBOSE)), _text(rep)
     if _re.search(r"(?<!\\)(?:\\\\)*\$\{", r) or "(??@" in p or "(?@" in p:
         # (dynamic expressions run MATLAB code on each match: not supported, and not left as text)
         raise _err("regexprep: dynamic expressions ($" + "{...}, (??@...), (?@...)) are not supported in Sagebrush.")
@@ -11729,7 +11828,8 @@ def _regexp(nargout, s, pat, opts, flags):
             raise _err("regexp: the option '%s' is not supported in Sagebrush." % _text(o))
     if not wanted:
         wanted = ["start", "end", "tokenextents", "match", "tokens", "names", "split"]
-    rx = _re.compile(_regex(_text(pat), bool(flags & _re.VERBOSE)), flags)
+    p = _outer_tokens(_text(pat), bool(flags & _re.VERBOSE))
+    rx = _re.compile(_regex(p, bool(flags & _re.VERBOSE)), flags)
     # (the matches kept, and per match the outputs asked for, admitted as they are found:
     # each match holds its groups, start and end a number each, match and split a char
     # array, tokens, tokenExtents and names one entry per group; past _MATCH_SLOTS the call
@@ -11799,7 +11899,7 @@ def _regexp(nargout, s, pat, opts, flags):
                 # (a 1-by-n structure array, one element per match, as regexp's page says; 'once' one.
                 # The fields in the order the names first appear; a name used in several
                 # alternatives takes the group that took part in the match)
-                groups = _group_names(_text(pat), bool(rx.flags & _re.VERBOSE))
+                groups = _group_names(p, bool(rx.flags & _re.VERBOSE))
                 # (each name's groups found once, so a match costs O(groups); the fields built,
                 # matches times names, admitted first)
                 cands = {}
@@ -12458,9 +12558,11 @@ def isprop_b(x, name):
 def isequal_(a, b, *more):
     if more:
         # (a datetime or duration among several inputs reads the others' text, whatever the order)
-        for v in (a, b) + more:
+        every = (a, b) + more
+        for i, v in enumerate(every):
             if isinstance(v, ValueObj):
-                return all(_isequal2(v, x, False) for x in (a, b) + more if x is not v)
+                # (by position: a value given twice is compared with itself, and NaT is not equal to NaT)
+                return all(_isequal2(v, x, False) for k, x in enumerate(every) if k != i)
     return all(_isequal2(a, x, False) for x in (b,) + more)
 
 
@@ -12951,6 +13053,9 @@ def _bitop(name, f):
         if class_(a) == "logical" and class_(b) == "logical":
             return _finish(_broadcast(f, _farr(a).astype(np.int64), _farr(b).astype(np.int64)), "logical")
         _arith_class(a, b, name)
+        ca, cb = class_(a), class_(b)
+        if ca != cb and not (ca == "double" and _isscalar(a) or cb == "double" and _isscalar(b)):
+            raise _err("%s: the inputs must have the same class, or one must be a scalar double." % name)
         cls, dbl = _bit_class(name, (a, b), assumedtype)
         A, B = _bit_whole(name, a, cls), _bit_whole(name, b, cls)
         if np.all(np.abs(A) < 2.0 ** 53) and np.all(np.abs(B) < 2.0 ** 53):
@@ -14411,8 +14516,7 @@ def _set_key1(x):
     if x is None or x != x:
         return (1,)
     if t is complex:
-        a = _math.atan2(x.imag, x.real)
-        return (0, abs(x), _math.pi if a == -_math.pi else a, x.real, x.imag)
+        return (0,) + _mod_angle(x) + (x.real, x.imag)
     return (0, x)
 
 
@@ -14455,6 +14559,9 @@ def _set_class(op, a, b):
     ca, cb = class_(a), class_(b)
     if ca == cb:
         return ca
+    if op == "setdiff" and "double" in (ca, cb) and (cb if ca == "double" else ca) in ("logical", "char", "single") + tuple(_INTS):
+        # (C has A's class, as setdiff's page says: A's values as they are)
+        return ca
     if "string" in (ca, cb) and {ca, cb} <= {"string", "cell", "char"}:
         return "string"
     if {ca, cb} == {"cell", "char"}:
@@ -14477,6 +14584,12 @@ def _set_result(items, cls, row, ncols=None, cplx=False):
         else:
             flat, d = items, (1, n) if row else (n, 1)
         return Cell([Char(k) for k in flat], d) if cls == "cell" else _strarr(flat, d) if flat else StrArr([], d)
+    if cls in ("int64", "uint64"):
+        # (the elements as they are, saturated ones too: no arithmetic rounded them)
+        lo, hi = _INTS[cls][1:]
+        flat = [min(max(int(v), lo), hi) for r in items for v in (r if ncols is not None else (r,))]
+        M = np.array(flat, dtype=np.int64 if cls == "int64" else np.uint64)
+        return _canon(_contig(M.reshape((n, ncols)).T) if ncols is not None else M.reshape((n, 1) if row else (1, n)))
     dt = np.complex128 if cplx else np.float64
     if ncols is not None:
         out = _farr(_unmat(np.array(items, dtype=dt).reshape((n, ncols))))
@@ -14517,7 +14630,7 @@ def _setfn(nargout, op, a, b, opts):
     cls = class_(a) if b is None else _set_class(op, a, b)
     if op == "union" and class_(a) != class_(b) and (cls == "single" or cls in _INTS):
         # (both sets in C's class first: a double that C rounds is the element it rounds to)
-        a, b = (_finish(_farr(v), cls) for v in (a, b))
+        a, b = (v if class_(v) == cls else _finish(_farr(v), cls) for v in (a, b))
 
     def items(v):
         if cls in ("cell", "string") and type(v) is Char:
@@ -14529,9 +14642,20 @@ def _setfn(nargout, op, a, b, opts):
         return _set_items(op, v, rows)[1]
     A = items(a)
     B = items(b) if b is not None else []
-    if rows and b is not None and _dims(a)[1] != _dims(b)[1] and (_numel(a) and _numel(b)):
+    if rows and b is not None and _dims(a)[1] != _dims(b)[1] and (0, 0) not in (_dims(a), _dims(b)):
         raise _err("%s: with 'rows', the inputs must have the same number of columns." % op)
-    A, B = _set_complex(A, B)
+    if op == "setdiff" and not (_isnumlike(a) and _farr(a).dtype.kind == "c"):
+        # (a real A stays real, in the order sort gives real numbers: only B's real elements can be in it)
+        if _isnumlike(b) and _farr(b).dtype.kind == "c":
+            B = [tuple(complex(e).real for e in x) if rows else complex(x).real for x in B
+                 if all(complex(e).imag == 0 for e in (x if rows else (x,)))]
+    elif op == "intersect" and cls in ("int64", "uint64"):
+        # (the integers exactly, not as complex doubles; an element that isn't real is in no intersection with them, as a
+        # NaN isn't)
+        real = lambda e: (e.real if e.imag == 0 else _math.nan) if type(e) is complex else e
+        A, B = ([tuple(real(e) for e in x) if rows else real(x) for x in X] for X in (A, B))
+    else:
+        A, B = _set_complex(A, B)
     plain = _set_plain(A) and _set_plain(B)
     KA, ma = _set_keys(A, 0 if distinct else None, plain)
     KB, mb = _set_keys(B, len(A), plain)
@@ -14555,7 +14679,8 @@ def _setfn(nargout, op, a, b, opts):
         keys = list(first_a)
     if not stable:
         keys.sort()
-    vals = [A[first_a[k]] if k in first_a else B[first_b[k]] for k in keys]
+    # (the element at the index given: two equal ones may differ, as 0 and -0 do)
+    vals = [B[pick_b[k]] if k not in first_a or legacy and op == "union" and k in first_b else A[pick_a[k]] for k in keys]
     if op == "setxor":
         outs = [[pick_a[k] for k in keys if k in first_a], [pick_b[k] for k in keys if k not in first_a]]
         row = _set_isrow(a) and _set_isrow(b)
@@ -14645,7 +14770,7 @@ def ismember_s(nargout, a, s, *opts):
         shape = _dims(a)
     if rows:
         shape = (len(A), 1)
-        if A and S and len(A[0]) != len(S[0]):
+        if _dims(a)[1] != _dims(s)[1] and (0, 0) not in (_dims(a), _dims(s)):
             raise _err("ismember: with 'rows', the inputs must have the same number of columns.")
     A, S = _set_complex(A, S)
     plain = _set_plain(A) and _set_plain(S)
@@ -14735,7 +14860,7 @@ def bitshift_(nargout, a, k, assumedtype=None):
     cls, dbl = _bit_class("bitshift", (a,), assumedtype)
     nb, signed = _BIT_TYPES[cls]
     K = _farr(k)
-    if K.dtype.kind == "c" or not np.all(K == np.floor(K)):
+    if K.dtype.kind == "c" or not np.all(np.isfinite(K) & (K == np.floor(K))):
         raise _err("bitshift: the shift must hold integer values.")
 
     def move(x, n):

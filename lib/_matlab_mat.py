@@ -114,19 +114,8 @@ def _numbers(t, raw, e):
     if t in (miUTF8,):
         return [ord(c) for c in bytes(raw).decode("utf-8")]
     if t == miUTF16:
-        # (by hand: the runtime has no utf-16 codec) code units, surrogate pairs joined
-        units = list(struct.unpack_from("%s%dH" % (e, len(raw) // 2), raw, 0))
-        out = []
-        k = 0
-        while k < len(units):
-            u = units[k]
-            if 0xD800 <= u < 0xDC00 and k + 1 < len(units) and 0xDC00 <= units[k + 1] < 0xE000:
-                out.append(0x10000 + ((u - 0xD800) << 10) + (units[k + 1] - 0xDC00))
-                k += 2
-                continue
-            out.append(u)
-            k += 1
-        return out
+        # (code units: _char_array joins surrogate pairs)
+        return list(struct.unpack_from("%s%dH" % (e, len(raw) // 2), raw, 0))
     if t == miUTF32:
         return list(struct.unpack_from("%s%dI" % (e, len(raw) // 4), raw, 0))
     if t not in _MI_FMT:
@@ -134,6 +123,46 @@ def _numbers(t, raw, e):
     f, size = _MI_FMT[t]
     n = len(raw) // size
     return list(struct.unpack_from("%s%d%s" % (e, n, f), raw, 0))
+
+
+def _units(codes):
+    """characters' codes as UTF-16 code units"""
+    out = []
+    for c in codes:
+        out += [c] if c < 0x10000 else [0xD800 + ((c - 0x10000) >> 10), 0xDC00 + ((c - 0x10000) & 0x3FF)]
+    return out
+
+
+def _joined(units):
+    """UTF-16 code units as characters' codes"""
+    out = []
+    for u in units:
+        if 0xDC00 <= u < 0xE000 and out and 0xD800 <= out[-1] < 0xDC00:
+            out[-1] = 0x10000 + ((out[-1] - 0xD800) << 10) + (u - 0xDC00)
+        else:
+            out.append(u)
+    return out
+
+
+def _by_rows(M, f):
+    """a character matrix's codes (stored transposed) with f applied to each row, padded with blanks to one length"""
+    rows = [f([int(c) for c in r]) for r in M.T.tolist()]
+    w = max(len(r) for r in rows)
+    return np.array([[float(c) for c in r + [32] * (w - len(r))] for r in rows]).reshape((len(rows), w)).T
+
+
+def _char_array(codes, dims):
+    """a char array's codes as the file has them, of UTF-16 code units or characters, in its size"""
+    units = _units(codes)
+    a = np.array([float(c) for c in units]).reshape(_stored(dims))
+    if a.ndim == 2 and any(0xD800 <= c < 0xE000 for c in units):
+        # (a pair is one character here, along its row; a row's blanks that made up for another row's pairs, off)
+        short = min(len(_joined([int(c) for c in r])) for r in a.T.tolist())
+        a = _by_rows(a, _joined)
+        while a.shape[0] > short and np.all(a[-1] == 32):
+            a = a[:-1]
+        return np.ascontiguousarray(a)
+    return a
 
 
 def _stored(dims):
@@ -204,7 +233,7 @@ def _matrix(payload, e):
         if not r.done():
             t, raw = r.element()
             codes = _numbers(t, raw, e)
-        a = np.array([float(c) for c in codes]).reshape(_stored(dims)) if n else np.zeros(_stored(dims))
+        a = _char_array(codes, dims) if n else np.zeros(_stored(dims))
         return name, _m.Char(a), is_global
     if cls == 1:  # cell
         items = []
@@ -440,7 +469,14 @@ def _array(name, v, glob=False):
         dims = list(_m._dims(v))
     head = lambda cls, fl: _elem(miUINT32, struct.pack("<II", cls | ((fl | gl) << 8), 0)) + _elem(miINT32, _pack("i", dims)) + _elem(miINT8, name.encode("latin1"))
     if t is _m.Char:
-        codes = [int(c) for c in v.a.reshape(-1)]
+        a = v.a
+        if a.size and np.max(a) > 65535:
+            # (a character past U+FFFF is two UTF-16 code units, MATLAB's characters)
+            if a.ndim != 2:
+                raise MatError("an N-D character array with characters past U+FFFF cannot be saved")
+            a = _by_rows(a, _units)
+            dims = [a.shape[1], a.shape[0]]
+        codes = [int(c) for c in a.reshape(-1)]
         return _elem(miMATRIX, head(4, 0) + (_elem(miUINT16, _pack("H", codes)) if codes else _elem(miUINT16, b"")))
     if t is _m.Cell:
         body = head(1, 0)
