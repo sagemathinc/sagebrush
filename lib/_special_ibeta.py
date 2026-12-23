@@ -171,16 +171,21 @@ def _gammaincinv_outer(a, y, upper):
     if _isnan(a) or _isnan(y):
         return _math.nan
     _gammaincinv_check(name, a, y)
-    # (scipy's conventions: nan for a < 0 or y outside [0, 1]; the ends y = 0 and y = 1 at any a >= 0, a = 0 and
-    # a = inf included; nan elsewhere at a = 0 or a = inf)
-    if a < 0 or y < 0 or y > 1:
+    # (SciPy gives the endpoints at any a >= 0, including signed zero and infinity.)
+    if a < 0:
         return _math.nan
     p, q = (1 - y, y) if upper else (y, 1 - y)
     if p == 0:
         return 0.0
     if q == 0:
         return _math.inf
-    if a == 0 or a == _math.inf:
+    if a == 0:
+        # SciPy 1.18.1 gives zero for a small positive upper tail at +0,
+        # but only for a negative upper tail at -0. Elsewhere it gives NaN.
+        if _math.copysign(1.0, a) < 0:
+            return 0.0 if q < 0 else _math.nan
+        return 0.0 if 0 < q <= 1e-5 else _math.nan
+    if y < 0 or y > 1 or a == _math.inf:
         return _math.nan
     if a > 1e30:
         # (the quantile's spread about a, z sqrt(a), is below a's rounding: Wilson and Hilferty's cube, whose error is
