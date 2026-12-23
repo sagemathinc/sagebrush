@@ -65,6 +65,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "x\n b  c \n 2 -1 \ninteger table 2 \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"b\" \"c\"\n $ class   : chr \"table\"\ninteger table 1 \nList of 2\n $ names: chr \"c\"\n $ class: chr \"table\"\ninteger table 1 \nList of 2\n $ names: chr \"c\"\n $ class: chr \"table\"\ninteger integer 0 \nList of 1\n $ names: chr(0) \ninteger integer 0 \n NULL\ndouble table 2 \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"b\" \"c\"\n $ class   : chr \"table\"\n"
+  },
+  {
+   "id": "fixed-null-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: first argument must be a vector \n"
+  },
+  {
+   "id": "fixed-call-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< 2 >< 4 >< 1 3 >a b c \n2 4 4 \n"
+  },
+  {
+   "id": "fixed-diff-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "fixed-prop-sum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2e+15  2e-01  2e-01  2e-01 -2e+15  4e-01\n"
+  },
+  {
+   "id": "fixed-data-na-string",
+   "status": 0,
+   "stderr": "Warning message:\nIn data(NA) : data set ‘NA’ not found\nWarning message:\nIn data(NA_integer_) : data set ‘NA’ not found\n",
+   "stdout": "E: missing value where TRUE/FALSE needed \nE: missing value where TRUE/FALSE needed \n[1] TRUE\n[1] \"NA\"\n[1] \"NA\"\n"
   }
  ],
  "file": "rill-tests/group/test_4.R",

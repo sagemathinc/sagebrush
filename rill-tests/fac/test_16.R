@@ -47,3 +47,50 @@ diff(factor("a"))
 levels(diff(factor(c(u = "a", v = "b")), lag = 2))
 names(diff(factor(c(u = "a", v = "b")), lag = 2))
 diff(ordered("a"))
+#-- cut-range-thousandth
+levels(cut(c(0, 0.9), 2, dig.lab = 20))
+levels(cut(c(0, 1.3), 2, dig.lab = 20))
+levels(cut(c(0, 1.8), 2, dig.lab = 20))
+#-- cut-step
+levels(cut(c(0, 0.1), 5, dig.lab = 20))
+levels(cut(c(0, 0.2), 6, dig.lab = 20))
+levels(cut(c(0, 0.2), 7, dig.lab = 20))
+#-- cut-constant-thousandth
+levels(cut(7.8479737677903385, 2, dig.lab = 20))
+levels(cut(7.983152884277533, 2, dig.lab = 20))
+#-- cut-constant-small
+levels(cut(rep(0.1, 5), 4))
+levels(cut(-0.002, 2))
+#-- cut-both-ends
+tryCatch(cut(c(-Inf, Inf), 2), error = function(e) cat("E:", conditionMessage(e), "\n"))
+#-- cut-thirteen
+levels(cut(1, c(1, 1.000000000004, 2)))
+#-- cut-fraction
+levels(cut(1, c(1, 1.00000000002, 2), dig.lab = 2.7))
+levels(cut(1, c(1, 1.00000000002, 2), dig.lab = 3))
+#-- cut-negative-to-twelve
+levels(cut(1, c(1, 1.00000000002, 2), dig.lab = -2))
+#-- cut-exponent
+levels(cut(1, c(1e-7, 1e5, 1e100)))
+#-- cut-not-numeric
+tryCatch(cut("a", 3), error = function(e) cat("E:", conditionMessage(e), "\n"))
+#-- cut-integer-range
+m <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+m(cut(c(-2147483647L, 2147483647L), 2))
+m(cut(c(-1L, 2147483647L), 2))
+m(cut(c(-1073741824L, 1073741824L), 2))
+m(cut(c(-1073741824L, 1073741823L), 2))
+m(cut(c(-1073741824, 1073741824), 2))
+#-- cut-constant-largest
+m <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+m(cut(-1.797e308, 2))
+m(cut(1.797e308, 2))
+m(cut(1.79e308, 2, labels = FALSE))
+#-- cut-one-infinity
+m <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+m(cut(Inf, 2))
+m(cut(c(-Inf, NA), 3))
+m(cut(c(1, Inf), 2))
+#-- cut-count-limit
+m <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+m(cut(1:10, 2147483647))

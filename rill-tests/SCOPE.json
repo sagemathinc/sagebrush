@@ -184,6 +184,7 @@
   "rill-tests/vec/test_21.R",
   "rill-tests/vec/test_81.R",
   "rill-tests/vec/test_82.R",
+  "rill-tests/vec/test_83.R",
   "rill-tests/vec/test_41.R",
   "rill-tests/vec/test_22748.R",
   "rill-tests/vec/test_42.R",

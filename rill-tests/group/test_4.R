@@ -75,3 +75,18 @@ p(diff(t, differences = 2))
 p(diff(t, lag = 3))
 p(diff(table(factor(character(0)))))
 p(diff(t / 2))
+#-- fixed-null-x
+tryCatch(tapply(NULL, NULL, sum), error = function(e) cat("E:", conditionMessage(e), "\n"))
+#-- fixed-call-order
+tapply(1:4, factor(c("c", "a", "c", "b")), function(v, ...) { cat("<", v, ">"); sum(v) })
+#-- fixed-diff-attributes
+names(attributes(diff(factor("a"))))
+#-- fixed-prop-sum
+prop.table(c(1e16, 1, 1, 1, -1e16, 2))
+#-- fixed-data-na-string
+m <- function(e) tryCatch(print(e), error = function(e) cat("E:", conditionMessage(e), "\n"))
+m(data(NA_character_))
+m(data("iris", NA_character_))
+exists("iris", globalenv(), inherits = FALSE)
+m(data(NA))
+m(data(NA_integer_))
