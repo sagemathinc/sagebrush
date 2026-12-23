@@ -11,6 +11,7 @@ import builtins as _builtins
 import math as _math
 import operator as _operator
 import re as _re
+import types as _types
 import warnings as _warnings
 from collections.abc import Sequence as _Sequence
 import numpy as _np
@@ -1716,13 +1717,14 @@ def default_rng(seed=None):
 _global = RandomState(_cell_seed()[1] if _cell_seed() else None)
 
 
-def seed(seed=None):
-    if isinstance(_global._bit_generator, MT19937):
-        return _global.seed(seed)
+def seed(self, seed=None):
+    if isinstance(self._bit_generator, MT19937):
+        return self.seed(seed)
     # (another bit generator, set by set_bit_generator: the state one of its class has from that seed)
-    _global._bit_generator._set_raw_state(type(_global._bit_generator)(seed)._raw_state())
+    self._bit_generator._set_raw_state(type(self._bit_generator)(seed)._raw_state())
 
 
+seed = _types.MethodType(seed, _global)
 get_state = _global.get_state
 set_state = _global.set_state
 random_sample = _global.random_sample

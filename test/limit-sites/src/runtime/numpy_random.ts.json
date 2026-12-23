@@ -19,10 +19,10 @@
   "owner": "NumPy shim",
   "reason": "The largest concentration selects the Dirichlet sampling algorithm."
  },
- "src/runtime/numpy_random.ts :: each :: if (N > Number.MAX_SAFE_INTEGER) raise(T.NotImplementedError, \"choice(replace=False) from a population past 2**53 is not supported yet\"); #0": {
-  "class": "coverage",
+ "src/runtime/numpy_random.ts :: each :: if (N > Number.MAX_SAFE_INTEGER) { #0": {
+  "class": "none",
   "owner": "NumPy shim",
-  "reason": "an unsupported feature, not a cap: indices past 2**53, which an int64 array here cannot hold exactly"
+  "reason": "matched text that refuses nothing: choice without replacement from a population past 2**53 draws in exact BigInt arithmetic"
  },
  "src/runtime/numpy_random.ts :: lemire64 :: const threshold = (M64 - rng) % excl; #0": {
   "class": "none",
