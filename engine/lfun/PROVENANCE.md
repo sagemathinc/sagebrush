@@ -25,7 +25,9 @@ mpmath were only ever run, as oracles, to produce the reference values in `tests
   $s^2 = (z - a)^2 + 4nz$. The convergents start along $s = z - a$, and $F$ belongs to $s \sim 2\sqrt{nz}$. Where
   $\mathrm{Re}((z - a)\overline{\sqrt z}) < 0$, their differences fall, rise again and only then fall for good. In between the convergents
   are near $F - \Gamma(a)z^{-a}e^z$ (seen numerically, not proved). Both passes are then run in double-double
-  arithmetic; where the first fall goes below a double's rounding, $\Gamma(a)z^{-a}e^z$ is added by Stirling's series
+  arithmetic (sums and products of pairs by the steps of Algorithms 6 and 10 of Joldes, Muller and Popescu, ACM TOMS
+  44(2), 2017; written without the paper open, compared with it afterwards, and checked against exact rational
+  arithmetic on 150,000 random pairs, near-cancelling sums among them); where the first fall goes below a double's rounding, $\Gamma(a)z^{-a}e^z$ is added by Stirling's series
   (DLMF 5.11.1).
 - Where the series hands over to the continued fraction ($|z| = |a|$) was measured against mpmath on
   the rays the L-series uses. The measurements are recorded in the module.

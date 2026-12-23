@@ -490,9 +490,11 @@ fn continued_fraction(a: C64, z: C64) -> Result<Scaled, String> {
     }
 }
 
-/// An unevaluated sum of two f64, and what the recurrence needs of its arithmetic: the exact sum and product of two
-/// f64 (Knuth; Dekker, Numer. Math. 18, 1971), and sums and products of pairs made of them (Joldes, Muller and Popescu,
-/// ACM TOMS 44, 2017).
+/// An unevaluated sum of two f64, and what the recurrence needs of its arithmetic: the exact sum (Knuth's) and product
+/// (Dekker's, Numer. Math. 18, 1971) of two f64, and the sum and product of pairs made of them. add and mul were
+/// written without a source open and compared afterwards with Joldes, Muller and Popescu (ACM TOMS 44(2), 2017,
+/// hal-01351529v3): they take the steps of its Algorithms 6 and 10 (Dekker's mul2), with the exact sum where those use
+/// the shorter one for ordered terms, so its bounds hold: relative errors below 3 u^2 + 13 u^3 and 7 u^2, u = 2^-53.
 #[derive(Clone, Copy)]
 struct Twofold(f64, f64);
 
