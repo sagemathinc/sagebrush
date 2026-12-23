@@ -102,17 +102,30 @@ def _whole(x, which):
 _INTEGRAL = frozenset("fun:" + t for t in "abs max min factorial binomial real_part conjugate".split())
 
 
-def _integral(x):
-    """Whether x is an integer by its form (if it is a number)."""
+def _integral(x, reader):
+    """Whether x is an integer by its form (if it is a number): a power only
+    with an exponent that is not negative, or the base 1 or -1, for the
+    reader."""
     tag, ops = x._op()[0], x.operands()
     if tag in ("fun:floor", "fun:ceil", "fun:sgn", "fun:sign"):
         return True
     if tag == "pow":
+        if not all(_integral(o, reader) for o in ops):
+            return False
         n = _py_number(ops[1]._s)
-        return _integral(ops[0]) and (_integral(ops[1]) if n is None else isinstance(n, int) and n >= 0)
+        if n is None:
+            n = _read_rational(ops[1], reader)
+        return n is not None and n >= 0 or _read_rational(ops[0], reader) in (1, -1)
     if tag in ("add", "mul") or tag in _INTEGRAL:
-        return bool(ops) and all(map(_integral, ops))
+        return bool(ops) and all(_integral(o, reader) for o in ops)
     return isinstance(_py_number(x._s), int)
+
+
+def _read_rational(x, reader):
+    try:
+        return _rational(reader.read(x)[0])
+    except (_Stop,) + _ERRORS:
+        return None
 
 
 def _from_double(x):
@@ -120,16 +133,15 @@ def _from_double(x):
     None: x with each undecided floor, ceil and sgn taken from the double of
     its argument; an integer by its form, at any size; a constant with a float
     in it, next to an integer.  Nothing else is one without a proof."""
-    inexact, near = _has_float(x._s), False
+    inexact, n, reader = _has_float(x._s), None, _DoubleReader()
     if not inexact and any(t in x._s for t in ("floor", "ceil", "sgn", "sign", "heaviside")):
-        reader = _DoubleReader()
         n = _exact_integer(x, reader)
-        near = reader.near_jump
-        if n is not None and not near:
+        if n is not None and not reader.near_jump:
             return n
-        if n is None and not _integral(x):
-            return None
-    elif not inexact and not _integral(x):
+    reader.work = 0
+    whole = _integral(x, reader)
+    near = reader.near_jump
+    if not inexact and not whole and (n is None or not near):
         return None
     try:
         v = float(x)
@@ -140,7 +152,7 @@ def _from_double(x):
     if near:
         # (a rounding error can decide one of them: int(float(x)), as before)
         return int(v)
-    if _integral(x):
+    if whole:
         return round(v)
     # (a double keeps no record of its rounding error: imag_part(e^(7 + 7*pi*I))
     # is 9.4e-13.  One just above an integer is that integer, as int() had it)

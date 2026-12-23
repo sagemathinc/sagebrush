@@ -245,3 +245,9 @@ show("residue modulo a string", lambda: inverse_mod(Mod(5, 17), '19'), True)
 for w in (RR(1), Mod(1, 19), GF(3)(1), z^0, AA(1)):
     show("a residue, an element and a fraction modulo %s in %s" % (w, w.parent()), lambda: [inverse_mod(Mod(2, 6), w), inverse_mod(GF(9, 'c').gen(), w), inverse_mod(QQ(2)/3, w)])
 show("units of the integers as polynomials", lambda: [inverse_mod(z^0, 1), inverse_mod(-z^0, 2), inverse_mod(-z^0, z^0), inverse_mod(3*z^0, 2), inverse_mod(z+1, 1)])
+# Moduli of other types: a unit keeps its inverse.
+K5 = QuadraticField(5, 'w'); F9 = GF(9, 'a')
+for name, w in (("I", I), ("1+I", 1+I), ("w", K5.gen()), ("K5(2)", K5(2)), ("a", F9.gen()), ("0 in GF(9)", F9(0)), ("CC(1+I)", CC(1+I)), ("CC(2)", CC(2)), ("CDF(1+I)", CDF(1+I)), ("a matrix", matrix(2, 2, [1, 2, 3, 4])), ("a zero matrix", matrix(2, 2)), ("a real matrix", matrix(RDF, 2, 2, [1, 2, 3, 4])), ("the ideal (7)", ZZ.ideal(7)), ("float(7)", float(7)), ("float(1)", float(1)), ("b'7'", b'7')):
+    show("a residue modulo %s" % name, lambda: inverse_mod(Mod(3, 7), w), True)
+    show("a unit modulo 12, modulo %s" % name, lambda: inverse_mod(Mod(5, 12), w), True)
+    show("an element of GF(9) modulo %s" % name, lambda: inverse_mod(GF(9, 'c')(2), w), True)

@@ -217,17 +217,28 @@ def _is_modulus_one(m):
     return not (m is None or m is True or isinstance(m, str)) and bool(m == 1)
 
 
+def _refused_modulus(m):
+    # the moduli Sage refuses for a residue (I is not one; it is symbolic here)
+    from _sage_ff import IntegerMod
+    if isinstance(m, _Expr):
+        return m._op()[0] not in ("rational", "complex")
+    if isinstance(m, (IntegerMod, list, tuple, set, frozenset, dict, range)) or type(m) is complex:
+        return True
+    return _real_kind(m) is not None or __import__("_sage_real")._is_algebraic(m) or type(m).__name__.endswith("Infinity")
+
+
 def _inverse_mod_general(a, m):
     # inverse_mod beyond a pair of ints with a nonzero modulus.
     if isinstance(a, _Expr):
         return pow(a, -1, m)   # (as before, a TypeError)
     from _sage_ff import FiniteFieldElement, IntegerMod
     residue = isinstance(a, (IntegerMod, FiniteFieldElement))
+    if residue and type(m) in (str, bytes, float):
+        m = int(Integer(m))
+        return inverse_mod(a, m if m != 1 else True)   # (0 modulo such a 1, as Sage)
     if (residue or isinstance(a, Rational)) and _is_modulus_one(m):
         return a.parent()(1)
     if residue:
-        if isinstance(m, str):
-            m = Integer(m)
         if isinstance(m, int):
             # The lift is inverted. (A plain int and an Integer can be the
             # same type here; Sage refuses the Integer.)
@@ -246,7 +257,11 @@ def _inverse_mod_general(a, m):
             return ~a
         if m is None:
             raise ZeroDivisionError("inverse of Mod(%s, 0) does not exist" % a)
-        raise TypeError("inverse_mod: unsupported modulus %s for an element of %s" % (m, a.parent()))
+        if _refused_modulus(m):
+            raise TypeError("inverse_mod: unsupported modulus %s for an element of %s" % (m, a.parent()))
+        # (Sage has a unit modulo the ideal of m, in the ring of constants, for
+        # each other m: I, a matrix, an element of GF(9) or of CC)
+        return ~a
     if isinstance(a, _Fraction) and not isinstance(m, (int, _Fraction)) and m is not None:
         raise TypeError("inverse_mod: unsupported modulus %s for a rational" % (m,))
     if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):

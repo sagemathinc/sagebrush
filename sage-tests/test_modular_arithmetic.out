@@ -187,3 +187,51 @@ a residue, an element and a fraction modulo 1 in Finite Field of size 3 -> [1, 1
 a residue, an element and a fraction modulo 1 in Univariate Polynomial Ring in z over Integer Ring -> [1, 1, 1]
 a residue, an element and a fraction modulo 1 in Algebraic Real Field -> [1, 1, 1]
 units of the integers as polynomials -> [1, -1, -1, 1, 0]
+a residue modulo I -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo I -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo I -> 2 | Finite Field in c of size 3^2
+a residue modulo 1+I -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo 1+I -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo 1+I -> 2 | Finite Field in c of size 3^2
+a residue modulo w -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo w -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo w -> 2 | Finite Field in c of size 3^2
+a residue modulo K5(2) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo K5(2) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo K5(2) -> 2 | Finite Field in c of size 3^2
+a residue modulo a -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo a -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo a -> 2 | Finite Field in c of size 3^2
+a residue modulo 0 in GF(9) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo 0 in GF(9) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo 0 in GF(9) -> 2 | Finite Field in c of size 3^2
+a residue modulo CC(1+I) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo CC(1+I) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo CC(1+I) -> 2 | Finite Field in c of size 3^2
+a residue modulo CC(2) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo CC(2) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo CC(2) -> 2 | Finite Field in c of size 3^2
+a residue modulo CDF(1+I) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo CDF(1+I) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo CDF(1+I) -> 2 | Finite Field in c of size 3^2
+a residue modulo a matrix -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo a matrix -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo a matrix -> 2 | Finite Field in c of size 3^2
+a residue modulo a zero matrix -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo a zero matrix -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo a zero matrix -> 2 | Finite Field in c of size 3^2
+a residue modulo a real matrix -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo a real matrix -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo a real matrix -> 2 | Finite Field in c of size 3^2
+a residue modulo the ideal (7) -> 5 | Ring of integers modulo 7
+a unit modulo 12, modulo the ideal (7) -> 5 | Ring of integers modulo 12
+an element of GF(9) modulo the ideal (7) -> 2 | Finite Field in c of size 3^2
+a residue modulo float(7) -> 5 | Integer Ring
+a unit modulo 12, modulo float(7) -> 3 | Integer Ring
+an element of GF(9) modulo float(7) -> 4 | Integer Ring
+a residue modulo float(1) -> 0 | Integer Ring
+a unit modulo 12, modulo float(1) -> 0 | Integer Ring
+an element of GF(9) modulo float(1) -> 0 | Integer Ring
+a residue modulo b'7' -> 5 | Integer Ring
+a unit modulo 12, modulo b'7' -> 3 | Integer Ring
+an element of GF(9) modulo b'7' -> 4 | Integer Ring
