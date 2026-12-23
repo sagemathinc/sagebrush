@@ -181,3 +181,35 @@ pi e
 (1/2*a^2 - 3/2, 1/6*a^3 + 1/6*a)
 [True, True, True, True, True, True, False, True, True, True, False, False, False, True, True]
 [True, True, True, True, False, True, 2*i, True, True]
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+2 2 1 True 3
+3 True 2
+3 True 2
+3 True 2
+3 True 2
+I [(True, True, False, False, False, False), (True, True, False, False, False, False)]
+1 [(False, True, False, True, False, True), (False, True, False, True, False, True)]
+1 [(False, True, False, True, False, True), (False, True, False, True, False, True)]
+-3 [(True, True, False, False, False, True), (True, True, False, False, False, True)]
