@@ -12,6 +12,8 @@ import { sha256Hex } from "./sha256";
 import * as Obj from "./object";
 import { newBuiltinModule, heapLimit } from "./modules";
 import { mathHooks } from "./modules";
+import { admitHeap } from "./heap";
+import { bitLength } from "./ops";
 import { JS_ENGINE, JS_HOST } from "./js-engine";
 import { INTR, INTR_CTRL_C, NATIVE_CONTROL_BYTE, consumeCtrlC, ctrlCPending, rearmCtrlC, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import { loadNativeAddon } from "./native-load";
@@ -1429,8 +1431,9 @@ export const retireTest = {
   },
 };
 
-// Same signed-hex protocol as sage_all._zz. Only an absent engine
-// permits Euclid: a Stop, a refusal or an engine error is terminal.
+// Same signed-hex protocol as sage_all._zz. Euclid (null) where there is no
+// engine, or no room: the heap's for the operands' digits and the request,
+// or the engine's for its work. A Stop or an engine error is terminal.
 // Before the engine is loaded, Euclid (null) until what it has cost so far
 // is what loading the engine costs, so that a short program never waits for
 // a load it can't repay and a long one waits for at most one load's worth.
@@ -1439,25 +1442,38 @@ export const retireTest = {
 // and the first load about 150 ms (Node 24, wasm).
 let gcdOwed = 0; // us
 export const GCD_LOAD_US = 150_000;
+// (shorter operands' strings are too short to count)
+const GCD_LONG = 1n << 65536n;
 /** (tests) What Euclid has cost before the load, and setting it. */
 export const gcdDebt = { get: () => gcdOwed, set: (us: number) => void (gcdOwed = us) };
 mathHooks.gcd = (a, b) => {
-  if (E === null && gcdOwed < GCD_LOAD_US) {
-    const n = Math.min(a.toString(16).length, b.toString(16).length) * 4;
+  if (E === null && !NATIVE && gcdOwed < GCD_LOAD_US) {
+    const n = Math.min(bitLength(a), bitLength(b));
     const us = 0.04 * n + 0.000084 * n * n;
     // (one that alone costs more than the load goes to the engine at once)
     if ((gcdOwed += us) < GCD_LOAD_US) return null;
   }
   let text: string;
+  if (a >= GCD_LONG || b >= GCD_LONG) {
+    try {
+      // (a byte a bit: the digits, the request made of them, and as much again
+      // for the reply and for strings that grow as they are built)
+      admitHeap(bitLength(a) + bitLength(b), "a gcd's request");
+    } catch {
+      return null;
+    }
+  }
   try {
     text = engineCall(JSON.stringify({ fn: "zz_gcd", a: a.toString(16), b: b.toString(16) }));
   } catch (err) {
-    if (err instanceof EngineUnavailable) return null;
+    // (nativeRefusal: SAGEBRUSH_ENGINE=native can't be honoured)
+    if (err instanceof EngineUnavailable || err === nativeRefusal) return null;
     return engineError(err);
   }
   const reply = JSON.parse(text);
+  if (reply.memory) return null;
   if (!reply.ok) {
-    // Preserve the Python bridge's typed memory and error replies.
+    // Preserve the Python bridge's typed error replies.
     const bridge = Obj.hooks.importModule("_sagebrush_lib._engine");
     return Obj.callObj(Obj.getattr(bridge, "reply"), [text]);
   }
