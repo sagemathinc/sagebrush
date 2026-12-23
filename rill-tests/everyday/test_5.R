@@ -829,3 +829,8 @@ g <- function() {capture.output(stop("deep")); 1}
 g()
 #-- use-14
 x <- capture.output(f <- function() warning("late"), f())
+#-- widths-1
+p <- c(1:767, 4352, 4448, 8203, 12353, 57344, 64110, 65281, 128512, 173824, 196606, 196607, 262142, 917505, 1114111)
+w <- sapply(0:2, function(k) nchar(strtrim(paste0(intToUtf8(p, TRUE), "a"), k)))
+cat(colSums(w), "\n")
+print(p[w[, 2] == 0])

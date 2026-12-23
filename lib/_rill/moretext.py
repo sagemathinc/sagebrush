@@ -81,7 +81,7 @@ def _columns(c):
         return 0
     k = klass(o) if o > 126 else 1
     # (a character without a glyph of its own is one column wide, or two in the blocks of ideographs)
-    return k if k < 3 else 2 if 0xF900 <= o < 0xFB00 or 0x20000 <= o < 0x40000 and o & 0xFFFF < 0xFFFE else 1
+    return k if k < 3 else 2 if 0xF900 <= o < 0xFB00 or 0x20000 <= o < 0x40000 else 1
 
 
 def _cut(s, width):

@@ -2459,6 +2459,12 @@
    "status": 0,
    "stderr": "Warning message:\nIn f() : late\n",
    "stdout": ""
+  },
+  {
+   "id": "widths-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "67 839 1553 \n[1]   4352  12353  64110  65281 128512 173824 196606 196607 262142\n"
   }
  ],
  "file": "rill-tests/everyday/test_5.R",
