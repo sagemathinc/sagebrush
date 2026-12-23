@@ -315,11 +315,9 @@ test("Sage var(): names of any script define; a private one with keywords is the
   for (const code of ["var('_x', domain='real')", "var('_x', latex_name='t')"]) {
     const tree: any = parse(code, "exec");
     mangleLocals(tree, "abc", { sage: true });
-    const st = tree.body[0];
-    assert.equal(st._type, "Assign");
-    assert.equal(st.targets[0].id, "_cell_abc_x");
-    assert.equal(st.value.func.attr, "var");
-    assert.equal(st.value.keywords.length, 1);
+    const call = tree.body[0].value;
+    assert.equal(call.func.attr, "_cell_call");
+    assert.deepEqual([call.args[0].value, call.args[1].id, call.args[2].value, call.keywords.length], ["_cell_abc", "var", "_x", 1]);
   }
 });
 
@@ -503,15 +501,15 @@ test("Sage var() in a block: only what surely ran before shadows var or owns a r
   assert.ok(g(["match True:\n    case u.value:\n        var('u')\n        print(u)", "from types import SimpleNamespace\nu = SimpleNamespace(value=True)"]).parents("c0").has("c1"));
 });
 
-test("Sage var() in a block: a private var() there is left as it is, var maybe bound otherwise; a var() cell's edge that closes a cycle yields; a := that may not run binds nothing (Codex on #7565, round 2)", () => {
-  // (2: a call of var() in a block isn't rewritten to SR.var: in the block, a case, a with, a := or another cell may
-  // have bound var)
+test("Sage var() in a block: a private var() there is the cell's own, if var is Sage's as it runs; a var() cell's edge that closes a cycle yields; a := that may not run binds nothing (Codex on #7565, round 2)", () => {
+  // (2: a call of var() in a block calls what var is there: in the block, a case, a with, a := or another cell may have
+  // bound it)
   for (const code of ["match str:\n    case var:\n        result = var('_u')", "if True:\n    result = var('_u')"]) {
     const tree: any = parse(code, "exec");
     mangleLocals(tree, "abc", { sage: true });
     const st = code.startsWith("match") ? tree.body[0].cases[0].body[0] : tree.body[0].body[0];
-    assert.equal(st.value.func._type, "Name", code);
-    assert.equal(st.value.func.id, "var", code);
+    assert.equal(st.value.func.attr, "_cell_call", code);
+    assert.equal(st.value.args[1].id, "var", code);
   }
   const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
   // (1: a var() above its reader that it reaches: from the ordinary definition below, no cycle)
@@ -596,34 +594,18 @@ test("Sage var() inside an expression: shadowing is per function and from above,
   assert.deepEqual(provider(["u = 42", "a = None and var('u')", "print(u)"]), ["c0"]);
 });
 
-test("Sage var(): an assigned private var() binds the cell's own name too (Codex #5436 8)", () => {
-  const tree: any = parse("a = var('_u')", "exec");
-  mangleLocals(tree, "abc", { sage: true });
-  const st = tree.body[0];
-  assert.equal(st._type, "Assign");
-  assert.deepEqual(st.targets.map((t: any) => t.id), ["a", "_cell_abc_u"]);
-  assert.equal(st.value.func.attr, "var");
-});
-
-test("Sage var() and function(): private names in a list, and a private function, are the cell's own (#5576, #5577)", () => {
-  const cell = (code: string) => { const tree: any = parse(code, "exec"); mangleLocals(tree, "abc", { sage: true }); return tree.body[0]; };
-  const ids = (t: any): any => (t._type === "Tuple" ? t.elts.map(ids) : t.id);
-  for (const code of ["a = var(['_u', 'v'])", "a = var(('_u', 'v'))"]) {
-    const st = cell(code);
-    assert.deepEqual(st.targets.map(ids), ["a", ["_cell_abc_u", "v"]], code);
-    assert.equal(st.value.func.attr, "var");
-    assert.equal(st.value.args[0].value, "_u v");
+test("Sage var() and function(): a call naming private names is made for its cell, everything around it as written (#5576, #5577, #7616)", () => {
+  const cell = (code: string) => { const tree: any = parse(code, "exec"); mangleLocals(tree, "abc", { sage: true }); return tree; };
+  for (const code of ["a = var('_u')", "a, _b = var(['_u', 'v'])", "var(('_u',))", "if c:\n    a = [function('_f')]", "def f(): return var('_x')", "function(name='_f')", "var(names)", "var(*names)", "function(f'_{n}')", "var('x', '_y')"]) {
+    const made = JSON.stringify(cell(code)).split('"_cell_call"').length - 1;
+    assert.equal(made, 1, code);
   }
-  assert.deepEqual(cell("var(['_u'])").targets.map(ids), ["_cell_abc_u"]);
-  const f = cell("a = function('_foo', nargs=1)");
-  assert.deepEqual(f.targets.map(ids), ["a", "_cell_abc_foo"]);
-  assert.deepEqual([f.value.func.id, f.value.args[0].value, f.value.keywords.length], ["function", "_foo", 1]);
-  assert.deepEqual(cell("function('_f g')").targets.map(ids), [["_cell_abc_f", "g"]]);
-  // (left as written: a list entry that isn't one name (Sage refuses it), public names only, the cell's own function)
-  for (const code of ["var(['_u _v'])", "var(['_u'], '_v')", "function('foo')", "function('_f', 1)"]) assert.equal(cell(code)._type, "Expr", code);
-  const own: any = parse("function = str.upper\na = function('_foo')", "exec");
-  mangleLocals(own, "abc", { sage: true });
-  assert.deepEqual(own.body[1].targets.map(ids), ["a"]);
+  assert.deepEqual(cell("a = b = var('_u')").body[0].targets.map((t: any) => t.id), ["a", "b"]);
+  // (left as written: public names only, or another function's)
+  for (const code of ["var('x y')", "var(['x', 'y'], domain='real')", "function('foo', nargs=1)", "SR.var('_x')", "var('__x')", "x.var('_x')"]) assert.equal(JSON.stringify(cell(code)), JSON.stringify(parse(code, "exec")), code);
+  // (an output name, read after a call that binds it, is the cell's; before it, the interpreter's)
+  const read = cell("print(_)\nvar('_')\nprint(_)").body;
+  assert.deepEqual([read[0].value.args[0].id, read[2].value.args[0].id], ["_", "_cell_abc_"]);
 });
 
 // ---- Codex's final round on #5436
@@ -637,19 +619,9 @@ test("Sage var(): a reader takes the nearest definition above it, ordinary or va
   assert.ok(b.parents("c2").has("c1"), JSON.stringify([...b.parents("c2")]));
 });
 
-test("Sage var(): var is shadowed only from the statement that binds it on, in the analysis and the private rewrite (Codex #5436 final 2, 3)", () => {
+test("Sage var(): var is shadowed only from the statement that binds it on (Codex #5436 final 2, 3)", () => {
   assert.ok(analyzeCell("var('u'); var = str.upper", "c", { mode: "sage" }).defs.has("u"));
   assert.ok(!analyzeCell("var = str.upper\na = var('u')", "c", { mode: "sage" }).defs.has("u"));
-  const tree: any = parse("var = str.upper\na = var('_u')", "exec");
-  mangleLocals(tree, "abc", { sage: true });
-  assert.equal(tree.body[1].value.func._type, "Name");
-});
-
-test("Sage var(): an annotated private var() keeps its annotation (Codex #5436 final 5)", () => {
-  const tree: any = parse("a: str = var('_u')", "exec");
-  mangleLocals(tree, "abc", { sage: true });
-  assert.ok(tree.body.some((st: any) => st._type === "AnnAssign" && st.target.id === "a" && st.annotation.id === "str"), JSON.stringify(tree.body.map((s: any) => s._type)));
-  assert.ok(tree.body.some((st: any) => st._type === "Assign" && st.targets.some((t: any) => t.id === "_cell_abc_u")));
 });
 
 test("Octave updates read and define their target without enabling them in MATLAB", () => {

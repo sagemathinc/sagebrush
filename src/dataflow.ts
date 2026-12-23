@@ -266,6 +266,8 @@ class Visitor {
   refs = new Map<string, RefData[]>();
   /** the output names read and not bound (OUTPUT_NAMES): the interpreter's */
   outputReads = new Set<string>();
+  /** the output names that a call of the tree binds (ours: privateVars) */
+  injected: Map<Node, string[]> | null = null;
   constructor(public id: string, public strict = false) {}
 
   mangle(name: string, ignoreScope = false): string {
@@ -398,6 +400,8 @@ class Visitor {
     const f = (this as any)["visit_" + node._type];
     if (f) f.call(this, node);
     else this.genericVisit(node);
+    // (a Sage call binding `_` or `_3`: the cell's own from here on: privateVars)
+    for (const n of this.injected?.get(node) ?? []) this.blocks[0].defs.add(this.mangle(n, true));
   }
   // Python's ast.NodeVisitor.generic_visit: every child, in field order
   children(node: Node): void {
@@ -1078,8 +1082,8 @@ function mutated(tree: Node): Set<string> {
  */
 export function mangleLocals(tree: any, id: string, opts: { sage?: boolean } = {}): void {
   try {
-    if (opts.sage) privateVars(tree);
     const v = new Visitor("cell_" + id);
+    if (opts.sage) v.injected = privateVars(tree, id);
     v.visit(tree);
   } catch (e) {
     if (!(e instanceof ImportStarError)) throw e;
@@ -1091,45 +1095,42 @@ export const localPrefix = (id: string) => `_cell_${id}_`;
 // a Python identifier (of any script)
 const IDENT = /^[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*$/u;
 
-// A Sage cell's top-level `var('_x ...')` naming private names: it would set
-// the global _x, shared by every cell; as `_x, ... = SR.var('_x ...')` (which
-// sets no global) it binds the cell's own _x, renamed as the cell's other
-// private names are.  `function('_f ...')` binds the cell's own _f from its value too.  In place, in pyparse's tree.
-function privateVars(tree: Node): void {
-  // (a var or function the cell binds itself, from that statement on, is the cell's own: not rewritten)
-  const shadowed = new Set<string>();
-  tree.body = tree.body.flatMap((st: any) => {
-    const was = new Set(shadowed);
-    for (const n of topBinds(st)) if (n === "var" || n === "function") shadowed.add(n);
-    // (the call alone, or its value assigned: the private names bound too, as the cell's own)
-    const call = st._type === "Expr" || st._type === "Assign" || (st._type === "AnnAssign" && st.value) ? st.value : null;
-    if (call?._type !== "Call" || call.func._type !== "Name" || !call.args.length) return [st];
-    const by: string = call.func.id;
-    if ((by !== "var" && by !== "function") || was.has(by) || (by === "function" && call.args.length > 1)) return [st];
-    // (var(['_u', '_v']): each entry one name, as Sage reads a list or tuple given alone)
-    const list = by === "var" && call.args.length === 1 && (call.args[0]._type === "List" || call.args[0]._type === "Tuple");
-    const given: any[] = list ? call.args[0].elts : call.args;
-    if (!given.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return [st];
-    const names: string[] = given.flatMap((a: any) => (list ? [a.value] : a.value.split(/[\s,]+/).filter(Boolean)));
-    if (!names.some(isLocal) || !names.every((n: string) => IDENT.test(n))) return [st];
-    const pos = { lineno: st.lineno, col_offset: st.col_offset, end_lineno: st.end_lineno, end_col_offset: st.end_col_offset };
-    const name = (id: string) => ({ _type: "Name", id, ctx: { _type: "Store" }, ...pos });
-    const target = names.length === 1 ? name(names[0]) : { _type: "Tuple", elts: names.map(name), ctx: { _type: "Store" }, ...pos };
-    const func = { _type: "Attribute", value: { _type: "Name", id: "SR", ctx: { _type: "Load" }, ...pos }, attr: "var", ctx: { _type: "Load" }, ...pos };
-    // (one string: SR.var('a b') gives a tuple for several names; keywords
-    // such as domain= kept)
-    const arg = { _type: "Constant", value: names.join(" "), kind: null, ...pos };
-    // (function's own value, called as written)
-    const value = by === "function" ? call : { ...call, func, args: [arg] };
-    // (annotated: the names bound first, then the annotated target from them, its annotation kept)
-    // (the call alone: its value shown still, where it is the cell's last line)
-    if (st._type !== "Assign") {
-      const load = (id: string) => ({ _type: "Name", id, ctx: { _type: "Load" }, ...pos });
-      const got = names.length === 1 ? load(names[0]) : { _type: "Tuple", elts: names.map(load), ctx: { _type: "Load" }, ...pos };
-      return [{ _type: "Assign", targets: [target], value, type_comment: null, ...pos }, { ...st, value: got }];
+// A Sage cell's calls of var() and function() that may name private names, `var('_x y')`: they would set the global _x,
+// shared by every cell.  Each is called as `__import__("_sage_expr")._cell_call("_cell_<id>", var, '_x y')`, which binds
+// the cell's own _x instead, when the call returns, as Sage binds it: so an assignment's targets, evaluated after its
+// value, can read it, and win over it.  Whether `var` is Sage's there is seen as it runs: a var bound by any cell is just
+// called.  In place, in pyparse's tree.  Returns the output names (`_`, `__`, `_3`) each call binds, for the visitor:
+// read after it they are the cell's own.
+function privateVars(tree: Node, id: string): Map<Node, string[]> {
+  const bound = new Map<Node, string[]>();
+  // (its names as written; null if some are only known as it runs)
+  const named = (args: any[]): string[] | null => {
+    const out: string[] = [];
+    for (const a of args) {
+      if (a._type === "Constant") { if (typeof a.value === "string") out.push(...a.value.split(/[\s,]+/).filter(Boolean)); }
+      else if (a._type === "List" || a._type === "Tuple") { const some = named(a.elts); if (!some) return null; out.push(...some); }
+      else return null;
     }
-    return [{ _type: "Assign", targets: [...st.targets, target], value, type_comment: null, ...pos }];
-  });
+    return out;
+  };
+  const walk = (node: any): void => {
+    if (Array.isArray(node)) { for (const x of node) walk(x); return; }
+    if (!node || typeof node !== "object" || typeof node._type !== "string") return;
+    for (const key of Object.keys(node)) if (key !== "_type") walk(node[key]);
+    if (node._type !== "Call" || node.func._type !== "Name" || (node.func.id !== "var" && node.func.id !== "function")) return;
+    const names = named([...node.args, ...node.keywords.filter((k: any) => k.arg === null || k.arg === "name").map((k: any) => k.value)]);
+    if (names && !names.some(isLocal)) return;
+    const { lineno, col_offset, end_lineno, end_col_offset } = node.func;
+    const pos = { lineno, col_offset, end_lineno, end_col_offset }, ctx = { _type: "Load" };
+    const str = (value: string) => ({ _type: "Constant", value, kind: null, ...pos });
+    const lib = { _type: "Call", func: { _type: "Name", id: "__import__", ctx, ...pos }, args: [str("_sage_expr")], keywords: [], ...pos };
+    node.args = [str("_cell_" + id), node.func, ...node.args];
+    node.func = { _type: "Attribute", value: lib, attr: "_cell_call", ctx, ...pos };
+    const outputs = (names ?? []).filter((n) => isLocal(n) && isOutputName(n));
+    if (outputs.length) bound.set(node, outputs);
+  };
+  walk(tree.body);
+  return bound;
 }
 
 // Whether a statement reads the name n (a Name loaded) before the call `call` in it returns, in Python's order of
@@ -1152,24 +1153,6 @@ function readBefore(st: Node, n: string, call: Node): boolean {
     return r !== undefined ? r : e === call ? false : undefined;
   };
   return walk(st) === true;
-}
-
-// The names a top-level statement binds itself (assignments, definitions, imports): enough to see a cell's own var
-// or function, from the statement that binds it on.
-function topBinds(st: Node): Set<string> {
-  const out = new Set<string>();
-  const target = (t: Node): void => {
-    if (!t) return;
-    if (t._type === "Name") out.add(t.id);
-    else if (t._type === "Tuple" || t._type === "List") t.elts.forEach(target);
-    else if (t._type === "Starred") target(t.value);
-  };
-  if (st._type === "Assign") st.targets.forEach(target);
-  else if ((st._type === "AnnAssign" && st.value) || st._type === "AugAssign") target(st.target);
-  else if (st._type === "FunctionDef" || st._type === "AsyncFunctionDef" || st._type === "ClassDef") out.add(st.name);
-  else if (st._type === "Import" || st._type === "ImportFrom") for (const a of st.names) out.add(a.asname ?? a.name.split(".")[0]);
-  else if (st._type === "For" || st._type === "AsyncFor") target(st.target);
-  return out;
 }
 
 // A Sage cell's module-level statements in the order they run (#5466): a compound statement (if, for, while, try,

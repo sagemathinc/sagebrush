@@ -276,15 +276,46 @@ test("a Python cell's forgotten name is not a MATLAB variable's _k_ spelling in 
   } finally { await interp.close(); }
 });
 
-test("Sage cells' private names from var() and function(): read in the cell, shown as its last line, each cell its own (#5576, #5577)", async () => {
-  const interp = await startInterpreter({ mode: "sage" });
-  try {
-    const out = new Map<string, string>(), shown = new Set<string>();
-    const code = ["a = var(['_u', '_v']); print(_u, _v)", "a = function('_foo'); print(a(2), _foo(2))", "var('_x')", "var(['_p', 'q'])", "print(q)", "function('_f _g'); print(_f(1) + _g(2))", "print(_u)"];
-    await runCells(interp, code.map((c, i) => ({ key: "c" + i, code: c })), { mode: "sage", seedOf: () => "0".repeat(64), timeoutMs: 20_000, onMessage: (k, m) => {
-      if (m.stream === "stdout") { out.set(k, (out.get(k) ?? "") + m.text); if (m.result) shown.add(k); }
-    } });
-    assert.deepEqual(code.map((_, i) => out.get("c" + i) ?? ""), ["_u _v\n", "_foo(2) _foo(2)\n", "_x\n", "(_p, q)\n", "q\n", "_f(1) + _g(2)\n", ""]);
-    assert.deepEqual([...shown], ["c2", "c3"]);
-  } finally { await interp.close(); }
+test("Sage cells' private names from var() and function(): the cell's own, bound as Sage binds them (#5576, #5577, #7616)", async () => {
+  const cases: [string, string][] = [
+    ["a = var(['_u', '_v']); print(_u, _v)", "_u _v\n"],
+    ["a = function('_foo'); print(a(2), _foo(2))", "_foo(2) _foo(2)\n"],
+    ["var('_x')", "_x\n"], ["var(['_p', 'q'])", "(_p, q)\n"], ["print(q)", "q\n"],
+    ["function('_f _g'); print(_f(1) + _g(2))", "_f(1) + _g(2)\n"],
+    ["print('_u' in globals(), '_foo' in globals())", "False False\n"],
+    // the user's targets win over the names bound
+    ["_u = var(['_u','_v']); print(_u)", "(_u, _v)\n"],
+    ["_j, _i = var(['_i','_j']); print(_i, _j)", "_j _i\n"],
+    ["_f = function('_f _g'); print(isinstance(_f, tuple))", "True\n"],
+    // and are evaluated after them
+    ["d = {}; d[_u] = var(['_u','_v']); print(d)", "{_u: (_u, _v)}\n"],
+    ["e1 = {}; e1[_f(1)] = function('_f'); print(len(e1))", "1\n"],
+    // a list of one name gives a tuple
+    ["a1 = var(['_u']); print(a1, _u)", "(_u,) _u\n"], ["b1, = var(['_w']); print(b1, _w)", "_w _w\n"],
+    ["c1: tuple = var(('_u',)); print(c1, _u)", "(_u,) _u\n"], ["print(var('_u,'), _u)", "(_u,) _u\n"],
+    // names known only as it runs, in blocks and in functions
+    ["if True:\n    var(['_u', '_v'])\n    print(_u, _v)", "_u _v\n"],
+    ["s1 = '_u'; a2 = var([s1, '_v']); print(_u, _v)", "_u _v\n"],
+    ["var('_t', n=2); print(_t0, _t1)", "_t0 _t1\n"],
+    ["def g1():\n    var('_z')\n    return _z\nprint(g1())", "_z\n"],
+    ["var('_'); print(_)", "_\n"],
+    ["for w in [['_a _b'], []]:\n    try: var(w)\n    except ValueError as err: print(err)", 'The name "_a _b" is not a valid Python identifier.\nYou need to specify the name of the new variable.\n'],
+    ["for kw in [dict(n=2), dict(latex_name='L')]:\n    try: var(['_u'], **kw)\n    except ValueError as err: print(err)", "cannot specify n for multiple symbol names\ncannot specify latex_name for multiple symbol names\n"],
+  ];
+  const run = async (codes: string[]) => {
+    const interp = await startInterpreter({ mode: "sage" });
+    try {
+      const out = new Map<string, string>();
+      await runCells(interp, codes.map((c, i) => ({ key: "c" + i, code: c })), { mode: "sage", seedOf: () => "0".repeat(64), timeoutMs: 20_000, onMessage: (k, m) => {
+        if (m.stream) out.set(k, (out.get(k) ?? "") + m.text);
+      } });
+      return codes.map((_, i) => out.get("c" + i) ?? "");
+    } finally { await interp.close(); }
+  };
+  const got = await run(cases.map(([code]) => code));
+  for (const [i, [code, text]] of cases.entries()) assert.equal(got[i], text, code);
+  // the user's own var, function or SR, in an earlier cell or in the same one
+  assert.deepEqual(await run(["SR = 3", "a = var(['_u','_v']); print(a, SR)"]), ["", "(_u, _v) 3\n"]);
+  assert.deepEqual(await run(["var = lambda names: 42", "function = lambda name: 43", "a = var(['_b','_c']); print(a)", "_a = 17; b = function('_a'); print(b, _a)"]), ["", "", "42\n", "43 17\n"]);
+  assert.deepEqual(await run(["(var := lambda names: 42)\na = var(['_x','_y']); print(a)"]), ["42\n"]);
 });
