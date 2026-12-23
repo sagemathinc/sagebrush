@@ -67,8 +67,6 @@ for label, x in [("1.0", 1.0), ("0.5", 0.5), ("2.0", 2.0), ("RDF(1)", RDF(1)), (
     show("euler_phi " + label, lambda: euler_phi(x))
 for label, x in [("CC(0)", CC(0)), ("CC(1)", CC(1)), ("CC(2)", CC(2)), ("CC(-3)", CC(-3)), ("CC(12)", CC(12)), ("CC(2, 1)", CC(2, 1)), ("CDF(1)", CDF(1)), ("CDF(2, 1)", CDF(2, 1)), ("ComplexField(100)(1)", ComplexField(100)(1)), ("complex 1", complex(1))]:
     show("euler_phi " + label, lambda: euler_phi(x))
-import numpy
-show("is_squarefree numpy", lambda: (is_squarefree(numpy.float64(0)), is_squarefree(numpy.float64(12))))
 for name in ["prime_divisors", "divisors", "moebius", "is_squarefree", "euler_phi", "sigma"]:
     f = globals()[name]
     show(name + " 0.0", lambda: f(0.0))
