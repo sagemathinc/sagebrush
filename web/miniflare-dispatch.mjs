@@ -18,6 +18,31 @@
 // "manual" or "error"), so that the answer is surely the host's own; the share suites read files that way.  When
 // Miniflare follows a redirect its answer says nothing of where it came from (no url, redirected false), so a followed
 // answer isn't checked: every way of looking past it here changed what a request does (Codex, #5695).
+//
+// And no folder is left behind.  Miniflare#dispose() starts deleting its folder, <tmp>/miniflare-<32 hex>, without
+// waiting for it, and takes back its own hook for the process's end; the tests here then call process.exit(), which cuts
+// the deletion off, so a passing run left up to 320 MB in /tmp.  Loading this module notes each such folder as its
+// deletion starts, and finishes the deletion when the process ends.
+
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname } from "node:path";
+
+const leaving = new Set();
+const rm = fs.promises.rm;
+fs.promises.rm = function (path, ...rest) {
+  if (typeof path === "string" && /^miniflare-[0-9a-f]{32}$/.test(basename(path)) && dirname(path) === tmpdir()) leaving.add(path);
+  return rm.call(this, path, ...rest);
+};
+process.on("exit", () => {
+  for (const path of leaving) {
+    try {
+      fs.rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch (e) {
+      console.error(`${path} is left behind: ${e.message}`);
+    }
+  }
+});
 
 export const CONTENT_HOST = /^(?:files|tightfiles|openfiles|run|render|p-[a-z2-7]{26})\./i;
 

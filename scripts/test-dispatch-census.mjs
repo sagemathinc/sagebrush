@@ -3,11 +3,12 @@
 // dispatch(), which reads the answer's body at once (master 576f0bf6's S4d: undici's
 // FinalizationRegistry cancels a body stream Miniflare shares, once the Response it dropped is
 // collected).  The name anywhere else in the repository's tracked code fails here, named.  And
-// dispatch() itself, on a fake Miniflare.
+// dispatch() itself, on a fake Miniflare, and the helper's cleanup of Miniflare's folder.
 //
 //   node scripts/test-dispatch-census.mjs
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
@@ -64,6 +65,30 @@ for (const k of KNOWN) ok(texts.has(k) && IMPORTS.test(texts.get(k)), `${k}: sca
 const found = calls(texts);
 ok(found.length === 0, `dispatchFetch is named only in ${HELPER} (${tracked.length} files): ` + (found.join(", ") || "none other"));
 ok(/\.dispatchFetch\(/.test(texts.get(HELPER) ?? ""), `${HELPER} itself calls dispatchFetch`);
+
+// ---- the folder a Miniflare leaves: its deletion, started but not waited for (as dispose() does), is finished when the
+// process ends, by process.exit() at once; no other folder is touched
+{
+  const tmp = mkdtempSync(join(tmpdir(), "sb-dispatch-"));
+  try {
+    const mine = join(tmp, "miniflare-" + "a".repeat(32)), others = ["miniflare-" + "b".repeat(32), "miniflare-notes", "else"].map((d) => join(tmp, d));
+    for (const d of [mine, ...others]) {
+      mkdirSync(join(d, "r2", "blobs"), { recursive: true });
+      for (let i = 0; i < 300; i++) writeFileSync(join(d, "r2", "blobs", String(i)), "x");
+    }
+    const run = `process.env.TMPDIR = ${JSON.stringify(tmp)};
+      await import(${JSON.stringify(new URL("../" + HELPER, import.meta.url).href)});
+      const fs = (await import("node:module")).createRequire(import.meta.url)("fs");
+      void fs.promises.rm(${JSON.stringify(mine)}, { recursive: true, force: true }).catch(() => {});
+      process.exit(3);`;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", run], { encoding: "utf8" });
+    ok(r.status === 3, "a process that deletes its Miniflare folder ends with its own exit code: " + r.status + " " + r.stderr);
+    ok(!existsSync(mine), "...and the folder is gone, though the process ended at once");
+    ok(others.every((d) => readdirSync(join(d, "r2", "blobs")).length === 300), "...and no other folder is touched");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
 
 // ---- dispatch() on a fake Miniflare (`m.dispatchFetch` answering what it is given)
 setFlagsFromString("--expose-gc");
