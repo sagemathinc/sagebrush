@@ -96,8 +96,9 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
 
 def attached_names(sess):
     """The attached packages, newest first and base last, as library() returns them."""
-    # (the packages only: an attached data frame, list or environment, searchpath.Database, isn't one)
-    return RVector("character", [n for n in sess.attached if isinstance(n, str)] + list(DEFAULT))
+    # (an attached data frame, list or environment, searchpath.Database, is one when its name says so, R 4.5.3)
+    return RVector("character", [n if isinstance(n, str) else n.name[8:] for n in sess.attached
+                                 if isinstance(n, str) or n.name.startswith("package:")] + list(DEFAULT))
 
 
 _LENGTH = "'package' must be of length 1"
@@ -281,7 +282,7 @@ def _suppress(sess, call, args):
 def suppress_startup(sess, call, args):
     # (an error or a warning in expr is under a call of R's own code: no call shown)
     return Callback(_suppress(sess, call, args), preserve_visibility=True, frame_call=PLAIN,
-                    frame_names=("suppressPackageStartupMessages", "withCallingHandlers"))
+                    frame_names=("suppressPackageStartupMessages", "withCallingHandlers"), depth=2)
 
 
 ENTRIES = {"library": library, "require": require, "suppressPackageStartupMessages": suppress_startup}

@@ -13,9 +13,13 @@ here, and A1.3's closures use the same matcher.  Two kinds, as R has them:
 The texts are R 4.5.3's (rill-tests/args/).  match() returns, for each actual
 argument in call order, the formal it matched, or None where it went to `...`;
 the evaluator evaluates nothing until it has that plan.
+
+A named empty argument, f(x = , 2), is matched by name like any other, but its
+formal stays open to position: 2 is x there (R 4.5.3).  An unnamed one, f(, 2),
+takes its place.  callfns.supplied() leaves out the empty ones another argument replaced.
 """
 
-from .eval import RError
+from .eval import EMPTY_DOT, RError
 from .values import MISSING
 
 DOTS = "..."
@@ -43,15 +47,6 @@ class Primitive:
         self.least = len(names) if least is None else least
         # (a primitive that takes its argument by position whatever its name, R 4.5.3: cumsum(z = 1) is 1)
         self.any_name = any_name
-
-
-def _deparse_args(call, idx, multiline):
-    """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them."""
-    from .fmt import deparse, deparse_call_line
-    from .values import Lang, sym
-    render = deparse if multiline else deparse_call_line
-    text = render(Lang(sym("f"), [call.args[i] for i in idx]))
-    return text[1:]
 
 
 def match(call, sig, name, multiline=False):
@@ -93,8 +88,8 @@ def match(call, sig, name, multiline=False):
                 raise RError('formal argument "%s" matched by multiple actual arguments' % hits[0], call)
             taken[hits[0]] = i
             plan[i] = hits[0]
-    # 3: position: unnamed actuals fill the unmatched formals before ...
-    free = [f for f in formals[:dots_at] if f not in taken]
+    # 3: position: unnamed actuals fill the formals before ... that are unmatched, or matched by an empty argument
+    free = [f for f in formals[:dots_at] if f not in taken or actuals[taken[f]][1] is MISSING or actuals[taken[f]][1] is EMPTY_DOT]
     unused = []
     for i, (an, v) in enumerate(actuals):
         if plan[i] is not None:
@@ -108,7 +103,8 @@ def match(call, sig, name, multiline=False):
             unused.append(i)
     if unused:
         word = "argument" if len(unused) == 1 else "arguments"
-        raise RError("unused %s %s" % (word, _deparse_args(call, unused, multiline)), call)
+        from .callfns import deparse_args
+        raise RError("unused %s %s" % (word, deparse_args(call, unused, multiline)), call)
     return plan
 
 
