@@ -45,3 +45,19 @@ for q in ([A([1, 2, 3]), A([1, 2])], [A([1, 2]), A([3, 4.5])], [A(3), A(4)], [1,
 for q in ([A([1, 2]), A([3, 4])], [A([1, 2]), A([3, 4.5])], [[A([1, 2])], [A([3, 4])]], [A([1, 2]), [3, 4]], [B(), B()]):
     show("twice %r" % (q,), lambda: twice(q))
 show("raises", lambda: np.array([Bad(), 1], dtype=object))
+
+
+class Refuses(Bad):
+    def __init__(self, *shape):
+        self.shape = shape
+
+    def __array__(self, dtype=None, copy=None):
+        raise NotImplementedError("not here")
+
+    def __iter__(self):
+        return iter([1, 2])
+
+
+for q in ([Refuses(2), 1], [Refuses(2), Refuses(2)]):
+    show("refuses", lambda: np.array(q, dtype=object))
+    show("refuses", lambda: kinds(q))

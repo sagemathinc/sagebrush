@@ -9551,6 +9551,8 @@ function ownArray(v: any, discovered: boolean): any {
     } catch (e) {
       if (!Obj.isinstance(e, T.NotImplementedError) && !(ways.indexOf(way) >= 2 && Obj.isinstance(e, T.AttributeError))) throw e;
       refused ??= e;
+      // (an object with no to_numpy, no pandas one: its own error)
+      if (Obj.getattr(v, "to_numpy", null) === null && way === ways[1]) throw refused;
     }
   }
   // (its elements are what the array would hold: never the item itself taken for one)
