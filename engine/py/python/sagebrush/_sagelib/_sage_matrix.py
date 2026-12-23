@@ -486,6 +486,8 @@ class Vector(list):
             return L * ~other
         if self._ring is not None and self._ring is _sa().SR:
             other = _ffmat()._sr_entry(other)
+            if type(other).__name__ == "FractionFieldElement" and not other.parent().characteristic():
+                other = _symbolic_entry(other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:
@@ -632,7 +634,7 @@ class Vector(list):
             sage: vector([1, 0, 0]).cross_product(vector([0, 1, 0]))
             (0, 0, 1)
         """
-        if _is_ffvector(other):
+        if _is_ffvector(other) or getattr(other, "_over_ring", False):
             return _ffmat()._vector_op(self, other, "cross")
         # (a list or vector is in memory already, its length checked before
         # it is read; another iterable is read boundedly)
@@ -710,7 +712,7 @@ class Vector(list):
             sage: vector([1, 2, 3]).dot_product(vector([4, 5, 6]))
             32
         """
-        if _is_ffvector(other):
+        if _is_ffvector(other) or getattr(other, "_over_ring", False):
             return _ffmat()._vector_op(self, other, "dot")
         if len(other) != len(self):
             raise ArithmeticError("degrees (%d and %d) must be the same" % (len(self), len(other)))

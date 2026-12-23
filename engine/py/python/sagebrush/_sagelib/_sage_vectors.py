@@ -2,7 +2,7 @@
 polynomial rings, loaded with the first one (a Vector knows them by
 _over_ring, so that no test for them loads this module)."""
 
-from _sage_matrix import Matrix, Vector, _F, _bounded_list, _inexact_parent, _is_ffvector, _sa
+from _sage_matrix import Matrix, Vector, _F, _bounded_list, _inexact_parent, _is_ffvector, _is_sr_scalar, _sa, _sr_operand, _symbolic_over
 
 
 def _series_entry(R, x):
@@ -123,6 +123,12 @@ def vector_op(u, v, op):
             raise ArithmeticError("degrees (%d and %d) must be the same" % (len(u), len(v)))
         _refuse(u, v, sym)
     a, b = (u, v) if getattr(u, "_over_ring", False) else (v, u)
+    if isinstance(a, FractionVector) and _sr_operand(b):
+        w = a._over_sr()
+        if w is not None:
+            u, v = (w, b) if a is u else (b, w)
+            return (u + v if op == "+" else u - v if op == "-" else u.cross_product(v) if op == "cross" else
+                    _symbolic_over(Vector(x * y for x, y in zip(u, v))) if op == "each" else u * v)
     try:
         P = _join(a._ring, b.base_ring())
         if type(P).__name__ == "_FractionField":
@@ -266,7 +272,7 @@ class _RingVector(Vector):
             z = P(0)
             v = [z + a for a in self]
             return ring_vector([sum(((z + b) * a if left else a * (z + b) for a, b in zip(v, r)), z) for r in lines()], P)
-        except TypeError:
+        except (TypeError, AttributeError):
             pass
         _refuse(*((M, self) if left else (self, M)), "*")
 
@@ -501,6 +507,35 @@ class FractionVector(_RingVector):
             out.append(y)
         list.__init__(self, out)
         self._ring = R
+
+    # (beside a symbolic expression or matrix, and in vector_op a symbolic vector: over SR, as Sage)
+    def _over_sr(self):
+        """This vector over SR; None in positive characteristic.
+
+        EXAMPLES::
+
+            sage: x = QQ['x'].gen(); v = vector([1/x, 1]); y = SR.var('y')
+            sage: v + vector(SR, [y, 1]), y*v, v/y, v*vector(SR, [y, 1]), matrix(SR, [[y, 1]])*v
+            ((y + 1/x, 2), (y/x, y), (1/(x*y), 1/y), y/x + 1, (y/x + 1))
+        """
+        from _sage_ffmat import _characteristic
+        return None if _characteristic(self._ring) else _symbolic_over(self)
+
+    def _by_matrix(self, M, lines, length, left):
+        v = self._over_sr() if _sr_operand(M) else None
+        if v is None:
+            return super()._by_matrix(M, lines, length, left)
+        return M * v if left else v * M
+
+    def _scaled(self, c, left):
+        v = self._over_sr() if _is_sr_scalar(c) else None
+        if v is None:
+            return super()._scaled(c, left)
+        return c * v if left else v * c
+
+    def __truediv__(self, other):
+        v = self._over_sr() if _is_sr_scalar(other) else None
+        return super().__truediv__(other) if v is None else v / other
 
     def denominator(self):
         """The least common multiple of the entries' denominators.
