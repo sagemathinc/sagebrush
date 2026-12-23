@@ -240,16 +240,6 @@
    "reason": "R's upper binomial tail underflows, with warnings: log P(X > 9989) is -998.57 and log P(X > 9990) -1003.28 (mpmath), so the quantile of -1000 is 9990 (Rill's), not 9980",
    "sha256": "e65ef12003a5ba6653ce2fc4d1f600aa1850132a1872c4e6dc28a5c891f01b6d"
   },
-  "rill-tests/distributions/test_3.R#dist3-68": {
-   "class": "r-inexact",
-   "reason": "R's pbinom(902335, 1e6, .9) is 0x1.fffffffffffe6p-1, 1 ulp below exact ...fe7 (Rill's), R's quantile one step up",
-   "sha256": "89665abb92518d7b29e6a17b646b1a1f540ae1dbdeabc8d648a1d51ae0e4df12"
-  },
-  "rill-tests/distributions/test_3.R#dist3-69": {
-   "class": "r-inexact",
-   "reason": "R's upper pbinom(496031, 1e6, .5) is 0x1.ffffffffffff6p-1, 1 ulp below exact ...ff7 (Rill's, equal to p), R stops two steps lower",
-   "sha256": "f3f2214ed74bf6f519b9ef0a9f5d23542eb59c6d151d4494c1f047bf32f88652"
-  },
   "rill-tests/distributions/test_3.R#dist3-70": {
    "class": "r-inexact",
    "reason": "R's upper ppois(0, 1e-300) is 0x1.56e1fc2f8f3e8p-997, 143 ulps above exact ...359 (Rill's), R's quantile one step up",
