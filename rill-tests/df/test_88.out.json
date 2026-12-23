@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "within-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "within-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "within-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "within-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "within-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"row.names\" \"names\"     \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "within-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"row.names\" \"names\"     \"class\"    \n"
+  },
+  {
+   "id": "within-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "within-8",
+   "status": 1,
+   "stderr": "Error: arguments imply differing number of rows: 2, 0\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "within-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "within-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "within-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n"
+  },
+  {
+   "id": "within-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"row.names\" \"names\"     \"class\"    \n"
+  },
+  {
+   "id": "within-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"class\"     \"row.names\"\n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n[1] \"names\"     \"row.names\" \"class\"    \n"
+  }
+ ],
+ "file": "rill-tests/df/test_88.R",
+ "format": "rill-out",
+ "v": 1
+}
