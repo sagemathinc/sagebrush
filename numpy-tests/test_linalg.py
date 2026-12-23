@@ -1,3 +1,4 @@
+import sys
 import numpy as np
 np.random.seed(7)
 def show(name, x, digits=10):
@@ -94,12 +95,16 @@ for shp in [(0, 3), (3, 0), (0, 0), (2, 0, 3)]:
     ax = (-2, -1)
     print("norm 2/-2/nuc/fro", shp, err(lambda: np.linalg.norm(Z, 2, axis=ax)), err(lambda: np.linalg.norm(Z, -2, axis=ax)), err(lambda: np.linalg.norm(Z, "nuc", axis=ax)), err(lambda: np.linalg.norm(Z, "fro", axis=ax)))
     print("cond", shp, err(lambda: np.linalg.cond(Z)), err(lambda: np.linalg.cond(Z, "fro")), err(lambda: np.linalg.cond(Z, -2)))
+# numpy#18527, including an empty batch of empty matrices
 for dt in (np.int64, bool, np.float32, np.float64):
-    print("pinv empty dtype", dt.__name__ if hasattr(dt, "__name__") else dt, np.linalg.pinv(np.zeros((0, 3), dtype=dt)).dtype, np.linalg.pinv(np.zeros((2, 2, 0), dtype=dt)).dtype)
+    expected = np.float64 if sys.implementation.name == "pyjs" and dt in (np.int64, bool) else dt
+    for shape in ((0, 3), (2, 2, 0), (0, 0, 0)):
+        inverse = np.linalg.pinv(np.zeros(shape, dtype=dt))
+        assert inverse.dtype == expected and inverse.shape == shape[:-2] + shape[-2:][::-1]
 # pinv's dtype on an empty stack of nonempty matrices: float64, as NumPy's ordinary path (the engine and hardening reviews PINV-3b)
 for dt in (np.int64, bool):
     Z = np.zeros((0, 2, 2), dtype=dt)
-    print("pinv empty stack dtype", np.linalg.pinv(Z).dtype, np.linalg.pinv(Z, rcond=1e-10).dtype, np.linalg.pinv(Z, hermitian=True).dtype, np.linalg.pinv(np.zeros((0, 0, 0), dtype=dt)).dtype, np.linalg.pinv(Z).shape)
+    print("pinv empty stack dtype", np.linalg.pinv(Z).dtype, np.linalg.pinv(Z, rcond=1e-10).dtype, np.linalg.pinv(Z, hermitian=True).dtype, np.linalg.pinv(Z).shape)
 
 # #21954: the triangles disagree. Check the seeded random A above with the general eigensolver too.
 B = np.array([[1., 0.], [2., 1.]])

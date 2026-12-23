@@ -124,7 +124,7 @@ def _string_us(v):
     reads holds, _never_a_time, and has no digits on both sides of a date
     or time separator; a D/M/YYYY whose day can't be a month is
     read day first, a YYYY/MM/DD as ISO).  Any other string Sagebrush
-    doesn't read ("Jan 1 2024", "2024-01", "2024Q1", "12 a.m.", "1hour",
+    doesn't read ("Jan 1 2024", "2024Q1", "12 a.m.", "1hour",
     "today") is its NotImplementedError: pandas may read it, and counting
     it as no time would silently match nothing."""
     import re
@@ -1324,6 +1324,7 @@ class Series(object):
     def __setitem__(self, key, value):
         key, value = unzero(key), unzero(value)
         if X.is_scalar_key(key):
+            X.refuse_bool_setter(self._pd_index, key)
             self._pd_set_labels(key, value)
             return
         if not isinstance(key, slice) and X.is_bool_key(key):
@@ -1333,6 +1334,13 @@ class Series(object):
         self._pd_set_positions(positions, value)
 
     def _pd_set_labels(self, key, value, align=False):
+        if isinstance(key, (int, float, np.integer, np.floating)) and key in (0, 1) and \
+                not isinstance(self._pd_index, RangeIndex) and self._pd_index.dtype == "bool" and bool(key) in self._pd_index:
+            # (set by 1, a bool index's True is found; where it has none, or repeats a label, 1 is a new label)
+            if not self._pd_index.is_unique and not isinstance(key, (bool, np.bool_)):
+                self._pd_enlarge(key, value)
+                return
+            key = bool(key)
         try:
             positions, scalar = X.loc_positions(self._pd_index, key)
         except KeyError:
@@ -1431,23 +1439,8 @@ class Series(object):
             refuse_complex([value])
         # (an empty Series takes the value's own dtype where its dtype can't hold it: enlarge_empty)
         col, warn = (enlarge_column if len(self) else enlarge_empty)(self._pd_col, value, False)
-        datetime_label = False
-        if isinstance(self._pd_index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
-            from ._pd_datetime import Timestamp
-            try:
-                parsed = Timestamp(label)
-                # Padded NaT tokens are literal labels, unlike padded date strings or the empty token.
-                if parsed is not NaT or label == label.strip():
-                    label = parsed
-                    datetime_label = True
-            except (TypeError, ValueError):
-                pass
         self._pd_col = col
-        if datetime_label:
-            # (a date string on a DatetimeIndex is a Timestamp label, the index still datetime64)
-            self._pd_index = Index(column_from(self._pd_index.tolist() + [label], DT), name=self._pd_index.name)
-        else:
-            self._pd_index = appended(self._pd_index, label, "insert")
+        self._pd_index = appended(self._pd_index, label, "insert")
         if warn:
             enlarge_warn(str(dtype_object(old)), warn)
 
@@ -1532,18 +1525,20 @@ class Series(object):
         value = unzero(value)
         if value is RS.NO_VALUE:
             raise TypeError("NDFrame.fillna() missing 1 required positional argument: 'value'")
-        inplace = inplace_given(inplace, "Series.fillna")
+        inplace = RS.fill_inplace(inplace)
         if axis not in (None, 0, "index", "rows") or limit is not None:
             raise _unsupported("Series.fillna(axis=, limit=)")
         if isinstance(value, dict):
-            col = RS.fill_mapped(self._pd_col, self._pd_index.tolist(), value)
+            col = RS.fill_mapped(self._pd_col, self._pd_index, value, inplace)
         elif value is not None and not _is_scalar(value):
             raise _unsupported("Series.fillna(a %s)" % type(value).__name__)
         else:
-            col = RS.fill_column(self._pd_col, value)
+            col = RS.fill_column(self._pd_col, value, inplace)
         if inplace:
+            if not isinstance(value, dict):
+                RS.check_filled([self._pd_col], [col], value)
             self._pd_col = col
-            return None
+            return self
         return Series._pd_new(col, self._pd_index.copy(), self._pd_name)
 
     def rename(self, index=None, *, axis=None, copy=None, inplace=_INPLACE, level=None, errors="ignore"):
@@ -1833,7 +1828,7 @@ class Series(object):
     def to_string(self, *args, **kwargs):
         if args or kwargs:
             raise _unsupported("Series.to_string arguments")
-        return _pd_repr.series_repr(self)
+        return _pd_repr.series_repr(self, whole=True)
 
 
 def _check_name(name, cls):
@@ -2328,7 +2323,7 @@ def aligned(value, labels):
     if isinstance(src, DatetimeIndex) and not isinstance(labels, DatetimeIndex) and labels.dtype is STR:
         # (pandas' reindex first parses string labels as dates on a DatetimeIndex: all of them or none (' ' none), a
         # missing one NaT, so it takes the value at NaT; s[mask] = value joins without parsing, _mask_aligned.  A
-        # date format Sagebrush doesn't parse ('2024-01', '2024/01/01') stays refused (DatetimeIndex's
+        # date format Sagebrush doesn't parse ('2024/01/01') stays refused (DatetimeIndex's
         # NotImplementedError), never looked up as a string)
         if not any(_reads_nat_alone(v) for v in labels.tolist()):
             try:
@@ -2537,12 +2532,13 @@ class _SeriesLoc(object):
     def __getitem__(self, key):
         key = unzero(key)
         s = self._pd_obj
-        return s._pd_select(*X.loc_positions(s._pd_index, key))
+        return s._pd_select(*X.loc_positions(s._pd_index, key, True))
 
     def __setitem__(self, key, value):
         key, value = unzero(key), unzero(value)
         s = self._pd_obj
         if X.is_scalar_key(key):
+            X.refuse_bool_setter(s._pd_index, key)
             s._pd_set_labels(key, value, align=True)
             return
         positions, scalar = X.loc_positions(s._pd_index, key)

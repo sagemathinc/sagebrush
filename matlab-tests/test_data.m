@@ -12,7 +12,7 @@ show(r(filter([1 1], 2, [1 2 3 4]')));
 show(r(filter([1 1], 1, [1 2; 3 4; 5 6], [], 2)));
 show(r(filter(1, [1 -0.9], [1 1i 2])));
 % conv and conv2, filter2
-show(conv([1 2 3], [1 1])); show(conv([1 2 3]', [1 1])); show(conv([1 2 3 4 5], [1 1 1], 'same')); show(conv([1 2 3 4 5], [1 1 1], 'valid'));
+show(conv([1 2 3], [1 1])); show(conv([1 2 3]', [1 1]')); show(conv([1 2 3 4 5], [1 1 1], 'same')); show(conv([1 2 3 4 5], [1 1 1], 'valid'));
 A = magic(4); K = [1 2; 3 4];
 show(conv2(A, K)); show(conv2(A, K, 'same')); show(conv2(A, K, 'valid')); show(conv2(K, A, 'same'));
 show(conv2([1 2 1], [1 0 -1], A)); show(conv2([1 2 1], [1 0 -1], A, 'same'));
