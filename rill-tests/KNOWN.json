@@ -305,6 +305,16 @@
    "reason": "an exact fit: the residuals are 0, R has rounding noise whose squares overflow (documented deviation, design/rill.md section 14)",
    "sha256": "b1f63a4b21b5ffb4f6e1f1c8b3e45468b4a09991c438a3a17d5920724660383d"
   },
+  "rill-tests/lm/test_6.R#lm-qr-noise-r-minus": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: R's sign there is that of its rounding error, Rill's is always the same (design/rill.md)",
+   "sha256": "7df15cf0daa29999b64aa366acc94f92c7cab6b602498568338f11db128fe72f"
+  },
+  "rill-tests/lm/test_6.R#lm-qr-noise-dummy-r-minus": {
+   "class": "r-inexact",
+   "reason": "lm(): an element that decides a sign is 0 on paper: R's sign there is that of its rounding error, Rill's is always the same (design/rill.md)",
+   "sha256": "3bb712b7260326c46e8a5c99ff99274d4ffa70fd89de23b77e1fab9e9bf2df89"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
