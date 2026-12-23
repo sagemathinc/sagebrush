@@ -1186,25 +1186,32 @@ fn newton_root(a: &UBig, k: u32, start: UBig) -> (UBig, usize) {
     }
 }
 
-/// The k-th root of a, rounded down, and how many Newton steps it took.
+/// The k-th root of a, rounded down, and how many square roots and Newton
+/// steps it took.
 ///
 /// The start is just above the root.  Below a small root it would cost many
 /// steps: for k = 437 and the root 7.86, the step from 7 goes up by about
 /// (7.86/7)^436 / 437, and then comes down by a factor 1 - 1/k a step.
 fn nth_root(mut a: UBig, mut k: u32) -> (UBig, usize) {
-    // (square roots are the fastest, and rounding down between them loses
-    // nothing: r^(2j) <= a exactly when r^j <= floor(sqrt(a)))
-    while k % 2 == 0 && a.bit_len() > 1 {
-        a = a.sqrt();
-        k /= 2;
-    }
-    let bits = a.bit_len();
-    if k == 1 || bits <= 1 {
+    if a.bit_len() <= 1 {
         return (a, 0);
     }
-    if k as usize >= bits {
-        return (UBig::ONE, 0); // a < 2^bits <= 2^k
+    if k as usize >= a.bit_len() {
+        return (UBig::ONE, 0); // a < 2^bits <= 2^k: no square root of a long a first
     }
+    // (square roots are the fastest, and rounding down between them loses
+    // nothing: r^(2j) <= a exactly when r^j <= floor(sqrt(a)); k stays below
+    // the number of bits, which is halved and rounded up)
+    let mut roots = 0;
+    while k % 2 == 0 {
+        a = a.sqrt();
+        k /= 2;
+        roots += 1;
+    }
+    if k == 1 {
+        return (a, roots);
+    }
+    let bits = a.bit_len();
     // a^(1/k) = 2^whole (1 + m / 2^52), to about bits / k 2^-52
     let shift = bits.saturating_sub(64);
     let top = u64::try_from(&a >> shift).expect("at most 64 bits") as f64;
@@ -1213,7 +1220,8 @@ fn nth_root(mut a: UBig, mut k: u32) -> (UBig, usize) {
     let m = (((lg - whole).exp2() * (1u64 << 52) as f64) as u64).clamp(1 << 52, 1 << 53);
     let (whole, m) = (whole as usize, m + (m >> 30) + 1);
     let start = if whole < 52 { UBig::from((m >> (52 - whole)) + 1) } else { UBig::from(m) << (whole - 52) };
-    newton_root(&a, k, start)
+    let (r, steps) = newton_root(&a, k, start);
+    (r, roots + steps)
 }
 
 impl num_integer::Roots for BigInt {
@@ -1580,8 +1588,10 @@ mod nth_root_tests {
         let (r, steps) = nth_root(a.clone(), k);
         assert!(r.pow(k as usize) <= *a, "root {k} of {a} is not {r}, but less");
         assert!((&r + UBig::ONE).pow(k as usize) > *a, "root {k} of {a} is not {r}, but more");
-        // (about 30 good bits at the start, twice as many after each step)
-        let bound = 4 + (r.bit_len() / 24 + 1).ilog2() as usize;
+        // no work at all when the length of a gives the root; else a square
+        // root for each factor 2 of k, and Newton steps (about 30 good bits
+        // at the start, twice as many after each step)
+        let bound = if k as usize >= a.bit_len() { 0 } else { 4 + (r.bit_len() / 24 + 1).ilog2() as usize + k.trailing_zeros() as usize };
         assert!(steps <= bound, "root {k} of a {} bit number: {steps} steps, not {bound}", a.bit_len());
         r
     }
@@ -1638,6 +1648,21 @@ mod nth_root_tests {
                 assert_eq!(check(&a, k), r);
                 assert_eq!(check(&(&a + UBig::ONE), k), r);
                 assert_eq!(check(&(&a - UBig::ONE), k), &r - UBig::ONE);
+            }
+        }
+    }
+
+    // An even degree must not take square roots of a long number whose root is 1.
+    #[test]
+    fn degrees_about_the_length() {
+        for bits in [2usize, 3, 63, 64, 65, 128, 4096, 1 << 20] {
+            for a in [(UBig::ONE << bits) - UBig::ONE, UBig::ONE << (bits - 1)] {
+                for k in (bits as u32 - 1).max(1)..bits as u32 + 3 {
+                    check(&a, k);
+                }
+                for k in [2 * bits as u32, 1 << 31, u32::MAX] {
+                    assert_eq!(nth_root(a.clone(), k), (UBig::ONE, 0));
+                }
             }
         }
     }
