@@ -71,6 +71,8 @@ test("notebook: a cell with a common leading indent runs; its errors are at the 
   assert.equal((await run("\n  print(x)\n\n  print(x + 2)\n")).out, "1\n3\n");
   // (magics and help after the indent is removed: a cell magic's lines too)
   assert.equal((await run("  %%time\n  z = 3\n  print(z)")).out.split("\n")[0], "3");
+  // (run_cell_magic's body, its last line only spaces: the value is still the expression's)
+  assert.equal((await run("print(repr(get_ipython().run_cell_magic('time', '', '1+1\\n   ')))")).out.trim().split("\n").at(-1), "2");
   // (a mixed cell keeps its error, as IPython's)
   assert.deepEqual([(await run("  x = 1\ny = 2")).ename, (await run("  x = 1\ny = 2")).evalue], ["IndentationError", "unexpected indent (<cell>, line 1)"]);
   assert.deepEqual([(await run("  x=1\n   y=2")).ename, (await run("  x=1\n   y=2")).evalue], ["IndentationError", "unexpected indent (<cell>, line 2)"]);

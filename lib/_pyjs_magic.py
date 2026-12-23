@@ -213,7 +213,8 @@ class API:
 def _compile_either(code, name):
     """(code object, whether it is an expression)"""
     try:
-        return compile(code, name, "eval"), True
+        # (eval mode adds no newline: a last line of only spaces would be an unexpected indent)
+        return compile(code + "\n", name, "eval"), True
     except SyntaxError:
         return compile(code, name, "exec"), False
 
