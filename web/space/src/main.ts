@@ -847,6 +847,8 @@ function display(doc, room = directory) {
 // (`opts.room`: a room being entered or left (rooms.js below): Back's history is kept, and `opts.P` gives the places
 //  the space had, so a room left is as it was)
 async function load(name, data = null, again = false, opts: { room?: boolean; edit?: boolean; write?: WriteSpace; P?: Float64Array | null } = {}) {
+  // (why an object wasn't entered stays said when the space is written again)
+  const refused = again && !opts.edit && refusal !== null && ui.status.textContent === refusal;
   ui.status.textContent = "loading " + name + "…";
   let next = checkSpace(data ?? JSON.parse(await readText(sameSite(name, { space: true }))));
   const opening = !opts.edit && !opts.room;
@@ -880,6 +882,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   if (view && tour && tour.space === space) refreshTour(next);
   if (runAll) runAll.stop = true;
   if (!opts.edit || runningNode?.kind !== "math") runAbort?.abort();
+  const running = opts.edit && runningNode?.kind === "math" ? runningNode : null;
   layers?.close();
   if (!opts.edit) {
     math?.close();
@@ -893,6 +896,8 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   space = { ...next, nodes: next.nodes.map((n) => ({ ...n })) };
   if (tour?.space === next) tour.space = space;
   const nodes = space.nodes, index = new Map(nodes.map((n, i) => [n.id, i]));
+  // (a math object's run goes on through an edit: it is the object drawn anew that is running)
+  if (running && runningNode === running) runningNode = nodes.find((n) => n.id === running.id) ?? running;
   for (const nd of nodes) {
     const p = preset(nd);
     if (p) { nd.text ??= p.text; nd.lang ??= p.lang; }
@@ -1000,7 +1005,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   renderTours();
   document.title = (space.title ?? name) + " · 3D view";
   crumbs();
-  ui.status.textContent = `${nodes.length} objects, ${pairs.length} links · ${r3.laid ? "laid out in " + Math.round(performance.now() - t0) + " ms" : "at their saved places"}`;
+  ui.status.textContent = refused ? refusal : `${nodes.length} objects, ${pairs.length} links · ${r3.laid ? "laid out in " + Math.round(performance.now() - t0) + " ms" : "at their saved places"}`;
   if (!view || selected === null) closeOverlay();
   else if (!ui.overlay.hidden) showOverlay(nodes.find((n) => n.id === selected));
   chatButton.disabled = false;
@@ -1685,6 +1690,8 @@ async function loadResolvers() {
 const fetched = new Map();
 // (the text each object had before: Back puts it back, or a folder whose files were opened could pass the limits)
 const excerpts = new WeakMap<object, { short: unknown; full: string }>();
+// (and the whole texts by their `src`: searched still, once Back put the short one back, while it is the same)
+const whole = new Map<string, { short: unknown; full: string }>();
 async function fullText(nd) {
   if (!nd.src || nd._full) return String(nd.text ?? "");
   const src = String(nd.src), mine = src.startsWith("workspace:");
@@ -1694,7 +1701,9 @@ async function fullText(nd) {
   try { text = await fetched.get(key); } catch (e) { fetched.delete(key); throw e; }
   // (asked for twice, by two clicks say: the first answer put it there)
   if (nd._full) return String(nd.text ?? "");
-  excerpts.set(nd, { short: nd.text, full: text });
+  const both = { short: nd.text, full: text };
+  excerpts.set(nd, both);
+  whole.set(src, both);
   nd.text = text; nd._full = true;
   const o = objects[space.nodes.indexOf(nd)];
   if (o) { for (const t of o.userData.tex) t?.dispose(); o.userData.tex = []; o.userData.level = -1; }
@@ -1759,6 +1768,7 @@ async function roomFor(nd, k) {
   if (space.tree) r.tree = space.tree;
   return r;
 }
+let refusal: string | null = null; // (why an object wasn't entered: said until something else is, load)
 async function enterRoom(nd, direct = false) {
   const k = enterKind(nd);
   if (!k || entering || editing.active || editing.loading || editing.saving) return false;
@@ -1794,7 +1804,7 @@ async function enterRoom(nd, direct = false) {
       if (k2 >= 0) history.length = k2;
       try { await load(spaceName, from, false, { room: true, P }); } catch {}
     }
-    ui.status.textContent = "couldn't enter " + shortTitle(nd) + ": " + (e?.message ?? e);
+    ui.status.textContent = refusal = "couldn't enter " + shortTitle(nd) + ": " + (e?.message ?? e);
     return false;
   } finally {
     entering = false;
@@ -1913,6 +1923,7 @@ function mountRunner(nd) {
       }
       if (modeChanged) nd.mode = ed.lang = mode.value;
       else nd.code = ed.value;
+      unindexed = true;
       clearOutput(nd);
       math.edited(nd);
     }
@@ -1946,6 +1957,7 @@ function mountRunner(nd) {
     if (!scopes.length && editing.code(i, nd, modeChanged) === false) return false;
     if (!scopes.length && i < 0) space.textures = editing.document.textures;
     if (runningNode === nd) runAbort?.abort();
+    unindexed = true;
     layers.cancel(nd, "Earlier output · Run to update");
     if (objects[i]?.userData.plot) setPlot(objects[i], null);
     clearOutput(nd);
@@ -1970,6 +1982,13 @@ function mountRunner(nd) {
 // Running an object's code: its output, figure and 3D plot kept on it, its face drawn again, and the overlay (when it
 // shows this object) following along. The overlay's Run and Run all both come here.
 let runningNode = null, runAbort: AbortController | null = null;
+// (a math object's own run that goes on while Run all runs another)
+let refining: AbortController | null = null;
+function stopRuns() {
+  runAbort?.abort();
+  refining?.abort();
+  refining = null;
+}
 const shownRunner = (nd) => (!ui.overlay.hidden && drawerNode === nd && ui.overlay.querySelector<HTMLElement>(".runbar") ? ui.overlay : null);
 function runState(nd, text, busy) {
   const box = shownRunner(nd);
@@ -1982,12 +2001,17 @@ function runState(nd, text, busy) {
   use.disabled = busy;
   use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
-async function runNode(nd) {
+async function runNode(nd, all = false) {
   const mode = language(nd);
   const t0 = performance.now();
   const current = layers, text = String(nd.text ?? "");
-  // (Run all, reaching a math object its own Run is refining: that run goes on, and its end is the answer (compute))
-  if (nd.kind !== "math" || runningNode !== nd) runAbort?.abort();
+  // (a math object its own Run is refining goes on through Run all, which joins it there: its end is the answer
+  //  (compute))
+  if (runningNode !== nd || nd.kind !== "math") {
+    if (!all) stopRuns();
+    else if (runningNode?.kind === "math") refining = runAbort;
+    else runAbort?.abort();
+  }
   runningNode = nd;
   const abort = runAbort = new AbortController();
   if (nd.kind === "math") {
@@ -2048,7 +2072,7 @@ async function runNode(nd) {
 // the button stops it
 let runAll = null;
 ui.runall.onclick = async () => {
-  if (runAll) { runAll.stop = true; runAbort?.abort(); return; }
+  if (runAll) { runAll.stop = true; stopRuns(); return; }
   if (!space) return;
   const todo = space.nodes.filter(runnable);
   if (!todo.length) { ui.status.textContent = "nothing here has code to run"; return; }
@@ -2059,7 +2083,7 @@ ui.runall.onclick = async () => {
     if (runAll.stop) break;
     btn.textContent = `Stop (${i + 1} of ${todo.length})`;
     ui.status.textContent = `running ${i + 1} of ${todo.length}: ${nd.title}`;
-    const r = await runNode(nd);
+    const r = await runNode(nd, true);
     // (the one Stop interrupted is stopped, not failed)
     if (runAll.stop) break;
     if ("failed" in r && r.failed) { failed++; break; }
@@ -2640,23 +2664,28 @@ function goToFloor(p) {
 }
 
 // ---------------------------------------------------------------- search: full text, click to fly there
-let docs = [];
-// (a math object's program is its `code`)
-const programOf = (n) => (n.kind === "math" ? String(n.code ?? "") : "");
+let docs = [], unindexed = true; // (unindexed: a program was edited since)
+// (an object's texts: its own, the whole file's when that was read, a math object's program (its `code`))
+const wholeOf = (n) => { const w = n._full ? null : whole.get(String(n.src ?? "")); return w && w.short === n.text ? w.full : null; };
+const textsOf = (n) => [n.text, wholeOf(n), n.kind === "math" ? n.code : null].filter((t) => t != null).map(String);
 function buildIndex() {
-  docs = space.nodes.map((n, i) => ({ i, title: (n.title ?? "").toLowerCase(), all: [n.title, n.summary, n.text, programOf(n), n.output, n.group].join("\n").toLowerCase() }));
+  unindexed = true;
   search();
 }
 function search() {
   const q = ui.q.value.trim().toLowerCase();
   const ul = ui.results;
   if (!q || !space) { ul.innerHTML = ""; return; }
+  if (unindexed) {
+    docs = space.nodes.map((n, i) => ({ i, title: (n.title ?? "").toLowerCase(), all: [n.title, n.summary, ...textsOf(n), n.output, n.group].join("\n").toLowerCase() }));
+    unindexed = false;
+  }
   const words = q.split(/\s+/);
   const hits = docs.filter((d) => words.every((w) => d.all.includes(w)))
     .map((d) => ({ ...d, score: words.reduce((s, w) => s + (d.title.includes(w) ? 10 : 0) + (d.all.split(w).length - 1), 0) }))
     .sort((a, b) => b.score - a.score).slice(0, 60);
   ul.innerHTML = hits.map((h) => {
-    const nd = space.nodes[h.i], text = [nd.text, programOf(nd)].map((t) => String(t ?? "")).find((t) => t.toLowerCase().includes(words[0])) ?? "";
+    const nd = space.nodes[h.i], text = textsOf(nd).find((t) => t.toLowerCase().includes(words[0])) ?? "";
     const k = text.toLowerCase().indexOf(words[0]);
     const snip = k >= 0 ? text.slice(Math.max(0, k - 30), k + 60).replace(/\s+/g, " ") : "";
     return `<li data-i="${h.i}"><b>${esc(nd.title)}</b><span>${esc(snip)}</span></li>`;
@@ -2930,7 +2959,6 @@ addEventListener("pagehide", stopAgent);
 function embed() {
   root.classList.add("embed");
   let current = null, opening = null;
-  let refused: string | null = null; // (why the notebook to enter wasn't: said until something else is)
   addEventListener("message", (e) => {
     const m = e.data;
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
@@ -2945,12 +2973,9 @@ function embed() {
     // (the lengths pass may finish during the notebook read. Keep the latest tree for Back without
     //  replacing the folder enterRoom is reading from. A different space supersedes this opening.)
     if (again && opening) { opening.refresh = m.space; return; }
-    if (!again) refused = null;
     if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; }
     current = name;
-    const kept = refused !== null && ui.status.textContent === refused ? refused : null;
     load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(async () => {
-      if (kept !== null) ui.status.textContent = kept;
       if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
       // (enter: a file of the tree whose room is entered at once, the first time the space is sent (a notebook's
       //  Open in 3D); Back then leads out to its folder)
@@ -2958,12 +2983,10 @@ function embed() {
         const nd = space?.nodes?.find((n) => n.kind === "file" && n.path === m.enter);
         if (!nd) { ui.status.textContent = "couldn't find " + m.enter + " in this folder"; return; }
         const pending = opening = { refresh: null };
-        const entered = await enterRoom(nd, true), why = ui.status.textContent;
+        await enterRoom(nd, true);
         if (opening !== pending) return;
         opening = null;
         if (pending.refresh) await load(name, pending.refresh, true);
-        // (why it wasn't entered stays said)
-        if (!entered) ui.status.textContent = refused = why;
       }
     }).catch(fail);
   }

@@ -332,10 +332,39 @@ ok(await until('created === before + 1 && /refining/.test(state())', 10000), "it
 await ev('click("runall")');
 ok(await until('q("[data-c=runall]").textContent === "Run all"', 30000) && await ev('q("[data-c=status]").textContent === "ran 1 of 1" && created === before + 1'),
   "Run all waits for that too", await ev('[q("[data-c=status]").textContent, created - before]'));
+// ... also after the space was drawn anew, and when it comes later in the order: it goes on meanwhile
+const sleepy = { ...py, code: "import time\nif plot_points > 10: time.sleep(3)\n" + py.code };
+for (const how of ["redrawn", "later"]) {
+  await ev("window.before = created");
+  if (how === "later") await ev(`space3d.load(${JSON.stringify({ ...space(), nodes: [{ ...py, id: "first", title: "Plane", resolution: 5, position: [-3, 0, 2] }, { ...py, id: "second", title: "Plane 2", resolution: 6, position: [-6, 0, 2] }, { ...sleepy, resolution: 36 }] })}, "Surfaces")`);
+  else await load({ ...sleepy, resolution: 35 });
+  await ev('space3d.select("m")');
+  await ev('q(".run").click()');
+  ok(await until('created === before + 1 && /refining/.test(state())', 10000), "its own Run is refining", await ev("[state(), created - before]"));
+  if (how === "redrawn") await ev(addNote.replace("space3d.space.nodes[0].id", '"m"'));
+  await ev('window.said = []; window.saying = setInterval(() => { if (said.at(-1) !== state()) said.push(state()); }, 5); click("runall")');
+  ok(await until('q("[data-c=runall]").textContent === "Run all"', 30000) && await ev(`clearInterval(saying), q("[data-c=status]").textContent === ${JSON.stringify(how === "later" ? "ran 3 of 3" : "ran 1 of 1")} && created === before + ${how === "later" ? 3 : 1} && !said.includes("Stopped")`),
+    how === "later" ? "Run all runs two others first, and it goes on" : "Run all waits for it after a note was added", await ev('[q("[data-c=status]").textContent, created - before, said]'));
+}
+// ... and Stop, before Run all came to it, ends it too
+await ev("window.before = created");
+await ev(`space3d.load(${JSON.stringify({ ...space(), nodes: [{ ...sleepy, id: "first", title: "Plane", resolution: 34, position: [-3, 0, 2] }, { ...sleepy, resolution: 33 }] })}, "Surfaces")`);
+await ev('space3d.select("m")');
+await ev('q(".run").click()');
+ok(await until('created === before + 1 && /refining/.test(state())', 10000), "its own Run is refining");
+await ev('click("runall")');
+ok(await until("created === before + 2", 5000), "Run all runs the first");
+await ev('click("runall")');
+ok(await until('state() === "Stopped" && closedJobs === created && q("[data-c=runall]").textContent === "Run all"', 1500), "Stop ends both", await ev('[state(), created - before, q("[data-c=status]").textContent]'));
 // A math object's program is searched, as other objects' code is.
 await load(py);
 await ev('(() => { const s = space3d.space.nodes.length && q("[data-c=q]"); s.value = "LAMBDA"; s.dispatchEvent(new Event("input", { bubbles: true })); })()');
 ok(await until('/Cayley cubic/.test(q("[data-c=results]").textContent) && /lambda/.test(q("[data-c=results]").textContent)', 3000), "search finds a word of its code", await ev('q("[data-c=results]")?.textContent'));
+// (and as it is now, once edited)
+await ev('space3d.select("m")');
+await ev('(() => { const t = q(".code-edit textarea"); t.value = t.value + "\\n# newtoken"; t.dispatchEvent(new Event("input", { bubbles: true })); })()');
+await ev('(() => { q(".close").click(); const s = q("[data-c=q]"); s.value = "newtoken"; s.dispatchEvent(new Event("input", { bubbles: true })); })()');
+ok(await ev('/Cayley cubic/.test(q("[data-c=results]").textContent)'), "...and one just typed into it", await ev('[q("[data-c=results]")?.textContent, space3d.space.nodes[0].code]'));
 
 // Seed the actual storage key on its first read, without duplicating the build hash.
 async function fresh() {
