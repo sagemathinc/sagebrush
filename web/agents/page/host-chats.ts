@@ -109,6 +109,8 @@ export async function openHostChats(id: string) {
   const link = linkOf(record), at = linkEpoch(), gone = () => link.dropped || linkEpoch() !== at;
   /** the person's model and thinking choices per conversation, until the host's list says the same */
   const pending = new Map<string, { model?: string; effort?: string }>();
+  /** the messages on their way (the conversation's id, the text) */
+  const sending = new Set<string>();
   let queued = false;
   const redraw = () => { if (closed || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!closed) draw(); }); };
   /** The host's connection, opened again if it dropped: false (and said) when it can't be. */
@@ -222,10 +224,14 @@ export async function openHostChats(id: string) {
 
   q<HTMLButtonElement>(".hc-close").onclick = () => d.close();
   d.addEventListener("close", () => { closed = true; });
-  q<HTMLButtonElement>(".hc-create").onclick = async () => {
-    if (!(await ensure())) return;
-    const r = await l!.chats.create(q<HTMLSelectElement>(".hc-agent").value as AgentKind);
-    if ("failed" in r) toast(r.failed, 4000); else await show(r.id);
+  const fresh = q<HTMLButtonElement>(".hc-create");
+  fresh.onclick = async () => {
+    fresh.disabled = true; // (pressed twice: the one chat)
+    try {
+      if (!(await ensure())) return;
+      const r = await l!.chats.create(q<HTMLSelectElement>(".hc-agent").value as AgentKind);
+      if ("failed" in r) toast(r.failed, 4000); else await show(r.id);
+    } finally { fresh.disabled = false; }
   };
   q<HTMLButtonElement>(".hc-stop").onclick = async () => { if (shown && (await ensure())) { const err = await l!.chats.interrupt(shown); if (err) toast(err, 4000); } };
   text.addEventListener("input", () => { if (shown) drafts.set(draftKey(shown), text.value); });
@@ -233,9 +239,13 @@ export async function openHostChats(id: string) {
     ev.preventDefault();
     const conv = shown, raw = text.value, msg = raw.trim();
     if (!msg || !conv) return;
+    // (Enter again while it's on its way: the one message)
+    const on = `${conv}:${msg}`;
+    if (sending.has(on)) return;
+    sending.add(on);
     const running = !q<HTMLElement>(".hc-stop").hidden;
-    if (!(await ensure())) return;
-    const r = await l!.chats.send(conv, msg, { steer: running && steer.checked });
+    const r = await (async () => ((await ensure()) ? l!.chats.send(conv, msg, { steer: running && steer.checked }) : null))().finally(() => sending.delete(on));
+    if (!r) return;
     if ("failed" in r) { toast(`Not sent: ${r.failed}`, 4000); return; }
     // (cleared only if it's still what was sent: text typed meanwhile, here or in another chat, stays)
     if (drafts.get(draftKey(conv)) === raw) drafts.delete(draftKey(conv));

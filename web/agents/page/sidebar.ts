@@ -127,7 +127,7 @@ export function renderSidebar() {
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
-  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded()]);
+  const key = JSON.stringify([state.current, fileMode, state.threads.map((t) => [t.id, t.title, !!t.pinned, isRunning(t)]), hostAgents?.hosts() ?? null, folded(), sideOrder()]);
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)

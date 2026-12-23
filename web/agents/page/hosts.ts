@@ -10,7 +10,8 @@
 import { askNote } from "../../workspace/hostlink/loopback";
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
-import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
+import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 import { uiNext } from "./ui-flag";
@@ -57,6 +58,8 @@ export async function forget(h: HostRecord): Promise<boolean> {
   const at = linkEpoch(), relays = await relaysFor(h.relay);
   if (linkEpoch() !== at) return false;
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token });
+  // (what this browser kept of its chats too, whichever UI this is and whichever showed them)
+  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); void keepOnlyHosts(new Set(hostRecords().map((x) => x.id))); }
   toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`, 4000);
   return true;
 }

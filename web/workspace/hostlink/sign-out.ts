@@ -30,6 +30,8 @@ export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home
 /** A new chat for a host, not made there yet: its id. */
 export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 export const isNewHostChat = (id: string) => id.startsWith("host-");
+/** A chat a host has made: its id (this browser's own chats' are shorter). */
+export const isHostChat = (id: string) => /^[a-z2-7]{16}$/.test(id);
 
 /** Take out of this browser's records what's of a host's chats and files: `host`'s when it's forgotten (text typed in its
  *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. `chat`: more chats that are the host's, by
@@ -51,10 +53,11 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     for (const [h, l] of Object.entries(v)) if ((host === undefined || h === host) && Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") ids.add(c.id);
     return without(v, (h) => host === undefined || h === host);
   });
-  edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id)));
   edit(HOST_CHAT_CHOICE, (v) => without(v, (h) => host === undefined || h === host));
   edit(HOST_DRAFT, (v) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); }, () => sessionStorage);
-  edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && isNewHostChat(id))));
+  edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
+  // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
+  edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
   edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));
   // (a file's tab with text typed and not saved stays, as the text does)
   const unsaved = (place: string, path: unknown) => { try { return sessionStorage.getItem(UNSAVED_PREFIX + JSON.stringify([place, path])) !== null; } catch { return false; } };

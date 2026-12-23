@@ -136,7 +136,13 @@ try {
   ok(await seen(P, `/Not connected/.test(document.querySelector(".hc-state").textContent)`, 10_000), "(the host stops: the window says so)");
   H = startHost({ ...hostOpts, port });
   await type(P, "after restart");
+  // (Enter again, while the first is still connecting: the one message)
+  await new Promise((r) => setTimeout(r, 10));
+  await P.ev(`(document.querySelector(".hc-text").value === "after restart" && document.querySelector(".hc-compose").requestSubmit(), true)`);
   ok(await seen(P, `/stub reply to: after restart/.test(document.querySelector(".hc-log").textContent) && document.querySelector(".hc-state").textContent === ""`, 15_000), "S-1: after the host restarts, Send connects again and the reply comes");
+  await new Promise((r) => setTimeout(r, 500));
+  const sentTimes = H.chats.list().flatMap((c) => H.chats.get(c.id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "after restart").length;
+  ok(sentTimes === 1, "S-2: …sent twice while it connects: the host has it once", sentTimes);
 
   // ---- the host forgotten, then signed out, in another tab, with the window open here: it goes, with the words not sent,
   //      and nothing of it asks the host anything again, its Send pressed as it went included

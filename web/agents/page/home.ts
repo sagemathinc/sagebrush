@@ -17,7 +17,7 @@ import { current, save, session, state } from "./session";
 import { openFromSide, refreshSideFiles } from "./side";
 import { delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { hasUnsaved } from "./location-file";
+import { hasUnsaved, locationArtifactId } from "./location-file";
 
 // (the 3D view, in builds that have it: web/build.ts's define)
 declare const __SB_SPACE__: boolean | undefined;
@@ -81,6 +81,25 @@ export function dropTabsOf(of: (place: string) => boolean, all: boolean) {
   if (fileMode && gone.some((a) => a.id === openArtifact)) setOpenArtifact(FILES.artifacts.at(-1)?.id ?? null);
   saveHome();
   if (fileMode) renderAll();
+}
+/** A chat is gone (its host forgotten): the files of other places open beside it with text typed and not saved become tabs
+ *  of Home, where that text is still theirs to copy or save; its other files are let go. `shown`: the one that was shown
+ *  there, opened in Home. */
+export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?: string) {
+  await leaveHosts(threadId);
+  const left = files.filter((a) => a.location && a.path && hasUnsaved(a.location, a.path));
+  if (!left.length) return;
+  const idOf = (a: Artifact) => locationArtifactId(a.location!, a.path!);
+  for (const a of left) if (!FILES.artifacts.some((x) => x.id === idOf(a))) FILES.artifacts.push({ id: idOf(a), kind: a.kind, title: a.title, path: a.path, location: a.location, body: "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}) });
+  const open = left.find((a) => a.id === shown);
+  if (!fileMode) homeOpen = idOf(open ?? left[0]);
+  saveHome();
+  toast(`${left.map((a) => a.title).join(", ")}: your last changes aren't saved. ${left.length > 1 ? "They're" : "It's"} open in Home.`, 8000);
+  if (open || fileMode) await goHome(true, fileMode ? undefined : idOf(open!));
+}
+/** A chat is gone at a sign-out: nothing of its files stays. */
+export function dropHostsOf(threadId: string) {
+  for (const [k, h] of [...hosts]) if (k.startsWith(`${threadId}\u0000`)) { void h.dispose?.(); hosts.delete(k); h.el.remove(); }
 }
 /** Home's tab `id`, if Home still has it, else none. */
 const homeTab = (id: string | null) => (id && FILES.artifacts.some((a) => a.id === id) ? id : null);

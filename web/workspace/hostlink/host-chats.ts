@@ -122,6 +122,10 @@ export class HostChats {
     const c = this.convs.get(conversation);
     return !c || c.sending?.size ? null : { thread: c.thread, last: c.last, turnSeq: c.turnSeq };
   }
+  /** One is let go: it was removed on the host. */
+  close(conversation: string) { this.convs.delete(conversation); this.pending.delete(conversation); }
+  /** The conversations opened here. */
+  opened(): string[] { return [...this.convs.keys()]; }
   thread(conversation: string): Thread | undefined { return this.convs.get(conversation)?.thread; }
   /** Why the conversation's history couldn't all be read, if it couldn't. */
   problem(conversation: string): string | undefined { return this.convs.get(conversation)?.problem; }
