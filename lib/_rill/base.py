@@ -1863,9 +1863,12 @@ def _preflight_det(call, plan):
 PREFLIGHT["det"] = _preflight_det
 
 
-def _preflight_index(call, plan):
+def _preflight_index(call, plan, sess):
     from .access import preflight_index
-    preflight_index(call, plan)
+    preflight_index(call, plan, sess)
+
+
+_preflight_index.with_session = True
 
 
 PREFLIGHT["["] = _preflight_index

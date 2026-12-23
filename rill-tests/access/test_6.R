@@ -72,3 +72,25 @@ tryCatch(m[1.9, drop = TRUE, drop = FALSE], error = function(e) conditionMessage
 NULL[list(1), dro = FALSE]
 NULL[list(1), 1]
 NULL[list(1), drop = FALSE]
+#-- drop-repeated-computed
+m <- matrix(1:6, 2)
+i <- 1:2
+m[1:2, drop = FALSE, drop = 2]
+m[i, drop = FALSE, drop = 2]
+m[1, drop = TRUE, drop = 2]
+NULL[1:2, drop = TRUE, drop = 2]
+x <- 1:3
+k <- function(v) { cat("ran "); v }
+tryCatch(x[k(1), drop = TRUE, drop = k(TRUE)], error = function(e) conditionMessage(e))
+m[k(1), drop = FALSE, drop = k(2)]
+#-- drop-repeated-forwarded
+do.call("[", list(1:3, drop = TRUE, drop = 2))
+x <- 1:3
+f <- function(...) x[...]
+f(drop = FALSE, drop = 2)
+tryCatch(f(2, drop = 1, drop = 2), error = function(e) conditionMessage(e))
+#-- drop-data-frame
+d <- data.frame(a = 1, b = 2)
+tryCatch(d[drop = FALSE, drop = TRUE], error = function(e) conditionMessage(e))
+tryCatch(d[1, drop = FALSE, drop = TRUE], error = function(e) conditionMessage(e))
+tryCatch(d[1, 1, drop = FALSE, drop = TRUE], error = function(e) conditionMessage(e))

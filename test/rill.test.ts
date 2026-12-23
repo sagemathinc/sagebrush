@@ -1826,7 +1826,7 @@ test("a repeated drop = of `[` is refused before any argument runs unless every 
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support drop = given more than once, not as constants/, src);
+    assert.match(r.stderr, /doesn't support drop = given more than once beside a value that has to be computed/, src);
   }
   const r = rill('f <- factor("a"); tryCatch(f[drop = 1, drop = FALSE], error = function(e) conditionMessage(e))', ROOT);
   assert.equal(r.stdout, '[1] "formal argument \\"drop\\" matched by multiple actual arguments"\n');
