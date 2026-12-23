@@ -160,6 +160,11 @@
   "owner": "Magma compatibility",
   "reason": "Admit the sequence length before materializing a range as separate return values"
  },
+ "lib/_magma.py :: GF :: raise NotImplementedError #0": {
+  "class": "none",
+  "owner": "magma",
+  "reason": "Routes a field past 10^7 to Magma's own quadratic fields or refusal, as before, with no Conway search."
+ },
  "lib/_magma.py :: Insert :: if len(s) + pad + 1 > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {

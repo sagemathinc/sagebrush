@@ -34,6 +34,21 @@
   "owner": "finite fields + configuration",
   "row": "inv-1"
  },
+ "lib/_sage_ff.py :: ConwaySearchBeyond :: \"\"\"A cold Conway search stopped in a session with no work limit: past #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Documents the stop of an unlimited Conway search."
+ },
+ "lib/_sage_ff.py :: ConwaySearchBeyond :: class ConwaySearchBeyond(NotImplementedError): #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
  "lib/_sage_ff.py :: FiniteFieldElement.log :: raise NotImplementedError(\"unchecked order differs from the order of the base\") #0": {
   "class": "coverage",
   "owner": "sage"
@@ -160,6 +175,11 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _CappedWork :: \"\"\"An unlimited budget, [UNLIMITED], with the stop's remaining work in #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Documents the stop of an unlimited Conway search."
+ },
  "lib/_sage_ff.py :: _composite_poly_roots :: S.charge(budget, len(roots) * max(1, len(coeffs)), refuse) #0": {
   "class": "3",
   "disposition": {
@@ -187,10 +207,95 @@
   },
   "owner": "sage"
  },
+ "lib/_sage_ff.py :: _conway :: budget = _CappedWork(budget) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway :: budget.left = CONWAY_CAP #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway :: budget.target = (p, n) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
  "lib/_sage_ff.py :: _conway :: budget: None (a fresh CONWAY_WORK), or a #0": {
   "class": "none",
   "owner": "sage",
   "reason": "Documents which existing work policy supplies the budget."
+ },
+ "lib/_sage_ff.py :: _conway :: if budget[0] == _limits.UNLIMITED and type(budget) is not _CappedWork: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_charge :: budget.left -= cops #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_charge :: if cops > budget.left: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_charge :: if type(budget) is _CappedWork: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_charge :: raise _conway_beyond(*budget.target) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_out_of_reach :: \"\"\"Whether a search of degree n > 1 with no work limit is refused #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Documents the stop of an unlimited Conway search."
  },
  "lib/_sage_ff.py :: _conway_search :: _conway_charge(budget, 3163 * w, p, n) #1": {
   "class": "3",
@@ -219,14 +324,75 @@
   },
   "owner": "sage"
  },
- "lib/_sage_ff.py :: _conway_search :: if (budget is None or budget[0] == _limits.UNLIMITED) and not modulus.bit_count() % 2: #0": {
+ "lib/_sage_ff.py :: _conway_search :: for idx in (range(g, p ** n, p) if unlimited and p != 2 else range(p ** n)): #0": {
   "class": "3",
   "disposition": {
    "3": {
     "limits": "ff.conway_work"
    }
   },
-  "owner": "sage"
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_search :: if type(budget) is _CappedWork and _conway_out_of_reach(p, n, expo): #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_search :: if type(budget) is _CappedWork and p >= 2 ** 128: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_search :: if unlimited and not modulus.bit_count() % 2: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_search :: raise _conway_beyond(*budget.target) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_search :: raise _conway_beyond(*budget.target) #1": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
+ },
+ "lib/_sage_ff.py :: _conway_search :: unlimited = budget is None or budget[0] == _limits.UNLIMITED #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.conway_work"
+   }
+  },
+  "owner": "sage",
+  "reason": "With ff.conway_work unlimited (the default) the cold Conway search still stops after CONWAY_CAP of the same work, or at once when plainly out of reach, asking for modulus=."
  },
  "lib/_sage_ff.py :: _eval_str.dec :: _DEC_EXP_MAX // 2, \"a decimal in a polynomial string\", fixed=True) #0": {
   "class": "2",

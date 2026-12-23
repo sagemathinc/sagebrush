@@ -2281,11 +2281,30 @@ class ConwayBudgetExceeded(NotImplementedError):
     """A cold Conway search that would pass its work budget (see _conway)."""
 
 
+class ConwaySearchBeyond(NotImplementedError):
+    """A cold Conway search stopped in a session with no work limit: past
+    CONWAY_CAP, or not started when plainly out of reach (see _conway)."""
+
+
+def _conway_beyond(p, n):
+    return ConwaySearchBeyond("the Conway polynomial for %d^%d is beyond the exhaustive search here (give modulus=...)" % (p, n))
+
+
+class _CappedWork(list):
+    """An unlimited budget, [UNLIMITED], with the stop's remaining work in
+    left and the field searched for in target."""
+    __slots__ = ("left", "target")
+
+
 def _conway_charge(budget, cops, p, n):
     if budget is not None:
         if cops > budget[0]:
             raise ConwayBudgetExceeded("the Conway polynomial for %d^%d is beyond the bounded search here" % (p, n))
         budget[0] -= cops
+        if type(budget) is _CappedWork:
+            if cops > budget.left:
+                raise _conway_beyond(*budget.target)
+            budget.left -= cops
 
 
 # a cold search for one Conway polynomial (GF, conway_polynomial, in Sage and
@@ -2299,6 +2318,16 @@ def _conway_charge(budget, cops, p, n):
 # r2), with a finite bound when a policy sets it.
 import _limits
 CONWAY_WORK = _limits.finalize()["ff.conway_work"]
+
+# With no work limit (the default) a cold search still stops, with
+# ConwaySearchBeyond and master's words asking for modulus=: after CONWAY_CAP
+# of the same work, or at once when the field is plainly out of reach
+# (_conway_out_of_reach).  Such a search tries fewer candidates (the
+# constant term fixed, _conway_search): measured cold over every p^n <= 10^7
+# with n >= 2, the most is 322,624,270, for GF(3^14), and the cap is
+# ceil(1.1 times) that, so every field admitted before is admitted still.  A
+# finite ff.conway_work is the session's own limit, and the only one then.
+CONWAY_CAP = 354886697
 
 
 def _conway(p, n, budget=None):
@@ -2316,6 +2345,10 @@ def _conway(p, n, budget=None):
         return _CONWAY[key]
     if budget is None:
         budget = [CONWAY_WORK]
+    if budget[0] == _limits.UNLIMITED and type(budget) is not _CappedWork:
+        budget = _CappedWork(budget)
+        budget.left = CONWAY_CAP
+        budget.target = (p, n)
     # (transactional: every polynomial the search finds, the subfields'
     # too, is staged and committed only once the target is found, so a
     # refusal, an error or an interrupt leaves _CONWAY as it was;
@@ -2339,6 +2372,8 @@ def _conway_search(p, n, budget, stage):
         if p == 2:
             g = 1
         else:
+            if type(budget) is _CappedWork and p >= 2 ** 128:
+                raise _conway_beyond(*budget.target)
             _conway_charge(budget, 3163 * w, p, n)
             fs = [r for r, e in _factor_int(p - 1)]
             g = 1
@@ -2350,16 +2385,24 @@ def _conway_search(p, n, budget, stage):
         c = [(-g) % p, 1]
         stage[key] = c
         return c
-    _conway_charge(budget, 3163 * w, p, n)
-    primes = [r for r, e in _factor_int(p ** n - 1)]
-    subs = [m_ for m_ in range(1, n) if n % m_ == 0]
-    sub_polys = [(m_, _conway_search(p, m_, budget, stage)) for m_ in subs]
     q1 = p ** n - 1
     mn = 2 * n * n * w                  # one product mod the candidate, M(n)
     expo = 2 * q1.bit_length() * mn     # one power x^e, e < p^n
+    if type(budget) is _CappedWork and _conway_out_of_reach(p, n, expo):
+        raise _conway_beyond(*budget.target)
+    _conway_charge(budget, 3163 * w, p, n)
+    primes = [r for r, e in _factor_int(q1)]
+    subs = [m_ for m_ in range(1, n) if n % m_ == 0]
+    sub_polys = [(m_, _conway_search(p, m_, budget, stage)) for m_ in subs]
+    unlimited = budget is None or budget[0] == _limits.UNLIMITED
     # enumerate (c_{n-1}, ..., c_0) lexicographically; the coefficient of
-    # x^(n-i) is (-1)^i c_{n-i}
-    for idx in range(p ** n):
+    # x^(n-i) is (-1)^i c_{n-i}.  The norm of a root to GF(p), (-1)^n times
+    # the constant coefficient, is the root g of C_{p,1} = x - g, so c_0 = g:
+    # an unlimited search tries those candidates only, in the same order,
+    # and finds the same polynomial (a limited one tries them all, the work
+    # its limits were measured with)
+    g = (-sub_polys[0][1][0]) % p
+    for idx in (range(g, p ** n, p) if unlimited and p != 2 else range(p ** n)):
         _conway_charge(budget, n, p, n)
         if p == 2:
             # Constant term 1 and no factor x+1. In characteristic two,
@@ -2370,7 +2413,7 @@ def _conway_search(p, n, budget, stage):
             modulus = (1 << n) | idx
             # Some reducible candidates pass Frobenius and reach the charged
             # order checks, so the parity shortcut is for unlimited searches.
-            if (budget is None or budget[0] == _limits.UNLIMITED) and not modulus.bit_count() % 2:
+            if unlimited and not modulus.bit_count() % 2:
                 continue
             if not _binary_frobenius_is_identity(modulus, n):
                 continue
@@ -2412,6 +2455,28 @@ def _conway_search(p, n, budget, stage):
             stage[key] = coeffs
             return coeffs
     raise ArithmeticError("no Conway polynomial found")
+
+
+def _conway_out_of_reach(p, n, expo):
+    """Whether a search of degree n > 1 with no work limit is refused
+    before it starts: p^n past 2^128 (p^n - 1 is factored first, its work
+    not counted; for n = 1 the only rule), or an
+    expected work past 100 CONWAY_CAP.  The expectation: the first
+    candidate that is also compatible with C_{p,m}, m the largest proper
+    divisor of n, comes after about n phi(p^m - 1) / m tried, each a power
+    x^e at least; phi bounded below (Rosser and Schoenfeld 1962, Theorem
+    15: phi(N) > N / (e^gamma ln ln N + 2.50637 / ln ln N) for N >= 3), so
+    the estimate is low rather than high."""
+    import math
+    if p ** n >= 2 ** 128:
+        return True
+    m = max(d for d in range(1, n) if n % d == 0)
+    N = p ** m - 1
+    if N < 3:
+        return False
+    ll = math.log(math.log(N))
+    phi = N / (math.exp(0.5772156649015329) * ll + 2.50637 / ll)
+    return n * phi / m * max(expo, 1) > 100 * CONWAY_CAP
 
 
 # Squaring in F_2[x] doubles each monomial exponent. Spread four bits at
@@ -3008,8 +3073,11 @@ class FiniteField_ext(_ParentMethods):
         return _poly_ring_from_names(self, names)
 
     def __reduce__(self):
-        if self._impl == "pari_ffelt":
-            return (_unpickle_pari_field, self._pari_pickle_args)
+        # (GF's own arguments: its name or prefix, modulus and implementation,
+        # so a copy is the field itself)
+        args = getattr(self, "_pickle_args", None)
+        if args is not None:
+            return (_unpickle_field, args)
         return (GF, (self._q, self._name))
 
 
@@ -3662,14 +3730,16 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         _RINGS[key] = FiniteField_ext(p, n, name, f)
         _RINGS[key]._prefix = prefix
         _RINGS[key]._impl = impl
-        if impl == "pari_ffelt":
-            pickle_name = name if mod_key is not None else given
-            _RINGS[key]._pari_pickle_args = (q, pickle_name, mod_key, key_impl, prefix)
+        pickle_name = name if mod_key is not None else given
+        _RINGS[key]._pickle_args = (q, pickle_name, mod_key, key_impl, prefix)
     return _RINGS[key]
 
 
-def _unpickle_pari_field(order, name, modulus, impl, prefix):
+def _unpickle_field(order, name, modulus, impl, prefix):
     return GF(order, name, modulus=modulus, impl=impl, prefix=prefix)
+
+
+_unpickle_pari_field = _unpickle_field  # (the name in earlier pickles)
 
 
 FiniteField = GF
@@ -4155,6 +4225,10 @@ def _ff_convert(x, K):
     down by value along one into x's field (ValueError if x isn't in K),
     else TypeError."""
     A, S = x._parent, _ffsub()
+    if A._impl == "pari_ffelt" and K._impl != "pari_ffelt" and (A._p, A._n) == (K._p, K._n):
+        # (as Sage: by its coordinates in the generator's powers, whatever
+        # the target's name or modulus; Sage 10.9 refuses the other way)
+        return K._make(x._c)
     if _ff_embeds(A, K):
         return S.up(x, K, [S.WORK], _ff_bounded("coercion", A, K))
     if _ff_embeds(K, A):
