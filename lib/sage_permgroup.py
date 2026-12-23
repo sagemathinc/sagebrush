@@ -839,7 +839,7 @@ class PermutationGroup:
             reps = self.conjugacy_classes_representatives()
             linear = iter([z, z**2])
             row = [next(linear) if g.order() == 3 else K(1) for g in reps]
-            standard = [g.cycle_type().count(1) - 1 for g in reps]
+            standard = [list(g.cycle_type()).count(1) - 1 for g in reps]
             return matrix(K, [[1]*4, standard, row, [x**2 for x in row]])
         raise NotImplementedError("character_table for this permutation group")
 
