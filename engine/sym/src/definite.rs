@@ -106,7 +106,8 @@ fn order(a: &Expr, ba: &Bound, b: &Expr, bb: &Bound) -> Option<Ordering> {
     cmp_exact(a, ba.iv, ba.q.as_ref(), b, bb.iv, bb.q.as_ref())
 }
 
-fn q_from_f64(x: f64) -> Q {
+/// The value of a finite double.
+pub(crate) fn q_from_f64(x: f64) -> Q {
     if x == 0.0 {
         return Q::zero();
     }
