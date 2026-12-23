@@ -691,6 +691,9 @@ def complex_parts(A, B=None):
         S = make(A.m, A.n, A.ir, np.repeat(np.arange(A.n, dtype=np.int64), np.diff(A.jc)), _fvals(A).astype(np.complex128))
         single = class_(A) == "single"
     else:
+        # (asked of the parts as given: complex storage counts, whatever the imaginary parts are)
+        if A.pr.dtype.kind == "c" or B.pr.dtype.kind == "c":
+            raise _m._err("complex: the real and imaginary parts must both be real when two are given.")
         if A.m * A.n == 1 and B.m * B.n != 1:
             A = _spread(A, B)
         elif B.m * B.n == 1 and A.m * A.n != 1:
@@ -698,8 +701,6 @@ def complex_parts(A, B=None):
         if (A.m, A.n) != (B.m, B.n):
             raise _m._err("complex: sparse real and imaginary parts must have the same size.", "MATLAB:sizeDimensionsMustMatch")
         keys, re_, im = _union(A, B)
-        if re_.dtype.kind == "c" or im.dtype.kind == "c":
-            raise _m._err("complex: the real and imaginary parts must both be real when two are given.")
         S = make(A.m, A.n, keys % A.m if A.m else keys, keys // A.m if A.m else keys, _m._cplx(re_, im))
         single = "single" in (class_(A), class_(B))
     if S.pr.dtype.kind != "c":
