@@ -1706,7 +1706,7 @@ class MPolynomial:
         polynomial over that base (x + 1/2 is in QQ[x, y] for x in ZZ[x, y],
         x + 1.5 in RR[x, y] for x in QQ[x, y], as in Sage); None otherwise."""
         R = self._ring
-        if isinstance(o, (int, str)) or hasattr(o, "_op"):
+        if isinstance(o, (int, str)) or hasattr(o, "_op") or getattr(o, "_is_ffmatrix", False) or type(o).__name__ == "FFVector":
             return None
         try:
             if isinstance(o, MPolynomial):
@@ -4799,7 +4799,13 @@ class _FractionField:
         """
         R = self._R
         if isinstance(num, MFraction) and den is None:
-            return num
+            if num._num._ring is R:
+                return num
+            # (a fraction of a smaller ring, as of ZZ[x, y] in the fractions of QQ[x, y])
+            num, den = num._num, num._den
+        elif isinstance(num, _F) and den is None and R._base is _sa().ZZ:
+            # (1/2 lies in the fractions of ZZ[x, y])
+            num, den = num.numerator, num.denominator
         # an explicit conversion, as R(f): F(x, z) is z/z for x in ZZ[x, y]
         # and F = Frac(QQ[z, x]), as in Sage (a polynomial of another ring
         # was kept with its exponents unconverted; arithmetic, x/z, converts

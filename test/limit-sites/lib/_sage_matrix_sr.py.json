@@ -44,6 +44,16 @@
   "owner": "symbolic linear algebra",
   "reason": "an unsupported case (roots of the characteristic polynomial not found by solve), not a cap"
  },
+ "lib/_sage_matrix_sr.py :: _fractions :: raise NotImplementedError(\"%s of a matrix over %r is not available in sagebrush yet\" % (what, P)) #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "an unsupported coefficient ring (elimination over the fractions of polynomials), not a cap"
+ },
+ "lib/_sage_matrix_sr.py :: _fractions :: raise NotImplementedError(\"the elimination of a matrix over %r is not available in sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "symbolic linear algebra",
+  "reason": "an unsupported coefficient ring (elimination over the fractions of polynomials), not a cap"
+ },
  "lib/_sage_matrix_sr.py :: _memory_error :: def _memory_error(what, need, limit): #0": {
   "class": "2",
   "disposition": {

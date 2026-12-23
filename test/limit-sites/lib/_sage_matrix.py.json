@@ -489,6 +489,16 @@
   "owner": "Sage-mode vectors (operands that are no vectors)",
   "reason": "Sage's TypeError for a list or tuple as a vector operand: not a limit"
  },
+ "lib/_sage_matrix.py :: _over_one.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op, S, self.parent()) if left else (op, self.parent(), S))) #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a type refusal, not a resource limit: two operands whose rings don't meet, or a matrix that isn't square plus a scalar, are a TypeError, as in Sage"
+ },
+ "lib/_sage_matrix.py :: _over_one.g :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % ((op, b, a) if left else (\"*\" if op == \"/\" else op, a, b))) #0": {
+  "class": "none",
+  "owner": "symbolic linear algebra",
+  "reason": "a type refusal, not a resource limit: two operands whose rings don't meet, or a matrix that isn't square plus a scalar, are a TypeError, as in Sage"
+ },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",
   "owner": "sage layer (QQ product engine route)",

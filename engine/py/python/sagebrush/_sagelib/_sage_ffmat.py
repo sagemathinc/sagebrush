@@ -956,6 +956,9 @@ def _poly_meet(R, S):
     from _sage_frac import _FractionField
     if S is _sa().SR or R is _sa().SR:
         return _sa().SR
+    if _sa().QQ in (R, S) and any(isinstance(X, _FractionField) and X.ring().base_ring() is _sa().ZZ for X in (R, S)):
+        # (the fractions of ZZ[x] hold the rationals)
+        return R if S is _sa().QQ else S
     rings = [X.ring() if isinstance(X, _FractionField) else X for X in (R, S)]
     names = {X.variable_name() for X in rings if _poly_ring(X)}
     if len(names) > 1:
@@ -984,6 +987,8 @@ def _loose(M):
     for it, though no entry is symbolic (polynomials, elements of a tower)."""
     if getattr(M, "_is_ffmatrix", False) or M._base is not _sa().SR:
         return False
+    if M._poly is not None:
+        return True
     from _sage_expr import Expression
     es = [x for r in M._rows for x in r if not isinstance(x, (int, _F))]
     # (algebraic numbers alone: a symbolic matrix or vector, whose entries SR
@@ -1021,7 +1026,7 @@ def _beside_loose(A, B):
 def _entry_ring(M):
     """The base ring of the matrix M; for a _loose one the ring where its
     entries meet (Sage's TypeError when they don't)."""
-    if not _loose(M):
+    if not _loose(M) or M._poly is not None:
         return M.base_ring()
     P = _sa().ZZ
     for x in (x for r in M._rows for x in r):
@@ -1060,6 +1065,18 @@ def _meet_ring(R, S):
                 return (R(1) + S(1)).parent()
             except (AttributeError, TypeError):
                 pass
+        M, K = (R, S) if classes[0] is None else (S, R)
+        N = getattr(M, "_R", None) if type(M).__name__ == "_FractionField" else M
+        if type(N).__name__ == "MPolynomialRing_" and (_ring_class(K) in ("num", "AA", "QQbar") or N is not M and _ring_class(K) == "nf"):
+            # (polynomials in several variables, or fractions of them, beside numbers: over the ring where the coefficients meet)
+            B = _meet_ring(N.base_ring(), K)
+            if B is None:
+                return None
+            P = N.change_ring(B)
+            return P if N is M else P.fraction_field()
+        if any(type(X).__name__ == "MPolynomialRing_" for X in (R, S)) and not {"SR", "num", "AA", "QQbar"} & set(classes):
+            # (polynomials in several variables beside a number field, a finite field or one another)
+            return (R.gen(0) * S.gen(0)).parent()
         return _vector_pushout(R, S)
     if not _tower(R):
         R, S = S, R
@@ -1176,8 +1193,13 @@ def _joined(A, B, how):
     rows = [r + s for r, s in zip(*rows)] if k == 0 else rows[0] + rows[1]
     if _is_ff(P):
         return FFMatrix(P, rows, n)
-    # (polynomials: over a ring sagebrush doesn't record, _loose)
-    return Matrix(P, rows, n) if _plain_base(P) else _loose_matrix(rows, n)
+    if _plain_base(P):
+        return Matrix(P, rows, n)
+    M = _loose_matrix(rows, n)
+    if M._poly is None and any(getattr(X, "_poly", None) is not None for X in (A, B)):
+        # (no entry shows the ring of the polynomials)
+        M._poly = P
+    return M
 
 
 def _matrix_divide(A, B):
@@ -4591,6 +4613,9 @@ class FFVectorSpace:
 
     def __repr__(self):
         if not _field(self._base):
+            if _poly_ring(self._base):
+                from _sage_matrix import _AmbientOther
+                return repr(_AmbientOther(self._base, self._n))
             return "Ambient free module of rank %d over %r" % (self._n, self._base)
         return "Vector space of dimension %d over %r" % (self._n, self._base)
 
@@ -5322,3 +5347,11 @@ def _load_more():
             for k in names:
                 setattr(cls, k, vars(more)[k])
     return True
+
+
+def _meet_polynomials():
+    from _sage_matrix import _meet_first
+    _meet_first(FFVector, FFMatrix)
+
+
+_meet_polynomials()

@@ -402,7 +402,11 @@ class Vector(list):
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
-        list.__init__(self, _bounded_list(entries))
+        entries = _bounded_list(entries)
+        P, rows = _one_ring((entries,))
+        if P is not None:
+            entries, self._ring = rows[0], P
+        list.__init__(self, entries)
 
     def __eq__(self, o):
         """Equality through coercion, as Sage (_sage_ffmat._coerced_eq): a
@@ -446,6 +450,22 @@ class Vector(list):
         # (an integral entry of a QQ vector is stored as an int: Sage hands
         # it out with parent QQ)
         return _qq_entry(x) if self._ring is _sa().QQ else x
+
+    def __setitem__(self, i, x):
+        """Set an entry; beside polynomials it is taken into their ring, and
+        refused where it isn't in it, as in Sage.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ); v = vector([x, 1]); v[1] = 2; v[1].parent() is x.parent()
+            True
+            sage: v[1] = QuadraticField(2).gen()
+            Traceback (most recent call last):
+            ...
+            TypeError: Unable to coerce a to a rational
+        """
+        P = _polynomials_ring(self) if type(self) is Vector else None
+        list.__setitem__(self, i, x if P is None else [P(a) for a in x] if isinstance(i, slice) else P(x))
 
     def __iter__(self):
         if self._ring is _sa().QQ:
@@ -572,6 +592,8 @@ class Vector(list):
             w = Vector(_norm(sum((a * b for a, b in zip(sv, c)), 0)) for c in other._raw_columns())
             # (over QQ when either factor is, integral entries too, as in
             # Sage: the correctness review's CORR-DE2-2)
+            if other._poly is not None or w._ring is not None:
+                return _over_qq(w, self, other)
             if other._base is _sa().SR or self.base_ring() is _sa().SR:
                 w._ring = _sa().SR
             elif other._base is _sa().QQ or self.base_ring() is _sa().QQ:
@@ -686,6 +708,10 @@ class Vector(list):
             (10, 25, 125/4)
         """
         from _sage_expr import _expr
+        if self._ring is not None and any(type(x).__name__ in _POLYNOMIALS for x in self):
+            # (in the same ring of polynomials where it holds the values, as Sage)
+            xs = _substituted(self._ring, list(self), args, kw)
+            return _sa().vector([self._ring(x) for x in xs] if not any(_is_sr_scalar(x) for x in xs) else xs)
         if args and not kw and len(args) == 1 and isinstance(args[0], dict):
             kw = {str(k): v for k, v in args[0].items()}
             args = ()
@@ -1056,6 +1082,20 @@ def _over_qq(r, *operands):
     vector(QQ, [1, 2]) + vector(QQ, [1, 2]) is over QQ, not ZZ); with SR
     when an operand is a vector over SR."""
     sa = _sa()
+    if r._ring is not None and _ffmat()._poly_ring(r._ring):
+        # (its entries' ring, _one_ring, with the operands')
+        P = r._ring
+        for o in operands:
+            R = o.base_ring() if isinstance(o, (Vector, Matrix)) else sa.QQ if isinstance(o, _F) else _ffmat()._scalar_parent(o)
+            P = P if R is None or R is sa.SR else _ffmat()._meet_ring(P, R)
+        if P is None or P is r._ring:
+            return r
+        v = Vector([P(x) for x in r])
+        v._ring = P
+        return v
+    if any(_sr_operand(o) for o in operands):
+        r._ring = sa.SR
+        return r
     if isinstance(operands[0], Vector) and _poly_base(operands[0]._ring):
         r._ring = operands[0]._ring
     if len(operands) > 1 and isinstance(operands[1], Vector) and _poly_base(operands[1]._ring):
@@ -1641,7 +1681,8 @@ class Matrix:
         ...
         TypeError: no common canonical parent for objects with parents: 'Integer Ring' and '<class 'str'>'
     """
-    __slots__ = ("_base", "_rows", "_subdiv", "_nc", "_immutable")
+    # (_poly: the ring of the entries of a matrix of polynomials, whose _base is SR)
+    __slots__ = ("_base", "_rows", "_subdiv", "_nc", "_immutable", "_poly")
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly and check the shape before converting anything
@@ -1658,7 +1699,10 @@ class Matrix:
             # an unconvertible one is Sage's TypeError; it was kept as a
             # string entry.  None is 0, as in Sage)
             rows = [[_exact_entry(base, x) for x in r] for r in rows]
-        if base is _sa().SR:
+        self._poly, rows = _one_ring(rows) if base is _sa().SR else (None, rows)
+        if self._poly is not None:
+            self._rows = rows
+        elif base is _sa().SR:
             # (an inexact number is SR's inexact number, as Sage: matrix(SR,
             # [[1.0/3]]) is 0.333333333333333, not the exact binary fraction)
             # (a number in SR as Sage converts it, never kept as it is: a
@@ -1722,8 +1766,11 @@ class Matrix:
 
             sage: matrix(ZZ, [[1, 2], [3, 4]]).base_ring()
             Integer Ring
+            sage: K.<s> = QuadraticField(2); x = polygen(QQ); m = matrix([[x^2, s], [s, -2]])
+            sage: m.base_ring() is K['x'], m.trace().is_irreducible()
+            (True, False)
         """
-        return self._base
+        return self._base if self._poly is None else self._poly
 
     def parent(self):
         """The matrix space.
@@ -1733,7 +1780,7 @@ class Matrix:
             sage: matrix(ZZ, [[1, 2], [3, 4]]).parent()
             Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
         """
-        return MatrixSpace(self._base, self.nrows(), self.ncols())
+        return MatrixSpace(self.base_ring(), self.nrows(), self.ncols())
 
     def nrows(self):
         """The number of rows.
@@ -1788,7 +1835,7 @@ class Matrix:
         sa = _sa()
         if self._base is sa.QQ or self._base is sa.ZZ:
             v._ring = self._base
-        return v
+        return v if self._poly is None else _in_ring(self._poly, v)
 
     def _out(self, x):
         """An entry as handed out: over QQ an element of QQ."""
@@ -1904,12 +1951,12 @@ class Matrix:
             cs, c1 = _select(_read_key(ij[1]), self.ncols())
             if r1 and c1:
                 return self._out(self._rows[rs[0]][cs[0]])
-            return Matrix(self._base, [[self._rows[i][j] for j in cs] for i in rs], len(cs))
+            return _as_held(self, Matrix(self._base, [[self._rows[i][j] for j in cs] for i in rs], len(cs)))
         _shape(_count(ij, self.nrows()), self.ncols())
         rs, r1 = _select(_read_key(ij), self.nrows())
         if r1:
             return self._vector(self._rows[rs[0]])
-        return Matrix(self._base, [list(self._rows[i]) for i in rs], self.ncols())
+        return _as_held(self, Matrix(self._base, [list(self._rows[i]) for i in rs], self.ncols()))
 
     def set_column(self, col, v):
         """Replace column col by the entries of v.
@@ -1948,6 +1995,8 @@ class Matrix:
         """Convert x to the base ring for SR, ZZ and QQ. In QQ, 1.5 is 3/2
         and 'a' or a symbolic x raises TypeError."""
         sa = _sa()
+        if self._poly is not None:
+            return self._poly(x)
         if self._base is sa.SR:
             # Preserve the object itself, including a mutable matrix's identity.
             from _sage_ffmat import FFMatrix
@@ -2210,7 +2259,7 @@ class Matrix:
             [3 6], True
             )
         """
-        return Matrix(self._base, self._raw_columns(), self.nrows())
+        return _as_held(self, Matrix(self._base, self._raw_columns(), self.nrows()))
 
     T = property(transpose)
 
@@ -2226,7 +2275,7 @@ class Matrix:
             raise IndexError("row index out of range")
         if any(i < 0 or i >= self._nc for i in ci):
             raise IndexError("column index out of range")
-        return Matrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci))
+        return _as_held(self, Matrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci)))
 
     def maxspin(self, v):
         """The independent initial segment of v, v A, v A^2, ..."""
@@ -2461,7 +2510,7 @@ class Matrix:
         the zero matrix of any shape)."""
         n = self.nrows()
         if c == 0:
-            return Matrix(self._base, [[0] * self.ncols() for _ in range(n)], self.ncols())
+            return _as_held(self, Matrix(self._base, [[0] * self.ncols() for _ in range(n)], self.ncols()))
         if n != self.ncols():
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self.parent(), _sa().parent(c) if hasattr(_sa(), "parent") else type(c)))
         I = Matrix(self._base, [[int(i == j) for j in range(n)] for i in range(n)])
@@ -2549,7 +2598,7 @@ class Matrix:
         return NotImplemented
 
     def __neg__(self):
-        return Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols())
+        return _as_held(self, Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols()))
 
     def __mul__(self, other):
         other = self._sr_number(other)
@@ -2599,6 +2648,8 @@ class Matrix:
             if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
                 return v
+            if v._ring is not None:
+                return _over_qq(v, self, other)
             return _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list
@@ -2692,6 +2743,8 @@ class Matrix:
         if e < 0:
             return self.inverse() ** (-e)
         r = identity_matrix(self._base, self.nrows())
+        if self._poly is not None:
+            r = _loose_matrix([[self._poly(x) for x in row] for row in r._rows], self.nrows())
         b = self
         while e:
             if e & 1:
@@ -3120,7 +3173,7 @@ class Matrix:
             import _sage_matrix_sr
             return _sage_matrix_sr.echelon_form(self)
         m, _ = self._rref()
-        E = Matrix(self._base, m, self._nc)
+        E = _as_held(self, Matrix(self._base, m, self._nc))
         E.set_immutable()   # (as Sage's: a change needs a copy)
         return E
 
@@ -3172,7 +3225,15 @@ class Matrix:
             sage: matrix([[x, 1], [1, y]]).subs(x=2)
             [2 1]
             [1 y]
+            sage: K.<s> = QuadraticField(2); t = polygen(QQ, 't')
+            sage: m = matrix([[t^2, s], [s, -2]]).subs(t=2); m, m.base_ring() is K
+            (
+            [ 4  s]
+            [ s -2], True
+            )
         """
+        if self._poly is not None:
+            return _sa().matrix([_substituted(self._poly, r, args, kw) for r in self._rows])
         return self._symbolic("subs").entrywise(self, lambda e: e.subs(*args, **kw))
 
     substitute = subs
@@ -4508,6 +4569,11 @@ class _AmbientOther:
     def __repr__(self):
         if repr(self._R) == "Symbolic Ring":
             return "Vector space of dimension %d over Symbolic Ring" % self._n
+        several = type(self._R).__name__ == "MPolynomialRing_"
+        if several or type(self._R).__name__ == "PolynomialRingInexact" or _ffmat()._poly_ring(self._R) and not hasattr(self._R, "ring"):
+            field = getattr(self._R.base_ring(), "is_field", None)
+            kind = "integral domain" if several or self._R.base_ring() is _sa().ZZ or not (field is None or field()) else "principal ideal domain"
+            return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
         return "Vector space of dimension %d over %r" % (self._n, self._R)
 
     def base_ring(self):
@@ -4837,6 +4903,10 @@ def vector(*args):
             v = Vector(_sr_entry(x, False) for x in entries)
             v._ring = ring
             return v
+    if ring is not None and _sage_ffmat._poly_ring(ring) and not any(_is_sr_scalar(x) for x in entries):
+        v = Vector([ring(x) for x in entries])
+        v._ring = ring
+        return v
     if ring is sa.SR:
         entries = [_sr_entry(x) for x in entries]
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
@@ -5096,6 +5166,8 @@ def _beside_polynomials(rows):
         ((x, s), x^2 - 2, s*x - 2)
     """
     f = _ffmat()
+    if any(type(x).__name__ in _POLYNOMIALS for r in rows for x in r):
+        return not any(_is_sr_scalar(x) for r in rows for x in r)
     kinds = {f._ring_class(f._scalar_parent(x)) for r in rows for x in r if not isinstance(x, (int, _F, float, complex, str)) and x is not None}
     return None in kinds and bool(kinds & {"nf", "AA", "QQbar"}) and kinds <= {None, "nf", "AA", "QQbar", "ZZ", "QQ"}
 
@@ -5178,10 +5250,190 @@ def _inferred_field(rows, extra=(), adapt=True):
     return _sage_rdf.RDF if base is float else _sage_rdf.CDF if base is complex else base
 
 
+def _one_ring(rows):
+    """(P, rows over P) for rows that hold a polynomial or a fraction of
+    polynomials: every entry in the ring P where all of them meet, as
+    Sage's matrices and vectors (the field of an element beside a
+    polynomial is then not lost by an entry, a trace or a product that
+    doesn't show it); TypeError where they don't meet. (None, rows) for
+    any others and beside symbolic entries."""
+    es = [x for r in rows for x in r]
+    if not any(type(x).__name__ in _POLYNOMIALS for x in es) or any(_is_sr_scalar(x) for x in es):
+        return None, rows
+    sa, f = _sa(), _ffmat()
+    P = None
+    for x in es:
+        R = sa.ZZ if isinstance(x, int) else sa.QQ if isinstance(x, _F) else f._scalar_parent(x)
+        if R is None:
+            raise TypeError("unable to find a common ring for all elements")
+        if P is None or R is P:
+            P = R
+            continue
+        P = f._meet_ring(P, R)
+        if P is None:
+            raise TypeError("unable to find a common ring for all elements")
+    return P, [[P(x) for x in r] for r in rows]
+
+
+def _polynomials_ring(A):
+    """The ring of the matrix or vector A when it is one of polynomials or
+    their fractions, else None."""
+    if isinstance(A, Matrix):
+        return A._poly
+    R = A._ring if isinstance(A, Vector) else getattr(A, "_base", None)
+    return R if R is not None and (_ffmat()._poly_ring(R) or type(R).__name__ in ("MPolynomialRing_", "_FractionField", "PolynomialRingInexact")) else None
+
+
+def _in_ring(P, r):
+    """The matrix or vector r over the ring of polynomials P; any other r
+    as it is."""
+    if isinstance(r, Matrix):
+        if r._poly is not P:
+            r = _loose_matrix([[P(x) for x in row] for row in r._rows], r.ncols())
+            r._poly = P
+    elif isinstance(r, Vector) and r._ring is not P:
+        r = Vector([P(x) for x in r])
+        r._ring = P
+    return r
+
+
+def _as_held(A, M):
+    """M, entries of the matrix A, over A's ring of polynomials when it has
+    one, also when M shows none (it is empty)."""
+    return M if A._poly is None else _in_ring(A._poly, M)
+
+
+def _over_one(f, op, left=False):
+    """The method f of a matrix or vector, for op, that first takes the two
+    operands to the ring where they meet when either has polynomials (or
+    is one): the result is then over that ring, as in Sage, also where its
+    entries don't show it.
+
+    EXAMPLES::
+
+        sage: K.<s> = QuadraticField(2); x = polygen(QQ); I = identity_matrix(QQ, 2)
+        sage: v = matrix(K, I)*vector([x, 1]); v, v.base_ring() is K['x']
+        ((x, 1), True)
+        sage: (1/x*matrix(K, I)).base_ring() == K['x'].fraction_field()
+        True
+        sage: matrix(RR, I)*vector([x, 1])
+        (x, 1.00000000000000)
+        sage: g = QQ['g, h'].gen(0); g*vector(K, [1, 2])
+        (g, 2*g)
+        sage: vector([x, 1])*GF(7)(3)
+        (3*x, 3)
+    """
+    @_ft.wraps(f)
+    def g(self, o):
+        R = _polynomials_ring(self)
+        whole = isinstance(o, (Vector, Matrix)) or _is_ffvector(o) or getattr(o, "_is_ffmatrix", False)
+        if R is None and (_polynomials_ring(o) is None if whole else type(o).__name__ not in _POLYNOMIALS):
+            return f(self, o)
+        if isinstance(self, SeriesVector) or isinstance(o, (SeriesVector, str)) or type(o) in (float, complex) or o is None or whole and op == "/" or not whole and isinstance(o, (list, tuple)):
+            return f(self, o)
+        sa, m = _sa(), _ffmat()
+        R = R or self.base_ring()
+        S = o.base_ring() if whole else sa.ZZ if isinstance(o, int) else sa.QQ if isinstance(o, _F) else m._scalar_parent(o)
+        if S is None or R is sa.SR or S is sa.SR or any(m._tower(X) or m._tower(getattr(X, "base_ring", int)()) for X in (R, S)):
+            return f(self, o)
+        if op == "/":
+            # (times the inverse in its own ring, as Sage; an integer's in the finite field or Z/n of the matrix's polynomials)
+            B = getattr(R, "base_ring", lambda: None)()
+            if S is sa.ZZ and B is not None and m._is_ff(B):
+                o, S = B(o), B
+        if op == "/":
+            o = sa.QQ(1) / sa.QQ(o) if S is sa.ZZ or S is sa.QQ else 1 / o
+            S = m._scalar_parent(o)
+        P = m._meet_ring(R, S)
+        if P is None and not whole and op in "*/":
+            P = _finite_scale(R, S)
+        elif R is sa.QQ and P == S and not whole and op in "*/" and type(S).__name__ == "_FractionField" and S.ring().base_ring() is sa.ZZ:
+            # (a rational vector or matrix times a fraction of ZZ[x] is over the fractions of QQ[x], as Sage, though QQ lies in ZZ[x]'s)
+            N = S.ring()
+            P = (N.change_ring(sa.QQ) if type(N).__name__ == "MPolynomialRing_" else sa.QQ[N.variable_name()]).fraction_field()
+        if P is None:
+            a, b = self.parent(), o.parent() if whole else S
+            raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ((op, b, a) if left else ("*" if op == "/" else op, a, b)))
+        if whole:
+            if P is R and P is S and isinstance(self, (Vector, Matrix)) and isinstance(o, (Vector, Matrix)):
+                return _in_ring(P, f(self, o))
+            A, B = (_in_ring(P, _plain_over(x)) for x in (self, o))
+            A, B = (B, A) if left else (A, B)
+            return A + B if op == "+" else A - B if op == "-" else A * B
+        c = P(o)
+        if not isinstance(self, Matrix) and not getattr(self, "_is_ffmatrix", False):
+            return _in_ring(P, Vector([P(x) * c for x in self])) if op in "*/" else f(self, o)
+        rows = self._rows
+        if op in "*/":
+            rows = [[P(x) * c for x in r] for r in rows]
+        else:
+            if c and self.nrows() != self.ncols():
+                raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % ((op, S, self.parent()) if left else (op, self.parent(), S)))
+            sign, c = (-1, c) if left and op == "-" else (1, -c if op == "-" else c)
+            rows = [[P(x) * sign + c if i == j else P(x) * sign for j, x in enumerate(r)] for i, r in enumerate(rows)]
+        M = _loose_matrix(rows, self.ncols())
+        M._poly = P
+        return M
+    return g
+
+
+def _finite_scale(R, S):
+    """The ring of a matrix over R, polynomials over QQ or QQ itself, times
+    a scalar of S, a finite field or polynomials over one: Sage reads the
+    rationals there (z*identity_matrix(QQ, 2), z over GF(7)); else None."""
+    sa, f = _sa(), _ffmat()
+    if R is sa.QQ:
+        return S if f._poly_ring(S) and hasattr(S, "variable_name") and f._is_ff(S.base_ring()) else None
+    if f._is_ff(S) and getattr(R, "base_ring", lambda: None)() is sa.QQ:
+        return R.change_ring(S) if type(R).__name__ == "MPolynomialRing_" else S[R.variable_name()] if hasattr(R, "variable_name") else None
+    return None
+
+
+def _plain_over(A):
+    """The matrix or vector A as one that can hold polynomials."""
+    if isinstance(A, (Matrix, Vector)):
+        return A
+    if getattr(A, "_is_ffmatrix", False):
+        return _loose_matrix(A._rows, A.ncols())
+    return Vector(list(A))
+
+
+def _meet_first(*classes):
+    """Put _over_one before the arithmetic of the classes."""
+    for C in classes:
+        for name, op, left in (("__add__", "+", False), ("__radd__", "+", True), ("__sub__", "-", False), ("__rsub__", "-", True),
+                               ("__mul__", "*", False), ("__rmul__", "*", True), ("__truediv__", "/", False)):
+            if name in C.__dict__:
+                setattr(C, name, _over_one(C.__dict__[name], op, left))
+
+
+_POLYNOMIALS = frozenset(("Polynomial", "Polynomial_nf", "Polynomial_ff", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction"))
+_meet_first(Vector, Matrix)
+
+
+def _substituted(P, xs, args, kw):
+    """The elements xs of the ring of polynomials (or fractions) P with
+    values for its variables: a dict {variable: value}, names, or a value
+    for a single variable; one that isn't P's changes nothing."""
+    R = P.ring() if type(P).__name__ == "_FractionField" and hasattr(P, "ring") else P
+    values = {str(k): v for k, v in args[0].items()} if args and isinstance(args[0], dict) else {}
+    if not hasattr(R, "variable_name") or type(R).__name__ == "MPolynomialRing_":
+        return [x.subs(*args, **kw) for x in xs]
+    name = R.variable_name()
+    if args and not isinstance(args[0], dict):
+        values[name] = args[0]
+    values.update(kw)
+    if name not in values:
+        return list(xs)
+    v = values[name]
+    return [x(v) if R is P else x._num(v) / x._den(v) for x in xs]
+
+
 def _loose_matrix(rows, ncols):
-    """The matrix over SR that holds rows as they are, unconverted: beside
-    polynomials over a number field (_sage_ffmat_nf._loose)."""
+    """The matrix that holds rows as they are, or over the ring of its
+    polynomials (_one_ring), whose _base is SR."""
     M = Matrix(_sa().SR, [], ncols)
+    M._poly, rows = _one_ring(rows)
     M._rows = [list(r) for r in rows]
     return M
 

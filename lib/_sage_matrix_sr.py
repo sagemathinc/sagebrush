@@ -22,7 +22,7 @@ symbolic workspace), and the total size of the working expressions is
 checked after each row operation (_SR_MAX_CHARS).
 """
 
-from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry
+from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry, _one_ring, _loose_matrix
 
 # the most rows or columns of a workspace the symbolic paths admit (the
 # augmented width included: inverse admits n <= 8, its n x 2n workspace)
@@ -174,6 +174,46 @@ def _echelon(rows, ncols):
     return A, pivots
 
 
+def _fractions(a, what=None):
+    """The field of fractions F of the ring of a matrix of polynomials a
+    (Matrix._poly), None for another matrix. what: an operation that is only
+    done over SR, refused where SR would lose the coefficients' ring (a
+    number field, a finite field)."""
+    P = getattr(a, "_poly", None)
+    if P is None:
+        return None
+    if what is not None:
+        B = P.ring().base_ring() if type(P).__name__ == "_FractionField" else P.base_ring()
+        if B is not _sa().ZZ and B is not _sa().QQ:
+            raise NotImplementedError("%s of a matrix over %r is not available in sagebrush yet" % (what, P))
+        return None
+    if type(P).__name__ == "_FractionField":
+        return P
+    if not hasattr(P, "fraction_field"):
+        raise NotImplementedError("the elimination of a matrix over %r is not available in sagebrush yet" % (P,))
+    return P.fraction_field()
+
+
+def _field_echelon(rows, ncols, F):
+    """(the reduced row echelon form, the pivot columns) of rows over the
+    field F, by Gauss-Jordan elimination."""
+    rows, piv, r = [[F(x) for x in row] for row in rows], [], 0
+    for j in range(ncols):
+        p = next((i for i in range(r, len(rows)) if rows[i][j] != 0), None)
+        if p is None:
+            continue
+        rows[r], rows[p] = rows[p], rows[r]
+        c = rows[r][j]
+        rows[r] = [x / c for x in rows[r]]
+        for i in range(len(rows)):
+            if i != r and rows[i][j] != 0:
+                c = rows[i][j]
+                rows[i] = [x - c * y for x, y in zip(rows[i], rows[r])]
+        piv.append(j)
+        r += 1
+    return rows, piv
+
+
 def _sr_matrix(rows, ncols):
     return Matrix(_sa().SR, rows, ncols)
 
@@ -191,6 +231,7 @@ def echelon_form(a):
     """
     r, w = _shape(a.nrows(), a.ncols())
     _sr_guard(r, w)
+    _fractions(a, "the echelon form")
     E = _sr_matrix(_echelon(a._rows, w)[0], w)
     E.set_immutable()   # (as Sage's: a change needs a copy)
     return E
@@ -199,7 +240,8 @@ def echelon_form(a):
 def pivots(a):
     r, w = _shape(a.nrows(), a.ncols())
     _sr_guard(r, w)
-    return tuple(_echelon(a._rows, w)[1])
+    F = _fractions(a)
+    return tuple((_echelon(a._rows, w) if F is None else _field_echelon(a._rows, w, F))[1])
 
 
 def rank(a):
@@ -266,6 +308,12 @@ def inverse(a):
     _shape(n, 2 * n)
     _sr_guard(n, 2 * n)
     I = _identity_rows(n)
+    F = _fractions(a)
+    if F is not None:
+        E, piv = _field_echelon([list(r) + i for r, i in zip(a._rows, I)], 2 * n, F)
+        if piv != list(range(n)):
+            raise ZeroDivisionError("input matrix must be nonsingular")
+        return _sr_matrix([row[n:] for row in E], n)
     E, _ = _echelon([list(r) + i for r, i in zip(a._rows, I)], 2 * n)
     if any(bool(E[i][j] != (1 if i == j else 0)) for i in range(n) for j in range(n)):
         raise ZeroDivisionError("input matrix must be nonsingular")
@@ -291,15 +339,23 @@ def solve_right(a, B, check=True):
     _shape(n, k)
     _sr_guard(m, n + k)
     aug = [list(r) + list(s) for r, s in zip(a._rows, Brows)]
-    E, piv = _echelon(aug, n + k)
+    F = _fractions(a) or (None if is_vec else _fractions(B))
+    if F is None and _one_ring(Brows)[0] is not None:
+        F = _fractions(_loose_matrix(Brows, k))
+    if F is not None:
+        F = _fractions(_loose_matrix([[F(0)] + r for r in aug], n + k + 1))
+    echelon = _echelon if F is None else lambda rows, w: _field_echelon(rows, w, F)
+    E, piv = echelon(aug, n + k)
     if any(p >= n for p in piv):
         if check:
             raise ValueError("matrix equation has no solutions")
-        keep = _echelon([list(c) for c in zip(*a._rows)], m)[1] if n else []
-        E, piv = _echelon([aug[i] for i in keep], n + k) if keep else ([], [])
-    X = [[0] * k for _ in range(n)]
+        keep = echelon([list(c) for c in zip(*a._rows)], m)[1] if n else []
+        E, piv = echelon([aug[i] for i in keep], n + k) if keep else ([], [])
+    X = [[0 if F is None else F(0)] * k for _ in range(n)]
     for i, p in enumerate(piv):
         X[p] = E[i][n:]
+    if is_vec and F is not None:
+        return Vector(r[0] for r in X)
     if is_vec:
         v = Vector(_entry(r[0]) for r in X)
         v._ring = _sa().SR
@@ -318,6 +374,7 @@ def right_kernel(a):
         [   1 -1/x]
     """
     m, n = a.nrows(), a.ncols()
+    _fractions(a, "the kernel")
     SR = _sa().SR
     if n == 0:
         return FreeModule_(SR, 0, [])
@@ -355,6 +412,7 @@ def _eigen(a):
     n = a.nrows()
     if n != a.ncols():
         raise ValueError("matrix must be square")
+    _fractions(a, "the eigenvalues")
     SR = _sa().SR
     # the characteristic polynomial's variable: a name no entry uses (a
     # fixed sbEigenT aliased an entry's own sbEigenT: diag(2*t, 2) gave
@@ -486,7 +544,7 @@ def adjugate(a):
         # (Sage's adjugate of a 0 x 0 matrix is a TypeError: the counted oracle, out6 line 82)
         raise TypeError("the adjugate of a 0 x 0 matrix is not defined")
     if n == 1:
-        return _sr_matrix([[1]], 1)
+        return _sr_matrix([[1 if a._poly is None else a._poly(1)]], 1)
     g = a._rows
     out = [[None] * n for _ in range(n)]
     for i in range(n):
@@ -497,7 +555,10 @@ def adjugate(a):
 
 
 def entrywise(a, f):
-    """The matrix of f(e) for each entry e (over SR)."""
+    """The matrix of f(e) for each entry e (over SR; of a matrix of
+    polynomials over the ring where the results meet)."""
+    if a._poly is not None:
+        return _sa().matrix([[f(e) for e in r] for r in a._rows]) if a.nrows() and a.ncols() else a
     return _sr_matrix([[_norm(f(_sr(e))) for e in r] for r in a._rows], a.ncols())
 
 
