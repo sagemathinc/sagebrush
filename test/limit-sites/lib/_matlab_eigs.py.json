@@ -1,0 +1,17 @@
+{
+ "lib/_matlab_eigs.py :: _repeated :: def _repeated(op, inner, Q, found, k, kind, shift_invert, hermitian, tol, maxit, m, dt): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "the caller's MaxIterations, passed on to the search for repeated eigenvalues"
+ },
+ "lib/_matlab_eigs.py :: _repeated :: for it in range(maxit): #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "the caller's MaxIterations, passed on to the search for repeated eigenvalues"
+ },
+ "lib/_matlab_eigs.py :: eigs_ :: theta[sel], k, kind, shift_invert, hermitian, tol, maxit, m, dt) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "the caller's MaxIterations, passed on to the search for repeated eigenvalues"
+ }
+}
