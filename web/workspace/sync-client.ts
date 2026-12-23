@@ -97,6 +97,8 @@ export const CLIENT = {
   urlMarginMs: 10_000,
   /** the queue's pause on the daily read budget when the server gives no retry_after (L1) */
   budgetPauseMs: 60 * 60_000,
+  /** stopped ahead of the server: the account's state asked again this often (a new generation starts anew) */
+  aheadMs: 5 * 60_000,
 };
 
 /** The clock the client's timers and pace use (a fake one in tests). */
@@ -301,7 +303,7 @@ type Conn = {
   end: (why: End) => void;
 };
 // ("stale": the liveness check heard nothing on a socket that looked open: replaced at once, no backoff step)
-type End = "closed" | "generation" | "revoked" | "fenced" | "stopped" | "deleting" | "stale";
+type End = "closed" | "generation" | "revoked" | "fenced" | "stopped" | "deleting" | "stale" | "ahead";
 
 /** The sync client for workspace `w`: start() runs it until stop(). */
 export class SyncClient {
@@ -514,7 +516,7 @@ export class SyncClient {
         const k = d.document + "\u0000" + d.keyEpoch;
         const had = this.dk.get(k);
         if (had && had.ns === ns) return had.p;
-        if (this.conn?.ns === ns && this.conn.halted) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.conn.halted})`));
+        if (this.haltIn(ns)) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.haltIn(ns)})`));
         let ok!: (x: KeyDeclaration) => void, no!: (e: Error) => void;
         const p = new Promise<KeyDeclaration>((a, b) => { ok = a; no = b; });
         // (no unhandled rejection when nobody awaits it any more)
@@ -525,6 +527,10 @@ export class SyncClient {
         return p;
       },
     };
+  }
+  /** Why nothing goes on in `ns` here, if it is halted. */
+  private haltIn(ns: string | undefined): string | undefined {
+    return ns !== undefined && ns === this.aheadNs ? "ahead" : this.conn?.ns === ns ? this.conn?.halted : undefined;
   }
   /** (key declarations) the namespace sync runs in now, or "ended" */
   private dkNs(): string {
@@ -539,7 +545,7 @@ export class SyncClient {
   /** One catch-up for every missed exact lookup that waits on it: the log read to its end (refresh), its pages applied.
    * Waits while there is no connection; rejected on a halt or when sync ends. */
   private dkCatchUp(ns: string): Promise<void> {
-    if (this.conn?.ns === ns && this.conn.halted) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.conn.halted})`));
+    if (this.haltIn(ns)) return Promise.reject(new DocKeyError("halted", `sync stopped here (${this.haltIn(ns)})`));
     if (this.dkCatch?.ns === ns) return this.dkCatch.p;
     const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
     const token = Array.from(bytes, (b) => "0123456789abcdefghijklmnopqrstuvwxyz"[b % 36]).join("");
@@ -611,7 +617,7 @@ export class SyncClient {
 
   debug() {
     const c = this.conn;
-    return { cursor: this.cursor, wakes: this.wakes.size, target: c?.target, pages: c?.pages, ns: c?.ns, inflight: c?.pending.size ?? 0, next: c?.next, writable: c?.writable, halted: c?.halted, paused: this.paused };
+    return { cursor: this.cursor, wakes: this.wakes.size, target: c?.target, pages: c?.pages, ns: c?.ns, inflight: c?.pending.size ?? 0, next: c?.next, writable: c?.writable, halted: this.haltIn(c?.ns ?? this.status.ns), paused: this.paused };
   }
 
   // ---- the namespace: the account and its generation (D1)
@@ -623,7 +629,8 @@ export class SyncClient {
       if (this.stopped) return null;
       await this.waitTimer(this.timerNs, "connect");
       if (this.stopped) return null;
-      this.say({ state: "connecting" });
+      // (stopped ahead of the server: asked again under that status, which stays until the answer changes it)
+      if (!(this.aheadNs && this.status.state === "paused" && this.status.ns === this.aheadNs)) this.say({ state: "connecting" });
       try {
         // (asked every time: the page's session may be another account's since the last connection, CORR-PR58-1;
         // and the socket and blob requests then carry the account and generation, which the server checks)
@@ -673,7 +680,7 @@ export class SyncClient {
       this.cursorNs = ns;
       this.paused = null;
     }
-    this.say({ state: "waiting", ns });
+    if (this.aheadNs !== ns || this.status.state !== "paused") this.say({ state: "waiting", ns });
     try {
       return await sender(ns, async () => {
         try {
@@ -693,6 +700,19 @@ export class SyncClient {
     }
   }
 
+  /** The namespace this device was found ahead of the server in (kept in `sync:<ns>:ahead`), and why its waits end. */
+  private aheadNs: string | null = null;
+  /** Ahead of the server (the server went back to older data, as after a restore from a backup): said, and no connection
+   * made, so nothing is sent, read, rebuilt or downloaded in this namespace again.  Returns after CLIENT.aheadMs, for the
+   * account's state to be asked again: a new generation is another namespace, which starts anew. */
+  private async aheadStop(ns: string, ob: Outbox): Promise<End> {
+    this.aheadNs = ns;
+    this.dkFail((n) => n === ns, "halted", "sync stopped here (ahead)");
+    this.say({ state: "paused", ns, waiting: (await ob.status()).count, reason: "the server has older data than this device, as after a restore from a backup. Download what you changed since then, then use Delete my synced data to start again" });
+    await this.sleep(CLIENT.aheadMs);
+    return this.stopped ? "stopped" : "ahead";
+  }
+
   private async connection(ns: string): Promise<End> {
     await this.waitTimer(ns, "connect");
     if (this.stopped) return "stopped";
@@ -710,6 +730,7 @@ export class SyncClient {
     this.opts.onLease?.(lease);
     const ob = new Outbox(this.w, lease);
     ob.sealing = !!this.opts.e2e;
+    if (this.aheadNs === ns || (await this.metaGet(key(ns, "ahead"))) !== undefined) return this.aheadStop(ns, ob);
     // (with the confirmed index: the first sync's adoption captured (the tree as of W1) before the socket opens (C3);
     // without it (step 3): the scan starts at the latest op)
     if (this.opts.onIndex) await captureAdoption(this.w, ns);
@@ -731,6 +752,8 @@ export class SyncClient {
     const start = this.opts.onIndex
       ? Math.min(awaiting ? awaiting.lo - 1 : Infinity, place)
       : awaiting ? awaiting.lo - 1 : this.cursor;
+    // (how far this device has read, an unfinished rebuild's own reading included: it is this namespace's place once done)
+    const read = Math.max(place, awaiting?.hi ?? 0, this.opts.onIndex ? await passCursor(this.w, ns) : 0);
     // (what pull had verified, as of the durable cursor: read with it, never defaulted below it)
     if (this.opts.onIndex && this.opts.e2e) this.pullState = await this.metaGet(sealedPullKey(ns));
     // (stopped while this connection was being prepared: no socket is opened)
@@ -741,7 +764,7 @@ export class SyncClient {
     return new Promise<End>((done) => {
       let ended = false;
       const c: Conn = {
-        ns, heard: this.clock.now(), account: ns.split(":")[0], generation: Number(ns.split(":")[1]), ob, ws, epoch, welcomed: false, writable: false, resync: false, req: 0, pending: new Map(), pulling: false, target: awaiting?.hi ?? 0, read: Math.max(place, awaiting?.hi ?? 0), pages: 0,
+        ns, heard: this.clock.now(), account: ns.split(":")[0], generation: Number(ns.split(":")[1]), ob, ws, epoch, welcomed: false, writable: false, resync: false, req: 0, pending: new Map(), pulling: false, target: awaiting?.hi ?? 0, read, pages: 0,
         have: new Set(), missing: new Set(), final: new Set(), gone: new Set(), chain: Promise.resolve(),
         end: (why) => {
           if (ended) return;
@@ -848,16 +871,18 @@ export class SyncClient {
     // (another generation than the namespace's: a new namespace, read again from the status)
     if (m.generation !== c.generation) return c.end("generation");
     await this.timerOk(c.ns, "connect");
-    c.welcomed = true;
-    c.serverNext = m.next_dseq;
     // (this device has read, or had accepted, seqs the server's log doesn't reach: the server went back to older data, as
     // after a restore from a backup.  Seqs are given again there, so what others change now would be passed over here,
     // unseen, once the log is longer again: kept, so that this device stops for good and never says "synced".  Only
     // what was known before the hello is compared: another tab may have taken over since, and read further than the log
-    // reached when this welcome was made)
-    if (isNat(m.index_head) && c.read > m.index_head) await this.metaPut(key(c.ns, "ahead"), { read: c.read, head: m.index_head, at: this.clock.now() });
-    const ahead = (await this.metaGet(key(c.ns, "ahead"))) !== undefined;
-    if (ahead) c.halted = "ahead";
+    // reached when this welcome was made.  The connection is ended before it counts as welcomed: nothing uses it)
+    if (isNat(m.index_head) && c.read > m.index_head) {
+      this.aheadNs = c.ns;
+      await this.metaPut(key(c.ns, "ahead"), { read: c.read, head: m.index_head, at: this.clock.now() });
+      return c.end("ahead");
+    }
+    c.welcomed = true;
+    c.serverNext = m.next_dseq;
     // (step 4's confirmed index reads the whole log as it stood: up to the head welcome gives, no further)
     if (this.opts.onIndex && isNat(m.index_head)) c.target = Math.max(c.target, m.index_head);
     // (a refresh asked for before this connection: read to the log's end on it)
@@ -873,9 +898,7 @@ export class SyncClient {
     // (the server has decided dseqs this device never allocated: its log isn't this namespace's any more, as after
     // a restore of an older copy of the workspace; nothing more is sent until the rebuild, step 4)
     const st = await c.ob.status();
-    if (ahead) {
-      // (no rebuild: it would leave out what this device has and the server's older log doesn't)
-    } else if (m.next_dseq > st.nextDseq) await this.halt(c, "diverged", `the server has decided up to dseq ${m.next_dseq - 1}; this device allocated up to ${st.nextDseq - 1}`);
+    if (m.next_dseq > st.nextDseq) await this.halt(c, "diverged", `the server has decided up to dseq ${m.next_dseq - 1}; this device allocated up to ${st.nextDseq - 1}`);
     else {
       const rb = await this.metaGet<{ why: string }>(key(c.ns, "rebuild"));
       if (rb?.why === "invalid" || rb?.why === "diverged") c.halted = rb.why;
@@ -1483,7 +1506,6 @@ export class SyncClient {
     // (D11 r8 N1: a large move's plan being made: nothing sent, scanned or drained until its publication; the replay
     // runs in this connection's message chain, so acks wait there meanwhile)
     if (SENDER_HOLD.has(c.ns)) return;
-    if (c.halted === "ahead") return this.showWaiting(c, (await c.ob.status()).count);
     // (an obligation recorded (a refusal, the server's invalid, a divergence): the rebuild runs before anything is
     // sent (D6); with the confirmed index only, step 3 has none)
     if (this.opts.onIndex && !c.rebuilding && c.halted !== "reset-unsupported") {
@@ -1619,7 +1641,6 @@ export class SyncClient {
     if (c.halted === "sealed-log-full") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this account's encrypted change log is full" });
     if (c.halted === "not-a-device") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device isn't one of this account's encryption devices any more" });
     if (c.halted === "blob-conflict") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server holds other bytes for one of this device's files. Delete my synced data to start again" });
-    if (c.halted === "ahead") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "the server has older data than this device, as after a restore from a backup. Download what you changed since then, then use Delete my synced data to start again" });
     if (c.halted === "stuck") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's queue can't continue here: Delete my synced data to start again" });
     if (c.rebuilding) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "rebuilding sync", stuck: true });
     if (c.largeHalt) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.largeHalt, stuck: true });
