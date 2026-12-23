@@ -14,15 +14,30 @@
   "owner": "number fields",
   "reason": "Sage's universal cyclotomic field, a different object that is not implemented (it was a field \"of order 0 and degree 1\"); refuses nothing for size"
  },
- "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
+ "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise NotImplementedError(\"matrix exponents are unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",
-  "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
+  "reason": "An unsupported exponent type, independent of input size."
  },
- "lib/_sage_nf.py :: NumberField :: raise NotImplementedError(\"relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; \" #0": {
+ "lib/_sage_nf.py :: NumberFieldElement.__rpow__ :: raise NotImplementedError(\"vector exponentiation is unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",
-  "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
+  "reason": "An unsupported exponent type, independent of input size."
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.galois_conjugates :: raise NotImplementedError(\"conjugates in this target field are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Conjugates currently require a supported exact target field."
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.norm :: raise NotImplementedError(\"norm to an intermediate field is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Norm to an intermediate field needs a relative field map."
+ },
+ "lib/_sage_nf.py :: NumberFieldElement.trace :: raise NotImplementedError(\"trace to an intermediate field is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Trace to an intermediate field needs a relative field map."
  },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",
@@ -34,6 +49,11 @@
   "owner": "number fields",
   "reason": "NumberField_absolute.__call__'s doctest shows QQ's own refusals (its precision bound, its ambiguous-literal refusal in lib/sage_all.py), which _real_to_q passes through unchanged"
  },
+ "lib/_sage_nf.py :: NumberField_absolute.__contains__ :: except (ValueError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Membership catches a failed conversion and adds no bound."
+ },
  "lib/_sage_nf.py :: NumberField_absolute._bnf_checked :: raise NotImplementedError(\"%s with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % (what, \"; \".join(order))) #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -44,10 +64,20 @@
   "owner": "number fields",
   "reason": "A proof requires a certified result and a proven maximal order. ERH does not cover heuristic assumptions."
  },
+ "lib/_sage_nf.py :: NumberField_absolute._chosen_root :: raise NotImplementedError(\"cannot distinguish the embedded root\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "An ambiguous display approximation cannot identify an embedding."
+ },
  "lib/_sage_nf.py :: NumberField_absolute._cubic_unit :: raise NotImplementedError(\"could not recover a fundamental cubic unit from the regulator\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "The embedding lattice must yield a unit with the expected regulator before a generator can be returned."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute._hilbert_class_field :: raise NotImplementedError(\"Hilbert class fields are unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Hilbert class fields require relative extensions."
  },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
   "class": "3",
@@ -66,6 +96,10 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "K.coerce(x) for x other than the field's own elements, integers and rationals (Sage has more maps, e.g. from an order): not available yet; another number field's element is refused with Sage's TypeError"
+ },
+ "lib/_sage_nf.py :: NumberField_absolute.completion :: raise NotImplementedError(\"number field completion at this place is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "number fields"
  },
  "lib/_sage_nf.py :: NumberField_absolute.has_coerce_map_from :: raise NotImplementedError(\"has_coerce_map_from: a number field knows its maps from itself, ZZ, QQ and other number fields\") #0": {
   "class": "coverage",
@@ -87,10 +121,10 @@
   "owner": "number fields",
   "reason": "The embedding lattice must yield a unit with the expected regulator before a generator can be returned."
  },
- "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
-  "class": "none",
-  "owner": "Sage compatibility",
-  "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
+ "lib/_sage_nf.py :: NumberField_absolute.zeta_order :: raise NotImplementedError(\"the order of the roots of unity was not certified\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "An uncertified lower bound does not determine the roots of unity."
  },
  "lib/_sage_nf.py :: _real_to_q :: except (TypeError, ValueError, NotImplementedError): #0": {
   "class": "none",

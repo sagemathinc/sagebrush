@@ -596,7 +596,7 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
-        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement") and x._is_rational():
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
             # (a rational element converts from any field; it coerces from one with an embedding)
             x = _F(x._rational_())
         a = _convert(x)
@@ -2132,21 +2132,17 @@ def _from_nf_element(x):
     n = _sage_nf._cyclo_order(K)
     if K._n == 2:
         return _from_expr(_sa().SR(x))
-    if n is None and K._root is None:
-        raise NotImplementedError("%r of %r as an algebraic number is not available in sagebrush yet" % (x, K))
-    # (the coordinates are in the powers of the root of the monic model, K._d times the generator)
-    z = K._root
-    if n is not None:
-        z = K.__dict__.get("_zeta")
-        if z is None:
-            z = K._zeta = _root_of_unity(n)
+    if n is None:
+        return _embed_nf(K._to_user(x._c), K._chosen_root())
+    z = K.__dict__.get("_zeta")
+    if z is None:
+        z = K._zeta = _root_of_unity(n)
     if z._gen is not None and z._c == [0, 1] and len(z._gen.g) == K._n + 1:
         # (the generator itself: the coordinates are the element's own)
-        c = [_F(a) * K._d ** k for k, a in enumerate(x._c)]
+        c = [_F(a) for a in x._c]
         while not c[-1]:
             c.pop()
         return AlgebraicNumber(z._gen, c)
-    z = z * K._d
     r = AlgebraicNumber(None, [0], None)
     for c in reversed(x._c):
         r = r * z + AlgebraicNumber(None, [c], None)

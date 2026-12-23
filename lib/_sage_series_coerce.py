@@ -112,8 +112,7 @@ def _quadratic(K):
     if _order(K):
         e = 1  # (exp(2 pi i/n))
     else:
-        import _sage_nf
-        e = 1 if _sage_nf._more()._upper_root(K) == (a > 0) else -1
+        e = 1 if (K._embedding_key is None or K._embedding_key[1] == 1) == (a > 0) else -1
     return a, b, D, e
 
 
@@ -130,7 +129,7 @@ def _generator_image(A, T):
         zeta = lambda k: (T.gen() if w == n else -T.gen() ** ((n + 1) // 2)) ** (w // k)
         if m:
             return zeta(m) if w % m == 0 else None
-    if not m and not n and A._uf == T._uf and str(A._emb) == str(T._emb) and A._twin == T._twin:
+    if not m and not n and A._uf == T._uf and A._n > 2 and A._chosen_root() == T._chosen_root():
         return T.gen()
     p, q = _quadratic(A), _quadratic(T)
     if p is None or q is None and not n:
