@@ -51,7 +51,7 @@ test("a 3-D Axes is drawn: its description, the surface's patches, tick and axis
     "text NotImplementedError Axes3D.text: Sagebrush's 3-D Axes draws plot_surface, plot_wireframe, plot and scatter so far\n" +
     "errorbar NotImplementedError Axes3D.errorbar: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far\n" +
     "polar NotImplementedError add_subplot(projection='polar'): Sagebrush draws rectilinear and 3-D Axes only\n" +
-    "unknown ValueError Unknown projection 'bogus'\n");
+    "unknown ValueError 'bogus' is not a valid value for projection.\n");
 });
 
 test("edge colors cycled; a 3-D add_subplot beside an existing Axes (kept), a new one each time, plt.subplot reselecting it; fixed ticks widening the view, minor ticks apart, fixed labels; shared limits (sharex, sharey, subplots(sharex=)) as matplotlib's", () => {
