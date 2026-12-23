@@ -20,7 +20,7 @@
 //   watermark, sequence and records, and one never sends another's.
 // - One sender per device and namespace: the tab holding the Web Lock `sagebrush-sync:<ns>` (sender()).
 // - dropOps (Workspace) never deletes ops past any namespace's watermark: they haven't been scanned yet.
-import { TRASH, within, type Kind } from "./paths";
+import { MAX_PATH, TRASH, within, type Kind } from "./paths";
 import type { Entry, Op, Workspace } from "./api";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
@@ -32,6 +32,7 @@ import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./
 import type { Sealed } from "./sync-seal";
 import { RELEASE_OP, REFS, historyUnder, type RefPair } from "./sync-refs";
 import { DOC_KEY_OP } from "./sync-dockeys";
+import { adoptPrefix, trashedHere } from "./sync-adopt";
 
 export const OUTBOX = {
   /** ops read per scan page */
@@ -268,7 +269,7 @@ export class Outbox {
    * `full`: it stopped at a bound (said in status() until a page goes on); `more`: ops may remain. */
   async scanPage(): Promise<{ made: number; full: boolean; more: boolean }> {
     const cut = (at: number) => OUTBOX.cut?.(at);
-    const r = await inTx(this.w.ws, ["ops", "outbox", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
+    const r = await inTx(this.w.ws, ["ops", "outbox", "adoptJournal", "syncIndex", "syncLedger", ...RELEASE_STORES], "readwrite", async (tx) => {
       const meta = tx.objectStore("meta"), out = tx.objectStore("outbox");
       await fence(meta, this.lease);
       await bumpIntents(meta, this.ns);
@@ -410,7 +411,8 @@ export class Outbox {
           putPending(tx, p, this.ns, next, at);
           continue;
         }
-        if (e.trashed || within(e.path, TRASH)) { left.push(id); continue; }
+        // (but one another device put in Trash under other bytes, this device's never having gone up, goes: the edit wins)
+        if (within(e.path, TRASH) && (!st.successor.out || (await trashedHere(tx, this.ns, this.w.device, e)))) { left.push(id); continue; }
         // (its base: what the held writes were made from; one held before `unsent` was kept: its record's answer)
         const base = st.unsent?.sha256 === e.sha256 ? st.unsent.base : st.successor.base;
         const op: WireOp = { dseq, t: Date.now(), by: p.latest?.by ?? "person", op: "write", path: e.path, kind: "file", fid: e.fid!, sha256: e.sha256, size: e.size ?? 0, ...(base ? { base } : {}), ...(p.latest?.after?.parent ? { parent: p.latest.after.parent } : {}) };
@@ -452,12 +454,15 @@ export class Outbox {
    * outbox has room.  Journal records are taken in rounds over their key order: a record goes once its folder has
    * gone (or is no journal record, or is the root), so parents go before their children.  Each is diffed against the
    * active confirmed index:
-   * - present here, absent there: `mkdir`, or `adopt` (which syncs as a create; a data file with its bytes' pin);
+   * - present here, absent there: `mkdir`, or `adopt` (which syncs as a create; a data file with its bytes' pin).
+   *   Another device may have put a data file there, unseen here: the adopt then does nothing, and if the bytes are
+   *   others, this device's go up after it as a write (sync-confirmed.ts adoptedOver, #22868);
    * - present in both, another folder or name: `rename`, its `parent` the folder's identity;
    * - another hash: `write`, its `base` the index's hash if this device's bytes were made from that version (`bases`,
    *   #22836), else the last version they were made from (the server then keeps both); nothing if they weren't edited
    *   here (the index's version is shown).  With an earlier write of it still in the outbox, its `base` is that one's;
-   * - in Trash here, not there: `remove`; out of Trash here, in it there: `restore`;
+   * - in Trash here, not there: `remove`; out of Trash here, in it there: `restore` (in a first sync `mkdir` or `adopt`:
+   *   nothing says the person here took it out);
    * - gone here, present there (`forget`), after every present record has gone.
    * Each record is marked sent with its outbox records made, its pin handed to them.  When nothing is left the
    * journal is done: its key cleared and its prefix to the cleanup list; the scanner, idle until then, goes on from
@@ -486,6 +491,15 @@ export class Outbox {
       let made = 0, full = false;
       const now = Date.now();
       const fits = (r: OutboxRecord) => t.count + 1 <= OUTBOX.maxRecords && t.charged + chargeOf(r) <= OUTBOX.maxBytes;
+      // (what is under a folder another device put in Trash goes up at the place it had: nothing can be made in Trash, and
+      // its `parent` brings the folder back, for what is here may be an edit (#22868))
+      const outOfTrash = async (p: string): Promise<string> => {
+        const cut = within(p, TRASH) ? p.indexOf("/", TRASH.length + 1) : -1;
+        if (cut < 0) return p;
+        const was = ((await (await entriesOf(tx)).get(p.slice(0, cut)))?.trashed?.from ?? p.slice(TRASH.length, cut)) + p.slice(cut);
+        // (too long there, for the folder was moved before it went: by its folder's name alone, which `parent` places)
+        return was.length > MAX_PATH ? p.slice(TRASH.length) : was;
+      };
       // (a folder's path, here or in the index: where a record's own path is derived from; its `parent` decides)
       const pathOf = async (fid: string): Promise<string | undefined> => ((await (await entriesOf(tx)).byIdent(fid))?.path) ?? (((await req(ix.get([gp, fid]))) as { path?: string } | undefined)?.path);
       for (const jr of recs) {
@@ -521,21 +535,25 @@ export class Outbox {
           // (a file whose earlier write is still in the outbox (the server hadn't decided it when the rebuild began): that
           // write goes up first, so this one is made on it, not on the index's version: #22836)
           const before = jr.kind === "file" ? ((await req(out.index("byIdent").getAll([this.ns, jr.id]))) as OutboxRecord[]).filter((r) => r.op.sha256 && (r.op.op === "create" || r.op.op === "write" || r.op.op === "adopt")).sort((a, b) => b.dseq - a.dseq)[0]?.op : undefined;
+          // (a first sync can't say its person took anything out of Trash, only that it is here: what another device put there
+          // since goes up as if unknown, which leaves it there but for other bytes (sync-confirmed.ts adoptedOver))
+          const unsaid = live !== undefined && !jr.trashed && jp === adoptPrefix(this.ns) && within(live.path!, TRASH);
           if (!live && before) {
-            const at = jr.trashed ? before.path : placed;
+            const at = jr.trashed ? before.path : await outOfTrash(placed);
             if (before.path !== at) ops.push(mk("rename", before.path, { to: at, ...parent }));
             if (jr.sha256 !== before.sha256) ops.push(mk("write", at, { ...(jr.trashed ? {} : parent), ...content, base: before.sha256 }));
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
-          } else if (!live) {
-            const at = jr.trashed ? (jr.from ?? "/" + jr.name) : placed;
+          } else if (!live || unsaid) {
+            const at = jr.trashed ? (jr.from ?? "/" + jr.name) : await outOfTrash(placed);
             ops.push(mk(jr.kind === "folder" ? "mkdir" : "adopt", at, { ...(jr.trashed ? {} : parent), ...content }));
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
           } else {
             const inTrash = !!live.trashed;
             if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
             else if (!jr.trashed && live.path!.normalize("NFC") !== placed.normalize("NFC")) ops.push(mk("rename", live.path!, { to: placed, ...parent }));
-            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0) {
-              // (never its own bytes, which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
+            if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0 && !(jr.trashed && !jr.bases)) {
+              // (one in Trash here whose bytes aren't known to be an edit isn't brought out for them; never its own bytes,
+              // which a rebuild after an earlier one's drain names too: "the same again" isn't sent)
               const base = before?.sha256 ?? (live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.filter((b) => b !== jr.sha256).at(-1));
               ops.push(mk("write", jr.trashed ? live.path! : placed, { ...parent, ...content, ...(base ? { base } : {}) }));
             }
@@ -982,16 +1000,4 @@ export async function sender<T>(ns: string, f: (held: boolean) => Promise<T>, op
   const locks = (globalThis.navigator as any)?.locks;
   if (!locks?.request) throw new Error("sync: this browser has no Web Locks");
   return locks.request(`sagebrush-sync:${ns}`, { ifAvailable: !!opts.ifAvailable, ...(opts.signal ? { signal: opts.signal } : {}) }, (lock: unknown) => f(!!lock));
-}
-
-/** The lowest scan watermark of any namespace in `meta`'s transaction: what dropOps may never pass. */
-export async function lowestWatermark(meta: IDBObjectStore): Promise<number | undefined> {
-  const keys = (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync:￿")))) as string[];
-  let low: number | undefined;
-  for (const k of keys) {
-    if (!k.endsWith(":scanned")) continue;
-    const v = (await req(meta.get(k))) as number | undefined;
-    if (typeof v === "number" && (low === undefined || v < low)) low = v;
-  }
-  return low;
 }

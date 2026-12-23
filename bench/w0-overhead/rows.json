@@ -1,0 +1,47 @@
+{
+  "sage": [
+    ["rankZZ", [2, 32, 96], "sagebrush/linalg.py:117", "scale rows and encode mat_rank"],
+    ["mul61", [8, 24, 64, 160], "_sage_ffmat_bin.py:699", "prime-field product and result packing"],
+    ["mul89", [4, 24, 64, 160], "_sage_ffmat.py:2386", "FFMatrix.__mul__ scalar loop"],
+    ["kernel", [4, 32, 64], "_sage_ffmat.py:2803", "right_kernel and basis construction"],
+    ["minpoly", [2, 8], "_sage_ffmat.py:3120", "minpoly powers and repeated left kernels"],
+    ["inv2", [4, 32, 64], "_sage_ffmat.py:2698", "inverse augments and extracts GF(2) rows"],
+    ["rankK", [2, 6], "_sage_ffmat.py:1719", "rank via generic _echelon"],
+    ["charK", [2, 6], "_sage_ffmat.py:3093", "charpoly Hessenberg recurrence"],
+    ["LLL", [2, 16, 40, 72], "_sage_matrix.py:2867", "LLL integer basis conversion and reduction"],
+    ["mulQ", [2, 64, 1024, 4096], "_sage_poly.py:1596", "qmul rational tokens and normalization"],
+    ["mul2", [16, 256, 1024], "_sage_ff.py:5031", "nmod_poly_mul word frames"],
+    ["quo", [32, 256], "_sage_ff.py:5168", "quo_rem word frames"],
+    ["compose", [3, 24], "_sage_ff.py:5713", "compose_mod Horner loop"],
+    ["multi", [2, 64], "_sage_ff.py:5273", "Polynomial_ff.__call__ once per point"],
+    ["resultant", [2, 5], "_sage_mpoly.py:3095", "_resultant Sylvester matrix and Bareiss elimination"],
+    ["elim", [2], "_sage_mpoly.py:4896", "elimination_ideal changes order twice"],
+    ["sat", [2], "_sage_mpoly.py:4973", "saturation repeats colon ideals"],
+    ["quotient", [2], "_sage_mpoly.py:4939", "quotient intersects and divides"],
+    ["intersect", [2], "_sage_mpoly.py:4919", "intersection lifts and eliminates"],
+    ["minK", [2, 4], "_sage_ffmat.py:3122", "minpoly over QQ(sqrt 2) via left_kernel"],
+    ["galois", [2, 3], "sage_permgroup.py:1993", "galois_group and transitive group construction"],
+    ["Tate", [37], "_sage_ec_local.py:108", "tate via local_data on a fresh curve"],
+    ["Delta", [8, 32], "_sage_modular.py:1706", "newform traces to cusp series"],
+    ["E4", [8, 32], "_sage_modular.py:1924", "Eisenstein basis and series conversion"],
+    ["cusp", [12, 24], "_sage_modular.py:608", "dimension_cusp_forms via dims"]
+  ],
+  "numeric": [
+    ["gemm", [16, 96, 1024], "numpy.ts:6612", "matmul layout and SIMD copies"],
+    ["gemv", [4, 128, 1024], "numpy.ts:6561", "matmul dispatch to gemvT"],
+    ["fft", [4, 1024], "numpy/fft.py:401", "fft axis and plan dispatch"],
+    ["fft2", [4, 32], "numpy/fft.py:516", "fft2 axis passes and transpose"],
+    ["conv", [4, 256], "numpy/__init__.py:7440", "convolve nested Python sums"],
+    ["minimize", [1, 4], "scipy/optimize.py:829", "_minimize_bfgs iterations and callbacks"],
+    ["ivp", [1, 4], "scipy/integrate.py:1473", "solve_ivp via RK45 Python stages"],
+    ["quad", [1, 8], "scipy/integrate.py:2719", "quad via _qags and _qk21 callbacks"],
+    ["assign", [2, 32], "scipy/optimize.py:4710", "linear_sum_assignment augmenting paths"],
+    ["multiDot", [16, 128], "numpy/linalg.py:775", "multi_dot left fold"]
+  ],
+  "matlab": [
+    ["A*B", [16, 96], "_matlab.py:975", "mtimes and matmul layout"],
+    ["chol", [48, 96], "_matlab.py:8906", "chol_ transpose and triangle conversion"],
+    ["lu", [256, 320], "_matlab.py:8769", "lu_ split factors and permutation"],
+    ["solve", [16, 96], "_matlab.py:1353", "mldivide structure and condition handling"]
+  ]
+}
