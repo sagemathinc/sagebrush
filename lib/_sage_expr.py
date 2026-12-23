@@ -2665,6 +2665,8 @@ class Expression:
 
         EXAMPLES::
 
+            sage: t = var('t'); QQ['t'](1.5*t), ZZ['t']((t^2 - 1)/(t - 1)), QuadraticField(5, 'a')['t'](t + sqrt(5))
+            (3/2*t, t + 1, t + a)
             sage: t = var('t'); QQ['t'](t^2/2 + 3), GF(7)['t'](t/2), GF(7)['t']((x + 1)^2 - x^2 - 2*x)
             Traceback (most recent call last):
             ...
@@ -2674,12 +2676,27 @@ class Expression:
         for n in self._names():
             if n != name:
                 raise TypeError("%s is not a variable of %s" % (n, ring))
+        def values(e):
+            cs = e.list(name)
+            vs = [_py_number(c._s) for c in cs]
+            return [c if v is None else v for c, v in zip(cs, vs)]
         try:
-            cs = self.list(name)
+            return values(self)
         except ValueError:
+            pass
+        # (a quotient that is a polynomial, (t^2 - 1)/(t - 1))
+        try:
+            from _sage_poly import QQ
+            n, d = (QQ[name](values(e)) for e in (self.numerator(), self.denominator()))
+        except (TypeError, ValueError):
             raise TypeError("%s is not a polynomial in %s" % (self, name)) from None
-        vs = [_py_number(c._s) for c in cs]
-        return [c if v is None or _inexact(v) else v for c, v in zip(cs, vs)]
+        q, r = n.quo_rem(d)
+        if r:
+            B = ring.base_ring()
+            if hasattr(B, "is_prime_field") and B.is_prime_field():
+                raise ValueError("%s is not integral in %s" % (self, name))  # (Sage's class for GF(p))
+            raise TypeError("fraction must have unit denominator")
+        return q.list()
 
     def coefficients(self, x=None, sparse=True):
         """[[c, n], ...] for the nonzero terms c*x^n (sparse=False: list()).

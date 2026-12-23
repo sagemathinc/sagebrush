@@ -1,0 +1,109 @@
+polynomials, fractions and series in rings of other kinds
+False | False | True | True | True | True | False | False | True | True | True | False
+symbolic expressions
+True | True | False | True | False | True | False
+real and complex numbers
+True | True | False | False | True | False | True | False | True
+conversions into a polynomial ring in one variable
+3/2*t | t + 1 | t + 1 | TypeError | TypeError | TypeError | 1/2*t | TypeError | 1/2*t | TypeError | t
+TypeError | t + 1 | t + 1 | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | t
+3/2*t | t + 1 | t + 1 | TypeError | t + a | TypeError | 1/2*t | TypeError | 1/2*t | TypeError | t
+ValueError | TypeError | TypeError | a | 1/2*a + 1/2 | TypeError | TypeError | a | 1/2*a + 1
+2.00000000000000 | 0
+the order of factorizations
+False | True | False | True | False | True | True | True | True
+False | False | False | False | False | True | True | True | True
+True | True | False | True | True | True | True | True | True
+False | True | False | False | False | True | True | True | True
+False | True | False | True | False | True | True | True | True
+False | False | False | False | False | False | True | True | False
+False | False | False | False | False | False | False | True | False
+False | False | False | False | False | False | False | False | False
+False | False | False | False | False | False | True | True | False
+TypeError | TypeError | True | True | True | False | True | False | True
+False | True | (x - 1) * (x + 1) | True
+a factorization cannot be changed
+TypeError | AttributeError | AttributeError | AttributeError | AttributeError | AttributeError | AttributeError | True | 2^2 * 3
+2^4 * 3^2 | 2^4 * 3^2 | 2^3 * 3 | 2^-2 * 3^-1 | -1 * 2^3 | x * (x + 1) | 1 | 13
+2^2 * 3 True True
+2^2 * 3 True True
+2^2 * 3 True True
+the order of polynomials in several variables over ZZ and QQ
+=<><<<><<<<<<<<<><
+>=><<<><<<<<<<<<><
+<<=<<<><<<<<<<<<><
+>>>=><><<>><<<<<><
+>>><=<><<>><<<<<><
+>>>>>=><<>><<<<<><
+<<<<<<=<<<<<<<<<><
+>>>>>>>=>>><<<<<><
+>>>>>>><=>><<<<<><
+>>><<<><<=><<<<<><
+>>><<<><<<=<<<<<><
+>>>>>>>>>>>=<<<<><
+>>>>>>>>>>>>=><<><
+>>>>>>>>>>>><=<<><
+>>>>>>>>>>>>>>=>><
+>>>>>>>>>>>>>><=><
+<<<<<<<<<<<<<<<<=<
+>>>>>>>>>>>>>>>>>=
+[-x^2 + y, -x, -1, 0, 1, y, x - y, x - 1, x, x + 1, x + y, 2*x, y^2, x*y - 1, x*y, x^2 - x, x^2, 3*y^3]
+=<><<<><<<<<<<<<><
+>=><<<><<<<<<<<<><
+<<=<<<><<<<<<<<<><
+>>>=><><<>>><<<<>>
+>>><=<><<>>><<<<>>
+>>>>>=><<>>><<<<>>
+<<<<<<=<<<<<<<<<><
+>>>>>>>=>>>><<<<>>
+>>>>>>><=>>><<<<>>
+>>><<<><<=>><<<<>>
+>>><<<><<<=<<<<<><
+>>><<<><<<>=<<<<><
+>>>>>>>>>>>>=><<>>
+>>>>>>>>>>>><=<<>>
+>>>>>>>>>>>>>>=>>>
+>>>>>>>>>>>>>><=>>
+<<<<<<<<<<<<<<<<=<
+>>><<<><<<>><<<<>=
+[-x^2 + y, -x, -1, 0, 1, y, y^2, 3*y^3, x - y, x - 1, x, x + 1, x + y, 2*x, x*y - 1, x*y, x^2 - x, x^2]
+=<><<<><<<<<<<<<><
+>=><<<><<<<<<<<<><
+<<=<<<><<<<<<<<<><
+>>>=><><<>><<<<<><
+>>><=<><<>><<<<<><
+>>>>>=><<>><<<<<><
+<<<<<<=<<<<<<<<<><
+>>>>>>>=>>><<<<<><
+>>>>>>><=>><<<<<><
+>>><<<><<=><<<<<><
+>>><<<><<<=<<<<<><
+>>>>>>>>>>>=<<<<><
+>>>>>>>>>>>>=><<><
+>>>>>>>>>>>><=<<><
+>>>>>>>>>>>>>>=>><
+>>>>>>>>>>>>>><=><
+<<<<<<<<<<<<<<<<=<
+>>>>>>>>>>>>>>>>>=
+[-x^2 + y, -x, -1, 0, 1, y, x - y, x - 1, x, x + 1, x + y, 2*x, y^2, x*y - 1, x*y, x^2 - x, x^2, 3*y^3]
+=<><<<><<<<<<<<<><
+>=><<<><<<<<<<<<><
+<<=<<<><<<<<<<<<><
+>>>=><><<>>><<<<>>
+>>><=<><<>>><<<<>>
+>>>>>=><<>>><<<<>>
+<<<<<<=<<<<<<<<<><
+>>>>>>>=>>>><<<<>>
+>>>>>>><=>>><<<<>>
+>>><<<><<=>><<<<>>
+>>><<<><<<=<<<<<><
+>>><<<><<<>=<<<<><
+>>>>>>>>>>>>=><<>>
+>>>>>>>>>>>><=<<>>
+>>>>>>>>>>>>>>=>>>
+>>>>>>>>>>>>>><=>>
+<<<<<<<<<<<<<<<<=<
+>>><<<><<<>><<<<>=
+[-x^2 + y, -x, -1, 0, 1, y, y^2, 3*y^3, x - y, x - 1, x, x + 1, x + y, 2*x, x*y - 1, x*y, x^2 - x, x^2]
+elements of a quadratic field beside symbolic expressions
+1/2 | 2*sqrt(5) - 1/3 | -sqrt(5) | Number Field in a with defining polynomial x^2 - 5 with a = -2.236067977499790? | I + 1 | sqrt(5)*t | t + sqrt(5) | 2*sqrt(5) | sqrt(5) == t | True | False | True | 4 | True | Number Field in a with defining polynomial x^2 - 5 | True | sin(sqrt(5)) | -a

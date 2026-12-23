@@ -4,6 +4,21 @@
   "owner": "number fields",
   "row": "inv-28"
  },
+ "lib/_sage_nf.py :: IdealFactorization._order_ideals :: raise NotImplementedError(\"the order of fractional ideals that are not integral is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Sage orders such ideals by their Hermite bases; Sagebrush refuses the order it has not modelled, nothing else"
+ },
+ "lib/_sage_nf.py :: IdealFactorization._order_ideals :: raise NotImplementedError(\"the order of two ideals of the same norm and the same least integer is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Sage orders such ideals by their Hermite bases; Sagebrush refuses the order it has not modelled, nothing else"
+ },
+ "lib/_sage_nf.py :: IdealFactorization._order_ideals :: raise TypeError(\"unsupported operand parent(s): ideals of two number fields\") #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "names a mathematical precondition or describes a value; refuses no size"
+ },
  "lib/_sage_nf.py :: NumberField :: NotImplementedError: relative number fields (a tower, NumberField([f, g], ...)) are not available in Sagebrush yet; the absolute field is NumberField(h, 'c') for the minimal polynomial h of a primitive element, e.g. (sqrt(2) + sqrt(3)).minpoly() #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -13,6 +28,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "NumberField of a list (a relative field, a tower): not available yet (Sage has them); the refusal points to the absolute field"
+ },
+ "lib/_sage_nf.py :: NumberFieldElement._symbolic_ :: raise NotImplementedError(\"an element of a number field of degree %d has no symbolic form in sagebrush yet\" % K._n) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "a symbolic form needs radicals for a root of higher degree; quadratic fields and rational elements have one"
  },
  "lib/_sage_nf.py :: NumberField_absolute.__call__ :: NotImplementedError: QQ of a real number of more than 16384 bits of precision is not implemented #0": {
   "class": "none",
@@ -38,6 +58,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "The embedding lattice must yield a unit with the expected regulator before a generator can be returned."
+ },
+ "lib/_sage_nf.py :: NumberField_absolute._from_algebraic :: raise NotImplementedError(\"the conjugates of %s are too close to tell apart in sagebrush\" % (x,)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "two conjugates nearer than the double-precision embedding can tell apart: refused, not guessed"
  },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
   "class": "3",
@@ -76,6 +101,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "The embedding lattice must yield a unit with the expected regulator before a generator can be returned."
+ },
+ "lib/_sage_nf.py :: Order.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
  },
  "lib/_sage_nf.py :: Order.__repr__ :: name = \"Maximal Order\" #0": {
   "class": "none",

@@ -380,6 +380,44 @@ and `sum([])/2` is the rational number 0.
 
 Pinned by `test/sage-deviations.test.ts`.
 
+## Membership in a ring depends on the value alone
+
+In Sage 10.10 `x in R` converts `x` and compares, so the answer can depend on how a number was written, and the
+conversion's own error can come through. Sagebrush answers by the value.
+
+With `K = QuadraticField(5, 'a')` and `t, u = var('t,u')`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `1.23456789 in QQ`, `1.23456789 in K` | False, False | True, True |
+| `(1.23456789 + 0) in QQ` | True | True |
+| `I*I in K['x']` | False | True |
+| `SR(-1) in K['x']` | True | True |
+| `u in K['t']` | NotImplementedError | False |
+
+- A decimal literal and the same real number computed are equal, and both are a rational number at their precision.
+- `I*I` is $-1$, and `K['x']` has $-1$.
+- `u` is not a polynomial in `t`. `K['t'](u)` is an error in both, a TypeError in Sagebrush as it is for `QQ['t'](u)`.
+
+## Equal terms of a polynomial over an inexact field are added
+
+A dictionary for `RR['x,y']` can name one monomial twice, `(1,)` and `(1, 0)`. Sage 10.10 keeps the two terms apart:
+it evaluates the polynomial to the sum, but its zero test and its equality see two terms. Sagebrush adds them.
+
+With `P = RR['x,y']` and `x = P.gen(0)`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `P({(1, 0): 1, (1,): -1}).is_zero()` | False | True |
+| `P({(1,): 1, (1, 0): 2}) == 3*x` | False | True |
+| `P({(1,): 1, (1, 0): 2})(1, 1)` | 3.00000000000000 | 3.00000000000000 |
+
+$x - x$ is $0$ and $x + 2x$ is $3x$, and the values of both polynomials say so in Sage too.
+
+Ruling for both sections: the standing rule of December 2026 that Sagebrush gives the provably right answer where
+Sage's is wrong or weaker. Pinned by `test/sage-deviations.test.ts`. The membership of some 280 elements in 43 rings is
+otherwise Sage's (`sage-tests/test_ring_membership_grid.sage`).
+
 ## The help text and LaTeX of `latex_examples`
 
 `sage.misc.latex.latex_examples` has four objects, `diagram()`, `graph()`, `pstricks()` and `knot()`. Each object's

@@ -8,7 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
-from _parents import CoercionException, member as _member, pushout, value_member as _value_member
+from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_real, _finite
 import sys as _sys
 
 
@@ -263,9 +263,18 @@ class _Ring:
         if type(x) is int:
             return True
         if self._field:
+            if _is_real(x):
+                return _finite(x)  # (it is rational, whatever simple fraction QQ(x) is)
             P = _parents.parent_of(x)
-            if isinstance(x, float) or not isinstance(P, type) and not getattr(P, "is_exact", lambda: True)():
-                return _value_member(self, x)  # (a finite real is rational, whatever simple fraction QQ(x) is)
+            if not isinstance(P, type) and _parents._layer(x)[0] is None and not getattr(P, "is_exact", lambda: True)():
+                return _value_member(self, x)
+        elif type(x).__name__ in ("FiniteFieldElement", "RealIntervalElement"):
+            # (an element of the prime field is an integer's residue; an interval that is one integer)
+            if type(x).__name__ == "RealIntervalElement":
+                v = x.lower()
+                return bool(v == x.upper()) and v in self
+            import _sage_ffsub
+            return _sage_ffsub.prime_value(x) is not None
         return _member(self, x)
 
     def is_field(self):
@@ -2676,11 +2685,28 @@ def _latex_univariate(terms, name):
     return " + ".join(out).replace("+ -", "- ") if out else "0"
 
 
+class _NotOfFactorization:
+    """A list method that a factorization doesn't have."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __get__(self, F, cls=None):
+        raise AttributeError("'%s' object has no attribute '%s'" % ((cls or type(F)).__name__, self._name))
+
+
+def _remake_factorization(cls, pairs, state):
+    F = cls.__new__(cls)
+    list.extend(F, pairs)
+    F.__dict__.update(state)
+    return F
+
+
 class FactorizationOrder:
     """How the factorizations (lists of (factor, exponent) pairs with a
     unit) compare, as Sage's: equal when their units and their pairs are,
     and only to another factorization, never to a list; ordered by their
-    values.
+    values.  They don't change once made, so they can be the keys of a dict.
 
     EXAMPLES::
 
@@ -2690,9 +2716,34 @@ class FactorizationOrder:
         (True, 2)
         sage: R.<x> = ZZ[]; sorted([(x^2 - 1).factor(), (x - 1).factor(), (2*x).factor()])
         [x - 1, 2 * x, (x - 1) * (x + 1)]
+        sage: K.<a> = QuadraticField(5); K.ideal(2).factor() < K.ideal(3).factor(), factor(K['x'].gen() - a) < factor(x)
+        (True, True)
+        sage: factor(12) * 2, 2 * factor(12), factor(12) * factor(2/3), factor(6) + factor(6), factor(x + 1) * (x - 1)
+        (2^3 * 3, 2^3 * 3, 2^3, 12, (x - 1) * (x + 1))
+        sage: factor(QQ['x'].gen()) < factor(GF(7)['x'].gen())
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for <: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+        sage: factor(6).append((5, 1))
+        Traceback (most recent call last):
+        ...
+        AttributeError: 'Factorization' object has no attribute 'append'
     """
 
     _unit = 1
+
+    append, extend, insert, pop, remove, clear, reverse = map(
+        _NotOfFactorization, ("append", "extend", "insert", "pop", "remove", "clear", "reverse"))
+
+    def __reduce_ex__(self, protocol):
+        # (a list's copy or pickle is filled by append)
+        return _remake_factorization, (type(self), list(self), self.__dict__)
+
+    def __setitem__(self, i, v):
+        raise TypeError("'Factorization' object does not support item assignment")
+
+    def __delitem__(self, i):
+        raise AttributeError("__delitem__")
 
     def __eq__(self, other):
         if isinstance(other, FactorizationOrder):
@@ -2704,8 +2755,57 @@ class FactorizationOrder:
         return r if r is NotImplemented else not r
 
     def __hash__(self):
-        # (equal factorizations have equal pairs)
-        return hash(tuple(self))
+        # (equal factorizations have equal pairs; sort() may reorder them)
+        return hash(frozenset(self))
+
+    def _numbers(self):
+        """The value when it is an integer or a rational number, else None."""
+        v = self.value() if hasattr(self, "value") else None
+        return v if isinstance(v, (int, _F)) else None
+
+    def __add__(self, other):
+        # (a list's own + would join the pairs)
+        if not hasattr(self, "value") or isinstance(other, list) and not hasattr(other, "value"):
+            return NotImplemented
+        return self.value() + (other.value() if isinstance(other, FactorizationOrder) else other)
+
+    __radd__ = __iadd__ = __add__
+
+    def __mul__(self, other):
+        # (a list's own * would repeat the pairs)
+        if not hasattr(self, "value") or isinstance(other, list) and not hasattr(other, "value"):
+            return NotImplemented
+        w = other.value() if isinstance(other, FactorizationOrder) else other
+        if self._numbers() is None or not isinstance(w, (int, _F)) or not w:
+            v = self.value() * w
+            return v.factor() if hasattr(v, "factor") else NotImplemented
+        import sage_all
+        e = dict(self)
+        G = other if isinstance(other, FactorizationOrder) else sage_all.factor(w)
+        for p, k in G:
+            e[p] = e.get(p, 0) + k
+        return sage_all.Factorization(sorted((p, k) for p, k in e.items() if k), self._unit * G._unit)
+
+    __rmul__ = __imul__ = __mul__
+
+    def __pow__(self, n):
+        """The n-th power, for the factorization of a number.
+
+        EXAMPLES::
+
+            sage: factor(12)^2, factor(12)^-1, ~factor(-2/3), factor(12) * factor(12)^-1
+            (2^4 * 3^2, 2^-2 * 3^-1, -1 * 2^-1 * 3, 1)
+        """
+        if self._numbers() is None or not isinstance(n, int):
+            return NotImplemented
+        import sage_all
+        return sage_all.Factorization([(p, k * n) for p, k in self] if n else [], self._unit if n % 2 else 1)
+
+    def __invert__(self):
+        r = self.__pow__(-1)
+        if r is NotImplemented:
+            raise TypeError("the inverse of this factorization is not available in sagebrush")
+        return r
 
     def _order(self, other, op):
         if not isinstance(other, FactorizationOrder):
@@ -2715,23 +2815,28 @@ class FactorizationOrder:
                                 % (op, type(self).__name__, type(other).__name__))
             return None
         if not hasattr(self, "value") or not hasattr(other, "value"):
-            # (factorizations of ideals, which have no order: by their pairs)
-            a, b = list(self), list(other)
-            return (a > b) - (a < b)
+            if type(self) is not type(other):
+                raise TypeError("'%s' not supported between factorizations of an ideal and of a number" % op)
+            return self._order_ideals(other)
         a, b = self.value(), other.value()
-        if all(isinstance(v, (int, _F)) for v in (a, b)):
-            return (a > b) - (a < b)
-        # polynomials in one variable: by degree, then by the coefficients
-        # from the leading one
-        if any(hasattr(v, "ngens") or not (isinstance(v, (int, _F)) or hasattr(v, "list")) for v in (a, b)):
-            return (a > b) - (a < b)
-        a, b = ([v] if isinstance(v, (int, _F)) else list(v.list())[::-1] for v in (a, b))
-        if len(a) != len(b):
-            return -1 if len(a) < len(b) else 1
-        for s, t in zip(a, b):
-            if s != t:
-                return -1 if s < t else 1
-        return 0
+        if not all(isinstance(v, (int, _F)) for v in (a, b)):
+            P, Q = _parents.parent_of(a), _parents.parent_of(b)
+            if P is not Q:
+                # (in the ring where the two meet)
+                c, d = _parents._characteristic(a), _parents._characteristic(b)
+                try:
+                    if c != d and not any(isinstance(v, int) or P.base_ring() is _parents._ZZ[0] for v, P in ((a, P), (b, Q))):
+                        raise TypeError
+                    a, b = (a - b) + b, (b - a) + a
+                except TypeError:
+                    raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, P, Q)) from None
+        r = _compare_values(a, b)
+        if not r:
+            try:
+                r = (self._unit > other._unit) - (self._unit < other._unit)
+            except TypeError:
+                pass  # (units without an order, equal values)
+        return r
 
     def __lt__(self, other):
         r = self._order(other, "<")
@@ -2748,6 +2853,27 @@ class FactorizationOrder:
     def __ge__(self, other):
         r = self._order(other, ">=")
         return NotImplemented if r is None else r >= 0
+
+
+def _compare_values(a, b):
+    """-1, 0 or 1: how two numbers, or two polynomials of one ring, compare:
+    polynomials in one variable by degree, then by the coefficients from the
+    leading one."""
+    if any(_parents._is_a(v, _parents._SEVERAL) or not (isinstance(v, (int, _F)) or hasattr(v, "list")) for v in (a, b)) or all(
+            isinstance(v, (int, _F)) for v in (a, b)):
+        return (a > b) - (a < b)
+    K = _parents.parent_of(a)
+    K = getattr(K, "_base", None)
+    a, b = ([v] if isinstance(v, (int, _F)) else list(v.list())[::-1] for v in (a, b))
+    if len(a) != len(b):
+        return -1 if len(a) < len(b) else 1
+    for s, t in zip(a, b):
+        if s != t:
+            if _parents._is_a(s, _parents._NUMBER_FIELD):
+                from _sage_nfpoly import _element_key
+                return -1 if _element_key(K)(s, t) < 0 else 1
+            return -1 if s < t else 1
+    return 0
 
 
 class PolyFactorization(FactorizationOrder, list):

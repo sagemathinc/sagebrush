@@ -54,6 +54,11 @@
   "owner": "real/complex arithmetic",
   "reason": "a symbolic value with no enclosure (I, x) is in no interval field; no size decides it"
  },
+ "lib/_sage_real.py :: RealIntervalField_.__contains__ :: return False # (a number of a limited precision has no canonical interval) #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "names a mathematical precondition or describes a value; refuses no size"
+ },
  "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
   "class": "none",
   "owner": "real/complex arithmetic",

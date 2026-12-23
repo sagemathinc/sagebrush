@@ -38,10 +38,30 @@ test("a literal after a comment inside an f-string field is preparsed (Sage 10.1
   assert.notEqual(preparse(src), sage);
 });
 
-test("the parent of an empty sum is Integer Ring (Sage 10.10: Python's int, a type apart from Integer)", () => {
+function runSage(src: string): string {
   const file = join(mkdtempSync(join(tmpdir(), "sb-dev-")), "t.sage");
-  writeFileSync(file, "print(parent(sum([])), sum([]) == 0, sum([]) in ZZ, parent(sum([])/2))\n");
+  writeFileSync(file, src);
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--sage", file], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "Integer Ring True True Rational Field\n"); // Sage 10.10: <class 'int'> True True Rational Field
+  return r.stdout;
+}
+
+test("the parent of an empty sum is Integer Ring (Sage 10.10: Python's int, a type apart from Integer)", () => {
+  assert.equal(runSage("print(parent(sum([])), sum([]) == 0, sum([]) in ZZ, parent(sum([])/2))\n"),
+    "Integer Ring True True Rational Field\n"); // Sage 10.10: <class 'int'> True True Rational Field
+});
+
+test("membership in a ring depends on the value alone", () => {
+  const out = runSage(`K = QuadraticField(5, 'a'); t, u = var('t,u')
+print(1.23456789 in QQ, 1.23456789 in K, (1.23456789 + 0) in QQ)
+print(I*I in K['x'], SR(-1) in K['x'], u in K['t'])
+`);
+  assert.equal(out, "True True True\nTrue True False\n"); // Sage 10.10: False False True, False True NotImplementedError
+});
+
+test("equal terms of a polynomial over an inexact field are added", () => {
+  const out = runSage(`P = RR['x,y']; x = P.gen(0)
+print(P({(1, 0): 1, (1,): -1}).is_zero(), P({(1,): 1, (1, 0): 2}) == 3*x, P({(1,): 1, (1, 0): 2})(1, 1))
+`);
+  assert.equal(out, "True True 3.00000000000000\n"); // Sage 10.10: False False 3.00000000000000
 });

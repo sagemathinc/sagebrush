@@ -804,6 +804,10 @@ class MPolynomialRing_(_ParentMethods):
                 given = e
                 if inexact and len(e) != self._n:
                     if not c:
+                        # (it still replaces an earlier coefficient of its key)
+                        e = e[:self._n] + (0,) * (self._n - len(e))
+                        if given in d.get(e, ()):
+                            d[e][given] = c
                         continue
                     if any(e[self._n:]):
                         raise IndexError("tuple index out of range")
@@ -1868,21 +1872,36 @@ class MPolynomial:
         dom = self._ring._dom
         return [(k(e), dom._out(c)) for e, c in self._terms()]
 
+    def _keys_with(self, o):
+        """Two values in the order of self and o. Over ZZ and QQ a monomial
+        that only one of them has counts as the coefficient 0 in the other
+        (so x - 1 < x < x + 1): the leading coefficient of self - o decides.
+        Over the other rings the lists of terms are compared."""
+        if self._ring._base is _sa().ZZ or self._ring._base is _sa().QQ:
+            d = self - o
+            c = next((c for _e, c in d._terms()), 0)
+            return c, 0
+        return self._cmp_key(), o._cmp_key()
+
     def __lt__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() < o._cmp_key()
+        p, q = self._keys_with(o)
+        return p < q
 
     def __le__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() <= o._cmp_key()
+        p, q = self._keys_with(o)
+        return p <= q
 
     def __gt__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() > o._cmp_key()
+        p, q = self._keys_with(o)
+        return p > q
 
     def __ge__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() >= o._cmp_key()
+        p, q = self._keys_with(o)
+        return p >= q
 
     # ---- evaluation
     def __call__(self, *args, **kwds):
@@ -3943,6 +3962,26 @@ class _FractionField:
             (x, y)
         """
         return tuple(self(g) for g in self._R.gens())
+
+    def ngens(self):
+        """The number of variables.
+
+        EXAMPLES::
+
+            sage: QQ['x,y'].fraction_field().ngens()
+            2
+        """
+        return self._R.ngens()
+
+    def gen(self, i=0):
+        """The i-th variable.
+
+        EXAMPLES::
+
+            sage: F = QQ['x,y'].fraction_field(); F.gen(0), F.gen(1), 1/F.gen(1)
+            (x, y, 1/y)
+        """
+        return self(self._R.gen(i))
 
 
 def _quotient(a, b):

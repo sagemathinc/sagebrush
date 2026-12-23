@@ -2904,6 +2904,8 @@ class FiniteField_ext(_ParentMethods):
         if isinstance(x, IntegerMod):
             # (an integer's residue is in every ring whose characteristic meets its own, as in Sage)
             return _m.gcd(x._parent.characteristic(), self.characteristic()) != 1
+        if type(x).__name__ in ("FractionFieldElement", "MFraction"):
+            return False  # (in GF(p), but in no larger field, as in Sage)
         return _member(self, x)
 
     def random_element(self, *args, **kwds):

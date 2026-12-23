@@ -748,10 +748,7 @@ class MatrixSpace_:
         return "Full MatrixSpace of %d by %d dense matrices over %r" % (self._nrows, self._ncols, self._base)
 
     def __contains__(self, x):
-        # (a scalar is the matrix with it on the diagonal, as Sage's equality has it)
-        if not hasattr(x, "nrows"):
-            return x in self._base and (self._nrows == self._ncols or not x)
-        return _member(self, x)
+        return _matrix_member(self, x)
 
     def __call__(self, entries=0):
         """A matrix of the space from a list of entries (or rows).
@@ -6744,7 +6741,7 @@ _cc_predicates()
 
 
 
-from _parents import ParentMethods as _ParentMethods, member as _member  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, matrix_member as _matrix_member  # Sage's generic parent methods (defaults)
 class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 

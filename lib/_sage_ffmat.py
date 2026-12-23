@@ -3838,6 +3838,10 @@ class FFMatrixSpace:
     def __init__(self, base, nrows, ncols):
         self._base, self._nrows, self._ncols = base, nrows, ncols
 
+    def __contains__(self, x):
+        from _parents import matrix_member
+        return matrix_member(self, x)
+
     def __repr__(self):
         return "Full MatrixSpace of %d by %d dense matrices over %r" % (self._nrows, self._ncols, self._base)
 
