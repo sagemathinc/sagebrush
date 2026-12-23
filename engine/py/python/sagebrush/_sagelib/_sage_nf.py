@@ -197,6 +197,10 @@ class NumberField_absolute(_ParentMethods):
     _element_class = None  # NumberFieldElement (set below; subclasses override)
     # matrices over K by exact Gaussian elimination, as over QQbar
     _is_generic_field = True
+    # (an optimized representation: its embedding is not QuadraticField's, so
+    # its LaTeX name is the generator's, not \sqrt{D}; part of the field's
+    # identity, as in Sage)
+    _optimized_rep = False
 
     def __init__(self, f, name, embedding_repr=None, irreducible=False):
         # (irreducible: known to be, not factored again, a cyclotomic
@@ -411,7 +415,8 @@ class NumberField_absolute(_ParentMethods):
         # NumberField of the cyclotomic polynomial)
         return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
-                and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
+                and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None)
+                and other._optimized_rep == self._optimized_rep)
 
     def __hash__(self):
         return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
@@ -702,23 +707,14 @@ class NumberField_absolute(_ParentMethods):
         import _sage_nf_maps
         return _sage_nf_maps._is_isomorphic(self, other)
 
-    def _polredabs(self):
-        """(P, alpha): the canonical defining polynomial P of this field (as
-        integers, constant term first) and a root alpha of P in this field."""
-        r = getattr(self, "_polred", None)
-        if r is None:
-            d = _nf().polredabs(self._f)
-            alpha = self._from_model([_F(a, d["den"]) for a in d["alpha"]])
-            if _horner(d["poly"], alpha, self) != 0:  # (the certificate: P(alpha) == 0 in this field)
-                raise RuntimeError("internal error: polredabs gave a polynomial its root does not satisfy")
-            r = self._polred = (d["poly"], alpha)
-        return r
-
     def optimized_representation(self, name=None, both_maps=True):
         """An isomorphic field defined by the canonical polynomial of smallest
         T2 norm (polredabs), with the maps between the two fields. Both maps
         are checked exactly (each sends its generator to a root of the other
-        field's polynomial), and they are inverse to each other.
+        field's polynomial), and they are inverse to each other. The new
+        generator's name is the given one (this field's by default) with 1
+        added, or _1 after a digit; a field with an embedding gives one with
+        the same embedding.
 
         EXAMPLES::
 
@@ -730,19 +726,15 @@ class NumberField_absolute(_ParentMethods):
             (4*a1, 1/4*a)
             sage: NumberField(x^3 - 16, 'b').optimized_representation()[0].polynomial()
             x^3 - 2
+            sage: K.optimized_representation()[0] is L, K.optimized_representation(name='z9')[0].gen()
+            (True, z9_1)
+            sage: QuadraticField(5, 'a').optimized_representation()[0]
+            Number Field in a1 with defining polynomial x^2 - x - 1 with a1 = -0.618033988749895?
+            sage: CyclotomicField(8).optimized_representation(both_maps=False)[0]
+            Number Field in zeta8_1 with defining polynomial x^4 + 1 with zeta8_1 = 0.7071067811865475? + 0.7071067811865475?*I
         """
-        poly, alpha = self._polredabs()
-        if name is None:
-            name = self._name + "1"
-        L = NumberField_absolute(list(poly), name, irreducible=True)
-        from_L = L.hom([alpha], self)
-        if not both_maps:
-            return L, from_L
-        g = self.gen()
-        ims = [r for r in self._roots_in(L) if from_L(r) == g]
-        if len(ims) != 1:
-            raise RuntimeError("internal error: no unique inverse of the optimized representation's map")
-        return L, from_L, self.hom([ims[0]], L)
+        import _sage_nf_maps
+        return _sage_nf_maps._optimized(self, name, both_maps)
 
     def is_totally_real(self):
         """Whether every embedding is real.
@@ -1330,7 +1322,7 @@ def _latex_name(K):
     """The generator's name in LaTeX, as Sage writes it."""
     f = K._f
     emb = getattr(K, "_emb", None)
-    if emb and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
+    if emb and not K._optimized_rep and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
         # QuadraticField(D), embedded at the positive (or upper) root; a
         # field embedded at -sqrt(D) (QQ[-sqrt(2)], QQ[-I]) keeps its name
         return "\\sqrt{%d}" % (-f[0])
@@ -2359,7 +2351,8 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None),
+           K._optimized_rep)
     old = _FIELDS.get(key)
     if old is not None:
         return old

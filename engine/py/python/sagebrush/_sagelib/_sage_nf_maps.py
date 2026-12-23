@@ -1,5 +1,5 @@
-"""Maps between absolute number fields: hom, embeddings and is_isomorphic of
-_sage_nf's NumberField_absolute. Kept apart from _sage_nf so that only users
+"""Maps between absolute number fields: hom, embeddings, is_isomorphic and
+optimized_representation of _sage_nf's NumberField_absolute. Kept apart from _sage_nf so that only users
 of these methods load this code.
 
 The roots come from p-adic lifting and LLL when that certifies the
@@ -24,11 +24,20 @@ two agreeing (sagebrush only)::
     _sage_nf_maps._NoFastPath
     sage: [phi(NumberField(x - 3, 'w').gen()) for phi in NumberField(x - 3, 'w').embeddings(B)]
     [3]
+
+The text of an optimized field's embedding, read back and computed (sagebrush only)::
+
+    sage: K = QuadraticField(45, 'a'); S._embedding(K, *S._polredabs(K))  # sagebrush only
+    '-0.618033988749895?'
+    sage: [str(c) for c in S._approx('0.50000000000000000? - 5.25?e6*I')]  # sagebrush only
+    ['1/2', '-5250000']
+    sage: S._error('0.50000000000000000? - 5.25?e6*I') == 10000 + 1/10^17, S._error('-1*I')  # sagebrush only
+    (True, Fraction(0, 1))
 """
 
 from fractions import Fraction as _F
 
-from _sage_nf import NumberField_absolute, _nf, _q, _repr_poly
+from _sage_nf import NumberField_absolute, _generator_name, _nf, _q, _repr_poly, _sa, _unique
 
 
 class _NoFastPath(Exception):
@@ -278,3 +287,212 @@ def _is_isomorphic(K, other):
     if K._uf == other._uf:
         return True
     return bool(_roots_in(K, other))
+
+
+# ---- optimized_representation
+
+def _optimized(K, name, both_maps):
+    """K.optimized_representation(name, both_maps)."""
+    name = _generator_name(K._name if name is None else name)
+    name += "_1" if name[-1].isdigit() else "1"
+    P, alpha = _polredabs(K)
+    L = NumberField_absolute(list(P), name, _embedding(K, P, alpha), irreducible=True)
+    L._optimized_rep = L._emb is not None
+    L = _unique(L)
+    from_L = _hom(L, [alpha], K, True)
+    if not both_maps:
+        return L, from_L
+    # (the inverse: K's generator as a polynomial in alpha, by linear algebra
+    # over Q; both _hom calls check their relation exactly)
+    n, M, power = K._n, [], K(1)
+    for _ in range(n):
+        M.append(power.list())
+        power = power * alpha
+    sa = _sa()
+    c = sa.matrix(sa.QQ, M).solve_left(sa.vector(sa.QQ, K.gen().list()))
+    r = L(list(c))
+    if from_L(r) != K.gen():
+        raise RuntimeError("internal error: the optimized representation's maps are not inverse to each other")
+    return L, from_L, _hom(K, [r], L, True)
+
+
+def _polredabs(K):
+    """(P, alpha): the canonical defining polynomial P of K (integers,
+    constant term first) and a root alpha of P in K, which is K's generator g
+    if P is K's polynomial, -g if P is that of -g. Degree 1, where every
+    P = x - r defines Q: r is the sign of g, as Sage has it."""
+    r = getattr(K, "_polred", None)
+    if r is not None:
+        return r
+    n, g = K._n, K.gen()
+    if n == 1:
+        q = g.list()[0]
+        c = (q > 0) - (q < 0)
+        r = K._polred = ([-c, 1], K(c))
+        return r
+    d = _nf().polredabs(K._f)
+    P = d["poly"]
+    if P == [c * (-1) ** (n - i) for i, c in enumerate(K._uf)]:
+        alpha = -g
+    else:
+        alpha = K._from_model([_F(a, d["den"]) for a in d["alpha"]])
+    if P == list(K._uf):
+        alpha = g
+    elif n == 2:
+        # (of the two roots, Sage's: for x^2 - c the positive multiple of g
+        # plus a rational; for x^2 - x + c so when g's trace is positive,
+        # else the negative one)
+        up = P[1] == 0 or K._uf[1] < 0
+        if (alpha.list()[1] > 0) != up:
+            alpha = -P[1] - alpha
+    if _horner(P, alpha, K) != 0:  # (the certificate: P(alpha) == 0 in K)
+        raise RuntimeError("internal error: polredabs gave a polynomial its root does not satisfy")
+    r = K._polred = (P, alpha)
+    return r
+
+
+def _embedding(K, P, alpha):
+    """The text of the optimized field's embedding: the value of alpha, a root
+    of P, under K's embedding, or None if K has none. K's text gives its
+    generator to about 15 digits: Newton's iteration finds a root of K's
+    polynomial there, which must be the only one those digits allow
+    (_root_near refuses otherwise), and the exact alpha gives the digits here.
+    """
+    n = getattr(K, "_cyclotomic_order", None)
+    if K._emb is None and n is None:
+        return None
+    if len(P) == 2:
+        return str(-P[0])
+    if n is not None:
+        import math
+        t = 2 * math.pi / n
+        z, err = (_F(math.cos(t)), _F(math.sin(t))), _F(1, 10 ** 15)
+    else:
+        z, err = _approx(K._emb), _error(K._emb)
+    a = [_F(c) for c in alpha.list()]
+    size = max(1, abs(z[0]) + abs(z[1]))
+    bits = 400 + sum(int(c.numerator).bit_length() + int(c.denominator).bit_length() for c in list(K._uf) + a)
+    bits += (K._n + 1) * (int(size) + 1).bit_length()
+    z = _root_near([_F(c) for c in K._uf], z, err, bits)
+    re, im = _ceval(a, z, bits)
+    # (what is zero, or rational, is known exactly for a quadratic P alone;
+    # otherwise a part below 2^-200 of the value is taken as 0)
+    small = max(abs(re), abs(im)) / 2 ** 200
+    if len(P) == 3:
+        real = P[1] ** 2 > 4 * P[0]
+        rtext = _digits(re) if real else _exact(_F(-P[1], 2))
+        m = 4 * P[0] - P[1] ** 2
+        import math
+        r = math.isqrt(m) if m > 0 else 0
+        itext = None if real else _exact(_F(r, 2)) if r * r == m else _digits(abs(im))
+    else:
+        rtext = _digits(re) if abs(re) > small else None
+        itext = _digits(abs(im)) if abs(im) > small else None
+    if itext is None:
+        return rtext
+    if rtext is None:
+        return ("-" if im < 0 else "") + itext + "*I"
+    return "%s %s %s*I" % (rtext, "-" if im < 0 else "+", itext)
+
+
+def _approx(text):
+    """(re, im), as Fractions, of an embedding's text: "1.4142?", "1*I",
+    "-0.30? - 0.95?*I", "1.5?e6"."""
+    parts = {"re": _F(0), "im": _F(0)}
+    for t in text.replace(" - ", " -").replace(" + ", " ").split():
+        k = "re"
+        if t.endswith("*I"):
+            t, k = t[:-2], "im"
+        parts[k] = _F(t.replace("?", ""))
+    return parts["re"], parts["im"]
+
+
+def _error(text):
+    """How far the value of an embedding's text can be from its digits: one
+    unit in the last place of a part marked "?"; an exact part has none."""
+    err = _F(0)
+    for t in text.replace("*I", "").split():
+        if "?" in t:
+            digits, exp = t.split("?")
+            places = len(digits.partition(".")[2])
+            err += _F(10) ** ((int(exp[1:]) if exp else 0) - places)
+    return err
+
+
+def _fix(q, bits):
+    """q rounded down to a multiple of 2^-bits."""
+    return _F((q.numerator << bits) // q.denominator, 1 << bits)
+
+
+def _ceval(c, z, bits):
+    """sum(c[i] z^i), rounded to 2^-bits at each step."""
+    x, y = z
+    re, im = _F(0), _F(0)
+    for a in reversed(c):
+        re, im = _fix(re * x - im * y + a, bits), _fix(re * y + im * x, bits)
+    return re, im
+
+
+def _root_near(f, z, err, bits):
+    """The one root of the squarefree f within err (in each part) of z, by
+    Newton's iteration to about 2^-bits. It is proved to be the only one: at a
+    root r, f(r + w) = w (g_0 + g_1 w + ...), which has no other zero with
+    |w| <= t when |g_0| > sum |g_i| t^i; t is twice the box's diagonal."""
+    df = [i * a for i, a in enumerate(f)][1:]
+    z0, near = z, err + _F(1, 1 << (bits // 2))
+    for _ in range(200):
+        a, b = _ceval(f, z, bits)
+        c, d = _ceval(df, z, bits)
+        m = c * c + d * d
+        if m == 0:
+            break
+        u, v = _fix((a * c + b * d) / m, bits), _fix((b * c - a * d) / m, bits)
+        z = z[0] - u, z[1] - v
+        if abs(u) + abs(v) < _F(1, 1 << (bits // 2)):
+            if abs(z[0] - z0[0]) > near or abs(z[1] - z0[1]) > near:
+                break
+            # (the Taylor coefficients at z, by repeated synthetic division)
+            g, taylor = [(_F(a), _F(0)) for a in f], []
+            while g:
+                q, s = [], (_F(0), _F(0))
+                for x, y in reversed(g):
+                    s = _fix(s[0] * z[0] - s[1] * z[1] + x, bits), _fix(s[0] * z[1] + s[1] * z[0] + y, bits)
+                    q.append(s)
+                taylor.append(q.pop())
+                g = q[::-1]
+            t, power, rest = 4 * near, _F(1), _F(0)
+            for x, y in taylor[2:]:
+                power *= t
+                rest += (abs(x) + abs(y)) * power
+            if max(abs(taylor[1][0]), abs(taylor[1][1])) > rest:
+                return z
+            break
+    raise NotImplementedError("optimized_representation: the embedding's digits don't determine a root of %s; "
+                              "not available in sagebrush yet" % _repr_poly(f, "x"))
+
+
+def _exact(q):
+    """The text of an exact rational part of an embedding (0: no text)."""
+    if q == 0:
+        return None
+    if q.denominator == 1:
+        return str(q.numerator)
+    from _sage_real import RealIntervalField
+    return repr(RealIntervalField(53)(_sa().QQ(q)))
+
+
+def _digits(q):
+    """The text of an irrational real number near q (to far more than 53
+    bits): the interval of the two doubles around it, as Sage prints it."""
+    import math
+    f = float(q)
+    # (a value within 2^-200 of a double is that double, such as the 1/2 of
+    # zeta_12: a double on each side)
+    if abs(q - _F(f)) * 2 ** 200 <= abs(q):
+        lo, hi = math.nextafter(f, -math.inf), math.nextafter(f, math.inf)
+    elif _F(f) < q:
+        lo, hi = f, math.nextafter(f, math.inf)
+    else:
+        lo, hi = math.nextafter(f, -math.inf), f
+    from _sage_real import RealIntervalField
+    return repr(RealIntervalField(53)(_F(lo), _F(hi)))

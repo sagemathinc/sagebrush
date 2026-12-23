@@ -1,0 +1,27 @@
+{
+ "engine/classgroup/src/nf/polred.rs ::  :: use crate::nf::order::{maximal_order_assuming, Order}; #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "the name maximal_order_assuming (the maximal order): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/polred.rs :: polredabs :: let (o0, _, assumed) = maximal_order_assuming(f)?; #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "the name maximal_order_assuming (the maximal order): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/polred.rs :: polredabs :: return Err(\"polredabs: the coefficients of this field's polynomial are too large for the floating T2 form; not available in sagebrush yet\".into()); #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "coefficients whose floating T2 form overflows a double: refused, not a cap"
+ },
+ "engine/classgroup/src/nf/polred.rs :: quadratic_fields :: let (o, _, _) = maximal_order_assuming(&b(&[c1, b1, 1])).unwrap(); #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "the name maximal_order_assuming (the maximal order): matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/polred.rs :: shared_charpoly_agrees_with_berkowitz :: let (o, _, _) = maximal_order_assuming(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "the name maximal_order_assuming (the maximal order): matched text that refuses nothing"
+ }
+}

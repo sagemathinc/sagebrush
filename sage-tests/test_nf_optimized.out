@@ -1,0 +1,50 @@
+True a a1 2
+True 3
+Number Field in a1 with defining polynomial x
+Number Field in a1 with defining polynomial x + 1
+Number Field in a1 with defining polynomial x - 1
+Number Field in a1 with defining polynomial x + 1
+a1
+z1
+a1_1
+z9_1
+zeta1
+b1
+b1
+IndexError the number of names must equal the number of generators
+IndexError the number of names must equal the number of generators
+ValueError variable name must be nonempty
+ValueError variable name '1x' does not start with a letter
+ValueError variable name 'x y' is not alphanumeric
+ValueError variable name '3' does not start with a letter
+1
+Number Field in a1 with defining polynomial x^2 - 2 with a1 = 1.414213562373095? [a] [a1]
+Number Field in a1 with defining polynomial x^2 - x - 1 with a1 = -0.618033988749895? [-1/2*a + 1/2] [-2*a1 + 1]
+Number Field in a1 with defining polynomial x^2 - 2 with a1 = 1.414213562373095? [1/2*a] [2*a1]
+Number Field in a1 with defining polynomial x^2 - x - 3 with a1 = -1.302775637731995? [-1/2*a + 1/2] [-2*a1 + 1]
+Number Field in a1 with defining polynomial x^2 - x - 1 with a1 = -0.618033988749895? [-1/6*a + 1/2] [-6*a1 + 3]
+Number Field in a1 with defining polynomial x^2 + 1 with a1 = 1*I [a] [a1]
+Number Field in a1 with defining polynomial x^2 + 2 with a1 = 1.414213562373095?*I [a] [a1]
+Number Field in a1 with defining polynomial x^2 - x + 1 with a1 = 0.50000000000000000? - 0.866025403784439?*I [-1/2*a + 1/2] [-2*a1 + 1]
+Number Field in a1 with defining polynomial x^2 + 1 with a1 = 1*I [1/2*a] [2*a1]
+Number Field in a1 with defining polynomial x^2 - x + 41 with a1 = 0.50000000000000000? - 6.383572667401853?*I [-1/2*a + 1/2] [-2*a1 + 1]
+Number Field in a1 with defining polynomial x^2 - 1000000000039 with a1 = 1.0000000000195000?e6 [a] [a1]
+Number Field in a1 with defining polynomial x^2 - x + 25000000000008 with a1 = 0.50000000000000000? - 5.000000000000775?e6*I [-1/2*a + 1/2] [-2*a1 + 1]
+Number Field in a1 with defining polynomial x^2 - x - 2500000000000000000000000000 with a1 = -4.999999999999951?e13
+Number Field in a1 with defining polynomial x^2 + 10000000000000000000000000001 with a1 = 1.0000000000000001?e14*I
+Number Field in a1 with defining polynomial x^2 - x - 250000000000000000000000000014 with a1 = -4.999999999999996?e14
+Number Field in a1 with defining polynomial x^2 - x - 316912650057057350374175801344 with a1 = -5.629499534213116?e14
+Number Field in zeta1_1 with defining polynomial x - 1 with zeta1_1 = 1 [1] [1]
+Number Field in zeta2_1 with defining polynomial x + 1 with zeta2_1 = -1 [-1] [-1]
+Number Field in zeta3_1 with defining polynomial x^2 - x + 1 with zeta3_1 = 0.50000000000000000? - 0.866025403784439?*I [-zeta3] [-zeta3_1]
+Number Field in zeta4_1 with defining polynomial x^2 + 1 with zeta4_1 = 1*I [zeta4] [zeta4_1]
+Number Field in zeta5_1 with defining polynomial x^4 - x^3 + x^2 - x + 1 with zeta5_1 = -0.3090169943749474? - 0.9510565162951536?*I [-zeta5] [-zeta5_1]
+Number Field in zeta8_1 with defining polynomial x^4 + 1 with zeta8_1 = 0.7071067811865475? + 0.7071067811865475?*I [zeta8] [zeta8_1]
+Number Field in zeta11_1 with defining polynomial x^10 - x^9 + x^8 - x^7 + x^6 - x^5 + x^4 - x^3 + x^2 - x + 1 with zeta11_1 = -0.841253532831182? - 0.5406408174555976?*I [-zeta11] [-zeta11_1]
+Number Field in zeta12_1 with defining polynomial x^4 - x^2 + 1 with zeta12_1 = 0.866025403784439? + 0.500000000000000?*I [zeta12] [zeta12_1]
+Number Field in zeta30_1 with defining polynomial x^8 - x^7 + x^5 - x^4 + x^3 - x + 1 with zeta30_1 = -0.9781476007338056? - 0.2079116908177594?*I [-zeta30] [-zeta30_1]
+False False True
+\Bold{Q}[a_{1}]/(a_{1}^{2} - 2) \Bold{Q}(\sqrt{2}) a_{1}
+Number Field in a1_1 with defining polynomial x^2 - 2 with a1_1 = 1.414213562373095?
+True False
+Number Field in a1 with defining polynomial x^2 - 2 with a1 = -1.414213562373095? Number Field in I1 with defining polynomial x^2 + 1 with I1 = 1*I

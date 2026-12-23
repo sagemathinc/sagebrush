@@ -1,9 +1,4 @@
 {
- "lib/_sage_nf_maps.py :: _padic_roots :: of degree 1 of the maximal order, whose residue field is F_p: the roots #0": {
-  "class": "none",
-  "owner": "number fields",
-  "reason": "docstring text (the maximal order), refuses nothing"
- },
  "lib/_sage_nf_maps.py :: _embeddings :: raise NotImplementedError(\"embeddings of a number field into %r are not available in sagebrush yet\" % (L,)) #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -18,6 +13,16 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "a codomain or field type that number-field maps do not handle yet: refused, not a cap"
+ },
+ "lib/_sage_nf_maps.py :: _padic_roots :: of degree 1 of the maximal order, whose residue field is F_p: the roots #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "docstring text (the maximal order), refuses nothing"
+ },
+ "lib/_sage_nf_maps.py :: _root_near :: raise NotImplementedError(\"optimized_representation: the embedding's digits don't determine a root of %s; \" #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "an embedding whose printed digits name no single root of the field's polynomial: refused, not a cap"
  },
  "lib/_sage_nf_maps.py :: _roots_in :: raise NotImplementedError(\"maps from a number field to %r are not available in sagebrush yet\" % (L,)) #0": {
   "class": "coverage",

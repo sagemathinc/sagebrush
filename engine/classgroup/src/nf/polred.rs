@@ -11,7 +11,8 @@
 //!    return the smallest (so negative coefficients win ties: x^3 - 2, not
 //!    x^3 + 2).
 //!
-//! Method (Cohen, GTM 138, 4.4.12; Cohen and Diaz y Diaz 1991): the maximal
+//! Quadratic fields have a closed form (`quadratic`).  Method for the rest
+//! (Cohen, GTM 138, 4.4.12; Cohen and Diaz y Diaz 1991): the maximal
 //! order, an LLL basis for the T2 form, then Fincke-Pohst enumeration of the
 //! elements of T2 at most the smallest T2 of a primitive element found among
 //! the basis vectors and their sums.  Candidates are taken in increasing
@@ -25,6 +26,7 @@
 
 use crate::nf::bnf::short_vectors;
 use crate::nf::embed::{lll, reduce_order, Embeddings};
+use crate::nf::factor::FactorError;
 use crate::nf::order::{maximal_order_assuming, Order};
 use num_traits::{One, Signed, Zero};
 use sagebrush_bigint::BigInt;
@@ -129,9 +131,34 @@ fn t2_enclosure(p: &[BigInt], prec: u32) -> Result<(BigInt, BigInt), String> {
     Ok((&lo >> sh, (&hi + &one - 1) >> sh))
 }
 
+/// The quadratic case in closed form, no enumeration (the integers k, with
+/// T2 = 2 k^2, would fill it for a large discriminant). With d the field's
+/// discriminant, the integers outside Z of smallest T2 are, up to sign and
+/// conjugation, sqrt(d)/2 for d even and (1 + sqrt(d))/2 for d odd (any other
+/// element has a larger multiple of sqrt(d) or a larger rational part), so
+/// P is x^2 - d/4 or x^2 - x - (d - 1)/4. Its root over f's root y, for
+/// f = x^2 + b x + c of discriminant k^2 d: sqrt(d) = (2 y + b)/k.
+fn quadratic(f: &[BigInt], o: &Order) -> Result<(Vec<BigInt>, Vec<BigInt>, BigInt), FactorError> {
+    let (b, two, four) = (&f[1], BigInt::from(2), BigInt::from(4));
+    let dk = o.disc()?;
+    let df = b * b - &four * &f[0];
+    // (the index k of Z[y]: the inverse of the basis' determinant)
+    let k = num_integer::Roots::sqrt(&(&df / &dk)).abs();
+    if &k * &k * &dk != df {
+        return Err("polredabs: internal error: the index of a quadratic order".into());
+    }
+    let odd = num_integer::Integer::is_odd(&dk);
+    let (poly, c0) = if odd {
+        (vec![-((&dk - BigInt::one()) / &four), -BigInt::one(), BigInt::one()], b + &k)
+    } else {
+        (vec![-(&dk / &four), BigInt::zero(), BigInt::one()], b.clone())
+    };
+    Ok((poly, vec![c0, two.clone()], two * k))
+}
+
 /// polredabs of the monic integer polynomial f (constant term first,
-/// irreducible).
-pub fn polredabs(f: &[BigInt]) -> Result<Polred, String> {
+/// irreducible).  A memory refusal stays typed (FactorError::Memory).
+pub fn polredabs(f: &[BigInt]) -> Result<Polred, FactorError> {
     let n = f.len() - 1;
     if n == 0 {
         return Err("polredabs of a constant".into());
@@ -139,12 +166,19 @@ pub fn polredabs(f: &[BigInt]) -> Result<Polred, String> {
     if n == 1 {
         return Ok(Polred { poly: vec![BigInt::zero(), BigInt::one()], alpha: vec![BigInt::zero()], den: BigInt::one(), assumed: vec![] });
     }
-    let (o0, _, assumed) = maximal_order_assuming(f).map_err(String::from)?;
-    let o = reduce_order(&o0).map_err(String::from)?;
+    let (o0, _, assumed) = maximal_order_assuming(f)?;
+    if n == 2 {
+        let (poly, alpha, den) = quadratic(f, &o0)?;
+        return Ok(Polred { poly, alpha, den, assumed });
+    }
+    let o = reduce_order(&o0)?;
     let emb = Embeddings::new(&o)?;
     let ident: Vec<Vec<BigInt>> = (0..n).map(|i| (0..n).map(|j| BigInt::from((i == j) as i32)).collect()).collect();
     let red = lll(&ident, &emb);
     let g = emb.t2_gram(&red);
+    if !g.iter().flatten().all(|x| x.is_finite()) {
+        return Err("polredabs: the coefficients of this field's polynomial are too large for the floating T2 form; not available in sagebrush yet".into());
+    }
     let elt = |c: &[i64]| -> Vec<BigInt> {
         (0..n).map(|k| c.iter().zip(&red).map(|(ci, r)| BigInt::from(*ci) * &r[k]).sum()).collect()
     };
@@ -184,7 +218,7 @@ pub fn polredabs(f: &[BigInt]) -> Result<Polred, String> {
     }
     let mut cands = short_vectors(&g, bound * (1.0 + 1e-6) + 1e-9, ENUM_LIMIT + 1);
     if cands.len() > ENUM_LIMIT {
-        return Err(format!("polredabs: more than {} elements of small T2 in this field (a field with many subfields); not available in sagebrush yet", ENUM_LIMIT));
+        return Err(format!("polredabs: more than {} elements of small T2 in this field (a field with many subfields); not available in sagebrush yet", ENUM_LIMIT).into());
     }
     // one of x, -x (the first nonzero coordinate positive)
     cands.retain(|c| c.iter().find(|&&v| v != 0).map_or(false, |&v| v > 0));
@@ -217,7 +251,7 @@ pub fn polredabs(f: &[BigInt]) -> Result<Polred, String> {
         if keep.len() == 1 {
             break;
         }
-        let encl: Vec<(BigInt, BigInt)> = keep.iter().map(|(_, p)| t2_enclosure(p, prec)).collect::<Result<_, _>>()?;
+        let encl: Vec<(BigInt, BigInt)> = keep.iter().map(|(_, p)| t2_enclosure(p, prec)).collect::<Result<_, String>>()?;
         let min_hi = encl.iter().map(|e| e.1.clone()).min().unwrap();
         keep = keep.into_iter().zip(&encl).filter(|(_, e)| e.0 <= min_hi).map(|(k, _)| k).collect();
     }
@@ -227,7 +261,7 @@ pub fn polredabs(f: &[BigInt]) -> Result<Polred, String> {
         polys.push((p.clone(), c.clone(), false));
         polys.push((negate_root(p), c.clone(), true));
     }
-    let discs: Vec<BigInt> = polys.iter().map(|(p, _, _)| crate::nf::order::equation_disc(p).map(|d| d.abs())).collect::<Result<_, _>>().map_err(String::from)?;
+    let discs: Vec<BigInt> = polys.iter().map(|(p, _, _)| crate::nf::order::equation_disc(p).map(|d| d.abs())).collect::<Result<_, FactorError>>()?;
     let dmin = discs.iter().min().unwrap().clone();
     let best = polys.iter().zip(&discs).filter(|(_, d)| **d == dmin).map(|(p, _)| p)
         .min_by(|a, b| s_key(&a.0).cmp(&s_key(&b.0))).unwrap();
@@ -280,6 +314,33 @@ mod tests {
         assert_eq!(polredabs(&b(&[16, 0, 1])).unwrap().poly, b(&[1, 0, 1]));
         assert_eq!(polredabs(&b(&[-16, 0, 0, 1])).unwrap().poly, b(&[-2, 0, 0, 1]));
         assert_eq!(polredabs(&b(&[16, 0, 0, 1])).unwrap().poly, b(&[-2, 0, 0, 1]));
+    }
+
+    #[test]
+    fn quadratic_fields() {
+        // every x^2 + b x + c, |b| <= 6, |c| <= 40: the root satisfies P
+        // exactly, and P's discriminant is the field's
+        for b1 in -6i64..=6 {
+            for c1 in -40i64..=40 {
+                let d = b1 * b1 - 4 * c1;
+                let r = (d.max(0) as f64).sqrt().round() as i64;
+                if d == 0 || (d > 0 && r * r == d) {
+                    continue;
+                }
+                let q = polredabs(&b(&[c1, b1, 1])).unwrap();
+                let (o, _, _) = maximal_order_assuming(&b(&[c1, b1, 1])).unwrap();
+                let disc = &q.poly[1] * &q.poly[1] - BigInt::from(4) * &q.poly[0];
+                assert_eq!(disc, o.disc().unwrap());
+                // P((u + v y)/w) w^2 = 0 with y^2 = -b y - c
+                let (u, v, w) = (&q.alpha[0], &q.alpha[1], &q.den);
+                let c0 = u * u - v * v * c1 + &q.poly[1] * u * w + &q.poly[0] * w * w;
+                let cy = BigInt::from(2) * u * v - v * v * b1 + &q.poly[1] * v * w;
+                assert!(c0.is_zero() && cy.is_zero(), "{} {}", b1, c1);
+            }
+        }
+        // a large one: the enumeration would list a million integers
+        let n = BigInt::from(1_000_000_000_039i64);
+        assert_eq!(polredabs(&[-n.clone(), BigInt::zero(), BigInt::one()]).unwrap().poly, vec![-n, BigInt::zero(), BigInt::one()]);
     }
 
     #[test]

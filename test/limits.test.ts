@@ -32,6 +32,13 @@ test("the limits validator answers as CPython's does, case by case (test/limits_
   assert.equal(got, readFileSync(TEST + "limits_cases.out", "utf8"));
 });
 
+test("poly.work reaches polredabs as it does nf_data: a large prime factor of the discriminant is then assumed, and listed", () => {
+  const src = "from sagebrush import nf\nf = [10001, 1, 0, 0, 0, 0, 0, 0, 1]\nprint(nf.polredabs(f)['assumes'], nf.nf_data(f)['assumes'])";
+  const prime = "['167889635750026212837793328021073673 is prime (Baillie-PSW)']";
+  assert.equal(run(["-c", src], {}).stdout, "[] []\n");
+  assert.equal(run(["--limits", file("poly.json", '{"poly.work": 1048576}'), "-c", src], {}).stdout, `${prime} ${prime}\n`);
+});
+
 test("invalid limits stop the run before its first statement, with status 2 and the reason", () => {
   const big = file("big.json", '{"ff.work": 100000' + " ".repeat(5000) + "}");
   const missing = join(dir, "missing.json");

@@ -2257,7 +2257,7 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         }
         // ---- polynomials over a number field Q[y]/(T), T monic (poly/src/nf.rs) ----
         "nf_polredabs" => {
-            let r = sagebrush_classgroup::api::polredabs(&bigs(v.get("f"))?)?;
+            let r = typed(sagebrush_classgroup::api::polredabs(&bigs(v.get("f"))?))?;
             Ok(json!({ "poly": big(&r.poly), "alpha": big(&r.alpha),
                        "den": r.den.to_string(),
                        "assumes": r.assumed.iter().map(|p| format!("{} is prime (Baillie-PSW)", p)).collect::<Vec<_>>() }))

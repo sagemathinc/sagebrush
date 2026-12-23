@@ -15,6 +15,7 @@ _LIMITED = {
     "miller_bound": (("prime_work", "poly.work"),),
     "is_prime_proven": (("prime_work", "poly.work"),),
     "nf_data": (("prime_work", "poly.work"),),
+    "nf_polredabs": (("prime_work", "poly.work"),),
     "primes_above": (("prime_work", "poly.work"),),
     "bnf": (("prime_work", "poly.work"), ("rounds", "nf.relation_rounds"),),
     "bnf_relations": (("prime_work", "poly.work"), ("rounds", "nf.relation_rounds"),),

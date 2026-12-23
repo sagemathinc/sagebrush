@@ -163,12 +163,24 @@ def test_nf_poly_keys_reach_the_engine_only_when_finite():
     # C0's per-area follow-up: sagebrush/_engine.py adds the field only when
     # the session's limit is finite, and an explicit argument wins
     probe = ("import sagebrush\n%s\nimport sagebrush._engine as E\n"
-             "print(E._with_limits('bnf', {}), E._with_limits('factor', {}), E._with_limits('bnf_certify', {'norm_max': 5}), E._with_limits('nf_data', {}))")
+             "print(E._with_limits('bnf', {}), E._with_limits('factor', {}), E._with_limits('bnf_certify', {'norm_max': 5}), E._with_limits('nf_data', {}), E._with_limits('nf_polredabs', {}))")
     rc, out, err = run(probe % "")
-    assert rc == 0 and out == "{} {} {'norm_max': 5} {}\n", (rc, out, err[-500:])
+    assert rc == 0 and out == "{} {} {'norm_max': 5} {} {}\n", (rc, out, err[-500:])
     setup = 'sagebrush.set_limits({"poly.work": 1048576, "nf.relation_rounds": 7, "nf.certify_index_max": 1000})'
     rc, out, err = run(probe % setup)
-    assert rc == 0 and out == "{'prime_work': 1048576, 'rounds': 7} {'work': 1048576} {'norm_max': 5, 'prime_work': 1048576, 'index_max': 1000} {'prime_work': 1048576}\n", (rc, out, err[-500:])
+    assert rc == 0 and out == "{'prime_work': 1048576, 'rounds': 7} {'work': 1048576} {'norm_max': 5, 'prime_work': 1048576, 'index_max': 1000} {'prime_work': 1048576} {'prime_work': 1048576}\n", (rc, out, err[-500:])
+
+
+def test_poly_work_reaches_polredabs():
+    # the maximal order polredabs builds needs a 36-digit factor of the
+    # discriminant proved prime: assumed, and said so, past the limit, as by
+    # nf_data; proved without one
+    code = ("import sagebrush\n%s\nfrom sagebrush import nf\nf = [10001, 1, 0, 0, 0, 0, 0, 0, 1]\n"
+            "print(nf.polredabs(f)['assumes'], nf.polredabs(f)['assumes'] == nf.nf_data(f)['assumes'])")
+    rc, out, err = run(code % "")
+    assert rc == 0 and out == "[] True\n", (rc, out, err[-500:])
+    rc, out, err = run(code % "sagebrush.set_limits({'poly.work': 1048576})")
+    assert rc == 0 and out == "['167889635750026212837793328021073673 is prime (Baillie-PSW)'] True\n", (rc, out, err[-500:])
 
 
 def test_miller_work():

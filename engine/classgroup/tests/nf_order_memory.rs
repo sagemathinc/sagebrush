@@ -9,7 +9,7 @@
 //! its own: the ledger's total and its fake usage row are process-wide.)
 
 use sagebrush_bigint::BigInt;
-use sagebrush_classgroup::api::nf_data;
+use sagebrush_classgroup::api::{nf_data, polredabs};
 use sagebrush_classgroup::nf::factor::FactorError;
 use sagebrush_classgroup::nf::mem::WHAT;
 use sagebrush_classgroup::nf::order::{equation_disc, maximal_order, Order};
@@ -68,6 +68,7 @@ fn orders_run_only_when_their_memory_is_admitted() {
     // through the public entries, typed
     refused(maximal_order(&f).map(|o| o.0.n), "maximal_order");
     refused(nf_data(&f).map(|d| d.degree), "nf_data");
+    refused(polredabs(&f).map(|p| p.poly.len()), "polredabs");
     assert_eq!(outstanding_bytes(), before);
     // a share below the up-front part: refused before the table
     total(admitting(4 << 10));

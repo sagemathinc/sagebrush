@@ -71,7 +71,7 @@ fn monic(f: &[BigInt]) -> Result<(), String> {
 /// polredabs of the monic integer polynomial f (constant term first): the
 /// canonical defining polynomial and a root of it over f's power basis
 /// (nf/polred.rs).
-pub fn polredabs(f: &[BigInt]) -> Result<crate::nf::polred::Polred, String> {
+pub fn polredabs(f: &[BigInt]) -> Result<crate::nf::polred::Polred, crate::nf::factor::FactorError> {
     monic(f)?;
     crate::nf::polred::polredabs(f)
 }
