@@ -1001,7 +1001,29 @@ class PolynomialInexact:
         return self._divided(other, False, "//")
 
     def __rdivmod__(self, other):
-        return self._divided(other, True, "//")
+        """divmod(other, self): long division for an integer or a
+        polynomial; (other/self, 0) for a real number, as in its field, the zero in
+        that field; else only by a constant.
+
+        TESTS::
+
+            sage: t = polygen(RR, 't'); u = polygen(QuadraticField(2, 'w'), 't')
+            sage: divmod(RR(2), t), divmod(RR(2), u), divmod(RealField(40)(2), t + 1)
+            ((2.00000000000000/t, 0.000000000000000), (2.00000000000000/t, 0.000000000000000), (2.0000000000/(t + 1.0000000000), 0.00000000000))
+            sage: divmod(2, t), divmod(RR(2), u)[1] == 0
+            ((0, 2.00000000000000), True)
+            sage: divmod(CDF(2), t)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand type(s) for divmod(): 'ComplexDoubleElement' and 'PolynomialInexact'
+        """
+        if type(other).__name__ in ("RealNumber", "_RealLiteral", "_RealBig", "RealNumberMP", "_RealLiteralMP"):
+            if not self:
+                raise ZeroDivisionError("polynomial division by zero")
+            return other / self, other.parent()(0)
+        if isinstance(other, int) or hasattr(other, "variable_name") or len(self._c) < 2:
+            return self._divided(other, True, "//")
+        return NotImplemented
 
     def quo_rem(self, other):
         """The quotient and the remainder of the division by other.

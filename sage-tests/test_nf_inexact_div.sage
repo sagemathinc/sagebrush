@@ -36,7 +36,7 @@ for kn, k in (('K', K), ('J', J)):
         for bn, b in {'t': t, 'R2': R(2), 'R0': R(0), 'q': 2*t^2 + 1, 'p': p}.items():
             r("%s %s(%s)" % (kn, bn, pn), lambda: b(a)); r("%s %s.substitute(%s)" % (kn, bn, pn), lambda: b.substitute(t=a))
             if pn != '0':
-                r("%s divmod(%s, %s)" % (kn, bn, pn), lambda: b.quo_rem(a))
+                r("%s quo_rem(%s, %s)" % (kn, bn, pn), lambda: b.quo_rem(a))
             r("%s quo_rem(%s, %s)" % (kn, pn, bn), lambda: a.quo_rem(b))
 r("divmod(u, RR(2))", lambda: divmod(u, RR(2))); r("RR constant at QQ[t]", lambda: R(2)(polygen(QQ, 't'))); r("at QQ[x,y]", lambda: R(2)(QQ['x,y'].gen(0)))
 # division by a small, a large and a zero element

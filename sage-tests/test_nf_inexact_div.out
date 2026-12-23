@@ -3307,23 +3307,23 @@ K 2.subs(p) | 2.0000000000 | Univariate Polynomial Ring in t over Real Field wit
 K 2.subs({t:p}) | 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 K t(2) | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K t.substitute(2) | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(t, 2) | (0.500000000000000*t, 0) | tuple
+K quo_rem(t, 2) | (0.500000000000000*t, 0) | tuple
 K quo_rem(2, t) | (0, 2.00000000000000) | tuple
 K R2(2) | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K R2.substitute(2) | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(R2, 2) | (1.00000000000000, 0) | tuple
+K quo_rem(R2, 2) | (1.00000000000000, 0) | tuple
 K quo_rem(2, R2) | (1.00000000000000, 0) | tuple
 K R0(2) | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K R0.substitute(2) | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(R0, 2) | (0, 0) | tuple
+K quo_rem(R0, 2) | (0, 0) | tuple
 K quo_rem(2, R0) | ZeroDivisionError
 K q(2) | 9.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K q.substitute(2) | 9.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(q, 2) | (t^2 + 0.500000000000000, 0) | tuple
+K quo_rem(q, 2) | (t^2 + 0.500000000000000, 0) | tuple
 K quo_rem(2, q) | (0, 2.00000000000000) | tuple
 K p(2) | 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 K p.substitute(2) | 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
-K divmod(p, 2) | (0.50000000000*t, 0) | tuple
+K quo_rem(p, 2) | (0.50000000000*t, 0) | tuple
 K quo_rem(2, p) | (0, 2.0000000000) | tuple
 K s+1(float) | 2.5 | float
 K s+1.subs(float) | 2.5 | float
@@ -3348,23 +3348,23 @@ K s+1.subs(p) | t + 1.0000000000 | Univariate Polynomial Ring in t over Real Fie
 K s+1.subs({t:p}) | t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 K t(s+1) | t + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K t.substitute(s+1) | t + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(t, s+1) | (1.00000000000000, -1.00000000000000) | tuple
+K quo_rem(t, s+1) | (1.00000000000000, -1.00000000000000) | tuple
 K quo_rem(s+1, t) | (1.00000000000000, 1.00000000000000) | tuple
 K R2(s+1) | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K R2.substitute(s+1) | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(R2, s+1) | (0, 2.00000000000000) | tuple
+K quo_rem(R2, s+1) | (0, 2.00000000000000) | tuple
 K quo_rem(s+1, R2) | (0.500000000000000*t + 0.500000000000000, 0) | tuple
 K R0(s+1) | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K R0.substitute(s+1) | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(R0, s+1) | (0, 0) | tuple
+K quo_rem(R0, s+1) | (0, 0) | tuple
 K quo_rem(s+1, R0) | ZeroDivisionError
 K q(s+1) | 2.00000000000000*t^2 + 4.00000000000000*t + 3.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K q.substitute(s+1) | 2.00000000000000*t^2 + 4.00000000000000*t + 3.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(q, s+1) | (2.00000000000000*t - 2.00000000000000, 3.00000000000000) | tuple
+K quo_rem(q, s+1) | (2.00000000000000*t - 2.00000000000000, 3.00000000000000) | tuple
 K quo_rem(s+1, q) | (0, t + 1.00000000000000) | tuple
 K p(s+1) | t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 K p.substitute(s+1) | t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
-K divmod(p, s+1) | (1.0000000000, -1.0000000000) | tuple
+K quo_rem(p, s+1) | (1.0000000000, -1.0000000000) | tuple
 K quo_rem(s+1, p) | (1.0000000000, 1.0000000000) | tuple
 K q(float) | 5.5 | float
 K q.subs(float) | 5.5 | float
@@ -3389,23 +3389,23 @@ K q.subs(p) | 2.0000000000*t^2 + 1.0000000000 | Univariate Polynomial Ring in t 
 K q.subs({t:p}) | 2.0000000000*t^2 + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 K t(q) | 2.00000000000000*t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K t.substitute(q) | 2.00000000000000*t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(t, q) | (0, t) | tuple
+K quo_rem(t, q) | (0, t) | tuple
 K quo_rem(q, t) | (2.00000000000000*t, 1.00000000000000) | tuple
 K R2(q) | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K R2.substitute(q) | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(R2, q) | (0, 2.00000000000000) | tuple
+K quo_rem(R2, q) | (0, 2.00000000000000) | tuple
 K quo_rem(q, R2) | (t^2 + 0.500000000000000, 0) | tuple
 K R0(q) | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K R0.substitute(q) | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(R0, q) | (0, 0) | tuple
+K quo_rem(R0, q) | (0, 0) | tuple
 K quo_rem(q, R0) | ZeroDivisionError
 K q(q) | 8.00000000000000*t^4 + 8.00000000000000*t^2 + 3.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 K q.substitute(q) | 8.00000000000000*t^4 + 8.00000000000000*t^2 + 3.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
-K divmod(q, q) | (1.00000000000000, 0) | tuple
+K quo_rem(q, q) | (1.00000000000000, 0) | tuple
 K quo_rem(q, q) | (1.00000000000000, 0) | tuple
 K p(q) | 2.0000000000*t^2 + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 K p.substitute(q) | 2.0000000000*t^2 + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
-K divmod(p, q) | (0, t) | tuple
+K quo_rem(p, q) | (0, t) | tuple
 K quo_rem(q, p) | (2.0000000000*t, 1.0000000000) | tuple
 J 0(float) | 0.0 | Complex Double Field
 J 0.subs(float) | 0.0 | Complex Double Field
@@ -3466,23 +3466,23 @@ J 2.subs(p) | 2.0000000000 | Univariate Polynomial Ring in t over Complex Field 
 J 2.subs({t:p}) | 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
 J t(2) | 2.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J t.substitute(2) | 2.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(t, 2) | (0.500000000000000*t, 0) | tuple
+J quo_rem(t, 2) | (0.500000000000000*t, 0) | tuple
 J quo_rem(2, t) | (0, 2.00000000000000) | tuple
 J R2(2) | 2.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J R2.substitute(2) | 2.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(R2, 2) | (1.00000000000000, 0) | tuple
+J quo_rem(R2, 2) | (1.00000000000000, 0) | tuple
 J quo_rem(2, R2) | (1.00000000000000, 0) | tuple
 J R0(2) | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J R0.substitute(2) | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(R0, 2) | (0, 0) | tuple
+J quo_rem(R0, 2) | (0, 0) | tuple
 J quo_rem(2, R0) | ZeroDivisionError
 J q(2) | 9.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J q.substitute(2) | 9.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(q, 2) | (t^2 + 0.500000000000000, 0) | tuple
+J quo_rem(q, 2) | (t^2 + 0.500000000000000, 0) | tuple
 J quo_rem(2, q) | (0, 2.00000000000000) | tuple
 J p(2) | 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
 J p.substitute(2) | 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
-J divmod(p, 2) | (0.50000000000*t, 0) | tuple
+J quo_rem(p, 2) | (0.50000000000*t, 0) | tuple
 J quo_rem(2, p) | (0, 2.0000000000) | tuple
 J s+1(float) | 2.5 | Complex Double Field
 J s+1.subs(float) | 2.5 | Complex Double Field
@@ -3507,23 +3507,23 @@ J s+1.subs(p) | t + 1.0000000000 | Univariate Polynomial Ring in t over Complex 
 J s+1.subs({t:p}) | t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
 J t(s+1) | t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J t.substitute(s+1) | t + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(t, s+1) | (1.00000000000000, -1.00000000000000) | tuple
+J quo_rem(t, s+1) | (1.00000000000000, -1.00000000000000) | tuple
 J quo_rem(s+1, t) | (1.00000000000000, 1.00000000000000) | tuple
 J R2(s+1) | 2.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J R2.substitute(s+1) | 2.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(R2, s+1) | (0, 2.00000000000000) | tuple
+J quo_rem(R2, s+1) | (0, 2.00000000000000) | tuple
 J quo_rem(s+1, R2) | (0.500000000000000*t + 0.500000000000000, 0) | tuple
 J R0(s+1) | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J R0.substitute(s+1) | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(R0, s+1) | (0, 0) | tuple
+J quo_rem(R0, s+1) | (0, 0) | tuple
 J quo_rem(s+1, R0) | ZeroDivisionError
 J q(s+1) | 2.00000000000000*t^2 + 4.00000000000000*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J q.substitute(s+1) | 2.00000000000000*t^2 + 4.00000000000000*t + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(q, s+1) | (2.00000000000000*t - 2.00000000000000, 3.00000000000000) | tuple
+J quo_rem(q, s+1) | (2.00000000000000*t - 2.00000000000000, 3.00000000000000) | tuple
 J quo_rem(s+1, q) | (0, t + 1.00000000000000) | tuple
 J p(s+1) | t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
 J p.substitute(s+1) | t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
-J divmod(p, s+1) | (1.0000000000, -1.0000000000) | tuple
+J quo_rem(p, s+1) | (1.0000000000, -1.0000000000) | tuple
 J quo_rem(s+1, p) | (1.0000000000, 1.0000000000) | tuple
 J q(float) | 5.5 | Complex Double Field
 J q.subs(float) | 5.5 | Complex Double Field
@@ -3548,23 +3548,23 @@ J q.subs(p) | 2.0000000000*t^2 + 1.0000000000 | Univariate Polynomial Ring in t 
 J q.subs({t:p}) | 2.0000000000*t^2 + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
 J t(q) | 2.00000000000000*t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J t.substitute(q) | 2.00000000000000*t^2 + 1.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(t, q) | (0, t) | tuple
+J quo_rem(t, q) | (0, t) | tuple
 J quo_rem(q, t) | (2.00000000000000*t, 1.00000000000000) | tuple
 J R2(q) | 2.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J R2.substitute(q) | 2.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(R2, q) | (0, 2.00000000000000) | tuple
+J quo_rem(R2, q) | (0, 2.00000000000000) | tuple
 J quo_rem(q, R2) | (t^2 + 0.500000000000000, 0) | tuple
 J R0(q) | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J R0.substitute(q) | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(R0, q) | (0, 0) | tuple
+J quo_rem(R0, q) | (0, 0) | tuple
 J quo_rem(q, R0) | ZeroDivisionError
 J q(q) | 8.00000000000000*t^4 + 8.00000000000000*t^2 + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 J q.substitute(q) | 8.00000000000000*t^4 + 8.00000000000000*t^2 + 3.00000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-J divmod(q, q) | (1.00000000000000, 0) | tuple
+J quo_rem(q, q) | (1.00000000000000, 0) | tuple
 J quo_rem(q, q) | (1.00000000000000, 0) | tuple
 J p(q) | 2.0000000000*t^2 + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
 J p.substitute(q) | 2.0000000000*t^2 + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
-J divmod(p, q) | (0, t) | tuple
+J quo_rem(p, q) | (0, t) | tuple
 J quo_rem(q, p) | (2.0000000000*t, 1.0000000000) | tuple
 divmod(u, RR(2)) | (0.500000000000000*t, 0) | tuple
 RR constant at QQ[t] | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision

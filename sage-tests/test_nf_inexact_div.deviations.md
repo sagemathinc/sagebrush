@@ -24,3 +24,6 @@ Every line of the `.out` file is Sage 10.10's output. The rows below differ, so 
 | `RDF(1.5)/u`, `u/CC['t'].gen()`: fractions over `RDF`, `CDF`, `CC` | an element of the fraction field | `NotImplementedError` |
 | `t*J(10^325)` | `1.00000000000000e325*t` | `OverflowError`: numbers of `CC` past the doubles are not there |
 | `K(2) < t`, `u < t` | an order by coefficients | `TypeError` |
+| `divmod(RDF(2), P(3))`, `P` a polynomial ring beside `RR[t]` and the divisor a constant | `(0.666666666666667, 0)`, the zero a Python `int` | the same numbers, both in the polynomial ring |
+| `divmod(w, RR['t'].gen())`, `w` in a number field | `(1, 0)`, whose product with `t` is not `w` | `TypeError` |
+| `divmod(RR(2), u)` where the quotient lies in the fraction field of `CC[t]`, `CDF[t]` or `RDF[t]` | `(2.00000000000000/t, 0.000000000000000)` | `NotImplementedError` |

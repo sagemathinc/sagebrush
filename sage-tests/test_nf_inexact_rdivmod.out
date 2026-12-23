@@ -1,0 +1,102 @@
+RR K t | 2.00000000000000/t | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RR K t+1 | 2.00000000000000/(t + 1.00000000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RR K 2t^2+1 | 2.00000000000000/(2.00000000000000*t^2 + 1.00000000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RR K 3 | 2.00000000000000/3.00000000000000 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RR K 0 | ZeroDivisionError
+R40 K t | 2.5000000000/t | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 K t+1 | 2.5000000000/(t + 1.0000000000) | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 K 2t^2+1 | 2.5000000000/(2.0000000000*t^2 + 1.0000000000) | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 K 3 | 2.5000000000/3.0000000000 | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 K 0 | ZeroDivisionError
+zero K t | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+zero K t+1 | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+zero K 2t^2+1 | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+zero K 3 | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+zero K 0 | ZeroDivisionError
+inf K t | +infinity/t | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+inf K t+1 | +infinity/(t + 1.00000000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+inf K 2t^2+1 | +infinity/(2.00000000000000*t^2 + 1.00000000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+inf K 3 | +infinity/3.00000000000000 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+inf K 0 | ZeroDivisionError
+ZZ K t | 0 | 2 | Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? | Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+ZZ K t+1 | 0 | 2 | Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? | Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+ZZ K 2t^2+1 | 0 | 2 | Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095? | Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+ZZ K 0 | ZeroDivisionError
+RDF K t | TypeError
+RDF K t+1 | TypeError
+RDF K 2t^2+1 | TypeError
+CC K t | TypeError
+CC K t+1 | TypeError
+CC K 2t^2+1 | TypeError
+CDF K t | TypeError
+CDF K t+1 | TypeError
+CDF K 2t^2+1 | TypeError
+RR RR t | 2.00000000000000/t | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RR RR t+1 | 2.00000000000000/(t + 1.00000000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RR RR 2t^2+1 | 2.00000000000000/(2.00000000000000*t^2 + 1.00000000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RR RR 3 | 2.00000000000000/3.00000000000000 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RR RR 0 | ZeroDivisionError
+R40 RR t | 2.5000000000/t | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 RR t+1 | 2.5000000000/(t + 1.0000000000) | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 RR 2t^2+1 | 2.5000000000/(2.0000000000*t^2 + 1.0000000000) | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 RR 3 | 2.5000000000/3.0000000000 | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 RR 0 | ZeroDivisionError
+zero RR t | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+zero RR t+1 | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+zero RR 2t^2+1 | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+zero RR 3 | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+zero RR 0 | ZeroDivisionError
+inf RR t | +infinity/t | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+inf RR t+1 | +infinity/(t + 1.00000000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+inf RR 2t^2+1 | +infinity/(2.00000000000000*t^2 + 1.00000000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+inf RR 3 | +infinity/3.00000000000000 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+inf RR 0 | ZeroDivisionError
+ZZ RR t | 0 | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+ZZ RR t+1 | 0 | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+ZZ RR 2t^2+1 | 0 | 2.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+ZZ RR 3 | 0.666666666666667 | 0 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+ZZ RR 0 | ZeroDivisionError
+RDF RR t | TypeError
+RDF RR t+1 | TypeError
+RDF RR 2t^2+1 | TypeError
+CC RR t | TypeError
+CC RR t+1 | TypeError
+CC RR 2t^2+1 | TypeError
+CDF RR t | TypeError
+CDF RR t+1 | TypeError
+CDF RR 2t^2+1 | TypeError
+RR R40 t | 2.0000000000/t | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+RR R40 t+1 | 2.0000000000/(t + 1.0000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+RR R40 2t^2+1 | 2.0000000000/(2.0000000000*t^2 + 1.0000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+RR R40 3 | 2.0000000000/3.0000000000 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+RR R40 0 | ZeroDivisionError
+R40 R40 t | 2.5000000000/t | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 R40 t+1 | 2.5000000000/(t + 1.0000000000) | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 R40 2t^2+1 | 2.5000000000/(2.0000000000*t^2 + 1.0000000000) | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 R40 3 | 2.5000000000/3.0000000000 | 0.00000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 40 bits of precision
+R40 R40 0 | ZeroDivisionError
+zero R40 t | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+zero R40 t+1 | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+zero R40 2t^2+1 | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+zero R40 3 | 0 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+zero R40 0 | ZeroDivisionError
+inf R40 t | +infinity/t | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+inf R40 t+1 | +infinity/(t + 1.0000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+inf R40 2t^2+1 | +infinity/(2.0000000000*t^2 + 1.0000000000) | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+inf R40 3 | +infinity/3.0000000000 | 0.000000000000000 | Fraction Field of Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Real Field with 53 bits of precision
+inf R40 0 | ZeroDivisionError
+ZZ R40 t | 0 | 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+ZZ R40 t+1 | 0 | 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+ZZ R40 2t^2+1 | 0 | 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+ZZ R40 3 | 0.66666666667 | 0 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+ZZ R40 0 | ZeroDivisionError
+RDF R40 t | TypeError
+RDF R40 t+1 | TypeError
+RDF R40 2t^2+1 | TypeError
+CC R40 t | TypeError
+CC R40 t+1 | TypeError
+CC R40 2t^2+1 | TypeError
+CDF R40 t | TypeError
+CDF R40 t+1 | TypeError
+CDF R40 2t^2+1 | TypeError
+True True False (1.50000000000000/t, 0.000000000000000)
