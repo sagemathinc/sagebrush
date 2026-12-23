@@ -44,8 +44,9 @@ def like(df, cols, n, rows=None, auto=False):
     else:
         row_names = _auto_rows(n)
     out = make_df([c for _, c in cols], names, row_names)
-    out.attrs["class"] = RVector("character", list(df.attrs["class"].data))
-    return out
+    # (in the order dplyr's verbs leave them, R 4.5.3 with dplyr 1.2.1)
+    return RList(out.data, {"row.names": row_names, "names": out.attrs["names"],
+                            "class": RVector("character", list(df.attrs["class"].data))})
 
 
 def tibble_of(cols, n):
