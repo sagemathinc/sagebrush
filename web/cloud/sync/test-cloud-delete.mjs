@@ -373,11 +373,15 @@ try {
       const lone = registry("acct-r0");
       await lone.reg.volumeIntent({ owner: lone.owner, vid: "o".repeat(26) });
       ok(Math.abs(await lone.reg.testAlarmAt() - Date.now() - DAY) < 60_000, "an account's only volume: its row alone sets the alarm, for a day later");
+      const none = registry("acct-r9"), refused = "n".repeat(26);
+      await none.reg.volumeIntent({ owner: none.owner, vid: refused });
+      await none.reg.volumeRefused({ owner: none.owner, vid: refused });
+      ok(await none.reg.testAlarm() === null, "a refused create leaves nothing to look at");
       const r = registry("acct-r1"), empty = await r.make(), full = await r.make({ live: false }), mine = await r.make();
       ok((await full.commit()).ok?.generation === 1 && (await r.claim(mine)).ok?.vid === mine.vid, "(one committed, one the account's own)");
       await r.later(HOUR, empty, full, mine);
-      await r.reg.testAlarm();
-      ok(Object.keys(await r.states()).length === 3 && await there(empty) === 2, "an hour later: nothing is swept");
+      const early = await r.reg.testAlarm();
+      ok(Object.keys(await r.states()).length === 3 && await there(empty) === 2 && Math.abs(early - Date.now() - DAY + HOUR) < 60_000, "an hour later: nothing is due, and the alarm is for 23 hours on: " + (early - Date.now()));
       await r.later(3 * DAY, empty, full, mine);
       const next = await r.reg.testAlarm();
       ok(await there(empty) === 0 && Object.keys(await r.states()).length === 2 && [full, mine].every(((st) => (x) => st[x.vid] === "live")(await r.states())), "three days later: the empty volume and its row are gone, the others there, both live: " + JSON.stringify(await r.states()));
@@ -488,6 +492,24 @@ try {
       ok(await r.purge() === 0, "and done past the last upload");
     }
 
+    // a purge asked for while a sweep waits behind a first commit, and so keeps the volume: the purge still happens
+    {
+      const r = registry("acct-p4"), x = await r.make();
+      await r.later(3 * DAY, x);
+      await x.v.testHold({ name: "swap" });
+      const committing = x.commit();
+      await x.v.testReached();
+      const run = r.reg.testAlarm();
+      await new Promise((f) => setTimeout(f, 300));
+      const purging = r.purge();
+      await x.v.testOpen({ name: "swap" });
+      ok((await committing).ok?.generation === 1, "(the commit under way finishes)");
+      await run;
+      ok(await purging === 1 && await there(x) === 0, "a purge during a sweep that keeps the volume: its objects go");
+      await r.later(3 * DAY + 4_201_000, x);
+      ok((await r.reg.testAlarm(), await r.purge()) === 0, "and it is done past the last upload");
+    }
+
     // sharing's record of a deleted account: its purge waits for the volumes
     {
       const db = await h.mf.getD1Database("SHARE_DB", "sync"), owner = sha("sagebrush-account\n" + B), r = registry(owner), x = await r.make(), rid = "00000000-0000-4000-8000-00000000000a";
@@ -495,7 +517,12 @@ try {
       await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, owner, B, Math.floor(Date.now() / 1000)).run();
       const status = async () => (await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first())?.status;
       const scheduled = () => h.fetchAt(h.url, "/__test/share-scheduled");
+      // (its own "delete my shared data", waiting only for its files' prefix, finishes in the same run)
+      await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES ('self-1', ?1, ?2, 'self', 'files', 1)").bind(owner, B).run();
+      await db.prepare("INSERT INTO r2_deletes (key, prefix, account_id, purge, created) VALUES ('t/none-of-these/', 1, ?1, 'self-1', 1)").bind(B).run();
       await scheduled();
+      const self = (await db.prepare("SELECT status FROM purges WHERE request_id = 'self-1'").first())?.status;
+      ok(self === "done", "an earlier deletion of its shared data finishes: " + self);
       ok(await status() === "running" && await there(x) === 0, "a deleted account's purge: its volumes' objects gone, and it waits for them to be done: " + await status());
       await r.later(4_201_000, x);
       await db.prepare("UPDATE purges SET lease = 0 WHERE request_id = ?1").bind(rid).run();

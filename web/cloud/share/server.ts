@@ -1858,7 +1858,9 @@ export async function drain(env: ShareEnv, budget = 50): Promise<void> {
         db.prepare("DELETE FROM limits_cache WHERE account_id = ?1").bind(r.account_id),
         // (other holders' claims on the budget, last: each holder's own data went before this batch)
         ...((await budgetClaims(env)) ? [db.prepare("DELETE FROM budget_claims WHERE account_id = ?1").bind(r.account_id)] : []),
-        db.prepare("UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection'").bind(h, now()),
+        // (but not an account deletion's that hasn't got this far: its other parts, onAccountPurge's, may still be to do,
+        // so it runs again and queues this prefix itself)
+        db.prepare("UPDATE purges SET status = 'done', finished = ?2, account_id = NULL, lease = NULL WHERE account_hash = ?1 AND status <> 'done' AND kind <> 'collection' AND NOT (kind = 'admin' AND status IN ('pending', 'running'))").bind(h, now()),
       ]);
     } catch {
       // (R2 or D1 failed: the row stays, and the next drain tries again)

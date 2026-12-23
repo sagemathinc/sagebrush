@@ -300,7 +300,12 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
   async alarm(): Promise<void> {
     this.volumesTable();
-    if (this.deletes()) await this.inTurn(() => this.runJobs());
+    if (this.deletes()) {
+      // (one set before the work, so a run that is cut off, however often, is still followed by another)
+      await this.ctx.storage.setAlarm(Date.now() + VOLUME.retryMs);
+      await this.inTurn(() => this.runJobs());
+      await this.ctx.storage.deleteAlarm();
+    }
     await this.arm();
   }
   /** The jobs that are due, one at a time (in turn: two runs at once could leave a kept volume claimable while the other
@@ -363,9 +368,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     const own = this.get("own_owner") === a.owner ? this.get("own_vid") : null, now = Date.now() + this.ahead;
     // (one claimed before there were rows)
     if (own) this.addRow(own, a.owner);
-    this.sql.exec("UPDATE jobs SET why = 'purge', due = ?, tries = 0, asked = 1 WHERE why <> 'purge'", now);
+    this.sql.exec("UPDATE jobs SET why = 'purge', due = ?, tries = 0 WHERE why <> 'purge'", now);
     // (a volume being deleted is no longer the account's own)
     this.sql.exec("DELETE FROM meta WHERE k = 'own_vid' AND v IN (SELECT vid FROM jobs WHERE why = 'purge')");
+    await this.arm();
     if (this.deletes()) await this.inTurn(() => this.runJobs());
     await this.arm();
     return { left: Number((this.sql.exec("SELECT COUNT(*) AS n FROM volumes").toArray()[0] as { n: number }).n) };
