@@ -3622,17 +3622,18 @@ cases = {
   # strings too; fivenum of a named vector, its five names)
   "median(z)": 64 + 50 * 64,
   "quantile(z)": 5 * 64 + 50 * 64 + 5 * 136,
-  "var(z)": 64 + 50 * 64,
-  "sd(z)": 64 + 50 * 64,
+  # (var, sd, cov and cor: their numbers' exact integers too, stats.INTEGER_BYTES each)
+  "var(z)": 64 + 50 * 88,
+  "sd(z)": 64 + 50 * 88,
   "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
   # (summary of a data frame: one column's copy as floats at a time, and nine cell strings a column)
   "summary(dz)": 50 * 64 + 9 * 136,
-  # (cor and cov: the result and both vectors' copies as floats)
-  "cor(x, z)": 64 + 100 * 64,
-  "cov(x, z)": 64 + 100 * 64,
+  # (cor and cov: the result, and both vectors' copies as floats and exact integers)
+  "cor(x, z)": 64 + 100 * 88,
+  "cov(x, z)": 64 + 100 * 88,
   # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values)
   "lm(z ~ x)": (2 + 3 * 4) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,

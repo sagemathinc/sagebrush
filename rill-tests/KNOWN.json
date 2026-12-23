@@ -1749,6 +1749,81 @@
    "class": "zero-sign",
    "reason": "the mean of two negative zeros is -0 in Rill, as the IEEE sum gives it, and +0 in R (design/rill.md section 14)",
    "sha256": "d28657d2957201fe0711c336b0105fde9560268d59a15936309f61fff2e80cc5"
+  },
+  "rill-tests/df/test_84.R#hold4-148": {
+   "class": "r-inexact",
+   "reason": "1e16 + c(0, 2, 2): R gives the correlation 0.7071068 and variance 2; exact 0.8660254037... and 4/3, which Rill prints (design/rill.md section 14, cor)",
+   "sha256": "721b05a5b3540a3d9d18ef4708519d5a648385bd6b1bd4d0716b4f05cbbb0ca7"
+  },
+  "rill-tests/df/test_84.R#hold4-156": {
+   "class": "r-inexact",
+   "reason": "1e-200 * c(1, 2, 4): R gives a zero standard deviation, NA and a warning; exact 0.98198050606..., which Rill prints (design/rill.md section 14, cor)",
+   "sha256": "cb61559eff3cfe1f85dcd4485ca6c466b006f281703a8faec7419ff2ccb560b5"
+  },
+  "rill-tests/df/test_85.R#hold8-86": {
+   "class": "r-inexact",
+   "reason": "last digits: R 0.60000000000000009, 0.67764521399706723, 0.54006172486732162; Rill prints the doubles nearest to the exact values (design/rill.md section 14, cor)",
+   "sha256": "dc440f914ec083a58f5f3428f57ca5bf422da6272adb802d87b290e8d13cef9e"
+  },
+  "rill-tests/df/test_85.R#hold8-89": {
+   "class": "r-inexact",
+   "reason": "last digits: R 0.28770998600685388; exact 0.28770998600685393215; Rill prints the nearest double, 0.28770998600685393 (design/rill.md section 14, cor)",
+   "sha256": "c8e3698839e8fbdc65e79e18d64fceb898846b20aee83f9d8e903917774824e9"
+  },
+  "rill-tests/df/test_85.R#hold8-97": {
+   "class": "r-inexact",
+   "reason": "c(1e200, -1e200) with 1:2: R gives the correlation 0; exact -1, which Rill prints (design/rill.md section 14, cor)",
+   "sha256": "5c7572c9ccd2ba0036438b593eb6a0736be13d6f6bcf3ea48e935d026c97483c"
+  },
+  "rill-tests/df/test_85.R#hold8-98": {
+   "class": "r-inexact",
+   "reason": "c(1e16, 1e16 + 2, 1e16 + 2): R gives the variance 2; exact 4/3, which Rill prints (design/rill.md section 14, cor)",
+   "sha256": "f8123b08ec677e2d39c4b10e038b3dfd6f971c7c76f1c4e9c524f649257118f6"
+  },
+  "rill-tests/stats/test_3.R#cor-extended-precision": {
+   "class": "r-inexact",
+   "reason": "last digits: R 0.99999999988292332; exact 0.99999999988292309872; Rill prints the nearest double, 0.9999999998829231 (design/rill.md section 14, cor)",
+   "sha256": "8f8affee38695f129e63126741a63bed1a867cc93af401694968ebd45fb12cca"
+  },
+  "rill-tests/stats/test_3.R#cor-underflow": {
+   "class": "r-inexact",
+   "reason": "numbers near 1e-200: R gives NaN for cor(x, x) and for the last pair; exact 1 and -0.5, which Rill prints (design/rill.md section 14, cor)",
+   "sha256": "ad9fb5d81ccf04f08f640d6fd0834ddfd21955aaad56bc19bddba185495a5a4b"
+  },
+  "rill-tests/stats/test_3.R#cor-cov-matrix": {
+   "class": "r-inexact",
+   "reason": "last bits: R's correlations are up to 3 units in the last place from Rill's, which are the doubles nearest to the exact values (design/rill.md section 14, cor)",
+   "sha256": "56d824e3cfb46f9aa7b6a9ab8dbd0c8f71059a5f11f38d763ee808e4bec7b5ac"
+  },
+  "rill-tests/stats/test_3.R#cor-matrix-clamped-and-constant": {
+   "class": "r-inexact",
+   "reason": "last bits: R's correlations are up to 2 units in the last place from Rill's, which are the doubles nearest to the exact values (design/rill.md section 14, cor)",
+   "sha256": "a7ee2f3b203c718ea953e6a927fc6a0fe47daac902dce0d66afdd75661b15a6a"
+  },
+  "rill-tests/stats/test_3.R#cor-matrix-nan-kept": {
+   "class": "r-inexact",
+   "reason": "columns near 1e200 and 1e-200: R gives correlations NaN, 0 and NA; exact 1 and -1, which Rill prints (design/rill.md section 14, cor)",
+   "sha256": "60f53f32e4e5fd129055424351b95a9a94122dce8a67f0aea54e5774fa124480"
+  },
+  "rill-tests/stats/test_13.R#cor-large-mean": {
+   "class": "r-inexact",
+   "reason": "1e16 + c(0, 2, 2): R's cor() 0.70710678 or 0.866025352 (pairwise), variance 2 or 1.33333349; exact 0.866025404 and 4/3 (design/rill.md section 14, cor)",
+   "sha256": "d7720c8cd185740750b7b3f903c86898b94e910b559db657c0c9cb2ca781a1e0"
+  },
+  "rill-tests/stats/test_13.R#cor-tiny-and-huge": {
+   "class": "r-inexact",
+   "reason": "numbers near 1e-200 and 1e200: R gives NaN, NA, 0 and Inf; Rill's are the doubles nearest to the exact values (design/rill.md section 14, cor)",
+   "sha256": "eb0ae19c383b7526d59c794c6ff2544f2af3f61cb9e5ba0c253ed1ede84f3c3a"
+  },
+  "rill-tests/stats/test_13.R#cor-itself": {
+   "class": "r-inexact",
+   "reason": "R's cor(x, x) is not 1 for 10 of these 39 vectors; exact 1, which Rill gives for all (design/rill.md section 14, cor)",
+   "sha256": "a5b4ef823ac8023e475488e6eeab928dec11cc026de0f4058d5a20f56faed6cf"
+  },
+  "rill-tests/stats/test_13.R#cor-largest-and-least-together": {
+   "class": "r-inexact",
+   "reason": "c(1e308, 5e-324, 1, 2): R's sd() is Inf and cor(x, x) NaN; Rill's are the doubles nearest to the exact values (design/rill.md section 14, cor)",
+   "sha256": "03c684d9526a18573a0d3444fffdbf2433e16b785fde8eb094ac8cb13dbeb3ae"
   }
  },
  "format": 1

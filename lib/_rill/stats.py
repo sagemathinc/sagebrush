@@ -13,9 +13,8 @@ What R gives, observed:
   percentages to `digits` significant digits in fixed notation, without trailing zeros (NA's name is empty).
 - median: x[NA_integer_] for an NA (na.rm = FALSE) or no values; an odd length's middle element in x's own type
   (TRUE for logicals); else the mean of the two middle ones (mean's extended-precision rule).
-- var and sd: the extended-precision sum over n, rounded to a double, is the mean; the squared deviations from it
-  are summed in extended precision and divided by n - 1 there, then rounded once; sd is var's square root.
-  Strings and complex numbers are coerced as as.double coerces them, with R's warnings.
+- var, cov and cor: the doubles nearest to the exact values, by exact integers (below); sd is var's root.  Strings and
+  complex numbers are coerced as as.double coerces them, with R's warnings.
 - fivenum: Tukey's hinges, 0.5 (x[floor(d)] + x[ceiling(d)]) for d = 1, floor((n + 3) / 2) / 2, (n + 1) / 2 and
   their mirrors, in the sorted x with its names.  IQR: the two quartiles' difference.  mad: the constant times the
   (low, high or usual) median of the absolute deviations from the centre, which defaults to the median of x after
@@ -32,10 +31,12 @@ Memory (design §8.5): each reserves its peak before it computes: a sorted copy 
 
 import fractions
 import math
+import operator
+import sys
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError, method_call
-from .summary import _LD, _ld_first, _ld_mean
+from .summary import _ld_mean
 from .values import MISSING, NULL, Lang, RList, RVector, has_class, sym
 
 EPS = 2.220446049250313e-16
@@ -457,24 +458,229 @@ def _median_other(sess, x, na_rm):
                                            _middle_two(min(a.imag, b.imag), max(a.imag, b.imag)))])
 
 
-# ---------------------------------------------------------------- var and sd
+# ---------------------------------------------------------------- the numbers of var, sd, cov and cor
+#
+# Derived from the definition (R's help page of cor, Details: denominator n - 1).  With S_xy = sum (x - mean x)(y - mean y)
+#     n S_xy = n sum x y - (sum x)(sum y) = N_xy,   cov = N_xy / (n (n - 1)),   cor = N_xy / sqrt(N_xx N_yy).
+# Finite doubles are integers times one power of two, so every N is an exact Python integer: no mean is rounded, nothing
+# cancels, overflows or underflows.  The only error is the last step's: one integer division rounded to a double (half to
+# even), or one integer square root whose last bit says whether it was exact, then that division.  So each result is the
+# double nearest to the exact value, an error of at most half a unit in the last place (DLMF 3.1(i): 2^-53 relatively);
+# only sd is the root of the variance so rounded (column_sd).
+
+# (seconds a call may take by the estimate in _exact_work; the machines measured differ by a factor of up to five)
+EXACT_SECONDS = 3.0
+# (Kendall's compares each pair of observations, 0.16 microseconds each: about two seconds for this many)
+MAX_KENDALL = 5000
+# (bytes for each number that the callers reserve beside its copy as a double, whose 64 hold its float and list slot
+# with room to spare: together they hold its exact integer too, of up to 120 bits; _exact_work reserves for wider ones)
+INTEGER_BYTES = 24
+
+
+def _exponents(xs):
+    """(the exponent of the least unit, the bits an integer needs) of finite doubles; None with an infinite one."""
+    hi = max(map(abs, xs), default=0.0)
+    if hi == math.inf:
+        return None
+    if hi == 0.0:
+        return 0, 1
+    lo = math.frexp(min(filter(None, map(abs, xs))))[1]
+    return lo - 53, math.frexp(hi)[1] - lo + 53
+
+
+def _exact_work(what, n, columns, products, bits):
+    """A reservation for the columns' integers; a call estimated at more than EXACT_SECONDS is refused, not started.
+    `products` counts the pairs of columns.  (Measured in CPython, the slowest of three machines: 0.7 microseconds an
+    element to convert; 0.12 + 1.9e-6 bits^2 a product, so 0.13 at 53 bits and 8.9 at 2150, the most there are; and
+    2.2 + 6e-6 bits^2 for each pair of columns, its root and quotient, which count when the columns are short.)"""
+    square = bits * bits
+    if (n * (0.7e-6 * columns + (0.12e-6 + 1.9e-12 * square) * products) + (2.2e-6 + 6e-12 * square) * products
+            > EXACT_SECONDS):
+        raise NotSupported("%s of this many numbers" % what)
+    # (an int takes 4 bytes for each 30 bits: those past INTEGER_BYTES' 120 bits)
+    wide = n * columns * 4 * max(0, (bits + 29) // 30 - 4)
+    return mem.reserve(1 if wide else 0, "double", extra_bytes=wide)
+
+
+def _exact_column(xs, unit):
+    """(integers, their sum, unit) with x = integer 2^unit."""
+    if -1022 <= -unit <= 1000 and max(map(abs, xs)) < math.ldexp(1.0, min(1023 + unit, 1023)):
+        # (a product by a power of two is exact)
+        scale = math.ldexp(1.0, -unit)
+        out = [int(x * scale) for x in xs]
+    else:
+        out = [int(m * 9007199254740992.0) << (k - 53 - unit) if m else 0 for m, k in map(math.frexp, xs)]
+    return out, sum(out), unit
+
+
+def _centred(p, q):
+    """N_xy, in units of 2^(p's + q's)."""
+    return len(p[0]) * sum(map(operator.mul, p[0], q[0])) - p[1] * q[1]
+
+
+def _nearest(num, den, e):
+    """num 2^e / den rounded once (int / int is correctly rounded, also below the normal range)."""
+    try:
+        return (num << e) / den if e >= 0 else num / (den << -e)
+    except OverflowError:
+        return -math.inf if num < 0 else math.inf
+
+
+def _nearest_root(num, den, e):
+    """sqrt(num 2^e / den) rounded once, num >= 0: the root to at least 65 bits and one more bit, set when anything is
+    left over, which decides every later rounding rightly."""
+    k = max(0, 132 + den.bit_length() - num.bit_length())
+    k += (e - k) & 1
+    q, left = divmod(num << k, den)
+    r = math.isqrt(q)
+    return _nearest(r << 1 | (left != 0 or r * r != q), 1, (e - k) // 2 - 1)
+
+
+def _correlation(nxy, nxx, nyy):
+    """N_xy / sqrt(N_xx N_yy), N_xx and N_yy > 0.  Within [-1, 1] by the Cauchy-Schwarz inequality (DLMF 1.7.1), which
+    holds for the exact integers; 1 and -1 for proportional deviations."""
+    r = _nearest_root(nxy * nxy, nxx * nyy, 0)
+    return -r if nxy < 0 else r
+
+
+def _columns(what, columns, products):
+    """(a reservation, the exact columns): None for a column with an infinite value, whose mean and deviations aren't
+    numbers."""
+    shapes = [_exponents(c) for c in columns]
+    held = _exact_work(what, len(columns[0]), len(columns), products, max([s[1] for s in shapes if s], default=1))
+    return held, shapes
+
+
+def column_covariance(xs, ys):
+    """The covariance of n >= 2 pairs of doubles, no NA or NaN: the double nearest to the exact one, NaN with an
+    infinite value."""
+    held, shapes = _columns("the covariance", [xs, ys], 1)
+    if None in shapes:
+        return math.nan
+    with held:
+        p, q = _exact_column(xs, shapes[0][0]), _exact_column(ys, shapes[1][0])
+        return _nearest(_centred(p, q), len(xs) * (len(xs) - 1), p[2] + q[2])
+
+
+def _one_column(xs, finish):
+    held, (shape,) = _columns("the variance", [xs], 1)
+    if shape is None:
+        return math.nan
+    with held:
+        p = _exact_column(xs, shape[0])
+        return finish(_centred(p, p), len(xs) * (len(xs) - 1), 2 * p[2])
+
+
+def column_variance(xs):
+    """The variance of n >= 2 doubles, no NA or NaN: the double nearest to the exact one, NaN with an infinite value."""
+    return _one_column(xs, _nearest)
+
+
+def column_sd(xs):
+    """The standard deviation of n >= 2 doubles, no NA or NaN; NaN with an infinite value.  The root of
+    column_variance(xs), so that sd(x) == sqrt(var(x)) (R's help page of sd: var is its square; R 4.5.3:
+    stats/test_13.R, sd-root-of-var).  Where the variance overflows or is below the normal doubles, the double nearest
+    to the exact root (cor-tiny-and-huge there)."""
+    def root(num, den, e):
+        v = _nearest(num, den, e)
+        return math.sqrt(v) if sys.float_info.min <= v < math.inf else _nearest_root(num, den, e)
+    return _one_column(xs, root)
+
+
+def _of_one_vector(vals, na_rm, column):
+    """var() or sd() of a vector: None (NA) with a missing value or for fewer than two values."""
+    if any(map(_missing, vals)):
+        if not na_rm:
+            return None
+        vals = [v for v in vals if not _missing(v)]
+    return column(vals) if len(vals) > 1 else None
+
 
 def _var(vals, na_rm):
-    """var() of floats (None for NA): None for NA."""
-    if na_rm:
-        vals = [v for v in vals if not _missing(v)]
-    elif any(_missing(v) for v in vals):
-        return None
-    n = len(vals)
-    if n < 2:
-        return None
-    m = _LD.of(_ld_first(lambda: iter(vals), n).to_double()).neg_()
-    q = _LD()
-    for v in vals:
-        d = _LD.of(v).add(m)
-        q = q.add(d.mul(d))
-    return q.div_int(n - 1).to_double()
+    """var() of a list of doubles, None for NA (for lm.py)."""
+    return _of_one_vector(vals, na_rm, column_variance)
 
+
+def _correlations(columns, cor):
+    """The covariances or correlations of p columns of n doubles (None: an infinite value makes them NaN), a p x p list
+    by columns; NA for n < 2 (help, Details).  A constant column's correlations are NA, also beside an infinite value,
+    and the diagonal is 1 (R 4.5.3: stats/test_3.R, cor-matrix-clamped-and-constant; df/test_85.R, hold8-94)."""
+    p, n = len(columns), len(columns[0])
+    if n < 2:
+        return [None] * (p * p)
+    held, shapes = _columns("%s()" % ("cor" if cor else "cov"), columns, p * (p + 1) // 2)
+    out = [math.nan] * (p * p)
+    with held:
+        cs = [s and _exact_column(c, s[0]) for c, s in zip(columns, shapes)]
+        own = [c and _centred(c, c) for c in cs]
+        for i in range(p):
+            for j in range(i, p):
+                if cor and i == j:
+                    r = 1.0
+                elif cor and (own[i] == 0 or own[j] == 0):
+                    r = None
+                elif cs[i] is None or cs[j] is None:
+                    continue
+                else:
+                    nxy = own[i] if i == j else _centred(cs[i], cs[j])
+                    r = _correlation(nxy, own[i], own[j]) if cor else _nearest(nxy, n * (n - 1), cs[i][2] + cs[j][2])
+                out[i + j * p] = out[j + i * p] = r
+    return out
+
+
+def column_correlation(xs, ys):
+    """The correlation of n >= 2 pairs of doubles, no NA or NaN: the double nearest to the exact one, None when either
+    list is constant, else NaN with an infinite value."""
+    return _correlations([xs, ys], True)[2]
+
+
+def _kendall_counts(xs, ys):
+    """Sums over the ordered pairs i, j of sign(x_i - x_j) sign(y_i - y_j), and of either's squares."""
+    n, sxy, sxx, syy = len(xs), 0, 0, 0
+    if n > MAX_KENDALL:
+        raise NotSupported('method = "kendall" of more than %d observations' % MAX_KENDALL)
+    for i in range(n):
+        for j in range(i + 1, n):
+            dx = (xs[i] > xs[j]) - (xs[i] < xs[j])
+            dy = (ys[i] > ys[j]) - (ys[i] < ys[j])
+            sxy += 2 * dx * dy
+            sxx += 2 * dx * dx
+            syy += 2 * dy * dy
+    return sxy, sxx, syy
+
+
+def kendall_covariance(xs, ys):
+    return float(_kendall_counts(xs, ys)[0])
+
+
+def kendall_correlation(xs, ys):
+    """tau-b (Kendall 1945): the count over the root of the two counts without ties, exact integers; None when either
+    list is constant."""
+    sxy, sxx, syy = _kendall_counts(xs, ys)
+    return _correlation(sxy, sxx, syy) if sxx and syy else None
+
+
+def column_matrix(sess, call, x, cor):
+    """cor(x) or cov(x) of a numeric matrix with columns and without a missing value, the columns' names on both sides;
+    one warning for all constant columns."""
+    nr, nc = x.attrs["dim"].data
+    with mem.reserve(nc * nc, "double", (nr * nc, "double"), extra_bytes=nr * nc * INTEGER_BYTES):
+        out = _correlations([[float(e) for e in x.data[j * nr:(j + 1) * nr]] for j in range(nc)], cor)
+        if cor and nr > 1 and None in out:
+            sess.warn("the standard deviation is zero", call)
+        return RVector("double", out, _both_names(x, nc))
+
+
+def _both_names(x, nc):
+    """The attributes of the matrix for x's columns: its size, and x's column names on both sides."""
+    attrs = {"dim": RVector("integer", [nc, nc])}
+    dn = x.attrs.get("dimnames")
+    if isinstance(dn, RList) and dn.data[1] is not NULL:
+        attrs["dimnames"] = RList([dn.data[1], dn.data[1]])
+    return attrs
+
+
+# ---------------------------------------------------------------- var and sd
 
 def _var_values(sess, x, call):
     """var's x as floats, with R's errors and warnings under `call`."""
@@ -527,7 +733,7 @@ def var(sess, call, args):
             if not vals and use == "complete.obs":
                 raise RError("no complete element pairs", call)
         na_rm = False
-    with mem.reserve(1, "double", (len(vals), "double")):
+    with mem.reserve(1, "double", (len(vals), "double"), extra_bytes=len(vals) * INTEGER_BYTES):
         return RVector("double", [_var(vals, na_rm)])
 
 
@@ -563,25 +769,6 @@ def _cor_method(v, fn):
                  PLAIN)
     err.frames = (fn, "match.arg")
     raise err
-
-
-def _ld_sqrt(v):
-    """The 80-bit square root of an _LD value, rounded once (NaN for a negative number)."""
-    if v.kind != "num" or v.num == 0:
-        return v if v.kind != "inf" or not v.neg else _LD.special("nan")
-    if v.num < 0:
-        return _LD.special("nan")
-    m, e = v.num, v.exp
-    # (scaled to at least 2 * 64 + 2 bits with an even exponent; a sticky bit for an inexact root)
-    k = max(0, 2 * BITS_LD + 2 - m.bit_length())
-    if (e - k) % 2:
-        k += 1
-    m <<= k
-    r = math.isqrt(m)
-    return _LD((r << 1) | (1 if r * r != m else 0), (e - k) // 2 - 1)
-
-
-BITS_LD = 64
 
 
 def _ranks(vals):
@@ -676,7 +863,7 @@ def _two(sess, call, x, y, use, method, cor):
         raise RError("incompatible dimensions", call)
     if not xs and use in ("all.obs", "pairwise.complete.obs"):
         raise RError("'x' is empty", call)
-    with mem.reserve(1, "double", (2 * len(xs), "double")):
+    with mem.reserve(1, "double", (2 * len(xs), "double"), extra_bytes=2 * len(xs) * INTEGER_BYTES):
         pairs = list(zip(xs, ys))
         incomplete = any(_missing(a) or _missing(b) for a, b in pairs)
         if incomplete:
@@ -694,35 +881,12 @@ def _two(sess, call, x, y, use, method, cor):
         if method == "spearman":
             xs, ys = _ranks(xs), _ranks(ys)
         if method == "kendall":
-            # (sign products over ordered pairs, exact)
-            sxy = sxx = syy = 0
-            for i in range(n):
-                for j in range(i + 1, n):
-                    dx = (xs[i] > xs[j]) - (xs[i] < xs[j])
-                    dy = (ys[i] > ys[j]) - (ys[i] < ys[j])
-                    sxy += 2 * dx * dy
-                    sxx += 2 * dx * dx
-                    syy += 2 * dy * dy
-            cov, vx, vy = float(sxy), _LD(sxx, 0), _LD(syy, 0)
+            v = (kendall_correlation if cor else kendall_covariance)(xs, ys)
         else:
-            mx = _LD.of(_ld_first(lambda: iter(xs), n).to_double()).neg_()
-            my = _LD.of(_ld_first(lambda: iter(ys), n).to_double()).neg_()
-            sxy, sxx, syy = _LD(), _LD(), _LD()
-            for a, b in zip(xs, ys):
-                dx, dy = _LD.of(a).add(mx), _LD.of(b).add(my)
-                sxy, sxx, syy = sxy.add(dx.mul(dy)), sxx.add(dx.mul(dx)), syy.add(dy.mul(dy))
-            cov, vx, vy = sxy.div_int(n - 1).to_double(), sxx.div_int(n - 1), syy.div_int(n - 1)
-        if not cor:
-            return RVector("double", [cov])
-        # (each standard deviation the 80-bit root rounded to a double; the quotient in double, within [-1, 1])
-        sx, sy = _ld_sqrt(vx).to_double(), _ld_sqrt(vy).to_double()
-        if sx == 0 or sy == 0:
+            v = (column_correlation if cor else column_covariance)([float(a) for a in xs], [float(b) for b in ys])
+        if v is None:
             sess.warn("the standard deviation is zero", call)
-            return RVector("double", [None])
-        # (IEEE division: a product of the deviations that underflows to 0 gives NaN over 0, R 4.5.3)
-        d = sx * sy
-        r = cov / d if d != 0 else math.nan if cov == 0 or cov != cov else math.copysign(math.inf, cov)
-        return RVector("double", [max(-1.0, min(1.0, r)) if r == r else r])
+        return RVector("double", [v])
 
 
 def _cor_cov(cor):
@@ -742,13 +906,9 @@ def _cor_cov(cor):
 
 
 def _matrix(sess, call, x, use, method, cor):
-    """cor(m) or cov(m) of a numeric matrix, R 4.5.3, a p x p matrix with the columns' names on both sides.  Its
-    covariances are cov(x, y) of each pair of columns (_two), bit for bit R's; its correlations come from them:
-    c[i, j] / (sqrt(c[i, i]) * sqrt(c[j, j])), each root a double's, clamped to [-1, 1], the diagonal exactly 1 (R's
-    values, checked bit for bit on 920 entries).  A column with zero standard deviation is NA against the others, with
-    R's one warning; fewer than 2 rows is NA throughout.  Pearson's, with no NA, only."""
+    """cor(m) or cov(m) of a numeric matrix, a p x p matrix with the columns' names on both sides; Pearson's, with no NA,
+    only."""
     from .mat import dims
-    from .values import RList
     d = dims(x)
     # (R's own errors come before any refusal, so they stay catchable, R 4.5.3: a character matrix is "'x' must be
     # numeric" in cor() and cov()'s check "is.numeric(x) || is.logical(x) is not TRUE"; then R's errors for missing
@@ -773,40 +933,7 @@ def _matrix(sess, call, x, use, method, cor):
     if nc == 0 or (nr == 0 and use != "everything"):
         # (no columns is a 0 x 0 matrix, or R's "'x' is empty" with use = "all.obs": not fitted)
         raise NotSupported("cor() and cov() of a matrix with no rows or no columns")
-    names = None
-    dn = x.attrs.get("dimnames")
-    if dn is not None and isinstance(dn, RList) and len(dn.data) == 2 and dn.data[1] is not NULL:
-        names = dn.data[1]
-    with mem.reserve(nc * nc, "double", (nr * nc, "double")):
-        cols = [RVector("double", [float(e) for e in x.data[j * nr:(j + 1) * nr]]) for j in range(nc)]
-        c = [None] * (nc * nc)
-        for i in range(nc):
-            for j in range(i, nc):
-                c[i + j * nc] = c[j + i * nc] = _two(sess, call, cols[i], cols[j], use, method, False).data[0]
-        out = c
-        if cor:
-            sd = [None if c[i + i * nc] is None else math.sqrt(c[i + i * nc]) for i in range(nc)]
-            out = [None] * (nc * nc)
-            zero = False
-            for i in range(nc):
-                for j in range(nc):
-                    if sd[i] is None or sd[j] is None:
-                        continue
-                    if i == j:
-                        out[i + j * nc] = 1.0
-                    elif sd[i] == 0 or sd[j] == 0:
-                        zero = True
-                    else:
-                        # (clamped to [-1, 1], a NaN kept: R 4.5.3, columns overflowing to Inf, or holding one, give
-                        # NaN against the others, the diagonal still 1)
-                        q = c[i + j * nc] / (sd[i] * sd[j])
-                        out[i + j * nc] = q if q != q else max(-1.0, min(1.0, q))
-            if zero:
-                sess.warn("the standard deviation is zero", call)
-        attrs = {"dim": RVector("integer", [nc, nc])}
-        if names is not None:
-            attrs["dimnames"] = RList([names, names])
-        return RVector("double", out, attrs)
+    return column_matrix(sess, call, x, cor)
 
 
 cor = _cor_cov(True)
@@ -823,9 +950,8 @@ def sd(sess, call, args):
     except RError as err:
         err.frames = ("sd", "var")
         raise
-    with mem.reserve(1, "double", (len(vals), "double")):
-        v = _var(vals, na_rm)
-        return RVector("double", [None if v is None else math.sqrt(v) if v == v else v])
+    with mem.reserve(1, "double", (len(vals), "double"), extra_bytes=len(vals) * INTEGER_BYTES):
+        return RVector("double", [_of_one_vector(vals, na_rm, column_sd)])
 
 
 # ---------------------------------------------------------------- fivenum, IQR and mad
