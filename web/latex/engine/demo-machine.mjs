@@ -9,6 +9,9 @@ import { Machine as CoreMachine, Intern, BoundError, StopError, setCurrentIntern
 import { needsSaying } from "./packages.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK };
+// (the formats LaTeX defines for headings' and items' numbers and items' labels, which the renderer fills in: markFormat)
+const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv"];
+const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + ")$");
 
 // every name counts as "known": an undefined control sequence is EMITTED (the renderer decides how to show it)
 // instead of being dropped with E-UNDEF-CS
@@ -153,6 +156,25 @@ export class Machine extends CoreMachine {
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
+  // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
+  // nested table group; ordinary documents and ungrouped row commands emit no additional events.
+  columnCounter(n) {
+    if (!this.ev || this.groups.length < 3 || !this.getS("ccreg:" + n)) return;
+    let braces = 0;
+    for (let k = this.groups.length - 1; k >= 0; k--) {
+      const g = this.groups[k];
+      if (g.kind === "brace") braces++;
+      if (/^tabular(?:\*|x)?$/.test(g.env || "")) {
+        if (braces >= 2) {
+          const at = this.groups[this.groups.length - 1], seen = (this.columnCounterGroups ??= new WeakSet());
+          if (!seen.has(at)) { seen.add(at); this.mark({ k: "colcounter" }); }
+        }
+        return;
+      }
+    }
+  }
+  regGet(n) { this.columnCounter(n); return super.regGet(n); }
+  regSet(n, v, global) { this.columnCounter(n); return super.regSet(n, v, global); }
   emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
@@ -259,9 +281,35 @@ export class Machine extends CoreMachine {
     t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
     return /[\\{}]/.test(t) ? String(val(name)) : t;
   }
+  // (the document's own format for a heading's or an item's number, or an item's label (\renewcommand\thesection
+  //  {\Roman{section}}, \labelenumi{(\alph{enumi})}): its text passed to the renderer, which numbers headings and items
+  //  and fills it in, in reading order, so a definition in a group ends with it; only when the definition changed
+  //  (\providecommand of one that exists doesn't); a format with arguments is passed as none, LaTeX's own then)
+  markFormat(name, before) {
+    if (!FORMAT_NAMES.test(name)) return;
+    const d = this.getS("m:" + name); if (d === before) return;
+    const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
+    this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
+  }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
-  endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
+  // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
+  //  before it, marked for the renderer, null being LaTeX's own)
+  endGroup(kind) {
+    const before = FORMAT_LIST.map((n) => this.getS("m:" + n));
+    if (kind === "brace") this.mark({ k: "c" });
+    super.endGroup(kind);
+    // (the format macros' own meanings compared, so whatever TeX keeps or restores at the group's end (a local
+    //  \renewcommand undone, a \global\let kept) the renderer's format follows)
+    FORMAT_LIST.forEach((n, i) => {
+      const d = this.getS("m:" + n); if (d === before[i]) return;
+      // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text
+      //  for it (\theenumii is \alph in LaTeX))
+      const base = this.getS("fmtbase:" + n), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
+      const plain = d && ((d.type === "macro" && !d.delims.length) || (d.type === "lmacro" && d.n === 0));
+      this.mark({ k: "fmt", name: n, tpl: !isBase && plain ? this.toks2str(d.body) : null });
+    });
+  }
   finishUnit(nextIndex) {
     super.finishUnit(nextIndex);
     this.units[this.units.length - 1].ev = this.ev;
@@ -630,6 +678,10 @@ export class Machine extends CoreMachine {
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+      // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
+      //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
+      const none = meaning("data", { data: "none" });
+      for (const n of FORMAT_LIST) this.setS("fmtbase:" + n, this.getS("m:" + n) ?? none, true);
     });
     // \appendix as LaTeX's: a book's chapters, else the sections, counted again from 0 and lettered (\Alph), whatever
     // the document's \the was; then on to the renderer
@@ -637,6 +689,9 @@ export class Machine extends CoreMachine {
       const c = depthOf(this.getS("sb:cls") ?? "") < 3 ? "chapter" : "section", r = this.counterReg(c);
       if (r >= 0) this.regSet(r, 0, true);
       this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString("\\Alph{" + c + "}"), long: false, prot: false }), true);
+      // (and its format, the renderer's, marked: a group's end after it compares with this global meaning, so gives \Alph
+      //  back, not the document's format from before \appendix; beamer's appendix keeps its numbers)
+      if (this.getS("sb:cls") !== "beamer") this.mark({ k: "fmt", name: "the" + c, tpl: "\\Alph{" + c + "}" });
       this.emit(t);
     });
     // \penalty<number>: a line-breaking hint, nothing to see in the preview (BibTeX's plainnat writes "156:\penalty0 2399");
@@ -655,6 +710,14 @@ export class Machine extends CoreMachine {
       if (names.split(",").some((x) => x.trim() === "geometry")) {
         this.mark({ k: "geom", opt: opt ? this.toks2str(opt) : "" });
         this.defineMacro("geometry", meaning("macro", { pre: [], delims: [], body: [this.csTok("sb@geometry")], long: false, prot: false }), true);
+      }
+      // (amsthm loaded: its theorem heads end with a period. By name, through a macro's text (\usepackage{\thmpkg}), or as
+      //  ntheorem's [amsthm] option)
+      {
+        const one = names.trim(), mm = /^\\([A-Za-z@]+)$/.exec(one), md = mm ? this.getS("m:" + mm[1]) : null;
+        const shown = md && ((md.type === "macro" && !md.delims.length) || (md.type === "lmacro" && md.n === 0)) ? this.toks2str(md.body) : names;
+        const ns = shown.split(",").map((x) => x.trim()), os = (opt ? this.toks2str(opt) : "").split(",").map((x) => x.trim());
+        if (ns.includes("amsthm") || (ns.includes("ntheorem") && os.includes("amsthm"))) this.mark({ k: "amsthm" });
       }
       // (the names, for check: render.mjs says each package the preview neither draws nor ignores, packages.mjs. Only a
       //  name as written (\usepackage{\loadme} is a macro's, not said). A package beside the .tex (a conference's style
@@ -776,8 +839,25 @@ export class Machine extends CoreMachine {
       }
       this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
       if (star) this.back(mkChar(CAT.OTHER, 42));
+      const before = this.getS("m:" + this.intern.name(cs));
       coreNew.call(this, t);
+      this.markFormat(this.intern.name(cs), before);
     });
+    // (\renewcommand and \providecommand: as the core's, and a number's or a list label's format passed on, markFormat)
+    for (const nm of ["renewcommand", "providecommand"]) {
+      const coreDef = core(nm);
+      P.prim(nm, function (t) {
+        const s0 = this.skipSpacesRaw(); const star = s0 === mkChar(CAT.OTHER, 42); if (!star && s0 !== null) this.back(s0);
+        const cs = this.csArg(); if (cs === null) return;
+        // (\providecommand of a format LaTeX always defines, \labelenumi, \thesection: it exists, so nothing changes)
+        if (nm === "providecommand" && FORMAT_NAMES.test(this.intern.name(cs))) { this.readOptRaw(); this.readOptRaw(); this.readArgRaw(); this.finishAssignment(); return; }
+        this.pushList([mkChar(CAT.BGROUP, 123), cs, mkChar(CAT.EGROUP, 125)]);
+        if (star) this.back(mkChar(CAT.OTHER, 42));
+        const before = this.getS("m:" + this.intern.name(cs));
+        coreDef.call(this, t);
+        this.markFormat(this.intern.name(cs), before);
+      });
+    }
     // SageTeX S1 (plan r4 sections 1-3): \sage{...} and \sageplot[opts][fmt]{...} are primitives here, so a macro that
     // expands to them reaches them in expansion order; each becomes one code-item marker (never executed here: the
     // page's executor runs the ordered items, with consent, in the runner). Code in verbatim, comments or false
