@@ -110,6 +110,23 @@ try {
   ok(await until(`sagebrush.notebook.cells()[2].out.textContent.includes("[1] 5")`), "Run all goes on past cells R warns about: " + J(await out(2)));
   ok((await out(0)).includes("NaNs produced") && (await out(1)).includes("NAs introduced by coercion"), "…which say R's warnings: " + J([await out(0), await out(1)]));
   ok(!(await failed(0)) && !(await failed(1)) && !(await failed(2)), "…and none of them is marked failed");
+  // (Stop ends R's Sys.sleep() at once, a long one and a loop of short ones, and the session goes on; a browser tells no
+  // program its processor time, so proc.time() has NA for it, never 0)
+  for (const code of ["Sys.sleep(60)", "for (i in 1:6000) Sys.sleep(0.01)"]) {
+    await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "z1", code: "x <- 5; Sys.sleep(0)" }, { id: "z2", code: `cat("slept", "\\n"); ${code}; cat("woke", "\\n")` }, { id: "z3", code: "x + 1; is.na(proc.time()[[1]])" }] })}), 1)`);
+    await run(0);
+    await ev(`(window.__ended = null, sagebrush.notebook.run(sagebrush.notebook.cells()[1]).finally(() => { window.__ended = performance.now(); }), 1)`);
+    ok(await until(`sagebrush.notebook.cells()[1].out.textContent.includes("slept \\n")`), `${code} runs: ` + J(await out(1)));
+    await sleep(500);
+    ok(await ev("window.__ended === null"), "…and still sleeps half a second later");
+    await ev("(window.__stop = performance.now(), document.querySelector('#stop').click(), 1)");
+    ok(await until("window.__ended !== null", 20000), "…Stop ends it");
+    const ms = await ev("Math.round((window.__ended ?? Infinity) - window.__stop)");
+    ok(ms !== null && ms < 5000, `…long before its time is up (${ms} ms)`);
+    ok(!(await out(1)).includes("woke \n"), "…and nothing after it in the cell runs");
+    await run(2);
+    ok(await until(`sagebrush.notebook.cells()[2].out.textContent.includes("[1] 6")`, 20000) && (await out(2)).includes("[1] TRUE"), "…the next cell has x, and an unknown processor time is NA: " + J(await out(2)));
+  }
   // (the reactive notebook off: Run all queues every cell's run at once, as written when it was asked for, in the
   // language it was asked in: a later Run all while the first runs adds nothing, and the cells after a failed one are
   // skipped all the same)

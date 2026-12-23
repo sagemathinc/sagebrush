@@ -3,10 +3,10 @@ the manual's pages of those names).  Loaded at the first call of one.  The times
 from run to run: what is R's is their shape.
 
 - proc.time() is five numbers of class "proc_time": the seconds of processor time used (user.self; the system's
-  and the children's are 0, as the host doesn't tell them apart) and the seconds on a clock that only goes forward
-  (elapsed, from about the start of this process: never the machine's), to the millisecond.  system.time(expr)
-  evaluates expr where it is written and is the difference of two; when expr is left by an error, a return() or a
-  break, the times so far go to stderr.
+  and the children's are 0, as the host doesn't tell them apart; NA in a browser, which has no such clock) and the
+  seconds on a clock that only goes forward (elapsed, from about the start of this process: never the machine's), to
+  the millisecond.  system.time(expr) evaluates expr where it is written and is the difference of two; when expr is
+  left by an error, a return() or a break, the times so far go to stderr.
 - print() and summary() of one show user, system and elapsed, the children's times added to the first
   two.  Arithmetic and rounding keep the class; everything else sees the plain numbers with their names.
 - Sys.sleep(time) waits that many seconds; Stop ends it at once.
@@ -27,6 +27,13 @@ PLAIN = frozenset(("sum", "max", "min", "mean", "range", "paste", "paste0", "cat
 
 # (the zero of elapsed: as long ago as the processor time this process has used, so that it is never the smaller)
 START = time.perf_counter() - time.process_time()
+# (a browser tells no program its processor time: the runtime's clock stays at 0 there, which no running process has
+# used.  Those times are NA then, not a 0 that says a busy loop took none)
+KNOWN = time.process_time() > 0
+
+
+def _less(a, b):
+    return None if a is None or b is None else round(a - b, 3)
 
 
 def is_proc_time(v):
@@ -39,7 +46,8 @@ def _made(data):
 
 
 def _now():
-    return [round(time.process_time(), 3), 0.0, round(time.perf_counter() - START, 3), 0.0, 0.0]
+    used, system = (round(time.process_time(), 3), 0.0) if KNOWN else (None, None)
+    return [used, system, round(time.perf_counter() - START, 3), 0.0, 0.0]
 
 
 def proc_time(sess, call, args):
@@ -57,9 +65,10 @@ def _system_time(sess, call, args):
         done = True
     finally:
         # (the evaluator closes this on an error, a return() or a break in expr)
-        taken = _made([round(b - a, 3) for a, b in zip(start, _now())])
+        taken = _made([_less(b, a) for a, b in zip(start, _now())])
         if not done:
-            sess.write_err("Timing stopped at: %s\n" % " ".join(_as_chars(shown(taken), "system.time()")))
+            sess.write_err("Timing stopped at: %s\n" % " ".join(
+                "NA" if s is None else s for s in _as_chars(shown(taken), "system.time()")))
     return taken
 
 
