@@ -245,8 +245,10 @@ def position(ax, original=False):
     if ar is None or ax.get_adjustable() != "box":
         return pb
     (x0, x1), (y0, y1) = ax._xlim(), ax._ylim()
-    tx = math.log10 if ax.get_xscale() == "log" else (lambda v: v)
-    ty = math.log10 if ax.get_yscale() == "log" else (lambda v: v)
+    # (a limit at or below 0 of a log axis is -1000 there, as matplotlib's log transform clips it)
+    tlog = lambda v: math.log10(v) if v > 0 else -1000.0
+    tx = tlog if ax.get_xscale() == "log" else (lambda v: v)
+    ty = tlog if ax.get_yscale() == "log" else (lambda v: v)
     xsize, ysize = abs(tx(x1) - tx(x0)), abs(ty(y1) - ty(y0))
     if not (xsize > 0 and ysize > 0):
         return pb
@@ -424,7 +426,7 @@ def ticklabels(ax, a):
     formatter's, or the labels set) and rotation."""
     import re
     from _graphics import mpl_ticks, _mpl_labels
-    p = ax._panel()
+    p = ax._panel(ticks=(a,))
     xlo, xhi, ylo, yhi, xlog, ylog = p.ranges(500, 400)
     lo, hi, log = (xlo, xhi, xlog) if a == "x" else (ylo, yhi, ylog)
     pos, labs = ax._opts.get(a + "ticks"), ax._opts.get(a + "ticklabels")

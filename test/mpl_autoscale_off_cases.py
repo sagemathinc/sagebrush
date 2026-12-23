@@ -388,3 +388,60 @@ def saved(v):
 
 for v in "xy":
     state(v + ", saved, a log axis with a view from 0", lambda: saved(v))
+
+
+# Artists in Axes coordinates are not in the data limits; the scale set again after a shared Axes was cleared autoscales
+# a log axis; an aspect, and the other axis's labels, with a log axis whose view starts at 0.
+grid = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]
+for name, first, call in (
+        ("plot", None, lambda a, t: a.plot([0], [34], transform=t)),
+        ("contourf, plot", lambda a: a.contourf(grid), lambda a, t: a.plot([0, 1], [0, 34], transform=t)),
+        ("contourf, scatter", lambda a: a.contourf(grid), lambda a, t: a.scatter([20], [34], transform=t)),
+        ("contourf, fill", lambda a: a.contourf(grid), lambda a, t: a.fill([5, 60, 7], [7, 8, 3], transform=t)),
+        ("contourf, transform=None", lambda a: a.contourf(grid), lambda a, t: a.plot([10, 300], [10, 200], transform=None)),
+        ("imshow, plot", lambda a: a.imshow(grid), lambda a, t: a.plot([0, 34], [0, 34], transform=t)),
+        ("cleared, plot", lambda a: (a.plot([5, 6], [7, 8]), a.cla()), lambda a, t: a.plot([0], [34], transform=t)),
+        ("bar", None, lambda a, t: a.bar([1], [5], transform=t)),
+        ("fill_between", None, lambda a, t: a.fill_between([5, 6], [7, 8], transform=t)),
+        ("errorbar", None, lambda a, t: a.errorbar([5, 6], [7, 8], [1, 1], transform=t)),
+        ("step", None, lambda a, t: a.step([5, 6], [7, 8], transform=t)),
+        ("transData", None, lambda a, t: a.plot([5, 6], [7, 8], transform=a.transData))):
+    state("Axes coordinates, " + name, lambda: after(lambda a: first and first(a) and None, lambda a: call(a, a.transAxes) and None))
+
+
+def rescaled(scale):
+    import io
+    fig, (a, b) = plt.subplots(1, 2, sharey=True)
+    b.set_yscale("log")
+    b.plot([1, 2], [3, 4])
+    a.clear()
+    b.set_yscale(scale)
+    fig.savefig(io.BytesIO(), format="svg")
+    return a, b
+
+
+def from_zero(*steps):
+    import io
+    a = one()
+    a.plot([1, 9], [1, 7])
+    a.autoscale(False)
+    a.set_yscale("log")
+    for f in steps:
+        f(a)
+    a.figure.savefig(io.BytesIO(), format="svg")
+    return (a,)
+
+
+def labels(a):
+    a.set_xticks([1, 50])
+    a.set_xscale("log")
+    a.get_yticklabels()
+
+
+state("log again", lambda: rescaled("log"))
+state("linear again", lambda: rescaled("linear"))
+state("log from 0, aspect", lambda: from_zero(lambda a: a.set_aspect("equal")))
+state("log from 0, imshow", lambda: from_zero(lambda a: a.imshow(grid)))
+state("log from 0, the box", lambda: after(lambda a: a.set_autoscale_on(False), lambda a: a.set_yscale("log"), lambda a: a.set_aspect("equal"),
+                                           lambda a: r(a.get_position().bounds)))
+state("log, the other axis's labels", lambda: after(labels))

@@ -3836,11 +3836,17 @@ class Axes:
         return any(b is not None and b[i] is not None for ax in self._group(a) for b in (
             q.bbox() for q in ax._lim_prims() if not q.options.get("nolimits")))
 
-    def _add(self, p, scalex=True, scaley=True, request=True):
-        """p drawn in this Axes, its data in the data limits; request: autoscaling asked for on the axes scalex and
-        scaley (not for add_patch, texts and tables, as matplotlib's)"""
+    def _add(self, p, scalex=True, scaley=True, request=True, kw={}):
+        """p drawn in this Axes, its data in the data limits (not if kw, its call's keywords, gives it a transform that
+        isn't the data's); request: autoscaling asked for on the axes scalex and scaley (not for add_patch, texts and
+        tables, as matplotlib's)"""
         self._prims.append(p)
         if p.kind in ("text", "arrow", "table"):
+            return p
+        if "transform" in kw and (kw["transform"] is None or getattr(kw["transform"], "_axes_fraction", False)):
+            p.options["nolimits"] = True
+            if request:
+                self._request(*[a for a, on in (("x", scalex), ("y", scaley)) if on])
             return p
         if p.kind == "points":
             p._limits_of = self
@@ -4042,7 +4048,7 @@ class Axes:
                              "markerfacecolor": None if auto(mfc) else mfc,
                              "markeredgecolor": None if auto(mec) else mec,
                              "markeredgewidth": mew}
-            out.append(Line2D(self._add(p, scalex, scaley)))
+            out.append(Line2D(self._add(p, scalex, scaley, kw=kw)))
         if not out:
             # (no line made, from no arguments or arrays with no columns: matplotlib's plot still asks each axis it
             # scales to autoscale, which from no data is -0.055 to 0.055)
@@ -4751,7 +4757,7 @@ class Axes:
                 warnings.warn("No data for colormapping provided via 'c'. Parameters %s will be ignored"
                               % ", ".join("'%s'" % k for k in extra), UserWarning, stacklevel=2)
         self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
-        art = _Artist(self._add(p), "collections.PathCollection")
+        art = _Artist(self._add(p, kw=kw), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
         art._alpha = alpha if isinstance(alpha, (int, float)) else None
         # (the colors as given (c, else color, else the cycle's as it was given: 'g' is (0, 0.5, 0), not its drawn
@@ -4857,7 +4863,7 @@ class Axes:
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
         self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
-        self._add(p)
+        self._add(p, kw=kw)
         if tick_label is not None:
             # (after the bars, as matplotlib's: the view autoscaled to them first, with the ticks there were)
             self._set_ticks("x", [float(v) for v in xs], labels, {})
@@ -4887,7 +4893,7 @@ class Axes:
                   **_bar_edges(edgecolor, kw, alpha))
         self._opts.setdefault("_barsh", True)
         self._opts.setdefault("_xsticky", []).extend(float(v) for v in ls_)
-        return _Artist(self._add(p), "container.BarContainer")
+        return _Artist(self._add(p, kw=kw), "container.BarContainer")
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
@@ -5230,7 +5236,7 @@ class Axes:
             # (numpy floats, as a collection's facecolors are an array)
             p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
         self._unstale()  # (matplotlib's add_collection reads the view before the collection's data is in)
-        a = _FillBetween(self._add(p), "collections.FillBetweenPolyCollection")
+        a = _FillBetween(self._add(p, kw=kw), "collections.FillBetweenPolyCollection")
         a._rings = rings
         return a
 
@@ -5253,7 +5259,7 @@ class Axes:
         from matplotlib.patches import FancyArrowPatch
         if isinstance(p, FancyArrowPatch):
             return p._added(self)
-        p._prim = self._add(_patch_prim(p, p._face_default), request=False)
+        p._prim = self._add(_patch_prim(p, p._face_default), request=False, kw=p.__dict__.get("_given_transform", {}))
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         self._lim_prims(True)  # (the data limits: the patch as it is now, as matplotlib's)
         p.axes = self
@@ -5624,14 +5630,14 @@ class Axes:
         # (barsabove: the bars and caps drawn over the data line, as matplotlib's zorder below them puts it)
         data = None
         if barsabove and data_prim is not None:
-            data, data_prim = Line2D(self._add(data_prim)), None
+            data, data_prim = Line2D(self._add(data_prim, kw=kw)), None
         try:
             self._eb_given = (x, y)
             caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
-                                                 every, ecol, elinewidth if elinewidth is not None else lw_kw, capsize)
+                                                 every, ecol, elinewidth if elinewidth is not None else lw_kw, capsize, kw)
         finally:
             if data_prim is not None:
-                data = Line2D(self._add(data_prim))
+                data = Line2D(self._add(data_prim, kw=kw))
         # (the legend's entry is the ErrorbarContainer's, after the other artists)
         # (the data line a child of the Axes too, its own label shown once one is set, as matplotlib's; the container's
         # label kept apart from it)
@@ -5663,7 +5669,7 @@ class Axes:
                                  has_yerr=yerr is not None)
 
     def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims, every, ecol,
-                       elinewidth, capsize):
+                       elinewidth, capsize, kw={}):
         """errorbar's bars and caps, each direction's added as matplotlib adds them (the x ones first): (caplines,
         bar collections)"""
         import numpy as np
@@ -5755,7 +5761,7 @@ class Axes:
                     sy.append(q[1])
                 sx.append(None)
                 sy.append(None)
-            bars = _ErrorbarLines(self._add(Line(sx, sy, color=ecol, thickness=thick, legend_role="none")),
+            bars = _ErrorbarLines(self._add(Line(sx, sy, color=ecol, thickness=thick, legend_role="none"), kw=kw),
                                   "collections.LineCollection")
             bars._segs = segs
             barlines.append(bars)
@@ -5779,7 +5785,7 @@ class Axes:
                 cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), mk)
                 if capsize > 0:
                     cap(axis, [xv[i] for i in sel], [yv[i] for i in sel], m)
-        return [Line2D(self._add(pt)) for pt in caplines["x"] + caplines["y"]], barlines
+        return [Line2D(self._add(pt, kw=kw)) for pt in caplines["x"] + caplines["y"]], barlines
 
     def step(self, x, y, *args, where="pre", **kw):
         # (the arguments read as plot reads them, every group checked before any line is drawn, as matplotlib's step
@@ -6752,7 +6758,7 @@ class Axes:
         axis autoscaled now if the major locator's default limits change (to a log scale or from one's own locator,
         not between the linear scale's and fixed ticks')"""
         _log_base(s, kw, a)
-        old = "linear" if self._opts.get(a + "ticks") is not None else _scale_lims_kind(self._opts.get(a + "scale", "linear"))
+        old = "linear" if self._opts.get(a + "ticks") is not None or self._opts.get("_" + a + "linloc") else _scale_lims_kind(self._opts.get(a + "scale", "linear"))
         group = self._group(a)
         for ax in group:
             for k in ("_" + a + "minor", "_" + a + "minorfmt", "_" + a + "fmt", a + "ticklabels_pos", a + "ticks",
@@ -7434,20 +7440,21 @@ class Axes:
                     and (any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor"))
                          or self._label_drawn("x") or self._label_drawn("y")))
 
-    def _drawn_view(self, a):
-        """the a axis's limits to draw between: a limit at or below 0 of a log axis (a view its Axes had before the
-        scale of an Axes sharing it changed) as one below every value, as matplotlib's log transform clips it"""
+    def _drawn_view(self, a, ticks=True):
+        """the a axis's limits to draw between (ticks: its ticks are asked for too): a limit at or below 0 of a log axis
+        (a view its Axes had before the scale of an Axes sharing it changed) as one below every value, as matplotlib's
+        log transform clips it"""
         view = self._shown(a)
         if self._opts.get(a + "scale") != "log" or min(view) > 0 or max(view) <= 0:
             return view
         owner = self._locator_axes(a)
-        if self._opts.get(a + "ticks") is None and not self._opts.get("_" + a + "linloc") \
+        if ticks and self._opts.get(a + "ticks") is None and not self._opts.get("_" + a + "linloc") \
                 and min(owner._shown(a)) <= 0 and self._minpos(a, [owner]) == 1e-300:
             # (what matplotlib's LogLocator, asked for the ticks, says of a view with no positive value to start from)
             raise ValueError("Data cannot be log-scaled because all values are <= 0.")
         return tuple(v if v > 0 else 1e-300 for v in view)
 
-    def _panel(self, read=True):
+    def _panel(self, read=True, ticks=("x", "y")):
         if read:
             self._unstale()  # (drawn: an autoscale asked for is made, as matplotlib's draw does)
         o = {k: v for k, v in self._opts.items() if not k.startswith("_")}
@@ -7509,7 +7516,7 @@ class Axes:
             elif self.get_adjustable() == "datalim":
                 o.pop("aspect_ratio", None)
         for a in ("x", "y"):
-            o[a + "min"], o[a + "max"] = self._drawn_view(a) if read else self._shown(a)
+            o[a + "min"], o[a + "max"] = self._drawn_view(a, a in ticks) if read else self._shown(a)
         for k, v in self._style.items():
             if not k.startswith("_"):
                 o.setdefault(k, v)

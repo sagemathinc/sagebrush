@@ -109,6 +109,8 @@ class Patch:
         self._lw = _default_lw() if linewidth is None and lw is None else linewidth if linewidth is not None else lw
         # (the outline's linestyle, as drawn: 'none' no outline, '--' dashed, as matplotlib's)
         self._ls = linestyle if linestyle is not None else ls
+        if "transform" in kw:
+            self._given_transform = {"transform": kw["transform"]}  # (one not the data's: not in the data limits)
         self._face_default = None
         self._rc_face()
         self.axes = None
