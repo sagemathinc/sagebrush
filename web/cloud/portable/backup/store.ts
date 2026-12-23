@@ -59,7 +59,15 @@ async function writeFileStream(file: string, stream: ReadableStream<Uint8Array>)
 }
 
 /** Whether `path` is there; an error if this user can't tell: a newer backup it can't read is never passed over for an older one */
-const there = (path: string) => statSync(path, { throwIfNoEntry: false }) !== undefined;
+function there(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch (e) {
+    // (a file where the backup's folder would be: nothing is in it)
+    if ((e as NodeJS.ErrnoException).code === "ENOTDIR") return false;
+    throw e;
+  }
+}
 
 class LocalStore implements Store {
   drill = false;
@@ -95,8 +103,9 @@ class LocalStore implements Store {
   }
   async latest() {
     if (!there(this.where)) return null;
-    const ids = readdirSync(this.where).filter((n) => ID.test(n) && there(join(this.where, n, "COMPLETE.json"))).sort();
-    return ids.at(-1) ?? null;
+    // (the newest first, and none older than the one found is looked at: an old one that can't be read is no matter)
+    const ids = readdirSync(this.where).filter((n) => ID.test(n)).sort().reverse();
+    return ids.find((n) => there(join(this.where, n, "COMPLETE.json"))) ?? null;
   }
 }
 
