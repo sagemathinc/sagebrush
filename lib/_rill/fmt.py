@@ -92,17 +92,17 @@ def _layout_widths(vals, digits=None, scipen=None):
     if not any_fin:
         return ("f", 0), 0, 0
     if discounted:
-        # (a value whose carry was discounted still widens the field when its fixed text, at the field's decimals,
-        # carries: R 4.5.3, options(digits = 3, scipen = 1); 999999.99 prints 1e+06, its fixed text "1000000" being 7
-        # wide, and 99999.99 at scipen 0 prints 1e+05; 10^27 - 10^18 at 7 digits doesn't carry.  A second pass over
-        # the values, nothing proportional built)
+        # (a value whose carry was discounted still widens the field when it carries rounded to units, whatever the
+        # field's decimals: R 4.5.3, format(c(99999.5, 20.62), digits = 4) is " 99999.50" "    20.62", a column wider
+        # than its text, and 99999.4 in its place isn't; options(digits = 3, scipen = 1); 999999.99 prints 1e+06;
+        # 10^27 - 10^18 has no carry at the units and doesn't widen (scipen = 100).  A second pass over the values,
+        # nothing proportional built)
         for x in vals:
             if x is None or x != x or x in (math.inf, -math.inf):
                 continue
             e, _ = _significant(x, digits)
             if digits < e < 28 and abs(x) < float("1e%d" % e):
-                text = "%.*f" % (right, abs(x))
-                left = max(left, (1 if x < 0 else 0) + len(text) - (right + 1 if right > 0 else 0))
+                left = max(left, (1 if x < 0 else 0) + len("%.0f" % abs(x)))
     width_f = left + (right + 1 if right > 0 else 0)
     ew = 3 if max(abs(emax), abs(emin)) >= 100 else 2
     width_e = neg + (sig + 1 if sig > 1 else sig) + 2 + ew
