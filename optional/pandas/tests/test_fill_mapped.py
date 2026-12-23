@@ -64,3 +64,14 @@ for s in (pd.Series(["a", None]), pd.Series([None, None], dtype=object), pd.Seri
     for m in ({1: np.str_("x")}, {0: np.str_("x"), 1: "y"}, {0: 1, 1: np.str_("x")}, {1: np.str_("x\x00")}):
         print(s.dtype, m, "|", show(lambda: s.fillna(m)), "|", show(lambda: pd.DataFrame({"x": s}).fillna({"x": m})), "|",
               show(lambda: filled(s, m, False)))
+
+# a dict's date strings, read where the column is of times and every string names one
+two, three = pd.to_datetime(pd.Series(["2024-01-01", None])), pd.to_datetime(pd.Series(["2024-01-01", None, None]))
+for m in ({1: "2024-01-02"}, {1: "2024-01-02 05:00"}, {1: "2024-1-2"}, {1: "2024"}, {1: "1/2/2024"}, {1: "NaT"}, {1: ""}, {1: "x"},
+          {1: "2024-02-30"}, {1: np.str_("2024-01-03")}, {0: "2024-01-02", 1: "2024-01-03"}, {0: "x", 1: "2024-01-03"},
+          {0: None, 1: "2024-01-03"}, {0: "2024-01-02", 1: None}, {0: "x", 1: None}, {0: 5, 1: "2024-01-03"}, {1: "2024-01-03", 9: 5},
+          {1: "2024-01-03", 9: "x"}, {0: T("2024-01-02"), 1: "2024-01-03"}, {1: "2024-01-03", 2: "2024-1-4 05:06"}, {1: "x", 2: None},
+          {1: "2024-01-03", 2: "x"}, {1: "2024-01-03", 2: 5}):
+    for s in (two, three):
+        print(len(s), m, "|", show(lambda: s.fillna(m)), "|", show(lambda: pd.DataFrame({"x": s}).fillna({"x": m})), "|",
+              show(lambda: filled(s, m, False)))

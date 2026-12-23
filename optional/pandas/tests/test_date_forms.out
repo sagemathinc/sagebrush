@@ -21,6 +21,21 @@ raise None | NaT
 raise '2020-1-2T03:04:05.5' | 2020-01-02 03:04:05.500000
 raise '2020-01-02 foo' | DateParseError
 raise '1st bar 2020' | DateParseError
+raise 'q' | DateParseError
+raise 'q1' | DateParseError
+raise '2024q5' | DateParseError
+raise '2024q0' | DateParseError
+raise '2024q12' | DateParseError
+raise 'seq1' | DateParseError
+raise '2024q' | DateParseError
+raise '20241q' | DateParseError
+raise '2024q1 x' | DateParseError
+raise '2024-01-0q' | DateParseError
+raise 'tomorrow' | DateParseError
+raise 'noon' | DateParseError
+raise 'xjan' | DateParseError
+raise 'bad mar' | DateParseError
+raise '?' | DateParseError
 raise '2024-02-30' '2024-02-30' | DateParseError
 raise '2024-02-30' '2024-xx-01' | DateParseError
 raise '2024-02-30' 'bad' | DateParseError
@@ -564,6 +579,21 @@ coerce None | NaT
 coerce '2020-1-2T03:04:05.5' | 2020-01-02 03:04:05.500000
 coerce '2020-01-02 foo' | NaT
 coerce '1st bar 2020' | NaT
+coerce 'q' | NaT
+coerce 'q1' | NaT
+coerce '2024q5' | NaT
+coerce '2024q0' | NaT
+coerce '2024q12' | NaT
+coerce 'seq1' | NaT
+coerce '2024q' | NaT
+coerce '20241q' | NaT
+coerce '2024q1 x' | NaT
+coerce '2024-01-0q' | NaT
+coerce 'tomorrow' | NaT
+coerce 'noon' | NaT
+coerce 'xjan' | NaT
+coerce 'bad mar' | NaT
+coerce '?' | NaT
 coerce '2024-02-30' '2024-02-30' | ['NaT', 'NaT']
 coerce '2024-02-30' '2024-xx-01' | ['NaT', 'NaT']
 coerce '2024-02-30' 'bad' | ['NaT', 'NaT']
@@ -1084,3 +1114,175 @@ coerce '1st bar 2020' None | ['NaT', 'NaT']
 coerce '1st bar 2020' '2020-1-2T03:04:05.5' | ['NaT', '2020-01-02 03:04:05.500000']
 coerce '1st bar 2020' '2020-01-02 foo' | ['NaT', 'NaT']
 coerce '1st bar 2020' '1st bar 2020' | ['NaT', 'NaT']
+raise 2024q1 True
+raise ['2024q1'] True
+raise ['2024q1', '2024q1'] True
+raise ['2024q1', 'bad'] True
+raise ['2024q1', '2024-01-01'] True
+raise 2024Q2 True
+raise ['2024Q2'] True
+raise ['2024Q2', '2024Q2'] True
+raise ['2024Q2', 'bad'] True
+raise ['2024Q2', '2024-01-01'] True
+raise 24q1 True
+raise ['24q1'] True
+raise ['24q1', '24q1'] True
+raise ['24q1', 'bad'] True
+raise ['24q1', '2024-01-01'] True
+raise 24-q4 True
+raise ['24-q4'] True
+raise ['24-q4', '24-q4'] True
+raise ['24-q4', 'bad'] True
+raise ['24-q4', '2024-01-01'] True
+raise 2024-q3 True
+raise ['2024-q3'] True
+raise ['2024-q3', '2024-q3'] True
+raise ['2024-q3', 'bad'] True
+raise ['2024-q3', '2024-01-01'] True
+raise 1q2024 True
+raise ['1q2024'] True
+raise ['1q2024', '1q2024'] True
+raise ['1q2024', 'bad'] True
+raise ['1q2024', '2024-01-01'] True
+raise 4q-2024 True
+raise ['4q-2024'] True
+raise ['4q-2024', '4q-2024'] True
+raise ['4q-2024', 'bad'] True
+raise ['4q-2024', '2024-01-01'] True
+raise 1q24 True
+raise ['1q24'] True
+raise ['1q24', '1q24'] True
+raise ['1q24', 'bad'] True
+raise ['1q24', '2024-01-01'] True
+raise 1 q1 True
+raise ['1 q1'] True
+raise ['1 q1', '1 q1'] True
+raise ['1 q1', 'bad'] True
+raise ['1 q1', '2024-01-01'] True
+raise 4q 4 True
+raise ['4q 4'] True
+raise ['4q 4', '4q 4'] True
+raise ['4q 4', 'bad'] True
+raise ['4q 4', '2024-01-01'] True
+raise mar True
+raise ['mar'] True
+raise ['mar', 'mar'] True
+raise ['mar', 'bad'] True
+raise ['mar', '2024-01-01'] True
+raise MAR True
+raise ['MAR'] True
+raise ['MAR', 'MAR'] True
+raise ['MAR', 'bad'] True
+raise ['MAR', '2024-01-01'] True
+raise september True
+raise ['september'] True
+raise ['september', 'september'] True
+raise ['september', 'bad'] True
+raise ['september', '2024-01-01'] True
+raise Jan 5 2024 True
+raise ['Jan 5 2024'] True
+raise ['Jan 5 2024', 'Jan 5 2024'] True
+raise ['Jan 5 2024', 'bad'] True
+raise 2024 may True
+raise ['2024 may'] True
+raise ['2024 may', '2024 may'] True
+raise ['2024 may', 'bad'] True
+raise ['2024 may', '2024-01-01'] True
+raise now True
+raise ['now'] True
+raise ['now', 'now'] True
+raise ['now', 'bad'] True
+raise ['2024-01-01', 'now'] True
+raise ['now', '2024-01-01'] True
+raise today True
+raise ['today'] True
+raise ['today', 'today'] True
+raise ['today', 'bad'] True
+raise ['2024-01-01', 'today'] True
+raise ['today', '2024-01-01'] True
+coerce 2024q1 True
+coerce ['2024q1'] True
+coerce ['2024q1', '2024q1'] True
+coerce ['2024q1', 'bad'] True
+coerce ['2024q1', '2024-01-01'] True
+coerce 2024Q2 True
+coerce ['2024Q2'] True
+coerce ['2024Q2', '2024Q2'] True
+coerce ['2024Q2', 'bad'] True
+coerce ['2024Q2', '2024-01-01'] True
+coerce 24q1 True
+coerce ['24q1'] True
+coerce ['24q1', '24q1'] True
+coerce ['24q1', 'bad'] True
+coerce ['24q1', '2024-01-01'] True
+coerce 24-q4 True
+coerce ['24-q4'] True
+coerce ['24-q4', '24-q4'] True
+coerce ['24-q4', 'bad'] True
+coerce ['24-q4', '2024-01-01'] True
+coerce 2024-q3 True
+coerce ['2024-q3'] True
+coerce ['2024-q3', '2024-q3'] True
+coerce ['2024-q3', 'bad'] True
+coerce ['2024-q3', '2024-01-01'] True
+coerce 1q2024 True
+coerce ['1q2024'] True
+coerce ['1q2024', '1q2024'] True
+coerce ['1q2024', 'bad'] True
+coerce ['1q2024', '2024-01-01'] True
+coerce 4q-2024 True
+coerce ['4q-2024'] True
+coerce ['4q-2024', '4q-2024'] True
+coerce ['4q-2024', 'bad'] True
+coerce ['4q-2024', '2024-01-01'] True
+coerce 1q24 True
+coerce ['1q24'] True
+coerce ['1q24', '1q24'] True
+coerce ['1q24', 'bad'] True
+coerce ['1q24', '2024-01-01'] True
+coerce 1 q1 True
+coerce ['1 q1'] True
+coerce ['1 q1', '1 q1'] True
+coerce ['1 q1', 'bad'] True
+coerce ['1 q1', '2024-01-01'] True
+coerce 4q 4 True
+coerce ['4q 4'] True
+coerce ['4q 4', '4q 4'] True
+coerce ['4q 4', 'bad'] True
+coerce ['4q 4', '2024-01-01'] True
+coerce mar True
+coerce ['mar'] True
+coerce ['mar', 'mar'] True
+coerce ['mar', 'bad'] True
+coerce ['mar', '2024-01-01'] True
+coerce MAR True
+coerce ['MAR'] True
+coerce ['MAR', 'MAR'] True
+coerce ['MAR', 'bad'] True
+coerce ['MAR', '2024-01-01'] True
+coerce september True
+coerce ['september'] True
+coerce ['september', 'september'] True
+coerce ['september', 'bad'] True
+coerce ['september', '2024-01-01'] True
+coerce Jan 5 2024 True
+coerce ['Jan 5 2024'] True
+coerce ['Jan 5 2024', 'Jan 5 2024'] True
+coerce ['Jan 5 2024', 'bad'] True
+coerce 2024 may True
+coerce ['2024 may'] True
+coerce ['2024 may', '2024 may'] True
+coerce ['2024 may', 'bad'] True
+coerce ['2024 may', '2024-01-01'] True
+coerce now True
+coerce ['now'] True
+coerce ['now', 'now'] True
+coerce ['now', 'bad'] True
+coerce ['2024-01-01', 'now'] True
+coerce ['now', '2024-01-01'] True
+coerce today True
+coerce ['today'] True
+coerce ['today', 'today'] True
+coerce ['today', 'bad'] True
+coerce ['2024-01-01', 'today'] True
+coerce ['today', '2024-01-01'] True

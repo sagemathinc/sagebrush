@@ -66,6 +66,23 @@ def fill_column(col, value, inplace=False):
     return fill_positions(col, dict((p, value) for p, m in enumerate(col.isna().tolist()) if m), kind)
 
 
+def _all_times(strings):
+    """The times a dict's strings name (NaT for a missing one), or None
+    where one names no time: pandas then keeps the strings."""
+    from ._pd_datetime import _parse, DateParseError
+    out, refused = [], None
+    for v in strings:
+        try:
+            out.append(NaT if is_missing(v) else _parse(v))
+        except DateParseError:
+            return None
+        except NotImplementedError as e:
+            refused = e
+    if refused is not None:
+        raise refused
+    return out
+
+
 def fill_mapped(col, index, mapping, inplace=False):
     """col (of a Series with this index) with its missing values replaced
     by a dict's: pandas makes the dict a Series, its values one dtype,
@@ -91,6 +108,10 @@ def fill_mapped(col, index, mapping, inplace=False):
     if isinstance(src, CT.CatColumn):
         raise CT.refuse("filling with a category column")
     out, vals, warn = None, fills.tolist(), False
+    if d is DT and (s is STR or s == "object" and all(map(texts, src.tolist())) and any(isinstance(v, str) for v in src.tolist())):
+        times = _all_times(src.tolist())
+        if times is not None:
+            return fill_positions(col, dict((p, times[p]) for p in at if times[p] is not NaT))
     if any(type(v) is np.str_ for v in mapping.values()):
         # (a NumPy string stays one, as pandas' Series of the dict holds it)
         given = list(mapping.values())
@@ -105,9 +126,7 @@ def fill_mapped(col, index, mapping, inplace=False):
         v = col._pd_values.astype(w)
         v[at] = fills._pd_values.astype(w)
         out = Column(w, v)
-    elif d is STR and (s is STR or s == "object" and all(map(texts, src.tolist()))) or d is DT and (
-            s is DT or s is STR and all(map(is_missing, vals))):
-        warn = d is DT and s is STR
+    elif d is STR and (s is STR or s == "object" and all(map(texts, src.tolist()))) or d is DT and s is DT:
         out = fill_positions(col, dict((p, v) for p, v in zip(at, vals) if not is_missing(v)))
     else:
         warn = d != "object"
