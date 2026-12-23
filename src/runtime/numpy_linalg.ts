@@ -1,7 +1,7 @@
 // Dense linear algebra for numpy.linalg, on row-major Float64Arrays:
 // LU with partial pivoting (det, solve, inv), Householder QR, Cholesky,
-// symmetric eigenproblems (Householder tridiagonalization + implicit QL, as
-// EISPACK tred2/tql2), general eigenproblems (Hessenberg reduction + shifted
+// symmetric eigenproblems (Householder tridiagonalization + implicit QL,
+// EISPACK's tred2/tql2 in JAMA's form), general eigenproblems (Hessenberg reduction + shifted
 // QR with eigenvectors, as EISPACK orthes/hqr2, the algorithm of JAMA), and
 // the SVD by one-sided Jacobi.  Batched (stacked) matrices are handled in
 // lib/numpy/linalg.py, which calls these on one matrix at a time.

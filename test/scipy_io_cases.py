@@ -20,6 +20,56 @@ def case(label, fn):
         print(type(e).__name__, str(e))
 
 
+def raw_elements():
+    # hand-built v5 files: an unnamed variable is SciPy's __function_workspace__, kept as stored; bytes that are no text
+    def el(t, b):
+        return struct.pack("<II", t, len(b)) + b + b"\0" * (-len(b) % 8)
+
+    def mat(cls, dims, name, data, flags=0):
+        body = (el(6, struct.pack("<II", cls | flags, 0)) + el(5, struct.pack("<%di" % len(dims), *dims))
+                + el(1, name) + data)
+        return struct.pack("<II", 14, len(body)) + body
+
+    def file(*parts):
+        return BytesIO(b"MATLAB 5.0 MAT-file".ljust(116) + b"\0" * 8 + struct.pack("<H", 0x0100) + b"IM" + b"".join(parts))
+
+    three = el(9, struct.pack("<d", 3.0))
+    pair = mat(6, (1, 2), b"", el(2, b"\1\2"))
+
+    def show(f, **kw):
+        r = sio.loadmat(f, **kw)
+        print([(k, r[k]) for k in sorted(r) if k not in ("__header__", "__version__")])
+
+    for kw in ({}, {"squeeze_me": True}, {"mat_dtype": True}, {"chars_as_strings": False}, {"simplify_cells": True},
+               {"variable_names": "__function_workspace__"}, {"variable_names": ["a"]}, {"variable_names": [""]}):
+        case("unnamed %s" % kw, lambda: show(file(mat(6, (1, 1), b"a", three), pair), **kw))
+    case("unnamed twice", lambda: show(file(mat(6, (1, 1), b"", three), pair)))
+    case("unnamed global", lambda: print(sio.loadmat(file(mat(6, (1, 1), b"", three, 0x400)))["__globals__"]))
+    case("unnamed text", lambda: show(file(mat(4, (1, 2), b"", el(16, b"ab")))))
+    case("unnamed listed", lambda: print(sio.whosmat(file(pair, mat(6, (1, 1), b"a", three)))))
+    for dims in ((1, 1), (1, 3), (0, 0)):
+        case("unnamed fieldless struct %r" % (dims,), lambda: show(
+            file(mat(2, dims, b"", el(5, struct.pack("<i", 1)) + el(1, b""))), squeeze_me=True))
+    for tag, raw, n in ((16, b"caf\xe9", 4), (16, b"\xff\xfe", 2), (17, b"\x00\xd8a\0", 2), (1, b"a\xe9", 2)):
+        case("text %d %r" % (tag, raw), lambda: show(file(mat(4, (1, n), b"x", el(tag, raw)))))
+
+
+def raw_names():
+    def back(d, **kw):
+        b = BytesIO()
+        sio.savemat(b, d, **kw)
+        b.seek(0)
+        print(sio.loadmat(b)["x"])
+
+    case("bytes", lambda: back({"x": b"caf\xe9"}))
+    for k in ("caf\xe9", "\u20ac", ""):
+        case("field %r" % k, lambda: back({"x": {"a": 1, k: 2}}))
+        case("nested field %r" % k, lambda: back({"x": {"a": {k: 2}}}, long_field_names=True))
+    case("field order", lambda: back({"x": {"\xe9": None}}))
+    case("empty name", lambda: back({"": 1, "x": 2}))
+    case("latin1 name", lambda: back({"\xe9": 1, "x": 2}))
+
+
 def guide():
     # scipy.io user guide, in page order. Record dtype sections are
     # separate because full structured dtypes are unavailable.
@@ -401,3 +451,178 @@ for fmt in ("4", "5"):
              lambda: mat(fmt, {"grades": ["A", "", "B"]}, oned_as=order))
         case("MAT %s empty word %s" % (fmt, order),
              lambda: mat(fmt, {"grades": ["AA", "", "B"]}, oned_as=order))
+
+
+# Compare the complete tagged element, including every nested class,
+# dimension, numeric type and value, without the dated file header.
+def mat_element(value, resave=False, **kw):
+    raw = saved("5", value, **kw)
+    if resave:
+        raw = saved("5", sio.loadmat(BytesIO(raw))["x"], **kw)
+    print(sio.whosmat(BytesIO(raw)))
+    print(raw[128:].hex())
+
+
+def nested_cell():
+    x = np.empty(2, object)
+    x.flat[0] = np.array(1, object)
+    x[1] = np.array([np.uint8(3), np.float32(1)], object)
+    mat_element(x, resave=True, oned_as="column")
+
+
+def ignored_cells():
+    loaded = sio.loadmat(BytesIO(saved("5", np.array([1], object))))["x"]
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        f = BytesIO()
+        sio.savemat(f, {"_x": loaded, "_bad": np.array([None], object), "ok": 1})
+        print(sio.whosmat(f))
+        print([(x.category.__name__, str(x.message)) for x in w])
+
+
+class Point:
+    def __init__(self):
+        self.x, self.y, self._private = 1, 2, None
+
+
+case("MAT numeric cell resave", lambda: mat_element(np.array([1], object), resave=True))
+case("MAT multidimensional cell resave", lambda: mat_element(np.arange(4).reshape(1, 2, 2).astype(object),
+                                                            resave=True, do_compression=True))
+case("MAT nested cell resave", nested_cell)
+case("MAT empty cell resave", lambda: mat_element(np.empty((0, 3), object), resave=True))
+case("MAT record shapes", lambda: print(sio.whosmat("records.mat")))
+case("MAT ignored cells", ignored_cells)
+case("MAT scalar struct resave", lambda: mat_element({"a": np.array([1], object)}, resave=True))
+case("MAT empty mapping", lambda: mat_element({}))
+case("MAT empty mapping resave", lambda: mat_element({}, resave=True))
+case("MAT public attributes", lambda: mat_element(Point()))
+case("MAT ragged lists", lambda: mat_element([[1], [2, 3]]))
+case("MAT ragged singleton", lambda: mat_element([np.ones((1, 1)), np.arange(1)]))
+case("MAT ragged array", lambda: mat_element([np.eye(2), np.arange(2)]))
+case("MAT ragged empty list", lambda: mat_element([[], np.zeros((0, 1))]))
+case("MAT ragged empty arrays", lambda: mat_element([np.zeros((0, 1)), np.arange(0)]))
+case("MAT mixed bytes", lambda: mat_element([1, b"a"]))
+case("MAT explicit bytes cell", lambda: mat_element(np.array([b"a", 1], object)))
+case("MAT field ASCII", lambda: mat_element({"é": 1}))
+case("MAT empty field", lambda: mat_element({"": 1}))
+case("MAT long field", lambda: mat_element({"a"*63: 1}, long_field_names=True))
+case("MAT too long field", lambda: mat_element({"a"*64: 1}, long_field_names=True))
+case("MAT struct orientation", lambda: mat_element({"a": 1}, oned_as="bad"))
+case("MAT empty variable", lambda: sio.savemat(BytesIO(), {"": None}))
+case("MAT variable encoding", lambda: sio.savemat(BytesIO(), {"猫": None}))
+case("MAT invalid cell", lambda: mat_element(np.array([None], object)))
+case("MAT invalid set", lambda: mat_element(np.array([{1, 2}], object)))
+# A symmetric permutation can cancel out if applied on both saves.
+case("MAT multidimensional cell order", lambda: mat_element(np.arange(4).reshape(1, 2, 2).astype(object)))
+
+
+def mat_mappings():
+    from collections import ChainMap, UserDict
+    mat_element(UserDict({"a": 1, "b": np.array([1], object)}))
+    mat_element(ChainMap({"b": 1}, {"a": 2}))
+
+
+case("MAT mappings", mat_mappings)
+
+
+class ArrayLike:
+    def __array__(self, dtype=None, copy=None):
+        return np.arange(3)
+
+
+class ArrayWithFields(ArrayLike):
+    def __init__(self):
+        self.x = 10
+
+
+def ellipsis_assignment():
+    scalar = np.empty((), object)
+    vector = np.empty(1, object)
+    for v in ([1], [1, 2], (3, 4), np.array(5, object), np.array([6])):
+        scalar[...] = v
+        vector[0, ...] = v
+        print(scalar.item() is v, vector.item() is v, scalar.item(), vector.item())
+
+
+def byte_strings(value):
+    mat_element(value)
+    a = sio.loadmat(BytesIO(saved("5", value)))["x"]
+    print(a.shape, [x.tolist() for x in a.ravel()] if a.dtype.kind == "O" else a.tolist())
+
+
+def ambiguous_align():
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            print(np.dtype("i4", align=np.array([0, 1])))
+        finally:
+            print([(x.category.__name__, str(x.message)) for x in w])
+
+
+case("MAT array protocol", lambda: mat_element(ArrayLike()))
+case("MAT array protocol with fields", lambda: mat_element(ArrayWithFields()))
+case("object ellipsis assignment", ellipsis_assignment)
+case("MAT mixed undecodable bytes", lambda: byte_strings([b"\xff", "b"]))
+case("MAT mixed ASCII bytes", lambda: byte_strings(["b", b"a"]))
+case("MAT blank bytes", lambda: byte_strings([b"", b""]))
+case("MAT raw bytes", lambda: byte_strings([b"\xff"]))
+case("MAT raw byte padding", lambda: byte_strings([b"a\xff", b""]))
+case("MAT raw bytes and numeric", lambda: byte_strings([b"\xff", 1]))
+case("MAT ragged empty strings", lambda: mat_element([[], np.empty((0, 1), "U1")]))
+case("MAT ragged empty strings reversed", lambda: mat_element([np.empty((0, 1), "U1"), []]))
+case("MAT matching empty strings", lambda: mat_element([np.empty((0, 2), "U1"), np.empty((0, 2), "U1")]))
+case("MAT ragged empty prefix", lambda: mat_element([np.zeros((0, 2)), np.zeros((0, 2, 3))]))
+case("MAT ragged empty suffix", lambda: mat_element([np.zeros((0, 2, 3)), np.zeros((0, 2, 4))]))
+case("MAT Unicode digit field", lambda: mat_element({"٢a": 1}))
+case("dtype missing argument", lambda: print(np.dtype(align=True)))
+case("dtype ambiguous align", ambiguous_align)
+case("dtype scalar align", lambda: print(np.dtype(dtype="i4", align=True)))
+case("dtype list field", lambda: print(np.dtype([["f", "i4"]])))
+case("dtype short field", lambda: print(np.dtype([("f",)])))
+case("dtype long field", lambda: print(np.dtype([("a", "i4", 1, 2)])))
+case("dtype invalid field type", lambda: print(np.dtype([("f", "bad")])))
+case("dtype invalid comma string", lambda: print(np.dtype("bad,foo")))
+case("dtype invalid second format", lambda: print(np.dtype("i4,bad")))
+case("dtype duplicate field", lambda: print(np.dtype([("a", "i4"), ("a", "f8")])))
+case("dtype invalid field shape", lambda: print(np.dtype([("a", "i4", -1)])))
+case("dtype invalid mapping format", lambda: print(np.dtype({"names": ["a"], "formats": ["bad"]})))
+raw_elements()
+raw_names()
+
+
+def element(tag, payload):
+    return struct.pack("<II", tag, len(payload)) + payload + b"\0" * (-len(payload) % 8)
+
+
+def text_elements():
+    # (the text a character matrix holds: laid over its dimensions, more characters left out, fewer an error; none at
+    # all, blanks; the types that are text)
+    for dims in ((1, 0), (1, 1), (1, 2), (2, 2)):
+        for tag, payload in ((16, b""), (16, b"\xff\xa9"), (16, b"\xc3\xa9b"), (16, b"\xe2\x82"), (2, b"a\xe9b\0"), (4, b"a\0b"),
+                             (17, b"a\0b\0"), (18, b"a\0\0\0"), (5, b""), (5, b"a\0\0\0"), (9, b"abcdefgh")):
+            body = element(6, struct.pack("<II", 4, 0)) + element(5, struct.pack("<2i", *dims)) + element(1, b"x")
+            data = b"MATLAB 5.0 MAT-file".ljust(124, b"\0") + b"\0\1IM" + element(14, body + element(tag, payload))
+            for strings in (True, False):
+                try:
+                    a = sio.loadmat(BytesIO(data), chars_as_strings=strings)["x"]
+                    print(dims, tag, payload, a.tolist(), a.shape)
+                except (TypeError, ValueError) as e:
+                    print(dims, tag, payload, type(e).__name__, e)
+
+
+def names_first():
+    # (a variable's name is checked before its fields; the digits a field may not start with are ASCII's)
+    for name in ("\u20ac", "\xe9", "x"):
+        for field in ("", "\xe9", "ok", "\u0663", "\xb2x", "\uff11a", "1a", "_a"):
+            f = BytesIO()
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                try:
+                    sio.savemat(f, {name: {field: 1, "z": 2}})
+                    print(ascii(name), ascii(field), sio.loadmat(f, simplify_cells=True)[name], [str(i.message) for i in w])
+                except (IndexError, UnicodeEncodeError) as e:
+                    print(ascii(name), ascii(field), type(e).__name__, ascii(str(e)))
+
+
+case("MAT text elements", text_elements)
+case("MAT names first", names_first)

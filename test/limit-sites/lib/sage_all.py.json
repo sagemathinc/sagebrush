@@ -1,5 +1,15 @@
 {
- "lib/sage_all.py ::  :: \"diff\", \"derivative\", \"integrate\", \"integral\", \"integrate_steps\", \"numerical_integral\", \"integral_numerical\", \"max_symbolic\", #0": {
+ "lib/sage_all.py ::  :: \"find_local_maximum\", #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "A name of the public list: the local maximum is a mathematical operation."
+ },
+ "lib/sage_all.py ::  :: \"limit\", #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "A name of the public list: the limit is a mathematical operation."
+ },
+ "lib/sage_all.py ::  :: \"max_symbolic\", #0": {
   "class": "none",
   "owner": "Sage numerics",
   "reason": "The symbolic maximum is a mathematical operation."
