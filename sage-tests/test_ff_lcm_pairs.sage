@@ -33,3 +33,8 @@ for a, b in ((2.5, Infinity), (RR("inf"), Infinity), (RR("nan"), Infinity), (GF(
     for f in (lambda: gcd(a, b), lambda: gcd(b, a), lambda: lcm(a, b), lambda: gcd([a, b])):
         try: r = f(); print(r, parent(r))
         except (TypeError, ValueError, ArithmeticError): print("refused")
+# a symbolic constant beside a decimal or an algebraic number: refused (Sage computes in SR: 10.0 for the first)
+for a, b in ((2.5, SR(4)), (CC(1, 1), SR(4)), (AA(2), SR(4)), (QQbar(2), SR(4)), (2.5, pi)):
+    for f in (lambda: lcm(a, b), lambda: lcm(b, a), lambda: gcd(a, b), lambda: gcd([b, a])):
+        try: r = f(); print(r, parent(r))
+        except (TypeError, ValueError, ArithmeticError, AttributeError): print("refused")

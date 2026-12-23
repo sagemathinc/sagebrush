@@ -753,7 +753,8 @@ def _factor_limit(n, limit):
 def _inexact_field(args):
     """The real or complex field where numbers meet, as Sage's coercion finds it: the coarsest of their
     fields, the first of several (RealField(3) with RDF, RR(6) with RDF(9)), and complex when one of them
-    is.  Integers, rationals, algebraic numbers and constants go into it; nothing else does."""
+    is.  Integers, rationals and algebraic numbers go into it; nothing else does (Sage's gcd and lcm with a
+    symbolic constant are in SR)."""
     from _sage_rdf import RDF, CDF
     fields, cx = [], False
     for a in args:
@@ -765,7 +766,7 @@ def _inexact_field(args):
             fields.append((CDF if type(a) is complex or type(a).__name__ == "ComplexDoubleElement" else parent(a), 0))
         elif type(a).__name__ == "AlgebraicNumber":
             cx = True
-        elif not isinstance(a, (int, _Fraction)) and type(a).__name__ not in ("AlgebraicReal", "Expression"):
+        elif not isinstance(a, (int, _Fraction)) and type(a).__name__ != "AlgebraicReal":
             other = next((b for b in args if _inexact(b)), args[0])
             raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (parent(other), parent(a)))
     if not fields:  # (elements of AA beside rational numbers: gcd(AA(6), 4) is 2)
@@ -780,8 +781,6 @@ def _inexact_field(args):
 
 def _inexact_fold(args, op):
     K = _inexact_field(args)
-    if any(type(a).__name__ == "Expression" and K(a) - K(a) != 0 for a in args):
-        raise TypeError("no gcd or lcm with Infinity")  # (as Sage; gcd(2.5, RR(Infinity)) is 1.0)
     args = [K(a) for a in args]
     r = args[0] if len(args) > 1 else op(args[0], args[0])
     for a in args[1:]:
