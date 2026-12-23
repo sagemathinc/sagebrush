@@ -1046,6 +1046,17 @@ def _join_ring(R, S):
     return _meet_ring(R, S)
 
 
+def _prime_residue(x):
+    """The element x of a finite field as one of its prime field (Sage's
+    TypeError for another), an integer mod n as it is."""
+    if not isinstance(x, _ff.FiniteFieldElement):
+        return x
+    c = x.list()
+    if any(c[1:]):
+        raise TypeError("not in prime subfield")
+    return c[0]
+
+
 def _joined(A, B, how):
     """A.augment(B) or A.stack(B) (how the method's name) for matrices A and
     B, over the ring where their base rings meet (_vector_pushout), Sage's
@@ -1072,9 +1083,16 @@ def _joined(A, B, how):
         sage: R.<x> = QQ[]; m = matrix([[x]]).augment(matrix(QQ, [[2]])); m, m[0, 0].parent()
         ([x 2], Univariate Polynomial Ring in x over Rational Field)
 
-    Sage's integer matrices convert the other matrix's entries to ZZ in
-    augment, and refuse 1/2; here they meet as in stack::
+    An integer matrix takes residues into ZZ in augment, as in Sage (reducing
+    the integers instead would change them); of characteristic 0, Sage's
+    refuses 1/2, where here the two meet as in stack::
 
+        sage: A = matrix(ZZ, [[2], [3]]).augment(vector(GF(5), [3, 2])); A.base_ring(), A.det()
+        (Integer Ring, -5)
+        sage: matrix(ZZ, [[2]]).augment(matrix(GF(4), [[1]]))
+        [2 1]
+        sage: matrix(ZZ, [[1]]).stack(matrix(GF(5), [[7]])).base_ring()
+        Finite Field of size 5
         sage: matrix(ZZ, [[1]]).augment(matrix(QQ, [[1/2]]))  # sagebrush only
         [  1 1/2]
     """
@@ -1085,6 +1103,9 @@ def _joined(A, B, how):
     if a[k] != b[k]:
         raise TypeError("number of %s must be the same, %d != %d" % (("rows", "columns")[k], a[k], b[k]))
     P = _join_ring(_entry_ring(A), _entry_ring(B))
+    lifted = k == 0 and A.base_ring() is _sa().ZZ and isinstance(P, (_ff.IntegerModRing_, _ff.FiniteField_ext))
+    if lifted:
+        P = A.base_ring()
     if P is None and k == 0 and isinstance(A.base_ring(), _ff.IntegerModRing_) and A.base_ring()._n == 2:
         # (Sage's binary matrices take the other one's entries into their ring)
         P = A.base_ring()
@@ -1097,6 +1118,8 @@ def _joined(A, B, how):
     else:
         _shape(m, n)
     into = _symbolic_entry if P is _sa().SR else P if _ring_class(P) is None else lambda x: _nf()._in_matrix_ring(P, x)
+    if lifted:
+        into = lambda x: P(_prime_residue(x))
     keep = [M.base_ring() is P and not _loose(M) for M in (A, B)]
     rows = [[list(r) if same else [into(x) for x in r] for r in M._rows] for M, same in zip((A, B), keep)]
     rows = [r + s for r, s in zip(*rows)] if k == 0 else rows[0] + rows[1]
