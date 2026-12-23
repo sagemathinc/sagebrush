@@ -123,11 +123,6 @@
   "class": "coverage",
   "owner": "Sage polynomial rings"
  },
- "lib/_sage_ff.py :: Polynomial_ff._inverse_mod_composite :: raise NotImplementedError(\"inverse_mod with a leading coefficient that is no unit, modulo a number past 2^128\") #0": {
-  "class": "coverage",
-  "owner": "finite fields + configuration",
-  "reason": "the inverse over Z/n with a modulus whose leading coefficient is no unit works modulo each prime of n, so n has to be factored; a unit leading coefficient has no such bound"
- },
  "lib/_sage_ff.py :: Polynomial_ff._need_field :: raise NotImplementedError(\"%s over %r, which is not a field\" % (what, B)) #0": {
   "class": "none",
   "owner": "finite fields + configuration",

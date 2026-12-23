@@ -1685,7 +1685,8 @@ class Polynomial:
         # over RR, as Sage; a residue moves one over ZZ to its ring, and one over QQ to its
         # field when it scales it, by * or / only: (x/2 + 1)*GF(7)(2) is x + 2)
         ff = _sys.modules.get("_sage_ff")
-        if ff is not None and isinstance(other, (ff.IntegerMod, ff.FiniteFieldElement)):
+        if ff is not None and issubclass(type(other), (ff.IntegerMod, ff.FiniteFieldElement)):
+            # (by its class: no attribute of other is read)
             K = other.parent()
             if self._ring._base is ZZ or scale and self._ring._base is QQ and K.is_field() and ff._is_finite_field(K):
                 return PolynomialRing(K, self._ring._name)([K(c) for c in self.list()])
@@ -2139,8 +2140,8 @@ class Polynomial:
             # (the coefficients are rational numbers: at an element of GF(7),
             # or a polynomial or matrix over it, those of QQ[x] would be
             # reduced)
-            import _sage_mpoly
-            _sage_mpoly._check_values(self._ring._base, [v])
+            import _sage_frac_more
+            _sage_frac_more._check_values(self._ring._base, [v])
             if self._ring._base is QQ and type(v).__name__ == "QuotientElement":
                 # (in ZZ[x]/(f), whose elements meet 1/2 over QQ)
                 import _sage_frac

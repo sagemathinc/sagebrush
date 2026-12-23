@@ -2,7 +2,10 @@
 partial fraction decomposition in a univariate fraction field
 (FractionFieldElement.partial_fraction_decomposition) and the hash of a
 multivariate fraction (MFraction.__hash__) and its normal form (MFraction's
-reduction), as Sage."""
+reduction), as Sage; and what the polynomial rings ask for rarely: inverses
+modulo a polynomial over Z/n, a modulus given by a constant or a list, and the
+common ring of an evaluation's values and of two lists of variables, and the
+order of polynomials in several variables."""
 
 from fractions import Fraction as _F
 
@@ -112,3 +115,225 @@ def mfraction_reduce(num, den):
             num = MPolynomial(R, {e: dom._mul(v, il) for e, v in num._d.items()})
             den = R.one()
     return num, den
+
+
+def _inverse_mod_composite(self, m):
+    """The inverse modulo m over Z/n where Euclid's algorithm meets a
+    leading coefficient that is no unit: one modulo each prime p of n,
+    lifted to p's power, and combined.
+
+    If f*s = 1 + t*m + p*u, then f*s*(2 - f*s) = 1 - (f*s - 1)^2, whose
+    distance from 1 lies in the ideal of m and p^2.
+
+    EXAMPLES::
+
+        sage: x = Zmod(8)['x'].gen(); f = 2*x + 1; m = 2*x^2 + x
+        sage: f*f.inverse_mod(m) - 1 in [m*c for c in (0, 2, 4, 6, 4*x, 4*x + 4)]
+        True
+        sage: (x + 1).inverse_mod(Zmod(8)['x'](2))
+        Traceback (most recent call last):
+        ...
+        ArithmeticError: element is non-invertible
+    """
+    R = self._ring
+    n = R._base._n
+    if n.bit_length() > 128:
+        raise NotImplementedError("inverse_mod with a leading coefficient that is no unit, modulo a number past 2^128")
+    import sage_all as sa
+    out, N = [], 1
+    for p, k in sa.factor(sa.ZZ(n)):
+        p, k = int(p), int(k)
+        F = sa.PolynomialRing(sa.GF(p), R._name)
+        f, h = (F([int(c) for c in v._c]) for v in (self, m))
+        if h:
+            g, s, t = f.xgcd(h)
+        else:
+            g, s = f, F(1 / f._c[0]) if len(f._c) == 1 else f
+        if len(g._c) != 1:
+            raise ArithmeticError("element is non-invertible")
+        P = sa.PolynomialRing(sa.Zmod(p ** k), R._name)
+        f, s = P([int(c) for c in self._c]), P([int(c) for c in s._c])
+        e = 1
+        while e < k:
+            s, e = s * (2 - f * s), 2 * e
+        q = p ** k
+        new = [int(c) for c in s._c]
+        size = max(len(new), len(out))
+        new, out = new + [0] * (size - len(new)), out + [0] * (size - len(out))
+        u = pow(N, -1, q) if q > 1 else 0
+        out = [a + N * ((b - a) * u % q) for a, b in zip(out, new)]
+        N *= q
+    s = R(out)
+    try:
+        return s % m if len(s._c) >= len(m._c) else s
+    except ZeroDivisionError:
+        return s
+
+
+def _constant_modulus(self, m):
+    """The moduli that Sage takes through the ring of coefficients: None is 0; a list or tuple, and a
+    polynomial in another variable over ZZ, QQ or the prime field, are elements of an extension field,
+    by their value at its generator; a constant polynomial is its constant, an exact series the
+    polynomial it is. None for any other modulus.
+
+    EXAMPLES::
+
+        sage: t = GF(49, 'a')['t'].gen(); t.inverse_mod([1, 1]), t.inverse_mod(ZZ['x'].gen() + 1)
+        (0, 0)
+        sage: (t + 1).inverse_mod(ZZ[['t']].gen()), GF(7)['t'].gen().inverse_mod(QQ['x'](1/3))
+        (1, 0)
+    """
+    import _sage_poly
+    from _sage_ff import FiniteField_ext, Polynomial_ff
+    R, B = self._ring, self._ring._base
+    ext = isinstance(B, FiniteField_ext)
+    if m is None:
+        return R(0)
+    if type(m).__name__ == "Series":
+        if m._prec is not None or m._v < 0 or m._R._name != R._name and m._v + len(m._c) > 1:
+            return None
+        return R([B(c) for c in [0] * m._v + list(m._c)]) if m._c else R(0)
+    if isinstance(m, (list, tuple)):
+        if len(m) > 1 and not ext:
+            return None
+        cs = m
+    elif isinstance(m, Polynomial_ff) or _sage_poly._is_polynomial(m):
+        P = m.parent()
+        S, cs = P.base_ring(), m.list()
+        p = 0 if S is _sage_poly.ZZ or S is _sage_poly.QQ else int(S.characteristic())
+        if P.variable_name() == R._name or p and p != int(B.characteristic()) or len(cs) > 1 and (
+                not ext or isinstance(S, FiniteField_ext)):
+            return None
+    else:
+        return None
+    v = B(0)
+    try:
+        for c in reversed(cs):
+            v = v * B.gen() + B(c) if ext else B(c)
+    except (TypeError, ValueError):
+        return None
+    return R(v)
+
+
+def _check_values(B, vals, op=None):
+    """Raise Sage's TypeError if the ring B of the coefficients and the
+    values of an evaluation have no common ring (a QQ[x,y] polynomial at
+    elements of GF(7), whose coefficients the arithmetic would reduce)."""
+    import _sage_mpoly as M
+    sa = M._sa()
+    C = B
+    for v in vals:
+        if type(v) is int:
+            continue
+        P = M._coefficient_ring(v)
+        if P is None or P is C or C is sa.QQ and (M._is_fraction(v) or type(v) is _F):
+            # (1/2 is 4 in Frac(GF(7)[x]), as in arithmetic)
+            continue
+        last = C
+        try:
+            C = M._common_base(C, P)
+        except NotImplementedError:
+            if not M._ring_kind(C) == M._ring_kind(P) == "nf":
+                return
+            C = None
+        if C is not None and B.characteristic() and (C is sa.SR or C.characteristic() == 1 and B.is_field()):
+            C = None
+        if C is None:
+            if op is None:
+                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (last, M._parent_text(v)))
+            raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, B, M._parent_text(v)))
+
+
+def _merge_names(a, b):
+    """The variables of two rings in the one order that both lists fix, or
+    None if there is not exactly one: (x, y) and (y, z) give (x, y, z);
+    (x, y) and (x, z) leave y and z in no order."""
+    at, bt = set(a), set(b)
+    if len(at) != len(a) or len(bt) != len(b):
+        return None
+    out, i, j = [], 0, 0
+    while i < len(a) and j < len(b):
+        if a[i] == b[j]:
+            out.append(a[i])
+            at.discard(a[i])
+            bt.discard(a[i])
+            i, j = i + 1, j + 1
+        elif (a[i] in bt) == (b[j] in at):
+            return None
+        elif a[i] in bt:
+            out.append(b[j])
+            bt.discard(b[j])
+            j += 1
+        else:
+            out.append(a[i])
+            at.discard(a[i])
+            i += 1
+    if not (at & set(b)) and not (bt & set(a)):
+        return tuple(out) + tuple(a[i:]) + tuple(b[j:])
+    return None
+
+
+def _scaled(f, o):
+    """(f, o) over the finite field of the number o, for a polynomial f over QQ and the operator * (or a
+    division by o): Sage scales f there, though the two rings have no common one ((x/2)*GF(7)(3) is
+    -2*x, x/2 + GF(7)(3) a TypeError); None if that does not apply."""
+    from _sage_mpoly import _map_vars, _sa
+    if f._ring._base is not _sa().QQ:
+        return None
+    from _sage_ff import FiniteFieldElement, IntegerMod
+    if not isinstance(o, (FiniteFieldElement, IntegerMod)) or not o.parent().is_field():
+        return None
+    K = o.parent()
+    if type(K).__name__ == "IntegerModRing_" and not K._is_gf:
+        return None
+    T = f._ring.change_ring(K)
+    return _map_vars(f, T), T(o)
+
+
+def _compare(f, g):
+    """-1, 0 or 1: Sage's order of two polynomials of one ring.  The first
+    term that differs decides: by the sign of its coefficient if only one of
+    them has it, by the coefficients if both do.
+
+    Sage's order of the coefficients over GF(q) and number fields looks at the
+    leading one in the generator only (it has a < a + 1 and a + 1 < a); here
+    the next ones decide.  Residues have signs, so 0 < 3*x < 4*x < 0 over
+    GF(7), as in Sage."""
+    from _sage_mpoly import _ring_kind
+    R = f._ring
+    dom, key = R._dom, R._key
+    kind = "mod" if dom.p is not None else "QQ" if not dom.generic else _ring_kind(dom.base)
+    if kind not in ("mod", "QQ", "ff", "nf"):
+        a, b = f._cmp_key(), g._cmp_key()
+        return (a > b) - (a < b)
+    a, b = f._terms(), g._terms()
+    n = 0 if kind in ("QQ", "nf") else int(R.characteristic())
+    if kind == "mod" and not (dom.p is not None and dom.signed or dom.half is not None) or kind == "ff" and n.bit_length() > 29:
+        n = 0  # (all residues count as positive)
+    if kind in ("ff", "nf"):
+        def order(c):
+            v = list(c._c)
+            while v and not v[-1]:
+                v.pop()
+            return len(v), v[::-1]
+    else:
+        order = int if kind == "mod" else lambda c: c
+
+    def sign(c):
+        if kind in ("ff", "nf"):
+            v = c._c
+            if any(v[1:]):
+                return 1
+            c = v[0]
+        elif kind == "mod":
+            c = int(c)
+        return -1 if c < 0 or n and 2 * c > n else 1
+
+    for (d, c), (e, h) in zip(a, b):
+        if d != e:
+            return sign(c) if key(d) > key(e) else -sign(h)
+        if c != h:
+            return 1 if order(c) > order(h) else -1
+    if len(a) == len(b):
+        return 0
+    return sign(a[len(b)][1]) if len(a) > len(b) else -sign(b[len(a)][1])
