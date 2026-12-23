@@ -224,7 +224,9 @@ export const LATEX_LAZY_CAPS = {
   //  56,790 / 21,494: Dec 19, \clip and \definecolor in a picture (56,726 / 21,430 measured + 64)
   //  58,320 / 22,061: Dec 19, regular polygon nodes (shapes.geometric), after \clip and \definecolor (58,256 / 21,997
   //  measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 58320, gzip: 22061 },
+  //  62,861 / 24,039: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive (62,797 /
+  //  23,975 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 62861, gzip: 24039 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
