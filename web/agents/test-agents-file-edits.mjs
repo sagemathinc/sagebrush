@@ -168,7 +168,9 @@ try {
       ok("FE-back-tex-refused", a && /% last/.test(s.text) && s.ro === false && s.asked <= 1, "…refused there: the page stays with the edit, which can be gone on with", { a, ...s });
     },
     async backTexHeld() {
-      await latex(); await press("code.py"); await editText("# mine\n"); await T(`t.theirs("/code.py", "print('theirs')\\n")`); await until(`/changed elsewhere/.test(${barText})`, 10000);
+      // (edited, so its tab isn't the preview one the next file takes)
+      await latex(); await type(texSrc, "% first\n"); await until(`/% first/.test(window.__t.text("/paper.tex"))`, 10000);
+      await press("code.py"); await editText("# mine\n"); await T(`t.theirs("/code.py", "print('theirs')\\n")`); await until(`/changed elsewhere/.test(${barText})`, 10000);
       await comeBack(); const a = await stays(); await press("paper.tex"); await until(`!!${texSrc}`, 10000);
       const ro = await ev(`${texSrc}.readOnly`); await type(texSrc, "% later\n");
       for (let i = 0; i < 60 && !/% later/.test(await file("/paper.tex")); i++) await sleep(100);
