@@ -1866,7 +1866,7 @@ class Matrix:
             if isinstance(right, _ffmat().FFVector):
                 right = _ffmat().FFMatrix(right._base, [[x] for x in right._e], 1)
             right = Matrix(self._base, _ffmat()._nf()._integral(right), right.ncols())
-        if isinstance(right, Vector) and right._ring is _sa().SR and len(right) == self.nrows():
+        if isinstance(right, Vector) and not isinstance(right, SeriesVector) and len(right) == self.nrows() and right.base_ring() is _sa().SR:
             right = Matrix(right.base_ring(), [[x] for x in _raw_entries(right)], 1)
         if not isinstance(right, Matrix):
             try:
@@ -1876,9 +1876,8 @@ class Matrix:
                 raise TypeError("the vector has more entries than the matrix has rows (%d)" % self.nrows())
         if right.nrows() != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), right.nrows()))
-        base = self._same(right)
         _shape(self.nrows(), self.ncols() + right.ncols())
-        m = Matrix(base, [list(r) + list(t) for r, t in zip(self._rows, right._rows)], self.ncols() + right.ncols())
+        m = _over_both(self, right, [list(r) + list(t) for r, t in zip(self._rows, right._rows)], self.ncols() + right.ncols())
         if subdivide:
             m._subdiv = ([], [self.ncols()])
         return m
@@ -1905,9 +1904,8 @@ class Matrix:
                 raise TypeError("number of columns must be the same: more than %d entries" % self.ncols())
         if bottom.ncols() != self.ncols():
             raise TypeError("number of columns must be the same, %d != %d" % (self.ncols(), bottom.ncols()))
-        base = self._same(bottom)
         _shape(self.nrows() + bottom.nrows(), self.ncols())
-        m = Matrix(base, [list(r) for r in self._rows] + [list(r) for r in bottom._rows], self.ncols())
+        m = _over_both(self, bottom, [list(r) for r in self._rows] + [list(r) for r in bottom._rows], self.ncols())
         if subdivide:
             m._subdiv = ([self.nrows()], [])
         return m
@@ -2283,7 +2281,7 @@ class Matrix:
             if c is not None:
                 return Matrix(self._same(other), c, other.ncols())
             cols = other._raw_columns()
-            return Matrix(self._same(other), [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
+            return _over_both(self, other, [[sum((a * b for a, b in zip(r, c)), 0) for c in cols] for r in self._rows], other.ncols())
         if isinstance(other, SeriesVector):
             return other._matvec(self)
         import _sage_ffmat
@@ -2731,7 +2729,7 @@ class Matrix:
             sage: matrix(QQ, [[1], [1]]).solve_right(vector([2, 3]), check=False)
             (2)
         """
-        if (_is_ffvector(B) or getattr(B, "_is_ffmatrix", False)) and _ffmat()._nf_ring(B.base_ring()):
+        if (_is_ffvector(B) or getattr(B, "_is_ffmatrix", False)) and (_ffmat()._nf_ring(B.base_ring()) or _ffmat()._ring_class(B.base_ring()) in ("AA", "QQbar")):
             return _ffmat()._nf()._solve_right(self, B, check)
         if _is_ffvector(B) or getattr(B, "_is_ffmatrix", False):
             import _sage_matrix_more
@@ -4855,6 +4853,16 @@ def _loose_matrix(rows, ncols):
     M = Matrix(_sa().SR, [], ncols)
     M._rows = [list(r) for r in rows]
     return M
+
+
+def _over_both(A, B, rows, ncols):
+    """The matrix of rows computed from the matrices A and B: over the ring
+    of both, its entries as they are where A or B holds polynomials."""
+    base = A._same(B)
+    loose = _ffmat()._nf()._loose
+    if base is _sa().SR and (loose(A) or loose(B)):
+        return _loose_matrix(rows, ncols)
+    return Matrix(base, rows, ncols)
 
 
 def _algebraic_element(x):

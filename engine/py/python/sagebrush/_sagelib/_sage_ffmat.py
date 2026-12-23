@@ -2567,8 +2567,8 @@ class FFMatrix:
         polynomial at the generator, matrix(K, 1, 1, [1]) + matrix(1, 1, [x]) was [a + 1]."""
         if not _nf_ring(self._base) or isinstance(o, FFMatrix) or not _nf()._loose(o):
             return None
-        from _sage_matrix import Matrix
-        return Matrix(_sa().SR, self._rows, self._ncols)
+        from _sage_matrix import _loose_matrix
+        return _loose_matrix(self._rows, self._ncols)
 
     def __add__(self, o):
         p = self._beside_sr(o, "+")
@@ -3443,6 +3443,12 @@ class FFMatrix:
             [1 0]
             [0 1]
         """
+        S = _vec_base(other)
+        if S is not None:
+            if len(other) != self._ncols:
+                raise TypeError("number of columns must be the same, not %d and %d" % (self._ncols, len(other)))
+            if _mod_ring(self._base) and _vector_pushout(self._base, S) is None:
+                raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._base, S))
         if isinstance(other, FFVector):
             other = FFMatrix(other._base, [other._e], len(other._e))
         other = self._as_matrix(other, False)

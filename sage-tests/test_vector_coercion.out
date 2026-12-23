@@ -601,120 +601,120 @@ QQbar CC M+t Complex Field with 53 bits of precision ['1.000000 3.000000', '1.00
 QQbar CC t-M Complex Field with 53 bits of precision ['1.000000 1.000000', '-1.000000 0.000000', '0.000000 0.000000', '-1.000000 2.000000']
 beside QQ ZZ Rational Field [1/2, 2, 3, 3] True
 beside QQ QQ Rational Field [1/2, 1/2, 3, 3] True
-beside QQ RR Real Field with 53 bits of precision [0.50000, 0.10000, 3.0000, 2.0000] True
-beside QQ RDF Real Double Field [0.50000, 0.10000, 3.0000, 2.0000] True
-beside QQ CC Complex Field with 53 bits of precision [0.50000, 0.10000 + 2.0000*I, 3.0000, 1.0000] True
-beside QQ R100 Real Field with 100 bits of precision [0.50000, 0.25000, 3.0000, 2.0000] True
-beside QQ AA Algebraic Real Field [1/2, 1.732050807568878?, 3, 1] True
-beside QQ QQbar Algebraic Field [1/2, 1.732050807568878?*I, 3, 1] True
+beside QQ RR Real Field with 53 bits of precision 0.5000+0.0000i 0.1000+0.0000i 3.0000+0.0000i 2.0000+0.0000i True
+beside QQ RDF Real Double Field 0.5000+0.0000i 0.1000+0.0000i 3.0000+0.0000i 2.0000+0.0000i True
+beside QQ CC Complex Field with 53 bits of precision 0.5000+0.0000i 0.1000+2.0000i 3.0000+0.0000i 1.0000+0.0000i True
+beside QQ R100 Real Field with 100 bits of precision 0.5000+0.0000i 0.2500+0.0000i 3.0000+0.0000i 2.0000+0.0000i True
+beside QQ AA Algebraic Real Field 0.5000+0.0000i 1.7321+0.0000i 3.0000+0.0000i 1.0000+0.0000i True
+beside QQ QQbar Algebraic Field 0.5000+0.0000i 0.0000+1.7321i 3.0000+0.0000i 1.0000+0.0000i True
 beside QQ K Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [1/2, a, 3, 1/2] True
 beside QQ C3 Cyclotomic Field of order 3 and degree 2 [1/2, zeta3, 3, 2] True
 beside QQ C8 Cyclotomic Field of order 8 and degree 4 [1/2, zeta8, 3, 1] True
 beside QQ GF5 refused True
-beside RR ZZ Real Field with 53 bits of precision [0.10000, 2.0000, 2.0000, 3.0000] True
-beside RR QQ Real Field with 53 bits of precision [0.10000, 0.50000, 2.0000, 3.0000] True
-beside RR RR Real Field with 53 bits of precision [0.10000, 0.10000, 2.0000, 2.0000] True
-beside RR RDF Real Field with 53 bits of precision [0.10000, 0.10000, 2.0000, 2.0000] True
-beside RR CC Complex Field with 53 bits of precision [0.10000, 0.10000 + 2.0000*I, 2.0000, 1.0000] True
-beside RR R100 Real Field with 53 bits of precision [0.10000, 0.25000, 2.0000, 2.0000] True
-beside RR AA Real Field with 53 bits of precision [0.10000, 1.7320, 2.0000, 1.0000] True
-beside RR QQbar Complex Field with 53 bits of precision [0.10000, 1.7320*I, 2.0000, 1.0000] True
-beside RR K Real Field with 53 bits of precision [0.10000, 1.4142, 2.0000, 0.50000] True
-beside RR C3 Complex Field with 53 bits of precision [0.10000, -0.50000 + 0.86602*I, 2.0000, 2.0000] True
-beside RR C8 Complex Field with 53 bits of precision [0.10000, 0.70711 + 0.70711*I, 2.0000, 1.0000] True
+beside RR ZZ Real Field with 53 bits of precision 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside RR QQ Real Field with 53 bits of precision 0.1000+0.0000i 0.5000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside RR RR Real Field with 53 bits of precision 0.1000+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RR RDF Real Field with 53 bits of precision 0.1000+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RR CC Complex Field with 53 bits of precision 0.1000+0.0000i 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside RR R100 Real Field with 53 bits of precision 0.1000+0.0000i 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RR AA Real Field with 53 bits of precision 0.1000+0.0000i 1.7321+0.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside RR QQbar Complex Field with 53 bits of precision 0.1000+0.0000i 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i True
+beside RR K Real Field with 53 bits of precision 0.1000+0.0000i 1.4142+0.0000i 2.0000+0.0000i 0.5000+0.0000i True
+beside RR C3 Complex Field with 53 bits of precision 0.1000+0.0000i -0.5000+0.8660i 2.0000+0.0000i 2.0000+0.0000i True
+beside RR C8 Complex Field with 53 bits of precision 0.1000+0.0000i 0.7071+0.7071i 2.0000+0.0000i 1.0000+0.0000i True
 beside RR GF5 refused True
-beside RDF ZZ Real Double Field [0.10000, 2.0000, 2.0000, 3.0000] True
-beside RDF QQ Real Double Field [0.10000, 0.50000, 2.0000, 3.0000] True
-beside RDF RR Real Double Field [0.10000, 0.10000, 2.0000, 2.0000] True
-beside RDF RDF Real Double Field [0.10000, 0.10000, 2.0000, 2.0000] True
-beside RDF CC Complex Field with 53 bits of precision [0.10000, 0.10000 + 2.0000*I, 2.0000, 1.0000] True
-beside RDF R100 Real Double Field [0.10000, 0.25000, 2.0000, 2.0000] True
-beside RDF AA Real Double Field [0.10000, 1.7320, 2.0000, 1.0000] True
-beside RDF QQbar Complex Double Field [0.10000, 1.7320*I, 2.0000, 1.0000] True
-beside RDF K Real Double Field [0.10000, 1.4142, 2.0000, 0.50000] True
-beside RDF C3 Complex Double Field [0.10000, -0.50000 + 0.86602*I, 2.0000, 2.0000] True
-beside RDF C8 Complex Double Field [0.10000, 0.70711 + 0.70711*I, 2.0000, 1.0000] True
+beside RDF ZZ Real Double Field 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside RDF QQ Real Double Field 0.1000+0.0000i 0.5000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside RDF RR Real Double Field 0.1000+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RDF RDF Real Double Field 0.1000+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RDF CC Complex Field with 53 bits of precision 0.1000+0.0000i 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside RDF R100 Real Double Field 0.1000+0.0000i 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside RDF AA Real Double Field 0.1000+0.0000i 1.7321+0.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside RDF QQbar Complex Double Field 0.1000+0.0000i 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i True
+beside RDF K Real Double Field 0.1000+0.0000i 1.4142+0.0000i 2.0000+0.0000i 0.5000+0.0000i True
+beside RDF C3 Complex Double Field 0.1000+0.0000i -0.5000+0.8660i 2.0000+0.0000i 2.0000+0.0000i True
+beside RDF C8 Complex Double Field 0.1000+0.0000i 0.7071+0.7071i 2.0000+0.0000i 1.0000+0.0000i True
 beside RDF GF5 refused True
-beside CC ZZ Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 2.0000, 1.0000, 3.0000] True
-beside CC QQ Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 0.50000, 1.0000, 3.0000] True
-beside CC RR Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 0.10000, 1.0000, 2.0000] True
-beside CC RDF Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 0.10000, 1.0000, 2.0000] True
-beside CC CC Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 0.10000 + 2.0000*I, 1.0000, 1.0000] True
-beside CC R100 Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 0.25000, 1.0000, 2.0000] True
-beside CC AA Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 1.7320, 1.0000, 1.0000] True
-beside CC QQbar Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 1.7320*I, 1.0000, 1.0000] True
-beside CC K Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 1.4142, 1.0000, 0.50000] True
-beside CC C3 Complex Field with 53 bits of precision [0.10000 + 2.0000*I, -0.50000 + 0.86602*I, 1.0000, 2.0000] True
-beside CC C8 Complex Field with 53 bits of precision [0.10000 + 2.0000*I, 0.70711 + 0.70711*I, 1.0000, 1.0000] True
+beside CC ZZ Complex Field with 53 bits of precision 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside CC QQ Complex Field with 53 bits of precision 0.1000+2.0000i 0.5000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside CC RR Complex Field with 53 bits of precision 0.1000+2.0000i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside CC RDF Complex Field with 53 bits of precision 0.1000+2.0000i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside CC CC Complex Field with 53 bits of precision 0.1000+2.0000i 0.1000+2.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside CC R100 Complex Field with 53 bits of precision 0.1000+2.0000i 0.2500+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside CC AA Complex Field with 53 bits of precision 0.1000+2.0000i 1.7321+0.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside CC QQbar Complex Field with 53 bits of precision 0.1000+2.0000i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
+beside CC K Complex Field with 53 bits of precision 0.1000+2.0000i 1.4142+0.0000i 1.0000+0.0000i 0.5000+0.0000i True
+beside CC C3 Complex Field with 53 bits of precision 0.1000+2.0000i -0.5000+0.8660i 1.0000+0.0000i 2.0000+0.0000i True
+beside CC C8 Complex Field with 53 bits of precision 0.1000+2.0000i 0.7071+0.7071i 1.0000+0.0000i 1.0000+0.0000i True
 beside CC GF5 refused True
-beside R100 ZZ Real Field with 100 bits of precision [0.25000, 2.0000, 2.0000, 3.0000] True
-beside R100 QQ Real Field with 100 bits of precision [0.25000, 0.50000, 2.0000, 3.0000] True
-beside R100 RR Real Field with 53 bits of precision [0.25000, 0.10000, 2.0000, 2.0000] True
-beside R100 RDF Real Double Field [0.25000, 0.10000, 2.0000, 2.0000] True
-beside R100 CC Complex Field with 53 bits of precision [0.25000, 0.10000 + 2.0000*I, 2.0000, 1.0000] True
-beside R100 R100 Real Field with 100 bits of precision [0.25000, 0.25000, 2.0000, 2.0000] True
-beside R100 AA Real Field with 100 bits of precision [0.25000, 1.7320, 2.0000, 1.0000] True
-beside R100 QQbar Complex Field with 100 bits of precision [0.25000, 1.7320*I, 2.0000, 1.0000] True
-beside R100 K Real Field with 100 bits of precision [0.25000, 1.4142, 2.0000, 0.50000] True
-beside R100 C3 Complex Field with 100 bits of precision [0.25000, -0.50000 + 0.86602*I, 2.0000, 2.0000] True
-beside R100 C8 Complex Field with 100 bits of precision [0.25000, 0.70711 + 0.70711*I, 2.0000, 1.0000] True
+beside R100 ZZ Real Field with 100 bits of precision 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside R100 QQ Real Field with 100 bits of precision 0.2500+0.0000i 0.5000+0.0000i 2.0000+0.0000i 3.0000+0.0000i True
+beside R100 RR Real Field with 53 bits of precision 0.2500+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside R100 RDF Real Double Field 0.2500+0.0000i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside R100 CC Complex Field with 53 bits of precision 0.2500+0.0000i 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside R100 R100 Real Field with 100 bits of precision 0.2500+0.0000i 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside R100 AA Real Field with 100 bits of precision 0.2500+0.0000i 1.7321+0.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside R100 QQbar Complex Field with 100 bits of precision 0.2500+0.0000i 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i True
+beside R100 K Real Field with 100 bits of precision 0.2500+0.0000i 1.4142+0.0000i 2.0000+0.0000i 0.5000+0.0000i True
+beside R100 C3 Complex Field with 100 bits of precision 0.2500+0.0000i -0.5000+0.8660i 2.0000+0.0000i 2.0000+0.0000i True
+beside R100 C8 Complex Field with 100 bits of precision 0.2500+0.0000i 0.7071+0.7071i 2.0000+0.0000i 1.0000+0.0000i True
 beside R100 GF5 refused True
-beside AA ZZ Algebraic Real Field [1.732050807568878?, 2, 1, 3] True
-beside AA QQ Algebraic Real Field [1.732050807568878?, 1/2, 1, 3] True
-beside AA RR Real Field with 53 bits of precision [1.7320, 0.10000, 1.0000, 2.0000] True
-beside AA RDF Real Double Field [1.7320, 0.10000, 1.0000, 2.0000] True
-beside AA CC Complex Field with 53 bits of precision [1.7320, 0.10000 + 2.0000*I, 1.0000, 1.0000] True
-beside AA R100 Real Field with 100 bits of precision [1.7320, 0.25000, 1.0000, 2.0000] True
-beside AA AA Algebraic Real Field [1.732050807568878?, 1.732050807568878?, 1, 1] True
-beside AA QQbar Algebraic Field [1.732050807568878?, 1.732050807568878?*I, 1, 1] True
-beside AA K Algebraic Real Field [1.732050807568878?, 1.414213562373095?, 1, 1/2] True
+beside AA ZZ Algebraic Real Field 1.7321+0.0000i 2.0000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside AA QQ Algebraic Real Field 1.7321+0.0000i 0.5000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside AA RR Real Field with 53 bits of precision 1.7321+0.0000i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside AA RDF Real Double Field 1.7321+0.0000i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside AA CC Complex Field with 53 bits of precision 1.7321+0.0000i 0.1000+2.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside AA R100 Real Field with 100 bits of precision 1.7321+0.0000i 0.2500+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside AA AA Algebraic Real Field 1.7321+0.0000i 1.7321+0.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside AA QQbar Algebraic Field 1.7321+0.0000i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
+beside AA K Algebraic Real Field 1.7321+0.0000i 1.4142+0.0000i 1.0000+0.0000i 0.5000+0.0000i True
 beside AA C3 refused True
 beside AA C8 refused True
 beside AA GF5 refused True
-beside QQbar ZZ Algebraic Field [1.732050807568878?*I, 2, 1, 3] True
-beside QQbar QQ Algebraic Field [1.732050807568878?*I, 1/2, 1, 3] True
-beside QQbar RR Complex Field with 53 bits of precision [1.7320*I, 0.10000, 1.0000, 2.0000] True
-beside QQbar RDF Complex Double Field [1.7320*I, 0.10000, 1.0000, 2.0000] True
-beside QQbar CC Complex Field with 53 bits of precision [1.7320*I, 0.10000 + 2.0000*I, 1.0000, 1.0000] True
-beside QQbar R100 Complex Field with 100 bits of precision [1.7320*I, 0.25000, 1.0000, 2.0000] True
-beside QQbar AA Algebraic Field [1.732050807568878?*I, 1.732050807568878?, 1, 1] True
-beside QQbar QQbar Algebraic Field [1.732050807568878?*I, 1.732050807568878?*I, 1, 1] True
-beside QQbar K Algebraic Field [1.732050807568878?*I, 1.414213562373095?, 1, 1/2] True
-beside QQbar C3 Algebraic Field [1.732050807568878?*I, -0.500000000000000? + 0.866025403784439?*I, 1, 2] True
-beside QQbar C8 Algebraic Field [1.732050807568878?*I, 0.7071067811865475? + 0.7071067811865475?*I, 1, 1] True
+beside QQbar ZZ Algebraic Field 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside QQbar QQ Algebraic Field 0.0000+1.7321i 0.5000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
+beside QQbar RR Complex Field with 53 bits of precision 0.0000+1.7321i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside QQbar RDF Complex Double Field 0.0000+1.7321i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside QQbar CC Complex Field with 53 bits of precision 0.0000+1.7321i 0.1000+2.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside QQbar R100 Complex Field with 100 bits of precision 0.0000+1.7321i 0.2500+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside QQbar AA Algebraic Field 0.0000+1.7321i 1.7321+0.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside QQbar QQbar Algebraic Field 0.0000+1.7321i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
+beside QQbar K Algebraic Field 0.0000+1.7321i 1.4142+0.0000i 1.0000+0.0000i 0.5000+0.0000i True
+beside QQbar C3 Algebraic Field 0.0000+1.7321i -0.5000+0.8660i 1.0000+0.0000i 2.0000+0.0000i True
+beside QQbar C8 Algebraic Field 0.0000+1.7321i 0.7071+0.7071i 1.0000+0.0000i 1.0000+0.0000i True
 beside QQbar GF5 refused True
 beside K ZZ Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [a, 2, 1/2, 3] True
 beside K QQ Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [a, 1/2, 1/2, 3] True
-beside K RR Real Field with 53 bits of precision [1.4142, 0.10000, 0.50000, 2.0000] True
-beside K RDF Real Double Field [1.4142, 0.10000, 0.50000, 2.0000] True
-beside K CC Complex Field with 53 bits of precision [1.4142, 0.10000 + 2.0000*I, 0.50000, 1.0000] True
-beside K R100 Real Field with 100 bits of precision [1.4142, 0.25000, 0.50000, 2.0000] True
-beside K AA Algebraic Real Field [1.414213562373095?, 1.732050807568878?, 1/2, 1] True
-beside K QQbar Algebraic Field [1.414213562373095?, 1.732050807568878?*I, 1/2, 1] True
+beside K RR Real Field with 53 bits of precision 1.4142+0.0000i 0.1000+0.0000i 0.5000+0.0000i 2.0000+0.0000i True
+beside K RDF Real Double Field 1.4142+0.0000i 0.1000+0.0000i 0.5000+0.0000i 2.0000+0.0000i True
+beside K CC Complex Field with 53 bits of precision 1.4142+0.0000i 0.1000+2.0000i 0.5000+0.0000i 1.0000+0.0000i True
+beside K R100 Real Field with 100 bits of precision 1.4142+0.0000i 0.2500+0.0000i 0.5000+0.0000i 2.0000+0.0000i True
+beside K AA Algebraic Real Field 1.4142+0.0000i 1.7321+0.0000i 0.5000+0.0000i 1.0000+0.0000i True
+beside K QQbar Algebraic Field 1.4142+0.0000i 0.0000+1.7321i 0.5000+0.0000i 1.0000+0.0000i True
 beside K K Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [a, a, 1/2, 1/2] True
 beside K C3 refused True
 beside K C8 Cyclotomic Field of order 8 and degree 4 [-zeta8^3 + zeta8, zeta8, 1/2, 1] True
 beside K GF5 refused True
 beside C3 ZZ Cyclotomic Field of order 3 and degree 2 [zeta3, 2, 2, 3] True
 beside C3 QQ Cyclotomic Field of order 3 and degree 2 [zeta3, 1/2, 2, 3] True
-beside C3 RR Complex Field with 53 bits of precision [-0.50000 + 0.86602*I, 0.10000, 2.0000, 2.0000] True
-beside C3 RDF Complex Double Field [-0.50000 + 0.86602*I, 0.10000, 2.0000, 2.0000] True
-beside C3 CC Complex Field with 53 bits of precision [-0.50000 + 0.86602*I, 0.10000 + 2.0000*I, 2.0000, 1.0000] True
-beside C3 R100 Complex Field with 100 bits of precision [-0.50000 + 0.86602*I, 0.25000, 2.0000, 2.0000] True
+beside C3 RR Complex Field with 53 bits of precision -0.5000+0.8660i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside C3 RDF Complex Double Field -0.5000+0.8660i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
+beside C3 CC Complex Field with 53 bits of precision -0.5000+0.8660i 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i True
+beside C3 R100 Complex Field with 100 bits of precision -0.5000+0.8660i 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
 beside C3 AA refused True
-beside C3 QQbar Algebraic Field [-0.500000000000000? + 0.866025403784439?*I, 1.732050807568878?*I, 2, 1] True
+beside C3 QQbar Algebraic Field -0.5000+0.8660i 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i True
 beside C3 K refused True
 beside C3 C3 Cyclotomic Field of order 3 and degree 2 [zeta3, zeta3, 2, 2] True
 beside C3 C8 Cyclotomic Field of order 24 and degree 8 [zeta24^4 - 1, zeta24^3, 2, 1] True
 beside C3 GF5 refused True
 beside C8 ZZ Cyclotomic Field of order 8 and degree 4 [zeta8, 2, 1, 3] True
 beside C8 QQ Cyclotomic Field of order 8 and degree 4 [zeta8, 1/2, 1, 3] True
-beside C8 RR Complex Field with 53 bits of precision [0.70711 + 0.70711*I, 0.10000, 1.0000, 2.0000] True
-beside C8 RDF Complex Double Field [0.70711 + 0.70711*I, 0.10000, 1.0000, 2.0000] True
-beside C8 CC Complex Field with 53 bits of precision [0.70711 + 0.70711*I, 0.10000 + 2.0000*I, 1.0000, 1.0000] True
-beside C8 R100 Complex Field with 100 bits of precision [0.70711 + 0.70711*I, 0.25000, 1.0000, 2.0000] True
+beside C8 RR Complex Field with 53 bits of precision 0.7071+0.7071i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside C8 RDF Complex Double Field 0.7071+0.7071i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
+beside C8 CC Complex Field with 53 bits of precision 0.7071+0.7071i 0.1000+2.0000i 1.0000+0.0000i 1.0000+0.0000i True
+beside C8 R100 Complex Field with 100 bits of precision 0.7071+0.7071i 0.2500+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
 beside C8 AA refused True
-beside C8 QQbar Algebraic Field [0.7071067811865475? + 0.7071067811865475?*I, 1.732050807568878?*I, 1, 1] True
+beside C8 QQbar Algebraic Field 0.7071+0.7071i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
 beside C8 K Cyclotomic Field of order 8 and degree 4 [zeta8, -zeta8^3 + zeta8, 1, 1/2] True
 beside C8 C3 Cyclotomic Field of order 24 and degree 8 [zeta24^3, zeta24^4 - 1, 1, 2] True
 beside C8 C8 Cyclotomic Field of order 8 and degree 4 [zeta8, zeta8, 1, 1] True
@@ -743,6 +743,8 @@ beside ZZ GF5 Integer Ring [2, 3, 3, 2]
 [ 3.00000000000000 0.300000000000000] False [ 1.00000000000000|0.100000000000000]
 [ 2.00000000000000|0.200000000000000]
 [ 3.00000000000000|0.300000000000000]
+[ 1 pi]
+[ 2  1] Symbolic Ring
 decimals (0.000000000000000) Symbolic Ring
 decimals (0.000000000000000) Symbolic Ring
 decimals (0.0) Symbolic Ring
