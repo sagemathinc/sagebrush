@@ -100,16 +100,45 @@ for (const [text, want] of [
 // which reads back as two cells, loses none of its text)
 for (const [text, want] of [
   ["# %% Load data\nx = 1\n", [["Load data", "x = 1"]]], ["# %%\nx = 1\n\n# %% extra\nx = 2\n", [null, "x = 1"], ["extra", "x = 2"]], ["# %% Notes [markdown]\n# hi\n", [["Notes", "hi"]]],
-  ["# %% tags=[\"a\"]\nx = 1\n", [[null, "x = 1"]]], ["# %% x [y]\nx\n", [["x [y]", "x"]]],
+  ["# %% tags=[\"a\"]\nx = 1\n", [[null, "x = 1"]]], ["# %% x [y]\nx\n", [["x [y]", "x"]]], ["# %% Load  data\nx = 1\n", [["Load  data", "x = 1"]]],
+  // (up to the marker's options, wherever the cell's type is)
+  ["# %% Load data tags=[\"a\"]\nx = 1\n", [["Load data", "x = 1"]]], ["# %% Load {\"tags\":[\"a\"]}\nx = 1\n", [["Load", "x = 1"]]], ["# %% p-value < 0.05\nx = 1\n", [["p-value < 0.05", "x = 1"]]],
 ].map(([t, ...w]) => [t, w.length > 1 ? w : w[0]])) {
   const d = fromFile("p.py", text, "python");
   check(J(d.cells.map((c) => [c.metadata?.title ?? null, c.code])) === J(want), `a cell's title read: ${J(text)}: ` + J(d.cells));
   check(/tags/.test(text) || toScript(d) === text, `...and written back: ${J(toScript(d))}`);
 }
+for (const type of ["markdown", "raw"]) for (const rest of ['{"tags":["a"]}', 'tags=["a"]', ""]) {
+  const d = fromFile("p.py", `# %% Notes [${type}] ${rest}\n# hi\n`, "python");
+  check(d.cells[0].type === type && d.cells[0].metadata?.title === "Notes" && toScript(d) === `# %% Notes [${type}]\n# hi\n`, `a titled ${type} cell with options stays one: ` + J(toScript(d)));
+}
+{ // (a nested section's: its depth too)
+  const text = "# %%% Setup\nx = 1\n\n# %%%% [markdown]\n# hi\n", d = fromFile("p.py", text, "python");
+  check(J(d.cells.map((c) => c.metadata)) === J([{ title: "Setup", cell_depth: 1 }, { cell_depth: 2 }]) && toScript(d) === text, "a nested section's title and depth: " + J([d.cells, toScript(d)]));
+  const near = fromFile("p.py", "# %% [markdown]\n# hi\n# %%% Next\nx = 1\n", "python");
+  check(J(near.cells.map((c) => c.code)) === J(["hi", "x = 1"]), "one right after a Markdown cell's text starts a cell: " + J(near.cells));
+  const said = { mode: "python", cells: [{ id: "a", type: "markdown", code: "a\n%%% b\n%%\n %%% c" }] };
+  check(fromFile("p.py", toScript(said), "python").cells.map((c) => c.code).join("|") === said.cells[0].code, "a Markdown line \"%%% b\" stays its text: " + J(toScript(said)));
+}
+// (a title naming an encoding never declares the file's: not on its first two lines)
+for (const top of ["", "#!/usr/bin/env python\n"]) {
+  const d = fromFile("p.py", `${top}\n\n# %% Decoding: latin-1\nprint("café")\n`, "python"), out = toScript(d);
+  check(!out.split("\n").slice(0, 2).some((l) => /coding/.test(l)) && /^# %% Decoding: latin-1$/m.test(out) && J(fromFile("p.py", out, "python").cells.map((c) => c.code)) === J(['print("café")']), "a title that names an encoding: " + J(out));
+}
+// (nor does a line separator in one merge two cells)
+for (const sep of ["\u2028", "\u2029", "\x85", "\v", "\f"]) check(fromFile("p.py", toScript({ mode: "python", cells: [{ id: "a", code: "x = 1" }, { id: "b", code: "y = 2", metadata: { title: `Load${sep}data` } }] }), "python").cells.length === 2, `a title with ${J(sep)}: still two cells`);
+// (a magic is written commented, so that the file runs as Python; "%%!" is no commented magic)
+for (const text of ["# %%\n# %%time\nx = 1\n", "# %%\n# %%timeit -n 3\nx = 1\n", "# %%\n# # %%time\nx = 1\n", "# %%\n# %%!important\nx = 1\n"]) check(toScript(fromFile("p.py", text, "python")) === text, "opened and saved as it was: " + J(toScript(fromFile("p.py", text, "python"))));
+check(J(fromFile("p.py", "# %%!important\nx\n", "python").cells.map((c) => c.code)) === J(["# %%!important\nx"]), "\"# %%!\" starts no cell");
 check(J(fromFile("p.py", toScript({ mode: "python", cells: [{ id: "a", code: "x", metadata: { title: "a\n# %% b" } }, { id: "b", code: "y", metadata: { title: "[markdown]" } }] }), "python").cells.map((c) => [c.type ?? "code", c.code])) === J([["code", "x"], ["code", "y"]]), "a title that would read back as something else isn't written");
 for (const mode of ["python", "sage", "r"]) {
-  const codes = ["%%time\nx = 1", "# %%time\nx = 1", "# # %%time\nx = 1", "#%%time", "\n# %%bash\nls".trimStart(), "x = 1\n# %%time\ny", "# a note\n# %%time"].filter((c) => mode !== "r" || !/^#? ?%%|^# #/.test(c));
+  const codes = ["%%time\nx = 1", "# %%time\nx = 1", "# # %%time\nx = 1", "#%%time", "x = 1\n# %%time\ny", "# a note\n# %%time"].filter((c) => mode !== "r" || !/^#? ?%%|^# #/.test(c));
   const back = fromFile("p" + scriptFile(mode).ext, toScript({ mode, cells: codes.map((code, i) => ({ id: "c" + i, code })) }), "python").cells.map((c) => c.code);
+  // (blank lines before one, as a Windows file has them too: gone, as the file's reader has it, nothing else)
+  for (const blank of ["\n", "\r\n", " \r\n\n"]) for (const c of ["# # %%time\nx = 1", "# %%time\nx = 1", "%%time\nx = 1"]) if (mode !== "r") {
+    const [got] = fromFile("p.py", toScript({ mode, cells: [{ id: "c", code: blank + c }] }), "python").cells;
+    check(got.code.replace(/^\s*\n/, "") === c, `${J(blank)} before ${J(c)} (${mode}): ` + J(got.code));
+  }
   check(J(back) === J(codes), `cell magics and comments of them kept, downloaded and opened again (${mode}): ` + J(back));
 }
 check(toScript({ mode: "matlab", metadata: { jupytext: { executable: "/usr/bin/env octave" } }, cells }).startsWith("%%\n1 + 1"), "MATLAB's script writes no \"#!\" line");
