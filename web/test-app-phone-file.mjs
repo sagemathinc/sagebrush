@@ -4,7 +4,8 @@
 // with window.__TAURI__ before the page's scripts as a phone's web view has it (no __SB_DESKTOP_APP__): its fs plugin
 // over files in memory, and every desktop grant command (file_*, folder_*) refused as a phone refuses it, "not found".
 // The notebook handed to the app at its start opens, the files beside it are read for Python, a change is saved to the
-// notebook's own path, and a file Python writes reaches the notebook's folder. (#1436's first page took the opened file for a grant, "undefined", on phones: every
+// notebook's own path, and a file Python writes reaches the notebook's folder; opened again, or replaced by Save As,
+// while its saves are slow, it is what was saved last. (#1436's first page took the opened file for a grant, "undefined", on phones: every
 // read went to file_read_text.)
 //   bun web/build.ts && (python3 web/serve.py 8765 &) && CHROME=chromium node web/test-app-phone-file.mjs
 import { spawn } from "node:child_process";
@@ -83,6 +84,39 @@ try {
   const pyWrote = await until(`window.__phone.files.get("/phone/nb/out.txt") === "from python"`, 120000);
   const last = await ev(`({ refused: window.__phone.refused, wrote: window.__phone.fs.filter((f) => f.startsWith("writeFile")), out: [...document.querySelectorAll(".cell .out")].at(-1)?.textContent.slice(0, 200) })`);
   check(pyWrote && last.refused.length === 0 && last.wrote.includes("writeFile /phone/nb/out.txt"), "what Python wrote reaches the notebook's folder, by the fs plugin: " + JSON.stringify(last));
+
+  // the file's saves slow (their answers held): opened again meanwhile, its title can't be typed into (it is still the
+  // last notebook's, and would rename this one); and Save As over it lands after them, never under an older one
+  const NBOPEN = `[...document.querySelectorAll(".cell textarea")].map((t) => t.value)`;
+  const typeIn = (text) => ev(`(() => { const t = document.querySelector(".cell textarea"); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); sagebrush.notebook.flush(); return 1; })()`);
+  await ev(`(() => { const fs = window.__TAURI__.fs, w = fs.writeTextFile; window.__held = []; fs.writeTextFile = async (p, t) => { const r = await w(p, t); if (window.__hold) await new Promise((r) => window.__held.push(r)); return r; };
+    window.__letGo = () => { window.__hold = false; window.__held.splice(0).forEach((f) => f()); return 1; };
+    window.__TAURI__.dialog = { open: async () => "/phone/nb/doc.ipynb", save: async () => "/phone/nb/doc.ipynb" };
+    sagebrush.notebook.flush(); return sagebrush.notebook.saved().then(() => 1); })()`);
+  const menu = (what) => ev(`(document.querySelector('[data-f="${what}"]').click(), 1)`);
+  const title = `document.querySelector("#nbname")`;
+  await ev("window.__hold = true"); await typeIn("first");
+  await menu("new");
+  const other = await until(`${title}.value !== "doc" && !${title}.readOnly && !${NBOPEN}.includes("first")`, 15000);
+  await menu("openfile");
+  const locked = await until(`${title}.readOnly`, 5000);
+  await sleep(300);
+  const waits = await ev(`({ title: ${title}.value, locked: ${title}.readOnly })`);
+  await ev("window.__letGo()");
+  const reopened = await until(`${title}.value === "doc" && !${title}.readOnly && ${NBOPEN}.includes("first")`, 15000);
+  check(other && locked && waits.title !== "doc" && waits.locked && reopened, "opened again during its save: its title read-only until it is shown, then as saved: " + JSON.stringify({ other, locked, waits, reopened }));
+  await ev("window.__hold = true"); await typeIn("old"); await typeIn("older");
+  await menu("new");
+  const again = await until(`${title}.value !== "doc" && !${title}.readOnly && !${NBOPEN}.includes("older")`, 15000);
+  await typeIn("newer");
+  await menu("saveas"); await sleep(300);
+  await menu("new"); await sleep(500); // (another opened while it waits: never what is written)
+  await ev("window.__letGo()");
+  const replaced = await until(`${title}.value === "doc" && !${title}.readOnly && ${NBOPEN}.includes("newer")`, 15000);
+  await typeIn("newer!");
+  await ev("sagebrush.notebook.saved().then(() => 1)");
+  const disk = await ev(`JSON.parse(window.__phone.files.get("/phone/nb/doc.ipynb")).cells.map((c) => [c.source].flat().join(""))`);
+  check(again && replaced && disk.includes("newer!") && !disk.includes("older"), "Save As over a file whose saves are still under way, another notebook opened meanwhile: the replacement is what stays and opens: " + JSON.stringify({ again, replaced, disk }));
 
   const fails = results.filter(([ok]) => !ok);
   console.log(fails.length ? `FAIL: ${fails.length} of ${results.length} checks` : `ok: a phone's notebook opened and saved by its path, ${results.length} checks`);

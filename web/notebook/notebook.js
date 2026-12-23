@@ -3134,6 +3134,7 @@ export function createNotebook(root, opts = {}) {
     // the current revision. Its opening read may itself have missed a concurrent save.
     result.pending = true;
     const opening = attaching?.store.id === doc.id ? attaching : null;
+    if (opening) opening.late = true;
     const destination = { id: doc.id, async save() {
       if (opening) await opening.done;
       // The predecessor may have committed while this save waited in the queue.
@@ -3299,6 +3300,10 @@ export function createNotebook(root, opts = {}) {
     endHold = () => { endHold = null; api.lockEdits(false); };
   }
   const saveKey = (st) => st.id ?? st.saveKey ?? st;
+  function settles(key, done) {
+    const pending = done.then(() => {}, () => {}).then(() => { if (unsettled.get(key) === pending) unsettled.delete(key); });
+    unsettled.set(key, pending);
+  }
   function queueSave(mine, st, doc, json, seen, afterMerge) {
     {
       // (this document's saves numbered: a busy one is kept only if no later save of it was asked for since, and
@@ -3398,8 +3403,7 @@ export function createNotebook(root, opts = {}) {
         saveFailed(mine, st, sent, json, seq, afterMerge, e ?? new Error("not saved"));
         emit("saved", "not saved: " + (e?.message ?? e));
       }).finally(() => { savesPending--; mine.inflight--; leftSettled(mine); guard(); });
-      const pending = done.catch(() => {}).then(() => { if (unsettled.get(key) === pending) unsettled.delete(key); });
-      unsettled.set(key, pending);
+      settles(key, done);
       saveChain = others ? Promise.all([others, done]) : done;
     }
   }
@@ -4123,12 +4127,14 @@ export function createNotebook(root, opts = {}) {
       // This notebook's own saves still under way, a late result's too, must land before the read (and release its
       // journal lock), else what they hold is shown as it was before, as saved, and the next edit saved over it. A store
       // told of what is queued (noteQueued) shows that itself, and a save to a project may take long, or be offline.
-      // (Those asked for by now only: a result that ends from here on waits for this opening to finish.)
-      const own = s.noteQueued ? null : unsettled.get(saveKey(s));
-      if (own) {
-        if (!store) holdEdits();
+      // (Until a result ends that waits for this opening to finish: it can't be waited for here.)
+      for (let own; !s.noteQueued && !opening.late && (own = unsettled.get(saveKey(s)));) {
+        // (the notebook shown opened again itself is held too: what was typed into it would be replaced by the read; what
+        // changes it all the same, a run's output, is saved, and waited for, before the read)
+        if (!endHold && (!store || saveKey(store) === saveKey(s))) holdEdits();
         await own;
         if (my !== attachSeq) return overtaken();
+        if (timer) flush();
       }
       // (while the next document loads, the one shown stays shown, editable, and attached to its own store: an edit typed
       //  meanwhile is saved to it, never dropped (a Codex review: a keystroke in B lost mid-switch))
@@ -4208,6 +4214,13 @@ export function createNotebook(root, opts = {}) {
       const f = failed.get(key);
       if (f) return key === shown ? f.error : Object.assign(new Error(`${f.sent?.name ?? "a notebook"}, a notebook you left: ${f.error?.message ?? f.error}`), { left: key });
       return unkept.get(key)?.error ?? null;
+    },
+    /** Replace what `st` holds with `write()`, in its turn: after the saves of that notebook still under way (else one
+     *  of them, older, would land over it), and before any later save or opening of it. Resolves as `write` does. */
+    replaceStored(st, write) {
+      const key = saveKey(st), before = unsettled.get(key), done = before ? before.then(write) : Promise.resolve().then(write);
+      settles(key, done);
+      return done;
     },
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
     detach() {

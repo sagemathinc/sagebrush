@@ -2873,12 +2873,17 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
 //  opened or a sign-out meanwhile would lose it (#15451). Another navigation lets the hold go before its own detach, so
 //  the notebook it opens is editable at once)
 let reopenHold = null;
+let nameHold = null; // (the title's lock while a notebook opens: the latest open's, { was })
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
   try {
   // (the reopen's edit hold this open made, let go in the inner finally, before the lease is given back in the
   // outermost one (C-NAV))
   let myHold = null;
+  // (the title, too, from leaving one notebook until the next is shown: it is still the last one's, and a change of it
+  // would rename the next. showWriter says then whether it may be edited, or, when none is shown, the last open puts
+  // it back as it was before the first)
+  let myName = null;
   try {
   for (const f of beforeSwitch) await f();
   await shareTest.beforeLeave?.();
@@ -2907,6 +2912,8 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
     myHold = reopenHold = () => { if (!on) return; on = false; nb.lockEdits(false); if (reopenHold === myHold) reopenHold = null; };
   }
   nb.detach();
+  myName = nameHold = { was: nameHold ? nameHold.was : nbName.readOnly };
+  nbName.readOnly = true;
   docGen++;
   pageRunGone?.();
   ttShow(false);
@@ -2943,6 +2950,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
     arrivalWait = null;
   }
   showName(doc.name);
+  nameHold = null;
   showWriter(store, id);
   showMode(nb.mode);
   $("#ttrepro").checked = nb.meta.reproducible !== false;
@@ -2968,6 +2976,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   presence.open(id);
   return doc;
   } finally {
+    if (myName && nameHold === myName) { nbName.readOnly = myName.was; nameHold = null; }
     myHold?.();
   }
   } finally {
@@ -3346,15 +3355,23 @@ const hostFile = (f) => (f.grant ? {
 });
 async function bindDiskFile(o, doc = null) {
   const end = await navLease();
+  let held = false;
   try {
     const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
     diskFile = f;
     const store = new TextFileStore(name, () => io.readText(), (text) => io.writeText(text), name);
     store.saveKey = "file:" + path; // (a new store each time the file is opened: its saves still in one order)
-    if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave(); nb.detach(); current = { id: "file:" + path, kind: "file" }; await store.save({ ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") }); }
+    if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave(); nb.detach(); current = { id: "file:" + path, kind: "file" };
+      // (what is shown now is what is written, whatever is opened while the file's earlier saves finish; and it is
+      // read-only until the file is open: nothing typed meanwhile would be in it)
+      const shown = { ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") };
+      nb.lockEdits(held = true);
+      await nb.replaceStored(store, () => store.save(shown));
+    }
     await open(store, "file:" + path, "file");
     try { await TAURI.window.getCurrentWindow().setTitle(name + " — Sagebrush"); } catch {}
   } finally {
+    if (held) nb.lockEdits(false);
     end();
   }
 }

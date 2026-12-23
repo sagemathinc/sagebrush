@@ -102,7 +102,29 @@ window.run = async () => {
   const next = nb.attach(slowSave).then(() => "attached", (e) => String(e));
   await settle(); slowSave.letSave();
   const hold = { during, another, first: await waiting, second: await next, reads, after: nb.cells()[0].ta.readOnly, code: codes()[0] };
-  const r6 = { plain, byId, quick, beside, hold };
+  // (the notebook shown attached again during its own save: held, and what still changes it meanwhile is saved, and
+  //  waited for, before the read)
+  const self = held("zero"); let selfOpen = false;
+  await nb.attach(self); nb.setInput(nb.cells()[0], "first"); nb.flush();
+  const selfAgain = nb.attach(self).then(() => (selfOpen = true)); await settle();
+  const selfHeld = nb.cells()[0].ta.readOnly;
+  nb.setInput(nb.cells()[0], "second"); nb.flush(); await settle();
+  const selfEarly = selfOpen; self.letSave(); await selfAgain;
+  const selfShown = codes()[0]; nb.setInput(nb.cells()[0], selfShown + "!"); nb.flush(); await nb.saved();
+  const itself = { selfHeld, selfEarly, selfShown, end: code(self), after: nb.cells()[0].ta.readOnly };
+  // (Save As over a file whose older saves are still under way: the replacement lands after them, and is what opens)
+  const over = held("zero", { saveKey: "file:/a" });
+  await nb.attach(over); nb.setInput(nb.cells()[0], "old"); nb.flush(); nb.setInput(nb.cells()[0], "older"); nb.flush();
+  await nb.attach(new MemoryStore({ mode: "python", cells: [{ id: "c", code: "newer" }] })); nb.detach();
+  const file2 = { saveKey: "file:/a", load: () => over.load(), save: (d) => over.save(d) };
+  const put = nb.replaceStored(file2, () => file2.save(nb.snapshot())).then(() => nb.attach(file2));
+  await settle(); over.letSave(); await put;
+  const overShown = codes()[0]; nb.setInput(nb.cells()[0], overShown + "!"); nb.flush(); await nb.saved();
+  // (one that fails says so, and holds up nothing after it)
+  const failed = await nb.replaceStored(file2, async () => { throw new Error("disk full"); }).then(() => "saved", (e) => e.message);
+  await nb.attach(file2);
+  const saveAs = { overShown, end: code(over), failed, then: codes()[0] };
+  const r6 = { plain, byId, quick, beside, hold, itself, saveAs };
   nb.destroy(); root.remove();
   return { r1, r2, r3, r4, r5, r6 };
 };
@@ -150,6 +172,8 @@ try {
   check(r?.r6?.quick === "opened", "a store that shows its queued edits itself opens without waiting for its save", r?.r6?.quick);
   check(r?.r6?.beside === "7 pages", "another notebook's save still out holds up neither this one's save nor its opening", r?.r6?.beside);
   check(J(r?.r6?.hold) === J({ during: true, another: false, first: "navWon", second: "attached", reads: 2, after: false, code: "7 pages" }), "opened again during its save: read-only meanwhile, editable once shown, as is another opened instead at once; an opening overtaken never reads", r?.r6?.hold);
+  check(J(r?.r6?.itself) === J({ selfHeld: true, selfEarly: false, selfShown: "second", end: "second!", after: false }), "the notebook shown opened again during its own save: held read-only, then shown with all that was saved meanwhile", r?.r6?.itself);
+  check(J(r?.r6?.saveAs) === J({ overShown: "newer", end: "newer!", failed: "disk full", then: "newer!" }), "Save As over a file with saves under way: the replacement lands after them and is what opens", r?.r6?.saveAs);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
