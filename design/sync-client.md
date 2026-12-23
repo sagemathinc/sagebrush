@@ -470,6 +470,7 @@ It holds that reservation until its last large reference is dropped. The same ho
   - It honors `retry_after` when given; else exponential from 1 s to 60 s, with ±20% jitter.
   - The timer is persisted in meta, so reconnects and reloads don't reset it.
   - A whole message refused for `rate` is never resent before its timer.
+  - Downloads run side by side under one timer. A failure stops the queue once every lane has ended, and sets the timer. A download that succeeds beside it doesn't clear that timer, and another failure never shortens a wait the server asked for. A start of the queue asked for while it runs is made after it ends (#22869), under the same timer.
 - **Permanent and transient are kept apart:**
   - `limit` on an item is final for that item: "too large to sync";
   - `storage_full` pauses uploads until the limits change (a new `welcome`) or the person acts;

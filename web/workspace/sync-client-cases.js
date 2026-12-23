@@ -1714,6 +1714,101 @@ async function downloadRestart() {
   }
 }
 
+/** B with its downloads in the test's hand: each request for a file waits in `asked` until `go(i, answer)`: a Response,
+ * or none for the server's own. */
+async function heldDownloads(clock) {
+  const asked = [], most = { n: 0 };
+  let open = 0;
+  const fetchB = async (url, init) => {
+    if (!String(url).includes("/api/sync/v1/blob/")) return fetch(url, init);
+    most.n = Math.max(most.n, ++open);
+    try {
+      const r = await new Promise((ok) => asked.push({ sha: String(url).split("/").at(-1), go: ok }));
+      return r ?? (await fetch(url, init));
+    } finally { open--; }
+  };
+  const t = await twoDevices({ clock, fetch: fetchB });
+  /** /<name>1.bin … /<name>n.bin made on A and listed on B, then asked for in one run of B's queue. */
+  const oneRun = async (name, n) => {
+    t.cb.fetching = true;
+    for (let i = 1; i <= n; i++) await t.a.create(`/${name}${i}.bin`, { content: bytes(1000, i) });
+    const up = await until(() => settled(t.a, t.ca));
+    await seen(t.b, t.cb, `/${name}${n}.bin`);
+    t.cb.fetching = t.cb.fetchAgain = false;
+    t.cb.fetchKick(t.cb.conn);
+    return up && (await until(() => asked.length === n));
+  };
+  return { ...t, asked, most, oneRun, go: (i, r) => asked[i].go(r) };
+}
+const refused = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+async function downloadWaitKept() {
+  // (#22869, L3: two downloads at once, one refused with a wait: the other's success, and a start of the queue asked for
+  // meanwhile, leave the wait as it is; at its end the file comes down with nothing else to start the queue.  The same
+  // for the read budget's pause)
+  for (const [status, body, wake] of [[503, { error: "busy", retry_after: 10_000 }, "fetch"], [429, { error: "rate", retry_after: 10_000 }, "fetchPause"]]) for (const again of [true, false]) {
+    const what = `download wait (${status}${again ? ", another page meanwhile" : ""})`;
+    const clock = fakeClock();
+    const { b, ca, cb, asked, oneRun, go } = await heldDownloads(clock), n = 2;
+    try {
+      check(await oneRun("w", 2), `${what}: two asked for at once`);
+      if (again) cb.fetchKick(cb.conn);
+      go(0, refused(status, body));
+      check(await until(() => cb.wakes.has(wake)), `${what}: the wait set`);
+      go(1);
+      check(await until(() => !cb.fetching && cb.stats.installed >= 1), `${what}: the other came down`);
+      await sleep(100);
+      check(asked.length === n && cb.wakes.has(wake), `${what}: not asked again early, and the wait stands: ` + J([asked.length, n, [...cb.wakes.keys()]]));
+      await clock.advance(9_000);
+      await sleep(50);
+      check(asked.length === n, `${what}: nothing asked before its end`);
+      await clock.advance(1_001);
+      check(await until(() => asked.length > n), `${what}: asked again at its end`);
+      check(await until(async () => { for (let i = n; i < asked.length; i++) go(i); return !(await b.stat("/w1.bin")).remote && !(await b.stat("/w2.bin")).remote; }), `${what}: both are here`);
+    } finally {
+      for (const x of asked) x.go();
+      await stop(ca);
+      await stop(cb);
+    }
+  }
+}
+
+async function downloadStoreFails() {
+  // (#22869, L2: four downloads at once, a fifth file listed meanwhile, one's storing fails: the queue doesn't start over
+  // beside the three still open; the failed one is tried again under the timer)
+  const clock = fakeClock();
+  const { a, b, ca, cb, asked, most, oneRun, go } = await heldDownloads(clock);
+  try {
+    check(await oneRun("f", 4), "download store: four asked for at once");
+    await a.create("/f5.bin", { content: bytes(1000, 5) });
+    await until(() => settled(a, ca));
+    await seen(b, cb, "/f5.bin");
+    const own = IDBDatabase.prototype.transaction;
+    let failed = 0;
+    b.ws.transaction = function (stores, ...more) {
+      const tx = own.call(this, stores, ...more);
+      if (!failed && more[0] === "readwrite" && [].concat(stores).includes("fileBytes")) { failed++; tx.abort(); }
+      return tx;
+    };
+    go(0);
+    check(await until(() => failed === 1 && cb.stats.fetchFailed === 1), "download store: one couldn't be stored: " + J([failed, cb.stats.fetchFailed]));
+    await sleep(200);
+    check(asked.length === 4 && most.n === 4, "download store: no second run beside the three open: " + J([asked.length, most.n]));
+    for (let i = 1; i < 4; i++) go(i);
+    check(await until(() => !cb.fetching), "download store: the run ended with its lanes");
+    await armed(cb, "fetch");
+    await clock.advance(2_000);
+    const all = async () => { for (const x of asked.slice(4)) x.go(); for (let i = 1; i <= 5; i++) if ((await b.stat(`/f${i}.bin`)).remote) return false; return true; };
+    check(await until(all), "download store: all five are here after the wait");
+    check(most.n <= 4 && asked.length === 6, "download store: four at once at most, each asked for once but the failed one: " + J([most.n, asked.length]));
+  } finally {
+    delete b.ws.transaction;
+    for (const x of asked) x.go();
+    await stop(ca);
+    await stop(cb);
+  }
+}
+
 async function downloadStale() {
   // (C5, a GET held open: a local overwrite meanwhile: the fetched bytes are discarded, the local ones kept; a rename
   // meanwhile: installed at the new path)
@@ -6284,7 +6379,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadRestart, downloadWaitKept, downloadStoreFails, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 

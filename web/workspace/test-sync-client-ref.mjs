@@ -30,7 +30,7 @@ if (process.env.SYNC_REQUIRE_CLAIM !== "1") {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const J = JSON.stringify;
-// (each case signs in its own account, so none sees another's log: 97 of them and 30 more, then FULL and SMALL, which
+// (each case signs in its own account, so none sees another's log: 97 of them and 60 more, then FULL and SMALL, which
 // end the cases' pool; an id's index stays under 100 in its family, its last group 12 hex digits)
 const accountId = (i) => `c1c1c1c1-${String(i).padStart(4, "0")}-4c1c-8c1c-c1c1c1c1c1${String(i).padStart(2, "0")}`;
 const accountId2 = (i) => `c2c2c2c2-${String(i).padStart(4, "0")}-4c2c-8c2c-c2c2c2c2c2${String(i).padStart(2, "0")}`;
