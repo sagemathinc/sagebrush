@@ -323,7 +323,10 @@ if (passed) {
 function listTree(dir, rel = "") {
   if (!existsSync(dir)) return null;
   const out = [];
-  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+  let list;
+  // (a folder that can't be read is an entry that says so: the run then fails with its verdict, not with this error)
+  try { list = readdirSync(join(dir, rel), { withFileTypes: true }); } catch (e) { return [`${rel || "."} (not read: ${e.code ?? e})`]; }
+  for (const e of list) {
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) out.push(`${r}/`, ...listTree(dir, r));
     else out.push(r);

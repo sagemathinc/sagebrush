@@ -255,54 +255,75 @@ fn not_alone(p: &std::path::Path) -> Option<i32> {
 fn not_alone(_: &std::path::Path) -> Option<i32> {
     None
 }
-/// What the folder still holds, for the log only (nothing is decided by it): the remove's error and, on Windows, the
-/// web view's own lock file (Chromium's browser process is known to hold `lockfile` in its folder while it runs: a held
-/// one points at the approvals window's own process) and the files that can't be opened alone (how many, the first
-/// three by name; at most LOOK_AT entries looked at, no link followed).
+/// What the folder still holds, for the log only (nothing is decided by it): the remove's error and, on Windows, what
+/// is held in it (what_is_held; at most 5000 entries looked at).
 fn why_left(data: &std::path::Path, e: &std::io::Error) -> String {
-    const LOOK_AT: usize = 5000;
-    let mut why = e.raw_os_error().map_or_else(|| format!("error {:?}", e.kind()), |c| format!("error {c}"));
-    if !cfg!(windows) {
-        return why;
+    let code = e.raw_os_error().map_or_else(|| format!("error {:?}", e.kind()), |c| format!("error {c}"));
+    if cfg!(windows) {
+        format!("{code}; {}", what_is_held(&data_folder(data), 5000, not_alone))
+    } else {
+        code
     }
-    let root = data_folder(data);
+}
+/// The web view's own lock file (Chromium's browser process is known to hold `lockfile` in its folder while it runs: a
+/// held one points at the approvals window's own process) and the files under `root` that can't be opened alone (how
+/// many, the first three by name), by `not_alone`.  At most `most` entries looked at, no link followed.  A lock file
+/// not met is "not there" only if every folder was read to its end; else "not known", and the line says what wasn't read.
+fn what_is_held(root: &std::path::Path, most: usize, not_alone: impl Fn(&std::path::Path) -> Option<i32>) -> String {
     let lock = root.join("EBWebView").join("lockfile");
-    let mut lock_is = "not there".to_string();
-    let (mut dirs, mut names, mut count, mut seen, mut more) = (vec![root.clone()], Vec::new(), 0usize, 0usize, false);
+    let mut lock_is = None;
+    let (mut dirs, mut names, mut count, mut seen, mut unread, mut more) = (vec![root.to_path_buf()], Vec::new(), 0usize, 0usize, 0usize, false);
     'look: while let Some(d) = dirs.pop() {
-        for x in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-            if seen == LOOK_AT {
+        let Ok(list) = std::fs::read_dir(&d) else {
+            unread += 1;
+            continue;
+        };
+        for x in list {
+            if seen == most {
                 more = true;
                 break 'look;
             }
             seen += 1;
-            let (p, t) = (x.path(), x.file_type());
-            if t.as_ref().is_ok_and(|t| t.is_dir()) {
+            let Ok((p, t)) = x.and_then(|x| Ok((x.path(), x.file_type()?))) else {
+                unread += 1;
+                continue;
+            };
+            if p == lock && !t.is_file() {
+                lock_is = Some("not a file".to_string());
+            }
+            if t.is_dir() {
                 dirs.push(p);
-            } else if t.is_ok_and(|t| t.is_file()) {
+            } else if !t.is_file() {
+                // (a link, never followed: what it leads to isn't looked at)
+                unread += 1;
+            } else {
                 let c = not_alone(&p);
                 if p == lock {
-                    lock_is = match c {
-                        None => "there, not held".into(),
+                    lock_is = Some(match c {
+                        None => "there, not held".to_string(),
                         Some(32) => "held".into(),
                         Some(c) => format!("error {c}"),
-                    };
+                    });
                 }
                 if let Some(c) = c {
                     count += 1;
                     if names.len() < 3 {
-                        names.push(format!("{} ({c})", p.strip_prefix(&root).unwrap_or(&p).display()));
+                        names.push(format!("{} ({c})", p.strip_prefix(root).unwrap_or(&p).display()));
                     }
                 }
             }
         }
     }
+    let lock_is = lock_is.unwrap_or_else(|| if more || unread > 0 { "not known" } else { "not there" }.into());
     let first = if more { "the first " } else { "" };
-    why += &format!("; the web view's lock file: {lock_is}; files not free: {count} of {first}{seen} entries");
-    if !names.is_empty() {
-        why += &format!(": {}", names.join(", "));
+    let mut s = format!("the web view's lock file: {lock_is}; files not free: {count} of {first}{seen} entries");
+    if unread > 0 {
+        s += &format!(" ({unread} not read)");
     }
-    why
+    if !names.is_empty() {
+        s += &format!(": {}", names.join(", "));
+    }
+    s
 }
 
 /// The signer window's data folder removed: true if it's gone.  Tried once, then, until the monotonic deadline `within`
@@ -1027,6 +1048,43 @@ mod tests {
         assert!(!data.join("signer-webview").exists());
         assert_eq!(Startup::Removed.code(), "removed");
         std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    // (a look that didn't reach everything never says the lock file isn't there)
+    #[test]
+    fn a_lock_file_not_met_is_not_there_only_if_everything_was_read() {
+        let root = temp();
+        let web = root.join("EBWebView");
+        std::fs::create_dir(&web).unwrap();
+        std::fs::write(root.join("a"), b"x").unwrap();
+        let held = |p: &std::path::Path| p.ends_with("lockfile").then_some(32);
+        assert_eq!(what_is_held(&root, 5000, held), "the web view's lock file: not there; files not free: 0 of 2 entries");
+        std::fs::write(web.join("lockfile"), b"x").unwrap();
+        let name = std::path::Path::new("EBWebView").join("lockfile");
+        assert_eq!(what_is_held(&root, 5000, held), format!("the web view's lock file: held; files not free: 1 of 3 entries: {} (32)", name.display()));
+        assert_eq!(what_is_held(&root, 3, held), what_is_held(&root, 5000, held), "exactly as many as it may look at");
+        assert_eq!(what_is_held(&root, 5000, |_| None), "the web view's lock file: there, not held; files not free: 0 of 3 entries");
+        assert_eq!(what_is_held(&root, 2, held), "the web view's lock file: not known; files not free: 0 of the first 2 entries");
+        assert_eq!(what_is_held(&root.join("gone"), 5000, held), "the web view's lock file: not known; files not free: 0 of 0 entries (1 not read)");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&web, std::fs::Permissions::from_mode(0o000)).unwrap();
+            // (root reads any folder)
+            if std::fs::read_dir(&web).is_err() {
+                assert_eq!(what_is_held(&root, 5000, held), "the web view's lock file: not known; files not free: 0 of 2 entries (1 not read)");
+            }
+            std::fs::set_permissions(&web, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let elsewhere = temp();
+            std::fs::remove_dir_all(&web).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &web).unwrap();
+            assert_eq!(what_is_held(&root, 5000, held), "the web view's lock file: not known; files not free: 0 of 2 entries (1 not read)", "a link isn't followed");
+            std::fs::remove_file(&web).unwrap();
+            std::fs::create_dir_all(web.join("lockfile")).unwrap();
+            assert_eq!(what_is_held(&root, 5000, held), "the web view's lock file: not a file; files not free: 0 of 3 entries");
+            std::fs::remove_dir_all(&elsewhere).unwrap();
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     // (Windows: a file held open keeps the folder, and the log line says which and why; let go, the next launch's
