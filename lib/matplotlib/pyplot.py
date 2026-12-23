@@ -7033,10 +7033,14 @@ class Axes:
             from matplotlib import _grid
             _grid.tick_params(self, axis, which, _grid.changes(gs), kw.get("reset"))
         if labelsize is not None:
-            # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
             self._opts["tick_size"] = _size_px(labelsize, 10)
-            for a in ("x", "y"):
-                if axis in (a, "both"):
+        for a in ("x", "y"):
+            # (each axis's own size of its major labels kept too, for tight_layout's measure and the ticks that fit:
+            # matplotlib's are per axis, rcParams' again after a reset)
+            if axis in (a, "both") and which != "minor":
+                if kw.get("reset"):
+                    self._opts.pop("_%stick_size" % a, None)
+                if labelsize is not None:
                     self._opts["_%stick_size" % a] = self._opts["tick_size"]
         # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
         # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks

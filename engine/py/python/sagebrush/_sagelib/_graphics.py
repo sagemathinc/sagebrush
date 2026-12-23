@@ -3206,7 +3206,7 @@ class Panel:
 
     def _grid_svg(self, P, xt, yt, lines, cid):
         """grid lines as matplotlib's grid(axis=, which=, ...) asks for them: lines[a, kind] a style for the lines at
-        the kind's ("major" or "minor") ticks of the axis a (of those not set, "at" gives the places), its color, alpha and
+        the kind's ("major" or "minor") ticks of the axis a ("at", if any, gives the places), its color, alpha and
         width the panel's unless given; clipped to the plot area (cid), dashed from the axis on"""
         o, out = self.options, []
         for a, ticks, log in (("x", xt, P.xlog), ("y", yt, P.ylog)):
@@ -3219,6 +3219,8 @@ class Panel:
                 if kind == "minor":
                     at = st["at"](lo, hi, at) if st.get("at") else [v for v, _ in self._minor_labels(a, at, lo, hi, log)]
                     at = [v for v in at if lo <= v <= hi]
+                elif st.get("at"):
+                    at = st["at"](lo, hi, at)
                 for v in at:
                     p = P.map(v, P.ylo, clamp=False) if a == "x" else P.map(P.xlo, v, clamp=False)
                     if p:
@@ -3424,17 +3426,21 @@ class Panel:
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
-        if o.get("grid") and o.get("gridlines") is not None:
-            grid = self._grid_svg(P, xt, yt, o["gridlines"], cid)
+        gl = o.get("gridlines")
+        if o.get("grid") and gl is not None and not gl.get("plain"):
+            grid = self._grid_svg(P, xt, yt, gl, cid)
             if not o.get("grid_above"):
                 out.append(grid)
         elif o.get("grid"):
-            g = []
-            for v, _ in xt:
+            g, gx, gy = [], [v for v, _ in xt], [v for v, _ in yt]
+            if gl is not None:  # (a plain grid of a log axis: where its lines are, a function of its view)
+                gx, gy = (f(min(u, w), max(u, w), v) if f else v for f, u, w, v in (
+                    (gl["x", "major"]["at"], xlo, xhi, gx), (gl["y", "major"]["at"], ylo, yhi, gy)))
+            for v in gx:
                 p = P.map(v, ylo, clamp=False)
                 if p:
                     g.append("M%s %sV%s" % (_fmt(p[0]), _fmt(P.top), _fmt(P.top + ph)))
-            for v, _ in yt:
+            for v in gy:
                 p = P.map(xlo, v, clamp=False)
                 if p:
                     g.append("M%s %sH%s" % (_fmt(P.left), _fmt(p[1]), _fmt(P.left + pw)))

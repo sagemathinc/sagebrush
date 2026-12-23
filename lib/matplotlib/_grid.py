@@ -38,10 +38,14 @@ def state(ax):
     return dict(on), {q: {} for q in KINDS}
 
 
+def _shown(on, lines, q):
+    # (a line's own visibility, grid_visible=, over the grid's, on or off)
+    return lines[q].get("visible", on[q])
+
+
 def keep(ax, on, lines):
     ax._opts["_grid_state"] = (on, lines)
-    # (a line's own visibility, grid_visible=, over the grid's, on or off)
-    ax._opts["grid"] = any(lines[q].get("visible", on[q]) for q in KINDS)
+    ax._opts["grid"] = any(_shown(on, lines, q) for q in KINDS)
 
 
 def _has_alpha(c):
@@ -168,13 +172,18 @@ def tick_params(ax, axis, which, new, reset):
     """tick_params(grid_*=, reset=): the lines changed (new, from changes()), after reset=True has made them rcParams'"""
     on, lines = state(ax)
     for a, k in KINDS:
-        if axis in (a, "both") and which in (k, "both"):
+        if axis in (a, "both"):
             if reset:
-                # (the lines made anew by rcParams as they are now, which may not be those the Axes was made with)
+                # (the lines of both kinds made anew by rcParams as they are now, which may not be those the Axes was
+                # made with; the other kind's own properties kept)
                 now = rc_style()
-                same = all(now.get(o) == ax._style.get(o) for o in _STYLE)
-                on[a, k], lines[a, k] = _rc_on(a, k, False), {} if same else {"rc": now}
-            lines[a, k].update(new)
+                if which in (k, "both"):
+                    on[a, k], lines[a, k] = _rc_on(a, k, False), {}
+                lines[a, k].pop("rc", None)
+                if any(now.get(o) != ax._style.get(o) for o in _STYLE):
+                    lines[a, k]["rc"] = now
+            if which in (k, "both"):
+                lines[a, k].update(new)
     keep(ax, on, lines)
 
 
@@ -203,37 +212,54 @@ def _log_minor(ax, a, lo, hi):
     return at
 
 
-def _minor(ax, a, both=False):
-    """where the minor ticks of an axis are when none are set, a function of its view and major ticks: a log axis's;
-    both, none where Sagebrush draws a major line"""
+def _own_log(ax, a):
+    """whether an axis is a log one with matplotlib's own major ticks, the decades: Sagebrush ticks other values where a
+    view has none, and matplotlib draws no line at those"""
+    return (ax.get_xscale() if a == "x" else ax.get_yscale()) == "log" and ax._opts.get(a + "ticks") is None
+
+
+def _decades(ax, a, lo, hi):
+    from matplotlib._axes_geometry import _log_decades, _tick_space
+    return [10.0 ** e for e in _log_decades(lo, hi, _tick_space(ax, a)) if abs(e) < 308]
+
+
+def _major(ax, a):
+    """where the major lines of a log axis are, a function of its view and Sagebrush's major ticks: the decades in view, not
+    Sagebrush's other ticks; None for another axis, at its ticks"""
+    if not _own_log(ax, a):
+        return None
+    return lambda lo, hi, major: [v for v in _decades(ax, a, lo, hi) if lo <= v <= hi] if 0 < lo <= hi < math.inf else major
+
+
+def _minor(ax, a):
+    """where the minor ticks of an axis are when none are set, a function of its view and major ticks: a log axis's"""
     if ax._opts.get("_" + a + "minor") is not None or (ax.get_xscale() if a == "x" else ax.get_yscale()) != "log":
         return None
     from matplotlib.pyplot import _minor_kept
-    from matplotlib._axes_geometry import _log_decades, _tick_space
 
     def places(lo, hi, major):
         if not 0 < lo <= hi < math.inf:
             return []
-        if ax._opts.get(a + "ticks") is None:
-            # (matplotlib's own major ticks, the decades: Sagebrush ticks other values where a view has none)
-            major = (major if both else []) + [10.0 ** e for e in _log_decades(lo, hi, _tick_space(ax, a)) if abs(e) < 308]
-        return _minor_kept(_log_minor(ax, a, lo, hi), major, lo, hi, True)
+        return _minor_kept(_log_minor(ax, a, lo, hi), _decades(ax, a, lo, hi) if _own_log(ax, a) else major, lo, hi, True)
     return places
 
 
 def drawn(ax):
     """the panel's "gridlines": for each axis and kind of tick with lines drawn, their color, alpha, width, dash (pixels),
-    clipping and, for minor ticks not set, their places ("at", _minor); what isn't there is the panel's own. None: the plain grid"""
+    clipping and, for a log axis's ticks not set, their places ("at", _major and _minor); what isn't there is the panel's own. None: the plain grid"""
     from matplotlib.colors import to_rgba
     from matplotlib.pyplot import PT, to_color
     from matplotlib.patches import _dash_px
     on, lines = state(ax)
-    if all(on[a, "major"] and not on[a, "minor"] and not lines[a, "major"] for a in "xy") and "_grid_dash" not in ax._style:
-        return None
+    if all(_shown(on, lines, (a, "major")) and not _shown(on, lines, (a, "minor")) and not lines[a, "major"]
+           for a in "xy") and "_grid_dash" not in ax._style:
+        # (the panel's own drawing of it; a log axis's lines where they are not at its ticks)
+        at = {(a, "major"): {"at": _major(ax, a)} for a in "xy"}
+        return {**at, "plain": True} if any(st["at"] for st in at.values()) else None
     out = {}
     for q in KINDS:
         ln, st = lines[q], {}
-        if not ln.get("visible", on[q]):
+        if not _shown(on, lines, q):
             continue
         style = ln.get("rc", ax._style)
         if "rc" in ln:
@@ -244,6 +270,8 @@ def drawn(ax):
         dash = ln["dash"] if "dash" in ln else style.get("_grid_dash")
         if dash == "off" or width <= 0 or "color" in ln and ln["color"] is None:
             continue
+        if "color" not in ln and style.get("grid_color") == "none":
+            continue  # (rcParams' 'none', no color under any alpha)
         if "width" in ln:
             st["width"] = width * PT
         if dash is not None and dash[1]:
@@ -257,7 +285,6 @@ def drawn(ax):
             st["color"], st["alpha"] = to_color(c[:3]), c[3] if alpha is None else alpha
         if not ln.get("clip", True):
             st["clip"] = False
-        if q[1] == "minor":
-            st["at"] = _minor(ax, q[0], (q[0], "major") in out)
+        st["at"] = (_minor if q[1] == "minor" else _major)(ax, q[0])
         out[q] = st
     return out
