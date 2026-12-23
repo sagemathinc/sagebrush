@@ -931,7 +931,14 @@ class MPolynomialRing_(_ParentMethods):
             return _eval_string(self, repr(x))
         if isinstance(x, MFraction):
             if x._den.is_constant():
-                return x._num * self(1 / x._den.constant_coefficient())
+                # (the quotient first, then its conversion, which refuses a coefficient this ring has not)
+                n = x._num if x._den == 1 else x._num * (1 / x._den.constant_coefficient())
+                if not n.is_constant() and not set(n._ring._names) <= set(self._names):
+                    raise TypeError(_NO_MAPPING)  # (by name only)
+                try:
+                    return self(n)
+                except ValueError as e:
+                    raise TypeError(*e.args)
             raise TypeError("fraction must have unit denominator")
         c = dom._conv(x)
         if (dom.p is not None and c == 0) or (dom.p is None and not dom.generic and c == 0) or (dom.generic and not c):
@@ -1005,6 +1012,8 @@ def _base_coerces(S, B):
         return False
     if ks in ("real", "complex", "float") and kb in ("QQ", "nf"):
         return False
+    if _nested(B):
+        return _nested_base(B, S) == B
     raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, B))
 
 
@@ -1022,14 +1031,20 @@ def _coerces_into(S, R):
     if hasattr(S, "_names") and hasattr(S, "_dom"):
         snames = list(S._names)
     # (a ring in a variable, polynomial or series, not a field whose named generator is algebraic:
-    # GF(9, 'a'), QuadraticField(2, 'a'))
+    # GF(9, 'a'), QuadraticField(2, 'a'); nor a quotient ring, whose generator may have a variable's name)
+    elif type(S).__name__ == "QuotientRing_" and type(B).__name__ != "QuotientRing_":
+        return False
+    elif any(k.__name__ == "QuotientRing_" for k in type(S).__mro__):
+        return _base_coerces(S, B)
     elif hasattr(S, "_name") and callable(getattr(S, "base_ring", None)) and callable(getattr(S, "gen", None)) and _ring_kind(S) not in ("ff", "nf"):
         snames = [S._name]
     else:
         return _base_coerces(S, B)
     if not all(n in names for n in snames):
         # a variable that is not R's: no coercion, unless the base ring
-        # (itself perhaps polynomial) takes S, which is not decided here
+        # (itself perhaps polynomial) takes S
+        if _nested(B):
+            return _base_coerces(S, B)
         if _ring_kind(B) is None:
             raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, R))
         return False
@@ -1225,6 +1240,8 @@ def _common_base(B, P):
     if type(B).__name__ == "FiniteField_ext" == type(P).__name__:
         from _sage_ff import _ff_common
         return _ff_common(B, P)
+    if _nested(B) or _nested(P):
+        return _nested_base(B, P)
     a, b = _kind(B), _kind(P)
     if a != b and "nf" in (a, b) and {a, b} & {"real", "complex", "AA", "QQbar"}:
         return _join(B, P)  # (by the field's embedding)
@@ -1249,6 +1266,104 @@ def _common_base(B, P):
     if J is not None:
         return J
     raise NotImplementedError("where %s and %s meet is not known in sagebrush yet" % (B, P))
+
+
+def _nested(B):
+    """(D, fractions) for a ring B with variables of its own: the ring D of
+    polynomials, and whether B is its field of fractions; None for a ring
+    of numbers."""
+    fractions = type(B).__name__ == "_FractionField"
+    D = B.ring() if fractions else B
+    return (D, fractions) if isinstance(D, MPolynomialRing_) or any(k.__name__ in _UNIVARIATE_RINGS for k in type(D).__mro__) else None
+
+
+def _own_names(D):
+    return tuple(D._names) if isinstance(D, MPolynomialRing_) else (str(D.variable_name()),)
+
+
+def _nested_base(B, P):
+    """_common_base where B or P has variables of its own: QQ[t] for ZZ[t] and
+    1/2, or for ZZ[t] and QQ[t]; the field of fractions if one of them is one.
+
+    EXAMPLES::
+
+        sage: R.<x,y> = ZZ['t'][]; t = R.base_ring().gen(); t*x + t, (x + y)(t, 1)
+        (t*x + t, t + 1)
+        sage: (x/2).parent().base_ring(), (x*(1/QQ['t'].gen())).parent().base_ring()
+        (Univariate Polynomial Ring in t over Rational Field, Fraction Field of Univariate Polynomial Ring in t over Rational Field)
+    """
+    if B == P:
+        return B
+    a, p = _nested(B), _nested(P)
+    if a is None:
+        a, p, B, P = p, a, P, B
+    D, fractions = a
+    if type(P).__name__ == "QuotientRing_":
+        return None
+    if p is None:
+        k = D.base_ring()
+        C = k if fractions and P is _sa().QQ and not k.characteristic() else _common_base(k, P)
+        if C is None:
+            return None
+        if C == k:
+            return B
+        T = D.change_ring(C)
+    else:
+        E = p[0]
+        fractions = fractions or p[1]
+        m, n = _own_names(D), _own_names(E)
+        if set(m) < set(n):
+            D, E, m, n = E, D, n, m
+        if D == E:
+            T = D
+        elif m == n and not isinstance(D, MPolynomialRing_):
+            C = _common_base(D.base_ring(), E.base_ring())
+            T = None if C is None else D if C == D.base_ring() else E if C == E.base_ring() else D.change_ring(C)
+        elif isinstance(D, MPolynomialRing_) and set(n) <= set(m) and not _nested(E.base_ring()):
+            T = _common_ring(D, E)
+        elif not set(m) & set(n) and _nested(D.base_ring()):
+            # (t of ZZ[t] in ZZ[t][s])
+            C = _nested_base(D.base_ring(), P)
+            T = None if C is None else D if C == D.base_ring() else D.change_ring(C)
+            fractions = a[1]
+        else:
+            T = None
+        if T is None:
+            return None
+    T = T.fraction_field() if fractions else T
+    return B if T == B else P if T == P else T
+
+
+def _over_base(f, o):
+    """_operands where the base ring A of f's ring R has variables of its own
+    and o meets A: o is then a constant of the ring in R's variables over the
+    ring where they meet.  None if o does not meet A (its variables are then
+    read as R's)."""
+    R, P = f._ring, o.parent()
+    A = R._base
+    if P == A:
+        return f, MPolynomial(R, {(0,) * R._n: R._dom._conv(o)} if o else {})
+    p = _nested(P)
+    if p is None:
+        return None
+    n, D = _own_names(p[0]), _nested(A)[0]
+    if n[0] in R._names:
+        if type(o).__name__ != "_TowerPolynomial":
+            return None
+        # (x of ZZ[t][x] is the x of ZZ[t][x, y])
+        C = _nested_base(A, P.base_ring())
+        if C is None:
+            return None
+        T, i = R if C == A else R.change_ring(C), R._names.index(n[0])
+        return f if T is R else _map_vars(f, T), T({tuple(k if j == i else 0 for j in range(T._n)): T._base(c) for k, c in enumerate(o.list())})
+    # (a ring in more variables than the base's: Sage joins all of them in one ring)
+    if not p[1] and not set(n) <= set(_own_names(D)) and not _nested(D.base_ring()):
+        return None
+    J = _nested_base(A, P)
+    if J is None:
+        return None
+    T = R if J == A else R.change_ring(J)
+    return f if T is R else _map_vars(f, T), T({(0,) * T._n: T._base(o)})
 
 
 def _common_ring(R, S):
@@ -1352,7 +1467,17 @@ def _operands(f, o, strict=False, loose=False):
     strict (for ==): in the ring that Sage finds only.  loose (for a method
     that works in f's ring): variables that do not occur do not count."""
     R = f._ring
+    if type(o) is not int and not (isinstance(o, MPolynomial) and o._ring is R) and _nested(R._base) and callable(getattr(o, "parent", None)):
+        t = _over_base(f, o)
+        if t is not None:
+            return t
+    if type(o).__name__ == "QuotientElement" and o.parent() != R._base:
+        return None  # (its own arithmetic: x of QQ[x, y] is w in QQ[x]/(x^2 + 1), and y nothing there)
     if isinstance(o, MPolynomial):
+        if o._ring is not R and _nested(o._ring._base):
+            t = _over_base(o, f)
+            if t is not None:
+                return t[1], t[0]
         S = o._ring
         if S is R:
             return f, o
@@ -2546,6 +2671,9 @@ class MPolynomial:
                 new[R._var_index(k, TypeError("keys do not match self's parent"))] = v
         for k, v in kwds.items():
             new[R._var_index(k)] = v
+        # (over the other rings the result is where the values and the coefficients meet, as in Sage)
+        F = _nested(R._base)
+        own = _ring_kind(R._base) in ("ZZ", "QQ", "mod", "ff", "nf") or F is not None and F[1] and F[0].base_ring() is not _sa().ZZ
         inside = lambda v: type(v) is int or isinstance(v, MPolynomial) and v._ring is R or _maps_into(R, v)
         if not self._d:
             # zero: in the common parent of the coefficients and the values
@@ -2560,12 +2688,19 @@ class MPolynomial:
             # Substitution within R preserves the polynomial. In a
             # foreign parent no variable participates, leaving just
             # the coefficient, including integral elements of QQ.
-            return self if all(inside(v) for v in new.values()) else R._base(self.constant_coefficient())
+            c = self.constant_coefficient()
+            if own:
+                return self if all(inside(v) for v in new.values()) else R._base(c)
+            _frac_more()._check_values(R._base, list(new.values()))
+            T = _common_parent(R._base, list(new.values()))
+            return R._base(c) if T is None else T(c)
         vals = list(R.gens())
         for i, v in new.items():
             vals[i] = v
             S = v._ring if isinstance(v, MPolynomial) else _univariate_ring(v)
-            if S is not None and S is not R and any(e[i] for e in self._d):
+            if own and F is not None and S is not None and _own_names(S)[0] in R._names and inside(v):
+                vals[i] = R(v)
+            elif S is not None and S is not R and any(e[i] for e in self._d):
                 # (1/2*u^2 has no meaning over GF(7); 2*x is 2*x there, for 2 in GF(7), as in _scaled)
                 if R._base is _sa().QQ and S.base_ring().characteristic():
                     _frac_more()._check_values(R._base, [v], "*")
@@ -2579,7 +2714,7 @@ class MPolynomial:
                     vals[i] = v if T is None else T(v)
         out = _evaluate(self, vals)
         # (values that R takes leave the result in R, also a constant one)
-        return out if isinstance(out, MPolynomial) and out._ring is R or not all(inside(v) for v in new.values()) else R(out)
+        return out if not own or isinstance(out, MPolynomial) and out._ring is R or not all(inside(v) for v in new.values()) else R(out)
 
     substitute = subs
 
@@ -3665,6 +3800,12 @@ def _common_parent(B, vals):
                 if C is None:
                     return None
                 T = T if poly and C == T.base_ring() else T.change_ring(C) if poly else C
+            elif S == T:
+                continue
+            elif not poly and _nested(T) and not _nested(S.base_ring()):
+                T = _nested_base(T, S)
+                if T is None:
+                    return None
             elif not poly:
                 C = _common_base(T, S.base_ring())
                 if C is None:
@@ -3685,7 +3826,9 @@ def _common_parent(B, vals):
         except (NotImplementedError, AttributeError, TypeError):
             return None
     if fractions:
-        return T.fraction_field() if T.is_integral_domain() and T is not _sa().ZZ and hasattr(T, "fraction_field") else None
+        # (the polynomials over RR or CC have no is_integral_domain: they are one)
+        domain = getattr(T, "is_integral_domain", None)
+        return T.fraction_field() if (domain is None or domain()) and T is not _sa().ZZ and hasattr(T, "fraction_field") else None
     return T
 
 
@@ -5527,6 +5670,9 @@ class MFraction:
         t = None
         if op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
+        elif isinstance(o, MPolynomial) and _nested(o._ring._base):
+            t = _over_base(o, self)  # (a coefficient of o)
+            t = t and (t[1], t[0])
         if t is None:
             t = _fraction_operands(self, o, op == "==")
         if t is False and op != "==":

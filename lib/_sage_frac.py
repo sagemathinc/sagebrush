@@ -277,7 +277,7 @@ def _exact_meet(B, P):
     fractions or quotients here."""
     from _sage_mpoly import _common_base
     C = _common_base(B, P)
-    if C is not None and C is not B and (C is _sa().SR or not C.is_exact()):
+    if C is not None and C is not B and (C is _sa().SR or not getattr(C, "is_exact", C.base_ring().is_exact)()):
         raise NotImplementedError("fractions and quotients over %s are not available in sagebrush yet" % (C,))
     return C
 

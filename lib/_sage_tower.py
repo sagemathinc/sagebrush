@@ -56,7 +56,7 @@ class _TowerRing(_poly.PolynomialRing_):
         names = A.variable_names() + (self._name,)
         if self._name in names[:-1]:
             raise ValueError("flattening needs distinct variable names")
-        return _poly.PolynomialRing(A.base_ring(), names)
+        return _poly.PolynomialRing(A.base_ring(), names, _internal=True)
 
     def gen(self, i=0):
         if i != 0:

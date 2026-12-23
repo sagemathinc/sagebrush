@@ -42,3 +42,38 @@ message(lambda: QQ['x', 'y'].gen().subs(x=GF(7)(3)))
 message(lambda: ZZ['x', 'y'].gen()(GF(7)(3), 1/2))
 message(lambda: ZZ['x', 'y'].gen()(GF(7)(3), GF(49, 'a').gen()).parent())
 message(lambda: (QQ['x'].gen()^2 + 1/2)(ZZ['x'].quotient(ZZ['x'].gen()^3 + 2, 'w').gen()))
+# (a fraction, and an element of a quotient ring whose generator has a variable's name)
+R = RR['x', 'y']; x, y = R.gens(); p = x*y + 1.5
+u = QQ['x'].fraction_field().gen(); v = RR['x'].fraction_field().gen()
+for f in (lambda: p(u, u), lambda: p(1/v, 1), lambda: (3 - x).subs(x=1), lambda: R(2).subs(x=1)):
+    r = f(); print(r, "in", r.parent())
+P = QQ['x', 'y']; x, y = P.gens(); S = QQ['x']; q = S.quotient(S.gen()^2 + 1, 'x').gen()
+print((3 - x).subs(x=q), "in", (3 - x).subs(x=q).parent(), ";", (x^2*y + x + 1).subs(x=q, y=q), P.has_coerce_map_from(q.parent()))
+# base rings with variables of their own
+for A in (ZZ['t'], QQ['s', 't'], ZZ['t'].fraction_field(), QQ['t'].fraction_field(), RR['t'], GF(5)['t'], ZZ['t']['s']):
+    P = A['x', 'y']; x, y = P.gens(); t = A.gen(); p = x + y + 1
+    print(A)
+    for f in (lambda: t*x, lambda: (x + t)*(t + 1) - t^2 - t, lambda: p + ZZ['t'].gen()*y, lambda: p*ZZ['t'].one(),
+              lambda: p(y, 1), lambda: p(t, 1), lambda: p(t, t), lambda: p.subs(x=1), lambda: p.subs(x=t) - t, lambda: p.subs(x=y), lambda: P(2).subs(x=t),
+              lambda: p*ZZ['t']['x'].gen(), lambda: ZZ['t']['x'].gen()*p, lambda: p + QQ['z'].gen(), lambda: p == t):
+        try:
+            r = f(); r = "%s in %s" % (r, parent(r))
+        except Exception as e:
+            r = type(e).__name__
+        print("   ", r)
+# (a polynomial beside an element of a quotient ring: both orders in the quotient ring, or no common parent)
+x, y = QQ['x,y'].gens(); S = QQ['x']; w = S.quotient(S.gen()^2 + 1, 'w').gen()
+print(x*w, w*x, x*w == w*x, x + w, w + x, x - w, x == w, w == x)
+for f in (lambda: GF(7)['x,y'].gen(0) + w, lambda: w + GF(7)['x,y'].gen(0)):
+    try:
+        print(f())
+    except TypeError:
+        print("TypeError")
+# (a fraction is in a polynomial ring only if its coefficients are)
+K = QuadraticField(2, 's'); s = K.gen(); X, Y = K['x,y'].fraction_field().gens(); U = QQ['x,y'].fraction_field().gen(0)
+print(s*X in ZZ['x,y,z'], (-2*s + 2)*X*Y in QQ['x,y'], s^2*X in ZZ['x,y,z'], X/2 in ZZ['x,y'], U/2 in QQ['x,y'], U/2 in ZZ['x,y,z'], 1/U in QQ['x,y'])
+for f in (lambda: ZZ['x,y,z'](s*X), lambda: ZZ['x,y,z'](U/2), lambda: QQ['x,y'](X/2), lambda: ZZ['x,y,z'](s^2*X), lambda: ZZ['u,v'](U)):
+    try:
+        print(f(), "in", f().parent())
+    except TypeError:
+        print("TypeError")

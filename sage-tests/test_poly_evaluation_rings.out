@@ -1410,3 +1410,129 @@ TypeError unsupported operand parent(s) for *: 'Rational Field' and 'Finite Fiel
 TypeError no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
 Finite Field in a of size 7^2
 w^2 + 1/2
+x^2 + 1.50000000000000 in Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+(1.50000000000000*x + 1.00000000000000)/x in Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+2.00000000000000 in Real Field with 53 bits of precision
+2.00000000000000 in Real Field with 53 bits of precision
+-x + 3 in Univariate Quotient Polynomial Ring in x over Rational Field with modulus x^2 + 1 ; 1 False
+Univariate Polynomial Ring in t over Integer Ring
+    t*x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    (t + 1)*x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    x + (t + 1)*y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    x + y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    y + 2 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    t + 2 in Univariate Polynomial Ring in t over Integer Ring
+    2*t + 1 in Univariate Polynomial Ring in t over Integer Ring
+    y + 2 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    2*y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    2 in Univariate Polynomial Ring in t over Integer Ring
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring
+    TypeError
+    False in <class 'bool'>
+Multivariate Polynomial Ring in s, t over Rational Field
+    s*x in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    (s + 1)*x in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    x + (t + 1)*y + 1 in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    x + y + 1 in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    y + 2 in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    s + 2 in Multivariate Polynomial Ring in s, t over Rational Field
+    2*s + 1 in Multivariate Polynomial Ring in s, t over Rational Field
+    y + 2 in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    y + 1 in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    2*y + 1 in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    2 in Multivariate Polynomial Ring in s, t over Rational Field
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Multivariate Polynomial Ring in s, t over Rational Field
+    TypeError
+    False in <class 'bool'>
+Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    t*x in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    (t + 1)*x in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    x + (t + 1)*y + 1 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    x + y + 1 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    y + 2 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    t + 2 in Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    2*t + 1 in Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    y + 2 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    y + 1 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    2*y + 1 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    2 in Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+    TypeError
+    False in <class 'bool'>
+Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    t*x in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    (t + 1)*x in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    x + (t + 1)*y + 1 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    x + y + 1 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    y + 2 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    t + 2 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    2*t + 1 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    y + 2 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    y + 1 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    2*y + 1 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    2 in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+    TypeError
+    False in <class 'bool'>
+Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    t*x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    (t + 1.00000000000000)*x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    x + (t + 1.00000000000000)*y + 1.00000000000000 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    x + y + 1.00000000000000 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    y + 2.00000000000000 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    t + 2.00000000000000 in Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    2.00000000000000*t + 1.00000000000000 in Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    y + 2.00000000000000 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    y + 1.00000000000000 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    2.00000000000000*y + 1.00000000000000 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    2.00000000000000 in Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+    TypeError
+    False in <class 'bool'>
+Univariate Polynomial Ring in t over Finite Field of size 5
+    t*x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    (t + 1)*x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    x + (t + 1)*y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    x + y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    y + 2 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    t + 2 in Univariate Polynomial Ring in t over Finite Field of size 5
+    2*t + 1 in Univariate Polynomial Ring in t over Finite Field of size 5
+    y + 2 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    2*y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    2 in Univariate Polynomial Ring in t over Finite Field of size 5
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Finite Field of size 5
+    TypeError
+    False in <class 'bool'>
+Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    s*x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    (s + 1)*x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    x + (t + 1)*y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    x + y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    y + 2 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    s + 2 in Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    2*s + 1 in Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    y + 2 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    2*y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    2 in Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    x^2 + x*y + x in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Univariate Polynomial Ring in t over Integer Ring
+    TypeError
+    False in <class 'bool'>
+-1 -1 True 2*w 2*w 0 True True
+TypeError
+TypeError
+False False True False True False False
+TypeError
+TypeError
+1/2*x in Multivariate Polynomial Ring in x, y over Rational Field
+2*x in Multivariate Polynomial Ring in x, y, z over Integer Ring
+TypeError
