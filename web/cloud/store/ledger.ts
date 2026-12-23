@@ -1,0 +1,273 @@
+// A volume's ledger: the one authority that admits writes to the volume and keeps its accounting exact. One per
+// (bucket, volume): a Durable Object on Cloudflare (ledger-do.ts), or a SQLite table under Bun (ledger-disk.ts). Every
+// call is serialized per volume.
+//
+// A write is reserved before its body is sent (reserve), with a deadline: the handler stops sending at it, so no write
+// can land after its reservation's grace. It's then committed with the stored object's size (commit), or abandoned when
+// it surely didn't happen. A reservation whose outcome is unknown (a dropped reply, a restart) stays open, its bytes
+// still counted, until reconcile looks at the object after the grace: there and changed, committed; absent, released;
+// an error looking, nothing.
+//
+// Whenever the order of events on one key is in doubt, the key is marked to check, and reconcile settles it from what
+// is actually stored: a commit while another write on the key is open, a commit whose reservation was already settled,
+// a delete while a write on the key is open, and every delete from the moment it starts (so a delete whose answer is
+// lost is settled too). Each key's record carries a sequence number; a look is used only if the sequence didn't move
+// while it was being made.
+//
+// Admission: the stored bytes, plus every open reservation, plus this one, must fit the volume's byte limit; likewise
+// objects. A token minted before the volume's epoch (fence) is refused for every new write and every delete.
+//
+// The ledger counts the objects it has seen written: an object stored before the ledger existed isn't in its records.
+
+export interface LedgerState { epoch: number; bytes: number; objects: number; nextId: number; outstanding: number; open: number; checking: number }
+export interface Reservation { id: number; key: string; bytes: number; newObject: boolean; epoch: number; at: number }
+export interface KeyRec { size: number; etag: string; h?: string }
+export interface Limits { bytes: number; objects: number }
+
+export type ReserveResult =
+  | { ok: true; id: number; deadline: number }
+  | { ok: false; why: "epoch" | "bytes" | "objects"; message: string };
+
+/** A transactional key-value store for one ledger: a Durable Object's storage, or a SQLite table. */
+export interface LedgerStore {
+  get<T>(key: string): Promise<T | undefined>;
+  put(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+  list<T>(prefix: string): Promise<Map<string, T>>;
+}
+
+/** What reconcile learns of a key: the object's etag and size, null if there's none, "error" if it couldn't look. */
+export type Look = { etag: string; size: number } | null | "error";
+
+/** How long a reservation's outcome may stay unknown; a write is cut off before it (DEADLINE_MARGIN_MS earlier). */
+export const GRACE_MS = 10 * 60_000;
+export const DEADLINE_MARGIN_MS = 60_000;
+
+interface Meta { epoch: number; bytes: number; objects: number; nextId: number }
+// (r: open reservations; k: what the ledger counts for a key; q: a key's sequence; c: keys to check)
+const META = "meta", R = "r:", K = "k:", Q = "q:", C = "c:";
+
+export class LedgerCore {
+  constructor(private s: LedgerStore, private now: () => number = Date.now, private graceMs = GRACE_MS) {}
+
+  private async meta(): Promise<Meta> {
+    return (await this.s.get<Meta>(META)) ?? { epoch: 0, bytes: 0, objects: 0, nextId: 1 };
+  }
+
+  private async openOn(key: string, except?: number): Promise<Reservation[]> {
+    return [...(await this.s.list<Reservation>(R)).values()].filter((r) => r.key === key && r.id !== except);
+  }
+
+  private async seq(key: string): Promise<number> {
+    return (await this.s.get<number>(Q + key)) ?? 0;
+  }
+
+  private async bump(key: string) {
+    await this.s.put(Q + key, (await this.seq(key)) + 1);
+  }
+
+  private async check(key: string) {
+    await this.s.put(C + key, this.now());
+  }
+
+  async state(): Promise<LedgerState> {
+    const m = await this.meta();
+    let outstanding = 0, open = 0;
+    for (const r of (await this.s.list<Reservation>(R)).values()) { outstanding += r.bytes; open++; }
+    return { ...m, outstanding, open, checking: (await this.s.list(C)).size };
+  }
+
+  /** The volume's current epoch. */
+  async epoch(): Promise<number> {
+    return (await this.meta()).epoch;
+  }
+
+  /** Whether a token of this epoch may still write or delete. */
+  async current(epoch: number): Promise<boolean> {
+    return epoch >= (await this.meta()).epoch;
+  }
+
+  async reserve(o: { key: string; bytes: number; epoch: number; limits: Limits }): Promise<ReserveResult> {
+    const m = await this.meta();
+    if (o.epoch < m.epoch) return { ok: false, why: "epoch", message: "the token predates the volume's current epoch; mint a new one" };
+    let outBytes = 0, outObjects = 0;
+    const pendingKeys = new Set<string>();
+    for (const r of (await this.s.list<Reservation>(R)).values()) {
+      outBytes += r.bytes;
+      // (an open reservation on a new key may become an object; two on one key become one at most)
+      if (r.newObject && !pendingKeys.has(r.key)) { outObjects++; pendingKeys.add(r.key); }
+    }
+    const newObject = !(await this.s.get<KeyRec>(K + o.key));
+    if (m.bytes + outBytes + o.bytes > o.limits.bytes) {
+      return { ok: false, why: "bytes", message: `the volume's quota is ${o.limits.bytes} bytes; it stores ${m.bytes}, with ${outBytes} more on their way` };
+    }
+    if (newObject && !pendingKeys.has(o.key) && m.objects + outObjects + 1 > o.limits.objects) {
+      return { ok: false, why: "objects", message: `the volume's quota is ${o.limits.objects} objects` };
+    }
+    const id = m.nextId, at = this.now();
+    await this.s.put(R + id, { id, key: o.key, bytes: o.bytes, newObject, epoch: o.epoch, at } satisfies Reservation);
+    await this.s.put(META, { ...m, nextId: id + 1 });
+    return { ok: true, id, deadline: at + this.graceMs - DEADLINE_MARGIN_MS };
+  }
+
+  /**
+   * The write landed: count the stored object. Recorded at once when this write is the key's only open one; otherwise
+   * (another write or a delete on the key is in flight, or this reservation was already settled) recorded as a best
+   * guess and the key marked to check.
+   */
+  async commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void> {
+    const r = await this.s.get<Reservation>(R + o.id);
+    const k = r?.key ?? key;
+    if (!k) return;
+    const doubt = !r || (await this.openOn(k, o.id)).length > 0 || (await this.s.get(C + k)) !== undefined;
+    await this.record(k, o.etag, o.size, o.h);
+    if (r) await this.s.delete(R + o.id);
+    if (doubt) await this.check(k);
+  }
+
+  /** The write surely didn't happen: release its reservation. */
+  async abandon(id: number): Promise<void> {
+    await this.s.delete(R + id);
+  }
+
+  /**
+   * A delete is about to be sent: refused for a token from before the epoch; otherwise the key is marked to check, so
+   * that a delete whose answer is lost is still settled.
+   */
+  async deleting(key: string, epoch: number): Promise<boolean> {
+    if (epoch < (await this.meta()).epoch) return false;
+    await this.check(key);
+    return true;
+  }
+
+  /** The key was deleted from the store: uncount it (once). It stays marked to check while a write on it is open. */
+  async deleted(key: string): Promise<number | null> {
+    const k = await this.s.get<KeyRec>(K + key);
+    if (k) {
+      const m = await this.meta();
+      await this.s.delete(K + key);
+      await this.bump(key);
+      await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - k.size), objects: Math.max(0, m.objects - 1) });
+    }
+    if ((await this.openOn(key)).length === 0) await this.s.delete(C + key);
+    return k ? k.size : null;
+  }
+
+  /** The key's record: its size, etag and the writer's host claim, if the ledger saw it written. */
+  async key(key: string): Promise<KeyRec | null> {
+    return (await this.s.get<KeyRec>(K + key)) ?? null;
+  }
+
+  /** A new epoch: every token minted before it is refused for new writes and deletes from now on. */
+  async fence(): Promise<number> {
+    const m = await this.meta();
+    await this.s.put(META, { ...m, epoch: m.epoch + 1 });
+    return m.epoch + 1;
+  }
+
+  /**
+   * Settle, from what is stored: reservations older than the grace (committed if their key's object changed, else
+   * released), and keys marked to check that have no write in flight. A look is used only if the key's sequence didn't
+   * move while it was made; an error looking settles nothing. Returns the counts and how many remain.
+   */
+  async reconcile(look: (key: string) => Promise<Look>): Promise<{ committed: number; released: number; checked: number; remaining: number }> {
+    let committed = 0, released = 0, checked = 0, remaining = 0;
+    const rs = [...(await this.s.list<Reservation>(R)).values()].sort((a, b) => a.id - b.id);
+    for (const r of rs) {
+      if (this.now() - r.at < this.graceMs) { remaining++; continue; }
+      const before = await this.seq(r.key);
+      const l = await look(r.key);
+      // (after the look: settled meanwhile, or the key changed under it, means this look says nothing)
+      if (l === "error" || !(await this.s.get<Reservation>(R + r.id)) || (await this.seq(r.key)) !== before) { remaining++; continue; }
+      const rec = await this.s.get<KeyRec>(K + r.key);
+      if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) {
+        await this.record(r.key, l.etag, l.size, rec?.h);
+        committed++;
+      } else released++;
+      await this.s.delete(R + r.id);
+    }
+    for (const ck of (await this.s.list<number>(C)).keys()) {
+      const key = ck.slice(C.length);
+      if ((await this.openOn(key)).length > 0) { remaining++; continue; }
+      const before = await this.seq(key);
+      const l = await look(key);
+      if (l === "error" || (await this.seq(key)) !== before || (await this.openOn(key)).length > 0 || (await this.s.get(C + key)) === undefined) { remaining++; continue; }
+      const rec = await this.s.get<KeyRec>(K + key);
+      if (l && (!rec || rec.etag !== l.etag || rec.size !== l.size)) await this.record(key, l.etag, l.size, rec?.h);
+      else if (!l && rec) {
+        const m = await this.meta();
+        await this.s.delete(K + key);
+        await this.bump(key);
+        await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - rec.size), objects: Math.max(0, m.objects - 1) });
+      }
+      await this.s.delete(C + key);
+      checked++;
+    }
+    return { committed, released, checked, remaining };
+  }
+
+  private async record(key: string, etag: string, size: number, h?: string) {
+    const m = await this.meta();
+    const prev = await this.s.get<KeyRec>(K + key);
+    const keepH = h ?? prev?.h;
+    await this.s.put(K + key, { size, etag, ...(keepH ? { h: keepH } : {}) } satisfies KeyRec);
+    await this.bump(key);
+    await this.s.put(META, { ...m, bytes: Math.max(0, m.bytes - (prev?.size ?? 0) + size), objects: m.objects + (prev ? 0 : 1) });
+  }
+}
+
+/** An in-memory LedgerStore (tests). */
+export class MemStore implements LedgerStore {
+  constructor(public data: Record<string, unknown> = {}) {}
+  async get<T>(k: string) { return structuredClone(this.data[k]) as T | undefined; }
+  async put(k: string, v: unknown) { this.data[k] = structuredClone(v); }
+  async delete(k: string) { delete this.data[k]; }
+  async list<T>(prefix: string) {
+    const m = new Map<string, T>();
+    for (const [k, v] of Object.entries(this.data)) if (k.startsWith(prefix)) m.set(k, structuredClone(v) as T);
+    return m;
+  }
+}
+
+/** What the handler calls: one volume's ledger (a Durable Object stub, or the in-process one). */
+export interface Ledger {
+  state(): Promise<LedgerState>;
+  epoch(): Promise<number>;
+  current(epoch: number): Promise<boolean>;
+  reserve(o: { key: string; bytes: number; epoch: number; limits: Limits }): Promise<ReserveResult>;
+  commit(o: { id: number; etag: string; size: number; h?: string }, key?: string): Promise<void>;
+  abandon(id: number): Promise<void>;
+  deleting(key: string, epoch: number): Promise<boolean>;
+  deleted(key: string): Promise<number | null>;
+  key(key: string): Promise<KeyRec | null>;
+  fence(): Promise<number>;
+}
+
+/** Ledgers kept in memory, one call at a time per volume (the handler's default: tests, and a store with no ledger). */
+export class MemLedgers {
+  private stores = new Map<string, { core: LedgerCore; chain: Promise<unknown> }>();
+  constructor(private now: () => number = Date.now, private graceMs = GRACE_MS) {}
+  for(bucket: string, volume: string): Ledger {
+    const id = `${bucket}/${volume}`;
+    let e = this.stores.get(id);
+    if (!e) this.stores.set(id, (e = { core: new LedgerCore(new MemStore(), this.now, this.graceMs), chain: Promise.resolve() }));
+    const entry = e;
+    const run = <T>(f: (c: LedgerCore) => Promise<T>): Promise<T> => {
+      const p = entry.chain.then(() => f(entry.core));
+      entry.chain = p.catch(() => {});
+      return p;
+    };
+    return {
+      state: () => run((c) => c.state()),
+      epoch: () => run((c) => c.epoch()),
+      current: (epoch) => run((c) => c.current(epoch)),
+      reserve: (o) => run((c) => c.reserve(o)),
+      commit: (o, key) => run((c) => c.commit(o, key)),
+      abandon: (id) => run((c) => c.abandon(id)),
+      deleting: (key, epoch) => run((c) => c.deleting(key, epoch)),
+      deleted: (key) => run((c) => c.deleted(key)),
+      key: (key) => run((c) => c.key(key)),
+      fence: () => run((c) => c.fence()),
+    };
+  }
+}

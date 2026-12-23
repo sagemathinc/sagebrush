@@ -49,7 +49,7 @@ rmSync(d, { recursive: true, force: true });
 
 // (the build copies KaTeX and the icons into the site and checks SHELL)
 const build = readFileSync(join(root, "web", "build.ts"), "utf8");
-ok(/if \(hasSite\) for \(const f of KATEX\) copyFileSync\(join\(here, "dist", f\), join\(siteDir, "public", f\)\);/.test(build) && /if \(hasSite\) for \(const f of ICONS\) copyFileSync\(join\(here, "dist", f\), join\(siteDir, "public", f\)\);/.test(build), "web/build.ts copies KaTeX's files and the icons into the site");
+ok(/if \(hasSite\) for \(const f of KATEX\) copyFileSync\(join\((?:here, "dist"|DIST), f\), join\(siteDir, "public", f\)\);/.test(build) && /if \(hasSite\) for \(const f of ICONS\) copyFileSync\(join\((?:here, "dist"|DIST), f\), join\(siteDir, "public", f\)\);/.test(build), "web/build.ts copies KaTeX's files and the icons into the site");
 ok(/const miss = missingShell\(SHELL, \(f\) => statSync\(join\(siteDir, "public", f\), \{ throwIfNoEntry: false \}\)\?\.isFile\(\) === true\);\n\s*if \(miss\.length\) throw/.test(build) && build.indexOf("missingShell(SHELL") > build.indexOf("for (const f of SITE_FILES) {"), "web/build.ts refuses a site without a SHELL file, after the site's files are copied");
 // (the release's own check of the hosted copy is pinned by the hosted service's tests, beside its script)
 console.log(`site shell: ${n} checks ok`);
