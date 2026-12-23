@@ -1183,7 +1183,7 @@ class _Text:
         blank = re.compile(r"[ \t\f]*"), re.compile(r"[ \t\f\r\n]*")
         token = re.compile(r"(?:([0-9]+(?:_[0-9]+)*(?![\w.])|0[xX][0-9a-fA-F]+(?![\w.]))|((?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?(?![\w.]))"
                            r"|([^\W\d]\w*)|(\*\*|[-+*/^()]))")
-        s = s.rstrip(" \t\f\r\n")
+        s = re.sub(r"#[^\n]*", "", s).rstrip(" \t\f\r\n")  # (a comment ends the line)
         while i < len(s):
             # (a line ends the text, but not in parentheses)
             i = blank[depth > 0].match(s, i).end()
@@ -1469,6 +1469,8 @@ def _of_expression(R, e):
             return MPolynomial(R, {t: R._dom._conv(B(c)) for t, c in v.dict().items()})
         if B is not _sa().ZZ and not (_ring_kind(B) == "mod" and not B.is_field()):
             raise
+        if B is not _sa().ZZ and "." in repr(e):
+            raise refuse(e) from None  # (1.2*y has no value over Zmod(6))
         # (4*(x + 1/2)*(x - 1/2) is 4*x^2 - 1)
         v = _of_expression(_sa().PolynomialRing(_sa().QQ, R._names), e)
     if isinstance(v, MPolynomial) and v.parent() is R:
@@ -1933,11 +1935,12 @@ class MPolynomial:
         R = self._ring
         dom = R._dom
         names = R._names
-        cx = dom.generic and _kind(R._base) in ("complex", "QQbar", "CIF", "adic")
+        sr = R._base is _sa().SR
+        cx = sr or dom.generic and _kind(R._base) in ("complex", "QQbar", "CIF", "adic")
         out = []
         for e, c in self._terms():
             mono = "*".join(names[i] + ("^%d" % k if k > 1 else "") for i, k in enumerate(e) if k)
-            neg = dom._is_negative(c)
+            neg = not sr and dom._is_negative(c)
             a = dom._neg(c) if neg else c
             cs = dom._repr(a)
             if cx:
@@ -1946,7 +1949,7 @@ class MPolynomial:
                     neg, cs = True, cs[1:]
                 elif mono and c == -dom.one:
                     neg, a = True, dom.one
-                elif mono and (" + " in cs or " - " in cs or cs.startswith("-")):
+                elif mono and (" + " in cs or " - " in cs or cs.startswith("-") or sr and ("-" in cs or c.is_relational())):
                     cs = "(" + cs + ")"
             elif dom.generic and not dom._ext() and not _is_number_field(dom.base) and (" + " in cs or " - " in cs[1:]):
                 cs = "(" + cs + ")"
