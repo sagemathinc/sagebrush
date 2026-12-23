@@ -1250,37 +1250,42 @@ def _gammainc_series(a, x):
 
 
 def _gammainc_cf(a, x):
-    """F with Gamma(a, x) = x^a e^-x F, so that Q(a, x) = a D F: Legendre's
-    continued fraction (DLMF 8.9.2) in its even contraction, F =
-    1/(x + 1 - a - 1 (1 - a)/(x + 3 - a - 2 (2 - a)/(x + 5 - a - ...))), by
-    the modified Lentz algorithm (Thompson and Barnett, J. Comput. Phys. 64,
-    1986)"""
-    tiny = 1e-300
-    b = x + 1 - a
-    c = 1 / tiny
-    d = 1 / b if b != 0 else 1 / tiny
-    h = d
-    n = 0
-    while True:
-        n += 1
-        an = -n * (n - a)
-        b += 2
-        d = an * d + b
-        if abs(d) < tiny:
-            d = tiny
-        c = b + an / c
-        if abs(c) < tiny:
-            c = tiny
-        d = 1 / d
-        delta = d * c
-        h *= delta
-        if not _math.isfinite(h):
-            # (n (n - a) overflows for a near the largest doubles: refused at once)
-            raise NotCovered("gammainc: the continued fraction overflowed at a = %r, x = %r" % (a, x))
-        if abs(delta - 1) <= 1e-16:
-            return h
-        if n > 100000:
+    """F(a, x) = x^-a e^x Gamma(a, x) for a > 0, x > 1.5, x >= a - 1, by Legendre's continued fraction
+    F = 1/(b_0 - c_1/(b_1 - c_2/(b_2 - ...))),  b_n = x + 2n + 1 - a,  c_n = n (n - a)   (DLMF 8.9.2, A&S 6.5.31)."""
+    if not (a < 1.7e303 and x > 0.0):  # n (n - a) has to stay finite up to n = 100000
+        raise NotCovered("gammainc: the continued fraction overflowed at a = %r, x = %r" % (a, x))
+    w = x - a
+    # Pass 1, forward: how many terms.  With A_n = b_n A_(n-1) - c_n A_(n-2), A_(-1) = 0, A_0 = 1 (DLMF 3.10.5) and
+    # r = A_n/A_(n-1), the change of 1/F at step n is d = |c_1 ... c_n/(A_(n-1) A_n)| in modulus (determinant formula).
+    # What follows step n is d |T/(r - T)|, T = c_(n+1)/(b_(n+1) - ...): at most d while n + 1 <= a, where T <= 0,
+    # and at most d v/(r - v), v = n + 1 - a, afterwards, where 0 <= T <= v < r.
+    b = r = w + 3.0
+    d = abs(1.0 - a) / r
+    # 1/F >= b_0 and 1/F > sqrt(x)/2; the factor is 2^-57
+    tol = 6.9e-18 * max(w + 1.0, 0.5 * _math.sqrt(x))
+    n = 1.0
+    if d > tol or d * (2.0 - a) > tol * (r - 2.0 + a):
+        while n < 100000.0:
+            n += 1.0
+            b += 2.0
+            u = n * (n - a) / r
+            r = b - u
+            d *= abs(u) / r
+            if d <= tol:
+                v = n + 1.0 - a
+                if v <= 0.0 or d * v <= tol * (r - v):
+                    break
+        else:
             raise NotCovered("gammainc: the continued fraction did not converge at a = %r, x = %r" % (a, x))
+    # Pass 2, backward: R_N = b_N,  R_(n-1) = b_(n-1) - c_n/R_n,  down to R_1.  Nothing cancels: c_n < 0 for n < a,
+    # and R_n >= x + n for n > a - 1.
+    r = w + (2.0 * n + 1.0)
+    w -= 1.0
+    while n > 1.0:
+        r = w + (n + n) - n * (n - a) / r
+        n -= 1.0
+    # 1/F = b_0 - c_1/R_1
+    return 1.0 / (x - a + (1.0 - (1.0 - a) / r))
 
 
 def _gammainc_q_small(a, x):
