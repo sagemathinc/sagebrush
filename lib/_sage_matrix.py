@@ -260,12 +260,16 @@ class Vector(list):
             if len(other) != len(self):
                 _different_degrees(self, other, "*")
             return _qq_scalar(_norm(sum(a * b for a, b in zip(self, other))), self, other)
+        if _ffmat()._is_polynomial_scalar(other) and self.base_ring() in (_sa().ZZ, _sa().QQ):
+            return _ffmat()._vector_times_polynomial(self, other, False)
         return _over_qq(Vector(_norm(a * other) for a in self), self, other)
 
     def __rmul__(self, other):
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
+        if _ffmat()._is_polynomial_scalar(other) and self.base_ring() in (_sa().ZZ, _sa().QQ):
+            return _ffmat()._vector_times_polynomial(self, other, True)
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
@@ -276,6 +280,8 @@ class Vector(list):
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
             return L * ((_inexact_parent(other) or _number_field_of(other))(1) / other)
+        if _ffmat()._is_polynomial_scalar(other) and self.base_ring() in (_sa().ZZ, _sa().QQ):
+            return self * (1 / other)
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:

@@ -1,0 +1,875 @@
+# residues with polynomials over ZZ and QQ
+x, GF(5)(3): x + 3 in Pol x over Finite Field of size 5; x + 3 in Pol x over Finite Field of size 5; x + 2 in Pol x over Finite Field of size 5; 4*x + 3 in Pol x over Finite Field of size 5; 3*x in Pol x over Finite Field of size 5; 3*x in Pol x over Finite Field of size 5; 2*x in Pol x over Finite Field of size 5; 3/x in Fraction Field of Pol x over Finite Field of size 5; False in <class 'bool'>
+3*x^3-10*x+7, GF(5)(3): 3*x^3 in Pol x over Finite Field of size 5; 3*x^3 in Pol x over Finite Field of size 5; 3*x^3 + 4 in Pol x over Finite Field of size 5; 2*x^3 + 1 in Pol x over Finite Field of size 5; 4*x^3 + 1 in Pol x over Finite Field of size 5; 4*x^3 + 1 in Pol x over Finite Field of size 5; x^3 + 4 in Pol x over Finite Field of size 5; 1/(x^3 + 4) in Fraction Field of Pol x over Finite Field of size 5; False in <class 'bool'>
+ZZ[x](0), GF(5)(3): 3 in Pol x over Finite Field of size 5; 3 in Pol x over Finite Field of size 5; 2 in Pol x over Finite Field of size 5; 3 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; ZeroDivisionError; False in <class 'bool'>
+QQ[x](x), GF(5)(3): TypeError; TypeError; TypeError; TypeError; 3*x in Pol x over Finite Field of size 5; 3*x in Pol x over Finite Field of size 5; 2*x in Pol x over Finite Field of size 5; TypeError; False in <class 'bool'>
+x/3, GF(5)(3): TypeError; TypeError; TypeError; TypeError; x in Pol x over Finite Field of size 5; x in Pol x over Finite Field of size 5; 4*x in Pol x over Finite Field of size 5; TypeError; False in <class 'bool'>
+x/5+1, GF(5)(3): TypeError; TypeError; TypeError; TypeError; ZeroDivisionError; ZeroDivisionError; ZeroDivisionError; TypeError; False in <class 'bool'>
+QQ[x](0), GF(5)(3): TypeError; TypeError; TypeError; TypeError; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; TypeError; False in <class 'bool'>
+x, GF(5)(0): x in Pol x over Finite Field of size 5; x in Pol x over Finite Field of size 5; x in Pol x over Finite Field of size 5; 4*x in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; ZeroDivisionError; 0 in Fraction Field of Pol x over Finite Field of size 5; False in <class 'bool'>
+3*x^3-10*x+7, GF(5)(0): 3*x^3 + 2 in Pol x over Finite Field of size 5; 3*x^3 + 2 in Pol x over Finite Field of size 5; 3*x^3 + 2 in Pol x over Finite Field of size 5; 2*x^3 + 3 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; ZeroDivisionError; 0 in Fraction Field of Pol x over Finite Field of size 5; False in <class 'bool'>
+ZZ[x](0), GF(5)(0): 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; ZeroDivisionError; ZeroDivisionError; True in <class 'bool'>
+QQ[x](x), GF(5)(0): TypeError; TypeError; TypeError; TypeError; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; ZeroDivisionError; TypeError; False in <class 'bool'>
+x/3, GF(5)(0): TypeError; TypeError; TypeError; TypeError; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; ZeroDivisionError; TypeError; False in <class 'bool'>
+x/5+1, GF(5)(0): TypeError; TypeError; TypeError; TypeError; ZeroDivisionError; ZeroDivisionError; ZeroDivisionError; TypeError; False in <class 'bool'>
+QQ[x](0), GF(5)(0): TypeError; TypeError; TypeError; TypeError; 0 in Pol x over Finite Field of size 5; 0 in Pol x over Finite Field of size 5; ZeroDivisionError; TypeError; False in <class 'bool'>
+x, GF(25)(b): x + b in Pol x over Finite Field in b of size 5^2; x + b in Pol x over Finite Field in b of size 5^2; x + 4*b in Pol x over Finite Field in b of size 5^2; 4*x + b in Pol x over Finite Field in b of size 5^2; b*x in Pol x over Finite Field in b of size 5^2; b*x in Pol x over Finite Field in b of size 5^2; (2*b + 3)*x in Pol x over Finite Field in b of size 5^2; b/x in Fraction Field of Pol x over Finite Field in b of size 5^2; False in <class 'bool'>
+3*x^3-10*x+7, GF(25)(b): 3*x^3 + b + 2 in Pol x over Finite Field in b of size 5^2; 3*x^3 + b + 2 in Pol x over Finite Field in b of size 5^2; 3*x^3 + 4*b + 2 in Pol x over Finite Field in b of size 5^2; 2*x^3 + b + 3 in Pol x over Finite Field in b of size 5^2; 3*b*x^3 + 2*b in Pol x over Finite Field in b of size 5^2; 3*b*x^3 + 2*b in Pol x over Finite Field in b of size 5^2; (b + 4)*x^3 + 4*b + 1 in Pol x over Finite Field in b of size 5^2; 2*b/(x^3 + 4) in Fraction Field of Pol x over Finite Field in b of size 5^2; False in <class 'bool'>
+ZZ[x](0), GF(25)(b): b in Pol x over Finite Field in b of size 5^2; b in Pol x over Finite Field in b of size 5^2; 4*b in Pol x over Finite Field in b of size 5^2; b in Pol x over Finite Field in b of size 5^2; 0 in Pol x over Finite Field in b of size 5^2; 0 in Pol x over Finite Field in b of size 5^2; 0 in Pol x over Finite Field in b of size 5^2; ZeroDivisionError; False in <class 'bool'>
+QQ[x](x), GF(25)(b): TypeError; TypeError; TypeError; TypeError; b*x in Pol x over Finite Field in b of size 5^2; b*x in Pol x over Finite Field in b of size 5^2; (2*b + 3)*x in Pol x over Finite Field in b of size 5^2; TypeError; False in <class 'bool'>
+x/3, GF(25)(b): TypeError; TypeError; TypeError; TypeError; 2*b*x in Pol x over Finite Field in b of size 5^2; 2*b*x in Pol x over Finite Field in b of size 5^2; (4*b + 1)*x in Pol x over Finite Field in b of size 5^2; TypeError; False in <class 'bool'>
+x/5+1, GF(25)(b): TypeError; TypeError; TypeError; TypeError; ZeroDivisionError; ZeroDivisionError; ZeroDivisionError; TypeError; False in <class 'bool'>
+QQ[x](0), GF(25)(b): TypeError; TypeError; TypeError; TypeError; 0 in Pol x over Finite Field in b of size 5^2; 0 in Pol x over Finite Field in b of size 5^2; 0 in Pol x over Finite Field in b of size 5^2; TypeError; False in <class 'bool'>
+x, GF(2)(1): x + 1 in Pol x over Finite Field of size 2 (using GF2X); x + 1 in Pol x over Finite Field of size 2 (using GF2X); x + 1 in Pol x over Finite Field of size 2 (using GF2X); x + 1 in Pol x over Finite Field of size 2 (using GF2X); x in Pol x over Finite Field of size 2 (using GF2X); x in Pol x over Finite Field of size 2 (using GF2X); x in Pol x over Finite Field of size 2 (using GF2X); 1/x in Fraction Field of Pol x over Finite Field of size 2 (using GF2X); False in <class 'bool'>
+3*x^3-10*x+7, GF(2)(1): x^3 in Pol x over Finite Field of size 2 (using GF2X); x^3 in Pol x over Finite Field of size 2 (using GF2X); x^3 in Pol x over Finite Field of size 2 (using GF2X); x^3 in Pol x over Finite Field of size 2 (using GF2X); x^3 + 1 in Pol x over Finite Field of size 2 (using GF2X); x^3 + 1 in Pol x over Finite Field of size 2 (using GF2X); x^3 + 1 in Pol x over Finite Field of size 2 (using GF2X); 1/(x^3 + 1) in Fraction Field of Pol x over Finite Field of size 2 (using GF2X); False in <class 'bool'>
+ZZ[x](0), GF(2)(1): 1 in Pol x over Finite Field of size 2 (using GF2X); 1 in Pol x over Finite Field of size 2 (using GF2X); 1 in Pol x over Finite Field of size 2 (using GF2X); 1 in Pol x over Finite Field of size 2 (using GF2X); 0 in Pol x over Finite Field of size 2 (using GF2X); 0 in Pol x over Finite Field of size 2 (using GF2X); 0 in Pol x over Finite Field of size 2 (using GF2X); ZeroDivisionError; False in <class 'bool'>
+QQ[x](x), GF(2)(1): TypeError; TypeError; TypeError; TypeError; x in Pol x over Finite Field of size 2 (using GF2X); x in Pol x over Finite Field of size 2 (using GF2X); x in Pol x over Finite Field of size 2 (using GF2X); TypeError; False in <class 'bool'>
+x/3, GF(2)(1): TypeError; TypeError; TypeError; TypeError; x in Pol x over Finite Field of size 2 (using GF2X); x in Pol x over Finite Field of size 2 (using GF2X); x in Pol x over Finite Field of size 2 (using GF2X); TypeError; False in <class 'bool'>
+x/5+1, GF(2)(1): TypeError; TypeError; TypeError; TypeError; x + 1 in Pol x over Finite Field of size 2 (using GF2X); x + 1 in Pol x over Finite Field of size 2 (using GF2X); x + 1 in Pol x over Finite Field of size 2 (using GF2X); TypeError; False in <class 'bool'>
+QQ[x](0), GF(2)(1): TypeError; TypeError; TypeError; TypeError; 0 in Pol x over Finite Field of size 2 (using GF2X); 0 in Pol x over Finite Field of size 2 (using GF2X); 0 in Pol x over Finite Field of size 2 (using GF2X); TypeError; False in <class 'bool'>
+x, Zmod(5)(2): x + 2 in Pol x over Ring of integers modulo 5; x + 2 in Pol x over Ring of integers modulo 5; x + 3 in Pol x over Ring of integers modulo 5; 4*x + 2 in Pol x over Ring of integers modulo 5; 2*x in Pol x over Ring of integers modulo 5; 2*x in Pol x over Ring of integers modulo 5; 3*x in Pol x over Ring of integers modulo 5; 2/x in Fraction Field of Pol x over Ring of integers modulo 5; False in <class 'bool'>
+3*x^3-10*x+7, Zmod(5)(2): 3*x^3 + 4 in Pol x over Ring of integers modulo 5; 3*x^3 + 4 in Pol x over Ring of integers modulo 5; 3*x^3 in Pol x over Ring of integers modulo 5; 2*x^3 in Pol x over Ring of integers modulo 5; x^3 + 4 in Pol x over Ring of integers modulo 5; x^3 + 4 in Pol x over Ring of integers modulo 5; 4*x^3 + 1 in Pol x over Ring of integers modulo 5; 4/(x^3 + 4) in Fraction Field of Pol x over Ring of integers modulo 5; False in <class 'bool'>
+ZZ[x](0), Zmod(5)(2): 2 in Pol x over Ring of integers modulo 5; 2 in Pol x over Ring of integers modulo 5; 3 in Pol x over Ring of integers modulo 5; 2 in Pol x over Ring of integers modulo 5; 0 in Pol x over Ring of integers modulo 5; 0 in Pol x over Ring of integers modulo 5; 0 in Pol x over Ring of integers modulo 5; ZeroDivisionError; False in <class 'bool'>
+QQ[x](x), Zmod(5)(2): TypeError; TypeError; TypeError; TypeError; 2*x in Pol x over Ring of integers modulo 5; 2*x in Pol x over Ring of integers modulo 5; 3*x in Pol x over Ring of integers modulo 5; TypeError; False in <class 'bool'>
+x/3, Zmod(5)(2): TypeError; TypeError; TypeError; TypeError; 4*x in Pol x over Ring of integers modulo 5; 4*x in Pol x over Ring of integers modulo 5; x in Pol x over Ring of integers modulo 5; TypeError; False in <class 'bool'>
+x/5+1, Zmod(5)(2): TypeError; TypeError; TypeError; TypeError; ZeroDivisionError; ZeroDivisionError; ZeroDivisionError; TypeError; False in <class 'bool'>
+QQ[x](0), Zmod(5)(2): TypeError; TypeError; TypeError; TypeError; 0 in Pol x over Ring of integers modulo 5; 0 in Pol x over Ring of integers modulo 5; 0 in Pol x over Ring of integers modulo 5; TypeError; False in <class 'bool'>
+x, Zmod(6)(5): x + 5 in Pol x over Ring of integers modulo 6; x + 5 in Pol x over Ring of integers modulo 6; x + 1 in Pol x over Ring of integers modulo 6; 5*x + 5 in Pol x over Ring of integers modulo 6; 5*x in Pol x over Ring of integers modulo 6; 5*x in Pol x over Ring of integers modulo 6; TypeError; TypeError; False in <class 'bool'>
+3*x^3-10*x+7, Zmod(6)(5): 3*x^3 + 2*x in Pol x over Ring of integers modulo 6; 3*x^3 + 2*x in Pol x over Ring of integers modulo 6; 3*x^3 + 2*x + 2 in Pol x over Ring of integers modulo 6; 3*x^3 + 4*x + 4 in Pol x over Ring of integers modulo 6; 3*x^3 + 4*x + 5 in Pol x over Ring of integers modulo 6; 3*x^3 + 4*x + 5 in Pol x over Ring of integers modulo 6; TypeError; TypeError; False in <class 'bool'>
+ZZ[x](0), Zmod(6)(5): 5 in Pol x over Ring of integers modulo 6; 5 in Pol x over Ring of integers modulo 6; 1 in Pol x over Ring of integers modulo 6; 5 in Pol x over Ring of integers modulo 6; 0 in Pol x over Ring of integers modulo 6; 0 in Pol x over Ring of integers modulo 6; TypeError; TypeError; False in <class 'bool'>
+QQ[x](x), Zmod(6)(5): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+x/3, Zmod(6)(5): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+x/5+1, Zmod(6)(5): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+QQ[x](0), Zmod(6)(5): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+x, Zmod(6)(3): x + 3 in Pol x over Ring of integers modulo 6; x + 3 in Pol x over Ring of integers modulo 6; x + 3 in Pol x over Ring of integers modulo 6; 5*x + 3 in Pol x over Ring of integers modulo 6; 3*x in Pol x over Ring of integers modulo 6; 3*x in Pol x over Ring of integers modulo 6; TypeError; TypeError; False in <class 'bool'>
+3*x^3-10*x+7, Zmod(6)(3): 3*x^3 + 2*x + 4 in Pol x over Ring of integers modulo 6; 3*x^3 + 2*x + 4 in Pol x over Ring of integers modulo 6; 3*x^3 + 2*x + 4 in Pol x over Ring of integers modulo 6; 3*x^3 + 4*x + 2 in Pol x over Ring of integers modulo 6; 3*x^3 + 3 in Pol x over Ring of integers modulo 6; 3*x^3 + 3 in Pol x over Ring of integers modulo 6; TypeError; TypeError; False in <class 'bool'>
+ZZ[x](0), Zmod(6)(3): 3 in Pol x over Ring of integers modulo 6; 3 in Pol x over Ring of integers modulo 6; 3 in Pol x over Ring of integers modulo 6; 3 in Pol x over Ring of integers modulo 6; 0 in Pol x over Ring of integers modulo 6; 0 in Pol x over Ring of integers modulo 6; TypeError; TypeError; False in <class 'bool'>
+QQ[x](x), Zmod(6)(3): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+x/3, Zmod(6)(3): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+x/5+1, Zmod(6)(3): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+QQ[x](0), Zmod(6)(3): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+x, Zmod(1)(0): 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; TypeError; TypeError; True in <class 'bool'>
+3*x^3-10*x+7, Zmod(1)(0): 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; TypeError; TypeError; True in <class 'bool'>
+ZZ[x](0), Zmod(1)(0): 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; 0 in Pol x over Ring of integers modulo 1; TypeError; TypeError; True in <class 'bool'>
+QQ[x](x), Zmod(1)(0): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+x/3, Zmod(1)(0): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+x/5+1, Zmod(1)(0): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+QQ[x](0), Zmod(1)(0): TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>
+# no floor division in GF(25)
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', '4 in Finite Field of size 5']
+# vectors: the parents decide with no entries too
+GF(5) y, ZZ^0: [] [] [] TypeError
+GF(5) y, ZZ^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+GF(5) y, QQ^0: [] [] [] TypeError
+GF(5) y, QQ^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+GF(5) y, GF(5)^0: [] [] [] TypeError
+GF(5) y, GF(5)^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+GF(5) y, GF(7)^0: TypeError TypeError TypeError TypeError
+GF(5) y, GF(7)^3: TypeError TypeError TypeError TypeError
+GF(5) y, GF(25)^0: [] [] [] TypeError
+GF(5) y, GF(25)^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+GF(5) y, Zmod(6)^0: TypeError TypeError TypeError TypeError
+GF(5) y, Zmod(6)^3: TypeError TypeError TypeError TypeError
+GF(5) y, QQ/2^2: [3*x, 3*x] [3*x, 3*x] [3/x, 3/x] TypeError
+GF(5) 1/y, ZZ^0: [] [] [] TypeError
+GF(5) 1/y, ZZ^3: [1/x, 0, 2/x] [1/x, 0, 2/x] [x, 0, 2*x] TypeError
+GF(5) 1/y, QQ^0: [] [] [] TypeError
+GF(5) 1/y, QQ^3: [1/x, 0, 2/x] [1/x, 0, 2/x] [x, 0, 2*x] TypeError
+GF(5) 1/y, GF(5)^0: [] [] [] TypeError
+GF(5) 1/y, GF(5)^3: [1/x, 0, 2/x] [1/x, 0, 2/x] [x, 0, 2*x] TypeError
+GF(5) 1/y, GF(7)^0: TypeError TypeError TypeError TypeError
+GF(5) 1/y, GF(7)^3: TypeError TypeError TypeError TypeError
+GF(5) 1/y, GF(25)^0: [] [] [] TypeError
+GF(5) 1/y, GF(25)^3: [1/x, 0, 2/x] [1/x, 0, 2/x] [x, 0, 2*x] TypeError
+GF(5) 1/y, Zmod(6)^0: TypeError TypeError TypeError TypeError
+GF(5) 1/y, Zmod(6)^3: TypeError TypeError TypeError TypeError
+GF(5) 1/y, QQ/2^2: [3/x, 3/x] [3/x, 3/x] [3*x, 3*x] TypeError
+GF(5) t, ZZ^0: [] [] [] TypeError
+GF(5) t, ZZ^3: [t, 0, 2*t] [t, 0, 2*t] [4*t, 0, 3*t] TypeError
+GF(5) t, QQ^0: [] [] [] TypeError
+GF(5) t, QQ^3: [t, 0, 2*t] [t, 0, 2*t] [4*t, 0, 3*t] TypeError
+GF(5) t, GF(5)^0: [] [] [] TypeError
+GF(5) t, GF(5)^3: [t, 0, 2*t] [t, 0, 2*t] [4*t, 0, 3*t] TypeError
+GF(5) t, GF(7)^0: TypeError TypeError TypeError TypeError
+GF(5) t, GF(7)^3: TypeError TypeError TypeError TypeError
+GF(5) t, GF(25)^0: [] [] [] TypeError
+GF(5) t, GF(25)^3: [t, 0, 2*t] [t, 0, 2*t] [4*t, 0, 3*t] TypeError
+GF(5) t, Zmod(6)^0: TypeError TypeError TypeError TypeError
+GF(5) t, Zmod(6)^3: TypeError TypeError TypeError TypeError
+GF(5) t, QQ/2^2: [3*t, 3*t] [3*t, 3*t] [2*t, 2*t] TypeError
+GF(25) y, ZZ^0: [] [] [] TypeError
+GF(25) y, ZZ^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+GF(25) y, QQ^0: [] [] [] TypeError
+GF(25) y, QQ^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+GF(25) y, GF(5)^0: [] [] [] TypeError
+GF(25) y, GF(5)^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+GF(25) y, GF(7)^0: TypeError TypeError TypeError TypeError
+GF(25) y, GF(7)^3: TypeError TypeError TypeError TypeError
+GF(25) y, GF(25)^0: [] [] [] TypeError
+GF(25) y, GF(25)^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+GF(25) y, Zmod(6)^0: TypeError TypeError TypeError TypeError
+GF(25) y, Zmod(6)^3: TypeError TypeError TypeError TypeError
+GF(25) y, QQ/2^2: [3*x, 3*x] [3*x, 3*x] [3/x, 3/x] TypeError
+GF(25) y, QQ/5^2: ArithmeticError ArithmeticError ArithmeticError TypeError
+Zmod(6) y, ZZ^0: [] [] TypeError TypeError
+Zmod(6) y, ZZ^3: [x, 0, x] [x, 0, x] TypeError TypeError
+Zmod(6) y, QQ^0: TypeError TypeError TypeError TypeError
+Zmod(6) y, QQ^3: TypeError TypeError TypeError TypeError
+Zmod(6) y, GF(5)^0: TypeError TypeError TypeError TypeError
+Zmod(6) y, GF(5)^3: TypeError TypeError TypeError TypeError
+Zmod(6) y, GF(7)^0: TypeError TypeError TypeError TypeError
+Zmod(6) y, GF(7)^3: TypeError TypeError TypeError TypeError
+Zmod(6) y, GF(25)^0: TypeError TypeError TypeError TypeError
+Zmod(6) y, GF(25)^3: TypeError TypeError TypeError TypeError
+Zmod(6) y, Zmod(6)^0: [] [] TypeError TypeError
+Zmod(6) y, Zmod(6)^3: [x, 0, x] [x, 0, x] TypeError TypeError
+Zmod(6) y, QQ/2^2: TypeError TypeError TypeError TypeError
+Zmod(6) y, QQ/5^2: TypeError TypeError TypeError TypeError
+ZZ y, ZZ^0: [] [] [] TypeError
+ZZ y, ZZ^3: [x, 0, 7*x] [x, 0, 7*x] [1/x, 0, 7/x] TypeError
+ZZ y, QQ^0: [] [] [] TypeError
+ZZ y, QQ^3: [x, 0, 7*x] [x, 0, 7*x] [1/x, 0, 7/x] TypeError
+ZZ y, GF(5)^0: [] [] [] TypeError
+ZZ y, GF(5)^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+ZZ y, GF(7)^0: [] [] [] TypeError
+ZZ y, GF(7)^3: [x, 0, 0] [x, 0, 0] [1/x, 0, 0] TypeError
+ZZ y, GF(25)^0: [] [] [] TypeError
+ZZ y, GF(25)^3: [x, 0, 2*x] [x, 0, 2*x] [1/x, 0, 2/x] TypeError
+ZZ y, Zmod(6)^0: [] [] TypeError TypeError
+ZZ y, Zmod(6)^3: [x, 0, x] [x, 0, x] TypeError TypeError
+ZZ y, QQ/2^2: [1/2*x, 3*x] [1/2*x, 3*x] [1/2/x, 3/x] TypeError
+ZZ y, QQ/5^2: [1/5*x, 3*x] [1/5*x, 3*x] [1/5/x, 3/x] TypeError
+ZZ t, ZZ^0: [] [] [] TypeError
+ZZ t, ZZ^3: [t, 0, 7*t] [t, 0, 7*t] [-t, 0, -7*t] TypeError
+ZZ t, QQ^0: [] [] [] TypeError
+ZZ t, QQ^3: [t, 0, 7*t] [t, 0, 7*t] [-t, 0, -7*t] TypeError
+ZZ t, GF(5)^0: [] [] [] TypeError
+ZZ t, GF(5)^3: [t, 0, 2*t] [t, 0, 2*t] [4*t, 0, 3*t] TypeError
+ZZ t, GF(7)^0: [] [] [] TypeError
+ZZ t, GF(7)^3: [t, 0, 0] [t, 0, 0] [6*t, 0, 0] TypeError
+ZZ t, GF(25)^0: [] [] [] TypeError
+ZZ t, GF(25)^3: [t, 0, 2*t] [t, 0, 2*t] [4*t, 0, 3*t] TypeError
+ZZ t, Zmod(6)^0: [] [] [] TypeError
+ZZ t, Zmod(6)^3: [t, 0, t] [t, 0, t] [5*t, 0, 5*t] TypeError
+ZZ t, QQ/2^2: [1/2*t, 3*t] [1/2*t, 3*t] [-1/2*t, -3*t] TypeError
+ZZ t, QQ/5^2: [1/5*t, 3*t] [1/5*t, 3*t] [-1/5*t, -3*t] TypeError
+ZZ y+1/y+3, ZZ^0: [] [] [] TypeError
+ZZ y+1/y+3, ZZ^3: [(x + 1)/(x + 3), 0, (7*x + 7)/(x + 3)] [(x + 1)/(x + 3), 0, (7*x + 7)/(x + 3)] [(x + 3)/(x + 1), 0, (7*x + 21)/(x + 1)] TypeError
+ZZ y+1/y+3, QQ^0: [] [] [] TypeError
+ZZ y+1/y+3, QQ^3: [(x + 1)/(x + 3), 0, (7*x + 7)/(x + 3)] [(x + 1)/(x + 3), 0, (7*x + 7)/(x + 3)] [(x + 3)/(x + 1), 0, (7*x + 21)/(x + 1)] TypeError
+ZZ y+1/y+3, GF(5)^0: [] [] [] TypeError
+ZZ y+1/y+3, GF(5)^3: [(x + 1)/(x + 3), 0, (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), 0, (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), 0, (2*x + 1)/(x + 1)] TypeError
+ZZ y+1/y+3, GF(7)^0: [] [] [] TypeError
+ZZ y+1/y+3, GF(7)^3: [(x + 1)/(x + 3), 0, 0] [(x + 1)/(x + 3), 0, 0] [(x + 3)/(x + 1), 0, 0] TypeError
+ZZ y+1/y+3, GF(25)^0: [] [] [] TypeError
+ZZ y+1/y+3, GF(25)^3: [(x + 1)/(x + 3), 0, (2*x + 2)/(x + 3)] [(x + 1)/(x + 3), 0, (2*x + 2)/(x + 3)] [(x + 3)/(x + 1), 0, (2*x + 1)/(x + 1)] TypeError
+ZZ y+1/y+3, Zmod(6)^0: TypeError TypeError TypeError TypeError
+ZZ y+1/y+3, Zmod(6)^3: TypeError TypeError TypeError TypeError
+ZZ y+1/y+3, QQ/2^2: [(1/2*x + 1/2)/(x + 3), (3*x + 3)/(x + 3)] [(1/2*x + 1/2)/(x + 3), (3*x + 3)/(x + 3)] [(1/2*x + 3/2)/(x + 1), (3*x + 9)/(x + 1)] TypeError
+ZZ y+1/y+3, QQ/5^2: [(1/5*x + 1/5)/(x + 3), (3*x + 3)/(x + 3)] [(1/5*x + 1/5)/(x + 3), (3*x + 3)/(x + 3)] [(1/5*x + 3/5)/(x + 1), (3*x + 9)/(x + 1)] TypeError
+QQ y, ZZ^0: [] [] [] TypeError
+QQ y, ZZ^3: [x, 0, 7*x] [x, 0, 7*x] [1/x, 0, 7/x] TypeError
+QQ y, QQ^0: [] [] [] TypeError
+QQ y, QQ^3: [x, 0, 7*x] [x, 0, 7*x] [1/x, 0, 7/x] TypeError
+QQ y, GF(5)^0: TypeError TypeError TypeError TypeError
+QQ y, GF(5)^3: TypeError TypeError TypeError TypeError
+QQ y, GF(7)^0: TypeError TypeError TypeError TypeError
+QQ y, GF(7)^3: TypeError TypeError TypeError TypeError
+QQ y, GF(25)^0: TypeError TypeError TypeError TypeError
+QQ y, GF(25)^3: TypeError TypeError TypeError TypeError
+QQ y, Zmod(6)^0: TypeError TypeError TypeError TypeError
+QQ y, Zmod(6)^3: TypeError TypeError TypeError TypeError
+QQ y, QQ/2^2: [1/2*x, 3*x] [1/2*x, 3*x] [1/2/x, 3/x] TypeError
+QQ y, QQ/5^2: [1/5*x, 3*x] [1/5*x, 3*x] [1/5/x, 3/x] TypeError
+QQ 1/y, ZZ^0: [] [] [] TypeError
+QQ 1/y, ZZ^3: [1/x, 0, 7/x] [1/x, 0, 7/x] [x, 0, 7*x] TypeError
+QQ 1/y, QQ^0: [] [] [] TypeError
+QQ 1/y, QQ^3: [1/x, 0, 7/x] [1/x, 0, 7/x] [x, 0, 7*x] TypeError
+QQ 1/y, GF(5)^0: TypeError TypeError TypeError TypeError
+QQ 1/y, GF(5)^3: TypeError TypeError TypeError TypeError
+QQ 1/y, GF(7)^0: TypeError TypeError TypeError TypeError
+QQ 1/y, GF(7)^3: TypeError TypeError TypeError TypeError
+QQ 1/y, GF(25)^0: TypeError TypeError TypeError TypeError
+QQ 1/y, GF(25)^3: TypeError TypeError TypeError TypeError
+QQ 1/y, Zmod(6)^0: TypeError TypeError TypeError TypeError
+QQ 1/y, Zmod(6)^3: TypeError TypeError TypeError TypeError
+QQ 1/y, QQ/2^2: [1/2/x, 3/x] [1/2/x, 3/x] [1/2*x, 3*x] TypeError
+QQ 1/y, QQ/5^2: [1/5/x, 3/x] [1/5/x, 3/x] [1/5*x, 3*x] TypeError
+QQ t, ZZ^0: [] [] [] TypeError
+QQ t, ZZ^3: [t, 0, 7*t] [t, 0, 7*t] [-t, 0, -7*t] TypeError
+QQ t, QQ^0: [] [] [] TypeError
+QQ t, QQ^3: [t, 0, 7*t] [t, 0, 7*t] [-t, 0, -7*t] TypeError
+QQ t, GF(5)^0: TypeError TypeError TypeError TypeError
+QQ t, GF(5)^3: TypeError TypeError TypeError TypeError
+QQ t, GF(7)^0: TypeError TypeError TypeError TypeError
+QQ t, GF(7)^3: TypeError TypeError TypeError TypeError
+QQ t, GF(25)^0: TypeError TypeError TypeError TypeError
+QQ t, GF(25)^3: TypeError TypeError TypeError TypeError
+QQ t, Zmod(6)^0: TypeError TypeError TypeError TypeError
+QQ t, Zmod(6)^3: TypeError TypeError TypeError TypeError
+QQ t, QQ/2^2: [1/2*t, 3*t] [1/2*t, 3*t] [-1/2*t, -3*t] TypeError
+QQ t, QQ/5^2: [1/5*t, 3*t] [1/5*t, 3*t] [-1/5*t, -3*t] TypeError
+# quotient rings with quotient rings and with fractions
+ZZ[x]/(x^2+1), (x^2+1): 2*t + 1 in Quo t over Integer Ring with modulus x^2 + 1; -1 in Quo t over Integer Ring with modulus x^2 + 1; t - 1 in Quo t over Integer Ring with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+ZZ[x]/(x^2+1), (x^4-1): 2*t + 1 in Quo t over Integer Ring with modulus x^2 + 1; -1 in Quo t over Integer Ring with modulus x^2 + 1; t - 1 in Quo t over Integer Ring with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+ZZ[x]/(x^2+1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x^2+1), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x^4-1), (x^2+1): 2*u + 1 in Quo u over Integer Ring with modulus x^2 + 1; -1 in Quo u over Integer Ring with modulus x^2 + 1; u - 1 in Quo u over Integer Ring with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+ZZ[x]/(x^4-1), (x^4-1): 2*t + 1 in Quo t over Integer Ring with modulus x^4 - 1; -1 in Quo t over Integer Ring with modulus x^4 - 1; t^2 + t in Quo t over Integer Ring with modulus x^4 - 1; False in <class 'bool'>; True in <class 'bool'>
+ZZ[x]/(x^4-1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x^4-1), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x^2+2), (x^2+1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x^2+2), (x^4-1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x^2+2), (x^2+2): 2*t + 1 in Quo t over Integer Ring with modulus x^2 + 2; -1 in Quo t over Integer Ring with modulus x^2 + 2; t - 2 in Quo t over Integer Ring with modulus x^2 + 2; False in <class 'bool'>; True in <class 'bool'>
+ZZ[x]/(x^2+2), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x+3), (x^2+1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x+3), (x^4-1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x+3), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x+3), (x+3): -5 in Quo t over Integer Ring with modulus x + 3; -1 in Quo t over Integer Ring with modulus x + 3; 6 in Quo t over Integer Ring with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+QQ[x]/(x^2+1), (x^2+1): 2*t + 1 in Quo t over Rational Field with modulus x^2 + 1; -1 in Quo t over Rational Field with modulus x^2 + 1; t - 1 in Quo t over Rational Field with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+QQ[x]/(x^2+1), (x^4-1): 2*t + 1 in Quo t over Rational Field with modulus x^2 + 1; -1 in Quo t over Rational Field with modulus x^2 + 1; t - 1 in Quo t over Rational Field with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+QQ[x]/(x^2+1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^2+1), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^4-1), (x^2+1): 2*u + 1 in Quo u over Rational Field with modulus x^2 + 1; -1 in Quo u over Rational Field with modulus x^2 + 1; u - 1 in Quo u over Rational Field with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+QQ[x]/(x^4-1), (x^4-1): 2*t + 1 in Quo t over Rational Field with modulus x^4 - 1; -1 in Quo t over Rational Field with modulus x^4 - 1; t^2 + t in Quo t over Rational Field with modulus x^4 - 1; False in <class 'bool'>; True in <class 'bool'>
+QQ[x]/(x^4-1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^4-1), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^2+2), (x^2+1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^2+2), (x^4-1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^2+2), (x^2+2): 2*t + 1 in Quo t over Rational Field with modulus x^2 + 2; -1 in Quo t over Rational Field with modulus x^2 + 2; t - 2 in Quo t over Rational Field with modulus x^2 + 2; False in <class 'bool'>; True in <class 'bool'>
+QQ[x]/(x^2+2), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x+3), (x^2+1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x+3), (x^4-1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x+3), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x+3), (x+3): -5 in Quo t over Rational Field with modulus x + 3; -1 in Quo t over Rational Field with modulus x + 3; 6 in Quo t over Rational Field with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x^2+1), (x^2+1): 2*t + 1 in Quo t over Finite Field of size 5 with modulus x^2 + 1; 4 in Quo t over Finite Field of size 5 with modulus x^2 + 1; t + 4 in Quo t over Finite Field of size 5 with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x^2+1), (x^4-1): 2*t + 1 in Quo t over Finite Field of size 5 with modulus x^2 + 1; 4 in Quo t over Finite Field of size 5 with modulus x^2 + 1; t + 4 in Quo t over Finite Field of size 5 with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x^2+1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x^2+1), (x+3): 0 in Quo u over Finite Field of size 5 with modulus x + 3; 4 in Quo u over Finite Field of size 5 with modulus x + 3; 1 in Quo u over Finite Field of size 5 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x^4-1), (x^2+1): 2*u + 1 in Quo u over Finite Field of size 5 with modulus x^2 + 1; 4 in Quo u over Finite Field of size 5 with modulus x^2 + 1; u + 4 in Quo u over Finite Field of size 5 with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x^4-1), (x^4-1): 2*t + 1 in Quo t over Finite Field of size 5 with modulus x^4 + 4; 4 in Quo t over Finite Field of size 5 with modulus x^4 + 4; t^2 + t in Quo t over Finite Field of size 5 with modulus x^4 + 4; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x^4-1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x^4-1), (x+3): 0 in Quo u over Finite Field of size 5 with modulus x + 3; 4 in Quo u over Finite Field of size 5 with modulus x + 3; 1 in Quo u over Finite Field of size 5 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x^2+2), (x^2+1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x^2+2), (x^4-1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x^2+2), (x^2+2): 2*t + 1 in Quo t over Finite Field of size 5 with modulus x^2 + 2; 4 in Quo t over Finite Field of size 5 with modulus x^2 + 2; t + 3 in Quo t over Finite Field of size 5 with modulus x^2 + 2; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x^2+2), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x+3), (x^2+1): 0 in Quo t over Finite Field of size 5 with modulus x + 3; 4 in Quo t over Finite Field of size 5 with modulus x + 3; 1 in Quo t over Finite Field of size 5 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x+3), (x^4-1): 0 in Quo t over Finite Field of size 5 with modulus x + 3; 4 in Quo t over Finite Field of size 5 with modulus x + 3; 1 in Quo t over Finite Field of size 5 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(5)[x]/(x+3), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x+3), (x+3): 0 in Quo t over Finite Field of size 5 with modulus x + 3; 4 in Quo t over Finite Field of size 5 with modulus x + 3; 1 in Quo t over Finite Field of size 5 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x^2+1), (x^2+1): 2*t + 1 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 1; 4 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 1; t + 4 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x^2+1), (x^4-1): 2*t + 1 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 1; 4 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 1; t + 4 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x^2+1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(25)[x]/(x^2+1), (x+3): 0 in Quo u over Finite Field in b of size 5^2 with modulus x + 3; 4 in Quo u over Finite Field in b of size 5^2 with modulus x + 3; 1 in Quo u over Finite Field in b of size 5^2 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x^4-1), (x^2+1): 2*u + 1 in Quo u over Finite Field in b of size 5^2 with modulus x^2 + 1; 4 in Quo u over Finite Field in b of size 5^2 with modulus x^2 + 1; u + 4 in Quo u over Finite Field in b of size 5^2 with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x^4-1), (x^4-1): 2*t + 1 in Quo t over Finite Field in b of size 5^2 with modulus x^4 + 4; 4 in Quo t over Finite Field in b of size 5^2 with modulus x^4 + 4; t^2 + t in Quo t over Finite Field in b of size 5^2 with modulus x^4 + 4; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x^4-1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(25)[x]/(x^4-1), (x+3): 0 in Quo u over Finite Field in b of size 5^2 with modulus x + 3; 4 in Quo u over Finite Field in b of size 5^2 with modulus x + 3; 1 in Quo u over Finite Field in b of size 5^2 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x^2+2), (x^2+1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(25)[x]/(x^2+2), (x^4-1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(25)[x]/(x^2+2), (x^2+2): 2*t + 1 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 2; 4 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 2; t + 3 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 2; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x^2+2), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(25)[x]/(x+3), (x^2+1): 0 in Quo t over Finite Field in b of size 5^2 with modulus x + 3; 4 in Quo t over Finite Field in b of size 5^2 with modulus x + 3; 1 in Quo t over Finite Field in b of size 5^2 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x+3), (x^4-1): 0 in Quo t over Finite Field in b of size 5^2 with modulus x + 3; 4 in Quo t over Finite Field in b of size 5^2 with modulus x + 3; 1 in Quo t over Finite Field in b of size 5^2 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+GF(25)[x]/(x+3), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(25)[x]/(x+3), (x+3): 0 in Quo t over Finite Field in b of size 5^2 with modulus x + 3; 4 in Quo t over Finite Field in b of size 5^2 with modulus x + 3; 1 in Quo t over Finite Field in b of size 5^2 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x^2+1), (x^2+1): 2*t + 1 in Quo t over Ring of integers modulo 10 with modulus x^2 + 1; 9 in Quo t over Ring of integers modulo 10 with modulus x^2 + 1; t + 9 in Quo t over Ring of integers modulo 10 with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x^2+1), (x^4-1): 2*t + 1 in Quo t over Ring of integers modulo 10 with modulus x^2 + 1; 9 in Quo t over Ring of integers modulo 10 with modulus x^2 + 1; t + 9 in Quo t over Ring of integers modulo 10 with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x^2+1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Zmod(10)[x]/(x^2+1), (x+3): 5 in Quo u over Ring of integers modulo 10 with modulus x + 3; 9 in Quo u over Ring of integers modulo 10 with modulus x + 3; 6 in Quo u over Ring of integers modulo 10 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x^4-1), (x^2+1): 2*u + 1 in Quo u over Ring of integers modulo 10 with modulus x^2 + 1; 9 in Quo u over Ring of integers modulo 10 with modulus x^2 + 1; u + 9 in Quo u over Ring of integers modulo 10 with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x^4-1), (x^4-1): 2*t + 1 in Quo t over Ring of integers modulo 10 with modulus x^4 + 9; 9 in Quo t over Ring of integers modulo 10 with modulus x^4 + 9; t^2 + t in Quo t over Ring of integers modulo 10 with modulus x^4 + 9; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x^4-1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Zmod(10)[x]/(x^4-1), (x+3): 5 in Quo u over Ring of integers modulo 10 with modulus x + 3; 9 in Quo u over Ring of integers modulo 10 with modulus x + 3; 6 in Quo u over Ring of integers modulo 10 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x^2+2), (x^2+1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Zmod(10)[x]/(x^2+2), (x^4-1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Zmod(10)[x]/(x^2+2), (x^2+2): 2*t + 1 in Quo t over Ring of integers modulo 10 with modulus x^2 + 2; 9 in Quo t over Ring of integers modulo 10 with modulus x^2 + 2; t + 8 in Quo t over Ring of integers modulo 10 with modulus x^2 + 2; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x^2+2), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Zmod(10)[x]/(x+3), (x^2+1): 5 in Quo t over Ring of integers modulo 10 with modulus x + 3; 9 in Quo t over Ring of integers modulo 10 with modulus x + 3; 6 in Quo t over Ring of integers modulo 10 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x+3), (x^4-1): 5 in Quo t over Ring of integers modulo 10 with modulus x + 3; 9 in Quo t over Ring of integers modulo 10 with modulus x + 3; 6 in Quo t over Ring of integers modulo 10 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+Zmod(10)[x]/(x+3), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Zmod(10)[x]/(x+3), (x+3): 5 in Quo t over Ring of integers modulo 10 with modulus x + 3; 9 in Quo t over Ring of integers modulo 10 with modulus x + 3; 6 in Quo t over Ring of integers modulo 10 with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+QQbar[x]/(x^2+1), (x^2+1): 2*t + 1 in Quo t over Algebraic Field with modulus x^2 + 1; -1 in Quo t over Algebraic Field with modulus x^2 + 1; t - 1 in Quo t over Algebraic Field with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+QQbar[x]/(x^2+1), (x^4-1): 2*t + 1 in Quo t over Algebraic Field with modulus x^2 + 1; -1 in Quo t over Algebraic Field with modulus x^2 + 1; t - 1 in Quo t over Algebraic Field with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+QQbar[x]/(x^2+1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x^2+1), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x^4-1), (x^2+1): 2*u + 1 in Quo u over Algebraic Field with modulus x^2 + 1; -1 in Quo u over Algebraic Field with modulus x^2 + 1; u - 1 in Quo u over Algebraic Field with modulus x^2 + 1; False in <class 'bool'>; True in <class 'bool'>
+QQbar[x]/(x^4-1), (x^4-1): 2*t + 1 in Quo t over Algebraic Field with modulus x^4 - 1; -1 in Quo t over Algebraic Field with modulus x^4 - 1; t^2 + t in Quo t over Algebraic Field with modulus x^4 - 1; False in <class 'bool'>; True in <class 'bool'>
+QQbar[x]/(x^4-1), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x^4-1), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x^2+2), (x^2+1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x^2+2), (x^4-1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x^2+2), (x^2+2): 2*t + 1 in Quo t over Algebraic Field with modulus x^2 + 2; -1 in Quo t over Algebraic Field with modulus x^2 + 2; t - 2 in Quo t over Algebraic Field with modulus x^2 + 2; False in <class 'bool'>; True in <class 'bool'>
+QQbar[x]/(x^2+2), (x+3): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x+3), (x^2+1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x+3), (x^4-1): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x+3), (x^2+2): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQbar[x]/(x+3), (x+3): -5 in Quo t over Algebraic Field with modulus x + 3; -1 in Quo t over Algebraic Field with modulus x + 3; 6 in Quo t over Algebraic Field with modulus x + 3; False in <class 'bool'>; True in <class 'bool'>
+QQ, ZZ: 2*t in Quo t over Rational Field with modulus x^2 + 1; -1 in Quo t over Rational Field with modulus x^2 + 1; -1 in Quo t over Rational Field with modulus x^2 + 1; True in <class 'bool'>; True in <class 'bool'>; False in <class 'bool'>
+GF(5), ZZ: 2*t in Quo t over Finite Field of size 5 with modulus x^2 + 1; 4 in Quo t over Finite Field of size 5 with modulus x^2 + 1; 4 in Quo t over Finite Field of size 5 with modulus x^2 + 1; True in <class 'bool'>; True in <class 'bool'>; False in <class 'bool'>
+GF(25), GF(5): 2*t in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 1; 4 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 1; 4 in Quo t over Finite Field in b of size 5^2 with modulus x^2 + 1; True in <class 'bool'>; True in <class 'bool'>; False in <class 'bool'>
+GF(5), Zmod(10): 2*t in Quo t over Finite Field of size 5 with modulus x^2 + 1; 4 in Quo t over Finite Field of size 5 with modulus x^2 + 1; 4 in Quo t over Finite Field of size 5 with modulus x^2 + 1; True in <class 'bool'>; True in <class 'bool'>; False in <class 'bool'>
+GF(7), GF(5): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>; False in <class 'bool'>
+QQ, GF(5): TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>; False in <class 'bool'>
+True 1 False
+ZZ[x]/(x^2+1), Frac x: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x^2+1), Frac 1: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x^2+1), Frac ZZ x: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+ZZ[x]/(x^2+1), Frac GF(5) x: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^2+1), Frac x: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^2+1), Frac 1: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^2+1), Frac ZZ x: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+QQ[x]/(x^2+1), Frac GF(5) x: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x^2+1), Frac x: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x^2+1), Frac 1: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x^2+1), Frac ZZ x: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+GF(5)[x]/(x^2+1), Frac GF(5) x: TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+# fractions over AA and QQbar
+Frac AA, Frac AA: 2 in Fraction Field of Pol x over Algebraic Real Field; 2 in Fraction Field of Pol x over Algebraic Real Field; 0 in Fraction Field of Pol x over Algebraic Real Field; 1 in Fraction Field of Pol x over Algebraic Real Field; 1 in Fraction Field of Pol x over Algebraic Real Field; True in <class 'bool'>; True in <class 'bool'>
+Frac AA, Frac QQbar: 2 in Fraction Field of Pol x over Algebraic Field; 2 in Fraction Field of Pol x over Algebraic Field; 0 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; True in <class 'bool'>; True in <class 'bool'>
+Frac AA, AA x: x + 1 in Fraction Field of Pol x over Algebraic Real Field; x + 1 in Fraction Field of Pol x over Algebraic Real Field; -x + 1 in Fraction Field of Pol x over Algebraic Real Field; x in Fraction Field of Pol x over Algebraic Real Field; x in Fraction Field of Pol x over Algebraic Real Field; False in <class 'bool'>; False in <class 'bool'>
+Frac AA, QQbar x: x + 1 in Fraction Field of Pol x over Algebraic Field; x + 1 in Fraction Field of Pol x over Algebraic Field; -x + 1 in Fraction Field of Pol x over Algebraic Field; x in Fraction Field of Pol x over Algebraic Field; x in Fraction Field of Pol x over Algebraic Field; False in <class 'bool'>; False in <class 'bool'>
+Frac AA, AA(1): 2 in Fraction Field of Pol x over Algebraic Real Field; 2 in Fraction Field of Pol x over Algebraic Real Field; 0 in Fraction Field of Pol x over Algebraic Real Field; 1 in Fraction Field of Pol x over Algebraic Real Field; 1 in Fraction Field of Pol x over Algebraic Real Field; True in <class 'bool'>; True in <class 'bool'>
+Frac AA, QQbar(1): 2 in Fraction Field of Pol x over Algebraic Field; 2 in Fraction Field of Pol x over Algebraic Field; 0 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; True in <class 'bool'>; True in <class 'bool'>
+Frac AA, QQbar(I): I + 1 in Fraction Field of Pol x over Algebraic Field; I + 1 in Fraction Field of Pol x over Algebraic Field; -I + 1 in Fraction Field of Pol x over Algebraic Field; I in Fraction Field of Pol x over Algebraic Field; I in Fraction Field of Pol x over Algebraic Field; False in <class 'bool'>; False in <class 'bool'>
+Frac AA, Frac QQ: 2 in Fraction Field of Pol x over Algebraic Real Field; 2 in Fraction Field of Pol x over Algebraic Real Field; 0 in Fraction Field of Pol x over Algebraic Real Field; 1 in Fraction Field of Pol x over Algebraic Real Field; 1 in Fraction Field of Pol x over Algebraic Real Field; True in <class 'bool'>; True in <class 'bool'>
+Frac AA, QQ x: x + 1 in Fraction Field of Pol x over Algebraic Real Field; x + 1 in Fraction Field of Pol x over Algebraic Real Field; -x + 1 in Fraction Field of Pol x over Algebraic Real Field; x in Fraction Field of Pol x over Algebraic Real Field; x in Fraction Field of Pol x over Algebraic Real Field; False in <class 'bool'>; False in <class 'bool'>
+Frac AA, Frac ZZ: (x + 1)/x in Fraction Field of Pol x over Algebraic Real Field; (x + 1)/x in Fraction Field of Pol x over Algebraic Real Field; (x - 1)/x in Fraction Field of Pol x over Algebraic Real Field; 1/x in Fraction Field of Pol x over Algebraic Real Field; 1/x in Fraction Field of Pol x over Algebraic Real Field; False in <class 'bool'>; False in <class 'bool'>
+Frac AA, Frac GF(5): TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Frac AA, GF(5) 1: TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Frac AA, GF(5)(1): TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Frac AA, Frac GF(25): TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Frac QQbar, Frac AA: 2 in Fraction Field of Pol x over Algebraic Field; 2 in Fraction Field of Pol x over Algebraic Field; 0 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; True in <class 'bool'>; True in <class 'bool'>
+Frac QQbar, Frac QQbar: 2 in Fraction Field of Pol x over Algebraic Field; 2 in Fraction Field of Pol x over Algebraic Field; 0 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; True in <class 'bool'>; True in <class 'bool'>
+Frac QQbar, AA x: x + 1 in Fraction Field of Pol x over Algebraic Field; x + 1 in Fraction Field of Pol x over Algebraic Field; -x + 1 in Fraction Field of Pol x over Algebraic Field; x in Fraction Field of Pol x over Algebraic Field; x in Fraction Field of Pol x over Algebraic Field; False in <class 'bool'>; False in <class 'bool'>
+Frac QQbar, QQbar x: x + 1 in Fraction Field of Pol x over Algebraic Field; x + 1 in Fraction Field of Pol x over Algebraic Field; -x + 1 in Fraction Field of Pol x over Algebraic Field; x in Fraction Field of Pol x over Algebraic Field; x in Fraction Field of Pol x over Algebraic Field; False in <class 'bool'>; False in <class 'bool'>
+Frac QQbar, AA(1): 2 in Fraction Field of Pol x over Algebraic Field; 2 in Fraction Field of Pol x over Algebraic Field; 0 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; True in <class 'bool'>; True in <class 'bool'>
+Frac QQbar, QQbar(1): 2 in Fraction Field of Pol x over Algebraic Field; 2 in Fraction Field of Pol x over Algebraic Field; 0 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; True in <class 'bool'>; True in <class 'bool'>
+Frac QQbar, QQbar(I): I + 1 in Fraction Field of Pol x over Algebraic Field; I + 1 in Fraction Field of Pol x over Algebraic Field; -I + 1 in Fraction Field of Pol x over Algebraic Field; I in Fraction Field of Pol x over Algebraic Field; I in Fraction Field of Pol x over Algebraic Field; False in <class 'bool'>; False in <class 'bool'>
+Frac QQbar, Frac QQ: 2 in Fraction Field of Pol x over Algebraic Field; 2 in Fraction Field of Pol x over Algebraic Field; 0 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; 1 in Fraction Field of Pol x over Algebraic Field; True in <class 'bool'>; True in <class 'bool'>
+Frac QQbar, QQ x: x + 1 in Fraction Field of Pol x over Algebraic Field; x + 1 in Fraction Field of Pol x over Algebraic Field; -x + 1 in Fraction Field of Pol x over Algebraic Field; x in Fraction Field of Pol x over Algebraic Field; x in Fraction Field of Pol x over Algebraic Field; False in <class 'bool'>; False in <class 'bool'>
+Frac QQbar, Frac ZZ: (x + 1)/x in Fraction Field of Pol x over Algebraic Field; (x + 1)/x in Fraction Field of Pol x over Algebraic Field; (x - 1)/x in Fraction Field of Pol x over Algebraic Field; 1/x in Fraction Field of Pol x over Algebraic Field; 1/x in Fraction Field of Pol x over Algebraic Field; False in <class 'bool'>; False in <class 'bool'>
+Frac QQbar, Frac GF(5): TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Frac QQbar, GF(5) 1: TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Frac QQbar, GF(5)(1): TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+Frac QQbar, Frac GF(25): TypeError; TypeError; TypeError; TypeError; TypeError; False in <class 'bool'>; False in <class 'bool'>
+# fractions and quotient rings with inexact numbers: ==, converted first
+K RR 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+K RR 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+K RR -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+K RR 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+K CC 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+K CC 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+K CC -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+K CC 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+K RDF 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+K RDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+K RDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+K RDF 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+K CDF 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+K CDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+K CDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+K CDF 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+K R100 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+K R100 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+K R100 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+K R100 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+K C24 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+K C24 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+K C24 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+K C24 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+K py: (True, True, True, True, False, False, False, True, False)
+Ki RR 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki RR 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+Ki RR -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki RR 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki CC 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki CC 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+Ki CC -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki CC 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki RDF 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki RDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+Ki RDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki RDF 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki CDF 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki CDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+Ki CDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki CDF 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki R100 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki R100 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+Ki R100 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki R100 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki C24 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki C24 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+Ki C24 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki C24 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+Ki py: (True, True, True, True, False, False, False, True, False)
+C5 RR 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 RR 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+C5 RR -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 RR 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 CC 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 CC 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+C5 CC -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 CC 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 RDF 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 RDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+C5 RDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 RDF 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 CDF 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 CDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+C5 CDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 CDF 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 R100 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 R100 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+C5 R100 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 R100 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 C24 1/3: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 C24 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+C5 C24 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 C24 5/7: (True, True, False, True, True, False, False, True, False, True, False, False)
+C5 py: (True, True, True, True, False, False, False, True, False)
+N RR 1/3: (False, False, False, False, False, False, False, False, False, False, False, True)
+N RR 0: (False, False, False, False, False, False, False, False, False, False, False, True)
+N RR -2: (False, False, False, False, False, False, False, False, False, False, False, True)
+N RR 5/7: (False, False, False, False, False, False, False, False, False, False, False, True)
+N CC 1/3: (False, False, False, False, False, False, False, False, False, False, False, True)
+N CC 0: (False, False, False, False, False, False, False, False, False, False, False, True)
+N CC -2: (False, False, False, False, False, False, False, False, False, False, False, True)
+N CC 5/7: (False, False, False, False, False, False, False, False, False, False, False, True)
+N RDF 1/3: (False, False, False, False, False, False, False, False, False, False, False, True)
+N RDF 0: (False, False, False, False, False, False, False, False, False, False, False, True)
+N RDF -2: (False, False, False, False, False, False, False, False, False, False, False, True)
+N RDF 5/7: (False, False, False, False, False, False, False, False, False, False, False, True)
+N CDF 1/3: (False, False, False, False, False, False, False, False, False, False, False, True)
+N CDF 0: (False, False, False, False, False, False, False, False, False, False, False, True)
+N CDF -2: (False, False, False, False, False, False, False, False, False, False, False, True)
+N CDF 5/7: (False, False, False, False, False, False, False, False, False, False, False, True)
+N R100 1/3: (False, False, False, False, False, False, False, False, False, False, False, True)
+N R100 0: (False, False, False, False, False, False, False, False, False, False, False, True)
+N R100 -2: (False, False, False, False, False, False, False, False, False, False, False, True)
+N R100 5/7: (False, False, False, False, False, False, False, False, False, False, False, True)
+N C24 1/3: (False, False, False, False, False, False, False, False, False, False, False, True)
+N C24 0: (False, False, False, False, False, False, False, False, False, False, False, True)
+N C24 -2: (False, False, False, False, False, False, False, False, False, False, False, True)
+N C24 5/7: (False, False, False, False, False, False, False, False, False, False, False, True)
+N py: (False, False, False, False, False, False, False, True, False)
+AA RR 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+AA RR -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+AA CC 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+AA CC -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+AA RDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+AA RDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+AA CDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+AA CDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+AA R100 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+AA R100 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+AA C24 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+AA C24 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+AA py: (True, True, True, True, False, False, False, True, False)
+QQbar RR 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+QQbar RR -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+QQbar CC 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+QQbar CC -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+QQbar RDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+QQbar RDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+QQbar CDF 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+QQbar CDF -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+QQbar R100 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+QQbar R100 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+QQbar C24 0: (True, True, False, True, True, False, True, True, True, True, False, False)
+QQbar C24 -2: (True, True, False, True, True, False, False, True, False, True, False, False)
+QQbar py: (True, True, True, True, False, False, False, True, False)
+q QQ x2+1 RR 1/3: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1 RR 5/7: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1 RR 2: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1 CC 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 CC 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 CC 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 RDF 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 RDF 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 RDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 CDF 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 CDF 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 CDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 R100 1/3: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1 R100 5/7: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1 R100 2: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1 C24 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 C24 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1 C24 2: (True, True, True, False, True, True, True, True, True, False, False)
+q py QQ x2+1: (True, True, True, False, False, True)
+q QQ x3-2 RR 1/3: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x3-2 RR 5/7: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x3-2 RR 2: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x3-2 CC 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 CC 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 CC 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 RDF 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 RDF 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 RDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 CDF 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 CDF 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 CDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 R100 1/3: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x3-2 R100 5/7: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x3-2 R100 2: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x3-2 C24 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x3-2 C24 5/7: (True, True, True, False, True, True, True, False, False, False, False)
+q QQ x3-2 C24 2: (True, True, True, False, True, True, True, True, True, False, False)
+q py QQ x3-2: (True, True, True, False, False, True)
+q QQ x2+1/3 RR 1/3: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1/3 RR 5/7: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1/3 RR 2: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1/3 CC 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 CC 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 CC 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 RDF 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 RDF 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 RDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 CDF 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 CDF 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 CDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 R100 1/3: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1/3 R100 5/7: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1/3 R100 2: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2+1/3 C24 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 C24 5/7: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2+1/3 C24 2: (True, True, True, False, True, True, True, True, True, False, False)
+q py QQ x2+1/3: (True, True, True, False, False, True)
+q QQ x2-2/7x+5/3 RR 1/3: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2-2/7x+5/3 RR 5/7: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2-2/7x+5/3 RR 2: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2-2/7x+5/3 CC 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2-2/7x+5/3 CC 5/7: (True, True, True, False, True, True, True, False, False, False, False)
+q QQ x2-2/7x+5/3 CC 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2-2/7x+5/3 RDF 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2-2/7x+5/3 RDF 5/7: (True, True, True, False, True, True, True, False, False, False, False)
+q QQ x2-2/7x+5/3 RDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2-2/7x+5/3 CDF 1/3: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2-2/7x+5/3 CDF 5/7: (True, True, True, False, True, True, True, False, False, False, False)
+q QQ x2-2/7x+5/3 CDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q QQ x2-2/7x+5/3 R100 1/3: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2-2/7x+5/3 R100 5/7: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2-2/7x+5/3 R100 2: (False, False, False, False, False, False, False, False, False, True, False)
+q QQ x2-2/7x+5/3 C24 1/3: (True, True, True, False, True, True, True, False, False, False, False)
+q QQ x2-2/7x+5/3 C24 5/7: (True, True, True, False, True, True, True, False, False, False, False)
+q QQ x2-2/7x+5/3 C24 2: (True, True, True, False, True, True, True, True, True, False, False)
+q py QQ x2-2/7x+5/3: (True, True, True, False, False, True)
+q py third: [(True, True), (True, True), (True, True)]
+q ZZ x2+1 RR 2: (False, False, False, False, False, False, False, False, False, True, False)
+q ZZ x2+1 RR 0: (False, False, False, False, False, False, False, False, False, True, False)
+q ZZ x2+1 CC 2: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x2+1 CC 0: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x2+1 RDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x2+1 RDF 0: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x2+1 CDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x2+1 CDF 0: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x2+1 R100 2: (False, False, False, False, False, False, False, False, False, True, False)
+q ZZ x2+1 R100 0: (False, False, False, False, False, False, False, False, False, True, False)
+q ZZ x2+1 C24 2: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x2+1 C24 0: (True, True, True, False, True, True, True, True, True, False, False)
+q py ZZ x2+1: (True, True, True, False, False, True)
+q ZZ x3-2 RR 2: (False, False, False, False, False, False, False, False, False, True, False)
+q ZZ x3-2 RR 0: (False, False, False, False, False, False, False, False, False, True, False)
+q ZZ x3-2 CC 2: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x3-2 CC 0: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x3-2 RDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x3-2 RDF 0: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x3-2 CDF 2: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x3-2 CDF 0: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x3-2 R100 2: (False, False, False, False, False, False, False, False, False, True, False)
+q ZZ x3-2 R100 0: (False, False, False, False, False, False, False, False, False, True, False)
+q ZZ x3-2 C24 2: (True, True, True, False, True, True, True, True, True, False, False)
+q ZZ x3-2 C24 0: (True, True, True, False, True, True, True, True, True, False, False)
+q py ZZ x3-2: (True, True, True, False, False, True)
+# fractions over a number field and over its relative extension
+L + w: ((w + 1)*x + 2*w + 1)/(x + 2) [FL]
+w + L: ((w + 1)*x + 2*w + 1)/(x + 2) [FL]
+L - w: ((-w + 1)*x - 2*w + 1)/(x + 2) [FL]
+w - L: ((w - 1)*x + 2*w - 1)/(x + 2) [FL]
+L * w: (w*x + w)/(x + 2) [FL]
+w * L: (w*x + w)/(x + 2) [FL]
+L == w: False [True]
+w == L: False [True]
+L + K x: (x^2 + 3*x + 1)/(x + 2) [FL]
+K x + L: (x^2 + 3*x + 1)/(x + 2) [FL]
+L - K x: (-x^2 - x + 1)/(x + 2) [FL]
+K x - L: (x^2 + x - 1)/(x + 2) [FL]
+L * K x: (x^2 + x)/(x + 2) [FL]
+K x * L: (x^2 + x)/(x + 2) [FL]
+L == K x: False [True]
+K x == L: False [True]
+L + w x: (w*x^2 + (2*w + 1)*x + 1)/(x + 2) [FL]
+w x + L: (w*x^2 + (2*w + 1)*x + 1)/(x + 2) [FL]
+L - w x: (-w*x^2 + (-2*w + 1)*x + 1)/(x + 2) [FL]
+w x - L: (w*x^2 + (2*w - 1)*x - 1)/(x + 2) [FL]
+L * w x: (w*x^2 + w*x)/(x + 2) [FL]
+w x * L: (w*x^2 + w*x)/(x + 2) [FL]
+L == w x: False [True]
+w x == L: False [True]
+L + 1/x: (x^2 + 2*x + 2)/(x^2 + 2*x) [FL]
+1/x + L: (x^2 + 2*x + 2)/(x^2 + 2*x) [FL]
+L - 1/x: (x^2 - 2)/(x^2 + 2*x) [FL]
+1/x - L: (-x^2 + 2)/(x^2 + 2*x) [FL]
+L * 1/x: (x + 1)/(x^2 + 2*x) [FL]
+1/x * L: (x + 1)/(x^2 + 2*x) [FL]
+L == 1/x: False [True]
+1/x == L: False [True]
+L + w/x: (x^2 + (w + 1)*x + 2*w)/(x^2 + 2*x) [FL]
+w/x + L: (x^2 + (w + 1)*x + 2*w)/(x^2 + 2*x) [FL]
+L - w/x: (x^2 + (-w + 1)*x - 2*w)/(x^2 + 2*x) [FL]
+w/x - L: (-x^2 + (w - 1)*x + 2*w)/(x^2 + 2*x) [FL]
+L * w/x: (w*x + w)/(x^2 + 2*x) [FL]
+w/x * L: (w*x + w)/(x^2 + 2*x) [FL]
+L == w/x: False [True]
+w/x == L: False [True]
+L + v: ((v + 1)*x + 2*v + 1)/(x + 2) [FL]
+v + L: ((v + 1)*x + 2*v + 1)/(x + 2) [FL]
+L - v: ((-v + 1)*x - 2*v + 1)/(x + 2) [FL]
+v - L: ((v - 1)*x + 2*v - 1)/(x + 2) [FL]
+L * v: (v*x + v)/(x + 2) [FL]
+v * L: (v*x + v)/(x + 2) [FL]
+L == v: False [True]
+v == L: False [True]
+L + L x: (x^2 + 3*x + 1)/(x + 2) [FL]
+L x + L: (x^2 + 3*x + 1)/(x + 2) [FL]
+L - L x: (-x^2 - x + 1)/(x + 2) [FL]
+L x - L: (x^2 + x - 1)/(x + 2) [FL]
+L * L x: (x^2 + x)/(x + 2) [FL]
+L x * L: (x^2 + x)/(x + 2) [FL]
+L == L x: False [True]
+L x == L: False [True]
+L + v x: (v*x^2 + (2*v + 1)*x + 1)/(x + 2) [FL]
+v x + L: (v*x^2 + (2*v + 1)*x + 1)/(x + 2) [FL]
+L - v x: (-v*x^2 + (-2*v + 1)*x + 1)/(x + 2) [FL]
+v x - L: (v*x^2 + (2*v - 1)*x - 1)/(x + 2) [FL]
+L * v x: (v*x^2 + v*x)/(x + 2) [FL]
+v x * L: (v*x^2 + v*x)/(x + 2) [FL]
+L == v x: False [True]
+v x == L: False [True]
+L + v/x: (x^2 + (v + 1)*x + 2*v)/(x^2 + 2*x) [FL]
+v/x + L: (x^2 + (v + 1)*x + 2*v)/(x^2 + 2*x) [FL]
+L - v/x: (x^2 + (-v + 1)*x - 2*v)/(x^2 + 2*x) [FL]
+v/x - L: (-x^2 + (v - 1)*x + 2*v)/(x^2 + 2*x) [FL]
+L * v/x: (v*x + v)/(x^2 + 2*x) [FL]
+v/x * L: (v*x + v)/(x^2 + 2*x) [FL]
+L == v/x: False [True]
+v/x == L: False [True]
+vL + w: ((v + w)*x + 2*w + 1)/(x + 2) [FL]
+w + vL: ((v + w)*x + 2*w + 1)/(x + 2) [FL]
+vL - w: ((v - w)*x - 2*w + 1)/(x + 2) [FL]
+w - vL: ((-v + w)*x + 2*w - 1)/(x + 2) [FL]
+vL * w: (w*v*x + w)/(x + 2) [FL]
+w * vL: (w*v*x + w)/(x + 2) [FL]
+vL == w: False [True]
+w == vL: False [True]
+vL + K x: (x^2 + (v + 2)*x + 1)/(x + 2) [FL]
+K x + vL: (x^2 + (v + 2)*x + 1)/(x + 2) [FL]
+vL - K x: (-x^2 + (v - 2)*x + 1)/(x + 2) [FL]
+K x - vL: (x^2 + (-v + 2)*x - 1)/(x + 2) [FL]
+vL * K x: (v*x^2 + x)/(x + 2) [FL]
+K x * vL: (v*x^2 + x)/(x + 2) [FL]
+vL == K x: False [True]
+K x == vL: False [True]
+vL + w x: (w*x^2 + (v + 2*w)*x + 1)/(x + 2) [FL]
+w x + vL: (w*x^2 + (v + 2*w)*x + 1)/(x + 2) [FL]
+vL - w x: (-w*x^2 + (v - 2*w)*x + 1)/(x + 2) [FL]
+w x - vL: (w*x^2 + (-v + 2*w)*x - 1)/(x + 2) [FL]
+vL * w x: (w*v*x^2 + w*x)/(x + 2) [FL]
+w x * vL: (w*v*x^2 + w*x)/(x + 2) [FL]
+vL == w x: False [True]
+w x == vL: False [True]
+vL + 1/x: (v*x^2 + 2*x + 2)/(x^2 + 2*x) [FL]
+1/x + vL: (v*x^2 + 2*x + 2)/(x^2 + 2*x) [FL]
+vL - 1/x: (v*x^2 - 2)/(x^2 + 2*x) [FL]
+1/x - vL: (-v*x^2 + 2)/(x^2 + 2*x) [FL]
+vL * 1/x: (v*x + 1)/(x^2 + 2*x) [FL]
+1/x * vL: (v*x + 1)/(x^2 + 2*x) [FL]
+vL == 1/x: False [True]
+1/x == vL: False [True]
+vL + w/x: (v*x^2 + (w + 1)*x + 2*w)/(x^2 + 2*x) [FL]
+w/x + vL: (v*x^2 + (w + 1)*x + 2*w)/(x^2 + 2*x) [FL]
+vL - w/x: (v*x^2 + (-w + 1)*x - 2*w)/(x^2 + 2*x) [FL]
+w/x - vL: (-v*x^2 + (w - 1)*x + 2*w)/(x^2 + 2*x) [FL]
+vL * w/x: (w*v*x + w)/(x^2 + 2*x) [FL]
+w/x * vL: (w*v*x + w)/(x^2 + 2*x) [FL]
+vL == w/x: False [True]
+w/x == vL: False [True]
+vL + v: (2*v*x + 2*v + 1)/(x + 2) [FL]
+v + vL: (2*v*x + 2*v + 1)/(x + 2) [FL]
+vL - v: (-2*v + 1)/(x + 2) [FL]
+v - vL: (2*v - 1)/(x + 2) [FL]
+vL * v: (3*x + v)/(x + 2) [FL]
+v * vL: (3*x + v)/(x + 2) [FL]
+vL == v: False [True]
+v == vL: False [True]
+vL + L x: (x^2 + (v + 2)*x + 1)/(x + 2) [FL]
+L x + vL: (x^2 + (v + 2)*x + 1)/(x + 2) [FL]
+vL - L x: (-x^2 + (v - 2)*x + 1)/(x + 2) [FL]
+L x - vL: (x^2 + (-v + 2)*x - 1)/(x + 2) [FL]
+vL * L x: (v*x^2 + x)/(x + 2) [FL]
+L x * vL: (v*x^2 + x)/(x + 2) [FL]
+vL == L x: False [True]
+L x == vL: False [True]
+vL + v x: (v*x^2 + 3*v*x + 1)/(x + 2) [FL]
+v x + vL: (v*x^2 + 3*v*x + 1)/(x + 2) [FL]
+vL - v x: (-v*x^2 - v*x + 1)/(x + 2) [FL]
+v x - vL: (v*x^2 + v*x - 1)/(x + 2) [FL]
+vL * v x: (3*x^2 + v*x)/(x + 2) [FL]
+v x * vL: (3*x^2 + v*x)/(x + 2) [FL]
+vL == v x: False [True]
+v x == vL: False [True]
+vL + v/x: (v*x^2 + (v + 1)*x + 2*v)/(x^2 + 2*x) [FL]
+v/x + vL: (v*x^2 + (v + 1)*x + 2*v)/(x^2 + 2*x) [FL]
+vL - v/x: (v*x^2 + (-v + 1)*x - 2*v)/(x^2 + 2*x) [FL]
+v/x - vL: (-v*x^2 + (v - 1)*x + 2*v)/(x^2 + 2*x) [FL]
+vL * v/x: (3*x + v)/(x^2 + 2*x) [FL]
+v/x * vL: (3*x + v)/(x^2 + 2*x) [FL]
+vL == v/x: False [True]
+v/x == vL: False [True]
+K + w: ((w + 1)*x + 2*w + 1)/(x + 2) [FK]
+w + K: ((w + 1)*x + 2*w + 1)/(x + 2) [FK]
+K - w: ((-w + 1)*x - 2*w + 1)/(x + 2) [FK]
+w - K: ((w - 1)*x + 2*w - 1)/(x + 2) [FK]
+K * w: (w*x + w)/(x + 2) [FK]
+w * K: (w*x + w)/(x + 2) [FK]
+K == w: False [True]
+w == K: False [True]
+K + K x: (x^2 + 3*x + 1)/(x + 2) [FK]
+K x + K: (x^2 + 3*x + 1)/(x + 2) [FK]
+K - K x: (-x^2 - x + 1)/(x + 2) [FK]
+K x - K: (x^2 + x - 1)/(x + 2) [FK]
+K * K x: (x^2 + x)/(x + 2) [FK]
+K x * K: (x^2 + x)/(x + 2) [FK]
+K == K x: False [True]
+K x == K: False [True]
+K + w x: (w*x^2 + (2*w + 1)*x + 1)/(x + 2) [FK]
+w x + K: (w*x^2 + (2*w + 1)*x + 1)/(x + 2) [FK]
+K - w x: (-w*x^2 + (-2*w + 1)*x + 1)/(x + 2) [FK]
+w x - K: (w*x^2 + (2*w - 1)*x - 1)/(x + 2) [FK]
+K * w x: (w*x^2 + w*x)/(x + 2) [FK]
+w x * K: (w*x^2 + w*x)/(x + 2) [FK]
+K == w x: False [True]
+w x == K: False [True]
+K + 1/x: (x^2 + 2*x + 2)/(x^2 + 2*x) [FK]
+1/x + K: (x^2 + 2*x + 2)/(x^2 + 2*x) [FK]
+K - 1/x: (x^2 - 2)/(x^2 + 2*x) [FK]
+1/x - K: (-x^2 + 2)/(x^2 + 2*x) [FK]
+K * 1/x: (x + 1)/(x^2 + 2*x) [FK]
+1/x * K: (x + 1)/(x^2 + 2*x) [FK]
+K == 1/x: False [True]
+1/x == K: False [True]
+K + w/x: (x^2 + (w + 1)*x + 2*w)/(x^2 + 2*x) [FK]
+w/x + K: (x^2 + (w + 1)*x + 2*w)/(x^2 + 2*x) [FK]
+K - w/x: (x^2 + (-w + 1)*x - 2*w)/(x^2 + 2*x) [FK]
+w/x - K: (-x^2 + (w - 1)*x + 2*w)/(x^2 + 2*x) [FK]
+K * w/x: (w*x + w)/(x^2 + 2*x) [FK]
+w/x * K: (w*x + w)/(x^2 + 2*x) [FK]
+K == w/x: False [True]
+w/x == K: False [True]
+K + v: TypeError
+v + K: TypeError
+K - v: TypeError
+v - K: TypeError
+K * v: TypeError
+v * K: TypeError
+K == v: False [True]
+v == K: False [True]
+K + L x: (x^2 + 3*x + 1)/(x + 2) [FL]
+L x + K: (x^2 + 3*x + 1)/(x + 2) [FL]
+K - L x: (-x^2 - x + 1)/(x + 2) [FL]
+L x - K: (x^2 + x - 1)/(x + 2) [FL]
+K * L x: (x^2 + x)/(x + 2) [FL]
+L x * K: (x^2 + x)/(x + 2) [FL]
+K == L x: False [True]
+L x == K: False [True]
+K + v x: (v*x^2 + (2*v + 1)*x + 1)/(x + 2) [FL]
+v x + K: (v*x^2 + (2*v + 1)*x + 1)/(x + 2) [FL]
+K - v x: (-v*x^2 + (-2*v + 1)*x + 1)/(x + 2) [FL]
+v x - K: (v*x^2 + (2*v - 1)*x - 1)/(x + 2) [FL]
+K * v x: (v*x^2 + v*x)/(x + 2) [FL]
+v x * K: (v*x^2 + v*x)/(x + 2) [FL]
+K == v x: False [True]
+v x == K: False [True]
+K + v/x: (x^2 + (v + 1)*x + 2*v)/(x^2 + 2*x) [FL]
+v/x + K: (x^2 + (v + 1)*x + 2*v)/(x^2 + 2*x) [FL]
+K - v/x: (x^2 + (-v + 1)*x - 2*v)/(x^2 + 2*x) [FL]
+v/x - K: (-x^2 + (v - 1)*x + 2*v)/(x^2 + 2*x) [FL]
+K * v/x: (v*x + v)/(x^2 + 2*x) [FL]
+v/x * K: (v*x + v)/(x^2 + 2*x) [FL]
+K == v/x: False [True]
+v/x == K: False [True]
+wK + w: (2*w*x + 2*w + 1)/(x + 2) [FK]
+w + wK: (2*w*x + 2*w + 1)/(x + 2) [FK]
+wK - w: (-2*w + 1)/(x + 2) [FK]
+w - wK: (2*w - 1)/(x + 2) [FK]
+wK * w: (2*x + w)/(x + 2) [FK]
+w * wK: (2*x + w)/(x + 2) [FK]
+wK == w: False [True]
+w == wK: False [True]
+wK + K x: (x^2 + (w + 2)*x + 1)/(x + 2) [FK]
+K x + wK: (x^2 + (w + 2)*x + 1)/(x + 2) [FK]
+wK - K x: (-x^2 + (w - 2)*x + 1)/(x + 2) [FK]
+K x - wK: (x^2 + (-w + 2)*x - 1)/(x + 2) [FK]
+wK * K x: (w*x^2 + x)/(x + 2) [FK]
+K x * wK: (w*x^2 + x)/(x + 2) [FK]
+wK == K x: False [True]
+K x == wK: False [True]
+wK + w x: (w*x^2 + 3*w*x + 1)/(x + 2) [FK]
+w x + wK: (w*x^2 + 3*w*x + 1)/(x + 2) [FK]
+wK - w x: (-w*x^2 - w*x + 1)/(x + 2) [FK]
+w x - wK: (w*x^2 + w*x - 1)/(x + 2) [FK]
+wK * w x: (2*x^2 + w*x)/(x + 2) [FK]
+w x * wK: (2*x^2 + w*x)/(x + 2) [FK]
+wK == w x: False [True]
+w x == wK: False [True]
+wK + 1/x: (w*x^2 + 2*x + 2)/(x^2 + 2*x) [FK]
+1/x + wK: (w*x^2 + 2*x + 2)/(x^2 + 2*x) [FK]
+wK - 1/x: (w*x^2 - 2)/(x^2 + 2*x) [FK]
+1/x - wK: (-w*x^2 + 2)/(x^2 + 2*x) [FK]
+wK * 1/x: (w*x + 1)/(x^2 + 2*x) [FK]
+1/x * wK: (w*x + 1)/(x^2 + 2*x) [FK]
+wK == 1/x: False [True]
+1/x == wK: False [True]
+wK + w/x: (w*x^2 + (w + 1)*x + 2*w)/(x^2 + 2*x) [FK]
+w/x + wK: (w*x^2 + (w + 1)*x + 2*w)/(x^2 + 2*x) [FK]
+wK - w/x: (w*x^2 + (-w + 1)*x - 2*w)/(x^2 + 2*x) [FK]
+w/x - wK: (-w*x^2 + (w - 1)*x + 2*w)/(x^2 + 2*x) [FK]
+wK * w/x: (2*x + w)/(x^2 + 2*x) [FK]
+w/x * wK: (2*x + w)/(x^2 + 2*x) [FK]
+wK == w/x: False [True]
+w/x == wK: False [True]
+wK + v: TypeError
+v + wK: TypeError
+wK - v: TypeError
+v - wK: TypeError
+wK * v: TypeError
+v * wK: TypeError
+wK == v: False [True]
+v == wK: False [True]
+wK + L x: (x^2 + (w + 2)*x + 1)/(x + 2) [FL]
+L x + wK: (x^2 + (w + 2)*x + 1)/(x + 2) [FL]
+wK - L x: (-x^2 + (w - 2)*x + 1)/(x + 2) [FL]
+L x - wK: (x^2 + (-w + 2)*x - 1)/(x + 2) [FL]
+wK * L x: (w*x^2 + x)/(x + 2) [FL]
+L x * wK: (w*x^2 + x)/(x + 2) [FL]
+wK == L x: False [True]
+L x == wK: False [True]
+wK + v x: (v*x^2 + (2*v + w)*x + 1)/(x + 2) [FL]
+v x + wK: (v*x^2 + (2*v + w)*x + 1)/(x + 2) [FL]
+wK - v x: (-v*x^2 + (-2*v + w)*x + 1)/(x + 2) [FL]
+v x - wK: (v*x^2 + (2*v - w)*x - 1)/(x + 2) [FL]
+wK * v x: (w*v*x^2 + v*x)/(x + 2) [FL]
+v x * wK: (w*v*x^2 + v*x)/(x + 2) [FL]
+wK == v x: False [True]
+v x == wK: False [True]
+wK + v/x: (w*x^2 + (v + 1)*x + 2*v)/(x^2 + 2*x) [FL]
+v/x + wK: (w*x^2 + (v + 1)*x + 2*v)/(x^2 + 2*x) [FL]
+wK - v/x: (w*x^2 + (-v + 1)*x - 2*v)/(x^2 + 2*x) [FL]
+v/x - wK: (-w*x^2 + (v - 1)*x + 2*v)/(x^2 + 2*x) [FL]
+wK * v/x: (w*v*x + v)/(x^2 + 2*x) [FL]
+v/x * wK: (w*v*x + v)/(x^2 + 2*x) [FL]
+wK == v/x: False [True]
+v/x == wK: False [True]

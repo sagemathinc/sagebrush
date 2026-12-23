@@ -407,6 +407,12 @@ Frac(QQ[x]) and a number field K do have one, Frac(K[x]), and Sage uses it for a
 itself Sage converts that element to a rational number, so `x + K(3)` works and `x + w` is refused. Sagebrush computes
 both in Frac(K[x]): Sage gives the same values there once the fraction is taken into Frac(K[x]) first.
 
+Two quotient rings A[x]/(f) and B[x]/(g) meet when one modulus divides the other. Sage looks only at the moduli, not at
+A and B, and with equal ones takes the left operand's ring, also where the right operand has no image in it: 1/2 has none
+in ZZ[x]/(x^2 + 1), nor has a generator of GF(25) in GF(5)[x]/(x^2 + 1). Sagebrush first takes the ring C where A and B
+meet, then the modulus that divides the other in C[x]: the result is the same in either order, and every element has an
+image.
+
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `GF(25, 'b')['x'].fraction_field()(1) + 1/5` | `ZeroDivisionError: fraction field element division by zero` | the same |
@@ -417,6 +423,10 @@ both in Frac(K[x]): Sage gives the same values there once the fraction is taken 
 | `GF(2)['x'].fraction_field()(3) == QuadraticField(2)(3)` | `True` | `False` |
 | `1/x + w` for `w = QuadraticField(2, 'w').gen()` and `x` in Frac(QQ[x]) | `TypeError: unsupported operand parent(s) for +: ...` | `(w*x + 1)/x` |
 | `QQ['x'].quotient(x^2 + 1, 't').gen() * RR(3/2)` | `AttributeError: 'sage.rings.real_mpfr.RealNumber' object has no attribute 'divides'` | `TypeError: unsupported operand parent(s) for *: ...` |
+| `GF(5)['x'].gen() * vector(QQ, [1/5, 3])` | segmentation fault | `ZeroDivisionError` |
+| `s + (s + QQ(1)/2)` for `s = ZZ['x'].quotient(x^2 + 1, 's').gen()` | `TypeError: unsupported operand parent(s) for +: ...` | `2*s + 1/2` |
+| `s - Zmod(5)(1)*s` for `s = Zmod(10)['x'].quotient(x^2 + 1, 's').gen()` | `0` modulo 10 | `0` modulo 5 |
+| `t + b*t` for `t = GF(5)['x'].quotient(x^2 + 1, 't').gen()`, `b` in GF(25) | `ValueError: b is not in the image of ...` | `(b + 1)*t` |
 
 Ruling: December 22, 2026 (be better than Sage where the right answer is provable). Pinned by
 `test/mixed-parent.test.ts`.

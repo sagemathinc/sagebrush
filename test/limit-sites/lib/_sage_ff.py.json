@@ -39,6 +39,11 @@
   "owner": "finite fields + configuration",
   "row": "inv-1"
  },
+ "lib/_sage_ff.py :: FiniteFieldElement.__floordiv__ :: TypeError: unsupported operand parent(s) for //: 'Finite Field in b of size 5^2' and 'Finite Field in b of size 5^2' #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "Sage's TypeError for a floor division in GF(p^k), in the doctest: matched words, no limit"
+ },
  "lib/_sage_ff.py :: IntegerMod.nth_root :: raise NotImplementedError(\"nth_root for large moduli\") #1": {
   "class": "coverage",
   "owner": "Sage finite rings",

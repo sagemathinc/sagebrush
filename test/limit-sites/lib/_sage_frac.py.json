@@ -79,6 +79,11 @@
   "owner": "Sage kernel",
   "reason": "General quotient ideals over nonfields have no univariate modulus."
  },
+ "lib/_sage_frac.py :: _quotient_pair :: TypeError: unsupported operand parent(s) for +: 'Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1' and 'Univariate Quotient Polynomial Ring in v over Rational Field with modulus x^2 + 2' #0": {
+  "class": "none",
+  "owner": "fraction fields of polynomials",
+  "reason": "Sage's TypeError for two quotient rings without a common parent, in the doctest: matched words, no limit"
+ },
  "lib/_sage_frac.py :: _zmod_ideal_eq :: Every step is charged to one ff.work budget (_sage_ffsub.WORK, the #0": {
   "class": "3",
   "owner": "finite fields + configuration",

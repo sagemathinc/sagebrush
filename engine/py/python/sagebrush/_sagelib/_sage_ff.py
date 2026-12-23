@@ -3118,7 +3118,20 @@ class FiniteFieldElement:
             return NotImplemented
         return b * self._inverse()
 
-    __floordiv__ = __truediv__
+    def __floordiv__(self, b):
+        """Refused, as in Sage: GF(p^k) has no floor division.
+
+        EXAMPLES::
+
+            sage: GF(25, 'b')(3) // Zmod(10)(3)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand parent(s) for //: 'Finite Field in b of size 5^2' and 'Finite Field in b of size 5^2'
+        """
+        b = self._coerce(b, "//")
+        if b is None:
+            return NotImplemented
+        _no_coercion("//", self, b)
 
     def __invert__(self):
         return self._inverse()

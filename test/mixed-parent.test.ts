@@ -10,12 +10,61 @@ const TEST = join(__dirname, "..", "..", "test");
 const CLI = join(__dirname, "..", "src", "cli.js");
 const sage = (file: string) => execFileSync(process.execPath, [CLI, "--sage", file], { encoding: "utf8", timeout: 240000 }).trimEnd().split("\n");
 
-test("residues, polynomials and fractions of polynomials meet, or refuse each other, as in Sage 10.10", () => {
-  const got = sage(join(TEST, "mixed_parent_cases.sage"));
-  const want = readFileSync(join(TEST, "mixed_parent_cases.out"), "utf8").trimEnd().split("\n");
-  const wrong = want.flatMap((w, i) => (w === got[i] ? [] : [`Sage:       ${w}\nSagebrush:  ${got[i]}`]));
-  assert.equal(wrong.length, 0, `${wrong.length} of ${want.length} rows differ:\n${wrong.slice(0, 20).join("\n")}`);
-  assert.equal(got.length, want.length);
+for (const [what, name] of [
+  ["residues, polynomials and fractions of polynomials", "mixed_parent_cases"],
+  ["polynomials over ZZ and QQ with residues, vectors, quotient rings and inexact numbers", "mixed_parent_more"],
+])
+  test(`${what} meet, or refuse each other, as in Sage 10.10`, () => {
+    const got = sage(join(TEST, `${name}.sage`));
+    const want = readFileSync(join(TEST, `${name}.out`), "utf8").trimEnd().split("\n");
+    const wrong = want.flatMap((w, i) => (w === got[i] ? [] : [`Sage:       ${w}\nSagebrush:  ${got[i]}`]));
+    assert.equal(wrong.length, 0, `${wrong.length} of ${want.length} rows differ:\n${wrong.slice(0, 20).join("\n")}`);
+    assert.equal(got.length, want.length);
+  });
+
+// Sage 10.10 takes the ring of the first modulus that divides, whatever the bases (design/sage-deviations.md).
+test("two quotient rings meet over the ring where their bases do, in either order", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-mixed-"));
+  try {
+    const file = join(dir, "quotients.sage");
+    writeFileSync(file, `
+K = GF(25, 'b'); b = K.gen()
+def quo(B, name='t', c=1):
+    y = B['x'].gen()
+    return B['x'].quotient(y^2 + c, name).gen()
+def told(f):
+    try:
+        r = f()
+        print(r, "|", r.parent().base_ring(), "|", r.parent().modulus())
+    except Exception as e:
+        print(type(e).__name__, e)
+s = quo(ZZ); t = quo(GF(5)); u = quo(Zmod(10)); v = quo(QQ, 'v')
+for f in [lambda: s + (s + 1/2), lambda: (s + 1/2) - s, lambda: (s + 1)/(v + 1), lambda: s + v, lambda: v + s]:
+    told(f)
+for f in [lambda: t + b*t, lambda: b*t - t, lambda: u - t, lambda: t - u, lambda: s*t, lambda: quo(Zmod(10)) + quo(Zmod(15))]:
+    told(f)
+told(lambda: quo(Zmod(10)) + quo(Zmod(21)))
+told(lambda: quo(ZZ, 't', 6) - quo(GF(5)))
+print(t + b == b + t, s + 1/2 == s, u == t, t == u, u + 5 == t, quo(ZZ) == quo(QQ, 't', 2))
+told(lambda: GF(5)['x'].gen() * vector(QQ, [1/5, 3]))
+told(lambda: GF(5)['x'].gen() * vector(GF(7), []))
+w = QuadraticField(2, 'w').gen(); x = w.parent()['x'].gen()
+print([w*x^2/x == B['x'].gen() for B in (RR, RDF, CC)], w*x/x == RR(2).sqrt(), x^2/x == RR['x'].gen())
+`);
+    assert.deepEqual(sage(file), [
+      "2*t + 1/2 | Rational Field | x^2 + 1", "1/2 | Rational Field | x^2 + 1", "1 | Rational Field | x^2 + 1", "2*t | Rational Field | x^2 + 1", "2*v | Rational Field | x^2 + 1",
+      "(b + 1)*t | Finite Field in b of size 5^2 | x^2 + 1", "(b + 4)*t | Finite Field in b of size 5^2 | x^2 + 1", "0 | Finite Field of size 5 | x^2 + 1", "0 | Finite Field of size 5 | x^2 + 1",
+      "4 | Finite Field of size 5 | x^2 + 1", "2*t | Ring of integers modulo 5 | x^2 + 1",
+      "TypeError unsupported operand parent(s) for +: 'Univariate Quotient Polynomial Ring in t over Ring of integers modulo 10 with modulus x^2 + 1' and 'Univariate Quotient Polynomial Ring in t over Ring of integers modulo 21 with modulus x^2 + 1'",
+      "0 | Finite Field of size 5 | x^2 + 1",
+      "True False True True True False",
+      "ZeroDivisionError inverse of Mod(0, 5) does not exist",
+      "TypeError unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Vector space of dimension 0 over Finite Field of size 7'",
+      "[False, False, False] False True",
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // Sage computes these in the fraction field of the polynomials over the inexact field (1 + RR(3/2) is
