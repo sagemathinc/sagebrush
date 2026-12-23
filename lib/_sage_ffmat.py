@@ -2535,7 +2535,15 @@ class FFMatrix:
                 v = w[i * c + j]
                 bits = self._bits
                 return bits.values[v] if bits else _ff._elt(self._base, v)
-        from _sage_matrix import _count, _read_key
+        from _sage_matrix import _count, _read_key, _select
+        if any(isinstance(k, (list, tuple, range)) for k in (ij if isinstance(ij, tuple) and len(ij) == 2 else () if isinstance(ij, tuple) else (ij,))):
+            # (rows or columns picked by a list of indices, which may repeat: the block's size is checked first)
+            i, j = ij if isinstance(ij, tuple) else (ij, slice(None))
+            m, n = self.nrows(), self._ncols
+            _admit_size(self._base, _count(i, m), _count(j, n))
+            rs, cs = _select(_read_key(i), m)[0], _select(_read_key(j), n)[0]
+            rows = self._rows
+            return FFMatrix(self._base, [[rows[a][b] for b in cs] for a in rs], len(cs))
         if isinstance(ij, tuple):
             # (a pair, then the row read, its type and its range checked, before the column, as Sage: B[3, h] is
             # an IndexError, B[1.5, 2] a TypeError)
@@ -2681,6 +2689,9 @@ class FFMatrix:
     def __hash__(self):
         # (a zero matrix hashes as 0 and c times the identity as c, which
         # they equal, as in Sage; one pass, no copy: _matrix_hash)
+        if not self.is_immutable() and not _characteristic(self._base):
+            # (as Sage's; not yet over a finite ring)
+            raise TypeError("mutable matrices are unhashable")
         return _matrix_hash(self._rows, self._ncols)
 
     def __copy__(self):
