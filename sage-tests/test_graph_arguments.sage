@@ -392,3 +392,70 @@ T(284, lambda: (Graph([(0,1,CC(2)),(1,2,CC(2)),(0,2,CC(2))]).minimum_outdegree_o
 T(285, lambda: (Graph([(0,1,GF(7)(3)),(1,2,GF(7)(3)),(0,2,GF(7)(3))]).minimum_outdegree_orientation(use_edge_labels=True).out_degree()))
 T(286, lambda: (Graph([(0,1,GF(9,'a')(2))]).minimum_outdegree_orientation(use_edge_labels=True).out_degree()))
 T(287, lambda: (Graph([(0,1,Qp(5)(6))]).minimum_outdegree_orientation(use_edge_labels=True).out_degree()))
+# Parallel edges: those without a label come first (and go first), then the newest.
+def f(K, L, *e):
+    G=K([(0,1,l) for l in L],multiedges=True)
+    before=(list(G.edges(sort=False)), G.edge_label(0,1), G.to_dictionary(edge_labels=True), G.to_dictionary(edge_labels=True,multiple_edges=True))
+    G.delete_edge(*e)
+    H=K([(0,1,l) for l in L],multiedges=True); H.delete_edges([e])
+    return (before, list(G.edges(sort=False)), list(H.edges(sort=False))==list(G.edges(sort=False)))
+L=([None,'keep'],['keep',None],[1,None,2],[None,'x',None,'y'],[1,2,3],['b','a','b'])
+T(288, lambda: [f(Graph,l,0,1) for l in L])
+T(289, lambda: [f(DiGraph,l,0,1) for l in L])
+T(290, lambda: [f(K,l,0,1,l[1]) for K in (Graph,DiGraph) for l in L])
+def g(K):
+    G=K([(0,1,'a'),(0,1),(0,0,'l'),(0,0)],multiedges=True,loops=True); G.add_edge(0,1,'b'); G.delete_edge(0,1); G.delete_edge(0,0); G.delete_edge(0,1); G.add_edge(0,1)
+    return (G.edge_label(0,1), G.edge_label(0,0), G.degree())
+T(291, lambda: [g(Graph), g(DiGraph)])
+# One edge left of several.
+T(292, lambda: [Graph(K([(0,1,l) for l in m],multiedges=True),multiedges=False).edges() for K in (Graph,DiGraph) for m in L])
+E=([(0,1,'a'),(1,0,'b')],[(1,0,'a'),(0,1,'b')],[(5,2,1),(2,5,2),(1,5,3),(5,1,4)],[('b','a',1),('a','b',2)],[('a','b',1),('b','a',2)],[(1,0,'a'),(0,1)])
+T(293, lambda: [[sorted(G.edges(sort=False)) for G in (Graph(DiGraph(e)), DiGraph(e).to_undirected())] for e in E])
+T(294, lambda: Graph(DiGraph([(1,0,'a'),(1,0),(0,1,'b')],multiedges=True),multiedges=False).edges())
+# An edge that is not there: only a graph that allows multiple edges minds.
+for n, e in enumerate(((0,2),(5,1),(1,5),(1,0),(2,2),(0,1))):
+    for k, K in enumerate((Graph,DiGraph)):
+        for j, m in enumerate((True,False)):
+            def h():
+                G=K([(0,1),(1,2)],multiedges=m); G.set_edge_label(e[0],e[1],'z'); return G.edges()
+            T(295+4*n+2*k+j, h)
+# Incidence matrices: every column oriented, or none.
+for n, M in enumerate(([[1,1],[-1,1]],[[-1,1],[1,1]],[[-1,2],[1,0]],[[-1,1],[1,-1]],[[1,2],[1,0]],[[-1],[0]],[[2,1],[-1,-1]],[[-2],[2]],[[-1,1,0],[1,1,1],[0,0,1]])):
+    T(319+n, lambda: Graph(matrix(M),format='incidence_matrix').edges(sort=True))
+T(328, lambda: Graph(matrix([[-1,1,0],[1,1,1],[0,0,1]])).size())
+T(329, lambda: Graph(matrix([[-1,0,1],[1,1,0],[0,-1,-1]]),format='incidence_matrix').edges(sort=True))
+# Positions: none unless every vertex has one.
+P={0:(0,0),1:(1,1)}; Q={0:(5,5),1:(6,6)}
+def p(*ops, G=None):
+    G=Graph([(0,1)],pos=dict(P)); out=[]
+    for name, *a in ops:
+        r=getattr(G,name)(*a)
+        if name=='get_pos': out.append(r and dict(r))
+        if name=='copy': G=r
+    return out+[G.get_pos()]
+T(330, lambda: [K([(0,1)],pos=q).get_pos() for K in (Graph,DiGraph) for q in ({0:(0,0)},{5:(2,2)},{},{0:(0,0),1:(1,1),5:(2,2)},P,None)])
+T(331, lambda: [Graph([(0,1)],P).get_pos(), DiGraph([(0,1)],P).get_pos(), Graph([(0,1)],P), Graph([(0,1)],P,True).allows_loops(), Graph([(0,1)],None,True).get_pos()])
+T(332, lambda: [p(('add_vertex',2)), p(('add_vertex',)), p(('add_vertex',0)), p(('add_vertices',[2])), p(('add_vertices',[0])), p(('add_edge',1,2)), p(('add_edges',[(1,2)])), p(('add_edge',0,1))])
+T(333, lambda: [p(('delete_vertex',0)), p(('delete_vertices',[0])), p(('delete_edge',0,1)), p(('add_vertex',2),('get_pos',),('delete_vertex',2)), p(('add_vertex',2),('delete_vertex',2)), p(('delete_vertex',0),('get_pos',),('add_vertex',0))])
+T(334, lambda: [p(('set_pos',Q)), p(('set_pos',{0:(5,5)})), p(('set_pos',None)), p(('set_pos',{})), p(('set_pos',{9:(1,1),**Q})), p(('set_pos',{9:(1,1),**Q}),('copy',),('add_vertex',9))])
+T(335, lambda: [p(('relabel',{0:7})), p(('add_vertex',2),('relabel',{0:7}),('delete_vertex',2)), p(('copy',),('delete_vertex',1)), p(('add_vertex',2),('copy',),('delete_vertex',2))])
+T(336, lambda: [Graph(Graph([(0,1)],pos=P),pos=Q).get_pos(), DiGraph(Graph([(0,1)],pos=P),pos=Q).get_pos(), Graph(Graph([(0,1)]),pos=Q).get_pos()])
+T(337, lambda: [sorted((lambda G: (G.delete_vertex(0), G.get_pos())[1])(graphs.CycleGraph(3))), (lambda G: (G.add_vertex(9), G.get_pos())[1])(graphs.CycleGraph(3))])
+# The constructor's arguments.
+for n, k in enumerate((dict(bogus=3),dict(loop=True),dict(multiedge=True),dict(weight_function=1),dict(vertex_labels=True),dict(hash_labels=True),dict(sparse=False),dict(data_structure='dense'),dict(data_structure='bogus'),dict(data_structure='static_sparse'),dict(sparse=False,data_structure='static_sparse'))):
+    T(338+2*n, lambda: (lambda G: (G, G.is_immutable()))(Graph([(0,1)],**k)))
+    T(339+2*n, lambda: (lambda G: (G, G.is_immutable()))(DiGraph([(0,1)],**k)))
+T(360, lambda: Graph([(0,1)],None,None,'bogus'))
+T(361, lambda: Graph([(0,1,2)],None,True,'list_of_edges',True).weighted())
+# Refusing loops changes a graph.
+for n, (new, check) in enumerate(((False,True),(False,False),(True,True))):
+    T(362+n, lambda: [Graph([(0,1)],immutable=True).allow_loops(new,check=check), Graph([(0,0)],loops=True,immutable=True).allow_loops(new,check=check)])
+# The default root of a digraph's spanning trees.
+T(365, lambda: [DiGraph(d).spanning_trees_count() for d in ({3:[2],2:[]}, {1:[0,0],0:[1]}, {'b':['a','a'],'a':['b']}, {5:['z'],'z':[5,5]}, {5:[-1],-1:[5,5]}, {(1,2):[(0,1),(0,1)],(0,1):[(1,2)]}, {101:[100,100],100:[101]})])
+T(366, lambda: [DiGraph([(1,0,3),(0,1,2)],weighted=True).spanning_trees_count(), DiGraph([(1,0,3),(0,1,2)],weighted=True).spanning_trees_count(1)])
+# Sandpiles: the labels are weights in a weighted graph only.
+def s(G):
+    S=Sandpile(G,0)
+    return (S.dict(), S.reduced_laplacian(), S.group_order(), S.identity())
+for n, G in enumerate((DiGraph([(0,1,2),(1,0,3),(0,1,1)],multiedges=True), Graph([(0,1,2),(0,1,3),(1,2,1)],multiedges=True), Graph([(0,1,2),(1,2,3)]), Graph([(0,1,2),(1,2,3)],weighted=True), DiGraph([(0,1,2),(1,0,3)],weighted=True), Graph([(0,1,2),(0,1,3)],multiedges=True,weighted=True), DiGraph([(0,1,2),(1,0,2),(1,0,3)],multiedges=True,weighted=True), Graph([(0,1,2)],multiedges=True,weighted=True), Graph([(0,1,'a'),(0,1,'b')],multiedges=True), Graph([(0,1),(1,1)],loops=True), Graph([(0,1),(1,1),(1,1)],loops=True,multiedges=True), Graph([(0,1,2),(1,1,3)],loops=True,weighted=True), DiGraph([(0,1),(1,0),(1,1)],loops=True), Graph([(0,1)],weighted=True), Graph([(0,1,'a')],weighted=True), graphs.CycleGraph(4))):
+    T(367+n, lambda: s(G))

@@ -78,3 +78,19 @@ T(26, lambda: colours(D, {'red': [(0,1)], 'blue': [(1,0)]}))
 T(27, lambda: colours(Graph([(0,1,'a')]), {'red': [(0,1,'other')]}))
 T(28, lambda: len({b for _, _, b in bends(Graph([(0,1)]*50, multiedges=True))}))
 T(29, lambda: max(abs(b) for _, _, b in bends(Graph([(0,1)]*500, multiedges=True))) <= 1/2)
+# A copy lists and deletes parallel edges in the order of the graph it is a copy of (Sage reverses them in every copy).
+def f(G):
+    H=G.copy(); H.delete_edge(0,1); G.delete_edge(0,1)
+    return (G.edges(sort=False), H.edges(sort=False))
+T(33, lambda: [f(K([(0,1,'a'),(0,1,'b')],multiedges=True)) for K in (Graph,DiGraph)])
+# The default root is the least of the vertices 0, 1, 2, ... (Sage takes 15 here: its order depends on the room it has reserved).
+T(34, lambda: DiGraph([(15,0),(0,1)]+[(0,k) for k in range(2,15)]).spanning_trees_count())
+# A sandpile's grains are whole: a weight 1/2 is refused (Sage: a group of order 1/2).
+T(35, lambda: Sandpile(Graph([(0,1,1/2)],weighted=True),0).group_order())
+# Every graph has the same storage, so a dense one can have multiple edges (Sage: RuntimeError).
+T(36, lambda: Graph([(0,1),(0,1)],multiedges=True,data_structure='dense').size())
+# get_pos gives a copy: changing it does not move a vertex (it does in Sage).
+def f():
+    G=Graph([(0,1)],pos={0:(0,0),1:(1,1)}); G.get_pos()[0]=(9,9)
+    return G.get_pos()
+T(37, f)

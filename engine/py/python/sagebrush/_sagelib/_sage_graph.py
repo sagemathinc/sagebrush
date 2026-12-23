@@ -89,6 +89,15 @@ def _itself(v):
     return v
 
 
+def _label_order(labels):
+    """The labels of parallel edges in the order the graph lists them (and
+    deletes them, the first one first): the edges without a label, then the
+    others, the newest first."""
+    if len(labels) == 1:
+        return labels
+    return [x for x in labels if x is None] + [x for x in reversed(labels) if x is not None]
+
+
 class GenericGraph:
     """Common code of Graph and DiGraph.
 
@@ -100,7 +109,15 @@ class GenericGraph:
 
     _directed = False
 
-    def __init__(self, data=None, name=None, loops=None, multiedges=None, weighted=None, format=None, **kwds):
+    def __init__(self, data=None, pos=None, loops=None, format=None, weighted=None, data_structure="sparse",
+                 vertex_labels=True, name=None, multiedges=None, convert_empty_dict_labels_to_None=None,
+                 sparse=True, immutable=False, hash_labels=None):
+        # (there is one storage: data_structure and sparse are checked, and
+        # 'static_sparse' is an immutable graph)
+        if data_structure not in ("sparse", "static_sparse", "dense"):
+            raise ValueError("data_structure must be equal to 'sparse', 'static_sparse' or 'dense'")
+        if not sparse and data_structure != "sparse":
+            raise ValueError("The 'sparse' argument is an alias for 'data_structure'. Please do not define both.")
         self._adj = {}      # v -> {w: list of labels} (out-neighbours)
         self._in = {}       # v -> {u: list of labels} (in-neighbours, directed only)
         self._loops = loops
@@ -108,11 +125,11 @@ class GenericGraph:
         self._name = "" if name is None else str(name)
         self._weighted = weighted
         self._immutable = False
-        self._pos = dict(kwds["pos"]) if kwds.get("pos") else None
+        self._pos = None if pos is None else dict(pos)
         if data is not None or format is not None:
-            self._fill(data, format, loops, multiedges, weighted, name, kwds.get("convert_empty_dict_labels_to_None"))
+            self._fill(data, format, loops, multiedges, weighted, name, convert_empty_dict_labels_to_None)
         self._loops = bool(self._loops)
-        self._immutable = bool(kwds.get("immutable"))
+        self._immutable = bool(immutable) or data_structure == "static_sparse"
 
     def _fill(self, data, format, loops, multiedges, weighted, name, empty_to_none):
         """The constructor's data, by its format (found from the data itself when none is given)."""
@@ -186,9 +203,12 @@ class GenericGraph:
         else:
             self.add_vertices(data._adj)
             orient_both = self._directed and not data._directed
-            for u, v, labels in data._edge_buckets():
+            for u, v, labels in data._edge_buckets(by_tail=data._directed and not self._multiedges):
                 if u == v and loops is False:
                     continue
+                if not self._multiedges and len(labels) > 1:
+                    # (one edge is left: one without a label if there is one, else a digraph's first or a graph's last)
+                    labels = [None] if any(x is None for x in labels) else labels[:1] if data._directed else labels[-1:]
                 reverse = orient_both and (u != v or data._multiedges)
                 if multiedges is False and u == v and reverse:
                     raise ValueError("no multiple edges but input digraph has multiple edges")
@@ -198,8 +218,9 @@ class GenericGraph:
                         self._add_edge(v, u, label)
         if name is None:
             self._name = data._name
-        if data._pos is not None and self._pos is None:
-            self._pos = dict(data._pos)
+        if data._pos is not None:
+            # (the graph's own positions win over pos=)
+            self._pos = {v: p for v, p in data._pos.items() if v in data._adj}
 
     def _found_loop(self, message):
         """A loop in the constructor's data: allowed unless loops=False was given."""
@@ -308,8 +329,9 @@ class GenericGraph:
         self.add_edges(entries)
 
     def _from_incidence(self, data, multiedges):
-        """One edge per column: its two ends' rows hold 1 and 1 (or -1 and 1:
-        an orientation, tail to head), a loop's row 2."""
+        """One edge per column: its two ends' rows hold 1 and 1, a loop's row 2;
+        or, in every column, -1 and 1 (an orientation, tail to head)."""
+        oriented = not self._directed and any(data[i, j] < 0 for i in range(data.nrows()) for j in range(data.ncols()))
         edges = []
         for j in range(data.ncols()):
             ends = [(i, data[i, j]) for i in range(data.nrows()) if data[i, j]]
@@ -321,11 +343,11 @@ class GenericGraph:
                     raise ValueError("each column represents an edge: -1 goes to 1")
                 edges.append(tuple(i for i, _ in sorted(ends, key=lambda end: end[1])))
                 continue
-            if len(ends) not in (1, 2) or any(c not in (-1, 1, 2) for c in values):
+            if oriented and len(ends) == 1:
+                raise ValueError("column %s of the (oriented) incidence matrix contains only one nonzero value" % j)
+            if len(ends) not in (1, 2) or (oriented and sorted(values) != [-1, 1]):
                 raise ValueError("there must be one or two nonzero entries per column in an incidence matrix, got entries %s in column %s" % (values, j))
-            if len(ends) == 2 and values[0] == -values[1]:
-                pass
-            elif sum(values) != 2:
+            if not oriented and sum(values) != 2:
                 raise ValueError("each column of a non-oriented incidence matrix must sum to 2, but column %s does not" % j)
             if len(ends) == 1:
                 self._found_loop("cannot add edge from %s to %s in graph without loops" % (ends[0][0], ends[0][0]))
@@ -448,6 +470,7 @@ class GenericGraph:
             1
         """
         if check and not new:
+            self._check_mutable()
             for v in list(self._adj):
                 if v in self._adj[v]:
                     self._delete_edge_pair(v, v)
@@ -579,8 +602,11 @@ class GenericGraph:
         labels = self._adj.get(u, {}).get(v)
         if labels is None:
             return
+        if label is None:
+            # (of parallel edges, one without a label if there is one, else the newest)
+            label = _label_order(labels)[0]
         for i in range(len(labels) - 1, -1, -1):
-            if label is None or labels[i] == label:
+            if labels[i] is label or labels[i] == label:
                 labels.pop(i)
                 break
         if not labels:
@@ -659,6 +685,8 @@ class GenericGraph:
             self._delete_edge_pair(u, v)
         del self._adj[v]
         self._in.pop(v, None)
+        if self._pos is not None:
+            self._pos.pop(v, None)
 
     # ---- data
     def name(self, new=None):
@@ -749,10 +777,23 @@ class GenericGraph:
 
     num_verts = n_vertices = order
 
-    def _edge_buckets(self, sort_vertices=True):
-        """[(u, v, labels)], the labels of all edges from u to v together."""
+    def _vertex_order(self):
+        """The vertices in the order that chooses among them (the default root
+        of a digraph's spanning trees, the label kept of two opposite edges):
+        those that are no integers as they were added, then 0, 1, 2, ... An
+        integer from max(10, order) on counts with the former."""
+        n = max(10, len(self._adj))
+        numbers = [v for v in self._adj if isinstance(v, int) and 0 <= v < n]
+        if len(numbers) == len(self._adj):
+            return sorted(numbers)
+        return [v for v in self._adj if not (isinstance(v, int) and 0 <= v < n)] + sorted(numbers)
+
+    def _edge_buckets(self, sort_vertices=True, by_tail=False):
+        """[(u, v, labels)], the labels of all edges from u to v together (a
+        digraph's with by_tail in _vertex_order of the tails)."""
         if self._directed:
-            return [(u, v, labels) for u, row in self._adj.items() for v, labels in row.items()]
+            rows = [(u, self._adj[u]) for u in self._vertex_order()] if by_tail else self._adj.items()
+            return [(u, v, labels) for u, row in rows for v, labels in row.items()]
         # (each edge at the first of its ends)
         out, seen = [], set()
         for u, row in self._adj.items():
@@ -796,7 +837,7 @@ class GenericGraph:
             out = [e for e in out if e[0] in vertices or (ends and e[1] in vertices)]
         if self._multiedges:
             out = [(u, v, label) for u, v, bucket in out
-                   for label in (_sorted(bucket) if sort and key is None and len(bucket) > 1 else reversed(bucket))]
+                   for label in (_sorted(bucket) if sort and key is None and len(bucket) > 1 else _label_order(bucket))]
         else:
             out = [(u, v, bucket[0]) for u, v, bucket in out]
         if not labels:
@@ -859,7 +900,7 @@ class GenericGraph:
             'a'
         """
         labels = self._adj[u][v]
-        return list(reversed(labels)) if self._multiedges else labels[0]
+        return list(_label_order(labels)) if self._multiedges else labels[0]
 
     def edges_incident(self, vertices=None, labels=True, sort=False):
         """The edges at the given vertex (or vertices): those of edges() that
@@ -1099,7 +1140,8 @@ class GenericGraph:
     def spanning_trees_count(self, root_vertex=None):
         """The number of spanning trees (Kirchhoff's theorem): of a weighted
         graph, weighted by its edges' labels, and of a digraph the spanning
-        out-trees rooted at root_vertex (default: the first vertex), each
+        out-trees rooted at root_vertex (default: the least of the vertices
+        0, 1, 2, ..., or the first added if some are not integers), each
         edge directed away from the root, as Sage's (a digraph had none: it
         was Graph's only). The empty graph has none.
 
@@ -1115,8 +1157,7 @@ class GenericGraph:
             sage: Graph().spanning_trees_count()
             0
         """
-        # (as Sage's: the vertices in the graph's own order, the first the
-        # root; an undirected graph's root_vertex is unused)
+        # (an undirected graph's root_vertex is unused)
         if not self.order():
             return 0
         vertices = list(self)
@@ -1129,7 +1170,7 @@ class GenericGraph:
                 return M.base_ring()(1)
             return M.base_ring()(_sa().matrix(M.base_ring(), [[M[i, j] for j in range(1, n)] for i in range(1, n)]).det())
         if root_vertex is None:
-            index = 0
+            index = vertices.index(self._vertex_order()[0])
         elif root_vertex not in vertices:
             raise ValueError("vertex (%s) not in the graph" % (root_vertex,))
         else:
@@ -1150,10 +1191,10 @@ class GenericGraph:
             neighbors = self._adj[v]
             vs = _sorted(neighbors)
             if not multiple_edges:
-                out[v] = {w: neighbors[w][0] for w in vs} if edge_labels else vs
+                out[v] = {w: _label_order(neighbors[w])[-1] for w in vs} if edge_labels else vs
                 continue
             # (a loop has two ends at its vertex, and is there twice)
-            ends = {w: [label for label in reversed(neighbors[w]) for _ in range(1 if self._directed or w != v else 2)] for w in vs}
+            ends = {w: [label for label in _label_order(neighbors[w]) for _ in range(1 if self._directed or w != v else 2)] for w in vs}
             out[v] = ends if edge_labels else [w for w in vs for _ in ends[w]]
         return out
 
@@ -1370,7 +1411,7 @@ class GenericGraph:
         raise NotImplementedError("Graph.show3d is not supported in Sagebrush")
 
     def get_pos(self):
-        """The vertices' positions, {vertex: (x, y)}, or None if there are none.
+        """The vertices' positions, {vertex: (x, y)}, or None if a vertex has none.
 
         EXAMPLES::
 
@@ -1378,18 +1419,23 @@ class GenericGraph:
             (0.0, 1.0)
             sage: Graph([(0, 1)]).get_pos() is None
             True
+            sage: G = graphs.CycleGraph(4); G.add_vertex(4); G.get_pos() is None
+            True
         """
+        if self._pos is not None:
+            self._pos = {v: p for v, p in self._pos.items() if v in self._adj} if all(v in self._pos for v in self._adj) else None
         return None if self._pos is None else dict(self._pos)
 
     def set_pos(self, pos):
-        """Set the vertices' positions, {vertex: (x, y)}.
+        """Set the vertices' positions, {vertex: (x, y)}; None changes nothing.
 
         EXAMPLES::
 
             sage: G = Graph([(0, 1)]); G.set_pos({0: (0, 0), 1: (1, 0)}); G.get_pos()
             {0: (0, 0), 1: (1, 0)}
         """
-        self._pos = None if pos is None else dict(pos)
+        if pos is not None:
+            self._pos = dict(pos)
 
     def plot(self, **options):
         """A picture of the graph: at its positions if it has them for every
@@ -1429,7 +1475,9 @@ class GenericGraph:
         self._latex_options = kwds
 
     def set_edge_label(self, u, v, label):
-        """Set the label of the edge (u, v); no such edge is ignored, as in Sage.
+        """Set the label of the edge (u, v). Where there is no such edge, a
+        graph without multiple edges is left as it is, and one that allows
+        them raises LookupError, as in Sage.
 
         EXAMPLES::
 
@@ -1440,6 +1488,11 @@ class GenericGraph:
             raise ValueError("graph is immutable; please change a copy instead (use function copy())")
         labels = self._adj.get(u, {}).get(v)
         if labels is None:
+            if self._multiedges:
+                for x in (u, v):
+                    if x not in self._adj:
+                        raise LookupError("(%s) is not a vertex of the graph." % (x,))
+                raise LookupError("(%s, %s) is not an edge of the graph." % (u, v))
             return
         if len(labels) > 1:
             raise RuntimeError("cannot set edge label, since there are multiple edges from %s to %s" % (u, v))
@@ -1512,7 +1565,8 @@ class GenericGraph:
         H = self if inplace else self.copy()
         adj = {mapping[v]: {mapping[w]: bundle for w, bundle in row.items()} for v, row in H._adj.items()}
         inn = {mapping[v]: {mapping[w]: bundle for w, bundle in row.items()} if row else {} for v, row in H._in.items()}
-        pos = None if H._pos is None else {mapping[v]: p for v, p in H._pos.items() if v in mapping}
+        pos = H.get_pos()
+        pos = None if pos is None else {mapping[v]: p for v, p in pos.items()}
         H._adj, H._in, H._pos = adj, inn, pos
         if not inplace:
             return H
@@ -2544,7 +2598,7 @@ class DiGraph(GenericGraph):
         """
         G = Graph(name=self._name, weighted=self._weighted, multiedges=self._multiedges, loops=self._loops, pos=self._pos)
         G.add_vertices(self._adj)
-        G.add_edges((u, v, label) for u, v, labels in self._edge_buckets() for label in labels)
+        G.add_edges((u, v, label) for u, v, labels in self._edge_buckets(by_tail=not self._multiedges) for label in labels)
         G._immutable = self._immutable
         return G
 
