@@ -184,10 +184,12 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  shipped build at b509f0b2 (checks job 156870596134), + 64)
 // (185,035 / 67,672: Dec 22 2026, #22072's permitted-image placement hook: 184,971 / 67,608 measured by CI on the
 //  shipped build at head b25abffd (checks job 157429534797, core 93c07bda3d4c), + 64 each)
-// (185,389 / 67,810: Dec 22 2026, #9161 (safe-markup.ts, shared with the preview's sanitizer: a link's address read as the
-//  browser's URL parser reads it, its name kept) merged with master after #22072: 185,325 / 67,746 measured by Node on
+// (185,588 / 67,919: Dec 22 2026, #21953 (latex_build's page cuts and title pages) merged with master after #22072:
+//  185,524 / 67,855 measured by CI on the shipped build at d09fac22 (checks job 157759930074), + 64 each)
+// (185,950 / 68,059: Dec 22 2026, #9161 (safe-markup.ts, shared with the preview's sanitizer: a link's address read as the
+//  browser's URL parser reads it, its name kept) merged with master after #21953: 185,886 / 67,995 measured by Node on
 //  the shipped build of that merge, + 64 each)
-const AGG_RAW = 185389, AGG_GZIP = 67810;
+const AGG_RAW = 185950, AGG_GZIP = 68059;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
