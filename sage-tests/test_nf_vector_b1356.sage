@@ -177,3 +177,5 @@ for nm, e in (("v0", vector([a, 1])[0]), ("3a", 3*a), ("12a", 12*a), ("-a", -a),
 for nm, l in (("a2", [a, 2]), ("va23", vector([a, 2, 3])), ("2a", [2, a]), ("23a", [2, 3, a]), ("K4", [K(4)]), ("K-4", [K(-4)]), ("a", [a]), ("K0", [K(0)]), ("a0", [a, 0]), ("46K8", [4, 6, K(8)]), ("1/2 a", [1/2, a]), ("b2", [b, 2]), ("r2", [r, 2]), ("L46", [L(4), 6])):
     q("gcd, lcm " + nm, lambda: (gcd(l), lcm(l), gcd(l).parent() is lcm(l).parent()))
 q("two", lambda: (gcd(K(4), QQ(6)), gcd(QQ(6), K(4)), lcm(K(4), QQ(6)), gcd(a, 1/2), lcm(a, 1/2), gcd(K(0), QQ(0)), lcm(L(4), QQ(6))))
+P2.<b2> = NumberField(polygen(QQ)^2 - 2)
+q("lists", lambda: (bool(pi == b2), b2 in [pi, 1], [pi, 1] == [b2, 1], bool(SR(3) == P2(3)), [b2, pi].index(pi), [pi, r] == [r, pi], r in [pi, 1]))
