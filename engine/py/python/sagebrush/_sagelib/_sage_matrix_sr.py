@@ -22,6 +22,8 @@ symbolic workspace), and the total size of the working expressions is
 checked after each row operation (_SR_MAX_CHARS).
 """
 
+from fractions import Fraction as _F
+
 from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry, _binary_value, _decimal_parts, _sr_rational
 
 # the most rows or columns of a workspace the symbolic paths admit (the
@@ -151,10 +153,16 @@ def _identity_rows(n):
     return [[1 if i == j else 0 for j in range(n)] for i in range(n)]
 
 
+def _coarser(R, S):
+    """The real field of the two where their numbers meet: the less precise one, RDF of RDF and RR."""
+    p, q = R.precision(), S.precision()
+    return R if p < q or p == q and R is _sa().RDF else S
+
+
 class _Tracked:
     """An entry of an elimination with decimals: its exact value (a decimal's is the binary fraction it stands for, so an
-    entry is zero only when it is), and the precision in bits of the least precise decimal it came from, None when it
-    came from none.  An exact zero times a decimal is exact, as in SR."""
+    entry is zero only when it is), and the real field of the least precise decimal it came from (RDF before RR), None
+    when it came from none.  An exact zero times a decimal is exact, as in SR."""
 
     __slots__ = ("v", "p")
 
@@ -168,8 +176,11 @@ class _Tracked:
             return cls(x)
         S = _sa()
         v = [_binary_value(a) for a in parts]
-        p = min(a.parent().precision() if hasattr(a, "parent") and hasattr(a.parent(), "precision") else 53
-                for a in parts if type(a) is not int and not type(a).__name__ == "Rational")
+        p = None
+        for a in parts:
+            if not isinstance(a, (int, _F)):
+                R = a.parent() if hasattr(a, "parent") else S.RR
+                p = R if p is None else _coarser(p, R)
         if not any(v):
             # (SR(3) + SR(0.0) is the exact 3)
             return cls(0)
@@ -177,16 +188,13 @@ class _Tracked:
 
     def entry(self):
         """The entry as an expression: a decimal when it came from one."""
-        v = self.v
-        if self.p is None:
-            return v
         S = _sa()
-        if not hasattr(v, "_s"):
-            return S.SR(S.RealField(self.p)(v))
-        if v.variables():
-            return v * S.SR(S.RealField(self.p)(1))
-        a, b = v.real_part(), v.imag_part()
-        return S.SR(S.ComplexField(self.p)(a, b)) if bool(b != 0) else S.SR(S.RealField(self.p)(a))
+        if self.p is None:
+            return self.v
+        if not hasattr(self.v, "_s"):
+            return S.SR(self.p(self.v))
+        a, b = self.v.real_part(), self.v.imag_part()
+        return S.SR(self.p.complex_field()(a, b)) if bool(b != 0) else S.SR(self.p(a))
 
     @property
     def _s(self):
@@ -199,11 +207,7 @@ class _Tracked:
         return bool(self.v)
 
     def _with(self, o, v):
-        v = _sr_rational(v)
-        if not hasattr(v, "_s") and v in (0, 1) and any(hasattr(t.v, "_s") and t.v.variables() for t in (self, o)):
-            # (expressions that cancel leave an exact 0 or 1: 2.0*x - 2.0*x is 0 in SR)
-            return _Tracked(v)
-        return _Tracked(v, o.p if self.p is None else self.p if o.p is None else min(self.p, o.p))
+        return _Tracked(v, o.p if self.p is None else self.p if o.p is None else _coarser(self.p, o.p))
 
     def __neg__(self):
         return _Tracked(_norm(-self.v), self.p)
@@ -223,11 +227,25 @@ class _Tracked:
         return _Tracked(_norm(1 / _entry(self.v)), self.p)
 
 
+def _all_numbers(rows):
+    """Whether the entries are rational numbers and decimals, complex ones too, with a decimal: the elimination is then
+    exact on _Tracked entries.  Beside a symbolic entry, a sqrt(2) too, the decimals stay in SR's own arithmetic."""
+    found = False
+    for r in rows:
+        for x in r:
+            x = _sr_rational(x)
+            if not isinstance(x, (int, _F)):
+                if _decimal_parts(x) is None:
+                    return False
+                found = True
+    return found
+
+
 def _echelon(rows, ncols):
     """Sage's classical Gauss-Jordan on a copy of rows (r x ncols, already
     admitted): (the reduced rows, the pivot columns)."""
     A = [list(r) for r in rows]
-    if any(_decimal_parts(x) is not None for r in A for x in r):
+    if _all_numbers(A):
         A, pivots = _eliminate([[_Tracked.of(x) for x in r] for r in A], ncols)
         return [[x.entry() for x in r] for r in A], pivots
     return _eliminate(A, ncols)

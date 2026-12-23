@@ -405,6 +405,11 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _exact_expression :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "linear algebra",
+  "reason": "a function that can't be rebuilt from exact arguments keeps its decimals; the eigenvalues are then found from the expression as it is"
+ },
  "lib/_sage_matrix.py :: _finite_characteristic :: except (AttributeError, NotImplementedError, TypeError): #0": {
   "class": "none",
   "owner": "linear algebra",

@@ -50,16 +50,27 @@ def _sr_inexact(x):
 
 
 def _decimal_parts(x):
-    """The value of a symbolic decimal as ([real part] or [real part, imaginary part]), numbers of which one at least is
-    inexact; None for anything else, an infinity or NaN too."""
-    if not _is_sr_scalar(x) or "." not in str(x):
+    """The value of a symbolic decimal, 0.3 or 0.3 + 2*I, as ([real part] or [real part, imaginary part]), numbers of
+    which one at least is inexact; None for anything else, 0.5*sqrt(2), an infinity and NaN too."""
+    if not _is_sr_scalar(x) or "." not in str(x) or x.variables():
         return None
     from _sage_expr import _py_number
     v = _py_number(x._s)
-    parts = [v] if v is not None else [_py_number(a._s) for a in (x.real_part(), x.imag_part())] if not x.variables() else [None]
+    if v is None or _is_complex_number(v):
+        re, im = x.real_part(), x.imag_part()
+        if v is None and str(re + im * _sa().SR(_sa().I)) != str(x):
+            # (0.5*sqrt(2) is no literal: its parts are numbers all the same)
+            return None
+        parts = [_py_number(re._s), _py_number(im._s)]
+    else:
+        parts = [v]
     if None in parts or not all(isinstance(v, (int, _F)) or abs(v) < float("inf") for v in parts):
         return None
     return parts
+
+
+def _is_complex_number(v):
+    return type(v) is complex or type(_inexact_parent(v)).__name__ in ("ComplexField_", "ComplexDoubleField_")
 
 
 def _binary_value(v):
@@ -96,9 +107,28 @@ def _exact_value(x, value=None):
     return vals[0] if len(vals) == 1 or not vals[1] else _sa().SR(vals[0]) + vals[1] * _sa().SR(_sa().I)
 
 
+def _exact_expression(x, value, depth=0):
+    """x with _exact_value of each decimal in it (0.5*sqrt(2) is 1/2*sqrt(2)), or as it is where it can't be rebuilt."""
+    if not _is_sr_scalar(x) or "." not in str(x):
+        return x
+    v = _exact_value(x, value)
+    ops = x.operands() if v is x and depth < 64 else []
+    if not ops:
+        return v
+    new = [_sa().SR(_exact_expression(o, value, depth + 1)) for o in ops]
+    op = x.operator()
+    if op in (_operator.add, _operator.mul):
+        return _ft.reduce(op, new)
+    try:
+        return op(*new)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return x
+
+
 def _exactly(value=None):
     """A Matrix method on the exact values of a symbolic matrix's decimals (_exact_value by value): factoring needs exact
-    entries (as Sage, whose eigenvalues of matrix(SR, [[0.5, 1], [2, 3]]) are exact too)."""
+    entries (as Sage, whose eigenvalues of matrix(SR, [[0.5, 1], [2, 3]]) are exact too, by _near_rational, and its
+    eigenvectors by _binary_value)."""
     def of(method):
         def run(self, *args, **kwds):
             return method(self._exact_decimals(value) or self, *args, **kwds)
@@ -123,6 +153,7 @@ def _symbolic_entry(x):
     """x as an entry over SR (a number field's element by its embedding, a
     polynomial as an expression in its variable). An irrational algebraic
     number SR doesn't take stays as it is, as Sage prints it."""
+    x = _sr_inexact(x)
     if type(x).__name__ == "Expression":
         return x
     try:
@@ -574,7 +605,7 @@ class Vector(list):
             raise ZeroDivisionError("rational division by zero")
         if _sr_operand(self) and _is_sr_scalar(other):
             # (entries over other in SR: the decimal 1/0.3, not the exact quotient of its binary value)
-            w = Vector(_norm(_sa().SR(a) / other) for a in self)
+            w = Vector(_norm(_symbolic_entry(a) / other) for a in self)
             w._ring = _sa().SR
             return w
         try:
@@ -2217,7 +2248,7 @@ class Matrix:
         """self with the exact values of its decimal entries (_exact_value by value) when it is over SR and has some, else None."""
         if self._base is not _sa().SR:
             return None
-        rows = [[_exact_value(x, value) for x in r] for r in self._rows]
+        rows = [[_exact_expression(x, value) for x in r] for r in self._rows]
         if all(a is b for r, q in zip(rows, self._rows) for a, b in zip(r, q)):
             return None
         return Matrix(self._base, rows, self._nc)
@@ -3480,7 +3511,7 @@ class Matrix:
                     out.append((r, [Vector(_sage_qqbar._embed_nf(c, r) for c in v) for v in kb], e))  # (a plain list here, as Sage's)
         return out
 
-    @_exactly(_near_rational)
+    @_exactly(_binary_value)
     def eigenvectors_right(self, other=None, extend=True):
         """[(eigenvalue, [eigenvectors], multiplicity)] for self v = lambda v:
         an echelonized basis of each eigenspace.
@@ -3499,7 +3530,7 @@ class Matrix:
 
     right_eigenvectors = eigenvectors_right
 
-    @_exactly(_near_rational)
+    @_exactly(_binary_value)
     def eigenvectors_left(self, other=None, extend=True):
         """[(eigenvalue, [eigenvectors], multiplicity)]: v self = lambda v.
 
@@ -3548,7 +3579,7 @@ class Matrix:
             out.append((lam, sp, e) if algebraic_multiplicity else (lam, sp))
         return out
 
-    @_exactly(_near_rational)
+    @_exactly(_binary_value)
     def eigenspaces_right(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, eigenspace)]: the right eigenspaces, over QQ or QQbar
         (format='all') or one per irreducible factor over its number field
@@ -3573,7 +3604,7 @@ class Matrix:
 
     right_eigenspaces = eigenspaces_right
 
-    @_exactly(_near_rational)
+    @_exactly(_binary_value)
     def eigenspaces_left(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, eigenspace)] for v self = lambda v.
 
@@ -3613,7 +3644,7 @@ class Matrix:
         B = _sa().SR if self._base is _sa().SR else _sa().QQ
         return Matrix(B, D), Matrix(B, P)
 
-    @_exactly(_near_rational)
+    @_exactly(_binary_value)
     def eigenmatrix_right(self, other=None):
         """(D, P) with D diagonal (the eigenvalues) and self P = P D; P's
         columns are eigenvectors (zero columns where self is not
@@ -3636,7 +3667,7 @@ class Matrix:
         _no_generalized(self, other)
         return self._eigenmatrix("right")
 
-    @_exactly(_near_rational)
+    @_exactly(_binary_value)
     def eigenmatrix_left(self, other=None):
         """(D, P) with D diagonal and P self = D P; P's rows are eigenvectors.
 
@@ -3697,7 +3728,7 @@ class Matrix:
         evals = sorted(A.charpoly().roots(), key=lambda t: (t[1], -t[0]))
         return A, evals
 
-    @_exactly(_near_rational)
+    @_exactly(_binary_value)
     def is_diagonalizable(self, base_field=None):
         """Whether self is diagonalizable over its base field (or base_field):
         the eigenvalues' algebraic multiplicities fill the dimension and each
@@ -3723,7 +3754,7 @@ class Matrix:
                 return False
         return True
 
-    @_exactly(_near_rational)
+    @_exactly(_binary_value)
     def diagonalization(self, base_field=None):
         """(D, P) with D diagonal and P^-1 self P = D: the eigenvalues in the
         order of Sage's roots(), each eigenspace's echelon basis as P's
@@ -3757,7 +3788,7 @@ class Matrix:
             bas += list(b)
         return _sa().diagonal_matrix(dia), _sa().matrix(bas).transpose()
 
-    @_exactly(_near_rational)
+    @_exactly(_binary_value)
     def jordan_form(self, base_ring=None, sparse=False, subdivide=True, transformation=False, eigenvalues=None, check_input=True):
         """The Jordan form over QQ (an integer matrix's too), its blocks
         subdivided when there are several (subdivide=True); with
