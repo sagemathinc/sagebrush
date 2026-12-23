@@ -71,6 +71,12 @@ const CASES = [
   // newforms' trace forms to a large bound (what hecke_matrix(p) on a weight-4 space asks for): the
   // divisor counts and the per-prime Heilbronn images, each polled for Stop
   { id: "E9n", mode: "sage", s0: 6000, smin: 1000, smax: 200000, grow: (s, r) => Math.round(s * Math.sqrt(r)), setup: "from sagebrush import mf", target: "_r = mf.newforms(389, 4, bound=S)", probe: "assert len(mf.newforms(11, 2)['newforms']) == 1" },
+  // L(E, s) on balls (engine/ap/src/lfun.rs) for a large conductor (234446a1) at 120 bits, S evaluations: the n
+  // sums poll for Stop at every term and stepping, and Dokchitser's check runs on every evaluation (check="always",
+  // a new point each time: the power table is rebuilt), so a Stop lands in the sums or in the check.  (The size is
+  // the count, not the precision: past about 125 bits this conductor leaves the fixed-width path for the BigInt
+  // one, a 10x step that no calibration band spans; tests/lfun_stop.rs covers Stop on both paths)
+  { id: "E12l", mode: "sage", s0: 3, smin: 1, smax: 60, grow: (s, r) => Math.max(1, Math.round(s * r)), setup: "import _sage_ec as _ec\nfrom random import random\nE = EllipticCurve([1, -1, 0, -79, 289])", target: "_r = [_ec.lseries_values(E, complex(0.5, 3 + random()), 0, 120, check='always') for _ in range(S)]", probe: "assert EllipticCurve('37a1').lseries().dokchitser().check_functional_equation() < 1e-12" },
   // rank-13 PR 1 (plan-matlab-nocliffs r6 section 3): the column ordering and the sparse LU, each the
   // whole target, Stop counted only after its PHASE marker (pyjs Python loops, polled at back-edges)
   { id: "M1o", mode: "python", leak_measure: "heap+external", s0: 250, smin: 40, smax: 600, grow: (s, r) => Math.round(s * Math.sqrt(r)), phase: "ordering", hosts: ["cli"], setup: "import numpy as np\nimport _matlab_sparse as _sp, _matlab_colamd as _C, _matlab_lu as _L\n_L._phase_hook = lambda name: _p(\"PHASE\", _i, name)\nk = S\nn = k * k\n_pm = [(i * 1999) % n for i in range(n)]\n_r, _c, _v = [], [], []\nfor _x in range(k):\n    for _y in range(k):\n        _t = _x * k + _y\n        for _dx, _dy, _w in ((0, 0, 4.0), (1, 0, -1.0), (-1, 0, -1.0), (0, 1, -1.0), (0, -1, -1.0)):\n            _a, _b = _x + _dx, _y + _dy\n            if 0 <= _a < k and 0 <= _b < k:\n                _r.append(_pm[_a * k + _b]); _c.append(_pm[_t]); _v.append(_w)\nA = _sp.make(n, n, np.array(_r), np.array(_c), np.array(_v))", target: "_L._phase(\"ordering\")\n_q = _C.order_columns(A.m, A.n, A.jc, A.ir)", probe: "assert _L.factor(_sp.make(2, 2, np.array([0, 1]), np.array([0, 1]), np.array([2.0, 4.0])), \"p\").solve(np.ones((2, 1)))[1, 0] == 0.25" },
@@ -356,7 +362,7 @@ async function calibrate(host, c) {
 // the CI set (r5 §8) per host: everything else is VM-only
 const CI_SET = {
   prompt: ["P1", "E2", "E9n"],
-  cli: ["P1", "P2a", "E2", "E3a", "E6a", "M1o", "M1l", "L1c", "M2b", "E9n"],
+  cli: ["P1", "P2a", "E2", "E3a", "E6a", "M1o", "M1l", "L1c", "M2b", "E9n", "E12l"],
 };
 const inCi = (host, c) => (CI_SET[host] ?? []).includes(c.id) && (!c.hosts || c.hosts.includes(host));
 
