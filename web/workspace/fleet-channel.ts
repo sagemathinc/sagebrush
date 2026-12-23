@@ -1,5 +1,5 @@
-// The page's one way to an agent host's channel (test-fleet-core.mjs N-3: the only module naming fleet/channel or
-// fleet/client). A kernel on the host, as a WebSocket-shaped text socket the notebook's tunnel runs over: the browser
+// The page's one way to a fleet host's channel (test-fleet-core.mjs N-3: the only module naming fleet/channel or
+// fleet/client, but a paired host's own link, hostlink/host-client.ts, which loads the Noise core alone). A kernel on the host, as a WebSocket-shaped text socket the notebook's tunnel runs over: the browser
 // channel (fleet/client/web-channel.mjs, Noise IK over a WebSocket, a record signed by the device) opens a scope-host
 // session, and one kernel stream on it is the socket. The core it signs with is fleetCore()'s, so this page's
 // WebCrypto is the one backend; the Noise itself is @noble's (fleet/channel/crypto-noble.mjs), which is why this module
