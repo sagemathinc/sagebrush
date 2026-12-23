@@ -934,10 +934,10 @@ class Axes(GObj):
                 a, b = math.log10(lo), math.log10(hi)
                 pad = 0.07 * (b - a)
                 # (within the positive doubles)
-                lo, hi = max(10.0 ** (a - pad), 5e-324), 10.0 ** (b + pad) if b + pad < 308.25 else _REALMAX
+                lo, hi = max(10.0 ** (a - pad), 5e-324), 10.0 ** (b + pad) if b + pad < 308.25 else _LARGEST
             else:
                 pad = 0.07 * hi - 0.07 * lo
-                lo, hi = max(lo - pad, -_REALMAX), min(hi + pad, _REALMAX)
+                lo, hi = max(lo - pad, -_LARGEST), min(hi + pad, _LARGEST)
         elif not tight:
             # (log rounding when any linked axes is log, so the shared range is valid for every one of them: a log
             # axes can't take 0, Codex check on #8833)
@@ -958,7 +958,7 @@ class Axes(GObj):
         return np.array([[lo], [hi]])
 
 
-_REALMAX = 1.7976931348623157e308
+_LARGEST = 1.7976931348623157e308
 
 _UNITS = {"normalized": None, "pixels": 1.0, "inches": 96.0, "centimeters": 96 / 2.54, "points": 96 / 72, "characters": 7.0}
 
