@@ -1725,6 +1725,14 @@ class SymmetricGroup(_Named):
             return (cycle,)
         return (cycle, self._elt([1, 0] + list(range(2, self._n))))
 
+    def list(self):
+        if self._n != 3:
+            return super().list()
+        # S3 enumerates the two cosets of A3, cycling backwards within each.
+        cycle, swap = self.gens()
+        return [rep * rotation for rep in (self.identity(), cycle * swap)
+                for rotation in (self.identity(), cycle.inverse(), cycle)]
+
     def an_element(self):
         result = self.identity()
         for g in self.gens():
@@ -1837,6 +1845,44 @@ class DihedralGroup(_Named):
 
     def __init__(self, n):
         pass
+
+    def __iter__(self):
+        """Factor order for Cartesian products: rotations, then reflections."""
+        from sage_all import factor
+        n = int(self.order()) // 2
+        if n <= 2:
+            yield self.identity()
+            yield from reversed(self.gens())
+            if n == 2:
+                yield self.an_element()
+            return
+        # In the chain of rotation subgroups of prime index, the smallest
+        # subgroup varies fastest. Reverse the mixed-radix digits of the
+        # rank to get the clockwise offset, e.g. 0,2,4,1,3,5 for n=6.
+        radices = [int(p) for p, e in factor(n) for _ in range(int(e))][::-1]
+        for sign in (1, -1):
+            for rank in range(n):
+                offset = 0
+                for p in radices:
+                    rank, digit = divmod(rank, p)
+                    offset = offset * p + digit
+                yield self._elt([(sign * j - offset) % n for j in range(n)])
+
+    def list(self):
+        from _sage_enumerated import _admit_list
+        _admit_list(int(self.order()), self._n)
+        return list(self)
+
+    def an_element(self):
+        """The distinguished reflection, also used in Cartesian products."""
+        # The actions for one and two sides use disjoint transpositions.
+        if self.order() <= 4:
+            result = self.identity()
+            for g in self.gens():
+                result *= g
+            return result
+        # Rotate once, then reverse the polygon. The last vertex is fixed.
+        return self._elt(list(range(self._n - 2, -1, -1)) + [self._n - 1])
 
 
 class MathieuGroup(_Named):
