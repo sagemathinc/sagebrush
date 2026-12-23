@@ -5333,6 +5333,12 @@ def matrix(*args, **kwds):
             return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols, kwds.get("sparse", False))
         if base is sa.SR:
             return Matrix(base, _inferred_rows(base, rows), ncols)
+        if base is None and _sys.modules.get("_sage_nf") is not None:
+            # (as vector's: a matrix of elements of a number field is over the field)
+            from itertools import chain
+            K = _entries_number_field(chain.from_iterable(rows))
+            if K is not None and _sage_ffmat._matrix_base(K):
+                return _sage_ffmat.FFMatrix(K, rows, ncols, kwds.get("sparse", False))
         for r in rows:
             for x in r:
                 if x is None:

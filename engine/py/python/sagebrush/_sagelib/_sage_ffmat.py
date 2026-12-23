@@ -1224,13 +1224,19 @@ def _matrix_hash(rows, ncols):
 
 def _entries_ring(M):
     """The ring of the matrix M; for one held over SR whose entries are
-    polynomials, theirs (Sagebrush keeps ZZ[x]'s matrices so)."""
+    polynomials or elements of a number field, theirs (Sagebrush keeps
+    ZZ[x]'s matrices so)."""
     return _rows_ring(M._base, M._rows)
 
 
 def _rows_ring(R, rows):
     if R is not _sa().SR:
         return R
+    if _sys.modules.get("_sage_nf") is not None:
+        import _sage_matrix
+        P = _sage_matrix._entries_number_field(x for r in rows for x in r)
+        if P is not None:
+            return P
     P = None
     for r in rows:
         for x in r:
