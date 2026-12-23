@@ -1625,10 +1625,10 @@ def _brentq(f, a, b, xtol, rtol, maxiter=100):
     """A root of f in [a, b], where f changes sign: Brent's method (Brent,
     "Algorithms for Minimization without Derivatives", 1973, ch. 4)."""
     fpre, fcur = f(a), f(b)
+    # Brent needs real signs. NumPy's lexicographic complex ordering
+    # would let an imaginary component create a spurious event.
     product = fpre * fcur
-    # Brent's real sign test cannot use NumPy's lexicographic complex
-    # ordering. Keep the existing refusal for complex event brackets.
-    if isinstance(product, (np.complexfloating, np.ndarray)) and product.dtype.kind == "c":
+    if isinstance(product, np.complexfloating) or (isinstance(product, np.ndarray) and product.dtype.kind == "c"):
         raise TypeError("ufunc 'greater' not supported for complex input")
     if product > 0:
         raise ValueError("f(a) and f(b) must have different signs")
