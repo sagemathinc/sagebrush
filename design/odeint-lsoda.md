@@ -467,6 +467,10 @@ Now SciPy's behaviour by construction, including what revisions 1-3 had treated 
   - The port reproduces all of this.
   - **One guarded difference:** when `ci` reaches the end, SciPy reads `tcrit[numcrit]`, one past the array, into
     `rwork[0]`. The value is never used, because `itask` becomes 1. The port stores NaN there instead.
+  - **A first step of 0 is illegal input whatever `tcrit` is** (#8591). LSODA's first step along an infinite derivative
+    is 0. With `itask = 4` and one output left, SciPy takes that for the end: a successful integration without a
+    warning, whose finite components still have their starting values. The port gives the message and warning that
+    SciPy gives in every other case.
   - Revision 3's "honour every `tcrit`" is withdrawn: it would change counts wherever SciPy doesn't clip.
 - **`hmin`: no effect, matching SciPy 1.18.1.** In `lsoda.c`, `hmin = rwork[6]` sets a local variable that never
   reaches the common block's `S->hmin`, which stays 0. The Fortran DLSODA honours `hmin`. That explains revision 3's

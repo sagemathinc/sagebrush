@@ -946,7 +946,12 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
       let sm = vmnorm(n, yh, ewt, n);
       sm = div(1.0, tol * w0 * w0) + tol * sm * sm;
       h0 = div(1.0, msqrt(sm));
-      if (!Number.isFinite(h0) || h0 <= 0.0) {
+      let infinite = false;
+      for (let i = 0; i < n; i++) infinite ||= Math.abs(yh[i + n]) === Infinity && ewt[i] > 0.0;
+      if (infinite) {
+        // As in LSODA: the first step along an infinite derivative is 0, which can't reach a later time.
+        h0 = 0.0;
+      } else if (!Number.isFinite(h0) || h0 <= 0.0) {
         // Keep finite master results when the formula underflows or
         // overflows; hmax=0 retains the existing unlimited convention.
         h0 = opt.hmax > 0.0 ? fmin(tdist, opt.hmax) : tdist;
@@ -1069,6 +1074,7 @@ function lsoda(S: Common, tb: Tables, t: number, tout: number, itask: number, is
       return finish(S, 2);
     }
     // itask 4
+    if (S.h === 0.0) return markError(S); // (SciPy: the end reached, with the start's values)
     if ((S.tn - tout) * S.h >= 0.0) {
       intdy(S, tout, y);
       ret.t = tout;

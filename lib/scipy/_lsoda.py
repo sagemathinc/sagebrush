@@ -910,7 +910,10 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             sm = _vmnorm(n, yh, ewt, n)
             sm = _div(1.0, tol * w0 * w0) + (tol * sm * sm)
             h0 = _div(1.0, math.sqrt(sm))
-            if not math.isfinite(h0) or h0 <= 0.0:
+            if any(math.isinf(yh[i + n]) and ewt[i] > 0.0 for i in range(n)):
+                # As in LSODA: the first step along an infinite derivative is 0, which can't reach a later time.
+                h0 = 0.0
+            elif not math.isfinite(h0) or h0 <= 0.0:
                 # Keep finite master results when the formula underflows or
                 # overflows; hmax=0 retains the existing unlimited convention.
                 h0 = _fmin(tdist, opt["hmax"]) if opt["hmax"] > 0.0 else tdist
@@ -1017,6 +1020,8 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                 return _mark_error(st, t)
             return _finish(st, tout, 2)
         # itask 4
+        if st.h == 0.0:  # (SciPy: the end reached, with the start's values)
+            return _mark_error(st, t)
         if (st.tn - tout) * st.h >= 0.0:
             _intdy(st, tout, yh, y)
             return _finish(st, tout, 2)
