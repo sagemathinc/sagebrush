@@ -420,6 +420,11 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _inferred_field :: raise NotImplementedError(\"entries in %r and in %r are not available together in sagebrush yet\" % (base, tower.parent())) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Entries of a tower without an embedding beside real or complex numbers: they have no common ring, and Sage refuses them too (TypeError)."
+ },
  "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
   "class": "none",
   "owner": "matrices (constructor allocation)",
@@ -478,6 +483,11 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
+ },
+ "lib/_sage_matrix.py :: _over_polynomials :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Rings whose meeting isn't modelled: the vector keeps its entries and its ring isn't recorded."
  },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",

@@ -353,17 +353,23 @@ class _TowerField(NumberField_relative):
         b, a = self.gens()
         K = self.base_field()
         if K.degree() == 1:
-            return b
+            return self._top_scale() * b
         # Clear denominators without dividing out the content. The
         # signed leading coefficient scales a to the integral generator.
         scale = K._uf[-1] * lcm(*(c.denominator for c in K._uf))
-        return b - int(scale) * a
+        return self._top_scale() * b - int(scale) * a
+
+    def _top_scale(self):
+        """The least k > 0 found from the top equation with k*gen() integral:
+        the leading coefficient of its primitive integral multiple."""
+        from math import gcd, lcm
+        c = [_F(c._rational_()) for c in self._f.list()]
+        d = lcm(*(t.denominator for t in c))
+        c = [int(t * d) for t in c]
+        return abs(c[-1]) // gcd(*c)
 
     def _absolute_basis(self):
         if self._basis is None:
-            # Other top equations can require a reduced integral model.
-            if not self._f.is_monic() or any(c._rational_().denominator != 1 for c in self._f.list()):
-                raise NotImplementedError("absolute presentation requires an integral monic top equation")
             f, rows = _power_relation(self._primitive(), True)
             if len(rows) != self.absolute_degree():
                 raise NotImplementedError("the generator difference is not primitive")
@@ -547,6 +553,9 @@ class _TowerElement(_RelativeElement):
             return self
         if K is self._S.base_field():
             return self.relative_norm()
+        if isinstance(self._S.base_field(), _TowerField):
+            # (a field further down the tower, one step at a time)
+            return self.relative_norm().norm(K)
         raise ValueError("expected a base field")
 
     def trace(self, K=None):
@@ -558,6 +567,8 @@ class _TowerElement(_RelativeElement):
             return t
         if K is None or K is _sa().QQ:
             return t.trace()
+        if isinstance(self._S.base_field(), _TowerField):
+            return t.trace(K)
         raise ValueError("expected a base field")
 
 
@@ -592,7 +603,7 @@ class _TowerOverTower(_TowerField):
         return self.relative_degree() * self.base_field().absolute_degree()
 
     def _primitive(self):
-        return self.gen() - self(self.base_field()._primitive())
+        return self._top_scale() * self.gen() - self(self.base_field()._primitive())
 
     def __contains__(self, x):
         if isinstance(x, _RelativeElement) and x.parent() is not self:

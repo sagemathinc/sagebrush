@@ -24,11 +24,6 @@
   "owner": "number fields",
   "reason": "Image validation and enumeration require a number field target."
  },
- "lib/_sage_nf_relative.py :: _TowerField._absolute_basis :: raise NotImplementedError(\"absolute presentation requires an integral monic top equation\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "The absolute maps require a primitive element in the reference presentation."
- },
  "lib/_sage_nf_relative.py :: _TowerField._absolute_basis :: raise NotImplementedError(\"the generator difference is not primitive\") #0": {
   "class": "coverage",
   "owner": "number fields",

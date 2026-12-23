@@ -568,6 +568,12 @@ def _admit(B, o):
             if _unembedded(o):
                 return None
         k = _num_kind(B)
+        if k is not None and not k[0] and _nf_base(_scalar_parent(o)):
+            from _sage_nf_embed import _is_real
+            if not _is_real(_scalar_parent(o)):
+                # (a field embedded in CC meets a real one in the complex
+                # field, its rational numbers too: _pushout)
+                return None
         if k is not None and not k[0] and _complex_kind(o) is not None:
             # (a complex number meets a real numerical matrix in the complex
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
@@ -923,6 +929,39 @@ def _loose_meet(A, B):
     return _sa().SR
 
 
+def _loose_op_matrices(A, B, op):
+    """A op B (+, - or *) for matrices, one of them _loose, entry by entry;
+    None when neither is.
+
+    TESTS::
+
+        sage: K = QuadraticField(2, 'r'); r = K.gen(); x = polygen(QQ)
+        sage: A = matrix([[r]]); A*matrix([[x^2 - 2]]), matrix([[x, 1]])*matrix([[r], [1]])
+        ([r*x^2 - 2*r], [r*x + 1])
+        sage: c = K.extension(x^2 - 3, 'c').gen(); A + matrix([[c]]), matrix([[c]])*A
+        ([c + r], [r*c])
+        sage: matrix([[r, c], [1, 2]]).det(), A.augment(vector(QQ, [1/2]))
+        (-c + 2*r, [  r 1/2])
+    """
+    import _sage_matrix
+    ms = (_sage_matrix.Matrix, FFMatrix)
+    if not (isinstance(A, ms) and isinstance(B, ms) and (_loose(A) or _loose(B))):
+        return None
+    a, b = A.dimensions(), B.dimensions()
+    if a[1] != b[0] if op == "*" else a != b:
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, A.parent(), B.parent()))
+    _loose_meet(A, B)
+    if op == "*":
+        _sage_matrix._shape(a[0], b[1])
+        cols = [[r[j] for r in B._rows] for j in range(b[1])]
+        rows = [[sum((x * y for x, y in zip(r, c)), 0) for c in cols] for r in A._rows]
+    elif op == "+":
+        rows = [[x + y for x, y in zip(r, s)] for r, s in zip(A._rows, B._rows)]
+    else:
+        rows = [[x - y for x, y in zip(r, s)] for r, s in zip(A._rows, B._rows)]
+    return _sage_matrix.matrix(rows) if rows and rows[0] else _sage_matrix.Matrix(_sa().SR, rows, b[1])
+
+
 def _joined(A, B, how):
     """A.augment(B) or A.stack(B) (how the method's name) for matrices A and
     B, over the ring where their base rings meet (_vector_pushout), Sage's
@@ -1003,9 +1042,18 @@ def _matrix_divide(A, B):
     if (exact or _num_kind(RB) is not None) and B.is_square() and (_sage_matrix._poly_base(RA) or _loose(A)):
         # (over polynomials, by the inverse of numbers where there is one)
         try:
-            return A * (B.change_ring(_sa().QQ) if exact else B).inverse()
+            X = A * (B.change_ring(_sa().QQ) if exact else B).inverse()
         except ZeroDivisionError:
             pass
+        else:
+            from _sage_frac import _FractionField
+            if (exact and _vec_base(A) is not None and _sage_matrix._poly_base(RA) and not isinstance(RA, _FractionField)
+                    and RA.base_ring() is not _sa().ZZ and hasattr(RA, "fraction_field")):
+                # (a quotient is over the fraction field, as Sage)
+                P = RA.fraction_field()
+                X = _sage_matrix.Vector(P(x) for x in X)
+                X._ring = P
+            return X
     # (B's ring first: of RDF and RR, or CDF and CC, B's, as Sage's
     # B.solve_left(A): matrix(RR, ...)/matrix(RDF, ...) is over RDF)
     R = RA if RA is RB else _vector_pushout(RB, RA)
@@ -1897,6 +1945,22 @@ class FFVector:
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self.parent(), type(o)))
         return self * inv
 
+    def change_ring(self, R):
+        """The vector with its entries converted to the ring R."""
+        from _sage_matrix import _vector_over
+        return _vector_over(R, self)
+
+    def base_extend(self, R):
+        """This vector over the larger ring R.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); vector(K, [1, a]).base_extend(SR)
+            (1, sqrt(2))
+        """
+        from _sage_matrix import _vector_base_extend
+        return _vector_base_extend(self, R)
+
     def dot_product(self, o):
         """The dot product, in the ring where the two base rings meet.
 
@@ -2676,6 +2740,9 @@ class FFMatrix:
         S = _symbolic_side(self, o)
         if S is not None:
             return S + o
+        S = _loose_op_matrices(self, o, "+")
+        if S is not None:
+            return S
         o = self._from_qq(o, "+")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "+", False)
@@ -2707,6 +2774,9 @@ class FFMatrix:
         S = _symbolic_side(self, o)
         if S is not None:
             return S - o
+        S = _loose_op_matrices(self, o, "-")
+        if S is not None:
+            return S
         o = self._from_qq(o, "-")
         if not isinstance(o, FFMatrix):
             q = self._scalar_identity(o, "-", False)
@@ -2764,6 +2834,9 @@ class FFMatrix:
         S = _symbolic_side(self, o)
         if S is not None:
             return S * o
+        S = _loose_op_matrices(self, o, "*")
+        if S is not None:
+            return S
         o = self._from_qq(o, "*")
         if isinstance(o, FFMatrix):
             if self._ncols != o.nrows():
@@ -3716,6 +3789,9 @@ class FFMatrix:
         if isinstance(other, FFVector):
             # (one column, also of no rows: a vector of length 0 adds one)
             other = FFMatrix(other._base, [[x] for x in other], 1)
+        elif _vec_base(other) is not None:
+            from _sage_matrix import Matrix
+            other = Matrix(other.base_ring(), [[x] for x in other], 1)
         return _joined(self, other, "augment")
 
     def stack(self, other):
@@ -3729,6 +3805,9 @@ class FFMatrix:
         """
         if isinstance(other, FFVector):
             other = FFMatrix(other._base, [other._e])
+        elif _vec_base(other) is not None:
+            from _sage_matrix import Matrix
+            other = Matrix(other.base_ring(), [list(other)])
         return _joined(self, other, "stack")
 
     def base_extend(self, R):

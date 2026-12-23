@@ -22,6 +22,18 @@ class _OrderElement(NumberFieldElement):
 
     inverse = __invert__
 
+    def abs(self, prec=None, i=None):
+        """The absolute value as a real number, under the field's embedding.
+
+        EXAMPLES::
+
+            sage: K.<r> = QuadraticField(2); O = K.maximal_order(); O(1 - r).abs(), abs(O(1 - r))
+            (0.414213562373095, r - 1)
+        """
+        if i is None and self._K._emb is not None:
+            return abs(self.n(prec or 53))
+        return super().abs(prec, i)
+
     def __reduce__(self):
         return self.parent(), (self._K._from_model(self._c),)
 
@@ -115,6 +127,20 @@ class Order:
         if _denominator([_coordinates(x, self.basis())]) != 1:
             raise TypeError("element is outside this order")
         return _OrderElement(self._K, x._c, self)
+
+    def has_coerce_map_from(self, S):
+        """Whether there is a canonical map from S: ZZ and the order itself.
+
+        EXAMPLES::
+
+            sage: O = QuadraticField(-5).maximal_order()
+            sage: O.has_coerce_map_from(ZZ), O.has_coerce_map_from(O), O.has_coerce_map_from(QQ)
+            (True, True, False)
+            sage: matrix(ZZ, [[1]]).base_extend(O).base_ring() is O
+            True
+        """
+        from _sage_nf import _sa
+        return S is int or S is _sa().ZZ or S == self
 
     def __contains__(self, x):
         from _sage_nf import _is_unit

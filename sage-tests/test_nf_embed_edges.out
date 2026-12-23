@@ -1,0 +1,301 @@
+A*matrix([[x^2-2]]) -> [r*x^2 - 2*r]
+A+matrix([[x]]) -> [x + r]
+A-matrix([[x]]) -> [-x + r]
+matrix([[x]])*A -> [r*x]
+matrix([[x]])+A -> [x + r]
+A*matrix([[x,1]]) -> [r*x   r]
+matrix([[a]])*matrix([[x]]) -> [a*x]
+matrix([[1/2]])*matrix([[x]]) -> [1/2*x]
+vector([r,c]) -> (r, c)
+matrix([[r,c]]) -> [r c]
+vector([c,r]) -> (c, r)
+matrix([[c],[r]]) -> [c];[r]
+vector([1,c]) -> (1, c)
+A*matrix([[c]]) -> [r*c]
+matrix([[c]])*A -> [r*c]
+A+matrix([[c]]) -> [c + r]
+vector([r])*c -> (r*c)
+vector([r,1])+vector([c,1]) -> (c + r, 2)
+vector([r,x]) -> (r, x)
+matrix([[r,x]]) -> [r x]
+vector([r,x]).base_ring() -> Univariate Polynomial Ring in x over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+A.augment(vector(QQ,[1/2])) -> [  r 1/2]
+A.stack(vector([1])) -> [r];[1]
+A.augment(vector([r])) -> [r r]
+A.augment(vector([1,2])) -> TypeError
+matrix(QQ,[[1]]).augment(vector([r])) -> [1 r]
+matrix(GF(5),[[1]]).augment(vector([1])) -> [1 1]
+matrix(GF(5),[[1]]).stack(vector(QQ,[1/2])) -> TypeError
+A.stack(vector(SR,[pi])) -> [sqrt(2)];[     pi]
+AA(2)==J(2) -> False
+J(2)==AA(2) -> False
+QQbar(2)==N(2) -> False
+N(2)==QQbar(2) -> False
+AA(2)==K(2) -> True
+K(2)==AA(2) -> True
+QQbar(2)==J(2) -> True
+J(2)==QQbar(2) -> True
+AA(2).sqrt()==r -> True
+r==AA(2).sqrt() -> True
+AA(2)!=J(2) -> True
+j==QQbar(-3).sqrt() -> True
+RR(2)==J(2) -> True
+J(2)==RR(2) -> True
+RR(2)==N(2) -> False
+N(2)==RR(2) -> False
+CC(2)==N(2) -> False
+RDF(2)==J(2) -> True
+RR(2)==K(2) -> True
+j+AA(1) -> TypeError
+AA(1)+j -> TypeError
+j*AA(1) -> TypeError
+j-AA(1) -> TypeError
+AA(1)/j -> TypeError
+r+AA(1) -> 2.414213562373095?
+j+QQbar(1) -> 1 + 1.732050807568878?*I
+QQbar(1)+j -> 1 + 1.732050807568878?*I
+a+AA(1) -> TypeError
+a+QQbar(1) -> TypeError
+r^AA(1/2) -> TypeError
+r^QQbar(1/2) -> TypeError
+j+RR(1) -> 1.00000000000000 + 1.73205080756888*I
+j+CC(1) -> 1.00000000000000 + 1.73205080756888*I
+j<AA(1) -> TypeError
+[K(k/2).round() for k in [-5,-3,-1,0,1,3,5]] -> [-2, -2, 0, 0, 0, 2, 2]
+[(r*k).round() for k in [-3,-1,1,3]] -> [-4, -1, 1, 4]
+[(K(k)/2).floor() for k in [-5,-1,1,5]] -> [-3, -1, 0, 2]
+[(K(k)/2).ceil() for k in [-5,-1,1,5]] -> [-2, 0, 1, 3]
+K(5/2).round().parent() -> Integer Ring
+NumberField(2-x^2,'e').gen().floor() -> -2
+NumberField(2-x^2,'e').gen().n() -> TypeError
+NumberField(-3-x^2,'d').gen().imag() -> -sqrt3
+NumberField(-3-x^2,'d').gen().n() -> TypeError
+NumberField(-2*x^2+3,'d').gen().n() -> TypeError
+QuadraticField(2,'e').gen().floor() -> 1
+NumberField(x^2-2,'e').gen().floor() -> 1
+NumberField(-x^3+2,'e').gen().n() -> TypeError
+NumberField(-x^2+x+1,'e').gen().floor() -> -1
+NumberField(-x^2-x-1,'e').gen().imag() -> -1/2*sqrt3
+CyclotomicField(2)(-1).sign() -> -1
+CyclotomicField(5)(-1).sign() -> -1
+CyclotomicField(5)(0).sign() -> 0
+CyclotomicField(5)(3/2).sign() -> 1
+CyclotomicField(5).gen().sign() -> TypeError
+CyclotomicField(1)(-1).sign() -> -1
+CyclotomicField(4)(-1).sign() -> -1
+K(-1).sign() -> -1
+(1-r).sign() -> -1
+N(-1).sign() -> -1
+a.sign() -> ValueError
+J(-1).sign() -> -1
+NumberField(x^3-2,'h')(-1).sign() -> -1
+r != y -> sqrt(2) != y
+r == y -> sqrt(2) == y
+y != r -> y != sqrt(2)
+y == r -> y == sqrt(2)
+a != y -> True
+a == y -> False
+r != pi -> sqrt(2) != pi
+r == SR(2).sqrt() -> sqrt(2) == sqrt(2)
+r != SR(2).sqrt() -> sqrt(2) != sqrt(2)
+r < y -> sqrt(2) < y
+a+1 != sqrt(2) -> True
+c != y -> True
+vector(QQ,2,[r,1]) -> TypeError
+vector(QQ,2,[x,1]) -> TypeError
+vector(QQ,2,[pi,1]) -> TypeError
+vector(QQ,[r,1]) -> TypeError
+vector(QQ,2,[K(3),1]) -> (3, 1)
+vector(ZZ,2,[1/2,1]) -> TypeError
+vector(QQ,2,[1.5,1]) -> (3/2, 1)
+vector(ZZ,2,[2.0,1]) -> (2, 1)
+vector(QQ,2,[y,1]) -> TypeError
+vector(QQ,2,[1]) -> ValueError
+vector(QQ,2,[1,2,3]) -> ValueError
+vector(QQ,2,{0:r}) -> TypeError
+vector(QQ,2,[QQbar(2),1]) -> (2, 1)
+vector(K,2,[r,1]) -> (r, 1)
+vector(K,2,[pi,1]) -> TypeError
+vector(QQ,2,[a,1]) -> TypeError
+vector(QQ,2,[GF(5)(2),1]) -> (2, 1)
+matrix(QQ,1,2,[r,1]) -> TypeError
+matrix(QQ,[[1]]).base_extend(K.maximal_order()) -> TypeError
+matrix(ZZ,[[1]]).base_extend(K.maximal_order()) -> [1]
+matrix(RR,[[1]]).base_extend(RDF) -> [1.0]
+matrix(RDF,[[1]]).base_extend(RR) -> [1.00000000000000]
+matrix(QQ,[[1]]).base_extend(K) -> [1]
+matrix(K,[[1]]).base_extend(QQ) -> TypeError
+matrix(K,[[r]]).base_extend(QQbar) -> [1.414213562373095?]
+matrix(QQ,[[1]]).base_extend(ZZ) -> TypeError
+matrix(QQ,[[1]]).base_extend(GF(5)) -> TypeError
+matrix(ZZ,[[7]]).base_extend(GF(5)) -> [2]
+matrix(N,[[a]]).base_extend(CC) -> TypeError
+matrix(QQ,[[1]]).base_extend(SR) -> [1]
+matrix(RR,[[1]]).base_extend(CC) -> [1.00000000000000]
+matrix(RR,[[1]]).base_extend(RealField(30)) -> [1.0000000]
+matrix(RR,[[1]]).base_extend(RealField(100)) -> TypeError
+matrix(CC,[[1]]).base_extend(CDF) -> [1.0]
+matrix(RR,[[1]]).base_extend(CDF) -> [1.0]
+vector(QQ,[1]).base_extend(K) -> (1)
+C.has_coerce_map_from(D) -> True
+D.has_coerce_map_from(C) -> True
+matrix(D,[[D.gen()]]).base_extend(C) -> [-zeta5^3]
+C(D.gen()) -> -zeta5^3
+C.has_coerce_map_from(CyclotomicField(15)) -> False
+CyclotomicField(15).has_coerce_map_from(C) -> True
+CyclotomicField(3).has_coerce_map_from(CyclotomicField(6)) -> True
+CyclotomicField(4).has_coerce_map_from(CyclotomicField(2)) -> True
+CyclotomicField(4).has_coerce_map_from(CyclotomicField(8)) -> False
+K.has_coerce_map_from(QQ) -> True
+RR.has_coerce_map_from(K) -> True
+RDF.has_coerce_map_from(RR) -> True
+RDF.has_coerce_map_from(K) -> True
+C.gen()+D.gen() -> -zeta5^3 + zeta5
+(C.gen()+D.gen()).parent() -> Cyclotomic Field of order 5 and degree 4
+(matrix(RR,[[1]])*J(2)).base_ring() -> Complex Field with 53 bits of precision
+(J(2)*matrix(RR,[[1]])).base_ring() -> Complex Field with 53 bits of precision
+(matrix(RR,[[1]])*K(2)).base_ring() -> Real Field with 53 bits of precision
+matrix(RR,[[1]])*j -> [1.73205080756888*I]
+matrix(RR,[[1]])*J(2) -> [2.00000000000000]
+matrix(RDF,[[1]])*J(2) -> [2.0]
+(matrix(RDF,[[1]])*J(2)).base_ring() -> Complex Double Field
+matrix(RR,[[1]])*N(2) -> TypeError
+matrix(RR,[[1]])*a -> TypeError
+(matrix(RR,[[1]])/J(2)).base_ring() -> Complex Field with 53 bits of precision
+(vector(RR,[1])*J(2)).base_ring() -> Complex Field with 53 bits of precision
+vector(RR,[1])*j -> (1.73205080756888*I)
+(vector(RR,[1])/J(2)).base_ring() -> Complex Field with 53 bits of precision
+(matrix(RealField(100),[[1]])*J(2)).base_ring() -> Complex Field with 100 bits of precision
+(v/B).base_ring() -> Fraction Field of Univariate Polynomial Ring in x over Rational Field
+v/B -> (-2*x + 3/2, x - 1/2)
+(v*B).base_ring() -> Univariate Polynomial Ring in x over Rational Field
+v*B -> (x + 3, 2*x + 4)
+(v/2).base_ring() -> Univariate Polynomial Ring in x over Rational Field
+(v/X).base_ring() -> Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(vector(QQ,[1,2])/B).base_ring() -> Rational Field
+(vector(ZZ,[1,2])/matrix(ZZ,B)).base_ring() -> Rational Field
+(v*matrix(ZZ,B)).base_ring() -> Univariate Polynomial Ring in x over Rational Field
+(B*v).base_ring() -> Univariate Polynomial Ring in x over Rational Field
+(L.gen()+1).norm(M.base_field()) -> 16
+(L.gen()+1).trace(M.base_field()) -> 4
+(L.gen()+1).norm(M) -> -4
+(L.gen()+1).norm(QQ) -> 256
+(L.gen()+1).norm() -> 256
+(L.gen()+1).trace(M) -> 2
+(L.gen()+1).trace(QQ) -> 8
+(L.gen()+M.gen(0)).norm(M.base_field()) -> 9
+(L.gen()*M.gen(1)+M.gen(0)).trace(M.base_field()) -> 0
+(L.gen()*M.gen(1)+M.gen(0)).norm(M.base_field()) -> 169
+(M.gen(0)+1).norm(M.base_field()) -> -1
+(L.gen()+1).norm(L) -> d + 1
+M.extension(2*x^2-5,'d').absolute_field('z').degree() -> 8
+M.extension(2*x^2-5,'d') -> Number Field in d with defining polynomial 2*x^2 - 5 over its base field
+M.extension(2*x^2-5,'d').gen()^2 -> 5/2
+NumberField([2*x^2-3,x^2-2],'u,v').relative_discriminant().norm() -> 36
+NumberField([2*x^2-3,x^2-2],'u,v') -> Number Field in u with defining polynomial 2*x^2 - 3 over its base field
+NumberField([2*x^2-3,x^2-2],'u,v').absolute_degree() -> 4
+NumberField([2*x^2-3,x^2-2],'u,v').absolute_discriminant() -> 2304
+K.extension(2*x^2-3,'u').relative_discriminant() -> Fractional ideal (6)
+'a' in N.class_group() -> False
+1 in N.class_group() -> False
+N.ideal(2) in N.class_group() -> True
+N.ideal(2,a+1) in N.class_group() -> True
+a in N.class_group() -> False
+0 in N.class_group() -> False
+N.class_group().gen(0) in N.class_group() -> True
+N.class_group()(1) -> Trivial principal fractional ideal class
+x in N.class_group() -> False
+None in N.class_group() -> False
+O(a+1).abs() -> 2.44948974278318
+(a+1).abs() -> 2.44948974278318
+abs(O(a+1)) -> sqrt(6)
+K.maximal_order()(1-r).abs() -> 0.414213562373095
+(1-r).abs() -> r - 1
+(1-r).abs(prec=30) -> 0.41421356
+K.maximal_order()(-3).abs() -> 3.00000000000000
+O(-3).abs() -> 3.00000000000000
+(j+1).abs() -> 2.00000000000000
+abs(j+1) -> 2
+C.gen().abs() -> 1.00000000000000
+abs(C.gen()) -> 1.00000000000000
+J.maximal_order()(j).abs() -> 1.73205080756888
+N.ideal(0).norm() -> 0
+N.fractional_ideal(0) -> ValueError
+D.gen()+C.gen() -> zeta10^2 + zeta10
+(D.gen()+C.gen()).parent() -> Cyclotomic Field of order 10 and degree 4
+C.gen()*D.gen() -> zeta5^3 + zeta5^2 + zeta5 + 1
+D.gen()*C.gen() -> zeta10^3
+CyclotomicField(3).gen()+CyclotomicField(6).gen() -> 2*zeta3 + 1
+CyclotomicField(6).gen()+CyclotomicField(3).gen() -> 2*zeta6 - 1
+CyclotomicField(6).gen()+CyclotomicField(5).gen() -> zeta30^6 + zeta30^5
+CyclotomicField(10).gen()+CyclotomicField(3).gen() -> zeta30^5 + zeta30^3 - 1
+CyclotomicField(3).gen()+CyclotomicField(10).gen() -> zeta30^5 + zeta30^3 - 1
+CyclotomicField(4).gen()+CyclotomicField(2)(1) -> zeta4 + 1
+(vector(C,[1])+vector(D,[D.gen()])).base_ring() -> Cyclotomic Field of order 5 and degree 4
+(vector(D,[1])+vector(C,[C.gen()])).base_ring() -> Cyclotomic Field of order 10 and degree 4
+(r != y).operator() -> <built-in function ne>
+bool(r != y) -> True
+bool(r != r+0*pi) -> False
+r != 0*pi+1 -> sqrt(2) != 1
+(r+1) != SR(1)+sqrt(2) -> sqrt(2) + 1 != sqrt(2) + 1
+bool(r != sqrt(2)) -> False
+a != sqrt(-5) -> True
+a != SR(1) -> True
+r != SR(1) -> sqrt(2) != 1
+[QuadraticField(2)(k/2).round() for k in [-7,7]] -> [-4, 4]
+[NumberField(x^3-2,'h')(k/2).round() for k in [-3,-1,1,3]] -> [-2, 0, 0, 2]
+[CyclotomicField(5)(k/2).round() for k in [-3,-1,1,3]] -> [-2, 0, 0, 2]
+[N(k/2).round() for k in [-3,-1,1,3]] -> [-2, 0, 0, 2]
+[K(k/2).round() for k in [2,4]] -> [1, 2]
+NumberField(4-2*x^2,'e').gen().floor() -> -2
+NumberField(4-2*x^2,'e').gen().ceil() -> -1
+NumberField(4-2*x^2,'e').gen().round() -> -1
+NumberField(-x^2+x+1,'e').gen().n() -> TypeError
+NumberField(-x^2+x+1,'e').gen().real() -> e
+NumberField(-3-x^2,'d').gen().real() -> 0
+NumberField(-3-x^2,'d').gen().conjugate() -> -d
+NumberField(-3-x^2,'d').gen().abs() -> 1.73205080756888
+NumberField(2-x^2,'e').gen().sign() -> -1
+NumberField(2-x^2,'e').gen() < 0 -> True
+NumberField(2-x^2,'e').gen() > 0 -> False
+sorted([NumberField(2-x^2,'e').gen(), NumberField(2-x^2,'e')(0)]) -> [e, 0]
+NumberField(2-x^2,'e').gen().sqrt() -> ValueError
+abs(NumberField(2-x^2,'e').gen()) -> -e
+matrix(QQ,2,2,[[r,1],[1,1]]) -> TypeError
+matrix(QQ,1,1,[x]) -> TypeError
+matrix(QQ,1,1,[pi]) -> TypeError
+matrix(QQ,1,1,{(0,0):r}) -> TypeError
+matrix(QQ,1,1,lambda i,j:r) -> TypeError
+matrix(ZZ,1,1,[r]) -> TypeError
+matrix(QQ,1,1,[QQbar(2)]) -> [2]
+matrix(QQ,1,1,[K(3)]) -> [3]
+matrix(QQ,1,1,[RR(1/2)]) -> [1/2]
+matrix(QQ,1,1,[x-x+3]) -> [3]
+vector(QQ,2,[x-x+3,1]) -> (3, 1)
+matrix(QQ,1,1,[SR(3)]) -> [3]
+vector(QQ,[SR(3)]) -> (3)
+vector(QQ,[c]) -> TypeError
+matrix(QQ,1,1,[c]) -> TypeError
+vector(ZZ,[r]) -> TypeError
+vector(QQ,1,lambda i:r) -> TypeError
+MatrixSpace(QQ,1)([r]) -> TypeError
+(QQ^2)([r,1]) -> TypeError
+A*matrix([[c,r]]) -> [r*c   2]
+matrix([[1/2,c]])*matrix([[r],[1]]) -> [c + 1/2*r]
+matrix([[r,c],[1,2]]).det() -> -c + 2*r
+matrix([[r,c],[1,2]])*vector([1,1]) -> (c + r, 3)
+vector([r,c])*vector([r,c]) -> 5
+A*vector([c]) -> (r*c)
+vector([c])*A -> (r*c)
+vector([x])*A -> (r*x)
+A*vector([x]) -> (r*x)
+matrix([[x,1]])*matrix([[r],[1]]) -> [r*x + 1]
+matrix(2,2,[r,0,0,1])*matrix([[x,1],[1,x]]) -> [r*x   r];[  1   x]
+A.stack(matrix([[c]])) -> [r];[c]
+A-matrix([[c]]) -> [-c + r]
+matrix([[c]])-A -> [c - r]
+matrix([[x]])-A -> [x - r]
+A*matrix([[x,1],[1,x]]) -> TypeError
+A+matrix([[x,1]]) -> TypeError
+matrix([[c]])*matrix([[1/2]]) -> [1/2*c]
+matrix(N,[[a]])*matrix([[x]])+matrix([[x]]) -> [(a + 1)*x]

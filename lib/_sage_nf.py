@@ -2022,6 +2022,11 @@ class NumberFieldElement:
         return self._compare(other) >= 0 if r is NotImplemented else r
 
     def __ne__(self, other):
+        if hasattr(other, "_s"):
+            # (a relation in SR, as == gives)
+            pair = self._meet(other)
+            if pair is not None:
+                return pair[0] != pair[1]
         return not self == other
 
     def _pushout_scalar(self):
@@ -2215,6 +2220,8 @@ class NumberFieldElement:
                 return NotImplemented
             raise NotImplementedError("matrix exponents are unavailable")
         if _inexact_number(e) or _meets_by_embedding(e):
+            if not hasattr(e, "_s") and _meets_by_embedding(e) and not (e._is_rational() and e._q().denominator == 1):
+                raise TypeError("unsupported operand parent(s) for ^: '%r' and '%r'" % (self.parent(), e.parent()))
             r = self._mixed(e, "^")
             if r is not NotImplemented:
                 return r
@@ -2605,12 +2612,14 @@ class NumberFieldElement:
             sage: K.<a> = QuadraticField(2)
             sage: (a - 1).sign(), (1 - a).sign(), K(0).sign()
             (1, -1, 0)
+            sage: CyclotomicField(5)(-1).sign(), NumberField(polygen(QQ)^3 - 2, 'h')(3/2).sign()
+            (-1, 1)
         """
-        if self._K._n == 2 and self._K.discriminant() < 0:
-            if any(self._c[1:]):
-                raise ValueError("a complex number has no sign!")
+        if not any(self._c[1:]):
             c = _F(self._c[0])
             return (c > 0) - (c < 0)
+        if self._K._n == 2 and self._K.discriminant() < 0:
+            raise ValueError("a complex number has no sign!")
         if self._K._n > 2 and not self._K._real_embedding():
             raise TypeError("sign not well defined since no real embedding is specified")
         return self._compare(0)
@@ -2632,9 +2641,16 @@ class NumberFieldElement:
         return -(-self).floor()
 
     def round(self):
-        """The nearest integer, half rounded away from 0."""
+        """The nearest integer, the even one of two.
+
+        EXAMPLES::
+
+            sage: K = QuadraticField(2); [K(k/2).round() for k in [-5, -3, -1, 0, 1, 3, 5]]
+            [-2, -2, 0, 0, 0, 2, 2]
+        """
         half = _F(1, 2)
-        return (self + half).floor() if self.floor() >= 0 else -(half - self).floor()
+        n = (self + half).floor()
+        return n - 1 if n % 2 and self + half == n else n
 
     def __floor__(self):
         return self.floor()

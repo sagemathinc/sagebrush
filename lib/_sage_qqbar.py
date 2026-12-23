@@ -13,6 +13,7 @@ characteristic polynomial of a Kronecker product of companion matrices,
 identified by intersecting certified disks at increasing precision."""
 
 import math
+import sys as _sys
 from fractions import Fraction as _F
 
 
@@ -1012,6 +1013,13 @@ class AlgebraicNumber:
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and isinstance(o, nf.NumberFieldElement):
+            # (its field coerces by its embedding, or not at all, whatever the
+            # element: AA(2) == QuadraticField(-3)(2) is False)
+            from _sage_nf_embed import _is_embedded, _is_real
+            if not _is_embedded(o._K) or type(self) is AlgebraicReal and not _is_real(o._K):
+                return None
         try:
             c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):

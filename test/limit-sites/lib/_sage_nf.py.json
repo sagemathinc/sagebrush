@@ -19,6 +19,11 @@
   "owner": "number fields",
   "reason": "An unsupported exponent type, independent of input size."
  },
+ "lib/_sage_nf.py :: NumberFieldElement.__pow__ :: raise TypeError(\"unsupported operand parent(s) for ^: '%r' and '%r'\" % (self.parent(), e.parent())) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Sage's TypeError for a field element to an algebraic power that is not an integer."
+ },
  "lib/_sage_nf.py :: NumberFieldElement.__rpow__ :: raise NotImplementedError(\"vector exponentiation is unavailable\") #0": {
   "class": "coverage",
   "owner": "number fields",

@@ -409,6 +409,11 @@
   "owner": "Sage kernel",
   "reason": "Polynomials beside rounded numbers: their common ring is not modelled for matrices, independent of size"
  },
+ "lib/_sage_ffmat.py :: _loose_op_matrices :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, A.parent(), B.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "Sage's TypeError for a sum, difference or product of matrices of incompatible shapes."
+ },
  "lib/_sage_ffmat.py :: _loose_vector :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage-mode matrices",

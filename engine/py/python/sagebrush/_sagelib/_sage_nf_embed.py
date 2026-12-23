@@ -414,12 +414,21 @@ def _real_image(x, R):
 def _quadratic(x):
     """(u, v, d) with x = u + v sqrt(d), d squarefree, for x in a quadratic
     field: sqrt(d) positive or in the upper half plane under the field's
-    embedding; without one the generator is the larger (or the upper) root."""
+    embedding; without one the generator is the larger (or the upper) root,
+    the other one when the leading coefficient given is negative, as Sage.
+
+    TESTS::
+
+        sage: x = polygen(QQ); e = NumberField(2 - x^2, 'e').gen(); e.floor(), e.ceil(), e.sign()
+        (-2, -1, -1)
+        sage: NumberField(-3 - x^2, 'd').gen().imag()
+        -sqrt3
+    """
     K = x._K
     b, a, lead = (_F(t) for t in K._uf)
     b, a = a / lead, b / lead
     r, d = _square_part(b * b - 4 * a)
-    s = 1
+    s = 1 if lead > 0 or hasattr(K, "_cyclotomic_order") else -1
     if K._emb is not None:
         z = _generator_image(K)
         s = 1 if (z > -b / 2 if d > 0 else _upper(z)) else -1
@@ -627,11 +636,20 @@ def _find_common_field(K, L):
         return None
     m, n = getattr(K, "_cyclotomic_order", None), getattr(L, "_cyclotomic_order", None)
     if m is not None and n is not None:
-        from math import gcd
+        # (for odd m the 2m-th roots of unity are in the field of the m-th:
+        # Sage takes K when L lies in it, then L, then the lcm's field)
+        from math import lcm
         from _sage_nf import CyclotomicField
-        k = m * n // gcd(m, n)
-        M = K if k == m else L if k == n else CyclotomicField(k)
-        return M, M.gen() ** (k // m), M.gen() ** (k // n)
+
+        def holds(a, b):
+            return (a if a % 2 == 0 else 2 * a) % b == 0
+        M = K if holds(m, n) else L if holds(n, m) else CyclotomicField(lcm(m, n))
+        k = M._cyclotomic_order
+
+        def root(j):
+            # (zeta_j; zeta_2k = -zeta_k^((k + 1)/2) for odd k)
+            return M.gen() ** (k // j) if k % j == 0 else -M.gen() ** ((k + 1) // 2 * (2 * k // j) % k)
+        return M, root(m), root(n)
     # (an equal degree leaves the first field: L's generator goes there)
     r = _image_of_generator(L, K)
     if r is not None:
