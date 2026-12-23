@@ -1536,3 +1536,16 @@ TypeError
 1/2*x in Multivariate Polynomial Ring in x, y over Rational Field
 2*x in Multivariate Polynomial Ring in x, y, z over Integer Ring
 TypeError
+False False False False False False False False False False True
+1/2*x + t*y in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+s*x + y in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+1/2*x + t*y + s in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+1/2*x + t*y + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+1/4*x^2 + t*x*y + t^2*y^2 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+1/2*x + y in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+1/t*x in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Integer Ring
+1/2*x + t*y in Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in t over Rational Field
+2*x + 1 in Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+(t^2 + 1/2)/t in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+1 in Univariate Polynomial Ring in t over Integer Ring
+1/x in Fraction Field of Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Integer Ring

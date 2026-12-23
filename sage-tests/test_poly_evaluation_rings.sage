@@ -77,3 +77,9 @@ for f in (lambda: ZZ['x,y,z'](s*X), lambda: ZZ['x,y,z'](U/2), lambda: QQ['x,y'](
         print(f(), "in", f().parent())
     except TypeError:
         print("TypeError")
+# (a comparison never raises; division by a number or by t over a base ring with variables of its own)
+a = K.gen(); t = ZZ['t'].gen(); u = QQ['t'].gen()
+P = ZZ['t']['x,y']; x, y = P.gens(); Q = QQ['t']['x,y']; p = Q.gen(0)/2 + u*Q.gen(1)
+print(x == a, p == a, p == CC(0, 1), p == RR(0.5), p == 1/u, K['x,y'].gen(0) == y, x*t + y == a, P(0) == a, p == GF(7)(3), p == u, p == p)
+for f in (lambda: p, lambda: x*a + y, lambda: p + a, lambda: p + 1, lambda: p*p, lambda: x/2 + y, lambda: x/t, lambda: p/u*u, lambda: (4*x + 2)/2, lambda: p(1/u, 1), lambda: x(1, 1/2), lambda: 1/x):
+    print(f(), "in", f().parent())

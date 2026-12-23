@@ -2263,7 +2263,12 @@ class MPolynomial:
         elif op == "*" or op == "/" and not reflected:
             t = _frac_more()._scaled(self, o)
         if t is None:
-            t = _operands(self, o, op == "==")
+            try:
+                t = _operands(self, o, op == "==")
+            except (TypeError, ValueError, ArithmeticError):
+                if op != "==":
+                    raise
+                t = False  # (no comparison raises)
         if t is False and op != "==":
             P, Q = "%s" % (self._ring,), _parent_text(o)
             if reflected:
@@ -2460,6 +2465,11 @@ class MPolynomial:
             t = self._pair(o, "/")
             if t is None:
                 return NotImplemented
+            N = isinstance(t[1], MPolynomial) and t[1]._d and t[1].is_constant() and _nested(t[1]._ring._base)
+            if N and not N[1]:
+                # (by a number or by t in ZZ[t][x, y]: over the ring that has its inverse, QQ[t], Frac(ZZ[t]))
+                k = N[0].base_ring()
+                return self * (1 / o if _number_parent(o) is not _sa().ZZ else k(o) ** -1 if k.characteristic() else _sa().QQ(1) / o)
             if t[0] is not self:
                 return t[0] / (t[1].constant_coefficient() if scalar and isinstance(t[1], MPolynomial) else t[1])
             o = t[1]
@@ -2468,7 +2478,7 @@ class MPolynomial:
             if scalar and R._dom.p is not None:
                 raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % R._dom.p)
             raise ZeroDivisionError("rational division by zero") if scalar else ZeroDivisionError()
-        if not o.is_constant():
+        if not o.is_constant() or _nested(R._base) and not _nested(R._base)[1]:
             return R.fraction_field()(self, o)
         dom = R._dom
         c = o._d[(0,) * R._n]
@@ -3517,6 +3527,9 @@ def _into_base(B, c):
     P = _parent_of(c)
     if P is None or P is B:
         return c
+    N = _nested(B)
+    if N and not _nested(P):
+        return B(N[0](_into_base(N[0].base_ring(), c)))
     if _is_number_field(P) and not isinstance(c, (int, _F)):
         v = c.list()
         if not any(v[1:]):
@@ -3856,7 +3869,8 @@ def _evaluate_at(f, vals):
         out = _evaluate(f, vals)
         return B(out) if B is _sa().QQ else out
     _frac_more()._check_values(B, vals)
-    T = _common_parent(B, vals)
+    # (over a base ring with variables of its own, the values of variables that occur, as Sage)
+    T = _common_parent(B, vals if not f._d or not _nested(B) else [v for i, v in enumerate(vals) if any(e[i] for e in f._d)])
     if T is not None and (B.characteristic() or _ring_kind(B) == "nf"):
         # (x + 3 of ZZ[x] in a polynomial over GF(7), 3 in Z/14 in one over
         # GF(49): the terms alone might not meet)
