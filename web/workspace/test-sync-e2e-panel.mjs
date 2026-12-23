@@ -117,7 +117,7 @@ try {
   const P = await B.tab();
   await P.send("Page.navigate", { url: ORIGIN + "/" });
   await P.until(`window.ready === true`, 15000);
-  const C = await P.ev(`({ TURN_ON: Panel.TURN_ON_CONFIRM, RESET: Panel.RESET_CONFIRM, USED: Panel.USED_LINE, UNCONFIRMED: Panel.UNCONFIRMED_LINE, ON: Panel.ON_LINE, FORKED: S.FORKED, NO_DEVICE: S.NO_DEVICE, WRONG: S.WRONG_ACCOUNT })`);
+  const C = await P.ev(`({ TURN_ON: Panel.TURN_ON_CONFIRM, RESET: Panel.RESET_CONFIRM, USED: Panel.USED_LINE, UNCONFIRMED: Panel.UNCONFIRMED_LINE, ON: Panel.ON_LINE, FORKED: S.FORKED, UPDATE: S.UPDATE_NEEDED, NO_DEVICE: S.NO_DEVICE, WRONG: S.WRONG_ACCOUNT })`);
 
   // ---- no chain: turned on only where sync was never used for the account
   {
@@ -210,6 +210,29 @@ try {
     ok(r.kept && r.gone && r.pinGone && r.confirm === C.RESET && r.reconciled >= 1, "Reset's confirm says plainly that, with no other device and no recovery code, the files can't be recovered; declined, nothing is deleted; accepted, the device goes and the owner decides again", r);
     const nd = await P.ev(`(async () => { T.reason = S.NO_DEVICE; await sec.refresh(); return { text: text(), buttons: buttons() }; })()`);
     ok(nd.text.includes(C.NO_DEVICE) && J(nd.buttons) === J(["Set up this browser from another device…"]), "another browser's device (no device here): the words, setting this browser up from another device, no Reset", nd);
+  }
+
+  // ---- a chain a newer client wrote to: update Sagebrush, and no Reset (it would throw good keys away)
+  {
+    const r = await P.ev(`(async () => {
+      T.reason = undefined; T.sync = { on: false, used: false };
+      const older = { DeviceKeys: { load: async () => { throw Object.assign(new Error("x"), { code: "unsupported_op" }); } }, resetDevice: async () => {} };
+      await as("ONA");
+      await section({ chain: async () => ({ status: 200, entries: ["x"] }), chunk: async () => older }).refresh();
+      return { text: text(), buttons: buttons() };
+    })()`);
+    ok(r.text.includes(C.UPDATE) && !r.text.includes(C.FORKED) && r.buttons.length === 0, "a chain a newer client wrote to: the section says to update, and offers no Reset", r);
+    // (a setup waiting here, on such a chain: it can still be started over, and the section stops asking every few seconds)
+    const p = await P.ev(`(async () => {
+      let loads = 0, code = "enroll_pending";
+      const waiting = { DeviceKeys: { load: async () => { loads++; throw Object.assign(new Error("x"), code === "enroll_pending" ? { code } : { code, pending: true }); } }, resetDevice: async () => {}, startOverEnrollment: async () => {} };
+      const s = section({ chain: async () => ({ status: 200, entries: ["x"] }), chunk: async () => waiting });
+      await s.refresh(); code = "unsupported_op"; await s.refresh();
+      const at = loads, out = { text: text(), buttons: buttons() };
+      await new Promise((r) => setTimeout(r, Panel.PENDING_POLL_MS * 1.5));
+      return { ...out, more: loads - at };
+    })()`);
+    ok(p.text.includes(C.UPDATE) && J(p.buttons) === J(["Start over…"]) && p.more === 0, "and with a setup waiting here: Start over is still offered, and it isn't asked about again until a reload", p);
   }
 
   // ---- a genesis the server refuses over plaintext: the line to delete the synced data first; nothing turned on
