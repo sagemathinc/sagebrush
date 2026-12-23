@@ -708,9 +708,11 @@ try {
       await start();
       const P = await fresh();
       await open(P, site + "#hosts", `!!document.querySelector("#allow-btn")`);
+      // (this browser's key storage failing just as the refusal arrives, before the page checks the chain)
+      if (h.noStorage) await P.ev(`(addEventListener("message", (e) => { if (e.data?.type !== "sagebrush.bind.refused") return; const t = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (...a) { if (this.name === "sagebrush-site-key-v1") throw new Error("storage"); return t.apply(this, a); }; window.__broke = true; }, true), true)`);
       await P.ev(`(window.__heard = [], new BroadcastChannel("sagebrush-site-bind").onmessage = (e) => __heard.push(e.data), window.__said = [], new MutationObserver(() => __said.push(document.querySelector("#allow")?.innerText ?? "")).observe(document.querySelector("#fleet"), { childList: true, subtree: true, characterData: true }), document.querySelector("#allow-btn").click(), true)`, { userGesture: true });
       await P.until(`(() => { const b = document.querySelector("#allow-btn"); return !document.querySelector("#allow") ? false : !b || (!b.disabled && !!document.querySelector("#allow-msg").textContent); })()`, 20000);
-      return P.ev(`({ t: document.querySelector("#allow").innerText, btn: !!document.querySelector("#allow-btn"), heard: __heard.length, said: __said })`);
+      return P.ev(`({ t: document.querySelector("#allow").innerText, btn: !!document.querySelector("#allow-btn"), heard: __heard.length, said: __said, broke: window.__broke === true })`);
     };
     const never = (r) => ![r.t, ...r.said].some((t) => /Nothing changed/.test(t));
     for (const [what, h] of [["the window closed during the write, which the service kept", { bind: 0, then: "close" }], ["the keys page lost the answer to a write the service kept", { bind: 0, then: "failed" }], ["a write the service keeps a second after the window closed", { bind: 1000, then: "close" }]]) {
@@ -723,7 +725,9 @@ try {
     }
     {
       const r = await allow({ bind: null, then: "failed", down: true });
-      ok(r.btn && /^Not confirmed/m.test(r.t) && /couldn't be read/.test(r.t) && never(r), "A-3: the device list can't be read again: \"Not confirmed\", and that it couldn't be checked", r);
+      ok(r.btn && /^Not confirmed/m.test(r.t) && /couldn't be checked/.test(r.t) && never(r), "A-3: the device list can't be read again: \"Not confirmed\", and that it couldn't be checked", r);
+      const k = await allow({ bind: 0, then: "failed", noStorage: true });
+      ok(k.broke && k.btn && /^Not confirmed/m.test(k.t) && /couldn't be checked/.test(k.t) && never(k), "A-3: this browser's key can't be read during the check: the same, and the button works again (not stuck at checking)", k);
     }
     {
       const r = await allow({ bind: null, then: "declined" });

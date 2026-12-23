@@ -122,7 +122,7 @@ const T = {
   allowRefused: (why: string) => why === "closed" ? "The Keys window closed before you allowed it. Click Allow this browser… again." : `Not allowed (${why}). Nothing changed.`,
   allowChecking: "Not confirmed. Checking your fleet's device list…",
   allowUnconfirmed: "Not confirmed: your keys page didn't say whether it allowed this browser, and your fleet's device list doesn't show this browser so far. If you clicked Allow there, reload this page in a moment to check.",
-  allowUnread: "Not confirmed: your keys page didn't say whether it allowed this browser, and your fleet's device list couldn't be read. Reload this page in a moment to check.",
+  allowUnread: "Not confirmed: your keys page didn't say whether it allowed this browser, and your fleet's device list couldn't be checked. Reload this page in a moment to check.",
   allowedAnyway: "Your keys page didn't confirm it, but your fleet's device list shows that this browser was allowed. If you didn't mean to allow it, undo it by signing out of Sagebrush in this browser: that deletes its key.",
   allowNotSeen: "Your keys page said yes, but your fleet's device list doesn't show it yet. Try again in a moment.",
   openNotebook: "Open notebook",
@@ -530,15 +530,19 @@ async function allowCard(l: Extract<Loaded, { kind: "ok" }>) {
     // (a window closed, a lost answer or a timeout proves nothing either: the write may have been kept (#7870))
     if (refused !== null) msg.textContent = T.allowChecking;
     // ('done' proves nothing: the chain is read again, and only a binding it holds for this key and request counts)
-    const seen = async (l: Loaded) => l.kind === "ok" && bindingFor(l.chain, await siteKey(l.ctx.fleet), Date.now(), a.request) !== null;
+    //  null: no telling, the chain or this browser's key couldn't be read
+    const seen = async (l: Loaded) => {
+      if (l.kind !== "ok") return null;
+      try { return bindingFor(l.chain, await siteKey(l.ctx.fleet), Date.now(), a.request) !== null; } catch { return null; }
+    };
     loaded = null;
-    let again = await load();
-    if (refused !== null && !(await seen(again))) {
+    let again = await load(), found = await seen(again);
+    if (refused !== null && !found) {
       await new Promise((r) => setTimeout(r, RECHECK_MS));
-      again = await load();
+      again = await load(); found = await seen(again);
     }
     loaded = Promise.resolve(again);
-    if (again.kind === "ok" && (await seen(again))) {
+    if (again.kind === "ok" && found) {
       if (refused !== null) allowedAnyway = a.request;
       // (a notebook waiting on this browser's Allow hears it, and checks the chain itself: the message is only a nudge)
       try { const bc = new BroadcastChannel(BIND_CHANNEL); bc.postMessage({ fleet: again.ctx.fleet }); bc.close(); } catch { /* (none) */ }
@@ -546,7 +550,7 @@ async function allowCard(l: Extract<Loaded, { kind: "ok" }>) {
       if (document.querySelector("#allow-btn")) void route();
       return;
     }
-    msg.textContent = refused === null ? T.allowNotSeen : again.kind === "ok" ? T.allowUnconfirmed : T.allowUnread; btn.disabled = false;
+    msg.textContent = refused === null ? T.allowNotSeen : found === false ? T.allowUnconfirmed : T.allowUnread; btn.disabled = false;
   };
   return el("div", { className: "card", id: "allow" }, el("h2", { textContent: T.allowTitle }), note(T.allowLine), btn, msg);
 }
