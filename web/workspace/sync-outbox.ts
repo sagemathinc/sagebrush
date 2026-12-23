@@ -256,13 +256,14 @@ export class Outbox {
   /** The watermark, the next dseq, and the outbox's totals, with `full` when a scan last stopped at a bound (and
    * nothing has gone on since): what the foot and the Sync panel show ("too many changes waiting to sync", §5),
    * so a full outbox is never a silent stall (the coordinator's (3)).  Readable under any lease. */
-  async status(): Promise<{ scanned: number | undefined; nextDseq: number } & Totals> {
+  async status(): Promise<{ scanned: number | undefined; nextDseq: number; journal: boolean } & Totals> {
     return inTx(this.w.ws, "meta", "readonly", async (tx) => {
       const meta = tx.objectStore("meta");
       const scanned = (await req(meta.get(key(this.ns, "scanned")))) as number | undefined;
       const nextDseq = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
       const t = { ...NONE, ...((await req(meta.get(key(this.ns, "outbox")))) as Totals | undefined) };
-      return { scanned, nextDseq, ...t };
+      // (`journal`: a first sync's or a rebuild's journal is still being sent)
+      return { scanned, nextDseq, journal: (await req(meta.get(JOURNAL(this.ns)))) !== undefined, ...t };
     });
   }
 
