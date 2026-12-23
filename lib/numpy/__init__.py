@@ -280,12 +280,15 @@ _LOOP_CMP = {"equal": _operator.eq, "not_equal": _operator.ne, "less": _operator
              "greater": _operator.gt, "greater_equal": _operator.ge}
 
 
-def _complex_order(op, x, y):
-    """<, <=, > or >= with a complex number: by the real part, then the imaginary part, a NaN reported as invalid."""
+def _complex_order(op, x, y, where=True):
+    """<, <=, > or >= with a complex number: by the real part, then the imaginary part, a NaN reported as invalid (where
+    where= computes)."""
     from numpy._ufunc_loops import _complex_bool_loop
-    x, y = (asarray(v).astype(complex128) for v in (x, y))
+    # (a Python number takes the other operand's precision: complex64(0.1) > 0.1 is False)
+    dt = result_type(x, y)
+    x, y = (asarray(v).astype(dt).astype(complex128) for v in (x, y))
     r, bad = _complex_bool_loop(op, x, y)
-    _fp_report(op, invalid=_builtins.bool(asarray(bad).any()))
+    _fp_report(op, invalid=_builtins.bool(asarray(bad if where is True else logical_and(bad, where)).any()))
     return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
 
@@ -2402,7 +2405,7 @@ class ufunc:
             if r is NotImplemented:
                 r = _call_override(self, args, _omitted, _omitted, _omitted, _omitted, _omitted, kw)
                 if r is _NOOVR:
-                    r = self._apply(args)
+                    r = self._apply(args, where=True)
             return r
         given = (out, dtype, where, casting, signature)
         if out is _omitted:
@@ -2419,7 +2422,7 @@ class ufunc:
             if r is NotImplemented:
                 r = _call_override(self, args, *given, kw)
                 if r is _NOOVR:
-                    r = self._apply(args)
+                    r = self._apply(args, where=True)
             return r
         # (any other call: NumPy's __array_ufunc__ override (NEP 13), one native check of the operands and outputs, the
         # arguments as given)
@@ -2559,6 +2562,8 @@ class ufunc:
             if where is not True:
                 mask = asarray(where)
                 mask = mask if mask.dtype.kind == "b" else None
+            if mask is None:
+                mask = True  # (the ufunc's own call, not a loop chosen by dtype=: complex numbers have an order here)
         try:
             r = (compute_loop(self, pairs, where) if loop is not None
                  else self._apply_cast(pairs) if pairs is not None else self._apply(args, order=order, where=mask))
@@ -2597,7 +2602,7 @@ class ufunc:
             if weak and isinstance(x, (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)) and not isinstance(x, generic):
                 return x
             return empty((0,), asarray(x).dtype)
-        return asarray(self._apply([dummy(x) for x in args])).dtype
+        return asarray(self._apply([dummy(x) for x in args], where=True)).dtype
 
     def _bool_loop(self, args):
         """bool operands (a list or tuple of bools too) as NumPy's loops take them: square, conjugate (the ufunc), the

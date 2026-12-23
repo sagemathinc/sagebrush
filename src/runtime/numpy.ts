@@ -3882,6 +3882,8 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   // nearest 0.1, so a float32 array times 0.1 rounds each product of two float32 values, and a comparison
   // with 0.1 compares float32 values)
   if (ct === D.float32) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.float32) W.arr = asType32(W.arr);
+  // (the same in a complex64 loop: complex64(0.1) == 0.1 is True, and a sum rounds the float32 nearest 0.1 plus an element)
+  if (ct === D.complex64 && (CMP_OPS[op] || op === "add" || op === "subtract")) for (const W of [A, B]) if (W.weak) W.arr = W.arr.dt.cplx ? copy(W.arr, D.complex64) : asType32(W.arr);
   const a = A.arr, b = B.arr;
   const kop = op === "power" ? powerExponent(ct, b) : op === "multiply" && (ct === D.int32 || ct === D.uint32) ? "multiply imul" : op; // the kernel
   const shape = broadcastShapes(a.shape, b.shape);
@@ -9016,14 +9018,14 @@ function objTolist(a: ObjArray): any {
 // The comparisons: each pair of elements by Python's own operator, broadcast,
 // as a bool array (the result's truth, as NumPy's object loops take it)
 const OBJ_CMP: Record<string, string> = { equal: "__eq__", not_equal: "__ne__", less: "__lt__", less_equal: "__le__", greater: "__gt__", greater_equal: "__ge__" };
-// (an array of numbers or strings as objects, in its own memory order)
+// (an array of numbers as objects, in its own memory order; of strings, in C order)
 const objOperandK = (v: any): ObjArray => {
-  if (!(v instanceof NDArray || v instanceof StrArray) || v.isC()) return objOperand(v);
-  const p = likePerm(v as NDArray, "K"), C = p?.slice().reverse();
+  if (!(v instanceof NDArray) || v.isC()) return objOperand(v);
+  const p = likePerm(v, "K"), C = p?.slice().reverse();
   if (C === undefined) return toObj(v);
-  const r = toObj(transpose(N(v as any), C) as any), inv: number[] = [];
+  const r = toObj(transpose(v, C)), inv: number[] = [];
   C.forEach((ax, j) => (inv[ax] = j));
-  return v instanceof StrArray ? toObj(v) : objView(transpose(NO(r), inv));
+  return objView(transpose(NO(r), inv));
 };
 // (in the order NumPy's iterator visits them, the operands' memory order (order: found already), its result laid out so; where: a bool
 // array, whose False elements are never compared)
@@ -9647,8 +9649,8 @@ newBuiltinModule("_numpy", (m) => {
       if (r.data.some((v: any) => !["i", "b", "f"].includes(pyScalar(v, true)?.kind ?? ""))) throw e;
       return wideSide(r);
     }
-    // (numbers and bytes are an array of bytes)
-    if (r instanceof ObjArray && r.data.some(isBytes) && r.data.every((v: any) => isBytes(v) || pyScalar(v, true) !== null)) {
+    // (a sequence of numbers and bytes is an array of bytes; an object array that __array__ gives stays one, and as it is)
+    if (r instanceof ObjArray && isSeq(o) && !hasArrayProtocol(o) && r.data.some(isBytes) && r.data.every((v: any) => isBytes(v) || pyScalar(v, true) !== null)) {
       r.data = r.data.map((v: any) => (isBytes(v) ? v : Obj.callObj(T.bytes, [F.str(v), "ascii"])));
       return { v: r, bytes: true };
     }
@@ -9684,7 +9686,7 @@ newBuiltinModule("_numpy", (m) => {
     // it for the elements where= selects, the kernel's refusal)
     if (!inLoop && op !== "equal" && op !== "not_equal" && [X, Y].some((s) => (s.v instanceof NDArray ? s.v.dt.cplx : pyScalar(s.v)!.kind === "c"))) {
       const big = (s: CmpSide) => (typeof s.v === "bigint" ? O.mkfloat(Number(s.v)) : s.v);
-      return Obj.callObj(numpyGet("_complex_order"), [op, big(X), big(Y)]);
+      return Obj.callObj(numpyGet("_complex_order"), [op, big(X), big(Y), where ?? true]);
     }
     const r = binaryK(op, X.v, Y.v);
     return r instanceof NDArray && r.ndim === 0 ? pyScalarOf(D.bool, r.data, r.offset) : r;
@@ -10287,7 +10289,7 @@ newBuiltinModule("_numpy", (m) => {
     const w = pyScalar(x, true);
     return w !== null && w.dt !== null && isWide(w.dt) && w.inexact === true;
   };
-  fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false, order: any = null, where: NDArray | null = null) => {
+  fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false, order: any = null, where: NDArray | true | null = null) => {
     if (ufunc && (overrides(x) || overrides(y))) return NotImplemented;
     if (op === "divmod" || BIG_OPS[op] || CMP_OPS[op] || op === "true_divide") {
       const a = pyScalar(x, true), b = pyScalar(y, true);
@@ -10298,7 +10300,7 @@ newBuiltinModule("_numpy", (m) => {
     if (op === "divmod") return NotImplemented;
     // (a comparison ufunc, but of two numbers, below)
     if (OBJ_CMP[op] && !(pyScalar(x, true) !== null && pyScalar(y, true) !== null && !wideInexact(x) && !wideInexact(y)
-        && ((!ufunc && !operator) || op === "equal" || op === "not_equal" || (pyScalar(x, true)!.kind !== "c" && pyScalar(y, true)!.kind !== "c")))) return inOrder(order, () => compare(op, x, y, true, where, !ufunc && !operator));
+        && ((!ufunc && !operator && where === null) || op === "equal" || op === "not_equal" || (pyScalar(x, true)!.kind !== "c" && pyScalar(y, true)!.kind !== "c")))) return inOrder(order, () => compare(op, x, y, true, where === true ? null : where, !ufunc && !operator && where === null));
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x) || isO(y)) return objRefuse();
     // two real scalars (np.float64(1.5) + 2 ...): compute directly
