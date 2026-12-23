@@ -132,7 +132,6 @@ attempt('no x', lambda: mis([], [], 0))
 attempt('nan x', lambda: mis([0, 1, 2, nan, 4, 5, 6], y, check_finite=False))
 attempt('nan y', lambda: mis(x, [1, nan, 2, 0, 3, 0, 1], check_finite=False))
 attempt('short knots', lambda: lsq(x, y, ends[:-1]))
-attempt('last knot', lambda: mis(x, y, t=[-1]*4 + [2.5, 3, 4] + [6.5, 8, 8, 8]))
 attempt('no columns', lambda: lsq(x, np.zeros((7, 0)), ends))
 # A complex right side is two real ones.
 for seed in range(6):

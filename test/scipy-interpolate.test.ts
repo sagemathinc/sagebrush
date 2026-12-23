@@ -506,6 +506,17 @@ print(t.shape, [v.shape for v in c], k, np.isnan(fp), ier, msg)
   assert.equal(out, "(11,) (11,) 3 True True True 10 Error on input data\n(0,) [(0,), (0,)] 3 True 10 Error on input data\n");
 });
 
+// SciPy 1.18.1's message; not in scipy-tests/test_splines.py, since SciPy itself writes past an array for these knots
+// (the last site beyond the base interval) and its process often ends with a segmentation fault.
+test("scipy.interpolate: make_interp_spline with the last site past the base interval is singular, as in SciPy", () => {
+  const out = py(`
+from scipy.interpolate import make_interp_spline
+try: make_interp_spline([0., 1, 2.5, 3, 4.5, 6, 7], [1., -1, 2, .5, 3, 0, 1], t=[-1]*4 + [2.5, 3, 4] + [6.5, 8, 8, 8])
+except Exception as e: print(type(e).__name__, e)
+`);
+  assert.equal(out, "LinAlgError Colocation matrix is singular.\n");
+});
+
 // A deliberate difference from SciPy 1.18.1, whose construct_fast evaluates the coefficients as powers
 // (design/scipy-deviations.md): the value is 1*(1 - x) + 3*x at x = 1/2, as from the constructor.
 test("scipy.interpolate: BPoly.construct_fast is the Bernstein polynomial of its constructor", () => {
