@@ -297,7 +297,8 @@ ok(await until("idle()", 20000), "Stop ends it", await ev("shown()"));
 // (on a machine too loaded to answer the interrupt within 2 s the kernel restarts, and the names go with it)
 const restarted = await ev("ended > was");
 await ev("typed('print(kept + 1)'); document.querySelector('.run').click()");
-ok(await until(`shown() === "42" || (${restarted} && shown().includes("NameError"))`, 30000), "the names defined before are still there, unless Stop had to restart", { restarted });
+// (ended, not only printed: the next row edits the code, and an edit during a run stops it)
+ok(await until(`idle() && (shown() === "42" || (${restarted} && shown().includes("NameError")))`, 30000), "the names defined before are still there, unless Stop had to restart", { restarted });
 // One that catches the interrupt: Stop ends it by replacing its worker. Its print shows it is inside the try,
 // where an interrupt is caught.
 await ev("typed('while True:\\n    try:\\n        print(1)\\n        while True:\\n            pass\\n    except KeyboardInterrupt:\\n        pass'); window.was = ended; loop()");
@@ -317,10 +318,26 @@ ok(await until("!window.before && window.space3d?.space && space3d.frames > 5", 
 await loadLoop();
 await ev(`space3d.select("busy"); document.querySelector(".run").click()`);
 for (let i = 0; !held && i < 100; i++) await sleep(100);
-ok(held && await ev('document.querySelector(".runstate").textContent.includes("starting") && document.querySelector(".run").disabled'), "the run waits for the engine");
+// (a drawer drawn again during a run says "running…" even now, so look at its buttons, not at its words)
+ok(held && await ev('document.querySelector(".run").disabled && !document.querySelector(".stop").hidden'), "the run waits for the engine");
 await ev('document.querySelector(".stop").click()');
 ok(await until('!document.querySelector(".run").disabled', 10000), "Stop works before the engine has loaded");
+// Run all takes over the object that is starting: the run it replaced must not touch the drawer, whose Stop ends this one.
+await ev(`space3d.load(${JSON.stringify({ format: "sagebrush-space", textures: {}, nodes: [["one", "print(42)"], ["two", "print(43)"]].map(([id, text]) => ({ id, kind: "code", title: id, text })) })}, "Pair")`);
+await ev(`window.all = document.querySelector('[data-c="runall"]');
+  window.bar = () => [document.querySelector(".runstate").textContent, document.querySelector(".run").disabled, document.querySelector(".stop").hidden, all.textContent];
+  space3d.select("one"); document.querySelector(".run").click()`);
+ok(await until('bar()[1] && !bar()[2]'), "the first of two objects waits for the engine");
+await ev("all.click()");
+await sleep(500);
+const taken = await ev("bar()");
+ok(taken[1] && !taken[2] && taken[3] === "Stop (1 of 2)", "Run all takes over: the drawer still offers Stop", taken);
+await ev('document.querySelector(".stop").click()');
+ok(await until('all.textContent === "Stop (2 of 2)"', 10000), "that Stop ends the first object only", await ev("bar()"));
 await send("Fetch.disable");
+ok(await until('all.textContent === "Run all"', 30000), "Run all ends once the engine has loaded");
+const outputs = await ev('space3d.space.nodes.map((n) => n.output)');
+ok(JSON.stringify(outputs) === '["stopped","43"]', "the first was stopped and the second ran", outputs);
 await ev(`const again = document.querySelector(".code-edit textarea");
   again.value = "print(42)";
   again.dispatchEvent(new Event("input"));

@@ -100,8 +100,8 @@ export async function run(code, mode, on: RunOptions = {}): Promise<any> {
   const interruption = new Promise((resolve) => {
     // An import cannot be interrupted. Release the caller now, and let
     // newKernel's signal check prevent a late import from starting a worker.
-    // The same goes for Stop during startup, when no deadline would end the wait.
-    if ((on.surface || ms === null) && on.signal) {
+    // The same goes for Stop during startup: there is no worker to interrupt yet.
+    if (on.signal) {
       cancel = () => (on.surface || !kernel) && resolve({ stopped: "stopped", error: true, displays: [], out: "" });
       if (on.signal.aborted) cancel();
       else on.signal.addEventListener("abort", cancel, { once: true });
