@@ -842,12 +842,21 @@ export function ascontig(a: NDArray): NDArray {
   return copy(a);
 }
 export function copy(a: NDArray, dt: DType = a.dt): NDArray {
-  // (a contiguous 1-D array in its own dtype, the common small one: its buffer's piece, bit for bit; a string or object
-  // array reaching here is refused below)
+  // (a contiguous 1-D array in its own dtype, the common small one: its buffer's piece, bit for bit, but a bool any
+  // buffer gave as another number than 1 is 1 in the copy; a string or object array reaching here is refused below)
   if (dt === a.dt && a instanceof NDArray && a.shape.length === 1 && a.strides[0] === 1 && a.shape[0] > 0) {
     admitArray(a.shape, dt);
     const w = dt.cplx ? 2 : 1, n = a.shape[0];
-    return new NDArray(dt, a.data.slice(w * a.offset, w * (a.offset + n)) as typeof a.data, [n], [1]);
+    const d = a.data.slice(w * a.offset, w * (a.offset + n)) as typeof a.data;
+    if (dt.kind === "b") {
+      // (four at a time in a long one: most hold only 0 and 1)
+      const b = d as unknown as Uint8Array, m = n < 64 ? 0 : n >> 2;
+      let odd = 0;
+      if (m) for (let i = 0, words = new Uint32Array(b.buffer, 0, m); i < m; i++) odd |= words[i];
+      for (let i = 4 * m; i < n; i++) odd |= b[i];
+      if (odd & 0xfefefefe) for (let i = 0; i < n; i++) if (b[i] > 1) b[i] = 1;
+    }
+    return new NDArray(dt, d, [n], [1]);
   }
   const out = empty(a.shape, dt);
   assign(out, a);
@@ -10340,9 +10349,11 @@ newBuiltinModule("_numpy", (m) => {
     // (one Python number for a contiguous float64 array's elements, a.flat = 0.0 and a.flat[:] = 0.0 among them)
     if (a instanceof NDArray && a.dt === D.float64 && !idx && !sel.mask && sel.strides[0] === 1 && a.ndim > 0
       && (typeof value === "number" || (value instanceof Obj.FloatBox && value.nanBits === undefined)) && a.isC()) {
-      const p = a.offset + sel.offset;
-      admitWork(0, "flat assignment");
-      (a.data as Float64Array).fill(typeof value === "number" ? value : value.v, p, p + sel.shape[0]);
+      const v = typeof value === "number" ? value : value.v;
+      for (let p = a.offset + sel.offset, e = p + sel.shape[0]; p < e; p += 4194304) {
+        if (sel.shape[0] > 4194304) O.pollInterrupt();
+        (a.data as Float64Array).fill(v, p, Math.min(e, p + 4194304));
+      }
       return null;
     }
     const snapshot = idx && idx.dt !== D.int64 && a instanceof NDArray && idx.data.buffer === a.data.buffer;
@@ -10364,7 +10375,7 @@ newBuiltinModule("_numpy", (m) => {
           O.pollInterrupt();
           poll = k + 65536;
         }
-        const i = sel.offset + k, p0 = whole ? a.offset + i : flatPos(a, i), run = Math.min(m - k, whole ? 65536 : L - (i % L), step ? n - q : m);
+        const i = sel.offset + k, p0 = whole ? a.offset + i : flatPos(a, i), run = Math.min(m - k, 65536, whole ? m : L - (i % L), step ? n - q : m);
         if (whole && step && run > 16) dst.set(src.subarray(w * (vo + q), w * (vo + q + run)), w * p0);
         else if (whole && !step && w === 1) dst.fill(src[vo], p0, p0 + run);
         else if (w === 1) for (let j = 0, p = p0, v = vo + q; j < run; j++, p += s, v += step) dst[p] = src[v];
@@ -11457,10 +11468,13 @@ newBuiltinModule("_numpy", (m) => {
     const d = a.data, single = dt.ctor === Float32Array, bits = 8 * dt.itemsize;
     const hi = 2 ** (dt.kind === "u" ? bits : bits - 1), lo = dt.kind === "u" ? 0 : -hi;
     const fits = dt.isInt ? (v: number) => Number.isInteger(v) && v >= lo && v < hi : single ? (v: number) => v !== v || Math.fround(v) === v : () => true;
+    admitArray(a.shape, dt);  // (the array to come: refused before a view of many elements is read through)
     let ok = true;
-    loop1(a.shape, a.strides, a.offset, a.dt.cplx ? (p) => {
+    loop1(a.shape, a.strides, a.offset, a.dt.cplx ? (p, k) => {
+      if ((k & 65535) === 65535) O.pollInterrupt();
       if (ok && !(fits(d[2 * p]) && (dt.cplx ? fits(d[2 * p + 1]) : d[2 * p + 1] === 0))) ok = false;
-    } : (p) => {
+    } : (p, k) => {
+      if ((k & 65535) === 65535) O.pollInterrupt();
       if (ok && !fits(d[p])) ok = false;
     });
     return ok;
