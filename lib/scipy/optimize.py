@@ -74,31 +74,17 @@ class HessianUpdateStrategy:
     pass
 
 
-class _Signature:
-    def __init__(self, parameters):
-        self.parameters = parameters
-
-
 def wrapped_inspect_signature(callback):
-    # (no inspect module here: a callback's parameter names from its code, as inspect.signature has them, a bound
-    # method's or a callable object's self left out; only _wrap_callback asks, for the intermediate_result form)
-    skip = 0
-    f = callback
-    if hasattr(f, "__func__"):
-        f, skip = f.__func__, 1
-    elif not hasattr(f, "__code__") and hasattr(getattr(type(f), "__call__", None), "__code__"):
-        f, skip = type(f).__call__, 1
-    c = getattr(f, "__code__", None)
-    if c is None:
-        return _Signature({})
-    n = c.co_argcount + c.co_kwonlyargcount
-    names = list(c.co_varnames[skip:n])
-    if c.co_flags & 4:
-        names.append(c.co_varnames[n])
-        n += 1
-    if c.co_flags & 8:
-        names.append(c.co_varnames[n])
-    return _Signature(dict.fromkeys(names))
+    import inspect  # (only _wrap_callback and fixed variables ask, for the intermediate_result form)
+    try:
+        return inspect.signature(callback)
+    except ValueError as e:
+        # (a built-in function or type: Sagebrush has no signature for many that CPython has one for, and none of them
+        # has a parameter intermediate_result)
+        if "no signature found for builtin" not in str(e) and not (
+                isinstance(callback, type) and callback.__module__ in ("builtins", "numpy")):
+            raise
+        return inspect.Signature()
 
 
 def issymmetric(a):
