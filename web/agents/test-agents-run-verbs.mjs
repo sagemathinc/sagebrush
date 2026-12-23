@@ -168,6 +168,24 @@ try {
   r = (await req("workspace.run_notebook", { path: "/agent-run.ipynb", timeout_s: 120 }, 180)).ok;
   ok(r?.cells?.[0]?.status === "ok" && r.cells[0].out === "42\n", "run_notebook on the Agents page: each cell's result", r);
 
+  // (a notebook of a language Sagebrush's interpreter doesn't run: an error to the agent, nothing run, its outputs as
+  //  they were; in a branch, whose run would save them: web/workspace/test-run-verbs-page.mjs)
+  for (const [mode, name, python] of [["octave", "Octave", "MATLAB"], ["gnur", "R", "R"], ["cpython", "python3", "python"]]) {
+    const other = { nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name, display_name: name, language: { octave: "octave", gnur: "R", cpython: "python" }[mode] }, sagebrush: { mode } },
+      cells: [{ id: "c1", cell_type: "code", source: "x = 3^2\nprint(x)", metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "KEPT\n" }], execution_count: 1 }] };
+    {
+      const path = `/other-${mode}.ipynb`;
+      const made = await req("workspace.create", { path, content: { json: other } });
+      ok(!!made.ok, `(a ${mode} notebook at ${path})`, made);
+      const before = (await req("workspace.read", { path })).ok;
+      ok(JSON.stringify(before).includes(`"${mode}"`), `(its language is kept: ${mode})`, before);
+      const x = await req("workspace.run_notebook", { path, timeout_s: 60 }, 90);
+      ok(!x.ok && x.err?.code === "invalid" && /can't run here, so nothing was run/.test(x.err.message), `run_notebook of ${path}: an error naming the language, not ok`, x);
+      const after = (await req("workspace.read", { path })).ok;
+      ok(after.rev === before.rev && JSON.stringify(after.content) === JSON.stringify(before.content), `...and nothing is saved in it`, after);
+    }
+  }
+
   ok(!!(await req("workspace.create", { path: "/agent-run.tex", content: { text: "\\documentclass{article}\n\\usepackage{sagetex}\n\\begin{document}\nTwo and two: $\\sage{2 + 2}$.\n\\end{document}\n" } })).ok, "the agent creates a SageTeX .tex");
   const b = await req("workspace.latex_build", { path: "/agent-run.tex", timeout_s: 120 }, 180);
   if (LATEX) {
