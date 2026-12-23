@@ -702,7 +702,7 @@ try {
     let n = 0, enter, open;
     const entered = new Promise((r) => (enter = r));
     window.__gateG = new Promise((r) => (window.__openG = r));
-    await nb.attach({ load: () => real.load(), save: async (d) => { if (++n === 1) { enter(); await __gateG; } return real.save(d); }, subscribe: (f) => real.subscribe(f) });
+    await nb.attach({ id: real.id, load: () => real.load(), save: async (d) => { if (++n === 1) { enter(); await __gateG; } return real.save(d); }, subscribe: (f) => real.subscribe(f) });
     await new Promise((r) => setTimeout(r, 0));
     nb.setInput(nb.cells()[0], "G held first"); nb.flush();
     await entered;
