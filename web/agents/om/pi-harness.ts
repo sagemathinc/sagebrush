@@ -38,7 +38,7 @@ export const WEB_TOOL = { type: "openrouter:web_search", parameters: { engine: "
 export const WEB_TURN_MAX = 5;
 
 const OR = "https://openrouter.ai/api/v1";
-const sleep = (ms: number, signal?: AbortSignal | null) => new Promise<void>((res, rej) => { const t = setTimeout(res, ms); signal?.addEventListener("abort", () => { clearTimeout(t); rej(new DOMException("stopped", "AbortError")); }, { once: true }); });
+const sleep = (ms: number, signal?: AbortSignal | null) => new Promise<void>((res, rej) => { if (signal?.aborted) return rej(new DOMException("stopped", "AbortError")); const t = setTimeout(res, ms); signal?.addEventListener("abort", () => { clearTimeout(t); rej(new DOMException("stopped", "AbortError")); }, { once: true }); });
 
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK): an error said in our words and thrown (a key's
  *  credit limit, no provider under the data policy, a refused key, a provider's failure with its tries), a passing
@@ -232,7 +232,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (the tools a call written as text is run for: only those that change nothing (read, ls…); a write or an edit written
   //  as text is the model's words (a JSON example the person asked for, say), shown as its answer, never run)
   const toolNames = new Set(o.specs.filter((t) => t.name !== "final" && !t.changes).map((t) => t.name));
-  const byId = new Map<string, Step>();
+  const byId = new Map<string, Step>(), textRuns: Promise<void>[] = [];
   // (the same call failing again and again (the same tool and arguments): after the third time, the run ends ("stuck",
   //  as our harness's guard ends it), rather than spending the rest of the step cap on it)
   const failing = new Map<string, number>();
@@ -281,7 +281,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         o.onRetract?.(calls);
         const s: Step = { turn: calls, raw: "", ms: 0, tool: tc.name, args: tc.args, note: "written as text: run for it" };
         steps.push(s); o.onCall?.(s);
-        void tools.call(tc.name, tc.args, o.signal).then((r) => { s.result = r; o.onStep?.(s); }, (e) => { s.result = { text: errText(e), isError: true }; o.onStep?.(s); });
+        textRuns.push(tools.call(tc.name, tc.args, o.signal).then((r) => { s.result = r; o.onStep?.(s); }, (e) => { s.result = { text: errText(e), isError: true }; o.onStep?.(s); }));
         agent.steer({ role: "user", content: TEXT_CALL_NUDGE, timestamp: Date.now() });
         return { action: "continue" };
       }
@@ -362,6 +362,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (stopped before it began, while its folder was looked at or its model loaded: nothing sent)
   if (!o.signal.aborted) try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
+  // (the calls it wrote as text: their rows done before the turn is)
+  await Promise.all(textRuns);
   if (o.signal.aborted || repeatStopped) stop = "aborted";
   else if (stuck && stop === "cap") { stop = "stuck"; errors.push("stopped after the same failing call three times"); }
   if (stop === "cap") errors.push(answer === null && calls < o.maxSteps ? "ended without an answer" : `no final answer in ${o.maxSteps} turns`);
@@ -372,7 +374,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
  *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. A person's
  *  message is as Pi records a prompt (its content a list of parts) or as a history's (a string); a steer ("The person
  *  adds …") or one of our own nudges is in the middle of an exchange, never where one starts. */
-const userTextOf = (m: AgentMessage): string | null => {
+export const userTextOf = (m: AgentMessage): string | null => {
   const x = m as { role?: string; content?: unknown };
   if (x.role !== "user") return null;
   if (typeof x.content === "string") return x.content;

@@ -40,7 +40,7 @@ function browserLoc() {
 
 // ---- the stand-in model: every request kept; a message says what it does: "write" makes a file in its working folder,
 //      "wait" answers only when let go (or stopped), "fail" is refused, "call {name, args}" calls that tool,
-//      "silent" never answers, "busy" is told to come back later
+//      "silent" never answers, "busy" is told to come back later, "halfbusy" the same, its words never ending
 const chunk = (delta, finish = null) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
 let onAsk = () => {}, letGo = () => {};
 const textOf = (c) => (typeof c === "string" ? c : (c ?? []).map((x) => x.text ?? "").join(""));
@@ -52,11 +52,13 @@ const srv = createServer((req, res) => {
     onAsk(b, word, tool);
     if (/^SAY: \w+ fail/.test(now)) { res.writeHead(400, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { message: "refused" } })); }
     if (/^SAY: \w+ silent/.test(now)) return; // (never answers)
+    if (/^SAY: \w+ halfbusy/.test(now)) { res.writeHead(429, { "content-type": "application/json", "retry-after": "8" }); return void res.write('{"error": {"mess'); }
     if (/^SAY: \w+ busy/.test(now)) { res.writeHead(429, { "content-type": "application/json", "retry-after": "8" }); return res.end(JSON.stringify({ error: { message: "busy" } })); }
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.on("error", () => {});
     if (/^SAY: \w+ wait/.test(now)) { res.write(chunk({ role: "assistant", content: "part " })); await new Promise((r) => { letGo = r; res.on("close", r); }); }
     const folder = /Your working folder is (browser:\/Agents\/[^\n]*?\/):/.exec(textOf(j.messages[0].content))?.[1] ?? "";
+    if (/^SAY: \w+ astext/.test(now)) { res.write(chunk({ role: "assistant", content: `{"name": "read", "arguments": {"path": "browser:/a.txt"}}` })); res.write(chunk({}, "stop")); return res.end("data: [DONE]\n\n"); }
     const calls = /^SAY: \w+ call (\{.*\})/.exec(now)?.[1];
     if (calls && !tool) { const c = JSON.parse(calls); res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } }] })); res.write(chunk({}, "tool_calls")); }
     else if (/^SAY: \w+ write/.test(now) && !tool) { res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "write", arguments: JSON.stringify({ path: `${folder}file${word}.txt`, content: `made by ${word}` }) } }] })); res.write(chunk({}, "tool_calls")); }
@@ -190,11 +192,11 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
     await until(() => held, `the ${what}`);
     ok(await stopIn(c, 500) && !c.requests.some((r) => r.w === w && r.tool), `${what}, on a place that never answers: Stop ends the turn at once`, c.t.entries.at(-1).tools);
   }
-  for (const what of ["silent", "busy", "wait"]) {
+  for (const what of ["silent", "busy", "halfbusy", "wait"]) {
     const c = chat(); const w = c.send(what);
     await until(() => c.asked(w), "its request"); await pause(100);
     const was = c.running(), n = c.requests.length;
-    ok(was && await stopIn(c, 500) && (await pause(100), c.requests.length === n), `a model that ${{ silent: "never answers", busy: "says to come back later", wait: "is part way through its answer" }[what]}: Stop ends the turn at once`, c.t.entries.at(-1));
+    ok(was && await stopIn(c, 500) && (await pause(100), c.requests.length === n), `a model that ${{ silent: "never answers", busy: "says to come back later", halfbusy: "says so and never finishes saying it", wait: "is part way through its answer" }[what]}: Stop ends the turn at once`, c.t.entries.at(-1));
   }
   {
     // (a change on its way: given a moment to say what it did; never longer than the page waits for a turn to stop)
@@ -204,8 +206,14 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
       L.create = async (p, b) => { held++; await (answers ? gate : never()); return create(p, b); };
       c.send("write"); await until(() => held, "the write");
       if (answers) setTimeout(go, 100);
-      const stopped = await stopIn(c, answers ? 1000 : STOP_MS + 1000), row = Object.values(c.t.entries.at(-1).tools)[0];
+      const turn = c.t.entries.at(-1); // (the message sent after Stop begins a turn of its own)
+      if (!answers) { c.s.interrupt(c.t); c.sent = c.send("say", "steer"); }
+      const t0 = Date.now(), ms = answers ? 1000 : STOP_MS + 1000;
+      if (answers) c.s.interrupt(c.t);
+      await until(() => turn.outcome, "the stop");
+      const stopped = turn.outcome === "interrupted" && Date.now() - t0 < ms, row = Object.values(turn.tools)[0];
       ok(stopped && (answers ? row.status === "ok" && L.files.size === 1 : row.status === "error" && /may still be made/.test(row.output)), answers ? "a change under way as Stop is pressed: its row says it was made" : "…one that never answers: the turn ends, its row says the change may still be made", row);
+      if (!answers) { await c.idle(); ok(c.t.entries.find((e) => e.text?.includes(c.sent)).receipt !== "delivered" && c.asked(c.sent) && c.t.entries.at(-1).outcome === "completed", "…a message sent into it after Stop: queued, and answered next", c.t.entries.slice(-3)); }
     }
   }
   {
@@ -218,25 +226,47 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
     free(); await other;
   }
 }
-// ---- a clone's summary: given with the first request that's answered, whatever happened to the turns before it
+// ---- a call written as text, slower than the model's next answer: its row is done when the turn is
 {
-  const summary = "SUMMARYQ of the other chat", give = (c) => { c.t.openModel.preamble = summary; };
+  const L = browserLoc(), read = L.read; await L.create("/a.txt", enc.encode("a"));
+  L.read = async (...a) => { await new Promise((r) => setTimeout(r, 300)); return read(...a); };
+  const c = chat(L); c.send("astext"); await until(() => c.t.entries.at(-1).outcome, "its turn");
+  const row = Object.values(c.t.entries.at(-1).tools)[0];
+  ok(row?.status === "ok" && c.t.entries.at(-1).outcome === "completed", "a call written as text, slower than the answer after it: its row is done when the turn is", row);
+}
+// ---- a clone's summary: what its model is told until the context is cleared, once in each request, whatever happened to
+//      the turns before it, and whichever model
+{
+  const summary = "SUMMARYQ of the other chat", give = (c) => { c.t.openModel.preamble = summary; }, set = (c, m) => openModels({ thread: () => c.t, save() {} }).set(c.t, model(m));
   const L = browserLoc(), list = L.list; let go; const gate = new Promise((r) => (go = r));
   L.list = async (d) => { await gate; return list(d); };
   const c = chat(L); give(c);
   const a = c.send("say"); await new Promise((r) => setTimeout(r, 20)); c.s.interrupt(c.t); await until(() => !c.running(), "the stop"); go();
   ok(!c.requests.length && c.retry(), "a clone's first turn stopped before its first request, then Retry");
   await c.idle();
-  ok(count(c.asked(a).body, summary) === 1 && !c.t.openModel.preamble, "…the summary is given with it, once, and not kept after", c.asked(a).body.slice(-600));
+  ok(count(c.asked(a).body, summary) === 1, "…the summary is given with it, once", c.asked(a).body.slice(-600));
   const b = c.send("say"); await c.idle();
   ok(count(c.asked(b).body, summary) === 1, "…the next turn has it from the conversation, not again", count(c.asked(b).body, summary));
+  set(c, "m2");
+  const e = c.send("say"); await c.idle();
+  ok(count(c.asked(e).body, summary) === 1 && [a, b].every((w) => count(c.asked(e).body, `SAY: ${w}`) === 1), "…another model chosen after: told it too, with the conversation since", c.asked(e).body.slice(-900));
+  // (a transcript that outgrew what's kept (pi-harness trimSession): its first turns gone, or all of it)
+  for (const what of ["its first turns", "all of it"]) {
+    c.send("say"); await c.idle();
+    const all = c.t.omSession.messages, cut = what === "all of it" ? all.length : all.findIndex((m, i) => i > 0 && m.role === "user");
+    c.t.omSession.messages = all.slice(cut);
+    const f = c.send("say"); await c.idle();
+    ok(cut > 0 && count(c.asked(f).body, summary) === 1, `…its transcript cut as too long, ${what}: told again`, c.asked(f).body.slice(-600));
+  }
   // (a first turn that failed; then another message, to another model chosen since)
   const d = chat(); give(d);
-  const bad = d.send("fail"); await d.idle();
-  ok(d.asked(bad).body.includes(summary) && d.t.openModel.preamble === summary, "a first turn that failed: the summary's still to give");
-  openModels({ thread: () => d.t, save() {} }).set(d.t, model("m2"));
-  const e = d.send("say"); await d.idle();
-  ok(count(d.asked(e).body, summary) === 1 && count(d.asked(e).body, `SAY: ${bad}`) === 1, "…given to the model chosen since, with what the person said meanwhile", d.asked(e).body.slice(-700));
+  const bad = d.send("fail"); await d.idle(); set(d, "m2");
+  const g = d.send("say"); await d.idle();
+  ok(count(d.asked(bad).body, summary) === 1 && count(d.asked(g).body, summary) === 1 && count(d.asked(g).body, `SAY: ${bad}`) === 1, "a first turn that failed, another model chosen: told it, with what the person said meanwhile", d.asked(g).body.slice(-700));
+  // (cleared, as the page does it: page/chat-polish.ts)
+  await d.clear(); delete d.t.openModel.preamble;
+  const h = d.send("say"); await d.idle();
+  ok(!d.asked(h).body.includes(summary), "…and never after a clear");
 }
 // ---- a clone: told of its source's open files until its own clear; never its source's folder after, nor as its own
 {

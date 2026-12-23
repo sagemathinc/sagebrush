@@ -19,7 +19,7 @@
 import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { NEW_MESSAGE, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse } from "./pi-harness";
+import { NEW_MESSAGE, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, type FileToolsDeps } from "./file-tools";
@@ -384,10 +384,10 @@ export function openModels(d: OMDeps) {
         const before = [earlier, madeWords].filter(Boolean).join("\n\n");
         if (before) text = `${before}\n\n${NEW_MESSAGE}${asked}`;
       }
-      // (a clone's summary of the chat it came from (chat-clone.ts): with its first message, until a turn given it is
-      //  kept (keep, below): one stopped or failed leaves it for the next)
+      // (a clone's summary of the chat it came from (chat-clone.ts): kept until the context is cleared, and given whenever
+      //  the model's own transcript doesn't hold it: at first, after a turn that was stopped or failed, to another model)
       const summary = m.preamble;
-      if (summary) text = `${summary}\n\n---\n\n${text === asked ? `${NEW_MESSAGE}\n${asked}` : text}`;
+      if (summary && !own?.some((x) => userTextOf(x)?.includes(summary))) text = `${summary}\n\n---\n\n${text === asked ? `${NEW_MESSAGE}\n${asked}` : text}`;
       // (its working folder in this browser: named at its first turn with the tools, and at the first one after a clear,
       //  and kept with the chat; never the name of a folder there is)
       if (withTools && !folderOf(t)) {
@@ -560,7 +560,7 @@ export function openModels(d: OMDeps) {
         // (and only while this chat still has this model: "Stop using it" or another model meanwhile wins)
         const still = of(chat);
         if (!still || modelKey(still) !== modelKey(m)) return;
-        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) { t.omSession = { model: modelKey(m), clears, messages: trimSession(r.session) }; if (still.preamble === summary) delete still.preamble; d.save(); }
+        if (r.stop !== "error" && r.stop !== "aborted" && !ac.signal.aborted) { t.omSession = { model: modelKey(m), clears, messages: trimSession(r.session) }; d.save(); }
       };
       const usage = () => { tidyStreamed(); emit({ type: "turn_usage", usage: { input_tokens: tin, output_tokens: tout, ...(cost ? { cost_usd: cost } : {}), ...speeds() } }); };
       try {
@@ -610,7 +610,8 @@ export function openModels(d: OMDeps) {
       interrupt() { ac.abort(); },
       answer(id: string, approve: boolean) { pending.get(id)?.(approve); },
       done,
-      steer(text: string) { if (ended) return false; steers.push(text); return true; },
+      // (once stopped it reads no more: a message sent then runs next, queued)
+      steer(text: string) { if (ended || ac.signal.aborted) return false; steers.push(text); return true; },
     };
   }
 
@@ -698,7 +699,7 @@ export function openModels(d: OMDeps) {
       t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}),
         ...(was?.web !== undefined && was.provider === m.provider ? { web: was.web } : {}),
         ...(was?.zdr && m.provider === "openrouter" ? { zdr: true } : {}),
-        // (a clone's summary no model has been given yet: the new one's)
+        // (a clone's summary: the chat's, whichever its model)
         ...(was?.preamble ? { preamble: was.preamble } : {}) };
       d.save();
     },
