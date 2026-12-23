@@ -1,6 +1,9 @@
 # np.loadtxt and np.genfromtxt of a list of lines, or of anything that gives them one by one, and np.dtype of a type
 # code with its size written as C reads a number: recorded from NumPy 2.5.1 (#22455)
+import io
 import itertools
+import os
+import tempfile
 import warnings
 import numpy as np
 
@@ -57,3 +60,75 @@ show("genfromtxt max_rows", lambda: np.genfromtxt(iter(["1", "2", "3"]), max_row
 for d in ["U 4", "U\t4", "U04", "U +4", "U 0", "U4 ", "U4 4", "i 4", "i  8", "i\n4", "i04", "i +4", "i -4", "i 5", " i4", "i4 ", "i4 4", "i 4\0",
           "f 8", "f 4", "c 16", "c08", "b 1", "b1", "b +1", "u 2", "u 1", "? 1", "d 8", "<i 4", "=f 8", "|b 1", "> i4", "< f8", "ii4", "i", "i ", "i +", "i\xa04"]:
     show("dtype " + repr(d), lambda: np.dtype(d))
+print("== what is read, and how often")
+
+
+class Counted:
+    def __init__(self, items):
+        self.items, self.n = iter(items), 0
+
+    def __iter__(self):
+        self.n += 1
+        return self
+
+    def __next__(self):
+        x = next(self.items)
+        if isinstance(x, Exception):
+            raise x
+        return x
+
+
+def left(label, f, src, **k):
+    show(label, lambda: f(src, **k))
+    rest = []
+    while not hasattr(src, "read"):
+        try:
+            rest.append(next(src))
+        except StopIteration:
+            break
+        except OSError as e:
+            rest.append(e)
+    print("   left", ascii(src.read() if hasattr(src, "read") else rest), getattr(src, "n", ""))
+
+
+TEXTS = [["bad\n", "2\n"], ["1\n", "bad\n", "3\n"], ["1 2\n", "3\n", "4 5\n", "6 7\n"], ["1\n", "2\n"], ["# c\n", "\n", "1 2\n", "3\n", "4 5"], ["", "1\n"], ["1\r\n", "x\r\n", "3\r\n"], ["\xe9\n", "1\n"], []]
+with tempfile.TemporaryDirectory() as d:
+    for n, x in enumerate(TEXTS):
+        text = "".join(x)
+        path = os.path.join(d, "f%d.txt" % n)
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        for f, ks in (np.loadtxt, [{}, {"skiprows": 1}, {"skiprows": 9}, {"usecols": 0}, {"usecols": 1}]), (np.genfromtxt, [{}, {"max_rows": 1}, {"max_rows": 2, "invalid_raise": False}, {"invalid_raise": False}, {"skip_footer": 1}, {"skip_footer": 2, "invalid_raise": False}, {"skip_header": 1, "max_rows": 1}, {"usecols": 1}, {"usecols": (0, 1), "invalid_raise": False}, {"max_rows": 1.5}, {"max_rows": 9}]):
+            for k in ks:
+                label = "%s %r %r " % (f.__name__, x, k)
+                left(label + "iter", f, iter(x), **k)
+                left(label + "counted", f, Counted(x), **k)
+                left(label + "StringIO", f, io.StringIO(text), **k)
+                left(label + "BytesIO", f, io.BytesIO(text.encode()), **k)
+                with open(path, encoding="utf-8") as g:
+                    left(label + "file", f, g, **k)
+                with open(path, "rb") as g:
+                    left(label + "bytes file", f, g, **k)
+                g = io.StringIO("0\n" + text)
+                g.readline()
+                left(label + "from line 2", f, g, **k)
+    path = os.path.join(d, "f3.txt")
+    for f in np.loadtxt, np.genfromtxt:
+        show(f.__name__ + " np.str_ name", lambda: f(np.str_(path)))
+for f in np.loadtxt, np.genfromtxt:
+    n = f.__name__
+    left(n + " then a failing item", f, Counted(["bad", OSError("x"), "2"]))
+    left(n + " a failing item", f, Counted(["1", OSError("x"), "2"]))
+    show(n + " None after bad", lambda: f(iter(["bad", None])))
+    show(n + " read, no iter", lambda: f(type("F", (), {"read": lambda self: "3"})()))
+    for x, k in [("1 2\n3 4\n", {}), ("1 2\n3 4\n", {"ndmin": 2}), ("1\n2\n", {"ndmin": 1}), ("1\n2\n", {"ndmin": 2}), ("1\n", {"ndmin": 1}), ("1 2\n", {"ndmin": 2}), ("1 2\n3 4\n", {"usecols": 0, "ndmin": 2})]:
+        a = f(io.StringIO(x), **k)
+        print(n, ascii(x), k, a.flags.owndata, a.base is None)
+    for x in [[bytearray(b"12")], [1], [None], [b"12", "34"], ["12", bytearray(b"34")], ["1#2", "3 # 4 # 5"], ["1%2"]]:
+        for k in [{}, {"comments": None}, {"comments": "#%"}, {"comments": b"#"}, {"comments": ["#", "%"]} if f is np.loadtxt else {}, {"delimiter": (1, 1)} if f is np.genfromtxt else {}, {"delimiter": 1, "comments": None} if f is np.genfromtxt else {}, {"delimiter": (1, 1), "comments": None} if f is np.genfromtxt else {}]:
+            show("%s %r %r" % (n, x, k), lambda: f(x, **k))
+for h in 1.5, True, -1, None, "1", 0:
+    show("genfromtxt skip_header %r" % (h,), lambda: np.genfromtxt(["1", "2", "3"], skip_header=h))
+    show("loadtxt skiprows %r" % (h,), lambda: np.loadtxt(["1", "2", "3"], skiprows=h))
+for c in "", ["", "#"], [], ("#",), ["#", " "], None:
+    show("loadtxt comments %r" % (c,), lambda: np.loadtxt(["1 #x", "2"], comments=c, delimiter=" " if c == ["#", " "] else None))

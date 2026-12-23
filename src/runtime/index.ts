@@ -1172,19 +1172,23 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
     if (ferr !== B.stderr) flush(ferr);
     if (args.length) {
       const write = fout === B.stdout ? (s: any) => B.stdout.write(String(s)) : Obj.getattr(fout, "write");
-      const text = F.str(args[0]);
-      if (fout === B.stdout) write(text);
+      // (a str subclass's instance from __str__ is written as it is)
+      const text = Obj.callObj(T.str, [args[0]]);
+      if (fout === B.stdout) write(F.str(text));
       else Obj.callObj(write, [text]);
     }
     if (fout === B.stdout) B.stdout.flush();
     else flush(fout);
     const line = fin === B.stdin ? (R.stdinInput === true ? B.stdinReadline() : "") : Obj.callObj(Obj.getattr(fin, "readline"), []);
-    const isBytes = line instanceof Obj.PyBytes && !(line instanceof Obj.PyByteArray);
-    const text = isBytes ? line : Obj.unbox(line);
-    if (!isBytes && typeof text !== "string") return raise(T.TypeError, "object.readline() returned non-string");
-    if (O.len(text) === 0) return raise(T.EOFError, "EOF when reading a line");
-    if (!O.truth(Obj.callObj(Obj.getattr(text, "endswith"), [isBytes ? Ty.encode("\n") : "\n"]))) return line;
-    return O.getitem(text, Obj.callObj(T.slice, [null, -1]));
+    // (the last newline cut by the line's own characters, never by a subclass's methods)
+    if (line instanceof Obj.PyBytes && !(line instanceof Obj.PyByteArray)) {
+      if (line.n === 0) return raise(T.EOFError, "EOF when reading a line");
+      return line.a[line.n - 1] === 10 ? new Obj.PyBytes(line.a.slice(0, line.n - 1)) : line;
+    }
+    const text = Obj.unbox(line);
+    if (typeof text !== "string") return raise(T.TypeError, "object.readline() returned non-string");
+    if (text === "") return raise(T.EOFError, "EOF when reading a line");
+    return text.endsWith("\n") ? text.slice(0, -1) : line;
   }
   const prompt = args.length ? String(F.str(args[0])) : "";
   B.stdout.flush();

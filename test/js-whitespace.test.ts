@@ -15,7 +15,7 @@ const CLI = join(__dirname, "../src/cli.js");
 const INPUT = "\ufeffabc\ufeff\n\x1cx \n\xa0y\r\n  z";
 
 for (const [name, least] of [["js_whitespace_cases", 190], ["js_whitespace_numpy_cases", 380], ["numpy_text_shapes_cases", 370],
-  ["numpy_text_lists_cases", 175], ["text_inputs_cases", 680]] as const) {
+  ["numpy_text_lists_cases", 2360], ["text_inputs_cases", 720]] as const) {
   const cases = join(ROOT, `test/${name}.py`), out = join(ROOT, `test/${name}.out`);
   test(`${name}: as CPython 3.14.10`, () => {
     const want = readFileSync(out, "utf8").split("\n");

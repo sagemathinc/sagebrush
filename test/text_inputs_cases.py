@@ -60,6 +60,46 @@ for p in P:
             show("%r %d" % (ascii(q), f), go)
 
 print("== input()")
+
+
+class B(bytes):
+    def endswith(self, *a):
+        return False
+
+    def __len__(self):
+        return 0
+
+
+class S2(str):
+    def endswith(self, *a):
+        return False
+
+    def __len__(self):
+        return 0
+
+
+class P2:
+    def __str__(self):
+        return S2("x")
+
+
+class Types:
+    def write(self, s):
+        TYPES.append((type(s).__name__, str.__str__(s)))
+
+
+TYPES = []
+for make in [lambda: B(b"x\n"), lambda: B(b"x"), lambda: B(b""), lambda: B(b"\n"), lambda: bytearray(b"x\n"), lambda: S2("y\n"), lambda: S2("y"), lambda: S2("")]:
+    k = sys.stdin, sys.stdout
+    sys.stdin, sys.stdout = type("I", (), {"readline": lambda s: make()})(), Types()
+    try:
+        r = input(P2())
+    except Exception as x:
+        r = x
+    finally:
+        sys.stdin, sys.stdout = k
+    print(type(r).__name__, r if isinstance(r, Exception) else ascii(bytes.__repr__(r) if isinstance(r, bytes) else str.__str__(r)), TYPES)
+    TYPES.clear()
 old = sys.stdin
 def w(x, *a):
     sys.stdin = x; out, sys.stdout = sys.stdout, io.StringIO()

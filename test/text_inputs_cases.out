@@ -691,6 +691,14 @@ b'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4\n
 "'(?#\\U0001f600)(?z)a'" 320 -> PatternError 'unknown extension ?z at position 6'
 "b'(?#\\xf0\\x9f\\x98\\x80)(?z)a'" 320 -> PatternError 'unknown extension ?z at position 9'
 == input()
+bytes "b'x'" [('S2', 'x')]
+B "b'x'" [('S2', 'x')]
+EOFError EOF when reading a line [('S2', 'x')]
+bytes "b''" [('S2', 'x')]
+TypeError object.readline() returned non-string [('S2', 'x')]
+str 'y' [('S2', 'x')]
+S2 'y' [('S2', 'x')]
+EOFError EOF when reading a line [('S2', 'x')]
 two ('ab', '') ('cd', 'p? ')
 no end ('ab', '') ('EOFError', 'EOF when reading a line', 'p? ')
 empty ('EOFError', 'EOF when reading a line', '') ('EOFError', 'EOF when reading a line', 'p? ')
