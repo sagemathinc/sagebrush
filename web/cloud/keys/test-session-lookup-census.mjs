@@ -72,6 +72,9 @@ const RECHECKS = new Map([
   // (the grant writes' fence: the acting admin's exact session, for its account, unexpired, inside every grant, revoke
   // and rate write, and actorLive's read of the same condition after a fenced write wrote nothing)
   ["web/cloud/share/grants.ts:ACTOR_LIVE", 1],
+  // (the host relay's new token: read after its guarded insert wrote nothing, to tell a session that ended from an
+  // account at its cap of tokens; the session the lookup resolved, by its hash and its account together)
+  ["web/cloud/hostrelay/server.ts:tokens", 1],
 ]);
 const PORTABLE_STORE = "web/cloud/portable/auth/store.ts";
 /** The portable server's own sign-in store (a separate deployment, AUTH_PROVIDER "local" only, so never a signer
@@ -82,6 +85,8 @@ const PORTABLE = new Map([
   [`${PORTABLE_STORE}:liveSession`, 1],
   [`${PORTABLE_STORE}:touchSession`, 1],
   [`${PORTABLE_STORE}:sessionLive`, 1],
+  // (when the session a relay pipe was opened with ends: the one its lookup resolved, by its hash and its account together)
+  [`${PORTABLE_STORE}:sessionEnd`, 1],
 ]);
 const LOCAL_PIN = /\bs\.kind = 'local'/;
 

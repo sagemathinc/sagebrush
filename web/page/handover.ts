@@ -44,10 +44,13 @@ export type HandoverPage = {
   notApplied?(n: number): void;
   /** The document shown, and the document `doc` shown in its place as a change made here (saved, recorded): what a
    * whole write asked of this tab while it writes the document is made with (Workspace.write under sync's journal).
+   * `takeBack`: a write that couldn't be saved undone: `was`, the document before it, shown again, but for what changed
+   * here since `wrote`, the document as the write left it.
    * Without them, this tab answers no such write; a shown document of null (the page can't save it now) answers it
    * "lost", nothing changed. */
   shownDoc?(): any;
   replaceDoc?(doc: any): void;
+  takeBack?(was: any, wrote: any): void;
 };
 
 // (what the person typed before this tab could write: text, a deletion, a cursor move or another key, kept in order,
@@ -381,7 +384,7 @@ export function writerHandover(page: HandoverPage) {
   };
   function onWrite(m: any) {
     const st = store;
-    if (!st || !page.shownDoc || !page.replaceDoc) return;
+    if (!st || !page.shownDoc || !page.replaceDoc || !page.takeBack) return;
     prune();
     if (m.t === "write") {
       // (an agent's write carries its author (S6): this tab's TimeTravel keeps the version before it and its result with
@@ -442,11 +445,11 @@ export function writerHandover(page: HandoverPage) {
     // (a commit that never comes: let go after READY_MS, nothing changed)
     setTimeout(() => { if (w.state === "ready") end(req, w, { t: "lost", req }); }, READY_MS + 100);
   }
-  // (the record an agent's write was made over, shown again in place of the write: what the write named that the
-  // record doesn't have, gone)
-  function revert(w: Asked, next: any) {
-    const extra = Object.fromEntries(Object.keys(next).filter((k) => !(k in w.rec)).map((k) => [k, undefined]));
-    try { page.replaceDoc!({ ...extra, ...w.rec }); } catch {}
+  // (the record an agent's write was made over, shown again in place of the write, what was typed here since kept; not
+  // over another document shown meanwhile)
+  function revert(w: Asked, wrote: any, st: any) {
+    if (store !== st) return;
+    try { page.takeBack!(w.rec, wrote); } catch (e) { console.warn("handover: a write not saved, nor taken back:", e); }
   }
   async function commit(req: string, w: Asked, st: any) {
     await pause("commit", req);
@@ -461,7 +464,10 @@ export function writerHandover(page: HandoverPage) {
     const next = { ...gone, ...w.doc, mode: w.doc.mode ?? w.rec.mode, rev: w.rec.rev };
     // (an agent's write: its save's version marked with its author, the one save of exactly this document (S6))
     const mark = w.author ? st.authorNext?.(next, { author: w.author, step: "after" }) ?? null : null;
-    page.replaceDoc!(next);
+    // (and what a cell of it doesn't name: said as none, since a replacement keeps what it says nothing about, #15454.
+    // To the page only: the save is of `next`)
+    page.replaceDoc!({ ...next, cells: w.doc.cells.map((c: any) => ({ ...c, ms: c.ms ?? null, metadata: c.metadata ?? null })) });
+    const wrote = page.shownDoc!();
     // (the replacement's save, asked for by the notebook once its own loading step is done (two microtasks), then
     // waited for: a hand-over that begins meanwhile waits for it too (its quiesce))
     await Promise.resolve();
@@ -471,12 +477,12 @@ export function writerHandover(page: HandoverPage) {
     } catch (e) {
       // (an agent's write not saved: its document taken off the page, the record's shown again, so no later save
       // (the person's, a metadata-only one) stores it unattributed)
-      if (w.author) revert(w, next);
+      if (w.author) revert(w, wrote, st);
       return end(req, w, { t: "failed", req, why: `the change couldn't be saved there (${String((e as Error)?.message ?? e).slice(0, 200)})` });
     }
     const rec = await st.loadRecord().catch(() => null);
     if (w.author && !mark?.time && (!rec || rec.rev === w.rec.rev)) {
-      revert(w, next);
+      revert(w, wrote, st);
       return end(req, w, { t: "failed", req, why: "the change couldn't be saved there with its version kept in TimeTravel" });
     }
     await pause("wrote", req);

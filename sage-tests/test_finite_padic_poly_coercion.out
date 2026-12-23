@@ -1,0 +1,556 @@
+GF(5)[y], 7: y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 3 in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     3*y in Univariate Polynomial Ring in y over Finite Field of size 5; 3*y in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+GF(5)[y], 1/2: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], AA(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], sqrt(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], QQbar(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], L(1): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], a: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], CyclotomicField(5)(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], Qp(5)(3): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], Qp(5)(1/5): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], Qp(7)(3): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], RR(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], GF(5)(2): y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 3 in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     3*y in Univariate Polynomial Ring in y over Finite Field of size 5; 3*y in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+GF(5)[y], GF(7)(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], GF(25).gen: y + t in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + t in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 4*t in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; t*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; t*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     (2*t + 3)*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; (2*t + 3)*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(5)[y], Z/25(2): y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 3 in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     3*y in Univariate Polynomial Ring in y over Finite Field of size 5; 3*y in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+GF(5)[y], Z/10(3): y + 3 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 3 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; 3*y in Univariate Polynomial Ring in y over Finite Field of size 5; 3*y in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+GF(5)[y], ZZ[y]: 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; y^2 in Univariate Polynomial Ring in y over Finite Field of size 5; y^2 in Univariate Polynomial Ring in y over Finite Field of size 5; True; True
+     1 in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; 1 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     y in Univariate Polynomial Ring in y over Finite Field of size 5
+GF(5)[y], QQ[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], ZZ[t]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], L[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], 2 in L[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], GF(5)[y]: 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; y^2 in Univariate Polynomial Ring in y over Finite Field of size 5; y^2 in Univariate Polynomial Ring in y over Finite Field of size 5; True; True
+     1 in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; 1 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     y in Univariate Polynomial Ring in y over Finite Field of size 5
+GF(5)[y], GF(25)[y]: 2*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; True; True
+     1 in Fraction Field of Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(5)[y], Z/25[y]: 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; y^2 in Univariate Polynomial Ring in y over Finite Field of size 5; y^2 in Univariate Polynomial Ring in y over Finite Field of size 5; True; True
+     1 in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; 1 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     y in Univariate Polynomial Ring in y over Finite Field of size 5
+GF(5)[y], QQ[y,z]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], list: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], str: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(5)[y], None: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], 7: 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; True; True
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5; 1 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+2 in GF(5)[y], 1/2: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], AA(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], sqrt(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], QQbar(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], L(1): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], a: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], CyclotomicField(5)(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], Qp(5)(3): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], Qp(5)(1/5): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], Qp(7)(3): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], RR(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], GF(5)(2): 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; True; True
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5; 1 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+2 in GF(5)[y], GF(7)(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], GF(25).gen: t + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; t + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 4*t + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*t in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*t in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     4*t + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 4*t + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+2 in GF(5)[y], Z/25(2): 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; True; True
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5; 1 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+2 in GF(5)[y], Z/10(3): 0 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 1 in Univariate Polynomial Ring in y over Finite Field of size 5; 1 in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     4 in Univariate Polynomial Ring in y over Finite Field of size 5; 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+2 in GF(5)[y], ZZ[y]: y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; 4*y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     2/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; 2 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+2 in GF(5)[y], QQ[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], ZZ[t]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], L[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], 2 in L[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], GF(5)[y]: y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; 4*y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     2/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; 2 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+2 in GF(5)[y], GF(25)[y]: y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 4*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     2/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+2 in GF(5)[y], Z/25[y]: y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; 4*y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     2/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5; 0 in Univariate Polynomial Ring in y over Finite Field of size 5; 2 in Univariate Polynomial Ring in y over Finite Field of size 5
+     1 in Univariate Polynomial Ring in y over Finite Field of size 5
+2 in GF(5)[y], QQ[y,z]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], list: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], str: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+2 in GF(5)[y], None: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], 7: y in Univariate Polynomial Ring in y over Finite Field of size 7; y in Univariate Polynomial Ring in y over Finite Field of size 7; y in Univariate Polynomial Ring in y over Finite Field of size 7; 0 in Univariate Polynomial Ring in y over Finite Field of size 7; 0 in Univariate Polynomial Ring in y over Finite Field of size 7; False; False
+     refused; refused; refused
+     y in Univariate Polynomial Ring in y over Finite Field of size 7
+GF(7)[y], 1/2: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], AA(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], sqrt(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], QQbar(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], L(1): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], a: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], CyclotomicField(5)(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], Qp(5)(3): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], Qp(5)(1/5): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], Qp(7)(3): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], RR(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], GF(5)(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], GF(7)(2): y + 2 in Univariate Polynomial Ring in y over Finite Field of size 7; y + 2 in Univariate Polynomial Ring in y over Finite Field of size 7; y + 5 in Univariate Polynomial Ring in y over Finite Field of size 7; 2*y in Univariate Polynomial Ring in y over Finite Field of size 7; 2*y in Univariate Polynomial Ring in y over Finite Field of size 7; False; False
+     4*y in Univariate Polynomial Ring in y over Finite Field of size 7; 4*y in Univariate Polynomial Ring in y over Finite Field of size 7; 0 in Univariate Polynomial Ring in y over Finite Field of size 7
+     1 in Univariate Polynomial Ring in y over Finite Field of size 7
+GF(7)[y], GF(25).gen: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], Z/25(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], Z/10(3): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], ZZ[y]: 2*y in Univariate Polynomial Ring in y over Finite Field of size 7; 2*y in Univariate Polynomial Ring in y over Finite Field of size 7; 0 in Univariate Polynomial Ring in y over Finite Field of size 7; y^2 in Univariate Polynomial Ring in y over Finite Field of size 7; y^2 in Univariate Polynomial Ring in y over Finite Field of size 7; True; True
+     1 in Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 7; 1 in Univariate Polynomial Ring in y over Finite Field of size 7; 0 in Univariate Polynomial Ring in y over Finite Field of size 7
+     y in Univariate Polynomial Ring in y over Finite Field of size 7
+GF(7)[y], QQ[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], ZZ[t]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], L[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], 2 in L[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], GF(5)[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], GF(25)[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], Z/25[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], QQ[y,z]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], list: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], str: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(7)[y], None: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], 7: y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 4 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     3*y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 3*y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(25)[y], 1/2: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], AA(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], sqrt(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], QQbar(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], L(1): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], a: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], CyclotomicField(5)(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], Qp(5)(3): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], Qp(5)(1/5): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], Qp(7)(3): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], RR(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], GF(5)(2): y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 4 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     3*y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 3*y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(25)[y], GF(7)(2): refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], GF(25).gen: y + t + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + t + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 4*t + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; t*y + t in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; t*y + t in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     (2*t + 3)*y + 2*t + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; (2*t + 3)*y + 2*t + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(25)[y], Z/25(2): y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 4 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     3*y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 3*y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(25)[y], Z/10(3): y + 4 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 4 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 3*y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 3*y + 3 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 0 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(25)[y], ZZ[y]: 2*y + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     (y + 1)/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(25)[y], QQ[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], ZZ[t]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], L[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], 2 in L[y]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], GF(5)[y]: 2*y + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     (y + 1)/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(25)[y], GF(25)[y]: 2*y + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     (y + 1)/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(25)[y], Z/25[y]: 2*y + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     (y + 1)/y in Fraction Field of Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+     1 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2
+GF(25)[y], QQ[y,z]: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], list: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], str: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+GF(25)[y], None: refused; refused; refused; refused; refused; False; False
+     refused; refused; refused
+     refused
+Z/25[y], 7: y + 9 in Univariate Polynomial Ring in y over Ring of integers modulo 25; y + 9 in Univariate Polynomial Ring in y over Ring of integers modulo 25; y + 20 in Univariate Polynomial Ring in y over Ring of integers modulo 25; 7*y + 14 in Univariate Polynomial Ring in y over Ring of integers modulo 25; 7*y + 14 in Univariate Polynomial Ring in y over Ring of integers modulo 25; False; False
+     
+Z/25[y], 1/2: refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], AA(2): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], sqrt(2): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], QQbar(2): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], L(1): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], a: refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], CyclotomicField(5)(2): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], Qp(5)(3): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], Qp(5)(1/5): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], Qp(7)(3): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], RR(2): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], GF(5)(2): y + 4 in Univariate Polynomial Ring in y over Finite Field of size 5; y + 4 in Univariate Polynomial Ring in y over Finite Field of size 5; y in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y + 4 in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y + 4 in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     
+Z/25[y], GF(7)(2): refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], GF(25).gen: y + t + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + t + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y + 4*t + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; t*y + 2*t in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; t*y + 2*t in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     
+Z/25[y], Z/25(2): y + 4 in Univariate Polynomial Ring in y over Ring of integers modulo 25; y + 4 in Univariate Polynomial Ring in y over Ring of integers modulo 25; y in Univariate Polynomial Ring in y over Ring of integers modulo 25; 2*y + 4 in Univariate Polynomial Ring in y over Ring of integers modulo 25; 2*y + 4 in Univariate Polynomial Ring in y over Ring of integers modulo 25; False; False
+     
+Z/25[y], Z/10(3): y in Univariate Polynomial Ring in y over Ring of integers modulo 5; y in Univariate Polynomial Ring in y over Ring of integers modulo 5; y + 4 in Univariate Polynomial Ring in y over Ring of integers modulo 5; 3*y + 1 in Univariate Polynomial Ring in y over Ring of integers modulo 5; 3*y + 1 in Univariate Polynomial Ring in y over Ring of integers modulo 5; False; False
+     
+Z/25[y], ZZ[y]: 2*y + 2 in Univariate Polynomial Ring in y over Ring of integers modulo 25; 2*y + 2 in Univariate Polynomial Ring in y over Ring of integers modulo 25; 2 in Univariate Polynomial Ring in y over Ring of integers modulo 25; y^2 + 2*y in Univariate Polynomial Ring in y over Ring of integers modulo 25; y^2 + 2*y in Univariate Polynomial Ring in y over Ring of integers modulo 25; False; False
+     
+Z/25[y], QQ[y]: refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], ZZ[t]: refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], L[y]: refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], 2 in L[y]: refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], GF(5)[y]: 2*y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; 2*y + 2 in Univariate Polynomial Ring in y over Finite Field of size 5; 2 in Univariate Polynomial Ring in y over Finite Field of size 5; y^2 + 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; y^2 + 2*y in Univariate Polynomial Ring in y over Finite Field of size 5; False; False
+     
+Z/25[y], GF(25)[y]: 2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2*y + 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; 2 in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + 2*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; y^2 + 2*y in Univariate Polynomial Ring in y over Finite Field in t of size 5^2; False; False
+     
+Z/25[y], Z/25[y]: 2*y + 2 in Univariate Polynomial Ring in y over Ring of integers modulo 25; 2*y + 2 in Univariate Polynomial Ring in y over Ring of integers modulo 25; 2 in Univariate Polynomial Ring in y over Ring of integers modulo 25; y^2 + 2*y in Univariate Polynomial Ring in y over Ring of integers modulo 25; y^2 + 2*y in Univariate Polynomial Ring in y over Ring of integers modulo 25; False; False
+     
+Z/25[y], QQ[y,z]: refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], list: refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], str: refused; refused; refused; refused; refused; False; False
+     
+Z/25[y], None: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], 7: y + 3 in Univariate Polynomial Ring in y over Ring of integers modulo 6; y + 3 in Univariate Polynomial Ring in y over Ring of integers modulo 6; y + 1 in Univariate Polynomial Ring in y over Ring of integers modulo 6; y + 2 in Univariate Polynomial Ring in y over Ring of integers modulo 6; y + 2 in Univariate Polynomial Ring in y over Ring of integers modulo 6; False; False
+     
+Z/6[y], 1/2: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], AA(2): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], sqrt(2): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], QQbar(2): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], L(1): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], a: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], CyclotomicField(5)(2): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], Qp(5)(3): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], Qp(5)(1/5): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], Qp(7)(3): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], RR(2): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], GF(5)(2): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], GF(7)(2): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], GF(25).gen: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], Z/25(2): refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], Z/10(3): y + 1 in Univariate Polynomial Ring in y over Ring of integers modulo 2 (using GF2X); y + 1 in Univariate Polynomial Ring in y over Ring of integers modulo 2 (using GF2X); y + 1 in Univariate Polynomial Ring in y over Ring of integers modulo 2 (using GF2X); y in Univariate Polynomial Ring in y over Ring of integers modulo 2 (using GF2X); y in Univariate Polynomial Ring in y over Ring of integers modulo 2 (using GF2X); False; False
+     
+Z/6[y], ZZ[y]: 2*y + 2 in Univariate Polynomial Ring in y over Ring of integers modulo 6; 2*y + 2 in Univariate Polynomial Ring in y over Ring of integers modulo 6; 2 in Univariate Polynomial Ring in y over Ring of integers modulo 6; y^2 + 2*y in Univariate Polynomial Ring in y over Ring of integers modulo 6; y^2 + 2*y in Univariate Polynomial Ring in y over Ring of integers modulo 6; False; False
+     
+Z/6[y], QQ[y]: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], ZZ[t]: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], L[y]: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], 2 in L[y]: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], GF(5)[y]: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], GF(25)[y]: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], Z/25[y]: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], QQ[y,z]: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], list: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], str: refused; refused; refused; refused; refused; False; False
+     
+Z/6[y], None: refused; refused; refused; refused; refused; False; False
+     
+Qp(5)[y], 7: (1 + O(5^3))*y + 3 + 5 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 3 + 5 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 4 + 3*5 + 4*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (2 + 5 + O(5^3))*y + 2 + 5 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (2 + 5 + O(5^3))*y + 2 + 5 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; False; False
+Qp(5)[y], 1/2: (1 + O(5^3))*y + 4 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 4 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (3 + 2*5 + 2*5^2 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (3 + 2*5 + 2*5^2 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; False; False
+Qp(5)[y], AA(2): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], sqrt(2): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], QQbar(2): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], L(1): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], a: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], CyclotomicField(5)(2): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], Qp(5)(3): (1 + O(5^3))*y + 4 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 4 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 3 + 4*5 + 4*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (3 + O(5^3))*y + 3 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (3 + O(5^3))*y + 3 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; False; False
+Qp(5)[y], Qp(5)(1/5): (1 + O(5^3))*y + 5^-1 + 1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 5^-1 + 1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 4*5^-1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (5^-1 + O(5^2))*y + 5^-1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (5^-1 + O(5^2))*y + 5^-1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; False; False
+Qp(5)[y], Qp(7)(3): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], RR(2): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], GF(5)(2): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], GF(7)(2): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], GF(25).gen: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], Z/25(2): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], Z/10(3): refused; refused; refused; refused; refused; False; False
+Qp(5)[y], ZZ[t]: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], L[y]: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], 2 in L[y]: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], GF(5)[y]: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], GF(25)[y]: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], Z/25[y]: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], list: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], str: refused; refused; refused; refused; refused; False; False
+Qp(5)[y], None: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], 7: (1 + O(5^3))*y + 3 + 5 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3; (1 + O(5^3))*y + 3 + 5 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3; (1 + O(5^3))*y + 4 + 3*5 + 4*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3; (2 + 5 + O(5^3))*y + 2 + 5 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3; (2 + 5 + O(5^3))*y + 2 + 5 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3; False; False
+Zp(5)[y], 1/2: (1 + O(5^3))*y + 4 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 4 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (3 + 2*5 + 2*5^2 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (3 + 2*5 + 2*5^2 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; False; False
+Zp(5)[y], AA(2): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], sqrt(2): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], QQbar(2): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], L(1): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], a: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], CyclotomicField(5)(2): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], Qp(5)(3): (1 + O(5^3))*y + 4 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 4 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 3 + 4*5 + 4*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (3 + O(5^3))*y + 3 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (3 + O(5^3))*y + 3 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; False; False
+Zp(5)[y], Qp(5)(1/5): (1 + O(5^3))*y + 5^-1 + 1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 5^-1 + 1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (1 + O(5^3))*y + 4*5^-1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (5^-1 + O(5^2))*y + 5^-1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; (5^-1 + O(5^2))*y + 5^-1 + O(5^2) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3; False; False
+Zp(5)[y], Qp(7)(3): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], RR(2): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], GF(5)(2): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], GF(7)(2): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], GF(25).gen: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], Z/25(2): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], Z/10(3): refused; refused; refused; refused; refused; False; False
+Zp(5)[y], ZZ[t]: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], L[y]: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], 2 in L[y]: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], GF(5)[y]: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], GF(25)[y]: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], Z/25[y]: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], list: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], str: refused; refused; refused; refused; refused; False; False
+Zp(5)[y], None: refused; refused; refused; refused; refused; False; False
+False False refused refused refused
+[False, False, True, False, True, True]
+['refused', 'refused', 'refused', 'refused']
+['refused', 'refused', 'refused', 'refused']
+['refused', 'refused', 'refused', 'refused']
+['refused', 'refused', 'refused', 'refused']
+['refused', 'refused', 'refused', 'refused']
+True True True 4 (2 + O(5^3))*y
+True True refused 4 + 2*5 + 2*5^2 + O(5^3)
+['(2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3', '(2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3', '(1 + O(5^3))*y^2 in Univariate Polynomial Ring in y over 5-adic Ring with capped relative precision 3', 'O(5^3)*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'True']
+['(2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y^2 in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'O(5^3)*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'True']
+['(5^-1 + 1 + O(5^2))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(5^-1 + 1 + O(5^2))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(5^-1 + O(5^2))*y^2 in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(4*5^-1 + O(5^2))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'False']
+['(1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(3 + 2*5 + 2*5^2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y + 2 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'False']
+['(1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y + 3 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(3 + 2*5 + 2*5^2 + O(5^3))*y in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', '(1 + O(5^3))*y + 2 + 2*5 + 2*5^2 + O(5^3) in Univariate Polynomial Ring in y over 5-adic Field with capped relative precision 3', 'False']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+['refused', 'refused', 'refused', 'refused', 'False', 'True']
+True y*t False
+U / U + U * U -
+U / U + U * U -
+U / U + U * U -
+U / U + U * U -
+['refused', 'refused']
