@@ -701,7 +701,7 @@ def _checked_roots(new, eq, x, mine):
             # (each assumption on x at the root, numeric roots too: _assume_on
             # leaves those to _satisfies, which can't decide x > 0 at x == I)
             if isinstance(r, _Feature):
-                if r._kind == "real" and _nonreal_proved(v):
+                if r._kind == "real" and _nonreal_proved(v) or _excluded(r._kind, v):
                     gone = True
                 continue
             c = r.subs({x: v})
@@ -1183,3 +1183,174 @@ def _solve_full(f, *args, **kw):
     if len(names) == 1 and not many:
         return [s for sol in sols for s in sol]
     return [list(sol) for sol in sols]
+
+
+def _taylor_beyond(f, points, n):
+    """f's Taylor polynomial at infinity (one variable, in powers of 1/x), or
+    in several variables, to total degree n: with x = a + t*x' and so on, the
+    polynomial in t to order n, at t = 1."""
+    taken = set(f._names())
+    for v, a in points:
+        taken |= set(a._names()) | {v}
+    tn = "_taylor_u"
+    while tn in taken:
+        tn += "_"
+    t = Expression(_sym_s(tn))
+    infinite = [_E._INFINITIES.get(repr(a)) for _, a in points]
+    if len({v for v, _ in points}) != len(points):
+        raise ValueError("taylor: a variable is given twice")
+    if len(points) == 1:
+        sign = infinite[0]
+        if sign not in (1, -1):
+            raise NotImplementedError("taylor at an unsigned infinity is not available in sagebrush yet")
+        # (t = 1/x or -1/x goes to 0 from the right)
+        x = Expression(_sym_s(points[0][0]))
+        return f.subs({x: sign / t}).taylor(t, 0, n).subs({t: sign / x})
+    if any(i is not None for i in infinite):
+        raise NotImplementedError("taylor in several variables at infinity is not available in sagebrush yet")
+    xs = [(Expression(_sym_s(v)), a) for v, a in points]
+    g = f.subs({x: a + t * x for x, a in xs}).taylor(t, 0, n).subs({t: 1})
+    return g.subs({x: x - a for x, a in xs if not a.is_trivial_zero()})
+
+
+def _limit_assumed(f, v, a, d, eqs):
+    """The limit of f at v = a under the assumed equalities eqs: f's own limit
+    when the equalities agree with it, else the limit of f with them put in
+    (assume(a == 0): a^x tends to 0 as x -> 0+, where the limit for a general
+    a is 1)."""
+    # (a zero denominator or a negative power of 0 there is an error, as the
+    # expression itself is undefined)
+    g, b = f.subs(eqs), a.subs(eqs)
+    try:
+        special = _E._limit_of(g, v, b._s, d)
+    except _ZeroPower:
+        raise
+    except (ValueError, NotImplementedError):
+        special = None
+    try:
+        general = _E._limit_of(f, v, a._s, d)
+    except (ValueError, ZeroDivisionError, NotImplementedError):
+        if special is None:
+            raise
+        return special
+    if special is None:
+        return general
+    if "Infinity" in repr(general) and repr(general) not in _E._INFINITIES:
+        return special   # (+Infinity*(a - y) + 1)
+    try:
+        if bool(general.subs(eqs) == special):
+            return general
+    except (ValueError, ZeroDivisionError, NotImplementedError):
+        pass
+    return special
+
+
+def _limit_essential(s, v, d):
+    """The limit at v = 0 of an expression with exponentials and negative
+    powers: from one side as the limit at +oo of the same expression in 1/v
+    (or -1/v), where the engine compares exponentials at once (exp(-1/x)/x was
+    "too deep" at 0+, x*exp(1/x^2) took most of a minute)."""
+    x = Expression(_sym_s(v))
+
+    def side(sign):
+        return _one("limit", Expression(s).subs({x: sign / x})._s, v, "c+", "")
+    try:
+        l = side(-1 if d == "-" else 1)
+        # (a result that still holds v is about 1/v: f's own limit instead)
+        if v not in l._names() and (d or repr(side(-1)) == repr(l)):
+            return l
+    except (ValueError, NotImplementedError):
+        pass
+    return _one("limit", s, v, "n0/1;", d)
+
+
+class _ZeroPower(NotImplementedError):
+    """A power 0^g whose exponent isn't positive near the point of a limit."""
+
+
+_ZeroPower.__name__ = _ZeroPower.__qualname__ = "NotImplementedError"
+
+
+def _zero_powers(f, v, a, d):
+    """f with each 0^g, g depending on v, replaced by 0, g being proved positive
+    near v = a (its limit is positive, or 1/g tends to +oo)."""
+    op = f._op()
+    if op[0] == "pow" and op[1] == "n0/1;":
+        g = Expression(op[2])
+        if v not in g._names():
+            return f
+        try:
+            l = _one("limit", g._s, v, a, d)
+            up = _E._INFINITIES.get(repr(l))
+            if up is None:
+                up = 1 if _E._decide(l > 0) is True else _E._INFINITIES.get(repr(_one("limit", (1 / g)._s, v, a, d))) if l.is_trivial_zero() else None
+        except (ValueError, NotImplementedError):
+            up = None
+        if up != 1:
+            raise _ZeroPower("limit: a power of 0 whose exponent %s is not known to be positive near the point" % (g,))
+        return _expr(0)
+    if not any("P{n0/1;}{" in t for t in op[1:]):
+        return f
+    kids = [_zero_powers(Expression(t), v, a, d) for t in op[1:]]
+    if op[0] == "add":
+        return sum(kids[1:], kids[0])
+    if op[0] == "mul":
+        out = kids[0]
+        for k in kids[1:]:
+            out = out * k
+        return out
+    if op[0] == "pow":
+        return kids[0] ** kids[1]
+    if op[0].startswith("fun:"):
+        return f.operator()(*kids)
+    raise _ZeroPower("limit: a power of 0 inside %s" % (f,))
+
+
+def _excluded(kind, v):
+    """Whether the constant v is proved to lack the property kind."""
+    if v.variables():
+        return False
+    q = _E._py_number(v._s)
+    rational = isinstance(q, (int, _Fraction))
+    if kind in ("rational", "integer", "even", "odd"):
+        return _irrational(v) if not rational else kind != "rational" and _Fraction(q).denominator != 1
+    if kind == "irrational":
+        return rational
+    if kind == "noninteger":
+        return rational and _Fraction(q).denominator == 1
+    if kind == "imaginary":
+        return rational and q != 0
+    return False
+
+
+def _irrational(v):
+    """Whether the constant v is proved irrational: algebraic of degree above
+    1, or a rational function, not constant, of pi, or of e, with algebraic
+    coefficients (pi and e are transcendental)."""
+    from _sage_qqbar import QQbar
+
+    def algebraic(c):
+        try:
+            return QQbar(c)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return None
+    q = algebraic(v)
+    if q is not None:
+        return q.minpoly().degree() > 1
+    t = Expression(_sym_s("_irr"))
+    import sage_all
+    for c in (sage_all.pi, sage_all.e):
+        w = _expr(v).subs({_expr(c): t})
+        if "_irr" in w._names():
+            w = w.simplify_rational()
+        if "_irr" not in w._names():
+            continue
+        parts = [p.expand() for p in w.numerator_denominator()]
+        if not all(p.is_polynomial(t) for p in parts):
+            continue
+        # (P/Q isn't constant: P'Q - PQ' isn't 0)
+        d = (parts[0].diff(t) * parts[1] - parts[0] * parts[1].diff(t)).expand()
+        cs = [algebraic(k) for p in parts + [d] for k in p.list(t)]
+        if None not in cs and any(algebraic(k) != 0 for k in d.list(t)):
+            return True
+    return False
