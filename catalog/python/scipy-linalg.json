@@ -475,7 +475,7 @@
       }
     ],
     "differs": [
-      "Results agree with SciPy's to rounding, not to the last bit. Where SciPy 1.18.1 loses digits (a triangular matrix with nearly equal diagonal entries, a generator of a Markov process of large norm) or gives NaN (entries or exponentials near the ends of float64's range), Sagebrush does neither.",
+      "Results agree with SciPy's to rounding, not to the last bit. Where SciPy 1.18.1 loses digits (a triangular matrix with nearly equal diagonal entries, a generator of a Markov process of large norm) or gives NaN (entries or exponentials near the ends of float64's range), Sagebrush does neither. Entries that rounding leaves undetermined (stiff matrices of norm about 1e14 or more) are NaN; SciPy can return a wrong number.",
       "Complex matrices other than diagonal ones are refused (NotImplementedError).",
       "float32 input is computed in float64 and returned as float32."
     ],

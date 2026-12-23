@@ -52,6 +52,13 @@ const EDGES: [string, number[][], number[][]][] = [
   ["all large", [[1.7e+308, 1.7e+308, 1.7e+308], [1.7e+308, 1.7e+308, 1.7e+308], [1.7e+308, 1.7e+308, 1.7e+308]], [[Infinity, Infinity, Infinity], [Infinity, Infinity, Infinity], [Infinity, Infinity, Infinity]]],
   ["negative above the diagonal", [[800, -1], [0, 900]], [[Infinity, -Infinity], [0.0, Infinity]]],
   ["nearly defective", [[0, -1], [25, 10.0000001]], [[-593.6526982491255, -148.41317889099886], [3710.329472274972, 890.4791055021811]]],
+  ["equal sums, growing", [[92, -92, 0], [-92, 184, -92], [0, -92, 92]], [[1.2221534973991315e+119, -2.444306994798263e+119, 1.2221534973991315e+119], [-2.444306994798263e+119, 4.888613989596526e+119, -2.444306994798263e+119], [1.2221534973991315e+119, -2.444306994798263e+119, 1.2221534973991315e+119]]],
+  ["equal sums, growing, 4 x 4", [[207, -69, -69, -69], [-69, 207, -69, -69], [-69, -69, 207, -69], [-69, -69, -69, 207]], [[5.499690738296092e+119, -1.8332302460986974e+119, -1.8332302460986974e+119, -1.8332302460986974e+119], [-1.8332302460986974e+119, 5.499690738296092e+119, -1.8332302460986974e+119, -1.8332302460986974e+119], [-1.8332302460986974e+119, -1.8332302460986974e+119, 5.499690738296092e+119, -1.8332302460986974e+119], [-1.8332302460986974e+119, -1.8332302460986974e+119, -1.8332302460986974e+119, 5.499690738296092e+119]]],
+  ["too large by its small entries", [[2000, 1e-200], [1e-200, 0]], [[Infinity, Infinity], [Infinity, Infinity]]],
+  ["too large in one entry", [[1100, 1e-250], [-1e-250, 0]], [[Infinity, 4.814347211078213e+224], [-4.814347211078213e+224, 1.0]]],
+  ["a number beside a decay", [[2, 1e+100], [-1, -1e+160]], [[7.38905609893065, 7.389056098930651e-60], [-7.38905609893065e-160, -7.38905609893065e-220]]],
+  ["small entries of a third row", [[0, 1e-194, 1e-114], [1e-166, 0, 0], [0, 0, 0]], [[1.0, 1e-194, 1e-114], [1e-166, 1.0, 5.0000000000000004e-281], [0.0, 0.0, 1.0]]],
+  ["a block beside a decay", [[1, 1, 0], [1, -1, 0], [0, 0, -1e+90]], [[3.5464824286171615, 1.3682988720085907, 0.0], [1.3682988720085907, 0.8098846845999802, 0.0], [0.0, 0.0, 0.0]]],
 ];
 
 test("expm at the ends of float64's range: each entry is right, infinite and 0 only where it should be", () => {
@@ -139,4 +146,44 @@ test("solve: a 1 x 1 matrix divides a stack of right-hand sides (SciPy: ValueErr
 from scipy.linalg import solve
 print(solve([[2.0]], [[[1.0, 2.0]], [[3.0, 4.0]]]).tolist())
 `), "[[[0.5, 1.0]], [[1.5, 2.0]]]\n");
+});
+
+test("expm keeps the entries many small steps from the diagonal", () => {
+  // (80-digit arithmetic: 8.22047083560...e-113, which a polynomial of A of low degree leaves 0)
+  assert.equal(py(`
+import numpy as np
+from scipy.linalg import expm
+b = np.diag(np.ones(59), 1)
+x = expm(1e-5 * (b + b.T - 2 * np.eye(60)))[0, 19].item()
+print(abs(x / 8.2204708356e-113 - 1) < 1e-10)
+`), "True\n");
+});
+
+test("expm where float64 determines no digit of an entry: NaN, not a number (SciPy: NaN, or a wrong number)", () => {
+  assert.equal(py(`
+import numpy as np
+from scipy.linalg import expm
+print(np.isnan(expm([[1, 1e61, 0], [1, -1e90, 1], [0, 1, 1]])).all())
+print(np.isnan(expm([[1, 1e10, 0], [1, -1e18, 1], [0, 1, 1]])).all())
+print(np.isnan(expm([[1, 1e60], [-1e60, 2]])).all())
+# what is certain all the same: a decay, a block that is small by itself, growth
+print(expm(-1e60 * np.array([[2, 1, .5], [1, 1.5, .5], [.5, .5, 3]])).any())
+print(expm([[1, 1, 1], [0, -1e60, 1e30], [0, 1e30, -1e60]])[0, 0] == np.exp(1), np.isinf(expm(np.full((3, 3), 1e307))).all())
+`), "True\nTrue\nTrue\nFalse\nTrue True\n");
+});
+
+test("eigenvectors across blocks of different sizes; an infinity or NaN with check_finite=False; empty complex matrices", () => {
+  assert.equal(py(`
+import numpy as np
+from scipy.linalg import eig, eigvals, eigvalsh, expm
+v = eig([[0, 1e200, 1], [1e-200, 0, 0], [0, 0, 2]])[1][:, 2]
+print(np.abs(v / [0.5547001962252291, 2.7735009811261457e-201, 0.8320502943378437] - 1).max() < 1e-14)
+for a in ([[np.inf, 1], [1, 0]], [[1e200, 1, 0], [1, np.nan, 1], [0, 1, 2]]):
+    try:
+        print(np.isnan(eigvals(a, check_finite=False)).all())
+    except np.linalg.LinAlgError as e:
+        print("LinAlgError")
+    print(np.isnan(eigvalsh(a, check_finite=False)).all())
+print(eig(np.zeros((0, 0), complex))[1].dtype, expm(np.zeros((0, 3, 3), complex)).dtype, expm(np.zeros((0, 3, 3), "F")).dtype)
+`), "True\nLinAlgError\nTrue\nLinAlgError\nTrue\ncomplex128 complex128 complex64\n");
 });
