@@ -211,15 +211,8 @@ def format_pval(sess, call, args):
 
 
 def _round_to(x, places):
-    """round(x, places), places >= 1. Above 308, which Rill's round() refuses, in exact arithmetic: the nearer of the two
-    neighbouring decimals, a tie "to the even digit" (help(Round))."""
-    if places <= 308 or _missing(x) or x == 0 or not math.isfinite(x):
-        return None if x is None else _round1(x, places)
-    n, d = abs(x).as_integer_ratio()
-    low, rest = divmod(n * 10 ** places, d)
-    if 2 * rest > d or (2 * rest == d and low % 2):
-        low += 1
-    return math.copysign(low / 10 ** places, x)
+    """round(x, places) as round() itself does it, NA kept."""
+    return None if x is None else _round1(x, places)
 
 
 def _indices(v, what, default, nc, call):

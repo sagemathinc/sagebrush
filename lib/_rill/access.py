@@ -210,7 +210,7 @@ def preflight_index(call, plan):
     any of its values runs (drop-factor-duplicate-unforced-effect).  Which one it is shows only when x is known, so values other than constants are refused before anything runs."""
     if len(call.args) > 2 and sum(name == "drop" for name, _ in call.args) > 1 and any(
             not (v is MISSING or v is NULL or isinstance(v, RVector)) for _, v in call.args[1:]):
-        raise NotSupported("`[` with drop = given twice and values that must be computed")
+        raise NotSupported("drop = given more than once, not as constants")
 
 
 def _index_factor(sess, call, args):
