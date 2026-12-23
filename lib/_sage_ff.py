@@ -97,6 +97,31 @@ def refuse_inexact(a, b, op, rev=False):
     return _sage_ff_inexact.refuse(a, b, k, B, is_poly, op, rev)
 
 
+def is_generic_polynomial(o):
+    """Whether o is a polynomial over AA, QQbar or a relative number field: it
+    compares itself with a number of, or a polynomial over, an inexact field."""
+    return isinstance(o, Polynomial_ff) and getattr(o._ring._base, "_use_generic_polynomials", False)
+
+
+def equals_inexact(a, b):
+    """a == b for a polynomial a over AA, QQbar or a relative number field, and b a
+    number of, or a polynomial over, RR, CC, ...: over AA and QQbar as exact numbers,
+    each coefficient of b by its binary value; False over a relative number field,
+    which has no embedding here (as Sage, for all of these)."""
+    if "AlgebraicField" not in type(a._ring._base).__name__ and "AlgebraicRealField" not in type(a._ring._base).__name__:
+        return False
+    import _sage_qqbar
+    if _inexact_polynomial(b):
+        if b.parent().variable_name() != a._ring._name:
+            return False
+        c = b.list()
+    else:
+        c = [b]
+        if not a._c:
+            return bool(b == 0)
+    return len(c) == len(a._c) and all(_sage_qqbar.equals_inexact(x, y) for x, y in zip(a._c, c))
+
+
 def is_exact_algebraic(o):
     """Whether o is an element of Zmod(n), a finite field or a number field, or a
     polynomial over one (CC and CDF hand those back, so that refuse_inexact decides)."""
@@ -5056,6 +5081,34 @@ class Polynomial_ff:
         except (TypeError, ValueError, ZeroDivisionError):
             return None
 
+    def _common(self, b, resultant=False):
+        """self and b in their canonical common parent, for the methods
+        (gcd, resultant, ...) where Sage coerces both arguments; no such
+        parent is Sage's TypeError, never a polynomial taken for zero.
+
+        EXAMPLES::
+
+            sage: x = GF(7)['x'].gen(); f = x^2 + 3; g = ZZ['x'].gen() + 1
+            sage: f.gcd(g), f.lcm(g), f.xgcd(g)[0], f.resultant(g), f.subresultants(g)
+            (1, x^3 + x^2 + 3*x + 3, 1, 4, [4])
+            sage: x.subresultants(ZZ['x'](3)), x.subresultants(g)
+            ([], [1])
+            sage: f.resultant(QQ['x'].gen())
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+        """
+        try:
+            a, c = self._pair(b, "+")
+        except TypeError:
+            c = None
+        if c is None:
+            theirs = repr(type(b)) if b is None or isinstance(b, str) else _parent_name(b)
+            if resultant and isinstance(self._ring._base, FiniteField_ext):
+                raise TypeError("no canonical coercion from %s to %r" % (theirs, self._ring))
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._ring, theirs))
+        return a, c
+
     def _pair(self, b, op, rev=False):
         """Find a common parent before converting a scalar. Explicit
         conversion into the base can also reduce rationals and lift
@@ -5207,6 +5260,26 @@ class Polynomial_ff:
                         (self._ring, _parent_name(mod)))
 
     def __pow__(self, e, mod=None):
+        """self^e, modulo mod with three arguments.
+
+        Over AA, QQbar and a relative number field a negative power modulo a polynomial is the power of
+        the inverse modulo it, or an error where there is none::
+
+            sage: t = AA['t'].gen(); m = t^2 + 1
+            sage: pow(t, -1, m), pow(t + 1, -2, m)  # sagebrush only
+            (-t, -1/2*t)
+            sage: pow(t - 1, -1, t^2 - 1)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: t - 1 is not invertible modulo t^2 - 1
+
+        The zero polynomial has none, whatever the modulus::
+
+            sage: pow(t - t, -1, AA['t'](1))
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: division by zero in algebraic field
+        """
         B = self._ring._base
         binary = isinstance(B, IntegerModRing_) and B._n == 2
         if binary and isinstance(e, str):
@@ -5243,9 +5316,17 @@ class Polynomial_ff:
         # A zero base after initial reduction stays zero (except in
         # GF2X). A nonzero base whose power vanishes has no reciprocal.
         if e < 0:
-            if not b and mod is None and getattr(B, "_use_generic_polynomials", False):
-                # (over a field such as AA or QQbar a zero polynomial has no reciprocal, as Sage's)
-                raise ZeroDivisionError("division by zero in algebraic field")
+            if getattr(B, "_use_generic_polynomials", False):
+                if not self:
+                    # (over a field such as AA or QQbar a zero polynomial has no reciprocal, whatever the modulus, as Sage's)
+                    raise ZeroDivisionError("division by zero in algebraic field")
+                if mod is not None:
+                    # (the inverse modulo mod, or an error where there is none. Known difference: Sage 10.10
+                    # ignores the modulus of a negative power and gives 1/t for pow(t, -1, t^2 + 1), not -t)
+                    g, s, _ = b.xgcd(mod)
+                    if g.degree() > 0:
+                        raise ZeroDivisionError("%s is not invertible modulo %s" % (b, mod))
+                    return ((s * (1 / g[0])) % mod)._nonnegative_power(-e, mod)
             if not b and not binary:
                 return b
             if not self._ring.is_integral_domain():
@@ -5373,7 +5454,10 @@ class Polynomial_ff:
 
     def __eq__(self, b):
         if _inexact(b) is not None:
-            return refuse_inexact(self, b, "==")
+            r = refuse_inexact(self, b, "==")
+            return equals_inexact(self, b) if r is None else r
+        if is_generic_polynomial(self) and _inexact_polynomial(b):
+            return equals_inexact(self, b)
         if isinstance(b, Polynomial_ff) and b._ring._name != self._ring._name:
             return False
         if (isinstance(b, Polynomial_ff) and b._ring is not self._ring
@@ -5447,8 +5531,8 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 - 1).gcd(x^2 + 3*x + 2)
             x + 1
         """
-        a, b = self, self._coerce(b)
-        B = self._ring._base
+        a, b = self._common(b)
+        B = a._ring._base
         p = _engine_prime(B) if b is not None and isinstance(B, IntegerModRing_) else None
         la, lb = (_flen(a), _flen(b)) if p else (0, 0)
         if la and lb:
@@ -5456,8 +5540,8 @@ class Polynomial_ff:
                 # in Rust (engine/arith nmod_poly: Euclid's algorithm or the half-gcd)
                 r = _engine_bin("nmod_poly_gcd", p, a, b)
                 if r is not None:
-                    return _from_words(self._ring, r[0])
-                return Polynomial_ff(self._ring, _engine_coeffs(B, _engine_poly("gcd", p, a._c, b._c)))
+                    return _from_words(a._ring, r[0])
+                return Polynomial_ff(a._ring, _engine_coeffs(B, _engine_poly("gcd", p, a._c, b._c)))
         while b:
             a, b = b, a % b
         return a.monic()
@@ -5470,8 +5554,8 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; g, s, t = (x^2 + 1).xgcd(x + 3); g, s*(x^2 + 1) + t*(x + 3) == g
             (1, True)
         """
-        R = self._ring
-        r0, r1 = self, self._coerce(b)
+        r0, r1 = self._common(b)
+        R = r0._ring
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
         while r1:
@@ -5492,8 +5576,8 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 - 1).lcm(x + 1)
             x^2 + 6
         """
-        b = self._coerce(b)
-        return (self * b // self.gcd(b)).monic()
+        a, b = self._common(b)
+        return (a * b // a.gcd(b)).monic()
 
     def inverse_mod(self, m):
         """self^-1 modulo m.
@@ -5564,8 +5648,8 @@ class Polynomial_ff:
             a
         """
         self._need_field("the resultant")
-        a, b = self, self._coerce(other)
-        B = self._ring._base
+        a, b = self._common(other, resultant=True)
+        B = a._ring._base
         if not a or not b:
             return B.zero()
         p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
@@ -5642,7 +5726,11 @@ class Polynomial_ff:
         if not self._c:
             raise ArithmeticError("square-free decomposition of 0 is not defined")
         self._need_field("the squarefree decomposition")
-        return _FFFactorization(_sqf_items(self.monic()), self._c[-1], self._ring)
+        items, unit = _sqf_items(self.monic()), self._c[-1]
+        if getattr(self._ring._base, "_use_generic_polynomials", False) and items and items[0][1] == 1:
+            # (over AA and QQbar Sage puts the leading coefficient in the factor of multiplicity 1)
+            items, unit = [(unit * items[0][0], 1)] + list(items[1:]), self._ring._base.one()
+        return _FFFactorization(items, unit, self._ring)
 
     def radical(self):
         """The product of the squarefree parts, with the leading coefficient
@@ -6060,13 +6148,29 @@ class Polynomial_ff:
             [2, x + 1]
             sage: (x^2 + 1).subresultants(x^2 + 1)
             []
+
+        A zero polynomial in either place is Sage's pseudo-division error (it
+        silently returned [])::
+
+            sage: x.subresultants(R(0))
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+            sage: R(0).subresultants(x)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+            sage: x.subresultants(R(3))
+            []
         """
         self._need_field("subresultants")
-        f, g = self, self._coerce(other)
+        f, g = self._common(other)
+        if not f or not g:
+            raise ZeroDivisionError("Pseudo-division by zero is not possible")
         if f.degree() < g.degree():
             f, g = g, f
         m, n = f.degree(), g.degree()
-        B = self._ring._base
+        B = f._ring._base
         from _sage_ffmat import matrix
         out = []
         for j in range(n):
@@ -6078,7 +6182,7 @@ class Polynomial_ff:
             for i in range(j + 1):
                 M = matrix(B, N, N, [x for r in rows for x in (r[:N - 1] + [r[L - 1 - i]])])
                 c.append(M.det())
-            s = Polynomial_ff(self._ring, c)
+            s = Polynomial_ff(f._ring, c)
             if s:
                 out.append(s)
         return out
