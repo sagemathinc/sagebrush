@@ -5,11 +5,11 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Thread } from "../../workspace/agent-chat/events";
 import type { Caps } from "./core-backends";
 
-export type Provider = "openrouter" | "endpoint";
+export type Provider = "openrouter" | "endpoint" | "webllm";
 /** A chat's open model (kept on the chat; no key in it, ever). */
 export type OpenModel = {
   provider: Provider;
-  /** the model's id at its provider (OpenRouter's "qwen/qwen3.5-9b", an endpoint's) */
+  /** the model's id at its provider (OpenRouter's "qwen/qwen3.5-9b", an endpoint's; a pinned model's on this browser's GPU) */
   model: string;
   /** an endpoint's base URL (…/v1); OpenRouter's is fixed */
   base?: string;
@@ -21,7 +21,8 @@ export type OpenModel = {
   open?: boolean;
   hf?: string;
   licence?: string | null;
-  /** settings: temperature, the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context */
+  /** settings: temperature, the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
+   *  this browser's GPU: unset is "auto", by the device) */
   temperature?: number;
   maxSteps?: number;
   maxTokens?: number;
@@ -35,7 +36,8 @@ export type OpenModel = {
   /** OpenRouter's web search (the openrouter:web_search server tool): unset, the browser's last choice (on at first);
    *  false off (to save money, for privacy, or to benchmark) */
   web?: boolean;
-  /** the first message's preamble (a clone's summary of the chat it came from): given once, then gone */
+  /** a clone's summary of the chat it came from: before the words of a message its model hasn't been told it with; gone
+   *  when the context is cleared */
   preamble?: string;
   /** whether the model takes native tool calls (OpenRouter's catalogue: supported_parameters "tools"); false: its turns
    *  get no server tools (web search) */
@@ -48,18 +50,22 @@ export type OpenModel = {
 /** The chat's own model's transcript (Pi's: its tool calls and results), for its next turn: which model it is of, and
  *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead). */
 export type OMSession = { model: string; clears: number; messages: AgentMessage[] };
-export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession };
+/** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
+ *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
+ *  folders before it; omBack, the files of those the person opened again since the line `at`. */
+export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] } };
 
 /** Where the model runs, in words: "OpenRouter", "this browser", an endpoint's host. */
 export function whereOf(m: OpenModel): string {
   if (m.provider === "openrouter") return "OpenRouter";
+  if (m.provider === "webllm") return "this browser";
   try { return new URL(m.base ?? "").host || "your endpoint"; } catch { return "your endpoint"; }
 }
 /** A free model (OpenRouter's ":free" variant, or a catalogue name that says "(free)"). */
 export const isFree = (m: Pick<OpenModel, "model" | "name"> & { free?: boolean }) => !!m.free || /:free$/.test(m.model) || /\(free\)\s*$/i.test(m.name);
 /** Its name everywhere (header, turns, picker, Stop): "Qwen3.5-9B · OpenRouter", "INTELLECT-4 · OpenRouter, free" (a
  *  catalogue's "(free)" folded into where it's served, never a second pair of brackets). */
-export const labelOf = (m: OpenModel) => `${m.name.replace(/\s*\(free\)\s*$/i, "")} · ${whereOf(m)}${isFree(m) ? ", free" : ""}`;
+export const labelOf = (m: OpenModel) => (m.provider === "webllm" ? `${m.name} · this browser` : `${m.name.replace(/\s*\(free\)\s*$/i, "")} · ${whereOf(m)}${isFree(m) ? ", free" : ""}`);
 /** OpenRouter's ":batch" variants are for its Batch API only (chat/completions answers 404 "cannot be used with the
  *  chat/completions endpoint"): never listed, and a saved one is its base model. */
 export const isBatch = (id: string) => /:batch$/.test(id);

@@ -5,11 +5,14 @@
 // Markdown (its outputs kept where cells didn't change), never as its JSON; notebook_check finds a lost escape; a
 // file's contents never act (text in a file can't make a write happen without the revision); outside this browser
 // nothing is changed unless the person allowed this model to (never a hidden file); a revision fits under the clip of a
-// tool's answer; a location's opaque version still gives a revision the agent can hand back.
+// tool's answer; a location's opaque version still gives a revision the agent can hand back. N2: the lean tools (a small
+// context's) are the same tools, by the same executor; what Python made is saved by write's rules (save); notebook_check
+// runs the code cells on a copy where the page gives a runner.
 //   bun web/agents/om/test-file-tools.mjs
-import { fileTools, FILE_TOOLS } from "./file-tools.ts";
+import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN } from "./file-tools.ts";
 import { CLOUD_PLACE } from "../../workspace/address.ts";
 import { RESULT_MAX } from "./harness.ts";
+import { fromFile, toIpynb } from "../../notebook/ipynb.js";
 
 let fails = 0, checks = 0;
 const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : "")); } else console.log("ok   " + what); };
@@ -175,6 +178,33 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(!q.isError && Array.isArray(dj.cells) && dj.cells.every((c) => !("cell_type" in c)) && dj.cells[2].code === "print(3)" && dj.cells[1].outputs?.length === 1 && dj.cells[1].id === "c1", "…an edit is written back as the page's document, the unchanged cell's outputs kept", { q: q.text, cells: dj.cells });
   q = await T2.call("notebook_check", { path: "browser:/d.ipynb" });
   ok(!q.isError && /3 cells \(1 Markdown, 2 code/.test(q.text), "…and checked", q.text);
+}
+
+// ---- a notebook with numbers JSON doesn't keep (NaN, integers past 2^53): read, checked, and an edit of another cell keeps them (#2891)
+{
+  const X = JSON.stringify({ cells: [
+    { cell_type: "code", id: "c1", metadata: { big: 0 }, source: ["f()"], outputs: [{ output_type: "display_data", data: { "application/json": { y: ["@1", "@2"] }, "text/plain": ["f"] }, metadata: {} }], execution_count: 1 },
+    { cell_type: "code", id: "c2", metadata: {}, source: ["print(2)"], outputs: [], execution_count: 2 },
+  ], metadata: { kernelspec: { name: "python3", language: "python", display_name: "Python 3" } }, nbformat: 4, nbformat_minor: 5 }, null, 1);
+  const file = (a, b) => X.replace('"@1"', a).replace('"@2"', b).replace('"big": 0', '"big": 12345678901234567891');
+  const kept = (t, a) => new RegExp(`"y":\\s*\\[\\s*${a},\\s*9007199254740993\\s*\\]`).test(t) && /"big": 12345678901234567891/.test(t);
+  const allowed = allowHosts;
+  allowHosts = true;
+  for (const a of ["NaN", "1"]) {
+    M.theirs("/x.ipynb", file(a, "9007199254740993"));
+    let q = await call("read", { path: "lite:/x.ipynb" });
+    const checked = await call("notebook_check", { path: "lite:/x.ipynb" });
+    q = await call("edit", { path: "lite:/x.ipynb", old_string: "print(2)", new_string: "print(3)", expected_revision: revOf(q.text) });
+    ok(!q.isError && !checked.isError && /2 cells/.test(checked.text) && /print\(3\)/.test(M.now("/x.ipynb")) && kept(M.now("/x.ipynb"), a) && !/"numbers"/.test(M.now("/x.ipynb")), `a file with ${a} and integers past 2^53: an edit of another cell keeps them`, { q: q.text, checked: checked.text, now: M.now("/x.ipynb") });
+  }
+  allowHosts = allowed;
+  // (this browser's document: the notes stay with it, so its .ipynb still has the numbers)
+  const BX = stand("browser", { name: "browser" }, { "/x.ipynb": JSON.stringify(fromFile("x.ipynb", file("NaN", "9007199254740993"))) }, { kind: "browser" });
+  const T3 = fileTools({ ...AS, locations: () => [BX] });
+  let q = await T3.call("read", { path: "browser:/x.ipynb" });
+  q = await T3.call("edit", { path: "browser:/x.ipynb", old_string: "print(2)", new_string: "print(3)", expected_revision: revOf(q.text) });
+  const now = JSON.parse(BX.now("/x.ipynb"));
+  ok(!q.isError && now.cells[1].code === "print(3)" && kept(toIpynb({ name: "x", ...now }), "NaN"), "…and in this browser's document", { q: q.text, now });
 }
 
 // ---- volumes says what Files shows but no address reaches: two volumes of one name, a name with "/"
@@ -918,6 +948,49 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   const r = await runAgentPi(piOverBackend(backend(example), "x"), tools, "a JSON example of a write, please", { maxSteps: 4, maxTokens: 100, temperature: 0, signal: new AbortController().signal, specs: FILE_TOOLS, system: "s" });
   ok(!ran.includes("write") && r.answer === example, "r1-1: a write written as text in the reply: shown as the answer, never run", { ran, answer: r.answer });
   ok(["write", "edit", "open"].every((n) => FILE_TOOLS.find((t) => t.name === n).changes === true) && ["volumes", "ls", "read", "notebook_check"].every((n) => !FILE_TOOLS.find((t) => t.name === n).changes), "r1-1: write, edit and open are the tools that change something");
+}
+
+// N2: the lean tools are FILE_TOOLS (names, arguments, required, changes), only their docs short; the same executor
+{
+  const full = new Map(FILE_TOOLS.map((t) => [t.name, t]));
+  ok(FILE_TOOLS_LEAN.map((t) => t.name).join() === "ls,read,write,edit,open,notebook_check" && FILE_TOOLS_LEAN.every((t) => { const f = full.get(t.name); return JSON.stringify({ ...f, doc: "" }) === JSON.stringify({ ...t, doc: "" }) && t.doc.length * 2 < f.doc.length; }), "N2: each lean spec is its FILE_TOOLS counterpart (schema, required, changes), with a doc under half as long", FILE_TOOLS_LEAN.map((t) => [t.name, t.doc.length]));
+  ok(FILE_TOOLS_LEAN.reduce((a, t) => a + t.doc.length, 0) * 3 < FILE_TOOLS.reduce((a, t) => a + t.doc.length, 0), "N2: the lean docs, together, a third of the full ones or less");
+}
+// N2: save, what Python made: write's rules (who it's by; this browser only unless allowed; never over a version it
+// wasn't given; not a notebook from bytes; nothing without an author)
+{
+  const L = stand("b", { name: "browser" }, { "/Agents/c/old.txt": "old" }, { kind: "browser" });
+  const H = stand("h", { name: "lite" }, {});
+  const t = fileTools({ ...AS, locations: () => [L, H] });
+  const made = await t.save("browser:/Agents/c/new.png", enc.encode("PNG"), null);
+  ok(made.ok && made.shown === "browser:/Agents/c/new.png" && L.now("/Agents/c/new.png") === "PNG", "N2 save: a new file made", made);
+  const again = await t.save("browser:/Agents/c/new.png", enc.encode("PNG2"), null);
+  ok(!again.ok && /there already/.test(again.why) && L.now("/Agents/c/new.png") === "PNG", "N2 save: a new file whose name was taken meanwhile: not written over", again);
+  const base = await sha(enc.encode("old"));
+  L.theirs("/Agents/c/old.txt", "theirs");
+  const stale = await t.save("browser:/Agents/c/old.txt", enc.encode("mine"), base);
+  ok(!stale.ok && /changed while Python ran/.test(stale.why) && L.now("/Agents/c/old.txt") === "theirs", "N2 save: a file changed since the run was given it: not written over", stale);
+  const fresh = await t.save("browser:/Agents/c/old.txt", enc.encode("mine"), await sha(enc.encode("theirs")));
+  ok(fresh.ok && L.now("/Agents/c/old.txt") === "mine", "N2 save: the version it was given: replaced");
+  const nb = await t.save("browser:/Agents/c/x.ipynb", enc.encode("{}"), null);
+  ok(!nb.ok && /notebook is made with write/.test(nb.why) && L.now("/Agents/c/x.ipynb") === null, "N2 save: a notebook isn't saved from bytes", nb);
+  const line = await t.save("browser:/Agents/c/log:10", enc.encode("x"), null), written = await t.call("write", { path: "browser:/Agents/c/log:10", content: "x" });
+  ok(!line.ok && line.shown === "browser:/Agents/c/log:10" && written.isError && /lines of a file/.test(written.text) && L.now("/Agents/c/log") === null, "N2 save and write: an address with a line reference (log:10) never makes or changes the file before it (log)", { line, written });
+  const host = await t.save("lite:/x.txt", enc.encode("x"), null);
+  ok(!host.ok && /only in this browser/.test(host.why) && H.now("/x.txt") === null, "N2 save: outside this browser, nothing without the person's leave", host);
+  const anon = await fileTools({ locations: () => [L] }).save("browser:/Agents/c/anon.txt", enc.encode("x"), null);
+  ok(!anon.ok && /who you are/.test(anon.why) && L.now("/Agents/c/anon.txt") === null, "N2 save: without who it's by, nothing", anon);
+}
+// N2: notebook_check runs the code cells where the page gives a runner (a copy: the notebook unchanged)
+{
+  const NB = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "code", metadata: {}, source: "1/0", outputs: [], execution_count: null }, { cell_type: "code", metadata: {}, source: ["x = ", "2"], outputs: [], execution_count: null }] });
+  const L = stand("b", { name: "browser" }, { "/n.ipynb": NB }, { kind: "browser" });
+  const given = [];
+  const t = fileTools({ ...AS, locations: () => [L], runCells: async (cells) => { given.push(...cells); return [{ ok: false, error: "ZeroDivisionError: division by zero" }, { ok: true }]; } });
+  const r = await t.call("notebook_check", { path: "browser:/n.ipynb" });
+  ok(given.join("|") === "1/0|x = 2" && /2 cells \(0 Markdown, 2 code; code cells run on a copy: 1 failed\)/.test(r.text) && /code cell 1: ZeroDivisionError: division by zero/.test(r.text) && L.now("/n.ipynb") === NB, "N2: notebook_check runs the code cells in order and says which failed; the notebook unchanged", r.text);
+  const none = await fileTools({ ...AS, locations: () => [L], runCells: async () => null }).call("notebook_check", { path: "browser:/n.ipynb" });
+  ok(/code cells aren't run here/.test(none.text), "N2: a runner that can't run here: said so", none.text);
 }
 
 console.log(`\n${checks - fails}/${checks} passed`);
