@@ -99,16 +99,16 @@ def mfraction_hash(self):
 
 
 def mfraction_reduce(num, den):
-    from _sage_mpoly import MPolynomial, _sa, _gcd, _exact_div
+    from _sage_mpoly import MPolynomial, _sa, _gcd_shown, _exact_div
     # as Sage: the gcd cancelled (over ZZ with its content, over a
-    # field only its monic part: 3*x/(6*x*y) is 3/(6*y) in
+    # field without constants: 3*x/(6*x*y) is 3/(6*y) in
     # Frac(QQ[x, y]), 1/(2*y) in Frac(ZZ[x, y])), and a unit
     # denominator moved up (x*y/(-y) is -x); no other constant
     # normalized
     R = num._ring
     dom = R._dom
     zz = R._base is _sa().ZZ
-    g = _gcd(num, den)
+    g = _gcd_shown(num, den)
     if (g != 1) if zz else not g.is_constant():
         num, den = _exact_div(num, g), _exact_div(den, g)
     if den.is_constant():
@@ -404,9 +404,13 @@ def _tower_meet(t, o):
         ...
         TypeError: unsupported operand parent(s): 'Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field' and 'Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7'
     """
-    from _sage_mpoly import MPolynomial, _common_base, _is_fraction, _univariate_ring
+    from _sage_mpoly import MPolynomial, _common_base, _is_fraction, _nested, _over_base, _univariate_ring
     from _sage_poly import PolynomialRing
     from _sage_tower import ring
+    if isinstance(o, MPolynomial) and _nested(o._ring._base):
+        m = _over_base(o, t)  # (x of ZZ[t][x] in ZZ[t][x, y])
+        if m is not None:
+            return m[1], m[0]
     R = t.parent()
     A, y = R._inner, R._name
     n, d = (o.numerator(), o.denominator()) if _is_fraction(o) else (o, None)

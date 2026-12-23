@@ -294,7 +294,7 @@ def _exact_meet(B, P):
     fractions or quotients here."""
     from _sage_mpoly import _common_base
     C = _common_base(B, P)
-    if C is not None and C is not B and (C is _sa().SR or not C.is_exact()):
+    if C is not None and C is not B and (C is _sa().SR or not getattr(C, "is_exact", C.base_ring().is_exact)()):
         raise NotImplementedError("fractions and quotients over %s are not available in sagebrush yet" % (C,))
     return C
 
@@ -696,6 +696,8 @@ class FractionFieldElement:
         return F.fraction_field()(F(n) * F(b), F(d) * F(a))
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         x = o
         if isinstance(o, QuotientElement):
             return o == self
@@ -718,7 +720,8 @@ class FractionFieldElement:
             return False
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         n, d = self._num, self._den

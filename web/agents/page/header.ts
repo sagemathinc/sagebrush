@@ -1,5 +1,5 @@
 // The Agents page (web/agents/page.ts): the header's agent status, and its popover.
-import { stopLabel } from "../../workspace/agent-chat/composer";
+import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
 import { RUNNER, connBar, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
@@ -58,7 +58,9 @@ export function renderHeader() {
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
   $("#attach-add").title = $("#attach-hint").textContent!;
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";
-  $("#stop").textContent = stopLabel(agentName());
+  // (the next UI: "Stop", the agent in its tooltip; the classic page: "Stop <agent>")
+  if (uiNext()) { $("#stop").textContent = "Stop"; $("#stop").title = stopTitle(agentName()); }
+  else $("#stop").textContent = stopLabel(agentName());
   $("#connect").toggleAttribute("disabled", live());
   $("#who-info").innerHTML = live()
     ? `Connected to ${esc(agentName())} on your computer (your own login). Its files are in this browser's workspace; chats are kept in this browser.`

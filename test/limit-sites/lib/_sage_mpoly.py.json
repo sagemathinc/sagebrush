@@ -41,6 +41,10 @@
   "owner": "multivariate polynomials",
   "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
  },
+ "lib/_sage_mpoly.py :: MPolynomial._generic_content :: raise NotImplementedError(\"the content over %s is not available in sagebrush yet\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: MPolynomial._pair :: TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -55,6 +59,14 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.quo_rem :: raise NotImplementedError(\"Division of multivariate polynomials over non fields by non-monomials not implemented.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.resultant :: raise NotImplementedError(\"Resultants require base fields or integer base ring.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
  },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
@@ -273,6 +285,14 @@
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
  },
+ "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"factorization over %r in several variables is not implemented\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"the factorization of %s over %r is not available in sagebrush yet\" % (f, R._base)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: _foreign :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -288,6 +308,11 @@
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
  },
+ "lib/_sage_mpoly.py :: _lex_shape :: if not d or d > _VARIETY_MAX_POINTS: #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Selects the general representation when the lex shortcut cannot bound the point count."
+ },
  "lib/_sage_mpoly.py :: _maps_into :: except (NotImplementedError, TypeError, AttributeError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -302,11 +327,6 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
- },
- "lib/_sage_mpoly.py :: _lex_shape :: if not d or d > _VARIETY_MAX_POINTS: #0": {
-  "class": "none",
-  "owner": "ideals/varieties",
-  "reason": "Selects the general representation when the lex shortcut cannot bound the point count."
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",

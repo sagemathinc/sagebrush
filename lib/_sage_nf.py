@@ -1502,6 +1502,8 @@ class NumberFieldElement(_RationalValue):
         return _sa().Integer(w)
 
     def __eq__(self, other):
+        if type(other).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if getattr(other, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
         rel = _sys.modules.get("_sage_nf_relative")
@@ -1541,7 +1543,8 @@ class NumberFieldElement(_RationalValue):
         return o._c == self._c
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def _coerce(self, other):
         if isinstance(other, NumberFieldElement):

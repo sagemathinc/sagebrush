@@ -452,14 +452,16 @@ Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
 | `w == v` and `w + v`, `w` in `GF(7)[x]/(x^3 + 2)`, `v` in `ZZ[x]/(x^2 + 1)`, both named `w` | `True` and `0` (in a quotient by 1) | `False` and `TypeError` |
 | `a + b` and `b + a`, `a` in `(Z/6)[x]/(x^3 + 2)`, `b` in `(Z/14)[x]/(x^3 + 2)` | `2*w` over `Z/6` and `2*w` over `Z/14` | `0` over `Z/2`, in both orders |
 | `a == b` and `b == a`, `a` in `GF(7)[x]/((x + 1)*(x^2 + 2))`, `b` in `(Z/14)[x]/((x + 1)*(x^3 + 2))` | `False` and `True` | `True` and `True` |
-| `s + 1/x`, `s*(1/x)`, `s = sqrt(2)`, `1/x` over `QQ` | `TypeError` (and `s/x` is `s/x`) | `(s*x + 1)/x`, `s/x` over `QQ(s)` |
+| `s + 1/x`, `s*(1/x)`, `s = sqrt(2)`, `1/x` over `QQ`, in one variable or in several | `TypeError` (and `s/x` is `s/x`) | `(s*x + 1)/x`, `s/x` over `QQ(s)` |
 | `x in I`, `1 in I`, `I = ideal(x/y)` in the fraction field of `QQ[x,y]` | `TypeError` | `True`, as `x/y in I` |
-| `1/2 % x` in `QQ[x,y]`, `GF(7)(3) % u` in `GF(7)[x,y]` | `TypeError` (and `3 % x` is `3`) | `1/2`, `3` |
+| `1/2 % x` in `QQ[x,y]`, `GF(7)(3) % u` in `GF(7)[x,y]`, `1.5 % x` | `TypeError` (and `3 % x` is `3`) | `1/2`, `3`, `1.50000000000000` |
+| `t*c`, `S(3) + e`, `t` in `S = ZZ[s,t]`, `c = 1/5` and `e = 1` in the ring over `QQ` with no variables | `TypeError`, and `4` over `ZZ` (and `t*(1/5)` is `1/5*t`) | `1/5*t`, and `4` over `QQ` |
+| `u + e`, `u == e`, `u = 1` in `GF(7)[x,y]` | `2`, `True` (and `u == QQ(1)` is `False`) | `TypeError`, `False` |
 | `w/(W + 2)` and `W/(w + 2)`, `w` in `GF(7)[x]/(x^2 + 1)`, `W` in `ZZ[x]/(x^2 + 1)` | `TypeError` and `ArithmeticError` | `6*w + 3` over `GF(7)`, both |
 | `W/(v + 2)`, `v` in `QQ[x]/(x^2 + 1)`; `x/(W + 1)`, `x` in `QQ[x,y]` | `ArithmeticError`; `RuntimeError` (a bug in the coercion model, it says) | `2/5*w + 1/5`; `1/2*w + 1/2` |
 | `s*X/t`, `t/(s*X)`, `s = sqrt(2)`, `X` in `QQ(s)[x]`, `t = y` in `QQ[x][y]` | `TypeError` (and `s*X*t` is `s*x*y`) | `s*x/y`, `1/2*s/x*y` |
 | `(x + z).lcm(s/X)`, `x + z` in `QQ[x,y,z]` | `AttributeError` | `s*x + s*z` |
-| `(2*y).gcd(c)`, `(2*y).lcm(c)`, `c = Zmod(7)(2)`, `y` in `ZZ[x,y]` | `NotImplementedError`, `TypeError` (for `c = GF(7)(2)`: `1`, `2*y`) | `1`, `y` |
+| `(2*y).gcd(c)`, `(2*y).lcm(c)`, `c = Zmod(7)(2)`, `y` in `ZZ[x,y]` | `NotImplementedError`, `TypeError` (for `c = GF(7)(2)`: `1`, `-3*y`) | `1`, `4*y` |
 | `t == y`, `t + y`, `t` as above, `y` in `QQ[y,x]` | `False`, `TypeError` (and `t == y` for `y` in `ZZ[y,x]` is `True`) | `True`, `2*y` |
 | `x in Q`, `Q = QQ[x]/(x^2 + 1)`, `x` in `QQ[y,x]` | `False` (and `True` for `x` in `QQ[x,y]`; `Q(x)` is `w` for both) | `True` |
 
@@ -494,6 +496,8 @@ Proofs:
 - **Ideals of a field.**  An ideal with a nonzero element is the whole field, so `x` and `1` are in it.
 - **The remainder of a number.**  `1/2 = 0*x + 1/2`, and no term of `1/2` is divisible by the leading term of `x`, so
   `1/2` is its remainder.  Sage has this for an integer; for other numbers it tries to convert `x` to the number's ring.
+- **A ring with no variables.**  `QQ[]` is `QQ`, which is contained in `QQ[s,t]`, the ring of `t*(1/5)` in Sage too.
+  There is no ring map from `QQ` to `GF(7)`.
 - **Quotients divided by each other.**  In the ring where the two meet `w + 2` is a unit: `(w + 2)*(2 - w) = 4 - w^2
   = 5`.  Over `QQ` that gives `w/(w + 2) = w*(2 - w)/5 = (2*w + 1)/5`, and over `GF(7)`, where `1/5 = 3`, it is `6*w +
   3`.  In the same way `(w + 1)*(1 - w) = 2`, so `w/(w + 1) = (w + 1)/2`.
@@ -501,7 +505,7 @@ Proofs:
   fractions.  Sage finds this ring for the product.
 - **`lcm` over `QQ(s)`.**  `x + z` and `s/X` are in the fraction field of `QQ(s)[x,y,z]`, where the lcm is the lcm of
   the numerators over the gcd of the denominators, `(x + z)*s/1`.
-- **`Z/7`.**  This is the field `GF(7)`, and `2` is a unit in it.  An lcm is defined up to a unit.
+- **`Z/7`.**  This is the field `GF(7)`, where Sage has these answers; `4 = -3` there.
 - **Names, not places.**  Sage maps `QQ[x][y]` to `ZZ[y,x]` and `QQ[x,y]` to `Q` by name; under the same rule `y` is `y`
   and `x` goes to `w` for `QQ[y,x]`.
 - **Division by a unit.**  `5*5 = 25 = 1` modulo 6, so `1/5 = 5` and `5*(x + 3) = 5*x + 15 = 5*x + 3`.  Sage's

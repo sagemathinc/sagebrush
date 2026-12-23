@@ -2135,6 +2135,8 @@ class Series:
             sage: 1 + 7*ZZ[['t']].gen() == GF(7)[['t']](1), QQ[['t']](1) == GF(7)[['t']](1)
             (True, False)
         """
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if isinstance(o, Series) and o._R._name != self._R._name:
             # (series in two variables have no common ring, except where one is a coefficient of the other's)
             if o._R._base is self._R:
@@ -2172,7 +2174,8 @@ class Series:
         return True
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # equality is at the common precision, so u + O(u^2) equals u + u^2
