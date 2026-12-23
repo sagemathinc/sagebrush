@@ -49,10 +49,12 @@ const ERRORS: [string, string, string, number][] = [
   "",
   "Error in identical(stop(\"boom\")) : boom\n",
   1
- ]
+ ],
+ // (the same builtin; two calls are compared part by part)
+ ["identical(sum, sum)\nidentical(quote(a + b), quote(a + b))\nidentical(quote(f(x = 1)), quote(f(1)))\n", "[1] TRUE\n[1] TRUE\n[1] FALSE\n", "", 0]
 ];
 const REFUSED: [string, string][] = [
- ["identical(sum, sum)\n", "identical() of this kind of value"],
+ ["identical(sum, prod)\n", "identical() of this kind of value"],
  ["identical(1+2i, 1+2i)\n", "identical() of complex values"],
  ["identical(0, -0, num.eq = FALSE)\n", "identical(num.eq =) other than TRUE"]
 ];

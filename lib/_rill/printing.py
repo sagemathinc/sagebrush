@@ -111,6 +111,8 @@ def list_steps(sess, v, opts, digits, width, args):
         x, prefix = stack.pop()
         lists._only_names(x, "printing")
         names = lists.names_of(x)
+        if any(len(y.data) > sess.options["max.print"] for y in (x, *x.data) if isinstance(y, (RVector, RList))):
+            raise NotSupported("printing part of a list that holds this value (max.print)")
         for i, e in enumerate(x.data):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
@@ -154,6 +156,8 @@ def _write_list(sess, v, write, opts, digits, width, given):
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
+        elif isinstance(e, RVector) and e.attrs and "class" in e.attrs:
+            print_value(sess, e, digits, width)
         else:
             fmt.print_value(e, write, opts)
         write("\n")

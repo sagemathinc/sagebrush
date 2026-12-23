@@ -331,34 +331,6 @@ def _value_used(sess):
     return len(sess.stacks) > 1
 
 
-def list_element(x, i, value):
-    """`[[<-` of NULL and of a list with no attributes but names: value at position i, the gap before it NULL and
-    unnamed, or under name i, the first such or a new one (R 4.5.3, where NULL becomes a list whatever value is:
-    rill-tests/table/test_6.R tab6-list-element).  NULL as the value, which removes an element, is refused of a list."""
-    if x is NULL and value is NULL:
-        return NULL
-    k = i.data[0] if isinstance(i, RVector) and len(i.data) == 1 and not i.attrs else None
-    old, names = ([], None) if x is NULL else (x.data, x.attrs.get("names") if x.attrs else None)
-    n = len(old)
-    if value is NULL or k is None or i.type not in ("integer", "double", "character") or k == "" or \
-            i.type != "character" and not 1 <= k < 2 ** 31 or x is not NULL and x.attrs and set(x.attrs) - {"names"}:
-        raise NotSupported("[[<- of a list with this subscript or value")
-    size = max(n + 1, int(k) if i.type != "character" else 0)
-    with mem.reserve(size, "list", (size, "character")):
-        heads = list(names.data) if names is not None else [""] * n
-        if i.type == "character":
-            at = heads.index(k) if k in heads else n
-        else:
-            at = int(k) - 1
-        data = list(old) + [NULL] * (at + 1 - n)
-        heads += [""] * (at + 1 - n)
-        data[at] = value
-        if i.type == "character":
-            heads[at] = k
-        named = names is not None or i.type == "character"
-        return RList(data, {"names": RVector("character", heads)} if named else None)
-
-
 ENTRIES = {"colSums": col_sums, "colMeans": col_means, "rowSums": row_sums, "rowMeans": row_means,
            "colnames": colnames, "rownames": rownames, "colnames<-": colnames_assign, "rownames<-": rownames_assign,
            "dimnames<-": dimnames_assign}

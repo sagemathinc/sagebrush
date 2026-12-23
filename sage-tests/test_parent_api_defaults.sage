@@ -79,6 +79,16 @@ for R in FS[:8]:
 show("RR.coerce(RealField(100)(1)), CC.coerce(RDF(2)), CDF.coerce(RR(3))", lambda: (RR.coerce(RealField(100)(1)), CC.coerce(RDF(2)), CDF.coerce(RR(3))))
 show("RealField(100).coerce(RR(1))", lambda: RealField(100).coerce(RR(1)))
 show("RR.coerce(CC(1))", lambda: RR.coerce(CC(1)))
+print("--", "rings in variables, series, fraction fields and the symbolic ring into floating-point fields")
+SV = [QQ['x'], ZZ['x'], RR['x'], CC['x'], QQ['x,y'], RR['x,y'], GF(5)['x'], PowerSeriesRing(QQ, 't'), LaurentSeriesRing(RR, 't'), QQ['x'].fraction_field(), SR]
+for R in [RR, RealField(100), RDF, CC, ComplexField(100), CDF]:
+    show("%s from QQ[x], ZZ[x], RR[x], CC[x], QQ[x,y], RR[x,y], GF(5)[x], QQ[[t]], RR((t)), QQ(x), SR" % R, lambda: "".join("1" if R.has_coerce_map_from(S) else "0" for S in SV))
+show("RR.coerce(QQ['x'](3))", lambda: RR.coerce(QQ['x'](3)))
+show("CC.coerce(SR(2))", lambda: CC.coerce(SR(2)))
+MF = [QQ['x,y'].fraction_field(), GF(5)['x,y'].fraction_field(), PolynomialRing(QQ, 1, 'x').fraction_field()]
+for R in [RR, RealField(100), RDF, CC, ComplexField(100), CDF]:
+    show("%s from Frac(QQ[x,y]), Frac(GF(5)[x,y]), Frac(QQ[x]) (multivariate)" % R, lambda: "".join("1" if R.has_coerce_map_from(S) else "0" for S in MF))
+show("CC.coerce(Frac(QQ[x,y])(3))", lambda: CC.coerce(MF[0](3)))
 print("--", "coerce between floating-point fields: values rounded to nearest whatever the source's rounding mode, and past the doubles' range")
 a, b = RealField(100, rnd='RNDD')('0.1'), RealField(100, rnd='RNDU')('0.1')
 show("RR.coerce of 0.1 rounded down and up at 100 bits (as floats)", lambda: (float(RR.coerce(a)), float(RR.coerce(b))))

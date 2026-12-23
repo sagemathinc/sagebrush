@@ -58,7 +58,7 @@ def _shape(v, names_with_dim=True):
 def names_or_1d(v):
     """names(v): its names, or a one-dimensional array's (a table's) dimnames, R 4.5.3."""
     nm = _names(v)
-    if nm is None and isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1:
+    if nm is None and isinstance(v, (RVector, RList)) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1:
         dn = v.attrs.get("dimnames")
         if isinstance(dn, RList) and len(dn.data) == 1 and isinstance(dn.data[0], RVector):
             return dn.data[0]
@@ -696,7 +696,13 @@ def _coercion(to):
                 sess.warn("as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?", method)
             return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
-            raise NotSupported("as.character() of a difftime value")
+            if len(args) > 1:
+                raise NotSupported("as.character() of a time difference with more arguments")
+            v = RVector(v.type, v.data)  # (its numbers, R 4.5.3)
+        if to == "double" and len(args) > 1 and has_class(v, "difftime"):
+            from .dates import difftime_numbers
+            with mem.reserve(len(v.data), to):
+                return difftime_numbers(call, v, args[1:])
         from .factors import is_factor, labels_of
         if is_factor(v):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)

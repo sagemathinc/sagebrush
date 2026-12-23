@@ -37,12 +37,16 @@ MAX_PRINT = 100000
 
 def check_builtin(sess, f, e, v):
     """An array of one dimension or of three and more reaches only the builtins whose results on one have been
-    checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim."""
+    checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim.
+    True for one dimension with dimnames, which group.one_extent_call() decides."""
     from .base import ARRAY_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
     # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
     if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
+        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
+            return True
         raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
+    return False
 
 
 def _extent_values(v, what):
@@ -227,15 +231,14 @@ def print_array(v, write, opts, quote=True):
     titles = dn.attrs.get("names") if dn is not None and dn.attrs else None
     if titles is not None:
         from .mat import has_control
-        if any(s is None or has_control(s) for s in titles.data) or any(d == 0 for d in dims):
+        if any(s is None or has_control(s) for s in titles.data) or len(dims) != 1 and any(d == 0 for d in dims):
             # (R writes a title's line breaks and tabs as they are)
             return None
         if len(dims) > 2 and dn.data[0] is NULL and dn.data[1] is NULL:
             return None
     if len(dims) == 1:
-        if titles is not None:
-            if dn.data[0] is NULL:
-                return None
+        if titles is not None and v.data and dn.data[0] is not NULL:
+            # (one extent's dimnames' own name, on a line above: tapply(x, list(k = g), sum), R 4.5.3)
             write(titles.data[0] + "\n")
         attrs = None
         if dn is not None and dn.data[0] is not NULL:
