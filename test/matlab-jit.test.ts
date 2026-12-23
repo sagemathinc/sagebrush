@@ -294,11 +294,47 @@ test("arguments it does not take are named in the report", async () => {
   args.forEach(([, what], k) => assert.match(r.report, new RegExp(`^g${k}: 0 compiled calls, 1 interpreted calls, 0 given up\\n  not compiled x1: .*(${what})`, "m")));
 });
 
-test("a signalling NaN is made quiet where the interpreter does", async () => {
-  const fns = ["r = [v(1) v(2)];", "r = zeros(1,2); r(1) = v(2);", "r = v(2);", "r = v; r(1) = v(2);", "r = v';", "r = -v;", "r = v + 1;", "y = v(2); r = [y; y];", "r = zeros(1,2); for k = 1:3000, r(1+mod(k,2)) = v(2); end"];
-  const r = await both(`x = typecast(uint32([13 2146959360 42 2146435072]), 'double');\n` + fns.map((_, k) => `fprintf(' %d', mod(double(typecast(n${k}(x), 'uint32')), 2^31)); disp(' ');`).join("\n") + "\n" + fns.map((b, k) => `function r = n${k}(v) %#jit\n${b}\nend\n`).join(""));
-  assert.match(r.out, /^ 13 2146959360 42 2146959360/);
+test("a NaN is a NaN wherever it is moved (its bits are not promised)", async () => {
+  // (a signalling one from typecast; the interpreter's own answer for its bits varies from run to run)
+  const fns = ["r = [v(1) v(2)];", "r = zeros(1,2); r(1) = v(2);", "r = v(2);", "r = v; r(1) = v(2);", "r = v';", "r = -v;", "r = v + 1;", "y = v(2); r = [y; y];", "r = v; r(int8(1)) = v(2);", "r = []; r(2) = v(2);", "r = v; r(1) = double(v(2));"];
+  const r = await both(`x = typecast(uint32([13 2146959360 42 2146435072]), 'double');\n` + fns.map((_, k) => `fprintf(' %g', n${k}(x)); disp(' ');`).join("\n") + "\n" + fns.map((b, k) => `function r = n${k}(v) %#jit\n${b}\nend\n`).join(""));
+  assert.match(r.out, /^ NaN NaN/);
   fns.forEach((_, k) => assert.match(r.report, new RegExp(`^n${k}: 1 compiled`, "m")));
+});
+
+test("idivide takes its four rounding options and no other text", async () => {
+  const how = ["fix", "floor", "ceil", "round", "constructor", "toString", "__proto__", "hasOwnProperty", ""];
+  const r = await both(how.map((_, k) => `try, sh(d${k}(int8(-7))); catch e, disp(e.message); end`).join("\n") + "\n" + how.map((h, k) => `function r = d${k}(x) %#jit\nr = idivide(x, int8(2), '${h}');\nend\n`).join("") + show);
+  assert.deepEqual(lines(r).slice(0, 4), ["-3", "-4", "-3", "-4"].map((x) => `int8 [1 1]: ${x}`));
+  assert.equal(lines(r).filter((l) => /rounding option must be/.test(l)).length, how.length - 4);
+  assert.match(r.report, /^d3: 1 compiled/m);
+});
+
+test("two outputs of the same value stay two variables", async () => {
+  // (numbers and arrays; a loop with an if, where each may change alone afterwards)
+  const r = await both(`sh(one(6)); sh(sum2(6)); sh(arrays([1 2 3]));
+function r = one(n) %#jit
+r = 0; hi = 0;
+for i = 1:n
+  [lo, hi] = same(i);
+  if mod(i, 2) == 0, lo = lo + 10; end
+  if i > 4, hi = -hi; end
+  r = 100*r + lo - hi;
+end
+end
+function s = sum2(n) %#jit
+s = 0; for i = 1:n, [a, b] = same(i); s = s + a + b; end
+end
+function r = arrays(v) %#jit
+r = 0;
+for i = 1:3, [a, b] = same(v); a(i) = 50; if i > 1, b(1) = 7; end, r = 1000*r + a(1) + b(1) + b(i) + v(i); end
+end
+function [a, b] = same(x) %#jit
+a = x; b = x;
+end
+${show}`);
+  assert.deepEqual(lines(r)[1], "double [1 1]: 42");
+  for (const f of ["one", "sum2", "arrays"]) assert.match(r.report, new RegExp(`^${f}: 1 compiled calls, 0 interpreted calls, 0 given up$`, "m"));
 });
 
 test("random programs: compiled and interpreted agree", async () => {

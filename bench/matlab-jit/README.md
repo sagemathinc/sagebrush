@@ -44,6 +44,12 @@ filling a new variable, and arithmetic in integer classes.
 | fillnew | 186 ms | 7.3 ms | 3.97 ms | 47 |
 | bits | 796 ms | 4.4 ms | 0.69 ms | 1153 |
 
+## What may differ from the interpreter
+
+Only the bits of a NaN, which `typecast` and `num2hex` show: its sign, its payload, and whether a signalling NaN (one
+`typecast` made) has become a quiet one. JavaScript defines none of them, and the interpreter's own answer varies from
+run to run.
+
 ## The numbl corpus
 
 `SAGEBRUSH_MATLAB_JIT=force node scripts/test-numbl-corpus.mjs` runs the corpus (`upstream/numbl`) with every

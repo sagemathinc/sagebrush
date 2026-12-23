@@ -1,8 +1,9 @@
 // The MATLAB contract (design/jit.md §4.2) and the operations compiled MATLAB code calls. A number is a double, a
 // comparison a logical, an array a column-major NDArray whose stored shape is MATLAB's reversed (lib/_matlab.py's
 // values). Nothing here answers differently from lib/_matlab.py: what it would refuse, or answer with a value of
-// another kind (a complex root, a grown array), deopts, and the interpreter runs the call from its start. The one
-// difference: which sign bit a NaN has, which JavaScript does not say.
+// another kind (a complex root), deopts, and the interpreter runs the call from its start. The one difference is in a
+// NaN's bits, which only typecast and num2hex show: its sign, its payload, and whether a signalling one (typecast can
+// make it) becomes quiet. JavaScript defines none of them, and the interpreter's own answer varies from run to run.
 import { NDArray, empty, jitSupport } from "../runtime/numpy";
 import { glibcPow } from "../runtime/libm";
 import { T, isinstance } from "../runtime/object";
@@ -318,6 +319,8 @@ function length(_: Ctx, a: any): number {
   return a instanceof NDArray ? (a.size === 0 ? 0 : Math.max(rowsOf(a), colsOf(a))) : 1;
 }
 
+/** idivide's rounding options. */
+const ROUNDING = new Map<string, (x: number) => number>([["fix", Math.trunc], ["floor", Math.floor], ["ceil", Math.ceil], ["round", round]]);
 /** The built-in functions compiled code calls, by name: each given its arguments' types. */
 export const BUILTINS: Record<string, (ts: Ty[], args: Inst[]) => Resolution> = Object.assign(Object.create(null), {
   numel: ([a]: Ty[]) => (known(a), { ty: NUM, imm: (_: Ctx, x: any) => (x instanceof NDArray ? x.size : 1) }),
@@ -332,7 +335,7 @@ export const BUILTINS: Record<string, (ts: Ty[], args: Inst[]) => Resolution> = 
   mod: (ts: Ty[]) => numbers("mod", ts, (c, a, b) => mod(c, a, b)),
   rem: (ts: Ty[]) => numbers("rem", ts, (c, a, b) => rem(c, a, b)),
   idivide: (ts: Ty[], args: Inst[]) => {
-    const how = args[2] ? text(args[2]) : "fix", f = ({ fix: Math.trunc, floor: Math.floor, ceil: Math.ceil, round } as Record<string, (x: number) => number>)[how ?? ""];
+    const f = ROUNDING.get(args[2] ? text(args[2]) ?? "" : "fix");
     if (ts.length < 2 || ts.length > 3 || !f) return refuse("idivide of these arguments");
     const t = numbers("idivide", ts.slice(0, 2), (_, a, b) => f(a / b));
     return isInt(t.ty) ? t : refuse("idivide without an integer class");
@@ -443,13 +446,6 @@ function filled(f: string, ts: Ty[], args: Inst[], ty: Ty, value: number): Resol
   } };
 }
 
-/** A signalling NaN made quiet, as the interpreter's brackets make it (typecast can give one). */
-function quiet(d: any): void {
-  if (!(d instanceof Float64Array)) return;
-  let bits: Uint32Array | undefined;
-  for (let k = 0; k < d.length; k++) if (d[k] !== d[k]) (bits ??= new Uint32Array(d.buffer, d.byteOffset, 2 * d.length))[2 * k + 1] |= 0x80000;
-}
-
 /** [a b; c d] of numbers: rows of equal length. */
 export function matrix(rows: number, cols: number, ts: Ty[]): Resolution {
   for (const t of ts) if (t.k !== "scalar" || tyKey(t) !== tyKey(ts[0])) return refuse(`[...] with a ${name(t)} in it`);
@@ -458,7 +454,6 @@ export function matrix(rows: number, cols: number, ts: Ty[]): Resolution {
   return { ty: arr(el, 2, "F"), imm: (_: Ctx, ...xs: number[]) => {
     const a = make(rows, cols, el);
     for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) a.data[j * rows + i] = +xs[i * cols + j];
-    quiet(a.data);
     return a;
   } };
 }
