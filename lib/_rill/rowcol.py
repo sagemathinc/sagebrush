@@ -356,6 +356,9 @@ def dimnames_assign(sess, call, args):
         if value is NULL:
             return x
         raise RError("attempt to set an attribute on NULL", call)
+    if "class" in attrs:
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, "dimnames<-", attrs["class"].data)
     if is_df(x):
         parts = value.data if type(value) is RList else ()
         if len(parts) != 2 or any(p is NULL or not isinstance(p, RVector) for p in parts) or \
@@ -372,9 +375,6 @@ def dimnames_assign(sess, call, args):
         raise RError("'dimnames' applied to non-array", call)
     if value is not NULL and not isinstance(value, RList):
         raise RError("'dimnames' must be a list", call)
-    if "class" in attrs:
-        from .dispatch import refuse_own_method
-        refuse_own_method(sess, "dimnames<-", attrs["class"].data)
     if not isinstance(x, RVector) or "class" in attrs and (
             "table" not in attrs["class"].data or set(attrs) - {"dim", "dimnames", "class"}):
         raise NotSupported("dimnames<- of this kind of value")
