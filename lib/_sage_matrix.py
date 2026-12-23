@@ -663,7 +663,7 @@ class Vector(list):
         sa = _sa()
         R = self.base_ring()
         ff = _ffmat()
-        if not self:
+        if not len(self):
             # (Sage's identities for an empty vector: 0 in QQ, before any
             # ring's own norm; vector(SR, []).norm() is 0 in QQ)
             return ff._p_norm([], p, None)
