@@ -219,12 +219,13 @@ export class Engine {
     const t1 = now();
     const events = [], inputRefs = new Set();
     // (source positions in events reused from the last run, from units the edit didn't re-expand: those past the edit
-    //  move by its length change; markers made in this run are already right)
+    //  move by its length change; markers made in this run are already right; an \begin's line, "bpos", too,
+    //  which an environment's error refers to)
     const shift = edit && mode !== "cold" ? { end: edit.end, d: edit.text.length - (edit.end - edit.start) } : null;
     for (const u of res.units) if (u.ev) for (let k = 0; k < u.ev.length; k++) {
       const e = u.ev[k];
       // (and a code item's id, H: demo-machine.mjs item)
-      if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
+      if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
       if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
       events.push(e);
     }
