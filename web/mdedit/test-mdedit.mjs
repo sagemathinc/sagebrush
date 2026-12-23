@@ -311,6 +311,9 @@ if (!part || part === "api") {
     for (const u of ["\n", "\u00a0", "<br>", "<i> </i>"]) await time("formatted " + u, () => __me.editor.o.fromHtml("<b>a" + u.repeat(N / 4) + "b</b><table><tr><td>a" + u.repeat(N / 4) + "b</td></tr></table>"));
     __e2.load("x"); return slow.join(); }), "");
   await ev(() => { __e2.load("abc"); __e2.setRaw(true); __e2.ta.focus(); __e2.ta.setSelectionRange(1, 1); __e2.ta.onkeyup(); globalThis.__s = __e2.state(); }); await keys("~x"); await ev(() => __e2.restore(__s)); await keys("~y"); eq("the source restored where one types", await ev(() => __e2.value), "aybc"); await ev(() => __e2.setRaw(false));
+  // a picture's file read later
+  await ev(() => { globalThis.__p = [__e2.o.picture, null]; __e2.o.picture = () => __p[1]; }); await at("a¦ ![x](/f/x.png) b"); await keys("~c"); const pics = () => ev(() => [...__e2.c.querySelectorAll("img")].map((x) => x.getAttribute("src") ?? "-").join()), before = await pics();
+  await ev(() => { __p[1] = "data:image/gif;base64,R0lGODlhAQABAAAAACw="; __e2.refresh(); }); eq("a picture read later", [before, await pics()].join("|"), "-|data:image/gif;base64,R0lGODlhAQABAAAAACw="); await keys("~d", "Control+z"); eq("…the caret and undo as they were", await v2(), "a¦ ![x](/f/x.png) b"); await ev(() => { __e2.o.picture = __p[0]; });
   // changes from outside: the caret stays at its text, the page isn't told, and each is a step to undo
   const out = (v) => ev((v) => { let told = 0; const was = __e2.o.onChange; __e2.o.onChange = () => told++; __e2.setFromOutside(v); __e2.o.onChange = was; return told; }, v);
   await at("one two¦ three"); await keys("~X"); eq("outside: not told", await out("ONE and twoX three"), 0); eq("outside, before", await v2(), "ONE and twoX¦ three"); await out("ONE and twoX three\n\n- end"); await keys("~Y"); eq("outside, after", await v2(), "ONE and twoXY¦ three\n\n- end");

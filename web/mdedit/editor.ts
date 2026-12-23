@@ -145,6 +145,8 @@ export class Editor {
   /** The whole text as it was changed elsewhere (an agent, the file on disk): one step, which can be undone here like any
    *  other. Never into an input method's work: when that is done. */
   setFromOutside(v: string) { if (this.comp) this.later = v; else if (v !== this.value) this.whole("outside", v, true); }
+  /** Draws all of it again: what `picture`, `file` or `math` give has changed (a picture's file was read). */
+  refresh() { if (!this.comp && !this.ta) { this.fresh(); this.draw(); } }
   /** The caret, for a menu of the page's own: where it is, its line's text before and after it, and its rectangle; or
    *  null (a selection, an input method at work, or the caret in code or a formula). */
   caret(): { at: number; before: string; after: string; rect: ReturnType<Editor["rect"]> } | null {
