@@ -105,3 +105,37 @@ def log(*steps, lim=(1, 100), **kw):
     n = cuts(f, x=230); plt.close("all"); return n
 print("log", log(), log(lambda a: a.set_xticks([], minor=True)), log(lambda a: a.set_xticks([2, 5, 20, 50])), log(subs=[2, 5]), log(lambda a: a.set_xticks([3, 30], minor=True)))
 print("log limits", [log(lim=v) for v in ((1.1, 1.9), (1, 1e8), (1, 1e4), (1, 1e12), (.5, 3), (2, 9), (100, 1), (1.5, 1.6), (20, 5e3))])
+# (grid_visible= over the grid's own switch, a reset by other rcParams, dashes scaled when they are set, an alpha over rcParams' color)
+RED = {"grid.color": "red", "grid.linewidth": 3}
+do("visible", tp(axis="x", grid_visible=True, grid_color="blue", grid_linewidth=3)); do("visible, drawn", draw_first, tp(axis="x", grid_visible=True, grid_color="blue", grid_linewidth=3))
+do("visible, then grid", tp(grid_visible=True, grid_color="red", grid_linewidth=3), g()); do("visible, then off", tp(grid_visible=True, grid_color="red", grid_linewidth=3), g(False))
+do("hidden, then grid", g(**S), tp(grid_visible=False), g(True)); do("visible minor", tp(which="minor", grid_visible=True, grid_color="red", grid_linewidth=3), minor=True)
+def within(rc, *steps):
+    def step(a):
+        with plt.rc_context(rc):
+            for s in steps: s(a)
+    return step
+do("reset, other rc", g(**S), within({"axes.grid": True, "grid.color": "blue", "grid.linewidth": 3}, tp(axis="x", reset=True)))
+do("reset, rc left", tp(reset=True), g(True, axis="x"), g(axis="x", color="red", linewidth=3), rc={"grid.color": "blue", "grid.linewidth": 5})
+do("reset, rc alpha", within({"axes.grid": True, "grid.color": "red", "grid.linewidth": 3, "grid.alpha": .5}, tp(reset=True)))
+def both(name, lim, *steps, **kw):
+    f = plt.figure(figsize=(4, 4)); a = f.add_axes([.125, .125, .75, .75]); a.set_xscale("log"); a.set_xlim(*lim); a.set_yticks([])
+    a.grid(**{**dict(visible=True, which="both", axis="x", color="red", linewidth=3, alpha=.5), **kw})
+    for s in steps: s(a)
+    if not kw.get("linewidth", 3) > 1:  # (lines too close to count)
+        print(name, bool((draw(f)[230, 62:338] < .9).any())); plt.close("all"); return
+    im = np.round(draw(f)[230, 62:338] * 255).astype(int); on = (im < 250).any(axis=1); at = [i for i in range(276) if on[i] and (i == 0 or not on[i - 1])]
+    print(name, len(at), sorted({"#%02x%02x%02x" % tuple(int(v) for v in im[i + 1]) for i in at if i < 274})); plt.close("all")
+both("both, no decade", (1.1, 1.9)); both("both, decades", (1, 100))
+for size, lim in ((20, (1, 1e5)), (8, (1, 1e7)), (10, (1, 1e5))):
+    both("label size %d" % size, lim, tp(axis="x", labelsize=size), which="minor", linewidth=1)
+both("other axis's size", (1, 1e5), tp(axis="y", labelsize=20), which="minor", linewidth=1)
+for scaled in (False, True):
+    rc = {"lines.scale_dashes": scaled}
+    do("dash, scaled %s" % scaled, lambda a: a.set_yticks([]), within(rc, g(color="red", linewidth=3, linestyle="--")), get=lambda f: cuts(f, y=150))
+    do("dash, then width, scaled %s" % scaled, lambda a: a.set_yticks([]), g(color="red", linestyle="--"), within(rc, g(linewidth=3)), get=lambda f: cuts(f, y=150))
+    do("rc dash, scaled %s" % scaled, lambda a: a.set_yticks([]), g(True), get=lambda f: cuts(f, y=150), rc={**rc, **RED, "grid.linestyle": "--"})
+for alpha in (.5, 1):
+    do("alpha %s over rc" % alpha, g(alpha=alpha), rc={"grid.color": "#ff000040", "grid.linewidth": 3}); do("alpha %s over rc pair" % alpha, g(axis="x", lw=3, alpha=alpha), rc={"grid.color": ("red", .25)})
+do("rc color's alpha", g(True), rc={"grid.color": "#ff000040", "grid.linewidth": 3}); do("rc color's alpha, color", g(color="blue"), rc={"grid.color": "#ff000040", "grid.linewidth": 3})
+do("alpha None after", g(color=(1, 0, 0, .25), lw=3), g(alpha=None))

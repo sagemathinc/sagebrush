@@ -40,7 +40,8 @@ def state(ax):
 
 def keep(ax, on, lines):
     ax._opts["_grid_state"] = (on, lines)
-    ax._opts["grid"] = any(on.values())
+    # (a line's own visibility, grid_visible=, over the grid's, on or off)
+    ax._opts["grid"] = any(lines[q].get("visible", on[q]) for q in KINDS)
 
 
 def _has_alpha(c):
@@ -71,7 +72,7 @@ def changes(kw):
                 raise ValueError("%r is not a valid value for color" % (v,)) from None
             # (a color's own alpha is the line's when no alpha is given with it)
             if _has_alpha(v) and "alpha" not in seen:
-                out["alpha"] = to_rgba(v)[3]
+                out["color"], out["alpha"] = out["color"][:3] + (1.0,), out["color"][3]
             if isinstance(v, str) and v.lower() == "none":
                 out["color"] = None
         elif n == "alpha":
@@ -103,10 +104,40 @@ def changes(kw):
                 except NotImplementedError:
                     pass  # (a marker of matplotlib's)
                 _not_drawn("grid", k)
-        elif n in _UNDRAWN and v is not None and v != "default":
+        if "dash" in out or "width" in out:
+            # (a dash is scaled by the width when either is set, by rcParams as they are then)
+            out["scale"] = bool(rcParams["lines.scale_dashes"])
+        if n in _UNDRAWN and n != "marker" and v is not None and v != "default":
             from matplotlib.pyplot import _not_drawn
             _not_drawn("grid", k)
     return out
+
+
+_STYLE = ("grid_color", "grid_width", "grid_alpha", "_grid_dash", "_grid_scale")
+
+
+def rc_style():
+    """the grid line's style rcParams give, where they aren't the defaults: an Axes keeps it from when it is made"""
+    from matplotlib.colors import to_rgba
+    from matplotlib.patches import _dash_pattern
+    from matplotlib.pyplot import PT, to_color
+    g, st = rcParams._given, {}
+    if g("grid.linewidth") is not None:
+        st["grid_width"] = float(g("grid.linewidth")) * PT  # (points, drawn in pixels)
+    if g("grid.alpha") is not None:
+        st["grid_alpha"] = float(g("grid.alpha"))
+    c = g("grid.color")
+    if c is not None:
+        st["grid_color"] = to_color(c)
+        if _has_alpha(c):
+            # (a color's own alpha is the line's, over grid.alpha)
+            c = to_rgba(c)
+            st["grid_color"], st["grid_alpha"] = to_color(c[:3]), c[3]
+    ls = g("grid.linestyle")
+    if ls is not None:
+        st["_grid_dash"] = "off" if ls in ("None", "none", " ", "") else _dash_pattern(ls)
+        st["_grid_scale"] = bool(rcParams["lines.scale_dashes"])
+    return st
 
 
 def grid(ax, visible, which, axis, kw):
@@ -139,7 +170,10 @@ def tick_params(ax, axis, which, new, reset):
     for a, k in KINDS:
         if axis in (a, "both") and which in (k, "both"):
             if reset:
-                on[a, k], lines[a, k] = _rc_on(a, k, False), {}
+                # (the lines made anew by rcParams as they are now, which may not be those the Axes was made with)
+                now = rc_style()
+                same = all(now.get(o) == ax._style.get(o) for o in _STYLE)
+                on[a, k], lines[a, k] = _rc_on(a, k, False), {} if same else {"rc": now}
             lines[a, k].update(new)
     keep(ax, on, lines)
 
@@ -169,8 +203,9 @@ def _log_minor(ax, a, lo, hi):
     return at
 
 
-def _minor(ax, a):
-    """where the minor ticks of an axis are when none are set, a function of its view and major ticks: a log axis's"""
+def _minor(ax, a, both=False):
+    """where the minor ticks of an axis are when none are set, a function of its view and major ticks: a log axis's;
+    both, none where Sagebrush draws a major line"""
     if ax._opts.get("_" + a + "minor") is not None or (ax.get_xscale() if a == "x" else ax.get_yscale()) != "log":
         return None
     from matplotlib.pyplot import _minor_kept
@@ -181,7 +216,7 @@ def _minor(ax, a):
             return []
         if ax._opts.get(a + "ticks") is None:
             # (matplotlib's own major ticks, the decades: Sagebrush ticks other values where a view has none)
-            major = [10.0 ** e for e in _log_decades(lo, hi, _tick_space(ax, a)) if abs(e) < 308]
+            major = (major if both else []) + [10.0 ** e for e in _log_decades(lo, hi, _tick_space(ax, a)) if abs(e) < 308]
         return _minor_kept(_log_minor(ax, a, lo, hi), major, lo, hi, True)
     return places
 
@@ -189,17 +224,22 @@ def _minor(ax, a):
 def drawn(ax):
     """the panel's "gridlines": for each axis and kind of tick with lines drawn, their color, alpha, width, dash (pixels),
     clipping and, for minor ticks not set, their places ("at", _minor); what isn't there is the panel's own. None: the plain grid"""
+    from matplotlib.colors import to_rgba
     from matplotlib.pyplot import PT, to_color
     from matplotlib.patches import _dash_px
     on, lines = state(ax)
-    style = ax._style
-    if all(on[a, "major"] and not on[a, "minor"] and not lines[a, "major"] for a in "xy") and "_grid_dash" not in style:
+    if all(on[a, "major"] and not on[a, "minor"] and not lines[a, "major"] for a in "xy") and "_grid_dash" not in ax._style:
         return None
     out = {}
     for q in KINDS:
         ln, st = lines[q], {}
-        if not (on[q] and ln.get("visible", True)):
+        if not ln.get("visible", on[q]):
             continue
+        style = ln.get("rc", ax._style)
+        if "rc" in ln:
+            # (made anew by other rcParams than the panel's: all of its style its own, plain lines as faint as ever)
+            st["color"], st["width"] = style.get("grid_color") or "currentColor", style.get("grid_width", 1)
+            st["alpha"] = style.get("grid_alpha", None if "grid_color" in style else 0.15)
         width = ln.get("width", style["grid_width"] / PT if "grid_width" in style else float(rcParams["grid.linewidth"]))
         dash = ln["dash"] if "dash" in ln else style.get("_grid_dash")
         if dash == "off" or width <= 0 or "color" in ln and ln["color"] is None:
@@ -207,19 +247,17 @@ def drawn(ax):
         if "width" in ln:
             st["width"] = width * PT
         if dash is not None and dash[1]:
-            f = width if rcParams["lines.scale_dashes"] else 1.0
+            f = width if ln.get("scale", style.get("_grid_scale", True)) else 1.0
             st["dash"], st["offset"] = _dash_px((dash[0] * f, [v * f for v in dash[1]]))
         if "color" in ln or "alpha" in ln:
             # (an alpha given alone is over the rc color, matplotlib's own, not over the page's faint one)
-            c = ln.get("color") or style.get("grid_color") or to_color(rcParams["grid.color"])
+            # (and over the color's own alpha)
+            c = ln.get("color") or to_rgba(style.get("grid_color") or rcParams["grid.color"])
             alpha = ln["alpha"] if "alpha" in ln else style.get("grid_alpha", 1.0)
-            if not isinstance(c, str):
-                alpha = c[3] if alpha is None else alpha
-                c = to_color(c[:3])
-            st["color"], st["alpha"] = c, 1.0 if alpha is None else alpha
+            st["color"], st["alpha"] = to_color(c[:3]), c[3] if alpha is None else alpha
         if not ln.get("clip", True):
             st["clip"] = False
         if q[1] == "minor":
-            st["at"] = _minor(ax, q[0])
+            st["at"] = _minor(ax, q[0], (q[0], "major") in out)
         out[q] = st
     return out
