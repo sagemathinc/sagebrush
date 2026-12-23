@@ -111,6 +111,14 @@ window.changes = async () => {
   out.likeFull = [await f.write("\\u00e9/z", enc.encode("new"), null), await text("e\\u0301/y")];
   await f.remove("e\\u0301/y", await sha("old"));
   out.likeEmpty = [await f.write("\\u00e9/z", enc.encode("new"), null), await text("\\u00e9/z")];
+  // (…and in Trash, where the one before it still is, and back from there)
+  out.likeTrash = [];
+  for (const p of [one, two, one, two]) {
+    await put(p + ".t", "old");
+    out.likeTrash.push(await f.remove(p + ".t", await sha("old")));
+  }
+  await put(one + ".t", "beside it");
+  out.likeBack = (await w.restore((await w.list("/Trash")).find((e) => e.trashed?.from === "/D/" + two + ".t").path)).path;
   const kind = async (p) => (await w.stat("/D/" + p))?.kind ?? null, notebook = JSON.stringify({ cells: [{ cell_type: "code", source: "1 + 1", metadata: {}, outputs: [], execution_count: null }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
   out.notebook = [await f.write("n.ipynb", enc.encode(notebook), null), await kind("n.ipynb"), (await w.read("/D/n.ipynb")).content.cells?.length];
   out.notOne = [await f.write("bad.ipynb", enc.encode("not one"), null), await kind("bad.ipynb")];
@@ -163,7 +171,7 @@ export async function runRows({ h, cookies, serve, ok }) {
         write: [false, "typed"], remove: [false, "typed again", 0], rename: ["changed", "typed once more", null], create: [false, "typed"],
         taken: ["taken", "typed once more", "typed"], under: [false, "typed once more"], full: [false, "old"], removed: [true, null, 1],
         emptied: [false, "typed"], moved: ["done", "typed"], turned: [true, "new"], written: [true, "newer"],
-        like: [false, "there"], likeUnder: [false, "there"], likeRename: ["taken", "newer"], likeFull: [false, "old"], likeEmpty: [true, "new"],
+        like: [false, "there"], likeUnder: [false, "there"], likeRename: ["taken", "newer"], likeFull: [false, "old"], likeEmpty: [true, "new"], likeTrash: [true, true, true, true], likeBack: "/D/cafe\u0301 (2).t",
         notebook: [true, "notebook", 1], notOne: [false, null], odd: [false, null], listed: [false, ["n.ipynb"], true, false],
       };
       for (const k of Object.keys(want)) ok(J(got?.[k]) === J(want[k]), `row 8: a folder's change on the real workspace (${k})`, { got: got?.[k], want: want[k] });
