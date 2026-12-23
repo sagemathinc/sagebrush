@@ -156,3 +156,26 @@ m = p("match x:\n case 1: pass").body[0]
 m.cases[0].pattern = p("1").body[0].value
 del m.cases[0].pattern.end_lineno
 t("an expression as a pattern, no end_lineno", lambda: p(ast.Module([m], [])))
+print("== except*, subclasses, odd arguments")
+for src in ("try: pass\nexcept E: pass", "try: pass\nexcept* E: pass"):
+    for k, v in (("lineno", 10), ("end_lineno", 0), ("col_offset", -1)):
+        m = p(src)
+        setattr(m.body[0].handlers[0], k, v)
+        t("%s %s=%d" % (src.split("\n")[1], k, v), lambda: p(m))
+class NoEnd(ast.MatchAs):
+    end_lineno = None
+class Prop(ast.MatchAs):
+    end_lineno = property(lambda self: None)
+class Sub(ast.MatchAs):
+    pass
+for c in (NoEnd, Prop, Sub):
+    m = p("match x:\n case 1: pass")
+    m.body[0].cases[0].pattern = c(lineno=1, col_offset=0, end_col_offset=1)
+    t(c.__name__, lambda: p(m))
+class Two(ast.Pass, ast.Break):
+    pass
+tr("Two", Two())
+view = memoryview(b"x")
+view.release()
+t("released view", lambda: p(view))
+t("feature_version -5", lambda: p("x", feature_version=-5))

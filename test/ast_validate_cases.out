@@ -373,3 +373,16 @@ backwards in import a -> Module(body=[Import(names=[alias(name='a')])])
 backwards in lambda *, a: a -> ValueError AST node line range (1, 0) is not valid
 True, stored -> ValueError identifier field can't represent 'True' constant
 an expression as a pattern, no end_lineno -> ValueError invalid integer value: None
+== except*, subclasses, odd arguments
+except E: pass lineno=10 -> ValueError AST node line range (10, 2) is not valid
+except E: pass end_lineno=0 -> ValueError AST node line range (2, 0) is not valid
+except E: pass col_offset=-1 -> ValueError AST node column range (-1, 14) for line range (2, 2) is not valid
+except* E: pass lineno=10 -> Module(body=[TryStar(body=[Pass()], handlers=[ExceptHandler(type=Name(id='E', ctx=Load()), body=[Pass()])])])
+except* E: pass end_lineno=0 -> Module(body=[TryStar(body=[Pass()], handlers=[ExceptHandler(type=Name(id='E', ctx=Load()), body=[Pass()])])])
+except* E: pass col_offset=-1 -> Module(body=[TryStar(body=[Pass()], handlers=[ExceptHandler(type=Name(id='E', ctx=Load()), body=[Pass()])])])
+NoEnd -> ValueError invalid integer value: None
+Prop -> ValueError invalid integer value: None
+Sub -> TypeError required field "end_lineno" missing from pattern
+Two -> Module(body=[Pass()])
+released view -> TypeError compile() arg 1 must be a string, bytes or AST object
+feature_version -5 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])

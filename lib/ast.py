@@ -474,11 +474,11 @@ def parse(source, filename='<unknown>', mode='exec', *,
             if not view.c_contiguous:
                 raise TypeError
             source = bytes(view)
-        except TypeError:
+        except (TypeError, ValueError):  # (a released view's too)
             raise TypeError("compile() arg 1 must be a string, bytes or AST object") from None
-    # (the parser has 3.14's grammar only: an older version's refusals of newer syntax aren't here yet; -1 is the
-    # running version's)
-    if feature_version is not None and feature_version < 14 and feature_version != -1:
+    # (the parser has 3.14's grammar only: an older version's refusals of newer syntax aren't here yet; a negative
+    # one is the running version's)
+    if feature_version is not None and 0 <= feature_version < 14:
         raise NotImplementedError("ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's "
                                   "parser has Python 3.14's grammar only")
     if isinstance(source, AST):
@@ -574,8 +574,8 @@ def _sum_of(name):
 
 
 _SUM_MEMBERS = {}
-for _n in _NODES:
-    if _n in _FIELD_TYPES and _NODES[_n][0] != "AST":
+for _n in _FIELD_TYPES:  # (the grammar's order: a class of two kinds is the first of them)
+    if _n in _NODES and _NODES[_n][0] != "AST":
         _SUM_MEMBERS.setdefault(_NODES[_n][0], []).append(_n)
 
 
@@ -620,6 +620,16 @@ def _invalid_constant(v):
     return v
 
 
+def _default_end(obj, owner, attr):
+    # (whether obj's end position is the None Sagebrush's own pattern and type parameter classes have)
+    if not isinstance(obj, owner) or attr in getattr(obj, "__dict__", ()):
+        return False
+    for c in type(obj).__mro__:
+        if attr in c.__dict__:
+            return _CLASSES.get(c.__name__) is c
+    return False
+
+
 def _positions(obj, node, owner):
     # (lineno and col_offset required; end_lineno and end_col_offset optional, lineno's and col_offset's if not given,
     # but a pattern's and a type parameter's required too: CPython's obj2ast)
@@ -627,8 +637,8 @@ def _positions(obj, node, owner):
     got = {}
     for attr in ("lineno", "col_offset", "end_lineno", "end_col_offset"):
         v = getattr(obj, attr, _MISSING)
-        if v is None and required and isinstance(obj, _CLASSES[owner]) and attr not in obj.__dict__:
-            v = _MISSING  # (the class's own None: CPython's has none here)
+        if v is None and required and _default_end(obj, _CLASSES[owner], attr):
+            v = _MISSING  # (CPython's classes have no such default)
         optional = attr.startswith("end_") and not required
         if v is _MISSING or (v is None and optional):
             if not optional:
@@ -897,7 +907,9 @@ class _Validator:
             for h in s.handlers:
                 if h is None:
                     raise ValueError("None disallowed in except handler list")
-                self.positions(h)
+                # (CPython's reads no positions of an except* handler)
+                if k == "Try":
+                    self.positions(h)
                 if h.type is not None:
                     self.expr(h.type, "Load")
                 if h.name is not None:
