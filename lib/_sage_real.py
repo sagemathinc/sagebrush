@@ -5063,6 +5063,8 @@ class ComplexNumberMP:
             equal = o._mp_log_equal(self)
             if equal is not None:
                 return equal
+            if o.variables():
+                return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
         nf = _sys.modules.get("_sage_nf")
         if nf is not None and isinstance(o, nf.NumberFieldElement):
             return NotImplemented  # (by its field's embedding)

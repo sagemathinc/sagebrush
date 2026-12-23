@@ -24,7 +24,7 @@ __all__ = [
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
     "AffineSpace", "Curve",
     # modular forms and elliptic curves (Sagebrush's engines)
-    "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Cusp", "DirichletGroup", "EllipticCurve",
+    "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Gamma1", "Cusp", "DirichletGroup", "EllipticCurve", "EllipticCurve_from_j",
     "Newforms", "newform_orbits",
     # Hilbert modular forms over Q(sqrt(5)) (engine/hmf; PSAGE's names)
     "HilbertModularForms",
@@ -36,7 +36,7 @@ __all__ = [
     "conway_polynomial", "Hom", "VectorSpace", "random_matrix", "jacobian",
     "RationalField", "IntegerRing", "randint", "random", "bernoulli", "zeta", "symbolic_sum", "sum", "assume", "forget", "assumptions", "assuming", "hue", "norm", "timeit", "set_random_seed", "initial_seed",
     "matrix", "Matrix", "MatrixSpace", "identity_matrix", "zero_matrix", "diagonal_matrix", "CC", "ComplexNumber", "vector",
-    "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel",
+    "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel", "transpose",
     "Rational", "Integer", "ZZ", "QQ", "RR", "factor", "Factorization",
     "PolynomialRing", "polygen", "parent", "copy", "deepcopy",
     "is_pseudoprime", "next_probable_prime", "trial_division", "carmichael_lambda", "squarefree_part",
@@ -51,7 +51,7 @@ __all__ = [
     "binomial", "factorial", "fibonacci", "catalan_number",
     # enumerative combinatorics (lib/_sage_combinat.py)
     "IntegerListsLex", "attrcall",
-    "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
+    "Partition", "Partitions", "Compositions", "DisjointUnionEnumeratedSets", "Set", "Subsets", "Combinations", "Permutation", "Permutations", "Poset",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
     "numerator", "denominator", "valuation", "digits", "n", "N", "pi", "e",
     # the language: [a..b], 1.5, f(x) = ...
@@ -3025,6 +3025,11 @@ def _factor_into(n, out):
     _factor_into(n // d, out)
 
 
+def _is_real_number(p):
+    """Whether p is a real number (of ZZ, QQ, RR or RDF)."""
+    return isinstance(p, (int, float, _Fraction)) or type(p).__name__ == "RealNumberMP"
+
+
 class Factorization(list):
     """A factorization: a list of (prime, exponent) pairs that prints like Sage.
 
@@ -3041,11 +3046,55 @@ class Factorization(list):
         super().__init__(pairs)
         self.unit = unit
 
+    def _parts(self, show, power):
+        """The printed unit and factors: show(p) is a factor's text, and
+        power(s, e) the text of the power s^e.
+
+        As Sage: among real numbers the unit and the factors stand bare;
+        among other factors the unit is in parentheses, and so is a factor
+        whose text has a sign or a space.  Where that text would mean another
+        value, the base of a power is in parentheses too: (-3)^2 and
+        (a*b)^2, which Sage prints as -3^2 and a*b^2.
+        """
+        real = all(_is_real_number(p) for p, _ in self)
+        parts = []
+        for p, e in self:
+            s = show(p)
+            if e != 1:
+                if any(c in s for c in "+-*/^\\ "):
+                    s = "(%s)" % s
+                s = power(s, e)
+            elif not real and any(c in s for c in "+- "):
+                s = "(%s)" % s
+            parts.append(s)
+        unit = None if bool(self.unit == 1) else show(self.unit)
+        return unit, parts, real and _is_real_number(self.unit)
+
     def __repr__(self):
+        """The factorization, as Sage prints it.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: Factorization([(-x, 2)]), Factorization([(-x, 1), (x + 1, 2)])
+            ((-x)^2, (-x) * (x + 1)^2)
+            sage: Factorization([(-x, 1)]), Factorization([(x, 2)], unit=1/2)
+            (-x, (1/2) * x^2)
+
+        A power is printed with its base in parentheses where it needs them
+        (Sage prints -3^2, which is -9)::
+
+            sage: Factorization([(-3, 2)]), Factorization([(1/2, 3)])
+            ((-3)^2, (1/2)^3)
+        """
         if not self:
             return str(self.unit)
-        s = " * ".join(f"{p}^{e}" if e != 1 else str(p) for p, e in self)
-        return ("-1 * " if self.unit == -1 else "") + s
+        if len(self) == 1 and self[0][1] == 1 and bool(self.unit == 1):
+            return str(self[0][0])
+        unit, parts, bare = self._parts(str, lambda s, e: "%s^%s" % (s, e))
+        if unit is not None:
+            parts.insert(0, unit if bare else "(%s)" % unit)
+        return " * ".join(parts)
 
     __str__ = __repr__
 
@@ -3056,12 +3105,16 @@ class Factorization(list):
 
             sage: latex(factor(2^10*3^15*7)), latex(factor(-12)), latex(factor(-1))
             (2^{10} \\cdot 3^{15} \\cdot 7, -1 \\cdot 2^{2} \\cdot 3, -1)
+            sage: R.<x> = ZZ[]
+            sage: latex(Factorization([(-x, 2)]))
+            (-x)^{2}
         """
-        from _sage_poly import _latex_factorization
         if not self:
             return str(latex(self.unit))
-        return _latex_factorization([(str(latex(p)), e) for p, e in self],
-                                    "-1" if self.unit == -1 else None, bare_unit=True)
+        unit, parts, bare = self._parts(lambda p: str(latex(p)), lambda s, e: "%s^{%s}" % (s, e))
+        if unit is not None:
+            parts.insert(0, unit if bare else "\\left(%s\\right)" % unit)
+        return " \\cdot ".join(parts)
 
     def prod(self):
         """The product of the factorization: value() (as Sage's prod(F)).
@@ -5653,22 +5706,34 @@ def _side_by_side(v):
         return None
     reprs = [repr(x) for x in v]
     if not any("\n" in r for r in reprs):
+        if type(v) is list and sum(map(len, reprs)) + 2 * len(v) > 79:
+            return "[%s]" % ",\n ".join(reprs)
         return None
     blocks = [r.split("\n") for r in reprs]
-    h = max(len(b) for b in blocks)
-    widths = [max(len(l) for l in b) for b in blocks]
+    # Sage wraps a row of matrices before it exceeds 70 columns
+    # (including two columns between adjacent items).
+    widths = [max(map(len, b)) for b in blocks]
     rows = []
-    for i in range(h):
-        line = ""
-        for k, b in enumerate(blocks):
-            off = h - len(b)
-            line += (b[i - off] if i >= off else "").ljust(widths[k])
-            if k < len(blocks) - 1:
-                line += ", " if i == h - 1 else "  "
-        rows.append(line)
-    width = max(len(r) for r in rows)
+    start = 0
+    while start < len(blocks):
+        end, width = start, 0
+        while end < len(blocks) and (end == start or width + widths[end] <= 70):
+            width += widths[end] + 2
+            end += 1
+        h = max(len(b) for b in blocks[start:end])
+        for i in range(h):
+            parts = []
+            for k in range(start, end):
+                b = blocks[k]
+                off = h - len(b)
+                parts.append((b[i - off] if i >= off else "").ljust(widths[k]))
+            rows.append((", " if i == h - 1 else "  ").join(parts))
+        if end < len(blocks):
+            rows[-1] += ","
+            rows.append("")
+        start = end
     o, c = ("(", ")") if type(v) is tuple else ("[", "]")
-    return o + "\n" + "\n".join(r.ljust(width) for r in rows) + "\n" + c
+    return o + "\n" + "\n".join(rows) + "\n" + c
 
 
 def _sorted_dict_repr(d, seen=()):

@@ -684,6 +684,7 @@ def _relop(sym):
     return {"Eq": "==", "Ne": "!=", "Lt": "<", "Le": "<=", "Gt": ">", "Ge": ">="}[sym]
 
 
+_DUNDER_REL = {"__eq__": "==", "__ne__": "!=", "__lt__": "<", "__le__": "<=", "__gt__": ">", "__ge__": ">="}
 _REL_FLIP = {"Lt": "Gt", "Le": "Ge", "Gt": "Lt", "Ge": "Le"}
 _REL_OPS = {"add": "+", "sub": "-", "mul": "*", "div": "/", "pow": "^"}
 
@@ -699,6 +700,27 @@ def _rel_sides(e):
         return None
     op = e._op()
     return op[0][4:], Expression(op[1]), Expression(op[2])
+
+
+def _rel_mirror(e):
+    """The relation e read from the right: x == 2 of 2 == x, x > 2 of 2 < x."""
+    tag, a, b = _rel_sides(e)
+    return _one("rel", _relop(_REL_FLIP.get(tag, tag)), b._s, a._s)
+
+
+def _is_mirror(a, b):
+    """Whether the relation a is b with its two sides exchanged, compared
+    exactly as they hash: not by their difference (y == x^2 + 2*x + 1 and
+    (x + 1)^2 == y are different, as in Sage), nor by the printed digits."""
+    return a._s[:1] == b._s[:1] == "R" and _hash_form(a._s) == _hash_form(_rel_mirror(b)._s)
+
+
+def _same_assumption(r, a):
+    """Whether the assumption r is the relation a, read from either side:
+    assume(2 < x) is assume(x > 2), and forget(x > 2) forgets it.  Not by the
+    printed text: RR(2) and RR(2) + 2^(-51) print alike."""
+    return isinstance(r, Expression) and isinstance(a, Expression) and (
+        _hash_form(r._s) == _hash_form(a._s) or _is_mirror(r, a))
 
 
 def _rel_combine(a, b):
@@ -1061,7 +1083,8 @@ class Expression:
         return r
 
     # --- relations: x == 2 is an equation; bool() decides it
-    def _rel(self, op, other):
+    def _rel(self, op, other, left=False):
+        """The relation self op other (other op self if left)."""
         if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
@@ -1089,12 +1112,30 @@ class Expression:
                 if equal is not None:
                     return equal == (op == "==")
             return NotImplemented
-        relation = _one("rel", op, self._s, o)
+        relation = _one("rel", op, o, self._s) if left else _one("rel", op, self._s, o)
         if op in ("==", "!="):
             # Keep the actual keys, including any cached hash from before
             # a change in the available number-field budget.
             relation._sides = self, other
         return relation
+
+    def _sage_rel_from_left_(self, other, op):
+        """The relation other op self, for a comparison typed with a number on
+        the left: its sides stay as typed, as in Sage.  The interpreter calls
+        this in place of the mirrored method; a Python float, complex or bool
+        keeps Python's order (NotImplemented), as it does in Sage.
+
+        EXAMPLES::
+
+            sage: x = var('x')
+            sage: 2 == x, 1/2 < x, RR(1.5) <= x
+            (2 == x, (1/2) < x, 1.50000000000000 <= x)
+            sage: (2 == x).lhs(), (2 == x).rhs(), 1.5r == x
+            (2, x, x == 1.5)
+        """
+        if type(other) in (float, complex, bool):
+            return NotImplemented
+        return self._rel(_DUNDER_REL[op], other, left=True)
 
     def __eq__(self, o): return self._rel("==", o)
     def __ne__(self, o): return self._rel("!=", o)
@@ -1130,7 +1171,11 @@ class Expression:
                 from _sage_poly import poly_hash
                 h = poly_hash(terms)
         if h is None:
-            h = hash(_hash_form(s))
+            h = _hash_form(s)
+            if self.is_relational():
+                # (2 == x and x == 2 are equal, and so one key, as in Sage)
+                h = min(h, _hash_form(_rel_mirror(self)._s))
+            h = hash(h)
         # value is an exact scalar or a certified linear representative,
         # never an approximation or the grid coordinates.
         self._h = h, certified, value
@@ -1220,10 +1265,12 @@ class Expression:
             if a._s[:1] == "R" or b._s[:1] == "R":
                 # relations compared as expressions: the engine's difference
                 # (a - b of two relations is a relation, 0 == 0: the
-                # equality of x == RR(1.5) and x == RDF(1.5) was False)
+                # equality of x == RR(1.5) and x == RDF(1.5) was False).
+                # Mirror images are equal, as in Sage: 2 == x and x == 2,
+                # 2 < x and x > 2 (solve(x - 2, x) has 2 == x)
                 if kind not in ("==", "!="):
                     return False
-                z = _call("is_zero", _one("sub", a._s, b._s)._s)[0] == "1"
+                z = _is_mirror(a, b) or _call("is_zero", _one("sub", a._s, b._s)._s)[0] == "1"
                 return z if kind == "==" else not z
             if kind in ("==", "!="):
                 if "F3:log" in self._s or "cp" in self._s or "P{ce}" in self._s:
@@ -1253,7 +1300,7 @@ class Expression:
             if (a - b).variables():
                 if _ASSUMPTIONS:
                     for r in _ASSUMPTIONS:
-                        if isinstance(r, Expression) and str(r) == str(self):
+                        if _same_assumption(r, self):
                             return True
                     # (what the assumptions imply: assume(x > 1) gives x > 0)
                     # (the interval bounds first; then a positive multiple of one assumption, in one variable
@@ -3764,6 +3811,40 @@ def _encode_value(v):
     return _call("float", repr(float(v)))[0]
 
 
+def _check_special_range(name, args, vals, v):
+    """Refuse v = name(*vals), a special function's double value at engine
+    numbers args of RR or CC, where Sage's value is past the doubles: an
+    overflowed infinity or an underflowed 0 is not it (#1949).  RDF's and
+    CDF's values are doubles in Sage too.
+
+    EXAMPLES::
+
+        sage: gamma(SR(RR(200)))  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: gamma(200.000000000000): the value in RR, past the double range, is not available in sagebrush yet
+        sage: x = var('x')
+        sage: erfc(x).subs(x=30.0)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: erfc(30.0000000000000): the value in RR, past the double range, is not available in sagebrush yet
+        sage: log_gamma(SR(1.0)), zeta(SR(-2.0)), erfc(SR(2.0)), polylog(-2, -1.0)
+        (0.000000000000000, 0.000000000000000, 0.00467773498104727, 0.000000000000000)
+    """
+    if not isinstance(v, (float, complex)) or any(t[:1] in ("d", "h") for t in args):
+        return
+    if isinstance(v, complex):
+        size = max(abs(v.real), abs(v.imag))
+        if v != v or _NORMAL_MIN < size < _INF:
+            return
+    else:
+        size = v
+    if not _rr_special_exact(name, size, vals):
+        raise NotImplementedError("%s(%s): the value in %s, past the double range, is not available in sagebrush yet"
+                                  % (name, ", ".join(_call("str", t)[0] for t in args),
+                                     "CC" if any(isinstance(t, complex) for t in vals) else "RR"))
+
+
 def _complete_special(s):
     """s with each call of a special function at float arguments that Sage
     evaluates at once (gamma(2.5), zeta(2.5 + 1.0*I)) replaced by its value,
@@ -3774,12 +3855,14 @@ def _complete_special(s):
         for c in _call("special_calls", s, "float"):
             op = _call("operator", c)
             name, args = op[0][4:], op[1:]
+            vals = [_py_val(*_num_pair(t)) for t in args]
             try:
-                v = _special_value(name, [_py_val(*_num_pair(t)) for t in args], kinds=False)
+                v = _special_value(name, vals, kinds=False)
             except _AmbiguousPole:
                 raise
             except (_Keep, NotImplementedError):
                 continue
+            _check_special_range(name, args, vals, v)
             rules += [c, _encode_value(v)]
         if not rules:
             break
@@ -4424,7 +4507,7 @@ def assume(*args):
                 _ASSUMPTIONS.append(f)
             i += 1
         elif isinstance(a, Expression) and a.is_relational():
-            if not any(isinstance(r, Expression) and str(r) == str(a) for r in _ASSUMPTIONS):
+            if not any(_same_assumption(r, a) for r in _ASSUMPTIONS):
                 op = a._op()
                 if _implied(_relop(op[0][4:]), Expression(op[1]) - Expression(op[2])) is False:
                     # (its negation follows from the others: Sage's refusal)
@@ -4458,9 +4541,8 @@ def forget(*args):
                 _ASSUMPTIONS.remove(f)
             i += 1
         else:
-            for r in list(_ASSUMPTIONS):
-                if isinstance(r, Expression) and str(r) == str(a):
-                    _ASSUMPTIONS.remove(r)
+            # (not list.remove, whose == takes y > x^2 + 2*x + 1 for y > (x + 1)^2)
+            _ASSUMPTIONS[:] = [r for r in _ASSUMPTIONS if not _same_assumption(r, a)]
         i += 1
 
 
@@ -5444,8 +5526,13 @@ def _rr_special_exact(name, v, fl):
         return True
     if v in (_INF, -_INF):
         return _is_pole(name, fl) or (name == "erfinv" and abs(fl[0]) == 1)
-    return v == 0 and name in ("zeta", "hurwitz_zeta") and fl[0] < 0 and fl[0] % 2 == 0 \
-        and (name == "zeta" or fl[1] == 1)
+    if v != 0 or any(isinstance(t, complex) for t in fl):
+        return False
+    if name in ("zeta", "hurwitz_zeta"):
+        return fl[0] < 0 and fl[0] % 2 == 0 and (name == "zeta" or fl[1] == 1)
+    # (the other exact zeros: log_gamma(1), beta(1/2, -1/2), polylog(-2, -1))
+    return name == "log_gamma" and fl[0] in (1, 2) or name == "beta" and _is_npi(fl[0] + fl[1]) \
+        or name == "polylog" and fl[1] == -1
 
 
 def _rr_special(name, args):
@@ -5488,6 +5575,12 @@ def _special_function(name, nargs=(1,)):
                 v = None
             if rr and type(v) is float and not _NORMAL_MIN < abs(v) < _INF and not _rr_special_exact(name, v, fl):
                 return _rr_special(name, args)
+            if type(v) is complex and v == v and (rr or any(type(a).__name__ == "ComplexNumber" for a in args)) \
+                    and all(type(a).__name__ not in ("RealDoubleElement", "ComplexDoubleElement") for a in args):
+                size = max(abs(v.real), abs(v.imag))
+                if not _NORMAL_MIN < size < _INF and not _rr_special_exact(name, size, fl):
+                    raise NotImplementedError("%s(%s): the value in CC, past the double range, is not available in sagebrush yet"
+                                              % (name, ", ".join(map(str, args))))
             if v is _UnsignedInfinity:
                 return Expression("cu")
             if v is not None:
