@@ -19,6 +19,8 @@ function decide(): boolean {
 
 const on = decide();
 document.body.classList.toggle("ui-next", on);
+// (and `ui-classic` when off: what only the classic page shows waits for this, so it never flashes in the next UI)
+document.body.classList.toggle("ui-classic", !on);
 
 /** Whether the next UI is on in this page (decided once, as the page loads). */
 export const uiNext = (): boolean => on;

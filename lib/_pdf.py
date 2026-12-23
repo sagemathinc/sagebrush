@@ -5,7 +5,7 @@ import math
 import re
 from xml.etree.ElementTree import fromstring
 
-from _graphics import CSS_COLORS, rgb_bytes
+from _graphics import CSS_COLORS, rgb_bytes, _BASELINES, unshift_text
 
 
 def _num(v):
@@ -268,8 +268,7 @@ def draw_bars(svg):
         e = fromstring(text)
         size = float(e.get("font-size", sizes[-1]))
         _, width, bars = _layout(e, size, _measure)
-        # (the baselines in Arial: half its x-height, half its ascent less descent, its hanging one)
-        x, y = _origin(e, size, width, {"middle": 0.26, "central": 0.35, "hanging": 0.72})
+        x, y = _origin(e, size, width, {k: float(v[:-2]) for k, v in _BASELINES.items()})
         d = "".join("M%s %sh%sv%sh-%sz" % tuple(map(_num, (x + dx, y - top, w, h, w))) for dx, top, w, h in bars)
         # The bars are painted and turned as the label is. (Their own
         # text-decoration draws nothing: the PNG module, whose font is
@@ -364,7 +363,7 @@ def _drawing(svg, transparent):
 
 def figure_pdf(svg, transparent=False):
     """Render a figure at 100 SVG units per inch and 72 PDF points per inch."""
-    root = fromstring(svg)
+    root = fromstring(unshift_text(svg))
     w, h = (float(root.get(k)) * 0.72 for k in ("width", "height"))
     if w <= 0 or h <= 0:
         raise ValueError("PDF needs a positive figure size")

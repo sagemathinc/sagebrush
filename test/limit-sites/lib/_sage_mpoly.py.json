@@ -55,6 +55,14 @@
   "class": "none",
   "owner": "multivariate polynomials"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (its points could not be compared) is not available in sagebrush yet\" % (ring,)) from None #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (the generators of its points could not be isolated) is not available in sagebrush yet\" % (ring,)) from None #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
@@ -110,6 +118,14 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: NotImplementedError: groebner_fan is not implemented in sagebrush #0": {
+  "class": "none",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: raise NotImplementedError(\"groebner_fan is not implemented in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
@@ -125,10 +141,19 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: NotImplementedError: variety order for tied number field factors is not implemented #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Expected output of the tied factor example."
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: NotImplementedError: variety with nonrational algebraic coefficients is not implemented #0": {
   "class": "none",
   "owner": "ideals/varieties",
   "reason": "Expected output of the example for nonrational coefficients."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety over %s from %s is not available\" % (target, L._base)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonrational algebraic coefficients is not implemented\") #0": {
   "class": "coverage",
@@ -175,6 +200,11 @@
   "class": "coverage",
   "owner": "multivariate polynomials"
  },
+ "lib/_sage_mpoly.py :: _lex_shape :: if not d or d > _VARIETY_MAX_POINTS: #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Selects the general representation when the lex shortcut cannot bound the point count."
+ },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -184,6 +214,11 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
+ },
+ "lib/_sage_mpoly.py :: _roots_in :: raise NotImplementedError(\"variety order for tied number field factors is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "Tied number field factors require a factorization order the solver cannot reproduce."
  },
  "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
   "class": "none",

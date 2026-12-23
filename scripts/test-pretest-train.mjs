@@ -139,7 +139,9 @@ const git = (cwd, ...args) => {
       ["SIGINT", "", (c, s) => s === "SIGINT", "a Ctrl-C (SIGINT) ends the process by it"],
       ["SIGTERM", "", (c, s) => s === "SIGTERM", "a SIGTERM ends the process by it"],
       ["SIGTERM", `process.on("SIGTERM", () => { console.log("own"); setTimeout(() => process.exit(7), 100); });`, (c, s, out) => c === 7 && /own/.test(out), "a SIGTERM the process listens for itself is left to it"],
-      [null, `setTimeout(() => process.exit(3), 300);`, (c) => c === 3, "process.exit()"],
+      // (the exit too only once the helper's pid is there, not after a time: 300 ms after its start a loaded machine's fake
+      //  git hadn't written it yet, and the row saw pid 0 (run 51254383135))
+      [null, `const { existsSync } = await import("node:fs"); setInterval(() => { if (existsSync(${JSON.stringify(kid)})) process.exit(3); }, 20);`, (c) => c === 3, "process.exit()"],
     ];
     process.env.FAKE_LS = "tree";
     for (const [sig, extra, ended_, what] of ending) {
