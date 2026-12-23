@@ -135,6 +135,9 @@
   #landing .start button { font-size: 15px; padding: 8px 16px; }
   #landing footer { padding: 18px 0 0; }
   /* (a notebook another tab is editing: read-only here, and why: web/notebook/journal.js's writer lock) */
+  #copybar { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); }
+  #copybar[hidden] { display: none; }
+  #copybar span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
   #writerbar, #octave-refused { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
   #nbname { field-sizing: content; font: 600 16px system-ui, sans-serif; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; min-width: 8em; max-width: 100%; }
   #nbname:hover, #nbname:focus { border-color: var(--line); background: var(--cell); }
@@ -511,7 +514,7 @@
     @page { margin: 14mm 12mm; }
     body { background: #fff; font-size: 13px; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    header, footer, .bar, #nbline, #files, .about, #console, .menu, #announce { display: none !important; }
+    header, footer, .bar, #copybar, #nbline, #files, .about, #console, .menu, #announce { display: none !important; }
     /* (the workspace's file browser, the side panel and their buttons: the page, not the app around it) */
     #wssidebar, #hostfiles, #sbside, #wsfilesbtn, #sidebtn, #sbcorner { display: none !important; }
     body.wsfiles { padding-left: 0 !important; }
@@ -624,6 +627,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 </section>
 <main>
   <div id="writerbar" role="status" hidden></div>
+  <div id="copybar" role="status" hidden><span></span><button type="button">OK</button></div>
   <div id="octave-refused" role="alert" hidden></div>
   <!-- one row: what you do most on the left (one of Run all / Stop shows, by
        whether cells are running); settings and menus on the right -->
@@ -903,7 +907,7 @@ import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSe
 onHistoryRefused((m) => showBusyNotice(m));
 import { createJournal, fmtEstimate } from "./replay-page.js";
 import { exact } from "./shell/exact.ts";
-import { toIpynb, toScript, scriptFile, fromFile, pyMode, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
+import { toIpynb, toScript, scriptFile, fromFile, isNotebookText, pyMode, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
 // (the MyST reader: given to convertCopy, which the board page shares without it)
 import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
@@ -1628,7 +1632,10 @@ function writeDisk(home, name, data, may = () => true) {
   home.order = home.order.then(async () => {
     while (home.saving) await home.saving.catch(() => {});
     const f = home.file;
-    if (f) diskTurn(diskKey(f, name), () => (may() ? hostFile(f).write(name, data) : undefined)).catch((e) => { console.warn(e); statusEl.textContent = `${name} couldn't be written beside ${f.name}: ${e?.message ?? e}`; });
+    if (!f) return;
+    // (a content: address, a notebook saved from a phone's dialog, has no folder to write into)
+    if (isContent(f)) { if (may()) statusEl.textContent = `${name} isn't written beside ${f.name}: the app has no access to its folder`; return; }
+    diskTurn(diskKey(f, name), () => (may() ? hostFile(f).write(name, data) : undefined)).catch((e) => { console.warn(e); statusEl.textContent = `${name} couldn't be written beside ${f.name}: ${e?.message ?? e}`; });
   });
 }
 // The notebook is reactive (design/reactive-notebook.md).  ?reactive=0 in
@@ -2124,6 +2131,7 @@ const handover = writerHandover({
   // made as a revert is, a change made here, saved and recorded)
   shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
   replaceDoc: (doc) => nb.replace(doc, { stored: true }),
+  takeBack: (was, wrote) => nb.takeBack(was, wrote),
 });
 // Images in this notebook's Markdown cells (#1872): saved in the workspace under /Attachments/nb-<its ref>, by the
 // person's own exclusive create; only a workspace notebook has a place for them. Read back from the workspace to be
@@ -3047,6 +3055,7 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   }
   showName(doc.name);
   nameHold = null;
+  if ($("#copybar").dataset.id !== id) $("#copybar").hidden = true; // (another notebook's: sayCopy)
   showWriter(store, id);
   showMode(nb.mode);
   $("#ttrepro").checked = nb.meta.reproducible !== false;
@@ -3445,7 +3454,17 @@ const splitPath = (p) => { const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf(
 // fs plugin, by path.
 // (a path (a phone's), a grant the app made (the desktop's), or either of these already made: never a path taken for a
 // grant, as String(undefined) is no grant but reads as one)
-const asDiskFile = (o) => (typeof o === "string" ? { path: o, ...splitPath(o) } : o.grant ? { grant: String(o.grant), path: String(o.path), name: String(o.name) } : asDiskFile(String(o.path)));
+const asDiskFile = (o) => (typeof o === "string" ? { path: o, ...splitPath(o) } : o.grant ? { grant: String(o.grant), path: String(o.path), name: String(o.name) } : { ...asDiskFile(String(o.path)), ...(o.name ? { name: String(o.name) } : {}) });
+// (Android's picker gives a content: address, whose last part need not be the file's name (…/document/42): the name is
+// asked of the app holding the file. Nothing is beside such a file: its address has no folder)
+const isContent = (f) => /^content:/i.test(f.path);
+const unnamed = (o) => { const f = asDiskFile(o); return !f.grant && isContent(f) && !o.name; };
+async function contentName(f) {
+  let name = "";
+  try { name = String((await TAURI.path.basename(f.path)) ?? ""); } catch {}
+  if (!name) try { name = decodeURIComponent(f.name); } catch { name = f.name; }
+  return name.split(/[\\/]/).pop() || f.name;
+}
 const hostFile = (f) => (f.grant ? {
   readText: () => TAURI.core.invoke("file_read_text", { grant: f.grant }),
   writeText: (text) => TAURI.core.invoke("file_write_text", { grant: f.grant, text }),
@@ -3464,8 +3483,10 @@ async function bindDiskFile(o, doc = null) {
   try {
   let hold = null;
   try {
-    const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
-    const store = new TextFileStore(name, () => io.readText(), (text) => io.writeText(text), name, (job) => diskTurn(diskKey(f), job));
+    const f = asDiskFile(o), { path } = f, io = hostFile(f);
+    // (what is written there is a notebook, whatever the file is called: read again as one)
+    const nbFile = () => (/\.ipynb$/i.test(f.name) ? f.name : f.name + ".ipynb");
+    const store = new TextFileStore(nbFile(), () => io.readText(), (text) => io.writeText(text), f.name, (job) => diskTurn(diskKey(f), job));
     store.disk = f;
     store.saveKey = "file:" + diskKey(f); // (a new store each time the file is opened: its saves still in one order)
     if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave();
@@ -3474,13 +3495,17 @@ async function bindDiskFile(o, doc = null) {
       // (the notebook shown keeps its own store until the file is written and opened: a write refused loses nothing)
       // (what is shown now is what is written, whatever is opened while the file's earlier saves finish; and it is
       // read-only, its title too, until the file is open or another notebook is: nothing typed meanwhile would be in it)
-      const shown = { ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") };
+      const shown = nb.snapshot();
       saveAsHold?.(); // (an earlier Save As's, still waiting: it only writes its file; the last one asked for is opened)
       const home = current.kind === "browser" ? diskHome : null, k = kernel, asked = ++opensAsked, was = nbName.readOnly;
       nb.lockEdits(true);
       nbName.readOnly = true;
       hold = saveAsHold = () => { if (saveAsHold === hold) saveAsHold = null; if (!hold) return; hold = null; nbName.readOnly = was; nb.lockEdits(false); };
-      const written = nb.replaceStored(store, () => store.save(shown));
+      const save = () => { shown.name = f.name.replace(/\.ipynb$/i, ""); return store.save(shown); };
+      // (a content: address's name is asked only now, as part of the write: it may take a while to come, and what is shown
+      // then can be another notebook)
+      const named = (name) => { f.name = store.label = name; store.name = nbFile(); };
+      const written = nb.replaceStored(store, unnamed(o) ? () => contentName(f).then(named).then(save) : save);
       // (a cell of a notebook kept in the browser, asked for before this is answered, writes beside the file from here
       // on; one asked for later, there, in the browser)
       if (home) {
@@ -3494,12 +3519,12 @@ async function bindDiskFile(o, doc = null) {
       }
       await written;
       // (another notebook opened, or saved as another file, meanwhile stays on screen, its typing undisturbed: the file is written, and said)
-      const said = () => { statusEl.textContent = `saved as ${name}`; };
+      const said = () => { statusEl.textContent = `saved as ${f.name}`; };
       if (asked !== opensAsked) return said();
       try { await open(store, "file:" + path, "file", null, { attach: attachSeq, current: () => asked === opensAsked }); }
       catch (e) { if (e?.navWon) return said(); throw e; }
     } else await open(store, "file:" + path, "file");
-    try { await TAURI.window.getCurrentWindow().setTitle(name + " — Sagebrush"); } catch {}
+    try { await TAURI.window.getCurrentWindow().setTitle(f.name + " — Sagebrush"); } catch {}
   } finally {
     hold?.();
   }
@@ -3507,16 +3532,37 @@ async function bindDiskFile(o, doc = null) {
     end();
   }
 }
+// (said in a bar that stays until it is closed or another notebook is shown: a phone's status line has room for a word or
+// two, and the interpreter's "ready" soon takes its place)
+const copyBar = $("#copybar");
+copyBar.querySelector("button").onclick = () => { copyBar.hidden = true; };
+function sayCopy(name) {
+  copyBar.querySelector("span").textContent = `This is a copy of ${name}. Changes are saved in the app, not in that file. To save to a file, use File → Save as….`;
+  copyBar.dataset.id = current.id;
+  copyBar.hidden = false;
+}
 async function openDiskFile(o) {
-  const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
+  const { path } = asDiskFile(o);
   try {
+    const f = asDiskFile(o), io = hostFile(f);
+    if (unnamed(o)) f.name = await contentName(f);
+    const { name } = f;
     nb.flush();
-    if (/\.ipynb$/i.test(name)) await bindDiskFile(f);
-    else await openDocument(fromFile(name, await io.readText(), fileMode(name)), false, "person");
+    // (a picked content: address may be read, and as a rule not written (Android's ACTION_GET_CONTENT): a notebook tied
+    // to it could never be saved, so it opens as a copy kept here, as any other file does)
+    const isNb = /\.ipynb$/i.test(name), copied = isContent(f);
+    if (isNb && !copied) await bindDiskFile(f);
+    else {
+      // (saved here as that file, its last saves may be under way: read once they are done)
+      if (copied) await nb.settled("file:" + diskKey(f));
+      const text = await io.readText();
+      await openDocument(fromFile(copied && !isNb && isNotebookText(text) ? name + ".ipynb" : name, text, fileMode(name)), false, "person");
+      if (copied) sayCopy(name);
+    }
     // the folder's files (not hidden; up to 64 MB each, 256 MB in all) for Python
     diskFiles = [];
     let total = 0;
-    for (const e of await io.list()) {
+    for (const e of copied ? [] : await io.list()) {
       if (e.name.startsWith(".") || e.name === name) continue;
       const size = e.size;
       if (size > 64e6 || total + size > 256e6) continue;
@@ -6852,7 +6898,10 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
       void Promise.race([Promise.all([dropEntryNotebook(), draftsGone]), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path, how) => open(store, "cocalc:" + path, "cocalc", null, how?.reopen ? { attach: attachSeq, current: () => entryShown(path) } : null),
-      shown: (path) => entryShown(path), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
+      shown: (path) => entryShown(path),
+      // (with none open yet, what was typed or run on the empty page counts as one)
+      other: (path) => (current.id !== null ? !entryShown(path) : nb.snapshot().cells.some((c) => c.code?.trim() || c.outputs?.length)),
+      root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (with ENTRY_WRITES on: the notebook whose edits and runs reach the store; the dialog and offers go by the bar)
       notebook: nb, historyAfter: ttBtn,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
