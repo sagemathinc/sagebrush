@@ -2,7 +2,7 @@
 sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
 QuadraticForm, ...), kept out of the eagerly loaded prelude."""
 
-from sage_all import (GAPError, Integer, QQ, RR, SR, ZZ, _Fraction, _Polynomial, _QQ, _c_long, _math, _q, _real_kind, _symbolic, binomial, crt, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x)
+from sage_all import (ComplexField, Factorization, GAPError, Integer, QQ, RR, SR, ZZ, _Fraction, _Polynomial, _QQ, _c_long, _complex_kind, _inexact, _math, _q, _real_kind, _symbolic, _xgcd_int, binomial, crt, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prime_range, prod, sign, sum, valuation, x)
 
 def is_pseudoprime(n):
     """Whether n passes the probable prime test.
@@ -719,3 +719,98 @@ class QuadraticForm:
                     raise TypeError("no canonical coercion from %s to %s" % (parent(a), self._ring))
         v = [self._ring(a) for a in v]
         return sum(c*v[i]*v[j] for (i, j), c in self._coeffs.items())
+
+
+def _factor_limit(n, limit):
+    """factor(n, limit=L): the primes up to L with their powers, and the cofactor left whole
+    (factor(98, limit=2) is 2 * 49)."""
+    if limit <= 0:
+        raise ValueError("bound must be positive")
+    rest, out = abs(n), []
+    limit = max(limit, 5)  # (2, 3 and 5 are always tried, as Sage: factor(35, limit=2) is 5 * 7)
+    small = min(limit, 1 << 20)
+    for p in prime_range(min(small, _math.isqrt(rest)) + 1):
+        if p * p > rest:
+            break
+        e = 0
+        while rest % p == 0:
+            rest //= p
+            e += 1
+        if e:
+            out.append((p, e))
+    if limit > small and rest > small * small and not is_prime(rest):
+        # (a limit past 2^20: the primes up to it, from the full factorization of what is left)
+        F, rest = factor(rest), 1
+        for p, e in F:
+            if p <= limit:
+                out.append((p, e))
+            else:
+                rest *= p ** e
+    # (the cofactor, or the last prime)
+    return Factorization(out + ([(rest, 1)] if rest > 1 else []), -1 if n < 0 else 1)
+
+
+def _inexact_field(args):
+    """The real or complex field where numbers meet, as Sage's coercion finds it: the coarsest of their
+    fields, the first of several (RealField(3) with RDF, RR(6) with RDF(9)), and complex when one of them
+    is.  Integers, rationals, algebraic numbers and constants go into it; nothing else does."""
+    from _sage_rdf import RDF, CDF
+    fields, cx = [], False
+    for a in args:
+        kind = _real_kind(a)
+        if kind is not None:
+            fields.append((RDF if kind in ("float", "rdf") else parent(a), 1))
+        elif _complex_kind(a):
+            cx = True
+            fields.append((CDF if type(a) is complex or type(a).__name__ == "ComplexDoubleElement" else parent(a), 0))
+        elif type(a).__name__ == "AlgebraicNumber":
+            cx = True
+        elif not isinstance(a, (int, _Fraction)) and type(a).__name__ not in ("AlgebraicReal", "Expression"):
+            other = next(b for b in args if _inexact(b))
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (parent(other), parent(a)))
+    # (a complex field before a real one of its precision: RR(6) with CDF(3) is in CDF)
+    K, real = min(fields, key=lambda t: (int(t[0].precision()), t[1]))
+    if cx and real:
+        K = CDF if K is RDF else ComplexField(int(K.precision()))
+    return K
+
+
+def _inexact_fold(args, op):
+    K = _inexact_field(args)
+    args = [K(a) for a in args]
+    r = args[0] if len(args) > 1 else op(args[0], args[0])
+    for a in args[1:]:
+        r = op(r, a)
+    return r
+
+
+def _integral_reals(a, b):
+    """The integers a and b are, in the real field where they meet, or None."""
+    if _complex_kind(a) or not (a - a == 0 and b - b == 0 and a == a.floor() and b == b.floor()):
+        return None
+    return int(a.floor()), int(b.floor())
+
+
+def _xgcd_field(K, a, b):
+    """xgcd in a field: the unit 1 = (1/a)*a, or (1/b)*b when a is 0."""
+    if a != 0:
+        return K(1), 1 / a, K(0)
+    return (K(1), K(0), 1 / b) if b != 0 else (K(0), K(0), K(0))
+
+
+def _xgcd_inexact(a, b):
+    """xgcd in a real or complex field, as Sage's: real integers have the integers' xgcd (gcd(-2.0, 4.0)
+    is 2.0); otherwise the field's."""
+    K = _inexact_field((a, b))
+    a, b = K(a), K(b)
+    z = _integral_reals(a, b)
+    return _xgcd_field(K, a, b) if z is None else tuple(K(t) for t in _xgcd_int(*z))
+
+
+def _lcm_inexact(a, b):
+    K = _inexact_field((a, b))
+    a, b = K(a), K(b)
+    z = _integral_reals(a, b)
+    if z is not None:
+        return K(_math.lcm(*z))
+    return K(0) if a == 0 or b == 0 else K(1)

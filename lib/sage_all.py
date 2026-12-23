@@ -3214,6 +3214,7 @@ def factor(n, proof=None, **kwds):
                 raise ValueError("trial division will always be used when limit is provided")
             if isinstance(limit, str):
                 raise TypeError("an integer is required")
+            from _sage_nt_more import _factor_limit
             return _factor_limit(int(n), int(limit))  # (7/2 is 3, as Sage's)
         if algorithm not in (None, "pari", "flint", "kash", "magma", "qsieve", "ecm"):
             raise ValueError("algorithm is not known")
@@ -3255,35 +3256,6 @@ def factor(n, proof=None, **kwds):
         if not is_prime(p, proof=proof):
             raise RuntimeError("factor: %d was reported prime but is composite" % p)
     return Factorization(sorted(out.items()), unit)
-
-
-def _factor_limit(n, limit):
-    """factor(n, limit=L): the primes up to L with their powers, and the cofactor left whole
-    (factor(98, limit=2) is 2 * 49)."""
-    if limit <= 0:
-        raise ValueError("bound must be positive")
-    rest, out = abs(n), []
-    limit = max(limit, 5)  # (2, 3 and 5 are always tried, as Sage: factor(35, limit=2) is 5 * 7)
-    small = min(limit, 1 << 20)
-    for p in prime_range(min(small, _math.isqrt(rest)) + 1):
-        if p * p > rest:
-            break
-        e = 0
-        while rest % p == 0:
-            rest //= p
-            e += 1
-        if e:
-            out.append((p, e))
-    if limit > small and rest > small * small and not is_prime(rest):
-        # (a limit past 2^20: the primes up to it, from the full factorization of what is left)
-        F, rest = factor(rest), 1
-        for p, e in F:
-            if p <= limit:
-                out.append((p, e))
-            else:
-                rest *= p ** e
-    # (the cofactor, or the last prime)
-    return Factorization(out + ([(rest, 1)] if rest > 1 else []), -1 if n < 0 else 1)
 
 
 def divisors(n):
@@ -3578,6 +3550,7 @@ def gcd(*args):
         args = tuple(args[0])
     ints = all(isinstance(a, int) for a in args)  # (the common case, before the others' tests)
     if not ints and any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
+        from _sage_nt_more import _inexact_fold, _xgcd_inexact
         return _inexact_fold(args, lambda a, b: _xgcd_inexact(a, b)[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
@@ -3613,6 +3586,7 @@ def lcm(*args):
         args = tuple(args[0])
     ints = all(isinstance(a, int) for a in args)
     if not ints and any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
+        from _sage_nt_more import _inexact_fold, _lcm_inexact
         return _inexact_fold(args, _lcm_inexact)
     if any(_poly_like(a) for a in args):
         r = args[0]
@@ -3751,9 +3725,11 @@ def xgcd(a, b=None):
     if _poly_like(a) or _poly_like(b):
         return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
     if _inexact(a) or _inexact(b):
+        from _sage_nt_more import _xgcd_inexact
         return _xgcd_inexact(a, b)
     if _ff_element(a) or _ff_element(b):
         K = parent(a + b)
+        from _sage_nt_more import _xgcd_field
         return _xgcd_field(K, K(a), K(b))
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
@@ -3782,72 +3758,6 @@ def _ff_element(x):
     """Whether x is an element of a finite field."""
     n = type(x).__name__
     return n == "FiniteFieldElement" or n.startswith("IntegerMod") and getattr(x.parent(), "_is_gf", False)
-
-
-def _inexact_field(args):
-    """The real or complex field where numbers meet, as Sage's coercion finds it: the coarsest of their
-    fields, the first of several (RealField(3) with RDF, RR(6) with RDF(9)), and complex when one of them
-    is.  Integers, rationals, algebraic numbers and constants go into it; nothing else does."""
-    from _sage_rdf import RDF, CDF
-    fields, cx = [], False
-    for a in args:
-        kind = _real_kind(a)
-        if kind is not None:
-            fields.append((RDF if kind in ("float", "rdf") else parent(a), 1))
-        elif _complex_kind(a):
-            cx = True
-            fields.append((CDF if type(a) is complex or type(a).__name__ == "ComplexDoubleElement" else parent(a), 0))
-        elif type(a).__name__ == "AlgebraicNumber":
-            cx = True
-        elif not isinstance(a, (int, _Fraction)) and type(a).__name__ not in ("AlgebraicReal", "Expression"):
-            other = next(b for b in args if _inexact(b))
-            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (parent(other), parent(a)))
-    # (a complex field before a real one of its precision: RR(6) with CDF(3) is in CDF)
-    K, real = min(fields, key=lambda t: (int(t[0].precision()), t[1]))
-    if cx and real:
-        K = CDF if K is RDF else ComplexField(int(K.precision()))
-    return K
-
-
-def _inexact_fold(args, op):
-    K = _inexact_field(args)
-    args = [K(a) for a in args]
-    r = args[0] if len(args) > 1 else op(args[0], args[0])
-    for a in args[1:]:
-        r = op(r, a)
-    return r
-
-
-def _integral_reals(a, b):
-    """The integers a and b are, in the real field where they meet, or None."""
-    if _complex_kind(a) or not (a - a == 0 and b - b == 0 and a == a.floor() and b == b.floor()):
-        return None
-    return int(a.floor()), int(b.floor())
-
-
-def _xgcd_field(K, a, b):
-    """xgcd in a field: the unit 1 = (1/a)*a, or (1/b)*b when a is 0."""
-    if a != 0:
-        return K(1), 1 / a, K(0)
-    return (K(1), K(0), 1 / b) if b != 0 else (K(0), K(0), K(0))
-
-
-def _xgcd_inexact(a, b):
-    """xgcd in a real or complex field, as Sage's: real integers have the integers' xgcd (gcd(-2.0, 4.0)
-    is 2.0); otherwise the field's."""
-    K = _inexact_field((a, b))
-    a, b = K(a), K(b)
-    z = _integral_reals(a, b)
-    return _xgcd_field(K, a, b) if z is None else tuple(K(t) for t in _xgcd_int(*z))
-
-
-def _lcm_inexact(a, b):
-    K = _inexact_field((a, b))
-    a, b = K(a), K(b)
-    z = _integral_reals(a, b)
-    if z is not None:
-        return K(_math.lcm(*z))
-    return K(0) if a == 0 or b == 0 else K(1)
 
 
 _DL_MUL_NAMES = ("multiplication", "times", "product", "*")
