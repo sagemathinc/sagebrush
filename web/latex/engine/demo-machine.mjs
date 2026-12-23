@@ -148,6 +148,8 @@ const ROW_RULES = new Set(["hline", "toprule", "midrule", "bottomrule"]);
 const AMSMATH = ["amsmath", "mathtools", "empheq"].map((n) => ["pkg", n]).concat(["amsart", "amsbook", "amsproc", "beamer", "acmart"].map((n) => ["cls", n]));
 // (an event that shows nothing: a space, a source line's start)
 const blank = (e) => e === SPACE_TOK || e?.k === "pos";
+// (a group that is part of a formula and ends with it at the latest: the formula, \left...\right, and \bgroup in it)
+const inFormula = (g) => g !== undefined && (g.kind === "math" || g.kind === "left" || g.let === true);
 const PAR_COMMANDS = new Map([["parbox", 1]]);
 const AT_TOK = mkChar(CAT.OTHER, 64), OPEN_TOK = mkChar(CAT.OTHER, 91), CLOSE_TOK = mkChar(CAT.OTHER, 93);
 const CELL_ENVS = new Set(["tabular", "tabular*", "tabularx", "tabulary", "longtable", "array", "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "cases",
@@ -168,7 +170,7 @@ export class Machine extends CoreMachine {
     this.rendererReg = (n) => { for (const c of RENDER_OWNED) if (!SECTIONS.has(c) && this.counterReg(c) === n) return true; return false; };
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.mathToks = new Map([["(", "open"], ["[", "open"], [")", "close"], ["]", "close"], ["par", "close"],
-      ["centering", "lines"], ["raggedright", "lines"], ["raggedleft", "lines"], ["Centering", "lines"], ["RaggedRight", "lines"], ["RaggedLeft", "lines"], ["arraybackslash", "rows"]].map(([n, k]) => [this.csTok(n), k]));
+      ["centering", "lines"], ["raggedright", "lines"], ["raggedleft", "lines"], ["Centering", "lines"], ["RaggedRight", "lines"], ["RaggedLeft", "lines"], ["arraybackslash", "rows"], ["left", "left"], ["right", "right"], ["middle", "middle"]].map(([n, k]) => [this.csTok(n), k]));
     this.installDemoPrimitives();
   }
   // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
@@ -194,7 +196,7 @@ export class Machine extends CoreMachine {
   //  \substack's or a \shortstack's row, whose braces are the group here. \centering and the like make \\ a line of the
   //  cell's own text, to the cell's end or \arraybackslash)
   cellOf(t) {
-    let n = this.groups.length - 1; while (this.groups[n]?.kind === "math") n--;   // (an unclosed formula ends with its cell)
+    let n = this.groups.length - 1; while (inFormula(this.groups[n])) n--;   // (an unclosed formula ends with its cell)
     const g = this.groups[n], nm = isCs(t) ? this.intern.name(t) : null;
     if (g?.kind !== "cell" && g?.kind !== "brace") return null;
     if (nm !== null ? !CELL_ENDS.has(nm) : catOf(t) !== CAT.ALIGN && !(g.env === "CD" && t === AT_TOK)) return null;
@@ -206,7 +208,7 @@ export class Machine extends CoreMachine {
   reopen(g, next = false) {
     const after = next ? [] : g.after; if (!next) g.after = [];
     if (g.kind === "brace") { this.endGroup("brace", true); super.beginGroup("brace"); } else { this.endGroup(g.kind); this.beginGroup(g.kind); }
-    const h = this.groups[this.groups.length - 1]; h.at = g.at; h.env = g.env; h.again = !next;
+    const h = this.top(); h.at = g.at; h.env = g.env; h.again = !next;
     return after;
   }
   // (what stands before the braces g, its place, and how many of its arguments are between; looked for only so far back)
@@ -223,7 +225,7 @@ export class Machine extends CoreMachine {
     return { e: null, i: -1, n };
   }
   // (whether the braces g are the argument that counts of one of these commands, {name: how many arguments come before it})
-  argOwner(g, names) { const { e, n } = this.argsBefore(g); return typeof e === "number" && isCs(e) && names.get(this.intern.name(e)) === n; }
+  argOwner(g, names) { const { e, n } = this.argsBefore(g); return names.get(this.nameOf(e)) === n; }
   // (text on one line, \mbox's or an l, c or r column's: $$ there is an empty formula, not a display)
   oneLine() {
     for (let k = this.groups.length - 1; k >= 0; k--) {
@@ -241,13 +243,13 @@ export class Machine extends CoreMachine {
   // (nothing in this row yet: spaces, rules and the row end's own [length] since the one before)
   atRowStart() {
     for (let i = this.ev.length - 1, low = Math.max(0, i - 60); i >= low; i--) {
-      const e = this.ev[i], nm = typeof e === "number" && isCs(e) ? this.intern.name(e) : null;
+      const e = this.ev[i], nm = this.nameOf(e);
       if (nm !== null && CELL_ENDS.has(nm)) return true;
       if (blank(e) || ROW_RULES.has(nm)) continue;
       if (e !== CLOSE_TOK) return false;
       while (i > low && this.ev[i] !== OPEN_TOK) i--;
       while (blank(this.ev[i - 1])) i--;
-      const b = this.ev[i - 1]; return typeof b === "number" && isCs(b) && CELL_ENDS.has(this.intern.name(b));
+      const b = this.ev[i - 1]; return CELL_ENDS.has(this.nameOf(b));
     }
     return false;
   }
@@ -266,29 +268,42 @@ export class Machine extends CoreMachine {
     else if (this.crEnd && t !== SPACE_TOK) { this.crEnd = false; if (t === OPEN_TOK) this.emitTok(this.csTok("relax")); }   // (\cr takes no [length]: this is the cell's text)
     let math = isCs(t) ? this.mathToks.get(t) : catOf(t) === CAT.MATH ? "$" : undefined;
     if (math === "lines" || math === "rows") { let n = this.groups.length - 1; while (this.groups[n]?.kind === "math") n--; if (this.groups[n]?.kind === "cell") this.groups[n].lines = math === "lines"; math = undefined; }
+    const delim = this.delim; if (t !== SPACE_TOK) this.delim = null;
+    if (math === "left" || math === "right" || math === "middle") { this.emitTok(t); if (math === "left") this.beginGroup("left"); else this.delim = math; return; }
     // (\char`$ is the character, as \char`\$)
     if (math === "$" && this.ev[this.ev.length - 1] === mkChar(CAT.OTHER, 96) && this.ev[this.ev.length - 2] === this.csTok("char")) { t = this.csTok("$"); math = undefined; }
     if (math) this.mathTok(math, t);
     this.emitTok(t);
     if (this.mathPos === -1) this.mathPos = this.ev.length;
+    // (\right and its delimiter end the group \left began, \middle's begin another: what \aftergroup kept comes after it)
+    if (delim && t !== SPACE_TOK) { const g = this.top(); if (g?.kind === "left") { this.endGroup("left"); if (delim === "middle") this.beginGroup("left"); } }
   }
-  endMath() { while (this.groups[this.groups.length - 1]?.kind === "math") this.endGroup("math"); }
+  top() { return this.groups[this.groups.length - 1]; }
+  nameOf(e) { return typeof e === "number" && isCs(e) ? this.intern.name(e) : null; }   // (an event's command name, else null)
+  endMath() { while (inFormula(this.top())) this.endPart(); }
+  // (the last group, part of a formula, ended where the source doesn't: what an unmatched \left's \aftergroup kept is dropped)
+  endPart() {
+    const g = this.top();
+    if (g.kind === "left") g.after = [];
+    if (g.let) this.endGroup("brace", false, true); else this.endGroup(g.kind);
+  }
   // (a formula is a group: from $, $$, \( or \[ to its end; a paragraph's end ends an unclosed one. As in TeX, a $ whose
   //  next token is a $ begins a display, and the $ after a display's end belongs to that end: the group ends with it)
   mathTok(k, t) {
     const pair = this.mathPos === this.ev.length || this.mathPair, ends = this.mathPair === "end";   // (the second $ of $$)
     this.mathPos = null; this.mathPair = false;
     if (k === "$" && pair) { if (ends) this.endGroup("math"); return; }
-    const top = this.groups[this.groups.length - 1];
+    if (k === "open" && inFormula(this.top())) return;
+    while (inFormula(this.top()) && this.top().kind !== "math") this.endPart();   // (a \left without its \right)
+    const top = this.top();
     if (top?.kind === "math") {
-      if (k === "open") return;
       if (k === "$" && top.display) { if (this.nextIsDollar()) { this.mathPair = "end"; return; } this.mathPos = -1; }
       // (amsmath's \] ends an environment too: what \aftergroup kept is read, and undone, in that)
       const after = k === "close" && top.ams ? top.after.splice(0) : [];
       this.endGroup("math");
       if (after.length) { this.beginGroup("semi"); this.pushList(after.concat([this.csTok("sb@endsemi")])); }
-    } else if (k === "$" && this.nextIsDollar()) { this.mathPair = true; if (!this.oneLine()) { this.beginGroup("math"); this.groups[this.groups.length - 1].display = true; } }
-    else if (k === "$" || k === "open") { this.beginGroup("math"); if (t === this.csTok("[")) this.groups[this.groups.length - 1].ams = AMSMATH.some(([kind, name]) => this.loaded(kind, name)); }
+    } else if (k === "$" && this.nextIsDollar()) { this.mathPair = true; if (!this.oneLine()) { this.beginGroup("math"); this.top().display = true; } }
+    else if (k === "$" || k === "open") { this.beginGroup("math"); if (t === this.csTok("[")) this.top().ams = AMSMATH.some(([kind, name]) => this.loaded(kind, name)); }
   }
   // (looked at in place, never read and put back: \verb and the like after a $ read their text from the file's line)
   nextIsDollar() {
@@ -321,13 +336,21 @@ export class Machine extends CoreMachine {
     for (let k = this.groups.length - 1; k > 0 && this.groups[k].kind === "brace"; k--) {
       const g = this.groups[k], up = this.groups[k - 1], { e, i, n } = this.argsBefore(g);
       if (up.kind === "cell" && i === up.at - 1) return n === (/^tabular[*xy]/.test(up.env) ? 1 : 0);
-      if (typeof e === "number" && isCs(e) && this.intern.name(e) === "multicolumn") return n === 1;
+      if (this.nameOf(e) === "multicolumn") return n === 1;
     }
     return false;
   }
   stepChar(t) {
     const c = catOf(t);
-    if ((c === CAT.BGROUP || c === CAT.EGROUP) && this.inColumnSpec()) this.emit(this.csTok(c === CAT.BGROUP ? "bgroup" : "egroup")); else super.stepChar(t);
+    if (c !== CAT.BGROUP && c !== CAT.EGROUP) return super.stepChar(t);
+    if (this.inColumnSpec()) return this.emit(this.csTok(c === CAT.BGROUP ? "bgroup" : "egroup"));
+    if (c === CAT.EGROUP) return this.endGroup("brace", false, true);
+    super.stepChar(t);
+    // (in a formula it ends with the formula, unless it is a box's text)
+    const g = this.top(), nm = this.nameOf(this.argsBefore(g).e); let n = this.groups.length - 2;
+    while (/^(?:brace|semi|left|cell)$/.test(this.groups[n]?.kind)) n--;
+    const { kind, env } = this.groups[n] ?? {};
+    g.let = (kind === "math" || /^(?:equation\*?|displaymath|math)$/.test(env) || (CELL_ENVS.has(env) && !/^(?:tab|long)/.test(env))) && !BOX_COMMANDS.has(nm) && !/^(?:text|v)/.test(nm);
   }
   emitTok(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
@@ -446,30 +469,31 @@ export class Machine extends CoreMachine {
     this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
-  beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") { this.groups[this.groups.length - 1].at = this.ev.length; this.mark({ k: "o" }); } }
+  beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") { this.top().at = this.ev.length; this.mark({ k: "o" }); } }
   // (a } or \egroup too many, which TeX goes on without: no brace is open, or the last group is \begingroup's. In a
   //  command's argument the } is that argument's end, whatever was left open in it)
-  extraBrace() {
-    let n = this.groups.length - 1; while (this.groups[n]?.kind === "math") n--;
+  extraBrace(byName) {
+    const past = (g) => (byName ? g?.kind === "math" || g?.kind === "left" : inFormula(g));
+    let n = this.groups.length - 1, lets = 0; while (past(this.groups[n])) { if (this.groups[n].let) lets++; n--; }
     if (this.groups[n]?.kind === "brace") return false;
     // (the braces open so far, counted on from where the last call stopped)
     let b = this.openBraces; if (b?.ev !== this.ev || b.i > this.ev.length) b = this.openBraces = { ev: this.ev, i: 0, d: 0 };
     for (; b.i < this.ev.length; b.i++) { const k = this.ev[b.i]?.k; if (k === "o") b.d++; else if (k === "c") b.d--; }
-    if (b.d <= 0) return true;
+    if (b.d <= lets) return true;
     if (this.groups[n]?.kind !== "semi") return false;
     while (n >= 0 && this.groups[n].kind !== "brace") n--;
     const e = n < 0 ? null : this.ev[this.groups[n].at - 1];
-    return n >= 0 && !(typeof e === "number" && isCs(e)) && e?.k !== "c" && e !== CLOSE_TOK;
+    return n >= 0 && this.nameOf(e) === null && e?.k !== "c" && e !== CLOSE_TOK;
   }
   // (a group's end, braces, \begingroup's or an environment's: the formats it changed (markFormat) back to what they were
   //  before it, marked for the renderer, null being LaTeX's own. A formula not closed ends with the group around it)
-  endGroup(kind, row = false) {   // (row: a \substack's row, not its braces)
-    if (kind === "brace" && !row && this.inBody && this.extraBrace()) { this.d("E-EXTRA-ENDGROUP"); return; }
-    if (kind !== "math") while (this.groups[this.groups.length - 1]?.kind === "math") super.endGroup("math");
+  endGroup(kind, row = false, byName = false) {   // (row: a \substack's row, not its braces; byName: \egroup, not })
+    if (kind === "brace" && !row && this.inBody && this.extraBrace(byName)) { this.d("E-EXTRA-ENDGROUP"); return; }
+    if (kind !== "math" && kind !== "left") for (let t; (t = this.top()) && (byName ? t.kind === "math" || t.kind === "left" : inFormula(t) && !row); ) this.endPart();
     // (the last row of a \shortstack: what \aftergroup kept is read in it)
-    const g = this.groups[this.groups.length - 1];
+    const g = this.top();
     if (kind === "brace" && !row && g?.after.length && !g.again && this.argOwner(g, CELL_COMMANDS)) { this.pushList(this.reopen(g).concat([mkChar(CAT.EGROUP, 125)])); return; }
-    const changed = this.groups[this.groups.length - 1]?.saved.size > 0;
+    const changed = this.top()?.saved.size > 0;
     const before = changed && FORMAT_LIST.map((n) => this.getS("m:" + n));
     if (kind === "brace" && !row) this.mark({ k: "c" });
     super.endGroup(kind);
@@ -758,7 +782,7 @@ export class Machine extends CoreMachine {
       if (env !== "document") this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
-      if (CELL_ENVS.has(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.groups[this.groups.length - 1]; g.at = this.ev.length; g.env = env; }
+      if (CELL_ENVS.has(env) && this.getS("m:" + env) === undefined) { this.beginGroup("cell"); const g = this.top(); g.at = this.ev.length; g.env = env; }
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
@@ -804,14 +828,14 @@ export class Machine extends CoreMachine {
     // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an
     // environment's command: there, nothing)
     P.prim("sb@column", function (t) {
-      this.endMath(); const top = this.groups[this.groups.length - 1];
+      this.endMath(); const top = this.top();
       if (top?.env === "column") return;
       if (top?.kind === "sbcol") this.endGroup("sbcol");
       this.emit(t);
       if (this.groups[this.groups.length - 1]?.env === "columns") this.beginGroup("sbcol");
     });
     // a user environment's end: the end macro's output comes first, then the marker
-    P.prim("sb@endgroup", function () { this.endMath(); const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
+    P.prim("sb@endgroup", function () { this.endMath(); const g = this.top(); this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
     // the document class (the core reads and drops it)
     P.prim("documentclass", function (t) {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
@@ -1070,7 +1094,7 @@ export class Machine extends CoreMachine {
         const lvl = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 }[nm], dr = this.counterReg("secnumdepth");
         if (ctr && !star && !nonum && this.counterReg(ctr) >= 0 && (lvl === undefined || lvl <= (dr >= 0 ? this.regGet(dr) : 3))) this.stepCounterRef(ctr);
         if (ctr && nm !== "footnote") this.endMath();
-        this.beginGroup("arg"); if (nm === "caption") this.groups[this.groups.length - 1].caption = true;   // (the text is a group, as in LaTeX: what is defined in it ends with it)
+        this.beginGroup("arg"); if (nm === "caption") this.top().caption = true;   // (the text is a group, as in LaTeX: what is defined in it ends with it)
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
         this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
         this.pushList(arg.concat([this.csTok("sb@eog")]));
@@ -1079,10 +1103,10 @@ export class Machine extends CoreMachine {
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
     P.prim("sb@endsemi", function () { this.endGroup("semi"); });
     P.prim("sb@eog", function (t) {
-      this.endMath(); const g = this.groups[this.groups.length - 1];
+      this.endMath(); const g = this.top();
       if (g?.kind === "arg" && g.after.length) {
         // (a caption is in boxes of its own: what is kept again stays in it too, to a depth no document reaches)
-        const n = g.again || 0; if (n < (g.caption ? 8 : 1)) { this.pushList(this.reopen(g).concat([t])); Object.assign(this.groups[this.groups.length - 1], { again: n + 1, caption: g.caption }); return; }
+        const n = g.again || 0; if (n < (g.caption ? 8 : 1)) { this.pushList(this.reopen(g).concat([t])); Object.assign(this.top(), { again: n + 1, caption: g.caption }); return; }
         if (g.caption) g.after = [];
       }
       this.mark({ k: "eot" }); this.endGroup("arg"); });
