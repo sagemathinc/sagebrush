@@ -33,7 +33,8 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
            "DegenerateDataWarning", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
-           "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr"]
+           "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr",
+           "gaussian_kde"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -2494,6 +2495,314 @@ class _NotYet:
 levy_stable = _NotYet("levy_stable")
 genextreme = _NotYet("genextreme")
 genpareto = _NotYet("genpareto")
+
+
+# ------------------------------------------------------------------ Gaussian kernel density estimation
+# Adapted from SciPy 1.18.1, scipy/stats/_kde.py and _stats.pyx (see NOTICE.md).
+
+def _kde_cov(dataset, weights):
+    # np.cov(rowvar=True, bias=False, aweights=weights). Even uniform weights
+    # take this path, including its rounding before bandwidth scaling.
+    if np.any(weights < 0):
+        raise ValueError("aweights cannot be negative")
+    x = np.asarray(dataset, dtype=complex if np.iscomplexobj(dataset) else float)
+    w = np.sum(weights)
+    # np.cov copies the observations in memory order. When observations
+    # occupy contiguous columns, average reduces the slow axis in order.
+    if len(dataset) > 1 and abs(dataset.strides[0]) < abs(dataset.strides[1]):
+        avg = np.sum(np.ascontiguousarray(x.T * weights[:, None]), axis=0) / w
+    else:
+        avg = np.sum(x * weights, axis=1) / w
+    x = x - avg[:, None]
+    fact = w - np.sum(weights * weights) / w
+    if fact <= 0:
+        fact = np.float64(0)
+    from _nplinalg import mvn_dot
+    y = x * weights
+    if np.iscomplexobj(x):
+        # x @ y.conj().T, with separate real and imaginary products.
+        real = mvn_dot(x.real, y.real) + mvn_dot(x.imag, y.imag)
+        imag = mvn_dot(x.imag, y.real) - mvn_dot(x.real, y.imag)
+        return (real + 1j * imag) * (1.0 / fact)
+    return mvn_dot(x, y) * (1.0 / fact)
+
+
+def _kde_cholesky(cov):
+    if not np.all(np.isfinite(cov)):
+        raise ValueError("array must not contain infs or NaNs")
+    if not np.iscomplexobj(cov):
+        import _nplinalg
+        return _nplinalg.mvn_cholesky(cov)
+    # Hermitian factorization precedes the real cast of the scaled factor.
+    cho = np.zeros_like(cov)
+    for j in range(len(cov)):
+        prev = cho[j, :j].conj()
+        pivot = (cov[j, j] - np.dot(cho[j, :j], prev)).real
+        if pivot <= 0:
+            raise np.linalg.LinAlgError("Matrix is not positive definite")
+        cho[j, j] = np.sqrt(pivot)
+        if j + 1 < len(cov):
+            column = cov[j+1:, j]
+            if j:
+                column = column - cho[j+1:, :j] @ prev
+            cho[j+1:, j] = column * (1.0 / cho[j, j].real)
+    return cho
+
+
+def _kde_solve(cho, x):
+    # Forward substitution on all columns together.
+    if not np.all(np.isfinite(x)) or not np.all(np.isfinite(cho)):
+        raise ValueError("array must not contain infs or NaNs")
+    import _nplinalg
+    y = np.array(x, dtype=float)
+    n = len(cho)
+    for i in range(n):
+        if cho[i, i] == 0:
+            raise np.linalg.LinAlgError("singular matrix: resolution failed at diagonal %d" % i)
+    # TRTRS uses a vector solve for one RHS. For multiple RHS the
+    # Haswell TRSM kernel solves blocks of four rows, then two and one,
+    # multiplying by reciprocals. The distinction matters before centring
+    # the whitened observations and points at large offsets.
+    if y.shape[1] == 1:
+        for i in range(n):
+            if i:
+                y[i] -= _nplinalg.mvn_dot(cho[i:i+1, :i], y[:i].T)[0]
+            y[i] /= cho[i, i]
+    else:
+        start = 0
+        while start < n:
+            end = start + (4 if n - start >= 4 else 2 if n - start >= 2 else 1)
+            if start:
+                y[start:end] -= _nplinalg.mvn_dot(y[:start].T, cho[start:end, :start]).T
+            for i in range(start, end):
+                for j in range(start, i):
+                    y[i] -= cho[i, j] * y[j]
+                y[i] *= 1.0 / cho[i, i]
+            start = end
+    return y
+
+
+class gaussian_kde:
+    """Gaussian kernel density estimate. Each column of dataset is one observation."""
+
+    def __init__(self, dataset, bw_method=None, weights=None):
+        self.dataset = np.atleast_2d(np.asarray(dataset))
+        if self.dataset.size <= 1:
+            raise ValueError("`dataset` input should have multiple elements.")
+        self.d, self.n = self.dataset.shape
+        if weights is None:
+            self._weights = np.ones(self.n) / self.n
+        else:
+            self._weights = np.atleast_1d(weights).astype(float)
+            self._weights /= np.sum(self._weights)
+            if self.weights.ndim != 1:
+                raise ValueError("`weights` input should be one-dimensional.")
+            if len(self.weights) != self.n:
+                raise ValueError("`weights` input should be of length n")
+        import _nplinalg
+        w = self.weights[None, :]
+        self._neff = 1 / _nplinalg.mvn_dot(w, w)[0, 0]
+        if self.d > self.n:
+            raise ValueError("Number of dimensions is greater than number of samples. "
+                             "This results in a singular data covariance matrix, which "
+                             "cannot be treated using the algorithms implemented in "
+                             "`gaussian_kde`. Note that `gaussian_kde` interprets each "
+                             "*column* of `dataset` to be a point; consider transposing "
+                             "the input to `dataset`.")
+        try:
+            self.set_bandwidth(bw_method)
+        except np.linalg.LinAlgError as e:
+            raise np.linalg.LinAlgError(
+                "The data appears to lie in a lower-dimensional subspace of the space in which "
+                "it is expressed. This has resulted in a singular data covariance matrix, "
+                "which cannot be treated using the algorithms implemented in `gaussian_kde`. "
+                "Consider performing principal component analysis / dimensionality reduction "
+                "and using `gaussian_kde` with the transformed data.") from e
+
+    @property
+    def weights(self):
+        return self._weights
+
+    @property
+    def neff(self):
+        return self._neff
+
+    def scotts_factor(self):
+        return np.power(self.neff, -1.0 / (self.d + 4))
+
+    covariance_factor = scotts_factor
+
+    def silverman_factor(self):
+        return np.power(self.neff * (self.d + 2.0) / 4.0, -1.0 / (self.d + 4))
+
+    def set_bandwidth(self, bw_method=None):
+        """Recompute the kernel covariance, retaining the current rule for None."""
+        if bw_method is None:
+            pass
+        elif bw_method == "scott":
+            self.covariance_factor = self.scotts_factor
+        elif bw_method == "silverman":
+            self.covariance_factor = self.silverman_factor
+        elif np.isscalar(bw_method) and not isinstance(bw_method, str):
+            self._bw_method = "use constant"
+            self.covariance_factor = lambda: bw_method
+        elif callable(bw_method):
+            self._bw_method = bw_method
+            self.covariance_factor = lambda: self._bw_method(self)
+        else:
+            raise ValueError("`bw_method` should be 'scott', 'silverman', a scalar or a callable.")
+        self._compute_covariance()
+
+    def _compute_covariance(self):
+        self.factor = self.covariance_factor()
+        if not hasattr(self, "_data_cho_cov"):
+            self._data_covariance = _kde_cov(self.dataset, self.weights)
+            self._data_cho_cov = _kde_cholesky(self._data_covariance)
+        self.covariance = self._data_covariance * self.factor**2
+        self.cho_cov = (self._data_cho_cov * self.factor).astype(np.float64)
+        self.log_det = 2 * np.log(np.diag(self.cho_cov * np.sqrt(2 * np.pi))).sum()
+
+    @property
+    def inv_cov(self):
+        # SciPy recomputes this property even after an in-place dataset edit.
+        from scipy import linalg
+        self.factor = self.covariance_factor()
+        self._data_covariance = _kde_cov(self.dataset, self.weights)
+        return linalg.inv(self._data_covariance) / self.factor**2
+
+    def _estimate(self, points, log):
+        points = np.atleast_2d(np.asarray(points))
+        d, m = points.shape
+        if d != self.d:
+            if d != 1 or m != self.d:
+                raise ValueError(f"points have dimension {d}, dataset has dimension {self.d}")
+            points = points.reshape(self.d, 1)
+            m = 1
+        dtype = np.common_type(self.covariance, points)
+        if np.issubdtype(dtype, np.complexfloating):
+            raise ValueError("Buffer dtype mismatch, expected 'long double' but got 'complex double'")
+        data = _kde_solve(self.cho_cov, self.dataset)
+        x = _kde_solve(self.cho_cov, points)
+        # Accumulate one kernel at a time as in _stats.pyx. The workspace is
+        # linear in the number of points even for a dense evaluation grid.
+        if log:
+            norm = -self.d / 2 * _math.log(2 * np.pi) - np.log(np.diag(self.cho_cov)).sum()
+            with np.errstate(divide="ignore"):
+                log_weights = np.log(self.weights)
+        else:
+            norm = (2 * np.pi)**(-self.d / 2)
+            for v in np.diag(self.cho_cov):
+                norm /= v
+            result = np.zeros(m)
+        for i in range(self.n):
+            dist = (data[0, i] - x[0])**2
+            for j in range(1, self.d):
+                dist += (data[j, i] - x[j])**2
+            if log:
+                term = -0.5 * dist + norm + log_weights[i]
+                if i == 0:
+                    # _stats.pyx starts at -inf and its two-term logsumexp
+                    # gives NaN when both arguments are -inf.
+                    result = np.where(term == -np.inf, np.nan, term)
+                else:
+                    peak = np.maximum(result, term)
+                    result = peak + np.log(np.exp(result - peak) + np.exp(term - peak))
+            else:
+                result += self.weights[i] * (np.exp(-0.5 * dist) * norm)
+        return result
+
+    def evaluate(self, points):
+        return self._estimate(points, False)
+
+    __call__ = evaluate
+
+    def pdf(self, x):
+        return self.evaluate(x)
+
+    def logpdf(self, x):
+        return self._estimate(x, True)
+
+    def resample(self, size=None, seed=None):
+        """Sample Gaussian displacements, then choose their centers by weight."""
+        if size is None:
+            size = int(self.neff)
+        rng = _random_state(seed)
+        if isinstance(size, bool):
+            raise TypeError("an integer is required")
+        if isinstance(size, (int, np.integer)):
+            shape = (size,)
+        elif hasattr(type(size), "__getitem__"):
+            shape = tuple(size[:])
+        else:
+            raise TypeError(f"'{type(size).__name__}' object is unsliceable")
+        # NumPy's multivariate_normal uses the right singular vectors
+        # for RandomState and the left ones for Generator.
+        import _nplinalg
+        ut, s, vt = _nplinalg.mvn_svd(self.covariance)
+        if isinstance(rng, np.random.RandomState):
+            transform = np.sqrt(s)[:, None] * vt
+        else:
+            transform = np.ascontiguousarray(ut.T * np.sqrt(s)).T
+        z = rng.standard_normal(shape + (self.d,)).reshape(-1, self.d)
+        noise = z @ transform if len(z) == 1 else _nplinalg.mvn_dot(z, transform.T)
+        indices = rng.choice(self.n, size=size, p=self.weights)
+        return self.dataset[:, indices] + noise.reshape(shape + (self.d,)).T
+
+    def _overlap(self, means, cov, weights):
+        # The integral of a pair of kernels is their convolution evaluated
+        # at the difference of their means. Factor the covariance sum once.
+        from scipy import linalg
+        cho = linalg.cholesky(self.covariance + cov).T
+        norm = (2 * np.pi)**(self.d / 2) * np.prod(np.diag(cho))
+        result = 0.0
+        for i in range(means.shape[1]):
+            y = _kde_solve(cho, self.dataset - means[:, i:i+1])
+            result += weights[i] * np.dot(np.exp(-0.5 * np.sum(y*y, axis=0)), self.weights)
+        return result / norm
+
+    def integrate_gaussian(self, mean, cov):
+        mean = np.atleast_1d(np.squeeze(mean))
+        cov = np.atleast_2d(cov)
+        if mean.shape != (self.d,):
+            raise ValueError(f"mean does not have dimension {self.d}")
+        if cov.shape != (self.d, self.d):
+            raise ValueError(f"covariance does not have dimension {self.d}")
+        return self._overlap(mean[:, None], cov, [1.0])
+
+    def integrate_kde(self, other):
+        if self.d != other.d:
+            raise ValueError("KDEs are not the same dimensionality")
+        small, large = (self, other) if self.n <= other.n else (other, self)
+        return large._overlap(small.dataset, small.covariance, small.weights)
+
+    def integrate_box_1d(self, low, high):
+        if self.d != 1:
+            raise ValueError("integrate_box_1d() only handles 1D pdfs")
+        sd = np.sqrt(self.covariance[0, 0])
+        a = _sc.ndtr(((low - self.dataset) / sd).ravel())
+        b = _sc.ndtr(((high - self.dataset) / sd).ravel())
+        return np.dot(self.weights, b - a)
+
+    def integrate_box(self, low_bounds, high_bounds, maxpts=None, *, rng=None):
+        from scipy._kde_box import _box
+        low, high = low_bounds - self.dataset.T, high_bounds - self.dataset.T
+        values = _box(self.covariance, low, high, maxpts, _random_state(rng))
+        return np.sum(values * self.weights, axis=-1)
+
+    def marginal(self, dimensions):
+        dims = np.atleast_1d(dimensions)
+        if not np.issubdtype(dims.dtype, np.integer):
+            raise ValueError("Elements of `dimensions` must be integers - the indices "
+                             "of the marginal variables being retained.")
+        original = dims.copy()
+        dims[dims < 0] += self.d
+        if len(np.unique(dims)) != len(dims):
+            raise ValueError("All elements of `dimensions` must be unique.")
+        invalid = (dims < 0) | (dims >= self.d)
+        if np.any(invalid):
+            raise ValueError(f"Dimensions {original[invalid]} are invalid "
+                             f"for a distribution in {self.d} dimensions.")
+        return gaussian_kde(self.dataset[dims], bw_method=self.covariance_factor(), weights=self.weights)
 
 
 # ------------------------------------------------------------------ the statistics functions
