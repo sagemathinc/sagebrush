@@ -401,6 +401,7 @@ test("markdown: `$$...$$` over lines that would be a heading, a list, a rule, a 
   for (const src of [
     "- $$\n- $$$", "- $$ cheap\n- $$ dear", "- $$\n- $$", "- $$ cheap\n- dear $$", "- $$ cheap\n  - dear $$", "Budget: $$ per night\n- Hotel A: $$\n- Hotel B: $$$", "Mid-range ($$) places:\n- Foo\n- Bar ($$)", "- pay $$x\n- cost $$",
     "$$ cheap\n- Foo\n$$$ dear\n- Bar", "$$ cheap\n- Foo\n$$ dear", "$$\n- Foo\n$$$\n- Bar", "**$$**\n- a **$$**", "Luxury: $$$\n- Hotel: $$", "Mid-range: $$/night\n- Hotel: $$", "Pay $$x\n\n|a|\n|-|\n|$$|", "Pay $$x\n|a|b|\n|-|-|\n|$$|c|", "|a|b|\n|-|-|\n|$$|c|\n|$$|d|", "a|b\n-|-\n$$|c\nd|$$",
+    "|a|b|\n|-|-|\n|$$x|c|\n|y$$|d|", "a|b\n-|-\n$$x|c\nd|y$$", "a|b\n-|-\nc|d\n$$\nx\n$$", "Budget: $$ per night\n- Foo\n$$", "- $$ cheap\n- Foo\n$$", "- $$ cheap\n  # Foo $$ dear", "$$\n\n```\nx\n```\n\n$$",
   ]) { assert.deepEqual(texOf(render(src)), [], src); assert.equal(render(src).replaceAll("$", "€"), render(src.replaceAll("$", "€")), src); }
 });
 test("markdown: whatever the lines of a `$$` block, it is one equation with that body: at the top, in items, in quotes", () => {
