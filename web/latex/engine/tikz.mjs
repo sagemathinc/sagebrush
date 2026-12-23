@@ -418,7 +418,7 @@ class Picture {
     if (Object.hasOwn(PLACES, key)) { this.place(st, key, val); return; }
     if ((m = /^(above|below|left|right) of$/.exec(key))) { st.anchor = "center"; st.placeShift = null; st.placeOf = { name: nodeName(val), dir: m[1], old: true }; return; }
     if (st.inNode && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
-    if (st.inNode && key === "scale") { const k = num(); if (!(k > 0)) fail("a node scaled to nothing"); st.nscale *= k; return; }
+    if (st.inNode && key === "scale") { const k = num(); if (!(k > 0)) fail("a node scaled to nothing"); st.nscale *= k; st.m = mul(st.m, [k, 0, 0, k, 0, 0]); return; }
     switch (key) {
       case "anchor": st.anchor = anchorName(val); return;
       case "inner sep": st.isx = st.isy = Math.max(0, dim(1)); return;
@@ -1066,7 +1066,8 @@ class Picture {
       placeOf: null, pos: null, name: null, nscale: 1, inNode: true, m: [1, 0, 0, 1, 0, 0] };
     if (this.styles.has("every node")) this.options(this.styles.get("every node"), st);
     for (const o of spec.opts) this.options(o, st);
-    // (its own shifts, collected in m, are the page's, whatever its picture's or path's transform: that moves only its place)
+    // (its own shifts, collected in m with its own scale, in the order written, are the page's, whatever its picture's or
+    //  path's transform: that moves only its place)
     const own = st.m; st.m = st0.m;
     // (the node's own scale; its picture's transform moves it, but scales it only with transform shape, a uniform one)
     let sc = st.nscale;
