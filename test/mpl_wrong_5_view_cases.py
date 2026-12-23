@@ -137,3 +137,4 @@ val("on off left", lambda: prog("xy", A(at0), A(avf), B(lambda a: a.set_xlim(lef
 val("off fill off", lambda: prog("y", B(lambda a: a.autoscale(False, "y")), B(lambda a: a.fill_between([2, 6], [0, 1], [3, 2])), A(avf)))
 val("left bar log", lambda: prog("xy", A(lambda a: a.set_xlim(left=6)), B(lambda a: a.plot([6, 9], [12, 5])), A(lambda a: a.autoscale(False, "y")), A(lambda a: a.bar([3, 4], [3, -3])), A(lambda a: a.set_yscale("log")), B(lambda a: a.set_xlim(left=2))))
 val("read on off", lambda: prog("x", B(gl), A(at0), B(offx)))
+for v in (False, True): val("3d zorder %s" % v, lambda: P.figure().add_subplot(projection="3d", computed_zorder=v).computed_zorder)

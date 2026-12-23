@@ -10226,6 +10226,10 @@ def _axes_options(ax, kw):
         if any(v is not None for v in view):
             ax._view0 = tuple(d if v is None else v for v, d in zip(view, ax._view0))
             ax.view_init()
+        ax.computed_zorder = rest.pop("computed_zorder", ax.computed_zorder)
+        for k in ("focal_length", "shareview"):
+            if rest.pop(k, None) is not None:
+                raise NotImplementedError("%s= of a 3-D Axes is not in Sagebrush's matplotlib yet" % k)
     ax.set(**rest)
 
 
