@@ -1,0 +1,199 @@
+verbose -> "'X a@b'" : 0009 000A 000B 000C 000D
+verbose -> "'ab X'" : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+verbose -> "'X a b'" : 0020
+verbose flag -> "['aa']" : 0009 000A 000B 000C 000D 0020
+verbose flag -> "['a@@']" : 001C 001D 001E 001F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+verbose flag -> "['a__']" : 005F
+verbose bytes -> "[b'ab']" : 0009 000A 000B 000C 000D 0020
+verbose bytes -> "[b'a@b']" : 001C 001D 001E 001F 007F 0085 00A0 00AD
+verbose bytes -> "[b'a_b']" : 005F
+verbose split -> "['a', 'b', 'c', '@d']" : 0009 000A 000B 000C 000D
+verbose split -> "['a1b2c', 'd']" : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+verbose split -> "['a', 'b', 'c', ' d']" : 0020
+verbose class -> "['@']" : 0009 000A 000B 000C 000D 001C 001D 001E 001F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+verbose class -> "[' ']" : 0020
+verbose class -> "['_']" : 005F
+verbose escaped -> "['a@b']" : 0009 00A0 FEFF
+verbose escaped -> "['a b']" : 0020
+verbose group -> 'PatternError nothing to repeat at position 6' : 0009 000B 000C 000D 0020
+verbose group -> 'PatternError nothing to repeat at position 6 (line 2, column 1)' : 000A
+verbose group -> '[]' : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+not verbose -> "['a@b']" : 0009 000A 000B 000C 000D 001C 001D 001E 001F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+not verbose -> "['a b']" : 0020
+not verbose -> "['a_b']" : 005F
+verbose lazy -> 'PatternError multiple repeat at position 7' : 0009 000B 000C 000D 0020
+verbose lazy -> 'PatternError multiple repeat at position 7 (line 2, column 1)' : 000A
+verbose lazy -> "['aa', 'a@']" : 001C 001D 001E 001F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+verbose lazy -> "['aa', 'a_']" : 005F
+verbose lazy brace -> 'PatternError multiple repeat at position 11' : 0009 000B 000C 000D 0020
+verbose lazy brace -> 'PatternError multiple repeat at position 11 (line 2, column 1)' : 000A
+verbose lazy brace -> "['aa', 'a@']" : 001C 001D 001E 001F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+verbose lazy brace -> "['aa', 'a_']" : 005F
+verbose possessive -> 'PatternError multiple repeat at position 7' : 0009 000B 000C 000D 0020
+verbose possessive -> 'PatternError multiple repeat at position 7 (line 2, column 1)' : 000A
+verbose possessive -> "['a@']" : 001C 001D 001E 001F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+verbose possessive -> "['a_']" : 005F
+lazy 'a+?' -> "['a', 'a', 'a']" : 0020
+lazy 'a+(?#c)?' -> 'PatternError multiple repeat at position 7' : 0020
+lazy 'a*(?#c)+' -> 'PatternError multiple repeat at position 7' : 0020
+lazy 'a{1,2}?' -> "['a', 'a', 'a']" : 0020
+lazy 'a{1,2}(?#c)?' -> 'PatternError multiple repeat at position 11' : 0020
+lazy 'a+??' -> 'PatternError multiple repeat at position 3' : 0020
+lazy 'a??' -> "['', 'a', '', 'a', '', '', 'a', '', '']" : 0020
+lazy 'a???' -> 'PatternError multiple repeat at position 3' : 0020
+lazy 'a??(?#c)*' -> 'PatternError multiple repeat at position 8' : 0020
+lazy 'a+(?#c)b?' -> "['aab', 'ab']" : 0020
+lazy '(a+)?' -> "['aa', '', 'a', '', '']" : 0020
+lazy '(?x)a+ #?\n?' -> 'PatternError multiple repeat at position 10 (line 2, column 1)' : 0020
+lazy '(?x)a+ #c\n b ?' -> "['aab', 'ab']" : 0020
+re \s -> '[True, False, True, True]' : 0009 000A 000B 000C 000D 0020
+re \s -> '[True, False, True, False]' : 001C 001D 001E 001F 0085 00A0 1680 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 2028 2029 202F 205F 3000
+re \s -> '[False, True, False, False]' : 005F 007F 00AD 180E 200B 200C 200D 2060 FEFF
+int -> '12' : 0009 000A 000B 000C 000D 0020 0085 00A0 1680 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 2028 2029 202F 205F 3000
+int -> "ValueError invalid literal for int() with base 10: '@12@'" : 001C 001D 001E 001F 007F 00AD 180E 200B 200C 200D 2060 FEFF
+int -> "ValueError invalid literal for int() with base 10: '_12_'" : 005F
+float -> '12.0' : 0009 000A 000B 000C 000D 0020 0085 00A0 1680 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 2028 2029 202F 205F 3000
+float -> "ValueError could not convert string to float: '@12@'" : 001C 001D 001E 001F 007F 00AD 180E 200B 200C 200D 2060 FEFF
+float -> "ValueError could not convert string to float: '_12_'" : 005F
+complex -> '(12+0j)' : 0009 000A 000B 000C 000D 0020 0085 00A0 1680 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 2028 2029 202F 205F 3000
+complex -> 'ValueError complex() arg is a malformed string' : 001C 001D 001E 001F 007F 00AD 180E 200B 200C 200D 2060 FEFF
+complex -> "ValueError could not convert string to complex: '_12_'" : 005F
+int bytes -> '12' : 0009 000A 000B 000C 000D 0020
+int bytes -> "ValueError invalid literal for int() with base 10: b'@12'" : 001C 001D 001E 001F 007F 0085 00A0 00AD
+int bytes -> "ValueError invalid literal for int() with base 10: b'_12'" : 005F
+float.fromhex -> '16.0' : 0009 000A 000B 000C 000D 0020
+float.fromhex -> 'ValueError invalid hexadecimal floating-point string' : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+bytes.fromhex -> "b'\\x00\\xff'" : 0009 000A 000B 000C 000D 0020
+bytes.fromhex -> 'ValueError non-hexadecimal number found in fromhex() arg at position 0' : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+bytes.fromhex odd -> 'ValueError fromhex() arg must contain an even number of hexadecimal digits' : 0009 000A 000B 000C 000D 0020
+bytes.fromhex odd -> 'ValueError non-hexadecimal number found in fromhex() arg at position 2' : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+bytes.fromhex bytes -> "b'\\x00\\xff'" : 0009 000A 000B 000C 000D 0020
+bytes.fromhex bytes -> 'ValueError non-hexadecimal number found in fromhex() arg at position 2' : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD
+bytearray.fromhex -> "bytearray(b'\\xab')" : 0009 000A 000B 000C 000D 0020
+bytearray.fromhex -> 'ValueError non-hexadecimal number found in fromhex() arg at position 2' : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+struct.calcsize -> '6' : 0009 000A 000B 000C 000D 0020
+struct.calcsize -> 'error bad char in struct format' : 001C 001D 001E 001F 005F 007F
+struct.calcsize -> "UnicodeEncodeError 'ascii' codec can't encode character '@' in position 0: ordinal not in range(128)" : 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+struct.calcsize bytes -> '4' : 0009 000A 000B 000C 000D 0020
+struct.calcsize bytes -> 'error bad char in struct format' : 001C 001D 001E 001F 005F 007F
+struct.calcsize bytes -> "UnicodeEncodeError 'ascii' codec can't encode character '@' in position 1: ordinal not in range(128)" : 0085 00A0 00AD
+struct.pack -> "b'\\x01\\x00\\x02\\x00'" : 0009 000A 000B 000C 000D 0020
+struct.pack -> 'error bad char in struct format' : 001C 001D 001E 001F 005F 007F
+struct.pack -> "UnicodeEncodeError 'ascii' codec can't encode character '@' in position 2: ordinal not in range(128)" : 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+struct.unpack -> '(1, 2)' : 0009 000A 000B 000C 000D 0020
+struct.unpack -> 'error bad char in struct format' : 001C 001D 001E 001F 005F 007F
+struct.unpack -> "UnicodeEncodeError 'ascii' codec can't encode character '@' in position 1: ordinal not in range(128)" : 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+struct.Struct -> '2' : 0009 000A 000B 000C 000D 0020
+struct.Struct -> 'error bad char in struct format' : 001C 001D 001E 001F 005F 007F
+struct.Struct -> "UnicodeEncodeError 'ascii' codec can't encode character '@' in position 2: ordinal not in range(128)" : 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+struct count -> 'error bad char in struct format' : 0009 000A 000B 000C 000D 001C 001D 001E 001F 0020 005F 007F
+struct count -> "UnicodeEncodeError 'ascii' codec can't encode character '@' in position 1: ordinal not in range(128)" : 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+unhexlify -> 'Error Non-hexadecimal digit found' : 0009 000A 000B 000C 000D 001C 001D 001E 001F 0020 005F 007F
+unhexlify -> 'ValueError string argument should contain only ASCII characters' : 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+unhexlify first -> 'Error Non-hexadecimal digit found' : 0009 000A 000B 000C 000D 001C 001D 001E 001F 0020 005F 007F
+unhexlify first -> 'ValueError string argument should contain only ASCII characters' : 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+unhexlify bytes -> 'Error Non-hexadecimal digit found' : 0009 000A 000B 000C 000D 001C 001D 001E 001F 0020 005F 007F 0085 00A0 00AD
+a2b_base64 -> "b'ABC'" : 0009 000A 000B 000C 000D 001C 001D 001E 001F 0020 007F
+a2b_base64 -> 'ValueError string argument should contain only ASCII characters' : 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+unhexlify '00fFAb9C' -> "b'\\x00\\xff\\xab\\x9c'" : 0020
+unhexlify 'zz' -> 'Error Non-hexadecimal digit found' : 0020
+unhexlify '4z' -> 'Error Non-hexadecimal digit found' : 0020
+unhexlify '0x' -> 'Error Non-hexadecimal digit found' : 0020
+unhexlify '-1' -> 'Error Non-hexadecimal digit found' : 0020
+unhexlify '+1' -> 'Error Non-hexadecimal digit found' : 0020
+unhexlify '1.' -> 'Error Non-hexadecimal digit found' : 0020
+unhexlify '123' -> 'Error Odd-length string' : 0020
+unhexlify b'6a6B' -> "b'jk'" : 0020
+unhexlify b'g0' -> 'Error Non-hexadecimal digit found' : 0020
+unhexlify bytearray(b'41') -> "b'A'" : 0020
+str.strip -> 'True' : 0009 000A 000B 000C 000D 001C 001D 001E 001F 0020 0085 00A0 1680 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 2028 2029 202F 205F 3000
+str.strip -> 'False' : 005F 007F 00AD 180E 200B 200C 200D 2060 FEFF
+str.split -> '2' : 0009 000A 000B 000C 000D 001C 001D 001E 001F 0020 0085 00A0 1680 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 2028 2029 202F 205F 3000
+str.split -> '1' : 005F 007F 00AD 180E 200B 200C 200D 2060 FEFF
+str.splitlines -> '1' : 0009 001F 0020 005F 007F 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 202F 205F 2060 3000 FEFF
+str.splitlines -> '2' : 000A 000B 000C 000D 001C 001D 001E 0085 2028 2029
+str.isspace -> 'True' : 0009 000A 000B 000C 000D 001C 001D 001E 001F 0020 0085 00A0 1680 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 2028 2029 202F 205F 3000
+str.isspace -> 'False' : 005F 007F 00AD 180E 200B 200C 200D 2060 FEFF
+bytes.strip -> 'True' : 0009 000A 000B 000C 000D 0020
+bytes.strip -> 'False' : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD
+bytes.split -> '2' : 0009 000A 000B 000C 000D 0020
+bytes.split -> '1' : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD
+bytes.isspace -> 'True' : 0009 000A 000B 000C 000D 0020
+bytes.isspace -> 'False' : 001C 001D 001E 001F 005F 007F 0085 00A0 00AD
+format fill -> 'True' : 0009 000A 000B 000C 000D 001C 001D 001E 001F 0020 005F 007F 0085 00A0 00AD 1680 180E 2000 2001 2002 2003 2004 2005 2006 2007 2008 2009 200A 200B 200C 200D 2028 2029 202F 205F 2060 3000 FEFF
+format end -> "ValueError Unknown format code '\\x9' for object of type 'int'" : 0009
+format end -> "ValueError Unknown format code '\\x20' for object of type 'int'" : 0020
+format end -> "ValueError Unknown format code '@' for object of type 'int'" : 00A0
+format end -> "ValueError Unknown format code '\\xfeff' for object of type 'int'" : FEFF
+'    1/0  # a\ufeff'
+'    1/0  # b'
+'\ufeffabc\ufeff'
+'\x1cx '
+'\xa0y\r'
+'  z'
+EOFError EOF when reading a line
+b'(?x)(a)\\1 2' ['a', 'a']
+b'(a)\\1(?#c)2' ['a', 'a']
+b'(a)\\1\\x32' ['a', 'a']
+b'(a)\\1[2]' ['a', 'a']
+b'(?x)(a)\\1#c\n2' ['a', 'a']
+b'(a)\\1*(?#)2' ['a', 'a', 'a']
+b'(a)(?=\\1)a' ['a', 'a']
+b'(a)\\12' invalid group reference 12 at position 4
+b'(?P<n>a)|(?P<n>b)' redefinition of group name 'n' as group 2; was group 1 at position 13
+b'(?P<n>a)(?P<n>b)' redefinition of group name 'n' as group 2; was group 1 at position 12
+b'(?P<n>a)|b(?P<m>c)|(?P<n>d)' redefinition of group name 'n' as group 3; was group 1 at position 23
+b'(?P<n>a)|(?P<m>b)' [('a', ''), ('a', ''), ('a', ''), ('a', ''), ('a', ''), ('a', ''), ('a', ''), ('', 'b')]
+'a+#\\\n?' 64 ['aaa', 'a']
+'a+#\\\n?' 0 []
+'a#b\\\nc\nb' 64 ['ab', 'ab']
+'a#b\\\nc\nb' 0 []
+'a#\\\\\nb' 64 ['ab', 'ab']
+'a#\\\\\nb' 0 []
+'a#b\\' 64 bad escape (end of pattern) at position 3
+'a#b\\' 0 bad escape (end of pattern) at position 3
+'(?#a\\)b)ab' 64 ['ab', 'ab']
+'(?#a\\)b)ab' 0 ['ab', 'ab']
+'a(?#\\\\)b' 64 ['ab', 'ab']
+'a(?#\\\\)b' 0 ['ab', 'ab']
+'(?#a\\)' 64 missing ), unterminated comment at position 0
+'(?#a\\)' 0 missing ), unterminated comment at position 0
+'a(?#b' 64 missing ), unterminated comment at position 1
+'a(?#b' 0 missing ), unterminated comment at position 1
+'a(?#b\\' 64 bad escape (end of pattern) at position 5
+'a(?#b\\' 0 bad escape (end of pattern) at position 5
+fromhex 'zz\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 2
+fromhex 'zz\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 2
+unhexlify 'zz\xa0' ValueError: string argument should contain only ASCII characters
+a2b_hex 'zz\xa0' ValueError: string argument should contain only ASCII characters
+a2b_base64 'zz\xa0' ValueError: string argument should contain only ASCII characters
+fromhex '0\u2028' ValueError: non-hexadecimal number found in fromhex() arg at position 1
+fromhex '0\u2028' ValueError: non-hexadecimal number found in fromhex() arg at position 1
+unhexlify '0\u2028' ValueError: string argument should contain only ASCII characters
+a2b_hex '0\u2028' ValueError: string argument should contain only ASCII characters
+a2b_base64 '0\u2028' ValueError: string argument should contain only ASCII characters
+fromhex '00 1\xe9 zz' ValueError: non-hexadecimal number found in fromhex() arg at position 4
+fromhex '00 1\xe9 zz' ValueError: non-hexadecimal number found in fromhex() arg at position 4
+unhexlify '00 1\xe9 zz' ValueError: string argument should contain only ASCII characters
+a2b_hex '00 1\xe9 zz' ValueError: string argument should contain only ASCII characters
+a2b_base64 '00 1\xe9 zz' ValueError: string argument should contain only ASCII characters
+fromhex '41 42' b'AB'
+fromhex '41 42' bytearray(b'AB')
+unhexlify '41 42' Error: Odd-length string
+a2b_hex '41 42' Error: Odd-length string
+a2b_base64 '41 42' b'\xe3^6'
+fromhex '4\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 1
+fromhex '4\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 1
+unhexlify '4\xa0' ValueError: string argument should contain only ASCII characters
+a2b_hex '4\xa0' ValueError: string argument should contain only ASCII characters
+a2b_base64 '4\xa0' ValueError: string argument should contain only ASCII characters
+fromhex 'zz' ValueError: non-hexadecimal number found in fromhex() arg at position 0
+fromhex 'zz' ValueError: non-hexadecimal number found in fromhex() arg at position 0
+unhexlify 'zz' Error: Non-hexadecimal digit found
+a2b_hex 'zz' Error: Non-hexadecimal digit found
+a2b_base64 'zz' Error: Incorrect padding
+fromhex b'zz\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 0
+fromhex b'zz\xa0' ValueError: non-hexadecimal number found in fromhex() arg at position 0
+unhexlify b'zz\xa0' Error: Odd-length string
+a2b_hex b'zz\xa0' Error: Odd-length string
+a2b_base64 b'zz\xa0' Error: Incorrect padding

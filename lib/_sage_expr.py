@@ -34,7 +34,11 @@ def _is_symbolic_function(v):
     return isinstance(v, _sage_lang.SymbolicFunction)
 
 def _call(op, *args):
-    r = _raw(_SEP.join((op,) + args)).split(_SEP)
+    q = _SEP.join((op,) + args)
+    if q.count(_SEP) != len(args):
+        # (it would end the argument there, the rest of it dropped, #22454)
+        raise ValueError("a name or text in a symbolic expression can't have the character U+001F")
+    r = _raw(q).split(_SEP)
     if r[0] == "ok":
         return r[1:]
     raise _ERRORS.get(r[1], RuntimeError)(r[2] if len(r) > 2 else "symbolic engine error")
@@ -299,7 +303,8 @@ def _expr(v):
     if isinstance(v, Expression):
         return v
     if isinstance(v, str):
-        e = Expression(_call("parse", v)[0])
+        # (Python's whitespace is a space here, as in Sage: U+001C-U+001F and U+00A0 too)
+        e = Expression(_call("parse", v if v.isprintable() else "".join([" " if c.isspace() else c for c in v]))[0])
         _SYM_NAMES.update(e._names())
         return e
     if _is_symbolic_function(v) and not v._vec:
@@ -1105,6 +1110,11 @@ class Expression:
                 if equal is not None:
                     return equal == (op == "==")
             raise
+        except TypeError:
+            # An element of a number field without an embedding is not in SR.
+            if op in ("==", "!=") and hasattr(other, "_K"):
+                return op == "!="
+            raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.
             if op in ("==", "!=") and _algebraic(other) and "F3:log" in self._s:
@@ -1554,9 +1564,26 @@ class Expression:
 
             sage: (x - x).is_zero(), (sin(x)^2 + cos(x)^2 - 1).is_zero()
             (True, True)
+            sage: (sin(2*x) - 2*sin(x)*cos(x)).is_zero(), bool(cos(2*x) == cos(x)^2 - sin(x)^2)
+            (True, True)
         """
         proved = _log_form(self)
         return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
+
+    def _zero_status(self):
+        """True when the expression is proved identically zero, False when it is proved not to be (it takes a nonzero
+        value somewhere), None when neither is proved, or when the expression has floating-point numbers.  is_zero() is
+        True in the first case, and also where simplify_full() gives 0.
+
+        EXAMPLES::
+
+            sage: (sin(2*x) - 2*sin(x)*cos(x))._zero_status(), sin(x)._zero_status()
+            (True, False)
+        """
+        proved = _log_form(self)
+        if proved is not None:
+            return proved
+        return {"1": True, "0": False}.get(_call("zero_status", self._s)[0])
 
     def is_trivial_zero(self):
         """Whether the expression is literally 0.
