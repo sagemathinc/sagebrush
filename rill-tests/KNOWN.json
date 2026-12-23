@@ -1488,17 +1488,17 @@
   "rill-tests/rng/test_3.R#rounding-past-the-integer-range": {
    "class": "not-implemented",
    "reason": "a fractional population past the integer range or on the hashed path (B)",
-   "sha256": "cee71026687e50fcf83ba78283aa5b2edd8cab06daa6d7f6f8cd76d340f99af4"
+   "sha256": "4ab06ef49e5b7debb8af4549d1d4b1e1cc7ad8b30a746e5c35ecd1417c69ab62"
   },
   "rill-tests/rng/test_3.R#fractional-populations": {
    "class": "not-implemented",
    "reason": "a fractional population past the integer range or on the hashed path (B)",
-   "sha256": "de2dd372242a34bceb63dd5fd3044b14082ce20dac3ba719783482262c7c1b03"
+   "sha256": "e7dd89cd788ea5c61401e82945e99372f258fa6b594586ae6a4534e19a11f2a1"
   },
   "rill-tests/rng/test_3.R#fractional-populations-rounding": {
    "class": "not-implemented",
    "reason": "a fractional population past the integer range or on the hashed path (B)",
-   "sha256": "a5c69b75fea9f6d0c3a72881595dab434270ddc2ea056cdb086ff514d7b7c09c"
+   "sha256": "1489d2d02e744c64122781093d6def7efa2b6765cfbb30d5f1cc9a3a79ae0d22"
   },
   "rill-tests/rng/test_5.R#a-state-that-repeats": {
    "class": "not-implemented",

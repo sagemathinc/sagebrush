@@ -1,0 +1,247 @@
+{
+ "cases": [
+  {
+   "id": "sample-size-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical TRUE : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \nlogical NA : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \ninteger NA : vector size cannot be NA | vector size cannot be NA | vector size cannot be NA \ndouble NA : vector size cannot be NA/NaN | vector size cannot be NA/NaN | vector size cannot be NA/NaN \ncharacter NA : vector size cannot be NA/NaN | vector size cannot be NA/NaN | vector size cannot be NA/NaN \ndouble NaN : vector size cannot be NA/NaN | vector size cannot be NA/NaN | vector size cannot be NA/NaN \ndouble Inf : vector size cannot be infinite | vector size cannot be infinite | vector size cannot be infinite \ndouble -Inf : vector size cannot be infinite | vector size cannot be infinite | vector size cannot be infinite \ndouble -1 : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \ninteger -1 : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \ndouble -0.99999990000000005 :  |  |  \ndouble 2.8999999999999999 : 1 4 | 1 2 | e c \ndouble 5.9999999989999999 : 1 4 3 5 2 | 5 3 4 2 1 | c e a d b \ndouble 6 : cannot take a sample larger than the population when 'replace = FALSE' | cannot take a sample larger than the population when 'replace = FALSE' | cannot take a sample larger than the population when 'replace = FALSE' \ncomplex 0+2i : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \nlist 2 : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \ninteger 2 : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \ndouble 4503599627370496 : cannot take a sample larger than the population when 'replace = FALSE' | cannot take a sample larger than the population when 'replace = FALSE' | cannot take a sample larger than the population when 'replace = FALSE' \ndouble 4503599627370497 : vector size specified is too large | vector size specified is too large | vector size specified is too large \ndouble -1.0000000000000001e+300 : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \n"
+  },
+  {
+   "id": "sample-size-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2 : 1 4 \n 2  : 1 4 \n+2 : 1 4 \n-1 : invalid 'size' argument \n-0.5 :  \n2. : 1 4 \n.2e1 : 1 4 \n0x2 : 1 4 \n0x2p0 : 1 4 \nNaN : vector size cannot be NA/NaN \nNAN : vector size cannot be NA/NaN \nInfinity : vector size cannot be infinite \n-inf : vector size cannot be infinite \n : vector size cannot be NA/NaN \n  : vector size cannot be NA/NaN \n1e99999 : vector size cannot be infinite \n1e10 : cannot take a sample larger than the population when 'replace = FALSE' \n\n2 : 1 4 \n"
+  },
+  {
+   "id": "sample-size-text-no-number",
+   "status": 1,
+   "stderr": "Error in sample.int(5, \"NA\") : vector size cannot be NA/NaN\nIn addition: Warning message:\nIn sample.int(5, \"NA\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-size-text-no-number-2",
+   "status": 1,
+   "stderr": "Error in sample.int(5, \"2 3\") : vector size cannot be NA/NaN\nIn addition: Warning message:\nIn sample.int(5, \"2 3\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-size-classes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n[1] 1 2\n[1] 5 3\n[1] 3 2\n[1]  5555477 17231689\n"
+  },
+  {
+   "id": "sample-replace-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical 1 : 1 4 1 2 5 3 \nlogical 1 : cannot take a sample larger than the population when 'replace = FALSE' \nlogical 1 : invalid 'replace' argument \ninteger 1 : 1 4 1 2 5 3 \ninteger 1 : cannot take a sample larger than the population when 'replace = FALSE' \ndouble 1 : 1 4 1 2 5 3 \ndouble 1 : 1 4 1 2 5 3 \ndouble 1 : invalid 'replace' argument \ndouble 1 : 1 4 1 2 5 3 \ncomplex 1 : 1 4 1 2 5 3 \ncomplex 1 : cannot take a sample larger than the population when 'replace = FALSE' \ncomplex 1 : invalid 'replace' argument \ncharacter 1 : 1 4 1 2 5 3 \ncharacter 1 : 1 4 1 2 5 3 \ncharacter 1 : 1 4 1 2 5 3 \ncharacter 1 : 1 4 1 2 5 3 \ncharacter 1 : cannot take a sample larger than the population when 'replace = FALSE' \ncharacter 1 : cannot take a sample larger than the population when 'replace = FALSE' \ncharacter 1 : invalid 'replace' argument \ncharacter 1 : invalid 'replace' argument \ncharacter 1 : invalid 'replace' argument \ncharacter 1 : invalid 'replace' argument \ncharacter 1 : invalid 'replace' argument \ncharacter 1 : invalid 'replace' argument \nlogical 2 : invalid 'replace' argument \nlogical 0 : invalid 'replace' argument \nlist 1 : invalid 'replace' argument \ninteger 1 : 1 4 1 2 5 3 \n[1] \"invalid 'replace' argument\"\n"
+  },
+  {
+   "id": "sample-replace-values-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical 1 : 10938497 17633234 12201267 | 18120554 13901861 6841049 \nlogical 1 : 10938497 17633234 12201267 | 18120554 13901861 6841049 \nlogical 1 : missing value where TRUE/FALSE needed | missing value where TRUE/FALSE needed \ninteger 1 : 10938497 17633234 12201267 | 18120554 13901861 6841049 \ndouble 1 : 10938497 17633234 12201267 | 18120554 13901861 6841049 \ndouble 1 : missing value where TRUE/FALSE needed | missing value where TRUE/FALSE needed \ncomplex 1 : 10938497 17633234 12201267 | 18120554 13901861 6841049 \ncomplex 1 : 10938497 17633234 12201267 | 18120554 13901861 6841049 \ncomplex 1 : missing value where TRUE/FALSE needed | missing value where TRUE/FALSE needed \ncharacter 1 : invalid argument type | invalid argument type \ncharacter 1 : invalid argument type | invalid argument type \nlogical 2 : 'length = 2' in coercion to 'logical(1)' | 'length = 2' in coercion to 'logical(1)' \nlogical 0 : missing value where TRUE/FALSE needed | missing value where TRUE/FALSE needed \nlist 1 : invalid argument type | invalid argument type \nlist 0 : missing value where TRUE/FALSE needed | missing value where TRUE/FALSE needed \n[1] \"invalid argument type\"\n"
+  },
+  {
+   "id": "sample-int-n-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical :  | 1 | 1 1 \nlogical :  | invalid first argument | invalid first argument \ndouble : invalid first argument | invalid first argument | invalid first argument \ndouble : invalid first argument | invalid first argument | invalid first argument \ndouble : invalid first argument | invalid first argument | invalid first argument \ndouble :  | invalid first argument | invalid first argument \ndouble :  | cannot take a sample larger than the population when 'replace = FALSE' | 1 1 \ndouble :  | cannot take a sample larger than the population when 'replace = FALSE' | 1 1 \ndouble :  | 1 | 1 1 \ndouble :  | 1 | 1 1 \ndouble :  | 1 | 3 1 \ncomplex : invalid comparison with complex values | invalid comparison with complex values | invalid comparison with complex values \ncharacter : non-numeric argument to binary operator | non-numeric argument to binary operator | 1 3 \ncharacter :  | 1 | 3 1 \ncharacter : invalid first argument | invalid first argument | invalid first argument \ncharacter :  | 1 | 3 1 \ncharacter : invalid first argument | invalid first argument | invalid first argument \ndouble :  | 2.356544e+15 | 5.343495e+14 3.676566e+15 \ndouble : invalid first argument | invalid first argument | invalid first argument \nlist : invalid first argument | invalid first argument | invalid first argument \n"
+  },
+  {
+   "id": "sample-int-n-text-with-replacement",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n[1]  8401826 19570958\n[1] \"double\"\n[1] 1 1\n[1] \"invalid first argument\"\n"
+  },
+  {
+   "id": "sample-int-n-text-no-number",
+   "status": 1,
+   "stderr": "Error in sample.int(\"x\", 2, TRUE) : invalid first argument\nIn addition: Warning message:\nIn sample.int(\"x\", 2, TRUE) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-int-type-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer 1140350788  312928385 4 \ninteger 1140350788  312928385 4 \ndouble 1140350788  312928385 4 \ndouble 1140350788  312928385 4 \ndouble  624 \ninteger  624 \ndouble 2356543641544833  534349528607019 8 \ndouble 2356543641544833  534349528607019 8 \ndouble  624 \n"
+  },
+  {
+   "id": "sample-hashed-form-limit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "7000 34917016239 396 \n7000 34924188235 392 \n7000 34924188235 392 \n7000 34920773705 388 \n7000 34920773705 388 \n7000 69934534952 150 \n"
+  },
+  {
+   "id": "sample-hashed-size-is-compared-as-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10938497 17633234 12201267 18120554 13901861  6841049 10770210  5779372\n[9]  2729382\n[1] \"This algorithm is for size <= n/2\"\n[1] \"This algorithm is for size <= n/2\"\n[1] \"This algorithm is for size <= n/2\"\n[1] \"cannot take a sample larger than the population when 'replace = FALSE'\"\n[1] \"invalid 'size' argument\"\n[1] \"vector size cannot be NA/NaN\"\n[1] \"vector size cannot be infinite\"\n[1] \"invalid 'size' argument\"\ninteger(0)\n"
+  },
+  {
+   "id": "sample-hashed-size-above-half",
+   "status": 1,
+   "stderr": "Error in sample.int(20000000L, \"15000000\") : \n  This algorithm is for size <= n/2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-hashed-size-too-large",
+   "status": 1,
+   "stderr": "Error in sample.int(20000000L, -2147483648) : invalid 'size' argument\nIn addition: Warning message:\nIn sample.int(20000000L, -2147483648) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-hashed-size-negative",
+   "status": 1,
+   "stderr": "Error in sample.int(20000000L, -2147483647) : invalid 'size' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-hashed-lists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"'length = 2' in coercion to 'logical(1)'\"\n[1] \"invalid first argument\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"invalid first argument\"\n"
+  },
+  {
+   "id": "sample-two-wrong-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "-1 size -1 1 \n   invalid first argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n-1 size NA 1 \n   invalid first argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n-1 size NA 1 \n   vector size cannot be NA \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n-1 size NaN 1 \n   vector size cannot be NA/NaN \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n-1 size 4.5036e+15 1 \n   vector size specified is too large \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n-1 size 0+2i 1 \n   invalid first argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n-1 size 10 1 \n   invalid first argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n-1 size 1 2 \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \n0 size -1 1 \n   invalid 'size' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0 size NA 1 \n   invalid 'size' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0 size NA 1 \n   vector size cannot be NA \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0 size NaN 1 \n   vector size cannot be NA/NaN \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0 size 4.5036e+15 1 \n   vector size specified is too large \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0 size 0+2i 1 \n   invalid 'size' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0 size 10 1 \n   invalid first argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0 size 1 2 \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \n0.5 size -1 1 \n   invalid 'size' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0.5 size NA 1 \n   invalid 'size' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0.5 size NA 1 \n   vector size cannot be NA \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0.5 size NaN 1 \n   vector size cannot be NA/NaN \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0.5 size 4.5036e+15 1 \n   vector size specified is too large \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0.5 size 0+2i 1 \n   invalid 'size' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0.5 size 10 1 \n   1 1 1 1 1 1 1 1 1 1 \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n0.5 size 1 2 \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \nNA size -1 1 \n   invalid first argument \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \nNA size NA 1 \n   invalid first argument \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \nNA size NA 1 \n   vector size cannot be NA \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \nNA size NaN 1 \n   vector size cannot be NA/NaN \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \nNA size 4.5036e+15 1 \n   vector size specified is too large \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \nNA size 0+2i 1 \n   invalid first argument \n   invalid comparison with complex values \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \nNA size 10 1 \n   invalid first argument \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \nNA size 1 2 \n   invalid 'size' argument \n   'length = 2' in coercion to 'logical(1)' \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n1e+20 size -1 1 \n   invalid first argument \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n1e+20 size NA 1 \n   invalid first argument \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n1e+20 size NA 1 \n   vector size cannot be NA \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n1e+20 size NaN 1 \n   vector size cannot be NA/NaN \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n1e+20 size 4.5036e+15 1 \n   vector size specified is too large \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n1e+20 size 0+2i 1 \n   invalid first argument \n   invalid comparison with complex values \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n1e+20 size 10 1 \n   invalid first argument \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n1e+20 size 1 2 \n   invalid 'size' argument \n   'length = 2' in coercion to 'logical(1)' \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n3 size -1 1 \n   invalid first argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n3 size NA 1 \n   invalid first argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n3 size NA 1 \n   vector size cannot be NA \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n3 size NaN 1 \n   vector size cannot be NA/NaN \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n3 size 4.5036e+15 1 \n   vector size specified is too large \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n3 size 0+2i 1 \n   invalid first argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n3 size 10 1 \n   invalid first argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n3 size 1 2 \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \n3 size -1 1 \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n3 size NA 1 \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n3 size NA 1 \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n3 size NaN 1 \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n3 size 4.5036e+15 1 \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n3 size 0+2i 1 \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n3 size 10 1 \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n3 size 1 2 \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n   length(n) == 1L is not TRUE \n5 size -1 1 \n   invalid 'size' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n5 size NA 1 \n   invalid 'size' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n5 size NA 1 \n   vector size cannot be NA \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n5 size NaN 1 \n   vector size cannot be NA/NaN \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n5 size 4.5036e+15 1 \n   vector size specified is too large \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n5 size 0+2i 1 \n   invalid 'size' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n5 size 10 1 \n   1 4 1 2 5 3 2 3 3 1 \n   invalid 'replace' argument \n   invalid 'replace' argument \n   invalid 'replace' argument \n5 size 1 2 \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \n   invalid 'size' argument \n2e+07 size -1 1 \n   invalid 'size' argument \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n2e+07 size NA 1 \n   invalid 'size' argument \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n2e+07 size NA 1 \n   vector size cannot be NA \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n2e+07 size NaN 1 \n   vector size cannot be NA/NaN \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n2e+07 size 4.5036e+15 1 \n   vector size specified is too large \n   invalid 'replace' argument \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n2e+07 size 0+2i 1 \n   invalid 'size' argument \n   invalid comparison with complex values \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n2e+07 size 10 1 \n   10938497 17633234 12201267 18120554 13901861 6841049 10770210 5779372 2729382 7245204 \n   missing value where TRUE/FALSE needed \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n2e+07 size 1 2 \n   invalid 'size' argument \n   'length = 2' in coercion to 'logical(1)' \n   invalid argument type \n   'length = 2' in coercion to 'logical(1)' \n"
+  },
+  {
+   "id": "sample-two-wrong-arguments-elements",
+   "status": 0,
+   "stderr": "",
+   "stdout": "-1 1 FALSE : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \n-1 1 NA : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \n-1 1 yes : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \nNA 1 FALSE : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \nNA 1 NA : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \nNA 1 yes : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \nNA 1 FALSE : vector size cannot be NA | vector size cannot be NA | vector size cannot be NA \nNA 1 NA : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \nNA 1 yes : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \nNaN 1 FALSE : vector size cannot be NA/NaN | vector size cannot be NA/NaN | vector size cannot be NA/NaN \nNaN 1 NA : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \nNaN 1 yes : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \nInf 1 FALSE : vector size cannot be infinite | vector size cannot be infinite | vector size cannot be infinite \nInf 1 NA : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \nInf 1 yes : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \n0+2i 1 FALSE : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \n0+2i 1 NA : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \n0+2i 1 yes : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \n10 1 FALSE : cannot take a sample larger than the population when 'replace = FALSE' | invalid first argument | cannot take a sample larger than the population when 'replace = FALSE' \n10 1 NA : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \n10 1 yes : invalid 'replace' argument | invalid 'replace' argument | invalid 'replace' argument \n1 2 FALSE : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \n1 2 NA : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \n1 2 yes : invalid 'size' argument | invalid 'size' argument | invalid 'size' argument \n"
+  },
+  {
+   "id": "sample-order-of-evaluation",
+   "status": 0,
+   "stderr": "Warning message:\nIn sample.int(replace = f(\"replace\", r), prob = f(\"prob\", NULL),  :\n  NAs introduced by coercion\n",
+   "stdout": "n size replace prob : ok \nn size replace prob : ok \nn size replace prob : invalid 'replace' argument \nn size replace prob : invalid 'replace' argument \nn replace prob size : ok \nn replace size prob : ok \nn replace prob size : missing value where TRUE/FALSE needed \nn replace : invalid argument type \nn replace prob size : missing value where TRUE/FALSE needed \nn replace size prob : invalid first argument \nn replace prob size : missing value where TRUE/FALSE needed \nn replace : invalid argument type \nn size replace prob : invalid first argument \nn size replace prob : invalid first argument \nn size replace prob : invalid 'replace' argument \nn size replace prob : invalid 'replace' argument \nn : length(n) == 1L is not TRUE \nn : length(n) == 1L is not TRUE \nn : length(n) == 1L is not TRUE \nn : length(n) == 1L is not TRUE \nn replace prob size : non-numeric argument to binary operator \nn replace size prob : invalid first argument \nn replace prob size : non-numeric argument to binary operator \nn replace : invalid argument type \nx size replace prob : ok \nx size replace prob : ok \nx size replace prob : invalid 'replace' argument \nx size replace prob : invalid 'replace' argument \nx replace prob size : ok \nx replace size prob : ok \nx replace prob size : missing value where TRUE/FALSE needed \nx replace : invalid argument type \nx size replace prob : ok \nx size replace prob : ok \nx size replace prob : invalid 'replace' argument \nx size replace prob : invalid 'replace' argument \nn replace prob : ok \nx replace prob : invalid 'replace' argument \n"
+  },
+  {
+   "id": "sample-order-of-draws",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 5 3\n[1] 7\n[1] \"a\" \"b\"\n[1] 5\n[1] 1 4\n[1] 3\n"
+  },
+  {
+   "id": "sample-stops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"s\"\n[1] \"p\"\n[1] \"length(n) == 1L is not TRUE\"\n[1] \"r\"\n[1] \"p\"\n[1] \"s\"\n[1] \"x\"\n[1] \"s\"\n"
+  },
+  {
+   "id": "sample-error-in-size",
+   "status": 1,
+   "stderr": "Error in sample.int(5, stop(\"s\")) : s\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-error-in-x",
+   "status": 1,
+   "stderr": "Error in sample(stop(\"s\")) : s\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-error-in-a-function",
+   "status": 1,
+   "stderr": "Error in sample.int(n, s) : invalid 'size' argument\nCalls: f -> sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-error-in-a-function-4",
+   "status": 1,
+   "stderr": "Error in sample.int(n, 9) : \n  cannot take a sample larger than the population when 'replace = FALSE'\nCalls: g -> f -> sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-warning-in-size",
+   "status": 1,
+   "stderr": "Error in sample.int(5, as.integer(\"a\")) : vector size cannot be NA\nIn addition: Warning message:\nIn sample.int(5, as.integer(\"a\")) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-warning-in-x",
+   "status": 0,
+   "stderr": "Warning message:\nIn sample(as.integer(\"a\"), 0) : NAs introduced by coercion\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-jumps-in-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 3 1 \n[1] 7\n"
+  },
+  {
+   "id": "sample-missing-argument-passed-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4 3 5 2\n[1] \"a\" \"c\" \"b\"\n[1] \"argument \\\"s\\\" is missing, with no default\"\n[1] \"argument \\\"r\\\" is missing, with no default\"\n[1] 2 3 4 1 5\n[1] 5 2\n[1] \"argument \\\"s\\\" is missing, with no default\"\n[1] \"argument \\\"n\\\" is missing, with no default\"\n"
+  },
+  {
+   "id": "sample-seed-exists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok TRUE \nok TRUE \nok TRUE \nok TRUE \ninvalid 'size' argument FALSE \ncannot take a sample larger than the population when 'replace = FALSE' FALSE \ninvalid first argument FALSE \ninvalid 'replace' argument FALSE \nmissing value where TRUE/FALSE needed FALSE \ninvalid first argument FALSE \n"
+  },
+  {
+   "id": "sample-x-one-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1 2\n[1] 1\n[1] 0.5\n[1] 0\n[1] -1\n[1] NaN\n[1] Inf\n[1] -Inf\n[1] NA\n[1] 1 2 3\n[1] 1 2 3\n[1] 1 2 3\n[1] 1 2 3\n"
+  },
+  {
+   "id": "sample-x-one-other",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-04\"\nTime difference of 3 secs\n[1] a\nLevels: b a\n[1] 0+3i\n[1] \"3\"\n[[1]]\n[1] 3\n\n"
+  },
+  {
+   "id": "sample-x-elements",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \n$a\n[1] 1\n\n$b\n[1] \"z\"\n\n[1] 2 1 3 4\nb c a \n2 3 1 \n\na a a \n1 1 1 \n[1] 1 2 3\n[1] \"2024-01-02\" \"2024-01-03\" \"2024-01-01\"\n  a a.1 a.2\n1 1   1   1\n2 2   2   2\n"
+  },
+  {
+   "id": "sample-x-no-elements",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named numeric(0)\nnamed list()\nfactor()\nLevels: u v\nDate of length 0\ndata frame with 0 columns and 2 rows\nNULL\nnumeric(0)\n"
+  },
+  {
+   "id": "sample-everyday",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n  x y\n1 1 a\n2 2 b\n[[1]]\n[1] 1\n\n[[2]]\n[1] 1 2\n\n[[3]]\n[1] 2 3 1\n\n[1] 3 1 5 5\n[1] 2 5\n$`1`\n[1] 3 4 6\n\n$`2`\n[1] 1 2 5\n\n\n H  T \n45 55 \n"
+  },
+  {
+   "id": "runif-rnorm-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n min max : 1.265509 \nn max : 0.7442478 \nn mean sd : 1.367287 \nn mean sd : -0.6712572 \nn max : 1.889351 \nn min max : invalid arguments \nn min max : invalid arguments \n: n \n: mean \n: argument \"n\" is missing, with no default \n[1] 0.87278670548976334 0.57877879815885236 0.95316893675103587\n"
+  },
+  {
+   "id": "sample-size-no-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'replace' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'replace' argument\"\n[1] \"invalid 'replace' argument\"\n[1] \"invalid first argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'replace' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid first argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid 'replace' argument\"\n[1] \"invalid 'size' argument\"\n"
+  },
+  {
+   "id": "sample-default-that-is-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 1 2\n[1] \"a\" \"c\" \"b\"\n[1] 2 3 1\n[1] 3 1\n[1] 1 3 2\n[1] 2 3\n[1] 2 1\n[1] 1 3 2\n[1] \"promise already under evaluation: recursive default argument reference or earlier problems?\"\n[1] \"promise already under evaluation: recursive default argument reference or earlier problems?\"\n"
+  },
+  {
+   "id": "sample-methods-not-used",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n[1] \"data.frame\"\n[1] 3 2\n[1] 2 3\n[1] \"1970-01-06\"\n"
+  }
+ ],
+ "file": "rill-tests/rng/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}
