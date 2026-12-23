@@ -23,6 +23,7 @@ check bun $P/r2-s3-length.ts
 check bun $P/sharing.ts "$out/sharing"
 check bun $P/migrate.ts "$out/migrate"
 check bun $P/auth-units.ts
+check bun $P/auth-signup.ts "$out/auth-signup"
 check bun $P/auth-machine.ts "$out/auth-machine"
 check bun $P/auth-e2e.ts "$out/auth-e2e"
 check bun $P/auth-cli.ts "$out/auth-cli"
