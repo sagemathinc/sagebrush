@@ -1,0 +1,129 @@
+# Compiling hot Python functions without a marker
+
+*Status: a proposal with measurements, Dec 23 2026. Nothing here is built except the exact mode of section 5. It would be built behind a switch that is off. Turning the switch on is William's decision. Until then `design/jit.md` §3.5 holds: only what is marked is compiled. That section left the question open to one thing: "the answer DEPENDS on the cost". This note measures the cost.*
+
+## In plain words
+
+Today a loop over an array usually runs 10 to 80 times faster if you write `@njit` above the function. Most people will never write it. The proposal: Sagebrush notices such a function by itself, compiles it, and gives exactly the result it would have given anyway.
+
+- **It works well for one kind of code:** functions with loops over NumPy arrays and numbers. Of 58 ordinary functions of that kind, 54 compile, and 36 of those run at least 10 times faster.
+- **It does nothing for ordinary Python:** programs built from lists, dicts, strings and objects. In 17 standard benchmark files with 381 functions it would compile none, or one small helper with a wider filter.
+- **Programs that never get compiled pay almost nothing:** 0.1 ms at the start of a program with 66 functions, no memory that can be measured, and about 1% or less of the running time.
+- **Recommendation:** build it behind a switch that is off, for functions with a loop whose arguments are arrays and numbers. In parallel, make floats with a whole value (`1.0`, `2.0`) cheap inside loops. That helps ordinary Python, which this does not.
+
+## 1. What it would catch
+
+| code | functions | with a loop | pass the source filter (§3) | compile |
+| --- | ---: | ---: | ---: | ---: |
+| numeric functions (`bench/njit/coverage.py`) | 58 | 57 | 52 | 54 |
+| ordinary programs (`bench/pyperformance`, 17 files) | 381 | 111 | 21 | 0 |
+
+(The filter and the compiler are measured separately. The filter should let through a few things it now stops, such as a `raise` with a message: that brings 54 and 1.)
+
+Why the 21 do not compile: 13 are called with lists or objects, five call `list`, `Random` or a clock, and three are never called. Hooking *every* function instead of these 21 gains one: of the 317 functions that ran, 300 were called with arguments the compiler has no type for, 16 were refused, and one compiled.
+
+So this is a tool for numeric code. It will not make a typical script faster, and we should not say that it does.
+
+**Loops outside functions are not caught.** Much notebook code is a loop at the top level of a cell. Its variables are globals, which anything may read or change. This proposal leaves them alone.
+
+## 2. What it costs
+
+### Programs that never get compiled
+
+Measured with a prototype of the filter and the counter on a 16-CPU Linux machine, Node 24.
+
+| | without | with |
+| --- | ---: | ---: |
+| an empty program | 219.3 ms, 79.5 MB | 218.7 ms, 79.5 MB |
+| compiling a program with 66 functions | 271.6 ms, 93.9 MB | 270.6 ms, 94.0 MB |
+| — of that, the filter | | 0.12 ms |
+| starting NumPy with none of it compiled beforehand (1,548 functions) | 1150 ms, 286 MB | 1157 ms, 283 MB |
+| — of that, the filter | | 3.3 ms |
+
+The library's own modules are compiled when Sagebrush is built, so a user pays only for their own functions, about 2 µs each.
+
+**Counting.** A counter at the start of each function that passes the filter: the 21 benchmark timings are on average at 99.4% of their speed. With a counter in *every* function: 98.5%. Single timings vary by 5% from run to run, so the first number is not distinguishable from no cost.
+
+**The compiler itself** (244 kB of JavaScript) is loaded when the first function is hot, not before. In the browser it is a separate file, fetched then.
+
+### Functions that are tried
+
+| | first in the process | later |
+| --- | ---: | ---: |
+| compiled: median (90% below) | 2.9 ms (6.8 ms) | 0.6 ms (1.3 ms) |
+| refused by the compiler: median | 0.3 ms | 0.1 ms |
+
+The very first one takes 21 ms, with loading. Of the 51 functions that become at least 10% faster, half have earned the compile time back within the first tenth of one call, 90% within 1.2 calls; the slowest needs 63 calls.
+
+A refusal is kept for each combination of argument types. After eight calls with arguments that have no type (a list, an object) the function is left alone for good.
+
+**What must not be done:** putting a wrapper around every function, as the decorator does. In a test of that, 15 of 21 benchmark timings became more than 5% slower, the worst by 20 times.
+
+## 3. When a function is compiled
+
+1. **The source filter**, once, when the function is compiled to JavaScript anyway. It must have a `for` or `while` loop, or call itself. It must not contain what the compiler always refuses: list, dict and set displays, comprehensions, `try`, `with`, `yield`, inner functions, `global`, or a `self` argument. Everything else is never looked at again.
+2. **The first calls run in the interpreter**, and their time is added up. After 2 ms in total the function is hot. If one of the arguments is an array of more than 1,000 elements, it is hot at once.
+3. **The next call is compiled**, if all arguments are arrays and numbers.
+4. **It must pay.** The rules that keep a marked function from being slower than an unmarked one already exist and are tested; they apply unchanged.
+
+A function called once, with a loop that runs for minutes over plain ints, is not caught by step 2. Switching in the middle of a running loop is possible in principle. It is not part of this proposal.
+
+## 4. What a person could notice
+
+| | |
+| --- | --- |
+| **Results** | The same bits. See section 5 for how this is made sure. |
+| **Deep recursion** | The interpreter raises its RecursionError, at its own depth: a compiled call that goes too deep is undone. |
+| **Error messages and tracebacks** | The same. When something would raise, the call is undone and the interpreter runs it from the start, so the error is the interpreter's own, with all its lines. The time until the error is up to twice as long. |
+| **Ctrl-C** | Taken at every round of a loop, as now. What was stored into arrays until then stays, as now. The traceback names the function, but can name another line of the loop. |
+| **A global changed in between** | Seen at the next call: every number, function and array the code uses from outside is checked at each call. During a call nothing else runs that could change it, because compiled code calls only compiled code. |
+| **Monkeypatching** (`math.sqrt = my_sqrt`, `np.sum`, a helper) | The same check. The function is compiled again, at most 20 times, then stays with the interpreter. |
+| **`is` and `id()` on numbers** | **A difference.** Two equal numbers that the interpreter returns as one object can be two. For an `np.float64` NaN this could change `x in y`; the exact mode of section 5 rolls back there. |
+| **Profilers and `sys.settrace`** | A compiled function shows as one call without lines. While a trace or profile function is set, nothing should be compiled. |
+| **Memory** | The generated code: 2 kB for a typical function, 21 kB for the largest of the 58. A call that stores into its arguments keeps the old values until it can no longer fail: up to a copy of these arrays, counted against the memory limit as other work is. |
+| **Timing** | The first calls are slower than later ones. `%timeit` shows it as an outlier. |
+
+## 5. How we make sure the result is the same
+
+**Before release.** The checks the marked functions already have: 10,000 generated programs, 6,000 programs with helpers, 7,480 edge cases, and 8,610 comparisons that include warnings and overlapping arrays. A marked function promises equal values. An unmarked one never agreed to any difference, so it runs in the **exact mode** (`_njit.exact(f, True)`, built, off): an `np.float64` NaN that could be found again as the same object rolls the call back.
+
+**In use: a check now and then.** Some calls are run both ways and compared.
+
+- *Which code runs twice?* Only code whose effects can all be undone. This holds for everything that compiles: a compiled function can store into arrays and draw random numbers, and both are recorded and rolled back. It cannot print, write a file, or change a list or an object, because such code is refused. The checked call runs compiled first, with its result and stores kept aside. Then it is undone, and the interpreter runs it. **The interpreter's result is the one returned.**
+- *What does it cost at worst?* A checked call takes the interpreter's time plus the compiled time. It is allowed only when compiled calls of this function have already saved 100 times that. So at most 1% of the time gained is spent on checking, and a function that was never faster is never checked. For a function that became 20 times faster, one call in about 110 is checked. That one call is as slow as it was before. "In the background" therefore means now and then, not at the same time: there is one thread.
+- *What if they differ?* The function goes back to the interpreter for good, in this session and for this version of its code. A plain report is kept on the person's machine: the function's source, the types of its arguments, and where the results differ. The report does not contain the data. A line on the screen says that it exists and where. **Nothing is sent anywhere without the person's yes.**
+
+A check cannot find an error in calls that are not checked. It limits how long an error stays unseen. The checks before release remain the main protection.
+
+## 6. The cheaper relative: whole floats
+
+A float with a whole value is an object here, so that `1.0` is not the int `1`; other floats are plain numbers. Loops that meet whole values pay for it. A million rounds, in milliseconds:
+
+| | now | compiled | CPython 3.14 |
+| --- | ---: | ---: | ---: |
+| `x = x*0.5 + i*1.0` | 91 | 7.2 | 37 |
+| `x = x*0.5 + i*1.1` | 20 | 5.0 | 37 |
+| `x = x + 1.0` | 31 | 3.4 | 19 |
+
+These are the loops where ordinary Python is slower here than in CPython. If the compiler can see that a local variable is always a float, it can keep it as a plain number inside the function and make the object only where the value leaves it. That needs no counting, no rollback and no check: it is the same program with fewer objects.
+
+How much it could give in ordinary programs, from a count of these objects: 2.0 million in `scimark` (0.96 s of work), 266,000 in `chaos` (0.19 s), 236,000 in `raytrace` (0.56 s), and next to none in the other 14 files. At about 35 ns each that is at most 7%, 5% and 1%. The gain is large in small loops and small in whole programs.
+
+## 7. Steps
+
+1. The filter, the counter and the trigger, behind `SAGEBRUSH_AUTO_JIT=1`. Off by default. The benchmark table of this note becomes a test: nothing slower beyond the noise.
+2. The check now and then, with a test that puts a wrong result into the compiler on purpose and sees it caught, reported and switched off.
+3. The generated programs run through this path too, with and without the check.
+4. The numbers again, and William's decision.
+
+Independent of these: whole floats in local variables (section 6).
+
+## 8. Questions for William
+
+1. Is it worth it for numeric functions only, given that typical scripts gain nothing?
+2. `is` and `id()` on numbers can differ. Numba behaves the same way. Is that acceptable without a marker?
+3. Should a notebook say when it has compiled something? The proposal: no message, but `_njit.report()` lists it.
+
+## How this was measured
+
+Sagebrush at `d48f28a54` (float32 and int32 included), Node 24.21.0, n2-standard-16. Times are the shortest of repeated runs, start times the median of 9 to 15 processes. Programs that ran at the same time: at most six on 16 CPUs. The prototype of the filter and the counter lives only in the measuring scripts.
