@@ -1,0 +1,289 @@
+// The Agents page's "Claude in browser" and "Codex in browser": the page half of what the /linux/ prototype's client.mjs
+// did. The agents themselves (Linux, their CLIs, sign-in, their drivers, the MCP servers) run in /linux/frame on the
+// Linux origin (web/cloud/linux on master), never on this origin (launch gate O1, #16718). This module draws what the
+// person sees of them here and hosts the frame (web/workspace/agent-frame-host.ts: the port protocol and the grant):
+//   - the chooser, per chat: Claude or Codex, then in your browser or on your computer, carrying the conversation over;
+//   - each chat's model and thinking menus under the composer (#agent-opts), named with exact versions;
+//   - >_ beside the header's status: the frame's panel (its terminal, where the person signs in);
+//   - the reload guard while an agent in this tab is working.
+// Each chat's choice (agent, model, thinking level, a carried conversation, a clear the frame hasn't had yet) is kept in
+// this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
+// origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
+import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
+import type { LocalTurn } from "../../workspace/agent-chat/session";
+
+export type LinuxAgents = {
+  agentOf(chat: string): { name: string; short: string } | null;
+  turn(prompt: string, emit: (d: ChatDraft) => void, chat: string): LocalTurn;
+  choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
+  showChat(chat: string): void;
+  clear(chat: string): void;
+  setPreamble(chat: string, log: string): void;
+  /** the chats with an in-tab turn running now (the reload guard) */
+  running(): string[];
+};
+export type LinuxFrameDeps = {
+  /** the Linux origin, exactly */
+  origin: string;
+  grant(): ToolGrant;
+  call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
+  /** a chat on one of the person's hosts has its own terminal: true if the page opened it instead */
+  terminal?(): boolean;
+  /** a short notice to the person */
+  say?(text: string): void;
+};
+
+// (the pinned versions, as the frame reports them; until it has, the pins it is built with)
+const version: Record<AgentId, string> = { claude: "2.1.354", codex: "0.177.4" };
+const AGENTS: Record<AgentId, { short: string; name: string; maker: string }> = {
+  claude: { short: "Claude", name: "Claude in browser", maker: "Anthropic's Claude Code" },
+  codex: { short: "Codex", name: "Codex in browser", maker: "OpenAI's Codex" },
+};
+const isAgent = (a: unknown): a is AgentId => a === "claude" || a === "codex";
+// (the Claude models offered, each by its exact ID and named with its version: what the menu says is what runs. A chat's
+//  older choice (an alias, an older ID, none) reads as the current model of its line, Opus by default)
+export const CLAUDE_MODELS: readonly [string, string][] = [["claude-opus-5-6", "Opus 5.6"], ["claude-fable-5-2", "Fable 5.2"], ["claude-sonnet-5-6", "Sonnet 5.6"], ["claude-haiku-5-5", "Haiku 5.5"]];
+export const claudeModel = (m: unknown) => {
+  if (CLAUDE_MODELS.some(([v]) => v === m)) return m as string;
+  const line = /fable|sonnet|haiku/.exec(String(m ?? ""))?.[0] ?? "opus";
+  return CLAUDE_MODELS.find(([v]) => v.includes(line))![0];
+};
+const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+// (forget: a clear the frame hasn't taken yet (asked for with no frame connected): sent before the chat's next turn, and
+//  kept, across reloads, until the frame has taken that turn's prompt)
+type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; wide?: boolean; forget?: number };
+/** Whether this chat's agent may also read the person's computers and Cloud (off unless turned on for the chat). */
+export function readsWide(id: string): boolean { return chatOf(id).wide === true; }
+const LAST = "lp-agent";
+function chatOf(id: string): Chat {
+  let c: Chat = {};
+  try { if (okChat(id)) c = JSON.parse(localStorage.getItem(`lp-chat-${id}`) ?? "{}") ?? {}; } catch {}
+  if (!c || typeof c !== "object") c = {};
+  if (!isAgent(c.agent)) { let last: string | null = null; try { last = localStorage.getItem(LAST); } catch {} c.agent = isAgent(last) ? last : null; }
+  return c;
+}
+function putChat(id: string, c: Chat) { try { if (okChat(id)) localStorage.setItem(`lp-chat-${id}`, JSON.stringify(c)); } catch {} }
+
+const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2000;display:flex;align-items:center;justify-content:center;font:14px system-ui,sans-serif}
+.lp-box{background:#fff;color:#1d241a;border-radius:12px;padding:20px 22px;width:min(460px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.lp-box h2{margin:0 0 6px;font-size:18px}.lp-box p{margin:0 0 14px;color:#4a5546}
+.lp-opt{display:block;width:100%;text-align:left;margin:8px 0;padding:12px 14px;border:1px solid #cfd6cb;border-radius:10px;background:#f7f9f6;font:inherit;cursor:pointer}
+.lp-opt b{display:block;font-size:15px}.lp-two{display:flex;gap:10px}.lp-two .lp-opt{flex:1;text-align:center;padding:16px 12px}
+.lp-opt span.lp-logo{display:block;font-size:30px;line-height:1;margin-bottom:6px}.lp-opt span.lp-logo-claude{color:#d97757}.lp-opt span.lp-logo-codex{color:#10a37f}
+.lp-why{margin:10px 0 0;font-size:13px;color:#4a5546}.lp-why summary{cursor:pointer}.lp-why p{margin:6px 0}.lp-row.lp-row2{justify-content:space-between}
+.lp-carry{display:flex;gap:8px;align-items:flex-start;margin:10px 2px 4px;font-size:13px;color:#4a5246;cursor:pointer}.lp-carry input{margin-top:2px}.lp-link{text-decoration:none;color:inherit;background:#fff}.lp-opt span{color:#5b6656;font-size:13px}
+.lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}
+.lp-panel{position:fixed;right:12px;top:56px;width:min(720px,calc(100vw - 24px));height:min(520px,calc(100vh - 230px));z-index:1500;background:#0e1116;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.35);overflow:hidden}
+.lp-panel.min{visibility:hidden}.lp-panel iframe{border:0;width:100%;height:100%;display:block}
+#lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}#lp-term-btn:hover,#lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
+#lp-reload{border:0;border-radius:12px;padding:18px 20px;max-width:440px;box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px system-ui,sans-serif}#lp-reload p{margin:0 0 14px}#lp-reload form{display:flex;gap:10px;justify-content:flex-end}#lp-reload button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}`;
+// (an element with its properties and children; any, as each use knows its own tag)
+const el = (tag: string, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): any => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+const WAYS_HELP = [
+  ["In your browser", "Nothing to install: the agent runs inside this tab, sandboxed from your computer. It starts by itself the first time (about half a minute; you sign in once), then in seconds. It works on your Sagebrush files."],
+  ["On your computer", "You install Claude Code or Codex and run Sagebrush's agent in a terminal each time you want it. It starts at once and can use your computer's files and programs, so it is less sandboxed. Harder to set up."],
+];
+const ON_COMPUTER: Record<AgentId, string> = { claude: "/agents/connect/#chat", codex: "/remote/connect" };
+const PREAMBLE_MAX = 24000;
+
+/** The in-browser agents, their frame made at the first turn (or >_) that needs it. */
+export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
+  if (!document.getElementById("lp-css")) document.head.append(el("style", { id: "lp-css", textContent: css }));
+  let host: FrameHost | null = null, panel: HTMLElement | null = null;
+  let shownChat: string | null = null;
+  // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
+  //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
+  const forget = (id: string, c: Chat) => { if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
+  let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
+  const termBtn = el("button", { id: "lp-term-btn", type: "button", textContent: ">_", title: "Linux in this tab: show the terminal" });
+  termBtn.setAttribute("aria-pressed", "false");
+  (document.getElementById("who") ?? document.body).after(termBtn);
+  const show = (on: boolean) => {
+    if (!panel) return;
+    panel.classList.toggle("min", !on);
+    panel.toggleAttribute("inert", !on);
+    termBtn.setAttribute("aria-pressed", String(on));
+  };
+  /** The frame, made once: an iframe on the Linux origin, in a panel hidden until the person or a sign-in needs it. */
+  function ensure(): FrameHost {
+    if (host) return host;
+    const frame: HTMLIFrameElement = el("iframe", { title: "Linux in this tab", src: `${d.origin}/linux/frame` });
+    // (cross-origin isolated, as unkernel needs; sandboxed: its own origin and scripts, popups for its sign-in links
+    //  (outside the sandbox), and never this page's navigation)
+    frame.setAttribute("allow", "cross-origin-isolated");
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    const box: HTMLElement = el("div", { className: "lp-panel min" }, frame);
+    box.toggleAttribute("inert", true);
+    document.body.append(box);
+    panel = box;
+    host = hostFrame({
+      win: window, frame, origin: d.origin, grant: d.grant, call: d.call,
+      ready: (v) => { version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
+      status: (s) => { termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); },
+      show,
+      catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
+      steerLost: () => d.say?.("Your message reached the agent after its turn had ended, so it wasn't delivered: send it again."),
+      lost: () => d.say?.("Linux in this tab restarted: the agent's turn stopped."),
+      dropped: (why) => console.warn(`linux frame: ${why}`),
+    });
+    return host;
+  }
+  termBtn.onclick = () => {
+    if (d.terminal?.()) return;
+    if (!host) { ensure().terminal(); show(true); return; }
+    const on = panel!.classList.contains("min");
+    if (on) host.terminal();
+    show(on);
+  };
+  // (the reload guard: reloading while an agent here is mid-turn stops it (its Linux is this tab's), so it asks first.
+  //  The reload keys get this page's own dialog; the browser's button and closing the tab, the browser's)
+  let reloadOk = false;
+  const busy = () => host?.running() ?? [];
+  addEventListener("beforeunload", (e) => { if (reloadOk || !busy().length) return; e.preventDefault(); e.returnValue = ""; });
+  addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.altKey || !(e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r"))) return;
+    const chats = busy();
+    if (!chats.length) return;
+    e.preventDefault();
+    const had = document.getElementById("lp-reload") as HTMLDialogElement | null;
+    if (had?.open) return;
+    const dlg: HTMLDialogElement = had ?? el("dialog", { id: "lp-reload" }, el("p", { id: "lp-reload-t" }), el("form", { method: "dialog" }, el("button", { value: "", textContent: "Keep working" }), el("button", { value: "reload", textContent: "Reload anyway" })));
+    if (!had) document.body.append(dlg);
+    const who = AGENTS[chatOf(chats[0]).agent ?? "claude"]?.name ?? "The agent";
+    dlg.querySelector("#lp-reload-t")!.textContent = chats.length > 1 ? `${chats.length} agents are working in this tab. Reloading the page stops them, in the middle of what they're doing.` : `${who} is working in this tab. Reloading the page stops it, in the middle of what it's doing.`;
+    dlg.returnValue = "";
+    dlg.showModal();
+    dlg.addEventListener("close", () => { if (dlg.returnValue === "reload") { reloadOk = true; location.reload(); } }, { once: true });
+  }, true);
+
+  function setAgent(id: string, agent: AgentId) {
+    const c = chatOf(id);
+    if (c.agent !== agent) {
+      // (the agent switched to starts a new session; its process in the frame ends; a conversation given at an
+      //  earlier switch goes (the page gives it again if this switch keeps it))
+      c.agent = agent; delete c.model; delete c.effort; delete c.preamble;
+      forget(id, c);
+    }
+    putChat(id, c);
+    try { localStorage.setItem(LAST, agent); } catch {}
+  }
+  function choose(id: string, opts: { history?: boolean; carry?: (on: boolean) => void } = {}): Promise<string | null> {
+    return new Promise((done) => {
+      const dlg = el("div", { className: "lp-dlg" });
+      dlg.setAttribute("role", "dialog");
+      const close = (v: string | null) => { dlg.remove(); done(v); };
+      const box = el("div", { className: "lp-box" });
+      const cancel = () => { const b = el("button", { type: "button", textContent: "Cancel" }); b.onclick = () => close(null); return el("div", { className: "lp-row" }, b); };
+      const step1 = () => {
+        const picks = (Object.keys(AGENTS) as AgentId[]).map((aid) => {
+          const b = el("button", { type: "button", className: "lp-opt lp-agent" }, el("span", { className: `lp-logo lp-logo-${aid}`, textContent: aid === "claude" ? "✳" : "◎" }), el("b", { textContent: AGENTS[aid].short }), el("span", { textContent: AGENTS[aid].maker }));
+          b.onclick = () => step2(aid);
+          return b;
+        });
+        box.replaceChildren(el("h2", { textContent: "Agent for this chat" }), el("p", { textContent: "Who answers in this chat?" }), el("div", { className: "lp-two" }, ...picks), cancel());
+        picks[Math.max(0, (Object.keys(AGENTS) as AgentId[]).indexOf(chatOf(id).agent ?? "claude"))].focus();
+      };
+      const step2 = (aid: AgentId) => {
+        const a = AGENTS[aid];
+        const here = el("button", { type: "button", className: "lp-opt" }, el("b", { textContent: `${a.short} in your browser` }), el("span", { textContent: "Nothing to install; starts by itself. Recommended." }));
+        const was = chatOf(id).agent;
+        const switching = !!opts.history && !!was && was !== aid;
+        const carryBox = switching ? el("input", { type: "checkbox", checked: true }) : null;
+        here.onclick = () => { setAgent(id, aid); if (switching) opts.carry?.(!!carryBox?.checked); close(aid); };
+        const there = el("a", { className: "lp-opt lp-link", href: ON_COMPUTER[aid] }, el("b", { textContent: `${a.short} on your computer` }), el("span", { textContent: aid === "claude" ? "Run Sagebrush's agent with Claude Code on your computer, and chat here." : "Run Sagebrush's agent with Codex on a computer you connect, and chat here." }));
+        const why = el("details", { className: "lp-why" }, el("summary", { textContent: "Which should I choose?" }), ...WAYS_HELP.map(([t, x]) => el("p", {}, el("b", { textContent: t + ": " }), x)));
+        const back = el("button", { type: "button", textContent: "← Back" });
+        back.onclick = step1;
+        const carryRow = carryBox ? el("label", { className: "lp-carry" }, carryBox, el("span", { textContent: `Give ${a.short} the conversation so far (its recent part), so it can carry on. Untick to start fresh.` })) : null;
+        box.replaceChildren(el("h2", { textContent: a.short }), el("p", { textContent: "Where should it run?" }), here, there, ...(carryRow ? [carryRow] : []), why, el("div", { className: "lp-row lp-row2" }, back, cancel().firstChild!));
+        here.focus();
+      };
+      dlg.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key === "Escape") close(null); });
+      dlg.onpointerdown = (e: PointerEvent) => { if (e.target === dlg) close(null); };
+      dlg.append(box);
+      document.body.append(dlg);
+      step1();
+    });
+  }
+
+  // ---- each chat's model and thinking level: the menus under the composer, for the chat shown
+  const defaultCodex = () => codexModels.find((x) => x.isDefault) ?? null;
+  function drawOptions(id: string) {
+    shownChat = id;
+    const box = document.getElementById("agent-opts");
+    if (!box) return;
+    const c = chatOf(id);
+    if (!c.agent) { box.replaceChildren(); box.hidden = true; return; }
+    const codex = c.agent === "codex";
+    const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+    const dm = defaultCodex();
+    const models: [string, string][] = codex ? [["", dm ? `Default (${dm.name})` : "Default model"], ...codexModels.map((m) => [m.slug, m.name] as [string, string])] : CLAUDE_MODELS.map(([v, t]) => [v, `${t}`]);
+    if (!codex && c.model !== claudeModel(c.model)) { c.model = claudeModel(c.model); putChat(id, c); }
+    const efforts = codex ? ((codexModels.find((m) => m.slug === c.model) ?? dm)?.efforts ?? ["low", "medium", "high"]) : CLAUDE_EFFORTS;
+    // (a model or thinking level no longer offered goes back to the default, and is saved so: what's shown is what's sent)
+    const was = `${c.model ?? ""}/${c.effort ?? ""}`;
+    if (!models.some(([v]) => v === (c.model ?? ""))) c.model = "";
+    if (c.effort && !efforts.includes(c.effort)) c.effort = "";
+    if (`${c.model ?? ""}/${c.effort ?? ""}` !== was) putChat(id, c);
+    const de = codex ? ((codexModels.find((m) => (c.model ? m.slug === c.model : m.isDefault)))?.defaultEffort ?? null) : null;
+    const sel = (opts: [string, string][], value: string, label: string) => { const s = el("select"); s.setAttribute("aria-label", label); for (const [v, t] of opts) s.append(new Option(t, v, false, v === value)); return s; };
+    const m = sel(models, c.model ?? "", "Model"), e = sel([["", de ? `Default (${cap(de)})` : "Default thinking"], ...efforts.map((x) => [x, cap(x)] as [string, string])], c.effort ?? "", "Thinking level");
+    m.onchange = () => { const k = chatOf(id); k.model = m.value; putChat(id, k); drawOptions(id); };
+    e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); };
+    // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
+    const ver = el("span", { className: "lp-ver", textContent: codex ? `Codex ${version.codex}` : `Claude Code ${version.claude}` });
+    // (what it may read: this browser's files; the person's computers and Cloud only if turned on for this chat)
+    const wide = el("label", { className: "lp-wide", title: "Off: the agent reads only this browser's files. On: also your paired computers and Cloud, for this chat. Anything it can read, it could send elsewhere if text it reads tells it to." }) as HTMLLabelElement;
+    const cb = el("input") as HTMLInputElement; cb.type = "checkbox"; cb.checked = c.wide === true;
+    cb.onchange = () => { const k = chatOf(id); if (cb.checked) k.wide = true; else delete k.wide; putChat(id, k); };
+    wide.append(cb, " Also read my computers and Cloud");
+    box.replaceChildren(ver, m, e, wide);
+    box.hidden = false;
+  }
+
+  return {
+    agentOf: (id) => { const a = chatOf(id).agent; return a ? { name: AGENTS[a].name, short: AGENTS[a].short } : null; },
+    turn(prompt, emit, id) {
+      const c = chatOf(id);
+      if (!c.agent || !okChat(id)) {
+        let finish!: () => void; const done = new Promise<void>((r) => (finish = r));
+        emit({ type: "turn_started" }); emit({ type: "turn_error", code: "no_agent", message: "Choose this chat's agent above (Claude or Codex in your browser)." }); emit({ type: "turn_finished", outcome: "error" }); finish();
+        return { interrupt() {}, answer() {}, done };
+      }
+      // (the chat's agent its own from its first turn: one inherited from the agent last chosen is saved with the chat, so
+      //  another chat's later choice never changes it)
+      putChat(id, c);
+      const h = ensure();
+      // (a clear the frame hasn't had: first, on the same port as the turn)
+      const forgot = c.forget;
+      if (forgot !== undefined) h.clear(id);
+      // (the conversation so far, given to an agent switched to, before the person's message: kept until the frame has
+      //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
+      const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
+      if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
+      const accepted = forgot === undefined && !preamble ? undefined : () => {
+        const k = chatOf(id);
+        if (forgot !== undefined && k.forget === forgot) delete k.forget;
+        if (preamble && k.preamble === preamble) delete k.preamble;
+        putChat(id, k);
+      };
+      const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
+      return h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted) as LocalTurn;
+    },
+    choose,
+    showChat: (id) => drawOptions(id),
+    clear(id) { const c = chatOf(id); delete c.preamble; forget(id, c); putChat(id, c); },
+    setPreamble(id, log) {
+      const c = chatOf(id);
+      const text = String(log ?? "");
+      const kept = text.length > PREAMBLE_MAX ? `(earlier parts left out)\n\n${text.slice(-PREAMBLE_MAX)}` : text;
+      c.preamble = `You are continuing a conversation that another coding agent had with this person in Sagebrush. Here it is, as Markdown, so you know what was asked and done (files it made are in the workspace):\n\n${kept}`;
+      putChat(id, c);
+    },
+    running: busy,
+  };
+}

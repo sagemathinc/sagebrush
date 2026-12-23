@@ -11,8 +11,8 @@ export type SideMenuItem = { label: string; shows?: (t: Thread) => boolean; run:
 export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: string, a: Artifact, h: Host) => void };
 
 /** The page's places for an addition's controls, given once as the page starts. `headerTools`: in the chat's header,
- *  first among its actions (find in this chat, the Turns | Chat toggle); a header redrawn keeps it, moved where its
- *  tools go. */
+ *  among its actions, before ☰ Artifacts (n) and the chat's ✕ (find in this chat, the Turns | Chat toggle); a header
+ *  redrawn keeps it, moved where its tools go. */
 export type PageSlots = { headerTools: HTMLElement };
 
 export const hooks = {
@@ -23,6 +23,8 @@ export const hooks = {
   threadEntries: [] as ((thread: Thread) => (UserEntry | Turn)[] | null)[],
   /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. */
   sent: [] as ((thread: Thread) => void)[],
+  /** Each entry's node of the chat shown as it's made (a person's message or a turn), before it's typeset, with its chat. */
+  entryNode: [] as ((node: HTMLElement, thread: Thread) => void)[],
   /** After the chat shown is drawn (renderThread), with that chat. */
   threadRender: [] as ((thread: Thread) => void)[],
   /** After the header is drawn (renderHeader), with the chat shown. */
@@ -33,8 +35,12 @@ export const hooks = {
   sideMenuItems: [] as SideMenuItem[],
   /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */
   fileOpened: [] as ((thread: Thread, id: string) => void)[],
+  /** a file or folder the person moved or renamed in the Files tree (a folder: everything in it) */
+  fileMoved: [] as ((from: { place: string; path: string }, to: { place: string; path: string }) => void)[],
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
+  /** Each time the pane is drawn (renderArtifacts), with the artifact it shows (null: none). */
+  paneShown: [] as ((a: Artifact | null) => void)[],
 };
 /** The person opened a file beside a chat. */
 export const fileOpened = (thread: Thread, id: string) => { for (const f of hooks.fileOpened) f(thread, id); };
