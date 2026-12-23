@@ -123,21 +123,40 @@ restore
 src=$here/web/cloud/portable/disk-compare.ts
 cp "$src" "$orig"
 mutant disk-not-compared disk-gate ' || Buffer.compare(disk.subarray(0, want), cached.subarray(0, want)) !== 0' ''
-mutant fsync-errors-ignored disk-gate 'if (bad) r.lost.push(' 'if (false) r.lost.push('
-mutant cached-answer-believed disk-gate 'if (to - from < stored && to - from < notZero(a, size, cached))' 'if (false)'
+mutant fsync-errors-ignored disk-gate 'r.lost.push(`${p}: ${e.message}`);' ''
+mutant cached-answer-believed disk-gate 'if (to - from < want && to - from < notZero(disk.subarray(0, want)))' 'if (false)'
 mutant moving-file-believed disk-gate 'if (after.size !== before.size || after.ctimeNs !== before.ctimeNs)' 'if (false)'
 mutant logs-not-compared disk-gate '(-wal|-journal)?' ''
-mutant any-file-system disk-gate 'if (!KNOWN.has(type))' 'if (false)'
+mutant any-file-system disk-gate 'if (type !== EXT4 && type !== XFS)' 'if (false)'
 mutant clock-believed disk-gate '(now - at) / 1000 < up - armed.up - 30' 'false'
 mutant folders-forgotten disk-gate 'new Set([...files, ...what.folders])' 'new Set(files)'
-mutant no-write-tried disk-gate 'if (bad) return (r.cannot = `a file' 'if (false) return (r.cannot = `a file'
+mutant no-write-tried disk-gate 'if (bad) return "lost" in bad' 'if (false) return "lost" in bad!'
 mutant probe-not-read-directly disk-gate 'to - from >= PROBE' 'true'
+mutant probe-bytes-not-looked-at disk-gate ' || !into.every((x) => x === PROBE_BYTE)' ''
+mutant probe-fsync-not-a-loss disk-gate 'e instanceof SyncFailed || (e as { code?: string }).code === "EIO"' 'false'
+mutant probe-left-compared disk-gate 'if (!(dirname(f) === b && isProbe(basename(f)))) files.add(f)' 'files.add(f)'
+mutant direct-read-error-passed disk-gate '            r.lost.push(`${f}: ${(e as Error).message}`);' ''
+mutant written-meanwhile-a-loss disk-gate 'if (now.size !== before.size || now.ctimeNs !== before.ctimeNs)' 'if (false)'
+mutant ext4-without-a-journal disk-gate 'if (type === EXT4 && !(seams.journal ?? ownJournal)(path))' 'if (false)'
 restore
 src=$here/web/cloud/portable/disk-gate.ts
 cp "$src" "$orig"
+mutant clock-back-not-seen disk-gate '    this.watchClock();
+    if (!this.timer)' '    if (!this.timer)'
+mutant clock-back-noted-after-the-write disk-gate '    this.watchClock();
+    if (!this.timer)' '    setTimeout(() => this.watchClock());
+    if (!this.timer)'
+mutant clock-back-seen-only-at-writes disk-gate '      this.watchClock();
+    } catch {' '    } catch {'
 mutant poisoned-recovered-in-the-same-boot disk-gate 'if (r?.state !== "armed" || !compare)' 'if (!compare)'
-mutant lost-write-not-recorded disk-gate 'writeRecord(stateDir, { state: "poisoned", boot_id: bootId(), at: new Date().toISOString(), reason });
-      return refused(' 'return refused('
+mutant lost-write-not-recorded disk-gate 'at: new Date().toISOString(), reason });
+      } catch (e) {
+        unsaid' 'at: new Date().toISOString(), reason: "", ...{ state: "armed" } });
+      } catch (e) {
+        unsaid'
+mutant no-record-compared disk-gate 'if (r?.state !== "armed" || !compare) return refused();
+    const c = compare({ at: r.at, up: r.up });' 'if ((r && r.state !== "armed") || !compare) return refused();
+    const c = compare({ at: r?.at ?? "", up: r?.up });'
 mutant cannot-tell-served disk-gate 'if (c.cannot !== null)' 'if (false)'
 echo "mutants surviving: $failures"
 exit $failures

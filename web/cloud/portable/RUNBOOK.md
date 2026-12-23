@@ -384,7 +384,7 @@ The server keeps a record of what its disk may hold, in `/var/lib/sagebrush/site
 A server stopped with `systemctl stop` (or `docker stop`) records "clean".
 
 **After the server was killed** (`kill -9`, running out of memory, a crash), it starts again by itself, checked first. If it was killed while the record was "armed", `serve`:
-1. tries a write in each data directory, writes out what the operating system still holds, and compares every database, and every recently changed file in the bucket (every file, if the clock was set back), with what the disk itself has;
+1. tries a write in each data directory, writes out what the operating system still holds, and compares every database, and every recently changed file in the bucket (every file, if the clock was set back meanwhile, even if it is right again), with what the disk itself has;
 2. runs `PRAGMA integrity_check` on every database, and checks that every object in the bucket's index has its file at its size;
 3. makes the record "clean" and serves.
 
@@ -393,10 +393,10 @@ This takes about a second on a small site and minutes on a large one: it reads e
 **When it won't start.** It refuses, and says why:
 - **After a disk error,** seen while it ran or found by the comparison ("the disk lost a write"): fix the cause first (below), then reboot. After a reboot, `serve` runs step 2 and serves if all is well.
 - **When the comparison can't be made here** ("couldn't be compared without a reboot"): reboot. It needs a file system known to let a program read past the operating system's cache:
-  - **ext4 and XFS** work, with their usual options, on a local or cloud disk. ext4 is what we test every time.
+  - **ext4 and XFS** work, with their usual options (ext4 with its own journal, as it is made by default), on a local or cloud disk. ext4 is what we test every time.
   - **Docker** works when the data is in a volume, as in QUICKSTART.md, and the host's own file system is one of these.
   - **Everything else can't,** and is refused as before: ZFS, btrfs, ext4 mounted with `data=journal`, `tmpfs`, network file systems, and a Docker container's own layer. There a kill while the record is "armed" still needs a reboot, or a restart of the container's host.
-  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared.
+  - **To know before you need it:** `sudo -u sagebrush /opt/sagebrush/current/bin/sagebrush-server check --data /var/lib/sagebrush/site` says whether this disk can be compared. It writes and removes a small file in each data directory to see.
 - **When a check finds a problem,** it names it. Restore from a backup (section 12).
 
 Before rebooting after a disk error, fix its cause: free space, raise a quota, or replace a failing disk. `journalctl -u sagebrush` and `check` show the reason recorded.

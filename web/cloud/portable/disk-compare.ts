@@ -15,14 +15,18 @@
 //
 // Equal everywhere: a check in this boot sees exactly what it would see after a reboot (cli.ts then runs it).
 //
-// Some file systems take O_DIRECT and still answer from a cache.  So only ext4 and XFS are believed, and there too the
+// Some file systems take O_DIRECT and still answer from a cache.  So only XFS and ext4 with a journal of its own are
+// believed (without one, a failed write of a folder stops nothing, and the small file can't show it), and there too the
 // direct read counts only if the kernel's own count of what this thread read from storage (/proc/thread-self/io
-// read_bytes) grew by the bytes (it doesn't with ext4's data=journal): by the small file's, and by each file's.  Bytes
-// that are zero in both reads needn't be counted: a hole, or space given to a file and never written, is on no disk.  Where any of this isn't possible the
-// answer is "can't tell", never "fine".
+// read_bytes) grew by the bytes (it doesn't with ext4's data=journal), at each direct read by itself.  Bytes that are
+// zero in both reads needn't be counted: a hole, or space given to a file and never written, is on no disk.
+//
+// Where any of this isn't possible the answer is "can't tell", never "fine".  An fsync that fails, any EIO of the small
+// file's, or its bytes read back wrong, is a lost write, as in any other file.
 import { ptr } from "bun:ffi";
-import { closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statfsSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, renameSync, rmSync, statfsSync, writeSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 export interface Compared {
   /** the files whose bytes on disk aren't the cache's, or whose fsync failed: a write was lost */
@@ -36,10 +40,14 @@ export interface CompareSeams {
   /** tests only: reads a chunk from the disk in place of the O_DIRECT read */
   direct?(fd: number, into: Uint8Array, at: number, file: string): number;
   fsync?(fd: number, file: string): void;
+  /** tests only: reads the small file back in place of the O_DIRECT read */
+  probe?(fd: number, into: Uint8Array): number;
   /** tests only: the bytes this thread has read from storage */
   counted?(): number | null;
   /** tests only: the file system's type, as statfs gives it */
   fsType?(file: string): number;
+  /** tests only: whether an ext4's journal is there */
+  journal?(file: string): boolean;
   /** tests only: after a file's fsync, before it is compared */
   between?(file: string): void;
 }
@@ -47,6 +55,7 @@ export interface CompareSeams {
 const CHUNK = 4 << 20;
 const PAGE = 4096;
 const PROBE = 1 << 16;
+const PROBE_BYTE = 0x5b;
 /** A bucket's files changed up to this long before the record was armed are compared too */
 const MARGIN_MS = 10 * 60_000;
 
@@ -66,7 +75,25 @@ function countedBytes(): number | null {
 }
 
 /** statfs's types: ext2/3/4 (one number), XFS */
-const KNOWN = new Set([0xef53, 0x58465342]);
+const EXT4 = 0xef53, XFS = 0x58465342;
+/** Whether the ext4 that holds `path` has a journal of its own: the kernel lists it by the device's name and the
+ * journal's inode, 8 */
+function ownJournal(path: string): boolean {
+  const dev = Number(lstatSync(path).dev);
+  // (Linux's numbers: 12 bits of major at 8, 20 bits of minor around them)
+  const id = `${(dev >>> 8) & 0xfff}:${(dev & 0xff) | ((dev >>> 12) & 0xfff00)}`;
+  try {
+    return existsSync(`/proc/fs/jbd2/${basename(readlinkSync(`/sys/dev/block/${id}`))}-8`);
+  } catch {
+    return false;
+  }
+}
+
+/** The small file's names in a data directory.  A server that starts has the first (it holds the site's lock); `check`,
+ * which may run beside it, one of its own.  One left behind by a process that was killed is no file of the site's */
+const PROBE_NAME = ".disk-probe";
+const isProbe = (n: string) => /^\.disk-probe(-[0-9a-f]{8})?(\.tmp)?$/.test(n);
+const LEFT_MS = 10 * 60_000;
 
 /** Every file under `dir` that `take` picks, by name and its newest time; every folder to `folder`; links aren't followed */
 function* filesUnder(dir: string, folder: (dir: string) => void, take: (name: string, changedMs: number) => boolean): Generator<string> {
@@ -80,7 +107,8 @@ function* filesUnder(dir: string, folder: (dir: string) => void, take: (name: st
   }
 }
 
-/** When a record was armed: the clock's time, and how long the machine had been up (s) */
+/** When a record was armed: the clock's time, and how long the machine had been up (s), absent once the clock was seen
+ * earlier than that time (disk-gate.ts) */
 export interface Armed {
   at: string;
   up?: number;
@@ -117,60 +145,100 @@ export function filesToCompare(dirs: string[], buckets: string[], since: number)
   const files = new Set<string>(), folders = new Set<string>();
   const folder = (d: string) => void folders.add(d);
   for (const d of dirs) for (const f of filesUnder(d, folder, database)) files.add(f);
-  for (const b of buckets) for (const f of filesUnder(b, folder, (n, c) => database(n) || (!n.endsWith("-shm") && c >= since))) files.add(f);
+  for (const b of buckets) for (const f of filesUnder(b, folder, (n, c) => database(n) || (!n.endsWith("-shm") && c >= since))) if (!(dirname(f) === b && isProbe(basename(f)))) files.add(f);
   return { files: [...files], folders: [...folders], roots: [...dirs, ...buckets].filter((d) => existsSync(d)) };
 }
 
-/** Why a direct read of `f`, just written and made durable, didn't reach the disk; or null */
-function tryDirect(f: string, counted: () => number | null): string | null {
+/** A lost write, or why it can't be told; null: neither */
+type Outcome = { lost: string } | { cannot: string } | null;
+/** What a failed fsync throws */
+class SyncFailed extends Error {}
+
+/** Read `f`, just written and made durable, from the disk */
+function tryDirect(f: string, seams: CompareSeams): Outcome {
+  const counted = seams.counted ?? countedBytes;
   const fd = openSync(f, constants.O_RDONLY | constants.O_DIRECT);
   try {
-    const into = aligned(PROBE), from = counted(), n = readSync(fd, into, 0, PROBE, 0), to = counted();
-    if (from === null || to === null) return "this system doesn't say what was read from its disk";
-    return n === PROBE && to - from >= PROBE ? null : "this file system answers a direct read from its cache";
+    const into = aligned(PROBE), from = counted(), n = seams.probe ? seams.probe(fd, into) : readSync(fd, into, 0, PROBE, 0), to = counted();
+    if (n !== PROBE || !into.every((x) => x === PROBE_BYTE)) return { lost: "the disk doesn't have what was written" };
+    if (from === null || to === null) return { cannot: "this system doesn't say what was read from its disk" };
+    return to - from >= PROBE ? null : { cannot: "this file system answers a direct read from its cache" };
   } finally {
     closeSync(fd);
   }
 }
 
-/** A small file written, made durable, read from the disk, renamed and removed in `dir`: what fails there, or null */
-function tryWrite(dir: string, counted: () => number | null): string | null {
-  const a = join(dir, ".disk-probe.tmp"), b = join(dir, ".disk-probe");
-  const folder = () => {
-    const d = openSync(dir, "r");
-    try { fsyncSync(d); } finally { closeSync(d); }
-  };
+/** A small file written, made durable, read from the disk, renamed and removed in `dir` */
+function tryWrite(dir: string, name: string, seams: CompareSeams): Outcome {
+  const a = join(dir, name + ".tmp"), b = join(dir, name);
   try {
-    const fd = openSync(a, "w", 0o600);
+    for (const n of readdirSync(dir)) if (isProbe(n) && (n === name || n === name + ".tmp" || n.startsWith(PROBE_NAME + "-") && (lstatSync(join(dir, n), { throwIfNoEntry: false })?.mtimeMs ?? Infinity) < Date.now() - LEFT_MS)) rmSync(join(dir, n), { force: true });
+    const fd = openSync(a, "wx", 0o600);
     try {
-      writeSync(fd, new Uint8Array(PROBE).fill(0x5b));
-      fsyncSync(fd);
+      writeSync(fd, new Uint8Array(PROBE).fill(PROBE_BYTE));
     } finally {
       closeSync(fd);
     }
-    const direct = tryDirect(a, counted);
+    syncPath(a, seams);
+    const direct = tryDirect(a, seams);
     renameSync(a, b);
-    folder();
+    syncPath(dir, seams);
     rmSync(b);
-    folder();
+    syncPath(dir, seams);
     return direct;
   } catch (e) {
     for (const f of [a, b]) try { rmSync(f, { force: true }); } catch {}
-    return (e as Error).message;
+    const why = (e as Error).message;
+    return e instanceof SyncFailed || (e as { code?: string }).code === "EIO" ? { lost: why } : { cannot: why };
   }
+}
+
+function syncPath(path: string, seams: CompareSeams): void {
+  const fd = openSync(path, "r");
+  try {
+    if (seams.fsync) seams.fsync(fd, path);
+    else fsyncSync(fd);
+  } catch (e) {
+    throw new SyncFailed((e as Error).message);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Why `path`'s file system isn't believed, or null */
+function unknownDisk(path: string, seams: CompareSeams): string | null {
+  const type = seams.fsType ? seams.fsType(path) : Number(statfsSync(path).type);
+  if (type !== EXT4 && type !== XFS) return `${path} is on a file system that isn't ext4 or XFS (type 0x${type.toString(16)})`;
+  if (type === EXT4 && !(seams.journal ?? ownJournal)(path)) return `${path} is on an ext4 whose own journal isn't found`;
+  return null;
+}
+
+/** The small file tried in each of `roots`, on its own file system: what it shows (`check`, and before a comparison) */
+export function tryRoots(roots: string[], seams: CompareSeams = {}, name = `${PROBE_NAME}-${randomBytes(4).toString("hex")}`): Outcome {
+  for (const d of roots) {
+    let bad: Outcome;
+    try {
+      const why = unknownDisk(d, seams);
+      if (why) return { cannot: why };
+      bad = tryWrite(d, name, seams);
+    } catch (e) {
+      bad = { cannot: (e as Error).message };
+    }
+    const say = (why: string) => `a file written in ${d} to try: ${why}`;
+    if (bad) return "lost" in bad ? { lost: say(bad.lost) } : { cannot: say(bad.cannot) };
+  }
+  return null;
 }
 
 const gb = (n: number) => (n / 1e9).toFixed(1);
 
-/** The bytes of `fd`'s sectors that aren't all zero */
-function notZero(fd: number, size: number, into: Uint8Array): number {
+/** The bytes of `data`'s sectors that aren't all zero */
+function notZero(data: Uint8Array): number {
   const zero = new Uint8Array(512);
   let n = 0;
-  for (let at = 0; at < size; ) {
-    const k = readSync(fd, into, 0, Math.min(CHUNK, size - at), at);
-    if (k <= 0) break;
-    for (let i = 0; i < k; i += 512) if (Buffer.compare(into.subarray(i, Math.min(i + 512, k)), zero.subarray(0, Math.min(512, k - i))) !== 0) n += 512;
-    at += k;
+  for (let i = 0; i < data.length; i += 512) {
+    const sector = data.subarray(i, i + 512);
+    if (Buffer.compare(sector, zero.subarray(0, sector.length)) !== 0) n += sector.length;
   }
   return n;
 }
@@ -179,31 +247,34 @@ function notZero(fd: number, size: number, into: Uint8Array): number {
 export function compareWithDisk(what: ToCompare, say: (line: string) => void = () => {}, seams: CompareSeams = {}): Compared {
   const { files } = what;
   const r: Compared = { lost: [], cannot: null, files: 0, bytes: 0 };
-  const sync = (path: string): string | null => {
-    const fd = openSync(path, "r");
-    try {
-      if (seams.fsync) seams.fsync(fd, path);
-      else fsyncSync(fd);
-      return null;
-    } catch (e) {
-      return (e as Error).message;
-    } finally {
-      closeSync(fd);
-    }
-  };
   const counted = seams.counted ?? countedBytes;
   const cached = new Uint8Array(CHUNK), disk = aligned(CHUNK);
   let total = 0, told = Date.now();
+  const progress = (line: () => string) => {
+    if (Date.now() - told < 10_000) return;
+    told = Date.now();
+    say(`${line()}. Please wait; a reboot would only start this over.`);
+  };
   try {
-    for (const f of files) total += lstatSync(f).size;
-    for (const d of what.roots) {
-      const bad = tryWrite(d, counted);
-      if (bad) return (r.cannot = `a file written in ${d} to try: ${bad}`), r;
+    const bad = tryRoots(what.roots, seams, PROBE_NAME);
+    if (bad) {
+      if ("lost" in bad) r.lost.push(bad.lost);
+      else r.cannot = bad.cannot;
+      return r;
     }
+    for (const f of files) total += lstatSync(f).size;
     // (all of them first: a write of one can hold back another's)
-    for (const p of new Set([...files, ...what.folders])) {
-      const bad = sync(p);
-      if (bad) r.lost.push(`${p}: ${bad}`);
+    const all = new Set([...files, ...what.folders]);
+    let done = 0;
+    for (const p of all) {
+      try {
+        syncPath(p, seams);
+      } catch (e) {
+        if (!(e instanceof SyncFailed)) throw e;
+        r.lost.push(`${p}: ${e.message}`);
+      }
+      done++;
+      progress(() => `Writing out what the system still holds: ${done} of ${all.size} files and folders`);
     }
     if (r.lost.length) return r;
     for (const f of files) {
@@ -213,23 +284,21 @@ export function compareWithDisk(what: ToCompare, say: (line: string) => void = (
       try {
         const before = fstatSync(a, { bigint: true });
         const size = Number(before.size);
-        // (its blocks, but no more than its bytes: holes, as the page SQLite never writes at 1 GiB, are read from nowhere)
-        const stored = Math.min(Math.ceil(size / 512) * 512, Number(before.blocks) * 512);
-        const type = seams.fsType ? seams.fsType(f) : Number(statfsSync(f).type);
-        if (!KNOWN.has(type)) return (r.cannot = `${f} is on a file system that isn't ext4 or XFS (type 0x${type.toString(16)})`), r;
-        if (size > 0 && stored === 0) return (r.cannot = `${f} has no blocks of its own on this file system`), r;
+        const why = unknownDisk(f, seams);
+        if (why) return (r.cannot = why), r;
         try {
           b = openSync(f, constants.O_RDONLY | constants.O_DIRECT);
         } catch (e) {
           return (r.cannot = `this file system can't be read past its cache (${(e as Error).message})`), r;
         }
-        const from = counted();
         let same = true;
         for (let at = 0; at < size && same; at += CHUNK) {
           const want = Math.min(CHUNK, size - at);
-          let n: number;
+          let n: number, from: number | null, to: number | null;
           try {
+            from = counted();
             n = seams.direct ? seams.direct(b, disk, at, f) : readSync(b, disk, 0, CHUNK, at);
+            to = counted();
           } catch (e) {
             const code = (e as { code?: string }).code;
             if (code === "EINVAL" || code === "ENOTSUP" || code === "EOPNOTSUPP") return (r.cannot = `this file system can't be read past its cache (${(e as Error).message})`), r;
@@ -248,19 +317,17 @@ export function compareWithDisk(what: ToCompare, say: (line: string) => void = (
             if (now.size !== before.size || now.ctimeNs !== before.ctimeNs) return (r.cannot = `${f} changed while it was being read: another program is writing it`), r;
             r.lost.push(`${f}: the disk doesn't have what was written`);
             same = false;
+            break;
           }
+          // (this read alone: a read through the cache may fetch more than it was asked for, and is counted too)
+          if (from === null || to === null) return (r.cannot = "this system doesn't say what was read from its disk"), r;
+          if (to - from < want && to - from < notZero(disk.subarray(0, want))) return (r.cannot = `the disk was asked for ${want} bytes of ${f} and ${to - from} were read from it: the file system answered from its cache`), r;
           r.bytes += want;
-          if (Date.now() - told >= 10_000) {
-            told = Date.now();
-            say(`Comparing with the disk: ${gb(r.bytes)} of ${gb(total)} GB. Please wait; a reboot would only start this over.`);
-          }
+          progress(() => `Comparing with the disk: ${gb(r.bytes)} of ${gb(total)} GB`);
         }
         if (!same) continue;
         const after = fstatSync(a, { bigint: true });
         if (after.size !== before.size || after.ctimeNs !== before.ctimeNs) return (r.cannot = `${f} changed while it was being read: another program is writing it`), r;
-        const to = counted();
-        if (from === null || to === null) return (r.cannot = "this system doesn't say what was read from its disk"), r;
-        if (to - from < stored && to - from < notZero(a, size, cached)) return (r.cannot = `the disk was asked for ${stored} bytes of ${f} and ${to - from} were read from it: the file system answered from its cache`), r;
         r.files++;
       } finally {
         closeSync(a);

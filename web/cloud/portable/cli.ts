@@ -34,7 +34,7 @@ import { runCommand, type ControlRequest } from "./auth/control.ts";
 import { migrate, migrationsOf } from "./migrate.ts";
 import { BackupError, macKeyFrom, macKeyText, newKey, readKey, recipientOf, selfTest, writeKeyFile } from "./backup/archive.ts";
 import { restoreMarkers, unfinishedMessage } from "./backup/markers.ts";
-import { compareSince, compareWithDisk, filesToCompare, type Armed, type Compared } from "./disk-compare.ts";
+import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, type Compared } from "./disk-compare.ts";
 import { DiskGate, freshSite, integrityCheck, openDatabase, readRecord, recovery, setGate } from "./disk-gate.ts";
 
 export interface SiteConfig {
@@ -597,7 +597,8 @@ async function backupKey(argv: string[]) {
 }
 
 /**
- * Read-only: one line per finding, exit 1 if any fails.  The directory's and config's permissions, the two origins
+ * Changes nothing (it writes and removes a small file in each data directory, to see whether the disk can be compared):
+ * one line per finding, exit 1 if any fails.  The directory's and config's permissions, the two origins
  * (hostnames differ, HTTPS beyond loopback), the trusted proxy, the migrations recorded, drift (an active account core
  * has disabled), the installed files against the release's MANIFEST.json, and the daily jobs' last attempt and success.
  */
@@ -628,12 +629,11 @@ async function check(argv: string[]) {
     const good = rec?.state === "clean" || (running && rec?.state === "armed");
     diskGood = good;
     say(good, good ? `the disk-state record: ${rec!.state}${running ? " (the server is running)" : ""}` : `the disk-state record: ${rec ? `${rec.state} since ${rec.at}${rec.reason ? `: ${rec.reason}` : ""}` : "missing or unreadable"} (serve compares and checks everything when it starts, or says why it can't: RUNBOOK.md, "After a disk error")`);
-    // (whether a kill while writing needs a reboot here: tried on state/reserve, 1 MiB that never changes)
-    const reserve = join(paths(dir).state, "reserve");
-    if (existsSync(reserve)) {
-      const c = compareWithDisk({ files: [reserve], folders: [], roots: [] });
-      const no = c.lost[0] ?? c.cannot;
-      console.log(no === null ? "note this disk can be compared: a server killed while writing starts again by itself" : `note this disk can't be compared (${no}): a server killed while writing starts again only after a reboot`);
+    // (whether a kill while writing needs a reboot here: the small file serve would write first, in the same folders)
+    const p = paths(dir);
+    if (good) {
+      const bad = tryRoots([p.data, p.state, p.bucket].filter((d) => existsSync(d)));
+      console.log(bad === null ? "note this disk can be compared: a server killed while writing starts again by itself" : `note this disk can't be compared (${"lost" in bad ? bad.lost : bad.cannot}): a server killed while writing starts again only after a reboot`);
     }
   }
   const st = existsSync(dir) ? lstatSync(dir) : null;

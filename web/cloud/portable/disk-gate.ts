@@ -26,7 +26,8 @@ export interface DiskRecord {
   state: DiskState;
   boot_id: string;
   at: string;
-  /** "armed": how long the machine had been up then (s): whether the clock was set back since (disk-compare.ts) */
+  /** "armed": how long the machine had been up then (s): whether the clock was set back since (disk-compare.ts).  Left
+   * out once a server saw the clock earlier than `at`: a file's time then says nothing, even if the clock is right again */
   up?: number;
   reason?: string;
 }
@@ -41,6 +42,9 @@ export class DiskPoisoned extends Error {
 
 const RESERVE_BYTES = 1 << 20;
 const IDLE_MS = 2000;
+/** The clock this much earlier than the record's time: files written now may look older than it (less is in the margin
+ * the comparison keeps, disk-compare.ts) */
+const CLOCK_BACK_MS = 5 * 60_000;
 // (SQLite's primary result codes: SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_NOTADB)
 const SQLITE_DISK = new Set([10, 11, 13, 26]);
 const ERRNO_DISK = new Set(["ENOSPC", "EDQUOT", "EIO", "EROFS"]);
@@ -124,6 +128,8 @@ export function freshSite(stateDir: string): void {
 export interface GateTestHooks {
   /** before a statement or a bucket write: may throw an error, as the disk would (tests only) */
   fault?(where: "statement" | "bucket" | "record", sql?: string): void;
+  /** the clock (tests only) */
+  now?(): number;
   /** instead of the SIGKILL that ends a poisoned or failed process (tests in-process) */
   kill?(why: string): void;
 }
@@ -134,6 +140,8 @@ export class DiskGate {
   /** every database the site opened: held until the process ends, never collected (or closed) once poisoned */
   readonly held: Database[] = [];
   private last = 0;
+  /** the armed record's time, null once it says that the clock was set back */
+  private armedAt: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   readonly metrics = { arms: 0, clears: 0 };
 
@@ -153,13 +161,16 @@ export class DiskGate {
     if (this.state !== "armed") {
       try {
         this.hooks.fault?.("record");
-        writeRecord(this.stateDir, { state: "armed", boot_id: bootId(), at: new Date().toISOString(), up: uptime() ?? undefined });
+        const now = this.now();
+        writeRecord(this.stateDir, { state: "armed", boot_id: bootId(), at: new Date(now).toISOString(), up: uptime() ?? undefined });
+        this.armedAt = now;
       } catch (e) {
         throw this.poison(`the record couldn't be armed: ${(e as Error).message}`, e);
       }
       this.state = "armed";
       this.metrics.arms++;
     }
+    this.watchClock();
     if (!this.timer) this.timer = setTimeout(() => this.idle(), IDLE_MS);
     try {
       this.hooks.fault?.(where, sql);
@@ -173,9 +184,31 @@ export class DiskGate {
     return isDiskError(e) ? this.poison((e as Error).message ?? String(e), e) : e;
   }
 
+  private now(): number {
+    return this.hooks.now?.() ?? Date.now();
+  }
+
+  /** The clock set back to before the record's time, seen before a write and every 2 s while armed: recorded, so that a
+   * comparison trusts no file's time (disk-compare.ts), also when the clock has been set right again by then */
+  private watchClock(): void {
+    if (this.armedAt === null || this.now() >= this.armedAt - CLOCK_BACK_MS) return;
+    try {
+      this.hooks.fault?.("record");
+      writeRecord(this.stateDir, { state: "armed", boot_id: bootId(), at: new Date(this.armedAt).toISOString() });
+    } catch (e) {
+      throw this.poison(`the record couldn't be written: ${(e as Error).message}`, e);
+    }
+    this.armedAt = null;
+  }
+
   private idle(): void {
     this.timer = null;
     if (this.state !== "armed") return;
+    try {
+      this.watchClock();
+    } catch {
+      return; // (poisoned, and said)
+    }
     const wait = IDLE_MS - (performance.now() - this.last);
     if (wait > 0 || this.held.some((d) => d.inTransaction)) {
       this.timer = setTimeout(() => this.idle(), Math.max(wait, 50));
@@ -490,8 +523,13 @@ export function recovery(stateDir: string, dirs: string[], buckets: string[], ch
     const c = compare({ at: r.at, up: r.up });
     if (c.lost.length) {
       const reason = `the disk lost a write: ${c.lost.slice(0, 5).join("; ")}`;
-      writeRecord(stateDir, { state: "poisoned", boot_id: bootId(), at: new Date().toISOString(), reason });
-      return refused(`  Compared with the disk, ${reason}.`);
+      let unsaid = "";
+      try {
+        writeRecord(stateDir, { state: "poisoned", boot_id: bootId(), at: new Date().toISOString(), reason });
+      } catch (e) {
+        unsaid = `  (Recording that failed: ${(e as Error).message}.)`;
+      }
+      return refused(`  Compared with the disk, ${reason}.${unsaid}`);
     }
     if (c.cannot !== null) return refused(`  The disk couldn't be compared without a reboot: ${c.cannot}.`);
     const problems = check();
