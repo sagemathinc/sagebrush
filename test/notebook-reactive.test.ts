@@ -247,6 +247,21 @@ test("a manual cell replaced by an unmarked one: the code only to be run by hand
   assert.deepEqual((await same.r.run(["c0"])).ran, ["c0", "c1"]);
 });
 
+test("Run stale and a manual cell replaced by an unmarked one: its new code runs when it is among the cells asked for, its old never", async () => {
+  const nb = notebook(["a = 1", "b = a", "c = b"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  nb.set(1, "b = a + 1", false);
+  await nb.r.run(["c0"]);
+  assert.deepEqual(nb.states.get("c1"), { state: "stale", why: "changed" });
+  assert.deepEqual((await nb.r.run([], { stale: true })).ran, []);
+  assert.equal(nb.r.submitted("c1"), "b = a");
+  assert.ok(nb.r.stale.has("c1") && nb.r.stale.has("c2"));
+  assert.deepEqual((await nb.r.run([...nb.r.stale], { stale: true })).ran, ["c1", "c2"]);
+  assert.equal(nb.r.submitted("c1"), "b = a + 1");
+  assert.equal(nb.r.stale.size, 0);
+});
+
 test("a manual cell replaced by an unmarked one runs first for a cell asked for that needs it, whatever way", async () => {
   // changed in place: the new updater, with the cell it updates, before the reader; never on its own
   const nb = notebook(["v = []", "v.append(1)", "print(v)"], [1]);
