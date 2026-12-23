@@ -3383,6 +3383,19 @@ export class Workspace {
       throw new WorkspaceError("storage", `${e.path}'s present bytes couldn't be kept as a version (${(err as Error)?.name ?? err}), so it isn't written over`);
     }
   }
+  /** (sync, #22836) The bytes data file `fid` had here, which a download is about to replace, as a version to keep: null
+   * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown). */
+  async replacedVersion(fid: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
+    const bytes = (await inTx(this.ws, "fileBytes", "readonly", (tx) => req(tx.objectStore("fileBytes").get(fid)))) as Uint8Array | undefined;
+    if (!bytes?.length || bytes.length > this.limits.maxVersionBytes) return null;
+    const v = await this.versionOf({ fid } as Entry, bytes);
+    return v && { v, bytes };
+  }
+  /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes. */
+  async keepReplaced(tx: IDBTransaction, { v, bytes }: { v: Version; bytes: Uint8Array }) {
+    const latest = await this.latestVersion(tx, v.fid);
+    if (latest?.sha256 !== v.sha256 || latest.t <= v.t - this.limits.maxVersionAgeMs) await this.putVersion(tx, v, bytes);
+  }
   /** The record of `bytes` kept as `e`'s version (hashed here, before any transaction), or null for a file with no id. */
   private async versionOf(e: Entry, bytes: Uint8Array, sha256?: string): Promise<Version | null> {
     const fid = e.fid;
@@ -3463,7 +3476,7 @@ export class Workspace {
     return id;
   }
   /** (after a change that kept a version: the cleanup begun if it left versions due) */
-  private versionsLeft() {
+  versionsLeft() {
     // (a pin released in the change: its version prunable again, its file due: the cleanup begun)
     afterReleases(this);
     if (!this.versionsDue) return;

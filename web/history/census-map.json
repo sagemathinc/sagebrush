@@ -341,7 +341,7 @@
    "class": "TOKEN",
    "why": "IdbStore.save: the record and its token (its markOnly stamp: metadata only)"
   },
-  "workspace/sync-fetch.ts|1|inTx(w.ws, [\"entries\", \"fileBytes\", \"meta\", \"ops\", ...HIST_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-fetch.ts|1|const put = (keep: typeof was) => inTx(w.ws, [\"entries\", \"fileBytes\", \"meta\", \"ops\", ...HIST_STORES, \"versions\", \"versionBytes\", \"prunable\"], \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "install: the fetched bytes present, its token (noteToken) at the index generation (A1.1; ops read for it)"
   },
