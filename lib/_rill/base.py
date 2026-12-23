@@ -936,7 +936,8 @@ def print_(sess, call, args):
     # FALSE, R 4.5.3)
     v, digits, width, max_print, quote, right, gap = NULL, None, None, None, None, None, 1
     method = Lang(sym("print.default"), call.args)
-    if any(name == "x" and frames.is_df(a) for name, a in args):
+    # (print(df) alone has nothing to check, and loads nothing)
+    if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
         from .tables import frame_print_args
         args = frame_print_args(call, args)
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
