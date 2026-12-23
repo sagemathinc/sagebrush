@@ -633,10 +633,10 @@ class _Cartesian:
 def _number_range(x, name):
     """(least, most) from a number or a pair of numbers."""
     if isinstance(x, (list, tuple)):
-        return int(x[0]), int(x[1])
+        return x  # (as given: rounding 9/2 down to 4 would hide that it is too many)
     if not isinstance(x, int):
         raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % name)
-    return int(x), int(x)
+    return x, x
 
 
 class StaticErrorRateChannel(Channel):
@@ -2529,6 +2529,13 @@ class LinearRankMetricCode(AbstractLinearCode):
     def __init__(self, generator, sub_field=None, basis=None):
         G = generator
         F = G.base_ring()
+        if not F.is_field():
+            raise ValueError("'generator' must be defined on a field (not a ring)")
+        if sub_field is not None and not sub_field.is_field():
+            raise ValueError("'sub_field' must be a field (and %s is not one)" % (sub_field,))
+        if not F.is_finite() or sub_field is not None and (
+                not sub_field.is_finite() or sub_field.characteristic() != F.characteristic()):
+            raise ValueError("'sub_field' has to be a subfield of 'base_field'")
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "NearestNeighbor", metric="rank")
         r = G.rank()
         if r < G.nrows():
@@ -2540,7 +2547,7 @@ class LinearRankMetricCode(AbstractLinearCode):
         self._generator_matrix = G
         self._dimension = r
         p = int(F.characteristic())
-        self._sub = sub_field or _sa().GF(p)
+        self._sub = _sa().GF(p) if sub_field is None else sub_field
         q = int(self._sub.order())
         Q = int(F.order())
         m = 0
@@ -2759,19 +2766,27 @@ def lfsr_sequence(key, fill, n):
         sage: lfsr_sequence(key, fill, 20)
         [1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0]
     """
-    P = getattr(key[0], "parent", None) if len(key) else None
-    if P is None or not (P().is_field() and P().is_finite()):
+    if not isinstance(key, list):
+        raise TypeError("key must be a list")
+    # (the coefficients' common parent, that of their sum: 1 and GF(7)(1) meet in GF(7))
+    try:
+        P = _sa().parent(sum(key[1:], key[0]))
+        finite = P.is_field() and P.is_finite()
+    except (AttributeError, IndexError, TypeError):
+        finite = False
+    if not finite:
         raise TypeError("universe of sequence must be a finite field")
     k = len(fill)
     s = list(fill)
-    # (no terms for a negative n)
+    # (no terms for a negative n; a term's successor is computed with it, so
+    # that a key shorter than the fill is an error for every n > 0, as in Sage)
     n = max(int(n), 0)
-    while len(s) < int(n):
-        t = key[0] * s[-k]
+    for i in range(n):
+        t = key[0] * s[i]
         for j in range(1, k):
-            t = t + key[j] * s[-k + j]
+            t = t + key[j] * s[i + j]
         s.append(t)
-    return s[:int(n)]
+    return s[:n]
 
 
 def lfsr_autocorrelation(L, p, k):

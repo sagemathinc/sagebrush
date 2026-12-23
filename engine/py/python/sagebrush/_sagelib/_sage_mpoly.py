@@ -1865,19 +1865,19 @@ class MPolynomial:
 
     def __lt__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() < o._cmp_key()
+        return NotImplemented if o is None else self._cmp_key() < o._cmp_key()
 
     def __le__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() <= o._cmp_key()
+        return NotImplemented if o is None else self._cmp_key() <= o._cmp_key()
 
     def __gt__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() > o._cmp_key()
+        return NotImplemented if o is None else self._cmp_key() > o._cmp_key()
 
     def __ge__(self, o):
         o = self._coerce(o)
-        return self._cmp_key() >= o._cmp_key()
+        return NotImplemented if o is None else self._cmp_key() >= o._cmp_key()
 
     # ---- evaluation
     def __call__(self, *args, **kwds):
@@ -4752,6 +4752,8 @@ class MPolynomialIdeal:
         return hash(tuple(self._groebner()))
 
     def __le__(self, o):
+        if hasattr(o, "_up"):
+            return NotImplemented  # (an ideal of a quotient of the ring)
         return all(g in o for g in self._gens)
 
     def _here(self, J):
@@ -6040,42 +6042,44 @@ class QuotientRing_:
         return hash((tuple(self._R._names), self._I))
 
     def _cover_compatible(self, Q):
-        """Whether elements of this quotient and of Q (both quotients of
-        polynomial rings) can meet: the same base ring and the same
-        variables, in any order (they are matched by name)."""
+        """Whether polynomials of this quotient's cover have a canonical
+        image in Q's: the same variables, in any order (they are matched by
+        name), and the same base ring or a map to Q's."""
         R, S = self._R, Q._R
-        return R._base == S._base and sorted(R._names) == sorted(S._names)
+        if sorted(R._names) != sorted(S._names):
+            return False
+        if R._base == S._base:
+            return True
+        from _sage_quotient import _coerces
+        return _coerces(R._base, S._base)
 
     def _take(self, f):
         """The polynomial f of a compatible cover, in this one's."""
-        if f._ring._names == self._R._names:
+        if f._ring._names == self._R._names and f._ring._base == self._R._base:
             return MPolynomial(self._R, f._d)
         return _by_name(self._R, f)
-
-    def _shown_names(self):
-        return dict(zip(self._R._names, self._show._names))
 
     def _maps_to(self, Q):
         """Whether the canonical map R/I -> R/J exists: I inside J."""
         J = Q._I
-        return all(not J.reduce(Q._take(g))._d for g in self._I._gens)
+        return self._cover_compatible(Q) and all(not J.reduce(Q._take(g))._d for g in self._I._gens)
 
     def _common(self, Q):
         """The parent where an element of self and one of Q meet, through
         the canonical quotient maps, or None, as Sage: the quotient by the
         larger ideal when one contains the other (self's when they are
         equal: Sage picks the left operand's); otherwise, for quotients
-        with the same variable names, the quotient by the sum I + J, unless
-        that is the unit ideal (the zero ring)."""
+        over the same field with the same variable names in the same order,
+        the quotient by the sum I + J, unless that is the unit ideal (the
+        zero ring)."""
         if Q is self:
             return self
-        if not self._cover_compatible(Q):
-            return None
         if Q._maps_to(self):
             return self
         if self._maps_to(Q):
             return Q
-        if self._shown_names() != Q._shown_names():
+        if not (self._R._base == Q._R._base and tuple(self._R._names) == tuple(Q._R._names)
+                and tuple(self._show._names) == tuple(Q._show._names)):
             return None
         # (a small cache on self only: at most _PUSHOUT_CACHE pairs, oldest
         # dropped first; an unbounded one on both parents kept every peer
@@ -6172,7 +6176,7 @@ class QuotientRingElement:
             return None
         P, o = t
         # (over a larger field: the normal form there is the same one)
-        return P, self if P is self._Q else P(P._R(self._f)), o
+        return P, P._image(self), o
 
     def __add__(self, o):
         t = self._pair(o, "+")
@@ -6248,7 +6252,9 @@ class QuotientRingElement:
             t = self._pair(o, "==")
         except TypeError:
             return False
-        return t is not None and not (t[1]._f - t[2]._f)._d
+        if t is None:
+            return NotImplemented if hasattr(o, "_up") else False  # (an ideal of the ring: (self) == o)
+        return not (t[1]._f - t[2]._f)._d
 
     def __ne__(self, o):
         return not self == o

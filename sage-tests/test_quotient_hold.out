@@ -1,0 +1,1060 @@
+lfsr mixed -> [[1, 1, 2, 3], [1, 1, 2, 3], [1, 1, 2, 3]]
+lfsr parents -> [Integer Ring, Integer Ring, Finite Field of size 7, Finite Field of size 7]
+lfsr two fields -> TypeError
+lfsr extension -> [1, 1, z + 1, 2*z + 4]
+lfsr QQ -> TypeError
+lfsr ZZ -> TypeError
+lfsr Zmod(4) -> TypeError
+lfsr short key 0 -> []
+lfsr short key 1 -> IndexError
+lfsr short key 2 -> IndexError
+lfsr short key 3 -> IndexError
+lfsr long key -> [1, 1, 2, 3, 5, 1]
+lfsr no fill -> IndexError
+lfsr no key -> TypeError
+lfsr tuple -> TypeError
+more variables -> (True, True, False, 2*xbar, 2*xbar, xbar*ybar, 0, 0, True, False, False)
+more variables, x^2 -> (xbar, True)
+more variables ZZ -> 2*xbar
+more variables GF(7) -> TypeError
+more variables GF(5) -> (True, 2*xbar)
+variables z,x,y -> TypeError
+variables z,x,y == -> (False, False, False, False)
+variables y,x,z -> TypeError
+variables y,x,z == -> (False, False, False, False)
+variables x,z,y -> TypeError
+variables x,z,y == -> (False, False, False, False)
+variables x,z -> TypeError
+variables x,z == -> (False, False, False, False)
+variables z,x -> TypeError
+variables z,x == -> (False, False, False, False)
+variables y,z -> (xbar + ybar, ybar^2)
+variables y,z == -> (False, False, True, True)
+variables z,y -> TypeError
+variables z,y == -> (False, False, False, False)
+variables x,y,z,w -> (2*xbar, xbar*ybar)
+variables x,y,z,w == -> (True, True, False, False)
+variables y -> (xbar + ybar, ybar^2)
+variables y == -> (False, False, True, True)
+variables y,x -> (xbar + ybar, ybar^2)
+variables y,x == -> (False, False, True, True)
+variables p,q -> TypeError
+variables p,q == -> (False, False, False, False)
+0/0 -> ZeroDivisionError
+0/0 int -> ZeroDivisionError
+0/0 left int -> ZeroDivisionError
+0/0 GF -> ZeroDivisionError
+0/x^2 -> ZeroDivisionError
+0/a^2 -> ZeroDivisionError
+0/0 zero ring -> ZeroDivisionError
+a/0 -> ArithmeticError
+0/a -> 0
+a/a -> 1
+ab/a -> ybar
+~0 -> ArithmeticError
+0^-1 -> ArithmeticError
+0^0 -> 1
+reordered == -> (False, False, True, False, False)
+reordered + -> TypeError
+reordered + rev -> TypeError
+reordered * -> TypeError
+reordered same -> (2*xbar, True, True, False)
+reordered larger -> (ybar, True, True)
+same order -> (2*xbar, True)
+extension -> (z, (-z), True, True, True)
+extension * -> (z*xbar, z*xbar, z*xbar + 2*ybar, xbar + (z + 1)*ybar, (z - 2)*ybar)
+extension hash -> (True, 1)
+extension parents -> (False, Quotient of Multivariate Polynomial Ring in x, y over Finite Field in z of size 5^2 by the ideal (x^2))
+extension polynomials -> ((z + 1)*xbar, (z + 1)*xbar, True, True, 2*xbar)
+extension quotients -> (ybar, ybar)
+extension not contained -> TypeError
+extension not contained == -> False
+two extensions -> TypeError
+QQ and QQ(i) -> (True, True, xbar + i*ybar)
+over QQ(i): p,q over Rational Field -> TypeError
+over QQ(i): p,q over Integer Ring -> TypeError
+over QQ(i): p,q over Number Field in i with defining polynomial x^2 + 1 -> TypeError
+over QQ(i): p,q over Finite Field of size 5 -> TypeError
+over QQ(i): z,x over Rational Field -> TypeError
+over QQ(i): z,x over Integer Ring -> TypeError
+over QQ(i): z,x over Number Field in i with defining polynomial x^2 + 1 -> TypeError
+over QQ(i): z,x over Finite Field of size 5 -> TypeError
+over QQ(i): y,x over Rational Field -> (xbar + ybar, False, False, True)
+over QQ(i): y,x over Integer Ring -> (xbar + ybar, False, False, True)
+over QQ(i): y,x over Number Field in i with defining polynomial x^2 + 1 -> (xbar + ybar, False, False, True)
+over QQ(i): y,x over Finite Field of size 5 -> TypeError
+over QQ(i): x,y,z over Rational Field -> (2*xbar, True, True, False)
+over QQ(i): x,y,z over Integer Ring -> (2*xbar, True, True, False)
+over QQ(i): x,y,z over Number Field in i with defining polynomial x^2 + 1 -> (2*xbar, True, True, False)
+over QQ(i): x,y,z over Finite Field of size 5 -> TypeError
+over QQ(i): y,z over Rational Field -> (xbar + ybar, False, False, True)
+over QQ(i): y,z over Integer Ring -> (xbar + ybar, False, False, True)
+over QQ(i): y,z over Number Field in i with defining polynomial x^2 + 1 -> (xbar + ybar, False, False, True)
+over QQ(i): y,z over Finite Field of size 5 -> TypeError
+over QQ(i): x over Rational Field -> (2*xbar, True, True, False)
+over QQ(i): x over Integer Ring -> (2*xbar, True, True, False)
+over QQ(i): x over Number Field in i with defining polynomial x^2 + 1 -> (2*xbar, True, True, False)
+over QQ(i): x over Finite Field of size 5 -> TypeError
+over QQ(i): ideals -> (True, True, [i*xbar, i*ybar])
+D eq D -> True
+D ne D -> False
+D lt D -> False
+D le D -> True
+D gt D -> False
+D ge D -> True
+D eq 2D -> True
+D ne 2D -> False
+D lt 2D -> False
+D le 2D -> True
+D gt 2D -> False
+D ge 2D -> True
+D eq AB -> False
+D ne AB -> True
+D lt AB -> True
+D le AB -> True
+D gt AB -> False
+D ge AB -> False
+D eq BA -> False
+D ne BA -> True
+D lt BA -> True
+D le BA -> True
+D gt BA -> False
+D ge BA -> False
+D eq Z -> False
+D ne Z -> True
+D lt Z -> False
+D le Z -> False
+D gt Z -> True
+D ge Z -> True
+D eq O -> False
+D ne O -> True
+D lt O -> True
+D le O -> True
+D gt O -> False
+D ge O -> False
+D eq other ring -> False
+D ne other ring -> True
+D lt other ring -> TypeError
+D le other ring -> TypeError
+D gt other ring -> TypeError
+D ge other ring -> TypeError
+D eq a -> True
+D ne a -> False
+D lt a -> False
+D le a -> True
+D gt a -> False
+D ge a -> True
+D eq b -> False
+D ne b -> True
+D lt b -> False
+D le b -> False
+D gt b -> False
+D ge b -> False
+D eq x -> True
+D ne x -> False
+D lt x -> False
+D le x -> True
+D gt x -> False
+D ge x -> True
+D eq 0 -> False
+D ne 0 -> True
+D lt 0 -> False
+D le 0 -> False
+D gt 0 -> True
+D ge 0 -> True
+D eq 2 -> False
+D ne 2 -> True
+D lt 2 -> True
+D le 2 -> True
+D gt 2 -> False
+D ge 2 -> False
+D eq 1/2 -> False
+D ne 1/2 -> True
+D lt 1/2 -> True
+D le 1/2 -> True
+D gt 1/2 -> False
+D ge 1/2 -> False
+D eq None -> False
+D ne None -> True
+D lt None -> TypeError
+D le None -> TypeError
+D gt None -> TypeError
+D ge None -> TypeError
+D eq str -> False
+D ne str -> True
+D lt str -> TypeError
+D le str -> TypeError
+D gt str -> TypeError
+D ge str -> TypeError
+D eq list -> False
+D ne list -> True
+D lt list -> TypeError
+D le list -> TypeError
+D gt list -> TypeError
+D ge list -> TypeError
+2D eq D -> True
+2D ne D -> False
+2D lt D -> False
+2D le D -> True
+2D gt D -> False
+2D ge D -> True
+2D eq 2D -> True
+2D ne 2D -> False
+2D lt 2D -> False
+2D le 2D -> True
+2D gt 2D -> False
+2D ge 2D -> True
+2D eq AB -> False
+2D ne AB -> True
+2D lt AB -> True
+2D le AB -> True
+2D gt AB -> False
+2D ge AB -> False
+2D eq BA -> False
+2D ne BA -> True
+2D lt BA -> True
+2D le BA -> True
+2D gt BA -> False
+2D ge BA -> False
+2D eq Z -> False
+2D ne Z -> True
+2D lt Z -> False
+2D le Z -> False
+2D gt Z -> True
+2D ge Z -> True
+2D eq O -> False
+2D ne O -> True
+2D lt O -> True
+2D le O -> True
+2D gt O -> False
+2D ge O -> False
+2D eq other ring -> False
+2D ne other ring -> True
+2D lt other ring -> TypeError
+2D le other ring -> TypeError
+2D gt other ring -> TypeError
+2D ge other ring -> TypeError
+2D eq a -> True
+2D ne a -> False
+2D lt a -> False
+2D le a -> True
+2D gt a -> False
+2D ge a -> True
+2D eq b -> False
+2D ne b -> True
+2D lt b -> False
+2D le b -> False
+2D gt b -> False
+2D ge b -> False
+2D eq x -> True
+2D ne x -> False
+2D lt x -> False
+2D le x -> True
+2D gt x -> False
+2D ge x -> True
+2D eq 0 -> False
+2D ne 0 -> True
+2D lt 0 -> False
+2D le 0 -> False
+2D gt 0 -> True
+2D ge 0 -> True
+2D eq 2 -> False
+2D ne 2 -> True
+2D lt 2 -> True
+2D le 2 -> True
+2D gt 2 -> False
+2D ge 2 -> False
+2D eq 1/2 -> False
+2D ne 1/2 -> True
+2D lt 1/2 -> True
+2D le 1/2 -> True
+2D gt 1/2 -> False
+2D ge 1/2 -> False
+2D eq None -> False
+2D ne None -> True
+2D lt None -> TypeError
+2D le None -> TypeError
+2D gt None -> TypeError
+2D ge None -> TypeError
+2D eq str -> False
+2D ne str -> True
+2D lt str -> TypeError
+2D le str -> TypeError
+2D gt str -> TypeError
+2D ge str -> TypeError
+2D eq list -> False
+2D ne list -> True
+2D lt list -> TypeError
+2D le list -> TypeError
+2D gt list -> TypeError
+2D ge list -> TypeError
+AB eq D -> False
+AB ne D -> True
+AB lt D -> False
+AB le D -> False
+AB gt D -> True
+AB ge D -> True
+AB eq 2D -> False
+AB ne 2D -> True
+AB lt 2D -> False
+AB le 2D -> False
+AB gt 2D -> True
+AB ge 2D -> True
+AB eq AB -> True
+AB ne AB -> False
+AB lt AB -> False
+AB le AB -> True
+AB gt AB -> False
+AB ge AB -> True
+AB eq BA -> True
+AB ne BA -> False
+AB lt BA -> False
+AB le BA -> True
+AB gt BA -> False
+AB ge BA -> True
+AB eq Z -> False
+AB ne Z -> True
+AB lt Z -> False
+AB le Z -> False
+AB gt Z -> True
+AB ge Z -> True
+AB eq O -> False
+AB ne O -> True
+AB lt O -> True
+AB le O -> True
+AB gt O -> False
+AB ge O -> False
+AB eq other ring -> False
+AB ne other ring -> True
+AB lt other ring -> TypeError
+AB le other ring -> TypeError
+AB gt other ring -> TypeError
+AB ge other ring -> TypeError
+AB eq a -> False
+AB ne a -> True
+AB lt a -> False
+AB le a -> False
+AB gt a -> True
+AB ge a -> True
+AB eq b -> False
+AB ne b -> True
+AB lt b -> False
+AB le b -> False
+AB gt b -> True
+AB ge b -> True
+AB eq x -> False
+AB ne x -> True
+AB lt x -> False
+AB le x -> False
+AB gt x -> True
+AB ge x -> True
+AB eq 0 -> False
+AB ne 0 -> True
+AB lt 0 -> False
+AB le 0 -> False
+AB gt 0 -> True
+AB ge 0 -> True
+AB eq 2 -> False
+AB ne 2 -> True
+AB lt 2 -> True
+AB le 2 -> True
+AB gt 2 -> False
+AB ge 2 -> False
+AB eq 1/2 -> False
+AB ne 1/2 -> True
+AB lt 1/2 -> True
+AB le 1/2 -> True
+AB gt 1/2 -> False
+AB ge 1/2 -> False
+AB eq None -> False
+AB ne None -> True
+AB lt None -> TypeError
+AB le None -> TypeError
+AB gt None -> TypeError
+AB ge None -> TypeError
+AB eq str -> False
+AB ne str -> True
+AB lt str -> TypeError
+AB le str -> TypeError
+AB gt str -> TypeError
+AB ge str -> TypeError
+AB eq list -> False
+AB ne list -> True
+AB lt list -> TypeError
+AB le list -> TypeError
+AB gt list -> TypeError
+AB ge list -> TypeError
+BA eq D -> False
+BA ne D -> True
+BA lt D -> False
+BA le D -> False
+BA gt D -> True
+BA ge D -> True
+BA eq 2D -> False
+BA ne 2D -> True
+BA lt 2D -> False
+BA le 2D -> False
+BA gt 2D -> True
+BA ge 2D -> True
+BA eq AB -> True
+BA ne AB -> False
+BA lt AB -> False
+BA le AB -> True
+BA gt AB -> False
+BA ge AB -> True
+BA eq BA -> True
+BA ne BA -> False
+BA lt BA -> False
+BA le BA -> True
+BA gt BA -> False
+BA ge BA -> True
+BA eq Z -> False
+BA ne Z -> True
+BA lt Z -> False
+BA le Z -> False
+BA gt Z -> True
+BA ge Z -> True
+BA eq O -> False
+BA ne O -> True
+BA lt O -> True
+BA le O -> True
+BA gt O -> False
+BA ge O -> False
+BA eq other ring -> False
+BA ne other ring -> True
+BA lt other ring -> TypeError
+BA le other ring -> TypeError
+BA gt other ring -> TypeError
+BA ge other ring -> TypeError
+BA eq a -> False
+BA ne a -> True
+BA lt a -> False
+BA le a -> False
+BA gt a -> True
+BA ge a -> True
+BA eq b -> False
+BA ne b -> True
+BA lt b -> False
+BA le b -> False
+BA gt b -> True
+BA ge b -> True
+BA eq x -> False
+BA ne x -> True
+BA lt x -> False
+BA le x -> False
+BA gt x -> True
+BA ge x -> True
+BA eq 0 -> False
+BA ne 0 -> True
+BA lt 0 -> False
+BA le 0 -> False
+BA gt 0 -> True
+BA ge 0 -> True
+BA eq 2 -> False
+BA ne 2 -> True
+BA lt 2 -> True
+BA le 2 -> True
+BA gt 2 -> False
+BA ge 2 -> False
+BA eq 1/2 -> False
+BA ne 1/2 -> True
+BA lt 1/2 -> True
+BA le 1/2 -> True
+BA gt 1/2 -> False
+BA ge 1/2 -> False
+BA eq None -> False
+BA ne None -> True
+BA lt None -> TypeError
+BA le None -> TypeError
+BA gt None -> TypeError
+BA ge None -> TypeError
+BA eq str -> False
+BA ne str -> True
+BA lt str -> TypeError
+BA le str -> TypeError
+BA gt str -> TypeError
+BA ge str -> TypeError
+BA eq list -> False
+BA ne list -> True
+BA lt list -> TypeError
+BA le list -> TypeError
+BA gt list -> TypeError
+BA ge list -> TypeError
+Z eq D -> False
+Z ne D -> True
+Z lt D -> True
+Z le D -> True
+Z gt D -> False
+Z ge D -> False
+Z eq 2D -> False
+Z ne 2D -> True
+Z lt 2D -> True
+Z le 2D -> True
+Z gt 2D -> False
+Z ge 2D -> False
+Z eq AB -> False
+Z ne AB -> True
+Z lt AB -> True
+Z le AB -> True
+Z gt AB -> False
+Z ge AB -> False
+Z eq BA -> False
+Z ne BA -> True
+Z lt BA -> True
+Z le BA -> True
+Z gt BA -> False
+Z ge BA -> False
+Z eq Z -> True
+Z ne Z -> False
+Z lt Z -> False
+Z le Z -> True
+Z gt Z -> False
+Z ge Z -> True
+Z eq O -> False
+Z ne O -> True
+Z lt O -> True
+Z le O -> True
+Z gt O -> False
+Z ge O -> False
+Z eq other ring -> False
+Z ne other ring -> True
+Z lt other ring -> TypeError
+Z le other ring -> TypeError
+Z gt other ring -> TypeError
+Z ge other ring -> TypeError
+Z eq a -> False
+Z ne a -> True
+Z lt a -> True
+Z le a -> True
+Z gt a -> False
+Z ge a -> False
+Z eq b -> False
+Z ne b -> True
+Z lt b -> True
+Z le b -> True
+Z gt b -> False
+Z ge b -> False
+Z eq x -> False
+Z ne x -> True
+Z lt x -> True
+Z le x -> True
+Z gt x -> False
+Z ge x -> False
+Z eq 0 -> True
+Z ne 0 -> False
+Z lt 0 -> False
+Z le 0 -> True
+Z gt 0 -> False
+Z ge 0 -> True
+Z eq 2 -> False
+Z ne 2 -> True
+Z lt 2 -> True
+Z le 2 -> True
+Z gt 2 -> False
+Z ge 2 -> False
+Z eq 1/2 -> False
+Z ne 1/2 -> True
+Z lt 1/2 -> True
+Z le 1/2 -> True
+Z gt 1/2 -> False
+Z ge 1/2 -> False
+Z eq None -> False
+Z ne None -> True
+Z lt None -> TypeError
+Z le None -> TypeError
+Z gt None -> TypeError
+Z ge None -> TypeError
+Z eq str -> False
+Z ne str -> True
+Z lt str -> TypeError
+Z le str -> TypeError
+Z gt str -> TypeError
+Z ge str -> TypeError
+Z eq list -> False
+Z ne list -> True
+Z lt list -> TypeError
+Z le list -> TypeError
+Z gt list -> TypeError
+Z ge list -> TypeError
+O eq D -> False
+O ne D -> True
+O lt D -> False
+O le D -> False
+O gt D -> True
+O ge D -> True
+O eq 2D -> False
+O ne 2D -> True
+O lt 2D -> False
+O le 2D -> False
+O gt 2D -> True
+O ge 2D -> True
+O eq AB -> False
+O ne AB -> True
+O lt AB -> False
+O le AB -> False
+O gt AB -> True
+O ge AB -> True
+O eq BA -> False
+O ne BA -> True
+O lt BA -> False
+O le BA -> False
+O gt BA -> True
+O ge BA -> True
+O eq Z -> False
+O ne Z -> True
+O lt Z -> False
+O le Z -> False
+O gt Z -> True
+O ge Z -> True
+O eq O -> True
+O ne O -> False
+O lt O -> False
+O le O -> True
+O gt O -> False
+O ge O -> True
+O eq other ring -> False
+O ne other ring -> True
+O lt other ring -> TypeError
+O le other ring -> TypeError
+O gt other ring -> TypeError
+O ge other ring -> TypeError
+O eq a -> False
+O ne a -> True
+O lt a -> False
+O le a -> False
+O gt a -> True
+O ge a -> True
+O eq b -> False
+O ne b -> True
+O lt b -> False
+O le b -> False
+O gt b -> True
+O ge b -> True
+O eq x -> False
+O ne x -> True
+O lt x -> False
+O le x -> False
+O gt x -> True
+O ge x -> True
+O eq 0 -> False
+O ne 0 -> True
+O lt 0 -> False
+O le 0 -> False
+O gt 0 -> True
+O ge 0 -> True
+O eq 2 -> True
+O ne 2 -> False
+O lt 2 -> False
+O le 2 -> True
+O gt 2 -> False
+O ge 2 -> True
+O eq 1/2 -> True
+O ne 1/2 -> False
+O lt 1/2 -> False
+O le 1/2 -> True
+O gt 1/2 -> False
+O ge 1/2 -> True
+O eq None -> False
+O ne None -> True
+O lt None -> TypeError
+O le None -> TypeError
+O gt None -> TypeError
+O ge None -> TypeError
+O eq str -> False
+O ne str -> True
+O lt str -> TypeError
+O le str -> TypeError
+O gt str -> TypeError
+O ge str -> TypeError
+O eq list -> False
+O ne list -> True
+O lt list -> TypeError
+O le list -> TypeError
+O gt list -> TypeError
+O ge list -> TypeError
+other ring eq D -> False
+other ring ne D -> True
+other ring lt D -> TypeError
+other ring le D -> TypeError
+other ring gt D -> TypeError
+other ring ge D -> TypeError
+other ring eq 2D -> False
+other ring ne 2D -> True
+other ring lt 2D -> TypeError
+other ring le 2D -> TypeError
+other ring gt 2D -> TypeError
+other ring ge 2D -> TypeError
+other ring eq AB -> False
+other ring ne AB -> True
+other ring lt AB -> TypeError
+other ring le AB -> TypeError
+other ring gt AB -> TypeError
+other ring ge AB -> TypeError
+other ring eq BA -> False
+other ring ne BA -> True
+other ring lt BA -> TypeError
+other ring le BA -> TypeError
+other ring gt BA -> TypeError
+other ring ge BA -> TypeError
+other ring eq Z -> False
+other ring ne Z -> True
+other ring lt Z -> TypeError
+other ring le Z -> TypeError
+other ring gt Z -> TypeError
+other ring ge Z -> TypeError
+other ring eq O -> False
+other ring ne O -> True
+other ring lt O -> TypeError
+other ring le O -> TypeError
+other ring gt O -> TypeError
+other ring ge O -> TypeError
+other ring eq other ring -> True
+other ring ne other ring -> False
+other ring lt other ring -> False
+other ring le other ring -> True
+other ring gt other ring -> False
+other ring ge other ring -> True
+other ring eq a -> True
+other ring ne a -> False
+other ring lt a -> False
+other ring le a -> True
+other ring gt a -> False
+other ring ge a -> True
+other ring eq b -> False
+other ring ne b -> True
+other ring lt b -> True
+other ring le b -> True
+other ring gt b -> False
+other ring ge b -> False
+other ring eq x -> True
+other ring ne x -> False
+other ring lt x -> False
+other ring le x -> True
+other ring gt x -> False
+other ring ge x -> True
+other ring eq 0 -> True
+other ring ne 0 -> False
+other ring lt 0 -> False
+other ring le 0 -> True
+other ring gt 0 -> False
+other ring ge 0 -> True
+other ring eq 2 -> False
+other ring ne 2 -> True
+other ring lt 2 -> True
+other ring le 2 -> True
+other ring gt 2 -> False
+other ring ge 2 -> False
+other ring eq 1/2 -> False
+other ring ne 1/2 -> True
+other ring lt 1/2 -> True
+other ring le 1/2 -> True
+other ring gt 1/2 -> False
+other ring ge 1/2 -> False
+other ring eq None -> False
+other ring ne None -> True
+other ring lt None -> TypeError
+other ring le None -> TypeError
+other ring gt None -> TypeError
+other ring ge None -> TypeError
+other ring eq str -> False
+other ring ne str -> True
+other ring lt str -> TypeError
+other ring le str -> TypeError
+other ring gt str -> TypeError
+other ring ge str -> TypeError
+other ring eq list -> False
+other ring ne list -> True
+other ring lt list -> TypeError
+other ring le list -> TypeError
+other ring gt list -> TypeError
+other ring ge list -> TypeError
+a eq D -> True
+a ne D -> False
+b eq D -> False
+b ne D -> True
+x eq D -> True
+x ne D -> False
+0 eq D -> False
+0 ne D -> True
+2 eq D -> False
+2 ne D -> True
+1/2 eq D -> False
+1/2 ne D -> True
+None eq D -> False
+None ne D -> True
+str eq D -> False
+str ne D -> True
+list eq D -> False
+list ne D -> True
+x <= D -> (True, True, False, True)
+ideal hash -> (True, 2)
+ideal bool -> (True, False)
+ideal sorted -> [[0], [xbar], [xbar, ybar]]
+D + D -> [xbar, xbar]
+D * D -> [0]
+D + D rev -> [xbar, xbar]
+D * D rev -> [0]
+D + AB -> [xbar, xbar, ybar]
+D * AB -> [xbar*ybar]
+D + AB rev -> [xbar, ybar, xbar]
+D * AB rev -> [xbar*ybar]
+D + Z -> [xbar, 0]
+D * Z -> [0]
+D + Z rev -> [0, xbar]
+D * Z rev -> [0]
+D + a -> [xbar, xbar]
+D * a -> [0]
+D + a rev -> [xbar, xbar]
+D * a rev -> [0]
+D + b -> [xbar, ybar]
+D * b -> [xbar*ybar]
+D + b rev -> [ybar, xbar]
+D * b rev -> [xbar*ybar]
+D + x -> [xbar, xbar]
+D * x -> [0]
+D + x rev -> [xbar, xbar]
+D * x rev -> [0]
+D + y -> [xbar, ybar]
+D * y -> [xbar*ybar]
+D + y rev -> [ybar, xbar]
+D * y rev -> [xbar*ybar]
+D + 2 -> [xbar, 2]
+D * 2 -> [2*xbar]
+D * 2 rev -> [2*xbar]
+D + 1/2 -> [xbar, 1/2]
+D * 1/2 -> [1/2*xbar]
+D + 1/2 rev -> [1/2, xbar]
+D * 1/2 rev -> [1/2*xbar]
+D^0 -> [1]
+D^1 -> [xbar]
+D^2 -> [0]
+D^3 -> [0]
+D^-1 -> TypeError
+D^1/2 -> TypeError
+AB + D -> [xbar, ybar, xbar]
+AB * D -> [xbar*ybar]
+AB + D rev -> [xbar, xbar, ybar]
+AB * D rev -> [xbar*ybar]
+AB + AB -> [xbar, ybar, xbar, ybar]
+AB * AB -> [xbar*ybar, xbar*ybar, ybar^2]
+AB + AB rev -> [xbar, ybar, xbar, ybar]
+AB * AB rev -> [xbar*ybar, xbar*ybar, ybar^2]
+AB + Z -> [xbar, ybar, 0]
+AB * Z -> [0]
+AB + Z rev -> [0, xbar, ybar]
+AB * Z rev -> [0]
+AB + a -> [xbar, ybar, xbar]
+AB * a -> [xbar*ybar]
+AB + a rev -> [xbar, xbar, ybar]
+AB * a rev -> [xbar*ybar]
+AB + b -> [xbar, ybar, ybar]
+AB * b -> [xbar*ybar, ybar^2]
+AB + b rev -> [ybar, xbar, ybar]
+AB * b rev -> [xbar*ybar, ybar^2]
+AB + x -> [xbar, ybar, xbar]
+AB * x -> [xbar*ybar]
+AB + x rev -> [xbar, xbar, ybar]
+AB * x rev -> [xbar*ybar]
+AB + y -> [xbar, ybar, ybar]
+AB * y -> [xbar*ybar, ybar^2]
+AB + y rev -> [ybar, xbar, ybar]
+AB * y rev -> [xbar*ybar, ybar^2]
+AB + 2 -> [xbar, ybar, 2]
+AB * 2 -> [2*xbar, 2*ybar]
+AB * 2 rev -> [2*xbar, 2*ybar]
+AB + 1/2 -> [xbar, ybar, 1/2]
+AB * 1/2 -> [1/2*xbar, 1/2*ybar]
+AB + 1/2 rev -> [1/2, xbar, ybar]
+AB * 1/2 rev -> [1/2*xbar, 1/2*ybar]
+AB^0 -> [1]
+AB^1 -> [xbar, ybar]
+AB^2 -> [xbar*ybar, xbar*ybar, ybar^2]
+AB^3 -> [xbar*ybar^2, xbar*ybar^2, xbar*ybar^2, ybar^3]
+AB^-1 -> TypeError
+AB^1/2 -> TypeError
+Z + D -> [0, xbar]
+Z * D -> [0]
+Z + D rev -> [xbar, 0]
+Z * D rev -> [0]
+Z + AB -> [0, xbar, ybar]
+Z * AB -> [0]
+Z + AB rev -> [xbar, ybar, 0]
+Z * AB rev -> [0]
+Z + Z -> [0, 0]
+Z * Z -> [0]
+Z + Z rev -> [0, 0]
+Z * Z rev -> [0]
+Z + a -> [0, xbar]
+Z * a -> [0]
+Z + a rev -> [xbar, 0]
+Z * a rev -> [0]
+Z + b -> [0, ybar]
+Z * b -> [0]
+Z + b rev -> [ybar, 0]
+Z * b rev -> [0]
+Z + x -> [0, xbar]
+Z * x -> [0]
+Z + x rev -> [xbar, 0]
+Z * x rev -> [0]
+Z + y -> [0, ybar]
+Z * y -> [0]
+Z + y rev -> [ybar, 0]
+Z * y rev -> [0]
+Z + 2 -> [0, 2]
+Z * 2 -> [0]
+Z * 2 rev -> [0]
+Z + 1/2 -> [0, 1/2]
+Z * 1/2 -> [0]
+Z + 1/2 rev -> [1/2, 0]
+Z * 1/2 rev -> [0]
+Z^0 -> [1]
+Z^1 -> [0]
+Z^2 -> [0]
+Z^3 -> [0]
+Z^-1 -> TypeError
+Z^1/2 -> TypeError
+O + D -> [1, xbar]
+O * D -> [xbar]
+O + D rev -> [xbar, 1]
+O * D rev -> [xbar]
+O + AB -> [1, xbar, ybar]
+O * AB -> [xbar, ybar]
+O + AB rev -> [xbar, ybar, 1]
+O * AB rev -> [xbar, ybar]
+O + Z -> [1, 0]
+O * Z -> [0]
+O + Z rev -> [0, 1]
+O * Z rev -> [0]
+O + a -> [1, xbar]
+O * a -> [xbar]
+O + a rev -> [xbar, 1]
+O * a rev -> [xbar]
+O + b -> [1, ybar]
+O * b -> [ybar]
+O + b rev -> [ybar, 1]
+O * b rev -> [ybar]
+O + x -> [1, xbar]
+O * x -> [xbar]
+O + x rev -> [xbar, 1]
+O * x rev -> [xbar]
+O + y -> [1, ybar]
+O * y -> [ybar]
+O + y rev -> [ybar, 1]
+O * y rev -> [ybar]
+O + 2 -> [1, 2]
+O * 2 -> [2]
+O * 2 rev -> [2]
+O + 1/2 -> [1, 1/2]
+O * 1/2 -> [1/2]
+O + 1/2 rev -> [1/2, 1]
+O * 1/2 rev -> [1/2]
+O^0 -> [1]
+O^1 -> [1]
+O^2 -> [1]
+O^3 -> [1]
+O^-1 -> TypeError
+O^1/2 -> TypeError
+ideal product -> Ideal (xbar*ybar) of Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+ideal power -> Ideal (xbar*ybar, xbar*ybar, ybar^2) of Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+ideal power 100 -> [0]
+ideal repeated -> [ybar^2, ybar^2, ybar^2, ybar^2]
+ideal sum -> Ideal (xbar, 0, ybar) of Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2)
+ideal other ring + -> TypeError
+ideal string * -> TypeError
+errors 9/2 -> ValueError
+erasures 9/2 -> ValueError
+static 9/2 -> ValueError
+errors list -> [1, 2]
+erasures list -> [1, 2]
+static list -> [1, 2]
+errors tuple -> (1, 2)
+erasures tuple -> (1, 2)
+static tuple -> (1, 2)
+errors list 9/2 -> ValueError
+erasures list 9/2 -> ValueError
+static list 9/2 -> ValueError
+errors 4 -> (4, 4)
+erasures 4 -> (4, 4)
+static 4 -> (4, 4)
+errors 5 -> ValueError
+erasures 5 -> ValueError
+static 5 -> ValueError
+errors (0, 5) -> ValueError
+erasures (0, 5) -> ValueError
+static (0, 5) -> ValueError
+errors 1/2 -> (1/2, 2)
+erasures 1/2 -> (1/2, 2)
+static 1/2 -> (1/2, 2)
+errors one -> IndexError
+erasures one -> IndexError
+static one -> IndexError
+errors empty -> IndexError
+erasures empty -> IndexError
+static empty -> IndexError
+errors 1.5 -> ValueError
+erasures 1.5 -> ValueError
+static 1.5 -> ValueError
+errors None -> ValueError
+erasures None -> ValueError
+static None -> ValueError
+errors and erasures -> ValueError
+transmit 1/2 -> TypeError
+transmit -> 4
+subfield GF(2) -> 4
+subfield GF(4) -> 2
+subfield GF(16) -> 1
+subfield GF(8) -> ValueError
+subfield GF(3) -> ValueError
+subfield GF(256) -> ValueError
+subfield Zmod(1) -> ValueError
+subfield Zmod(2) -> 4
+subfield Zmod(4) -> ValueError
+subfield Zmod(16) -> ValueError
+subfield QQ -> ValueError
+subfield ZZ -> ValueError
+subfield None -> 4
+subfield generator ring -> ValueError
+subfield generator QQ -> ValueError
+compositions {'length': 2} {'min_length': 2, 'max_length': 2} -> (True, True, False, 1)
+compositions {'length': 2, 'min_part': 1} {'length': 2} -> (True, True, False, 1)
+compositions {'min_part': 1} {} -> (False, False, True, 2)
+compositions {'min_part': 1, 'min_length': 2} {'min_length': 2} -> (True, True, False, 1)
+compositions {'min_length': 1} {} -> (False, False, True, 2)
+compositions {'min_length': 0} {} -> (False, False, True, 2)
+compositions {'min_length': 0, 'max_length': 2} {'max_length': 2} -> (True, True, False, 1)
+compositions {'min_length': 1, 'max_length': 2} {'max_length': 2} -> (False, False, True, 2)
+compositions {'max_part': 4} {} -> (False, False, True, 2)
+compositions {'length': 2, 'max_part': 3} {'length': 2} -> (False, False, True, 2)
+compositions {'length': 2, 'max_part': 5} {'length': 2, 'max_part': 4} -> (False, False, True, 2)
+compositions {'max_slope': 0} {} -> (False, False, True, 2)
+compositions {'length': 2, 'max_part': 3} {'max_part': 3, 'length': 2} -> (True, True, False, 1)
+compositions {'length': 2, 'min_length': 2} {'length': 2} -> (True, True, False, 1)
+compositions {'length': 2, 'max_part': 3} {'min_length': 2, 'max_length': 2, 'min_part': 1, 'max_part': 3} -> (True, True, False, 1)
+compositions of 0 -> (True, True, False, 1)
+combinations 3 -> (True, False)
+combinations 3 hash -> TypeError
+combinations 3 set -> TypeError
+combinations 3,2 -> (True, False)
+combinations 3,2 hash -> TypeError
+combinations 3,2 set -> TypeError
+combinations list -> (True, False)
+combinations list hash -> TypeError
+combinations list set -> TypeError
+combinations list,2 -> (True, False)
+combinations list,2 hash -> TypeError
+combinations list,2 set -> TypeError
+partition of a partition -> (True, True, Partitions of the integer 4)
+partition of a partition, all -> (Partitions, Partitions, Partitions, Partitions of the integer 4)
+partition of a composition -> Partitions
+stirling -> True
+stirling sides -> [[1], [0, 1], [0, 1, 1], [0, 1, 3, 1], [0, 1, 7, 6, 1], [0, 1, 15, 25, 10, 1], [0, 1, 31, 90, 65, 15, 1], [0, 1, 63, 301, 350, 140, 21, 1], [0, 1, 127, 966, 1701, 1050, 266, 28, 1]]
+stirling large -> (True, True)
+one partition -> [1, 1, 1]
+small shapes -> [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 1, 0, 2, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 1, 3, 2, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 3, 3, 2, 4, 4, 2, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 3, 3, 3, 5, 5, 4, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 4, 4, 4, 7, 7, 6, 1, 1, 1, 2, 2, 1, 1, 1, 0, 1, 1, 1, 4, 4, 4, 8, 8, 8, 0, 0, 0, 1, 1, 1, 0, 0, 0]
+small shapes compositions -> [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 2, 1, 0, 2, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 3, 3, 1, 4, 3, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 5, 5, 4, 7, 7, 4, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 8, 8, 8, 13, 13, 11, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 1, 1, 13, 13, 13, 24, 24, 23, 1, 1, 1, 2, 2, 1, 1, 1, 0, 1, 1, 1, 21, 21, 21, 44, 44, 44, 0, 0, 0, 3, 3, 3, 0, 0, 0]
+E6 2 1 -> (Kirillov-Reshetikhin crystal of type ['E', 6, 1] with (r,s)=(2,1), 79, [0, -2*Lambda[0] + Lambda[2]], -2*Lambda[0] + Lambda[2])
+E6 2 1 classical -> (Direct sum of the crystals Family (Finite dimensional highest weight crystal of type ['E', 6] and highest weight 0, Finite dimensional highest weight crystal of type ['E', 6] and highest weight Lambda[2]), 79)
+E6 2 2 -> (Kirillov-Reshetikhin crystal of type ['E', 6, 1] with (r,s)=(2,2), 2509, [0, -2*Lambda[0] + Lambda[2], -4*Lambda[0] + 2*Lambda[2]], -4*Lambda[0] + 2*Lambda[2])
+E6 2 2 classical -> (Direct sum of the crystals Family (Finite dimensional highest weight crystal of type ['E', 6] and highest weight 0, Finite dimensional highest weight crystal of type ['E', 6] and highest weight Lambda[2], Finite dimensional highest weight crystal of type ['E', 6] and highest weight 2*Lambda[2]), 2509)
+E6 weights -> [0, -2*Lambda[0] + Lambda[2], -Lambda[0] - Lambda[2] + Lambda[4], -Lambda[0] + Lambda[3] - Lambda[4] + Lambda[5], -Lambda[0] + Lambda[1] - Lambda[3] + Lambda[5], -Lambda[0] - Lambda[1] + Lambda[5]]
+E6 weight sum -> 0

@@ -93,7 +93,9 @@ class _SageModule(types.ModuleType):
             # the Sage layer, so the whole layer is imported then, not before
             # (the root package has no name sage, as Sage's: its star import
             # leaves it out)
-            self.__all__ = [n for n in _star_names() if n != "sage" or self.__name__ != "sage"]
+            # (sage.sat's modules have no solve here: see below)
+            left_out = "sage" if self.__name__ == "sage" else "solve" if self._is_sat() else None
+            self.__all__ = [n for n in _star_names() if n != left_out]
             return self.__all__
         if name.startswith("__"):
             raise AttributeError(name)
@@ -108,7 +110,7 @@ class _SageModule(types.ModuleType):
         if (name.islower() and name != "all" and self.__name__ in _PREFER_SUBMODULE
                 and _child_exists(self.__name__, name)):
             return self._submodule(name)
-        if name == "solve" and self.__name__.startswith("sage.sat"):
+        if name == "solve" and self._is_sat():
             # (its own solve, of Boolean systems, which there is none of here: not the symbolic one)
             raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
         if not name.startswith("_"):
@@ -120,6 +122,9 @@ class _SageModule(types.ModuleType):
             if name.islower() and _child_exists(self.__name__, name):
                 return self._submodule(name)
         raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
+
+    def _is_sat(self):
+        return (self.__name__ + ".").startswith("sage.sat.")
 
     def _submodule(self, name):
         full = self.__name__ + "." + name

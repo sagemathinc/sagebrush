@@ -1,0 +1,15 @@
+a + z -> TypeError
+parent of a + u -> True
+b/v -> 1
+R ideal == Q ideal -> (False, False)
+R ideal <= Q ideal -> TypeError
+Q ideal >= R ideal -> TypeError
+other ring * -> TypeError
+None + -> TypeError
+star sage.sat -> False
+star sage.sat.boolean_polynomials -> False
+solve -> ImportError
+E6 0-arrows -> NotImplementedError
+no table -> (154, 20, 927)
+no room for a product -> SagebrushMemoryError
+table -> (154, 20, 927)

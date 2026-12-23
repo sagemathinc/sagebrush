@@ -395,7 +395,14 @@ def stirling_number2(n, k):
     if k == 0:
         return _Z(1 if n == 0 else 0)
     # S(j + d, j) = S(j - 1 + d, j - 1) + j S(j + d - 1, j), for d <= n - k:
-    # k (n - k) steps, few on either side of the triangle
+    # k (n - k) steps, few on either side of the triangle, keeping one row
+    # of it, along its shorter side
+    if k <= n - k:
+        row = [0] + [1] * k
+        for d in range(n - k):
+            for j in range(1, k + 1):
+                row[j] = row[j - 1] + j * row[j]
+        return _Z(row[k])
     row = [1] + [0] * (n - k)
     for j in range(1, k + 1):
         for d in range(1, n - k + 1):
@@ -476,6 +483,8 @@ class Partition(_Element):
         return Partitions
 
     def __init__(self, parts):
+        if isinstance(parts, Partition):
+            self._parent = parts._parent
         parts = [_int(v) for v in parts]
         while parts and parts[-1] == 0:
             parts.pop()
@@ -725,23 +734,31 @@ class _AllOf(_FiniteFamily):
 
     def __call__(self, x):
         if self._of is Partitions:
-            return Partition(x)
+            return Partition(list(x))  # (list: the parent is this family, not x's)
         if self._of is Permutations:
-            return Permutation(x)
+            return Permutation(list(x) if isinstance(x, Permutation) else x)
         x = _Composition(_Z(v) for v in x)
         if any(v < 0 for v in x):
             raise ValueError("not a composition")
         return x
 
 
-def _admit_counts(n):
-    # (a table of n + 1 integers, one machine word each at least)
+def _table_fits(n):
+    # (a table of n + 1 integers, one machine word each at least; without it
+    # the lists are counted one at a time, which keeps none of them)
     import _capacity
-    need = 32 * (n + 1)
-    limit = _capacity.heap_figure() // 4
-    if need > limit:
-        import _memguard
-        raise _memguard.memory_guard("The number of integer lists of %d" % n, need, limit, "one table of counts")
+    return 32 * (n + 1) <= _capacity.heap_figure() // 4
+
+
+def _single_shape(n, small, large, lo, hi):
+    """The number of lists when the bounds (already reduced to what n allows)
+    leave no choice: one part, equal parts, or the least part throughout;
+    None otherwise."""
+    if hi == 1 or lo * small == n:
+        return 1
+    if small == large:
+        return int(n % small == 0 and lo <= n // small)
+    return None
 
 
 def _divide(T, k):
@@ -758,12 +775,17 @@ def _times(T, k):
 
 def _count_partitions(n, small, large, lo, hi, slope, min_slope):
     """How many lists _integer_lists gives with slope <= 0, from generating
-    functions; None for a min_slope with a bound on the parts."""
+    functions; None for a min_slope with a bound on the parts, and for a
+    table too large for the memory."""
     if not n:
         return int(lo <= 0 <= hi)
     large, lo, hi = min(large, n), max(lo, 1), min(hi, n // small)
     if lo > hi or small > large or lo * small > n or hi * large < n:
         return 0
+    if min_slope is None and not slope:
+        c = _single_shape(n, small, large, lo, hi)
+        if c is not None:
+            return c
     if min_slope is not None and large < n:
         return None
     any_length = lo * large <= n + large - 1 and hi == n // small
@@ -772,12 +794,14 @@ def _count_partitions(n, small, large, lo, hi, slope, min_slope):
             return int(number_of_partitions(n))
         if large - small < 2 * hi:
             # one part size at a time
-            _admit_counts(n)
+            if not _table_fits(n):
+                return None
             T = [1] + [0] * n
             for v in range(small, large + 1):
                 _divide(T, v)
             return T[n]
-    _admit_counts(n)
+    if not _table_fits(n):
+        return None
     total, t = 0, -slope
     if min_slope is not None:
         # k parts: k times the least one, and i times the i-th difference
@@ -823,15 +847,20 @@ def _count_partitions(n, small, large, lo, hi, slope, min_slope):
 
 
 def _count_compositions(n, small, large, lo, hi):
-    """How many lists _integer_lists gives with slope None."""
+    """How many lists _integer_lists gives with slope None; None for a table
+    too large for the memory."""
     if not n:
         return int(lo <= 0 <= hi)
     large, lo, hi = min(large, n), max(lo, 1), min(hi, n // small)
     if lo > hi or small > large or hi * large < n:
         return 0
+    c = _single_shape(n, small, large, lo, hi)
+    if c is not None:
+        return c
     if large == n:
         return sum(_binom(n - k * small + k - 1, k - 1) for k in range(lo, hi + 1))
-    _admit_counts(n)
+    if not _table_fits(n):
+        return None
     if lo * large <= n + large - 1 and hi == n // small:
         # any length: c(s) = c(s - small) + ... + c(s - large)
         c, window = [1] + [0] * n, 0
@@ -1119,7 +1148,13 @@ class Compositions(_FiniteFamily):
             self.cardinality = self._cardinality_from_iterator
 
     def _key(self):
-        return self._n, tuple(sorted(self._bounds.items()))
+        # (length=2 is min_length=2 with max_length=2, and an absent bound its
+        # default; the unconstrained family is a family of its own, as in Sage)
+        if not self._bounds:
+            return (self._n,)
+        given = self._bounds.get
+        return (self._n, given("length", given("min_length", 0)), given("length", given("max_length")),
+                self._min, given("max_part"), self._slope)
 
     def __repr__(self):
         if self._bounds:
@@ -1130,9 +1165,8 @@ class Compositions(_FiniteFamily):
         return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope)
 
     def _cardinality_from_iterator(self):
-        if self._slope is None:
-            return _Z(_count_compositions(self._n, self._min, self._max, self._lo, self._hi))
-        return _Z(sum(1 for _ in self._parts()))
+        c = _count_compositions(self._n, self._min, self._max, self._lo, self._hi) if self._slope is None else None
+        return _Z(sum(1 for _ in self._parts()) if c is None else c)
 
     _cardinality_from_iterator.__qualname__ = "FiniteEnumeratedSets.ParentMethods._cardinality_from_iterator"
 
@@ -1714,6 +1748,9 @@ class Combinations(_Family):
 
     def _key(self):
         return tuple(self._m), self._k
+
+    # (as in Sage: equal, and no keys of a dictionary)
+    __hash__ = None
 
     def __repr__(self):
         return "Combinations of %s" % (self._m,) + ("" if self._k is None else " of length %d" % self._k)

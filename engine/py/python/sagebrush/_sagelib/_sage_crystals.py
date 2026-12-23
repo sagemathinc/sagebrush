@@ -2196,21 +2196,30 @@ class KirillovReshetikhinGeneric(Crystal):
             if (ct._n, r) in ((6, 1), (6, 6), (7, 7)):
                 self._classical = HighestWeight(s * la[r])
                 self._dec = "Direct sum of the crystals Family (%r,)" % (self._classical,)
-            elif (ct._n, r, s) == (6, 2, 1):
-                z = _lie.WeightLattice(RootSystem_(CartanType("E6")), False).zero()
-                self._classical = None
-                self._dec = "Direct sum of the crystals Family (Finite dimensional highest weight crystal of type ['E', 6] and highest weight 0,\nFinite dimensional highest weight crystal of type ['E', 6] and highest weight Lambda[2])"
+            elif (ct._n, r) == (6, 2):
+                # B(0) + B(Lambda_2) + ... + B(s Lambda_2), the k-th in the
+                # k-th power of 27* x 27, where (2, -1) x (1) has weight Lambda_2
+                E6 = CartanType("E6")
+                L = [CrystalOfLetters(E6, True), CrystalOfLetters(E6, False)]
+                top = [L[0]((2, -1)), L[1]((1,))]
+                if s:
+                    self._classical = TensorProductOfCrystals(L * s, generators=[top * k for k in range(s + 1)])
+                else:
+                    self._classical = TensorProductOfCrystals([], generators=[[]], cartan_type=E6)
+                zero = _lie.WeightLattice(RootSystem_(E6), False).zero()
+                self._classical._repr = "Direct sum of the crystals Family (%s)" % ", ".join(
+                    "Finite dimensional highest weight crystal of type ['E', 6] and highest weight %r" % (k * la[2] if k else zero,)
+                    for k in range(s + 1))
+                self._dec = None
             else:
                 raise NotImplementedError("Kirillov-Reshetikhin crystals of type %r" % (ct,))
         else:
             cl, shapes = _kr_shapes(ct, r, s)
             self._classical = Tableaux(cl, shapes=shapes)
             self._dec = None
-        self._space = self._classical._space if self._classical is not None else None
-        if self._classical is not None:
-            gens = self._classical.module_generators
-            # (each classical component's highest weight element, the largest component's last)
-            self.module_generators = tuple(_KRElement(self, g) for g in gens)
+        self._space = self._classical._space
+        # (each classical component's highest weight element, the largest component's last)
+        self.module_generators = tuple(_KRElement(self, g) for g in self._classical.module_generators)
 
     _comarks = _comarks
 

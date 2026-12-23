@@ -11,6 +11,17 @@ def _sa():
     return sage_all
 
 
+def _named_in(Q, names):
+    """Whether a ring in these variables maps to R/I by name, as far as its
+    polynomials use R's variables only: they are among R's, in any order, or
+    (Sage's R/I[z], for R's x, y and x, y, z or y, z) R's last ones in
+    order, then others."""
+    own = tuple(Q._R._names)
+    names = tuple(map(str, names))
+    k = next((k for k, n in enumerate(names) if n not in own), len(names))
+    return k == len(names) or 0 < k and names[:k] == own[-k:] and not set(names[k:]) & set(own)
+
+
 def _coerces(P, B):
     """Whether the ring P has a canonical map to the coefficient ring B
     (conversion, B(x), is more liberal, and must not decide it: 1/3 has an
@@ -34,12 +45,14 @@ def operand(Q, o):
     o has no canonical image there."""
     if isinstance(o, int):
         return Q, Q(int(o))
-    if o is None or isinstance(o, str):
+    if o is None or isinstance(o, (str, QuotientIdeal)):
+        return None
+    if isinstance(o, _m.MPolynomial) and not _named_in(Q, o._ring._names):
         return None
     if Q._R._base is not _sa().QQ and not Q._R._base.is_finite():
         # (number fields, function fields, RR: whatever converts, as before)
         try:
-            return Q, Q(o)
+            return Q, Q(_m._by_name(Q._R, o) if isinstance(o, _m.MPolynomial) else o)
         except (TypeError, ValueError):
             return None
     if isinstance(o, (float, complex)):
@@ -53,15 +66,19 @@ def operand(Q, o):
         names, P = o._ring._names, o._ring._base
     elif hasattr(P, "variable_name") and hasattr(P, "base_ring") and "PolynomialRing" in type(P).__name__:
         names, P = [str(P.variable_name())], P.base_ring()
-    if names is not None and not set(names) <= set(Q._R._names):
+    if names is not None and not _named_in(Q, names):
         return None
-    if _coerces(P, B):
-        return Q, Q(_m._by_name(Q._R, o) if isinstance(o, _m.MPolynomial) else o)
-    if names is None and _over(B, P):
+    if not _coerces(P, B):
+        if not _over(B, P):
+            return None
         # GF(p) inside GF(p^k): the quotient over the larger field
-        E = Q._over_field(P)
-        return E, E(E._R(o))
-    return None
+        Q = Q._over_field(P)
+    if isinstance(o, _m.MPolynomial):
+        try:
+            return Q, Q(_m._by_name(Q._R, o))
+        except TypeError:
+            return None  # (a term in another variable: R/I[z] is not available)
+    return Q, Q(Q._R(o))
 
 
 def _over(B, P):
@@ -109,6 +126,8 @@ def lift_quotient(Q, a, b):
 
 def divide(a, b):
     """a / b, elements of one quotient ring."""
+    if not (a._f._d or b._f._d):
+        raise ZeroDivisionError("division of zero by zero in a quotient ring")
     c = lift_quotient(a._Q, a._f, b._f) if b._f._d or not a._f._d else None
     if c is None:
         raise ArithmeticError("Division failed. The numerator is not a multiple of the denominator.")
@@ -159,25 +178,92 @@ class QuotientIdeal:
         except (TypeError, ValueError):
             return False
 
+    def _ideal(self, o):
+        """o as an ideal of the same ring: such an ideal, or (o) for an o with
+        a canonical image in the ring; None for anything else."""
+        Q = self._Q
+        if isinstance(o, QuotientIdeal):
+            return o if o._Q == Q else None
+        if isinstance(o, _m.QuotientRingElement):
+            return QuotientIdeal(Q, [Q._image(o)]) if o._Q is Q or o._Q._maps_to(Q) else None
+        if isinstance(o, _m.MPolynomial) and not set(o._ring._names) <= set(Q._R._names):
+            return None
+        t = operand(Q, o)
+        return QuotientIdeal(Q, [t[1]]) if t is not None and t[0] is Q else None
+
     def __eq__(self, o):
-        return isinstance(o, QuotientIdeal) and o._Q == self._Q and self._up == o._up
+        o = self._ideal(o)
+        return o is not None and self._up == o._up
 
     def __hash__(self):
         return hash(self._up)
 
+    def __bool__(self):
+        return not self.is_zero()
+
+    def _inside(self, o):
+        return all(not o._up.reduce(g._f)._d for g in self._gens)
+
+    def _order(self, o, test):
+        I = self._ideal(o)
+        if I is None:
+            raise TypeError("an ideal of %r is not compared with %r by inclusion" % (self._Q, o))
+        return test(I)
+
     def __le__(self, o):
-        return all(g in o for g in self._gens)
+        return self._order(o, self._inside)
+
+    def __ge__(self, o):
+        return self._order(o, lambda I: I._inside(self))
+
+    def __lt__(self, o):
+        return self._order(o, lambda I: self._inside(I) and not I._inside(self))
+
+    def __gt__(self, o):
+        return self._order(o, lambda I: I._inside(self) and not self._inside(I))
 
     def __add__(self, o):
-        return QuotientIdeal(self._Q, self._gens + o._gens) if isinstance(o, QuotientIdeal) and o._Q == self._Q else NotImplemented
+        o = self._ideal(o)
+        return NotImplemented if o is None else QuotientIdeal(self._Q, self._gens + o._gens)
+
+    def __radd__(self, o):
+        if type(o) is int and not o:
+            return self + o  # (sum() starts from it)
+        o = self._ideal(o)
+        return NotImplemented if o is None else o + self
 
     def __mul__(self, o):
-        if not (isinstance(o, QuotientIdeal) and o._Q == self._Q):
+        o = self._ideal(o)
+        return NotImplemented if o is None else QuotientIdeal(self._Q, _products(self._gens, o._gens))
+
+    __rmul__ = __mul__
+
+    def __pow__(self, n):
+        if not isinstance(n, int):
             return NotImplemented
-        return QuotientIdeal(self._Q, [a * b for a in self._gens for b in o._gens])
+        if n < 0:
+            raise TypeError("an ideal of a quotient ring has no inverse")
+        out, b = [self._Q(1)], self._gens
+        while n:
+            if n & 1:
+                out = _products(out, b)
+            n >>= 1
+            if n:
+                b = _products(b, b)
+        return QuotientIdeal(self._Q, out)
 
     def is_zero(self):
         return not any(self._gens)
 
     def is_one(self):
         return self._Q(1) in self
+
+
+def _products(A, B):
+    """The products a b that are not 0, for generators of two ideals."""
+    import _capacity
+    need, limit = 256 * len(A) * len(B), _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("The product of ideals with %d and %d generators" % (len(A), len(B)), need, limit, "one list of generators")
+    return [c for a in A for b in B for c in (a * b,) if c]
