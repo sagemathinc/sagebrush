@@ -5,7 +5,8 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { GRACE_MS, LedgerCore, type Ledger, type LedgerStore, type Look } from "./ledger.ts";
+import { GRACE_MS, LedgerCore, copyUsage, type Ledger, type LedgerStore, type Look } from "./ledger.ts";
+import type { DayRecord, Totals } from "./usage.ts";
 
 const NAME = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -62,10 +63,15 @@ export class FileLedgers {
       epoch: () => this.run(bucket, volume, (c) => c.epoch()),
       current: (epoch) => this.run(bucket, volume, (c) => c.current(epoch)),
       reserve: (o) => this.run(bucket, volume, (c) => c.reserve(o)),
+      setBudget: (b) => this.run(bucket, volume, (c) => c.setBudget(b)),
+      adopt: (items) => this.run(bucket, volume, (c) => c.adopt(items)),
       commit: (o, key) => this.run(bucket, volume, (c) => c.commit(o, key)),
-      abandon: (id) => this.run(bucket, volume, (c) => c.abandon(id)),
-      deleting: (key, epoch) => this.run(bucket, volume, (c) => c.deleting(key, epoch)),
-      deleted: (key) => this.run(bucket, volume, (c) => c.deleted(key)),
+      abandon: (id, refused) => this.run(bucket, volume, (c) => c.abandon(id, refused)),
+      deleting: (key, epoch, alone) => this.run(bucket, volume, (c) => c.deleting(key, epoch, alone)),
+      undelete: (key, id) => this.run(bucket, volume, (c) => c.undelete(key, id)),
+      deleted: (key, id, role) => this.run(bucket, volume, (c) => c.deleted(key, id, role)),
+      count: (days) => this.run(bucket, volume, (c) => c.count(days)),
+      usage: (day, old) => this.run(bucket, volume, (c) => c.usage(day, old)),
       key: (key) => this.run(bucket, volume, (c) => c.key(key)),
       fence: () => this.run(bucket, volume, (c) => c.fence()),
     };
@@ -73,10 +79,24 @@ export class FileLedgers {
 
   /** Settle every volume with open reservations or keys to check (after a restart too: the database knows them). */
   async reconcileAll(look: (bucket: string, key: string) => Promise<Look>): Promise<void> {
-    const vols = this.db.query<{ vol: string }, []>("SELECT DISTINCT vol FROM kv WHERE (k >= 'c:' AND k < 'c;') OR (k >= 'r:' AND k < 'r;')").all();
+    const vols = this.db.query<{ vol: string }, []>("SELECT DISTINCT vol FROM kv WHERE (k >= 'c:' AND k < 'c;') OR (k >= 'r:' AND k < 'r;') OR (k >= 'd:' AND k < 'd;')").all();
     for (const { vol } of vols) {
       const [bucket, volume] = vol.split("/");
       await this.run(bucket, volume, (c) => c.reconcile((k) => look(bucket, k))).catch(() => {});
+    }
+  }
+
+  /** Copy out the usage records that changed, of every volume (serve.ts, every minute and on its way out). */
+  async copyUsageAll(read: (bucket: string, volume: string, name: string) => Promise<DayRecord | null>, write: (bucket: string, volume: string, name: string, v: DayRecord | Totals) => Promise<void>): Promise<void> {
+    const vols = this.db.query<{ vol: string }, []>("SELECT DISTINCT vol FROM kv WHERE k >= 'w:' AND k < 'w;'").all();
+    for (const { vol } of vols) {
+      const [b, v] = vol.split("/");
+      await copyUsage({
+        uncopied: () => this.run(b, v, (c) => c.uncopied()),
+        usage: (day, old) => this.run(b, v, (c) => c.usage(day, old)),
+        usageRecord: (name) => this.run(b, v, (c) => c.usageRecord(name)),
+        copied: (name, x) => this.run(b, v, (c) => c.copied(name, x)),
+      }, (name) => read(b, v, name), (name, x) => write(b, v, name, x));
     }
   }
 
