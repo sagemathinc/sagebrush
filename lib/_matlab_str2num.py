@@ -12,7 +12,7 @@ from _matlab import _bi, _box, _err, _text, _unmat, Char, Str
 def _str2num_eval(text, nargout):
     """str2num of text that isn't only numbers: MATLAB evaluates [text] in str2num's own workspace,
     so functions and constants are seen but not the caller's variables, and an error gives [] and false
-    (real MATLAB R2026b, /scratch/matlab-tmp/o19). Here the text is translated as the body of a function
+    (real MATLAB R2026b). Here the text is translated as the body of a function
     of its own and run in an empty namespace. A name Sagebrush refuses or lacks (catalog/matlab
     absent.json, which the undefined-name message then names) is refused loudly, never given as []:
     MATLAB would evaluate it. A MATLAB function Sagebrush neither has nor lists gives [], quietly."""
