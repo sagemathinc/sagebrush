@@ -512,6 +512,8 @@ def _short(x):
 
 def _latex_float(x):
     """A float as SymPy's LaTeX shows it: 1.0 \\cdot 10^{-7} for an exponent."""
+    if x != x:
+        return "\\text{NaN}"
     s = _short(x)
     if "e" in s:
         m, e = s.split("e")
@@ -576,6 +578,8 @@ class Float(float):
                     return _float53_from(_mp_fraction(raw))
                 x = 0.0
         self = float.__new__(cls, x)
+        if (x is _NAN or x != x or isinstance(x, str) and _isnan(self)) and cls is Float:
+            return _NAN
         self._text = text
         return self
 
@@ -635,6 +639,105 @@ class Float(float):
         return Float(abs(float(self)))
 
 
+def _isnan(x):
+    """Whether x is a NaN: a float's, or SymPy's nan (which equals itself)."""
+    return isinstance(x, float) and float.__ne__(x, x)
+
+
+class NaN(Float):
+    """SymPy's nan, the one value every NaN float is here: it equals itself
+    and no float, and whatever is computed with it is nan, 0*nan and 1**nan
+    too, but for an exact 0 power, nan**0, which is 1."""
+
+    __slots__ = ()
+
+    def __new__(cls, *args):
+        return _NAN
+
+    def __reduce_ex__(self, protocol):
+        return NaN, ()
+
+    def __repr__(self):
+        return "nan"
+
+    __str__ = __repr__
+
+    def _repr_latex_(self):
+        return "$\\displaystyle \\text{NaN}$"
+
+    def __eq__(self, other):
+        return isinstance(other, NaN)
+
+    def __ne__(self, other):
+        return not isinstance(other, NaN)
+
+    def __hash__(self):
+        return hash(NaN)
+
+    def _same(self, *args, **kwargs):
+        return self
+
+    __neg__ = __pos__ = __abs__ = __round__ = __floor__ = __ceil__ = _same
+
+    def __int__(self):
+        raise TypeError("Cannot convert nan to int")
+
+    __trunc__ = __int__
+
+    def __complex__(self):
+        return complex(float("nan"), float("nan"))
+
+    def diff(self, *symbols):
+        return diff(self, *symbols)
+
+    @property
+    def free_symbols(self):
+        return set()
+
+
+# (SymPy takes a bool on the right of these alone)
+_BOOL_OPS = ("__add__", "__sub__", "__mul__", "__truediv__", "__divmod__")
+
+
+def _nan_op(name):
+    def op(self, other, mod=None):
+        if (isinstance(other, bool) and name not in _BOOL_OPS
+                or not isinstance(other, (int, float, Expr, _EvalFloat)) and _nan_other(other)):
+            return NotImplemented
+        if mod is not None:
+            return _mod_power(self, other, mod) if name == "__pow__" else NotImplemented
+        if name == "__pow__" and not isinstance(_array_scalar(other), float) and not isinstance(other, _EvalFloat) and other == 0:
+            return Integer(1)
+        if name == "__mod__" and other == 0:
+            raise ZeroDivisionError("nan modulo 0")
+        return (self, self) if "divmod" in name else self
+    op.__name__ = name
+    return op
+
+
+def _nan_other(x):
+    """Whether x is nothing to compute with nan: no number, not even a
+    Fraction, a Decimal or mpmath's."""
+    from decimal import Decimal
+    from numbers import Rational as Exact
+    return not isinstance(x, (Exact, Decimal)) and not hasattr(x, "_mpf_") and (_numpy_array(x) and x.shape != () or _number(x) is None)
+
+
+def _nan_order(self, other):
+    if not isinstance(other, (int, float, Expr, _EvalFloat)) and _nan_other(other):
+        return NotImplemented
+    raise TypeError("Invalid NaN comparison")
+
+
+for _n in ("add", "sub", "mul", "truediv", "floordiv", "mod", "divmod", "pow"):
+    setattr(NaN, "__%s__" % _n, _nan_op("__%s__" % _n))
+    setattr(NaN, "__r%s__" % _n, _nan_op("__r%s__" % _n))
+for _n in ("__lt__", "__le__", "__gt__", "__ge__"):
+    setattr(NaN, _n, _nan_order)
+del _n
+_NAN = float.__new__(NaN, "nan")
+
+
 class _Float53(Float):
     """A Float SymPy holds to 53 bits below a float's normal range, where a
     float has fewer: float() of it is the nearest float, as SymPy's; it
@@ -682,7 +785,7 @@ class _Float53(Float):
         if isinstance(other, _Float53):
             return self._exact == other._exact
         if isinstance(other, float) and not isinstance(other, bool):
-            return other == other and abs(other) != float("inf") and self._exact == Fraction(other)
+            return _finite(other) and self._exact == Fraction(other)
         return False
 
     def __ne__(self, other):
@@ -800,7 +903,7 @@ def _float53_value(x):
     if isinstance(x, bool):
         return Fraction(int(x))
     if isinstance(x, float):
-        return Fraction(x) if x == x and abs(x) != float("inf") else None
+        return Fraction(x) if _finite(x) else None
     if isinstance(x, int):
         return _round53(Fraction(x))
     if isinstance(x, Expr) and not x._e.variables() and x._e.is_numeric():
@@ -995,7 +1098,7 @@ def _float53_rfloordiv(self, other):
     import math
     if isinstance(other, float) and not _finite(other):
         # (floor of an infinite or NaN quotient, SymPy's floor(oo) is oo, floor(nan) is nan)
-        r = other / float(self) if other == other else other
+        r = other if _isnan(other) else other / float(self)
         return Float(r)
     o = _float53_operand(other)
     if o is None:
@@ -1100,7 +1203,7 @@ def _round53(f, bits=53):
 
 
 def _finite(x):
-    return x == x and abs(x) != float("inf")
+    return x is not _NAN and x == x and abs(x) != float("inf")
 
 
 _EXACT53 = {"__add__": lambda a, b: a + b, "__radd__": lambda a, b: b + a, "__sub__": lambda a, b: a - b,
@@ -1134,6 +1237,8 @@ def _float_op(name):
                 and 0 < float(self) < 0.5):
             return self  # (mpmath's mpf_mod: a positive dividend below 1/2 modulo an integer 0 is itself, as SymPy's)
         if isinstance(other, (int, float)):
+            if name == "__pow__" and isinstance(other, int) and not isinstance(other, bool) and other == 0:
+                return Integer(1)  # (an exact 0 power is exact, as SymPy's: Float(2.5)**0 is 1, **0.0 is 1.0)
             if (name in _EXACT53 and isinstance(other, int) and not isinstance(other, bool) and _finite(float(self))
                     and abs(other) > 1 << 1023):
                 # (an integer past a double: SymPy rounds it to 53 bits, 2**1024 / Float(2.0**1023) is 2.0)
@@ -1215,6 +1320,10 @@ def _mod_power(b, x, m):
                 return Integer(pow(pow(i, -j, k), -1, k))
             except ValueError:
                 pass
+    if _isnan(b) and j == 0:
+        b = 1  # (nan**0)
+    if _isnan(b) or _isnan(x) or _isnan(m):
+        return _NAN
     b, x, m = _sympify(b), _sympify(x), _sympify(m)
     from fractions import Fraction
     zero = _exact_value(b) == 0
@@ -1298,6 +1407,8 @@ def _int_op(name):
     def op(self, other):
         if isinstance(other, _Float53):
             return NotImplemented  # (its reflected operation: SymPy's 53-bit arithmetic)
+        if other is _NAN:
+            return _NAN
         if hasattr(other, "dtype") and getattr(other, "shape", None) == ():
             other = _number(other)
         if isinstance(other, bool) or not isinstance(other, (int, float)):
@@ -1324,7 +1435,7 @@ def _int_op(name):
             try:
                 r = getattr(float, name)(float(self), other)
             except OverflowError:
-                r = float("inf")
+                r = float("inf") if other == other else other
             if isinstance(r, complex):
                 # (Integer(-4)**0.5: SymPy's 2.0*I)
                 raise _complex_refused(r)
@@ -1355,14 +1466,18 @@ del _n
 
 def _with_modulus(power):
     def __pow__(self, other, mod=None):
-        return power(self, other) if mod is None else _mod_power(self, other, mod)
+        if mod is not None:
+            return _mod_power(self, other, mod)
+        return _NAN if _isnan(other) else power(self, other)
     return __pow__
 
 
 def _no_modulus(power):
     # (pow(3, Integer(2), 5) is int's own, 4)
     def __rpow__(self, other, mod=None):
-        return power(self, other) if mod is None else NotImplemented
+        if mod is not None:
+            return NotImplemented
+        return _NAN if _isnan(other) and not (isinstance(self, int) and self == 0) else power(self, other)
     return __rpow__
 
 
@@ -1502,13 +1617,20 @@ def _wrap(e):
             return Expr(e)
         if name in ("RealNumber", "RealNumberMP", "RealDoubleElement") or isinstance(v, float):
             return Integer(0) if float(v) == 0 else Float(float(v))
-        if _has_complex(e):
+        odd = _odd_number(e)
+        if odd is not None:
+            if odd == "nan":
+                return _NAN
             raise _complex_refused(e)
         if v is not None and _frac(e) is not None:
             # (an exact rational number is a Rational, as SymPy's: Integer(1) / 3 has p and q)
             return _rational(e)
-    elif _has_complex(e):
-        raise _complex_refused(e)
+    else:
+        odd = _odd_number(e)
+        if odd is not None:
+            if odd == "nan":
+                return _NAN
+            raise _complex_refused(e)
     return Expr(e)
 
 
@@ -1531,7 +1653,7 @@ def _exact_value(x):
 
     def exact(v):
         # (a NaN compares as SymPy's and Python's do, a TypeError; an infinity as itself, above every number)
-        if isinstance(v, float) and v != v:
+        if _isnan(v):
             raise TypeError("Invalid NaN comparison")
         return v if isinstance(v, float) and abs(v) == float("inf") else Fraction(v)
     if isinstance(x, (_Float53, _EvalFloat)):
@@ -1822,25 +1944,32 @@ def _complex_refused(e):
                                % (e, _COVERED))
 
 
-def _has_complex(e):
-    """Whether a number in engine expression e is complex (a float one, or an
-    exact one such as 2*I), anywhere in it."""
+def _odd_number(e):
+    """"nan" when a number in engine expression e is a NaN, anywhere in it
+    (the whole is then SymPy's nan); else "complex" when one is complex (a
+    float one, or an exact one such as 2*I); else None."""
+    found = None
     if e.is_numeric():
         # (the engine's own reading first: a rational or a real float is never complex, _engine_number)
-        if _engine_number(e) is not None:
-            return False
+        k = _engine_number(e)
+        if k is not None:
+            return "nan" if _isnan(k) else None
         try:
             v = e.pyobject()
         except TypeError:
-            return not e.imag_part().is_zero()
-        if not type(v).__name__.startswith("Complex"):
-            return False
-        # (a nonzero imaginary part; a zero one is a real number, a NaN one is SymPy's nan, not a complex number)
-        im = v.imag()
-        return not (im == 0 or im != im)
-    if e.operator() is None:
-        return False
-    return any(_has_complex(o) for o in e.operands())
+            found = None if e.imag_part().is_zero() else "complex"
+        else:
+            if not type(v).__name__.startswith("Complex"):
+                return None
+            re, im = v.real(), v.imag()
+            return "nan" if re != re or im != im else None if im == 0 else "complex"
+    if e.operator() is not None:
+        for o in e.operands():
+            k = _odd_number(o)
+            if k == "nan":
+                return k
+            found = found or k
+    return found
 
 
 def _symbol_names(names):
@@ -2036,6 +2165,8 @@ class Expr(object):
     def _bin(self, other, f, name=None):
         if isinstance(other, _Float53):
             return NotImplemented  # (its reflected operation: SymPy's 53-bit arithmetic)
+        if _isnan(other):
+            return _NAN
         o = _engine(other)
         if o is None:
             return NotImplemented
@@ -2087,6 +2218,10 @@ class Expr(object):
     def __pow__(self, o, mod=None):
         if mod is not None:
             return _mod_power(self, o, mod)
+        if _isnan(o):
+            return _NAN
+        if isinstance(o, float) and o == 0 and _kind(self._e) in ("mul", "pow"):
+            return Integer(1)  # (SymPy's: (X*Y)**0.0 is 1, X**0.0 stays)
         if isinstance(o, Expr) and _frac(o._e) == 0.5:
             q = _frac(self._e)
             if q is not None and q > 0:
@@ -2504,7 +2639,7 @@ class Rational(Expr, metaclass=_ABCMeta):
                     return Fraction(n)
             raise TypeError("Rational: invalid %s %r" % (what, v))
 
-        if isinstance(p, float) and p != p or isinstance(q, float) and q != q:
+        if _isnan(p) or _isnan(q):
             raise NotImplementedError("Rational of nan is not part of Sagebrush's sympy, which covers %s" % _COVERED)
         num, den = exact(p, "numerator"), exact(q, "denominator")
         if den == 0:
@@ -2926,7 +3061,7 @@ def _nodes(e):
     k = _kind(e)
     if k in ("num", "sym"):
         # (a Float counts half, as SymPy's _node_count)
-        return 0.5 if k == "num" and isinstance(_num(e), float) else 1
+        return 0.5 if k == "num" and isinstance(_num(e), float) and not _isnan_num(e) else 1
     return 1 + sum(_nodes(o) for o in e.operands())
 
 
@@ -2981,7 +3116,51 @@ def _sort_key(e):
     return ((2, 0, "Symbol"), (1, (str(f),)), x, coeff)
 
 
+def _subs_nan(e, o, n):
+    """e with o replaced by the NaN n: nan where o is (the engine's own 0*nan
+    and 0**nan are 0, as Sage's), e itself where it isn't."""
+    names = e.variables()
+    if not o.is_symbol():
+        # (any other o replaced by a symbol first, as SymPy's _subs finds it)
+        w = _E.Expression(_E._sym_s("_nan"))
+        while any(_same(w, v) for v in names):
+            w = _E.Expression(_E._sym_s(str(w) + "_"))
+        r = _sub(e, o, w)
+        return n if any(_same(w, v) for v in r.variables()) else r
+    return n if any(_same(o, v) for v in names) else e
+
+
+def _zero_powers(e):
+    """e with each power 0.0 of a product or of a power 1, as SymPy's Pow makes
+    it ((X*Y)**0.0 is 1, X**0.0 stays); the engine keeps them."""
+    k = _kind(e)
+    if k not in ("add", "mul", "pow"):
+        return e
+    ops = list(e.operands())
+    if k == "pow" and _kind(ops[0]) in ("mul", "pow") and _kind(ops[1]) == "num" and _num(ops[1]) == 0:
+        return _E.SR(1)
+    new = [_zero_powers(a) for a in ops]
+    if all(a is b for a, b in zip(ops, new)):
+        return e
+    return _sum(new) if k == "add" else _prod(new) if k == "mul" else new[0] ** new[1]
+
+
 def _subs1(e, o, n):
+    if _isnan_num(o):
+        return n if _isnan_num(e) else e  # (nan.subs(nan, 5) is 5)
+    v = _num(n) if _kind(n) == "num" else None
+    if isinstance(v, float) and v != v:
+        return _subs_nan(e, o, n)
+    if isinstance(v, float) and v == 0:
+        return _zero_powers(_subs_one(e, o, n))
+    return _subs_one(e, o, n)
+
+
+def _isnan_num(e):
+    return _kind(e) == "num" and _isnan(_engine_number(e))
+
+
+def _subs_one(e, o, n):
     # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs)
     if o.is_symbol():
         try:
@@ -3068,11 +3247,11 @@ def _subs_pairs(e, args):
         o, n = _engine(old), _engine(new)
         if o is None or n is None:
             raise TypeError("subs: cannot substitute %r for %r" % (new, old))
-        if _kind(o) == "num" and isinstance(_num(o), float) and not abs(_num(o)) < float("inf"):
-            raise _subs_refused("of %s (an infinity or nan)" % _show(o))
+        if _kind(o) == "num" and isinstance(_num(o), float) and abs(_num(o)) == float("inf"):
+            raise _subs_refused("of %s (an infinity)" % _show(o))
         # (SymPy skips a pair that changes nothing)
         if not _same(o, n):
-            seq.append((o, n, isinstance(new, float) and not abs(new) < float("inf")))
+            seq.append((o, n, isinstance(new, float) and not _finite(new)))
     orders = [seq]
     if unordered:
         # (SymPy's order for a dict: more nodes first, so (X*Y).subs({X: 2, X*Y: 5}) is 5, then its sort key; a
@@ -3106,8 +3285,13 @@ def _subs_pairs(e, args):
     results = []
     for s in orders:
         r = e
-        for o, n, _ in s:
+        odd = False
+        for i, (o, n, inf) in enumerate(s):
             r = _subs1(r, o, n)
+            odd = odd or inf
+            if odd and i + 1 < len(s) and _odd_number(r) == "nan":
+                # (infinities that cancel: nan before the next pair, whose 0 the engine would let absorb it)
+                r = _E.SR(float("nan"))
         results.append(r)
     if any(not _same(r, results[0]) for r in results[1:]):
         raise _subs_refused("with a dict whose keys of the same size give different results in different orders "
