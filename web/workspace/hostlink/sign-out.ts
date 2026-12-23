@@ -1,5 +1,5 @@
 // Signing out forgets this browser's hosts: every host record (the hosts' pinned keys, hosts.ts), this browser's
-// device key (device-key.ts), and every open host connection, in this tab and in this site's other tabs. The next
+// device key (device-key.ts), this browser's copies of the hosts' chats, and every open host connection, in this tab and in this site's other tabs. The next
 // person to sign in on this browser then can't reach those hosts: there's nothing to find them by, and no key they
 // know. (A host still lists the old key until it's removed there, or let go after 90 days unused; nothing can use it.)
 // - Light: no Noise code, so a page's account menu can import it without loading the host client.
@@ -16,6 +16,11 @@ import { within } from "../../board/idb-open";
 export const HOSTS_KEY = "sb-hosts-v1";
 /** The device key's IndexedDB database (device-key.ts). */
 export const DEVICE_DB = "sagebrush-host-device-v1";
+/** What this browser kept of the hosts' chats to show them at once (chat-cache.ts): copies of them, in IndexedDB, and
+ *  the Agents page's lists, pins and last choices (agents/page/host-agents.ts), the new chat not written in yet in
+ *  sessionStorage. The chats themselves are on the hosts. */
+export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
+export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1";
 /** Where a sign-out tells this site's other tabs. */
 export const FORGET_CHANNEL = "sagebrush-hosts-forget";
 /** The localStorage key a sign-out sets for a moment, for a tab that doesn't hear the channel. */
@@ -99,10 +104,11 @@ export const deleteDb = (name: string): Promise<void> => within(new Promise<void
  */
 export async function forgetHosts(): Promise<void> {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
-  try { localStorage.removeItem(HOSTS_KEY); } catch {}
+  for (const k of [HOSTS_KEY, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE]) { try { localStorage.removeItem(k); } catch {} }
+  try { sessionStorage.removeItem(HOST_DRAFT); } catch {}
   dropLinks();
   // (on this tab's own channel, which doesn't hear its own message: this tab has dropped its links already)
   try { links.chan?.postMessage("forget"); } catch {}
   try { localStorage.setItem(FORGET_MARK, String(Date.now())); localStorage.removeItem(FORGET_MARK); } catch {}
-  await deleteDb(DEVICE_DB);
+  await Promise.all([deleteDb(DEVICE_DB), deleteDb(HOST_CHATS_DB)]);
 }

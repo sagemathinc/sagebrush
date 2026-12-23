@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
+import { hooks } from "./hooks";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
@@ -299,6 +300,7 @@ export function renderArtifacts() {
   const a = thread.artifacts.find((x) => x.id === openArtifact);
   // (the next UI: Home's classes, its tab kept, the address following the place: page/home.ts)
   placeRender(a);
+  for (const f of hooks.paneShown) f(a ?? null);
   applyPaneClasses(a, fullscreen);
   relayout(); // (the columns re-clamped for the pane now shown or gone: an agent's own open too)
   if (paneThread !== thread.id) {

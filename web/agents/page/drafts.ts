@@ -1,7 +1,7 @@
 // The Agents page (web/agents/page.ts): the composer's drafts.
 import type { Thread } from "../../workspace/agent-chat/events";
 import { chatStore, current, state } from "./session";
-import { STORE, dictation, draftOf, editor, setDraftOf } from "./state";
+import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
@@ -68,7 +68,7 @@ export function flushDrafts() {
       for (const t of missing) stored!.add(t.id);
     } catch {}
   }
-  if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id)) delete d[id];
+  if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !hostAgents?.thread(id)) delete d[id];
   // (the composer's chat keeps its draft (at most DRAFT_MAX, well under DRAFTS_MAX); the others longest first, then by
   //  id, so the same drafts always go)
   const others = Object.keys(d)

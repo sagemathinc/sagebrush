@@ -922,10 +922,6 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>Your hosts</h3><div class=\"arts-list sb-hosts-list\"></div><p class=\"muted small\">To add a host, run <code>sagebrush host</code> on it and open the pairing link it shows.</p><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/agents/page/hosts.ts :: askToPair :: d.innerHTML = `<h3>Pair this browser with a host?</h3> #0": {
    "kind": "host",
    "owner": "host"
@@ -968,6 +964,34 @@
    "owner": "host"
   },
   "web/workspace/agent-chat/reader.ts :: rows :: body.innerHTML = html.join(\"\"); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: draw :: list.innerHTML = chats.length #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: drawChat :: if (!c || !t) { head.innerHTML = `<p class=\"muted\">Pick a chat, or start one.</p>`; log.replaceChildren(); ask.hidden = true; return; } #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: openArtifact :: v.innerHTML = `<div class=\"hc-top\"><h3>${esc(a.title)}</h3>${a.path ? `<span class=\"muted small\">${esc(a.path)}</span>` : \"\"}<button type=\"button\" class=\"hc-close ghost\" aria-label=\"Close\">✕</button></div>${body}`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: openHostChats :: d.innerHTML = `<div class=\"hc-top\"><h3>Chats on ${esc(record.name)}</h3><span class=\"hc-state muted small\" role=\"status\"></span><button type=\"button\" class=\"hc-close ghost\" aria-label=\"Close\">✕</button></div> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: opt :: head.innerHTML = `<b class=\"hc-title\">${esc(c.title || \"New chat\")}</b> <span class=\"muted small\">${esc(AGENT_NAMES[c.agent] ?? c.agent)}</span><span class=\"hc-grow\"></span> #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/host-chats.ts :: sel :: if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class=\"muted\">Your next message answers it.</small>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/hosts.ts :: openHostsDialog :: d.innerHTML = `<h3>${none ? \"Add a host\" : \"Your hosts\"}</h3><p class=\"sb-hosts-what\">A host is a computer of yours where Claude Code or Codex works for you. You talk to it from here.</p><div class=\"arts-list sb-hosts-list\"></div><div class=\"sb-hosts-add\"><p><b>${none ? \"On that computer\" : \"To add another, on that computer\"}</b>, run this in a terminal:</p><p class=\"sb-hosts-cmd\"><code>${esc(START)}</code> <button type=\"button\" class=\"sb-copy\">Copy</button></p><p class=\"muted small\">It shows a pairing link once it's running: open that link in this browser. The Sagebrush agent host has to be installed there first.</p></div><div class=\"row\"><button type=\"button\" class=\"sb-close\">Close</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   }

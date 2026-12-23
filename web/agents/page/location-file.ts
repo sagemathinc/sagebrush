@@ -13,7 +13,7 @@ import { $, esc } from "./dom";
 import { hooks } from "./hooks";
 import { type Host, leavingThread, renderArtifacts, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
-import { save, state } from "./session";
+import { save, session, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
 import { hosts, setOpenArtifact } from "./state";
@@ -40,7 +40,7 @@ export const locationArtifactId = (locId: string, path: string) => `loc:${locId}
  *  (the notebook itself), never as its document's JSON. */
 export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string) {
   // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
-  const thread = threadId === undefined ? paneOf() : state.threads.find((t) => t.id === threadId);
+  const thread = threadId === undefined ? paneOf() : session.chat(threadId);
   if (!thread) return;
   const shown = thread === paneOf();
   const keep = () => (thread === FILES ? saveHome() : save());

@@ -52,6 +52,30 @@
   #threads .trow .thread-more:hover { background: #e2ded2; color: var(--ink); }
   #threads .tpin { font-size: 11px; opacity: .6; }
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
+  /* (the next UI: a section for each paired host, and this browser's own; page/sidebar.ts) */
+  #threads .thost { display: flex; align-items: center; padding: 8px 4px 3px 5px; font-size: 13px; }
+  #threads .thost[draggable="true"] { cursor: grab; } #threads .thost.dragging { opacity: .4; } #threads .thost.dropto { box-shadow: 0 -2px 0 var(--accent, #3d6e3e) inset; }
+  #threads .thost .thost-name { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 3px 0; display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; }
+  #threads .thost .thost-name:hover { color: var(--ink); }
+  #threads .thost .conn { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); box-sizing: border-box; }
+  #threads .thost .conn.on { background: var(--ok); } #threads .thost .conn.wait { background: #e5b567; } #threads .thost .conn.off { background: transparent; border: 1px solid var(--muted); }
+  #threads .tcaret { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; padding: 3px 0; width: 17px; flex: none; }
+  #threads .tcount { font-size: 12px; padding: 0 6px; }
+  #threads .tnew-host { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 20px; width: 26px; padding: 0; cursor: pointer; }
+  #threads .tnew-host:hover { background: #e8e5db; }
+  #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
+  #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
+  .thread .twait { color: #b45309; font-size: 12px; font-weight: 600; }
+  .new-menu { position: relative; z-index: 30; display: flex; flex-direction: column; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.12); overflow: hidden; flex: none; }
+  .new-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 8px 12px; cursor: pointer; }
+  .new-menu button:hover, .new-menu button:focus { background: rgba(0,0,0,.05); outline: none; }
+  .new-menu button span { font-size: 12px; color: var(--muted); }
+  #host-ask { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid #e5b567; border-radius: 10px; background: var(--card); overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+  dialog.host-page-dlg .host-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 16px; } dialog.host-page-dlg dt { color: var(--muted); } dialog.host-page-dlg dd { margin: 0; overflow-wrap: anywhere; }
+  dialog.host-page-dlg .row, dialog.host-chat-dlg .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  dialog.host-page-dlg .row button, dialog.host-chat-dlg .row button { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  dialog.host-page-dlg .row button.primary, dialog.host-chat-dlg .row button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  dialog.host-chat-dlg .hcs-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; margin: 8px 0; } dialog.host-chat-dlg select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; min-width: 0; }
   #threads .trename { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; }
   .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
   .tmenu button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; font: inherit; cursor: pointer; }
@@ -403,6 +427,29 @@
   dialog.arts-dlg .arts-list { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow-y: auto; }
   dialog.arts-dlg .arts-item { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; font: inherit; color: inherit; }
   dialog.arts-dlg .arts-item.on { border-color: var(--accent2, #4a6b49); }
+  /* (a host's chats, page/host-chats.ts) */
+  dialog.sb-hostchats { width: min(1100px, 96vw); height: min(820px, 92vh); padding: 10px 14px; }
+  dialog.sb-hostchats[open] { display: flex; flex-direction: column; }
+  .sb-hostchats .hc-top { display: flex; align-items: center; gap: 10px; }
+  .sb-hostchats .hc-top h3 { margin: 0; flex: 1; }
+  .sb-hostchats .hc-down { color: var(--warn, #8a5a00); }
+  .sb-hostchats .hc-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr; gap: 12px; margin-top: 8px; }
+  .sb-hostchats .hc-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .sb-hostchats .hc-new { display: flex; gap: 6px; }
+  .sb-hostchats .hc-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+  .sb-hostchats .hc-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font: inherit; color: inherit; cursor: pointer; }
+  .sb-hostchats .hc-item.on { border-color: var(--accent2, #4a6b49); }
+  .sb-hostchats .hc-main { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
+  .sb-hostchats .hc-head, .sb-hostchats .hc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sb-hostchats .hc-grow { flex: 1; }
+  .sb-hostchats .hc-log { flex: 1; min-height: 0; overflow-y: auto; }
+  .sb-hostchats .hc-ask { border-left: 3px solid var(--warn, #c08a00); padding: 6px 10px; background: var(--card); border-radius: 6px; }
+  .sb-hostchats .hc-text { width: 100%; box-sizing: border-box; font: inherit; }
+  @media (max-width: 700px) { .sb-hostchats .hc-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .sb-hostchats .hc-list { max-height: 22vh; } }
+  dialog.sb-hostart { width: min(900px, 94vw); max-height: 88vh; padding: 10px 14px; }
+  .sb-hostart .hc-top { display: flex; align-items: center; gap: 10px; }
+  .sb-hostart .hc-top h3 { margin: 0; flex: 1; }
+  .sb-hostart .hc-code { overflow: auto; max-height: 72vh; }
   dialog.arts-dlg .arts-item .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   dialog.arts-dlg .arts-item small { color: var(--muted); }
   dialog.arts-dlg menu { display: flex; justify-content: flex-end; padding: 0; margin: 10px 0 0; }
@@ -426,7 +473,7 @@
   .pane-body pre.code { margin: 0; padding: 16px 18px; white-space: pre; line-height: 1.5; }
   .pane-body .diff { padding: 8px 0; }
 
-  #toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; }
+  #toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; pointer-events: none; }
 
   @media (max-width: 900px) {
     nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); transition: transform .15s; }
@@ -495,6 +542,10 @@
      isn't a box at all, the heading laid out as before) */
   nav.side .sec-hrow { display: contents; }
   body.ui-next nav.side .sec-hrow { display: flex; align-items: center; gap: 2px; flex: none; } body.ui-next nav.side .sec-hrow .sec-h { flex: 1; }
+  /* (hosts, behind the preview switch (page/hosts.ts): "+ Host" beside the Files heading; the dialog's command) */
+  .sb-hosts-plus { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; font: inherit; font-size: 12.5px; padding: 3px 9px; margin-right: 6px; cursor: pointer; }
+  .sb-hosts-plus:hover { border-color: currentColor; }
+  .sb-hosts-cmd { display: flex; align-items: center; gap: 8px; } .sb-hosts-cmd code { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; overflow-wrap: anywhere; user-select: all; }
   /* (a folded section is its heading, never less: without this a long open Files list shrank a folded Agents below its
      heading's height, the two headings drawn into each other (William, Dec 20)) */
   /* On a shorter window the chat list yields to the Files heading and footer. Only the heading sets

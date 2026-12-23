@@ -22,7 +22,7 @@ const entry = join(here, "test-hostlink-page-entry.ts");
 const built = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", define: { __SB_RELAYS__: "[]" } });
 if (!built.success) throw new Error("the test entry didn't build: " + built.logs.join("\n"));
 const js = await built.outputs[0].text();
-const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
+const html = `<!doctype html><html><head></head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="/entry.js"></script></body></html>`;
 // (the site's account: signed in or out, and its sign-out, as the account menu (../account.ts) asks them)
 // (`meAnswer`: the site's own answer about itself instead, and what the page dials at its origin: self-hosted sites, S- below)
 let meAnswer = null;
@@ -205,6 +205,33 @@ try {
     ok(await seen(P, `!document.querySelector("dialog.sb-hosts-dlg[open] .arts-item")`, 5000), "C9: …and the list shows it gone");
     ok(P.errors.length === 0, "C9: no exceptions on the page through pairing and Forget", P.errors);
   }
+  // ---- the way in: hidden without the preview switch; with it, seen in each UI; the dialog says how to add a host
+  {
+    const P = await B.tab();
+    const ways = () => P.ev(`(window.hooksRun(), window.hooksRun(), Object.fromEntries([["header", ".top .top-actions"], ["files", "#side-files .sec-hrow"], ["home", "#home .start"]].map(([k, q]) => [k, [...document.querySelectorAll(q + " button")].map((b) => b.textContent).join("/")])))`);
+    await go(P, `${site}/agents/?ui=next`);
+    await P.ev(`localStorage.removeItem("sb-hosts-preview")`);
+    const off = await ways();
+    ok(Object.values(off).every((x) => x === ""), "W-1: without the preview switch: no way in, in the next UI", off);
+    await P.ev(`localStorage.setItem("sb-hosts-preview", "1")`);
+    const next = await ways();
+    ok(next.files === "+ Host" && next.home === "Add a host" && next.header === "", "W-2: the switch on, the next UI: beside the Files heading and on Home, each once, none in its hidden header", next);
+    for (const id of ["sb-hosts-btn", "sb-hosts-home"]) {
+      await P.ev(`document.getElementById(${JSON.stringify(id)}).click()`);
+      const d = await P.ev(`(() => { const d = document.querySelector("dialog.sb-hosts-dlg[open]"); return d && { h: d.querySelector("h3").textContent, cmd: d.querySelector(".sb-hosts-cmd code").textContent, text: d.textContent }; })()`);
+      ok(d?.h === "Add a host" && d.cmd === "sagebrush host" && /pairing link/.test(d.text), `W-3: ${id} opens the dialog: the command that starts a host, and that its link pairs`, d);
+      await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
+    }
+    await P.ev(`document.getElementById("sb-hosts-btn").click()`);
+    const copied = await P.ev(`(async () => { let got = null; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { got = t; } } }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { got, says: b.textContent }; })()`);
+    ok(copied.got === "sagebrush host" && copied.says === "Copied", "W-4: Copy: the command on the clipboard, said", copied);
+    const refused = await P.ev(`(async () => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); const b = document.querySelector("dialog[open] .sb-copy"); await b.onclick(); return { sel: String(getSelection()), says: b.textContent }; })()`);
+    ok(refused.sel.trim() === "sagebrush host" && /Selected/.test(refused.says), "W-5: …no clipboard: the command selected, said", refused);
+    await go(P, `${site}/agents/?ui=classic`);
+    const classic = await ways();
+    ok(classic.header === "Hosts" && classic.files === "" && classic.home === "", "W-6: the classic UI: Hosts in the header, as before", classic);
+    ok(P.errors.length === 0, "W-7: no exceptions", P.errors);
+  }
   // ---- signing out forgets this browser's hosts, in every tab
   {
     signedIn = true;
@@ -255,7 +282,13 @@ try {
     const paired = await P.ev(`(async () => { location.hash = ${JSON.stringify(query)}; for (let i = 0; i < 100 && !document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes"); i++) await new Promise((r) => setTimeout(r, 50)); document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click(); for (let i = 0; i < 200 && !h.records().length; i++) await new Promise((r) => setTimeout(r, 50)); return h.records().length; })()`);
     ok(paired === 1 && (await P.ev(`h.open()`))?.open === 1, "F-1: paired again, a link open in this tab");
     const e0 = await P.ev(`h.epoch()`);
+    // (what the Agents page keeps of the hosts' chats: chat-cache.ts, agents/page/host-agents.ts)
+    const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft)/.test(k)) }))()`);
+    await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1", 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
+    const k0 = await kept();
     await P.ev(`h.forget()`);
+    const k1 = await kept();
+    ok(k0.dbs.length === 1 && k0.keys.length === 4 && !k1.dbs.length && !k1.keys.length, "F-1: forgetHosts forgets this browser's copies of the hosts' chats, their lists, pins and choices", { k0, k1 });
     const r = await P.ev(`(async () => ({ ended: h.ended(), records: h.records().length, kept: localStorage.getItem("sb-hosts-v1"), db: await h.hasDeviceDb(), epoch: h.epoch() }))()`);
     ok(r.ended[0]?.reason === "signed out" && r.records === 0 && r.kept === null && r.db === false && r.epoch > e0, "F-1: forgetHosts closes this tab's own link, and forgets the records and the device key", r);
     const twice = await P.ev(`(async () => { try { await h.forget(); await h.forget(); return { ok: true, records: h.records().length, db: await h.hasDeviceDb() }; } catch (e) { return { ok: false, e: String(e) }; } })()`);
@@ -382,6 +415,14 @@ try {
     await A.ev(`localStorage.setItem("sb-hosts-preview", "1"); window.hooksRun(); document.getElementById("sb-hosts-btn").click()`);
     ok(await seen(A, `/isn't paired with any host/.test(document.querySelector("dialog.sb-hosts-dlg[open]")?.textContent ?? "")`, 5000) && (await A.ev(`localStorage.getItem("sb-hosts-v1")`)) === null && (await A.ev(`t.kept()`)) === null, `${say}: …and no hosts, every record and the key gone`);
     ok([A, T, U].every((x) => x.errors.length === 0), `${say}: no exceptions in any tab`, [A.errors, T.errors, U.errors]);
+  }
+  // (a pairing the person cancelled, the dialog's close event still to come, as in a tab in the background: a sign-out
+  //  says nothing of it; nor after)
+  {
+    const P = await B.tab(); await go(P, pairingUrl(site, H.pairing().query));
+    await P.until(`!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-no")`, 5000);
+    const said = await P.ev(`(async () => { const t = document.getElementById("toast"); t.textContent = ""; document.querySelector("dialog.sb-hosts-dlg .sb-no").click(); dispatchEvent(new Event("sb-hosts-forgotten")); const a = t.textContent; await new Promise((r) => setTimeout(r, 300)); dispatchEvent(new Event("sb-hosts-forgotten")); return [a, t.textContent, document.querySelectorAll("dialog").length]; })()`);
+    ok(said.join() === ",,0", "D-3: cancelled, then a sign-out, before the dialog's close event and after: nothing said of that pairing", said);
   }
   // ---- a self-hosted site's own relay: only when the site says so, and the link out of the address bar meanwhile
   {

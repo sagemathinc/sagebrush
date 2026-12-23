@@ -23,6 +23,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathS
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { modelChoices } from "./agents/models.ts";
+import { agentEnv } from "./agents/turn.ts";
 import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, codexMcpEnv, codexMcpOverrides, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
@@ -253,7 +255,7 @@ export function startHost(o: HostOptions) {
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats);
+    registerChatVerbs(verbs, chats, modelChoices({ codexBin: bin("codex"), env: () => agentEnv(), log }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home: o.home ?? homedir(), dir: o.dir });
     const placeName = () => placeOf(o.name);

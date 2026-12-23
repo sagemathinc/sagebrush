@@ -10,6 +10,8 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** What a turn's node does when it's used: answer a permission prompt, open an artifact; and its Markdown renderer. */
 export interface TurnHooks {
+  /** where the chat's agent runs ("on lite"), when that isn't this computer */
+  place?: string;
   /** a permission prompt's answer: its id, Allow (true), Deny (false) or a web card's "for this turn" ("turn"), the
    *  turn it was shown in, and the page's token for that very card */
   answer(attention: string, approve: boolean | "turn", turn: string, instance: string): void;
@@ -120,7 +122,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const retryLine = !failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">Retry</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "";
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
-  const tag = inTab ? "" : turn.agent ? `<span class="demo live">on your computer</span>` : `<span class="demo">demo</span>`;
+  const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
   const name = inTab ? turn.agent!.replace(/ in browser$/, "") : turn.agent ?? "Claude";
   // (W3: the model and thinking level this turn runs with, quietly under the name, only as the agent reported them)
   //  (checked again here, as a thread kept from before may hold anything)

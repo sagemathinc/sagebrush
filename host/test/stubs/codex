@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// A stand-in for Codex (no model), for the host's suites: --version, login status/logout, and `app-server` (JSON-RPC
+// A stand-in for Codex (no model), for the host's suites: --version, login status/logout, debug models, and `app-server` (JSON-RPC
 // 2.0, one message per line), as the driver (host/src/agents/codex.ts) uses it. Each run's argv and each method it's
 // asked go to $STUB_LOG. A turn's text picks what happens:
 //   "slow …"   it completes after 1.5 s (a steer adds "steered: <text>" first; an interrupt ends it "interrupted")
@@ -24,6 +24,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (argv[0] === "--version") { console.log("codex-cli 0.171.0"); process.exit(0); }
 if (argv[0] === "login" && argv[1] === "status") { console.error(process.env.STUB_SIGNED_IN === "0" ? "Not logged in" : "Logged in using ChatGPT"); process.exit(0); }
 if (argv[0] === "logout") process.exit(0);
+// (its model catalog, as `codex debug models` prints it: two listed models, one hidden, and one whose slug isn't a plain
+//  option, which the host must leave out)
+if (argv[0] === "debug" && argv[1] === "models") {
+  console.log(JSON.stringify({ models: [
+    { slug: "gpt-stub-mini", display_name: "Stub Mini", visibility: "list", priority: 2, supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }] },
+    { slug: "gpt-stub", display_name: "Stub", visibility: "list", priority: 1, is_default: true, supported_reasoning_levels: [{ effort: "medium" }, { effort: "--x" }] },
+    { slug: "gpt-hidden", display_name: "Hidden", visibility: "hide", priority: 0 },
+    { slug: "--add-dir", display_name: "Bad", visibility: "list", priority: 0 },
+  ] }));
+  process.exit(0);
+}
 const log = (m) => { if (process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG, JSON.stringify(m) + "\n"); };
 log({ argv, cwd: process.cwd(), env: { CODEX_HOME: process.env.CODEX_HOME, SB_CHAT: process.env.SB_CHAT }, pid: process.pid, sbNames: Object.keys(process.env).filter((k) => /^(SB|SAGEBRUSH)_/.test(k)).sort() });
 if (argv.at(-1) !== "app-server") { console.error("stub codex: only app-server"); process.exit(2); }

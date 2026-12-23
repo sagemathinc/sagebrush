@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
+import { CLAUDE_CHOICES, codexCatalog, modelChoices } from "../src/agents/models.ts";
 import { startHost } from "../src/main.ts";
 import { adminCall } from "../src/release/ask.ts";
 import { readPending, writePending } from "../src/release/upgrade.ts";
@@ -20,6 +21,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
+
+// ================= the model choices: an empty Codex catalog isn't kept (Codex installed after the first ask)
+{
+  let bin = join(home, "no-codex-here");
+  const choices = modelChoices({ codexBin: () => bin });
+  ok((await choices.get()).codex.models.length === 0, "no Codex yet: no Codex models");
+  bin = join(STUBS, "codex");
+  ok((await choices.get()).codex.models.map((m) => m.slug).join() === "gpt-stub,gpt-stub-mini", "Codex installed later: its catalog is read on the next ask, without a restart");
+}
 
 // ================= the subscriptions
 {
@@ -44,6 +54,14 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(refused([{ id: "../x", agent: "claude" }]) && refused([{ id: "x", agent: "gemini" }]) && refused([{ id: "x", agent: "claude", configDir: "" }]), "an id with odd characters, an unknown program, an empty config folder: refused");
 }
 
+// ================= the models a client may choose
+{
+  ok(codexCatalog("not json").length === 0 && codexCatalog("{}").length === 0 && codexCatalog(JSON.stringify({ models: "x" })).length === 0, "Codex's catalog: output that isn't a catalog gives no models (its default only)");
+  const many = codexCatalog(JSON.stringify({ models: Array.from({ length: 60 }, (_, i) => ({ slug: `m${i}`, visibility: "list", priority: i })) }));
+  ok(many.length === 40 && many[0].slug === "m0", "…at most 40 models, by priority");
+  ok(codexCatalog(JSON.stringify({ models: [{ slug: "-m", visibility: "list" }, { slug: "ok", visibility: "list", display_name: "x".repeat(200) }] })).map((m) => `${m.slug}:${m.name.length}`).join() === "ok:60", "…a slug that could be read as a flag left out; names cut to 60 characters");
+}
+
 // ================= the host, in this process
 {
   const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.1.0-dev", keys: { active: "", recovery: "" }, channel: "dev", service: false }, log: () => {} });
@@ -63,6 +81,11 @@ process.env.STUB_LOG = join(home, "stub.log");
   // (the agent's own tool, through the host's endpoint, for its conversation)
   const r = await H.tools.call(id, "ask_person", { question: "Shall I go on?" });
   ok(/finish your turn/.test(r.text) && await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.ask")), "ask_person: the question reaches the client as a chat.event");
+  // (what a client may choose per conversation: the Claude models and levels, Codex's catalog from the program itself)
+  const models = (await client.call("chat.models", {})).result;
+  ok(models?.claude?.models?.map((m) => m.slug).join() === CLAUDE_CHOICES.map((m) => m.slug).join() && /^claude-opus-\d/.test(CLAUDE_CHOICES[0].slug) && models.claude.models.every((m) => /\d$/.test(m.name)) && models.claude.efforts.includes("high"), "chat.models: the Claude models by exact version, and Claude Code's thinking levels", models);
+  ok(models?.codex?.models?.map((m) => m.slug).join() === "gpt-stub,gpt-stub-mini" && models.codex.models[0].isDefault === true, "…and Codex's own catalog (its listed models, by priority; a hidden one and one that isn't a plain option left out)", models?.codex);
+  ok(models?.codex?.models?.[0]?.efforts?.join() === "medium", "…each Codex model with its levels, a level that isn't a plain option left out");
   const list = await client.call("chat.list", {});
   ok(list.result?.chats?.[0]?.asking === "Shall I go on?", "…and chat.list shows the conversation waiting for the person");
   // (upgrades, from a paired device: the status, and an upgrade refused when the host isn't under a service)

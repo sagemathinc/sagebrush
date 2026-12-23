@@ -1,0 +1,238 @@
+// ci: web-artifacts.1 order=26 runner=bun chrome
+// A person's hosts under Agents, in the Agents page's next UI (page/host-agents.ts), in headless Chromium against the
+// assembled host (host/src/main.ts) with stand-ins for its agents: no section with no host; paired from the host's link,
+// without any switch, a section for it with a new chat open; that chat's first message shown at once and answered, the
+// chat named by it in the list and in the address, and not among this browser's own chats; the caret kept in the box; a
+// file attached saved on the host; the host's page; the chat's agent and model; ＋ New chat asks where; a chat in this
+// browser and back; a reload shows the chat before the host answers; Stop; a chat renamed, pinned and deleted there; the
+// host stopped: its chats still shown, a message then said not to have gone and kept in the box; started again; forgotten:
+// its section gone. In the classic UI: none of it.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-chats.mjs
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+import { startHost } from "../../host/src/main.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
+};
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-hostchats-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+
+// (the host: its home a temp folder with a project in it, removed at the end unless KEEP=1; its own folder inside that
+//  home)
+const home = mkdtempSync(join(tmpdir(), "sb-agents-hcthome-"));
+const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+let H = startHost({ ...hostOpts, port: 0 });
+
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map();
+  let exceptions = [];
+  let leaveAsked = 0, sees = null, answerMe = {};
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Fetch.requestPaused") cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-store" }], body: Buffer.from(JSON.stringify(answerMe)).toString("base64") } }));
+    // (the page's "leave this page?" on a reload: counted, and accepted)
+    else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
+    else if (sees && !m.id) sees(m);
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  const go = async (url) => {
+    await send("Page.navigate", { url });
+    await sleep(300);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+    await sleep(300);
+  };
+
+  const ID = H.transport.keys.id;
+  const text = (q) => `(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`;
+  const side = text("#threads"), log = text("#log"), who = text("#who");
+  const click = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.click(), true)`);
+  const enter = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); };
+  // (a click in the box, as a person's: it may be drawn, not being written in, since the page last changed)
+  const box = async () => {
+    if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      await until(`!!document.querySelector("#editor textarea")`, 5000).catch(() => {});
+    }
+    await ev(`(document.querySelector("#editor textarea")?.focus(), true)`);
+  };
+  const say = async (t) => { await box(); await send("Input.insertText", { text: t }); await sleep(60); await enter(); };
+  const turns = (k) => `document.querySelectorAll("#log .turn").length === ${k} && !/Working|Thinking…/.test(${log})`;
+
+  // ---- no host: nothing of it
+  await go(`${origin}/agents/?speed=20&setup=1`);
+  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
+  exceptions = [];
+  await go(`${origin}/agents/?speed=20&home`);
+  ok("HC-none", !(await ev(`!!document.querySelector("#threads .thost, #sb-hosts-btn")`)), "no host paired: no section in the list, no way in");
+
+  // ---- paired from the host's link, with no switch set
+  await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
+  await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
+  await click("dialog[open] .sb-yes");
+  ok("HC-section", await seen(`/On lab box/.test(${side}) && !!document.querySelector("#threads .thost .conn.on")`, 15000), "paired: a section for the host, connected", await ev(side));
+  ok("HC-here", await ev(`/In this browser/.test(${side})`), "…and one for this browser's own chats", await ev(side));
+  ok("HC-new", await seen(`/Claude Code/.test(${who}) && /on lab box/.test(${who})`), "…and on to a new chat there", await ev(who));
+  ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "+ Host"`), "…and + Host by the Files heading");
+
+  // ---- its first message
+  await say("hello host");
+  ok("HC-at-once", await seen(`/hello host/.test(${log})`, 600), "the first message is shown at once", await ev(log));
+  ok("HC-caret", await ev(`!!document.activeElement?.closest("#editor")`), "the caret stays in the box");
+  ok("HC-answer", await seen(`${turns(1)} && document.querySelector("#log .turn").innerText.replace(/\\s+/g, " ").includes("hello host")`, 20000), "the agent on the host answers", await ev(log));
+  ok("HC-place", await ev(`/on lab box/.test(document.querySelector("#log .turn").innerText)`), "the turn says where it ran", await ev(log));
+  const id = new URLSearchParams(await ev("location.search")).get("chat");
+  ok("HC-address", /^[a-z2-7]{16}$/.test(id ?? ""), "the address names it by the host's id", await ev("location.href"));
+  ok("HC-title", await seen(`/On lab box[^]*hello host[^]*In this browser/.test(${side})`), "the list has it under its host, by its first message", await ev(side));
+  await ev(`window.__sbChatStore?.flush()`);
+  ok("HC-not-here", (await ev(`(async () => (await window.__sbChatStore.read()).threads.every((t) => t.id !== ${JSON.stringify(id)}))()`)) === true, "it isn't among this browser's own chats");
+
+  // ---- a file attached: saved on the host
+  await ev(`(() => { const d = new DataTransfer(); d.items.add(new File(["a,b\\n1,2\\n"], "data.csv", { type: "text/csv" })); document.querySelector(".composer").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: d })); return true; })()`);
+  ok("HC-attach", (await seen(`/Attachments\\/data.csv/.test(${text("#editor")})`, 8000)) && [home, join(home, "work")].some((d) => existsSync(join(d, "Attachments", "data.csv")) && readFileSync(join(d, "Attachments", "data.csv"), "utf8") === "a,b\n1,2\n"), "a file attached is saved on the host, its path in the message", await ev(text("#editor")));
+  await box(); await enter();
+  ok("HC-second", await seen(turns(2), 15000), "…and sent", await ev(log));
+
+  // ---- the host's page; the chat's agent and model
+  await click("#threads .thost .thost-name");
+  ok("HC-page", await seen(`/connected/.test(${text("dialog.host-page-dlg[open]")}) && document.querySelector("dialog.host-page-dlg[open] dl").innerText.includes(${JSON.stringify(ID)})`), "the host's name opens its page: its state and id", await ev(text("dialog.host-page-dlg")));
+  await ev(`(document.querySelector("dialog.host-page-dlg").close(), true)`);
+  await click("#who");
+  ok("HC-choice", await seen(`document.querySelectorAll("dialog.host-chat-dlg[open] select").length >= 2`), "the header opens the chat's agent and model", await ev(text("dialog.host-chat-dlg")));
+  await ev(`(() => { const s = document.querySelectorAll("dialog.host-chat-dlg select")[1]; s.selectedIndex = s.options.length - 1; window.__picked = s.options[s.selectedIndex].text; s.dispatchEvent(new Event("change")); return true; })()`);
+  await click("dialog.host-chat-dlg .primary");
+  ok("HC-model", await seen(`!document.querySelector("dialog.host-chat-dlg") && ${who}.includes(window.__picked)`), "…a model chosen is the chat's, said in the header", { who: await ev(who), picked: await ev("window.__picked") });
+
+  // ---- ＋ New chat asks where; a chat in this browser, and back
+  await click("#new");
+  ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Add a computer/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
+  await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
+  ok("HC-browser", await seen(`!/lab box/.test(${who}) && !/hello host/.test(${log})`), "a chat in this browser is its own", await ev(who));
+  await click(`#threads .thread[data-thread="${id}"]`);
+  ok("HC-back", await seen(`/hello host/.test(${log}) && /on lab box/.test(${who})`, 3000), "back to the host's chat, as it was", await ev(log));
+
+  // ---- a reload: shown from this browser's copy, then live
+  await sleep(1500);
+  await go(`${origin}/agents/?speed=20&chat=${id}`);
+  ok("HC-reload", await seen(`/hello host/.test(${log}) && /on lab box/.test(${who})`, 5000), "a reload on it: the chat is there", { log: await ev(log), who: await ev(who) });
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  await say("slow one");
+  ok("HC-running", await seen(`!document.querySelector("#stop").hidden && !!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`, 5000), "a turn runs: Stop is there, the list marks it", await ev(side));
+  await click("#stop");
+  ok("HC-stopped", await seen(`/Interrupted/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it", await ev(log));
+
+  // ---- renamed, pinned, deleted, there
+  const more = async (label) => { await ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click(), true)`); };
+  await more("Rename");
+  await ev(`(() => { const i = document.querySelector("input.trename"); i.value = "Renamed there"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  const onHost = () => H.chats.list().find((c) => c.id === id);
+  ok("HC-renamed", (await seen(`/Renamed there/.test(${side})`)) && (await (async () => { for (let i = 0; i < 40 && onHost()?.title !== "Renamed there"; i++) await sleep(100); return onHost()?.title === "Renamed there"; })()), "renamed on the host too", onHost());
+  ok("HC-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  // ---- the host stopped, and started again
+  const hostPort = H.transport.loopbackPort;
+  H.stop();
+  ok("HC-off", await seen(`!document.querySelector("#threads .thost .conn.on") && /Renamed there/.test(${side}) && /hello host/.test(${log}) && /not connected/.test(${who})`, 15000), "the host stopped: its section and this chat stay, said as not connected", { side: await ev(side), who: await ev(who) });
+  await say("while away");
+  ok("HC-kept", await seen(`/while away/.test(${text("#editor")}) && !/while away/.test(${log})`, 15000), "a message then: not shown as sent, its text kept in the box", { box: await ev(text("#editor")), log: await ev(log) });
+  ok("HC-tried", await seen(`/not connected/.test(${who}) && !/connecting/.test(${who})`), "…the try over: not connected again, never left at connecting", await ev(who));
+  H = startHost({ ...hostOpts, port: hostPort });
+  await box(); await enter();
+  ok("HC-again", await seen(`${turns(4)} && /while away/.test(${log})`, 25000), "started again: the same text goes, once", await ev(log));
+  ok("HC-once", (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "while away").length === 1, "…and the host has it once");
+
+  // ---- the classic UI: none of it, with the host still paired
+  await go(`${origin}/agents/?speed=20&ui=classic`);
+  await sleep(500);
+  ok("HC-classic", (await ev(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length`)) === 1 && !(await ev(`!!document.querySelector("#threads .thost") || /Renamed there/.test(${side})`)), "the classic UI: no host section or chats", await ev(side));
+
+  // ---- deleted there; then the host forgotten: its section gone
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  await more("Delete");
+  await sleep(300);
+  await ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent.trim()))?.click(), true)`);
+  ok("HC-deleted", (await seen(`!/Renamed there/.test(${side})`, 8000)) && !onHost(), "deleted: gone from the list and from the host", { side: await ev(side), there: onHost() });
+  await click("#threads .thost .thost-name");
+  await until(`!!document.querySelector("dialog.host-page-dlg[open]")`, 5000);
+  await ev(`([...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => /^Forget/.test(b.textContent)).click(), true)`);
+  await sleep(300);
+  await ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Forget/.test(b.textContent.trim()))?.click(), true)`);
+  ok("HC-forgotten", await seen(`!document.querySelector("#threads .thost") && JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 15000), "forgotten: its section is gone", await ev(side));
+
+  // ---- reached by the site's own relay (a self-hosted site's): only once the site says it serves it
+  const own = `${origin.replace("http:", "ws:")}/relay`, dials = [];
+  sees = (m) => { if (m.method === "Network.webSocketCreated") dials.push(m.params.url); };
+  await send("Network.enable");
+  await ev(`localStorage.setItem("sb-hosts-v1", JSON.stringify([{ id: ${JSON.stringify(ID)}, name: "by relay", key: ${JSON.stringify(new URLSearchParams(H.transport.pairing().query).get("key"))}, relay: ${JSON.stringify(own)}, paired: 1 }]))`);
+  await go(`${origin}/agents/?speed=20&ui=next`);
+  await sleep(1000);
+  const before = dials.filter((u) => u.startsWith(own)).length;
+  answerMe = { relay: "self" };
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
+  await go(`${origin}/agents/?speed=20&ui=next`);
+  await (async () => { for (let i = 0; i < 100 && !dials.some((u) => u.startsWith(own)); i++) await sleep(100); })();
+  ok("HC-own-relay", before === 0 && dials.some((u) => u.startsWith(`${own}/v1/connect?host=${ID}`)), "a host by the site's own relay: dialed there once the site says it serves it, not before", { before, dials });
+  await send("Fetch.disable"); await send("Network.disable");
+
+  // ---- a sign-out in another tab: the hosts' section, their chats shown, and this browser's copies of them go
+  await ev(`(async () => { localStorage.removeItem("sb-hosts-v1"); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-host-device-v1"); q.onsuccess = q.onerror = q.onblocked = r; }); return true; })()`);
+  await go(`${origin}/agents/?speed=20&ui=next#${H.transport.pairing().query}`);
+  await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
+  await click("dialog[open] .sb-yes");
+  await until(`!!document.querySelector("#threads .thost .conn.on") && /on lab box/.test(${who})`, 15000);
+  await say("private words");
+  await until(turns(1), 20000);
+  const copies = `(async () => { const names = (await indexedDB.databases()).map((d) => d.name); if (!names.includes("sagebrush-host-chats-v1")) return 0; const db = await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1"); q.onsuccess = () => r(q.result); }); const n = await new Promise((r) => { const q = db.transaction("chats").objectStore("chats").count(); q.onsuccess = () => r(q.result); }); db.close(); return n; })()`;
+  await (async () => { for (let i = 0; i < 50 && !(await ev(copies)); i++) await sleep(100); })();
+  const had = await ev(copies);
+  await ev(`(localStorage.removeItem("sb-hosts-v1"), new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget"), true)`);
+  ok("HC-signed-out", had > 0 && await seen(`!document.querySelector("#threads .thost") && !/private words/.test(${log}) && !/private words/.test(${side})`, 5000), "a sign-out in another tab: the host's section and its chat shown here go", { had, log: await ev(log), side: await ev(side) });
+  await sleep(1500);
+  ok("HC-copies-gone", (await ev(copies)) === 0 && (await ev(`localStorage.getItem("sb-host-chat-lists-v1") ?? "{}"`)) === "{}", "…and so do this browser's copies of its chats", { n: await ev(copies), lists: await ev(`localStorage.getItem("sb-host-chat-lists-v1")`) });
+  ok("HC-errors-end", exceptions.length === 0, "no page exceptions to the end", exceptions.slice(0, 3));
+
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
+} finally {
+  try { H.stop(); } catch {}
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+  if (process.env.KEEP !== "1") rmSync(home, { recursive: true, force: true });
+}
+process.exit(code);

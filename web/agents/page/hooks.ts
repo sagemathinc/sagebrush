@@ -35,6 +35,8 @@ export const hooks = {
   fileOpened: [] as ((thread: Thread, id: string) => void)[],
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
+  /** Each time the pane is drawn (renderArtifacts), with the artifact it shows (null: none). */
+  paneShown: [] as ((a: Artifact | null) => void)[],
 };
 /** The person opened a file beside a chat. */
 export const fileOpened = (thread: Thread, id: string) => { for (const f of hooks.fileOpened) f(thread, id); };

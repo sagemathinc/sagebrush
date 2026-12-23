@@ -15,7 +15,7 @@ import { renderArtifacts } from "./pane";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
-import { LINUX_PROTO, pageAgent, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
@@ -156,6 +156,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
     openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     md,
+    ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)

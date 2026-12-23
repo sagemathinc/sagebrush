@@ -237,12 +237,12 @@ const STYLE = `
 .sbfiles .lrow[aria-expanded]::before { content: "▸"; color: #5d645f; width: 1.1em; display: inline-block; flex: none; }
 .sbfiles .lrow[aria-expanded="true"]::before { content: "▾"; }
 .sbfiles .lrow[aria-expanded], .sbfiles .lrow.lopen { cursor: pointer; }
-.sbfiles .lkeep { margin-left: 8px; font-size: 12px; padding: 0 6px; }
+.sbfiles .lkeep, .sbfiles .lrestore { margin-left: 8px; font-size: 12px; padding: 0 6px; }
 /* (another location's row in a narrow panel: its name keeps room; its state and error words give way, cut short with
    an ellipsis (whole in the row's accessible name and title); Keep never shrinks) */
 .sbfiles .lrow .n { flex: 1 1 40%; min-width: 3em; }
 .sbfiles .lrow .lbadge, .sbfiles .lrow .lerr { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.sbfiles .lrow .lkeep { flex: none; }
+.sbfiles .lrow .lkeep, .sbfiles .lrow .lrestore { flex: none; }
 .sbfiles .ftoastslot { flex: none; }
 .sbfiles .ftoast { margin: 6px 10px; padding: 6px 10px; background: #1f2421; color: #fff; border-radius: 6px; font-size: 13px; display: flex; gap: 10px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 .sbfiles .ftoast span { flex: 1; min-width: 0; }
@@ -873,7 +873,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
             else if (!x.trash) tree.append(note("Loading…"));
             else if (!x.trash.length) tree.append(note("Trash is empty."));
             else {
-              for (const e of x.trash.slice(0, MAX_ROWS)) { const r = locationRow(id, e, 20); r.dataset.trash = "1"; tree.append(r); }
+              for (const e of x.trash.slice(0, MAX_ROWS)) { const r = locationRow(id, e, 20); r.dataset.trash = "1"; if (x.loc.caps.restore && x.loc.restore) restoreAction(id, r, e); tree.append(r); }
               if (x.trash.length > MAX_ROWS) tree.append(note(`${x.trash.length - MAX_ROWS} more not shown`));
             }
           }
@@ -1459,6 +1459,30 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       r.append(k);
     }
     return r;
+  }
+  /** A location's Trash row, where the location can restore (caps.restore): a Restore button, and Enter on the row;
+   *  where it went said (or why it couldn't), and the Trash and the tree read again. */
+  function restoreAction(id: string, r: HTMLElement, e: LocationEntry) {
+    const x = others.get(id);
+    if (!x?.loc.restore) return;
+    const loc = x.loc, name = nameOf(e.path);
+    let busy = false;
+    const go = async () => {
+      if (busy) return;
+      busy = true;
+      b.setAttribute("aria-disabled", "true");
+      try { const back = await loc.restore!(e.path); say(`Restored ${name} to ${back.path}`); }
+      catch (err) { sayError(`${name}: ${String((err as Error)?.message ?? err)}`); }
+      finally { busy = false; b.removeAttribute("aria-disabled"); }
+      void loadTrash(id);
+      void loadLocation(id);
+    };
+    const b = h("button", { className: "lrestore", textContent: "Restore", title: `Put ${name} back where it was` }) as HTMLButtonElement;
+    b.setAttribute("aria-label", `Restore ${name}`);
+    b.onclick = (ev) => { ev.stopPropagation(); void go(); };
+    r.onkeydown = (ev) => { if (ev.target !== r) return; if (ev.key === "Enter") { ev.preventDefault(); void go(); } };
+    r.oncontextmenu = (ev) => { ev.preventDefault(); popup(r, [["Restore", () => void go()]]); };
+    r.append(b);
   }
   async function loadTrash(id: string) {
     const x = others.get(id);

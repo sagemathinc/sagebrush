@@ -13,7 +13,7 @@ import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { artifactBrowser, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
-import { current, save, state } from "./session";
+import { current, save, session, state } from "./session";
 import { openFromSide, refreshSideFiles } from "./side";
 import { delegateUi, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
@@ -121,7 +121,7 @@ function onPopState() {
   }
   const id = q.get("chat");
   // (a chat deleted since: the place shown stays, and the address says that one)
-  if (!id || !state.threads.some((t) => t.id === id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
+  if (!id || !session.chat(id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
   placePushed = `chat:${id}`;
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
   if (row) row.click();
@@ -219,8 +219,8 @@ export function mountHome() {
  *  Home and its tab, or the chat; from now on the address follows the place. */
 export function startPlace() {
   if (!uiNext()) return;
-  if (startHome !== null) {
-    fileMode = true;
+  // (unless Home was left already, for a chat: a host paired while the page was still starting)
+  if (startHome !== null && fileMode) {
     setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
   placeReady = true;
