@@ -557,6 +557,11 @@ William asked for this review because a mistake found later, with millions of fi
     - A downgrade can't be served, since the policy is in the signed chain that clients pin.
     - Withholding the upgrade entry ("freezing" a client) is bounded like any other withholding (§4.1, §8).
   - **Old clients:** a client that doesn't know the current minimum suite becomes read-only, and says an update is required. It never writes under a lower suite.
+  - **Anything new in the chain, and the clients before it:** an installed client can't be changed afterwards, so each one can already say "update Sagebrush" for a chain a newer client wrote to, instead of calling it damaged.
+    - An entry with an op, a field, a device kind or a suite it doesn't know, in its place and signed by a key the chain names, is refused as `unsupported_op`: update Sagebrush. The entry is never skipped, since any entry may change who holds the keys. The pin doesn't move, and no reset is offered.
+    - **The pin comes first:** if this device's pin isn't on the chain shown, that chain is a fork, a rollback or a reset, and is treated as one, newer entry or not. With no pin yet (a new browser being set up), a server could make up such a chain, so the words there don't rule out interference. Until it's updated, that client can't sync the account at all (stricter than the read-only above, which needs a verified chain).
+    - The check says who signed the entry, not that it is valid: a client can't check the countersignatures or the effect of an op it doesn't know.
+    - **The rule for adding one:** no client writes it until the server, which verifies every entry before storing it, and the oldest client still supported both understand it. `chain.mjs` lists the forms older clients recognize; anything else still reads as damage to them.
   - **Timing, stated plainly:** cross-certification must happen while the old primitive is still sound. Once it's broken, a signature under the old key proves nothing, and the new key can only be enrolled the way a new device is (§2), or through recovery.
 - **Post-quantum, stated as a limit:**
   - X25519 (in HPKE and in device and inbox keys) can be broken by a future quantum computer. Ciphertext stored today, epoch secrets wrapped to X25519 included, could then be opened by whoever kept a copy.
