@@ -1070,6 +1070,8 @@ class Expression:
         return f(other, z) if rev else f(z, other)
 
     def _bin(self, op, other, rev=False):
+        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
+            return NotImplemented
         if self._gaussian and (_exp_in_own_field(other) or _algebraic(other)):
             return self._gaussian_op(op, other, rev)
         if _algebraic(other) and op != "pow":
@@ -3482,6 +3484,20 @@ class _SymbolicRing:
 
     def __repr__(self):
         return "Symbolic Ring"
+
+    def is_integral_domain(self, proof=True):
+        """Whether SR is a domain.
+
+        EXAMPLES::
+
+            sage: SR.is_integral_domain(), Frac(SR)
+            (True, Symbolic Ring)
+        """
+        return True
+
+    def __getitem__(self, names):
+        from _sage_poly import PolynomialRing
+        return PolynomialRing(self, names)
 
     def __reduce__(self):
         # (one SR: a pickle or a copy of it is SR itself, as in Sage)
