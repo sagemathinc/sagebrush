@@ -1,0 +1,22 @@
+{
+ "lib/_sage_ideal.py :: _components :: raise NotImplementedError(\"%s for this positive-dimensional ideal is not implemented\" % method) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_ideal.py :: _field :: raise NotImplementedError(\"%s is implemented over QQ and prime fields\" % method) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_ideal.py :: plot_ideal :: raise NotImplementedError #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_ideal.py :: plot_ideal :: raise NotImplementedError(\"plot of an ideal is implemented over ZZ, QQ and RR\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_ideal.py :: transformed :: raise NotImplementedError(\"transformed_basis with %s is not implemented\" % algorithm) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ }
+}
