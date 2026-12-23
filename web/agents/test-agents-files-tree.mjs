@@ -235,6 +235,16 @@ try {
   await until(`window.__testLoc.text("/calc (copy).ipynb") !== null`, 10000);
   ok("FT-notebook-moved", JSON.stringify(await there4("/calc (copy).ipynb")) === want4 && (await settled([null], "/calc.ipynb")), "…and moved there: whole, before the original goes to the Trash", await there4("/calc (copy).ipynb"));
 
+  // (with a picture that can't be read here: copied without it, and said; not moved, for the original would go)
+  await make("/pic.ipynb", JSON.stringify({ ...NB, cells: [{ id: "c1", cell_type: "markdown", source: "![p](attachment:p.png)", metadata: {}, attachments: { "p.png": { "sagebrush/file": "/Attachments/gone/p.png" } } }] }));
+  await until(`!!${row("/pic.ipynb")}`, 10000);
+  await focusRow(row("/pic.ipynb"));
+  await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`/Not moved: a picture in pic\\.ipynb can't be read here/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 8000).catch(() => {});
+  ok("FT-notebook-picture", /Not moved: a picture in pic\.ipynb/.test(await toastText()) && (await there("/pic.ipynb")) && (await ev(`window.__testLoc.text("/pic.ipynb")`)) === null, "a notebook with a picture that can't be read here isn't moved: it stays, whole, and the toast says why", [await toastText(), await there("/pic.ipynb"), await ev(`window.__testLoc.text("/pic.ipynb")`)]);
+
   // ---- a whiteboard copied beside itself: still a whiteboard by its name
   await make("/plan.board.json", JSON.stringify({ format: "sagebrush-board", version: 1, title: "Plan", nodes: [], edges: [] }));
   await until(`!!${row("/plan.board.json")}`, 10000);
