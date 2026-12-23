@@ -1,4 +1,4 @@
-# vector(R, n), vector(R, n, entries), dictionaries, vector(entries, R); change_ring; symbolic entries over QQ and ZZ.
+# vector(R, n), vector(R, n, entries), vector(entries, R); change_ring; symbolic entries over QQ and ZZ.
 def p(s, f):
     try:
         r = f()
@@ -23,8 +23,6 @@ p('degree, ring, entries', lambda: vector(2, QQ, [1, 2]))
 p('a number for the entries', lambda: vector(QQ, 2, 0))
 p('None', lambda: vector(QQ, 2, None))
 p('a decimal degree', lambda: vector(QQ, 2.0))
-print(vector(QQ, {1: 3, 4: 5}), vector(QQ, 3, {1: 3}), vector({0: 1, 2: 1/2}), vector(ZZ, {}))
-p('dictionary past the degree', lambda: vector(QQ, 2, {2: 3}).list())
 for q in (SR(0.5), SR(0.3), SR(RDF(0.3)), SR(CC(0.5, 0)), SR(CC(1, 1)), SR(2.0), SR(1/2), SR(pi), x):
     for R in (QQ, ZZ):
         p('%s in %s' % (q, R), lambda: R(q))

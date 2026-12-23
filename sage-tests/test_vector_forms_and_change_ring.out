@@ -43,8 +43,6 @@ degree, ring, entries -> TypeError
 a number for the entries -> TypeError
 None -> (0, 0) | Vector space of dimension 2 over Rational Field
 a decimal degree -> TypeError
-(0, 3, 0, 0, 5) (0, 3, 0) (1, 0, 1/2) ()
-dictionary past the degree -> ValueError
 0.500000000000000 in Rational Field -> 1/2 | Rational Field
 matrix of 0.500000000000000 over Rational Field -> [1/2] | Full MatrixSpace of 1 by 1 dense matrices over Rational Field
 vector of 0.500000000000000 over Rational Field -> (1/2) | Vector space of dimension 1 over Rational Field

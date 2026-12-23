@@ -1,5 +1,5 @@
 # Generated from ../test_vector_forms_and_change_ring.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_2p0 = RealNumber('2.0'); _sage_const_5 = Integer(5); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p3 = RealNumber('0.3'); _sage_const_9 = Integer(9)# vector(R, n), vector(R, n, entries), dictionaries, vector(entries, R); change_ring; symbolic entries over QQ and ZZ.
+_sage_const_2 = Integer(2); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_3 = Integer(3); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p5 = RealNumber('0.5'); _sage_const_0p3 = RealNumber('0.3'); _sage_const_9 = Integer(9)# vector(R, n), vector(R, n, entries), vector(entries, R); change_ring; symbolic entries over QQ and ZZ.
 def p(s, f):
     try:
         r = f()
@@ -24,8 +24,6 @@ p('degree, ring, entries', lambda: vector(_sage_const_2 , QQ, [_sage_const_1 , _
 p('a number for the entries', lambda: vector(QQ, _sage_const_2 , _sage_const_0 ))
 p('None', lambda: vector(QQ, _sage_const_2 , None))
 p('a decimal degree', lambda: vector(QQ, _sage_const_2p0 ))
-print(vector(QQ, {_sage_const_1 : _sage_const_3 , _sage_const_4 : _sage_const_5 }), vector(QQ, _sage_const_3 , {_sage_const_1 : _sage_const_3 }), vector({_sage_const_0 : _sage_const_1 , _sage_const_2 : _sage_const_1 /_sage_const_2 }), vector(ZZ, {}))
-p('dictionary past the degree', lambda: vector(QQ, _sage_const_2 , {_sage_const_2 : _sage_const_3 }).list())
 for q in (SR(_sage_const_0p5 ), SR(_sage_const_0p3 ), SR(RDF(_sage_const_0p3 )), SR(CC(_sage_const_0p5 , _sage_const_0 )), SR(CC(_sage_const_1 , _sage_const_1 )), SR(_sage_const_2p0 ), SR(_sage_const_1 /_sage_const_2 ), SR(pi), x):
     for R in (QQ, ZZ):
         p('%s in %s' % (q, R), lambda: R(q))

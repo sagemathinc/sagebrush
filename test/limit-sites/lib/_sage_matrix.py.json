@@ -405,6 +405,16 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _finite_characteristic :: except (AttributeError, NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "linear algebra",
+  "reason": "a value with no parent or no characteristic is not in a finite field; vector(SR, ...) then converts it as before"
+ },
+ "lib/_sage_matrix.py :: _in_ring :: raise NotImplementedError(\"vectors over %r are not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "linear algebra",
+  "reason": "vector(R, n) and change_ring(R) over a ring whose vectors are not implemented (a polynomial ring); refused, not given over another ring"
+ },
  "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
   "class": "none",
   "owner": "matrices (constructor allocation)",
@@ -463,6 +473,11 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
+ },
+ "lib/_sage_matrix.py :: _no_sparse :: raise NotImplementedError(\"vectors from a dictionary, sparse vectors in Sage, are not available in sagebrush yet: give a list\") #0": {
+  "class": "coverage",
+  "owner": "linear algebra",
+  "reason": "vector({i: x}) is a sparse vector in Sage; sparse vectors are not available yet"
  },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",
