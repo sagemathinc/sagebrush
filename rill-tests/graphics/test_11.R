@@ -101,3 +101,14 @@ print(legend(c(2, 9), c(4, 8), c("a", "b"), ncol = 4, text.width = NA)$text$x)
 plot(1:10); w <- function(...) { r <- legend("top", ...); cat(signif(c(r$rect$w, r$text$x), 5), "\n") }
 w(c("ccc", NA, "a"), horiz = TRUE, text.width = NA); w(c("a", "", "bb"), horiz = TRUE, text.width = NA); w(c("a", "bb"), ncol = 4, text.width = NA)
 w(c("a", "bbb"), ncol = 2, text.width = c(0, 1)); w(c("a", "bbb"), ncol = 2, text.width = 0); w(c("a", "bbb"), text.width = 0)
+#-- barplot-usr-hundredth
+for (h in list(c(-0.02985, 3), c(-0.03015, 3), c(-2, 0.0199), c(-2, 0.0201))) { barplot(h); print(par("usr"), digits = 10) }
+#-- barplot-one-extent
+x <- barplot(tapply(mtcars$mpg, mtcars$cyl, mean)); print(x); print(par("usr"), digits = 10)
+print(barplot(array(1:3), beside = TRUE))
+#-- barplot-long-width
+print(barplot(1:3, width = 1:5)); print(par("usr"), digits = 10)
+#-- barplot-long-names
+barplot(1:3, names.arg = 1:1000)
+#-- barplot-width-na
+print(barplot(c(a = 1, b = 2), space = c(0.2, NA), xlim = c(0, 3))); print(par("usr"), digits = 10)
