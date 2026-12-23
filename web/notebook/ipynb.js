@@ -5,7 +5,7 @@
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
 import { parseNotebook, putNumbers, unmark } from "../../src/exact-json.ts";
-import { joinText, cellId, modeOf, cellOf, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
+import { joinText, cellId, modeOf, cellOf, sourceOf, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
 const lines = (t) => t.split(/(?<=\n)/);
@@ -51,7 +51,8 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
-    const base = { id: c.id, metadata: mdOf(c), source: toLines(c.code) };
+    // (its line ends as its file has them, if it wasn't changed)
+    const { source, metadata } = sourceOf(c), base = { id: c.id, metadata: mdOf({ metadata }), source: toLines(source) };
     if (c.type === "markdown" || c.type === "raw") {
       return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
     }
