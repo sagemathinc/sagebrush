@@ -827,7 +827,8 @@ class Vector(list):
             return _AmbientZZ(len(self))
         if R is sa.QQ:
             return VectorSpace_QQ(len(self))
-        return _AmbientOther(R, len(self))
+        # (SR also stands for a ring that isn't recorded, one of power series)
+        return _AmbientOther(R, len(self), R is not sa.SR or self._ring is not None or any(type(x).__name__ == "Expression" for x in self))
 
     def degree(self):
         """The number of entries.
@@ -4498,8 +4499,9 @@ class _AmbientZZ(FreeModule_):
 
 
 class _AmbientOther:
-    def __init__(self, R, n):
-        self._R, self._n = R, n
+    def __init__(self, R, n, known=True):
+        # (known: whether R is the ring, not SR in the place of one that isn't recorded)
+        self._R, self._n, self._known = R, n, known
 
     def __repr__(self):
         if repr(self._R) == "Symbolic Ring":
@@ -4541,8 +4543,10 @@ class _AmbientOther:
             sage: t = Frac(QQ['t']).gen(); V = [(t*vector(QQ, v)).parent() for v in ([1, 2], [3, 4], [1, 2, 3])]
             sage: V[0] == V[1], V[0] == V[2], len(set(V))
             (True, False, 2)
+            sage: u = vector([PowerSeriesRing(QQ, 'x').gen(), 1]); u.parent() == vector([SR.var('S'), 1]).parent()
+            False
         """
-        return isinstance(other, _AmbientOther) and self._n == other._n and self._R == other._R
+        return self is other or isinstance(other, _AmbientOther) and self._known and other._known and self._n == other._n and self._R == other._R
 
     def __hash__(self):
         return hash((self._R, self._n))

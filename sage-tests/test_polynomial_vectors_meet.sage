@@ -66,3 +66,4 @@ for n, f in [("x = 2", lambda: vector([x, 1])(x=2)), ("1/x, x = 2", lambda: vect
     show(n, f)
 for f in [lambda A: A.change_ring(QQ['x']), lambda A: A.change_ring(K['x']), lambda A: copy(A), lambda A: A.subs(y=1), lambda A: 1*A, lambda A: A + 0]:
     A = matrix([[x, 1], [0, x]]); B = f(A); B[0, 0] = 0; print(A[0, 0], B[0, 0])
+print(vector([PowerSeriesRing(QQ, 'x').gen(), 1]).parent() == vector([u, 1]).parent(), vector([u, 1]).parent() == vector([u, u]).parent(), vector([u, 1]).parent() == vector(SR, [1, 2]).parent(), vector([1/x, 1]).parent() == vector([x, 1]).parent())
