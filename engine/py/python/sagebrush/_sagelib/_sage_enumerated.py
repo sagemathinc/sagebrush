@@ -532,8 +532,18 @@ class _AllPermutations(DisjointUnionEnumeratedSets):
     def __repr__(self):
         return "Standard permutations"
 
+    def __iter__(self):
+        # The elements belong to this family, not to that of their size.
+        for p in super().__iter__():
+            p._parent = None
+            yield p
+
     def __call__(self, p):
-        return _Permutation(p)
+        # The images of 1, ..., n, also from a tuple; no cycles here.
+        values = list(p)
+        if any(isinstance(v, (str, list, tuple)) for v in values):
+            raise ValueError("the elements must be integer variables")
+        return _Permutation(values)
 
     def __contains__(self, p):
         return hasattr(p, "__len__") and p in _Permutations(len(p))

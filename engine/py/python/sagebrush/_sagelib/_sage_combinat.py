@@ -693,8 +693,8 @@ def _integer_lists(n, minp, maxp, lo, hi, slope, min_slope=None):
 
 
 class _AllOf(_FiniteFamily):
-    """The partitions, compositions or standard permutations of every size:
-    the parent of one made on its own."""
+    """The partitions or compositions of every size: the parent of one made
+    on its own. (Permutations() is that of a permutation.)"""
 
     def __init__(self, family):
         self._of = family
@@ -703,8 +703,8 @@ class _AllOf(_FiniteFamily):
         return (self._of.__name__,)
 
     def __repr__(self):
-        return {"Partitions": "Partitions", "Compositions": "Compositions of nonnegative integers",
-                "Permutations": "Standard permutations"}[self._of.__name__]
+        return {"Partitions": "Partitions",
+                "Compositions": "Compositions of nonnegative integers"}[self._of.__name__]
 
     def __iter__(self):
         for n in _it.count():
@@ -730,7 +730,7 @@ class _AllOf(_FiniteFamily):
         if not isinstance(x, (list, tuple, _Element)):
             return False
         try:
-            n = len(x) if self._of is Permutations else sum(_int(v) for v in x)
+            n = sum(_int(v) for v in x)
             return n >= 0 and x in self._of(n)
         except (TypeError, ValueError, OverflowError):
             return False
@@ -738,8 +738,6 @@ class _AllOf(_FiniteFamily):
     def __call__(self, x):
         if self._of is Partitions:
             return Partition(list(x))  # (list: the parent is this family, not x's)
-        if self._of is Permutations:
-            return Permutation(list(x) if isinstance(x, Permutation) else x)
         x = _Composition(_Z(v) for v in x)
         if any(v < 0 for v in x):
             raise ValueError("not a composition")
@@ -1822,6 +1820,9 @@ class Permutation(_Element):
     @staticmethod
     def _family():
         return Permutations
+
+    def parent(self):
+        return Permutations() if self._parent is None else super().parent()
 
     def __init__(self, l):
         if isinstance(l, str):
