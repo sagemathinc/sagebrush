@@ -397,3 +397,27 @@ m <- cbind(a = c(1, 1), b = c(0.05, Inf))
 rownames(m) <- 1:2
 printCoefmat(m, cs.ind = 1, tst.ind = integer(), has.Pvalue = TRUE, P.values = TRUE,
              signif.stars = TRUE, signif.legend = FALSE, quote = TRUE)
+#-- cm-digits-fraction
+p <- c(0.12345, 0.000123456, 1e-7, 0.5)
+for (d in c(2, 2.5, 2.999, 3, 1.5, 1)) print(format.pval(p, digits = d))
+tryCatch(format.pval(p, digits = 0.9), error = function(e) conditionMessage(e))
+#-- cm-group-fraction
+format.pval(c(0.7313, 0.00052786), digits = 1.155); format.pval(c(0.7313, 0.00052786), digits = 1)
+format.pval(c(1.313e-20, 0.00011611, 0.001), digits = 1.477); format.pval(c(1.313e-20, 0.00011611, 0.001), digits = 1)
+#-- cm-eps-fraction
+format.pval(c(0.0017, 1.9e-19, 0.005576), digits = 4.248); format.pval(c(0.0017, 1.9e-19, 0.005576), digits = 4)
+format.pval(c(3.8e-19, 1.84695e-11), digits = 5.679); format.pval(c(3.8e-19, 1.84695e-11), digits = 5)
+format.pval(c(7.896e-05, 2e-20), digits = 3.5, eps = 1e-3); format.pval(c(7.896e-05, 2e-20), digits = 3, eps = 1e-3)
+#-- cm-coef-fraction
+m <- cbind(a = c(1.23456, 23.4567), b = c(2.3456, 0.001234))
+for (d in c(3, 3.4, 3.5, 4)) printCoefmat(m, digits = d)
+#-- cm-test-fraction
+m <- cbind(Estimate = c(1.23456, 23.4567), SE = c(0.12345, 2.3456), t = c(10.01, 1.2345))
+for (d in c(2, 2.4, 2.5, 3)) printCoefmat(m, digits = 5.5, dig.tst = d)
+#-- cm-p-fraction
+m <- cbind(Estimate = c(1.5, 2.5), t = c(31.3321609, 0.15), `Pr(>|t|)` = c(0.00027133, 0.0089))
+for (d in c(2, 2.55, 3)) printCoefmat(m, digits = d, signif.legend = FALSE)
+#-- cm-sci-large-two
+for (o in c(0, 9)) { options(scipen = o); print(c(format.pval(1e-7, scientific = 1000000001), format.pval(1e-7, scientific = 2147483000), format.pval(1e-7, scientific = 2147483648), format.pval(1e-7, scientific = 1e300))) }
+#-- cm-sci-large-negative
+for (o in c(0, 9)) { options(scipen = o); print(c(format.pval(1e-7, scientific = -2147483647), format.pval(1e-7, scientific = -2147483648), format.pval(1e-7, scientific = -1e10))) }

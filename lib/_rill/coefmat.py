@@ -32,13 +32,6 @@ def _number(v, what, default):
     raise NotSupported("%s other than one finite number" % what)
 
 
-def _digits(v, what, default):
-    x = _number(v, what, default)
-    if x != int(x):
-        raise NotSupported("%s that isn't a whole number" % what)
-    return int(x)
-
-
 def _flag(v, what, default, call):
     if v is MISSING:
         return default
@@ -119,6 +112,9 @@ def _p_strings(values, digits, eps, na, scipen, decimal, nsmall=0, width=0, kind
     # help(format.pval): "separate formatting for fixed, floating point and very small values; those less than eps are
     # formatted as '< [eps]'". A value equal to eps is shown ("cm-eps-equal"); NA and NaN don't widen the others
     # ("cm-p-missing")
+    # A fraction of a digit counts where digits are compared and is cut off where they are shown: "cm-digits-fraction"
+    # (2.999 shows 2, 3 shows 3), "cm-group-fraction", "cm-eps-fraction"
+    shown = int(digits)
     groups = ([], [])
     tiny = []
     strings = [na] * len(values)
@@ -134,15 +130,16 @@ def _p_strings(values, digits, eps, na, scipen, decimal, nsmall=0, width=0, kind
     for indices in groups:
         if not indices:
             continue
-        if not 1 <= digits <= 22:
-            raise _format_error(digits, outer)
-        group = _numeric_strings([values[i] for i in indices], digits, scipen, decimal, nsmall, width, kind)
+        if not 1 <= shown <= 22:
+            raise _format_error(shown, outer)
+        group = _numeric_strings([values[i] for i in indices], shown, scipen, decimal, nsmall, width, kind)
         widest = max(widest or 0, fmt.width(group[0]))
         for i, s in zip(indices, group):
             strings[i] = s
 
     if tiny:
         n, space = _eps_digits(digits, widest)
+        n = int(n)
         if n > 22:
             raise _format_error(n, outer)
         # (nsmall and width hold for eps too: "cm-eps-nsmall", "cm-eps-width")
@@ -166,9 +163,11 @@ def _penalty(v, scipen):
         # FALSE: "cm-sci-false" (1e-314, 316 characters against 6, is fixed), "cm-sci-false-above" (1e-315 isn't). TRUE: any
         # penalty below -28 does the same, as no scientific text has more than 29 characters; the number is our own choice
         return -310 if x else 310
-    if x > 1e9 or x <= -2.0 ** 31:
-        # ("cm-sci-large": 1e9 counts. The limit is our own choice; larger penalties aren't recorded)
-        raise NotSupported("format.pval(scientific =) outside -2^31...1e9")
+    if x >= 2.0 ** 31 or x <= -2.0 ** 31:
+        return scipen  # not an integer of 32 bits, so as NA: "cm-sci-large-two", "cm-sci-large-negative"
+    if x > 2147483000:
+        # (from 2147483642 on R's answers turn over: 1e-07; the limit is our own choice)
+        raise NotSupported("format.pval(scientific =) between 2147483000 and 2^31")
     return int(x)  # cut towards zero: "cm-sci-part", "cm-sci-part-negative"
 
 
@@ -192,7 +191,7 @@ def format_pval(sess, call, args):
             pv.attrs and not set(pv.attrs) <= {"names", "dim", "dimnames"}):
         raise NotSupported("format.pval() of this kind of value")
     # (the default: help(format.pval), usage)
-    digits = _digits(_arg(args, "digits"), "format.pval(digits =)", max(1, sess.options["digits"] - 2))
+    digits = _number(_arg(args, "digits"), "format.pval(digits =)", max(1, sess.options["digits"] - 2))
     eps = _number(_arg(args, "eps"), "format.pval(eps =)", DOUBLE_EPS)
     na = _text(_arg(args, "na.form"), "format.pval(na.form =)", "NA")
     scipen = _penalty(_arg(args, "scientific"), sess.options["scipen"])
@@ -305,9 +304,10 @@ def print_coefmat(sess, call, args):
         raise _coefficient_index_error(message)
 
     # (both defaults: help(printCoefmat), usage)
-    digits = _digits(_arg(args, "digits"), "printCoefmat(digits =)", max(3, sess.options["digits"] - 2))
-    # (what a fraction of a digit would mean isn't documented: refused; dig.tst also counts the P values' digits)
-    dig_tst = dig_p = _digits(_arg(args, "dig.tst"), "printCoefmat(dig.tst =)", max(1, min(5, digits - 1)))
+    digits = _number(_arg(args, "digits"), "printCoefmat(digits =)", max(3, sess.options["digits"] - 2))
+    # (a fraction counts where numbers are rounded, to the nearest place as in round(), and is cut off where digits are
+    # shown: "cm-coef-fraction", "cm-test-fraction"; dig.tst also counts the P values' digits, "cm-p-fraction")
+    dig_tst = dig_p = _number(_arg(args, "dig.tst"), "printCoefmat(dig.tst =)", max(1, min(5, digits - 1)))
     if not 1 <= digits <= 22 or not 1 <= dig_tst <= 22:
         raise NotSupported("printCoefmat() with digits or dig.tst outside 1...22")
     stars_arg = _arg(args, "signif.stars")
@@ -350,17 +350,17 @@ def print_coefmat(sess, call, args):
             # least 1 place is kept: "cm-coef-one-place" (0 places fail), "cm-coef-two-places" (2 fail)
             finite = [abs(v) for j in cs for v in columns[j] if not _missing(v) and math.isfinite(v)]
             smallest = min((v for v in finite if v), default=1)
-            places = max(1, digits - 1 - math.floor(math.log10(smallest)))
-            _group_columns(columns, cs, places, digits, scipen, decimal, nr, formatted)
+            places = max(1, math.floor(digits - 1 - math.floor(math.log10(smallest)) + 0.5))
+            _group_columns(columns, cs, places, int(digits), scipen, decimal, nr, formatted)
             if not finite:  # "cm-coef-no-finite": beside NA and NaN an infinite value is shown as nothing
                 for j in cs:
                     formatted[j] = [""] * nr
         if tst:
             # rounded first, then `digits` significant digits: "cm-test-round", "cm-test-digits", "cm-test-together"
-            _group_columns(columns, tst, dig_tst, digits, scipen, decimal, nr, formatted)
+            _group_columns(columns, tst, math.floor(dig_tst + 0.5), int(digits), scipen, decimal, nr, formatted)
         for j in range(nk):
             if formatted[j] is None:
-                formatted[j] = _numeric_strings(columns[j], digits, scipen, decimal, kind=x.type)
+                formatted[j] = _numeric_strings(columns[j], int(digits), scipen, decimal, kind=x.type)
 
         codes = None
         if show_p:
