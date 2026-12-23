@@ -135,7 +135,7 @@ function primaryDb(name) {
   if (!p) {
     p = new Promise((ok, no) => {
       let absent = false;
-      const r = knocking(indexedDB.open(name));
+      const r = knocking(name, indexedDB.open(name));
       r.onupgradeneeded = () => { absent = true; r.transaction.abort(); };
       r.onsuccess = () => {
         const db = r.result;
@@ -418,7 +418,7 @@ function open(name, stores, onVersionChange, version = undefined) {
   return new Promise((resolve) => {
     try {
       let blocked = false;
-      const r = knocking(version === undefined ? indexedDB.open(name) : indexedDB.open(name, version));
+      const r = knocking(name, version === undefined ? indexedDB.open(name) : indexedDB.open(name, version));
       r.onupgradeneeded = () => {
         for (const [store, opts] of Object.entries(stores)) if (!r.result.objectStoreNames.contains(store)) r.result.createObjectStore(store, opts ?? undefined);
       };

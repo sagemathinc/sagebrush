@@ -24,7 +24,7 @@ const kept = (back, t, what) => {
 };
 
 const src = mkdtempSync(join(tmpdir(), "sb-idb-left-"));
-const SENT = 'channel?.postMessage(0)', text = readFileSync(join(here, "idb-open.ts"), "utf8");
+const SENT = 'channel.postMessage(0)', text = readFileSync(join(here, "idb-open.ts"), "utf8");
 if (text.split(SENT).length !== 2) throw new Error("the control's patch of idb-open.ts doesn't apply exactly once");
 writeFileSync(join(src, "old-open.ts"), text.replace(SENT, "0"));
 writeFileSync(join(src, "page.ts"), `
@@ -141,7 +141,7 @@ try {
     ok(await t.until("held === 1"), `(the upgrade from version ${v} is held unfinished)`);
     await t.go("/b");
     // (one knock sent by hand: what is left of this one is then read as it is, with no upgrade asked for)
-    await t.ev(`new BroadcastChannel("sagebrush-idb-open").postMessage(0)`);
+    await t.ev(`new BroadcastChannel("sagebrush-idb-open:files").postMessage(0)`);
     is(await t.ev(`seen(all(indexedDB.open("files"))).then(async (s) => { const r = [s.ms < 1000, schema(s.db), await all(s.db.transaction("entries").objectStore("entries").getAll())]; s.db.close(); return r; })`),
       [true, before, [file]], "the next page finds the old version as it was, its files in it");
     is(await t.ev(`openWorkspaceDb("files").then(async (d) => { const r = [schema(d), await all(d.transaction("entries").objectStore("entries").getAll())]; d.close(); return r; })`), [WS, [file]], "and upgrades it itself, the files kept");
@@ -159,11 +159,42 @@ try {
     is(await t.ev("channels"), 0, "a page whose opens are answered holds no channel");
     await t.go("/b");
     is(await t.ev(`seen(openWorkspaceDb("done")).then(async (s) => { const r = [s.ms < 1000, schema(s.db), await all(s.db.transaction("meta").objectStore("meta").get("k"))]; s.db.close(); return r; })`), [true, WS, "kept"], "its database is whole for the next page");
-    // (an open of the next page's held a while, so it knocks)
-    ok((await t.ev(`window.hold = true; start(openWorkspaceDb("other")); new Promise((r) => setTimeout(() => r(said), 450))`)) >= 2, "(the next page waits for an open of its own, and knocks)");
-    await t.ev(`window.halted = true`);
-    await t.until("!!db");
+    // (a message by hand, as a page queued for this very database sends)
+    await t.ev(`{ const c = new BroadcastChannel("sagebrush-idb-open:done"); c.postMessage(0); c.close(); } new Promise((r) => setTimeout(r, 100))`);
     if (kept(await t.back("/a"), t, "the first page is still in the cache")) is(await t.ev(`all(db.transaction("meta").objectStore("meta").get("k")).then((x) => [x, opens, closings])`), ["kept", 1, 0], "and its connection still works, not opened again");
+    await t.close();
+  }
+
+  // left with an open of one database unfinished, and text typed in the page; the next page waits for others only
+  {
+    at = "other databases";
+    const t = await tab();
+    await t.go("/a");
+    await t.ev(`document.body.innerHTML = '<div id="d" contenteditable></div>'; d.textContent = "draft"; window.hold = true; start(openNotebooks("one"))`);
+    await t.until("held === 1");
+    await t.go("/b");
+    is(await t.ev(`window.hold = true; start(openWorkspaceDb("two")); new Promise((r) => setTimeout(() => r([held, said]), 420))`), [1, 0], "an open that isn't queued (its own upgrade runs) sends nothing");
+    ok((await t.ev(`openWorkspaceDb("two").then((d) => d.close()); new Promise((r) => setTimeout(() => r(said), 420))`)) >= 2, "(one queued behind it does)");
+    await t.ev("window.halted = true");
+    await t.until("!!db");
+    if (kept(await t.back("/a"), t, "a page left with an open of another database stays in the cache")) is(await t.ev("d.textContent"), "draft", "with the text typed in it");
+    await t.close();
+  }
+
+  // opens given up at their deadline, behind a connection that is never closed: silent from then on
+  {
+    at = "given up";
+    const t = await tab(), v = WS[0];
+    await t.go("/a");
+    await t.ev(`openWorkspaceDb("kept", undefined, 15000, undefined, ${v - 1}).then((d) => { d.onversionchange = null; window.keeps = d; return 1; })`);
+    const after = await t.ev(`(async () => { const out = []; for (let i = 0; i < 3; i++) { const why = await openWorkspaceDb("kept", undefined, 250).catch((e) => e.message); const n = said; await new Promise((r) => setTimeout(r, 400)); out.push([/did not open/.test(why), said - n]); } return [out, said > 0]; })()`);
+    is(after, [[[true, 0], [true, 0], [true, 0]], true], "opens given up at their deadline send nothing more (queued before it, they did)");
+    ok((await t.ev("channels")) === 3, "but can still be told to go: each holds its channel until it is answered");
+    await t.ev("keeps.close(); 1");
+    ok(await t.until("channels === 0"), "which is then closed");
+    // (the notebooks' open has no deadline: blocked, it answers null)
+    await t.ev(`all(Object.assign(indexedDB.open("nbs", 1), { onupgradeneeded: () => {} })).then((d) => { window.keeps = d; return 1; })`);
+    is(await t.ev(`(async () => { const n = said, d = await openNotebooks("nbs", {}); await new Promise((r) => setTimeout(r, 400)); d?.close(); return said - n; })()`), 0, "nor does the notebooks' open");
     await t.close();
   }
 
