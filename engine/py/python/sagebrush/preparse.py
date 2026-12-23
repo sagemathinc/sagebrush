@@ -297,11 +297,34 @@ def _definition(stmt):
     return '%s__tmp__=var("%s"); %s = symbolic_expression(%s).function(%s)' % (indent, ",".join(vs), f, expr.strip(), ",".join(vs))
 
 
+# .0 (or .0r, .0L and .0l, as Sage), a generator's index after a name or a closing bracket
+_DOT_NUM = re.compile(r"\.([0-9]+)(?:[rRlL](?!\w))?")
+# A keyword is no name: return.5 and x if y else.5 have the number .5, as in Python (Sage 10.10 writes return.gen(5), a
+# SyntaxError)
+_NO_NAME = frozenset("and as assert await del elif else for from if import in is lambda not or raise return while with yield".split())
+
+
+def _gen_index(code):
+    """R.0 -> R.gen(0r), whatever follows: M.0 in M, M.0in M, R.0(3).  The
+    number is a raw one, as Sage's: f'{M.0=}' shows M.gen(0)."""
+    def gen(m):
+        i = j = m.start()
+        if i and code[i - 1] in ")]":
+            return ".gen(%sr)" % m[1]
+        # (the whole identifier: a\u00b7in and one with a combining mark are names, though \w has neither character)
+        while i and ("a" + code[i - 1]).isidentifier():
+            i -= 1
+        name = code[i:j]
+        if not name.isidentifier():
+            return m[0]
+        return " " + m[0] if name in _NO_NAME else ".gen(%sr)" % m[1]
+    return _DOT_NUM.sub(gen, code)
+
+
 def _expression(code):
     code = _ellipsis(code)
-    # R.0 -> R.gen(0), QQ['x'].0, C.0.ideal() (a digit after a dot is not a
-    # number literal); before the numbers, which would read .0 as a float
-    code = re.sub(r"(\b[A-Za-z_]\w*|[)\]])\.(\d+)\b(?![ \t]*[(\w])", r"\1.gen(\2)", code)
+    # R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(); before the numbers, which would read .0 as a float
+    code = _gen_index(code)
     code = _numbers(code)
     code = _powers(code)
     return code

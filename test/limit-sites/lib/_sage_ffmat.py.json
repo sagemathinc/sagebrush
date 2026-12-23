@@ -19,6 +19,11 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "doctest output: a Python complex keeps Python's refusal with a finite-field matrix; not a cap"
  },
+ "lib/_sage_ffmat.py :: FFMatrix.__pow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "An unsupported exponent type, independent of input size."
+ },
  "lib/_sage_ffmat.py :: FFMatrix._from_qq :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, a.parent(), b.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -379,6 +384,11 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
+ "lib/_sage_ffmat.py :: _mul_bin :: (_mul_wide_route). Else None, below the threshold without importing #0": {
+  "class": "none",
+  "owner": "linear algebra/runtime memory",
+  "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
+  },
  "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

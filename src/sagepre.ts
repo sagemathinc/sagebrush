@@ -369,11 +369,18 @@ function definition(stmt: string): string {
   return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})`;
 }
 
+// A name, any Python identifier (\u2163A, a\u00b7in, one with a combining mark), or a closing bracket, then .0 (or .0r,
+// .0L and .0l, as Sage)
+const GEN = /((?<!\p{ID_Continue})[\p{ID_Start}_]\p{ID_Continue}*|[)\]])\.([0-9]+)(?:[rRlL](?!\p{ID_Continue}))?/gu;
+// A keyword is no name: return.5 and x if y else.5 have the number .5, as in Python (Sage 10.10 writes return.gen(5), a
+// SyntaxError)
+const WORD_NUM = /(?<!\p{ID_Continue})(and|as|assert|await|del|elif|else|for|from|if|import|in|is|lambda|not|or|raise|return|while|with|yield)(?=\.[0-9])/gu;
+
 function expression(code: string): string {
   let L = parseEllipsis(code);
-  // R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(); before the numbers, which
-  // would read .0 as a float
-  L = L.replace(/(\b[A-Za-z_]\w*|[)\]])\.(\d+)\b(?![ \t]*[(\w])/g, "$1.gen($2)");
+  // R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(), whatever follows: M.0 in M,
+  // M.0in M, R.0(3); before the numbers, which would read .0 as a float
+  L = L.replace(WORD_NUM, "$1 ").replace(GEN, "$1.gen($2)");
   return preparseNumbers(L);
 }
 

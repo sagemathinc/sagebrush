@@ -598,7 +598,7 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
-        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement") and x._is_rational():
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
             # (a rational element converts from any field; it coerces from one with an embedding)
             x = _F(x._rational_())
         a = _convert(x)
@@ -2170,8 +2170,10 @@ def _from_nf_element(x):
     if x._is_rational():
         return AlgebraicNumber(None, [x._c[0]], None)
     n = _sage_nf._cyclo_order(K)
-    if n is None or K._n == 2:
+    if K._n == 2:
         return _from_expr(_sa().SR(x))
+    if n is None:
+        return _embed_nf(K._to_user(x._c), K._chosen_root())
     z = _root_of_unity(n)
     r = AlgebraicNumber(None, [0], None)
     for c in reversed(x._c):
