@@ -5537,7 +5537,7 @@ def _nd_pages(v):
                 idx.append(k % x + 1)
                 k //= x
             page = v.a[p * r * c:(p + 1) * r * c]
-            out.append(("(:,:,%s)" % ",".join(str(i) for i in idx), Cell(page, (r, c)) if type(v) is Cell else _strarr(page, (r, c))))
+            out.append(("(:,:,%s)" % ",".join(str(i) for i in idx), type(v)(page, (r, c))))
         return out
     for suffix, p in _pages(v):
         pv = Char(_contig(p)) if type(v) is Char else _box(_contig(p))
@@ -5563,7 +5563,8 @@ def display(name, v):
     if _is_nd(v):
         # A(:,:,1) = ... page by page (logical and integer arrays: their class first)
         cls = class_(v)
-        pre = ("  %s %s array" % (_dimstr(_dims(v)), cls)) if cls not in ("double", "char") else None
+        pre = ("  %s %s%s" % (_dimstr(_dims(v)), cls, "" if cls == "string" and _doc_layout() else " array")) if cls not in (
+            "double", "char") else None
         if _doc_layout():
             out = ["%s = %s" % (name, pre.strip() if pre else "")]
             for suffix, pv in _nd_pages(v):

@@ -174,3 +174,38 @@ test("a string array shows a tab as an arrow (compose's page)", () => {
   assert.deepEqual(lines(code, { SAGEBRUSH_MATLAB_DISPLAY: "doc" }), ["s = 2×1 string", "\"Name→Born\"", "\"Jones→2015\"", "97     9    98"]);
   assert.deepEqual(lines(code).slice(0, 3), ["s =", "2×1 string array", "\"Name→Born\""]);
 });
+
+test("text joined with datetimes: weekdays alone are refused, fractions kept, relative days read", () => {
+  assert.deepEqual(lines([
+    "t = datetime(2016,5,10,'Format','eeee');",
+    "try, [t,'Monday','Friday'], catch e, disp(e.message), end",
+    "try, t(2) = 'Monday', catch e, disp(e.message), end",
+    "try, datetime('Monday 12:30','InputFormat','eeee HH:mm'), catch e, disp(e.message), end",
+    "disp(datetime('Tuesday, 10 May 2016','InputFormat','eeee, d MMMM yyyy'))",
+    "t = datetime(2016,5,10,'Format','uuuu-MM-dd HH:mm:ss'); s = \"2016-05-11 12:34:56.123\"; x = [t,s]; disp(x), disp(second(x(2)))",
+    "t(3) = char(s); disp(second(t(3)))",
+    "t = datetime(2016,5,10); x = [t,'today',\"tomorrow\",'yesterday']; disp(isequal(x(2:4), datetime('today') + caldays([0 1 -1])))",
+    "t(2) = \"tomorrow\"; disp(t(2) == datetime('tomorrow'))",
+    "x = [t(1),'now']; disp(abs(seconds(x(2) - datetime('now'))) < 60)",
+    "try, datetime([\"2016-05-11\",\"bad\"]), catch e, disp(e.message), end",
+    "z = cat(3,t(1),t(1)); disp(size(z(:,:,2))), disp(z(:,:,2))",
+  ].join("\n")), [
+    "Could not recognize the date/time format of 'Monday': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "Could not recognize the date/time format of 'Monday': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "The input format 'eeee HH:mm' has a day of the week but no date.",
+    "10-May-2016",
+    "2016-05-10 00:00:00   2016-05-11 12:34:56", "56.1230", "56.1230",
+    "1", "1", "1",
+    "Could not recognize the date/time format of 'bad': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "1     1", "10-May-2016",
+  ]);
+});
+
+test("the pages of an N-D string array show tabs as arrows, a page of one string too", () => {
+  const code = "a = reshape(compose([\"a\\tb\" \"c\\td\"]),1,1,2)\nb = reshape(compose([\"a\\tb\" \"c\" \"d\" \"e\"]),1,2,2)";
+  assert.deepEqual(lines(code, { SAGEBRUSH_MATLAB_DISPLAY: "doc" }), [
+    "a = 1×1×2 string", "a(:,:,1) =", "\"a→b\"", "a(:,:,2) =", "\"c→d\"",
+    "b = 1×2×2 string", "b(:,:,1) =", "\"a→b\"    \"c\"", "b(:,:,2) =", "\"d\"    \"e\"",
+  ]);
+  assert.deepEqual(lines(code).slice(0, 4), ["a =", "1×1×2 string array", "a(:,:,1) =", "\"a→b\""]);
+});

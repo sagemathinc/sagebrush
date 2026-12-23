@@ -375,6 +375,9 @@ def _input_pattern(fmt, fraction):
         if fraction and c == "s":
             groups.append("S")
             pat.append("(?:\\.(\\d{1,9}))?")
+    if any(c in ("e", "E") for c, _ in toks) and not {"y", "yy", "y1", "M", "Mname", "d", "D"} & set(groups):
+        # (a weekday names no date: read, 'Monday' would be today)
+        raise _err("The input format '%s' has a day of the week but no date." % fmt)
     if "D" in groups and {"M", "Mname", "d"} & set(groups):
         raise _err("The input format '%s' has a day of the year (D) with a month or a day." % fmt)
     if "h" in groups and "a" not in groups and "H" not in groups:
@@ -455,9 +458,10 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             formats = (fmt,) + formats
         except _m.MatlabError:
             pass
-    for f in formats:
-        pattern, groups = _input_pattern(f, infmt is None and f != fmt)
-        got = [_read_input(pattern, groups, texts[k], pivot, today) for k in known]
+    for k, f in enumerate(formats):
+        # (the format asked for is read as it is written; the automatic ones allow a fraction, also the one equal to it)
+        pattern, groups = _input_pattern(f, infmt is None and (k > 0 or f != fmt))
+        got = [_read_input(pattern, groups, texts[j], pivot, today) for j in known]
         used = f
         if None not in got or infmt is not None:
             break
@@ -467,7 +471,9 @@ def _datetime_text(v, infmt, opts, fmt, keep):
                        "MATLAB:datetime:ParseErr")
         if infmt is None and None in got:
             import re as _re
-            bad = texts[known[got.index(None)]]
+            # (the text to name: the first one that the format reading the most of them doesn't read)
+            reads = [[_read_input(p, g, texts[j], pivot, today) for j in known] for p, g in (_input_pattern(f, True) for f in formats)]
+            bad = texts[known[min(reads, key=lambda x: x.count(None)).index(None)]]
             if _re.fullmatch(r"\s*\d{1,2}/\d{1,2}/(\d{2}|\d{4})(\D.*)?", texts[known[0]]):
                 raise _err("Could not tell the month from the day in '%s': give the format, as in 'InputFormat','MM/dd/uuuu'."
                            % texts[known[0]], "MATLAB:datetime:UnrecognizedDateStringSuggestLocale")
@@ -480,6 +486,17 @@ def _datetime_text(v, infmt, opts, fmt, keep):
             used = f + "." * (most > 0) + "S" * most
     timed = any(c is not None and c in "HhmsS" for c, _ in _tokens(used))
     return Datetime(out, shape, used if keep and known else fmt, not timed)
+
+
+def _relative_day(v, fmt):
+    """the datetime of 'now', 'today', 'tomorrow' or 'yesterday'; None for anything else"""
+    word = _m._text(v).lower() if _m._istext(v) and _m._text(v) is not None else None
+    if word == "now":
+        return _now(0.0, fmt, False)
+    if word in ("today", "tomorrow", "yesterday"):
+        day = _day_of(_now(0.0, fmt, True).a) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
+        return Datetime(day * _MS_DAY, (1, 1), fmt, True)
+    return None
 
 
 def _days_in_month_one(y, m):
@@ -581,6 +598,14 @@ def equal_text(a, b):
 
 # ------------------------------------------------------------------ the classes
 
+def _trimmed(shape):
+    """a size without ones past the second dimension at its end (one page of a 3-D array is a matrix)"""
+    shape = tuple(shape)
+    while len(shape) > 2 and shape[-1] == 1:
+        shape = shape[:-1]
+    return shape
+
+
 class Datetime(_m.ValueObj):
     """a datetime array"""
     __slots__ = ("a", "shape", "fmt", "dateonly")
@@ -589,7 +614,7 @@ class Datetime(_m.ValueObj):
 
     def __init__(self, a, shape, fmt=None, dateonly=False):
         self.a = np.asarray(a, dtype=np.float64).reshape(-1)
-        self.shape = tuple(shape)
+        self.shape = _trimmed(shape)
         self.fmt = fmt
         self.dateonly = dateonly
 
@@ -615,7 +640,8 @@ class Datetime(_m.ValueObj):
             return v
         if type(v) in (Char, Str, StrArr):
             # (date text among datetimes is read as datetime reads it: horzcat's page)
-            return _datetime_text(v, None, {}, self.fmt, False)
+            t = _relative_day(v, self.fmt)
+            return t if t is not None else _datetime_text(v, None, {}, self.fmt, False)
         raise _err("All inputs must be datetimes or date/time character vectors or date/time strings.",
                    "MATLAB:datetime:InvalidComparison")
 
@@ -692,7 +718,7 @@ class Duration(_m.ValueObj):
 
     def __init__(self, a, shape, fmt=None):
         self.a = np.asarray(a, dtype=np.float64).reshape(-1)
-        self.shape = tuple(shape)
+        self.shape = _trimmed(shape)
         self.fmt = fmt
 
     def _like(self, items, shape):
@@ -794,7 +820,7 @@ class CalDuration(_m.ValueObj):
 
     def __init__(self, a, shape, fmt=None):
         self.a = np.asarray(a, dtype=np.float64).reshape(-1, 3)
-        self.shape = tuple(shape)
+        self.shape = _trimmed(shape)
         self.fmt = fmt
 
     def _like(self, items, shape):
@@ -1038,13 +1064,9 @@ def datetime_(nargout, *args):
     if not pos:
         return _now(0.0, fmt, False)
     if text and _m._istext(pos[0]) and "InputFormat" not in opts and _m._text(pos[0]) is not None:
-        word = _m._text(pos[0]).lower()
-        if word == "now":
-            return _now(0.0, fmt, False)
-        if word in ("today", "tomorrow", "yesterday"):
-            t = _now(0.0, fmt, True)
-            day = _day_of(t.a) + {"today": 0, "tomorrow": 1, "yesterday": -1}[word]
-            return Datetime(day * _MS_DAY, (1, 1), fmt, True)
+        t = _relative_day(pos[0], fmt)
+        if t is not None:
+            return t
     if len(pos) == 1 and type(pos[0]) is Datetime:
         t = pos[0]
         return Datetime(t.a.copy(), t.shape, fmt if fmt is not None else t.fmt, t.dateonly)
