@@ -4161,22 +4161,30 @@ def _grow_empty(dims, sel, vdims):
     new = not any(dims)
     d = list(dims) + [1] * (len(sel) - len(dims))
     sizes = [x.size if x is not None else None if new else d[k] for k, x in enumerate(sel)]
-    keep = [c for c in sizes if c != 1]
-    rest = None if _prod(vdims) == 1 else list(vdims)
-    if rest is not None:
-        if new and len(rest) < len(keep):
+    if _prod(vdims) == 1:
+        sizes = [1 if c is None else c for c in sizes]
+    else:
+        # (a colon's length: from the right side's dimension at its place among the subscripts that aren't scalars; if
+        # the right side has more dimensions than those, the next one that isn't 1, which with two subscripts passes the
+        # other subscript's)
+        want = [x for x in vdims if x != 1]
+        count = sum(c != 1 for c in sizes)
+        if new and len(vdims) < count:
             return dims
-        if not new or len(rest) > len(keep):
-            rest = [x for x in rest if x != 1]
-            if new:
-                rest += [1] * (len(keep) - len(rest))
-        if len(rest) != len(keep) or any(c is not None and c != x for c, x in zip(keep, rest)):
+        if None in sizes:
+            by_place = len(vdims) == count or len(sel) == 2
+            rest = iter(vdims if len(vdims) == count else want)
+            for k, c in enumerate(sizes):
+                if c is None:
+                    sizes[k] = next(rest, 1)
+                elif by_place and c != 1:
+                    next(rest, 1)
+        if [c for c in sizes if c != 1] != want:
             return dims
     out = []
     for k, x in enumerate(sel):
-        length = 1 if rest is None or sizes[k] == 1 else rest.pop(0)
         if x is None:
-            out.append(length if new else d[k])
+            out.append(sizes[k] if new else d[k])
         else:
             need = int(np.max(x)) + 1 if x.size else 0
             out.append(need if new else max(d[k], need))
