@@ -28,6 +28,10 @@ MAX_PAIRS = 100000      # pairs of places looked at to decide whether a pattern 
 MAX_STATES = 1500       # states looked at to decide the longest match
 MAX_STEPS = 600000      # steps of that decision, shared by the patterns of one call
 MAX_ALPHABET = 256      # different characters that aren't ASCII, in the texts of a pattern with classes
+# PCRE2's own limits, where R 4.5.3 (PCRE2 10.47) calls a pattern an error: 65,535 units for a compiled pattern
+# (pcre2limits(3)) and 65,535 characters for a lookbehind (measured: 65,535 are taken, 65,536 aren't).  _compiled() is
+# never under what 22 kinds of pattern took, by the most copies of each that R takes; the rest is for what goes round it
+COMPILED_MAX, BEHIND_MAX = 65000, 65535
 REPEAT_MAX = 255        # R's own, in the default dialect's {m,n}: rill-tests/str/test_802.R#repeat-limit
 
 _CLASS = {"alpha": ((65, 90), (97, 122)), "digit": ((48, 57),), "alnum": ((48, 57), (65, 90), (97, 122)),
@@ -86,15 +90,20 @@ def _has(ivs, c):
     return any(lo <= c <= hi for lo, hi in ivs)
 
 
-def _fold(ivs):
-    """ivs with the other case of its ASCII letters."""
+def _others(ivs):
+    """The other case of the ASCII letters of ivs, a range for each range."""
     more = []
     for lo, hi in ivs:
         for a, b, d in ((65, 90, 32), (97, 122, -32)):
             x, y = max(lo, a), min(hi, b)
             if x <= y:
                 more.append((x + d, y + d))
-    return _union(list(ivs) + more)
+    return tuple(more)
+
+
+def _fold(ivs):
+    """ivs with the other case of its ASCII letters."""
+    return _union(tuple(ivs) + _others(ivs))
 
 
 def _source(ivs):
@@ -132,7 +141,7 @@ class _Parser:
 
     def __init__(self, p, perl, fold, extra, what):
         self.p, self.perl, self.fold, self.extra, self.what = p, perl, fold, extra, what
-        self.i = self.groups = self.depth = 0
+        self.i = self.groups = self.depth = self.refers = 0
         self.classes = self.guarded = False
 
     def refuse(self, why):
@@ -153,6 +162,11 @@ class _Parser:
         if self.i < len(p):
             # (perl's only: an unmatched ")" is itself in the default dialect)
             self.bad(None, "unmatched closing parenthesis", p[self.i + 1:])
+        if self.refers:
+            # (known only now: the group may come later, and any other error in the pattern is reported before this one)
+            if self.refers > self.groups:
+                self.bad("Invalid back reference")
+            self.refuse("a back reference")
         return node
 
     def alternation(self):
@@ -213,8 +227,13 @@ class _Parser:
             return self.group()
         if c == "\\":
             return self.escape()
-        if c == "{" and not self.perl:
-            self.refuse("a \"{\" that repeats nothing")
+        if c == "{":
+            if not self.perl:
+                self.refuse("a \"{\" that repeats nothing")
+            self.i -= 1
+            if self.bounds() is not None:
+                self.bad(None, "quantifier does not follow a repeatable item", p[self.i:])
+            self.i += 1
         return self.one(ord(c))
 
     def group(self):
@@ -243,6 +262,8 @@ class _Parser:
         if look:
             if _width(node) is None or _numbered(node):
                 self.refuse("a lookaround of this kind")
+            if not look[0] and _width(node) > BEHIND_MAX:
+                self.refuse("a lookbehind this long")
             return ("look", look[0], look[1], node)
         return ("group", node, number)
 
@@ -261,8 +282,9 @@ class _Parser:
         if c in _CONTROL:
             return self.one(_CONTROL[c])
         if c.isalnum():
-            if not self.perl and "1" <= c <= "9" and int(c) > self.groups:
-                self.bad("Invalid back reference")
+            if not self.perl and "1" <= c <= "9":
+                self.refers = max(self.refers, int(c))
+                return ("cat", [])
             self.refuse("\\" + c)
         return self.one(ord(c))
 
@@ -295,26 +317,37 @@ class _Parser:
         return node
 
     def bounds(self):
-        """{m}, {m,} or {m,n} at i, as (m, n or None)."""
+        """{m}, {m,} or {m,n} at i, as (m, n or None), and in perl's {,n} too; None for perl's literal "{"."""
         p, j = self.p, self.i + 1
+        if self.perl:
+            # (pcre2pattern(3): spaces and tabs may stand after the "{", before the "}" and around the comma, and what
+            # isn't written so is itself)
+            k = p.find("}", j)
+            lo, comma, hi = (s.strip(" \t") for s in p[j:max(k, j)].partition(","))
+            digits = lambda s: not s or s.isascii() and s.isdigit()
+            if k < 0 or not lo and not hi or not digits(lo) or not digits(hi):
+                return None
+            if max(len(lo), len(hi)) > 5:
+                self.refuse("a repeat of more than %d" % REPEAT_MAX)
+            lo, hi = int(lo or 0), int(hi) if hi else None if comma else int(lo)
+            if max(lo, hi or 0) > REPEAT_MAX:
+                self.refuse("a repeat of more than %d" % REPEAT_MAX)
+            if hi is not None and hi < lo:
+                self.bad(None, "numbers out of order in {} quantifier", p[k:])
+            self.i = k + 1
+            return lo, hi
         k = p.find("}", j)
         body = p[j:k] if k >= 0 else p[j:]
         lo, comma, hi = body.partition(",")
         number = lambda s: s.isascii() and s.isdigit() and len(s) < 6
         if k < 0 or not number(lo) or hi and not number(hi):
-            if self.perl:
-                if lo.strip(" ") == "" or " " in body or lo.isdigit():
-                    self.refuse("{%s" % body[:8])
-                return None
             if k < 0 and all(c.isascii() and c.isdigit() or c == "," for c in body) and body.count(",") <= 1 and number(lo):
                 self.bad("Missing '}'")
             self.refuse("this {}")
         lo, hi = int(lo), int(hi) if hi else None if comma else int(lo)
         if hi is not None and hi < lo:
-            self.bad("Invalid contents of {}", "numbers out of order in {} quantifier", p[k:])
+            self.bad("Invalid contents of {}")
         if max(lo, hi or 0) > REPEAT_MAX:
-            if self.perl:
-                self.refuse("a repeat of more than %d" % REPEAT_MAX)
             self.bad("Invalid contents of {}")
         self.i = k + 1
         return lo, hi
@@ -375,9 +408,11 @@ class _Parser:
             ivs.append((lo, hi))
         self.i = i + 1
         if self.fold:
-            ivs = [iv for one in ivs for iv in _fold((one,))]
+            # (each letter range's other case is a member of its own beside it)
+            ivs = [iv for one in ivs for iv in (one,) + _others((one,))]
         if negated and not self.perl:
-            # (R 4.5.3: "[^aa-c]" finds "b" and "[^a-cb-d]" finds "d"; one inside another, as in "[^a-cb]", is well)
+            # (R 4.5.3: "[^aa-c]" finds "b" and "[^a-cb-d]" finds "d"; one inside another, as in "[^a-cb]", is well.
+            # Ignoring case, "[^B-b]" finds "C": its members are B-b, b-z and A-B)
             before = None
             for lo, hi in sorted(set(ivs)):
                 if before and lo <= before[1] and (lo == before[0] or hi > before[1]):
@@ -443,6 +478,28 @@ def _width(node):
     if kind == "cat":
         return sum(widths)
     return widths[0] if len(set(widths)) == 1 else None
+
+
+def _compiled(node):
+    """The units PCRE2 compiles node to, at most: it writes out each copy of a group that is repeated."""
+    kind = node[0]
+    if kind == "set":
+        ivs = node[1]
+        if len(ivs) == 1 and ivs[0][0] == ivs[0][1]:
+            return 5  # (one character, in UTF-8)
+        return 40 + 9 * sum(hi > 127 for _, hi in ivs)  # (a map of 256 bits, and the ranges beyond it)
+    if kind == "at":
+        return 1
+    if kind == "look":
+        return 12 + _compiled(node[3])
+    if kind == "group":
+        return 8 + _compiled(node[1])
+    if kind == "rep":
+        one, lo, hi = _compiled(node[1]), node[2], node[3]
+        if node[1][0] == "set":
+            return 2 * one + 8
+        return max(lo, 1) * one + 8 if hi is None else lo * one + (hi - lo) * (one + 8) + 8
+    return sum(_compiled(n) + 3 * (kind == "alt") for n in node[1])
 
 
 def _walk(node):
@@ -582,6 +639,26 @@ class _Cost:
                 return out, False
         return out, True
 
+    def tries(self, node):
+        """The steps to go through node, or fail at it, where the next character can't be one it starts with."""
+        kind = node[0]
+        if kind == "set":
+            return 0  # (counted with the repeat before it)
+        if kind in ("at", "look"):
+            return self.visit(node, (), False)[1]
+        if kind == "group":
+            return self.tries(node[1])
+        if kind == "rep":
+            return 1 + self.tries(node[1])
+        if kind == "alt":
+            return sum(1 + self.tries(n) for n in node[1])
+        steps = 0
+        for n in node[1]:
+            steps += self.tries(n)
+            if not self.first(n)[1]:
+                break
+        return steps
+
     def visit(self, node, after, final):
         """(ways, work) of node; after: what can follow it; final: nothing that could fail follows it."""
         kind = node[0]
@@ -594,14 +671,14 @@ class _Cost:
         if kind == "group":
             return self.visit(node[1], after, final)
         if kind == "cat":
-            ways, work, tests = 1, 0, 0  # (tests: the assertions next, tried again at each end a repeat offers)
+            ways, work, tests = 1, 0, 0  # (tests: to fail at what comes next, again at each end a repeat offers)
             for n in reversed(node[1]):
                 w, k = self.visit(n, after, final)
-                if n[0] != "at":
+                if n[0] not in ("at", "set"):
                     k *= 1 + tests
                 ways, work = w * ways, k + w * work
                 f, empty = self.first(n)
-                tests = tests + k if n[0] == "at" else tests if empty else 0
+                tests = (tests if empty else 0) + self.tries(n)
                 after = _union(f + after) if empty else f
                 final = final and n[0] == "rep" and n[2] == 0
             return ways, work
@@ -687,35 +764,39 @@ class _Cost:
     def bound(self, texts, anchored):
         """The steps to search these texts once, at worst; anchored: from their start only."""
         import re
-        sizes = {}
+        sizes = {}  # (for texts of about one size: how many there are, their characters, the longest's)
         for s in texts:
-            if s:
-                sizes.setdefault(len(s).bit_length(), []).append(s)
+            if s is not None:
+                n = len(s)
+                k, chars, most = sizes.get(n.bit_length(), (0, 0, 0))
+                sizes[n.bit_length()] = k + 1, chars + n, n if n > most else most
         self.turns = total = stack = 0
-        for some in sizes.values():
-            starts = len(some) if anchored else sum(map(len, some)) + len(some)
-            n = max(map(len, some))
+        runs = {}
+        for size, (count, chars, n) in sizes.items():
+            starts = count if anchored else chars + count
             self.run = self.all = lambda ivs: n
             turns, self.stack = self.turns, 0
             work = starts * self.visit(self.tree, (), True)[1]
             if work > BUDGET // 8 or self.turns > MAX_TURNS or self.stack > 2 ** 25:
                 # (the longest run of each repeat's own characters and how many there are, not the whole text)
-                runs = {}
-
                 def runs_of(ivs):
+                    if ivs == ((0, TOP),):
+                        return n, n
                     if ivs not in runs:
-                        longest = most = n if ivs == ((0, TOP),) else 0
-                        if not longest:
-                            rx = re.compile(_source(ivs) + "+")
-                            for s in some:
-                                count = 0
+                        # (for the texts of every size at once)
+                        rx, found = re.compile(_source(ivs) + "+"), {}
+                        for s in texts:
+                            if s:
+                                count = longest = 0
                                 for m in rx.finditer(s):
-                                    size = m.end() - m.start()
-                                    count += size
-                                    longest = max(longest, size)
-                                most = max(most, count)
-                        runs[ivs] = longest, most
-                    return runs[ivs]
+                                    k = m.end() - m.start()
+                                    count += k
+                                    if k > longest:
+                                        longest = k
+                                a, b = found.get(len(s).bit_length(), (0, 0))
+                                found[len(s).bit_length()] = max(a, longest), max(b, count)
+                        runs[ivs] = found
+                    return runs[ivs].get(size, (0, 0))
                 self.run, self.all = lambda ivs: runs_of(ivs)[0], lambda ivs: runs_of(ivs)[1]
                 self.turns, self.stack = turns, 0
                 work = starts * self.visit(self.tree, (), True)[1]
@@ -1118,6 +1199,8 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
         raise NotSupported("%s with this pattern" % what)
     parser = _Parser(p, perl, fold, extra, what)
     tree = parser.parse()
+    if perl and _compiled(tree) > COMPILED_MAX:
+        raise NotSupported("%s with a regular expression this large" % what)
     hard = "%s with a regular expression that could take too long, or match in more than one way" % what
     try:
         if not perl and _odd_empty(tree):
@@ -1153,31 +1236,43 @@ def prepare(p, fn, perl=False, fold=False, groups=False, extra=(), share=1):
     return tree, parser
 
 
-def check(p, fn, perl, fold, groups, share=1):
+def check(p, fn, perl, fold, groups, share=1, wide=False):
     """Refuse p before the call's arguments run, if no text could make it run."""
     try:
-        prepare(p, fn, perl, fold, groups, (), share)
+        tree, parser = prepare(p, fn, perl, fold, groups, (), share)
     except _Invalid:
-        pass  # (R's own error, when the call runs)
+        return  # (R's own error, when the call runs)
+    if wide or not p.isascii():
+        _beyond_ascii(tree, parser, fn, not p.isascii())
+
+
+def _beyond_ascii(tree, parser, fn, here):
+    """Refuse what R does in a way of its own where something in the call isn't ASCII; here: the pattern or one of its
+    texts, not only what replaces a match or a level no element has (there R 4.5.3 differs only by the last one:
+    6,000 random patterns)."""
+    what = fn + "()"
+    if here or fn == "strsplit":
+        if parser.fold:
+            raise NotSupported("%s with case ignored, in text that isn't ASCII" % what)
+        if not parser.perl and any(n[0] == "at" and n[1] in _WORDS for n in _walk(tree)):
+            raise NotSupported("%s with a word boundary in text that isn't ASCII" % what)
+    # (R 4.5.3 finds "\\W{2}" in "bb" when another text isn't ASCII)
+    if parser.classes and any(n[0] == "rep" and (n[2] > 1 or n[3] not in (None, 1)) for n in _walk(tree)):
+        raise NotSupported("%s with a character class repeated by {}, in text that isn't ASCII" % what)
 
 
 def build(sess, call, p, texts, fn, perl=False, fold=False, groups=False, wide=False, share=1):
     """Pattern p for texts (a list, None for NA), or R's warning and error, or a refusal.  groups: whether what the
-    pattern's groups match is asked for; wide: whether some text or pattern elsewhere in the call isn't ASCII;
+    pattern's groups match is asked for; wide: whether something else in the call isn't ASCII;
     share: how many patterns the call has."""
     what = fn + "()"
-    ascii_only = not wide and p.isascii() and all(s is None or s.isascii() for s in texts)
+    here = not p.isascii() or any(s is not None and not s.isascii() for s in texts)
+    ascii_only = not wide and not here
     try:
         tree, parser = prepare(p, fn, perl, fold, groups, (), share)
         if not ascii_only:
-            if parser.fold:
-                raise NotSupported("%s ignoring case in text that isn't ASCII" % what)
-            if not perl and any(n[0] == "at" and n[1] in _WORDS for n in _walk(tree)):
-                raise NotSupported("%s with a word boundary in text that isn't ASCII" % what)
+            _beyond_ascii(tree, parser, fn, here)
             if parser.classes:
-                # (R 4.5.3 finds "\\W{2}" in "bb" when another text isn't ASCII)
-                if any(n[0] == "rep" and (n[2] > 1 or n[3] not in (None, 1)) for n in _walk(tree)):
-                    raise NotSupported("%s with a character class repeated by {}, in text that isn't ASCII" % what)
                 odd = set()
                 for s in texts:
                     if s is not None and not s.isascii():

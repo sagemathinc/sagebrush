@@ -53,6 +53,23 @@ def _text(v, what):
     return out
 
 
+def _levels(v):
+    """A factor's levels, None for any other value: unclass() leaves the levels of what is a factor no more."""
+    levels = v.attrs.get("levels") if has_class(v, "factor") else None
+    return levels.data if isinstance(levels, RVector) and levels.type == "character" else None
+
+
+def _by_levels(v):
+    """v's levels where R searches those and not the elements: a factor's with fewer levels than elements (R 4.5.3:
+    a level that isn't ASCII then counts, one that no element has too)."""
+    levels = _levels(v)
+    return levels if levels is not None and len(levels) < len(v.data) else ()
+
+
+def _wide(texts):
+    return any(s is not None and not s.isascii() for s in texts)
+
+
 def _longest(v, n):
     """The length of the longest of the texts of v's first n elements that are there as strings: a character vector's,
     a factor's levels, a list's single strings."""
@@ -62,10 +79,10 @@ def _longest(v, n):
     if isinstance(v, RList):
         data = (e.data[0] for e in data if isinstance(e, RVector) and e.type == "character" and len(e.data) == 1)
     elif v.type != "character":
-        levels = v.attrs.get("levels") if v.attrs else None
-        if not isinstance(levels, RVector) or levels.type != "character":
+        levels = _levels(v)
+        if levels is None:
             return 0
-        data = (levels.data[k - 1] for k in data if k is not None)
+        data = (levels[k - 1] for k in data if k is not None and 0 < k <= len(levels))
     return max((len(s) for s in data if s is not None), default=0)
 
 
@@ -180,11 +197,14 @@ def preflight(call, plan):
         r = _constant(call, plan, "replacement") if fn in ("sub", "gsub") else MISSING
         groups = isinstance(r, RVector) and r.type == "character" and any(s and "\\" in s for s in r.data[:1])
         ps = _text(p, "%s(%s =)" % (fn, key))[:None if fn == "strsplit" else 1]
+        wide = _wide(ps) or isinstance(r, RVector) and r.type == "character" and _wide(r.data[:1])
         for s in ps:
             _check_plain(s, False, fn)
-            if s and fn in REGEX and None not in (perl, fold) and not SPECIAL.isdisjoint(s):
+            if s and fn in REGEX and None not in (perl, fold) and (fold or not SPECIAL.isdisjoint(s)):
                 from . import regex
-                regex.check(s, fn, perl, fold, groups, min(25, len(set(ps))))
+                regex.check(s, fn, perl, fold, groups, min(25, len(set(ps))), wide)
+            elif s and fold and not s.isascii():
+                raise NotSupported("%s() with case ignored, in text that isn't ASCII" % fn)
 
 
 def _kept(v):
@@ -360,11 +380,9 @@ def strtoi(sess, call, a):
 def _search(sess, call, v, p, x, fn, *options):
     """_regex() for grepl() and grep() on v, whose text is x."""
     try:
-        return _regex(sess, call, p, x, fn, *options)
+        return _regex(sess, call, p, x, fn, *options, wide=_wide(_by_levels(v)))
     except RError as err:
-        levels = v.attrs.get("levels") if isinstance(v, RVector) and v.type == "integer" and v.attrs else None
-        if isinstance(levels, RVector) and len(levels.data) < len(v.data) and (
-                err.message.startswith("invalid regular expression")):
+        if _by_levels(v) and err.message.startswith("invalid regular expression"):
             # (R 4.5.3's message names a call of its own there)
             raise NotSupported("%s() with an invalid pattern on a factor" % fn) from None
         raise
@@ -502,7 +520,8 @@ def _substitute(fn, every):
         if fixed and p == "":
             raise RError("zero-length pattern", call)
         escapes = 0 if fixed or r is None else r.count("\\")
-        rx = _regex(sess, call, p, x, fn, fixed, perl, fold, groups=bool(escapes))
+        rx = _regex(sess, call, p, x, fn, fixed, perl, fold, groups=bool(escapes),
+                    wide=r is not None and not r.isascii() or _wide(_by_levels(a["x"])))
         if rx is not None:
             return _replace(rx, x, r, perl, every, attrs)
         with mem.reserve(0, "character", (2 * escapes, "character"),
@@ -554,7 +573,7 @@ def _match_args(sess, call, a, fn):
     fixed, perl, _ = _options(sess, call, a, fn)
     p = _first(sess, call, a, "pattern", fn, fixed, na_error=True)
     x = _text(a["text"], fn + "()")
-    return p, x, fixed, perl, p.isascii() and all(s is None or s.isascii() for s in x)
+    return p, x, fixed, perl, p.isascii() and not _wide(x) and not _wide(_by_levels(a["text"]))
 
 
 @_held("text")
@@ -741,7 +760,7 @@ def _split(sess, call, x, split, options, share):
     rxs, texts = {}, {}
     for i, s in enumerate(x.data):
         texts.setdefault(split[i % k], []).append(s)
-    wide = any(s is not None and not s.isascii() for v in (split, x.data) for s in v)
+    wide = _wide(split) or _wide(x.data)
     for p in split:
         # (R 4.5.3 reads every pattern, one with no text of its own too)
         if p not in rxs:

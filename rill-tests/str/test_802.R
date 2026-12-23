@@ -22,7 +22,7 @@ gsub("\\ba", "-", "aa a"); gsub("\\ba", "-", "aa a", perl = TRUE); gsub("\\Ba", 
 gsub(".", "-", "a\nb"); gsub(".", "-", "a\nb", perl = TRUE); gsub("a$", "-", "a\n"); gsub("a$", "-", "a\n", perl = TRUE); gsub("[^a]", "-", "a\nb"); gsub("^b", "-", "a\nb")
 #-- regex-brackets
 gsub("[]a]", "-", "]ab"); gsub("[^]a]", "-", "]ab"); gsub("[a-]", "-", "a-b"); gsub("[\\d]", "-", "d1\\"); gsub("[\\d]", "-", "d1\\", perl = TRUE); gsub("[a^]", "-", "a^b"); gsub("[+-9]", "-", "5a+")
-gsub("[[:space:][:digit:]]", "-", "a 1b"); gsub("[^[:alnum:]_]", "-", "a_b.c"); gsub("[[:punct:]]", "", "a.b,c!"); gsub("[[]", "(", "a[1]"); gsub("[.]", "", "a.b")
+gsub("[[:space:][:digit:]]", "-", "a 1b"); gsub("[^[:alnum:]_]", "-", "a_b.c"); gsub("[[:punct:]]", "", "a.b,c!"); gsub("[[]", "<", "a[1]"); gsub("[.]", "", "a.b")
 #-- regex-literal-repeats
 gsub("*a", "-", "*a"); gsub("a|*b", "-", "a*b"); gsub("a)", "-", "a)"); gsub("a+?", "-", "aaa"); gsub("a{2}", "-", "aaaaa"); gsub("a{2,}", "-", "aaaaa"); gsub("a{x", "-", "a{x", perl = TRUE)
 #-- regex-ignore-case
@@ -101,3 +101,27 @@ grep("(a", factor(c("a", "b")))
 f <- factor(c("a", "b", "a")); grep("a|c", f); grepl("a|c", f); sub("a|c", "-", f)
 #-- strsplit-many-splits
 strsplit(c("ak1b", "ak2b"), rep(paste0("k", 1:4097), 130), fixed = TRUE)
+#-- unclassed-factor
+p <- unclass(factor("a")); p[1] <- 3L; grepl(p, "3", fixed = TRUE); strsplit("132", p); u <- unclass(factor(c("a", "b"))); grepl("[1a]", u); sub("[12]", "x", u)
+#-- factor-pattern
+p <- factor("[a]"); grepl(p, c("a", "b")); grepl(p, "[a]", fixed = TRUE); strsplit("bab", factor("a"), fixed = TRUE)
+#-- regex-on-empty-strings
+grepl("^$", c("", "a", NA)); gsub("^$", "x", c("", "a")); grepl("(b|c|)$", "", perl = TRUE); sub("a*(b|)(c|)$", "-", c("aab", "", "aacb"), perl = TRUE)
+#-- regex-replacement-not-ascii
+gsub("[a-c]{2}", "é", "abbx"); gsub("\\w+", "é", "bb cc"); gsub("\\bb", "é", "bb cc"); gsub("B", "é", "abb", ignore.case = TRUE); sub("(b)", "\\1é", "abc", perl = TRUE)
+#-- regex-factor-unused-level
+f <- factor(rep("bb", 3), levels = c("bb", "é")); grepl("\\w", f); sub("b+", "x", f); grepl("B", f, ignore.case = TRUE); regexpr("b", f); regexpr("b", factor(rep("bb", 2), levels = c("bb", "b")))
+#-- regex-negated-bracket-ignoring-case
+x <- c("A", "a", "C", "c", "z", "_", "[", "5"); g <- function(p) grepl(p, x, ignore.case = TRUE); g("[^A-C]"); g("[^a-cB]"); g("[^X-_]"); g("[^x-~]"); g("[^[:upper:]5]"); g("[B-b]"); grepl("[^B-b]", x, ignore.case = TRUE, perl = TRUE)
+#-- regex-perl-braces
+e <- function(p, x = "aa") tryCatch(suppressWarnings(grepl(p, x, perl = TRUE)), error = function(e) conditionMessage(e))
+e("{2}", "{2}"); e("a|{2,}"); e("({,2})"); e("{ 2 }", "{ 2 }"); e("a{2}{3}")
+e("^a{\t2}$"); e("^a{ 2 , 3 }$"); e("^a{,2}$"); e("^a{,1}$"); e("^a{3,}$"); e("a{3,2}")
+e("{", "{"); e("{}", "{}"); e("{,}", "{,}"); e("a{x}", "a{x}"); e("a{2x}", "a{2x}"); e("a{", "a{"); e("a{1", "a{1")
+#-- regex-perl-leading-brace-error
+grepl("a|{2}x", "a", perl = TRUE)
+#-- regex-perl-lookbehind-longest
+grepl("(?<=(?:a{255}){2})b", paste0(strrep("a", c(509, 510)), "b"), perl = TRUE)
+#-- regex-invalid-back-reference
+e <- function(p) tryCatch(suppressWarnings(grepl(p, "a")), error = function(e) conditionMessage(e))
+e("\\1"); e("(a)\\2"); e("\\2(a)"); e("(\\2)"); e("\\1["); e("\\1("); e("\\2(a)["); e("\\1a**"); e("\\1{3,2}")
