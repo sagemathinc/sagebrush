@@ -59,6 +59,36 @@ def cells(col, opts):
     return [s + unit for s in fmt.format_elements(RVector(col.type, col.data), False, opts)]
 
 
+def print_args(call, args):
+    """print()'s arguments for a Date (print.Date): digits, max, and a TRUE or FALSE quote; nothing else yet."""
+    if len(args) == len(call.args):
+        # (print.Date's second formal is max: print(d, 2) shows two dates, R 4.5.3)
+        if sum(tag is None for tag, _ in call.args) > 2:
+            raise NotSupported("print.Date() with additional arguments")
+        args = [("max" if name == "digits" and tag is None else name, a) for (name, a), (tag, _) in zip(args, call.args)]
+    for name, a in args:
+        one = isinstance(a, RVector) and len(a.data) == 1 and a.data[0] is not None
+        if name == "quote" and not (one and a.type == "logical"):
+            raise NotSupported("print.Date(quote =) other than TRUE or FALSE")
+        if name not in ("x", "digits", "quote") and not (name == "max" and (a is NULL or one and a.type in (
+                "logical", "integer", "double") and 0 <= a.data[0] < 2 ** 31 and a.data[0] == int(a.data[0]))):
+            raise NotSupported("print.Date() with additional arguments")
+    return args
+
+
+def print_time(sess, v, opts, limit, digits, quote):
+    """Print Dates, time differences or Julian days.  R 4.5.3 prints the first max.print and a line counting the rest:
+    Dates and matrices beyond max.print, a vector of differences or Julian days beyond one more, as numbers are."""
+    if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
+        if has_class(v, "summaryDefault") or not has_class(v, "Date") and ("dim" in v.attrs or not has_class(v, "difftime")):
+            raise NotSupported("printing time differences longer than max.print")
+        print_prefix(sess, v, opts, limit, quote)
+    elif has_class(v, "summaryDefault") and "units" in v.attrs:
+        print_summary(sess, v, digits)
+    else:
+        print_value(v, sess.write_out, opts, quote)
+
+
 def print_summary(sess, x, digits):
     """summary() of a time difference: its unit, then the numbers as a numeric summary's (R 4.5.3)."""
     from .stats import print_summary_default

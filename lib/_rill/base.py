@@ -981,27 +981,14 @@ def print_(sess, call, args):
     if len(args) > 1 and any(name == "x" and frames.is_df(a) for name, a in args):
         from .tables import frame_print_args
         args = frame_print_args(call, args)
-    # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
-    if date and len(args) == len(call.args):
-        # (print.Date's second formal is max: print(d, 2) shows two dates, R 4.5.3)
-        if sum(tag is None for tag, _ in call.args) > 2:
-            raise NotSupported("print.Date() with additional arguments")
-        args = [("max" if name == "digits" and tag is None else name, a) for (name, a), (tag, _) in zip(args, call.args)]
+    if date:
+        from .dates import print_args
+        args = print_args(call, args)
     factor = any(name == "x" and factors.is_factor(a) for name, a in args)
     for name, a in _print_control_order(args):
         if name == "x":
             v = a
-        elif date and name == "quote":
-            if not (isinstance(a, RVector) and a.type == "logical" and len(a.data) == 1 and a.data[0] is not None):
-                raise NotSupported("print.Date(quote =) other than TRUE or FALSE")
-            quote = a.data[0]
-        elif date and name == "max" and (a is NULL or isinstance(a, RVector) and a.type in ("logical", "integer", "double")
-                                         and len(a.data) == 1 and a.data[0] is not None and 0 <= a.data[0] < 2 ** 31
-                                         and a.data[0] == int(a.data[0])):
-            max_print = None if a is NULL else int(a.data[0])
-        elif date and name != "digits":
-            raise NotSupported("print.Date() with additional arguments")
         elif name == "digits" and a is not NULL:
             # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
             # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
@@ -1180,18 +1167,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
                        sess.options["width"] if width is None else width)
     limit = sess.options["max.print"] if max_print is None else max_print
     if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
-        # (R 4.5.3 prints the first max.print and a line counting the rest: Dates and matrices beyond max.print, a
-        # vector of differences or Julian days beyond one more, as numbers are)
-        from . import dates
-        if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
-            if has_class(v, "summaryDefault") or not has_class(v, "Date") and ("dim" in v.attrs or not has_class(v, "difftime")):
-                raise NotSupported("printing time differences longer than max.print")
-            dates.print_prefix(sess, v, opts, limit, quote is not False)
-            return
-        if has_class(v, "summaryDefault") and "units" in v.attrs:
-            dates.print_summary(sess, v, digits)
-            return
-        dates.print_value(v, sess.write_out, opts, quote is not False)
+        from .dates import print_time
+        print_time(sess, v, opts, limit, digits, quote is not False)
         return
     if factors.is_factor(v):
         if len(v.data) > limit + (0 if "dim" in v.attrs else 1):
