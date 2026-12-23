@@ -1559,6 +1559,11 @@
    "class": "not-implemented",
    "reason": "formatC() in format fg with digits = 0; refused (B)",
    "sha256": "891b0af1af8fb1a48155ed4d7fae35c96bfa96ad7384e09961f3c1c8c60783f5"
+  },
+  "rill-tests/pretty/test_2.R#eps-correct-zero-end-tiny": {
+   "class": "not-implemented",
+   "reason": "pretty(eps.correct =) of a range below 1e-297 that ends at 0: how R moves a 0 end is not known there (B)",
+   "sha256": "b51270e9a8bd2bd42d54403fccc424b00eed139399ca6facce3f1e0a665d583c"
   }
  },
  "format": 1

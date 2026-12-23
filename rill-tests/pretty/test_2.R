@@ -21,3 +21,13 @@ pretty(c(1, 2.4691357), f.min = 1e308)
 pretty(c(1, 2.4691357), f.min = 1.234567e308)
 #-- sturges
 for (n in c(0, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 1023, 1024, 1025, 65535, 65536, 65537)) cat(n, nclass.Sturges(seq_len(n)), "\n")
+#-- eps-correct-zero-end-small
+for (s in c(1e-250, 1e-290, 3e-297)) for (e in 1:2) {
+  print(pretty(c(0, 3.157 * s), eps.correct = e), digits = 15)
+  print(pretty(c(-3 * s, 0), eps.correct = e), digits = 15)
+}
+#-- eps-correct-zero-end-tiny
+for (e in 1:2) {
+  print(pretty(c(0, 3.157e-300), eps.correct = e), digits = 15)
+  print(pretty(c(0, 2.3e-308), eps.correct = e), digits = 15)
+}

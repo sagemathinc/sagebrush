@@ -114,7 +114,13 @@ def pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct,
             warn("R_pretty(): very small range 'cell'=%.3g, increased to %g" % (c, f_min * XMIN))
         c = f_min * XMIN
     unit = _unit(c, h, f)
-    lo_, hi_ = _moved(lo, hi) if eps_correct and (eps_correct >= 2 or not small) else (lo, hi)
+    lo_, hi_ = lo, hi
+    if eps_correct and (eps_correct >= 2 or not small):
+        if 0 in (lo, hi) and XMIN > 1e-10 * unit:
+            # (a 0 end's XMIN would count against the tolerance of the counts below, and R's values don't show it so:
+            # rill-tests/pretty/test_2.R, eps-correct-zero-end-tiny)
+            raise NotSupported("pretty(eps.correct =) of so small a range ending at 0")
+        lo_, hi_ = _moved(lo, hi)
     if max(abs(lo_), abs(hi_)) / unit > MAX_COUNT:
         raise NotSupported("pretty() of a range this narrow for its values")
     ns = _floor(lo_ / unit + 1e-10)
