@@ -282,7 +282,7 @@ def cut(sess, call, args):
         raise NotSupported("cut(dig.lab =) other than a number")
     n = len(x.data)
     if len(br.data) == 1:
-        k = _interval_count(sess, br.data[0], call)
+        k = _interval_count(sess, x, br.data[0], call)
     else:
         k = len(br.data) - 1
     # (the whole peak, before any of it is built: the numbers as doubles, the breaks, the codes and the labels,
@@ -290,7 +290,7 @@ def cut(sess, call, args):
     with mem.reserve(n, "integer", (n, "double"), (k + 1, "double"), (3 * k, "character")):
         xs = [None if e is None or (x.type == "double" and e != e) else float(e) for e in x.data]
         if len(br.data) == 1:
-            breaks = _equal_breaks([e for e in xs if e is not None], k)
+            breaks = _equal_breaks(sess, [e for e in xs if e is not None], k, x.type == "integer")
         else:
             breaks = sorted(float(e) for e in br.data if e is not None)
             if len(breaks) != len(br.data) or any(b != b for b in breaks):
@@ -326,37 +326,48 @@ def cut(sess, call, args):
         return make(codes, levels, ordered)
 
 
-def _interval_count(sess, nb, call):
+def _interval_count(sess, x, nb, call):
     """The number of intervals breaks = nb asks for, a fraction dropped (cut(x, 2.5) makes 2); fewer than 2 is an
     error."""
     if nb is None or nb != nb or nb < 2:
         raise RError("invalid number of intervals", call)
-    if nb > INT_MAX:
+    if nb >= INT_MAX:
+        # (the number of breaks, one more, is past the integers: sep-count-limit)
+        ends = [e for e in x.data if e is not None and e == e]
+        if not ends or 2 * max(map(abs, ends)) >= INT_MAX:
+            raise NotSupported("cut() of these numbers into this many intervals")
         sess.warn("NAs introduced by coercion to integer range", call)
         raise RError("'length.out' must be a finite number", PLAIN)
     return int(nb)
 
 
-def _equal_breaks(xs, k):
+def _equal_breaks(sess, xs, k, whole):
     """The ends of k intervals of equal length over the numbers xs: "the range of the data is divided into breaks pieces
-    of equal length, and then the outer limits are moved away by 0.1% of the range" (cut's page)."""
+    of equal length, and then the outer limits are moved away by 0.1% of the range" (cut's page).  whole:
+    xs were integers."""
     if not xs:
         raise NotSupported("cut() of no numbers into a number of intervals")
     low, high = min(xs), max(xs)
-    for end, name in ((low, "from"), (high, "to")):
-        if math.isinf(end):
-            raise RError("'%s' must be a finite number" % name, PLAIN)
-    if math.isinf(high - low):
-        raise NotSupported("cut() of numbers this far apart")
+    # (sep-integer-range: the range of integers is an integer, NA past them; sep-one-infinity: Inf - Inf is NaN)
+    if whole and high - low > INT_MAX:
+        sess.warn("NAs produced by integer overflow", PLAIN)
+        raise RError("missing value where TRUE/FALSE needed", PLAIN)
+    if low == high and math.isinf(low):
+        raise RError("missing value where TRUE/FALSE needed", PLAIN)
     if low == high:
         # ("if x is a constant vector, equal-length intervals are created": they span 0.1% of the value on either
         # side, or of 1 for zeros: cut(rep(1, 5), 4) goes from 0.999 to 1.001, cut(rep(-3, 5), 2) from -3.003 to
         # -2.997, cut(rep(0, 5), 4) from -0.001 to 0.001, R 4.5.3)
         margin = abs(low or 1.0) / 1000
-        low, high = low - margin, high + margin
-        margin = 0.0
+        low, high, margin = low - margin, high + margin, 0.0
     else:
         margin = (high - low) / 1000
+    # (the widened ends of a constant are looked at too: sep-constant-largest)
+    for end, name in ((low, "from"), (high, "to")):
+        if math.isinf(end):
+            raise RError("'%s' must be a finite number" % name, PLAIN)
+    if math.isinf(high - low):
+        raise NotSupported("cut() of numbers this far apart")
     step = (high - low) / k
     return [low - margin, *(low + i * step for i in range(1, k)), high + margin]
 

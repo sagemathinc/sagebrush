@@ -414,7 +414,8 @@ def _written(arg):
         return e.name
     if isinstance(e, RVector) and len(e.data) == 1 and not e.attrs:
         text = coerce(e, "character")[0]
-        return "NA" if text is None else text
+        # (data(NA) looks for a set "NA"; a missing string is the error a missing name in list = is, sep-data-na-string)
+        return "NA" if text is None and e.type != "character" else text
     if e is NULL:
         return "NULL"
     if not isinstance(e, Lang):

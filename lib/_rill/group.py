@@ -540,6 +540,9 @@ def _index_factor(sess, v):
         from .dates import text_of, writable
         with mem.reserve(len(v.data), "integer", (2 * len(v.data), "character")):
             days = sorted({d for d in v.data if d is not None and d == d})
+            # (R makes a level "NaN" of a day that is NaN)
+            if any(d is not None and d != d for d in v.data):
+                raise NotSupported("tapply() by dates that are NaN")
             if not all(abs(d) != float("inf") and writable(d) for d in days):
                 raise NotSupported("tapply() by dates outside the years a date is written in")
             texts = text_of(RVector(v.type, days, v.attrs))

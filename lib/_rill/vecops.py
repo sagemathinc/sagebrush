@@ -196,6 +196,11 @@ def range_(sess, call, args):
         return f
     args, _ = summary.frame_summaries(call, args, "range")
     dots = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
+    if any(name == "isNumeric" for name, _ in dots) and (
+            not has_class(first, "difftime") or all(has_class(v, "difftime") for name, v in args if name != "na.rm")):
+        # (?range: an argument of the function behind the default method, which gives it one itself; before the errors
+        # below, R 4.5.3; but time differences first are an error of their own with anything else among them)
+        raise RError('formal argument "isNumeric" matched by multiple actual arguments', PLAIN)
     # (recursive = NULL after the first of these is dropped; any other recursive = is given to c() a second time)
     given = [k for k, (name, v) in enumerate(dots) if name == "recursive" and (k == 0 or v is not NULL)]
     if has_class(first, "Date") or has_class(first, "difftime"):
@@ -211,10 +216,11 @@ def range_(sess, call, args):
             return dates.range_(sess, call, [(None, v) for name, v in dots if name != "recursive"] + flags)
         # (finite = is a value too, and no time difference: R's error)
         return dates.summary(sess, call, [(None, v) for _, v in dots] + flags, "range")
-    if given:
-        raise RError("repeated formal argument 'recursive'", PLAIN)
+    # (use.names = twice is the error even beside recursive =, in either order, R 4.5.3)
     if sum(name == "use.names" for name, _ in dots) > 1:
         raise RError("repeated formal argument 'use.names'", PLAIN)
+    if given:
+        raise RError("repeated formal argument 'recursive'", PLAIN)
     # (use.names = is c()'s, and the result has no names; but a Date or a time difference after finite = has c() methods
     # that take it as one more value)
     classed = bool(dots) and (_is_factor_value(dots[0][1]) or has_class(dots[0][1], "Date")
@@ -253,6 +259,9 @@ def _range_of(sess, x, na_rm, finite):
         if "ordered" not in x.attrs["class"].data:
             return summary.factor_summary(sess, PLAIN, [(None, x)], "min")
         if flag:
+            if not (isinstance(na_rm, RVector) and len(na_rm.data) == 1):
+                # (na.rm = NULL and na.rm = c(TRUE, FALSE) give a value in R)
+                raise NotSupported("range() of an ordered factor with this na.rm")
             # (read by min() here, not as a condition: na.rm = "yes" is "NA in coercion to boolean")
             flag = [("na.rm", RVector("logical", [summary._na_rm(flag, PLAIN)]))]
         return summary.factor_summary(sess, PLAIN, [(None, x)] + flag, "range")

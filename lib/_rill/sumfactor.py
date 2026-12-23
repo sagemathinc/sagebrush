@@ -1,12 +1,94 @@
-"""A factor in sum, prod, min, max, range, any and all, first among the arguments: R 4.5.3's errors, whose headers name
-a call inside R's own code and are shown here without one, and an ordered factor's extremes; and the error of cumsum()
-and its kin (summary.factor_summary and vecops._cumulative import this at the first factor, so Rill's start doesn't
-carry it)."""
+"""A factor in sum, prod, min, max, range, any and all, first among the arguments: R 4.5.3's errors, under the call of
+the method R chooses, Summary.factor(1:2, na.rm = FALSE), its arguments' values written as R's deparse writes them, and
+an ordered factor's extremes; and the error of cumsum() and its kin (summary.factor_summary, vecops._cumulative and
+methcall import this at the first need, so Rill's start doesn't carry it)."""
+
+import math
 
 from . import mem
-from .eval import PLAIN, NotSupported, RError, _condition
+from .eval import PLAIN, NotSupported, RError, _condition, is_plain
+from .fmt import RunEnd, VectorCall
 from .summary import _is_factor, _na_rm
-from .values import RVector
+from .values import NULL, Lang, RList, RVector, sym
+
+
+# the elements an error's call may write: only the first line of its deparse is shown, which ends at the first comma
+# past 60 bytes (?deparse, width.cutoff), and an element is at least one byte
+_CALL_CODES = 60
+# the memory of one written element: its node, its one-element vector and its argument pair, and its text pieces (261
+# bytes measured by tracemalloc on CPython 3.14, rounded up)
+CALL_CODE_BYTES = 320
+_EMPTY = {"integer": "integer", "double": "numeric"}
+
+
+def _call_value(v, budget, top=False):
+    """The value v as the language object an error's call shows: c(2L, 1L), 1:3, list(x = 1:2).  budget is a list of one
+    number, the elements still to be written; none are written past it.  top: v is an argument itself, whose attributes
+    but names are not shown (a factor is its codes, a matrix its elements, a data frame a list); inside a list they
+    would be (?.deparseOpts, showAttributes), which is refused, as is every form no recorded case shows."""
+    if v is NULL or budget[0] <= 0:
+        return NULL
+    if not isinstance(v, (RVector, RList)):
+        raise NotSupported("an error that names a call with this kind of value")
+    if not top and v.attrs and set(v.attrs) - {"names"}:
+        raise NotSupported("an error that names a call with attributes in a list")
+    n, data = len(v.data), v.data
+    names = v.attrs["names"].data if v.attrs and "names" in v.attrs else None
+    budget[0] -= 1
+    if isinstance(v, RList):
+        if names is not None and None in names:
+            raise NotSupported("an error that names a call with a list like this")
+        out = []
+        for k in range(n):
+            if budget[0] <= 0:
+                break
+            out.append((names[k] or None if names is not None else None, _call_value(data[k], budget)))
+        return Lang(sym("list"), out)
+    if not n:
+        # (integer(0) without its names, fac/test_10 summary-factor-call-named-empty)
+        if v.type not in _EMPTY:
+            raise NotSupported("an error that names a call with an empty vector like this")
+        return Lang(sym(_EMPTY[v.type]), [(None, RVector("double", [0.0]))])
+    if v.type == "complex":
+        raise NotSupported("an error that names a call with complex numbers")
+    if v.type == "integer" and n > 1 and data[0] is not None and data[1] is not None and abs(data[1] - data[0]) == 1:
+        step = data[1] - data[0]
+        if all(e == data[0] + k * step for k, e in enumerate(data)):
+            if min(data[0], data[-1]) < 0:
+                raise NotSupported("an error that names a call with negative numbers")
+            # (5:3 and 100000:100001, whatever the names; fac/test_10 summary-factor-call-run-drops-names)
+            return Lang(sym(":"), [(None, RunEnd("integer", [data[0]])), (None, RunEnd("integer", [data[-1]]))])
+    # (an NA beside another value is NA, c(1L, NA); with nothing but NAs each says its type, NA_integer_)
+    na = v.type if all(e is None for e in data) else "logical"
+    shown = data[:budget[0] + 1]
+    budget[0] -= len(shown) - 1
+    if v.type != "character" and any(e is not None and not 0 <= e < math.inf for e in shown):
+        raise NotSupported("an error that names a call with negative numbers, NaN or Inf")
+    elements = [RVector(na if e is None else v.type, [e]) for e in shown]
+    if names is None:
+        return elements[0] if n == 1 else VectorCall(sym("c"), [(None, e) for e in elements])
+    if not any(names):
+        raise NotSupported("an error that names a call with empty names")
+    # (a missing name is written `NA`, summary-factor-call-na-name)
+    return VectorCall(sym("c"), [("NA" if k is None else k or None, e) for k, e in zip(names, elements)])
+
+
+def _error(message, method, call, args):
+    """The error of a method R chose for a factor, under its call: the arguments' values, then na.rm, FALSE when it
+    isn't given.  Without a call where Rill doesn't show the user's (min() inside range(finite = TRUE, f)) or where a
+    value is of a form _call_value refuses."""
+    err = RError(message, PLAIN)
+    if not is_plain(call):
+        na_rm = next((v for name, v in args if name == "na.rm"), RVector("logical", [False]))
+        budget = [_CALL_CODES]
+        try:
+            with mem.reserve(0, "list", extra_bytes=_CALL_CODES * CALL_CODE_BYTES):
+                err.call = Lang(sym(method), [(name, _call_value(v, budget, top=True)) for name, v in args
+                                              if name != "na.rm"] + [("na.rm", _call_value(na_rm, budget, top=True))])
+            err.frames = [method]
+        except NotSupported:
+            pass
+    return err
 
 
 def _well_formed(v):
@@ -23,9 +105,9 @@ def summary(sess, call, args, name, vals):
     errors come before na.rm is read (sum(factor("a"), na.rm = "yes"), R 4.5.3)."""
     x = vals[0][1]
     if "ordered" not in x.attrs["class"].data:
-        raise RError("\u2018%s\u2019 not meaningful for factors" % name, PLAIN)
+        raise _error("\u2018%s\u2019 not meaningful for factors" % name, "Summary.factor", call, args)
     if name not in ("max", "min", "range"):
-        raise RError("'%s' not defined for ordered factors" % name, PLAIN)
+        raise _error("'%s' not defined for ordered factors" % name, "Summary.ordered", call, args)
     for _, v in vals:
         if _is_factor(v) and not _well_formed(v):
             # (codes that aren't the levels' positions, as arithmetic on a factor leaves them: R computes on whatever
@@ -35,8 +117,12 @@ def summary(sess, call, args, name, vals):
     for _, v in vals[1:]:
         if not (_is_factor(v) and "ordered" in v.attrs["class"].data
                 and list(v.attrs["levels"].data) == list(levels)):
-            raise RError("'%s' is only meaningful for ordered factors if all arguments have the same level sets"
-                         % name, PLAIN)
+            raise _error("'%s' is only meaningful for ordered factors if all arguments have the same level sets"
+                         % name, "Summary.ordered", call, args)
+    if name == "range" and any(n in ("finite", "use.names", "recursive", "isNumeric") for n, _ in vals):
+        # (an ordered factor of the same levels under one of these names passes the check above and is then range()'s
+        # own argument, R 4.5.3: range(o[2], finite = o[1]) is o[2] twice; max() counts it as a value)
+        raise NotSupported("range() of an ordered factor with an ordered factor as finite = or a like argument")
     given = next((v for n, v in args if n == "na.rm"), None)
     if given is not None and not (isinstance(given, RVector) and len(given.data) == 1):
         # (max(o, na.rm = NULL) and na.rm = c(TRUE, FALSE) give a value in R, max(3, na.rm = NULL) an error)

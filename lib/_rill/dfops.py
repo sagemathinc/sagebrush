@@ -972,8 +972,9 @@ def _var(sess, name, f, e, args):
     or every row, a column with a missing value giving NA; fewer than two rows are NA."""
     from .stats import _as_double, _use
     given = dict(args)
-    na_rm = _na_rm(args, "var")
-    use = _use(given["use"], e) if "use" in given else "na.or.complete" if na_rm else "everything"
+    # (na.rm is read only where use isn't given, ?cor: it "is used to determine the default for use when that is
+    # unspecified")
+    use = _use(given["use"], e) if "use" in given else "na.or.complete" if _na_rm(args, "var") else "everything"
     if given.get("y", NULL) is not NULL:
         raise NotSupported("var() of a data frame and another value")
     df = given["x"]
