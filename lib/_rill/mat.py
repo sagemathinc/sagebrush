@@ -1957,7 +1957,8 @@ def print_matrix(x, write, opts, quote=True, right=False, limit=None):
     heads = heads[:shown_nc]
     cols = _column_strings(x, nr, shown_nc, opts, quote)
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
-    empty = 2 if x.type == "complex" and nr == 0 else 0
+    # (and an empty heading over no rows is one wide for integers and logicals, R 4.5.3)
+    empty = {"complex": 2, "integer": 1, "logical": 1}.get(x.type, 0) if nr == 0 else 0
     if titles is not None:
         if nc == 0:
             raise NotSupported("printing a matrix of no columns with named dimnames")
