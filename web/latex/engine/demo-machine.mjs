@@ -137,6 +137,7 @@ const INPUT_NEST = 16;
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
 const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
+const DATE = { year: (d) => d.getFullYear(), month: (d) => d.getMonth() + 1, day: (d) => d.getDate(), time: (d) => d.getHours() * 60 + d.getMinutes() };
 const isB = (t) => !isCs(t) && catOf(t) === CAT.BGROUP, isE = (t) => !isCs(t) && catOf(t) === CAT.EGROUP;
 // (one group alone: its inside; a token list's parts between its commas, not those inside a group)
 const strip = (l) => { if (l.length < 2 || !isB(l[0]) || !isE(l[l.length - 1])) return l; for (let k = 1, d = 1; k < l.length - 1; k++) { if (isB(l[k])) d++; else if (isE(l[k]) && --d === 0) return l; } return l.slice(1, -1); };
@@ -267,6 +268,8 @@ export class Machine extends CoreMachine {
     t = t.replace(/\\(arabic|roman|Roman|alph|Alph) ?\{([^{}]*)\}/g, (m, f, c) => "\u0001" + f + ":" + (RENDER_OWNED.has(c.trim()) && !SECTIONS.has(c.trim()) ? "@" + c.trim() : val(c.trim())) + "\u0002").trim();
     return /[\\{}]/.test(t) ? String(val(name)) : t;
   }
+  // (TeX's date registers: today's until the document sets them)
+  regGet(n) { return Object.hasOwn(DATE, n) && this.getS("r:" + n) === undefined ? DATE[n](new Date()) : super.regGet(n); }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
@@ -568,16 +571,22 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
-      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); this.pushList((h ? h.body : []).concat([this.csTok("sb@settoday")])); }
+      if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body);
+        // (beamer's \titlepage prints the date too; elsewhere the name is only an environment's)
+        if (this.getS("sb:cls") === "beamer" && this.getS("m:titlepage") === undefined) this.letTo(this.csTok("titlepage"), this.csTok("sb@titlepage"), true); }
     });
-    // (the document's own \today, as \maketitle prints it: given to the renderer at \begin{document} (beamer's \titlepage) and
-    //  before \maketitle, for a title field that names \today and for the date of a title without a \date)
+    // (the document's own \today, as \maketitle finds it: given to the renderer before it, for a title field that names
+    //  \today and for the date of a title without a \date)
+    P.prim("today", function () { this.emit(this.csTok("today")); });
     P.prim("sb@settoday", function () {
-      if (this.getS("m:today") === undefined) return;
+      const m = this.getS("m:today"); if (m === undefined || (m.type === "prim" && m.name === "today")) return;
       this.emit(this.csTok("sb@today")); this.pushList([mkChar(CAT.BGROUP, 123), this.csTok("today"), mkChar(CAT.EGROUP, 125)]);
     });
-    P.prim("sb@maketitle", function () { this.emit(this.csTok("maketitle")); });
-    P.prim("maketitle", function () { this.pushList([this.csTok("sb@settoday"), this.csTok("sb@maketitle")]); });
+    for (const [nm, cs] of [["maketitle", "maketitle"], ["sb@titlepage", "titlepage"]]) {
+      P.prim("sb@now@" + cs, function () { this.emit(this.csTok(cs)); });
+      P.prim(nm, function () { this.pushList([this.csTok("sb@settoday"), this.csTok("sb@now@" + cs)]); });
+    }
+    for (const n of Object.keys(DATE)) P.A = P.A.set("m:" + n, meaning("count", { n }));
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
     // (as doc's \AtBeginDocument{\MakeShortVerb{\|}}: run at once, "|" was \verb in the preamble that follows, #622);
     // in the document, read at once. The hook is one token list: bounded as one (limits.tokenList), its copy charged and

@@ -271,7 +271,8 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
 
 // ---- \today in a title: the one \maketitle finds, in any field, before or after its \title or \date; pdflatex's outputs
 {
-  const TA = "\\title{T}\\author{A}", R = "\\renewcommand{\\today}{March 3, 2020}", now = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  const TA = "\\title{T}\\author{A}", R = "\\renewcommand{\\today}{March 3, 2020}", now = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }),
+    D8 = new Date(), iso = [D8.getFullYear(), D8.getMonth() + 1, D8.getDate()].join("-");
   const page1 = (cls, pre, body) => new Engine({}).update("\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\end{document}\n", {}).chunks.join(" ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   for (const [cls, pre, body, want] of [
     ["article", TA + R, "\\maketitle Body.", "T A March 3, 2020 Body."],
@@ -282,6 +283,15 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
     ["article", TA + "\\date{\\today}", "\\maketitle Body \\today.", "T A " + now + " Body " + now + "."],
     ["article", TA + "\\renewcommand{\\today}{}", "\\maketitle Body.", "T A Body."],
     ["article", TA + R + "\\let\\om\\maketitle\\renewcommand{\\maketitle}{\\om}", "\\maketitle Body.", "T A March 3, 2020 Body."],
+    // (the usual ways to write one: from \year, \month and \day, and from the old one)
+    ["article", TA + "\\renewcommand{\\today}{\\number\\year-\\number\\month-\\number\\day}", "\\maketitle Body \\today.", "T A " + iso + " Body " + iso + "."],
+    ["article", TA + "\\year=2020 \\renewcommand{\\today}{\\the\\year}", "\\maketitle Body.", "T A 2020 Body."],
+    ["article", TA + "\\let\\oldtoday\\today\\renewcommand{\\today}{Version \\oldtoday}", "\\maketitle Body.", "T A Version " + now + " Body."],
+    ["article", TA + "\\renewcommand{\\today}{Sec \\ref{s}}", "\\maketitle\\section{S}\\label{s}", "T A Sec 1 1 S"],
+    // (not run where it isn't printed; a box keeps the one it was made with)
+    ["article", "\\newcounter{c}\\renewcommand{\\today}{\\stepcounter{c}\\arabic{c}}", "Body \\today.", "Body 1."],
+    ["article", "\\renewcommand{\\today}{Rev \\today}", "Body.", "Body."],
+    ["article", "\\newsavebox\\bx\\sbox\\bx{\\today}\\renewcommand{\\today}{X}", "Body \\usebox\\bx.", "Body " + now + "."],
     ["amsart", TA + R, "\\maketitle Body.", "T A Body."],
     ["amsart", TA + "\\date{\\today}" + R, "\\maketitle Body.", "T A Body. Date : March 3, 2020."],
   ]) { const g = page1(cls, pre, body); check(g === want, "\\today in " + cls + "'s title: " + pre + " " + body, [want, g]); }

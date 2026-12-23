@@ -1073,7 +1073,7 @@ class Renderer {
   // (a title field's \thanks: the field's own notes, replaced when the field is (an article's second \author), added to
   //  when it adds (amsart's))
   fieldThanks(field, fn, add = false) {
-    const k0 = this.meta.thanks.length; fn();
+    const k0 = this.meta.thanks.length; this.inTitle = true; fn(); this.inTitle = false;
     const ks = Array.from({ length: this.meta.thanks.length - k0 }, (_, k) => k0 + k), tf = (this.meta.tf ??= {});
     tf[field] = add ? [...(tf[field] ?? []), ...ks] : ks;
     (this.meta.inField ??= new Set()); for (const k of ks) this.meta.inField.add(k);
@@ -1908,11 +1908,11 @@ class Renderer {
     //  the authors' addresses at the end)
     const titled = chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author || this.meta.subtitle);
     this.absInTitle = titled ? (this.abstracts || []).join("") : "";
-    const toc = this.tocHtml(), title = this.titleHtml();
+    const toc = this.tocHtml(), title = this.titleHtml(), today = () => this.today ?? esc(todayText());
     // eslint-disable-next-line no-control-regex
-    chunks = chunks.map((c) => c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE\u0002/g, () => title).replace(/\u0001TN\u0002/g, () => (titled ? this.titleNotes() : "")).replace(/\u0001TK(\d+)\u0002/g, (_, k) => this.thanksMark(+k)).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false))
+    chunks = chunks.map((c) => c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE\u0002/g, () => title).replace(/\u0001TN\u0002/g, () => (titled ? this.titleNotes() : "")).replace(/\u0001TODAY\u0002/g, today).replace(/\u0001TK(\d+)\u0002/g, (_, k) => this.thanksMark(+k)).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
-      .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")).replace(/\u0001TODAY\u0002/g, () => this.today ?? esc(todayText())));
+      .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k).replace(/\u0001TODAY\u0002/g, today)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     return chunks;
   }
 }
@@ -1945,8 +1945,8 @@ const CMDS = {
   noindent: function (nodes, i, ctx, flow) { flow.par(); flow.noindent = true; return i; },
   item: function (nodes, i) { const [, j] = this.opt(nodes, i); return j; },
   // (in a title field, the \today \maketitle finds: marked, and filled in at the end; the document's own, from the machine)
-  today: function (nodes, i, ctx, flow) { if (this.sageField) flow.html(TODAY); else flow.text(todayText(), ctx.st); return i; },
-  "sb@today": function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); if (!this.titleSeen) this.today = this.inline(a, ctx); return j; },
+  today: function (nodes, i, ctx, flow) { if (this.inTitle) flow.html(TODAY); else flow.text(todayText(), ctx.st); return i; },
+  "sb@today": function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); if (!this.titleSeen) this.today = this.inline(a, Object.assign({}, ctx, { st: { al: "" } })); return j; },
   LaTeX: function (nodes, i, ctx, flow) { flow.html('<span class="latex">L<span class="a">a</span>T<span class="e">e</span>X</span>', ctx.st); return i; },
   LaTeXe: function (nodes, i, ctx, flow) { flow.html('<span class="latex">L<span class="a">a</span>T<span class="e">e</span>X&thinsp;2<sub>&epsilon;</sub></span>', ctx.st); return i; },
   TeX: function (nodes, i, ctx, flow) { flow.html('<span class="latex">T<span class="e">e</span>X</span>', ctx.st); return i; },
