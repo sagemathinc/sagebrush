@@ -363,6 +363,9 @@ class FractionFieldElement:
             return FractionFieldElement(R(q.numerator), R(q.denominator), False)
         if _foreign_nf_operand(o, R):
             return None
+        S = getattr(o, "_ring", None)
+        if S is not None and hasattr(S, "variable_name") and hasattr(R, "variable_name") and S.variable_name() != R.variable_name():
+            return None  # (z of ZZ[z] is not x)
         try:
             return FractionFieldElement(R(o), R(1), False)
         except (TypeError, ValueError, ArithmeticError):

@@ -1181,7 +1181,7 @@ def _vec_base(v):
 def _own_ring(x):
     """The ring of the entries of the matrix or vector x, or of a scalar x;
     None for the rational numbers a matrix over SR holds, which go anywhere."""
-    if getattr(x, "_is_ffmatrix", False) or isinstance(x, FFVector):
+    if isinstance(x, (FFVector, FFMatrix)):
         return x._base
     B = _vec_base(x)
     if B is None and type(x).__name__ != "Matrix":
@@ -1217,11 +1217,17 @@ def _by_inverse(M, c):
     """M over c, both in one ring of polynomials or fractions, or in SR: M
     times 1/c, in the ring itself when c is a constant with an inverse."""
     P = _scalar_parent(c)
-    if P is not None and P is not _sa().SR and c != 0:
-        try:
-            return M * P(1 / P.base_ring()(c))
-        except (TypeError, ValueError, ZeroDivisionError, AttributeError, ArithmeticError):
-            pass
+    if P is not None and P is not _sa().SR:
+        n = _characteristic(P)
+        if n and not _sa().is_prime(n):
+            # (no fractions over Zmod(6)[x])
+            raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (M.parent(), P))
+        if not _fraction_entry(c) and c != 0 and (c.is_constant() if hasattr(c, "is_constant") else c.degree() <= 0):
+            # (the constant itself: GF(25)(x) is a conversion that gives a)
+            try:
+                return M * P(1 / c.constant_coefficient())
+            except (TypeError, ValueError):
+                pass  # (1/2 is not in ZZ[x])
     return M * (1 / c)
 
 
@@ -1724,6 +1730,9 @@ class FFVector:
             K, v, c = m
             inv = 1 / c
             return FFVector(K, [a * inv for a in v._e])
+        w = _elsewhere(self, o)
+        if w is not None:
+            return _by_inverse(*w)
         if isinstance(o, int) and not isinstance(o, bool):
             # (1/o in QQ: rational division by zero for 0, as Sage)
             inv = _sa()._QQ(1, o)
@@ -4218,12 +4227,12 @@ def matrix(base, *args, **kwds):
             r = [base(entries(i, j)) for j in range(n)]
             rows.append(charge.row(r) if charge is not None else r)
         return FFMatrix(base, rows, n, sparse)
-    _admit_size(base, m, n)
     c = base(entries)
     zero = base.zero()
     if c != zero and m != n:
         # (matrix(GF(5), 2, 3, 1) was a 2 x 3 "diagonal" matrix)
         raise TypeError("nonzero scalar matrix must be square")
+    _admit_size(base, m, n)
     return FFMatrix(base, [[c if i == j else zero for j in range(n)] for i in range(m)], n, sparse)
 
 

@@ -84,3 +84,17 @@ print(matrix(QQ, [[h, 1]]) == N, N == matrix(QQ, [[h, 1]]), matrix(QQ, [[h, 1]])
 print(matrix(SR, [[t/(t + 1)]]) == matrix(SR, [[SR(t)/(t + 1)]]), matrix(AA, [[1, 2]]) == matrix([[X^0, 2]]))
 f = x/(x + 1); print(matrix(SR, [[SR(f)]]) == matrix([[f]]), matrix([[f]]) == matrix(SR, [[SR(f)]]))
 print(SR(f), SR((m + 1)/n), (f + SR(1)).parent() is SR)
+
+print("divided by a polynomial of an extension field, of a number field, or in another variable")
+k4 = GF(4, 'a')['x'].gen(); y = QuadraticField(2, 's')['x'].gen(); z = ZZ['z'].gen(); z6 = Zmod(6)['x'].gen()
+print((matrix([[k4, 1], [0, k4]])/k4).list(), (matrix([[k4]])/(k4^0)).list(), (matrix([[k, 1]])/w).list())
+print((matrix([[k]])/k.parent()(2)).list(), (matrix([[k, 1]])/(k + 1)).list(), (matrix([[k]])/x).list())
+N = matrix([[y, 1], [0, y]])
+print((N*x).list(), (x*N).list(), (matrix([[x, 0], [0, x]]) + N).list(), (N*matrix([[x, 1], [1, x]])).list(), matrix([[x]])*vector([y]))
+print(vector([x])/m, vector([x, 1])/x, vector([w])/k, vector([1/w])/w, vector([m])/x, vector([w, 1])/w.parent()(2), vector([k])/(2*k))
+for f in (lambda: matrix([[x]])/z6, lambda: matrix([[m, 1], [0, m^2]])/z6, lambda: vector([1/x])/z, lambda: vector([x])*z,
+          lambda: 1/x + z, lambda: z - 1/x, lambda: (1/x)*z, lambda: z/(1/x), lambda: (1/x) + (1/z), lambda: 1/x == z):
+    try:
+        print(f())
+    except TypeError as e:
+        print("TypeError")

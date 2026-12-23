@@ -472,7 +472,12 @@ def _met(x, R, y, S):
             return FFMatrix(P, rows, z.ncols(), isinstance(z, FFMatrix) and z.is_sparse())
         from _sage_matrix import Matrix
         return Matrix(sa.SR, rows, z.ncols())
-    return over(x, left), over(y, right)
+    try:
+        return over(x, left), over(y, right)
+    except TypeError:
+        if P is sa.SR:
+            return None  # (held over SR, with polynomials over a number field: not symbolic)
+        raise
 
 
 def _held_ring(R, rows, kinds=("AlgebraicNumber", "AlgebraicReal")):
