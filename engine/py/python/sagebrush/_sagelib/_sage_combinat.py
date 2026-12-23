@@ -559,6 +559,9 @@ class _FiniteFamily:
                 raise IndexError("index out of range")
         return self.unrank(i)
 
+    def first(self):
+        return next(iter(self))
+
     def _iteration_at(self, i):
         # Slices use enumeration order even when scalar positions do not.
         return self.unrank(i)
@@ -1142,6 +1145,8 @@ class Set_object_enumerated:
         self._s = frozenset(elts)
 
     def _sorted(self):
+        if hasattr(self, "_order"):
+            return list(self._order)
         if self._s and all(isinstance(v, (int, Set_object_enumerated)) for v in self._s):
             return _frozenset_order(self._s)
         try:
@@ -1248,7 +1253,11 @@ def Set(X=()):
     return Set_object_enumerated(X)
 
 
-class Subsets(_FiniteFamily):
+class _IndexedFamily(_FiniteFamily):
+    """A ground set that Subsets can index directly, without pooling it."""
+
+
+class Subsets(_IndexedFamily):
     """The subsets of a finite set (or of {1, ..., n}), optionally of a
     given size.
 
@@ -1268,14 +1277,20 @@ class Subsets(_FiniteFamily):
         if submultiset:
             raise NotImplementedError("Subsets(..., submultiset=True) is not implemented in sagebrush yet")
         self._k = None if k is None else _nonneg(k, "k")
-        if isinstance(s, Subsets):
+        from _sage_enumerated import IntegerRange, _Product
+        if not isinstance(s, (_Product, _IndexedFamily)) and _is_int(s):
+            s = IntegerRange(1, _nonneg(s) + 1)
+        if isinstance(s, _Product) and s.cardinality() is _sa().oo:
+            raise ValueError("the ground set must be finite")
+        if isinstance(s, _IndexedFamily):
             # Preserve the inner indexing. Even the ground set can be far
             # too large to materialize.
             self._elts = s
-            self._n = int(s.cardinality())
+            n = s.cardinality()
+            if n is _sa().oo:
+                raise ValueError("the ground set must be finite")
+            self._n = int(n)
             return
-        if _is_int(s):
-            s = range(1, _nonneg(s) + 1)
         # An ordered input keeps first-occurrence order. Sort Python sets
         # because string hashing changes their order from run to run.
         if isinstance(s, (set, frozenset)):
@@ -1285,12 +1300,12 @@ class Subsets(_FiniteFamily):
         self._n = len(self._elts)
 
     def __repr__(self):
-        base = (repr(self._elts) if isinstance(self._elts, Subsets) else
+        base = (repr(self._elts) if isinstance(self._elts, _IndexedFamily) else
                 "{" + ", ".join(repr(v) for v in self._elts) + "}")
         return "Subsets of " + base + ("" if self._k is None else " of size %d" % self._k)
 
     def __iter__(self):
-        if isinstance(self._elts, Subsets):
+        if isinstance(self._elts, _IndexedFamily):
             for i in range(int(self.cardinality())):
                 yield self.unrank(i)
             return
@@ -1318,7 +1333,7 @@ class Subsets(_FiniteFamily):
             return False
         if self._k is not None and len(v) != self._k:
             return False
-        base = self._elts if isinstance(self._elts, Subsets) else self._indices
+        base = self._elts if isinstance(self._elts, _IndexedFamily) else self._indices
         return all(x in base for x in v)
 
     def __call__(self, v):
@@ -1340,7 +1355,7 @@ class Subsets(_FiniteFamily):
         elif k != self._k:
             raise ValueError("%s is not a subset of length %s" % (v, self._k))
         try:
-            positions = [int(self._elts.rank(t)) if isinstance(self._elts, Subsets)
+            positions = [int(self._elts.rank(t)) if isinstance(self._elts, _IndexedFamily)
                          else self._indices[t] for t in v]
         except KeyError as e:
             raise IndexError("%s not in self" % e.args[0])
@@ -1384,11 +1399,18 @@ class Subsets(_FiniteFamily):
                     lo = mid
                 else:
                     hi = mid
-            result.append(self._elts[n - 1 - lo])
+            pos = n - 1 - lo
+            result.append(self._elts.unrank(pos) if isinstance(self._elts, _IndexedFamily)
+                          else self._elts[pos])
             remainder -= _binom(lo, k)
             top = lo
             k -= 1
-        return Set(result)
+        subset = Set(result)
+        # String hashes are randomized. With an explicit enumeration, use
+        # its order for a reproducible display of a subset of strings.
+        if isinstance(self._elts, _IndexedFamily) and result and all(isinstance(x, str) for x in result):
+            subset._order = tuple(dict.fromkeys(result))
+        return subset
 
     def an_element(self):
         # Middle rank. For odd n it starts the middle size block. For
@@ -1661,6 +1683,16 @@ class Permutations(_FiniteFamily):
         ([[1, 1, 2], [1, 2, 1], [2, 1, 1]], 24)
     """
 
+    def __new__(cls, n=None, k=None):
+        if cls is Permutations and n is None and k is None:
+            from _sage_enumerated import _AllPermutations
+            return _AllPermutations()
+        return object.__new__(cls)
+
+    def __getnewargs__(self):
+        # No arguments to __new__ select the infinite union instead.
+        return self._m, self._k
+
     def __init__(self, n, k=None):
         if _is_int(n):
             n = range(1, _nonneg(n) + 1)
@@ -1833,37 +1865,3 @@ class Permutations(_FiniteFamily):
             r = r * len(pool) + pool.index(x)
             pool.remove(x)
         return _Z(r) if self._standard else r
-
-
-class DisjointUnionEnumeratedSets:
-    """Concatenate an ordered finite family, retaining repeated elements."""
-
-    def __init__(self, family, facade=True, keepkey=False, category=None):
-        if not facade or category is not None or not isinstance(family, (list, tuple)):
-            raise NotImplementedError("only finite lists of enumerated sets with facade=True are supported")
-        from _sage_matrix import _bounded_list
-        self._family = tuple(_bounded_list(family))
-        self._keepkey = keepkey
-
-    def __repr__(self):
-        return "Disjoint union of Family %r" % (self._family,)
-
-    def __iter__(self):
-        for i, part in enumerate(self._family):
-            for x in part:
-                yield (i, x) if self._keepkey else x
-
-    def cardinality(self):
-        return _Z(sum(part.cardinality() for part in self._family))
-
-    def list(self):
-        from _sage_matrix import _allocation_allowance, _check_allocation, _SLOT_BYTES
-        room = _allocation_allowance()
-        out, used = [], 0
-        for x in self:
-            item = x[1] if self._keepkey else x
-            size = len(item) if isinstance(item, (list, tuple, Permutation)) else 1
-            used += _STACK_LEVEL_BYTES + size * _SLOT_BYTES
-            _check_allocation("Listing a disjoint union", used, room, "one enumeration")
-            out.append(x)
-        return out
