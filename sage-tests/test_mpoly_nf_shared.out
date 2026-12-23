@@ -1,0 +1,2186 @@
+True True False False True True
+(x, y) x a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] True
+add x x 2*x True (x, y)
+add x x 2*x True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 x x + 2 True (x, y)
+add x a*x + 1 (a + 1)*x + 1 True (x, y)
+add a*x + 1 x (a + 1)*x + 1 True (x, y)
+add x^2 - 2 x x^2 + x - 2 True (x, y)
+add x x^2 - 2 x^2 + x - 2 True (x, y)
+add x^2 - 2 2 x^2 True (x, y)
+add 2 x^2 - 2 x^2 True (x, y)
+add x^2 - 2 a*x + 1 x^2 + a*x - 1 True (x, y)
+add a*x + 1 x^2 - 2 x^2 + a*x - 1 True (x, y)
+add 2 x x + 2 True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 2 4 True (x, y)
+add 2 2 4 True (x, y)
+add 2 a*x + 1 a*x + 3 True (x, y)
+add a*x + 1 2 a*x + 3 True (x, y)
+sub x x 0 True (x, y)
+sub x x 0 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x a*x + 1 (-a + 1)*x - 1 True (x, y)
+sub a*x + 1 x (a - 1)*x + 1 True (x, y)
+sub x^2 - 2 x x^2 - x - 2 True (x, y)
+sub x x^2 - 2 -x^2 + x + 2 True (x, y)
+sub x^2 - 2 2 x^2 - 4 True (x, y)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y)
+sub x^2 - 2 a*x + 1 x^2 + (-a)*x - 3 True (x, y)
+sub a*x + 1 x^2 - 2 -x^2 + a*x + 3 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 a*x + 1 (-a)*x + 1 True (x, y)
+sub a*x + 1 2 a*x - 1 True (x, y)
+mul x x x^2 True (x, y)
+mul x x x^2 True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 x 2*x True (x, y)
+mul x a*x + 1 a*x^2 + x True (x, y)
+mul a*x + 1 x a*x^2 + x True (x, y)
+mul x^2 - 2 x x^3 - 2*x True (x, y)
+mul x x^2 - 2 x^3 - 2*x True (x, y)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y)
+mul x^2 - 2 a*x + 1 a*x^3 + x^2 + (-2*a)*x - 2 True (x, y)
+mul a*x + 1 x^2 - 2 a*x^3 + x^2 + (-2*a)*x - 2 True (x, y)
+mul 2 x 2*x True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 a*x + 1 (2*a)*x + 2 True (x, y)
+mul a*x + 1 2 (2*a)*x + 2 True (x, y)
+floordiv x x 1 True (x, y)
+floordiv x x TypeError
+floordiv x 2 1/2*x True (x, y)
+floordiv 2 x TypeError
+floordiv x a*x + 1 (1/2*a) True (x, y)
+floordiv a*x + 1 x TypeError
+floordiv x^2 - 2 x x True (x, y)
+floordiv x x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*x + 1 (1/2*a)*x - 1/2 True (x, y)
+floordiv a*x + 1 x^2 - 2 TypeError
+floordiv 2 x 0 True (x, y)
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 1 True (x, y)
+floordiv 2 2 1 True (x,)
+floordiv 2 a*x + 1 0 True (x, y)
+floordiv a*x + 1 2 1/2*a*x + 1/2 True (x,)
+mod x x 0 True (x, y)
+mod x x 0 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 x 2 True (x, y)
+mod x a*x + 1 (-1/2*a) True (x, y)
+mod a*x + 1 x 1 True (x, y)
+mod x^2 - 2 x -2 True (x, y)
+mod x x^2 - 2 x True (x, y)
+mod x^2 - 2 2 0 True (x, y)
+mod 2 x^2 - 2 2 True (x, y)
+mod x^2 - 2 a*x + 1 -3/2 True (x, y)
+mod a*x + 1 x^2 - 2 a*x + 1 True (x, y)
+mod 2 x 2 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 a*x + 1 2 True (x, y)
+mod a*x + 1 2 0 True (x, y)
+(x, y) x b [(0, 0), (0, 0), (1, 1), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] [(0, 0), (0, 0), (1, 1), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] True
+add x x 2*x True (x, y)
+add x x 2*x True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 x x + 2 True (x, y)
+add x b*x + 1 (b + 1)*x + 1 True (x, y)
+add b*x + 1 x (b + 1)*x + 1 True (x, y)
+add x^2 - 2 x x^2 + x - 2 True (x, y)
+add x x^2 - 2 x^2 + x - 2 True (x, y)
+add x^2 - 2 2 x^2 True (x, y)
+add 2 x^2 - 2 x^2 True (x, y)
+add x^2 - 2 b*x + 1 x^2 + b*x - 1 True (x, y)
+add b*x + 1 x^2 - 2 x^2 + b*x - 1 True (x, y)
+add 2 x x + 2 True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 2 4 True (x, y)
+add 2 2 4 True (x, y)
+add 2 b*x + 1 b*x + 3 True (x, y)
+add b*x + 1 2 b*x + 3 True (x, y)
+sub x x 0 True (x, y)
+sub x x 0 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x b*x + 1 (-b + 1)*x - 1 True (x, y)
+sub b*x + 1 x (b - 1)*x + 1 True (x, y)
+sub x^2 - 2 x x^2 - x - 2 True (x, y)
+sub x x^2 - 2 -x^2 + x + 2 True (x, y)
+sub x^2 - 2 2 x^2 - 4 True (x, y)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y)
+sub x^2 - 2 b*x + 1 x^2 + (-b)*x - 3 True (x, y)
+sub b*x + 1 x^2 - 2 -x^2 + b*x + 3 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 b*x + 1 (-b)*x + 1 True (x, y)
+sub b*x + 1 2 b*x - 1 True (x, y)
+mul x x x^2 True (x, y)
+mul x x x^2 True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 x 2*x True (x, y)
+mul x b*x + 1 b*x^2 + x True (x, y)
+mul b*x + 1 x b*x^2 + x True (x, y)
+mul x^2 - 2 x x^3 - 2*x True (x, y)
+mul x x^2 - 2 x^3 - 2*x True (x, y)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y)
+mul x^2 - 2 b*x + 1 b*x^3 + x^2 + (-2*b)*x - 2 True (x, y)
+mul b*x + 1 x^2 - 2 b*x^3 + x^2 + (-2*b)*x - 2 True (x, y)
+mul 2 x 2*x True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 b*x + 1 (2*b)*x + 2 True (x, y)
+mul b*x + 1 2 (2*b)*x + 2 True (x, y)
+floordiv x x 1 True (x, y)
+floordiv x x TypeError
+floordiv x 2 1/2*x True (x, y)
+floordiv 2 x TypeError
+floordiv x b*x + 1 (1/3*b) True (x, y)
+floordiv b*x + 1 x TypeError
+floordiv x^2 - 2 x x True (x, y)
+floordiv x x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 b*x + 1 (1/3*b)*x - 1/3 True (x, y)
+floordiv b*x + 1 x^2 - 2 TypeError
+floordiv 2 x 0 True (x, y)
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 1 True (x, y)
+floordiv 2 2 1 True (x,)
+floordiv 2 b*x + 1 0 True (x, y)
+floordiv b*x + 1 2 1/2*b*x + 1/2 True (x,)
+mod x x 0 True (x, y)
+mod x x 0 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 x 2 True (x, y)
+mod x b*x + 1 (-1/3*b) True (x, y)
+mod b*x + 1 x 1 True (x, y)
+mod x^2 - 2 x -2 True (x, y)
+mod x x^2 - 2 x True (x, y)
+mod x^2 - 2 2 0 True (x, y)
+mod 2 x^2 - 2 2 True (x, y)
+mod x^2 - 2 b*x + 1 -5/3 True (x, y)
+mod b*x + 1 x^2 - 2 b*x + 1 True (x, y)
+mod 2 x 2 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 b*x + 1 2 True (x, y)
+mod b*x + 1 2 0 True (x, y)
+(x, y) y a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2)] True
+add x y x + y True (x, y)
+add y x x + y True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 x x + 2 True (x, y)
+add x a*y + 1 x + a*y + 1 True (x, y)
+add a*y + 1 x x + a*y + 1 True (x, y)
+add x^2 - 2 y x^2 + y - 2 True (x, y)
+add y x^2 - 2 x^2 + y - 2 True (x, y)
+add x^2 - 2 2 x^2 True (x, y)
+add 2 x^2 - 2 x^2 True (x, y)
+add x^2 - 2 a*y + 1 x^2 + a*y - 1 True (x, y)
+add a*y + 1 x^2 - 2 x^2 + a*y - 1 True (x, y)
+add 2 y y + 2 True (x, y)
+add y 2 y + 2 True (x, y)
+add 2 2 4 True (x, y)
+add 2 2 4 True (x, y)
+add 2 a*y + 1 a*y + 3 True (x, y)
+add a*y + 1 2 a*y + 3 True (x, y)
+sub x y x - y True (x, y)
+sub y x -x + y True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x a*y + 1 x + (-a)*y - 1 True (x, y)
+sub a*y + 1 x -x + a*y + 1 True (x, y)
+sub x^2 - 2 y x^2 - y - 2 True (x, y)
+sub y x^2 - 2 -x^2 + y + 2 True (x, y)
+sub x^2 - 2 2 x^2 - 4 True (x, y)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y)
+sub x^2 - 2 a*y + 1 x^2 + (-a)*y - 3 True (x, y)
+sub a*y + 1 x^2 - 2 -x^2 + a*y + 3 True (x, y)
+sub 2 y -y + 2 True (x, y)
+sub y 2 y - 2 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 a*y + 1 (-a)*y + 1 True (x, y)
+sub a*y + 1 2 a*y - 1 True (x, y)
+mul x y x*y True (x, y)
+mul y x x*y True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 x 2*x True (x, y)
+mul x a*y + 1 a*x*y + x True (x, y)
+mul a*y + 1 x a*x*y + x True (x, y)
+mul x^2 - 2 y x^2*y - 2*y True (x, y)
+mul y x^2 - 2 x^2*y - 2*y True (x, y)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y)
+mul x^2 - 2 a*y + 1 a*x^2*y + x^2 + (-2*a)*y - 2 True (x, y)
+mul a*y + 1 x^2 - 2 a*x^2*y + x^2 + (-2*a)*y - 2 True (x, y)
+mul 2 y 2*y True (x, y)
+mul y 2 2*y True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 a*y + 1 (2*a)*y + 2 True (x, y)
+mul a*y + 1 2 (2*a)*y + 2 True (x, y)
+floordiv x y 0 True (x, y)
+floordiv y x TypeError
+floordiv x 2 1/2*x True (x, y)
+floordiv 2 x TypeError
+floordiv x a*y + 1 0 True (x, y)
+floordiv a*y + 1 x TypeError
+floordiv x^2 - 2 y 0 True (x, y)
+floordiv y x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*y + 1 0 True (x, y)
+floordiv a*y + 1 x^2 - 2 TypeError
+floordiv 2 y 0 True (x, y)
+floordiv y 2 1/2*y True (y,)
+floordiv 2 2 1 True (x, y)
+floordiv 2 2 1 True (y,)
+floordiv 2 a*y + 1 0 True (x, y)
+floordiv a*y + 1 2 1/2*a*y + 1/2 True (y,)
+mod x y x True (x, y)
+mod y x y True (x, y)
+mod x 2 0 True (x, y)
+mod 2 x 2 True (x, y)
+mod x a*y + 1 x True (x, y)
+mod a*y + 1 x a*y + 1 True (x, y)
+mod x^2 - 2 y x^2 - 2 True (x, y)
+mod y x^2 - 2 y True (x, y)
+mod x^2 - 2 2 0 True (x, y)
+mod 2 x^2 - 2 2 True (x, y)
+mod x^2 - 2 a*y + 1 x^2 - 2 True (x, y)
+mod a*y + 1 x^2 - 2 a*y + 1 True (x, y)
+mod 2 y 2 True (x, y)
+mod y 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 a*y + 1 2 True (x, y)
+mod a*y + 1 2 0 True (x, y)
+(x, y) t a [] [] True
+add x t TypeError
+add t x TypeError
+add x 2 TypeError
+add 2 x TypeError
+add x a*t + 1 TypeError
+add a*t + 1 x TypeError
+add x^2 - 2 t TypeError
+add t x^2 - 2 TypeError
+add x^2 - 2 2 TypeError
+add 2 x^2 - 2 TypeError
+add x^2 - 2 a*t + 1 TypeError
+add a*t + 1 x^2 - 2 TypeError
+add 2 t TypeError
+add t 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 a*t + 1 TypeError
+add a*t + 1 2 TypeError
+sub x t TypeError
+sub t x TypeError
+sub x 2 TypeError
+sub 2 x TypeError
+sub x a*t + 1 TypeError
+sub a*t + 1 x TypeError
+sub x^2 - 2 t TypeError
+sub t x^2 - 2 TypeError
+sub x^2 - 2 2 TypeError
+sub 2 x^2 - 2 TypeError
+sub x^2 - 2 a*t + 1 TypeError
+sub a*t + 1 x^2 - 2 TypeError
+sub 2 t TypeError
+sub t 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 a*t + 1 TypeError
+sub a*t + 1 2 TypeError
+mul x t TypeError
+mul t x TypeError
+mul x 2 TypeError
+mul 2 x TypeError
+mul x a*t + 1 TypeError
+mul a*t + 1 x TypeError
+mul x^2 - 2 t TypeError
+mul t x^2 - 2 TypeError
+mul x^2 - 2 2 TypeError
+mul 2 x^2 - 2 TypeError
+mul x^2 - 2 a*t + 1 TypeError
+mul a*t + 1 x^2 - 2 TypeError
+mul 2 t TypeError
+mul t 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 a*t + 1 TypeError
+mul a*t + 1 2 TypeError
+floordiv x t TypeError
+floordiv t x TypeError
+floordiv x 2 TypeError
+floordiv 2 x TypeError
+floordiv x a*t + 1 TypeError
+floordiv a*t + 1 x TypeError
+floordiv x^2 - 2 t TypeError
+floordiv t x^2 - 2 TypeError
+floordiv x^2 - 2 2 TypeError
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*t + 1 TypeError
+floordiv a*t + 1 x^2 - 2 TypeError
+floordiv 2 t TypeError
+floordiv t 2 1/2*t True (t,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (t,)
+floordiv 2 a*t + 1 TypeError
+floordiv a*t + 1 2 1/2*a*t + 1/2 True (t,)
+mod x t TypeError
+mod t x TypeError
+mod x 2 TypeError
+mod 2 x TypeError
+mod x a*t + 1 TypeError
+mod a*t + 1 x TypeError
+mod x^2 - 2 t TypeError
+mod t x^2 - 2 TypeError
+mod x^2 - 2 2 TypeError
+mod 2 x^2 - 2 TypeError
+mod x^2 - 2 a*t + 1 TypeError
+mod a*t + 1 x^2 - 2 TypeError
+mod 2 t TypeError
+mod t 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 a*t + 1 TypeError
+mod a*t + 1 2 TypeError
+(x, y) x a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] True
+add x x 2*x True (x, y)
+add x x 2*x True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 x x + 2 True (x, y)
+add x a*x + 1 (a + 1)*x + 1 True (x, y)
+add a*x + 1 x (a + 1)*x + 1 True (x, y)
+add x^2 - 2 x x^2 + x - 2 True (x, y)
+add x x^2 - 2 x^2 + x - 2 True (x, y)
+add x^2 - 2 2 x^2 True (x, y)
+add 2 x^2 - 2 x^2 True (x, y)
+add x^2 - 2 a*x + 1 x^2 + a*x - 1 True (x, y)
+add a*x + 1 x^2 - 2 x^2 + a*x - 1 True (x, y)
+add 2 x x + 2 True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 2 4 True (x, y)
+add 2 2 4 True (x, y)
+add 2 a*x + 1 a*x + 3 True (x, y)
+add a*x + 1 2 a*x + 3 True (x, y)
+sub x x 0 True (x, y)
+sub x x 0 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x a*x + 1 (-a + 1)*x - 1 True (x, y)
+sub a*x + 1 x (a - 1)*x + 1 True (x, y)
+sub x^2 - 2 x x^2 - x - 2 True (x, y)
+sub x x^2 - 2 -x^2 + x + 2 True (x, y)
+sub x^2 - 2 2 x^2 - 4 True (x, y)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y)
+sub x^2 - 2 a*x + 1 x^2 + (-a)*x - 3 True (x, y)
+sub a*x + 1 x^2 - 2 -x^2 + a*x + 3 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 a*x + 1 (-a)*x + 1 True (x, y)
+sub a*x + 1 2 a*x - 1 True (x, y)
+mul x x x^2 True (x, y)
+mul x x x^2 True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 x 2*x True (x, y)
+mul x a*x + 1 a*x^2 + x True (x, y)
+mul a*x + 1 x a*x^2 + x True (x, y)
+mul x^2 - 2 x x^3 - 2*x True (x, y)
+mul x x^2 - 2 x^3 - 2*x True (x, y)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y)
+mul x^2 - 2 a*x + 1 a*x^3 + x^2 + (-2*a)*x - 2 True (x, y)
+mul a*x + 1 x^2 - 2 a*x^3 + x^2 + (-2*a)*x - 2 True (x, y)
+mul 2 x 2*x True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 a*x + 1 (2*a)*x + 2 True (x, y)
+mul a*x + 1 2 (2*a)*x + 2 True (x, y)
+floordiv x x 1 True (x, y)
+floordiv x x TypeError
+floordiv x 2 1/2*x True (x, y)
+floordiv 2 x TypeError
+floordiv x a*x + 1 (1/2*a) True (x, y)
+floordiv a*x + 1 x TypeError
+floordiv x^2 - 2 x x True (x, y)
+floordiv x x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*x + 1 (1/2*a)*x - 1/2 True (x, y)
+floordiv a*x + 1 x^2 - 2 TypeError
+floordiv 2 x 0 True (x, y)
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 1 True (x, y)
+floordiv 2 2 1 True (x,)
+floordiv 2 a*x + 1 0 True (x, y)
+floordiv a*x + 1 2 1/2*a*x + 1/2 True (x,)
+mod x x 0 True (x, y)
+mod x x 0 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 x 2 True (x, y)
+mod x a*x + 1 (-1/2*a) True (x, y)
+mod a*x + 1 x 1 True (x, y)
+mod x^2 - 2 x -2 True (x, y)
+mod x x^2 - 2 x True (x, y)
+mod x^2 - 2 2 0 True (x, y)
+mod 2 x^2 - 2 2 True (x, y)
+mod x^2 - 2 a*x + 1 -3/2 True (x, y)
+mod a*x + 1 x^2 - 2 a*x + 1 True (x, y)
+mod 2 x 2 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 a*x + 1 2 True (x, y)
+mod a*x + 1 2 0 True (x, y)
+(x, y) x b [(0, 0), (0, 0), (1, 1), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] [(0, 0), (0, 0), (1, 1), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] True
+add x x 2*x True (x, y)
+add x x 2*x True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 x x + 2 True (x, y)
+add x b*x + 1 (b + 1)*x + 1 True (x, y)
+add b*x + 1 x (b + 1)*x + 1 True (x, y)
+add x^2 - 2 x x^2 + x - 2 True (x, y)
+add x x^2 - 2 x^2 + x - 2 True (x, y)
+add x^2 - 2 2 x^2 True (x, y)
+add 2 x^2 - 2 x^2 True (x, y)
+add x^2 - 2 b*x + 1 x^2 + b*x - 1 True (x, y)
+add b*x + 1 x^2 - 2 x^2 + b*x - 1 True (x, y)
+add 2 x x + 2 True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 2 4 True (x, y)
+add 2 2 4 True (x, y)
+add 2 b*x + 1 b*x + 3 True (x, y)
+add b*x + 1 2 b*x + 3 True (x, y)
+sub x x 0 True (x, y)
+sub x x 0 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x b*x + 1 (-b + 1)*x - 1 True (x, y)
+sub b*x + 1 x (b - 1)*x + 1 True (x, y)
+sub x^2 - 2 x x^2 - x - 2 True (x, y)
+sub x x^2 - 2 -x^2 + x + 2 True (x, y)
+sub x^2 - 2 2 x^2 - 4 True (x, y)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y)
+sub x^2 - 2 b*x + 1 x^2 + (-b)*x - 3 True (x, y)
+sub b*x + 1 x^2 - 2 -x^2 + b*x + 3 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 b*x + 1 (-b)*x + 1 True (x, y)
+sub b*x + 1 2 b*x - 1 True (x, y)
+mul x x x^2 True (x, y)
+mul x x x^2 True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 x 2*x True (x, y)
+mul x b*x + 1 b*x^2 + x True (x, y)
+mul b*x + 1 x b*x^2 + x True (x, y)
+mul x^2 - 2 x x^3 - 2*x True (x, y)
+mul x x^2 - 2 x^3 - 2*x True (x, y)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y)
+mul x^2 - 2 b*x + 1 b*x^3 + x^2 + (-2*b)*x - 2 True (x, y)
+mul b*x + 1 x^2 - 2 b*x^3 + x^2 + (-2*b)*x - 2 True (x, y)
+mul 2 x 2*x True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 b*x + 1 (2*b)*x + 2 True (x, y)
+mul b*x + 1 2 (2*b)*x + 2 True (x, y)
+floordiv x x 1 True (x, y)
+floordiv x x TypeError
+floordiv x 2 1/2*x True (x, y)
+floordiv 2 x TypeError
+floordiv x b*x + 1 (1/3*b) True (x, y)
+floordiv b*x + 1 x TypeError
+floordiv x^2 - 2 x x True (x, y)
+floordiv x x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 b*x + 1 (1/3*b)*x - 1/3 True (x, y)
+floordiv b*x + 1 x^2 - 2 TypeError
+floordiv 2 x 0 True (x, y)
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 1 True (x, y)
+floordiv 2 2 1 True (x,)
+floordiv 2 b*x + 1 0 True (x, y)
+floordiv b*x + 1 2 1/2*b*x + 1/2 True (x,)
+mod x x 0 True (x, y)
+mod x x 0 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 x 2 True (x, y)
+mod x b*x + 1 (-1/3*b) True (x, y)
+mod b*x + 1 x 1 True (x, y)
+mod x^2 - 2 x -2 True (x, y)
+mod x x^2 - 2 x True (x, y)
+mod x^2 - 2 2 0 True (x, y)
+mod 2 x^2 - 2 2 True (x, y)
+mod x^2 - 2 b*x + 1 -5/3 True (x, y)
+mod b*x + 1 x^2 - 2 b*x + 1 True (x, y)
+mod 2 x 2 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 b*x + 1 2 True (x, y)
+mod b*x + 1 2 0 True (x, y)
+(x, y) y a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2)] True
+add x y x + y True (x, y)
+add y x x + y True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 x x + 2 True (x, y)
+add x a*y + 1 x + a*y + 1 True (x, y)
+add a*y + 1 x x + a*y + 1 True (x, y)
+add x^2 - 2 y x^2 + y - 2 True (x, y)
+add y x^2 - 2 x^2 + y - 2 True (x, y)
+add x^2 - 2 2 x^2 True (x, y)
+add 2 x^2 - 2 x^2 True (x, y)
+add x^2 - 2 a*y + 1 x^2 + a*y - 1 True (x, y)
+add a*y + 1 x^2 - 2 x^2 + a*y - 1 True (x, y)
+add 2 y y + 2 True (x, y)
+add y 2 y + 2 True (x, y)
+add 2 2 4 True (x, y)
+add 2 2 4 True (x, y)
+add 2 a*y + 1 a*y + 3 True (x, y)
+add a*y + 1 2 a*y + 3 True (x, y)
+sub x y x - y True (x, y)
+sub y x -x + y True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x a*y + 1 x + (-a)*y - 1 True (x, y)
+sub a*y + 1 x -x + a*y + 1 True (x, y)
+sub x^2 - 2 y x^2 - y - 2 True (x, y)
+sub y x^2 - 2 -x^2 + y + 2 True (x, y)
+sub x^2 - 2 2 x^2 - 4 True (x, y)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y)
+sub x^2 - 2 a*y + 1 x^2 + (-a)*y - 3 True (x, y)
+sub a*y + 1 x^2 - 2 -x^2 + a*y + 3 True (x, y)
+sub 2 y -y + 2 True (x, y)
+sub y 2 y - 2 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 a*y + 1 (-a)*y + 1 True (x, y)
+sub a*y + 1 2 a*y - 1 True (x, y)
+mul x y x*y True (x, y)
+mul y x x*y True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 x 2*x True (x, y)
+mul x a*y + 1 a*x*y + x True (x, y)
+mul a*y + 1 x a*x*y + x True (x, y)
+mul x^2 - 2 y x^2*y - 2*y True (x, y)
+mul y x^2 - 2 x^2*y - 2*y True (x, y)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y)
+mul x^2 - 2 a*y + 1 a*x^2*y + x^2 + (-2*a)*y - 2 True (x, y)
+mul a*y + 1 x^2 - 2 a*x^2*y + x^2 + (-2*a)*y - 2 True (x, y)
+mul 2 y 2*y True (x, y)
+mul y 2 2*y True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 a*y + 1 (2*a)*y + 2 True (x, y)
+mul a*y + 1 2 (2*a)*y + 2 True (x, y)
+floordiv x y 0 True (x, y)
+floordiv y x TypeError
+floordiv x 2 1/2*x True (x, y)
+floordiv 2 x TypeError
+floordiv x a*y + 1 0 True (x, y)
+floordiv a*y + 1 x TypeError
+floordiv x^2 - 2 y 0 True (x, y)
+floordiv y x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*y + 1 0 True (x, y)
+floordiv a*y + 1 x^2 - 2 TypeError
+floordiv 2 y 0 True (x, y)
+floordiv y 2 1/2*y True (y,)
+floordiv 2 2 1 True (x, y)
+floordiv 2 2 1 True (y,)
+floordiv 2 a*y + 1 0 True (x, y)
+floordiv a*y + 1 2 1/2*a*y + 1/2 True (y,)
+mod x y x True (x, y)
+mod y x y True (x, y)
+mod x 2 0 True (x, y)
+mod 2 x 2 True (x, y)
+mod x a*y + 1 x True (x, y)
+mod a*y + 1 x a*y + 1 True (x, y)
+mod x^2 - 2 y x^2 - 2 True (x, y)
+mod y x^2 - 2 y True (x, y)
+mod x^2 - 2 2 0 True (x, y)
+mod 2 x^2 - 2 2 True (x, y)
+mod x^2 - 2 a*y + 1 x^2 - 2 True (x, y)
+mod a*y + 1 x^2 - 2 a*y + 1 True (x, y)
+mod 2 y 2 True (x, y)
+mod y 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 a*y + 1 2 True (x, y)
+mod a*y + 1 2 0 True (x, y)
+(x, y) t a [] [] True
+add x t TypeError
+add t x TypeError
+add x 2 TypeError
+add 2 x TypeError
+add x a*t + 1 TypeError
+add a*t + 1 x TypeError
+add x^2 - 2 t TypeError
+add t x^2 - 2 TypeError
+add x^2 - 2 2 TypeError
+add 2 x^2 - 2 TypeError
+add x^2 - 2 a*t + 1 TypeError
+add a*t + 1 x^2 - 2 TypeError
+add 2 t TypeError
+add t 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 a*t + 1 TypeError
+add a*t + 1 2 TypeError
+sub x t TypeError
+sub t x TypeError
+sub x 2 TypeError
+sub 2 x TypeError
+sub x a*t + 1 TypeError
+sub a*t + 1 x TypeError
+sub x^2 - 2 t TypeError
+sub t x^2 - 2 TypeError
+sub x^2 - 2 2 TypeError
+sub 2 x^2 - 2 TypeError
+sub x^2 - 2 a*t + 1 TypeError
+sub a*t + 1 x^2 - 2 TypeError
+sub 2 t TypeError
+sub t 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 a*t + 1 TypeError
+sub a*t + 1 2 TypeError
+mul x t TypeError
+mul t x TypeError
+mul x 2 TypeError
+mul 2 x TypeError
+mul x a*t + 1 TypeError
+mul a*t + 1 x TypeError
+mul x^2 - 2 t TypeError
+mul t x^2 - 2 TypeError
+mul x^2 - 2 2 TypeError
+mul 2 x^2 - 2 TypeError
+mul x^2 - 2 a*t + 1 TypeError
+mul a*t + 1 x^2 - 2 TypeError
+mul 2 t TypeError
+mul t 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 a*t + 1 TypeError
+mul a*t + 1 2 TypeError
+floordiv x t TypeError
+floordiv t x TypeError
+floordiv x 2 TypeError
+floordiv 2 x TypeError
+floordiv x a*t + 1 TypeError
+floordiv a*t + 1 x TypeError
+floordiv x^2 - 2 t TypeError
+floordiv t x^2 - 2 TypeError
+floordiv x^2 - 2 2 TypeError
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*t + 1 TypeError
+floordiv a*t + 1 x^2 - 2 TypeError
+floordiv 2 t TypeError
+floordiv t 2 1/2*t True (t,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (t,)
+floordiv 2 a*t + 1 TypeError
+floordiv a*t + 1 2 1/2*a*t + 1/2 True (t,)
+mod x t TypeError
+mod t x TypeError
+mod x 2 TypeError
+mod 2 x TypeError
+mod x a*t + 1 TypeError
+mod a*t + 1 x TypeError
+mod x^2 - 2 t TypeError
+mod t x^2 - 2 TypeError
+mod x^2 - 2 2 TypeError
+mod 2 x^2 - 2 TypeError
+mod x^2 - 2 a*t + 1 TypeError
+mod a*t + 1 x^2 - 2 TypeError
+mod 2 t TypeError
+mod t 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 a*t + 1 TypeError
+mod a*t + 1 2 TypeError
+(y, x) x a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2)] True
+add y x y + x True (y, x)
+add x y y + x True (y, x)
+add y 2 y + 2 True (y, x)
+add 2 y y + 2 True (y, x)
+add y a*x + 1 y + a*x + 1 True (y, x)
+add a*x + 1 y y + a*x + 1 True (y, x)
+add y^2 - 2 x y^2 + x - 2 True (y, x)
+add x y^2 - 2 y^2 + x - 2 True (y, x)
+add y^2 - 2 2 y^2 True (y, x)
+add 2 y^2 - 2 y^2 True (y, x)
+add y^2 - 2 a*x + 1 y^2 + a*x - 1 True (y, x)
+add a*x + 1 y^2 - 2 y^2 + a*x - 1 True (y, x)
+add 2 x x + 2 True (y, x)
+add x 2 x + 2 True (y, x)
+add 2 2 4 True (y, x)
+add 2 2 4 True (y, x)
+add 2 a*x + 1 a*x + 3 True (y, x)
+add a*x + 1 2 a*x + 3 True (y, x)
+sub y x y - x True (y, x)
+sub x y -y + x True (y, x)
+sub y 2 y - 2 True (y, x)
+sub 2 y -y + 2 True (y, x)
+sub y a*x + 1 y + (-a)*x - 1 True (y, x)
+sub a*x + 1 y -y + a*x + 1 True (y, x)
+sub y^2 - 2 x y^2 - x - 2 True (y, x)
+sub x y^2 - 2 -y^2 + x + 2 True (y, x)
+sub y^2 - 2 2 y^2 - 4 True (y, x)
+sub 2 y^2 - 2 -y^2 + 4 True (y, x)
+sub y^2 - 2 a*x + 1 y^2 + (-a)*x - 3 True (y, x)
+sub a*x + 1 y^2 - 2 -y^2 + a*x + 3 True (y, x)
+sub 2 x -x + 2 True (y, x)
+sub x 2 x - 2 True (y, x)
+sub 2 2 0 True (y, x)
+sub 2 2 0 True (y, x)
+sub 2 a*x + 1 (-a)*x + 1 True (y, x)
+sub a*x + 1 2 a*x - 1 True (y, x)
+mul y x y*x True (y, x)
+mul x y y*x True (y, x)
+mul y 2 2*y True (y, x)
+mul 2 y 2*y True (y, x)
+mul y a*x + 1 a*y*x + y True (y, x)
+mul a*x + 1 y a*y*x + y True (y, x)
+mul y^2 - 2 x y^2*x - 2*x True (y, x)
+mul x y^2 - 2 y^2*x - 2*x True (y, x)
+mul y^2 - 2 2 2*y^2 - 4 True (y, x)
+mul 2 y^2 - 2 2*y^2 - 4 True (y, x)
+mul y^2 - 2 a*x + 1 a*y^2*x + y^2 + (-2*a)*x - 2 True (y, x)
+mul a*x + 1 y^2 - 2 a*y^2*x + y^2 + (-2*a)*x - 2 True (y, x)
+mul 2 x 2*x True (y, x)
+mul x 2 2*x True (y, x)
+mul 2 2 4 True (y, x)
+mul 2 2 4 True (y, x)
+mul 2 a*x + 1 (2*a)*x + 2 True (y, x)
+mul a*x + 1 2 (2*a)*x + 2 True (y, x)
+floordiv y x 0 True (y, x)
+floordiv x y TypeError
+floordiv y 2 1/2*y True (y, x)
+floordiv 2 y TypeError
+floordiv y a*x + 1 0 True (y, x)
+floordiv a*x + 1 y TypeError
+floordiv y^2 - 2 x 0 True (y, x)
+floordiv x y^2 - 2 TypeError
+floordiv y^2 - 2 2 1/2*y^2 - 1 True (y, x)
+floordiv 2 y^2 - 2 TypeError
+floordiv y^2 - 2 a*x + 1 0 True (y, x)
+floordiv a*x + 1 y^2 - 2 TypeError
+floordiv 2 x 0 True (y, x)
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 1 True (y, x)
+floordiv 2 2 1 True (x,)
+floordiv 2 a*x + 1 0 True (y, x)
+floordiv a*x + 1 2 1/2*a*x + 1/2 True (x,)
+mod y x y True (y, x)
+mod x y x True (y, x)
+mod y 2 0 True (y, x)
+mod 2 y 2 True (y, x)
+mod y a*x + 1 y True (y, x)
+mod a*x + 1 y a*x + 1 True (y, x)
+mod y^2 - 2 x y^2 - 2 True (y, x)
+mod x y^2 - 2 x True (y, x)
+mod y^2 - 2 2 0 True (y, x)
+mod 2 y^2 - 2 2 True (y, x)
+mod y^2 - 2 a*x + 1 y^2 - 2 True (y, x)
+mod a*x + 1 y^2 - 2 a*x + 1 True (y, x)
+mod 2 x 2 True (y, x)
+mod x 2 0 True (y, x)
+mod 2 2 0 True (y, x)
+mod 2 2 0 True (y, x)
+mod 2 a*x + 1 2 True (y, x)
+mod a*x + 1 2 0 True (y, x)
+(y, x) x b [(0, 0), (0, 0), (1, 1), (2, 2), (x, x), (x^2 - 2, x^2 - 2)] [(0, 0), (0, 0), (1, 1), (2, 2), (x, x), (x^2 - 2, x^2 - 2)] True
+add y x y + x True (y, x)
+add x y y + x True (y, x)
+add y 2 y + 2 True (y, x)
+add 2 y y + 2 True (y, x)
+add y b*x + 1 y + b*x + 1 True (y, x)
+add b*x + 1 y y + b*x + 1 True (y, x)
+add y^2 - 2 x y^2 + x - 2 True (y, x)
+add x y^2 - 2 y^2 + x - 2 True (y, x)
+add y^2 - 2 2 y^2 True (y, x)
+add 2 y^2 - 2 y^2 True (y, x)
+add y^2 - 2 b*x + 1 y^2 + b*x - 1 True (y, x)
+add b*x + 1 y^2 - 2 y^2 + b*x - 1 True (y, x)
+add 2 x x + 2 True (y, x)
+add x 2 x + 2 True (y, x)
+add 2 2 4 True (y, x)
+add 2 2 4 True (y, x)
+add 2 b*x + 1 b*x + 3 True (y, x)
+add b*x + 1 2 b*x + 3 True (y, x)
+sub y x y - x True (y, x)
+sub x y -y + x True (y, x)
+sub y 2 y - 2 True (y, x)
+sub 2 y -y + 2 True (y, x)
+sub y b*x + 1 y + (-b)*x - 1 True (y, x)
+sub b*x + 1 y -y + b*x + 1 True (y, x)
+sub y^2 - 2 x y^2 - x - 2 True (y, x)
+sub x y^2 - 2 -y^2 + x + 2 True (y, x)
+sub y^2 - 2 2 y^2 - 4 True (y, x)
+sub 2 y^2 - 2 -y^2 + 4 True (y, x)
+sub y^2 - 2 b*x + 1 y^2 + (-b)*x - 3 True (y, x)
+sub b*x + 1 y^2 - 2 -y^2 + b*x + 3 True (y, x)
+sub 2 x -x + 2 True (y, x)
+sub x 2 x - 2 True (y, x)
+sub 2 2 0 True (y, x)
+sub 2 2 0 True (y, x)
+sub 2 b*x + 1 (-b)*x + 1 True (y, x)
+sub b*x + 1 2 b*x - 1 True (y, x)
+mul y x y*x True (y, x)
+mul x y y*x True (y, x)
+mul y 2 2*y True (y, x)
+mul 2 y 2*y True (y, x)
+mul y b*x + 1 b*y*x + y True (y, x)
+mul b*x + 1 y b*y*x + y True (y, x)
+mul y^2 - 2 x y^2*x - 2*x True (y, x)
+mul x y^2 - 2 y^2*x - 2*x True (y, x)
+mul y^2 - 2 2 2*y^2 - 4 True (y, x)
+mul 2 y^2 - 2 2*y^2 - 4 True (y, x)
+mul y^2 - 2 b*x + 1 b*y^2*x + y^2 + (-2*b)*x - 2 True (y, x)
+mul b*x + 1 y^2 - 2 b*y^2*x + y^2 + (-2*b)*x - 2 True (y, x)
+mul 2 x 2*x True (y, x)
+mul x 2 2*x True (y, x)
+mul 2 2 4 True (y, x)
+mul 2 2 4 True (y, x)
+mul 2 b*x + 1 (2*b)*x + 2 True (y, x)
+mul b*x + 1 2 (2*b)*x + 2 True (y, x)
+floordiv y x 0 True (y, x)
+floordiv x y TypeError
+floordiv y 2 1/2*y True (y, x)
+floordiv 2 y TypeError
+floordiv y b*x + 1 0 True (y, x)
+floordiv b*x + 1 y TypeError
+floordiv y^2 - 2 x 0 True (y, x)
+floordiv x y^2 - 2 TypeError
+floordiv y^2 - 2 2 1/2*y^2 - 1 True (y, x)
+floordiv 2 y^2 - 2 TypeError
+floordiv y^2 - 2 b*x + 1 0 True (y, x)
+floordiv b*x + 1 y^2 - 2 TypeError
+floordiv 2 x 0 True (y, x)
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 1 True (y, x)
+floordiv 2 2 1 True (x,)
+floordiv 2 b*x + 1 0 True (y, x)
+floordiv b*x + 1 2 1/2*b*x + 1/2 True (x,)
+mod y x y True (y, x)
+mod x y x True (y, x)
+mod y 2 0 True (y, x)
+mod 2 y 2 True (y, x)
+mod y b*x + 1 y True (y, x)
+mod b*x + 1 y b*x + 1 True (y, x)
+mod y^2 - 2 x y^2 - 2 True (y, x)
+mod x y^2 - 2 x True (y, x)
+mod y^2 - 2 2 0 True (y, x)
+mod 2 y^2 - 2 2 True (y, x)
+mod y^2 - 2 b*x + 1 y^2 - 2 True (y, x)
+mod b*x + 1 y^2 - 2 b*x + 1 True (y, x)
+mod 2 x 2 True (y, x)
+mod x 2 0 True (y, x)
+mod 2 2 0 True (y, x)
+mod 2 2 0 True (y, x)
+mod 2 b*x + 1 2 True (y, x)
+mod b*x + 1 2 0 True (y, x)
+(y, x) y a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (-y, -y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2), (2*y + 1, 2*y + 1)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (-y, -y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2), (2*y + 1, 2*y + 1)] True
+add y y 2*y True (y, x)
+add y y 2*y True (y, x)
+add y 2 y + 2 True (y, x)
+add 2 y y + 2 True (y, x)
+add y a*y + 1 (a + 1)*y + 1 True (y, x)
+add a*y + 1 y (a + 1)*y + 1 True (y, x)
+add y^2 - 2 y y^2 + y - 2 True (y, x)
+add y y^2 - 2 y^2 + y - 2 True (y, x)
+add y^2 - 2 2 y^2 True (y, x)
+add 2 y^2 - 2 y^2 True (y, x)
+add y^2 - 2 a*y + 1 y^2 + a*y - 1 True (y, x)
+add a*y + 1 y^2 - 2 y^2 + a*y - 1 True (y, x)
+add 2 y y + 2 True (y, x)
+add y 2 y + 2 True (y, x)
+add 2 2 4 True (y, x)
+add 2 2 4 True (y, x)
+add 2 a*y + 1 a*y + 3 True (y, x)
+add a*y + 1 2 a*y + 3 True (y, x)
+sub y y 0 True (y, x)
+sub y y 0 True (y, x)
+sub y 2 y - 2 True (y, x)
+sub 2 y -y + 2 True (y, x)
+sub y a*y + 1 (-a + 1)*y - 1 True (y, x)
+sub a*y + 1 y (a - 1)*y + 1 True (y, x)
+sub y^2 - 2 y y^2 - y - 2 True (y, x)
+sub y y^2 - 2 -y^2 + y + 2 True (y, x)
+sub y^2 - 2 2 y^2 - 4 True (y, x)
+sub 2 y^2 - 2 -y^2 + 4 True (y, x)
+sub y^2 - 2 a*y + 1 y^2 + (-a)*y - 3 True (y, x)
+sub a*y + 1 y^2 - 2 -y^2 + a*y + 3 True (y, x)
+sub 2 y -y + 2 True (y, x)
+sub y 2 y - 2 True (y, x)
+sub 2 2 0 True (y, x)
+sub 2 2 0 True (y, x)
+sub 2 a*y + 1 (-a)*y + 1 True (y, x)
+sub a*y + 1 2 a*y - 1 True (y, x)
+mul y y y^2 True (y, x)
+mul y y y^2 True (y, x)
+mul y 2 2*y True (y, x)
+mul 2 y 2*y True (y, x)
+mul y a*y + 1 a*y^2 + y True (y, x)
+mul a*y + 1 y a*y^2 + y True (y, x)
+mul y^2 - 2 y y^3 - 2*y True (y, x)
+mul y y^2 - 2 y^3 - 2*y True (y, x)
+mul y^2 - 2 2 2*y^2 - 4 True (y, x)
+mul 2 y^2 - 2 2*y^2 - 4 True (y, x)
+mul y^2 - 2 a*y + 1 a*y^3 + y^2 + (-2*a)*y - 2 True (y, x)
+mul a*y + 1 y^2 - 2 a*y^3 + y^2 + (-2*a)*y - 2 True (y, x)
+mul 2 y 2*y True (y, x)
+mul y 2 2*y True (y, x)
+mul 2 2 4 True (y, x)
+mul 2 2 4 True (y, x)
+mul 2 a*y + 1 (2*a)*y + 2 True (y, x)
+mul a*y + 1 2 (2*a)*y + 2 True (y, x)
+floordiv y y 1 True (y, x)
+floordiv y y TypeError
+floordiv y 2 1/2*y True (y, x)
+floordiv 2 y TypeError
+floordiv y a*y + 1 (1/2*a) True (y, x)
+floordiv a*y + 1 y TypeError
+floordiv y^2 - 2 y y True (y, x)
+floordiv y y^2 - 2 TypeError
+floordiv y^2 - 2 2 1/2*y^2 - 1 True (y, x)
+floordiv 2 y^2 - 2 TypeError
+floordiv y^2 - 2 a*y + 1 (1/2*a)*y - 1/2 True (y, x)
+floordiv a*y + 1 y^2 - 2 TypeError
+floordiv 2 y 0 True (y, x)
+floordiv y 2 1/2*y True (y,)
+floordiv 2 2 1 True (y, x)
+floordiv 2 2 1 True (y,)
+floordiv 2 a*y + 1 0 True (y, x)
+floordiv a*y + 1 2 1/2*a*y + 1/2 True (y,)
+mod y y 0 True (y, x)
+mod y y 0 True (y, x)
+mod y 2 0 True (y, x)
+mod 2 y 2 True (y, x)
+mod y a*y + 1 (-1/2*a) True (y, x)
+mod a*y + 1 y 1 True (y, x)
+mod y^2 - 2 y -2 True (y, x)
+mod y y^2 - 2 y True (y, x)
+mod y^2 - 2 2 0 True (y, x)
+mod 2 y^2 - 2 2 True (y, x)
+mod y^2 - 2 a*y + 1 -3/2 True (y, x)
+mod a*y + 1 y^2 - 2 a*y + 1 True (y, x)
+mod 2 y 2 True (y, x)
+mod y 2 0 True (y, x)
+mod 2 2 0 True (y, x)
+mod 2 2 0 True (y, x)
+mod 2 a*y + 1 2 True (y, x)
+mod a*y + 1 2 0 True (y, x)
+(y, x) t a [] [] True
+add y t TypeError
+add t y TypeError
+add y 2 TypeError
+add 2 y TypeError
+add y a*t + 1 TypeError
+add a*t + 1 y TypeError
+add y^2 - 2 t TypeError
+add t y^2 - 2 TypeError
+add y^2 - 2 2 TypeError
+add 2 y^2 - 2 TypeError
+add y^2 - 2 a*t + 1 TypeError
+add a*t + 1 y^2 - 2 TypeError
+add 2 t TypeError
+add t 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 a*t + 1 TypeError
+add a*t + 1 2 TypeError
+sub y t TypeError
+sub t y TypeError
+sub y 2 TypeError
+sub 2 y TypeError
+sub y a*t + 1 TypeError
+sub a*t + 1 y TypeError
+sub y^2 - 2 t TypeError
+sub t y^2 - 2 TypeError
+sub y^2 - 2 2 TypeError
+sub 2 y^2 - 2 TypeError
+sub y^2 - 2 a*t + 1 TypeError
+sub a*t + 1 y^2 - 2 TypeError
+sub 2 t TypeError
+sub t 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 a*t + 1 TypeError
+sub a*t + 1 2 TypeError
+mul y t TypeError
+mul t y TypeError
+mul y 2 TypeError
+mul 2 y TypeError
+mul y a*t + 1 TypeError
+mul a*t + 1 y TypeError
+mul y^2 - 2 t TypeError
+mul t y^2 - 2 TypeError
+mul y^2 - 2 2 TypeError
+mul 2 y^2 - 2 TypeError
+mul y^2 - 2 a*t + 1 TypeError
+mul a*t + 1 y^2 - 2 TypeError
+mul 2 t TypeError
+mul t 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 a*t + 1 TypeError
+mul a*t + 1 2 TypeError
+floordiv y t TypeError
+floordiv t y TypeError
+floordiv y 2 TypeError
+floordiv 2 y TypeError
+floordiv y a*t + 1 TypeError
+floordiv a*t + 1 y TypeError
+floordiv y^2 - 2 t TypeError
+floordiv t y^2 - 2 TypeError
+floordiv y^2 - 2 2 TypeError
+floordiv 2 y^2 - 2 TypeError
+floordiv y^2 - 2 a*t + 1 TypeError
+floordiv a*t + 1 y^2 - 2 TypeError
+floordiv 2 t TypeError
+floordiv t 2 1/2*t True (t,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (t,)
+floordiv 2 a*t + 1 TypeError
+floordiv a*t + 1 2 1/2*a*t + 1/2 True (t,)
+mod y t TypeError
+mod t y TypeError
+mod y 2 TypeError
+mod 2 y TypeError
+mod y a*t + 1 TypeError
+mod a*t + 1 y TypeError
+mod y^2 - 2 t TypeError
+mod t y^2 - 2 TypeError
+mod y^2 - 2 2 TypeError
+mod 2 y^2 - 2 TypeError
+mod y^2 - 2 a*t + 1 TypeError
+mod a*t + 1 y^2 - 2 TypeError
+mod 2 t TypeError
+mod t 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 a*t + 1 TypeError
+mod a*t + 1 2 TypeError
+(x, y, z) x a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] True
+add x x 2*x True (x, y, z)
+add x x 2*x True (x, y, z)
+add x 2 x + 2 True (x, y, z)
+add 2 x x + 2 True (x, y, z)
+add x a*x + 1 (a + 1)*x + 1 True (x, y, z)
+add a*x + 1 x (a + 1)*x + 1 True (x, y, z)
+add x^2 - 2 x x^2 + x - 2 True (x, y, z)
+add x x^2 - 2 x^2 + x - 2 True (x, y, z)
+add x^2 - 2 2 x^2 True (x, y, z)
+add 2 x^2 - 2 x^2 True (x, y, z)
+add x^2 - 2 a*x + 1 x^2 + a*x - 1 True (x, y, z)
+add a*x + 1 x^2 - 2 x^2 + a*x - 1 True (x, y, z)
+add 2 x x + 2 True (x, y, z)
+add x 2 x + 2 True (x, y, z)
+add 2 2 4 True (x, y, z)
+add 2 2 4 True (x, y, z)
+add 2 a*x + 1 a*x + 3 True (x, y, z)
+add a*x + 1 2 a*x + 3 True (x, y, z)
+sub x x 0 True (x, y, z)
+sub x x 0 True (x, y, z)
+sub x 2 x - 2 True (x, y, z)
+sub 2 x -x + 2 True (x, y, z)
+sub x a*x + 1 (-a + 1)*x - 1 True (x, y, z)
+sub a*x + 1 x (a - 1)*x + 1 True (x, y, z)
+sub x^2 - 2 x x^2 - x - 2 True (x, y, z)
+sub x x^2 - 2 -x^2 + x + 2 True (x, y, z)
+sub x^2 - 2 2 x^2 - 4 True (x, y, z)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y, z)
+sub x^2 - 2 a*x + 1 x^2 + (-a)*x - 3 True (x, y, z)
+sub a*x + 1 x^2 - 2 -x^2 + a*x + 3 True (x, y, z)
+sub 2 x -x + 2 True (x, y, z)
+sub x 2 x - 2 True (x, y, z)
+sub 2 2 0 True (x, y, z)
+sub 2 2 0 True (x, y, z)
+sub 2 a*x + 1 (-a)*x + 1 True (x, y, z)
+sub a*x + 1 2 a*x - 1 True (x, y, z)
+mul x x x^2 True (x, y, z)
+mul x x x^2 True (x, y, z)
+mul x 2 2*x True (x, y, z)
+mul 2 x 2*x True (x, y, z)
+mul x a*x + 1 a*x^2 + x True (x, y, z)
+mul a*x + 1 x a*x^2 + x True (x, y, z)
+mul x^2 - 2 x x^3 - 2*x True (x, y, z)
+mul x x^2 - 2 x^3 - 2*x True (x, y, z)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y, z)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y, z)
+mul x^2 - 2 a*x + 1 a*x^3 + x^2 + (-2*a)*x - 2 True (x, y, z)
+mul a*x + 1 x^2 - 2 a*x^3 + x^2 + (-2*a)*x - 2 True (x, y, z)
+mul 2 x 2*x True (x, y, z)
+mul x 2 2*x True (x, y, z)
+mul 2 2 4 True (x, y, z)
+mul 2 2 4 True (x, y, z)
+mul 2 a*x + 1 (2*a)*x + 2 True (x, y, z)
+mul a*x + 1 2 (2*a)*x + 2 True (x, y, z)
+floordiv x x 1 True (x, y, z)
+floordiv x x TypeError
+floordiv x 2 1/2*x True (x, y, z)
+floordiv 2 x TypeError
+floordiv x a*x + 1 (1/2*a) True (x, y, z)
+floordiv a*x + 1 x TypeError
+floordiv x^2 - 2 x x True (x, y, z)
+floordiv x x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y, z)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*x + 1 (1/2*a)*x - 1/2 True (x, y, z)
+floordiv a*x + 1 x^2 - 2 TypeError
+floordiv 2 x 0 True (x, y, z)
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 1 True (x, y, z)
+floordiv 2 2 1 True (x,)
+floordiv 2 a*x + 1 0 True (x, y, z)
+floordiv a*x + 1 2 1/2*a*x + 1/2 True (x,)
+mod x x 0 True (x, y, z)
+mod x x 0 True (x, y, z)
+mod x 2 0 True (x, y, z)
+mod 2 x 2 True (x, y, z)
+mod x a*x + 1 (-1/2*a) True (x, y, z)
+mod a*x + 1 x 1 True (x, y, z)
+mod x^2 - 2 x -2 True (x, y, z)
+mod x x^2 - 2 x True (x, y, z)
+mod x^2 - 2 2 0 True (x, y, z)
+mod 2 x^2 - 2 2 True (x, y, z)
+mod x^2 - 2 a*x + 1 -3/2 True (x, y, z)
+mod a*x + 1 x^2 - 2 a*x + 1 True (x, y, z)
+mod 2 x 2 True (x, y, z)
+mod x 2 0 True (x, y, z)
+mod 2 2 0 True (x, y, z)
+mod 2 2 0 True (x, y, z)
+mod 2 a*x + 1 2 True (x, y, z)
+mod a*x + 1 2 0 True (x, y, z)
+(x, y, z) x b [(0, 0), (0, 0), (1, 1), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] [(0, 0), (0, 0), (1, 1), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] True
+add x x 2*x True (x, y, z)
+add x x 2*x True (x, y, z)
+add x 2 x + 2 True (x, y, z)
+add 2 x x + 2 True (x, y, z)
+add x b*x + 1 (b + 1)*x + 1 True (x, y, z)
+add b*x + 1 x (b + 1)*x + 1 True (x, y, z)
+add x^2 - 2 x x^2 + x - 2 True (x, y, z)
+add x x^2 - 2 x^2 + x - 2 True (x, y, z)
+add x^2 - 2 2 x^2 True (x, y, z)
+add 2 x^2 - 2 x^2 True (x, y, z)
+add x^2 - 2 b*x + 1 x^2 + b*x - 1 True (x, y, z)
+add b*x + 1 x^2 - 2 x^2 + b*x - 1 True (x, y, z)
+add 2 x x + 2 True (x, y, z)
+add x 2 x + 2 True (x, y, z)
+add 2 2 4 True (x, y, z)
+add 2 2 4 True (x, y, z)
+add 2 b*x + 1 b*x + 3 True (x, y, z)
+add b*x + 1 2 b*x + 3 True (x, y, z)
+sub x x 0 True (x, y, z)
+sub x x 0 True (x, y, z)
+sub x 2 x - 2 True (x, y, z)
+sub 2 x -x + 2 True (x, y, z)
+sub x b*x + 1 (-b + 1)*x - 1 True (x, y, z)
+sub b*x + 1 x (b - 1)*x + 1 True (x, y, z)
+sub x^2 - 2 x x^2 - x - 2 True (x, y, z)
+sub x x^2 - 2 -x^2 + x + 2 True (x, y, z)
+sub x^2 - 2 2 x^2 - 4 True (x, y, z)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y, z)
+sub x^2 - 2 b*x + 1 x^2 + (-b)*x - 3 True (x, y, z)
+sub b*x + 1 x^2 - 2 -x^2 + b*x + 3 True (x, y, z)
+sub 2 x -x + 2 True (x, y, z)
+sub x 2 x - 2 True (x, y, z)
+sub 2 2 0 True (x, y, z)
+sub 2 2 0 True (x, y, z)
+sub 2 b*x + 1 (-b)*x + 1 True (x, y, z)
+sub b*x + 1 2 b*x - 1 True (x, y, z)
+mul x x x^2 True (x, y, z)
+mul x x x^2 True (x, y, z)
+mul x 2 2*x True (x, y, z)
+mul 2 x 2*x True (x, y, z)
+mul x b*x + 1 b*x^2 + x True (x, y, z)
+mul b*x + 1 x b*x^2 + x True (x, y, z)
+mul x^2 - 2 x x^3 - 2*x True (x, y, z)
+mul x x^2 - 2 x^3 - 2*x True (x, y, z)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y, z)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y, z)
+mul x^2 - 2 b*x + 1 b*x^3 + x^2 + (-2*b)*x - 2 True (x, y, z)
+mul b*x + 1 x^2 - 2 b*x^3 + x^2 + (-2*b)*x - 2 True (x, y, z)
+mul 2 x 2*x True (x, y, z)
+mul x 2 2*x True (x, y, z)
+mul 2 2 4 True (x, y, z)
+mul 2 2 4 True (x, y, z)
+mul 2 b*x + 1 (2*b)*x + 2 True (x, y, z)
+mul b*x + 1 2 (2*b)*x + 2 True (x, y, z)
+floordiv x x 1 True (x, y, z)
+floordiv x x TypeError
+floordiv x 2 1/2*x True (x, y, z)
+floordiv 2 x TypeError
+floordiv x b*x + 1 (1/3*b) True (x, y, z)
+floordiv b*x + 1 x TypeError
+floordiv x^2 - 2 x x True (x, y, z)
+floordiv x x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y, z)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 b*x + 1 (1/3*b)*x - 1/3 True (x, y, z)
+floordiv b*x + 1 x^2 - 2 TypeError
+floordiv 2 x 0 True (x, y, z)
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 1 True (x, y, z)
+floordiv 2 2 1 True (x,)
+floordiv 2 b*x + 1 0 True (x, y, z)
+floordiv b*x + 1 2 1/2*b*x + 1/2 True (x,)
+mod x x 0 True (x, y, z)
+mod x x 0 True (x, y, z)
+mod x 2 0 True (x, y, z)
+mod 2 x 2 True (x, y, z)
+mod x b*x + 1 (-1/3*b) True (x, y, z)
+mod b*x + 1 x 1 True (x, y, z)
+mod x^2 - 2 x -2 True (x, y, z)
+mod x x^2 - 2 x True (x, y, z)
+mod x^2 - 2 2 0 True (x, y, z)
+mod 2 x^2 - 2 2 True (x, y, z)
+mod x^2 - 2 b*x + 1 -5/3 True (x, y, z)
+mod b*x + 1 x^2 - 2 b*x + 1 True (x, y, z)
+mod 2 x 2 True (x, y, z)
+mod x 2 0 True (x, y, z)
+mod 2 2 0 True (x, y, z)
+mod 2 2 0 True (x, y, z)
+mod 2 b*x + 1 2 True (x, y, z)
+mod b*x + 1 2 0 True (x, y, z)
+(x, y, z) y a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2)] True
+add x y x + y True (x, y, z)
+add y x x + y True (x, y, z)
+add x 2 x + 2 True (x, y, z)
+add 2 x x + 2 True (x, y, z)
+add x a*y + 1 x + a*y + 1 True (x, y, z)
+add a*y + 1 x x + a*y + 1 True (x, y, z)
+add x^2 - 2 y x^2 + y - 2 True (x, y, z)
+add y x^2 - 2 x^2 + y - 2 True (x, y, z)
+add x^2 - 2 2 x^2 True (x, y, z)
+add 2 x^2 - 2 x^2 True (x, y, z)
+add x^2 - 2 a*y + 1 x^2 + a*y - 1 True (x, y, z)
+add a*y + 1 x^2 - 2 x^2 + a*y - 1 True (x, y, z)
+add 2 y y + 2 True (x, y, z)
+add y 2 y + 2 True (x, y, z)
+add 2 2 4 True (x, y, z)
+add 2 2 4 True (x, y, z)
+add 2 a*y + 1 a*y + 3 True (x, y, z)
+add a*y + 1 2 a*y + 3 True (x, y, z)
+sub x y x - y True (x, y, z)
+sub y x -x + y True (x, y, z)
+sub x 2 x - 2 True (x, y, z)
+sub 2 x -x + 2 True (x, y, z)
+sub x a*y + 1 x + (-a)*y - 1 True (x, y, z)
+sub a*y + 1 x -x + a*y + 1 True (x, y, z)
+sub x^2 - 2 y x^2 - y - 2 True (x, y, z)
+sub y x^2 - 2 -x^2 + y + 2 True (x, y, z)
+sub x^2 - 2 2 x^2 - 4 True (x, y, z)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y, z)
+sub x^2 - 2 a*y + 1 x^2 + (-a)*y - 3 True (x, y, z)
+sub a*y + 1 x^2 - 2 -x^2 + a*y + 3 True (x, y, z)
+sub 2 y -y + 2 True (x, y, z)
+sub y 2 y - 2 True (x, y, z)
+sub 2 2 0 True (x, y, z)
+sub 2 2 0 True (x, y, z)
+sub 2 a*y + 1 (-a)*y + 1 True (x, y, z)
+sub a*y + 1 2 a*y - 1 True (x, y, z)
+mul x y x*y True (x, y, z)
+mul y x x*y True (x, y, z)
+mul x 2 2*x True (x, y, z)
+mul 2 x 2*x True (x, y, z)
+mul x a*y + 1 a*x*y + x True (x, y, z)
+mul a*y + 1 x a*x*y + x True (x, y, z)
+mul x^2 - 2 y x^2*y - 2*y True (x, y, z)
+mul y x^2 - 2 x^2*y - 2*y True (x, y, z)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y, z)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y, z)
+mul x^2 - 2 a*y + 1 a*x^2*y + x^2 + (-2*a)*y - 2 True (x, y, z)
+mul a*y + 1 x^2 - 2 a*x^2*y + x^2 + (-2*a)*y - 2 True (x, y, z)
+mul 2 y 2*y True (x, y, z)
+mul y 2 2*y True (x, y, z)
+mul 2 2 4 True (x, y, z)
+mul 2 2 4 True (x, y, z)
+mul 2 a*y + 1 (2*a)*y + 2 True (x, y, z)
+mul a*y + 1 2 (2*a)*y + 2 True (x, y, z)
+floordiv x y 0 True (x, y, z)
+floordiv y x TypeError
+floordiv x 2 1/2*x True (x, y, z)
+floordiv 2 x TypeError
+floordiv x a*y + 1 0 True (x, y, z)
+floordiv a*y + 1 x TypeError
+floordiv x^2 - 2 y 0 True (x, y, z)
+floordiv y x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y, z)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*y + 1 0 True (x, y, z)
+floordiv a*y + 1 x^2 - 2 TypeError
+floordiv 2 y 0 True (x, y, z)
+floordiv y 2 1/2*y True (y,)
+floordiv 2 2 1 True (x, y, z)
+floordiv 2 2 1 True (y,)
+floordiv 2 a*y + 1 0 True (x, y, z)
+floordiv a*y + 1 2 1/2*a*y + 1/2 True (y,)
+mod x y x True (x, y, z)
+mod y x y True (x, y, z)
+mod x 2 0 True (x, y, z)
+mod 2 x 2 True (x, y, z)
+mod x a*y + 1 x True (x, y, z)
+mod a*y + 1 x a*y + 1 True (x, y, z)
+mod x^2 - 2 y x^2 - 2 True (x, y, z)
+mod y x^2 - 2 y True (x, y, z)
+mod x^2 - 2 2 0 True (x, y, z)
+mod 2 x^2 - 2 2 True (x, y, z)
+mod x^2 - 2 a*y + 1 x^2 - 2 True (x, y, z)
+mod a*y + 1 x^2 - 2 a*y + 1 True (x, y, z)
+mod 2 y 2 True (x, y, z)
+mod y 2 0 True (x, y, z)
+mod 2 2 0 True (x, y, z)
+mod 2 2 0 True (x, y, z)
+mod 2 a*y + 1 2 True (x, y, z)
+mod a*y + 1 2 0 True (x, y, z)
+(x, y, z) t a [] [] True
+add x t TypeError
+add t x TypeError
+add x 2 TypeError
+add 2 x TypeError
+add x a*t + 1 TypeError
+add a*t + 1 x TypeError
+add x^2 - 2 t TypeError
+add t x^2 - 2 TypeError
+add x^2 - 2 2 TypeError
+add 2 x^2 - 2 TypeError
+add x^2 - 2 a*t + 1 TypeError
+add a*t + 1 x^2 - 2 TypeError
+add 2 t TypeError
+add t 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 a*t + 1 TypeError
+add a*t + 1 2 TypeError
+sub x t TypeError
+sub t x TypeError
+sub x 2 TypeError
+sub 2 x TypeError
+sub x a*t + 1 TypeError
+sub a*t + 1 x TypeError
+sub x^2 - 2 t TypeError
+sub t x^2 - 2 TypeError
+sub x^2 - 2 2 TypeError
+sub 2 x^2 - 2 TypeError
+sub x^2 - 2 a*t + 1 TypeError
+sub a*t + 1 x^2 - 2 TypeError
+sub 2 t TypeError
+sub t 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 a*t + 1 TypeError
+sub a*t + 1 2 TypeError
+mul x t TypeError
+mul t x TypeError
+mul x 2 TypeError
+mul 2 x TypeError
+mul x a*t + 1 TypeError
+mul a*t + 1 x TypeError
+mul x^2 - 2 t TypeError
+mul t x^2 - 2 TypeError
+mul x^2 - 2 2 TypeError
+mul 2 x^2 - 2 TypeError
+mul x^2 - 2 a*t + 1 TypeError
+mul a*t + 1 x^2 - 2 TypeError
+mul 2 t TypeError
+mul t 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 a*t + 1 TypeError
+mul a*t + 1 2 TypeError
+floordiv x t TypeError
+floordiv t x TypeError
+floordiv x 2 TypeError
+floordiv 2 x TypeError
+floordiv x a*t + 1 TypeError
+floordiv a*t + 1 x TypeError
+floordiv x^2 - 2 t TypeError
+floordiv t x^2 - 2 TypeError
+floordiv x^2 - 2 2 TypeError
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*t + 1 TypeError
+floordiv a*t + 1 x^2 - 2 TypeError
+floordiv 2 t TypeError
+floordiv t 2 1/2*t True (t,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (t,)
+floordiv 2 a*t + 1 TypeError
+floordiv a*t + 1 2 1/2*a*t + 1/2 True (t,)
+mod x t TypeError
+mod t x TypeError
+mod x 2 TypeError
+mod 2 x TypeError
+mod x a*t + 1 TypeError
+mod a*t + 1 x TypeError
+mod x^2 - 2 t TypeError
+mod t x^2 - 2 TypeError
+mod x^2 - 2 2 TypeError
+mod 2 x^2 - 2 TypeError
+mod x^2 - 2 a*t + 1 TypeError
+mod a*t + 1 x^2 - 2 TypeError
+mod 2 t TypeError
+mod t 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 a*t + 1 TypeError
+mod a*t + 1 2 TypeError
+(u, v) x a [] [] True
+add u x TypeError
+add x u TypeError
+add u 2 TypeError
+add 2 u TypeError
+add u a*x + 1 TypeError
+add a*x + 1 u TypeError
+add u^2 - 2 x TypeError
+add x u^2 - 2 TypeError
+add u^2 - 2 2 TypeError
+add 2 u^2 - 2 TypeError
+add u^2 - 2 a*x + 1 TypeError
+add a*x + 1 u^2 - 2 TypeError
+add 2 x TypeError
+add x 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 a*x + 1 TypeError
+add a*x + 1 2 TypeError
+sub u x TypeError
+sub x u TypeError
+sub u 2 TypeError
+sub 2 u TypeError
+sub u a*x + 1 TypeError
+sub a*x + 1 u TypeError
+sub u^2 - 2 x TypeError
+sub x u^2 - 2 TypeError
+sub u^2 - 2 2 TypeError
+sub 2 u^2 - 2 TypeError
+sub u^2 - 2 a*x + 1 TypeError
+sub a*x + 1 u^2 - 2 TypeError
+sub 2 x TypeError
+sub x 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 a*x + 1 TypeError
+sub a*x + 1 2 TypeError
+mul u x TypeError
+mul x u TypeError
+mul u 2 TypeError
+mul 2 u TypeError
+mul u a*x + 1 TypeError
+mul a*x + 1 u TypeError
+mul u^2 - 2 x TypeError
+mul x u^2 - 2 TypeError
+mul u^2 - 2 2 TypeError
+mul 2 u^2 - 2 TypeError
+mul u^2 - 2 a*x + 1 TypeError
+mul a*x + 1 u^2 - 2 TypeError
+mul 2 x TypeError
+mul x 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 a*x + 1 TypeError
+mul a*x + 1 2 TypeError
+floordiv u x TypeError
+floordiv x u TypeError
+floordiv u 2 TypeError
+floordiv 2 u TypeError
+floordiv u a*x + 1 TypeError
+floordiv a*x + 1 u TypeError
+floordiv u^2 - 2 x TypeError
+floordiv x u^2 - 2 TypeError
+floordiv u^2 - 2 2 TypeError
+floordiv 2 u^2 - 2 TypeError
+floordiv u^2 - 2 a*x + 1 TypeError
+floordiv a*x + 1 u^2 - 2 TypeError
+floordiv 2 x TypeError
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (x,)
+floordiv 2 a*x + 1 TypeError
+floordiv a*x + 1 2 1/2*a*x + 1/2 True (x,)
+mod u x TypeError
+mod x u TypeError
+mod u 2 TypeError
+mod 2 u TypeError
+mod u a*x + 1 TypeError
+mod a*x + 1 u TypeError
+mod u^2 - 2 x TypeError
+mod x u^2 - 2 TypeError
+mod u^2 - 2 2 TypeError
+mod 2 u^2 - 2 TypeError
+mod u^2 - 2 a*x + 1 TypeError
+mod a*x + 1 u^2 - 2 TypeError
+mod 2 x TypeError
+mod x 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 a*x + 1 TypeError
+mod a*x + 1 2 TypeError
+(u, v) x b [] [] True
+add u x TypeError
+add x u TypeError
+add u 2 TypeError
+add 2 u TypeError
+add u b*x + 1 TypeError
+add b*x + 1 u TypeError
+add u^2 - 2 x TypeError
+add x u^2 - 2 TypeError
+add u^2 - 2 2 TypeError
+add 2 u^2 - 2 TypeError
+add u^2 - 2 b*x + 1 TypeError
+add b*x + 1 u^2 - 2 TypeError
+add 2 x TypeError
+add x 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 b*x + 1 TypeError
+add b*x + 1 2 TypeError
+sub u x TypeError
+sub x u TypeError
+sub u 2 TypeError
+sub 2 u TypeError
+sub u b*x + 1 TypeError
+sub b*x + 1 u TypeError
+sub u^2 - 2 x TypeError
+sub x u^2 - 2 TypeError
+sub u^2 - 2 2 TypeError
+sub 2 u^2 - 2 TypeError
+sub u^2 - 2 b*x + 1 TypeError
+sub b*x + 1 u^2 - 2 TypeError
+sub 2 x TypeError
+sub x 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 b*x + 1 TypeError
+sub b*x + 1 2 TypeError
+mul u x TypeError
+mul x u TypeError
+mul u 2 TypeError
+mul 2 u TypeError
+mul u b*x + 1 TypeError
+mul b*x + 1 u TypeError
+mul u^2 - 2 x TypeError
+mul x u^2 - 2 TypeError
+mul u^2 - 2 2 TypeError
+mul 2 u^2 - 2 TypeError
+mul u^2 - 2 b*x + 1 TypeError
+mul b*x + 1 u^2 - 2 TypeError
+mul 2 x TypeError
+mul x 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 b*x + 1 TypeError
+mul b*x + 1 2 TypeError
+floordiv u x TypeError
+floordiv x u TypeError
+floordiv u 2 TypeError
+floordiv 2 u TypeError
+floordiv u b*x + 1 TypeError
+floordiv b*x + 1 u TypeError
+floordiv u^2 - 2 x TypeError
+floordiv x u^2 - 2 TypeError
+floordiv u^2 - 2 2 TypeError
+floordiv 2 u^2 - 2 TypeError
+floordiv u^2 - 2 b*x + 1 TypeError
+floordiv b*x + 1 u^2 - 2 TypeError
+floordiv 2 x TypeError
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (x,)
+floordiv 2 b*x + 1 TypeError
+floordiv b*x + 1 2 1/2*b*x + 1/2 True (x,)
+mod u x TypeError
+mod x u TypeError
+mod u 2 TypeError
+mod 2 u TypeError
+mod u b*x + 1 TypeError
+mod b*x + 1 u TypeError
+mod u^2 - 2 x TypeError
+mod x u^2 - 2 TypeError
+mod u^2 - 2 2 TypeError
+mod 2 u^2 - 2 TypeError
+mod u^2 - 2 b*x + 1 TypeError
+mod b*x + 1 u^2 - 2 TypeError
+mod 2 x TypeError
+mod x 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 b*x + 1 TypeError
+mod b*x + 1 2 TypeError
+(u, v) y a [] [] True
+add u y TypeError
+add y u TypeError
+add u 2 TypeError
+add 2 u TypeError
+add u a*y + 1 TypeError
+add a*y + 1 u TypeError
+add u^2 - 2 y TypeError
+add y u^2 - 2 TypeError
+add u^2 - 2 2 TypeError
+add 2 u^2 - 2 TypeError
+add u^2 - 2 a*y + 1 TypeError
+add a*y + 1 u^2 - 2 TypeError
+add 2 y TypeError
+add y 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 a*y + 1 TypeError
+add a*y + 1 2 TypeError
+sub u y TypeError
+sub y u TypeError
+sub u 2 TypeError
+sub 2 u TypeError
+sub u a*y + 1 TypeError
+sub a*y + 1 u TypeError
+sub u^2 - 2 y TypeError
+sub y u^2 - 2 TypeError
+sub u^2 - 2 2 TypeError
+sub 2 u^2 - 2 TypeError
+sub u^2 - 2 a*y + 1 TypeError
+sub a*y + 1 u^2 - 2 TypeError
+sub 2 y TypeError
+sub y 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 a*y + 1 TypeError
+sub a*y + 1 2 TypeError
+mul u y TypeError
+mul y u TypeError
+mul u 2 TypeError
+mul 2 u TypeError
+mul u a*y + 1 TypeError
+mul a*y + 1 u TypeError
+mul u^2 - 2 y TypeError
+mul y u^2 - 2 TypeError
+mul u^2 - 2 2 TypeError
+mul 2 u^2 - 2 TypeError
+mul u^2 - 2 a*y + 1 TypeError
+mul a*y + 1 u^2 - 2 TypeError
+mul 2 y TypeError
+mul y 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 a*y + 1 TypeError
+mul a*y + 1 2 TypeError
+floordiv u y TypeError
+floordiv y u TypeError
+floordiv u 2 TypeError
+floordiv 2 u TypeError
+floordiv u a*y + 1 TypeError
+floordiv a*y + 1 u TypeError
+floordiv u^2 - 2 y TypeError
+floordiv y u^2 - 2 TypeError
+floordiv u^2 - 2 2 TypeError
+floordiv 2 u^2 - 2 TypeError
+floordiv u^2 - 2 a*y + 1 TypeError
+floordiv a*y + 1 u^2 - 2 TypeError
+floordiv 2 y TypeError
+floordiv y 2 1/2*y True (y,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (y,)
+floordiv 2 a*y + 1 TypeError
+floordiv a*y + 1 2 1/2*a*y + 1/2 True (y,)
+mod u y TypeError
+mod y u TypeError
+mod u 2 TypeError
+mod 2 u TypeError
+mod u a*y + 1 TypeError
+mod a*y + 1 u TypeError
+mod u^2 - 2 y TypeError
+mod y u^2 - 2 TypeError
+mod u^2 - 2 2 TypeError
+mod 2 u^2 - 2 TypeError
+mod u^2 - 2 a*y + 1 TypeError
+mod a*y + 1 u^2 - 2 TypeError
+mod 2 y TypeError
+mod y 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 a*y + 1 TypeError
+mod a*y + 1 2 TypeError
+(u, v) t a [] [] True
+add u t TypeError
+add t u TypeError
+add u 2 TypeError
+add 2 u TypeError
+add u a*t + 1 TypeError
+add a*t + 1 u TypeError
+add u^2 - 2 t TypeError
+add t u^2 - 2 TypeError
+add u^2 - 2 2 TypeError
+add 2 u^2 - 2 TypeError
+add u^2 - 2 a*t + 1 TypeError
+add a*t + 1 u^2 - 2 TypeError
+add 2 t TypeError
+add t 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 a*t + 1 TypeError
+add a*t + 1 2 TypeError
+sub u t TypeError
+sub t u TypeError
+sub u 2 TypeError
+sub 2 u TypeError
+sub u a*t + 1 TypeError
+sub a*t + 1 u TypeError
+sub u^2 - 2 t TypeError
+sub t u^2 - 2 TypeError
+sub u^2 - 2 2 TypeError
+sub 2 u^2 - 2 TypeError
+sub u^2 - 2 a*t + 1 TypeError
+sub a*t + 1 u^2 - 2 TypeError
+sub 2 t TypeError
+sub t 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 a*t + 1 TypeError
+sub a*t + 1 2 TypeError
+mul u t TypeError
+mul t u TypeError
+mul u 2 TypeError
+mul 2 u TypeError
+mul u a*t + 1 TypeError
+mul a*t + 1 u TypeError
+mul u^2 - 2 t TypeError
+mul t u^2 - 2 TypeError
+mul u^2 - 2 2 TypeError
+mul 2 u^2 - 2 TypeError
+mul u^2 - 2 a*t + 1 TypeError
+mul a*t + 1 u^2 - 2 TypeError
+mul 2 t TypeError
+mul t 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 a*t + 1 TypeError
+mul a*t + 1 2 TypeError
+floordiv u t TypeError
+floordiv t u TypeError
+floordiv u 2 TypeError
+floordiv 2 u TypeError
+floordiv u a*t + 1 TypeError
+floordiv a*t + 1 u TypeError
+floordiv u^2 - 2 t TypeError
+floordiv t u^2 - 2 TypeError
+floordiv u^2 - 2 2 TypeError
+floordiv 2 u^2 - 2 TypeError
+floordiv u^2 - 2 a*t + 1 TypeError
+floordiv a*t + 1 u^2 - 2 TypeError
+floordiv 2 t TypeError
+floordiv t 2 1/2*t True (t,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (t,)
+floordiv 2 a*t + 1 TypeError
+floordiv a*t + 1 2 1/2*a*t + 1/2 True (t,)
+mod u t TypeError
+mod t u TypeError
+mod u 2 TypeError
+mod 2 u TypeError
+mod u a*t + 1 TypeError
+mod a*t + 1 u TypeError
+mod u^2 - 2 t TypeError
+mod t u^2 - 2 TypeError
+mod u^2 - 2 2 TypeError
+mod 2 u^2 - 2 TypeError
+mod u^2 - 2 a*t + 1 TypeError
+mod a*t + 1 u^2 - 2 TypeError
+mod 2 t TypeError
+mod t 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 a*t + 1 TypeError
+mod a*t + 1 2 TypeError
+(x, y) x a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (x, x), (-x, -x), (x^2 - 2, x^2 - 2), (x^2 - 2, x^2 - 2), (2*x + 1, 2*x + 1)] True
+add x x 2*x True (x, y)
+add x x 2*x True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 x x + 2 True (x, y)
+add x a*x + 1 (a + 1)*x + 1 True (x, y)
+add a*x + 1 x (a + 1)*x + 1 True (x, y)
+add x^2 - 2 x x^2 + x - 2 True (x, y)
+add x x^2 - 2 x^2 + x - 2 True (x, y)
+add x^2 - 2 2 x^2 True (x, y)
+add 2 x^2 - 2 x^2 True (x, y)
+add x^2 - 2 a*x + 1 x^2 + a*x - 1 True (x, y)
+add a*x + 1 x^2 - 2 x^2 + a*x - 1 True (x, y)
+add 2 x x + 2 True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 2 4 True (x, y)
+add 2 2 4 True (x, y)
+add 2 a*x + 1 a*x + 3 True (x, y)
+add a*x + 1 2 a*x + 3 True (x, y)
+sub x x 0 True (x, y)
+sub x x 0 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x a*x + 1 (-a + 1)*x - 1 True (x, y)
+sub a*x + 1 x (a - 1)*x + 1 True (x, y)
+sub x^2 - 2 x x^2 - x - 2 True (x, y)
+sub x x^2 - 2 -x^2 + x + 2 True (x, y)
+sub x^2 - 2 2 x^2 - 4 True (x, y)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y)
+sub x^2 - 2 a*x + 1 x^2 + (-a)*x - 3 True (x, y)
+sub a*x + 1 x^2 - 2 -x^2 + a*x + 3 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 a*x + 1 (-a)*x + 1 True (x, y)
+sub a*x + 1 2 a*x - 1 True (x, y)
+mul x x x^2 True (x, y)
+mul x x x^2 True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 x 2*x True (x, y)
+mul x a*x + 1 a*x^2 + x True (x, y)
+mul a*x + 1 x a*x^2 + x True (x, y)
+mul x^2 - 2 x x^3 - 2*x True (x, y)
+mul x x^2 - 2 x^3 - 2*x True (x, y)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y)
+mul x^2 - 2 a*x + 1 a*x^3 + x^2 + (-2*a)*x - 2 True (x, y)
+mul a*x + 1 x^2 - 2 a*x^3 + x^2 + (-2*a)*x - 2 True (x, y)
+mul 2 x 2*x True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 a*x + 1 (2*a)*x + 2 True (x, y)
+mul a*x + 1 2 (2*a)*x + 2 True (x, y)
+floordiv x x 1 True (x, y)
+floordiv x x TypeError
+floordiv x 2 1/2*x True (x, y)
+floordiv 2 x TypeError
+floordiv x a*x + 1 (1/2*a) True (x, y)
+floordiv a*x + 1 x TypeError
+floordiv x^2 - 2 x x True (x, y)
+floordiv x x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*x + 1 (1/2*a)*x - 1/2 True (x, y)
+floordiv a*x + 1 x^2 - 2 TypeError
+floordiv 2 x 0 True (x, y)
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 1 True (x, y)
+floordiv 2 2 1 True (x,)
+floordiv 2 a*x + 1 0 True (x, y)
+floordiv a*x + 1 2 1/2*a*x + 1/2 True (x,)
+mod x x 0 True (x, y)
+mod x x 0 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 x 2 True (x, y)
+mod x a*x + 1 (-1/2*a) True (x, y)
+mod a*x + 1 x 1 True (x, y)
+mod x^2 - 2 x -2 True (x, y)
+mod x x^2 - 2 x True (x, y)
+mod x^2 - 2 2 0 True (x, y)
+mod 2 x^2 - 2 2 True (x, y)
+mod x^2 - 2 a*x + 1 -3/2 True (x, y)
+mod a*x + 1 x^2 - 2 a*x + 1 True (x, y)
+mod 2 x 2 True (x, y)
+mod x 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 a*x + 1 2 True (x, y)
+mod a*x + 1 2 0 True (x, y)
+(x, y) x b [] [] True
+add x x TypeError
+add x x TypeError
+add x 2 TypeError
+add 2 x TypeError
+add x b*x + 1 TypeError
+add b*x + 1 x TypeError
+add x^2 - 2 x TypeError
+add x x^2 - 2 TypeError
+add x^2 - 2 2 TypeError
+add 2 x^2 - 2 TypeError
+add x^2 - 2 b*x + 1 TypeError
+add b*x + 1 x^2 - 2 TypeError
+add 2 x TypeError
+add x 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 b*x + 1 TypeError
+add b*x + 1 2 TypeError
+sub x x TypeError
+sub x x TypeError
+sub x 2 TypeError
+sub 2 x TypeError
+sub x b*x + 1 TypeError
+sub b*x + 1 x TypeError
+sub x^2 - 2 x TypeError
+sub x x^2 - 2 TypeError
+sub x^2 - 2 2 TypeError
+sub 2 x^2 - 2 TypeError
+sub x^2 - 2 b*x + 1 TypeError
+sub b*x + 1 x^2 - 2 TypeError
+sub 2 x TypeError
+sub x 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 b*x + 1 TypeError
+sub b*x + 1 2 TypeError
+mul x x TypeError
+mul x x TypeError
+mul x 2 TypeError
+mul 2 x TypeError
+mul x b*x + 1 TypeError
+mul b*x + 1 x TypeError
+mul x^2 - 2 x TypeError
+mul x x^2 - 2 TypeError
+mul x^2 - 2 2 TypeError
+mul 2 x^2 - 2 TypeError
+mul x^2 - 2 b*x + 1 TypeError
+mul b*x + 1 x^2 - 2 TypeError
+mul 2 x TypeError
+mul x 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 b*x + 1 TypeError
+mul b*x + 1 2 TypeError
+floordiv x x TypeError
+floordiv x x TypeError
+floordiv x 2 TypeError
+floordiv 2 x TypeError
+floordiv x b*x + 1 TypeError
+floordiv b*x + 1 x TypeError
+floordiv x^2 - 2 x TypeError
+floordiv x x^2 - 2 TypeError
+floordiv x^2 - 2 2 TypeError
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 b*x + 1 TypeError
+floordiv b*x + 1 x^2 - 2 TypeError
+floordiv 2 x TypeError
+floordiv x 2 1/2*x True (x,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (x,)
+floordiv 2 b*x + 1 TypeError
+floordiv b*x + 1 2 1/2*b*x + 1/2 True (x,)
+mod x x TypeError
+mod x x TypeError
+mod x 2 TypeError
+mod 2 x TypeError
+mod x b*x + 1 TypeError
+mod b*x + 1 x TypeError
+mod x^2 - 2 x TypeError
+mod x x^2 - 2 TypeError
+mod x^2 - 2 2 TypeError
+mod 2 x^2 - 2 TypeError
+mod x^2 - 2 b*x + 1 TypeError
+mod b*x + 1 x^2 - 2 TypeError
+mod 2 x TypeError
+mod x 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 b*x + 1 TypeError
+mod b*x + 1 2 TypeError
+(x, y) y a [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2)] [(0, 0), (0, 0), (1, 1), (2, 2), (2, 2), (y, y), (y^2 - 2, y^2 - 2), (y^2 - 2, y^2 - 2)] True
+add x y x + y True (x, y)
+add y x x + y True (x, y)
+add x 2 x + 2 True (x, y)
+add 2 x x + 2 True (x, y)
+add x a*y + 1 x + a*y + 1 True (x, y)
+add a*y + 1 x x + a*y + 1 True (x, y)
+add x^2 - 2 y x^2 + y - 2 True (x, y)
+add y x^2 - 2 x^2 + y - 2 True (x, y)
+add x^2 - 2 2 x^2 True (x, y)
+add 2 x^2 - 2 x^2 True (x, y)
+add x^2 - 2 a*y + 1 x^2 + a*y - 1 True (x, y)
+add a*y + 1 x^2 - 2 x^2 + a*y - 1 True (x, y)
+add 2 y y + 2 True (x, y)
+add y 2 y + 2 True (x, y)
+add 2 2 4 True (x, y)
+add 2 2 4 True (x, y)
+add 2 a*y + 1 a*y + 3 True (x, y)
+add a*y + 1 2 a*y + 3 True (x, y)
+sub x y x - y True (x, y)
+sub y x -x + y True (x, y)
+sub x 2 x - 2 True (x, y)
+sub 2 x -x + 2 True (x, y)
+sub x a*y + 1 x + (-a)*y - 1 True (x, y)
+sub a*y + 1 x -x + a*y + 1 True (x, y)
+sub x^2 - 2 y x^2 - y - 2 True (x, y)
+sub y x^2 - 2 -x^2 + y + 2 True (x, y)
+sub x^2 - 2 2 x^2 - 4 True (x, y)
+sub 2 x^2 - 2 -x^2 + 4 True (x, y)
+sub x^2 - 2 a*y + 1 x^2 + (-a)*y - 3 True (x, y)
+sub a*y + 1 x^2 - 2 -x^2 + a*y + 3 True (x, y)
+sub 2 y -y + 2 True (x, y)
+sub y 2 y - 2 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 2 0 True (x, y)
+sub 2 a*y + 1 (-a)*y + 1 True (x, y)
+sub a*y + 1 2 a*y - 1 True (x, y)
+mul x y x*y True (x, y)
+mul y x x*y True (x, y)
+mul x 2 2*x True (x, y)
+mul 2 x 2*x True (x, y)
+mul x a*y + 1 a*x*y + x True (x, y)
+mul a*y + 1 x a*x*y + x True (x, y)
+mul x^2 - 2 y x^2*y - 2*y True (x, y)
+mul y x^2 - 2 x^2*y - 2*y True (x, y)
+mul x^2 - 2 2 2*x^2 - 4 True (x, y)
+mul 2 x^2 - 2 2*x^2 - 4 True (x, y)
+mul x^2 - 2 a*y + 1 a*x^2*y + x^2 + (-2*a)*y - 2 True (x, y)
+mul a*y + 1 x^2 - 2 a*x^2*y + x^2 + (-2*a)*y - 2 True (x, y)
+mul 2 y 2*y True (x, y)
+mul y 2 2*y True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 2 4 True (x, y)
+mul 2 a*y + 1 (2*a)*y + 2 True (x, y)
+mul a*y + 1 2 (2*a)*y + 2 True (x, y)
+floordiv x y 0 True (x, y)
+floordiv y x TypeError
+floordiv x 2 1/2*x True (x, y)
+floordiv 2 x TypeError
+floordiv x a*y + 1 0 True (x, y)
+floordiv a*y + 1 x TypeError
+floordiv x^2 - 2 y 0 True (x, y)
+floordiv y x^2 - 2 TypeError
+floordiv x^2 - 2 2 1/2*x^2 - 1 True (x, y)
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*y + 1 0 True (x, y)
+floordiv a*y + 1 x^2 - 2 TypeError
+floordiv 2 y 0 True (x, y)
+floordiv y 2 1/2*y True (y,)
+floordiv 2 2 1 True (x, y)
+floordiv 2 2 1 True (y,)
+floordiv 2 a*y + 1 0 True (x, y)
+floordiv a*y + 1 2 1/2*a*y + 1/2 True (y,)
+mod x y x True (x, y)
+mod y x y True (x, y)
+mod x 2 0 True (x, y)
+mod 2 x 2 True (x, y)
+mod x a*y + 1 x True (x, y)
+mod a*y + 1 x a*y + 1 True (x, y)
+mod x^2 - 2 y x^2 - 2 True (x, y)
+mod y x^2 - 2 y True (x, y)
+mod x^2 - 2 2 0 True (x, y)
+mod 2 x^2 - 2 2 True (x, y)
+mod x^2 - 2 a*y + 1 x^2 - 2 True (x, y)
+mod a*y + 1 x^2 - 2 a*y + 1 True (x, y)
+mod 2 y 2 True (x, y)
+mod y 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 2 0 True (x, y)
+mod 2 a*y + 1 2 True (x, y)
+mod a*y + 1 2 0 True (x, y)
+(x, y) t a [] [] True
+add x t TypeError
+add t x TypeError
+add x 2 TypeError
+add 2 x TypeError
+add x a*t + 1 TypeError
+add a*t + 1 x TypeError
+add x^2 - 2 t TypeError
+add t x^2 - 2 TypeError
+add x^2 - 2 2 TypeError
+add 2 x^2 - 2 TypeError
+add x^2 - 2 a*t + 1 TypeError
+add a*t + 1 x^2 - 2 TypeError
+add 2 t TypeError
+add t 2 TypeError
+add 2 2 TypeError
+add 2 2 TypeError
+add 2 a*t + 1 TypeError
+add a*t + 1 2 TypeError
+sub x t TypeError
+sub t x TypeError
+sub x 2 TypeError
+sub 2 x TypeError
+sub x a*t + 1 TypeError
+sub a*t + 1 x TypeError
+sub x^2 - 2 t TypeError
+sub t x^2 - 2 TypeError
+sub x^2 - 2 2 TypeError
+sub 2 x^2 - 2 TypeError
+sub x^2 - 2 a*t + 1 TypeError
+sub a*t + 1 x^2 - 2 TypeError
+sub 2 t TypeError
+sub t 2 TypeError
+sub 2 2 TypeError
+sub 2 2 TypeError
+sub 2 a*t + 1 TypeError
+sub a*t + 1 2 TypeError
+mul x t TypeError
+mul t x TypeError
+mul x 2 TypeError
+mul 2 x TypeError
+mul x a*t + 1 TypeError
+mul a*t + 1 x TypeError
+mul x^2 - 2 t TypeError
+mul t x^2 - 2 TypeError
+mul x^2 - 2 2 TypeError
+mul 2 x^2 - 2 TypeError
+mul x^2 - 2 a*t + 1 TypeError
+mul a*t + 1 x^2 - 2 TypeError
+mul 2 t TypeError
+mul t 2 TypeError
+mul 2 2 TypeError
+mul 2 2 TypeError
+mul 2 a*t + 1 TypeError
+mul a*t + 1 2 TypeError
+floordiv x t TypeError
+floordiv t x TypeError
+floordiv x 2 TypeError
+floordiv 2 x TypeError
+floordiv x a*t + 1 TypeError
+floordiv a*t + 1 x TypeError
+floordiv x^2 - 2 t TypeError
+floordiv t x^2 - 2 TypeError
+floordiv x^2 - 2 2 TypeError
+floordiv 2 x^2 - 2 TypeError
+floordiv x^2 - 2 a*t + 1 TypeError
+floordiv a*t + 1 x^2 - 2 TypeError
+floordiv 2 t TypeError
+floordiv t 2 1/2*t True (t,)
+floordiv 2 2 TypeError
+floordiv 2 2 1 True (t,)
+floordiv 2 a*t + 1 TypeError
+floordiv a*t + 1 2 1/2*a*t + 1/2 True (t,)
+mod x t TypeError
+mod t x TypeError
+mod x 2 TypeError
+mod 2 x TypeError
+mod x a*t + 1 TypeError
+mod a*t + 1 x TypeError
+mod x^2 - 2 t TypeError
+mod t x^2 - 2 TypeError
+mod x^2 - 2 2 TypeError
+mod 2 x^2 - 2 TypeError
+mod x^2 - 2 a*t + 1 TypeError
+mod a*t + 1 x^2 - 2 TypeError
+mod 2 t TypeError
+mod t 2 TypeError
+mod 2 2 TypeError
+mod 2 2 TypeError
+mod 2 a*t + 1 TypeError
+mod a*t + 1 2 TypeError
+True True True

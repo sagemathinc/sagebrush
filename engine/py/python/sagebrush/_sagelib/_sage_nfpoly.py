@@ -607,6 +607,8 @@ class Polynomial_nf:
             if b._ring is R or b._ring == R:
                 return b
             raise TypeError("unsupported operand parent(s) for polynomials: '%r' and '%r'" % (R, b._ring))
+        if type(b).__name__ == "MPolynomial":
+            return None  # (it decides, in its own variables: K(b) reads a constant as a number)
         from _sage_poly import Polynomial
         if isinstance(b, Polynomial):
             if b.degree() > 0 and b.variable_name() != R._name:
@@ -740,6 +742,8 @@ class Polynomial_nf:
         import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
             b = self._ring._base(b)
+        elif type(b).__name__ == "MPolynomial" and b.is_constant():
+            b = self._ring._base(b.constant_coefficient())  # (so is a constant polynomial in several variables; others are refused)
         if self._coerce(b) is None:
             return NotImplemented
         return self.quo_rem(b)[0]

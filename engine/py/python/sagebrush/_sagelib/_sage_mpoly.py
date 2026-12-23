@@ -1725,9 +1725,15 @@ class MPolynomial:
     def _over_qq(self, o):
         """(self, o) in a common ring over a larger base, for a ZZ polynomial
         and a rational scalar (x + 1/2 is in QQ[x, y], as in Sage) or a
-        polynomial over a larger base; None otherwise."""
+        polynomial over a larger base; None otherwise. A polynomial of K[x]
+        for a number field K meets ZZ[x, y] and QQ[x, y] in K[x, y]."""
         R = self._ring
-        if R._base is not _sa().ZZ or type(o).__name__ in ("Series", "Polynomial_nf"):
+        if type(o).__name__ == "Polynomial_nf":
+            if R._base not in (_sa().ZZ, _sa().QQ) or o._ring._name not in R._names:
+                return None
+            S = R.change_ring(o._ring._base)
+            return S(self), S(o)
+        if R._base is not _sa().ZZ or type(o).__name__ == "Series":
             return None
         try:
             if isinstance(o, MPolynomial):
@@ -1851,6 +1857,8 @@ class MPolynomial:
             return NotImplemented
         if not o2._d:
             raise ZeroDivisionError("rational division by zero")
+        if not o2.is_constant():  # (a polynomial in one of the variables: a KeyError)
+            return R.fraction_field()(self, o2)
         dom = R._dom
         c = o2._d[(0,) * R._n]
         if R._base is _sa().ZZ:
@@ -1867,19 +1875,33 @@ class MPolynomial:
             return NotImplemented
         return self._ring.fraction_field()(self._ring(o), self)
 
+    def _nf_pair(self, o):
+        """(self, o) in their common ring for o in K[x], K a number field,
+        and None if there is none or o is something else."""
+        if type(o).__name__ != "Polynomial_nf":
+            return None
+        c = self._coerce(o)
+        return self._over_qq(o) if c is None else (self, c)
+
     def __floordiv__(self, o):
-        o = self._coerce(o)
+        o0, o = o, self._coerce(o)
         if o is None:
-            return NotImplemented
+            p = self._nf_pair(o0)
+            return p[0] // p[1] if p is not None else NotImplemented
         q, r = self.quo_rem(o)
         return q
+
+    def __rmod__(self, o):
+        p = self._nf_pair(o)
+        return p[1] % p[0] if p is not None else NotImplemented
 
     def __mod__(self, o):
         if isinstance(o, MPolynomialIdeal):
             return o.reduce(self)
-        o = self._coerce(o)
+        o0, o = o, self._coerce(o)
         if o is None:
-            return NotImplemented
+            p = self._nf_pair(o0)
+            return p[0] % p[1] if p is not None else NotImplemented
         return self.quo_rem(o)[1]
 
     def quo_rem(self, g):
@@ -1921,6 +1943,9 @@ class MPolynomial:
             return o == self
         o2 = self._coerce(o)
         if o2 is None:
+            p = self._nf_pair(o)
+            if p is not None:
+                return p[0] == p[1]
             return NotImplemented if not isinstance(o, (int, _F)) else False
         if self._fast(o2):
             r = _engine_op(self._ring, "eq", self, o2)
