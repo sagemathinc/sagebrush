@@ -977,12 +977,13 @@ def _vector_pushout(R, S):
         if base is None:
             return None
         P = base[A.variable_name()]
-        if isinstance(R, _FractionField) or isinstance(S, _FractionField):
-            if not hasattr(P, "fraction_field"):
-                raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
+        if not (isinstance(R, _FractionField) or isinstance(S, _FractionField)):
+            return P
+        if hasattr(P, "fraction_field"):
             return P.fraction_field()
-        return P
-    a, b = _ring_class(R), _ring_class(S)
+        a = b = None  # (P has no fraction field yet)
+    else:
+        a, b = _ring_class(R), _ring_class(S)
     if a is None or b is None:
         raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
     if a == "ZZ":
