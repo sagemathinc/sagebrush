@@ -3182,7 +3182,7 @@ async function overtakenThree() {
       check(ok, `${what("edited after")}: its text once, on all: ` + J([last, (await serverOps(d.a)).all.slice(-10).map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4)])]));
     } finally { await d.end(); }
   }
-  for (const how of ["the log an op at a time", "a large folder"]) {
+  for (const how of ["the log an op at a time", "a large folder", "a rename of A's still to go"]) {
     // (C, away as B emptied its Trash, writes the file and connects before A: its text comes back as a copy, and A, which has
     // the text it was made from, doesn't bring that one back too, however the log comes)
     const d = await start(), chunk = W.D11.chunk;
@@ -3201,7 +3201,8 @@ async function overtakenThree() {
           };
         }
       }
-      const ca = viewClient(d.a, how === "a large folder" ? {} : { WebSocket: ByOne });
+      if (how.startsWith("a rename")) await d.a.rename("/d/f.txt", "/d/latest.txt");
+      const ca = viewClient(d.a, how === "the log an op at a time" ? { WebSocket: ByOne } : {});
       d.on.set(d.a, ca);
       check(await until(() => settled(d.a, ca), 20_000), `${what("written after")}, ${how}: A up`);
       const last = [];
@@ -3268,29 +3269,30 @@ async function overtakenThree() {
       check(ok, `${what(name)}: the same on all: ` + J([want, last, (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
     } finally { await d.end(); }
   }
-  {
+  for (const size of ["by itself", "in a large folder"]) {
     // (a notebook: B's deletion and C's making it again come in one read, and A has cells nobody else does)
-    const d = await start();
+    const d = await start(), chunk = W.D11.chunk, nb = size === "by itself" ? "/n.ipynb" : "/d/n.ipynb", top = size === "by itself" ? nb : "/d";
     try {
-      await d.a.create("/n.ipynb");
-      for (const w of [d.b, d.c]) await until(async () => { await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq }); await sleep(100); return w.stat("/n.ipynb"); }, 15_000);
+      await d.a.create(nb);
+      for (const w of [d.b, d.c]) await until(async () => { await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq }); await sleep(100); return w.stat(nb); }, 15_000);
       for (const w of [d.a, d.b, d.c]) await d.down(w);
       await account();
-      await d.a.write("/n.ipynb", { ...(await d.a.read("/n.ipynb")).content, cells: [{ id: "c1", cell_type: "code", source: "only here", metadata: {}, outputs: [], execution_count: null }] });
+      if (size !== "by itself") W.D11.chunk = 1;
+      await d.a.write(nb, { ...(await d.a.read(nb)).content, cells: [{ id: "c1", cell_type: "code", source: "only here", metadata: {}, outputs: [], execution_count: null }] });
       await d.up(d.a);
       await d.down(d.a);
       await d.up(d.b);
-      await d.b.remove("/n.ipynb");
+      await d.b.remove(top);
       await d.b.emptyTrash();
       await until(async () => (await serverOps(d.b)).mine.some((o) => o.op === "forget"), 10_000);
       await d.down(d.b);
       await d.up(d.c);
-      const again = await until(async () => (await serverOps(d.c)).all.some((o, i, l) => (o.op === "adopt" || o.op === "create") && o.path === "/n.ipynb" && l.slice(0, i).some((x) => x.op === "forget")), 10_000);
+      const again = await until(async () => (await serverOps(d.c)).all.some((o, i, l) => (o.op === "adopt" || o.op === "create") && o.path === nb && l.slice(0, i).some((x) => x.op === "forget")), 10_000);
       await d.up(d.a);
       await sleep(500);
-      const text = J(await d.a.read("/n.ipynb").then((r) => r.content?.cells ?? r.content, (e) => String(e)));
-      check(again && text.includes("only here"), `${what("a notebook")}: its cells are still on A: ` + J([again, text.slice(0, 200), (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path])]));
-    } finally { await d.end(); }
+      const text = J(await d.a.read(nb).then((r) => r.content?.cells ?? r.content, (e) => String(e)));
+      check(again && text.includes("only here"), `${what("a notebook " + size)}: its cells are still on A: ` + J([again, text.slice(0, 200), (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path])]));
+    } finally { W.D11.chunk = chunk; await d.end(); }
   }
 }
 async function overtakenOwnLater() {
