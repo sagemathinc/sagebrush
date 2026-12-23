@@ -263,6 +263,12 @@ await section("the chain: genesis, add, remove", async () => {
   stA = rm.next;
   WA.secrets.set(1, rm.ep.S);
   WA.devices = rm.left;
+  {
+    // (an op this server doesn't know, signed by a current device: named as a newer client's, and not kept)
+    const newer = await E.sealEntry(g.d.signer, E.nextBody(stA, WA.ctx, "promote", {}), g.d.sign);
+    const nr = await answer(await post(sA, A, "/api/sync/v1/e2e/chain", { entry: new TextDecoder().decode(newer), wrappers: [] }));
+    ok(nr.status === 400 && nr.reason === "unsupported_op" && (await seam(A, {})).e2e_chain === 3, `an op a newer client signed is refused by its own name and never stored: ${nr.status} ${nr.reason}`);
+  }
   const k1 = await answer(await get(sA, A, "/api/sync/v1/e2e/keyring/1"));
   ok(k1.status === 200 && k1.keyring === rm.body.keyring && k1.epoch === 1 && k1.prev_ring === "" && k1.generation === stA.generation, "the current epoch's keyring row, with its metadata");
   ok((await get(sA, A, "/api/sync/v1/e2e/keyring/2")).status === 404, "no keyring for an epoch that doesn't exist");
