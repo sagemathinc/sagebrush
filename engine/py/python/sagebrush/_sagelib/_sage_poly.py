@@ -1330,31 +1330,71 @@ def _is_vector(x):
 
 def _point(f, args, kwds, one_value=False):
     """The value the one-variable polynomial f is called at, None when the
-    call gives its variable none: f() and f(y=4) are f, and f([3]) is f(3),
-    as in Sage.  A value given by position wins over a keyword; with
+    call gives its variable none: f(), f([]) and f(y=4) are f, and f([3]) is
+    f(3), as in Sage.  A value given by position wins over a keyword; with
     one_value both together are refused, as Sage does over most fields."""
     name = f._ring._name
     if not args:
-        return kwds.get(name)
+        v = kwds.get(name)
+        if isinstance(v, (list, tuple, dict)):
+            raise TypeError("unable to evaluate a polynomial at %r" % (v,))
+        return v
     if len(args) > 1:
         raise TypeError("Wrong number of arguments")
-    if one_value and kwds.get(name) is not None:
-        raise TypeError("the value of %s is given twice" % name)
     v = args[0]
     if type(v) is list or type(v) is tuple:
-        if len(v) != 1:
+        if len(v) > 1 or v and kwds.get(name) is not None:
             raise TypeError("Wrong number of arguments")
-        v = v[0]
+        v = v[0] if v else None
+    elif one_value and kwds.get(name) is not None:
+        raise TypeError("the value of %s is given twice" % name)
+    if isinstance(v, (list, tuple, dict)):
+        raise TypeError("unable to evaluate a polynomial at %r" % (v,))
     return v
 
 
-def _subs_point(f, x, kwds):
-    """The value f.subs(x, **kwds) puts for f's variable, None for none: x is
-    the value itself or a dict from variables, {x: 4}."""
-    name = f._ring._name
-    if isinstance(x, dict):
-        x = next((v for k, v in x.items() if str(k) == name), None)
-    return kwds.get(name, x)
+def _subs_args(f, args):
+    """f.subs's positional arguments as those of a call: a dict gives the
+    value of f's variable, {x: 4}, or {0: 4} by its place, and nothing else."""
+    if len(args) > 1:
+        raise TypeError("subs() takes at most one value, or a dict")
+    if not args or not isinstance(args[0], dict):
+        return args
+    d = args[0]
+    if not d:
+        return ()
+    k = next(iter(d))
+    if len(d) == 1:
+        x = f._ring.gen()
+        if type(k) is int and k == 0 or type(k).__name__ == "Integer" and k == 0:
+            return (d[k],)
+        if hasattr(k, "parent") and not isinstance(k, type):
+            try:
+                if k == x:
+                    return (d[k],)
+            except TypeError:
+                pass
+    raise TypeError("keys do not match self's parent")
+
+
+def _matrix_over(B, x):
+    """x, or the matrix x with its entries in B when they convert there."""
+    if hasattr(x, "nrows") and hasattr(x, "change_ring"):
+        A = x.base_ring()
+        if A is not B:
+            try:
+                if B.has_coerce_map_from(A):
+                    return x.change_ring(B)
+            except (TypeError, NotImplementedError, AttributeError):
+                pass
+    return x
+
+
+def _polynomial_over(B, x):
+    """x, or the one-variable polynomial x over ZZ with its coefficients in B."""
+    if isinstance(x, Polynomial) and x._ring._base is ZZ and B is not ZZ:
+        return PolynomialRing(B, x._ring._name)(x)
+    return x
 
 
 class Polynomial:
@@ -2000,6 +2040,7 @@ class Polynomial:
             # (Sage: f(None) is f, a constant or not)
             return self
         from _sagebrush_lib import poly
+        v = _matrix_over(self._ring._base, v)
         if _is_polynomial(v):
             ring = v._ring
             if self._ring._base is QQ and ring._base is ZZ:
@@ -2048,7 +2089,7 @@ class Polynomial:
             r = r * v + a
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """The value with the variable replaced: f.subs(x=3) and f.subs({x: 3})
         are f(3).
 
@@ -2058,7 +2099,9 @@ class Polynomial:
             sage: (x^2 + 1).subs(x=3), (x^2 + 1).subs({x: 3}), (x^2 + 1).subs(3), (x^2 + 1).subs(y=3)
             (10, 10, 10, x^2 + 1)
         """
-        return self(_subs_point(self, x, kwds))
+        return self(*_subs_args(self, args), **kwds)
+
+    substitute = subs
 
     def derivative(self, *args):
         """The derivative.

@@ -1015,6 +1015,8 @@ class PolynomialInexact:
             (0.500000000000000, -0.500000000000000 - 2.00000000000000*I, 1.50000000000000*x^2 - 2.00000000000000*x + 1.00000000000000, 1.50000000000000*t^2 + t + 0.500000000000000)
         """
         from _sage_poly import _point
+        if args and kwds and _real_mp(self._ring._base):
+            kwds = {}  # (over RR a list wins over a keyword too, as Sage)
         x = _point(self, args, kwds, one_value=not _real_mp(self._ring._base))
         if x is None:
             # (Sage: f(None) is f, a constant or not)
@@ -1056,7 +1058,7 @@ class PolynomialInexact:
             r = r * x + c
         return r
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """The value at a point: f.subs(t=3) is f(3).
 
         EXAMPLES::
@@ -1065,8 +1067,8 @@ class PolynomialInexact:
             sage: (t^2 + 1).subs(t=3)
             10.0000000000000
         """
-        from _sage_poly import _subs_point
-        return self(_subs_point(self, x, kwds))
+        from _sage_poly import _subs_args
+        return self(*_subs_args(self, args), **kwds)
 
     def derivative(self, *args):
         """The derivative.

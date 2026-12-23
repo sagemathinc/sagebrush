@@ -23,7 +23,7 @@ is negative (_element_key).
 
 from fractions import Fraction as _F
 from _parents import polynomial_member as _member
-from _sage_poly import FactorizationOrder, _is_vector, _point, _subs_point
+from _sage_poly import FactorizationOrder, _is_vector, _matrix_over, _point, _polynomial_over, _subs_args
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
 
@@ -254,7 +254,8 @@ class PolynomialRing_nf_:
                 return x
             return Polynomial_nf(self, x._c)
         if _is_vector(x):
-            raise TypeError("unable to convert the vector %r to %r" % (x, self))
+            # (the coordinates of a number of the field, as in Sage)
+            return Polynomial_nf(self, [self._base(x)])
         if isinstance(x, (list, tuple)):
             return Polynomial_nf(self, list(x))
         if isinstance(x, str):
@@ -852,6 +853,7 @@ class Polynomial_nf:
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
+        x = _polynomial_over(self._ring._base, _matrix_over(self._ring._base, x))
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
@@ -865,7 +867,7 @@ class Polynomial_nf:
             r = r * x + c
         return r
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """Substitute for the variable.
 
         EXAMPLES::
@@ -875,7 +877,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + 1).subs(y=a), (y^2 + 1).subs(a + 1)
             (6, 2*a + 7)
         """
-        return self(_subs_point(self, x, kwds))
+        return self(*_subs_args(self, args), **kwds)
 
     substitute = subs
 
