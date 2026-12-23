@@ -226,6 +226,23 @@ try {
     ok(r.text.includes(C.USED) && r.enabled === 0 && !r.dialog, "genesis refused over changes in the clear: the section says to delete the synced data first; no code shown, nothing turned on", r);
   }
 
+  // ---- a browser below the floor (a primitive that gives a wrong answer; real keys module): the section says what to do
+  {
+    const r = await P.ev(`(async () => {
+      T.reason = undefined; T.sync = { on: false, used: false }; const n0 = T.enabled, S = crypto.subtle;
+      S.sign = async (...a) => { const out = await SubtleCrypto.prototype.sign.apply(S, a); if (a[0] === "HMAC" || a[0]?.name === "HMAC") new Uint8Array(out)[0] ^= 1; return out; };
+      try {
+        await as("ONA");
+        const refusing = { ...K, DeviceKeys: { create: (name, expect) => K.DeviceKeys.create(name, expect, async () => ({ status: 200, json: { aud: "https://sagebrush.space", account: expect, entries: [] } })), load: async () => null } };
+        await section({ chain: async () => ({ status: 200, entries: [] }), chunk: async () => refusing }).refresh();
+        click("Turn on encrypted sync…");
+        await new Promise((r) => setTimeout(r, 600));
+        return { text: text(), enabled: T.enabled - n0, dialog: !!document.querySelector(".e2e-code-dialog") };
+      } finally { delete S.sign; }
+    })()`);
+    ok(/Update it or use the desktop app\./.test(r.text) && r.enabled === 0 && !r.dialog, "a browser below the floor: the section says to update it or use the desktop app; no code shown, nothing turned on", r);
+  }
+
   // ---- (E2462-1) the section follows the verified account: a key with another account reads that account's chain
   // again (here: a fresh account's switch, then one with a chain and this browser's device), the same key reads nothing,
   // and clear() empties it
