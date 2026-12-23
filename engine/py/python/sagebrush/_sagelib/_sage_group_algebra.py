@@ -36,6 +36,9 @@ def GroupAlgebra(G, R=ZZ):
     from _sage_ff import IntegerModRing_
     if not isinstance(G, PermutationGroup):
         raise NotImplementedError("expected a finite permutation group")
+    if G._labels is not None:
+        # The basis is written in the points 1..n.
+        raise NotImplementedError("group algebra of a permutation group on a domain other than 1..n")
     if R not in (ZZ, QQ, CC, _RR()) and not (isinstance(R, IntegerModRing_) and R.is_prime_field()):
         raise NotImplementedError("unsupported coefficient ring")
     # Symmetric group algebras are distinct even when the underlying
