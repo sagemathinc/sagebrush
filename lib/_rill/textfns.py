@@ -357,11 +357,24 @@ def strtoi(sess, call, a):
 
 # ---------------------------------------------------------------- grepl, grep, sub, gsub
 
+def _search(sess, call, v, p, x, fn, *options):
+    """_regex() for grepl() and grep() on v, whose text is x."""
+    try:
+        return _regex(sess, call, p, x, fn, *options)
+    except RError as err:
+        levels = v.attrs.get("levels") if isinstance(v, RVector) and v.type == "integer" and v.attrs else None
+        if isinstance(levels, RVector) and len(levels.data) < len(v.data) and (
+                err.message.startswith("invalid regular expression")):
+            # (R 4.5.3's message names a call of its own there)
+            raise NotSupported("%s() with an invalid pattern on a factor" % fn) from None
+        raise
+
+
 @_held("x")
 def grepl(sess, call, a):
     fixed, perl, fold = _options(sess, call, a, "grepl")
     p, x = _first(sess, call, a, "pattern", "grepl", fixed), _text(a["x"], "grepl()")
-    rx = _regex(sess, call, p, x, "grepl", fixed, perl, fold)
+    rx = _search(sess, call, a["x"], p, x, "grepl", fixed, perl, fold)
     # (a list grown one element at a time holds up to an eighth more)
     with mem.reserve(len(x), "logical", extra_bytes=len(x) + 1024 + (rx.stack if rx is not None else 0)):
         if rx is not None:
@@ -374,7 +387,7 @@ def grep(sess, call, a):
     fixed, perl, fold = _options(sess, call, a, "grep")
     value, invert = _flag(a, "value", "grep"), _flag(a, "invert", "grep")
     p, x, names = _first(sess, call, a, "pattern", "grep", fixed), _text(a["x"], "grep()"), _names(a["x"])
-    n, rx = len(x), _regex(sess, call, p, x, "grep", fixed, perl, fold)
+    n, rx = len(x), _search(sess, call, a["x"], p, x, "grep", fixed, perl, fold)
     found = (lambda s: p in s) if rx is None else lambda s: rx.search(s) is not None
     # (an NA pattern: NA for every element, whatever invert; an NA element matches nothing)
     # (the places found, and grep()'s own positions, one more each: two lists of n integers of their own)
@@ -699,23 +712,28 @@ def strsplit(sess, call, a):
             _check_plain(s, fixed, "strsplit")
     else:
         raise RError("non-character argument", call)
-    # (the texts of each split, a place each in a list that can hold an eighth more, and for each different split its
-    # entries in two dicts and a set and its list, 400 bytes measured; counting them holds at most 4,096 in a set)
-    n, k = len(x.data), len(split)
-    with mem.reserve(0, "character", extra_bytes=10 * n + 64 * min(k, 4096)):
-        kinds = _kinds(split, 4096)
-        with mem.reserve(0, "character", extra_bytes=512 * kinds):
-            return _split(sess, call, x, split, (fixed, perl, fold), min(25, kinds))
+    # (the texts of each split, a place each in a list that can hold an eighth more; for each different split an entry
+    # in a dict, and for each one that has texts a list and an entry in another)
+    n = len(x.data)
+    kinds = _kinds(split)
+    with mem.reserve(0, "character", extra_bytes=10 * n + 200 * kinds + 312 * min(kinds, n)):
+        return _split(sess, call, x, split, (fixed, perl, fold), min(25, kinds))
 
 
-def _kinds(split, most):
-    """How many different strings split has, or its length where they are more than `most`."""
-    seen = set()
-    for s in split:
-        seen.add(s)
-        if len(seen) > most:
-            return len(split)
-    return len(seen)
+def _kinds(split):
+    """How many different strings split has. The set that counts them is reserved for a number of them that grows as
+    needed: at most 48 bytes each at these sizes, and 131 for any other number (measured, CPython 3.14)."""
+    most = 4096
+    while True:
+        with mem.reserve(0, "character", extra_bytes=min(64 * most, 160 * len(split))):
+            seen = set()
+            for s in split:
+                seen.add(s)
+                if len(seen) > most:
+                    break
+            else:
+                return len(seen)
+        most *= 4
 
 
 def _split(sess, call, x, split, options, share):

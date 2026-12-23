@@ -251,6 +251,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n[1] \"invalid regular expression 'a{256}', reason 'Invalid contents of {}'\"\n[1] \"invalid regular expression 'a{1,256}', reason 'Invalid contents of {}'\"\n"
+  },
+  {
+   "id": "regex-invalid-on-factor-all-levels",
+   "status": 1,
+   "stderr": "Error in grep(\"(a\", factor(c(\"a\", \"b\"))) : \n  invalid regular expression '(a', reason 'Missing ')''\nIn addition: Warning message:\nIn grep(\"(a\", factor(c(\"a\", \"b\"))) :\n  TRE pattern compilation error 'Missing ')''\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "regex-on-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n[1]  TRUE FALSE  TRUE\n[1] \"-\" \"b\" \"-\"\n"
+  },
+  {
+   "id": "strsplit-many-splits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\n[1] \"a\" \"b\"\n\n"
   }
  ],
  "file": "rill-tests/str/test_802.R",
