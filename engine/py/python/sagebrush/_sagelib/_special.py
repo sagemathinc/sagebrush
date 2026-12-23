@@ -277,6 +277,18 @@ def _loggamma_c(z):
     return _lgamma_stirling(w) - shift
 
 
+# MATLAB's fdlibm kernel expands about 1 and 2, avoiding the cancellation
+# in Python's Lanczos formula near either zero. Keep math.lgamma elsewhere
+# (and for standalone probes under CPython).
+_lgamma_near = getattr(_math, "_libm_lgamma", _math.lgamma)
+
+
+def _lgamma(x):
+    if 0.875 <= x <= 1.125 or 1.875 <= x <= 2.125:
+        return _lgamma_near(x)
+    return _math.lgamma(x)
+
+
 def loggamma(z):
     """log Gamma(z), the principal branch (continuous in the plane cut along
     the negative real axis, as scipy.special.loggamma and mpmath.loggamma),
@@ -304,7 +316,7 @@ def lgamma_pos(x):
         return _loggamma_near_2(x - 1).real - _math.log1p(x - 1)
     if 1.5 < x <= 2.5:
         return _loggamma_near_2(x - 2).real
-    return _math.lgamma(x)
+    return _lgamma(x)
 
 
 def _loggamma1(z):
@@ -974,9 +986,12 @@ def _betaln_pos(a, b):
         m = max(0, int(_math.ceil(_STIRLING_R - b)))
         shift = _math.fsum(_math.log1p(a / (b + j)) for j in range(m))
         b += m
-        return (_math.lgamma(a) + shift - (b - 0.5) * _math.log1p(a / b) - a * _math.log(a + b) + a
+        return (_lgamma(a) + shift - (b - 0.5) * _math.log1p(a / b) - a * _math.log(a + b) + a
                 + _stirling_mu(b) - _stirling_mu(a + b))
-    return _math.lgamma(a) + _math.lgamma(b) - _math.lgamma(a + b)
+    # Near (1, 1) even the rounding of a + b can be as large as log B.
+    if 0.875 <= a <= b <= 1.125:
+        return _lgamma(a) + _lgamma(b) - _lgamma_sum(*_two_sum(a, b))[0]
+    return _lgamma(a) + _lgamma(b) - _lgamma(a + b)
 
 
 def _is_nonpos_int(x):
@@ -1032,10 +1047,10 @@ def _lgamma_sum(s, e):
     pole psi is as large as 1/|s + n| and e alone moved B(-0.0037, -8.9968)
     by 1.3e-13"""
     if s > 0:
-        return _math.lgamma(s) + (e * _psi1(s) if e else 0.0), 1.0
+        return _lgamma(s) + (e * _psi1(s) if e else 0.0), 1.0
     ss = _sinpi_sum(s, e)
     q, eq = _two_sum(1.0, -s)
-    lq = _math.lgamma(q) + ((eq - e) * _psi1(q) if eq != e else 0.0)
+    lq = _lgamma(q) + ((eq - e) * _psi1(q) if eq != e else 0.0)
     return _math.log(_PI) - _math.log(abs(ss)) - lq, (1.0 if ss > 0 else -1.0)
 
 
@@ -1084,7 +1099,7 @@ def _betaln_signed(a, b):
         for v in (a, b):
             if v < 0 and int(_math.floor(v)) % 2:
                 sign = -sign
-        return _math.lgamma(a) + _math.lgamma(b) - ls, sign
+        return _lgamma(a) + _lgamma(b) - ls, sign
     sa = _sinpi(a)
     p, ep = _two_sum(1.0, -a)  # (1 - a = p + ep)
     if b > 0:
@@ -1093,9 +1108,9 @@ def _betaln_signed(a, b):
             # log Gamma(b) - log Gamma(b + a) by Stirling with the exact offset)
             sign = -1.0 if int(_math.floor(a)) % 2 else 1.0
             if b >= R and s >= R:
-                return _math.lgamma(a) + _lgamma_diff(b, a), sign
+                return _lgamma(a) + _lgamma_diff(b, a), sign
             ls, ssign = _lgamma_sum(s, e)
-            return _math.lgamma(a) + _math.lgamma(b) - ls, sign * ssign
+            return _lgamma(a) + _lgamma(b) - ls, sign * ssign
         if s > 0:
             lb = _betaln_pos_off(p, ep, s, e)
             return _math.log(_PI) - _math.log(abs(sa)) - _math.log(b) - lb, (1.0 if sa > 0 else -1.0)
