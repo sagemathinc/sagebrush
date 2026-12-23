@@ -6,8 +6,9 @@
 // typesets with KaTeX (web/math.ts).  Images may refer to a cell's
 // attachments (attachment:name), as in Jupyter.
 import type { PixelBudget } from "./image-size";
-import { Marked, Tokenizer, type Tokens } from "marked";
+import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
+import { ATTR, decodeEntities, TAG } from "./safe-markup";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -171,4 +172,116 @@ export function render(src: string, opts: Options = {}): string {
     if (!tooDeep(e)) throw e;
     return refused();
   }
+}
+
+/** A Markdown cell's attachment references renamed (Shift+M on two cells whose attachments share a name, #21933):
+ * `renames` maps an old attachment name to its new one. Only the references the page resolves are rewritten, found by
+ * the lexer `render` uses (GitHub flavor, math): an image's address (`![..](attachment:name)`, `![..](<attachment:name>
+ * "title")`, read as Marked reads it, escapes decoded), the reference definitions images use (`[id]: attachment:name`),
+ * and an HTML `<img src>` (entities decoded, as safeHtml reads it). Text in code spans, fenced or indented code, and
+ * prose is never touched. null when such a reference can't be placed in the text exactly: the caller then refuses the
+ * rename rather than leave an image pointing at the wrong attachment. */
+export function renameAttachmentRefs(src: string, renames: Record<string, string>): string | null {
+  const md = new Marked({ gfm: true, breaks: false });
+  md.use(mathExtension());
+  let tokens: Token[];
+  try { tokens = md.lexer(src); } catch { return null; }
+  const fresh = (href: string | undefined | null) => {
+    const m = /^attachment:(.+)$/.exec((href ?? "").trim());
+    return m && Object.hasOwn(renames, m[1]) ? renames[m[1]] : null;
+  };
+  // (a new address, in the form the old one was written in: <...> as <...>, else bare with Markdown's specials escaped)
+  const dest = (old: string, name: string) => old.startsWith("<")
+    ? `<attachment:${name.replace(/[<>\\]/g, "\\$&")}>`
+    : /\s/.test(name) ? `<attachment:${name.replace(/[<>\\]/g, "\\$&")}>` : `attachment:${name.replace(/[\\()<>]/g, "\\$&")}`;
+  const DEST = String.raw`(<(?:[^<>\n\\]|\\.)*>|(?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.)*\))+)`;
+  const IMAGE_END = new RegExp(String.raw`\]\(\s*` + DEST + String.raw`(?:\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?\s*\)$`);
+  const DEF = new RegExp(String.raw`^( {0,3}\[(?:[^\]\\]|\\.)+\]:[ \t]*\n?[ \t]*)` + DEST);
+  const edits: [number, number, string, string][] = []; // (start, end, the text there now, its replacement)
+  let wanted = 0, placed = 0;
+  const htmlRefs = (raw: string, at: number | null) => {
+    for (const m of raw.matchAll(TAG)) {
+      if (m[0].startsWith("<!--") || m[1] === "/" || m[2].toLowerCase() !== "img") continue;
+      const attrs = m[3] ?? "", attrsAt = m.index! + m[0].indexOf(attrs, m[2].length + 1);
+      for (const a of attrs.matchAll(ATTR)) {
+        if (a[1].toLowerCase() !== "src") continue;
+        const v = a[2] === undefined ? "" : a[2][0] === '"' || a[2][0] === "'" ? a[2].slice(1, -1) : a[2];
+        const name = fresh(decodeEntities(v));
+        if (name !== null) {
+          wanted++;
+          if (at !== null && a[2] !== undefined) {
+            const vAt = at + attrsAt + a.index! + a[0].lastIndexOf(a[2]);
+            edits.push([vAt, vAt + a[2].length, a[2], `"${esc(`attachment:${name}`)}"`]);
+            placed++;
+          }
+        }
+        break; // (the first src only, as safeHtml keeps)
+      }
+    }
+  };
+  const leaf = (t: Token, at: number | null) => {
+    const raw = t.raw ?? "";
+    if (t.type === "image" && raw.endsWith(")")) {
+      const name = fresh((t as Tokens.Image).href);
+      if (name === null) return;
+      wanted++;
+      const m = at === null ? null : IMAGE_END.exec(raw);
+      if (m) { const s = at! + m.index + m[0].indexOf(m[1], 2); edits.push([s, s + m[1].length, m[1], dest(m[1], name)]); placed++; }
+    } else if (t.type === "def") {
+      const name = fresh((t as Tokens.Def).href);
+      if (name === null) return;
+      wanted++;
+      const m = at === null ? null : DEF.exec(raw);
+      if (m) { const s = at! + m[1].length; edits.push([s, s + m[2].length, m[2], dest(m[2], name)]); placed++; }
+    } else if (t.type === "html") htmlRefs(raw, at);
+  };
+  const kids = (t: any): Token[][] => [t.tokens, ...(t.items ?? []).map((i: any) => [i]), ...(t.header ?? []).map((c: any) => c.tokens), ...(t.rows ?? []).flat().map((c: any) => c.tokens)].filter(Boolean);
+  // (in document order, each token found at or after the end of the one before it, within its parent's span: a
+  //  container's children (a list's items, a table's cells, row by row) one after another, never each from the
+  //  container's start; a container whose text isn't the source's own (a list item's, dedented) is searched through
+  //  its children instead)
+  const walk = (list: Token[], from: number, to: number): number => {
+    let cur = from;
+    for (const t of list) {
+      const raw = t.raw ?? "";
+      let at = raw ? src.indexOf(raw, cur) : -1;
+      if (at >= 0 && at + raw.length > to) at = -1;
+      if (t.type === "code" || t.type === "codespan") { if (at >= 0) cur = at + raw.length; continue; }
+      leaf(t, at >= 0 ? at : null);
+      const inner = kids(t);
+      if (at >= 0) { let c = at; for (const k of inner) c = walk(k, c, at + raw.length); cur = at + raw.length; }
+      else for (const k of inner) cur = walk(k, cur, to);
+    }
+    return cur;
+  };
+  walk(tokens, 0, src.length);
+  if (placed !== wanted) return null;
+  // (applied from the end backwards; each edit's text checked to be the address it replaces, no two overlapping)
+  edits.sort((a, b) => b[0] - a[0]);
+  let out = src;
+  for (let i = 0; i < edits.length; i++) {
+    const [s, e, was, r] = edits[i];
+    if (src.slice(s, e) !== was || (i > 0 && e > edits[i - 1][0])) return null;
+    out = out.slice(0, s) + r + out.slice(e);
+  }
+  // (and the result read again: every token as it was (code, text, links, other images), except that each renamed
+  //  reference now resolves to its new name; anything else refuses)
+  let after: Token[];
+  try { after = md.lexer(out); } catch { return null; }
+  const imgSrcs = (raw: string) => [...raw.matchAll(TAG)].filter((m) => !m[0].startsWith("<!--") && m[1] !== "/" && m[2].toLowerCase() === "img")
+    .map((m) => { for (const a of (m[3] ?? "").matchAll(ATTR)) if (a[1].toLowerCase() === "src") return decodeEntities(a[2] === undefined ? "" : a[2][0] === '"' || a[2][0] === "'" ? a[2].slice(1, -1) : a[2]); return null; });
+  const shape = (list: Token[], renamed: boolean, acc: string[] = []): string[] => {
+    for (const t of list) {
+      const href = (t as any).href as string | undefined;
+      const to = (h: string | null | undefined) => { const n = renamed ? fresh(h) : null; return n === null ? (h ?? "").trim() : `attachment:${n}`; };
+      const inner = kids(t);
+      acc.push(JSON.stringify([t.type, t.type === "image" || t.type === "def" ? to(href) : href ?? null,
+        t.type === "html" ? imgSrcs(t.raw ?? "").map(to) : inner.length ? null : t.type === "def" ? null : (t as any).text ?? t.raw ?? null,
+        (t as any).title ?? null]));
+      for (const k of inner) shape(k, renamed, acc);
+    }
+    return acc;
+  };
+  const want = shape(tokens, true), got = shape(after, false);
+  return want.length === got.length && want.every((x, i) => x === got[i]) ? out : null;
 }
