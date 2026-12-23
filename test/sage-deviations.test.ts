@@ -204,3 +204,14 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
+
+test("Groebner bases and normal forms over ZZ are fully reduced (Sage 10.10: x^2 + 77*y^2 + 73*y and -x*y + 7)", () => {
+  const src = [
+    "R.<x,y> = ZZ[]",
+    "I = R.ideal(-4*x*y, x^2 - 3*y^2 - 7*y, 3*x*y + 5*y + 5); G = I.groebner_basis()",
+    "print(G[1], G[-2:], x^2 + 77*y^2 + 73*y - G[1] in I)",
+    "J = R.ideal(2*x, 3*y); print((5*x*y + 7).reduce(J), x*y == 3*y*x - 2*x*y, x*y in J, x in J)",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.equal(out, "x^2 - 3*y^2 - 7*y [20*y + 20, 80] True\n7 True True False\n");
+});

@@ -115,7 +115,11 @@ def lift_quotient(Q, a, b):
     gens.append(at(b, 0) + at(R(1), 1))
     for g in Q._I._groebner():
         gens += [at(g, 0), at(g, 1)]
-    rest = _m._divide(at(a, 0), list(_m.groebner_basis(gens, T)))[1]
+    if R._base is _sa().ZZ:
+        # (the strong basis over ZZ; its normal forms are 0 on the ideal alone)
+        rest = _m.MPolynomialIdeal(T, gens).reduce(at(a, 0))
+    else:
+        rest = _m._divide(at(a, 0), list(_m.groebner_basis(gens, T)))[1]
     if any(e[0] for e in rest._d):
         return None
     c = Q._I.reduce(_m.MPolynomial(R, {e[2:]: v for e, v in (-rest)._d.items()}))

@@ -5491,7 +5491,7 @@ class MPolynomialIdeal:
         self._ring = ring
         # An empty basis represents (0), but its generator list is [0].
         self._gens = list(gens) or [ring.zero()]
-        self._gb = None
+        self._gb = self._zz = None
         self._gb_proven = False
 
     def __repr__(self):
@@ -5547,10 +5547,13 @@ class MPolynomialIdeal:
         return R
 
     def groebner_basis(self, algorithm=None, deg_bound=None, mult_bound=None, prot=False, *args, **kwds):
-        """The reduced Groebner basis (over a field; for ZZ, over QQ), by
+        """The reduced Groebner basis (over ZZ the strong one), by
         decreasing leading monomial as Sage lists it.
 
         EXAMPLES::
+
+            sage: R.<x,y> = ZZ[]; R.ideal(2*x, 3*y).groebner_basis(), R.ideal(4, 6*x).groebner_basis()
+            ([x*y, 2*x, 3*y], [2*x, 4])
 
             sage: R = PolynomialRing(QQ, 2, 'ab', order='lp'); a, b = R.gens()
             sage: I = (a^2 - b^2 - 3, a - 2*b)*R
@@ -5600,10 +5603,12 @@ class MPolynomialIdeal:
         # review's G2; a proven one serves both)
         from _sage_lang import proof
         if self._gb is None or (proof.polynomial() and not self._gb_proven):
-            S = self._field_ring()
-            G = groebner_basis([MPolynomial(S, g._d) for g in self._gens], S)
-            if S is not self._ring:
-                G = [MPolynomial(self._ring, _primitive_int(g)._d) for g in G]
+            S = self._ring
+            if S._base is _sa().ZZ:
+                from _sage_zz_groebner import ideal_basis
+                G = ideal_basis(self)
+            else:
+                G = groebner_basis([MPolynomial(S, g._d) for g in self._gens], S)
             self._gb = PolynomialSequence(self._ring, G)
             self._gb_proven = bool(proof.polynomial())
         return self._gb
@@ -5616,10 +5621,10 @@ class MPolynomialIdeal:
             sage: R.<x,y> = QQ[]; R.ideal(x, y).basis_is_groebner()
             True
         """
-        G = self._groebner()
-        lms = [g._leading()[0] for g in G]
-        mine = [g._leading()[0] for g in self._gens if g._d]
-        return all(any(_divides_e(m, e) for m in mine) for e in lms)
+        G = [g._leading() for g in self._groebner()]
+        mine = [g._leading() for g in self._gens if g._d]
+        zz = self._ring._base is _sa().ZZ
+        return all(any(_divides_e(m, e) and not (zz and c % a) for m, a in mine) for e, c in G)
 
     def reduce(self, f):
         """The normal form of f modulo the ideal (by the reduced Groebner
@@ -5633,7 +5638,9 @@ class MPolynomialIdeal:
         """
         R = self._ring
         f = R(f)
-        self._over_field("reduce")
+        if R._base is _sa().ZZ:
+            from _sage_zz_groebner import reduce
+            return reduce(self, f)
         G = self._groebner()
         return _divide(f, list(G))[1]
 
@@ -5662,12 +5669,11 @@ class MPolynomialIdeal:
         return MPolynomialIdeal(S, [MPolynomial(S, {e: S._dom._conv(c) for e, c in g._d.items()}) for g in self._gens])
 
     def _over_field(self, what):
-        """Normal forms, membership, equality and elimination need a basis
-        over the coefficient ring: over ZZ the basis over QQ answers for the
-        ideal over QQ (x was in (2 x) over ZZ, and (2 x) == (x): the
-        systematic review's GB-F4).  Refused until bases over ZZ exist."""
+        """Dimensions, elimination and decompositions are for ideals over a
+        field: over ZZ they were those of the ideal over QQ (the
+        systematic review's GB-F4)."""
         if self._ring._base is _sa().ZZ:
-            raise NotImplementedError("%s for an ideal over ZZ (Groebner bases over ZZ are not implemented; change_ring(QQ) gives the ideal over QQ)" % what)
+            raise NotImplementedError("%s for an ideal over ZZ is not available in sagebrush yet (change_ring(QQ) gives the ideal over QQ)" % what)
 
     normal_form = reduce
 
@@ -5699,7 +5705,6 @@ class MPolynomialIdeal:
             o = self._ring.ideal(f)
         if o._ring != self._ring:
             return False
-        self._over_field("ideal equality")
         return list(self._groebner()) == list(o._groebner())
 
     def __hash__(self):
@@ -5764,7 +5769,6 @@ class MPolynomialIdeal:
             sage: R.<x,y> = QQ[]; R.ideal(x, x + 1).is_one()
             True
         """
-        self._over_field("is_one")
         return 1 in self
 
     def dimension(self, singular=None):

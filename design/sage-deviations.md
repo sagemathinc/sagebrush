@@ -590,3 +590,18 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 | `CuspForms(1, 12)(CuspForms(11).0)` | the form of weight 12 | `ValueError` | Nonzero forms of different weights are not equal. |
 
 Pinned by `engine/py/test_modular_forms.py`.
+
+## Groebner bases over ZZ are reduced to the last term
+
+Over $\mathbb Z$ the basis is the strong one: the leading term of each nonzero element of the ideal, with its
+coefficient, is a multiple of the leading term of one of the basis. The leading terms are Sage's. The other terms are
+reduced here too: a coefficient of a monomial that some leading term $a m$ divides lies in $(-a/2, a/2]$, for the least
+such $a$. Sage leaves some of them, and some normal forms, unreduced.
+
+| Input, `R.<x,y> = ZZ[]` | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `R.ideal(-4*x*y, x^2 - 3*y^2 - 7*y, 3*x*y + 5*y + 5).groebner_basis()[1]` | `x^2 + 77*y^2 + 73*y` | `x^2 - 3*y^2 - 7*y` | Both bases have $20y + 20$ and $80$, so $77y^2$ can be reduced. The difference, $80y^2 + 80y$, is in the ideal |
+| `(5*x*y + 7).reduce(R.ideal(2*x, 3*y))` | `-x*y + 7` | `7` | $xy = 3y \cdot x - 2x \cdot y$ is in the ideal |
+
+Ruling: December 22, 2026 (the general rule; the fully reduced basis is unique, so equal ideals have equal bases). Pinned by
+`test/sage-deviations.test.ts`.

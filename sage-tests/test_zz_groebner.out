@@ -1,0 +1,119 @@
+[-2*x^2, -2, 0] basis => [2]
+[-2*x^2, -2, 0] contains 1, 2, x, 2x, 6xy => (False, True, False, True, True)
+[-2*x^2, -2, 0] reduce => [1, x + 1, x^2*y + y^2 + 1]
+[-2*x^2, -2, 0] is_one, is_zero, == => (False, False, False, True, True)
+[-2*x^2, -2, 0] <= => (True, False, True, True, True)
+[2] basis => [2]
+[2] contains 1, 2, x, 2x, 6xy => (False, True, False, True, True)
+[2] reduce => [1, x + 1, x^2*y + y^2 + 1]
+[2] is_one, is_zero, == => (False, False, False, True, True)
+[2] <= => (True, False, True, True, True)
+[2, 3] basis => [1]
+[2, 3] contains 1, 2, x, 2x, 6xy => (True, True, True, True, True)
+[2, 3] reduce => [0, 0, 0]
+[2, 3] is_one, is_zero, == => (True, False, True, False, True)
+[2, 3] <= => (True, True, True, True, True)
+[4, 6] basis => [2]
+[4, 6] contains 1, 2, x, 2x, 6xy => (False, True, False, True, True)
+[4, 6] reduce => [1, x + 1, x^2*y + y^2 + 1]
+[4, 6] is_one, is_zero, == => (False, False, False, True, True)
+[4, 6] <= => (True, False, True, True, True)
+[2, x] basis => [x, 2]
+[2, x] contains 1, 2, x, 2x, 6xy => (False, True, True, True, True)
+[2, x] reduce => [1, 1, y^2 + 1]
+[2, x] is_one, is_zero, == => (False, False, False, False, True)
+[2, x] <= => (True, False, True, True, True)
+[2*x, 3*y] basis => [x*y, 2*x, 3*y]
+[2*x, 3*y] contains 1, 2, x, 2x, 6xy => (False, False, False, True, True)
+[2*x, 3*y] reduce => [5, x + 7, y^2 + 11]
+[2*x, 3*y] is_one, is_zero, == => (False, False, False, False, True)
+[2*x, 3*y] <= => (True, False, True, True, True)
+[2*x, 2] basis => [2]
+[2*x, 2] contains 1, 2, x, 2x, 6xy => (False, True, False, True, True)
+[2*x, 2] reduce => [1, x + 1, x^2*y + y^2 + 1]
+[2*x, 2] is_one, is_zero, == => (False, False, False, True, True)
+[2*x, 2] <= => (True, False, True, True, True)
+[6, 4*x] basis => [2*x, 6]
+[6, 4*x] contains 1, 2, x, 2x, 6xy => (False, False, False, True, True)
+[6, 4*x] reduce => [-1, x + 1, x^2*y + y^2 - 1]
+[6, 4*x] is_one, is_zero, == => (False, False, False, False, True)
+[6, 4*x] <= => (True, False, True, True, True)
+[x^2 + 1, 5] basis => [x^2 + 1, 5]
+[x^2 + 1, 5] contains 1, 2, x, 2x, 6xy => (False, False, False, False, False)
+[x^2 + 1, 5] reduce => [0, -2*x + 2, -2*y + 1]
+[x^2 + 1, 5] is_one, is_zero, == => (False, False, False, False, True)
+[x^2 + 1, 5] <= => (True, False, True, True, True)
+[2*x + 1, 4] basis => [1]
+[2*x + 1, 4] contains 1, 2, x, 2x, 6xy => (True, True, True, True, True)
+[2*x + 1, 4] reduce => [0, 0, 0]
+[2*x + 1, 4] is_one, is_zero, == => (True, False, True, False, True)
+[2*x + 1, 4] <= => (True, True, True, True, True)
+[x, y, 7] basis => [x, y, 7]
+[x, y, 7] contains 1, 2, x, 2x, 6xy => (False, False, True, True, True)
+[x, y, 7] reduce => [-2, 0, -3]
+[x, y, 7] is_one, is_zero, == => (False, False, False, False, True)
+[x, y, 7] <= => (True, False, True, True, True)
+[-1] basis => [1]
+[-1] contains 1, 2, x, 2x, 6xy => (True, True, True, True, True)
+[-1] reduce => [0, 0, 0]
+[-1] is_one, is_zero, == => (True, False, True, False, True)
+[-1] <= => (True, True, True, True, True)
+[0] basis => [0]
+[0] contains 1, 2, x, 2x, 6xy => (False, False, False, False, False)
+[0] reduce => [5, 3*x + 7, 7*x^2*y - 5*y^2 + 11]
+[0] is_one, is_zero, == => (False, True, False, False, True)
+[0] <= => (True, False, True, True, True)
+[2*x, 3*x] basis => [x]
+[2*x, 3*x] contains 1, 2, x, 2x, 6xy => (False, False, True, True, True)
+[2*x, 3*x] reduce => [5, 7, -5*y^2 + 11]
+[2*x, 3*x] is_one, is_zero, == => (False, False, False, False, True)
+[2*x, 3*x] <= => (True, False, True, True, True)
+[2*x + 3*y, x - y] basis => [x - y, 5*y]
+[2*x + 3*y, x - y] contains 1, 2, x, 2x, 6xy => (False, False, False, False, False)
+[2*x + 3*y, x - y] reduce => [5, -2*y + 7, 2*y^3 + 11]
+[2*x + 3*y, x - y] is_one, is_zero, == => (False, False, False, False, True)
+[2*x + 3*y, x - y] <= => (True, False, True, True, True)
+[4*x, 6*y, 9] basis => [x, 3*y, 9]
+[4*x, 6*y, 9] contains 1, 2, x, 2x, 6xy => (False, False, True, True, True)
+[4*x, 6*y, 9] reduce => [-4, -2, y^2 + 2]
+[4*x, 6*y, 9] is_one, is_zero, == => (False, False, False, False, True)
+[4*x, 6*y, 9] <= => (True, False, True, True, True)
+[x*y - 2, x + 3] basis => [x + 3, 3*y + 2]
+[x*y - 2, x + 3] contains 1, 2, x, 2x, 6xy => (False, False, False, False, False)
+[x*y - 2, x + 3] reduce => [5, -2, y^2 + y - 33]
+[x*y - 2, x + 3] is_one, is_zero, == => (False, False, False, False, True)
+[x*y - 2, x + 3] <= => (True, False, True, True, True)
+[2*x + 4, 6*x] basis => [2*x + 4, 12]
+[2*x + 4, 6*x] contains 1, 2, x, 2x, 6xy => (False, False, False, False, True)
+[2*x + 4, 6*x] reduce => [5, x + 3, x^2*y - 5*y^2 - 1]
+[2*x + 4, 6*x] is_one, is_zero, == => (False, False, False, False, True)
+[2*x + 4, 6*x] <= => (True, False, True, True, True)
+[12, 18*x + 6] basis => [6*x + 6, 12]
+[12, 18*x + 6] contains 1, 2, x, 2x, 6xy => (False, False, False, False, False)
+[12, 18*x + 6] reduce => [5, 3*x - 5, x^2*y - 5*y^2 + 6*y - 1]
+[12, 18*x + 6] is_one, is_zero, == => (False, False, False, False, True)
+[12, 18*x + 6] <= => (True, False, True, True, True)
+[2*x^2, 3*x^3] basis => [x^3, 2*x^2]
+[2*x^2, 3*x^3] contains 1, 2, x, 2x, 6xy => (False, False, False, False, False)
+[2*x^2, 3*x^3] reduce => [5, 3*x + 7, x^2*y - 5*y^2 + 11]
+[2*x^2, 3*x^3] is_one, is_zero, == => (False, False, False, False, True)
+[2*x^2, 3*x^3] <= => (True, False, True, True, True)
+[x + 1, 2*x] basis => [x + 1, 2]
+[x + 1, 2*x] contains 1, 2, x, 2x, 6xy => (False, True, False, True, True)
+[x + 1, 2*x] reduce => [1, 0, y^2 + y + 1]
+[x + 1, 2*x] is_one, is_zero, == => (False, False, False, False, True)
+[x + 1, 2*x] <= => (True, False, True, True, True)
+[x^2 + 1, 5] quotient => (-2*xbar, xbar*ybar + 2, False, ybar - 1, 0)
+[x^2 + 1, 5] quotient 1/3 => 2
+[4] quotient => (-xbar, xbar*ybar - 1, False, xbar^2 + ybar, 0)
+[4] quotient 1/3 => -1
+[x - 2] quotient => (6, 2*ybar + 7, False, ybar + 4, 0)
+[x - 2] quotient 1/3 => ArithmeticError
+[2*x, 3*y] quotient => (xbar, 7, True, xbar^2 + ybar, 0)
+[2*x, 3*y] quotient 1/3 => ArithmeticError
+lex => [x + 3*y^2, 6*y^3 + z]
+lex 2 => [2*x*y - 8*y^2, 4*x + 2*y, 6*y*z, 18*y, z^2 - 3]
+deglex => [x*y^2 + x^2 + y*z, 2*x^2 + 3*y*z, 2*x*y - z, 3*y^2 + x]
+deglex 2 => [2*x*y - 8*y^2, 6*y*z, z^2 - 3, 4*x + 2*y, 18*y]
+degrevlex => [x*y^2 + x^2 + y*z, 2*x^2 + 3*y*z, 2*x*y - z, 3*y^2 + x]
+degrevlex 2 => [2*x*y - 8*y^2, 6*y*z, z^2 - 3, 4*x + 2*y, 18*y]
