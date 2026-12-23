@@ -123,6 +123,13 @@ try {
   // (#5907: a control sequence KaTeX doesn't know, in math, which KaTeX shows in red with no katex-error: a warning at
   //  its line naming it (pdfLaTeX: "! Undefined control sequence."), in display, inline, \text and align, the same
   //  formula again (KaTeX's cache) said again; the formula still shown, the typo in red; KaTeX's own errors still errors)
+  // (#13637, #13829: after a formula over two lines, a command on its last line is on that line)
+  { writeFileSync(join(dir, "typo2.tex"), "\\documentclass{article}\n\\begin{document}\n$a+\nb$ and $\\mbox{ok}+\\textbg{x}$\n\\end{document}\n");
+    const c = await run(dir, "check", "typo2.tex", "--json"), at = (c.json?.problems ?? []).filter((x) => x.kind === "mathcommand").map((x) => x.line + ":" + x.name).join(" ");
+    check("check-math-line-after-a-formula-over-two-lines", at === "4:mbox 4:textbg", c.json?.problems);
+    // (its closing $ alone on the next line)
+    writeFileSync(join(dir, "typo3.tex"), "\\documentclass{article}\n\\begin{document}\n$a+b\n$ and $\\textbg{x}$\n\\end{document}\n");
+    const c3 = await run(dir, "check", "typo3.tex", "--json"); check("check-math-line-after-a-closing-dollar", (c3.json?.problems ?? []).filter((x) => x.kind === "mathcommand").map((x) => x.line + ":" + x.name).join(" ") === "4:textbg", c3.json?.problems); }
   const TYPO = "\\documentclass{article}\n\\begin{document}\n\\[\\textbg{x}\\]\nA $\\textbg{x}$ b $\\text{\\nope{y}}$.\n\\begin{align}a&=\\foo+1\\end{align}\n$\\frac{1}{2}$ $\\textbg{x}$\n$\\frac{1}{$\n\\end{document}\n";
   writeFileSync(join(dir, "typo.tex"), TYPO);
   const cy = await run(dir, "check", "typo.tex", "--json"), cyp = cy.json?.problems ?? [];
