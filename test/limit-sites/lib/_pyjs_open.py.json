@@ -1,8 +1,33 @@
 {
+ "lib/_pyjs_open.py :: BinaryFile.seek :: raise ValueError(\"whence value %d unsupported\" % whence) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own errors for a file's mode, whence or a size past a C long: not a Sagebrush limit"
+ },
  "lib/_pyjs_open.py :: BinaryFile.truncate :: raise io.UnsupportedOperation(\"truncate\") #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython's own errors: truncate() of a file open for reading only, and a codecs.StreamReader without a decode method"
+ },
+ "lib/_pyjs_open.py :: BufferedRandom.__init__ :: raise io.UnsupportedOperation(\"File or stream is not seekable.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own errors for a file's mode, whence or a size past a C long: not a Sagebrush limit"
+ },
+ "lib/_pyjs_open.py :: BufferedWriter.seek :: raise ValueError(\"whence value %d unsupported\" % whence) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own errors for a file's mode, whence or a size past a C long: not a Sagebrush limit"
+ },
+ "lib/_pyjs_open.py :: BufferedWriter.seek :: raise io.UnsupportedOperation(\"File or stream is not seekable.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own errors for a file's mode, whence or a size past a C long: not a Sagebrush limit"
+ },
+ "lib/_pyjs_open.py :: FileIO._read :: raise io.UnsupportedOperation(\"File not open for reading\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own errors for a file's mode, whence or a size past a C long: not a Sagebrush limit"
  },
  "lib/_pyjs_open.py :: TextFile.seek :: raise io.UnsupportedOperation(\"can't do nonzero cur-relative seeks\") #0": {
   "class": "none",
@@ -18,5 +43,10 @@
   "class": "none",
   "owner": "python",
   "reason": "CPython's own errors: truncate() of a file open for reading only, and a codecs.StreamReader without a decode method"
+ },
+ "lib/_pyjs_open.py :: _index :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's own errors for a file's mode, whence or a size past a C long: not a Sagebrush limit"
  }
 }

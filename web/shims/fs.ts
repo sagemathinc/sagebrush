@@ -534,7 +534,7 @@ function orphans(r: string): () => void {
   for (const [fd, h] of liveFds) {
     if (!h.held || !under(h.path, r)) continue;
     let data = new Uint8Array(0);
-    try { data = new Uint8Array(ask("read", { path: h.path, fid: h.fid, pos: 0, max: 2 ** 31 - 1 })); } catch (e: any) { if (e?.$cls !== undefined) throw e; }
+    try { data = ask("read", { path: h.path, fid: h.fid, pos: 0, max: 2 ** 31 - 1 }); } catch (e: any) { if (e?.$cls !== undefined) throw e; }
     kept.push([fd, h, data]);
   }
   return () => {

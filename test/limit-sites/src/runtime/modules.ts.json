@@ -81,6 +81,11 @@
   "owner": "python",
   "reason": "the word resource: importlib.resources' reader of the files Sagebrush carries (a file's text, a directory's names), not a limit"
  },
+ "src/runtime/modules.ts :: heldFile :: } else if (heldOpen.size > HELD_MAX / 2 && heldOpen.delete(n)) heldOpen.add(n); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
+ },
  "src/runtime/modules.ts :: importStar :: [\"debug\", \"inspect\", \"interactive\", \"optimize\", \"dont_write_bytecode\", \"no_user_site\", \"no_site\", \"ignore_environment\", \"verbose\", \"bytes_warning\", \"quiet\", \"hash_randomization\", \"isolated\", \"dev_mode\", \"utf8_mode\", \"warn_default_encoding\", \"safe_path\", \"int_max_str_digits\"], #0": {
   "class": "none",
   "owner": "python",
@@ -176,6 +181,16 @@
  "src/runtime/modules.ts :: norm :: const e = callKw(getattr(importModule(\"_memguard\"), \"memory_guard\"), [what, norm(needBytes), norm(limitBytes), allowanceFor], [\"fixed\"], [fixed]); #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
+ },
+ "src/runtime/modules.ts :: openHeld :: if (heldOpen.size >= HELD_MAX) lendDescriptors(HELD_MAX - 1); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
+ },
+ "src/runtime/modules.ts :: oserr :: const HELD_MAX = 200; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "how many files keep a descriptor open at once: past it the one used longest ago gives its descriptor back and opens its file again at its next use, so no open is refused"
  },
  "src/runtime/modules.ts :: permCombBig :: const INT64_MIN = -(2n ** 63n), INT64_MAX = 2n ** 63n - 1n; #0": {
   "class": "none",

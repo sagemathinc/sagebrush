@@ -76,4 +76,4 @@ def lookup(encoding):
     else:
         raise LookupError("unknown encoding: " + encoding)
     return CodecInfo(lambda s, errors="strict": (s.encode(name, errors), len(s)),
-                     lambda b, errors="strict": (bytes(b).decode(name, errors), len(b)), name=name)
+                     lambda b, errors="strict": (bytes(memoryview(b)).decode(name, errors), len(b)), name=name)
