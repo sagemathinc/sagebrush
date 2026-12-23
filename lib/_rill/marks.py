@@ -7,12 +7,14 @@ INTERNAL_ATTRS = frozenset((
     "term.labels", "response", "groups", "factors", "terms", "order", "predvars", "origin", "offset", "na.action",
     "dataClasses", "contrasts", "tzone", "tsp", "assign", "qr", "comment", "label", "rank", "call", "specials",
     "srcref", "contrasts.arg", "xlevels", "scaled:center", "scaled:scale",
+    # (ftable()'s, ftables.py)
+    "row.vars", "col.vars",
     # (the datasets' own: Puromycin's reference, ...; datasets.py)
     "reference", "automatic",
     # (expand.grid()'s, dfops.py)
     "out.attrs",
     # (regexpr()'s and gregexpr()'s, values.MATCH_ATTRS; textfns.py)
-    "match.length", "index.type", "useBytes",
+    "match.length", "index.type", "useBytes", "capture.start", "capture.length", "capture.names",
     # (try()'s value's condition, tries.py; warnings()'s dots, warnings.py)
     "condition", "dots"))
 # the classes Rill's own code makes or treats as its own, and the implicit ones

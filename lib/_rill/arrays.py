@@ -35,19 +35,26 @@ from .values import NULL, RList, RVector, Sym
 MAX_PRINT = 100000
 
 
-def check_builtin(sess, f, e, v):
+def check_builtin(sess, f, e, v, args):
     """An array of one dimension or of three and more reaches only the builtins whose results on one have been
     checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim.
-    True for one dimension with dimnames, which group.one_extent_call() decides."""
+    True for one dimension with dimnames, which group.one_extent_call() decides, and for three and more, which
+    tablefns.call_of() does."""
     from .base import ARRAY_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
     if f is sess.builtins.get("[") and len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
         # (tapply()'s value or an index that is one: group.index_one_extent keeps its dimension)
         return True
+    if f is sess.builtins.get("[") and len(v.attrs["dim"].data) > 2:
+        return True
     # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
     if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
-        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs and not (name == "which" and len(e.args) > 1):
-            # (as a named vector; which(x, arr.ind = TRUE) gives a matrix, R 4.5.3)
+        n = len(v.attrs["dim"].data)
+        if n > 2 or n == 1 and "dimnames" in v.attrs and not (name == "which" and len(e.args) > 1):
+            # (one dimension: as a named vector; which(x, arr.ind = TRUE) gives a matrix, R 4.5.3)
+            return True
+        if n == 1 and args[0][1] is not v and any(sess.builtins[g] is f for g in ("[", "[[", "[<-", "[[<-")):
+            # (as a subscript: its elements)
             return True
         raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
     return False

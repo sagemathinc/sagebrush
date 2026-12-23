@@ -2240,11 +2240,19 @@
   },
   "builtin:regexpr": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:gregexpr": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
+  },
+  "builtin:regexec": {
+   "decision": "internal",
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
+  },
+  "builtin:regmatches<-": {
+   "decision": "internal",
+   "why": "replaces what regexpr()'s or gregexpr()'s positions cut from strings in the session (lib/_rill/textfns.py): no host effect"
   },
   "builtin:regmatches": {
    "decision": "internal",
@@ -2272,11 +2280,15 @@
   },
   "preflight:regexpr": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:gregexpr": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+  },
+  "preflight:regexec": {
+   "decision": "refused",
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:strsplit": {
    "decision": "refused",
@@ -2284,7 +2296,43 @@
   },
   "gate:regular expressions": {
    "decision": "refused",
-   "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py); none in regexpr and gregexpr yet"
+   "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py)"
+  },
+  "builtin:legend": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; returns its box's and labels' positions, inside the session"
+  },
+  "builtin:matplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:matlines": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:matpoints": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:qqnorm": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with plot.it = FALSE it only returns the two samples' quantiles"
+  },
+  "builtin:qqplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with plot.it = FALSE it only returns the two sorted samples"
+  },
+  "builtin:qqline": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:layout": {
+   "decision": "internal",
+   "why": "sets where the session's next plots go on its own page, and returns how many there are; draws nothing"
+  },
+  "builtin:ppoints": {
+   "decision": "internal",
+   "why": "arithmetic on a count or a sample's length; draws nothing"
   },
   "host:sys.on.exit": {
    "decision": "internal",
@@ -2379,6 +2427,54 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:NCOL": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unname": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:margin.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:marginSums": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:addmargins": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:aperm": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:sweep": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:scale": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:xtabs": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:as.data.frame.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:append": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ftable": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },

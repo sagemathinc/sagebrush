@@ -242,11 +242,13 @@ def _take_need(v):
 # ---------------------------------------------------------------- interaction
 
 def _missing_dropped(f):
-    """f's codes with those at an NA level missing: split.default()'s drop = TRUE has no such group (R 4.5.3)."""
-    if None not in levels_of(f):
+    """f without its NA level, whose elements are missing: split.default()'s drop = TRUE has no such group (R 4.5.3)."""
+    levels = levels_of(f)
+    if None not in levels:
         return f
-    levels = list(levels_of(f))
-    return RVector(f.type, [None if c is None or levels[c - 1] is None else c for c in f.data], f.attrs)
+    na = levels.index(None) + 1
+    return RVector(f.type, [None if c is None or c == na else c - (c > na) for c in f.data],
+                   {**f.attrs, "levels": RVector("character", [l for l in levels if l is not None])})
 
 
 def _unused_dropped(sess, f):
@@ -411,7 +413,8 @@ class _Filled:
 
     def put(self, rows, v):
         from .base import coerce
-        if v is not NULL and (not isinstance(v, RVector) or (v.attrs and set(v.attrs) != {"names"})):
+        if v is not NULL and (not isinstance(v, RVector) or (v.attrs and not set(v.attrs) <= {
+                "names", "dim", "dimnames", "scaled:center", "scaled:scale"})):
             raise NotSupported("%s() with this kind of result" % self.run.name)
         k = 0 if v is NULL else len(v.data)
         if rows and not k:
@@ -766,11 +769,18 @@ STRIPPED = frozenset(("[[", "rbind", "cbind", "matrix", "c", "which", "sd", "var
 RESHAPED = frozenset(("sort", "head", "tail"))
 EXTENT_BUILTINS = STRIPPED | RESHAPED | {
     "[", "list", "round", "cat", "is.na", "paste0", "sprintf", "%in%", "signif", "abs", "sqrt", "log", "exp", "quantile",
-    "format", "is.vector", "rep", "Reduce", "unlist", "as.list"}
+    "format", "is.vector", "rep", "Reduce", "attributes", "unlist", "as.list", "[<-", "[[<-", "dimnames<-"}
 # and those a factor with an NA level may reach
-NA_LEVEL_BUILTINS = frozenset(("print", "invisible", "levels", "nlevels", "length", "names", "class", "typeof", "is.na",
-                               "is.factor", "is.ordered", "is.null", "as.integer", "as.character", "as.vector", "c", "list",
-                               "==", "!=", "<", ">", "<=", ">="))
+NA_LEVEL_BUILTINS = frozenset(("print", "invisible", "levels", "nlevels", "length", "names", "class", "typeof",
+                               "is.na", "is.factor", "is.ordered", "is.null", "as.integer", "as.character",
+                               "as.vector", "c", "list", "==", "!=", "<", ">", "<=", ">=", "factor", "ordered", "[",
+                               "[[", "[<-", "[[<-", "droplevels", "table", "summary", "str", "unique", "duplicated",
+                               "sort", "order", "rev", "rep", "paste", "match", "%in%", "min", "max", "range", "head",
+                               "tail", "data.frame", "model.matrix", "identical", "seq_along", "$", "+", "-", "*",
+                               "/", "^", "%%", "%/%", "toupper", "tolower", "tabulate", "substr", "sprintf", "rank",
+                               "quantile", "paste0", "nchar", "names<-", "median", "mean", "is.vector", "is.numeric",
+                               "is.list", "is.finite", "is.character", "inherits", "format", "dim", "cat",
+                               "as.numeric", "as.logical", "as.double"))
 
 
 def print_grouped(sess, v, digits=None):
@@ -843,6 +853,9 @@ def one_extent_call(sess, f, e, args):
             raise NotSupported("this call of a table and another array")
     if single and any(name in STRIPPED for name in known):
         return f, [(name, without_dim(v)) for name, v in args]
+    if single and ("[<-" in known or "[[<-" in known) and not isinstance(args[0][1], RList) and one_extent(args[0][1]):
+        from .tablefns import assign_one
+        return (lambda sess, call, args: assign_one(sess, f, call, args, "[[<-" in known)), args
     reshaped = any(name in RESHAPED for name in known)
     if not single or not (reshaped or "[" in known or "unlist" in known or "as.list" in known or "rep" in known):
         return f, args
@@ -939,6 +952,8 @@ def with_dim_of(x, out, drop=True):
     has two elements or more, or drop is FALSE."""
     if drop and len(out.data) < 2:
         return out
+    if out.data and "names" not in (out.attrs or {}):
+        raise NotSupported("this index of an array of one dimension")
     dn = RList([out.attrs["names"] if out.data else NULL], x.attrs["dimnames"].attrs)
     attrs = {"dim": int_([len(out.data)]), "dimnames": dn}
     return RList(out.data, attrs) if isinstance(out, RList) else RVector(out.type, out.data, attrs)

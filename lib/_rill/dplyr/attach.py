@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Forwarded, Mask, column_name, evaluate, forwarded, pronoun_get
+from .mask import Dot, Mask, Quosure, column_name, evaluate, pronoun_get, quosures
 from .tidyselect import SelectError, select_columns
 
 
@@ -53,8 +53,7 @@ def _data_and_dots(sess, call, args, verb):
     data = (yield first.expr) if isinstance(first, LazyArg) else first
     if not is_df(data):
         raise NotSupported("%s() of something other than a data frame" % verb)
-    dots = [(n, forwarded(sess, a.expr if isinstance(a, LazyArg) else a, n, data, verb))
-            for i, (n, a) in enumerate(args) if i != k]
+    dots = quosures(sess, [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k], verb)
     if verb in ("filter", "mutate") or verb == "arrange" and dots:
         # (their data mask refuses a frame whose column names repeat, before any argument runs, even with none for
         # filter() and mutate(); arrange() with no keys builds none and returns the frame, as select() takes it,
@@ -251,11 +250,12 @@ def _arranged(sess, call, data, dots, n):
     for name, e in dots:
         if name is not None:
             raise NotSupported("arrange(%s =)" % name)
-        key = e.expr if isinstance(e, Forwarded) else e
+        key = e.expr if isinstance(e, Quosure) else e
         descending = isinstance(key, Lang) and isinstance(key.fn, Sym) and key.fn.name == "desc" and len(key.args) == 1
         if descending:
-            e = Forwarded(key.args[0][1], e.env) if isinstance(e, Forwarded) else key.args[0][1]
-        v = evaluate(sess, mask, e, "arrange", call)
+            e = Quosure(key.args[0][1], e.env) if isinstance(e, Quosure) else key.args[0][1]
+        # (its errors number the key: "In argument: `..1 = x`.")
+        v = evaluate(sess, mask, e, "arrange", call, "..%d" % (len(keys) + 1))
         if not isinstance(v, RVector):
             raise NotSupported("arrange() by something other than a vector")
         keys.append((_key(_recycled(v, n)), descending))
@@ -351,12 +351,12 @@ def _duplicated(names):
 def tibble_(sess, call, args):
     """tibble(...): columns made in order, each seeing the ones before it; a length-one value is recycled to the
     common size as soon as one is known, so later columns see the recycled values."""
-    args = [(name, forwarded(sess, a.expr if isinstance(a, LazyArg) else a, name, None, "tibble")) for name, a in args]
+    args = quosures(sess, [(name, a.expr if isinstance(a, LazyArg) else a) for name, a in args], "tibble")
     names = []
     for name, a in args:
         if name in (".rows", ".name_repair"):
             raise NotSupported("tibble(%s =)" % name)
-        names.append(column_name(name, a))
+        names.append(column_name(name, a, True))
     dup = _duplicated(names)
     if dup is not None:
         raise RlangError(dup, call, "tibble")
@@ -367,7 +367,7 @@ def tibble_(sess, call, args):
 def _tibbled(sess, call, args, names, hold):
     mask = Mask([])
     size = None
-    for col, (_, e) in zip(names, args):
+    for i, (col, (given, e)) in enumerate(zip(names, args)):
         v = evaluate(sess, mask, e)
         if not isinstance(v, RVector) or v.attrs and "dim" in v.attrs:
             raise NotSupported("a tibble() column that isn't a vector")
@@ -384,7 +384,8 @@ def _tibbled(sess, call, args, names, hold):
             size = n
         else:
             raise RlangError("Tibble columns must have compatible sizes.\n\u2022 Size %d: Existing data.\n\u2022 Size %d: "
-                             "Column `%s`.\n\u2139 Only values of size one are recycled." % (size, n, col), call, "tibble")
+                             "Column %s.\n\u2139 Only values of size one are recycled." % (
+                                 size, n, "at position %d" % (i + 1) if given is None else "`%s`" % col), call, "tibble")
         mask.set(col, v)
         hold.prune(mask.cols.values())
     return tibble_of([(k, mask.cols[k]) for k in mask.order], size or 0)

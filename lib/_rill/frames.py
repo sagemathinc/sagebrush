@@ -447,7 +447,7 @@ def print_need(df, quote=False):
             # (each cell one of the levels, or <NA>)
             cw = 4
             for l in f.levels_of(col):
-                cw = max(cw, ESCAPE_BOUND * len(l))
+                cw = max(cw, ESCAPE_BOUND * len(l or ""))
             chars += cw * n
         elif col.type == "character":
             cw = 0
@@ -502,7 +502,28 @@ def dollar_assign(sess, call, args):
     if not is_df(x):
         raise NotSupported("$<- on this kind of value")
     from .framecol import dollar_column
-    return dollar_column(x, name, value)
+    if "tbl_df" not in x.attrs["class"].data:
+        return dollar_column(x, name, value)
+    if value is not NULL and not isinstance(value, (RVector, RList)):
+        # (tibble's error for a function, a formula or an environment isn't Rill's yet)
+        raise NotSupported("$<- on a tibble with a value that isn't a vector or a list")
+    if value is not NULL and len(value.data) not in (1, nrow_of(x)):
+        # (a tibble recycles one value only, and its error for another length isn't Rill's yet)
+        raise NotSupported("$<- on a tibble with a value of another length than 1 or its rows")
+    if isinstance(value, RVector) and len(value.data) == 1 and not nrow_of(x):
+        # (one value for no rows is a column of none, tibble 3.3.1)
+        value = RVector(value.type, [], {k: v for k, v in (value.attrs or {}).items() if k != "names"} or None)
+    return _grouped_again(x, name, dollar_column(x, name, value))
+
+
+def _grouped_again(x, name, out):
+    """out, x with column `name` replaced or removed: a grouped tibble whose grouping variable it is grouped again by
+    those still columns, as dplyr 1.2.1 does (its groups kept, summarise() would answer for the old values)."""
+    if "groups" not in x.attrs:
+        return out
+    from .dplyr.groups import group_vars_of, regroup
+    by = group_vars_of(x)
+    return regroup(out, [g for g in by if g in out.attrs["names"].data]) if name in by else out
 
 
 def _subset2_error(message):
@@ -935,16 +956,20 @@ def dimnames_(sess, call, args):
 # ---------------------------------------------------------------- head and tail
 
 def _head_n(args, call):
-    """head()'s and tail()'s n as a number (Inf and -Inf allowed); NA and NaN are refused (R stops, naming the S3
+    """head()'s and tail()'s n as a number (Inf and -Inf allowed), and their other arguments, which only tail() of a
+    matrix reads (R 4.5.3: rill-tests/table/test_14.R head-more); NA and NaN are refused (R stops, naming the S3
     method)."""
-    for name, v in args[1:]:
-        if name == "n" or name is None:
-            if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 \
-                    and v.data[0] is not None and v.data[0] == v.data[0]:
-                return v.data[0]
-            raise NotSupported("head()/tail() with this n")
-        raise NotSupported("head()/tail() with %s =" % name)
-    return 6
+    if args[0][0] not in ("x", None) or any(name == "x" for name, _ in args[1:]):
+        raise NotSupported("head()/tail() with another argument before x")
+    more = list(args[1:])
+    names = [name for name, _ in more]
+    if "n" not in names and None not in names:
+        return 6, more
+    _, v = more.pop(names.index("n" if "n" in names else None))
+    if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 \
+            and v.data[0] is not None and v.data[0] == v.data[0]:
+        return v.data[0], more
+    raise NotSupported("head()/tail() with this n")
 
 
 def _head_count(n, total, tail=False):
@@ -959,13 +984,24 @@ def _head_count(n, total, tail=False):
     return max(total - int(-n), 0) if tail else max(int(total + n), 0)
 
 def _head_tail(sess, call, args, tail):
+    if not args:
+        raise NotSupported("head()/tail() without x")
     x = args[0][1]
-    n = _head_n(args, call)
+    n, more = _head_n(args, call)
+    from .dispatch import refuse_own_default
+    refuse_own_default(sess, "tail" if tail else "head", x)
     if is_df(x):
         total = nrow_of(x)
+        if tail and more:
+            from .tablefns import _keepnums
+            _keepnums(more)
     elif isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or _factors().is_factor(x) or
                                      _is_time_column(x)):
         total = len(x.data)
+    elif isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 2 and \
+            set(x.attrs) <= {"dim", "dimnames"}:
+        from .tablefns import head_rows
+        return head_rows(x, _head_count(n, x.attrs["dim"].data[0], tail), tail, call, more)
     else:
         raise NotSupported("head()/tail() of this kind of value")
     k = _head_count(n, total, tail)

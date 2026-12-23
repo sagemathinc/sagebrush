@@ -100,11 +100,13 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";
+    if (path === "_rill/plots.py") return "rill-plots";
     if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
     if (/^_rill\/(textfns|regex|rxsame)\.py$/.test(path)) return "rill-text"; // grepl, sub, gsub, strsplit, strtoi, ...: regular expressions
     if (/^_rill\/(rare|seqs)\.py$/.test(path)) return "rill-seqs"; // seq, rep in full; the rare forms of stop, [[ and complex
     if (path === "_rill/group.py") return "rill-group"; // split, tapply, by, ave, rowsum, interaction
     if (/^_rill\/(alleq|dfassign|dfbind|dfops|merge)\.py$/.test(path)) return "rill-df"; // what works on data frames: cbind, rbind, merge, stack, [<-, all.equal
+    if (/^_rill\/(ftables|margins|tablefns)\.py$/.test(path)) return "rill-tables"; // tables and margins: xtabs, addmargins, sweep, ftable
     if (/^_rill\/(attrs|marks|methcall|printing|replace|s3)\.py$/.test(path)) return "rill-s3"; // attributes and S3 classes
     if (/^_rill\/(callfns|sysframes)\.py$/.test(path)) return "rill-calls"; // match.arg, match.call, on.exit, sys.nframe, Tailcall, Exec
     if (/^_rill\/(listops|framecol|listassign)\.py$/.test(path)) return "rill-lists"; // lists as operands and as columns

@@ -55,7 +55,8 @@ FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
               "strsplit": ("x", "split", "fixed", "perl", "useBytes"), "chartr": ("x", "old", "new"),
-              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
+              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert"),
+              "regmatches<-": ("x", "m", "invert", "value"), "regexec": ("text", "perl", "pattern", "ignore.case", "fixed", "useBytes")}
 for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
     TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
 # (the file functions' orders, R 4.5.3, None for `...`; what a value changes in them is conns.next_arguments's)
@@ -84,7 +85,8 @@ LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "d
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
-LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"}}
+LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
+                "xtabs": {"subset", "na.action"}, "ftable": {"subset"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
@@ -102,6 +104,8 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                # (conditions.py: message first, whatever the call's order)
                "simpleCondition", "simpleError", "simpleWarning", "simpleMessage", "errorCondition", "warningCondition",
                "conditionMessage", "conditionCall", "signalCondition"} | HELP_FORMS
+# (the same for the plots that leave some arguments unread, plots.py: legend(plot = FALSE) never reads bg)
+DRAW_ARGS = {"legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
 UNFORCED = object()
 DOTS_SYM = sym("...")
 EMPTY_DOT = object()
@@ -929,7 +933,10 @@ class Session:
                                 mode, expr, val = "eval", method, None
                                 continue
                         if type(order) is _FileOrder:
-                            from .conns import next_arguments
+                            if e.fn.name in ("regmatches", "regmatches<-"):
+                                from .textfns import next_arguments
+                            else:
+                                from .conns import next_arguments
                             order = next_arguments(self, e.fn.name, plan, order, done)
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
@@ -1565,7 +1572,7 @@ class Session:
                 # d[stop("e")] <- numeric(0) and d[2] <- list() leave d)
                 st["new"], st["cur"] = st["objs"][k], None
                 continue
-            st["pending"] = list(range(1, len(st["levels"][k].args)))
+            st["pending"] = _pending(self, st)
             st["args"] = []
 
     def _setters(self, levels):
@@ -1629,6 +1636,12 @@ class Session:
         if st["cur"] is None:
             return None
         k = st["cur"][1]
+        if st["pending"] and st["args"] and _regmatches(self, st):
+            from .textfns import other_lengths
+            m = st["args"][0][1]  # (it comes first)
+            if (st["cur"][0] == "get" or isinstance(m, RList)) and other_lengths(st["objs"][k], m):
+                # (the error comes before invert is evaluated: R 4.5.3)
+                st["pending"] = []
         while st["pending"]:
             j = st["pending"].pop(0)
             a = st["levels"][k].args[j][1]
@@ -1841,6 +1854,8 @@ class Session:
         if name in UNEVALUATED or getattr(f, "unevaluated", False):
             # (named as written: library(...) forwarding `...` is "library(...)" in R's messages)
             return self._apply_now(f, written, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
+        if name in DRAW_ARGS:
+            return self._apply_now(f, e, _named([(tag, LazyArg(value)) for tag, value in args], plan), konts)
         if name in CALLBACK_DOTS or name in PROMISED_ARGS:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
@@ -2052,18 +2067,32 @@ class Session:
                 # as na.rm is its control, not a value: max(d == d, na.rm = as.Date(1)) is 1)
                 raise NotSupported("%s() of a Date and an array" % name)
         for _, v in () if plain else args:
-            if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
-                    and "table" in v.attrs["class"].data:
-                if name != "print":
-                    # (print() takes every table; a summary of a data frame prints without tables.py)
+            if type(v) is RVector and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data:
+                if name != "print" and ("dim" in v.attrs or "summaryDefault" not in v.attrs["class"].data):
+                    # (print() takes every table; a summary, or one of a data frame, prints without tables.py)
                     from .tables import check_builtin
-                    check_builtin(self, f, e, args, v)
+                    if check_builtin(self, f, e, args, v):
+                        from .tablefns import call_of
+                        f, args = call_of(self, f, e, args, True)
+                        break
+            elif type(v) is RVector and v.attrs and ("scaled:center" in v.attrs or "scaled:scale" in v.attrs):
+                from .tablefns import scaled_call
+                f, args = scaled_call(self, f, args)
+                break
+            elif type(v) is RVector and v.attrs and "row.vars" in v.attrs:
+                from .tablefns import flat_call
+                f, args = flat_call(self, f, e, args)
+                break
             elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
                     and "class" not in v.attrs:
                 # (every argument is checked: a table first doesn't let a later array through.  A classed value
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
                 from .arrays import check_builtin
-                if check_builtin(self, f, e, v):
+                if check_builtin(self, f, e, v, args):
+                    if len(v.attrs["dim"].data) > 2 or "dimnames" not in v.attrs:
+                        from .tablefns import call_of
+                        f, args = call_of(self, f, e, args, False)
+                        break
                     from .group import one_extent_call
                     f, args = one_extent_call(self, f, e, args)
                     break
@@ -2264,8 +2293,30 @@ def _aliased(e, names):
     return type(names)([alias, *names[1:]]) if isinstance(names, (list, tuple)) else names
 
 
+def _regmatches(sess, st):
+    """Whether a replacement's current step calls regmatches or `regmatches<-`, under whatever name (replace.py's _enter
+    has looked it up; Session._replace takes only functions under their own)."""
+    what, k = st["cur"]
+    if "written" not in st:
+        return st["levels"][k].fn.name == "regmatches"
+    return st["getter"] == "regmatches" if what == "get" else st["setter"] is sess.builtins["regmatches<-"]
+
+
+def _pending(sess, st):
+    """The arguments of a replacement's current step (Session._replace, replace.py) in the order they are evaluated."""
+    what, k = st["cur"]
+    lv = st["levels"][k]
+    if _regmatches(sess, st):
+        from .textfns import target_order
+        written = st["written"][k] if "written" in st else lv.args
+        return target_order(sess, lv.args, written, st["objs"][k], st["new"] if what == "set" else None,
+                            lv.fn.name)
+    return list(range(1, len(lv.args)))
+
+
 class _FileOrder(list):
-    """The order of a file function's arguments, looked at again after each (conns.next_arguments)."""
+    """The order of the arguments of a file function, regmatches or `regmatches<-`, looked at again after each
+    (next_arguments in conns.py and textfns.py)."""
     __slots__ = ()
 
 
@@ -2305,6 +2356,8 @@ def _argument_order(name, sig, plan, count):
                     # (those after a missing one never run: strsplit(fixed = {cat("f"); TRUE}, "a") prints nothing)
                     at = TEXT_ORDER[name].index(formal)
                     order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]
+            if name in ("regmatches", "regmatches<-"):
+                order = _FileOrder(order)
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)

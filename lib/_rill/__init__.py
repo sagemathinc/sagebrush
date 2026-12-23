@@ -71,7 +71,8 @@ def run_cell(src):
     try:
         status = _program(sess, src, write_err, _ERROR)
     finally:
-        if _HOST_SHOWS_FIGURES[0] and getattr(sess, "graphics_page", None) is not None:
+        # (an open device without a page too: a first plot without room leaves its margins, not the next cell's)
+        if _HOST_SHOWS_FIGURES[0] and getattr(sess, "graphics_open", False):
             from .graphics import end_cell, show_figure
             # (a console keeps its page, as R's does: a later input's points() draws on it, and shows it again)
             (show_figure if _HOST_CONSOLE[0] else end_cell)(sess)
@@ -214,7 +215,7 @@ def run(src, write_out=None, write_err=None):
     try:
         return _program(sess, src, write_err)
     finally:
-        if sess.shows_figures and getattr(sess, "graphics_page", None) is not None:
+        if sess.shows_figures and getattr(sess, "graphics_open", False):
             from .graphics import end_cell
             end_cell(sess)
 
