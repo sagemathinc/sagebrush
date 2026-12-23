@@ -43,3 +43,21 @@ show("zero", lambda: (z.is_zero(), bool(z), z == 0, bool(x), x == 0, bool(x - x)
 e = M.modular_symbol([0, Infinity])
 show("arithmetic", lambda: (e + e, e - e, 2*e, -e, e/2, x + e))
 show("hash", lambda: hash(x))
+
+# images under the boundary map, maps on subspaces, and factors with a sign in a space without
+for N, k, s in [(11, 2, 0), (22, 2, 0), (1, 12, 0), (12, 4, 1), (4, 4, -1)]:
+    M = ModularSymbols(N, k, s, **options)
+    d = M.boundary_map(); C = M.cuspidal_submodule(); dC = C.boundary_map(); E = M.eisenstein_submodule().boundary_map()
+    print(N, k, s, d.matrix().dimensions(), dC.matrix().dimensions(), d(0), dC(0), d(0).parent() == d.codomain() == dC(0).parent())
+    for x in M.basis():
+        y = d(x)
+        print(x, y, bool(y), y.is_zero(), y == 0, y.parent() == d.codomain(), y == x, d(2*x) == 2*y, bool(y - y), x - 0, 0 - x, x + 0, (x - x) == 0, (x - x) == QQ(0), bool(0*x))
+        for D in (dC, E, C.star_involution()):
+            try:
+                print(D(x))
+            except TypeError:
+                print("not in the domain")
+for N, k in [(11, 2), (23, 2), (37, 2), (14, 2), (22, 2), (5, 4), (11, 4), (1, 12)]:
+    M = ModularSymbols(N, k, **options)
+    for D in M.cuspidal_submodule().simple_factors():
+        print(N, k, D.level(), D.sign(), [D.dual_hecke_matrix(n).list() for n in (2, 3, 4, 6)], [D.q_expansion_cuspforms(6)(i, 0) for i in range(D.dimension())])

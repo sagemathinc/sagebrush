@@ -520,13 +520,24 @@ def _dual_basis(D):
     is then the complement, and K is its annihilator. K only shrinks with
     more primes, so it does not depend on which primes reached dim D. The
     T_p up to the Sturm bound generate the Hecke algebra; None if they do
-    not reach dim D (A then holds more copies of an eigensystem of D)."""
+    not reach dim D (A then holds more copies of an eigensystem of D). For a
+    part D of one star eigenspace of A, the same holds in that eigenspace."""
     from sage_all import next_prime
     if D.__dict__.get("_dual") is not None:
         return D._dual
     A = D.ambient()
     sp = A._exact()
     d, want, K, p = sp.dimension(), D.dimension(), None, 2
+    if D.sign() and not A.sign():
+        # (A is the sum of its star eigenspaces, each a Hecke module: the
+        # functionals that vanish on the other one)
+        star = A.star_involution().matrix()
+        with sp.work("The embedded dual", live=[]) as ch:
+            _reserve(ch, d * d, 1)
+            K = _kernel([[_Fr(str(star[j, i])) - (D.sign() if i == j else 0) for j in range(d)] for i in range(d)], d)
+        if len(K) == want:
+            D._dual = K
+            return K
     while p <= int(A.sturm_bound()) + 1:
         T = sp.hecke_matrix(p)
         with sp.work("The embedded dual", pin=(p,),
@@ -596,7 +607,8 @@ class _BoundaryMap:
                 if i == k - 2:
                     term(row, -1, a, c)
                 rows.append(row)
-            n = len(columns)
+            # (all cusps are met, except where there are no symbols: level 1)
+            n = max(len(columns), self.codomain().dimension())
             _reserve(ch, len(rows) * n, 1)
             rows = [[_Fr(row.get(j, 0)) for j in range(n)] for row in rows]
             if M is not A:
@@ -621,10 +633,8 @@ class _BoundaryMap:
         return self._M.cuspidal_submodule()
 
     def __call__(self, x):
-        from _sage_modsym import _SymbolElement
-        if not isinstance(x, _SymbolElement) or x.parent() != self._M:
-            raise TypeError("expected a symbol in the domain of the boundary map")
-        return x.element() * self._matrix
+        from _sage_modsym import _BoundaryElement, _apply
+        return _BoundaryElement(self.codomain(), _apply(self._M, x, self._matrix))
 
     def __repr__(self):
         name = " boundary map" if self._M is self._M.ambient() else ""

@@ -1909,7 +1909,10 @@ class _SymbolElement:
         return list(self._v)
 
     def element(self):
-        return self._v
+        """The coordinates, as a new vector each time: symbols are shared,
+        so changing it must not change the symbol (Sage's is immutable)."""
+        from sage_all import QQ, vector
+        return vector(QQ, list(self._v))
 
     def is_zero(self):
         return self._unit is None and not any(self._v)
@@ -1919,12 +1922,12 @@ class _SymbolElement:
 
     def _with(self, v):
         from _sage_modular import _qfrac
-        return _SymbolElement(self._M, [_qfrac(x) for x in v])
+        return type(self)(self._M, [_qfrac(x) for x in v])
 
     def __add__(self, other):
         if not isinstance(other, _SymbolElement):
             return self if isinstance(other, int) and other == 0 else NotImplemented
-        if self._M != other._M:
+        if type(self) is not type(other) or self._M != other._M:
             raise TypeError("the symbols are in different spaces")
         return self._with(self._v + other._v)
 
@@ -1934,7 +1937,15 @@ class _SymbolElement:
         return self._with(-self._v)
 
     def __sub__(self, other):
-        return self + -other if isinstance(other, _SymbolElement) else NotImplemented
+        if not isinstance(other, _SymbolElement):
+            return self + other
+        return self + -other
+
+    def __rsub__(self, other):
+        return -self + other
+
+    def __pos__(self):
+        return self
 
     def __mul__(self, c):
         from _sage_modular import _rational_scalar
@@ -1955,10 +1966,8 @@ class _SymbolElement:
 
     def __eq__(self, other):
         if isinstance(other, _SymbolElement):
-            return self._M == other._M and self._v == other._v
-        if isinstance(other, _ManinSymbol):
-            return False
-        return other == 0 and self.is_zero()
+            return type(self) is type(other) and self._M == other._M and self._v == other._v
+        return isinstance(other, int) and other == 0 and self.is_zero()
 
     __hash__ = None  # (unhashable, as Sage's)
 
@@ -1971,6 +1980,48 @@ class _SymbolElement:
                 sign = (" - " if terms else "-") if a < 0 else (" + " if terms else "")
                 terms.append(sign + ("" if abs(a) == 1 else "%s*" % abs(a)) + repr(sym))
         return "".join(terms) or "0"
+
+
+class _BoundaryElement(_SymbolElement):
+    """An element of a space of boundary symbols, the image of a symbol:
+    printed as its coordinates, one for each cusp.
+
+    EXAMPLES::
+
+        sage: M = ModularSymbols(11, sagemath_basis=True); d = M.boundary_map()  # sagebrush only
+        sage: x, y, z = [d(b) for b in M.basis()]; x, y  # sagebrush only
+        ((1, -1), (0, 0))
+        sage: bool(x), y.is_zero(), y.parent() == d.codomain(), x + y == x  # sagebrush only
+        (True, True, True, True)
+    """
+
+    def __repr__(self):
+        return repr(self._v)
+
+
+def _in_domain(M, x):
+    """The coordinates in the basis of M, a space or a subspace, of the
+    symbol x (or the int 0), for the maps on M."""
+    A = M.ambient()
+    if isinstance(x, int) and x == 0:
+        return [_Fr(0)] * M.dimension()
+    if type(x) is _SymbolElement and x._M == A:
+        from _sage_modular import _qfrac
+        v = [_qfrac(a) for a in x._v]
+        if M is not A:
+            from _sage_modsym_split import _solve_left
+            with A._exact().work("A symbol in a subspace", live=[sum(_row_bytes(r) for r in M._B)]):
+                v = _solve_left(M._B, v)
+        if v is not None:
+            return v
+    raise TypeError("%r is not in the map's domain %s" % (x, M))
+
+
+def _apply(M, x, matrix):
+    """The image of the symbol x of M under the matrix, as Fractions."""
+    from _sage_modular import _qfrac
+    v = _in_domain(M, x)
+    return [sum((a * _qfrac(matrix[i, j]) for i, a in enumerate(v) if a), _Fr(0)) for j in range(matrix.ncols())]
 
 
 class _BoundarySpace:
@@ -2071,10 +2122,11 @@ class _Star:
             self._matrix.set_immutable()
 
     def __call__(self, x):
-        from _sage_modular import _qfrac
-        if not isinstance(x, _SymbolElement) or x.parent() != self._M:
-            raise TypeError("expected a symbol in the domain of the involution")
-        return _SymbolElement(self._M, [_qfrac(a) for a in x.element() * self._matrix])
+        v = _apply(self._M, x, self._matrix)
+        A = self._M.ambient()
+        if self._M is not A:
+            v = [sum((a * b[j] for a, b in zip(v, self._M._B) if a), _Fr(0)) for j in range(A.dimension())]
+        return _SymbolElement(A, v)
 
     def domain(self):
         return self._M

@@ -374,6 +374,15 @@ def _form_slice(f, sl):
     return f.q_expansion(prec).list()[sl]
 
 
+def _index(n):
+    """A coefficient's index.  ZZ(n) alone would take None for 0, and the
+    strings and lists '2', b'2' and [2] for 2."""
+    from sage_all import ZZ
+    if n is None or isinstance(n, (str, bytes, bytearray, list, tuple)):
+        raise TypeError("a coefficient's index must be an integer, not %r" % (n,))
+    return int(ZZ(n))
+
+
 def _form_indices(X, *, newform=False):
     """Reserve sized requests up front and charge any streamed indices as we go.
 
@@ -401,10 +410,8 @@ def _form_indices(X, *, newform=False):
     for i, n in enumerate(it):
         if i >= count:
             ms._reserve(ch, 1, 1)
-        # (ZZ(None) is 0 and ZZ('2') is 2. Sage takes '2' for a newform only)
-        if n is None or (not newform and isinstance(n, str)):
-            raise TypeError("a coefficient's index must be an integer, not %r" % (n,))
-        n = int(ZZ(n))
+        # (Sage takes '2' for a newform only)
+        n = int(n) if newform and isinstance(n, str) else _index(n)
         if newform and n <= 0:
             raise IndexError("n must be a positive integer")
         indices.append(n)

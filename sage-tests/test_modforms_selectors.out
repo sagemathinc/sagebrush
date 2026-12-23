@@ -17,6 +17,18 @@ strings -> TypeError
 string -> TypeError
 coefficient -> -2
 newform strings -> [-2, -2]
+bytes -> TypeError
+bytearray -> TypeError
+list -> TypeError
+tuple -> TypeError
+bytes -> TypeError
+bytearray -> TypeError
+list -> TypeError
+tuple -> TypeError
+bytes -> TypeError
+bytearray -> TypeError
+list -> TypeError
+tuple -> TypeError
 (11, 2, 1) -> 6
 (26, 2, 3) -> 6
 (42, 2, 7) -> 18

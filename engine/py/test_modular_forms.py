@@ -422,6 +422,8 @@ def check_duals():
             M.cuspidal_submodule().old_submodule(), M.cuspidal_submodule().new_submodule(), M.eisenstein_submodule()]
         if s and N not in (45, 70, 30):
             parts += M.decomposition()
+        if not s:  # (each in one star eigenspace, of this level or a lower one)
+            parts += M.cuspidal_submodule().simple_factors()
         for D in parts:
             if not 0 < D.dimension() < M.dimension():
                 continue
@@ -432,7 +434,7 @@ def check_duals():
             for n in (2, 3, 5, 6):
                 T = D.dual_hecke_matrix(n)
                 assert T * P == P * D.hecke_matrix(n).transpose(), (N, k, s, n, D)
-                assert q(K) * M.hecke_matrix(n).transpose() == T * q(K), (N, k, s, n, D)
+                assert q(K) * D.ambient().hecke_matrix(n).transpose() == T * q(K), (N, k, s, n, D)
             checked += 1
     print("embedded duals: %d ok" % checked)
 
