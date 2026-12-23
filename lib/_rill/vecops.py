@@ -386,14 +386,15 @@ def diff(sess, call, args):
     if has_class(x, "Date") or has_class(x, "difftime"):
         from . import dates
         return dates.diff(sess, call, args)
-    if x is NULL:
-        return NULL
-    x = _vec(x, "diff")
-    factor = bool(x.attrs) and "class" in x.attrs and "factor" in x.attrs["class"].data
+    # (NULL's lag and differences are checked too: math/test_32 diff-of-null)
+    x = x if x is NULL else _vec(x, "diff")
+    factor = x is not NULL and bool(x.attrs) and "class" in x.attrs and "factor" in x.attrs["class"].data
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
     lag_v, times_v = _arg(args, "lag"), _arg(args, "differences")
     lag = 1 if lag_v is None else _int_arg(lag_v, "lag", call)
     times = 1 if times_v is None else _int_arg(times_v, "differences", call)
+    if x is NULL:
+        return NULL
     dim = x.attrs.get("dim") if x.attrs else None
     nm = _names(x)
     n = len(x.data)

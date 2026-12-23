@@ -405,7 +405,11 @@ def prop_table(sess, call, args):
                         sums.data[i] = total.data[0]
         out = sess.builtins["/"](sess, plain_call("/"), [(None, RVector(b.type, b.data)), (None, sums)])
     attrs = dict(b.attrs or {})
-    if is_table(x):
+    if is_table(x) and not n:
+        # (without cells the class goes: math/test_32 prop-table-without-cells)
+        if "call" in x.attrs:
+            raise NotSupported("prop.table() of xtabs() without cells")
+    elif is_table(x):
         # (class first, as arithmetic gives it; the dim before it over a margin of counts that were doubles, R 4.5.3:
         # rill-tests/arr/test_3.R arr3-34 to arr3-41)
         first = {} if whole or b.type != "double" else {"dim": attrs.pop("dim")}
