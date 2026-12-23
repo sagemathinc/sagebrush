@@ -1222,6 +1222,18 @@ class IdealFactorization(_FactorizationOrder, list):
         (Fractional ideal (2, a + 1))^2 * (Fractional ideal (3, a + 1)) * (Fractional ideal (3, a + 2))
         sage: len(F)
         3
+
+    They are ordered as the Hermite forms of the ideals::
+
+        sage: K.<i> = QuadraticField(-1); K.ideal(2 - i).factor() < K.ideal(5).factor()
+        False
+        sage: L.<b> = NumberField(polygen(QQ, 'x')^3 - 2); F, G = L.ideal(2).factor(), L.ideal(b).factor(); F == G
+        False
+        sage: try:
+        ....:     F < G
+        ....: except NotImplementedError:
+        ....:     print("no answer")
+        no answer
     """
     def value(self):
         """Multiply the prime ideal powers.
@@ -1241,8 +1253,10 @@ class IdealFactorization(_FactorizationOrder, list):
     _latex_container = True  # (latex() writes it as a list, as before; not yet as Sage writes it)
 
     def _order_ideals(self, other):
-        """-1, 0 or 1: by the least positive integer in the ideal, then by the
-        norm (Sage compares the ideals' matrices)."""
+        """-1, 0 or 1: Sage 10.10 compares the ideals' Hermite forms row by row.
+        The first entry is the least positive integer in the ideal. The next ones
+        depend on the integral basis: see _hermite_rest.
+        """
         if self and other and self[0][0]._K != other[0][0]._K:
             raise TypeError("unsupported operand parent(s): ideals of two number fields")
         if list(self) == list(other):
@@ -1251,17 +1265,15 @@ class IdealFactorization(_FactorizationOrder, list):
             raise NotImplementedError("the order of fractional ideals that are not integral is not available in sagebrush yet")
 
         def key(F):
-            least, norm = {}, 1
+            least, m = {}, 1
             for P, e in F:
                 least[P._p] = max(least.get(P._p, 0), -(-e // P._e))
-                norm *= P.norm() ** e
-            m = 1
             for p, e in least.items():
                 m *= p ** e
-            return m, norm
+            return m
         a, b = key(self), key(other)
         if a == b:
-            raise NotImplementedError("the order of two ideals of the same norm and the same least integer is not available in sagebrush yet")
+            a, b = _hermite_rest(self.value(), a), _hermite_rest(other.value(), a)
         return 1 if a > b else -1
 
     def __repr__(self):
@@ -1270,6 +1282,21 @@ class IdealFactorization(_FactorizationOrder, list):
         if len(self) == 1 and self[0][1] == 1:
             return repr(self[0][0])
         return " * ".join("(%r)" % P + ("^%d" % e if e != 1 else "") for P, e in self)
+
+
+def _hermite_rest(I, m):
+    """The entries after the first one, m, of the Hermite form [m, b; 0, d] of an
+    integral ideal of a quadratic field, on the integral basis 1, w of Sage
+    10.10. For x^2 - c, w is (sqrt(D)-1)/2 when the discriminant D is odd, else the
+    generator divided by the index; for x^2 + x + c and x^2 - x + c of index 1, it
+    is the generator. Other fields are refused."""
+    K = I._K
+    index = K._nfdata()["index"]
+    if K.degree() != 2 or K._f[1] and (index != 1 or abs(K._f[1]) != 1):
+        raise NotImplementedError("the order of two ideals with the same least integer is not available over %r in sagebrush yet" % (K,))
+    x, y = _lattice(K, I._rows(), lower=True)[1]._c
+    b = x + y * index / 2 if not K._f[1] and K.discriminant() % 2 else x
+    return b % m, I.norm() / m
 
 
 def _denominator(rows):

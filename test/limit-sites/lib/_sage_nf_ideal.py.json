@@ -9,7 +9,12 @@
   "owner": "number fields",
   "reason": "Sage orders such ideals by their Hermite bases; Sagebrush refuses the order it has not modelled, nothing else"
  },
- "lib/_sage_nf_ideal.py :: IdealFactorization._order_ideals :: raise NotImplementedError(\"the order of two ideals of the same norm and the same least integer is not available in sagebrush yet\") #0": {
+ "lib/_sage_nf_ideal.py :: IdealFactorization :: ....: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "an example in a docstring that shows the refusal"
+ },
+ "lib/_sage_nf_ideal.py :: _hermite_rest :: raise NotImplementedError(\"the order of two ideals with the same least integer is not available over %r in sagebrush yet\" % (K,)) #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "Sage orders such ideals by their Hermite bases; Sagebrush refuses the order it has not modelled, nothing else"
