@@ -7,7 +7,7 @@ import math
 
 from . import mem
 from .access import _arg, _parse_number
-from .eval import NotSupported, RError, _stop_error, plain_error
+from .eval import NotSupported, RError, plain_error
 from .lists import _element, _match_name, _only_names, names_of
 from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_of, has_class
 
@@ -247,6 +247,7 @@ def element(x, i, call, exact):
 
 def stop_error(sess, call, args):
     """The error of stop(...) with any atomic arguments, call. or domain."""
+    from .conditions import _stop_error, as_vector
     from .strings import CHAR_BYTES, _as_chars
     show_call, parts, domain = True, [], None
     for name, v in args:
@@ -254,12 +255,8 @@ def stop_error(sess, call, args):
             show_call = _stop_flag(v)
         elif name == "domain":
             domain = v
-        elif isinstance(v, RVector):
-            parts.append(v)
-        elif v is NULL:
-            parts.append(RVector("character", []))
         else:
-            raise NotSupported("stop with arguments other than atomic vectors")
+            parts.append(as_vector(v, "stop()"))
     # (with nothing to say, domain isn't read)
     untranslated = bool(parts) and _untranslated(domain, any(p.data for p in parts))
     with mem.reserve(sum(len(v) for v in parts), "character", extra_bytes=sum(mem.text_extra(v) for v in parts)):

@@ -1,4 +1,4 @@
-"""attach() and detach() of a data frame, list or environment, and searchpaths() (R 4.5.3, fitted black-box: its
+"""attach() and detach() of a data frame, list or environment, searchpaths() and find() (R 4.5.3, fitted black-box: its
 documentation and observed output only).
 
 An attached object is a copy of its objects, found after the global environment's: a map at the front of sess.values,
@@ -8,7 +8,7 @@ plain name), so search() lists it at its position."""
 import collections
 
 from .eval import DATASETS, NotSupported, RError, _Promise, force_arg, LazyArg, plain_error
-from .values import NULL, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import NULL, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, lgl
 
 
 class Database:
@@ -72,7 +72,7 @@ def _deparse(sess, expr):
     (R 4.5.3: a long list(...) call's name has no line break)."""
     if isinstance(expr, Sym):
         return expr.name
-    from .fmt import deparse_lines
+    from .deparse import deparse_lines
     # (deparsed 500 wide, its lines joined by a space as they are, indentation kept, R 4.5.3:
     # list(f = function(x) {x + 1}) is named "list(f = function(x) {     x + 1 })")
     return " ".join(deparse_lines(expr, cutoff=500))
@@ -167,7 +167,7 @@ def _conflicts(sess, entry, k):
         return [n for n in sorted((n for n in names if n in kinds), key=key) if function(bindings[n]) == kinds[n]]
     glob = hits(sess.globals, sess.globals)
     if glob:
-        sess.write_err("%s masked _by_ .GlobalEnv:\n\n    %s\n\n" % (_plural(glob), ", ".join(glob)))
+        sess.write_message("%s masked _by_ .GlobalEnv:\n\n    %s\n\n" % (_plural(glob), ", ".join(glob)))
     maps = sess.values.maps
     found = []
     for j in range(k + 1, len(sess.attached)):
@@ -183,7 +183,7 @@ def _conflicts(sess, entry, k):
     found.append(("package:base", sorted((n for n in kinds if n in BASE and kinds[n] == (n not in maps[-1])), key=key)))
     for label, names in found:
         if names:
-            sess.write_err("%s masked from %s:\n\n    %s\n\n" % (_plural(names), label, ", ".join(names)))
+            sess.write_message("%s masked from %s:\n\n    %s\n\n" % (_plural(names), label, ", ".join(names)))
 
 
 def position(sess, x, call, what):
@@ -360,4 +360,45 @@ def past_global(sess, name, start=0):
     return None
 
 
-ENTRIES = {"attach": attach, "detach": detach, "searchpaths": searchpaths}
+# (set.seed() and the random functions make it in R's global environment, .Last.value is the last value printed, and
+# Rill holds neither)
+_NOT_HELD = (".Random.seed", ".Last.value")
+
+
+def find(sess, call, args):
+    """find(what, mode = "any", numeric = FALSE): the entries of the search path holding the name what, or with
+    numeric their positions, named by them.  What R's own packages hold is R's record (r_names.py), whether Rill has
+    it or not."""
+    from . import envs
+    from .packages import DEFAULT, search
+    from .r_names import PACKAGES, mode_of
+    given = dict(args)
+    what = given.get("what")
+    if not (isinstance(what, RVector) and what.type == "character" and what.data and what.data[0]):
+        raise NotSupported("find() of anything but a name in a string")
+    if not _flag(given.get("simple.words", lgl([True])), "find(simple.words", call):
+        raise NotSupported("find(simple.words = FALSE)")
+    numeric = _flag(given.get("numeric", lgl([False])), "find(numeric", call)
+    mode = given.get("mode", chr_(["any"]))
+    if not (isinstance(mode, RVector) and mode.type == "character" and len(mode.data) == 1
+            and mode.data[0] in envs._MODES | envs.FUNCTION_TYPES):
+        raise NotSupported("find(mode =) of this kind")
+    mode = envs.plain_mode(mode.data[0])
+    if any(isinstance(a, str) for a in sess.attached):
+        raise NotSupported("find() with a package library() attached")
+    name = what.data[0]
+    if name in _NOT_HELD:
+        raise NotSupported("find(\"%s\")" % name)
+    if len(what.data) > 1:
+        sess.warn("elements of 'what' after the first will be ignored", call)
+    entries = search(sess, call, []).data
+    held = [sess.globals] + [a.frame.bindings for a in sess.attached]
+    at = [i for i, bindings in enumerate(held) if name in bindings and envs._matches(sess, bindings[name], mode)]
+    for package in DEFAULT:
+        if name in PACKAGES[package] and mode in ("any", mode_of(package, name)):
+            at.append(entries.index("package:" + package, len(held)))
+    found = chr_([entries[i] for i in at])
+    return RVector("integer", [i + 1 for i in at], {"names": found}) if numeric else found
+
+
+ENTRIES = {"attach": attach, "detach": detach, "searchpaths": searchpaths, "find": find}

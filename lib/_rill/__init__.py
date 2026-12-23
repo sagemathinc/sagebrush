@@ -20,112 +20,8 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import NotSupported, RError, Session, Shortened, is_plain
+from .eval import Exit, NotSupported, RError, Session
 from .parse import ParseError, Parser
-
-# "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
-# rill-tests/errfmt/test_1.R); longer, the message goes on the next line, indented
-ERROR_LINE = 73
-# "In <call> : <message>", a warning's line, the same up to this many (rill-tests/errfmt/test_2.R)
-WARNING_LINE = 75
-
-
-def _error_text(message, call, frames=None, scipen=None):
-    """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
-    first; R lists them on a "Calls:" line unless the only one is the call the header names."""
-    from . import fmt
-    if call is None or is_plain(call):
-        return "Error: " + message
-    line = fmt.deparse_call_line(call, scipen=scipen)
-    if ("<vector>" in line or "<object>" in line) and fmt.warning_call(call) is None:
-        # (a value R writes and Rill doesn't deparse yet: refused, never a placeholder for it)
-        raise NotSupported("an error that names a call with this kind of value")
-    head = "Error in %s : " % line
-    first = message.split("\n", 1)[0]
-    text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
-    if frames and not (len(frames) == 1 and getattr((getattr(call, "shown", None) or call).fn, "name", None) == frames[0]):
-        text += "\nCalls: " + (_calls_line(frames) or " -> ".join(frames))
-    return text
-
-
-# R's "Calls:" line is elided past this many bytes (options("showNCalls"), 50 by default)
-SHOW_N_CALLS = 50
-
-
-def _calls_line(frames):
-    """The frames as R's "Calls:" line lists them (R 4.5.3, observed): taken from the innermost outward while the
-    line so far is at most SHOW_N_CALLS bytes; past it, the outermost and " ... " (a -> b -> g -> h -> j -> [<- ->
-    [<-.Date -> .Date -> NextMethod is "a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod"), even when
-    nothing is left out ("with ... with.default -> eval -> eval -> read.csv -> read.table").  A frame already
-    shortened by the code that raised the error (a Shortened, "as.Date ... as.Date.numeric", which knew the frames
-    it leaves out) begins the line whole when it is the outermost, and gives the line its outermost name when the
-    line is shortened further; under other frames (with()'s) only its inner name is listed, and None when the line
-    would need the frames it left out.  Any other name is one frame, " ... " in it or not (`a ... b`)."""
-    line = ""
-    for i in range(len(frames) - 1, -1, -1):
-        if len(line.encode("utf-8")) > SHOW_N_CALLS:
-            outer = frames[0].split(" ... ", 1)[0] if isinstance(frames[0], Shortened) else frames[0]
-            return outer + " ... " + line
-        f = frames[i]
-        if i and isinstance(f, Shortened):
-            f = f.split(" ... ", 1)[1]
-        line = f + " -> " + line if line else f
-        if i and isinstance(frames[i], Shortened) and len(line.encode("utf-8")) <= SHOW_N_CALLS:
-            return None
-    return line
-
-
-def _shown_message(e):
-    """The message as the top-level error report shows it: its own final newline ends the line (R 4.5.3: stop("a\\n")
-    prints one), and a long one is cut, on a character, to 1000 bytes with "Error: ", or 991 under a call."""
-    m = e.message
-    if len(m) > 240:
-        limit = 993 if e.call is None else 991
-        b = m.encode("utf-8", "surrogatepass")
-        if len(b) > limit:
-            return b[:limit].decode("utf-8", "ignore")
-    return m.removesuffix("\n")
-
-
-def _warning_lines(sess):
-    """R's report of a statement's warnings (R 4.5.3): one as "Warning message:", up to ten numbered under "Warning
-    messages:", and more than ten only counted (50 or more as "50 or more")."""
-    from . import fmt
-    warnings, scipen = sess.warnings, sess.options["scipen"]
-    # R's default nwarnings is 50. Quiet statements leave the last reported batch intact.
-    # A synthetic call (e.g. do.call with a vector) may have no complete
-    # deparse. Keep the warning but omit that call from both reports.
-    sess.last_warnings = [(fmt.warning_call(c), m) for c, m in warnings[:50]]
-    n = len(warnings)
-    if n >= 50:
-        return "There were 50 or more warnings (use warnings() to see the first 50)\n"
-    if n > 10:
-        return "There were %d warnings (use warnings() to see them)\n" % n
-    warnings = sess.last_warnings
-    if n == 1:
-        call, message = warnings[0]
-        if call is None:
-            return "Warning message:\n%s \n" % message
-        head = "In %s : " % fmt.deparse_call_line(call, scipen=scipen)
-        if fmt.width(head) + fmt.width(message.split("\n", 1)[0]) > WARNING_LINE:
-            return "Warning message:\n%s\n  %s\n" % (head.rstrip(), message)
-        return "Warning message:\n%s%s\n" % (head, message)
-    out = ["Warning messages:\n"]
-    for i, (call, message) in enumerate(warnings, 1):
-        if call is None:
-            out.append("%d: %s \n" % (i, message))
-            continue
-        head = "In %s : " % fmt.deparse_call_line(call, scipen=scipen)
-        # (a numbered warning wraps 4 columns sooner: fitted to R 4.5.3, "2: In sqrt(<46 letters>) : NaNs produced"
-        # stays on one line and one letter more wraps)
-        # (display width, not characters: R 4.5.3 keeps "2: In 猫猫猫:3 : <56 chars>" (width 70) on one line)
-        # (only the message's first line counts, as for an error: rill-tests/ctrl/test_2.R#switch-factor-no-alternatives)
-        if fmt.width(head) + fmt.width(message.split("\n", 1)[0]) > WARNING_LINE - 4:
-            out.append("%d: %s\n  %s\n" % (i, head.rstrip(), message))
-        else:
-            out.append("%d: %s%s\n" % (i, head, message))
-    return "".join(out)
-
 
 def _not_supported(what):
     return "Error: Sagebrush's R doesn't support %s yet" % what
@@ -149,6 +45,8 @@ def reset():
     _SESSION = None
 
 
+# (the sessions whose runs are under way, outermost first: an output callback can run another)
+_RUNNING = [()]
 # (whether the last input or cell ended in an error: cell_failed)
 _FAILED = [False]
 # (the last run_cell's error, [message, R's text of it], for cell_error; and whether the host shows it rather than
@@ -171,13 +69,7 @@ def run_cell(src):
     # (a cell's value shown as IRkernel shows it: a notebook's or the Jupyter kernel's cell, never the prompt's)
     sess.shows_values = _HOST_SHOWS_FIGURES[0] and not _HOST_CONSOLE[0]
     try:
-        with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
-            status = _run(sess, src, write_err, _ERROR)
-    except _memguard.SagebrushMemoryError as e:
-        text = _memory_text(e)
-        _ERROR[0] = [text.split("\n", 1)[0][len("Error: "):], text]
-        write_err(text + "\n")
-        status = 1
+        status = _program(sess, src, write_err, _ERROR)
     finally:
         if _HOST_SHOWS_FIGURES[0] and getattr(sess, "graphics_page", None) is not None:
             from .graphics import end_cell, show_figure
@@ -320,15 +212,36 @@ def run(src, write_out=None, write_err=None):
     # (a program prints its values as R's print() does, whatever its figures)
     sess.shows_values = False
     try:
-        with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
-            return _run(sess, src, write_err)
-    except _memguard.SagebrushMemoryError as e:
-        write_err(_memory_text(e) + "\n")
-        return 1
+        return _program(sess, src, write_err)
     finally:
         if sess.shows_figures and getattr(sess, "graphics_page", None) is not None:
             from .graphics import end_cell
             end_cell(sess)
+
+
+def _program(sess, src, write_err, error=None):
+    """A program or a cell (_run), the memory its parsing takes reserved.  It begins and ends in the state between two
+    statements, whatever Stop, which can come in the middle of any clean-up, left undone in this run or the last."""
+    running, held = _RUNNING[0], mem._open[0]
+    state = sess.top_level()
+    if not running:
+        mem._open[0] = held = 0
+    _RUNNING[0] = running + (sess,)
+    try:
+        with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
+            return _run(sess, src, write_err, error)
+    except _memguard.SagebrushMemoryError as e:
+        text = _memory_text(e)
+        if error is not None:
+            error[0] = [text.split("\n", 1)[0][len("Error: "):], text]
+        write_err(text + "\n")
+        return 1
+    finally:
+        _RUNNING[0] = running
+        mem._open[0] = held
+        sess.top_level()
+        if sess in running:
+            sess.put_back(state)
 
 
 def _run(sess, src, write_err, error=None):
@@ -350,53 +263,55 @@ def _run_statements(sess, src, write_err, error):
             error[0] = [message, text]
         write_err(text)
         return 1
+
+    def report(e):
+        from .errors import report
+        return report(sess, e, fail)
+    sess.report = report
     parser = Parser(src)
     while True:
         try:
             expr = parser.statement()
         except ParseError as e:
+            from .errors import _error_text
             return fail(e.message, _error_text(e.message.removesuffix("\n"), e.call, scipen=sess.options["scipen"]) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         if expr is None:
             return 0
         sess.warnings = [(None, w) for w in parser.warnings]
+        failed, aborted = None, False
         try:
             value = sess.evaluate(expr)
             if sess.visible and not (getattr(sess, "shows_values", False) and _shown(sess, value)):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            if not hasattr(e, "top_level") and e.call is not None and not is_plain(e.call) and fmt.warning_call(e.call) is None:
-                # (a call of values, do.call(data.frame, list(1:2, 1:3)): R shows the function's own source there)
-                what = _not_supported("an error in a call made with values")
-                return fail(what[len("Error: "):], what + "\n")
-            # (a package's rlang-style error: its own header and bullets, dplyr/rlang.py's RlangError)
-            try:
-                text = (e.top_level() if hasattr(e, "top_level") else
-                        _error_text(_shown_message(e), e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen)) + "\n"
-            except NotSupported as n:
-                return fail(_not_supported(n.what)[len("Error: "):], _not_supported(n.what) + "\n")
-            message = e.message
-            if sess.warnings:
-                # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
-                # message:")
+            failed = e
+            if not e.reported:
                 try:
-                    text += "In addition: " + _warning_lines(sess)
+                    report(e)
                 except NotSupported as n:
-                    text = _not_supported(n.what) + "\n"
-                    message = text[len("Error: "):-1]
-            return fail(message, text)
+                    return fail(_not_supported(n.what)[len("Error: "):], _not_supported(n.what) + "\n")
         except NotSupported as e:
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         except _memguard.SagebrushMemoryError as e:
             text = _memory_text(e)
             return fail(text.split("\n", 1)[0][len("Error: "):], text + "\n")
+        except Exit as e:
+            # (invokeRestart("abort"): the program ends without a word, but for the warnings pending)
+            from .conditions import ABORT
+            if e.token is not ABORT.token:
+                raise
+            aborted = True
         if sess.warnings:
             try:
+                from .errors import _warning_lines
                 write_err(_warning_lines(sess))
             except NotSupported as e:
                 return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
+        if failed is not None or aborted:
+            return 1
 
 
 def _memory_text(e):

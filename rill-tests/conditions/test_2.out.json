@@ -1,0 +1,259 @@
+{
+ "cases": [
+  {
+   "id": "made",
+   "status": 0,
+   "stderr": "Error in f(1) : could not find function \"f\"\n",
+   "stdout": "[1] \"simpleError\" \"error\"       \"condition\"  \n[1] \"boom\"\n[1] \"message\" \"call\"   \n<simpleError: boom>\n<simpleError in f(x): boom>\n[1] \"boom\"\nf(x)\n[1] \"boom\"\n<simpleWarning: ww>\n[1] \"simpleWarning\" \"warning\"       \"condition\"    \n<simpleMessage: mm\n>\n[1] \"simpleMessage\" \"message\"       \"condition\"    \n[1] \"mm\\n\"\n[1] \"simpleCondition\" \"condition\"      \n[1] \"cc\"\n<simpleCondition: cc>\n<simpleCondition in g(1): cc>\n[1] 2\n[1] TRUE\n[1] TRUE\n[1] 0 2\n<simpleError in f(x): a>\n<simpleError: z>\n[1] \"simpleError\" \"error\"       \"condition\"  \n<simpleError: a>\n<simpleError in f(1): a>\n[[1]]\n<simpleError: a>\n\n[[2]]\n<simpleError: b>\n\n<simpleError: a>\n<simpleError in f(1): m>\n<simpleError: a\nb>\n"
+  },
+  {
+   "id": "made-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nf(x)\ng(1)\nh(2)\n"
+  },
+  {
+   "id": "made-with-fields",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"myError\"   \"error\"     \"condition\"\n[1] 1 2 3\n[1] \"message\" \"call\"    \"data\"   \n[1] \"custom\"\n<myError in h(2): custom>\n[1] \"a\"         \"b\"         \"warning\"   \"condition\"\n[1] \"message\" \"call\"   \n<a: cw>\n<error: x>\n[1] \"error\"     \"condition\"\n[1] \"warning\"   \"condition\"\n<error: a>\n[1] \"message\" \"call\"    \"cla\"    \n"
+  },
+  {
+   "id": "the-order-arguments-run-in",
+   "status": 0,
+   "stderr": "",
+   "stdout": "msg\ncall\n<simpleError: m>\nmsg\ncall\n<simpleCondition: m>\nmsg\ncall\n<simpleWarning: m>\nmsg\ncall\n<simpleMessage: m>\nmsg\ncall\nfoo\nclass\n<k: m>\nmsg\ncall\nfoo\nclass\n<k: m>\n"
+  },
+  {
+   "id": "messages-that-are-not-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<simpleError: ab>\n[1] \"a\" \"b\"\n[1] \"1\" \"2\" \"3\"\n[1] 1 2 3\n[1] \"12.5\"\n[1] \"TRUE\"\n[1] \"a\"\n[1] NA\ncharacter(0)\n"
+  },
+  {
+   "id": "as-text-and-in-lists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Error: a\\n\"\n[1] \"Error in f(x): a\\n\"\n[1] TRUE\n[1] FALSE\n[[1]]\n<simpleError: a>\n\n[[2]]\n[1] 2\n\n$a\n$a$b\n<simpleError in f(1): a>\n\n$a[[2]]\n[1] 3\n\n\n$c\n<simpleWarning: w>\n\n[[1]]\n<simpleError in f(i): no 1>\n\n[[2]]\n<simpleError in f(i): no 2>\n\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "caught",
+   "status": 0,
+   "stderr": "Got: Error in f(): a\n\na",
+   "stdout": "<simpleError in f(): inner>\n[1] \"simpleError\" \"error\"       \"condition\"  \n[1] \"message\" \"call\"   \n[1] \"inner\"\n<simpleError in f(1, b = 2): a>\n[1] \"E Error in f(1, b = 2): a\\n\"\n<simpleWarning in f(): hey>\n[1] \"simpleWarning\" \"warning\"       \"condition\"    \n[1] \"simpleMessage\" \"message\"       \"condition\"    \n[1] \"hi 3\\n\"\n<simpleError: a>\n<simpleWarning in f(): NAs introduced by coercion>\n<simpleError in x + \"a\": non-numeric argument to binary operator>\n[1] \"could not find function \\\"undefined_fun\\\"\"\n[1] \"simpleError\" \"error\"       \"condition\"  \n\n[1] \"bad 2\"\n"
+  },
+  {
+   "id": "caught-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f()\ng(1, b = 2)\nf()\nNULL\nf()\nf(2)\n"
+  },
+  {
+   "id": "a-failing-stopifnot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x > 0 is not TRUE\"\n[1] \"simpleError\" \"error\"       \"condition\"  \n[1] \"must be pos\"\n"
+  },
+  {
+   "id": "a-failing-stopifnot-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nf(-1)\ng()\nNULL\n"
+  },
+  {
+   "id": "a-failing-stopifnot-no-handler-takes",
+   "status": 1,
+   "stderr": "Error: FALSE is not TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "signalled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\nNULL\n[1] \"caught\"\nwent on\n[1] \"s\"\nNULL\n[1] \"just text\"\n"
+  },
+  {
+   "id": "raised-and-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "short by 10 \n[1] \"W\"\n[1] \"E\"\n[1] \"E\"\ngot msg\nbye\n[1] \"a1\"\n"
+  },
+  {
+   "id": "stop-of-a-condition",
+   "status": 1,
+   "stderr": "Error: top\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-of-a-condition-with-a-call",
+   "status": 1,
+   "stderr": "Error in h(1) : cust\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-of-a-condition-in-a-function",
+   "status": 1,
+   "stderr": "Error: in f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-of-a-warning",
+   "status": 1,
+   "stderr": "Error: w\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-of-a-condition-and-more",
+   "status": 1,
+   "stderr": "Error: Error: a\nb\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "raised-again",
+   "status": 0,
+   "stderr": "Error in f() : one\n",
+   "stdout": ""
+  },
+  {
+   "id": "raised-again-in-other-words",
+   "status": 1,
+   "stderr": "Error: wrapped: one\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "a-warning-raised-again-as-an-error",
+   "status": 1,
+   "stderr": "Error: one\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "warning-and-message-of-a-condition",
+   "status": 0,
+   "stderr": "Warning message:\nwtop \nWarning message:\nv \nWarning message:\ne \nWarning message:\nIn f(2) : c\nWarning message:\nIn f() : one\nWarning message:\nIn f() : one\nmsg\nno newlineWarning message:\nsimpleWarning: a\nb \nError: a\nb\n",
+   "stdout": "next\n[1] \"v\"\nk\nx\n"
+  },
+  {
+   "id": "try-of-a-condition",
+   "status": 0,
+   "stderr": "Error : a\nError in f(1) : a\n",
+   "stdout": "Error in f(1) : a\n[1] \"try-error\"\n[1] \"simpleError\" \"error\"       \"condition\"  \n"
+  },
+  {
+   "id": "stop-of-several",
+   "status": 1,
+   "stderr": "Error: ab123TRUENA2.5\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-of-numbers",
+   "status": 1,
+   "stderr": "Error: 1e+05 100000 0.1 0.333333333333333 1e-20\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-of-nothing",
+   "status": 1,
+   "stderr": "Error in f() : \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-of-a-factor",
+   "status": 1,
+   "stderr": "Error: lev1bsym\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-without-the-call",
+   "status": 1,
+   "stderr": "Error: 3 bad\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-through-dots",
+   "status": 1,
+   "stderr": "Error in f(\"a\", 1:2) : x: a12\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-the-order-arguments-run-in",
+   "status": 1,
+   "stderr": "Error: ab\nExecution halted\n",
+   "stdout": "z\nx\ny\n"
+  },
+  {
+   "id": "stop-of-lines",
+   "status": 1,
+   "stderr": "Error in f() : x is 3\nsecond line\nCalls: g -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-by-another-name",
+   "status": 1,
+   "stderr": "Error in f() : a\nCalls: f -> s\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-by-another-name-of-a-condition",
+   "status": 1,
+   "stderr": "Error in f(1) : a\nCalls: s\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-called-by-lapply",
+   "status": 1,
+   "stderr": "Error in lapply(1:2, stop) : 1\nCalls: f -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stop-called-by-do.call",
+   "status": 1,
+   "stderr": "Error in do.call(stop, list(\"a\")) : a\nCalls: do.call -> <Anonymous>\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-the-message",
+   "status": 0,
+   "stderr": "Error in g() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-the-call",
+   "status": 0,
+   "stderr": "Error in g() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-field",
+   "status": 0,
+   "stderr": "Error in g() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-an-accessor",
+   "status": 1,
+   "stderr": "Error in g() : s\nCalls: conditionMessage -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-signalCondition",
+   "status": 1,
+   "stderr": "Error in g() : s\nCalls: signalCondition -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "no-message",
+   "status": 0,
+   "stderr": "Error in errorCondition(class = \"a\") : \n  argument \"message\" is missing, with no default\n",
+   "stdout": ""
+  },
+  {
+   "id": "frames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"4\"\n[1] 3\nNULL\n[1] \"4\"\n[1] 3\n[1] 3\n[1] 6\n"
+  }
+ ],
+ "file": "rill-tests/conditions/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

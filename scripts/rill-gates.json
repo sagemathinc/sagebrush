@@ -22,9 +22,65 @@
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
   },
+  "builtin:tryCatch": {
+   "decision": "internal",
+   "why": "runs R expressions and handler functions through the evaluator, which gates them as any call (conditions.py): no host effect of its own"
+  },
   "builtin:conditionMessage": {
    "decision": "internal",
    "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:conditionCall": {
+   "decision": "internal",
+   "why": "reads the call of a condition, an R list"
+  },
+  "builtin:simpleCondition": {
+   "decision": "internal",
+   "why": "makes a condition, an R list of its arguments' values"
+  },
+  "builtin:simpleError": {
+   "decision": "internal",
+   "why": "makes a condition, an R list of its arguments' values"
+  },
+  "builtin:simpleWarning": {
+   "decision": "internal",
+   "why": "makes a condition, an R list of its arguments' values"
+  },
+  "builtin:simpleMessage": {
+   "decision": "internal",
+   "why": "makes a condition, an R list of its arguments' values"
+  },
+  "builtin:errorCondition": {
+   "decision": "internal",
+   "why": "makes a condition, an R list of its arguments' values"
+  },
+  "builtin:warningCondition": {
+   "decision": "internal",
+   "why": "makes a condition, an R list of its arguments' values"
+  },
+  "builtin:signalCondition": {
+   "decision": "internal",
+   "why": "offers a condition to the session's handlers, whose functions the evaluator gates as any call (conditions.py): no host effect of its own"
+  },
+  "builtin:withCallingHandlers": {
+   "decision": "internal",
+   "why": "runs R expressions and handler functions through the evaluator, which gates them as any call (conditions.py): no host effect of its own"
+  },
+  "builtin:withRestarts": {
+   "decision": "internal",
+   "why": "runs an R expression and a restart's function through the evaluator, which gates them as any call (conditions.py): no host effect of its own"
+  },
+  "builtin:computeRestarts": {
+   "decision": "internal",
+   "why": "gives the session's restarts as R lists"
+  },
+  "builtin:invokeRestart": {
+   "decision": "internal",
+   "why": "leaves the running evaluation for a restart the session has, or ends the program as an error does; no host effect of its own"
+  },
+  "builtin:geterrmessage": {
+   "decision": "internal",
+   "why": "reads the text of the session's last error"
   },
   "builtin:do.call": {
    "decision": "internal",
@@ -1490,6 +1546,122 @@
    "decision": "internal",
    "why": "calls an R function on an R environment's values: no host effect"
   },
+  "builtin:eval": {
+   "decision": "internal",
+   "why": "evaluates R code in an R environment of Rill's session, on the evaluator's own stack and under its depth, interrupt and memory limits: no host effect"
+  },
+  "builtin:evalq": {
+   "decision": "internal",
+   "why": "evaluates R code in an R environment of Rill's session, on the evaluator's own stack and under its depth, interrupt and memory limits: no host effect"
+  },
+  "builtin:eval.parent": {
+   "decision": "internal",
+   "why": "evaluates R code in an R environment of Rill's session, on the evaluator's own stack and under its depth, interrupt and memory limits: no host effect"
+  },
+  "builtin:substitute": {
+   "decision": "internal",
+   "why": "returns an argument's expression unevaluated: no host effect"
+  },
+  "builtin:deparse": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:deparse1": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.name": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.symbol": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:call": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:bquote": {
+   "decision": "internal",
+   "why": "evaluates the .() parts of its expression in the session, on R values only: no host effect"
+  },
+  "builtin:expression": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:alist": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.call": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.expression": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:parse": {
+   "decision": "internal",
+   "why": "parses strings the program gives as text = (a file or connection is refused): no host effect"
+  },
+  "builtin:str2lang": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:str2expression": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:mode": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:storage.mode": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all.names": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.call": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.name": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.symbol": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.expression": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.language": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.pairlist": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:body": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:formals": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:args": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "value:.GlobalEnv": {
    "decision": "internal",
    "why": "Rill's own global environment"
@@ -2053,6 +2225,26 @@
   "gate:regular expressions": {
    "decision": "refused",
    "why": "no regular-expression engine yet: only plain text is searched for (lib/_rill/textfns.py)"
+  },
+  "host:sys.on.exit": {
+   "decision": "internal",
+   "why": "the name of R's function sys.on.exit(), in strings only: the host's sys module isn't used"
+  },
+  "builtin:find": {
+   "decision": "internal",
+   "why": "looks a name up on the session's search path and in the recorded names of R's own packages (r_names.py): no host effect"
+  },
+  "builtin:sys.on.exit": {
+   "decision": "internal",
+   "why": "returns the current R function's own exit expressions (sysframes.py): no host effect"
+  },
+  "builtin:identity": {
+   "decision": "internal",
+   "why": "returns its argument (sysframes.py): no host effect"
+  },
+  "builtin:callCC": {
+   "decision": "internal",
+   "why": "calls an R function through the evaluator, which gates it as any call, and unwinds R calls: no host effect of its own"
   }
  }
 }

@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MATCH_ATTRS, MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts
+from .values import MATCH_ATTRS, MISSING, NULL, Lang, RClosure, RExpr, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -266,6 +266,12 @@ def print_value(v, write, opts=DEFAULT, quote=True, right=False):
         write("NULL\n")
         return True
     if isinstance(v, RClosure) and v.enclosing is None:
+        from .deparse import deparse
+        write(deparse(v, opts.scipen) + "\n")
+        return True
+    if v is MISSING or isinstance(v, (Sym, Lang, RExpr)):
+        # (without the attributes of the values in it, R 4.5.3)
+        from .deparse import deparse
         write(deparse(v, opts.scipen) + "\n")
         return True
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs:
@@ -374,13 +380,6 @@ def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_wi
 
 # ---------------------------------------------------------------- deparse
 
-BINARY_SPACED = {"+", "-", "*", "<-", "<<-", "=", "==", "!=", "<", ">", "<=", ">=", "&", "&&",
-                 "|", "||", "~"}
-BINARY_TIGHT = {"^", ":", "$", "@", "::", ":::"}
-# (R 4.5.3 deparses these without spaces too, but parenthesizes a complex operand as the spaced ones do: a/b,
-# a%%b, a%/%b, 1/(0+2i))
-ARITH_TIGHT = {"/", "%%", "%/%"}
-UNARY = {"-", "+", "!", "~"}
 RESERVED = {"if", "else", "repeat", "while", "function", "for", "next", "break", "TRUE", "FALSE",
             "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "in"}
 
@@ -391,11 +390,11 @@ def syntactic(name):
     if name == "...":
         return True
     c = name[0]
-    if not (c.isalpha() or c == "."):
+    if not (c.isalpha() or c == "." or c > "\x7f" and c.isdecimal()):
         return False
-    if c == "." and len(name) > 1 and name[1].isdigit():
+    if c == "." and len(name) > 1 and name[1] in "0123456789":
         return False
-    return all(ch.isalnum() or ch in "._" for ch in name)
+    return all(ch.isalpha() or ch in "._" or ch.isdecimal() for ch in name)
 
 
 def deparse_symbol(name):
@@ -429,12 +428,19 @@ def deparse_number(x, integer=False, scipen=None):
     return format_real([x], 15, session_scipen() if scipen is None else scipen)[0]
 
 
+UNSHOWN = "<object>"   # (what deparse has no text for: one of R's own functions)
+
+
 def deparse_constant(v, scipen=None):
     if v is NULL:
         return "NULL"
     if len(v.data) != 1 or v.attrs:
         return None
-    x = v.data[0]
+    return _element(v, v.data[0], scipen)
+
+
+def _element(v, x, scipen=None):
+    """x, an element of v, as deparse writes it."""
     if v.type == "logical":
         return "NA" if x is None else ("TRUE" if x else "FALSE")
     if v.type == "integer":
@@ -460,223 +466,16 @@ def deparse_constant(v, scipen=None):
         im = x.imag
         sign = "-" if im < 0 else "+"
         return deparse_number(x.real, scipen=scipen) + sign + deparse_number(abs(im), scipen=scipen) + "i"
-    return None
+    return UNSHOWN
 
 
-def _operand(e, tight=False, scipen=None):
-    """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i); NA_complex_
-    only as a unary or tight operator's operand (R 4.5.3: -(NA_complex_), (NA_complex_):1, NA_complex_ - 1)."""
-    if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and not e.attrs and (e.data[0] is not None or tight):
-        return "(" + deparse_constant(e, scipen) + ")"
-    return e
+# (deparse.py's, loaded at the first use: an ordinary program shows no expression)
+_DEPARSE = frozenset(("DEPARSE_CUTOFF", "RunEnd", "VectorCall", "deparse", "deparse_call_line", "deparse_lines",
+                      "pieces", "unshown", "warning_call"))
 
 
-# deparse breaks a line after an operator or a comma once it is longer than this (R 4.5.3: an error's call is the
-# first line of its deparse, rill-tests/core/test_2.R)
-DEPARSE_CUTOFF = 60
-BREAK = object()       # a place deparse may break a line
-
-
-class RunEnd(RVector):
-    """An end of an integer run that a vector's dput writes as from:to (1:2, 100000:100001): deparsed as its
-    digits alone. Made only by the code that writes a value into an error's call (sumfactor), never by the
-    parser, whose 1L stays 1L."""
-    __slots__ = ()
-
-
-class VectorCall(Lang):
-    """A vector shown as the call c(...) that makes it, deparsed as R deparses the vector itself: its line may also
-    break after its last element, before its ")" (R 4.5.3: a warning's `value = c("aaaaaaaaaa", "bbbbbbbbbb" :`)."""
-    __slots__ = ()
-
-
-NEWLINE = object()  # (a line break deparse always makes: inside braces)
-INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
-
-
-def warning_call(e):
-    """Reject internal fallback tokens, never user strings (which deparse with quotes)."""
-    from .eval import is_plain
-    if is_plain(e) or e is not None and any(p in ("<object>", "<vector>") for p in _pieces(e)):
-        return None
-    return e
-
-
-def _pieces(e, scipen=None):
-    """e's deparse as text pieces and BREAK marks, from an explicit stack (a call's tree can be thousands deep)."""
-    out = []
-    stack = [e]
-    closure = isinstance(e, RClosure)
-    level = 0
-    while stack:
-        x = stack.pop()
-        if isinstance(x, str) or x is BREAK or x is NEWLINE or x is INDENT or x is DEDENT:
-            out.append(x)
-            if x is INDENT or x is DEDENT:
-                level += 1 if x is INDENT else -1
-            continue
-        parts = _expand(x, scipen, closure and level > 0)
-        if isinstance(parts, str):
-            out.append(parts)
-        else:
-            stack.extend(reversed(parts))
-    return out
-
-
-def _expand(e, scipen=None, closure_block=False):
-    """One node: its text, or its parts (text, BREAK and child nodes) in order."""
-    if isinstance(e, ShownCall) and e.shown is not None:
-        # (a call named as its caller made it: R's own code's FUN(X[[i]], ...), or an alias's d("g", 1))
-        return [e.shown]
-    from .eval import _Literal
-    if isinstance(e, _Literal) and (isinstance(e.value, RVector) or e.value is NULL):
-        # (a value a builtin passed, deparsed as itself: R 4.5.3, do.call("g", list(1:3)) is "Error in g(1:3)")
-        e = e.value
-    if isinstance(e, Sym):
-        return deparse_symbol(e.name)
-    if isinstance(e, Placeholder):
-        return '"_"'
-    if isinstance(e, Missing):
-        return ""
-    if isinstance(e, RClosure):
-        formals, body = (value for _, value in e.definition.args)
-        parts = ["function ("]
-        for i, (name, default) in enumerate(formals.items):
-            if i:
-                parts += [", ", BREAK]
-            parts.append(deparse_symbol(name))
-            if default is not MISSING:
-                parts += [" = ", default]
-        return parts + [") ", NEWLINE, body]
-    if isinstance(e, RVector) or e is NULL:
-        c = deparse_constant(e, scipen)
-        return c if c is not None else "<vector>"
-    if isinstance(e, Formals):
-        # (the pairlist of formals a user's `function` gets, as R 4.5.3 deparses it: pairlist(x = 1) when each has a
-        # default, else as.pairlist(alist(x = , y = 2)); none is NULL)
-        if not e.items:
-            return "NULL"
-        complete = all(d is not MISSING for _, d in e.items)
-        parts = ["pairlist(" if complete else "as.pairlist(alist("]
-        for i, (nm, d) in enumerate(e.items):
-            if i:
-                parts += [", ", BREAK]
-            parts += [deparse_symbol(nm), " = "] + ([] if d is MISSING else [d])
-        return parts + [")" if complete else "))"]
-    if not isinstance(e, Lang):
-        return "<object>"
-    fn, args = e.fn, e.args
-    if isinstance(fn, Sym):
-        f = fn.name
-        n = len(args)
-        if n == 2 and all(a[0] is None for a in args):
-            a, b = args[0][1], args[1][1]
-            if f in ARITH_TIGHT:
-                return [_operand(a, scipen=scipen), f, _operand(b, scipen=scipen)]
-            if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
-                return [_operand(a, scipen=scipen), " %s " % f, BREAK, _operand(b, scipen=scipen)]
-            if f == ":" and isinstance(a, RunEnd) and isinstance(b, RunEnd):
-                # (a vector's integer run as dput writes it in an error's call, its ends without L: R 4.5.3,
-                # 100000:100001. Only RunEnd, which the parser never makes: 1L:3L written by a user keeps its L,
-                # names(data.frame(1L:3L)) is "X1L.3L"; #16668)
-                return ["%d" % a.data[0], f, "%d" % b.data[0]]
-            if f in BINARY_TIGHT:
-                return [_operand(a, True, scipen), f, _operand(b, True, scipen)]
-        if n == 1 and args[0][0] is None and f in UNARY:
-            return [f, _operand(args[0][1], True, scipen)]
-        if f == "(" and n == 1:
-            return ["(", args[0][1], ")"]
-        if f in ("[", "[[") and n >= 1:
-            if isinstance(args[0][1], RVector) and args[0][1].type == "complex" and args[0][1].data[:1] != [None]:
-                # (a complex constant is bracketed before a subscript, R 4.5.3: (0+1i)[[2]])
-                return ["(", args[0][1], ")", f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
-            return [args[0][1], f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
-        if f == "{":
-            # (a brace block on its own lines, R 4.5.3: the error header of if (c) { ... } is "if (c) {")
-            parts = ["{", INDENT]
-            for _, v in args:
-                parts += [NEWLINE, v]
-            return parts + [DEDENT, NEWLINE, "}"]
-        if f == "if":
-            condition = args[0][1] if n else NULL
-            body = args[1][1] if n > 1 else NULL
-            parts = ["if (", condition, ") ", body]
-            if closure_block:
-                if not (isinstance(body, Lang) and isinstance(body.fn, Sym) and body.fn.name == "{"):
-                    parts[-1:] = [INDENT, NEWLINE, body, DEDENT]
-                return parts + ([NEWLINE, "else ", args[2][1]] if n > 2 else [])
-            return parts + ([" else ", args[2][1]] if n > 2 else [])
-        if f in ("for", "while", "repeat"):
-            values = [arg for _, arg in args[:3]]
-            values += [NULL] * (3 - len(values))
-            if f == "for":
-                return ["for (", values[0], " in ", values[1], ") ", values[2]]
-            if f == "while":
-                return ["while (", values[0], ") ", values[1]]
-            return ["repeat ", values[0]]
-        if f in ("break", "next"):
-            return f
-        if f == "function" and n >= 2 and isinstance(args[0][1], Formals):
-            parts = ["function("]
-            for i, (nm, d) in enumerate(args[0][1].items):
-                if i:
-                    parts += [", ", BREAK]
-                parts += [nm] if d is MISSING else [nm, " = ", d]
-            return parts + [") ", args[1][1]]
-        head = deparse_symbol(f)
-    elif isinstance(fn, RClosure):
-        # (a function value called, R 4.5.3: do.call(function() stop("x"), list()) is "Error in (function () ")
-        return ["(", fn, ")", "("] + _arg_parts(args) + [")"]
-    else:
-        head = fn
-    return [head, "("] + _arg_parts(args) + ([BREAK] if isinstance(e, VectorCall) else []) + [")"]
-
-
-def _arg_parts(args):
-    parts = []
-    for i, (name, v) in enumerate(args):
-        if i:
-            parts += [", ", BREAK]
-        if name is not None:
-            parts += [deparse_symbol(name), " = "]
-        parts.append(v)
-    return parts
-
-
-def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False, scipen=None):
-    """e's deparse as lines, broken as R breaks them (continuation lines indented by four spaces)."""
-    lines, cur = [], []
-    width = 0
-    level = 0
-    for p in _pieces(e, scipen):
-        if p is INDENT or p is DEDENT:
-            level += 1 if p is INDENT else -1
-            continue
-        if p is NEWLINE:
-            lines.append("".join(cur))
-            if first_only:
-                return lines
-            cur, width = ["    " * level], 4 * level
-            continue
-        if p is BREAK:
-            if width > cutoff:
-                lines.append("".join(cur))
-                if first_only:
-                    return lines
-                cur, width = ["    "], 4
-            continue
-        cur.append(p)
-        # (R counts bytes: rep("é", 20) breaks after ten, rep("ab", 20) after eleven, R 4.5.3)
-        width += len(p) if p.isascii() else len(p.encode("utf-8", "surrogatepass"))
-    lines.append("".join(cur))
-    return lines
-
-
-def deparse(e, scipen=None):
-    """R source for a language object, its lines joined (numbers under options(scipen), as R 4.5.3 deparses them)."""
-    return "\n".join(deparse_lines(e, scipen=scipen))
-
-
-def deparse_call_line(e, scipen=None):
-    """The first line of a call's deparse: what R prints in "Error in <call> :" and "In <call> :"."""
-    return deparse_lines(e, first_only=True, scipen=scipen)[0]
+def __getattr__(name):
+    if name in _DEPARSE:
+        from . import deparse
+        return getattr(deparse, name)
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))

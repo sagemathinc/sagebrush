@@ -28,9 +28,13 @@ UNMEASURED_OPERATION_BYTES = 1 << 28
 ELEMENT_BYTES = {"logical": 8, "integer": 32, "double": 64, "complex": 128, "character": 136,
                  # a list's slot: one reference to a value the list shares, never copies (a 64-bit pointer)
                  "list": 8}
-# the parser's tokens and tree per character of source, held while a program runs (an upper bound: at most one
-# token per character, each with its tree node)
-PARSE_BYTES_PER_CHAR = 256
+# the parser's tokens and tree per character of source, held while a program runs: a token and a tree node for each
+# character is the most there is.  Measured as the CLI's peak resident memory (Node 24.21.0) less an empty program's, for
+# sources of 2,000,000 characters: a+a+... 640 bytes a character, x[1] a line 522, f(a) a line 457, c(1,1,...) 412
+PARSE_BYTES_PER_CHAR = 700
+# a vector's element as a value of its own, an argument or a list's element: its RVector, its list, its pair, and
+# their places in the result and in a call built of them (360 bytes measured in the CLI's engine)
+PART_BYTES = 400
 # R's bytes per element, for R's message
 R_ELEMENT_BYTES = {"logical": 4, "integer": 4, "double": 8, "complex": 16, "character": 8, "list": 8}
 

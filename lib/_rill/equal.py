@@ -44,7 +44,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, Missing, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, HiddenCall, Lang, Missing, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
 
@@ -312,6 +312,7 @@ def _same_row_names(x, y):
 
 
 _KINDS = (RVector, RList, Lang, Sym, Missing, RBuiltin, RClosure)
+_LANGUAGE = (Lang, Sym, Formals, RExpr, type(MISSING))
 
 
 def _identical(x, y):
@@ -319,6 +320,9 @@ def _identical(x, y):
     todo = [(x, y)]
     while todo:
         x, y = todo.pop()
+        if isinstance(x, HiddenCall) or isinstance(y, HiddenCall):
+            # (a condition's call that R's own code made: conditions.py)
+            raise NotSupported("identical() of this kind of value")
         if x is y and not isinstance(x, REnv):
             continue
         if x is NULL or y is NULL:
@@ -361,6 +365,21 @@ def _identical(x, y):
             continue
         elif isinstance(x, _KINDS) and isinstance(y, _KINDS) and type(x) is not type(y):
             return False
+        elif isinstance(x, _LANGUAGE) or isinstance(y, _LANGUAGE):
+            if x is MISSING or y is MISSING or isinstance(x, Sym) or isinstance(y, Sym) or \
+                    isinstance(x, Lang) != isinstance(y, Lang) or isinstance(x, RExpr) != isinstance(y, RExpr):
+                return False
+            if isinstance(x, RExpr):
+                if len(x.data) != len(y.data):
+                    return False
+                todo.extend(zip(x.data, y.data))
+            else:
+                p, q = (x.items, y.items) if isinstance(x, Formals) else ([(None, x.fn)] + x.args, [(None, y.fn)] + y.args)
+                if [n for n, _ in p] != [n for n, _ in q]:
+                    return False
+                todo.extend((u, w) for (_, u), (_, w) in zip(p, q))
+                if isinstance(x, Formals):
+                    continue
         else:
             raise NotSupported("identical() of this kind of value")
         a, b = x.attrs or {}, y.attrs or {}

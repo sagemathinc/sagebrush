@@ -1,0 +1,181 @@
+{
+ "cases": [
+  {
+   "id": "structure-class-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<mine: hi>\n[1] \"mine\"      \"condition\"\n[1] \"hi\"\ngot hi \nNULL\n"
+  },
+  {
+   "id": "structure-error-with-data",
+   "status": 1,
+   "stderr": "Error: hi\nExecution halted\n",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "class-assigned-to-an-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"        \"simpleError\" \"error\"       \"condition\"  \n<mine: a>\nM a \n"
+  },
+  {
+   "id": "structure-warning",
+   "status": 0,
+   "stderr": "Warning message:\nhi \n",
+   "stdout": "w\non\n"
+  },
+  {
+   "id": "structure-message",
+   "status": 0,
+   "stderr": "hi\n",
+   "stdout": "m hi\n"
+  },
+  {
+   "id": "structure-other-orders",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\nattr(,\"class\")\n[1] \"a\"\nattr(,\"k\")\n[1] 2\na b \n1 2 \n[1] 5\nattr(,\"k\")\n[1] 1\n"
+  },
+  {
+   "id": "condition-to-a-restart",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "conditionmessage-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine: x\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "conditionmessage-nextmethod",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine: x\"\n"
+  },
+  {
+   "id": "conditionmessage-method-fails",
+   "status": 1,
+   "stderr": "Error in conditionMessage.mine(e) : no\nCalls: conditionMessage -> conditionMessage.mine\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "print-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<mine>\n<mine>\n[[1]]\n<mine>\n\n[[2]]\n[1] 1\n\n<mine>\n"
+  },
+  {
+   "id": "print-nextmethod",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<mine>\n<mine: x>\n<mine>\n<mine: x>\n"
+  },
+  {
+   "id": "own-class-default-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] \"message\" \"call\"   \n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "try-own-class",
+   "status": 0,
+   "stderr": "Error : x\n",
+   "stdout": "on\n$a\n<mine: x>\n\n"
+  },
+  {
+   "id": "generic-on-conditions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"g.mine\"\n[1] \"g.error\"\n[1] \"g.error\"\n[1] \"d\"\n"
+  },
+  {
+   "id": "method-error-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"in method\"\n"
+  },
+  {
+   "id": "generic-on-exit-and-handlers",
+   "status": 1,
+   "stderr": "Error in g.a(structure(1, class = \"a\")) : in method\nCalls: withCallingHandlers -> g -> g.a\nExecution halted\n",
+   "stdout": "bye\nH\nF\nC\nbye\n"
+  },
+  {
+   "id": "nextmethod-under-handlers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W\n[1] 4\n"
+  },
+  {
+   "id": "nextmethod-in-trycatch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"caught\"\n"
+  },
+  {
+   "id": "print-method-in-a-list-under-handlers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nW\nA\n\n[[2]]\nW\nA\n\n"
+  },
+  {
+   "id": "print-method-fails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "p \n[[1]]\np \n"
+  },
+  {
+   "id": "replacement-method-fails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "set\n[1] 1 5\nset\nE\n"
+  },
+  {
+   "id": "methods-in-eval",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n[1] 99\n[1] 99\n[1] \"F zz\"\n"
+  },
+  {
+   "id": "operator-method-in-eval",
+   "status": 0,
+   "stderr": "",
+   "stdout": "add\nadd\n[1] 2\n"
+  },
+  {
+   "id": "generic-on-language",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"call\"\n[1] \"name\"\n[1] \"default\"\n"
+  },
+  {
+   "id": "method-substitute-and-match-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y\ng.a(x = y, 3)\n"
+  },
+  {
+   "id": "method-unused-argument",
+   "status": 1,
+   "stderr": "Error in g.a(structure(1, class = \"a\"), sqrt(4)) : \n  unused argument (sqrt(4))\nCalls: g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "method-unused-argument-through-dots",
+   "status": 1,
+   "stderr": "Error in g.a(structure(1, class = \"a\"), ..., 1 + 1) : \n  unused arguments (k = 2, 1 + 1)\nCalls: h -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "nextmethod-unused-argument",
+   "status": 1,
+   "stderr": "Error in g.default(structure(1, class = \"a\"), sqrt(4)) : \n  unused argument (b)\nCalls: g -> g.a -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/conditions/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

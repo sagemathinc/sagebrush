@@ -26,7 +26,7 @@ came before, otherwise 2 (`y ~ a + a:b` codes a:b's a 2, its b 1).
 
 from . import fmt, mem
 from .eval import PLAIN, NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, sym
 
 FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
 # a variable's deparse while it is built: its pieces (each a string and a list slot, about three a part) and their
@@ -130,8 +130,10 @@ def class_of(v):
         return ["environment"]
     if isinstance(v, (RClosure, RBuiltin)):
         return ["function"]
-    if isinstance(v, RList) and not (v.attrs and "dim" in v.attrs):
-        return ["list"]
+    if isinstance(v, (RList, RExpr)) and not (v.attrs and "dim" in v.attrs):
+        return [v.type]
+    if v is MISSING:
+        return ["name"]
     if isinstance(v, (RVector, RList)):
         dim = v.attrs.get("dim") if v.attrs else None
         if dim is not None:
@@ -247,7 +249,8 @@ def environment(sess, call, args):
     """The current environment, a closure's or formula's own, or NULL for a vector."""
     fun = args[0][1] if args else NULL
     if fun is NULL:
-        return GLOBAL_ENV if sess.frame is None else REnv(sess.frame)
+        from .envs import _env
+        return _env(sess.frame)
     if isinstance(fun, RClosure):
         return GLOBAL_ENV if fun.enclosing is None else REnv(fun.enclosing)
     if isinstance(fun, Lang) and fun.attrs is not None:

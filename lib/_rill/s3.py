@@ -34,8 +34,10 @@ The evaluator enters a method through _Method (methcall.py), which carries what 
 """
 
 from .args import Closure, match
-from .eval import (EMPTY_DOT, Callback, NotSupported, PlainCall, RError, _alias_frames, _as_method, _DefaultCall, _Frame, _Literal,
+from .eval import (EMPTY_DOT, Callback, NotSupported, PlainCall, RError, _DefaultCall, _Frame, _Literal,
                    _Promise)
+from .errors import _alias_frames, _as_method
+from .marks import CONDITION_CLASSES
 from .methcall import _Method, _Unmatched, call_args, values_call
 from .values import (MISSING, NULL, Lang, RBuiltin, RClosure, RVector, Sym, chr_, int_, lgl, sym, user_marked,
                      written_args)
@@ -101,8 +103,8 @@ DISPATCHES = frozenset((
     "!", "!=", "$", "$<-", "%%", "%/%", "&", "*", "+", "-", "/", "<", "<=", "==", ">", ">=", "Arg", "Conj", "Im",
     "Mod", "Re", "[", "[<-", "[[", "[[<-", "^", "abs", "acos", "aggregate", "all", "all.equal", "any", "as.Date",
     "as.character", "as.complex", "as.double", "as.environment", "as.integer", "as.list", "as.logical", "as.raw",
-    "as.vector", "asin", "atan", "barplot", "boxplot", "c", "cbind", "ceiling", "chol", "close", "conditionMessage",
-    "cos", "cospi", "crossprod", "cummax", "cummin", "cumprod", "cumsum", "cut", "diff", "dim", "dim<-", "dimnames",
+    "as.vector", "asin", "atan", "barplot", "boxplot", "c", "cbind", "ceiling", "chol", "close", "conditionCall",
+    "conditionMessage", "cos", "cospi", "crossprod", "cummax", "cummin", "cumprod", "cumsum", "cut", "diff", "dim", "dim<-", "dimnames",
     "droplevels", "duplicated", "exp", "expm1", "floor", "format", "formula", "gamma", "head", "hist", "is.finite",
     "is.infinite", "is.na", "is.nan", "is.numeric", "julian", "labels", "length", "levels", "lines", "log", "log10",
     "log1p", "log2", "max", "mean", "median", "merge", "min", "model.frame", "model.matrix", "months", "names",
@@ -124,7 +126,8 @@ GROUP = {n: g for g, ns in (
 GENERICS = {n: Closure(*f.split()) for n, f in (
     ("aggregate", "x ..."), ("all.equal", "target current ..."), ("as.Date", "x ..."), ("as.list", "x ..."),
     ("as.vector", "x mode"), ("barplot", "height ..."), ("boxplot", "x ..."), ("cbind", "... deparse.level"),
-    ("rbind", "... deparse.level"), ("chol", "x ..."), ("close", "con ..."), ("conditionMessage", "c"),
+    ("rbind", "... deparse.level"), ("chol", "x ..."), ("close", "con ..."), ("conditionCall", "c"),
+    ("conditionMessage", "c"),
     ("cut", "x ..."), ("diff", "x ..."), ("droplevels", "x ..."), ("duplicated", "x incomparables ..."),
     ("format", "x ..."), ("formula", "x ..."), ("head", "x ..."), ("hist", "x ..."), ("julian", "x ..."),
     ("labels", "object ..."), ("levels", "x"), ("lines", "x ..."), ("mean", "x ..."), ("median", "x na.rm ..."),
@@ -198,6 +201,9 @@ def _users(sess, generic, v):
     # (then the user's own default, R 4.5.3: c.default <- function(...) "D"; an operator's and a group's have none)
     f = None if generic in GROUP or passed is not None else find_method(sess, generic + ".default", sess.frame)
     return None if f is None else (f, generic + ".default", [])
+
+
+users_method = _users
 
 
 def _forced(expr, frame, value):
@@ -398,7 +404,9 @@ def _target(sess, generic, classes, frame, grouped=True):
 
 
 IMPLICIT = frozenset(("matrix", "array", "integer", "double", "numeric", "function", "character", "logical", "complex",
-                      "list", "NULL", "name", "call", "environment"))
+                      "list", "NULL", "name", "call", "environment",
+                      # (a condition's own: Rill's functions tell them apart as R's methods do)
+                      *CONDITION_CLASSES))
 
 
 def _string(v, what):
@@ -479,6 +487,9 @@ def next_method(sess, call):
 
 def enter(sess, name, call, konts):
     """A call of UseMethod() or NextMethod(): (mode, expr, val) for the evaluator's loop."""
+    if sess._in_eval():
+        # (R 4.5.3 gives errors of its own for a quoted NextMethod() evaluated there)
+        raise NotSupported("%s() evaluated as quoted code" % name)
     if name == "UseMethod":
         # (its value is returned from the generic: nothing after it runs)
         konts.append(("return_value",))
@@ -529,6 +540,15 @@ def _builtin_name(sess, f):
     return _BUILTIN_NAMES.get(id(f))
 
 
+def _condition_only(sess, args):
+    """Whether the user-marked values among args are conditions (conditions.py) that R's own code, seeing them as any
+    other condition, calls no method of the user's for."""
+    from .base import _is_condition
+    return all(_is_condition(v) and set(v.attrs) == {"names", "class"} and
+               not any(_users(sess, g, v) for g in ("as.character", "format", "length", "names", "$", "[["))
+               for _, v in args if getattr(v, "attrs", None) and user_marked(v))
+
+
 def checked(sess, f, name, args, e):
     """A value with attributes or a class of the user's own (values.user_marked) goes to the user's method when R would
     call one (builtin_method: returned as a Callback that enters it); else it reaches only the builtins R 4.5.3 was
@@ -541,6 +561,6 @@ def checked(sess, f, name, args, e):
         method = builtin_method(sess, name, e, args)
         if method is not None:
             return Callback(once(method), preserve_visibility=True)
-    if name not in USER_OK:
+    if name not in USER_OK and not _condition_only(sess, args):
         raise NotSupported("%s() of a value with attributes or a class of its own" % name)
     return stripped_args(name, args)

@@ -3,7 +3,7 @@ the user defined or as print.default() shows them (R 4.5.3): base._print's rest,
 work is a generator of the methods to run (methcall._Method)."""
 
 from . import fmt, lists, mem
-from .base import _list_tag, _list_tag_width, _print, _print_need, _printable_list_leaf, print_value
+from .base import _is_condition, _list_tag, _list_tag_width, _print, _print_need, _printable_list_leaf, print_value
 from .eval import NESTED_TOO_DEEPLY, Callback, NotSupported, RError, _DefaultCall
 from .values import NULL, PLAIN_ATTRS, RClosure, RList, RVector, user_marked
 
@@ -84,6 +84,10 @@ def _attrs_steps(sess, v, digits, width, max_print, own, given):
             return
     if max_print is not None:
         raise NotSupported("print(max =) of a value with attributes")
+    if _is_condition(v):
+        from .conditions import shown, without_methods
+        sess.write_out(shown(without_methods(sess, v)))
+        return
     extra = [k for k in v.attrs if k not in PLAIN_ATTRS]
     for k in extra:
         a = v.attrs[k]

@@ -169,7 +169,7 @@ def select_(sess, call, args):
         # under its new name)
         missing = [k for k in keep if names.index(k) not in [i for _, i in chosen]]
         if missing:
-            sess.write_err("Adding missing grouping variables: %s\n" % ", ".join("`%s`" % k for k in missing))
+            sess.write_message("Adding missing grouping variables: %s\n" % ", ".join("`%s`" % k for k in missing))
             chosen = [(k, names.index(k)) for k in missing] + chosen
         keep = [next(new for new, i in chosen if i == names.index(k)) for k in keep]
     out = like(data, [(new, cols[i][1]) for new, i in chosen], nrow_of(data))

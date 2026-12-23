@@ -4,14 +4,16 @@ Rill's start doesn't carry it (base._lazy).
   NA as "NA", numbers to 15 significant digits, under the resulting options); every element of every one is
   joined with nothing between: message("a", 1:3) is "a123". Then appendLF is evaluated, and the text is written to
   stderr with a final newline unless it is FALSE. No argument, or NULL, is an empty line.
+- A condition alone is signalled itself, and its message written as it is.
 - The value is NULL, invisible.
 - The elements' strings and the joined text are reserved (mem) before they are made.
 Refused: domain (R formats the text otherwise with one), lists and other values as.character() isn't written for
-here, and an appendLF that is not TRUE or FALSE. A message isn't a condition here: suppressMessages() and
-tryCatch(message =) aren't Rill's yet."""
+here, and an appendLF that is not TRUE or FALSE. suppressMessages() isn't Rill's yet."""
 import contextlib
 
 from . import mem
+from .conditions import (MESSAGE, as_vector, classes_of, handled, is_condition, make, message_steps, message_text,
+                         without_methods, written)
 from .eval import PLAIN, Callback, LazyArg, NotSupported
 from .strings import CHAR_BYTES, _as_chars
 from .values import NULL, RVector
@@ -39,7 +41,10 @@ def _steps(sess, callback, args):
                                                extra_bytes=mem.text_extra(v)))
             values.append(v)
         callback.frame_call, callback.frame_names = own_call, ("message",)
+        if len(values) == 1 and is_condition(values[0]):
+            return (yield from _raised(sess, values[0], lf))
         for v in values:
+            v = as_vector(v, "message()")
             pieces.extend("NA" if s is None else s for s in _as_chars(v, "message()"))
         flag = True
         if lf is not None:
@@ -49,7 +54,20 @@ def _steps(sess, callback, args):
             flag = v.data[0]
         with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * (sum(len(s) for s in pieces) + 1)):
             text = "".join(pieces) + ("\n" if flag else "")
-            sess.write_err(text)
+            if not (handled(sess, MESSAGE) and
+                    (yield from message_steps(sess, make(text, written(sess, own_call, True), MESSAGE)))):
+                sess.write_err(text)
+    sess.visible = False
+    return NULL
+
+
+def _raised(sess, condition, lf):
+    """message(cond): the condition signalled with its own classes, then its message written as it is."""
+    if lf is not None:
+        raise NotSupported("message() of a condition with appendLF =")
+    out = message_text(without_methods(sess, condition))
+    if not (handled(sess, classes_of(condition)) and (yield from message_steps(sess, condition))):
+        sess.write_err(out)
     sess.visible = False
     return NULL
 

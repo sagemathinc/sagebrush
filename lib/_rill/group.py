@@ -14,7 +14,8 @@ These are closures in R, which ask for their arguments one by one: each argument
 
 from . import mem
 from .apply import FUN_ARGS, FUN_CALL, _args, _force, _invoke, _target, vector_expr, written_name
-from .eval import PLAIN, Callback, NotSupported, RError, _aliased, _later, argument_expr, is_plain, method_call, plain_call
+from .eval import PLAIN, Callback, NotSupported, RError, _aliased, argument_expr, is_plain, method_call, plain_call
+from .errors import _later
 from .factors import droplevels, is_factor, labels_of, levels_of, make
 from .frames import is_df, make_df, nrow_of
 from .lists import RANK, names_of

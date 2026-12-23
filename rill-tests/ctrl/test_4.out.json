@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f\n[1] 1\ne\nf\n[1] 1\nf\n[1] 3\n[1] 1\n[1] 1\n[1] 1\nf\n[1] 4\nf\n[1] 3\n[1] 7\n"
+  },
+  {
+   "id": "visibility",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f\n[1] 1\nf\nf\n"
+  },
+  {
+   "id": "with-an-error-handler",
+   "status": 0,
+   "stderr": "",
+   "stdout": "e\nf\n[1] 1\nh\nf\n[1] 2\nhe\nf\n[1] 7\ncaught: no \ncleanup\n[1] \"recovered\"\ncleanup\n[1] \"ok\"\n"
+  },
+  {
+   "id": "error-left-to-an-outer-handler",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f\n[1] \"a\"\n[1] \"b\"\n[1] \"b\"\nf\n[1] \"b\"\nin\nout\n[1] \"a\"\nh\nf\n[1] \"z\"\n"
+  },
+  {
+   "id": "return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f\nx\n[1] 1\n[1] 5\n[1] 5\nf\n[1] 1\n"
+  },
+  {
+   "id": "loops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f 1 \nf 2 \n[1] 2\n1 \nf 1 \nf 2 \n3 \nf 3 \n1 2 3 4 5 [1] 5\n"
+  },
+  {
+   "id": "its-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\nf\noe\n[1] 3\ncat(\"a\\n\")\na\n[1] 1\n"
+  },
+  {
+   "id": "warnings-of-functions",
+   "status": 0,
+   "stderr": "Warning message:\nIn log(-1) : NaNs produced\nWarning message:\nIn h() : hw\n",
+   "stdout": "f\n[1] NaN\nf\n[1] 1\n"
+  },
+  {
+   "id": "in-a-silent-try",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f\nf\n[1] \"try-error\"\n[1] TRUE\n[1] 1\n[1] \"a\"\n"
+  }
+ ],
+ "file": "rill-tests/ctrl/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

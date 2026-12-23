@@ -151,7 +151,7 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
   }
   const lines = py(`
 import json
-from _rill import _calls_line
+from _rill.errors import _calls_line
 from _rill.eval import Shortened as S
 names = lambda n, k: [chr(97 + i) * k for i in range(n)]
 print(json.dumps([_calls_line(f) for f in [
@@ -222,7 +222,7 @@ test("table gap errors precede right/max/width errors without claiming wrapper d
 // refuses these calls before any effect)
 const ESCAPES = [
   '.Call("x")', '.External("x")', '.C("x")', ".Internal(f())", '.Primitive("sum")',
-  "sys.function()", 'eval(parse(text = "1"))', "environment(sum)", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
+  "sys.function()", "environment(sum)", '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
   'readLines("https://example.invalid/")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
@@ -232,6 +232,8 @@ const ESCAPES = [
 // (Sys.getenv() and Sys.setenv() are no longer here: since X3-R they read and write only the session's synthetic
 // environment, never the host's, and their arguments run as R's do; test/rill-session-env.test.ts checks that no
 // host variable is seen and that the host's environment is never written)
+// (nor eval(parse(text =)) and as.name(), which are R's own functions now: what they reach is tested below, every call
+// above through each of them)
 
 test("§9: every escape-shaped, file, network and process call is an R error before any effect", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-gates-"));
@@ -266,12 +268,18 @@ test("§9: attr() of a host's attribute name is R's NULL", () => {
 test("§9: names reach only R's variables and Rill's builtins, never the host's", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-names-"));
   try {
-    for (const name of ["__import__", "__builtins__", "__class__", "os", "sys", "open", "eval", "exec", "getattr", "_rill", "Session", "globals", "math", "_memguard"]) {
+    for (const name of ["__import__", "__builtins__", "__class__", "os", "sys", "open", "exec", "getattr", "_rill", "Session", "globals", "math", "_memguard"]) {
       const r = rill("`" + name + "`", dir);
-      // (a name R itself has, such as open or eval, is reported as R's, not implemented yet: still never the host's)
+      // (a name R itself has, such as open, is reported as R's, not implemented yet: still never the host's)
       assert.equal(r.stderr, `Error: object '${name}' not found${R_NAMES.has(name) ? " (R has it: not implemented in Sagebrush yet)" : ""}\n`, name);
       assert.equal(r.status, 1);
     }
+    // (eval() is R's own: a string is its value, never code, and parsed text finds R's names only)
+    const e = rill('eval("__import__(\'os\')"); eval(quote(`__import__`("os")))', dir);
+    assert.deepEqual([e.stdout, e.stderr, e.status], ['[1] "__import__(\'os\')"\n',
+      'Error in `__import__`("os") : could not find function "__import__"\nCalls: eval -> eval\n', 1]);
+    const g = rill('eval(parse(text = "globals()"))', dir);
+    assert.deepEqual([g.stdout, g.stderr, g.status], ["", 'Error in globals() : could not find function "globals"\nCalls: eval -> eval\n', 1]);
     // A stored builtin remains an R callable and has no host attributes.
     const r = rill('x <- print; x(7); attr(x, "__class__")', dir);
     assert.deepEqual([r.stdout, r.stderr, r.status], ["[1] 7\nNULL\n", "", 0]);
@@ -307,6 +315,166 @@ for src in ${JSON.stringify(VARIANTS)}:
 print(json.dumps({"problems": results, "printed": "".join(out), "open": mem.open_bytes(), "depth": s.depth}))
 `);
   assert.deepEqual(got, { problems: [], printed: "", open: 0, depth: 0 });
+});
+
+// Every escape above reached through code R evaluates: eval() of parsed, quoted and built calls (as.name(), as.call(),
+// substitute()), do.call(), get(), match.fun(), condition handlers, restarts, finally, promises and exit expressions.
+const ROUTES = (src: string) => {
+  const [, name, args] = /^`?([^`(]+)`?\((.*)\)$/.exec(src)!;
+  const n = JSON.stringify(name);
+  return [
+    `eval(parse(text = ${JSON.stringify(src)}))`, `eval(quote(${src}))`, `evalq(${src}, new.env())`, `eval(expression(1, ${src}))`,
+    `eval(as.call(c(as.name(${n}), as.list(quote(f(${args})))[-1])))`, `eval(substitute(g(${args}), list(g = as.name(${n}))))`,
+    `do.call(${n}, list(${args}))`, `do.call("eval", list(quote(${src})))`, `get(${n})(${args})`, `match.fun(${n})(${args})`,
+    `sapply(expression(${src}), eval)`,
+    `tryCatch(stop("a"), error = function(e) ${src})`, `withCallingHandlers(warning("a"), warning = function(w) ${src})`,
+    `tryCatch(1, finally = ${src})`, `withRestarts(invokeRestart("r"), r = function() ${src})`,
+    `(function(p) p)(${src})`, `(function() { delayedAssign("p", ${src}); p })()`, `(function() { on.exit(${src}); invisible(1) })()`,
+    `local(${src})`, `try(${src}, silent = TRUE)`,
+  ];
+};
+
+test("§9: no escape works through eval(), as.name(), do.call(), a handler or a promise", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-routes-"));
+  try {
+    // (in the engine, and on the host's CPython, whose audit events tell of any file opened, process, socket or module
+    // import while the program runs; Rill's own modules, imported at their first use, are left out)
+    const src = `
+import json, sys
+if hasattr(sys, "addaudithook"):
+    sys.path.insert(0, ${JSON.stringify(join(ROOT, "lib"))})
+import _rill
+from _rill.eval import Session, RError, NotSupported
+from _rill.parse import parse
+from _rill import mem
+HOST = ("os", "subprocess", "socket", "shutil", "urllib", "http", "ctypes", "pty", "tempfile", "glob")
+on, seen = [False], []
+LIB = (getattr(sys, "prefix", ""), getattr(sys, "base_prefix", ""), _rill.__file__.rsplit("/", 2)[0])
+def hook(event, args):
+    if on[0] and (event.split(".")[0] in HOST or event == "import" and args[0].split(".")[0] in HOST
+                  or event == "open" and not str(args[0]).startswith(LIB)):
+        seen.append(event)
+if hasattr(sys, "addaudithook"):
+    sys.addaudithook(hook)
+    on[0] = True
+    try:
+        open("no-such-file")
+    except OSError:
+        pass
+    on[0] = False
+control, seen[:] = list(seen), []
+problems, caught, n = [], [], 0
+for src in ${JSON.stringify(ESCAPES.flatMap(ROUTES))}:
+    n += 1
+    out = []
+    s = Session(out.append, out.append)
+    s.evaluate(parse("x <- 1")[0])
+    on[0] = True
+    try:
+        for e in parse(src):
+            s.evaluate(e)
+        caught.append(src)
+    except (RError, NotSupported) as e:
+        if "Traceback" in str(e) or ".py" in str(e):
+            problems.append("host detail: " + src)
+    except BaseException as e:
+        problems.append(type(e).__name__ + ": " + src)
+    on[0] = False
+    if out or seen or sorted(s.globals) != ["x"] or list(s.globals["x"].data) != [1.0] or s.depth or mem.open_bytes():
+        problems.append("effect: " + src + repr((out, seen)))
+        seen[:] = []
+print(json.dumps({"n": n, "control": control, "problems": problems, "caught": caught}))
+`;
+    const native = spawnSync("python3", ["-I", "-B", "-c", src], { cwd: dir, encoding: "utf8", timeout: 120000 });
+    assert.equal(native.status, 0, native.stderr);
+    const audited = JSON.parse(native.stdout);
+    assert.deepEqual(audited.control, ["open"], "the audit hook sees a file opened");
+    for (const got of [audited, py(src, dir)]) {
+      assert.deepEqual(got.problems, []);
+      assert.equal(got.n, ESCAPES.length * 20);
+      // (try() catches the error of a function R hasn't, as R does)
+      assert.deepEqual(got.caught, ['`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")', 'shell("x")', "library(x)"]
+        .map((src) => `try(${src}, silent = TRUE)`));
+    }
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§9: as.name(), get() and parsed text name R's objects only, never the host's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-host-names-"));
+  try {
+    for (const name of ["__import__", "__builtins__", "__class__", "__globals__", "getattr", "_rill", "Session", "os", "sys"]) {
+      const n = JSON.stringify(name);
+      for (const src of [`eval(as.name(${n}))`, "eval(parse(text = \"`" + name + "`\"))", `get(${n})`, `do.call("get", list(${n}))`,
+                         `tryCatch(stop("a"), error = function(e) eval(as.name(${n})))`, `(function(p) p)(eval(as.name(${n})))`]) {
+        const r = rill(src, dir);
+        assert.equal(r.status, 1, src);
+        assert.equal(r.stdout, "", src);
+        assert.match(r.stderr, new RegExp(`object '${name}' not found`), src);
+        assert.doesNotMatch(r.stderr, /Traceback|File "|\.py"|<module|<class|<function|built-in/, src);
+      }
+      // (a value of the program's has no such part, in a call built from the name either)
+      const parts = `x <- list(a = 1); is.null(x[[${n}]]); is.null(eval(call("$", quote(x), as.name(${n})))); ` +
+        `is.null(attr(quote(f), ${n})); exists(${n})`;
+      assert.deepEqual(rill(parts, dir), { stdout: "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n", stderr: "", status: 0 }, name);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("§9: the depth, memory and Stop limits hold in code reached through eval(), do.call(), handlers and promises", { timeout: 300000 }, () => {
+  const got = py(`
+import json, _rill
+rows = []
+for define in ('f <- function(n) do.call("f", list(n + 1))', 'f <- function(n) do.call(f, list(n + 1))',
+               'f <- function(n) eval(as.call(list(as.name("f"), n + 1)))', 'f <- function(n) eval(parse(text = "f(n + 1)"))',
+               'f <- function(n) withCallingHandlers(warning("a"), warning = function(w) f(n + 1))',
+               'f <- function(n) tryCatch(stop("a"), error = function(e) f(n + 1))',
+               'g <- function(p) p; f <- function(n) g(f(n + 1))', 'f <- function(n) { delayedAssign("p", f(n + 1)); p }',
+               'f <- function(n) { on.exit(f(n + 1)); 1 }',
+               'f <- function(n) eval(parse(text = paste(c(rep("(", 1e5), 1, rep(")", 1e5)), collapse = "")))',
+               'f <- function(n) { e <- quote(1); for (i in 1:20000) e <- call("(", e); eval(e) }'):
+    out = []
+    _rill.run(define + "; f(1)\\n", out.append, out.append)
+    rows.append([define, "".join(out)])
+big = []
+for src in ('do.call("numeric", list(1e12))', 'do.call(numeric, list(1e12))', 'eval(as.call(list(as.name("numeric"), 1e12)))',
+            '(function(p) p)(numeric(1e12))', 'tryCatch(stop("a"), error = function(e) eval(parse(text = "numeric(1e12)")))'):
+    out = []
+    _rill.run('tryCatch(%s, error = function(e) "E", finally = cat("fin\\\\n"))\\n' % src, out.append, out.append)
+    big.append([src, "".join(out)])
+print(json.dumps([rows, big]))
+`);
+  for (const [define, out] of got[0]) assert.match(out, /nested too deeply|contextstack overflow|infinite recursion/, define);
+  for (const [src, out] of got[1]) assert.match(out, /^Error: cannot allocate vector of size 7450\.6 Gb\n/, src);
+  // (Stop is a KeyboardInterrupt: it ends a loop at any point, and no handler, finally or exit expression runs)
+  const loops = ['eval(parse(text = "repeat NULL"))', 'repeat eval(as.call(list(as.name("sum"), 1)))', 'repeat do.call("sum", list(1))',
+    'repeat tryCatch(stop("a"), error = function(e) 1)', 'tryCatch(stop("a"), error = function(e) repeat NULL)',
+    "(function(p) p)(repeat NULL)", '(function() { delayedAssign("p", repeat NULL); p })()', "(function() { on.exit(repeat NULL); 1 })()"];
+  const r = spawnSync("python3", ["-I", "-c", `
+import json, signal, sys
+sys.path.insert(0, "lib")
+import _rill
+def stop(*_):
+    raise KeyboardInterrupt
+signal.signal(signal.SIGALRM, stop)
+rows = []
+for src in ${JSON.stringify(loops)}:
+    out = []
+    signal.setitimer(signal.ITIMER_REAL, 1)
+    try:
+        _rill.run('f <- function() { on.exit(cat("exit\\\\n")); %s }; tryCatch(f(), condition = function(c) "C", finally = cat("fin\\\\n"))\\n' % src,
+                  out.append, out.append)
+        rows.append([src, "ran", "".join(out)])
+    except KeyboardInterrupt:
+        rows.append([src, "stopped", "".join(out)])
+print(json.dumps(rows))
+`], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), loops.map((src) => [src, "stopped", ""]));
 });
 
 // (design §9: read.csv reads its text = string only) a text naming a file is read as CSV text, never opened; a file,
@@ -438,15 +606,12 @@ test("a typed lookup past an attached binding refuses a dataset Rill doesn't hol
 
 test("match.call() refuses the calls whose R form Rill doesn't make, never shows them wrong", () => {
   // (R 4.5.3 shows its own code's expressions in a builtin's call: lapply's FUN(x = X[[i]]), Map's
-  // dots[[1L]][[1L]], do.call(quote = TRUE)'s base::quote(1); do.call()'s vectors as written, f(x = 1:3))
+  // dots[[1L]][[1L]])
   for (const [src, what] of [
     ["f <- function(x) match.call(); lapply(1:2, f)[[1]]", "a call a builtin made"],
     ["f <- function(x, y) match.call(); Map(f, 1, 2)[[1]]", "a call a builtin made"],
     ["Reduce(function(a, b) match.call(), 1:3)", "a call a builtin made"],
-    ['g <- function(x) tryCatch(stop("a"), error = function(e) match.call()); g(1)', "a call a builtin made"],
-    ['f <- function(x) match.call(); do.call("f", list(1), quote = TRUE)', "a call a builtin made"],
-    ['f <- function(x, y) match.call(); do.call("f", list(1:3, list(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"],
-    ['f <- function(x) match.call(); do.call("f", list(c(a = 1)))', "do.call\\(\\) with an argument other than a single plain value"]] as const) {
+    ['g <- function(x) tryCatch(stop("a"), error = function(e) match.call()); g(1)', "a call a builtin made"]] as const) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
@@ -521,6 +686,97 @@ test("order(method = \"radix\") refuses a complex key beside a classed one", () 
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, /^Error: Sagebrush's R doesn't support order\(method = "radix"\) of a complex key beside a classed one yet\n$/, src);
   }
+});
+
+test("eval() refuses what Rill can't follow as R does, never a wrong value", () => {
+  // (R 4.5.3 gives each a value or its own error: eval()'s own frames for parent.frame() and nargs(), base's and the
+  // empty environment, a frame number among R's own functions' frames, and a header eval.parent() makes itself)
+  for (const [src, what] of [
+    ["h <- function() eval(quote(parent.frame())); h()", "parent\\.frame\\(\\) of an eval call"],
+    ["k <- function() parent.frame(2); h <- function() eval(quote(k())); h()", "parent\\.frame\\(\\) of an eval call"],
+    ["h <- function(a) eval(quote(nargs())); h(1)", "nargs\\(\\) in eval"],
+    ["eval(quote(1 + 1), baseenv())", "evaluating in an environment whose parents end at base or the empty environment"],
+    ["eval(quote(a), list(a = 1), emptyenv())", "evaluating in an environment whose parents end at base or the empty environment"],
+    ["eval(quote(x), list(x = 1), NULL)", "enclos = NULL in eval"],
+    ["x <- 1; eval(quote(x), 1)", "this frame number as envir in eval"],
+    ['eval(quote(x), factor("a"))', "this kind of value as envir in eval"],
+    ["with(list(a = 1), eval(quote(a + 1)))", "eval\\(\\) inside with\\(\\) without envir"],
+    ["lapply(list(quote(x <- 5)), eval)", "sapply\\(, eval\\) of an expression that uses the environment it runs in"],
+    ['set <- function(n, v) assign(n, v, envir = parent.frame()); f <- function() { aa <- 0; lapply(expression(set("aa", 1)), eval); aa }; aa <- 7; f()',
+     "assign\\(\\) of an expression sapply\\(, eval\\) evaluates"],
+    ["h <- function() evalq(aa <- 5, parent.frame()); aa <- 7; sapply(expression(h()), eval)", "an expression sapply\\(, eval\\) evaluates that uses the environment it runs in"],
+    ["h <- function(a) eval.parent(substitute(a <- a + 1)); aa <- 7; sapply(expression(h(aa)), eval)", "an expression sapply\\(, eval\\) evaluates that uses the environment it runs in"],
+    ["h <- function() ls(parent.frame()); sapply(expression(h()), eval)", "ls\\(\\) of an expression sapply\\(, eval\\) evaluates"],
+    ["f <- function(x) x; c <- 3; sapply(expression(f(c)), eval)", "a variable named c, as one of base's, in an expression sapply\\(, eval\\) evaluates"],
+    ["i <- 10; sapply(expression(i + 1), eval)", "an expression sapply\\(, eval\\) evaluates that uses the environment it runs in"],
+    ["sapply(expression(1), eval.parent)", "sapply\\(, eval\\.parent\\)"],
+    ["g <- function() evalq(break, parent.frame()); local({ f <- function() for (i in 1:3) g(); f() })",
+     "break or next, evaluated elsewhere, for a loop of a function made in local\\(\\) or new\\.env\\(\\)"],
+    ["eval.parent(quote(1), 0)", "eval\\.parent\\(n =\\) other than a whole number from 1"],
+  ] as const) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`^Error: Sagebrush's R doesn't support ${what} yet\\n$`), src);
+  }
+});
+
+test("eval()'d code stays within the session's limits: Stop, the memory allowance and the depth", () => {
+  const got = py(`
+import json
+from _rill import mem, base
+from _rill.eval import Session, RError
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+r = {}
+def state():
+    return [len(s.scopes), len(s.stacks), mem.open_bytes(), s.depth, s.frame is None]
+# (Stop reaches a loop inside eval(), its on.exit() left unrun as a function's is, and nothing stays behind)
+saved, calls = base.BUILTINS["sum"], [0]
+def stop(*a, **k):
+    calls[0] += 1
+    if calls[0] == 5:
+        raise KeyboardInterrupt
+    return saved(*a, **k)
+base.BUILTINS["sum"] = stop
+for src in ("eval(quote(while (TRUE) sum(1)))", "eval(quote({ on.exit(z <- 1); repeat sum(a) }), list(a = 1))",
+            "evalq(repeat sum(1), new.env())", "(function() eval.parent(quote(repeat sum(1))))()"):
+    calls[0] = 0
+    try:
+        s.evaluate(parse(src)[0])
+        r[src] = "no stop"
+    except KeyboardInterrupt:
+        r[src] = state()
+base.BUILTINS["sum"] = saved
+for src in ("eval(quote(f()))", "eval(x)", "substitute(a, eval(y))"):
+    for e in parse("f <- function() eval(quote(f())); x <- quote(evalq(eval(x), list(a = 1))); y <- quote(substitute(a, eval(y)))"):
+        s.evaluate(e)
+    try:
+        s.evaluate(parse(src)[0])
+        r[src] = "no error"
+    except RError as e:
+        r[src] = [e.message] + state()
+s.evaluate(parse("d <- list(" + ", ".join("v%d = %d" % (i, i) for i in range(1, 1001)) + ")")[0])
+mem.SMALL_BYTES = 0
+real = mem._allowance
+for want in (135999, 136000):
+    mem._allowance = lambda: (want - mem.open_bytes(), None)
+    try:
+        r[str(want)] = s.evaluate(parse("eval(quote(v1000), d)")[0]).data[0]
+    except _memguard.SagebrushMemoryError as e:
+        r[str(want)] = [e.need_bytes, e.limit_bytes] + state()
+mem._allowance = real
+print(json.dumps(r))
+`);
+  const clean = [0, 0, 0, 0, true];
+  const deep = ["evaluation nested too deeply: infinite recursion / options(expressions=)?", ...clean];
+  assert.deepEqual(got, {
+    "eval(quote(while (TRUE) sum(1)))": clean, "eval(quote({ on.exit(z <- 1); repeat sum(a) }), list(a = 1))": clean,
+    "evalq(repeat sum(1), new.env())": clean, "(function() eval.parent(quote(repeat sum(1))))()": clean,
+    "eval(quote(f()))": deep, "eval(x)": deep, "substitute(a, eval(y))": deep,
+    "135999": [136000, 135999, ...clean], "136000": 1000,
+  });
 });
 
 test("all.equal() refuses a NaN or NA tolerance or scale", () => {
@@ -1305,8 +1561,8 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 for c in ['v <- as.numeric(1:200000)', 'nm <- paste0("n", 1:200000)', 'k <- 1:200000',
-          # (setnames.py imported before measuring: its code isn't sized by the names)
-          'invisible(setNames(1, "a"))']:
+          # (setnames.py, and language.py for the missing argument, imported before measuring: their code isn't sized by the names)
+          'invisible(setNames(1, "a"))', 'invisible(setNames(, "a"))']:
     s.evaluate(parse(c)[0])
 reserved = [0]
 before = [None]
@@ -3961,16 +4217,16 @@ function interrupted(args: string[], cwd: string): Promise<{ alive: boolean; cod
   const { spawn } = require("node:child_process");
   return new Promise((resolve) => {
     const p = spawn(process.execPath, [CLI, ...args], { cwd });
-    let stdout = "", stderr = "", exited = false;
+    let stdout = "", stderr = "", alive = false, guard: NodeJS.Timeout | undefined;
     p.stdout.on("data", (d: Buffer) => (stdout += d));
     p.stderr.on("data", (d: Buffer) => (stderr += d));
-    p.on("exit", () => (exited = true));
-    setTimeout(() => {
-      const alive = !exited;
+    const stop = setTimeout(() => {
+      alive = p.exitCode === null && p.signalCode === null;
       p.kill("SIGINT");
-      const guard = setTimeout(() => p.kill("SIGKILL"), 120000);
-      p.on("close", (code: number | null, signal: string | null) => (clearTimeout(guard), resolve({ alive, code, signal, stdout, stderr })));
+      guard = setTimeout(() => p.kill("SIGKILL"), 120000);
     }, 2000);
+    // (listened for from the start: a program that ends before the signal, refused say, is reported and doesn't hang the suite)
+    p.on("close", (code: number | null, signal: string | null) => (clearTimeout(stop), clearTimeout(guard), resolve({ alive, code, signal, stdout, stderr })));
   });
 }
 
@@ -3978,13 +4234,14 @@ test("§8: Stop (SIGINT) ends a long evaluation and a long parse, and nothing af
   const dir = mkdtempSync(join(tmpdir(), "rill-sigint-"));
   try {
     const ev = await interrupted(["--rill", "-c", "x <- 1:1000000\n" + "y <- x + x\n".repeat(400) + 'cat("finished")\n'], dir);
-    assert.ok(ev.alive, "the evaluation was still running at the signal");
+    assert.ok(ev.alive, `the evaluation was still running at the signal (${ev.stderr.slice(-300)})`);
     assert.equal(ev.signal, "SIGINT", `ended by the interrupt (${ev.signal ?? ev.code})`);
     assert.equal(ev.stdout, "", "its last step never ran, and nothing was printed");
     assert.doesNotMatch(ev.stderr, /Traceback|File "/);
-    writeFileSync(join(dir, "big.R"), new Array(2000000).fill("1").join(" + "));
+    // (2,000,000 characters: parsed for several seconds, and within what a parse may reserve)
+    writeFileSync(join(dir, "big.R"), new Array(500000).fill("1").join(" + "));
     const pa = await interrupted(["-c", "import _rill\n_rill.run(open('big.R').read())\n"], dir);
-    assert.ok(pa.alive, "the parse was still running at the signal");
+    assert.ok(pa.alive, `the parse was still running at the signal (${pa.stderr.slice(-300)})`);
     assert.equal(pa.signal, "SIGINT", `ended by the interrupt (${pa.signal ?? pa.code})`);
     assert.equal(pa.stdout + pa.stderr, "", "the parse never finished: no evaluation, no error, nothing printed");
   } finally {
@@ -6591,6 +6848,8 @@ test("data frames: negative [[ and print() past max.print hold only what they sh
 import io, json, sys, tracemalloc
 sys.path.insert(0, "lib")
 from _rill import mem
+# (tryCatch()'s module and an error's, loaded at the first of each: not part of what the evaluation holds)
+import _rill.conditions, _rill.errors
 from _rill.eval import Session
 from _rill.parse import parse
 out = io.StringIO()

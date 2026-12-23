@@ -5,9 +5,9 @@ import math
 
 from . import fmt, mem
 from .args import Closure, match
-from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Promise, _aliased, _condition, plain_call
+from .eval import PLAIN, Callback, NotSupported, QuotedCode, RError, _Literal, _Promise, _aliased, _condition, plain_call
 from .lists import RANK, _element, names_of, plain
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -45,11 +45,20 @@ def _data(value, caller):
         from .dates import elements, is_time
         if is_time(value):
             return elements(value)
-    if caller != "Filter":
+    if isinstance(value, (Lang, RExpr, RPairlist)):
+        from .language import items
+        value = items(value)
+    elif caller != "Filter":
         value = _bare(value)
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
         raise NotSupported("%s on this kind of input" % caller)
     return value
+
+
+def _element_at(x, i):
+    e = _element(x, i)
+    # (a pairlist's empty symbol is a value here, not an argument left out)
+    return _Literal(e) if e is MISSING else e
 
 
 def _names(names):
@@ -192,9 +201,9 @@ def _not_a_function(expr, value):
 
 def _not_found(name):
     """match.fun's error for a name no function is bound to."""
-    from .eval import _later
+    from .errors import _lacking, _later
     if name and _later(name):
-        raise RError('could not find function "%s"' % name + _later(name), PLAIN)
+        raise _lacking('could not find function "%s"' % name, name, PLAIN)
     raise RError("object '%s' of mode 'function' was not found" % ("NA" if name is None else name) if name != ""
                  else "invalid first argument", PLAIN)
 
@@ -367,7 +376,7 @@ def _iterate(sess, call, args, name, callback=None):
         if name == "sapply" and isinstance(target, RBuiltin) and target.name == "warning":
             callback.frame_call = PLAIN
         for i in range(n):
-            data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL, FUN_ARGS)))
+            data.append((yield _invoke(target, [(None, _element_at(x, i))], extra, FUN_CALL, FUN_ARGS)))
         if name == "sapply":
             # (lapply has returned: what sapply forces now is under its own frame alone, R 4.5.3: sapply(1, function(i)
             # i, USE.NAMES = stop("x")) has no "Calls:" line)
@@ -398,7 +407,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
     with mem.reserve(n * width, kind):
         out = []
         for i in range(n):
-            v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL, FUN_ARGS)
+            v = yield _invoke(target, [(None, _element_at(x, i))], extra, FUN_CALL, FUN_ARGS)
             v = _bare(v)
             if not isinstance(v, RVector):
                 raise NotSupported("vapply with a non-atomic callback result")
@@ -572,7 +581,7 @@ def _multi(sess, call, args, map_only, callback=None):
         dots = [Lang(sym("[["), [(None, sym("dots")), (None, RVector("integer", [k + 1]))]) for k in range(len(vectors))]
         more_args = [v for _, v in extra]
         for i in range(n):
-            arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
+            arguments = [(tag, _element_at(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
             written = [Lang(sym("[["), [(None, d), (None, RVector("integer", [i % k + 1]))]) for d, k in zip(dots, sizes)]
             data.append((yield _invoke(target, arguments, extra, written=written + more_args)))
         for k in sizes:
@@ -658,11 +667,8 @@ def written_name(e):
 
 
 def _quote_call(v):
-    """base::quote(v), as do.call(quote = TRUE) writes an argument: a vector as it deparses."""
-    whole = v
-    if isinstance(v, RVector) and v.data and (not v.attrs or set(v.attrs) == {"names"}):
-        whole = vector_expr(v, (v.attrs or {}).get("names")) or v
-    return Lang(Lang(sym("::"), [(None, sym("base")), (None, sym("quote"))]), [(None, whole)])
+    """base::quote(v), as do.call(quote = TRUE) writes an argument."""
+    return Lang(Lang(sym("::"), [(None, sym("base")), (None, sym("quote"))]), [(None, v)])
 
 
 def _do_call(sess, call, vals):
@@ -691,14 +697,14 @@ def _do_call(sess, call, vals):
     if env is not None and not quote and any(_has_jump(v) for v in arguments.data):
         # (a break or next forced in envir must not reach a loop outside do.call; Rill can't scope that yet)
         raise NotSupported("break or next in do.call()'s arguments with an envir")
-    with mem.reserve(len(arguments), "list"):
+    with mem.reserve(len(arguments), "list", extra_bytes=mem.PART_BYTES * 3 // 2 * len(arguments)):
         keep = False
         if _has_na_name(arguments):
             keep = yield from _na_tag_target(sess, target, env.frame if env is not None else sess.frame, "do.call()")
         tagged = _tagged(arguments, keep)
         # (the values themselves are the call's arguments: do.call(data.frame, list(1:2)) has a column X1.2; with
         # quote = TRUE each is base::quote(1:2), R 4.5.3)
-        invocation = Callback.call(target, tagged, values=not quote,
+        invocation = Callback.call(target, tagged, values=True,
                                    written=[_quote_call(v) if quote else v for _, v in tagged])
         if not quote:
             for i, (tag, v) in enumerate(tagged):
@@ -745,13 +751,13 @@ def _reduce(sess, call, vals, callback):
     n = len(x) + init
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
     written = [e for _, e in REDUCE_ARGS[right].args]
-    total = (yield from _force(vals["init"], call)) if init else _element(x, next(positions))
+    total = (yield from _force(vals["init"], call)) if init else _element_at(x, next(positions))
     with mem.reserve(n if accumulate else 0, "list"):
         totals = [NULL] * n if accumulate else None
         if accumulate:
             _put(totals, n - 1 if right else 0, total)
         for i in positions:
-            part = _element(x, i)
+            part = _element_at(x, i)
             values = (part, total) if right else (total, part)
             total = yield _invoke(target, [(None, v) for v in values], (), plain_call("f"), written)
             if totals is not None:
@@ -802,7 +808,7 @@ def _filter(sess, call, vals, callback):
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
         results = []
         for i in range(len(values)):
-            results.append((yield _invoke(target, [(None, _element(values, i))], written=FUN_ARGS)))
+            results.append((yield _invoke(target, [(None, _element_at(values, i))], written=FUN_ARGS)))
         flags = _flags(sess, results, call)
         # (the results as one logical vector, whose TRUEs are positions: one of two values shifts those after it, and
         # one past the end is NULL or NA, R 4.5.3)
@@ -878,7 +884,7 @@ def _apply(sess, call, vals, extra):
         for i in range(n):
             if len(margin) == 2:
                 j = i // cols + (i % cols) * rows if transpose else i
-                part = _element(x, j)
+                part = _element_at(x, j)
             else:
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))

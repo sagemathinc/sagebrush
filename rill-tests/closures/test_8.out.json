@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\ncat(\"a\\n\")\nb\ncat(\"b\\n\")\ncat(\"a\\n\")\na\n[1] \"<-\"\n[1] 5\ny\nu\ncat(...)\n"
+  },
+  {
+   "id": "several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\nb\n{\n    cat(\"a\\n\")\n    cat(\"b\\n\")\n}\nb\na\n{\n    cat(\"b\\n\")\n    cat(\"a\\n\")\n}\nb\na\nc\n{\n    cat(\"b\\n\")\n    cat(\"a\\n\")\n    cat(\"c\\n\")\n}\n[1] \"{\"\n[1] 3\na\nb\ncat(\"b\\n\")\n"
+  },
+  {
+   "id": "blocks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\na\nb\n{\n    cat(\"a\\n\")\n    cat(\"b\\n\")\n}\na\nb\nc\n{\n    {\n        cat(\"a\\n\")\n        cat(\"b\\n\")\n    }\n    cat(\"c\\n\")\n}\na\nb\nc\n{\n    cat(\"a\\n\")\n    {\n        cat(\"b\\n\")\n        cat(\"c\\n\")\n    }\n}\n"
+  },
+  {
+   "id": "null-expressions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n{\n    cat(\"a\\n\")\n    NULL\n}\na\n{\n    NULL\n    cat(\"a\\n\")\n}\na\n{\n    cat(\"a\\n\")\n    NULL\n}\na\ncat(\"a\\n\")\nNULL\n"
+  },
+  {
+   "id": "whose",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\nNULL\na\ncat(\"a\\n\")\na\ncat(\"a\\n\")\na\nNULL\na\n[1] TRUE TRUE\na\ncat(\"a\\n\")\n0 \n1 \ncat(n, \"\\n\")\n"
+  },
+  {
+   "id": "while-exits-run",
+   "status": 0,
+   "stderr": "",
+   "stdout": "{\n    cat(\"z\\n\")\n    cat(\"y\\n\")\n}\nz\ny\n[1] 3\na\nNULL\n[1] 1\n{\n    cat(\"b\\n\")\n    cat(\"n\\n\")\n}\nb\n[1] 1\n"
+  },
+  {
+   "id": "argument",
+   "status": 1,
+   "stderr": "Error in sys.on.exit(2) : unused argument (2)\nCalls: f\nExecution halted\n",
+   "stdout": "a\n"
+  },
+  {
+   "id": "null-added-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n{\n    NULL\n    cat(\"a\\n\")\n}\n{\n    NULL\n    NULL\n}\na\n{\n    cat(\"a\\n\")\n    NULL\n}\nNULL\na\ncat(\"a\\n\")\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

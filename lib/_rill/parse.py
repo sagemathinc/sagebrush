@@ -35,6 +35,10 @@ BINARY = {
     ":": (130, "left"),
     "^": (150, "right"),
 }
+COMPARISON = 90
+# (what `|>` can't pipe into: "function '(' not supported in RHS call of a pipe", R 4.5.3)
+NOT_PIPED = frozenset("""! != $ $<- %% %*% %/% & && ( * + - / : :: ::: < <- <<- <= = == > >= ? @ [ [<- [[ [[<- ^ break for
+function if next repeat return while { | || ~""".split())
 UNARY = {"?": 10, "~": 50, "!": 80, "-": 140, "+": 140}
 POSTFIX = 160          # ( [ [[ $ @
 # R's parser stack holds 9998 units (rill-tests/parse/test_5.R)
@@ -269,6 +273,10 @@ class Parser:
                     self.units -= 1
                 elif kind == "binary":
                     op, lhs, first = data
+                    if op.text in BINARY and BINARY[op.text][0] == COMPARISON and not t.nl and t.kind == "OP" \
+                            and t.text in BINARY and BINARY[t.text][0] == COMPARISON:
+                        # (a < b < c isn't R)
+                        raise self.unexpected(t)
                     left = self.binary(op, lhs, left, first)
                     self.units -= 2
                 elif kind == "if":
@@ -323,6 +331,8 @@ class Parser:
             args = list(rhs.args)
             args[named[0]] = (args[named[0]][0], lhs)
             return Lang(rhs.fn, args)
+        if isinstance(rhs.fn, Sym) and rhs.fn.name in NOT_PIPED:
+            raise ParseError(_located("function '%s' not supported in RHS call of a pipe" % rhs.fn.name, line, col), rhs)
         return Lang(rhs.fn, [(None, lhs)] + rhs.args)
 
     def atom(self, t):
@@ -377,6 +387,10 @@ class Parser:
             if t.is_op("}"):
                 self.take()
                 return Lang(sym("{"), body)
+            if t.is_op(";"):
+                # (an empty statement)
+                self.take()
+                continue
             if t.kind == "EOF":
                 raise Incomplete()
             body.append((None, self.expr(LOWEST, True)))
@@ -422,6 +436,9 @@ class Parser:
             self.push(2)
             args = self.args({"(": ")", "[": "]", "[[": "]]"}[op])
             self.units -= 2
+            if op == "(" and _is_string(left) and left.data[0]:
+                # ("f"(x) is f(x), R 4.5.3)
+                left = sym(left.data[0])
             return Lang(left, args) if op == "(" else Lang(sym(op), [(None, left)] + args)
         nt = self.peek()
         if nt.kind == "SYMBOL":

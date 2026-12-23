@@ -68,7 +68,7 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
         if d not in PACKAGES:
             # (R's error names no call, even inside a function: R 4.5.3)
             err = RError("package %s required by %s could not be found" % (_quote(sess, d), _quote(sess, name)))
-            err.contextualized = True
+            err.callless = True
             raise err
         if not (quietly or quiet):
             text.append("Loading required package: %s\n" % d)
@@ -167,7 +167,7 @@ def _attach_flags(sess, args, call, name):
     warn_conflicts = yield from _flag(args, "warn.conflicts", call, True)
     text = attach(sess, name, quietly, warn_conflicts)
     if text:
-        sess.write_err(text)
+        sess.write_message(text)
 
 
 def _shown(call):
@@ -235,8 +235,8 @@ def _require(sess, call, args):
     quietly = yield from _flag(args, "quietly", call)
     if not (quietly or sess.suppress_startup):
         # (R's announcement of character(0) is its value printed alone, R 4.5.3)
-        sess.write_err("character(0)\n" if name is _NO_NAME else
-                       "Loading required package: %s\n" % ("NA" if name is None else name))
+        sess.write_message("character(0)\n" if name is _NO_NAME else
+                           "Loading required package: %s\n" % ("NA" if name is None else name))
     failure = None
     ok = False
     if name is _NO_NAME:

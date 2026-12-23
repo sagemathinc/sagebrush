@@ -11,7 +11,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, unmatched, user_marked
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, has_class, unmatched, user_marked
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -34,13 +34,14 @@ def plain(v):
 
 def _only_names(v, what, simple_list=False):
     """Refused unless v has no attributes but names; with simple_list, R's classes in PLAIN_CLASSES are accepted
-    too: their $ and [[ are a plain list's, an element with no class of its own; so is warnings()'s value, whose
-    $ and [[ extract a plain list element."""
+    too: their $ and [[ are a plain list's, an element with no class of its own; so are warnings()'s value and a
+    condition, whose $ and [[ extract a plain list element."""
     if v.attrs and set(v.attrs) != {"names"}:
         cls = v.attrs.get("class")
         if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) in PLAIN_CLASSES:
             return
-        if simple_list and cls is not None and list(cls.data) == ["warnings"]:
+        if simple_list and cls is not None and (list(cls.data) == ["warnings"] or "condition" in cls.data or
+                                               list(cls.data) == ["restart"]):
             return
         if simple_list:
             # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's
@@ -59,7 +60,7 @@ def list_(sess, call, args):
     with mem.reserve(n, "list", *([(n, "character")] if named else [])):
         data = [v for _, v in args]
         for v in data:
-            if not (v is NULL or isinstance(v, (RVector, RList, RClosure, RBuiltin, Lang, Sym))):
+            if not (v is NULL or isinstance(v, (RVector, RList, RClosure, RBuiltin, Lang, Sym, RExpr))):
                 raise NotSupported("a list of this kind of value")
         if not named:
             return RList(data)
@@ -167,17 +168,18 @@ def _call_part(x, i, call):
         raise NotSupported("[[ on a call with this subscript")
     k = int(e)
     if k < 0:
-        if i.type == "integer":
-            raise NotSupported("[[ on a call with a negative integer subscript")
-        raise RError("invalid negative subscript in get1index <real>", call)
+        if i.type == "integer" and (len(x.args) != 1 or k < -2):
+            raise RError("attempt to select %s than one element in integerOneIndex" % ("more" if x.args else "less"), call)
+        if len(x.args) != 1 or k < -2:
+            raise RError("invalid negative subscript in get1index <real>", call)
+        # (of two parts, the one that isn't dropped)
+        k += 3
     if k == 0:
         raise RError("attempt to select less than one element in %s"
                      % ("integerOneIndex" if i.type == "integer" else "get1index <real>"), call)
     if k > 1 + len(x.args):
         raise RError("subscript out of bounds", call)
     part = x.fn if k == 1 else x.args[k - 2][1]
-    if part is MISSING:
-        raise NotSupported("[[ of a call's empty argument")
     return part
 
 

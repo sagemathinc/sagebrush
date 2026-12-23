@@ -36,9 +36,9 @@ producer failed or was skipped, the consumer returns `invisible(NULL)`.
 The first dplyr statement attaches the package with
 `suppressPackageStartupMessages(library(dplyr))` outside any such guard.
 
-Rill currently refuses the R wrapper's calling handlers and visibility
-probe. The runner removes the CLI mode flag and sends `cells.py` to the
-same Sagebrush CLI in Python mode. It runs the same unwrapped statements
+Rill currently refuses the R wrapper's visibility probe. The runner
+removes the CLI mode flag and sends `cells.py` to the same Sagebrush CLI
+in Python mode. It runs the same unwrapped statements
 through Rill's prompt evaluator in a single fresh session per program.
 This preserves global variables, autoprint and errors outside tryCatch.
 The prompt exposes messages only, so the adapter reports ordinary

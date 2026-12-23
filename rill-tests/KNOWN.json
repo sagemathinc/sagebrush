@@ -30,11 +30,6 @@
    "reason": "complex() of character or complex parts, deferred by A1.2's scope (A1.6)",
    "sha256": "5e344385ff8a2a1f482ece228fb9cf76fb252a6689c7244be34b16b9c684b227"
   },
-  "rill-tests/access/test_1.R#complex-negative-zero-deparse": {
-   "class": "not-implemented",
-   "reason": "deparse() as an R function, a later builtin (A1.6); Rill's internal deparse already gives 1+0i",
-   "sha256": "87a9edf889233857f2518d7adc48d97b244c1651ff8504992a76fc732cf71e25"
-  },
   "rill-tests/access/test_1.R#complex-negative-zero-dput": {
    "class": "not-implemented",
    "reason": "dput() as an R function, a later builtin (A1.6); Rill's internal deparse gives the same text (pinned in test/rill.test.ts)",
@@ -114,11 +109,6 @@
    "class": "not-implemented",
    "reason": "Simplification of array-valued callback output (A3).",
    "sha256": "5014d2bd211fb19e5c605ca1f489cac54cb23f7440f486a0baf4efa626d9a521"
-  },
-  "rill-tests/closures/test_1.R#trycatch-finally-handler": {
-   "class": "not-implemented",
-   "reason": "General condition handling and finally expressions (A1.4).",
-   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
   },
   "rill-tests/core/test_2.R#cat-file-effect": {
    "class": "not-implemented",
@@ -690,16 +680,6 @@
    "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
    "sha256": "65953b35b977a95539c5251335c86b32fc189c1dd56318a26bc06f00c340a8cb"
   },
-  "rill-tests/props/test_1.R#public-round-trip": {
-   "class": "not-implemented",
-   "reason": "Public parse/deparse are not implemented yet (A1.6).",
-   "sha256": "f07dc52d4c3e7fd225a369eb4de327ecad1d8d9a065cd092f72511141bfe56c5"
-  },
-  "rill-tests/props/test_1.R#quoted-formals": {
-   "class": "not-implemented",
-   "reason": "Quoted formal names are not yet preserved by the deparser (A1.3).",
-   "sha256": "005b1245022e2b4262d8b5283eb6be6edf751b1c5b4943a06b7506acface1400"
-  },
   "rill-tests/stats/test_5.R#lm-factor-refused": {
    "class": "not-implemented",
    "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
@@ -854,11 +834,6 @@
    "class": "not-implemented",
    "reason": "R names do.call's call g(1); Rill names the closure call f(), as master does (#16813); the Calls: line (f -> do.call) is R's (A1.1's evaluator)",
    "sha256": "851a1a3148fc4962f5af1a970f2b0cb1e68ff1a3ad1ec1641cb7ae43c3e361e0"
-  },
-  "rill-tests/syntax-shadow/test_1.R#function-formals-length": {
-   "class": "not-implemented",
-   "reason": "a user's `function` forcing its formals, R's pairlist (length 2): Rill has no pairlist value and refuses (#16812) (A1.1's evaluator)",
-   "sha256": "ec76ab21f75a4dbfb61c86b91b3e68e3b962993c8e7204690a12d760714cd491"
   },
   "rill-tests/vec/test_12.R#range-frame-recursive-null": {
    "class": "not-implemented",
@@ -1124,6 +1099,11 @@
    "class": "not-implemented",
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
    "sha256": "3284fd7da09e558d08ec4061b0fb0e9fe83aeadf4cc13807e739abf21e314b34"
+  },
+  "rill-tests/mat/test_21.R#eigen-called-by-builtin": {
+   "class": "not-implemented",
+   "reason": "tapply() and match.fun() (A3: apply family): a handler no longer catches the error for a function Rill lacks; the lines after them are in conditions/test_3.R",
+   "sha256": "e69ddfc3c642a733c132c462738ca3ae9b5a8cc090d0a8ac9acdbb401231a352"
   }
  },
  "format": 1

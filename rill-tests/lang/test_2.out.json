@@ -1,0 +1,427 @@
+{
+ "cases": [
+  {
+   "id": "expression-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(a + b, sin(pi))\n[1] 2\na + b\n[1] \"expression\"\n[1] \"expression\"\n[1] TRUE\n"
+  },
+  {
+   "id": "expression-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(a = 1, b = y)\n[1] \"a\" \"b\"\ny\n[1] 1\nexpression(b = y)\n"
+  },
+  {
+   "id": "expression-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression()\n[1] 0\n"
+  },
+  {
+   "id": "expression-subset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(b + 1, c)\nexpression(b + 1, c)\nexpression(a, c)\n"
+  },
+  {
+   "id": "expression-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(z + 1, b)\nexpression(z + 1, b, w)\n"
+  },
+  {
+   "id": "expression-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a + b\nf(x)\n"
+  },
+  {
+   "id": "expression-apply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"call\"    \"call\"    \"numeric\"\n[[1]]\n[1] \"a\"\n\n[[2]]\n[1] \"b(1)\"\n\n"
+  },
+  {
+   "id": "expression-as-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\na\n\n[[2]]\nb(1)\n\n[1] \"a + b\" \"s\"     \"`x y`\"\n"
+  },
+  {
+   "id": "expression-combine",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(a, b + 1, 2)\nexpression(a + b)\nexpression(1L, 2L)\n"
+  },
+  {
+   "id": "parse-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"expression\"\n[1] 1\nx + 1\n`+`\n"
+  },
+  {
+   "id": "parse-text-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] \"a + b\" \"f(x)\"  \"g(y)\"  \"h()\"  \n"
+  },
+  {
+   "id": "parse-text-multiline",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nf(a, b)\n"
+  },
+  {
+   "id": "parse-text-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "parse-text-error-symbol",
+   "status": 1,
+   "stderr": "Error in parse(text = \"a b\") : <text>:1:3: unexpected symbol\n1: a b\n      ^\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "parse-text-error-line",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<text>:2:3: unexpected symbol\n1: a + 1\n2: b c\n     ^ \n"
+  },
+  {
+   "id": "parse-text-error-bracket",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<text>:1:5: unexpected ')'\n1: f(x))\n        ^ \n"
+  },
+  {
+   "id": "parse-text-error-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<text>:2:0: unexpected end of input\n1: f(x\n   ^ \n"
+  },
+  {
+   "id": "parse-text-error-string",
+   "status": 1,
+   "stderr": "Error in parse(text = \"'abc\") : <text>:1:1: unexpected INCOMPLETE_STRING\n1: 'abc\n    ^\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "parse-text-error-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"good\"\n[1] \"bad\"\n[1] \"bad\"\n[1] \"bad\"\n"
+  },
+  {
+   "id": "parse-text-error-in-function",
+   "status": 1,
+   "stderr": "Error in parse(text = \"a b\") : <text>:1:3: unexpected symbol\n1: a b\n      ^\nCalls: f -> parse\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "parse-limits-brackets",
+   "status": 0,
+   "stderr": "",
+   "stdout": "contextstack overflow (<input>:1:51) \n"
+  },
+  {
+   "id": "parse-limits-depth",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"out of memory while parsing\"\n"
+  },
+  {
+   "id": "parse-limits-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 39999\n"
+  },
+  {
+   "id": "parse-limits-recursion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "str2lang-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a + b * c\n[1] TRUE\nexpression(a, f(x))\n[1] \"name\"\n[1] 3\n"
+  },
+  {
+   "id": "as-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n`a b`\n[1] \"name\"\n[1] TRUE\n[1] TRUE\n[1] \"a b\"\n[1] TRUE\n"
+  },
+  {
+   "id": "as-name-errors",
+   "status": 1,
+   "stderr": "Error in as.name(\"\") : attempt to use zero-length variable name\nCalls: f -> as.name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "call-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "sum(1, 2)\nf(x, a = 3)\n[1] \"call\"\n[1] TRUE\nround\n`a b`(1)\n1 + x\n"
+  },
+  {
+   "id": "call-errors",
+   "status": 1,
+   "stderr": "Error in call(1) : first argument must be a character string\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "as-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "sum(x, na.rm = TRUE)\nf()\n"
+  },
+  {
+   "id": "call-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\nf\nx\n[1] 2\n[1] 2\nx(y = 2, z + 1)\nf(y = 2)\n[1] \"\"  \"\"  \"y\" \"\" \n[[1]]\nf\n\n[[2]]\nx\n\n$y\n[1] 2\n\n[[4]]\nz + 1\n\n"
+  },
+  {
+   "id": "call-index-out-of-bounds",
+   "status": 1,
+   "stderr": "Error in cl[[5]] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "call-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "g(x, y)\ng(x, a + b)\ng(x, a + b, k = 5)\ng(a + b, k = 5)\n"
+  },
+  {
+   "id": "call-names-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(a = x, y)\nf(a = 1:3, y)\n"
+  },
+  {
+   "id": "call-nested-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a + b/c\nb\n"
+  },
+  {
+   "id": "call-tagged-function-part",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"\" \n$x\na\n\n[[2]]\nb\n\n"
+  },
+  {
+   "id": "call-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f\nx\n[1] 2\n[[1]]\n[1] \"name\"\n\n[[2]]\n[1] \"name\"\n\n[[3]]\n[1] \"numeric\"\n\n"
+  },
+  {
+   "id": "call-as-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f\" \"x\" \"1\" \"a\"\n[1] \"+\" \"a\" \"b\"\n[1] \"a b\" \"`+`\"\n"
+  },
+  {
+   "id": "string-function-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\nf(x)\nf\n"
+  },
+  {
+   "id": "bquote-basic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x + 2\nf(2, b = 3)\ny ~ x\nx\n"
+  },
+  {
+   "id": "bquote-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x == 3\nx == \"s\"\nx == 1:3\n"
+  },
+  {
+   "id": "bquote-where",
+   "status": 0,
+   "stderr": "",
+   "stdout": "9 + 1\nq + 1\n"
+  },
+  {
+   "id": "bquote-splice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(x, 1, b, k = \"s\")\nf(p, q, y)\n"
+  },
+  {
+   "id": "kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"name\"\n[1] \"call\"\n[1] \"(\"\n[1] \"expression\"\n[1] \"numeric\"\n[1] \"integer\"\n[1] \"language\"\n[1] \"symbol\"\n[1] \"language\"\n[1] \"<-\"\n[1] \"if\"\n[1] \"{\"\n[1] \"(\"\n"
+  },
+  {
+   "id": "tests",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "arithmetic-refused",
+   "status": 1,
+   "stderr": "Error in quote(a) + 1 : non-numeric argument to binary operator\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arithmetic-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"non-numeric argument to binary operator\"\n[1] \"invalid argument to unary operator\"\n[1] \"comparison (<) is not possible for language types\"\n"
+  },
+  {
+   "id": "cat-of-language",
+   "status": 1,
+   "stderr": "Error in cat(\"x\", quote(f(y))) : \n  argument 2 (type 'language') cannot be handled by 'cat'\nExecution halted\n",
+   "stdout": "x \nx "
+  },
+  {
+   "id": "all-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"+\"   \"a\"   \"*\"   \"b\"   \"sin\" \"a\"  \n[1] \"a\" \"b\" \"a\"\n[1] \"+\" \"a\"\n[1] \"x\" \"y\" \"z\"\n"
+  },
+  {
+   "id": "list-of-language",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\nx\n\n[[2]]\nf(y)\n\n[1] \"a\" \"\"  \"b\"\n symbol a\n language f(a)\n"
+  },
+  {
+   "id": "substitute-of-shared-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "do-call-header-quoted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \ng(base::quote(1))\n"
+  },
+  {
+   "id": "do-call-header-named-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \ng(c(a = 1))\n"
+  },
+  {
+   "id": "do-call-header-run",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \ng(1:3)\n"
+  },
+  {
+   "id": "do-call-header-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \ng(list(1, b = \"a\"))\n"
+  },
+  {
+   "id": "do-call-header-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \ng(1L)\n"
+  },
+  {
+   "id": "do-call-header-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \n"
+  },
+  {
+   "id": "do-call-warning-header",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x \ng(1:3)\n"
+  },
+  {
+   "id": "do-call-unused-quoted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (base::quote(\"b\")) \n"
+  },
+  {
+   "id": "do-call-match-call-quoted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "do-call-match-call-vectors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(x = 1:3, y = list(a = 1))\n"
+  },
+  {
+   "id": "do-call-match-call-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(x = c(a = 1))\n"
+  },
+  {
+   "id": "do-call-error-frame-matrix",
+   "status": 1,
+   "stderr": "Error in matrix(1:6, nrow = -1) : invalid 'nrow' value (< 0)\nCalls: do.call -> matrix\nExecution halted\n",
+   "stdout": "invalid 'nrow' value (< 0) \n"
+  },
+  {
+   "id": "do-call-error-frame-data-frame",
+   "status": 1,
+   "stderr": "Error in data.frame(1:2, 1:3) : \n  arguments imply differing number of rows: 2, 3\nCalls: do.call -> data.frame\nExecution halted\n",
+   "stdout": "arguments imply differing number of rows: 2, 3 \n"
+  },
+  {
+   "id": "do-call-error-frame-primitive",
+   "status": 1,
+   "stderr": "Error in log(\"a\") : non-numeric argument to mathematical function\nCalls: do.call\nExecution halted\n",
+   "stdout": "non-numeric argument to mathematical function \n"
+  },
+  {
+   "id": "do-call-function-error-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"arguments imply differing number of rows: 2, 3\"\n[1] \"invalid 'nrow' value (< 0)\"\n"
+  },
+  {
+   "id": "do-call-hist-xname",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"c(1, 2, 3)\"\n[1] 1 1 0 1\n"
+  },
+  {
+   "id": "do-call-warnings-call",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(1:2) : w\n",
+   "stdout": "f(1:2)\n"
+  },
+  {
+   "id": "do-call-warnings-message",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(1:2) : w\n",
+   "stdout": "[1] 1 2\n[1] \"w\"\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

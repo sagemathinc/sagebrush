@@ -16,7 +16,7 @@ n_distinct().  What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-t
 from .. import mem
 from ..eval import NotSupported, RError
 from ..factors import is_factor
-from ..fmt import deparse
+from ..deparse import deparse
 from ..frames import is_df, nrow_of
 from ..values import NULL, RList, RVector, lgl
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
@@ -499,7 +499,7 @@ def _regroup_message(sess, names, kept):
              _wrap_info('Use `summarise(.groups = "drop_last")` to silence this message.', width),
              _wrap_info("Use `summarise(.by = %s)` for per-operation grouping (`?dplyr::dplyr_by`) instead." % by,
                         width)]
-    sess.write_err("\n".join(lines) + "\n")
+    sess.write_message("\n".join(lines) + "\n")
 
 
 def summarise_steps(sess, call, args):
@@ -615,8 +615,8 @@ def _count_name(sess, col, names, verb):
     while col in names:
         col += "n"
     if col != "n":
-        sess.write_err("Storing counts in `%s`, as `n` already present in input\n"
-                       "ℹ Use `name = \"new_name\"` to pick a new name.\n" % col)
+        sess.write_message("Storing counts in `%s`, as `n` already present in input\n"
+                           "ℹ Use `name = \"new_name\"` to pick a new name.\n" % col)
     return col
 
 

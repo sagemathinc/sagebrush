@@ -974,7 +974,7 @@ _by_function = {}
 
 def _named(e, run):
     """run()'s value, its errors named as a builtin's are (eval.Session._apply)."""
-    from .eval import _alias_frames, _as_method
+    from .errors import _alias_frames, _as_method
     try:
         return run()
     except RError as err:

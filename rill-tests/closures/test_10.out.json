@@ -1,0 +1,103 @@
+{
+ "cases": [
+  {
+   "id": "values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 1 2 3\nNULL\na b \n1 2 \n[[1]]\n[1] 1\n\n[[2]]\n[1] \"a\"\n\na + b\n[1] a b\nLevels: a b\n  a\n1 1\n2 2\n[1] TRUE\n[1] 3\n"
+  },
+  {
+   "id": "visibility",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "as-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[1] 1 2 3\n$a\n[1] 1\n\n  a   b \n\"a\" \"b\" \n[1] TRUE TRUE\na b \n1 2 \n     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n[1] 3\n[1] 3\n[1] 3\n[1] 2\n"
+  },
+  {
+   "id": "its-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 2\n[1] 3\na\ncat(\"a\\n\")\n[1] \"done\"\n[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "warnings",
+   "status": 0,
+   "stderr": "Warning message:\nIn identity(as.integer(\"a\")) : NAs introduced by coercion\nWarning message:\nIn log(-1) : NaNs produced\nWarning message:\nIn identity(warning(\"w\")) : w\nWarning message:\nIn identity(warning(\"w\")) : w\nWarning message:\nIn i(warning(\"w\")) : w\n",
+   "stdout": "[1] NA\n[1] NaN\n"
+  },
+  {
+   "id": "error",
+   "status": 1,
+   "stderr": "Error in identity(stop(\"boom\")) : boom\nCalls: f -> identity\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "error-of-a-variable",
+   "status": 1,
+   "stderr": "Error in f() : object 'nosuch' not found\nCalls: f -> identity\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing",
+   "status": 1,
+   "stderr": "Error in identity() : argument \"x\" is missing, with no default\nCalls: f -> identity\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"unused argument (2)\"\n[1] \"unused argument (y = 2)\"\n[1] \"argument \\\"x\\\" is missing, with no default\"\n[1] \"unused argument (4)\"\n"
+  },
+  {
+   "id": "unused-through-dots",
+   "status": 1,
+   "stderr": "Error in toupper(...) : unused argument (4)\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unused-through-dots-forced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"unused argument (2)\"\n[1] \"object 'zz' not found\"\n[1] \"inner\"\n[1] \"unused argument (5)\"\nsecond\nthird\n[1] \"unused arguments (3, 4)\"\n[1] \"unused arguments (\\\"a\\\", y = 3, sqrt(16))\"\n[1] \"unused argument (2)\"\n[1] \"object 'zz' not found\"\n[1] \"unused argument (2)\"\n"
+  },
+  {
+   "id": "unused-through-dots-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"unused arguments (2, NA, 1000000, 0.333333333333333, TRUE, NULL)\"\n[1] \"unused arguments (c(1, 3), 1:3, 5:3, 1, 1:4)\"\n[1] \"unused arguments (1, list(1, \\\"b\\\", 2), h(2), q, 0+1i, integer(0))\"\n[1] \"unused argument (c(\\\"abcdefghij\\\", \\\"abcdefghij\\\", \\\"abcdefghij\\\", \\\"abcdefghij\\\", \\\"abcdefghij\\\", \\\"abcdefghij\\\", \\\"abcdefghij\\\", \\\"abcdefghij\\\", \\\"abcdefghij\\\"))\"\n"
+  },
+  {
+   "id": "unused-through-dots-jumps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 1\n"
+  },
+  {
+   "id": "unused-through-dots-uncaught",
+   "status": 1,
+   "stderr": "Error in toupper(...) : unused argument (2)\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unused-through-dots-uncaught-variable",
+   "status": 1,
+   "stderr": "Error: object 'zz' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "unused-through-dots-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

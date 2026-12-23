@@ -34,7 +34,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, pending_calls
+from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, _ReturnJump, pending_calls
 from .values import NULL, Lang, RList, RVector, Sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
@@ -80,7 +80,7 @@ def _pending(sess, base):
 def warning_call(sess, scopes=None):
     """The call R names for a warning raised inside with() without a call of its own: the innermost closure whose
     argument is being evaluated, else eval's; None where a builtin forces its own formal, whose warnings are named
-    as outside with() (Session._context_call)."""
+    as outside with() (errors.context_call)."""
     from .base import METHODS
     scopes = scopes or sess.scopes
     for c in reversed(_pending(sess, scopes[-1][1])):
@@ -219,6 +219,10 @@ def with_(sess, call, args):
         try:
             with _DataScope(sess, scope, expr is not given):
                 return sess.evaluate(expr)
+        except _ReturnJump as jump:
+            # (return() ends R's eval() with its value: R 4.5.3, with(list(a = 1), return(a)); 5 prints 1 and 5)
+            sess.visible = jump.visible
+            return jump.value
         except (RError, _LoopJump) if expr is not given else ():
             # (R's frames begin with the callback's: lapply -> FUN -> with.default)
             raise NotSupported("an error inside with() called by lapply() or another function's callback")
@@ -232,7 +236,9 @@ def with_(sess, call, args):
                 raise
             pending = getattr(err, "pending", None) or ()
             frames = list(FRAMES) + _closure_frames(sess, pending)
-            if err.call is None:
+            if err.no_call or err.callless:
+                pass
+            elif err.call is None:
                 if not err.message.startswith("object '"):
                     raise NotSupported("this error inside with()")
                 err.call = PLAIN
@@ -245,7 +251,13 @@ def with_(sess, call, args):
                     # (a stop() in an argument is under the call it is the argument of, pending already)
                     frames.append(name)
             frames += list(err.frames or ())
-            from . import _calls_line
+            if len(sess.stacks) == 1 and (sess.handlers or sess.restarts):
+                from .errors import frame_names
+                outer, whole = frame_names(sess, sess.stacks[0])
+                if whole:
+                    raise NotSupported("an error inside with() in a condition's handler")
+                frames = outer + frames
+            from .errors import _calls_line
             if _calls_line(frames) is None:
                 raise NotSupported("an already shortened \"Calls:\" line inside with()")
             err.frames = tuple(frames)

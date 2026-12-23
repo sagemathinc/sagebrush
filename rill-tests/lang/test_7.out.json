@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "deparse-lone-operator-on-the-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 1 1 1 1 1 0 1 1 1 1 1 1 1 1 1 1 1 1 0 1 1 1 0 0 \n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 \n1 1 1 1 1 1 0 1 1 0 1 0 0 1 0 0 1 1 1 0 1 1 0 0 0 \n0 1 1 1 1 0 0 1 1 0 1 0 0 1 0 0 1 1 1 0 1 1 0 0 0 \n0 1 1 1 1 0 0 1 1 0 1 0 0 1 0 0 1 1 1 0 1 1 0 0 0 \n0 0 0 1 1 0 0 1 1 0 1 0 0 0 0 0 1 0 0 0 1 1 0 0 0 \n0 0 0 0 1 0 0 0 1 0 1 0 0 0 0 0 0 0 0 0 1 1 0 0 0 \n1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 1 1 1 0 0 \n1 1 1 1 1 1 0 1 1 1 1 0 1 1 0 0 1 1 1 0 1 1 1 0 0 \n0 1 1 1 1 0 0 1 1 0 1 0 0 1 0 0 1 1 1 0 1 1 0 0 0 \n1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 1 1 1 0 0 \n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0 \n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 0 0 0 \n0 0 0 1 1 0 0 1 1 0 1 0 0 0 0 0 1 0 0 0 1 1 0 0 0 \n1 1 1 1 1 1 0 1 1 0 1 0 0 1 0 0 1 1 1 0 1 1 0 0 0 \n0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 1 1 0 0 0 \n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 \n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 \n"
+  },
+  {
+   "id": "deparse-lone-operator-on-the-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 0 0 0 0 0 1 \n1 0 0 0 0 0 1 \n0 0 0 0 0 0 0 \n0 0 0 0 0 0 0 \n0 0 0 0 0 0 0 \n0 0 0 0 0 0 0 \n1 0 0 0 0 0 1 \n0 0 0 0 0 0 0 \n0 0 0 0 0 0 0 \n1 0 0 0 0 0 1 \n0 0 0 0 0 0 0 \n0 0 0 0 0 0 0 \n"
+  },
+  {
+   "id": "deparse-lone-operator-negated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 0 0 0 0 0 1 \n1 0 0 0 0 0 1 \n0 0 0 0 0 0 0 \n0 0 0 0 0 0 0 \n0 0 0 0 0 0 0 \n0 0 0 0 0 0 0 \n"
+  },
+  {
+   "id": "deparse-lone-operator-inside-a-left-operand",
+   "status": 0,
+   "stderr": "",
+   "stdout": "8 8 8 12 12 13 12 8 \n10 10 10 14 14 15 14 10 \n10 10 10 14 14 15 14 10 \n9 9 9 13 11 12 11 9 \n11 11 11 15 15 16 15 11 \n11 11 11 15 15 16 15 11 \n8 10 10 12 12 13 12 10 \n10 12 12 14 14 15 14 12 \n12 12 12 16 16 17 16 12 \n8 10 10 12 12 13 12 10 \n10 12 12 14 14 15 14 12 \n10 12 12 14 14 15 14 12 \n8 8 10 12 12 13 12 10 \n10 10 12 14 14 15 14 12 \n10 10 12 14 14 15 14 12 \n8 8 8 12 12 13 12 10 \n10 10 10 14 14 15 14 12 \n10 10 10 14 14 15 14 12 \n"
+  },
+  {
+   "id": "deparse-lone-operator-negated-in-a-left-operand",
+   "status": 0,
+   "stderr": "",
+   "stdout": "7 7 7 11 11 12 11 16 7 \n7 7 7 11 11 12 11 14 7 \n7 7 7 11 11 12 11 14 7 \n8 8 8 12 10 11 10 15 8 \n8 8 8 12 12 13 12 15 8 \n8 8 8 12 12 13 12 15 8 \n7 9 9 11 11 12 11 16 9 \n9 9 9 13 13 14 13 16 9 \n9 9 9 13 13 14 13 16 9 \n7 9 9 11 11 12 11 16 9 \n9 9 9 13 13 14 13 16 9 \n9 9 9 13 13 14 13 16 9 \n7 7 9 11 11 12 11 16 9 \n9 9 9 13 13 14 13 16 9 \n9 9 9 13 13 14 13 16 9 \n7 7 7 11 11 12 11 16 9 \n7 7 7 11 11 12 11 14 9 \n9 9 9 13 13 14 13 16 9 \n7 7 7 11 11 12 11 16 7 \n7 7 7 11 11 12 11 14 7 \n7 7 7 11 11 12 11 14 7 \n"
+  },
+  {
+   "id": "deparse-lone-operator-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "parse-error-after-a-namespace",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<text>:2:0: unexpected end of line\n1: a:::\n   ^ \n<text>:2:0: unexpected end of line\n1: a::\n   ^ \n<text>:2:0: unexpected end of input\n1: a$\n   ^ \n"
+  },
+  {
+   "id": "parse-error-pipe-binding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'=>' is disabled; set '_R_USE_PIPEBIND_' envvar to a true value to enable it (<input>:1:3) \n'=>' is disabled; set '_R_USE_PIPEBIND_' envvar to a true value to enable it (<input>:2:3) \n'=>' is disabled; set '_R_USE_PIPEBIND_' envvar to a true value to enable it (<input>:1:5) \n<text>:2:0: unexpected end of input\n1: a =>\n   ^ \n"
+  },
+  {
+   "id": "parse-error-long-line",
+   "status": 0,
+   "stderr": "",
+   "stdout": "102 31 105 106 \n187 31 190 191 \n190 31 193 194 \n191 31 194 195 \n192 31 195 196 \n193 31 195 197 \n194 31 195 198 \n195 31 195 199 \n196 31 195 200 \n242 31 195 246 \n"
+  },
+  {
+   "id": "deparse-if-in-braces-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\n 3 \n95 \n \n"
+  },
+  {
+   "id": "deparse-if-in-braces-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n\n 3 \n95 \n \n"
+  },
+  {
+   "id": "deparse-if-in-braces-others",
+   "status": 0,
+   "stderr": "",
+   "stdout": "3 3 3 3 3 3 3 5 5 5 5 5 5 5 5 \n"
+  }
+ ],
+ "file": "rill-tests/lang/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

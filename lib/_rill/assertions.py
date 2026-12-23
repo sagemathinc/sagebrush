@@ -39,7 +39,7 @@ def _message(sess, expr, name, v):
         raise NotSupported("stopifnot() of a failing argument not written in its call")
     if isinstance(expr, Lang) and isinstance(expr.fn, Sym) and expr.fn.name == "all.equal":
         raise NotSupported("stopifnot() of a failing all.equal()")
-    from .fmt import deparse_lines
+    from .deparse import deparse_lines
     lines = deparse_lines(expr, scipen=sess.options["scipen"])
     # (an expression deparsed on more lines: its first, then " ...." (R 4.5.3))
     shown = lines[0] if len(lines) == 1 else lines[0] + " ...."
@@ -58,8 +58,12 @@ def _steps(sess, call, args, name):
             raise NotSupported("stopifnot() with an empty argument")
         v = (yield expr) if isinstance(arg, LazyArg) else arg
         if _fails(v):
-            # (the caller's error: no call at top level, the caller's own inside a function (eval._call_context))
+            # (the caller's error: no call at top level, the caller's own inside a function (errors.call_context))
             err = RError(_message(sess, expr if isinstance(arg, LazyArg) else None, tag, v), None)
+            if sess.frame is None:
+                err.no_call = not sess.scopes
+            elif not sess.frame.left:
+                err.call = sess.frame.call
             err.frames = (name,)
             raise err
     sess.visible = False

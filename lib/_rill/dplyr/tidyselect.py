@@ -14,7 +14,7 @@ import math
 import re
 
 from ..eval import NotSupported, RError
-from ..fmt import deparse
+from ..deparse import deparse
 from ..rregex import translate
 from ..values import Lang, RVector, Sym
 

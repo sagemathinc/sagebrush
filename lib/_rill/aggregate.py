@@ -32,7 +32,7 @@ grouping variables (the `~ 1` form) or without response columns.
 
 from . import mem
 from .eval import PLAIN, LazyArg, NotSupported, RError, Shortened, force_arg
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
+from .values import MISSING, NULL, Lang, MadeCall, RList, RVector, Sym, sym
 
 # unlist()'s order of types: a column's results take the highest
 _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -177,7 +177,7 @@ def _fun(sess, path, v, forced=MISSING):
 
 
 def _fun_name(sess, path, v, forced):
-    from .eval import _later
+    from .errors import _later
     if v is MISSING:
         raise _error('argument "FUN" is missing, with no default', path.head, path.frames("match.fun"))
     from .values import RBuiltin, RClosure
@@ -455,7 +455,7 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
     sig = sess.formals.get(name)
     xi = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])
     fun_call = Lang(sym("FUN"), [(None, xi), (None, sym("..."))])
-    as_call = Lang(sym(name), fun_call.args)
+    as_call = MadeCall(sym(name), fun_call.args)
     if name != "warning":
         extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None

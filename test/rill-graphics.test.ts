@@ -130,7 +130,7 @@ for src in ('boxplot(1:5, at = 3)', 'plot(1:10); boxplot(1:5, add = TRUE)', 'box
             'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
             'print(barplot(matrix(1:4, 2), beside = 2))', 'barplot(1:3, horiz = NA)', 'barplot(1:3, horiz = "TRUE")', 'barplot(1:3, width = NULL)',
             'barplot(1:2, space = c(0, 1, 2))', 'barplot(1:3, names.arg = NA)', 'boxplot(1:4, 5:8, names = "A")', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
-            'hist(1:3, plot = c(FALSE, TRUE))', 'hist(1:10, breaks = TRUE, plot = FALSE)', 'do.call(hist, list(c(1, 2, 3), plot = FALSE))',
+            'hist(1:3, plot = c(FALSE, TRUE))', 'hist(1:10, breaks = TRUE, plot = FALSE)',
             'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
     out[src] = _rill.run_cell(src) != 0 and "t support" in _rill.cell_error()[0]
 svg = figures('barplot(matrix(1:6, 3))')[0][0]

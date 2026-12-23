@@ -10,7 +10,8 @@ Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or acro
 """
 
 from ..eval import UNFORCED, NotSupported, RError, _dot_index, _Literal, _Promise
-from ..fmt import deparse, deparse_lines, deparse_symbol, syntactic
+from ..deparse import deparse, deparse_lines
+from ..fmt import deparse_symbol, syntactic
 from ..values import NULL, Lang, RList, RVector, Sym
 from .rlang import RlangError
 
@@ -326,11 +327,14 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
             raise
         arg = argument_text(argname, expr)
         # (a stop() in the expression itself is no call's, though a function called the verb: "Caused by error:")
-        own = err.call is None or err.call is sess.stop_call()
+        from ..errors import stop_call
+        own = err.call is None or err.call is stop_call(sess)
         where = "" if own else _call_text(err.call)
         if where:
             # (rlang quotes a call with a backtick in it in two)
             where = " in `` %s ``" % where if "`" in where else " in `%s`" % where
         within = "" if group is None else "\u2139 In group %s.\n" % group
-        raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n! %s" % (arg, within, where, err.message),
-                         call, verb)
+        wrapped = RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n! %s" % (arg, within, where, err.message),
+                             call, verb)
+        wrapped.lacking = err.lacking
+        raise wrapped

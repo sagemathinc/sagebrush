@@ -13,6 +13,8 @@ token at its place (followed by EOF), so Rscript's statement-at-a-time loop
 still runs what comes first.
 """
 
+import math
+
 KEYWORDS = {
     "if": "IF", "else": "ELSE", "repeat": "REPEAT", "while": "WHILE", "function": "FUNCTION",
     "for": "FOR", "in": "IN", "next": "NEXT", "break": "BREAK",
@@ -44,6 +46,7 @@ INT_MAX = 2147483647
 # R's lexer holds 50 open brackets; the 51st is "contextstack overflow" (rill-tests/parse/test_4.R)
 CONTEXT_DEPTH = 50
 HEX = "0123456789abcdefABCDEF"
+DIGITS = "0123456789"
 
 
 class Tok:
@@ -89,11 +92,12 @@ class Tok:
 
 
 def _ident_start(c):
-    return c.isalpha() or c == "."
+    return c.isalpha() or c == "." or c > "\x7f" and c.isdecimal()
 
 
 def _ident_char(c):
-    return c.isalnum() or c in "._"
+    # (another script's decimal digits are letters here, a superscript or a fraction is no part of a name, R 4.5.3)
+    return c.isalpha() or c in "._" or c.isdecimal()
 
 
 class _Lexer:
@@ -163,7 +167,7 @@ class _Lexer:
                     i += 1
                 continue
             line, col = self.line, i - self.line_start + 1
-            if c.isdigit() or (c == "." and i + 1 < n and src[i + 1].isdigit()):
+            if c in DIGITS or (c == "." and i + 1 < n and src[i + 1] in DIGITS):
                 j, value = number(src, i)
                 if value is None:
                     return self.error(i, j, None)
@@ -276,6 +280,25 @@ def lex(src):
     return _Lexer(src).run()
 
 
+def _past(src, k):
+    """The end of a malformed number read up to k: R's error shows the character that ended it, on its line."""
+    return k + 1 if k < len(src) and src[k] != "\n" else k
+
+
+def _scaled(m, e):
+    """m * 2^e as a double, rounded once: Inf past the largest."""
+    # (the bits past 64 only decide a rounding)
+    cut = m.bit_length() - 64
+    if cut > 0:
+        m, e = m >> cut | (m & (1 << cut) - 1 != 0), e + cut
+    if not m or e < -2000:
+        return 0.0
+    try:
+        return m * 2.0 ** e if -900 < e < 900 else math.ldexp(m, e)
+    except OverflowError:
+        return math.inf
+
+
 def number(src, i):
     """The numeric constant at i: (end, value), where value is (type, python value,
     warning or None), or None for malformed input (R's "unexpected input")."""
@@ -296,36 +319,39 @@ def number(src, i):
                 j += 1
             frac = src[k:j]
         if not mant and not frac:
-            return j, None
+            return _past(src, j), None
         exp = 0
         if j < n and src[j] in "pP":
             k = j + 1
             if k < n and src[k] in "+-":
                 k += 1
-            if not (k < n and src[k].isdigit()):
-                return k, None
-            e0 = j + 1
-            j = k
-            while j < n and src[j].isdigit():
+            if not (k < n and src[k] in DIGITS):
+                return _past(src, k), None
+            negative = src[k - 1] == "-"
+            d0 = j = k
+            while j < n and src[j] in DIGITS:
                 j += 1
-            exp = int(src[e0:j])
-        val = (int(mant or "0", 16) + (int(frac, 16) / 16 ** len(frac) if frac else 0)) * 2.0 ** exp
+            # (an exponent of more digits than any literal can make up for is as good as infinite)
+            digits = src[d0:j].lstrip("0") or "0"
+            exp = int(digits) if len(digits) < 16 else 10 ** 16
+            exp = -exp if negative else exp
+        val = _scaled(int(mant + frac or "0", 16), exp - 4 * len(frac))
         has_dot = False
     else:
-        while j < n and src[j].isdigit():
+        while j < n and src[j] in DIGITS:
             j += 1
         if j < n and src[j] == ".":
             j += 1
-            while j < n and src[j].isdigit():
+            while j < n and src[j] in DIGITS:
                 j += 1
         if j < n and src[j] in "eE":
             k = j + 1
             if k < n and src[k] in "+-":
                 k += 1
-            if not (k < n and src[k].isdigit()):
-                return k, None
+            if not (k < n and src[k] in DIGITS):
+                return _past(src, k), None
             j = k
-            while j < n and src[j].isdigit():
+            while j < n and src[j] in DIGITS:
                 j += 1
         val = float(src[i:j])
         has_dot = "." in src[i:j]
@@ -337,7 +363,7 @@ def number(src, i):
             if has_dot:
                 return j + 1, ("integer", int(val), "integer literal %s contains unnecessary decimal point" % text)
             return j + 1, ("integer", int(val), None)
-        if has_dot and not integral:
+        if has_dot and finite and not integral:
             return j + 1, ("double", float(val), "integer literal %s contains decimal; using numeric value" % text)
         return j + 1, ("double", float(val), "non-integer value %s qualified with L; using numeric value" % text)
     if j < n and src[j] == "i":

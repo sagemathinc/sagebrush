@@ -5,14 +5,29 @@ start doesn't carry it (base._lazy).
   try's when it ends normally. A missing expr is the error caught.
 - An R error in it is caught. Its text is "Error in <call> : <message>" ("Error : <message>" for an error without a
   call), the message on the next line, indented, when the call and the message are longer than the top-level error's
-  header allows (__init__._error_text, the same rule). The text is made first, then silent is evaluated; unless
+  header allows (errors._error_text, the same rule). The text is made first, then silent is evaluated; unless
   silent is TRUE, the text is written to stderr at once, with no "Calls:" line, followed by the warnings pending
   ("In addition:"). The value is that text and a newline, of class "try-error", with the condition as its
   "condition" attribute, invisible.
-Refused: outFile, and a silent that is not TRUE or FALSE.
-Not as R yet: wide characters count as one column each in the wrapping rule."""
-from .eval import PLAIN, Callback, Caught, LazyArg, NotSupported, is_plain
-from .values import MISSING, RVector
+Refused: outFile, and a silent that is not TRUE or FALSE."""
+from .conditions import ONE, Handler, as_error, error_condition, established
+from .eval import PLAIN, Callback, Catching, Caught, LazyArg, NotSupported, RError, is_plain
+from .values import INNER, MISSING, HiddenCall, RVector
+
+
+
+class HiddenText:
+    """The data of a try-error string that would show such a call: one element, whose reading is refused."""
+    __slots__ = ()
+
+    def __len__(self):
+        return 1
+
+    def _refuse(self, *_):
+        raise NotSupported("the text of an error that R reports under a call of its own code")
+
+    __iter__ = __getitem__ = __contains__ = __add__ = __radd__ = __mul__ = __rmul__ = __eq__ = __ne__ = _refuse
+    __hash__ = None
 
 
 def _flag(v):
@@ -21,12 +36,12 @@ def _flag(v):
     raise NotSupported("try(silent =) other than TRUE or FALSE")
 
 
-def _text(sess, cond):
-    from . import _error_text
+def _text(sess, err):
+    from .errors import _error_text
     # (an error without a call: "Error : <message>", with a space, R 4.5.3)
-    if cond.call is None or is_plain(cond.call):
-        return "Error : " + cond.message
-    return _error_text(cond.message, cond.call, scipen=sess.options["scipen"])
+    if err.call is None or is_plain(err.call):
+        return "Error : " + err.message
+    return _error_text(err.message, err.call, scipen=sess.options["scipen"])
 
 
 def _steps(sess, callback, args):
@@ -41,36 +56,46 @@ def _steps(sess, callback, args):
             raise NotSupported("try(%s =)" % tag)
     if expr is MISSING:
         # (R 4.5.3: the missing expr is the error try() catches, under its own call)
-        v = Caught('argument "expr" is missing, with no default', call)
+        err = RError('argument "expr" is missing, with no default', call)
+        condition = error_condition(sess, err)
     else:
         # (caught by the evaluator itself: no R function, no name looked up, as R's own handler is)
-        v = yield Callback.catching(expr)
+        token = object()
+        v = yield from established(sess, [Handler("error", None, token)], Catching(expr, token, PLAIN))
         if not isinstance(v, Caught):
             return v
+        # (no error of its own: a condition signalCondition(), message() or warning() signalled)
+        condition = v.condition
+        err = v.error or as_error(condition)
     # (the text is made before silent is forced, under the options it was raised under)
-    text = _text(sess, v)
+    # (a call Rill doesn't show: refused where it would be read, below or from the value)
+    hidden = isinstance(getattr(err.call, "shown", None) or err.call, HiddenCall)
+    text = None if hidden else _text(sess, err)
+    sess.error_message = None if hidden else text + "\n"
     quiet = False
     if silent is not None:
         callback.frame_call = PLAIN
-        callback.frame_names = ("try", "tryCatch", "tryCatchList", "tryCatchOne", "<Anonymous>")
+        callback.frame_names = ("try",) + (INNER,) * 3 + ("<Anonymous>",)
         quiet = _flag((yield silent.expr) if isinstance(silent, LazyArg) else silent)
     if not quiet:
+        if hidden:
+            text = _text(sess, err)
         # (warnings already pending are reported after the error, R 4.5.3: "In addition: Warning message:")
         if sess.warnings:
-            from . import _warning_lines
+            from .errors import _warning_lines
             extra = "In addition: " + _warning_lines(sess)
             sess.warnings = []
             sess.write_err(text + "\n" + extra)
         else:
             sess.write_err(text + "\n")
     sess.visible = False
-    from .eval import _ErrorCondition
-    cond = _ErrorCondition(v.message, v.call)
-    return RVector("character", [text + "\n"], {"class": RVector("character", ["try-error"]), "condition": cond})
+    return RVector("character", HiddenText() if hidden else [text + "\n"],
+                   {"class": RVector("character", ["try-error"]), "condition": condition})
 
 
 def try_(sess, call, args):
-    callback = Callback(None, preserve_visibility=True, frame_call=call, frame_names=("try",))
+    # (depth: its own frames and its handler's, sysframes.py)
+    callback = Callback(None, preserve_visibility=True, frame_call=call, frame_names=("try", INNER) + ONE, depth=5)
     callback.steps = _steps(sess, callback, args)
     return callback
 

@@ -1,0 +1,499 @@
+{
+ "cases": [
+  {
+   "id": "a-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn f() : a\nWarning message:\nIn withCallingHandlers(warning(\"a\"), warning = k) : a\n",
+   "stdout": "W: a \nafter\n[1] 5\nW: a \nafter\n[1] 5\n[1] 8\n[1] \"w1\" \"w2\"\n<simpleWarning in f(2): a>\n[1] \"simpleWarning\" \"warning\"       \"condition\"    \n[1] \"v\"\nK\n"
+  },
+  {
+   "id": "a-warning-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(2)\n"
+  },
+  {
+   "id": "a-message",
+   "status": 0,
+   "stderr": "a\n",
+   "stdout": "M: a\nafter\n[1] 5\nM: a\nafter\n[1] 5\n[1] TRUE\nLOG one\nLOG two\n[1] \"v\"\n"
+  },
+  {
+   "id": "warnings-of-builtins",
+   "status": 1,
+   "stderr": "note: NAs introduced by coercion\nWarning message:\nIn f(\"z\") : NAs introduced by coercion\nError: from NAs introduced by coercion\nExecution halted\n",
+   "stdout": "[ NAs introduced by coercion ]\n[1] NA\n[ NaNs produced ]\n[ NAs introduced by coercion ]\n[1] 0\n[ longer object length is not a multiple of shorter object length ]\n[1] 2 4 4\n[ data length [6] is not a sub-multiple or multiple of the number of rows [4] ]\n     [,1] [,2] [,3] [,4]\n[1,]    1    5    3    1\n[2,]    2    6    4    2\n[3,]    3    1    5    3\n[4,]    4    2    6    4\n[ no non-missing arguments to max; returning -Inf ]\n[1] -Inf\n[ argument is not numeric or logical: returning NA ]\n[1] NA\n[ number of items to replace is not a multiple of replacement length ]\n[1] 1 2 3\n[ NaNs produced ]\n[1] NaN   2\n[ ‘+’ not meaningful for factors ]\n[1] NA NA\n[ NAs introduced by coercion ]\n 1  x  3 \n 1 NA  3 \n[1] NA\nin x \n[1]  1 NA\n[1] 7\n[1] \"from NAs introduced by coercion\"\n"
+  },
+  {
+   "id": "warnings-of-builtins-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(\"a\")\n"
+  },
+  {
+   "id": "an-error",
+   "status": 0,
+   "stderr": "Error in f() : a\n",
+   "stdout": "1\n2\n1\n1\nouter\ncalling\nf exit\nexiting\nfin\n"
+  },
+  {
+   "id": "an-error-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f(2)\n"
+  },
+  {
+   "id": "an-error-goes-on",
+   "status": 1,
+   "stderr": "Error in f() : a\nCalls: g -> withCallingHandlers -> f\nExecution halted\n",
+   "stdout": "E\n"
+  },
+  {
+   "id": "an-error-of-a-primitive-goes-on",
+   "status": 1,
+   "stderr": "Error in log(\"a\") : non-numeric argument to mathematical function\nCalls: g -> withCallingHandlers -> f\nExecution halted\n",
+   "stdout": "E\n"
+  },
+  {
+   "id": "an-error-of-no-function-goes-on",
+   "status": 1,
+   "stderr": "Error in nofun() : could not find function \"nofun\"\nCalls: g -> withCallingHandlers -> f\nExecution halted\n",
+   "stdout": "E\n"
+  },
+  {
+   "id": "an-error-directly",
+   "status": 1,
+   "stderr": "Error in withCallingHandlers(stop(\"a\"), error = k) : a\nCalls: g -> withCallingHandlers\nExecution halted\n",
+   "stdout": "K\n"
+  },
+  {
+   "id": "the-order-of-handlers",
+   "status": 0,
+   "stderr": "Warning message:\nIn f() : a\n",
+   "stdout": "1\n2\n3\n1\nouter\ninner\nouter b \nouter a \nlevel 1 \nlevel 2 \nlevel 3 \n"
+  },
+  {
+   "id": "the-handlers-while-one-runs",
+   "status": 0,
+   "stderr": "Warning message:\nIn f() : a\nfrom w\nWarning message:\nIn f() : a\nWarning message:\nIn f2() : w2\n",
+   "stdout": "m handler\nk w \n"
+  },
+  {
+   "id": "with-exiting-handlers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "inner\nouter\nnext\n[1] 3\ninner\n[1] 3\n[1] \"up: a\"\ncalling\n[1] \"exiting\"\n"
+  },
+  {
+   "id": "other-classes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "sw\n[1] 1\nC s \non\nK s \non\n"
+  },
+  {
+   "id": "arguments-and-values",
+   "status": 1,
+   "stderr": "wWarning message:\nIn f() : w\nError in withCallingHandlers() : \n  argument \"expr\" is missing, with no default\nExecution halted\n",
+   "stdout": "[1] 5\n[1] 1\nh1\nh2\nfin\nbody\n[1] 1\ndots\nk\n"
+  },
+  {
+   "id": "loops-and-return",
+   "status": 0,
+   "stderr": "Warning message:\nIn withCallingHandlers({ : x\n",
+   "stdout": "[1] 1\nw 2 \n[1] 2\n[1] 3\n[1] 1\n[1] 3\nn1 \nn2 \nn3 \n[1] 4\n[1] \"early\"\nattempt 1 failed\nattempt 2 failed\n[1] 30\n[1] \"end\"\n"
+  },
+  {
+   "id": "a-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$value\n[1] 42\n\n$log\n[1] \"w1\"   \"m1\\n\"\n\n"
+  },
+  {
+   "id": "an-error-in-a-handler",
+   "status": 1,
+   "stderr": "Error in h() : deep\nCalls: g -> withCallingHandlers -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-handler-of-a-primitives-error",
+   "status": 0,
+   "stderr": "Error in h() : deep\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-handler-of-a-subscript-error",
+   "status": 1,
+   "stderr": "Error in h() : deep\nCalls: withCallingHandlers -> f -> <Anonymous> -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-handler-of-a-missing-argument",
+   "status": 1,
+   "stderr": "Error in h() : deep\nCalls: withCallingHandlers -> f -> <Anonymous> -> h\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-handler-of-a-condition",
+   "status": 0,
+   "stderr": "Error in h() : deep\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-handler-of-a-warning",
+   "status": 1,
+   "stderr": "Error in h() : deep\nCalls: withCallingHandlers -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-handler-of-a-builtins-warning",
+   "status": 1,
+   "stderr": "Error in h() : deep\nCalls: withCallingHandlers -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-handler-of-a-message",
+   "status": 0,
+   "stderr": "Error in h() : deep\n",
+   "stdout": ""
+  },
+  {
+   "id": "a-warning-in-a-handler",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In h() : deep\n2: In f() : a\n",
+   "stdout": ""
+  },
+  {
+   "id": "a-warning-made-an-error",
+   "status": 1,
+   "stderr": "Error in f() : x\nCalls: withCallingHandlers -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "handlers-of-both",
+   "status": 1,
+   "stderr": "Error in f() : three\nCalls: withCallingHandlers -> f\nExecution halted\n",
+   "stdout": "W one \nE three \n"
+  },
+  {
+   "id": "frames-of-handlers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n[1] 9\n[1] 1\n[1] 9\n[1] 1\n[1] 11\n[1] 5\n[1] 10\n[1] 5\n[1] 10\n[1] 10\n[1] 11\n[1] 11\n[1] 11\n"
+  },
+  {
+   "id": "restarts",
+   "status": 1,
+   "stderr": "Error in withRestarts() : argument \"expr\" is missing, with no default\nExecution halted\n",
+   "stdout": "a\n[1] 10\na\n[1] 7\n[1] 21\n[1] 12\n[1] TRUE\n[1] 4\nr\nq\nb\n[1] 1\narg\nbye\nin\n[1] 1\nfin\nr\n[1] \"dots\"\n[1] 2\n[1] 5\n"
+  },
+  {
+   "id": "restarts-within-restarts",
+   "status": 0,
+   "stderr": "Error in invokeRestart(\"a\") : no 'restart' 'a' found\n",
+   "stdout": "[1] \"inner\"\n[1] \"outer\"\n[1] \"bb\"\n[1] 3\n"
+  },
+  {
+   "id": "restarts-invoked-by-handlers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"skipped\"\n[1]  2 NA  3\n[1] -1\n[1] 0\n[1] 3\n[1] \"got a\"\n[1] \"caught\"\n[1] \"body\"\n"
+  },
+  {
+   "id": "restarts-in-loops",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nskipping 2 \n[1] 3\n[1] 1\n[1] 3\ni 1 \ni 3 \n[1] \"early\"\n"
+  },
+  {
+   "id": "restarts-computed",
+   "status": 1,
+   "stderr": "Error in invokeRestart(r) : restart not on stack\nExecution halted\n",
+   "stdout": "[1] 1\n[1] \"list\"\n[1] \"restart\"\nNULL\n<restart: abort >\nNULL\n[1] 2\n[[1]]\n[1] \"a\"\n\n[[2]]\n[1] \"b\"\n\n[[3]]\n[1] \"a\"\n\n[[4]]\nNULL\n\n<restart: a >\n[1] \"name\"        \"exit\"        \"handler\"     \"description\" \"test\"       \n[6] \"interactive\"\n[1] \"\"\n[1] TRUE\nfunction (x) \nx + 1\n[1] 6\n[[1]]\n[1] \"muffleWarning\"\n\n[[2]]\nNULL\n\n[[1]]\n[1] \"muffleMessage\"\n\n[[2]]\nNULL\n\n[[1]]\n[1] \"muffleWarning\"\n\n[[2]]\nNULL\n\n[1] NA\n[1] \"skipped\"\n[1] \"none\"\n<restart: a >\n"
+  },
+  {
+   "id": "no-restart",
+   "status": 1,
+   "stderr": "Error in invokeRestart(\"nope\", cat(\"x\\n\")) : no 'restart' 'nope' found\nCalls: f -> invokeRestart\nExecution halted\n",
+   "stdout": "[1] \"no 'restart' 'nope' found\"\n"
+  },
+  {
+   "id": "no-restart-in-a-handler",
+   "status": 1,
+   "stderr": "Error in invokeRestart(\"muffleMessage\") : \n  no 'restart' 'muffleMessage' found\nCalls: withCallingHandlers -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "no-restart-of-a-signalled-warning",
+   "status": 1,
+   "stderr": "Error in invokeRestart(\"muffleWarning\") : \n  no 'restart' 'muffleWarning' found\nCalls: withCallingHandlers ... f -> signalCondition -> <Anonymous> -> invokeRestart\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-with-restarts",
+   "status": 0,
+   "stderr": "Error in f() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-with-two-restarts",
+   "status": 0,
+   "stderr": "Error in f() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-restart",
+   "status": 0,
+   "stderr": "Error in f() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-the-first-restart",
+   "status": 0,
+   "stderr": "Error in f() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-the-last-restart",
+   "status": 0,
+   "stderr": "Error in f() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-in-a-restarts-argument",
+   "status": 0,
+   "stderr": "Error in f() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-naming-the-restart",
+   "status": 0,
+   "stderr": "Error in f() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "an-error-making-a-restart",
+   "status": 0,
+   "stderr": "Error in f() : s\n",
+   "stdout": ""
+  },
+  {
+   "id": "frames-of-restarts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 8\n[1] 2\n[1] 6\n[1] 10\n[1] 7\n[1] 11\n[1] 12  7\n"
+  },
+  {
+   "id": "abort",
+   "status": 1,
+   "stderr": "Warning message:\nIn f() : x\nExecution halted\n",
+   "stdout": "fin\nbye\n"
+  },
+  {
+   "id": "abort-computed",
+   "status": 1,
+   "stderr": "Execution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "abort-in-a-builtin",
+   "status": 1,
+   "stderr": "Execution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "geterrmessage",
+   "status": 1,
+   "stderr": "Error in f(1) : bad 1\nCalls: g -> f\nExecution halted\n",
+   "stdout": "[1] \"\"\n[1] \"Error in f(1) : bad 1\\n\"\nError in f(1) : bad 1\n[1] \"Error in f(4) : bad 4\\n\"\n[1] 1\n[1] \"bad 2\"\n[1] \"bad 3\"\n[1] \"Error in f(3) : bad 3\\n\"\n[1] \"Error : bad 1\\n\"\n[1] \"non-numeric argument to mathematical function\"\n[1] \"Error in log(x) : non-numeric argument to mathematical function\\n\"\n[1] \"Error in log(x) : non-numeric argument to mathematical function\\n\"\n[1] \"Error : obj\\n\"\n[1] \"Error : FALSE is not TRUE\\n\"\n[1] \"bad 1\"\n[1] \"bad 1\"\n[1] \"Error in f(1) : bad 1\\nCalls: g -> f\\n\"\n"
+  },
+  {
+   "id": "a-handlers-error-goes-to-later-handlers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n[1] \"a\"\ncondition b \n"
+  },
+  {
+   "id": "a-handlers-error-and-earlier-handlers",
+   "status": 0,
+   "stderr": "Error in g() : b\n",
+   "stdout": "[1] \"outer\"\n"
+  },
+  {
+   "id": "a-handlers-conditions-go-to-later-handlers",
+   "status": 0,
+   "stderr": "m\n",
+   "stdout": "got m\n[1] \"last\"\n[1] \"said\"\n"
+  },
+  {
+   "id": "finally-after-later-handlers",
+   "status": 0,
+   "stderr": "Error in g() : b\n",
+   "stdout": "second\ndone\n[1] 2\ndone\n"
+  },
+  {
+   "id": "frames-of-later-handlers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 8\n"
+  },
+  {
+   "id": "try-of-a-signalled-error",
+   "status": 0,
+   "stderr": "Error : a\nError in f() : c\n",
+   "stdout": "Error : a\nError in f(1) : b\n[1] \"simpleError\" \"error\"       \"condition\"  \nError : d\n"
+  },
+  {
+   "id": "a-builtins-warning-handlers-error-is-offered-once",
+   "status": 0,
+   "stderr": "Error in g() : s\nError in g() : s\nError in g() : s\n",
+   "stdout": "no\n"
+  },
+  {
+   "id": "stop-of-a-warning-passes-try",
+   "status": 1,
+   "stderr": "Error: x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "eigen-errors-caught-in-callbacks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] 42\n[1] 42\n[1] 42\n[[1]]\n[[1]]$values\n[1] 2\n\n[[1]]$vectors\nNULL\n\n\n"
+  },
+  {
+   "id": "eval-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "eval-return-past-finally",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fin\n[1] 6\n"
+  },
+  {
+   "id": "eval-on-exit-of-the-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\nbody\n[1] 1\n"
+  },
+  {
+   "id": "eval-on-exit-of-its-own",
+   "status": 0,
+   "stderr": "",
+   "stdout": "in\nbye\nbody\n[1] 7\n"
+  },
+  {
+   "id": "eval-on-exit-then-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\na \n"
+  },
+  {
+   "id": "eval-warning-muffled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "w \n[1] 3\n"
+  },
+  {
+   "id": "eval-warning-muffled-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f()\n"
+  },
+  {
+   "id": "eval-restart-past-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\n[1] 8\n"
+  },
+  {
+   "id": "eval-callcc-past-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\n[1] 3\n"
+  },
+  {
+   "id": "eval-error-in-a-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] -1\n[1] 3\n"
+  },
+  {
+   "id": "eval-nested-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"deep\"\n"
+  },
+  {
+   "id": "eval-environment-after-an-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "err\n[1] 5\n"
+  },
+  {
+   "id": "eval-try-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n[1] 8\n"
+  },
+  {
+   "id": "eval-data-seen-by-a-handler",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "eval-warning-in-the-callers-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W\n[1] 1\n"
+  },
+  {
+   "id": "eval-exit-expression-replaces-an-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"E\"\n"
+  },
+  {
+   "id": "eval-on-exit-and-finally",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bye\nb\nfin\n[1] 2\n"
+  },
+  {
+   "id": "eval-next-past-trycatch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "eval-break-past-finally",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nf 1 \nf 2 \n[1] \"end\"\n"
+  },
+  {
+   "id": "eval-dots-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr \"dot\"\n"
+  },
+  {
+   "id": "eval-handlers-in-lapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\"\n\n[[2]]\n[1] 1\n\n"
+  },
+  {
+   "id": "eval-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"got\"\n"
+  }
+ ],
+ "file": "rill-tests/conditions/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

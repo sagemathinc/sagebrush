@@ -23,7 +23,7 @@ mistake an attribute.  Rill has no S3 dispatch for a user's own methods yet, so 
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .marks import INTERNAL_ATTRS, INTERNAL_CLASSES, R_METHOD_CLASSES
+from .marks import CONDITION_CLASSES, INTERNAL_ATTRS, INTERNAL_CLASSES, R_METHOD_CLASSES
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, user_marked
 
 # the builtins a user-marked value may reach: each checked against R 4.5.3 on one (rill-tests/attr/)
@@ -102,6 +102,12 @@ def _set_class(sess, call, x, value):
         raise NotSupported("a class that isn't a character vector")
     if not value.data:
         return _set_class(sess, call, x, NULL)
+    if isinstance(x, RList) and "condition" in value.data and not any(
+            c is None or _rs_class(c) and c not in CONDITION_CLASSES for c in (*value.data, *_classes(x))):
+        # (a condition of the user's own: structure(class = c("mine", "condition"), list(message = m, call = NULL)))
+        attrs = dict(x.attrs) if x.attrs else {}
+        attrs["class"] = RVector("character", list(value.data))
+        return _rebuild(x, attrs)
     if any(c is None or _rs_class(c) for c in value.data):
         raise NotSupported("setting the class %s this way" % ", ".join('"%s"' % c for c in value.data if c is not None))
     if any(_rs_class(c) for c in _classes(x)):
@@ -211,11 +217,13 @@ STRUCTURE_ALIASES = {".Names": "names", ".Dim": "dim", ".Dimnames": "dimnames", 
 
 
 def structure(sess, call, args):
-    if not args or args[0][0] not in (None, ".Data"):
-        raise NotSupported("structure() without .Data first")
-    x = _checked_value(args[0][1], "structure()")
+    # (structure(class = "a", list(1)) too: .Data is the argument of that name, else the first without one)
+    at = next((i for name in (".Data", None) for i, (n, _) in enumerate(args) if n == name), None)
+    if at is None:
+        raise NotSupported("structure() without .Data")
+    x = _checked_value(args[at][1], "structure()")
     items = list(x.attrs.items()) if x.attrs else []
-    for name, v in args[1:]:
+    for name, v in args[:at] + args[at + 1:]:
         if name is None or name == "":
             raise NotSupported("structure() with an unnamed attribute")
         items.append((STRUCTURE_ALIASES.get(name, name), v))

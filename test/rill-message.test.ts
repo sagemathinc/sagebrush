@@ -21,7 +21,7 @@ const PROGRAM = "message(\"hello\")\nmessage(\"a\", 1:3, \"b\")\nmessage(c(\"x\"
 const R_OUTPUT = "[1] 42\nNULL\nout\n";
 const R_ERRORS = "hello\na123b\nxyNATRUE\n0.333333333333333 1e+06 123456789012 1e-20\nno newline then\n\n\nuv\nn is 21\nvalue\nerr\nmulti\nline\n3.14\n1\n1e+06\n12\n21\nn = 3\n";
 const REFUSED: [string, string][] = [
- ["message(list(1, 2))\n", "message() of this kind of value"],
+ ["message(list(1:2, 2))\n", "message() of this list"],
  ["message(\"x\", appendLF = NA)\n", "message(appendLF =) other than TRUE or FALSE"],
  ["message(\"x\", domain = NA)\n", "message(domain =)"]
 ];

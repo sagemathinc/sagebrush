@@ -1,7 +1,8 @@
 """f(x, ...) <- value with functions of the user's own: area(x) <- 16 for `area<-` <- function(x, value) ..., a method
 for a class of the user's ("[<-.foo"), and the targets Session._replace leaves to it (x$a[2] <- v, x[...] <- v)."""
 
-from .eval import SYNTAX_CALLS, Callback, NotSupported, RError, _dollar_name, _later, _Literal, _Promise
+from .eval import SYNTAX_CALLS, Callback, NotSupported, RError, _dollar_name, _Literal, _Promise
+from .errors import _lacking, _later
 from .methcall import _Method, values_call
 from .values import (MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, has_class, sym,
                      user_marked)
@@ -33,11 +34,13 @@ def replace(sess, e, st, val, konts):
             name = lv.fn.name + "<-"
             if name not in sess.builtins and _later(name) and user_function(sess, name) is None:
                 # (a replacement function R has and Rill doesn't yet: refused before anything runs)
-                raise RError('could not find function "%s"' % name + _later(name), e)
+                raise _lacking('could not find function "%s"' % name, name, e)
         n = len(levels)
         # levels[0] is the outermost call, levels[-1] the one on x itself; objs[k] is what level k works on
         objs = [None] * n
         frame, objs[-1] = sess._replaced(e, var, levels[-1].fn.name)
+        if isinstance(objs[-1], _Promise):
+            objs[-1] = sess.evaluate(objs[-1])
         steps = [("get", k) for k in range(n - 1, 0, -1)] + [("set", k) for k in range(n)]
         st = {"value": val, "new": val, "levels": levels, "setter": None, "var": var, "objs": objs, "frame": frame,
               "steps": steps, "cur": None, "pending": [], "args": [], "at": None, "written": written, "full": True}

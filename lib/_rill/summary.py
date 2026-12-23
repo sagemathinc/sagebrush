@@ -54,7 +54,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError, method_call
-from .values import NULL, RList, RVector, cplx_of, cplx_parts
+from .values import NULL, RList, RVector, cplx_of, cplx_parts, has_class
 
 INT_MAX = 2147483647
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -730,6 +730,10 @@ def mean(sess, call, args):
         trim = float(trim.data[0])
     if trim != trim:
         raise NotSupported("mean(trim = NaN)")
+    if x.attrs and any(has_class(x, c) for c in ("Date", "difftime")):
+        # (the mean of the numbers, of x's class and units, without its names, R 4.5.3)
+        out = mean(sess, call, [(name, RVector(x.type, x.data) if name == "x" else v) for name, v in args])
+        return RVector(out.type, out.data, {k: v for k, v in x.attrs.items() if k in ("class", "units")})
     # (a negative trim, -Inf included, trims nothing: mean(1:3, trim = -0.1) is 2, R 4.5.3)
     trim = max(trim, 0.0)
     data = x.data

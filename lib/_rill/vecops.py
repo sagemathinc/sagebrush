@@ -283,6 +283,8 @@ def range_(sess, call, args):
             na_rm = True
         rest = [("na.rm", RVector("logical", [na_rm]))]
         before = len(sess.warnings)
+        # (min's and max's own warnings are under calls range() makes of them, not under range's: conditions.py)
+        sess.applying = None
         lo = min_(sess, call, [(None, x)] + rest)
         hi = max_(sess, call, [(None, x)] + rest)
         if len(sess.warnings) > before:

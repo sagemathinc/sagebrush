@@ -162,7 +162,7 @@ def seq(sess, call, args):
     extra = [name for name, _ in args if name not in SEQ_FORMALS]
     if extra:
         # (never evaluated, and reported before the ends are checked, R 4.5.3)
-        from .fmt import deparse_lines
+        from .deparse import deparse_lines
         head = method_call(call, "seq.default")
         if is_plain(head):
             raise NotSupported("seq() with other arguments and a value of this kind in its call")

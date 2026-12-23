@@ -47,9 +47,9 @@ const CASES: [string, string, string, number][] = [
    "warning(...)\n", "Warning messages:\n1: In warning(...) : NAs introduced by coercion\n2: In f(as.integer(\"bad\")) : NA\n", 0],
   // R prints f(1:2) and f(list(1)). When a value cannot be deparsed, omit the call.
   ["f<-function(x)warning(\"x\"); do.call(\"f\",list(1:2)); warnings()[[1]]\n",
-   "NULL\n", "Warning message:\nx \n", 0],
+   "f(1:2)\n", "Warning message:\nIn f(1:2) : x\n", 0],
   ["f<-function(x) warning(\"x\"); do.call(\"f\",list(list(1)));warnings()[[1]]\n",
-   "NULL\n", "Warning message:\nx \n", 0],
+   "f(list(1))\n", "Warning message:\nIn f(list(1)) : x\n", 0],
   ["f<-function(x)warning(\"x\"); do.call(\"f\",list(\"<vector>\")); warnings()[[1]]\n",
    "f(\"<vector>\")\n", "Warning message:\nIn f(\"<vector>\") : x\n", 0],
   ["warning(paste(rep(\"猫\",334),collapse=\"\")); nchar(names(warnings()))\n",
@@ -89,7 +89,7 @@ const CASES: [string, string, string, number][] = [
    "[1] \"12\"\n", "Warning message:\n12 \n", 0],
   ["x<-aggregate(1:2,list(1:2),warning,call.={cat(\"f\");FALSE});warnings()\n",
    "fWarning messages:\n1: 1\n2: 2\n", "Warning messages:\n1: 1 \n2: 2 \n", 0],
-  // Handler calls, hidden frames and invalid loop jumps.
+  // Handler calls (R names a call of its own code: no header), hidden frames and invalid loop jumps.
   ["tryCatch(warning(\"x\"),error=function(e)NULL); warnings()[[1]]\n",
    "NULL\n", "Warning message:\nx \n", 0],
   ["try(warning(\"x\")); warnings()[[1]]\n",
@@ -188,7 +188,7 @@ const REFUSED: [string, string][] = [
   ["warning(\"x\", immediate.=TRUE)\n", "warning(immediate. = TRUE)"],
   ["warning(\"x\", noBreaks.=TRUE)\n", "warning(noBreaks. = TRUE)"],
   ["warning(cat(\"unforced\"), domain=NA)\n", "warning(domain =)"],
-  ["cnd <- tryCatch(stop(\"x\"), error=function(e) e); warning(cnd)\n", "warning() with a condition object"],
+  ["cnd <- tryCatch(stop(\"x\"), error=function(e) e); warning(cnd)\n", "an error or a warning that R reports under a call of its own code"],
   ["suppressWarnings(warning(\"x\"), classes=\"message\")\n", "suppressWarnings(classes =) other than \"warning\""],
   ["suppressWarnings(1, classes={cat(\"unforced\"); \"warning\"})\n", "suppressWarnings(classes =) other than \"warning\""],
   ["warnings(cat(\"unforced\"))\n", "warnings() with arguments"],

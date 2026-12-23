@@ -1,9 +1,11 @@
 """R's warning messages, dynamic suppression and last reported batch (R 4.5.3)."""
 
 from . import fmt, mem
-from .eval import PLAIN, Callback, NotSupported, _ErrorCondition
+from .conditions import (WARNING, as_vector, call_of, classes_of, clipped, handled, is_condition, make, text, warning_steps,
+                         without_methods, written)
+from .eval import PLAIN, Callback, NotSupported
 from .strings import CHAR_BYTES, _as_chars
-from .values import NULL, RList, RVector, chr_, has_class
+from .values import ANONYMOUS, NULL, HiddenCall, Lang, RList, RVector, chr_
 
 
 def warning(sess, call, args, *, parent=None):
@@ -17,22 +19,52 @@ def warning(sess, call, args, *, parent=None):
             elif v.data[0]:
                 raise NotSupported("warning(%s = TRUE)" % name)
             continue
-        if isinstance(v, _ErrorCondition) or has_class(v, "condition") or (
-                isinstance(v, RList) and v.attrs and "class" in v.attrs and "condition" in v.attrs["class"].data):
-            raise NotSupported("warning() with a condition object")
-        if v is not NULL:
-            if not isinstance(v, RVector):
-                raise NotSupported("warning() with non-vector arguments")
-            parts.append(v)
+        parts.append(v)
+    if len(parts) == 1 and is_condition(parts[0]):
+        if parent is not None:
+            raise NotSupported("warning() with a condition object from this function")
+        return _raised(sess, parts[0], len(args) > 1)
+    parts = [as_vector(v, "warning()") for v in parts]
 
     # Concatenate each argument's elements in turn, without recycling shorter vectors.
     with mem.reserve(sum(len(v) for v in parts), "character", extra_bytes=sum(mem.text_extra(v) for v in parts)):
-        text = ["NA" if s is None else s for v in parts for s in _as_chars(v, "warning()")]
-        with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * sum(len(s) for s in text)):
-            message = "".join(text)
+        pieces = ["NA" if s is None else s for v in parts for s in _as_chars(v, "warning()")]
+        with mem.reserve(1, "character", extra_bytes=CHAR_BYTES * sum(len(s) for s in pieces)):
+            message = "".join(pieces)
+            if parent is None and handled(sess, WARNING):
+                return _signalled(sess, message, show_call)
             sess.warn(message, parent if show_call else None, caller=show_call)
             sess.visible = False
             return chr_([message])
+
+
+def _raised(sess, condition, ignored):
+    """warning(cond): the condition signalled with its own classes, and its message the warning's."""
+    if ignored:
+        sess.write_message("additional arguments ignored in warning()\n")
+    message, call = text(without_methods(sess, condition)), call_of(condition)
+    if len(message.encode("utf-8")) > 1000:
+        raise NotSupported("a warning's condition with a message this long")
+    if not (call is NULL or isinstance(call, (Lang, HiddenCall))):
+        raise NotSupported("a warning whose condition's call isn't a call")
+    call = None if call is NULL else call
+    if handled(sess, classes_of(condition)):
+        return Callback(warning_steps(sess, message, call, condition, 3), preserve_visibility=True,
+                        frame_call=ANONYMOUS, frame_names=(), depth=1)
+    sess.queue_warning(message, call)
+    sess.visible = False
+    return chr_([message])
+
+
+def _signalled(sess, message, show_call):
+    """warning() where a handler takes its condition: the handler runs under this Callback (conditions.py)."""
+    from .errors import context_call
+    call = context_call(sess, explicit=True) if show_call else None
+    if show_call and call is None:
+        call = ANONYMOUS
+    condition = make(clipped(message), NULL if call is None else call if call is ANONYMOUS else written(sess, call, False), WARNING)
+    return Callback(warning_steps(sess, message, call, condition, 4), preserve_visibility=True, frame_call=ANONYMOUS,
+                    frame_names=(), depth=1)
 
 
 def _suppress(sess, args):
@@ -43,12 +75,9 @@ def _suppress(sess, args):
         if not (isinstance(classes, RVector) and classes.type == "character" and len(classes) == 1
                 and classes.data[0] == "warning"):
             raise NotSupported('suppressWarnings(classes =) other than "warning"')
-    sess.suppress_warnings += 1
-    try:
-        return (yield args["expr"].expr)
-    finally:
-        # The evaluator also closes the callback on an error, early return or loop jump.
-        sess.suppress_warnings -= 1
+    # (the evaluator also closes the callback, and with it the handler, on an error, early return or loop jump)
+    from .conditions import SUPPRESS, established
+    return (yield from established(sess, [SUPPRESS], args["expr"].expr))
 
 
 def suppress_warnings(sess, call, args):

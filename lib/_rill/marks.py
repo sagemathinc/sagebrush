@@ -70,6 +70,11 @@ R_METHOD_CLASSES = frozenset((
 ))
 
 
+# R's classes of conditions, which a condition of the user's own lists after its class (?conditions)
+CONDITION_CLASSES = frozenset(("condition", "error", "warning", "message", "simpleError", "simpleWarning", "simpleMessage",
+                               "simpleCondition"))
+
+
 def marked(attrs):
     """Whether attrs hold an attribute or a class only the user can have made."""
     if any(k not in INTERNAL_ATTRS for k in attrs):

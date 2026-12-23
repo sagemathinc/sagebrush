@@ -683,7 +683,12 @@ def _coercion(to):
     def conv(sess, call, args):
         if not args:
             return RVector(to, [])
-        v = _atomic(args[0][1], "as.%s()" % to)
+        v = args[0][1]
+        if to == "character" and isinstance(v, RList) and v.attrs and "class" in v.attrs and \
+                "condition" in v.attrs["class"].data:
+            from .conditions import as_text
+            return RVector("character", [as_text(v)])
+        v = _atomic(v, "as.%s()" % to)
         if v is NULL:
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):

@@ -160,3 +160,28 @@ f <- function(...) sapply(1:2, function(x, y = 5) x + y, ...); f(y = , 1); f(y =
 f <- function(...) sapply(1:2, function(x, y) missing(y), ...); f(y = ); f()
 #-- named-empty-first-in-rep
 f <- function(...) rep(...); f(times = , 1:2, 3)
+#-- missing-symbol-default
+g <- function(a) missing(a)
+f <- function(x, y = x) g(y)
+f()
+f(3)
+f(y = 3)
+h <- function(x, y = z, z = x) g(y)
+h()
+k <- function(x = 1, y = x) g(y)
+k()
+or0 <- function(a) if (missing(a)) 0 else a
+p <- function(n, m = n) or0(m)
+c(p(), p(4), p(4, 5))
+#-- missing-symbol-default-dots-cycle
+g <- function(a) missing(a)
+d <- function(...) g(...)
+f <- function(x, y = x) d(y)
+f()
+f(2)
+cyc <- function(x = y, y = x) g(x)
+cyc()
+s <- function(x, y = x) { x <- 1; g(y) }
+s()
+paren <- function(x, y = (x)) g(y)
+paren()

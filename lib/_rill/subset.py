@@ -107,6 +107,7 @@ def _evaluate(sess, expr, scope):
     """expr's value, evaluated in scope (None: as an ordinary argument); an error or a jump inside is refused."""
     if isinstance(expr, RVector):
         return expr
+    konts = sess.stacks[-1]
     if scope is not None:
         sess.note_bindings(scope)
         sess.scopes.append((scope, len(sess.stacks)))
@@ -119,6 +120,8 @@ def _evaluate(sess, expr, scope):
     except RecursionError:
         # (each subset() evaluates its condition by a nested evaluation: hundreds of subset() calls nested in
         # one another's conditions are refused, never a host exception)
+        from .jumps import abandon
+        abandon(sess, konts)
         raise NotSupported("subset() nested this deeply")
     finally:
         if scope is not None:
