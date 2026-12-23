@@ -6,7 +6,7 @@
 // optional SAGEBRUSH_S3_REGION), never argv.  The archive goes up in 16 MiB parts, one buffered at a time; a failure
 // aborts the upload.
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PortableS3Bucket } from "../r2-s3.ts";
 import { writeAll } from "../write-all.ts";
@@ -58,6 +58,9 @@ async function writeFileStream(file: string, stream: ReadableStream<Uint8Array>)
   return { bytes, sha256: h.digest("hex") };
 }
 
+/** Whether `path` is there; an error if this user can't tell: a newer backup it can't read is never passed over for an older one */
+const there = (path: string) => statSync(path, { throwIfNoEntry: false }) !== undefined;
+
 class LocalStore implements Store {
   drill = false;
   constructor(readonly where: string) {}
@@ -79,7 +82,7 @@ class LocalStore implements Store {
   }
   async getRecord(id: string) {
     const f = join(this.dir(id), "COMPLETE.json");
-    if (!existsSync(f)) return null;
+    if (!there(f)) return null;
     const st = lstatSync(f);
     if (!st.isFile()) throw new BackupError(`${id}/COMPLETE.json isn't a regular file`);
     if (st.size > RECORD_MAX) throw new BackupError(`${id}/COMPLETE.json is larger than ${RECORD_MAX} bytes: refused unread`);
@@ -87,12 +90,12 @@ class LocalStore implements Store {
   }
   async getArchive(id: string) {
     const f = join(this.dir(id), "backup.tar.age");
-    if (!existsSync(f) || !lstatSync(f).isFile()) return null;
+    if (!there(f) || !lstatSync(f).isFile()) return null;
     return Bun.file(f).stream();
   }
   async latest() {
-    if (!existsSync(this.where)) return null;
-    const ids = readdirSync(this.where).filter((n) => ID.test(n) && existsSync(join(this.where, n, "COMPLETE.json"))).sort();
+    if (!there(this.where)) return null;
+    const ids = readdirSync(this.where).filter((n) => ID.test(n) && there(join(this.where, n, "COMPLETE.json"))).sort();
     return ids.at(-1) ?? null;
   }
 }
