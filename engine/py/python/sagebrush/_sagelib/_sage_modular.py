@@ -5006,16 +5006,18 @@ class _Dokchitser:
     def __init__(self, E, prec=53):
         self._E = E
         self._prec = int(prec)
+        if self._prec < 1:
+            raise ValueError("prec (=%d) must be positive" % self._prec)
+        if self._prec > 4096:
+            # (the evaluator's limit: past it the digits would be wrong)
+            raise NotImplementedError("dokchitser(prec=%d): more than 4096 bits are not available in sagebrush yet" % self._prec)
 
     def __repr__(self):
         return "Dokchitser L-function of the %r" % (self._E,)
 
     def _value(self, s, k):
         import _sage_ec as _ec
-        from sage_all import RR, CC
-        z = complex(s)
-        v = _ec.lseries_values(self._E, z, k, self._prec)["derivs"][k][4]
-        return RR(v.real) if z.imag == 0 else CC(v.real, v.imag)
+        return _ec.lseries_number(self._E, s, k, self._prec)
 
     def __call__(self, s):
         return self._value(s, 0)
@@ -5045,9 +5047,11 @@ class _LSeries:
 
     def __call__(self, s):
         """L(E, s) at any complex s: a real number for real s, else a complex
-        one.  Away from s = 1 by Dokchitser's method on balls
+        one.  By Dokchitser's method on balls
         (engine/ap/src/lfun.rs): the value is enclosed, and the functional
-        equation is checked at two splitting points on every call.
+        equation is checked at two splitting points, once for the same
+        coefficients and precision.  s is read as dokchitser() reads it; the
+        value has 53 bits (dokchitser(prec) gives more).
 
         EXAMPLES::
 
@@ -5068,17 +5072,30 @@ class _LSeries:
             True
         """
         import _sage_ec as _ec
-        from sage_all import RR, CC
-        if s == 1:
-            ld = self._E._ldata()
-            return RR(_ec.L1(ld, _ec.root_number(ld)))
-        z = complex(s)
-        v = _ec.lseries_values(self._E, z, 0)["derivs"][0][4]
-        return RR(v.real) if z.imag == 0 else CC(v.real, v.imag)
+        return _ec.lseries_number(self._E, s)
 
     def dokchitser(self, prec=53):
         """The L-function as an object with values, derivatives and
         Dokchitser's functional-equation check (engine/ap/src/lfun.rs).
+
+        INPUT:
+
+        - ``prec`` -- (default: 53) the precision in bits, at most 4096.
+          Above 53 the values are elements of RealField(prec), or of
+          ComplexField(prec) for s not real.
+
+        s is used exactly when it is an integer, a rational whose denominator
+        is a power of 2, a float or complex, or an element of a real or
+        complex field of any precision.  Any other s (1/3, sqrt(2), pi*I) is
+        first rounded to 2 prec + 64 significant bits in each part, and the
+        value is L at that rounded s.  A decimal literal is read by its
+        digits (above 53 bits, 0.3 is 3/10), except that at 53 bits one that
+        is a double is that double; RR(3/10) is always its double.
+
+        The error is about 2^-prec relative to |L(E, s)| (a complex value's
+        smaller part can have fewer correct digits); where the value cannot
+        be told from 0 at prec bits, it is about 2^-prec absolutely.  A tiny
+        value that would need more than 4096 bits is a NotImplementedError.
 
         EXAMPLES::
 
@@ -5089,6 +5106,29 @@ class _LSeries:
             True
             sage: L.check_functional_equation() < 1e-15  # sagebrush only
             True
+
+        More precision, in the value and in s (L(E, -1) = 0)::
+
+            sage: L = EllipticCurve('11a1').lseries().dokchitser(prec=128)
+            sage: L(2)
+            0.54604803621501351833412666043344433859
+            sage: L(2).parent()
+            Real Field with 128 bits of precision
+            sage: L(-1), L(-1 + 1/2^70)  # sagebrush only
+            (0.00000000000000000000000000000000000000, -9.8999150396300708355746345346789632182e-23)
+            sage: L(1 + I).parent()
+            Complex Field with 128 bits of precision
+
+        The coefficients are checked again whenever they change::
+
+            sage: E = EllipticCurve('11a1'); L = E.lseries().dokchitser()
+            sage: L(2)  # abs tol 1e-14
+            0.546048036215014
+            sage: E._ldata().an[2] = 5  # sagebrush only
+            sage: L(2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: L-function evaluation: CheckFailed
         """
         return _Dokchitser(self._E, prec)
 

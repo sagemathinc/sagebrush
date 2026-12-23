@@ -46,26 +46,38 @@ def height(a, x, n, local, d, roots, prec=128):
 def lfun(an, n, s, k=0, prec=53, eps=None, check=True):
     """L^(j)(E, s) for j = 0..k on balls (engine/ap/src/lfun.rs, Dokchitser's
     method), for the curve with coefficients an = [0, a_1, ..., a_M] and
-    conductor n; s a complex number whose parts are taken exactly as
-    doubles (sent to the engine as integer mantissas and exponents).  Returns {eps, derivs: [(re_lo, re_hi, im_lo, im_hi, value)],
+    conductor n; s an int, float, complex or dyadic Fraction, or a pair
+    (re, im) of real ones, always taken exactly (sent to the engine as integer
+    mantissas and exponents; a Fraction whose denominator is not a power of 2
+    is a ValueError).  Returns {eps, derivs: [(re_lo, re_hi, im_lo, im_hi, value)],
     check} with exact Fraction endpoints, value a complex double near the
     enclosure (for display), and check an upper bound for Dokchitser's
     two-point difference; {"need": M} if more a_n are needed.  eps is the
     root number: given, or decided by the check.  The check runs once per
-    data in the engine (check=True); check=False (with eps) skips it, the
+    data in the engine (check=True: again when a_n change, or when more of
+    them or more precision are needed); check=False (with eps) skips it, the
     caller vouching for the data; check="always" repeats it.  Raises ArithmeticError
     when the check fails (wrong conductor or coefficients)."""
     from ._engine import call
     from fractions import Fraction
-    s = complex(s)
+    if isinstance(s, complex):
+        s = (s.real, s.imag)
+    elif isinstance(s, (int, float, Fraction)):
+        s = (s, 0)
+    elif not isinstance(s, tuple):
+        # (never through complex(), which would round it)
+        raise TypeError("s must be an int, float, complex or dyadic Fraction, or a pair of real ones, not %s"
+                        % type(s).__name__)
 
     def exact(x):
-        # (the double exactly, as [m, e] with x = m 2^e: a JSON number's
-        # decoding may round it)
-        p, q = float(x).as_integer_ratio()
-        return [str(p), -(q.bit_length() - 1)]
+        # (x exactly, as [m, e] with x = m 2^e: a JSON number's decoding may
+        # round it)
+        q = Fraction(x)
+        if q.denominator & (q.denominator - 1):
+            raise ValueError("s must be dyadic (a denominator that is a power of 2), not %s" % q)
+        return [str(q.numerator), 1 - q.denominator.bit_length()]
 
-    r = call("ec_lfun", an=[int(x) for x in an], n=int(n), re=exact(s.real), im=exact(s.imag), k=int(k),
+    r = call("ec_lfun", an=[int(x) for x in an], n=int(n), re=exact(s[0]), im=exact(s[1]), k=int(k),
              prec=int(prec), eps=None if eps is None else int(eps), check=check if check == "always" else bool(check))
     if "need" in r:
         return r

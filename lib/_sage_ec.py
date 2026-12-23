@@ -311,23 +311,119 @@ def _f_bound(ld, t):
     return s, tail * 1.01 + ((M + 10) * 2.3e-16 + 1e-13) * sabs + 1e-300
 
 
-def lseries_values(E, s, k=0, prec=53, check=False):
+def _lfun_point(s, prec):
+    """s as a pair (re, im) of dyadic Fractions.  Exact for an integer, a
+    dyadic rational, a float or complex, and an element of a real or complex
+    field of any precision; any other number (1/3, sqrt(2), pi*I) is rounded
+    to 2 prec + 64 significant bits in each part.  NumPy's scalars are read
+    exactly.  A decimal literal is read by its digits (0.3 is 3/10, rounded
+    as 1/3 is), except that for prec <= 53 one that is a double is that
+    double.  ValueError for an s that is not finite."""
+    from fractions import Fraction
+    from _sage_real import ComplexField, ComplexNumberMP, RealNumberMP, _lit_of
+    C = ComplexField(2 * prec + 64)
+    try:
+        return _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_of)
+    except OverflowError:
+        raise ValueError("s must be finite, not %s" % (s,)) from None
+
+
+def _numpy_fraction(x):
+    """A real NumPy scalar (or a float, a part of a complex one) as a
+    Fraction of Python ints, exactly."""
+    from fractions import Fraction
+    if getattr(getattr(x, "dtype", None), "kind", "f") in "iub":
+        return Fraction(int(x))
+    if hasattr(x, "as_integer_ratio"):  # (longdouble: more than a double's bits)
+        a, b = x.as_integer_ratio()
+        return Fraction(int(a), int(b))
+    return Fraction(float(x))
+
+
+def _lfun_point_parts(s, prec, C, Fraction, ComplexNumberMP, RealNumberMP, _lit_of):
+    kind = getattr(getattr(s, "dtype", None), "kind", None)
+    if kind is not None and getattr(s, "shape", None) == ():
+        if kind == "c":
+            return _numpy_fraction(s.real), _numpy_fraction(s.imag)
+        if kind in "iubf":
+            return _numpy_fraction(s), Fraction(0)
+
+    def part(x):
+        if isinstance(x, float) and (prec <= 53 or _lit_of(x) is None):
+            return Fraction(x)
+        if isinstance(x, RealNumberMP) and _lit_of(x) is None:
+            return x._q()
+        if not isinstance(x, float):
+            try:
+                q = Fraction(x)
+            except TypeError:
+                q = None
+            if q is not None and not q.denominator & (q.denominator - 1):
+                return q
+        return C._real_field()(x)._q()
+
+    if isinstance(s, complex) or type(s).__name__ == "ComplexDoubleElement":
+        z = complex(s)
+        return part(z.real), part(z.imag)
+    if hasattr(s, "_mpc_"):  # (mpmath's)
+        return part(s.real), part(s.imag)
+    if not isinstance(s, (int, float, Fraction, RealNumberMP, ComplexNumberMP)) and type(s).__name__ != "Rational":
+        s = C(s)
+    if isinstance(s, ComplexNumberMP):
+        return part(s._re), part(s._im)
+    return part(s), Fraction(0)
+
+
+def lseries_number(E, s, k=0, prec=53):
+    """L^(k)(E, s) as a number: in RR, or CC for s not real, for prec <= 53;
+    else in RealField(prec) or ComplexField(prec), rounded from the
+    enclosure's exact endpoints.  The evaluator's error is relative to
+    max(1, |value|): a value found to be small and nonzero is evaluated again
+    with that many more bits, so its error is relative to the value
+    (NotImplementedError when that takes more than the evaluator's 4096
+    bits).  Where the enclosure contains 0, its midpoint (below about 2^-prec)
+    is returned; L(E, 1) is exactly 0 when the root number is -1."""
+    from sage_all import RR, CC, RealField, ComplexField
+    s = _lfun_point(s, prec)
+    r = lseries_values(E, s, k, prec)
+    if k == 0 and s == (1, 0) and r["eps"] == -1:
+        # (the functional equation: L(E, 1) = -L(E, 1))
+        return RR(0) if prec <= 53 else RealField(prec)(0)
+    v = r["derivs"][k]
+    # (a lower bound for |value|)
+    low = max(0, v[0], -v[1], v[2], -v[3])
+    if 0 < low < 1:
+        need = prec + int(1 / low).bit_length()
+        if max(v[1] - v[0], v[3] - v[2]) * 2 ** prec > 2 * low:
+            if need > 4096:
+                raise NotImplementedError("L(E, s) is about 2^%d here: %d correct bits of it need more than the "
+                                          "evaluator's 4096 bits" % (prec - need, prec))
+            v = lseries_values(E, s, k, need)["derivs"][k]
+    # (from the exact endpoints: a double would underflow for a tiny value)
+    R, K = (RR, CC) if prec <= 53 else (RealField(prec), ComplexField(prec))
+    re = R((v[0] + v[1]) / 2)
+    return re if s[1] == 0 else K(re, R((v[2] + v[3]) / 2))
+
+
+def lseries_values(E, s, k=0, prec=53, check=True):
     """L^(j)(E, s) for j <= k, enclosed on balls (engine/ap/src/lfun.rs):
-    sagebrush.ap.lfun's dict.  More a_n are computed when the evaluator
-    asks for them; the root number is decided by Dokchitser's check, or,
-    where the check leaves both signs open, taken from root_number() and
-    verified by the check.  The check runs on the curve's first evaluation
-    (and whenever check=True); later evaluations reuse its root number."""
+    sagebrush.ap.lfun's dict, at s as _lfun_point reads it (a tuple is such a
+    point already).  More a_n are computed when the evaluator asks for them;
+    the root number is decided by Dokchitser's check, or, where the check
+    leaves both signs open, taken from root_number() and verified by the
+    check.  The engine repeats the check only for data it has not checked:
+    other a_n, more of them, or more precision (check="always": every time)."""
     from _sagebrush_lib import ap as _apm
+    if not isinstance(s, tuple):
+        s = _lfun_point(s, prec)
     ld = E._ldata()
-    # (the check runs on a curve's first evaluation; later ones reuse its
-    # root number and skip the second splitting point)
+    # (known from an earlier evaluation; the check verifies it for new data)
     eps = getattr(ld, "lfun_eps", None)
     # (each rung of the engine's precision may ask for more a_n: at most a
     # few dozen requests, the list growing each time)
     for _ in range(40):
         try:
-            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=check if check == "always" else (eps is None or check))
+            r = _apm.lfun(ld.an, ld.N, s, k, prec, eps, check=check)
         except ArithmeticError as e:
             if eps is None and "RootNumberUndecided" in str(e):
                 eps = root_number(ld)
