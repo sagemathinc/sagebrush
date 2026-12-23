@@ -1549,15 +1549,7 @@ class NumberFieldElement(_RationalValue):
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
-        if self._c == [0, 1] and self._K._uf == (1, 0, 1) and self._K._emb == "1*I":
-            return hash(_sa().I)
-        n = _cyclo_order(self._K)
-        if n is not None:
-            # (equal elements of different cyclotomic fields hash alike: by their coordinates in the
-            # smallest cyclotomic field holding them; Sage's zeta9^3 and zeta3 are equal with different
-            # hashes, audit B1356)
-            return hash(_more()._cyclo_lowest(n, self._c))
-        return hash(tuple(self._c))
+        return _more()._hash(self)
 
     def multiplicative_order(self):
         """Order as a root of unity, or +Infinity."""

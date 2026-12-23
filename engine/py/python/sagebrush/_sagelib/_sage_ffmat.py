@@ -970,6 +970,10 @@ def _scalar_parent(s):
     if isinstance(s, _sage_matrix.Matrix):
         return None
     sa = _sa()
+    if type(s) is sa._Expr:
+        # (I too, whose parent is a field of its own: beside a matrix or a
+        # vector it is in SR, but over a number field, _i_scalar)
+        return sa.SR
     par = getattr(s, "parent", None)
     if callable(par) and not isinstance(s, type):
         try:
@@ -1056,6 +1060,9 @@ def _coerced_eq(x, y):
         return NotImplemented
     kind, R, rows, ncols = a
     if b[0] == "scalar":
+        if _nf_ring(R) and b[1] is _sa().SR:
+            y = _nf()._i_scalar(R, y)
+            b = _shape(y)
         if kind == "vector" or len(rows) != ncols:
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
