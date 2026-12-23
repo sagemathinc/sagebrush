@@ -20,7 +20,7 @@
     "@sagebrush/pypi-mpmath@1.3.0": {
       "dir": "pypi-mpmath",
       "root": "py",
-      "manifest_sha256": "d5d9ec6fa87b51b995a9edc514cfdb88eb18399a3a8d3389cbca7cf8fdefbb44",
+      "manifest_sha256": "85cc0008d8e42ff8c5dcc6440f08088827a313f60025c019d48e5b38eaf0f5e1",
       "files": {
         "py/mpmath/__init__.py": "b241584d2c1fc0304b0a1015ea923749d7b0800411dd406dcab7c82bf25d9fe8",
         "py/mpmath/calculus/__init__.py": "500802209d5899a7b24eaa4dce306509919e2332ed51930412997df5558d8eeb",
@@ -37,7 +37,7 @@
         "py/mpmath/ctx_fp.py": "72d523c7f3685348855a4d397170d808bd99b4b64e956b359fa65aa37a5b1b68",
         "py/mpmath/ctx_iv.py": "b6a74cafe1837e4664d4486819e0806a3cbba50bfe456b6b56a8588df23caf88",
         "py/mpmath/ctx_mp_python.py": "de89585a8e259354a743403f21a675f35aaa1bcbb9a7119ab7fbfe2f842d9f76",
-        "py/mpmath/ctx_mp.py": "0b572b4f17b8729f0ad4328c1ffcee7e498557a6d8bfd4ad0607bce532aa43b2",
+        "py/mpmath/ctx_mp.py": "6149280a5d2b5b688b7c394c1d5f4805098065c806a9cf81134d5e5ae999b942",
         "py/mpmath/function_docs.py": "8383cff27e882d798770bc80e74b312ba4e6a7f678fe944dfb00c4ad4f03d62e",
         "py/mpmath/functions/__init__.py": "61755d86abfee8b2a6e9caf9c71b53353b6e0fdcc33ca19097c1a64b4c73db1a",
         "py/mpmath/functions/bessel.py": "7543cbbbc7eb94afaf99fdfe8ab5ffeeebf0cb0e3171cbfa1088b398867cf243",
@@ -459,11 +459,11 @@
     "@sagebrush/scipy-io@0.1.0": {
       "dir": "scipy-io",
       "root": "py",
-      "manifest_sha256": "9669936456d4918408718da0065c2f6b6224e7fd867044773223b4ce5ece839f",
+      "manifest_sha256": "f9b826a4ef977b10c1a82b649e6ff1941fb1af70cf488b0088b572b10b323012",
       "files": {
         "py/scipy/io/__init__.py": "da184106d998fde279fcccb4968fd9b45036df12da1ec8de86767991980b078b",
         "py/scipy/io/_market.py": "12823658d3a508d66aa0ab6d98c35eec56c0cf6fea01f3d5c38402bda7b7e8b9",
-        "py/scipy/io/matlab.py": "fb8b0d755a7394da405d77eafb82935b4c60b15a76e1ee658449f81cf65bc318",
+        "py/scipy/io/matlab.py": "bee1197972eee8b751311a1fd5e9648fd1179f829fa7170e44804b6d1c359a7c",
         "py/scipy/io/wavfile.py": "78360d65f93280bd0538b9bf3272f0d9873b3d093b7302433916c480fdaf302f"
       }
     }

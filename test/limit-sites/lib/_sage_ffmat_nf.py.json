@@ -1,0 +1,27 @@
+{
+ "lib/_sage_ffmat_nf.py :: _matrix_times_vector :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % ((v.parent(), M.parent()) if left else (M.parent(), v.parent()))) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a TypeError for a vector and a matrix, vector or ring with no common parent, in Sage's coercion words; refuses nothing Sage computes"
+ },
+ "lib/_sage_ffmat_nf.py :: _nf_meet :: raise NotImplementedError(\"vectors over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "sums and products of vectors over two different number fields of which one lies in the other by their embeddings (equality is decided); not available yet"
+ },
+ "lib/_sage_ffmat_nf.py :: _nf_pushout :: NotImplementedError where one holds the other by their embeddings #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "sums and products of vectors over two different number fields of which one lies in the other by their embeddings (equality is decided); not available yet"
+ },
+ "lib/_sage_ffmat_nf.py :: _nf_pushout :: raise NotImplementedError(\"vectors over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "sums and products of vectors over two different number fields of which one lies in the other by their embeddings (equality is decided); not available yet"
+ },
+ "lib/_sage_ffmat_nf.py :: _scalar_meet :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), P)) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "a TypeError for a vector and a matrix, vector or ring with no common parent, in Sage's coercion words; refuses nothing Sage computes"
+ }
+}

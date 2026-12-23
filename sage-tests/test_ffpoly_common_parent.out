@@ -1,0 +1,145 @@
+GF7 ZZx x+1 gcd | 1
+GF7 ZZx x+1 lcm | x^3 + x^2 + 3*x + 3
+GF7 ZZx x+1 xgcd | (1, 2, 5*x + 2)
+GF7 ZZx x+1 resultant | 4
+GF7 ZZx x+1 subresultants | [4]
+GF7 ZZx 3 gcd | 1
+GF7 ZZx 3 lcm | x^2 + 3
+GF7 ZZx 3 xgcd | (1, 0, 5)
+GF7 ZZx 3 resultant | 2
+GF7 ZZx 3 subresultants | []
+GF7 ZZx 7 gcd | x^2 + 3
+GF7 ZZx 7 lcm | 0
+GF7 ZZx 7 xgcd | (x^2 + 3, 1, 0)
+GF7 ZZx 7 resultant | 0
+GF7 ZZx 7 subresultants | ZeroDivisionError: Pseudo-division by zero is not possible
+GF7 ZZx 0 gcd | x^2 + 3
+GF7 ZZx 0 lcm | 0
+GF7 ZZx 0 xgcd | (x^2 + 3, 1, 0)
+GF7 ZZx 0 resultant | 0
+GF7 ZZx 0 subresultants | ZeroDivisionError: Pseudo-division by zero is not possible
+GF7 QQx x+1 gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 QQx x+1 lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 QQx x+1 xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 QQx x+1 resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 QQx x+1 subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 QQx 0 gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 QQx 0 lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 QQx 0 xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 QQx 0 resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 QQx 0 subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
+GF7 GF49x x+a gcd | 1
+GF7 GF49x x+a lcm | x^3 + a*x^2 + 3*x + 3*a
+GF7 GF49x x+a xgcd | (1, 2*a + 5, (5*a + 2)*x + 1)
+GF7 GF49x x+a resultant | a
+GF7 GF49x x+a subresultants | [a]
+GF7 GF49x 0 gcd | x^2 + 3
+GF7 GF49x 0 lcm | 0
+GF7 GF49x 0 xgcd | (x^2 + 3, 1, 0)
+GF7 GF49x 0 resultant | 0
+GF7 GF49x 0 subresultants | ZeroDivisionError: Pseudo-division by zero is not possible
+GF7 GF49 a gcd | 1
+GF7 GF49 a lcm | x^2 + 3
+GF7 GF49 a xgcd | (1, 0, 2*a + 5)
+GF7 GF49 a resultant | a + 4
+GF7 GF49 a subresultants | []
+GF7 GF7y gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+GF7 GF7y lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+GF7 GF7y xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+GF7 GF7y resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+GF7 GF7y subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Finite Field of size 7'
+GF7 ZZy gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF7 ZZy lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF7 ZZy xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF7 ZZy resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF7 ZZy subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in y over Integer Ring'
+GF7 GF5x gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+GF7 GF5x lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+GF7 GF5x xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+GF7 GF5x resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+GF7 GF5x subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+GF7 GF5 1 gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Finite Field of size 5'
+GF7 GF5 1 lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Finite Field of size 5'
+GF7 GF5 1 xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Finite Field of size 5'
+GF7 GF5 1 resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Finite Field of size 5'
+GF7 GF5 1 subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Finite Field of size 5'
+GF7 QQ 1/2 gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Rational Field'
+GF7 QQ 1/2 lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Rational Field'
+GF7 QQ 1/2 xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Rational Field'
+GF7 QQ 1/2 resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Rational Field'
+GF7 QQ 1/2 subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Rational Field'
+GF7 None gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'NoneType'>'
+GF7 None lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'NoneType'>'
+GF7 None xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'NoneType'>'
+GF7 None resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'NoneType'>'
+GF7 None subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'NoneType'>'
+GF7 str gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'str'>'
+GF7 str lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'str'>'
+GF7 str xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'str'>'
+GF7 str resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'str'>'
+GF7 str subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and '<class 'str'>'
+GF7 int 0 gcd | x^2 + 3
+GF7 int 0 lcm | 0
+GF7 int 0 xgcd | (x^2 + 3, 1, 0)
+GF7 int 0 resultant | 0
+GF7 int 0 subresultants | ZeroDivisionError: Pseudo-division by zero is not possible
+GF7 int 3 gcd | 1
+GF7 int 3 lcm | x^2 + 3
+GF7 int 3 xgcd | (1, 0, 5)
+GF7 int 3 resultant | 2
+GF7 int 3 subresultants | []
+GF7 int 7 gcd | x^2 + 3
+GF7 int 7 lcm | 0
+GF7 int 7 xgcd | (x^2 + 3, 1, 0)
+GF7 int 7 resultant | 0
+GF7 int 7 subresultants | ZeroDivisionError: Pseudo-division by zero is not possible
+GF7 GF7 3 gcd | 1
+GF7 GF7 3 lcm | x^2 + 3
+GF7 GF7 3 xgcd | (1, 0, 5)
+GF7 GF7 3 resultant | 2
+GF7 GF7 3 subresultants | []
+GF7 same gcd | 1
+GF7 same lcm | x^5 + 4*x^3 + x^2 + 3*x + 3
+GF7 same xgcd | (1, 2*x^2 + x + 3, 5*x + 6)
+GF7 same resultant | 6
+GF7 same subresultants | [6, 5*x + 1]
+GF7 same 0 gcd | x^2 + 3
+GF7 same 0 lcm | 0
+GF7 same 0 xgcd | (x^2 + 3, 1, 0)
+GF7 same 0 resultant | 0
+GF7 same 0 subresultants | ZeroDivisionError: Pseudo-division by zero is not possible
+GF7 RRx gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Real Field with 53 bits of precision'
+GF7 RRx lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Real Field with 53 bits of precision'
+GF7 RRx xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Real Field with 53 bits of precision'
+GF7 RRx resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Real Field with 53 bits of precision'
+GF7 RRx subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Real Field with 53 bits of precision'
+GF7 RR 1 gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Real Field with 53 bits of precision'
+GF7 RR 1 lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Real Field with 53 bits of precision'
+GF7 RR 1 xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Real Field with 53 bits of precision'
+GF7 RR 1 resultant | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Real Field with 53 bits of precision'
+GF7 RR 1 subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Real Field with 53 bits of precision'
+GF7 Zmod14 gcd | 1
+GF7 Zmod14 lcm | x^2 + 3
+GF7 Zmod14 xgcd | (1, 0, 5)
+GF7 Zmod14 resultant | 2
+GF7 Zmod14 subresultants | []
+GF49 GF7x gcd | 1
+GF49 GF7x lcm | x^3 + x^2 + a*x + a
+GF49 GF7x xgcd | (1, 4*a + 6, (3*a + 1)*x + 4*a + 6)
+GF49 GF7x resultant | a + 1
+GF49 GF7x subresultants | [a + 1]
+GF49 ZZx gcd | 1
+GF49 ZZx lcm | x^3 + x^2 + a*x + a
+GF49 ZZx xgcd | (1, 4*a + 6, (3*a + 1)*x + 4*a + 6)
+GF49 ZZx resultant | a + 1
+GF49 ZZx subresultants | [a + 1]
+GF49 GF7x 0 gcd | x^2 + a
+GF49 GF7x 0 lcm | 0
+GF49 GF7x 0 xgcd | (x^2 + a, 1, 0)
+GF49 GF7x 0 resultant | 0
+GF49 GF7x 0 subresultants | ZeroDivisionError: Pseudo-division by zero is not possible
+GF49 QQx gcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in x over Rational Field'
+GF49 QQx lcm | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in x over Rational Field'
+GF49 QQx xgcd | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in x over Rational Field'
+GF49 QQx resultant | TypeError: no canonical coercion from Univariate Polynomial Ring in x over Rational Field to Univariate Polynomial Ring in x over Finite Field in a of size 7^2
+GF49 QQx subresultants | TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field in a of size 7^2' and 'Univariate Polynomial Ring in x over Rational Field'
