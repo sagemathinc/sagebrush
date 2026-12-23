@@ -151,6 +151,10 @@ def droplevels(sess, call, args):
         used, na = used_levels(x.data, lev)
         if exclude is not None:
             used = [c for c in used if lev[c - 1] not in exclude.data]
+            if na is None and None in x.data:
+                # (NA isn't among the strings exclude, so a missing element brings the level NA, R 4.5.3)
+                lev, na = lev + [None], len(lev) + 1
+                used.append(na)
         new = {c: k + 1 for k, c in enumerate(used)}
         names = x.attrs.get("names")
         return make([new.get(na if c is None else c) for c in x.data], [lev[c - 1] for c in used], "ordered" in _class(x),

@@ -53,3 +53,12 @@ f <- factor(c("a", "q", NA), levels = c(NA, "a"), exclude = NULL)
 q(droplevels(f[1:2])); q(f[1:2, drop = TRUE]); q(droplevels(f)); q(f[2:3, drop = TRUE]); q(droplevels(f[c(1, 3)]))
 o <- ordered(c("a", "q"), levels = c(NA, "a"), exclude = NULL)
 max(droplevels(o)); max(o); range(o[1:2, drop = TRUE])
+#-- nalev-droplevels-exclude
+q <- function(g) { print(levels(g)); print(as.integer(g)) }
+droplevels(factor(c("a", NA, "b")), exclude = "a"); droplevels(factor(c(1, 2, 3, 2), exclude = 2), exclude = "a")
+q(droplevels(factor(c("a", NA, "b")), exclude = "a")); q(droplevels(factor(c(x = NA, y = "b")), exclude = "none"))
+q(droplevels(factor(c("a", "b")), exclude = "a")); q(droplevels(factor(c(NA, NA), levels = "a"), exclude = "a"))
+q(droplevels(factor(c("a", NA, "b"), levels = c(NA, "b", "a"), exclude = NULL), exclude = "a"))
+q(droplevels(ordered(c("a", NA, "b")), exclude = "b")); q(factor(c("a", NA, "b"))[1:2, drop = TRUE])
+q(droplevels(factor(c("a", NA, "b"))))
+droplevels(data.frame(f = factor(c("a", NA, "b")), n = 1:3), exclude = "a")$f
