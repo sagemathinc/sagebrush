@@ -811,13 +811,16 @@ def _mul_op(wide):
 
 
 def _mul_request(pieces, base, r, k, c, p, wide=0):
+    """The reader of the engine's reply to the request, whose pieces are
+    freed before the reply is read (the list, the caller's own, is left
+    empty); None when the engine predates the op."""
     op = _mul_op(wide)
     from _sagebrush_lib._engine import call_bin
     try:
         reply = call_bin(pieces)
     except TypeError:
         return None
-    del pieces
+    del pieces[:]
     if reply is None:
         return None
     if not isinstance(reply, list):
@@ -961,8 +964,9 @@ def _mul_wide_route(base, r, k, c):
     """n when nmod_mat_mul_wide takes the product of an r x k and a k x c
     matrix over base = Z/n, n past 2^63: at most _WIDE_MAX_WORDS words,
     a shape where the route is the faster (_wide_pays), the request within
-    the frame and the host's need (_wide_need) within its budget.  Else
-    None (the loop, which has its own admission)."""
+    the frame, the host's need (_wide_need) within its budget and the op in
+    the engine (_wide_op).  Else None (the loop, which has its own
+    admission)."""
     n = base._n
     w = _words_of(n)
     if w > _WIDE_MAX_WORDS or not _wide_pays(r, k, c, w):
@@ -971,7 +975,22 @@ def _mul_wide_route(base, r, k, c):
         return None
     if _wide_need(r, k, c, n, _ech_out_cost(base, r, c)) > _ech_bound():
         return None
-    return n
+    return n if _wide_op() else None
+
+
+_WIDE_OP = None
+
+
+def _wide_op():
+    """Whether the engine has nmod_mat_mul_wide, asked once, by a 1 x 1
+    product modulo 2^64: with one that predates it the products are the
+    loop's from the start, and Magma mode admits the loop's work before it
+    runs (_magma._ffmat_op)."""
+    global _WIDE_OP
+    if _WIDE_OP is None:
+        n = 1 << 64
+        _WIDE_OP = _mul_request(_wide_pack([[1]], [[1]], 1, 1, 1, n, 2), "Z/2^64", 1, 1, 1, n, 2) is not None
+    return _WIDE_OP
 
 
 def _wide_fill(pieces, rowsrc, r, c, w):

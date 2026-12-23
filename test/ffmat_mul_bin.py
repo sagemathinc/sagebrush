@@ -95,13 +95,15 @@ if CASE == "lazy":
 
 import _sage_ffmat_bin as FB  # noqa: E402
 
-CALLS = []  # (r, k, c) of each binary call
+CALLS = []  # (r, k, c) of each binary call the engine answered
 _bin_call = FB._mul_bin_call
 
 
 def _counting_call(arows, brows, base, r, k, c, p):
-    CALLS.append((r, k, c))
-    return _bin_call(arows, brows, base, r, k, c, p)
+    rows = _bin_call(arows, brows, base, r, k, c, p)
+    if rows is not None:  # (None: the engine lacks the op, and the loop runs)
+        CALLS.append((r, k, c))
+    return rows
 
 
 FB._mul_bin_call = _counting_call
@@ -533,7 +535,13 @@ def same(got, want):
             assert type(s) is type(t) and s._v == t._v and type(s._v) is type(t._v) and s.parent() is t.parent()
 
 
+def needs_wide_op():
+    # (an engine without the op would leave every product to the loop)
+    assert FB._wide_op() is True, "the engine has no nmod_mat_mul_wide"
+
+
 def case_wide():
+    needs_wide_op()
     shapes = [(8, 8, 8), (5, 7, 9), (9, 7, 5), (1, 300, 1), (300, 1, 1), (1, 1, 300), (16, 1, 16), (20, 31, 17)]
     count = routed = 0
     for F in [GF(p) for p in WIDE_PRIMES] + [Integers(n) for n in WIDE_COMPOSITES + [2 ** 89 - 1]]:
@@ -567,6 +575,7 @@ def case_wide():
 
 
 def case_wideroute():
+    needs_wide_op()
     F = GF(2 ** 89 - 1)
     n = F._n
 
@@ -617,7 +626,7 @@ def case_wideroute():
             sent = []
 
             def fake(req):
-                sent.append(req)
+                sent.append(list(req))  # (the route empties its own list)
                 if isinstance(reply, BaseException):
                     raise reply
                 return reply
@@ -642,7 +651,29 @@ def case_wideroute():
                 same(C * D, loop(lambda: C * D))
     finally:
         EN.call_bin = real
-    ok("the route at each bound, the loop past it; the engine's replies by code")
+    # an engine that predates the op, asked once: the loop from the start, so
+    # Magma mode's limit on the loop's work holds
+    big = matrix(F, 150, 150, range(22500))
+    try:
+        for reply in [er(3)], None:
+            sent = []
+            FB._WIDE_OP = None
+            EN.call_bin = lambda req: sent.append(req) or reply
+            both(12, 13, 14, False)
+            assert FM._mul_bin(F, 150, 150, 150) is None and len(sent) == 1, len(sent)
+            if sys.implementation.name == "pyjs":  # (the CPython package has no Magma mode)
+                import _magma
+                m = _magma._MFFMat(_magma._MFinField(F), big)
+                try:
+                    _magma._ffmat_op("*", m, m, None)
+                    raise AssertionError("Magma mode ran 3375000 entry products in the loop")
+                except _magma.MagmaError as e:
+                    assert "more than 2000000 entry products" in str(e), e
+                assert len(sent) == 1, len(sent)
+    finally:
+        EN.call_bin = real
+        FB._WIDE_OP = None
+    ok("the route at each bound, the loop past it; the engine's replies by code; an engine without the op")
 
 
 # Magma 2.18-5 (black box, magma -b), Dec 22 2026: (p, r, k, c, S), S as
@@ -716,6 +747,9 @@ def case_mem(wide=False):
         # (largest first: a later peak reuses what an earlier one freed)
         cases = [(2 ** 89 - 1, (500, 500, 500))]
         cases += [(2 ** 521 - 1, s) for s in [(200, 200, 200), (2, 30000, 2), (300, 2, 300)]]
+        # (few rows, large factors: the request's pieces are freed before the
+        # reply is read, or the Python share is passed)
+        cases += [(2 ** 89 - 1, (20, 300, 1000)), (P63, (20, 600, 1000))]
         cases += [(p, s) for p in (2 ** 89 - 1, 2 ** 64 - 59) for s in [(1 << 16, 1, 1), (1, 1, 1 << 16), (1, 1 << 16, 1), (200, 200, 200)]]
         if len(sys.argv) > 2:  # (one of them alone, in a fresh process)
             cases = [cases[int(sys.argv[2])]]
@@ -725,9 +759,10 @@ def case_mem(wide=False):
         # (their rows made first: a matrix built from ints is held packed, and
         # the product reads the rows, which this case doesn't measure)
         A._rows, B._rows
-        need = FB._wide_need if wide else FB._mul_need
+        over = p >> 63
+        need = FB._wide_need if over else FB._mul_need
         n = need(r, k, c, p, FB._ech_out_cost(F, r, c))
-        engine = (FB._wide_engine_reservation if wide else FB._mul_engine_reservation)(r, k, c, p)
+        engine = (FB._wide_engine_reservation if over else FB._mul_engine_reservation)(r, k, c, p)
         with Peak() as h:
             v, s = calls(lambda: A * B)
         assert s == [(r, k, c)], s

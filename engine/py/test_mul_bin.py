@@ -6,8 +6,11 @@ measures a process's peaks; the lazy case needs a fresh import).
     python engine/py/test_mul_bin.py
 """
 import os
-import subprocess
 import sys
+if sys.implementation.name == "pyjs":  # (precheck.mjs's run; pyjs's own is test/ffmat-mul-bin.test.ts)
+    print("the CPython package's cases: not for pyjs")
+    sys.exit(0)
+import subprocess
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
