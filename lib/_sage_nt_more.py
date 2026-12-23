@@ -780,6 +780,8 @@ def _inexact_field(args):
 
 def _inexact_fold(args, op):
     K = _inexact_field(args)
+    if any(type(a).__name__ == "Expression" and K(a) - K(a) != 0 for a in args):
+        raise TypeError("no gcd or lcm with Infinity")  # (as Sage; gcd(2.5, RR(Infinity)) is 1.0)
     args = [K(a) for a in args]
     r = args[0] if len(args) > 1 else op(args[0], args[0])
     for a in args[1:]:

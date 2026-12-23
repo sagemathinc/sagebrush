@@ -28,3 +28,8 @@ t = GF(5)[["t"]].gen(); s = LaurentSeriesRing(GF(5), "s").gen()
 for f in (lambda: lcm(GF(5)(2), t), lambda: lcm([GF(5)(1), t]), lambda: gcd(GF(5)(0), t^2), lambda: gcd(t, GF(5)(2)), lambda: lcm(2.5, Infinity), lambda: lcm(GF(5)(2), s), lambda: gcd([GF(5)(0), s^-2])):
     try: r = f(); print(r, parent(r))
     except (TypeError, ValueError): print("refused")
+x = GF(5)["x"].gen()
+for a, b in ((2.5, Infinity), (RR("inf"), Infinity), (RR("nan"), Infinity), (GF(7)(3), 1/x), (GF(5)(2), 1/x), (GF(7)(3), s)):
+    for f in (lambda: gcd(a, b), lambda: gcd(b, a), lambda: lcm(a, b), lambda: gcd([a, b])):
+        try: r = f(); print(r, parent(r))
+        except (TypeError, ValueError, ArithmeticError): print("refused")

@@ -3893,10 +3893,12 @@ def _nf_gcd(args, listed, op):
     return getattr(args[i], op)(args[1 - i])
 
 
-def _gcd_field(K):
-    """K, the common parent of a finite field's element and others, if it is a field: there gcd and lcm are 0
-    or 1.  TypeError for another ring, as a power series ring (lcm(GF(5)(2), t) is t, not 1)."""
-    if not K.is_field():
+def _gcd_field(K, args):
+    """K, the common parent of args, elements of finite fields among them, if it is a finite field or a
+    field of Laurent series of their characteristic: there gcd and lcm are 0 or 1.  TypeError for another
+    ring: in a power series ring lcm(GF(5)(2), t) is t, and a fraction field has a gcd of its own."""
+    if not (type(K).__name__ == "SeriesRing_" or _ff_element(K(0))) or not K.is_field() or any(
+            _ff_element(a) and parent(a).characteristic() != K.characteristic() for a in args):
         raise TypeError("gcd and lcm are not available in %s" % K)
     return K
 
@@ -3947,7 +3949,7 @@ def gcd(*args):
         return r
     if not ints and any(_ff_element(a) for a in args):
         # (a field's gcd is a unit: gcd(GF(5)(4), GF(5)(2)) was 2)
-        K = _gcd_field(parent(sum(args)))
+        K = _gcd_field(parent(sum(args)), args)
         return K(1 if any(K(a) != 0 for a in args) else 0)
     if any(isinstance(a, _Fraction) for a in args):
         r = _Fraction(0)
@@ -4010,7 +4012,7 @@ def lcm(*args):
             if not pair:
                 raise
             return ZZ(_math.lcm(*(int(ZZ(a)) for a in args)))
-        _gcd_field(K)
+        _gcd_field(K, args)
         return K(0 if any(K(a) == 0 for a in args) else 1)
     if any(isinstance(a, _Fraction) for a in args):
         r = QQ(1 if listed else args[0])  # (lcm([7/2]) is lcm(1, 7/2) = 7, as Sage)
