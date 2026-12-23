@@ -217,7 +217,10 @@ class Random(_random.Random):
                 a = a.encode()
             a = int.from_bytes(a + _sha512(a).digest())
 
-        elif not isinstance(a, (type(None), int, float, str, bytes, bytearray)):
+        elif (not isinstance(a, (type(None), int, float, str, bytes, bytearray))
+              or getattr(type(a), '_pyjs_numpy_scalar', False)):
+            # (Sagebrush: NumPy's own scalars are no int or float in CPython,
+            # float64 but for)
             raise TypeError('The only supported seed types are:\n'
                             'None, int, float, str, bytes, and bytearray.')
 
