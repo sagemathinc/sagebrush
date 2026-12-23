@@ -11,7 +11,6 @@ import time
 import warnings
 import zlib
 import numpy as np
-from numpy.exceptions import ComplexWarning
 
 __all__ = ["loadmat", "savemat", "whosmat", "mat_struct", "MatReadError", "MatReadWarning", "MatWriteWarning"]
 
@@ -170,9 +169,12 @@ class _Loader:
                 a = _complex(a, r.numbers())
             if self.cast and process:
                 if flags & 0x800:
-                    warnings.warn("Casting complex values to real discards the imaginary part", ComplexWarning)
-                    a = a.real
-                a = a.astype(bool if flags & 0x200 else _TYPES[cls][0])
+                    # MATLAB loads complex values as complex. SciPy 1.18.1 does so for Level 4 files only, and
+                    # drops the imaginary parts here (scipy#17641).
+                    dtype = "complex64" if cls == 7 else "complex128"
+                else:
+                    dtype = bool if flags & 0x200 else _TYPES[cls][0]
+                a = a.astype(dtype)
             return finish(_reshape(a, dims))
         if cls == 4:
             tag, data = r.element()

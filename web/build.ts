@@ -4,7 +4,7 @@
 // web/shims, the Python library is fetched in chunks (lib/), and the
 // Unicode name table is left out.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, copyFileSync, statSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync, cpSync, mkdtempSync } from "node:fs";
+import { mkdirSync, copyFileSync, statSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync, cpSync, mkdtempSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { algorithmPlugins } from "./latex/algorithm-build.mjs";
@@ -799,6 +799,12 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "chunk.ts")], outdir: join(DIST, ".agents-om"), naming: "open-models.js", target: "browser", format: "esm", minify: true });
   if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's open models (agents/open-models.js)", r]);
+  // (WebLLM, for a model on this browser's GPU: its worker, a file of its own (/agents/webllm-worker.js, ~6 MB), fetched
+  //  only when a chat uses such a model; never in agents.js or open-models.js. __dirname, which Bun inlines as the
+  //  package's absolute directory in this checkout: undefined, as for the engine worker above; only Node would use it)
+  const w = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "webllm", "worker.ts")], outdir: join(DIST, ".agents-om"), naming: "webllm-worker.js", target: "browser", format: "esm", minify: true, define: { __dirname: "undefined" } });
+  if (!w.success) { for (const l of w.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's in-browser models (agents/webllm-worker.js)", w]);
 }
 // The npm packages the bundles above contain (their metafiles' inputs) and
 // KaTeX (its stylesheet and fonts, copied): web/js-dependencies.json, from
@@ -841,6 +847,15 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
         throw new Error(`${what} bundles Octave source material: ${input}`);
       const dir = bundledPackageDir(input, process.cwd());
       if (dir !== null) add(dir, what);
+    }
+  }
+  // (WebLLM's lib/index.js is a bundle of its own: what it inlines (its dependencies: the TVM web runtime, the tokenizers,
+  //  xgrammar, loglevel) is listed with it, from the package's own store entry)
+  {
+    const what = builds.find(([w]) => w.includes("webllm-worker.js"))?.[0];
+    if (what) {
+      const llm = realpathSync(join(root, "node_modules", "@mlc-ai", "web-llm"));
+      for (const name of ["@mlc-ai/web-runtime", "@mlc-ai/web-tokenizers", "@mlc-ai/web-xgrammar", "loglevel"]) add(relative(root, realpathSync(join(llm, "..", "..", name))), what);
     }
   }
   add("node_modules/katex", "KaTeX's stylesheet and fonts (copied)");
@@ -1033,6 +1048,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   }
   // (the next UI's open models' chunk, built above with the bundles whose packages the notices list: /agents/open-models.js)
   copyFileSync(join(DIST, ".agents-om", "open-models.js"), join(DIST, "agents", "open-models.js"));
+  copyFileSync(join(DIST, ".agents-om", "webllm-worker.js"), join(DIST, "agents", "webllm-worker.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
@@ -1064,7 +1080,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "open-models.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", "open-models.js", "webllm-worker.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:

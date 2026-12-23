@@ -790,12 +790,14 @@ class Renderer {
     // (in the preamble the macros are still being made: the key from them as they are now, not the body's signature)
     const sig = this.inPreamble ? macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";")) : this.macroSig;
     const { html: h, undef } = texMath(src, display, this.macros, sig, this.stats);
-    const cs = this.mCs; this.mCur = this.mCs = null;
+    const cs = this.mCs, end = this.mCur; this.mCur = this.mCs = null;
     if (h.includes(KATEX_ERROR)) this.problem("math", String(src).slice(0, 120));
     // (each control sequence KaTeX doesn't know: shown in red, and said as text mode says one, at its own line; a typo
     //  to pdfLaTeX, or a command the preview doesn't have, so a warning; a character that doesn't show, as U+hex)
     else for (const u of undef) this.problem("mathcommand", u.slice(1).replace(/[^\p{L}\p{N}\p{P}\p{S}]/gu, (c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")),
       cs?.get(u.slice(1)) ?? undefined);
+    // (what follows a formula over several lines is on its last line: #13637)
+    if (end) { this.lastPos = end.at; this.lastFile = end.file; }
     // (a region holding a stale \sage value: the whole of it marked stale, as one value can't be marked inside KaTeX)
     const marked = this.mathStale ? '<span class="sagestale" title="' + esc(this.mathStale) + '">' + h + "</span>" : h;
     this.mathStale = false;
@@ -837,7 +839,12 @@ class Renderer {
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
-        case "x": i = this.tok(nodes, i, ctx, flow); break;
+        case "x": {
+          const j = this.tok(nodes, i, ctx, flow);
+          // (what it read went on to a later line, a formula's closing $ on the next one: what follows is there)
+          for (let k = i + 1; k <= j && k < nodes.length; k++) { const x = nodes[k]; if (x.p !== undefined) this.lastPos = x.p; if (x.fp !== undefined) this.lastFile = x.fp; }
+          i = j; break;
+        }
         case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
         case "fmt": this.fmt = Object.assign({}, this.fmt, { [n.name]: n.tpl }); break;
         case "amsthm": this.amsthm = true; break;
@@ -2380,7 +2387,7 @@ Renderer.prototype.dimen = function (nodes, i, glue = true) {
     let num = ""; while (/[0-9.,]/.test(ch(k)) && num.length < 40) { num += ch(k) === "," ? "." : ch(k); k++; }
     if (/\d/.test(num) && this.csName(nodes[k]) === "sb@zpt") return { end: k + 1, css: (neg ? "-" : "") + num + "pt", reg: null };
     const r = reg(sp(k));
-    if (r) return { end: sp(k) + 1, css: "", reg: r };
+    if (r) return { end: sp(k) + 1, css: "", reg: r, num };
     if (!/\d/.test(num)) return null;
     const t = kw(k, "true"); if (t >= 0) k = t;
     for (const u of fil ? FIL.concat(UNITS) : UNITS) { const e = kw(k, u); if (e >= 0) return { end: e, css: (neg ? "-" : "") + num + u, reg: null }; }
@@ -2389,7 +2396,9 @@ Renderer.prototype.dimen = function (nodes, i, glue = true) {
   const d = one(i + 1, false); if (!d) return ["", i];
   if (d.reg) this.problem("command", d.reg);
   let last = d.end - 1;
-  if (glue) {
+  // (a glue register is the whole of the glue, as TeX reads it: "\hskip\parskip plus 1 inch" prints "plus 1 inch"; a
+  //  dimension's, or a multiple of either, goes on)
+  if (glue && !(d.reg && !d.num && SKIPS.has(d.reg))) {
     for (const part of ["plus", "minus"]) { const k = kw(last + 1, part); const s = k >= 0 ? one(k, true) : null; if (s) last = s.end - 1; }
   }
   return [/fil/.test(d.css) ? "" : d.css, last];

@@ -206,6 +206,96 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(/\bsame\b/.test(text) && !/BAD/.test(text), "\\let\\x\\undefined still undefines", text.slice(0, 200));
   check(/a@b/.test(text) && !/2020\/01\/01|draft/.test(text), "@ is back to other after the package, and its declarations print nothing", text.slice(0, 200));
 }
+// its options run their code, each line pdflatex's (#18137): in the order declared, or, \ProcessOptions*, given; the class's
+// that it declares; \DeclareOption*'s with \CurrentOption; \ExecuteOptions' first; those passed to it, each file its own
+{
+  const run = (cls, use, files) => {
+    const resolve = (n) => (Object.hasOwn(files, n) ? { key: "/p/" + n } : { why: "not found" });
+    return new Engine({}).update("\\documentclass" + cls + "{article}" + use + "\n\\begin{document}\nR: \\result.\n\\end{document}\n", { inputs: { files: new Map(Object.entries(files).map(([k, v]) => ["/p/" + k, v])), resolve, jobname: "main" } }).chunks.join("").replace(/<[^>]+>/g, "").trim();
+  };
+  const D = "\\def\\result{}\\def\\add#1{\\edef\\result{\\result#1}}", OPTS = D + "\\DeclareOption{a}{\\add{a}}\\DeclareOption{b}{\\add{b}}\\DeclareOption{twocolumn}{\\add{t}}\\DeclareOption*{\\add{(\\CurrentOption)}}";
+  const got = [
+    run("", "\\usepackage[draft]{mydefs}", { "mydefs.sty": "\\def\\result{default}\\DeclareOption{draft}{\\def\\result{draft}}\\ProcessOptions\\relax" }),
+    run("", "\\usepackage[b,zz,a]{m}", { "m.sty": OPTS + "\\ProcessOptions\\relax" }), run("", "\\usepackage[b,zz,a]{m}", { "m.sty": OPTS + "\\ProcessOptions*\\relax" }),
+    run("[twocolumn,12pt]", "\\usepackage[a]{m}", { "m.sty": OPTS + "\\ExecuteOptions{b}\\ProcessOptions\\relax" }), run("", "\\usepackage{m}", { "m.sty": OPTS + "\\ProcessOptions\\relax" }),
+    run("", "\\usepackage[b]{o}", { "o.sty": "\\DeclareOption*{\\PassOptionsToPackage{\\CurrentOption}{m}}\\ProcessOptions\\relax\\RequirePackage[a]{m}", "m.sty": OPTS + "\\ProcessOptions\\relax" }),
+  ];
+  check(got.join(" ") === "R: draft. R: ab(zz). R: b(zz)a. R: bat. R: . R: ab.", "a local package's options run", got);
+  // (each rule of LaTeX's option lists, the last column what pdflatex prints: class options, preamble, \\usepackage's, m.sty)
+  const AB = "\\DeclareOption{a}{\\add a}\\DeclareOption{b}{\\add b}", REST = "\\DeclareOption*{\\add{(\\CurrentOption)}}", P = "\\ProcessOptions\\relax", S = "\\ProcessOptions*\\relax";
+  for (const [cls, pre, opt, sty, want] of [
+    ["", "", "[a]", AB + P + P, "a"],
+    ["", "", "[z]", AB + REST + P + P, "(z)(z)"],
+    ["[b,b]", "", "[a]", AB + S, "ba"],
+    ["[b,z]", "", "[a,b,b]", AB + REST + S, "ba"],
+    ["[b,z]", "", "[a,b,b,z,z]", AB + REST + P, "ab(z)(z)"],
+    ["", "", "[a,b,a]", AB + P, "ab"],
+    ["", "", "[*]", "\\DeclareOption*{\\add X}" + P, "X"],
+    ["", "", "[{a,b},{a}]", AB + REST + P, "(a,b)a"],
+    ["", "", "[ color = blue , a b ]", REST + P, "(color=blue)(ab)"],
+    ["", "", "[ab]", "\\DeclareOption{a b}{\\add 1}\\DeclareOption{ ab}{\\add 2}" + REST + P, "(ab)"],
+    ["", "", "", AB + "\\ExecuteOptions{b,a,z, b}\\add{[\\CurrentOption]}", "bab[]"],
+    ["", "", "[a]", "\\DeclareOption{b}{\\add{b\\CurrentOption}}\\DeclareOption{a}{\\ExecuteOptions{b}\\add{a\\CurrentOption}}" + P + "\\add{(\\CurrentOption)}", "bbaa()"],
+    ["", "", "", "\\DeclareOption*{\\add X}\\ExecuteOptions{q}", ""],
+    ["", "", "[a,b]", "\\DeclareOption{a}{\\add a\\DeclareOption{b}{\\add B}}\\DeclareOption{b}{\\add b}" + P, "aB"],
+    ["", "", "[,a,,b,]", AB + REST + P, "ab"],
+    ["", "", "[blue]", "\\def\\result{no}\\def\\blue{blue}\\DeclareOption*{\\ifx\\CurrentOption\\blue\\def\\result{yes}\\fi}" + P, "yes"],
+    ["", "", "[blue]", "\\def\\result{no}\\def\\blue{blue}\\DeclareOption{blue}{\\ifx\\CurrentOption\\blue\\def\\result{yes}\\fi}" + P, "yes"],
+    ["", "", "[a]", AB + P + "\\ifx\\CurrentOption\\@empty\\add E\\else\\add N\\fi", "aE"],
+    ["", "", "[a]", AB + "\\ifx\\CurrentOption\\@empty\\add E\\else\\add N\\fi\\ExecuteOptions{a}\\ifx\\CurrentOption\\@empty\\add E\\else\\add N\\fi", "EaE"],
+    ["", "\\PassOptionsToPackage{a,q}{m}", "[a]", REST + P, "(a)(q)(a)"],
+    ["", "\\PassOptionsToPackage{b}{m}\\PassOptionsToPackage{q}{m}", "[a,b]", AB + REST + S, "b(q)ab"],
+    ["", "\\def\\dest{m}\\PassOptionsToPackage{a}{\\dest,o}", "", REST + P, ""],
+    ["", "", "[a]", "\\DeclareOption{a}{\\add 1}\\DeclareOption{b}{\\add b}\\DeclareOption{a}{\\add 2}" + P, "2"],
+    ["", "", "[a,b]", "\\DeclareOption{a}{\\add 1}\\DeclareOption{b}{\\add b}\\DeclareOption{a}{\\add 2}" + P, "2b"],
+    ["", "\\def\\pick{a,b}", "[\\pick]", AB + P, "ab"],
+    ["", "", "[a]", "\\def\\nm{a}\\DeclareOption{\\nm}{\\add a}" + P, "a"],
+    ["", "", "[a]", "\\DeclareOption{a}{\\add a}\\DeclareOption*{\\PassOptionsToPackage\\CurrentOption{n}}" + P + "\\RequirePackage{n}", "a"],
+    ["", "", "[a]", AB + "\\ProcessOptions \\relax\\DeclareOption{a}{\\add c}" + P, "ac"],
+    ["", "", "[z]", "\\DeclareOption*{\\OptionNotUsed\\add n}" + P, "n"],
+    ["", "", "[a,b,a]", AB + S, "aba"],
+    ["", "", "[a,b,a,z,z]", AB + REST + S, "aba(z)(z)"],
+    ["[b,a,b]", "", "[a,z]", AB + REST + S, "ba(z)"],
+    ["[b,b]", "", "", AB + S, "b"],
+    ["[b]", "", "[a,b]", AB + S, "ba"],
+    ["", "", "[a,b,a]", AB + S + S, "aba"],
+    ["[a]", "", "[a,b]", AB + REST + S + S, "ab(a)(b)"],
+    ["", "", "[a,z]", AB + REST + P + P, "a(z)(z)"],
+    ["[a]", "", "[a,z]", AB + REST + P + P, "a(z)(z)"],
+    ["", "", "[a,a,a]", AB + REST + P, "a"],
+    ["", "", "[a,z]", AB + REST + P + S, "a(z)(a)(z)"],
+    ["", "", "[a]", AB + "\\ExecuteOptions{a}" + P, "aa"],
+    ["", "", "[a]", AB + "\\ExecuteOptions{a,a}" + P, "aaa"],
+    ["", "", "[a]", AB + P + "\\ExecuteOptions{a}\\add{(\\CurrentOption)}", "a()"],
+    ["", "", "", "\\DeclareOption{a}{\\add a}\\ExecuteOptions{ a , a b}", "a"],
+    ["", "", "[a]", "\\DeclareOption{a}{\\add{1\\CurrentOption}}" + P + "\\DeclareOption*{\\add{D}}" + P, "1a"],
+    ["", "", "[color={red,blue},{x,y}]", REST + P, "(color=red,blue)(x,y)"],
+    ["", "", "[color={ red , blue }]", REST + P, "(color= red , blue )"],
+    ["", "", "[a]", "\\DeclareOption*{\\PassOptionsToPackage\\CurrentOption{n}}" + P + "\\RequirePackage{n}\\add{:}", "n:"],
+    ["", "\\def\\dest{m}\\PassOptionsToPackage{a}{\\dest}", "[]", P, ""],
+    ["", "\\def\\dest{m}\\PassOptionsToPackage{a}{\\dest}", "", AB + P, "a"],
+    ["", "\\PassOptionsToPackage{a}{ m }", "", AB + P, ""],
+    ["", "", "[" + "a,".repeat(64) + "b]", "\\DeclareOption{a}{}\\DeclareOption{b}{\\add b}" + P, "b"],
+    ["", "", "[a]", "\\DeclareOption{a}{\\add a\\def\\y{Y}}" + P + "\\add{\\y}", "aY"],
+    ["[z]", "", "", AB + REST + P, ""],
+    // (spaces: those typed are dropped before macros are expanded, one from a macro stays; a group after a space, or alone
+    //  between two, without its braces)
+    ["", "", "", "\\def\\q{a, b}" + AB + "\\ExecuteOptions{\\q}" + P, "a"],
+    ["", "\\def\\q{a, b}", "[\\q]", AB + "\\DeclareOption*{}" + P, "a"],
+    ["", "\\def\\q{a, b}", "[\\q]", AB + REST + P, "a( b)"],
+    ["", "", "[k = {a, b}]", REST + P, "(k=a)(b)"],
+    ["", "", "[k={a, b}]", REST + P, "(k=a, b)"],
+    ["", "", "[{ a , z } ,b]", AB + REST + P, "b( a )( z )"],
+    ["", "", "[{a,b}]", AB + REST + P, "ab"],
+    // (an option's code is gone once it has run, for \ExecuteOptions too; declared again by a later one, it runs again)
+    ["[draft]", "", "[proof]", "\\DeclareOption{draft}{\\add D}\\DeclareOption{proof}{\\ExecuteOptions{draft}\\add P}" + P, "DP"],
+    ["[a]", "", "[b]", "\\DeclareOption{b}{\\add{b}}\\DeclareOption{a}{\\add{a}\\DeclareOption{b}{\\add{A}}}" + P, "baA"],
+    ["[b]", "", "[{a}]", "\\DeclareOption{b}{\\add{b}\\DeclareOption{b}{\\add{B}}}\\DeclareOption{a}{\\ExecuteOptions{b}\\add{a}}" + S, "ba"],
+  ]) {
+    const h = run(cls, pre + "\\usepackage" + opt + "{m}", { "m.sty": D + sty, "n.sty": "\\DeclareOption{a}{\\add{n}}\\ProcessOptions\\relax" });
+    check(h === "R: " + want + "." || (!want && h === "R: ."), "options " + cls + pre + opt + " " + sty + ": " + want, h);
+  }
+}
 // (Codex round 1 on #18131: @ restored by an assignment, not as literal characters; \let to KaTeX's command and back
 // without a loop; an alias that doesn't follow a later redefinition; \let to an undefined command stays undefined; \ifx
 // sees the alias as the command; packages in order, a \RequirePackage inside its package; siblings don't use up the
