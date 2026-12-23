@@ -429,6 +429,7 @@ hash depends on the field, so `1/x` over QQ and over AA are equal and yet two di
 | `GF(2)['x'].fraction_field()(3) + QuadraticField(2)(3)` | `0` | `TypeError: unsupported operand parent(s) for +: ...` |
 | `GF(2)['x'].fraction_field()(3) == QuadraticField(2)(3)` | `True` | `False` |
 | `1/x + w` for `w = QuadraticField(2, 'w').gen()` and `x` in Frac(QQ[x]) | `TypeError: unsupported operand parent(s) for +: ...` | `(w*x + 1)/x` |
+| `1/x + v` for `v` in an extension of `K = QuadraticField(2, 'w')` and `x` in Frac(K[x]) | `TypeError: unsupported operand parent(s) for +: ...` | `(v*x + 1)/x` |
 | `QQ['x'].quotient(x^2 + 1, 't').gen() * RR(3/2)` | `AttributeError: 'sage.rings.real_mpfr.RealNumber' object has no attribute 'divides'` | `TypeError: unsupported operand parent(s) for *: ...` |
 | `AA(1/3)*x/x == RR(1/3)` for `x = AA['x'].gen()` | `False` | `True` |
 | `w*x/x == RR(2).sqrt()` for `w = QuadraticField(2, 'w').gen()`, `x` over its field | `False` | `True` |

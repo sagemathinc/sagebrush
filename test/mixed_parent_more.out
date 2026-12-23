@@ -769,12 +769,6 @@ K * w/x: (w*x + w)/(x^2 + 2*x) [FK]
 w/x * K: (w*x + w)/(x^2 + 2*x) [FK]
 K == w/x: False [True]
 w/x == K: False [True]
-K + v: TypeError
-v + K: TypeError
-K - v: TypeError
-v - K: TypeError
-K * v: TypeError
-v * K: TypeError
 K == v: False [True]
 v == K: False [True]
 K + L x: (x^2 + 3*x + 1)/(x + 2) [FL]
@@ -841,12 +835,6 @@ wK * w/x: (2*x + w)/(x^2 + 2*x) [FK]
 w/x * wK: (2*x + w)/(x^2 + 2*x) [FK]
 wK == w/x: False [True]
 w/x == wK: False [True]
-wK + v: TypeError
-v + wK: TypeError
-wK - v: TypeError
-v - wK: TypeError
-wK * v: TypeError
-v * wK: TypeError
 wK == v: False [True]
 v == wK: False [True]
 wK + L x: (x^2 + (w + 2)*x + 1)/(x + 2) [FL]

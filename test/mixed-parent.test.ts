@@ -108,20 +108,23 @@ for b in [RDF(3), float(3), CC(3), NumberField(x^2 - 2, 'w').gen(), RDF['x'].gen
             print("refused" if "together is not available in sagebrush yet" in str(e) else e)
 X = QQ['x'].fraction_field().gen(); w = QuadraticField(2, 'w').gen()
 print(1/X + w, w - 1/X, w * X, X + w == X, (1/X + w).parent())
+K2 = w.parent(); Y = K2['x'].fraction_field().gen(); L.<v> = K2.extension(polygen(K2, 'y')^2 - 3); FL = L['x'].fraction_field(); a = (w*Y + 1)/(Y + 2)
+print(1/Y + v, [a + v == FL(a) + FL(v), v - a == FL(v) - FL(a), a * v == FL(a) * FL(v)], parent(a + v) is FL, v * a == a * v)
 print([F2(1) == 1/2, 1/2 == F2(1), F2(1) != 1/2, F5(1) == 1/5, F2(3) == K(3), K(3) == F2(3)])
 `);
     const out = sage(file);
-    const refused = out.slice(0, -17);
+    const refused = out.slice(0, -18);
     assert.equal(refused.length, 4 * 11 * 4 * 2);
     const fields = ["Real Field with 53 bits of precision", "Real Double Field", "Real Field with 100 bits of precision", "Real Field with 24 bits of precision", "Complex Field with 53 bits of precision",
       "Complex Double Field", "Complex Field with 100 bits of precision", "Real Double Field", "Complex Double Field", "Real Field with 53 bits of precision", "Complex Field with 53 bits of precision"];
     refused.forEach((line, i) =>
       assert.equal(line, `the fraction field of Univariate Polynomial Ring in x over ${fields[Math.floor(i / 8) % fields.length]} is not available in sagebrush yet`));
     const zero = "ZeroDivisionError: fraction field element division by zero";
-    assert.deepEqual(out.slice(-17), [zero, zero, zero,
+    assert.deepEqual(out.slice(-18), [zero, zero, zero,
       "TypeError: unsupported operand parent(s) for *: 'Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1' and 'Real Field with 53 bits of precision'",
       "TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 2 (using GF2X)' and 'Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?'",
-      ...Array(10).fill("refused"), "(w*x + 1)/x (w*x - 1)/x w*x False Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?", "[False, False, True, False, False, False]"]);
+      ...Array(10).fill("refused"), "(w*x + 1)/x (w*x - 1)/x w*x False Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?",
+      "(v*x + 1)/x [True, True, True] True True", "[False, False, True, False, False, False]"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

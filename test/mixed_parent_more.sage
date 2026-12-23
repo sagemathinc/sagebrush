@@ -92,4 +92,5 @@ xK=PolynomialRing(K,'x').gen(); xL=PolynomialRing(L,'x').gen(); FK=parent(1/xK);
 for na,a in [("L", (xL+1)/(xL+2)), ("vL", (v*xL+1)/(xL+2)), ("K", (xK+1)/(xK+2)), ("wK", (w*xK+1)/(xK+2))]:
     for nc,c in [("w", w), ("K x", xK), ("w x", w*xK), ("1/x", 1/xK), ("w/x", w/xK), ("v", v), ("L x", xL), ("v x", v*xL), ("v/x", v/xL)]:
         for o,g in [("+", lambda a,b: a+b), ("-", lambda a,b: a-b), ("*", lambda a,b: a*b), ("==", lambda a,b: a==b)]:
+            if nc == "v" and na in ("K", "wK") and o != "==": continue  # (computed here, a TypeError in Sage: design/sage-deviations.md)
             shown("%s %s %s"%(na,o,nc), lambda: g(a,c)); shown("%s %s %s"%(nc,o,na), lambda: g(c,a))
