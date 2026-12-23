@@ -145,9 +145,30 @@ export class Machine extends CoreMachine {
     // (a counter the renderer numbers itself: its value here is stale, so \arabic of it is left for the renderer, said)
     // (and a counter reset within one of them, \newcounter{ex}[enumi]: the renderer's resets never reach it here)
     this.rendererCounts = (name) => (RENDER_OWNED.has(name) && !SECTIONS.has(name)) || this.resetByRenderer(name);
+    // (the same by register: \the of an alias or of \count n reaches the register, not the name)
+    this.rendererReg = (n) => { for (const c of RENDER_OWNED) if (!SECTIONS.has(c) && this.counterReg(c) === n) return true; return false; };
     this.ev = []; this.nev = 0; this.deadline = Date.now() + TIME_LIMIT_MS; this.posFrontier = -1;
     this.installDemoPrimitives();
   }
+  // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
+  // nested table group; ordinary documents and ungrouped row commands emit no additional events.
+  columnCounter(n) {
+    if (!this.ev || this.groups.length < 3 || !this.getS("ccreg:" + n)) return;
+    let braces = 0;
+    for (let k = this.groups.length - 1; k >= 0; k--) {
+      const g = this.groups[k];
+      if (g.kind === "brace") braces++;
+      if (/^tabular(?:\*|x)?$/.test(g.env || "")) {
+        if (braces >= 2) {
+          const at = this.groups[this.groups.length - 1], seen = (this.columnCounterGroups ??= new WeakSet());
+          if (!seen.has(at)) { seen.add(at); this.mark({ k: "colcounter" }); }
+        }
+        return;
+      }
+    }
+  }
+  regGet(n) { this.columnCounter(n); return super.regGet(n); }
+  regSet(n, v, global) { this.columnCounter(n); return super.regSet(n, v, global); }
   emit(t) { if (++this.nev > MAX_EVENTS) throw new BoundError("E-BOUND-OUTPUT", "events"); this.ev.push(t); super.emit(t); }
   // (a package or class loaded: its registered commands defined, each only where the document has no meaning of its own
   //  for the name; the load kept in the state ("ld:pkg:x", "ld:cls:x") for loaded())
@@ -795,7 +816,10 @@ export class Machine extends CoreMachine {
         // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
         //  \ref follow), still in the contents)
         const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
-        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0) this.stepCounterRef(ctr);
+        // (a heading past secnumdepth isn't numbered and its counter isn't stepped, as LaTeX's \@sect: \the\c@section
+        //  after an unnumbered \section is still 0)
+        const lvl = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 }[nm], dr = this.counterReg("secnumdepth");
+        if (ctr && !star && !nonum && this.counterReg(ctr) >= 0 && (lvl === undefined || lvl <= (dr >= 0 ? this.regGet(dr) : 3))) this.stepCounterRef(ctr);
         // (the short form, \section[short]{..}, as written: beamer's headlines show it)
         this.mark({ k: "sec", cmd: nm, star, short: o ? this.toks2str(o) : null, ...(nonum ? { nonum } : {}) });
         this.pushList(arg.concat([this.csTok("sb@eot")]));
