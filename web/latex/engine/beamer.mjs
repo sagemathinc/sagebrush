@@ -67,7 +67,7 @@ export function install(proto, CMDS, deps) {
       // (the frame a group: a \setbeamercolor in it is its own; its furniture drawn in the colours at its end)
       const bctx = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, so ? { size: "sz-Large", b: true } : {}) });
       this.walk(body, bctx, flow);
-      this.bfr[n - 1].col = bctx.bcol;
+      this.bfr[n - 1].col = bctx.bcol; this.bfr[n - 1].f = this.fields();
       const steps = Math.min(OV_STEPS_MAX, Math.max(1, this.ov.max));
       this.ov = saved;
       b.attrs += ' data-steps="' + steps + '"';
@@ -84,6 +84,8 @@ export function install(proto, CMDS, deps) {
       if (so) { bg = nt?.fg; fg = nt?.bg; }
       return flow.open("section", ' class="slide' + (this.bmetro ? " th-metro" : "") + cls + '" data-frame="' + n + '" id="frame-' + n + '" style="' + slideStyle(this.clsOpt) + (bg ? ";background:" + bg : "") + (fg ? ";color:" + fg : "") + '"', "\u0001Bs" + n + "\u0002\u0001Bh" + n + "\u0002" + head + "\u0001Bp" + n + "\u0002");
     },
+    // (a frame's furniture prints the fields as they are when its slide is done)
+    fields() { return Object.fromEntries(["title", "author", "institute", "date"].map((k) => [k, this.bshort?.[k] ?? this.meta[k] ?? ""])); },
     // \maketitle outside a frame: a frame of its own, the title page (beamer's user guide); under metropolis not counted
     // and without furniture, as its title page is drawn
     titleFrame(flow, ctx) {
@@ -94,7 +96,7 @@ export function install(proto, CMDS, deps) {
       const b = this.slideOpen(flow, n, " titlesl" + (side ? " sbar" : ""), "", ctx.bcol); b.attrs += ' data-steps="1"';
       b.tail = "\u0001Bf" + n + "\u0002";
       const inner = flow.open("div", ' class="slide-body"');
-      this.titleSeen = true; flow.block("\u0001TITLE\u0002");
+      this.titleSeen = true; flow.block(this.titleMark()); this.bfr[n - 1].f = this.fields();
       flow.close(inner); flow.close(b);
     },
     // (metropolis' title page: a rule between the title and the author, the progress bar's colour)
@@ -232,7 +234,7 @@ export function install(proto, CMDS, deps) {
       const z = this.bz === undefined ? (this.bz = this.furnBudget()) : this.bz, S = this.bsec ?? [], cur = S[fr.s];
       // (in the short form: names and fields as their text, cut to z characters)
       const cut = (h) => { if (!z) return h; const t = h.replace(/<[^>]*>/g, "").replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[e]); return t.length > z ? esc(t.slice(0, z - 1) + "\u2026") : h; };
-      const sh = (k) => { const h = this.bshort?.[k] ?? this.meta[k] ?? "", c = cut(h); if (c === h) used.add(k); return c; }, now = cut(cur?.subs[fr.u] ?? "");
+      const sh = (k) => { const h = (fr.f ?? this.fields())[k], c = cut(h); if (c === h) used.add(k); return c; }, now = cut(cur?.subs[fr.u] ?? "");
       const span = (t, on) => "<span" + (on ? ' class="cur"' : "") + ">" + t + "</span>", cells = (...c) => c.map((x) => "<div>" + x + "</div>").join("");
       // (the names spaced, not only apart: a reader, a copy, the page's text read them as words; in the short form, the
       //  frame's own section and subsection only)
@@ -253,7 +255,7 @@ export function install(proto, CMDS, deps) {
     furnBudget() {
       const S = this.bsec ?? [], frames = this.bfr.length;
       const per = 400 + S.reduce((t, x) => t + x.t.length + 32 + x.subs.reduce((u, y) => u + y.length + 32, 0), 0)
-        + ["title", "author", "institute", "date"].reduce((t, k) => t + String(this.bshort?.[k] ?? this.meta[k] ?? "").length, 0);
+        + this.bfr.reduce((m, fr) => Math.max(m, Object.values(fr.f ?? {}).reduce((t, x) => t + String(x).length, 0)), 0);
       if (fitsFurniture(per, frames)) return null;
       this.problems.push({ kind: "furniture", name: "the theme's headline, footline and sidebar shortened to each frame's own section (" + frames + " frames, " + S.length + " sections)", at: -1 });
       return 80;
@@ -378,6 +380,7 @@ export function install(proto, CMDS, deps) {
       if (this.cls !== "beamer") return core.call(this, nodes, i, ctx, flow);
       const [o, j] = this.opt(nodes, i);
       if (o) [(this.bshort ??= {})[k], (this.bshortSage ??= {})[k]] = this.captured(() => this.inline(o, ctx));
+      else { delete this.bshort?.[k]; delete this.bshortSage?.[k]; }
       return core.call(this, nodes, j, ctx, flow);
     };
   }

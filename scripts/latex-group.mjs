@@ -207,7 +207,8 @@ export const LATEX_LAZY_CAPS = {
   //  Dec 19, theorem and proof blocks with overlays (13,335 / 5,548 measured, + 64 each)
   // Dec 20, theorem templates, overlay normalization and labels; one step per relative specification (14,508 / 6,038
   //  measured, + 64 each)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 14572, gzip: 6102 },
+  //  14,793 / 6,188: Dec 23, each frame's title page and footer with the date of its own place (14,729 / 6,124 measured + 64)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 14793, gzip: 6188 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
   //  tikzpicture (Dec 18 2026: moved out of the worker, whose bundle shrank by the same, 253,263 / 86,239 -> 203,381 /
   //  67,898; 50,855 / 19,320 measured + 64; lazy: a document without pictures never pays for it)

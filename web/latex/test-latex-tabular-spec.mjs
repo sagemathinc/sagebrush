@@ -209,6 +209,9 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   e.update(stateful, {});
   const markers = () => e.prev.units.flatMap((u) => u.ev || []).filter((x) => x.k === "colcounter");
   check(markers().length === 1, "one expansion marker for a counter-dependent template group", markers());
+  // (a counter only read there marks it too: the machine's one regGet does this and the date registers)
+  e.update(stateful.replace("\\stepcounter{r}\\arabic{r}", "\\arabic{r}"), {});
+  check(markers().length === 1, "one expansion marker for a template group that only reads a counter", markers());
   const plain = "\\newcounter{r}\\begin{document}{\\stepcounter{r}\\arabic{r}}\\begin{tabular}{>{\\bfseries}l}A\\\\B\\end{tabular}\\end{document}";
   const r = e.update(plain, {});
   check(!markers().length && !r.problems.length && !/not rendered/.test(r.chunks.join("")), "ordinary counter calls emit no table markers; an edited template clears the decline", [markers(), r.problems]);
