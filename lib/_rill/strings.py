@@ -19,7 +19,7 @@ import math
 import re
 
 from . import fmt, mem
-from .eval import NotSupported, RError
+from .eval import PLAIN, NotSupported, RError
 from .values import MISSING, NULL, RVector, cplx_na, has_class
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
@@ -910,12 +910,6 @@ def _scipen(v, sess, call):
     return int(e), True
 
 
-# the call R names in format()'s errors and warnings: format.default's call to prettyNum, whose deparse R cuts after
-# its first line (R 4.5.3: "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : ", then
-# "Calls: format -> format.default -> prettyNum"); only that line is ever shown
-_FORMAT_CALL = []
-
-
 def format_(sess, call, args):
     x = _arg(args, "x")
     if has_class(x, "Date"):
@@ -929,9 +923,6 @@ def format_(sess, call, args):
     if has_class(_arg(args, "x"), "difftime"):
         from .dates import format_duration
         return format_duration(sess, call, args)
-    if not _FORMAT_CALL:
-        from .parse import parse
-        _FORMAT_CALL.append(parse("prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L, na.encode)))")[0])
     # (strings are formatted in format.default itself, which R's errors then name: R 4.5.3, format("abc", width =
     # NA) is "Error in format.default("abc", width = NA)", with "Calls: format -> format.default")
     x = _arg(args, "x")
@@ -939,7 +930,7 @@ def format_(sess, call, args):
         from .values import Lang, sym
         where, frames = Lang(sym("format.default"), call.args), ("format", "format.default")
     else:
-        where, frames = _FORMAT_CALL[0], ("format", "format.default", "prettyNum")
+        where, frames = PLAIN, ("format", "format.default", "prettyNum")
     try:
         return _format(sess, where, args)
     except RError as e:

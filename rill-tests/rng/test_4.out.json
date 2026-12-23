@@ -39,7 +39,7 @@
   {
    "id": "error-size-nan-via-sample",
    "status": 1,
-   "stderr": "Error in sample.int(length(x), size, replace, prob) : \n  vector size cannot be NA/NaN\nCalls: sample -> sample.int\nExecution halted\n",
+   "stderr": "Error: vector size cannot be NA/NaN\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -51,25 +51,25 @@
   {
    "id": "error-replace-string-large",
    "status": 1,
-   "stderr": "Error in !replace : invalid argument type\nCalls: sample.int\nExecution halted\n",
+   "stderr": "Error: invalid argument type\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "error-replace-string-large-via-sample",
    "status": 1,
-   "stderr": "Error in !replace : invalid argument type\nCalls: sample -> sample.int\nExecution halted\n",
+   "stderr": "Error: invalid argument type\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "error-replace-length-large",
    "status": 1,
-   "stderr": "Error in n > 1e+07 && !replace : 'length = 2' in coercion to 'logical(1)'\nCalls: sample.int\nExecution halted\n",
+   "stderr": "Error: 'length = 2' in coercion to 'logical(1)'\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "error-size-length-large",
    "status": 1,
-   "stderr": "Error in n > 1e+07 && !replace && is.null(prob) && size <= n/2 : \n  'length = 2' in coercion to 'logical(1)'\nCalls: sample -> sample.int\nExecution halted\n",
+   "stderr": "Error: 'length = 2' in coercion to 'logical(1)'\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -117,7 +117,7 @@
   {
    "id": "error-large-population-complex-size",
    "status": 1,
-   "stderr": "Error in size <= n/2 : invalid comparison with complex values\nCalls: sample -> sample.int\nExecution halted\n",
+   "stderr": "Error: invalid comparison with complex values\nExecution halted\n",
    "stdout": ""
   }
  ],

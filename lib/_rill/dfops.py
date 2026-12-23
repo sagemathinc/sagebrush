@@ -78,6 +78,13 @@ def renewed(df, cols, names, rn):
     return RList(cols, attrs)
 
 
+def picked(df, at):
+    """df[at], at column positions from 0."""
+    index = RVector("integer", [i + 1 for i in at])
+    with _pick_reservation(df, nrow_of(df), len(at), (len(at), "integer")):
+        return _pick(df, MISSING, index, False, Lang(sym("["), [(None, sym("x")), (None, sym("ind"))]))
+
+
 def _columns(df):
     """df's columns as a plain list under their names, what lapply() and unlist() take."""
     return RList(df.data, {"names": df.attrs["names"]})
@@ -434,7 +441,7 @@ def _factor_compared(sess, name, a, b, n):
 def _operator(sess, name, f, e, args):
     first = next(v for _, v in args if _frame(v))
     nr, nc = nrow_of(first), len(first.data)
-    if len(first.attrs["class"].data) != 1 and (name in ARITHMETIC or _own_rows(first)):
+    if len(first.attrs["class"].data) != 1 and _own_rows(first):
         raise NotSupported("an operator on this kind of data frame")
     with mem.reserve(2 * nr * nc, "character", (nr + nc, "character")), _plainly(sess):
         call = Lang(sym(name), [(None, sym("x")), (None, sym("y"))][:len(args)])
@@ -463,7 +470,7 @@ def _not(sess, name, f, e, args):
 
 def math_(sess, name, f, e, args):
     df, more = args[0][1], args[1:]
-    if not _frame(df) or len(df.attrs["class"].data) != 1:
+    if not _frame(df):
         raise NotSupported("%s() of this kind of data frame" % name)
     bad = [nm for nm, c in zip(_names(df), df.data) if c.type not in _NUMBERS or is_factor(c) or _is_time_column(c)]
     if bad:
@@ -471,7 +478,10 @@ def math_(sess, name, f, e, args):
     with mem.reserve(nrow_of(df) * len(df.data), "double"), _plainly(sess):
         call = Lang(sym(name), [(None, sym("x"))] + [(None, sym("y"))] * len(more))
         out = [f(sess, call, [(args[0][0], RVector(c.type, c.data))] + more) for c in df.data]
-        return _like(df, [RVector(c.type, c.data) for c in out])
+        out = _like(df, [RVector(c.type, c.data) for c in out])
+        # (a tibble stays one: sqrt(tibble(a = 4)); an operator gives a plain data frame, R 4.5.3 with tibble 3.3)
+        out.attrs["class"] = df.attrs["class"]
+        return out
 
 
 # ---------------------------------------------------------------- as.data.frame()
@@ -583,16 +593,16 @@ def expand_grid(sess, call, args):
             keep = _flag(v, "expand.grid(KEEP.OUT.ATTRS =)")
         else:
             items.append((k, v))
-    if len(items) == 1 and isinstance(items[0][1], RList):
+    if len(items) == 1 and isinstance(items[0][1], RList) and not is_df(items[0][1]):
         v = items[0][1]
         tags = v.attrs["names"].data if v.attrs and "names" in v.attrs else [None] * len(v.data)
         items = list(zip(tags, v.data))
     if not items:
-        raise NotSupported("expand.grid() without values")
+        return make_df([], [], _auto_rows(0))
     total = 1
     for _, v in items:
-        if not isinstance(v, RVector) or v.type not in _NUMBERS + ("character",) or not v.data or \
-                (v.attrs and not is_factor(v)):
+        if not isinstance(v, RVector) or v.type not in _NUMBERS + ("character",) or \
+                (v.attrs and set(v.attrs) != {"names"} and not is_factor(v) and not has_class(v, "Date")):
             raise NotSupported("expand.grid() of this kind of value")
         total *= len(v.data)
     names = [k or "Var%d" % (i + 1) for i, (k, _) in enumerate(items)]
@@ -601,6 +611,8 @@ def expand_grid(sess, call, args):
         for _, v in items:
             size = len(v.data)
             at = [i // step % size for i in range(total)]
+            if v.attrs and "names" in v.attrs:
+                v = RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"} or None)
             if strings and v.type == "character":
                 levels = list(dict.fromkeys(e for e in v.data if e is not None))
                 code = {s: j + 1 for j, s in enumerate(levels)}
@@ -611,12 +623,22 @@ def expand_grid(sess, call, args):
         if keep:
             shown = []
             for nm, (_, v) in zip(names, items):
-                text = labels_of(v) if is_factor(v) else v.data if v.type == "character" else fmt.format_elements(
-                    v, False, _opts(sess))
+                if not total:
+                    shown.append(NULL)
+                    continue
+                if is_factor(v) or v.type == "character":
+                    text = labels_of(v) if is_factor(v) else v.data
+                else:
+                    # (numbers to a common width, R 4.5.3: "a= 1.5", "a=10.0"; logicals and dates as they are)
+                    text = _cells(v, _opts(sess))
+                    wide = max(len(t) for t in text) if v.type in ("integer", "double") and not has_class(v, "Date") else 0
+                    text = [t.rjust(wide) for t in text]
                 shown.append(RVector("character", ["%s=%s" % (nm, "NA" if s is None else s) for s in text]))
-            tags = RVector("character", list(names))
+            tags = [k or "" for k, _ in items]
             out.attrs["out.attrs"] = RList(
-                [RVector("integer", [len(v.data) for _, v in items], {"names": tags}), RList(shown, {"names": tags})],
+                [RVector("integer", [len(v.data) for _, v in items],
+                         {"names": RVector("character", tags)} if any(tags) else None),
+                 RList(shown, {"names": RVector("character", list(names))})],
                 {"names": RVector("character", ["dim", "dimnames"])})
         return out
 
@@ -719,6 +741,9 @@ def unstack(sess, call, args):
         with _plainly(sess):
             ind = factor(sess, Lang(sym("factor"), [(None, sym("x"))]), [("x", RVector(ind.type, ind.data))])
     levels = list(levels_of(ind))
+    if _is_time_column(values):
+        # (the columns are the dates' numbers, R 4.5.3)
+        values = RVector(values.type, values.data)
     if values.attrs and set(values.attrs) != {"names"} or None in levels or not n:
         raise NotSupported("unstack() of this data frame")
     with mem.reserve(n, values.type, (len(levels), "list")):
@@ -780,10 +805,29 @@ def _index(sess, name, f, e, args):
     if not isinstance(m, RVector) or not (m.attrs and "dim" in m.attrs and len(m.attrs["dim"].data) == 2) or \
             args[1][0] is not None or set(m.attrs) - {"dim", "dimnames"} or m.type not in _NUMBERS + ("character",):
         raise NotSupported("selecting columns with this index")
-    index = RVector(m.type, m.data, None if m.type == "logical" else {"dim": m.attrs["dim"]})
-    with mem.reserve(nrow_of(df) * len(df.data), "character"), _plainly(sess):
-        call = Lang(sym("["), [(None, sym("x")), (None, sym("i"))])
-        return f(sess, call, [(None, as_matrix(sess, df)), (None, index)])
+    nr, nc = nrow_of(df), len(df.data)
+    with mem.reserve(nr * nc, "character", (max(nr * nc, len(m.data)), "integer")), _plainly(sess):
+        x = as_matrix(sess, df)
+        if m.type == "logical":
+            k = len(m.data)
+            if not k or k > nr * nc:
+                raise NotSupported("selecting from a data frame with a mask of this size")
+            at = [None if m.data[i % k] is None else i for i in range(nr * nc) if m.data[i % k] is not False]
+        elif m.type in ("integer", "double") and m.attrs["dim"].data[1] == 2:
+            half = len(m.data) // 2
+            at = []
+            for i, j in zip(m.data[:half], m.data[half:]):
+                if i is None or j is None:
+                    at.append(None)
+                    continue
+                if not (i >= 1 and j >= 1):
+                    raise NotSupported("selecting from a data frame with this matrix")
+                if int(i) > nr or int(j) > nc:
+                    raise error("subscript out of bounds")
+                at.append((int(j) - 1) * nr + int(i) - 1)
+        else:
+            raise NotSupported("selecting from a data frame with this matrix")
+        return RVector(x.type, [None if i is None else x.data[i] for i in at])
 
 
 def _need_numbers(message):
@@ -793,16 +837,23 @@ def _need_numbers(message):
 
 
 def _mean(sess, name, f, e, args):
-    return f(sess, e, [(args[0][0], RList([], {"names": RVector("character", [])}))] + args[1:])
+    return f(sess, e, [(args[0][0], RList([]))] + args[1:])
 
 
 def _var(sess, name, f, e, args):
     """var(x) of a data frame of numbers: the covariances of its columns."""
     df = args[0][1]
-    if len(args) != 1 or any(c.type not in _NUMBERS or is_factor(c) or _is_time_column(c) for c in df.data):
-        raise NotSupported("var() of a data frame with these arguments")
+    if any(c.type not in _NUMBERS or is_factor(c) or _is_time_column(c) for c in df.data) or not df.data:
+        raise NotSupported("var() of a data frame with these columns")
     with _plainly(sess):
-        return sess.builtins["cov"](sess, Lang(sym("cov"), [(None, sym("x"))]), [("x", as_matrix(sess, df))])
+        return f(sess, Lang(sym("var"), [(None, sym("x"))]), [("x", as_matrix(sess, df))] + args[1:])
+
+
+def _sd(sess, name, f, e, args):
+    df = args[0][1]
+    if nrow_of(df) < 2 or not df.data:
+        raise NotSupported("sd() of this kind of data frame")
+    raise error("'list' object cannot be coerced to type 'double'")
 
 
 def _head(sess, name, f, e, args):
@@ -822,7 +873,7 @@ def _head(sess, name, f, e, args):
 
 
 _HANDLERS = {"t": _on_matrix, "cor": _on_matrix, "cov": _on_matrix, "is.na": _is_na, "duplicated": _duplicated,
-             "unique": _unique, "[": _index, "mean": _mean, "var": _var,
+             "unique": _unique, "[": _index, "mean": _mean, "var": _var, "sd": _sd,
              "median": _need_numbers("need numeric data"), "as.list": _on_list, "unlist": _on_list, "!": _not, "head": _head, "tail": _head}
 _HANDLERS.update((k, _operator) for k in ARITHMETIC | COMPARISONS)
 _HANDLERS.update((k, math_) for k in MATH)

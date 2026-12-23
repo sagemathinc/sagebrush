@@ -6,8 +6,8 @@
 // Names in the .zip: the notebook's folder is the .zip's root when every checked file is inside it (a helper imported
 // as _code/helpers.py lands there, and the notebook runs where it is unpacked); else every file has its workspace path.
 // The selection, the notebook's bytes and its path are taken at the click, the path looked up then and the notebook
-// checked after it (a rename or a switch before the click can't leave a stale path: astra's DEP2B-OPEN-ID-1,
-// daybreak3's A->B->A); the notebook is checked again before every read, and each file's read refuses one that is no
+// checked after it (a rename or a switch before the click can't leave a stale path: the correctness review's DEP2B-OPEN-ID-1,
+// the hardening review's A->B->A); the notebook is checked again before every read, and each file's read refuses one that is no
 // longer the file listed (its fid).  Closing the dialog, or a switch of notebooks, stops the download.
 import { createPicker, type PickerHost } from "./picker";
 
@@ -77,7 +77,7 @@ export function createDownloadDialog(h: DownloadDialogHost) {
       const nameOf = (p: string) => p.slice(inside ? folder.length : 1);
       // (before and after every read: the notebook it was opened for, still, never another's files with this one's; and
       // the dialog still open.  close() clears `open` at once but only queues its "close" event, so a read that ends
-      // between the two stops the download itself: nothing is handed over once the dialog is closed (grader, web-export))
+      // between the two stops the download itself: nothing is handed over once the dialog is closed (the test review, web-export))
       const still = () => {
         if (h.notebookId() !== nbId) throw new Error("the notebook changed");
         if (!d.open) {

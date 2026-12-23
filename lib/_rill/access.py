@@ -14,8 +14,8 @@ import math
 import re
 
 from . import mem
-from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym
+from .eval import PLAIN, NotSupported, RError
+from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -144,6 +144,7 @@ def index(sess, call, args):
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
+    x = unmatched(x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
@@ -172,16 +173,13 @@ def index(sess, call, args):
 
 
 # R's `[.factor` (R 4.5.3, checked as a black box), step by step: its arguments are matched (drop = once, x = would
-# name the factor itself); NextMethod picks the codes (`[.default`'s errors); the class is put back (codes that aren't
-# integers are an invalid object); `if (drop)` is evaluated; then factor() remakes the levels (codes past them are a
-# malformed factor).  Each error has R's call and its "Calls:" frames.
-_IF_DROP = "if (drop) factor(y, exclude = if (anyNA(levels(x))) NULL else NA) else y"
+# name the factor itself); the codes are picked (`[.default`'s errors); codes that aren't integers are an invalid
+# object; drop is read; then the levels are remade (codes past them are a malformed factor).
 
 
 def _index_factor(sess, call, args):
     from .eval import _condition
     from .factors import make
-    from .parse import parse
     from .values import Lang, sym
     x = args[0][1]
     rest = args[1:]
@@ -202,11 +200,10 @@ def _index_factor(sess, call, args):
         raise err
     i = subs[0] if subs else MISSING
     # (drop's condition is read now, so its reservation can be taken first, but its error raised in R's order)
-    if_drop = parse(_IF_DROP)[0]
     drop, drop_err = False, None
     if drops and drops[0] is not MISSING:
         try:
-            drop = _condition(drops[0], if_drop)
+            drop = _condition(drops[0], PLAIN)
         except RError as e:
             drop_err = e
     levels = x.attrs["levels"].data
@@ -229,7 +226,7 @@ def _index_factor(sess, call, args):
                     err.frames = ["[", "[.factor", "NextMethod"]
                 raise
         if x.type != "integer":
-            err = RError('adding class "factor" to an invalid object', parse("class(y) <- oldClass(x)")[0])
+            err = RError('adding class "factor" to an invalid object', PLAIN)
             err.frames = ["[", "[.factor"]
             raise err
         if drop_err is not None:
@@ -243,7 +240,7 @@ def _index_factor(sess, call, args):
             return make(picked.data, list(levels), ordered, picked_names)
         codes = picked.data
         if any(c is not None and not 1 <= c <= len(levels) for c in codes):
-            err = RError("malformed factor", parse("as.character.factor(x)")[0])
+            err = RError("malformed factor", PLAIN)
             err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
             raise err
         # (only the levels the elements use, in level order; NA stays NA)
@@ -497,15 +494,14 @@ def dollar(sess, call, args):
 
 # ---------------------------------------------------------------- constructors
 
-def _length_arg(v, call):
-    """A constructor's length: one number (a string is read as one), at least 0 (R 4.5.3)."""
-    if isinstance(v, RVector) and len(v.data) == 1 and v.type in ("integer", "double", "character"):
+def _length_arg(sess, v, call):
+    """A constructor's length: one number, at least 0, a fraction truncated; any other is R's error (rare.py)."""
+    if type(v) is RVector and len(v.data) == 1 and (v.type == "integer" or v.type == "double"):
         e = v.data[0]
-        if v.type == "character":
-            e = _parse_number(e)
-        if e is not None and e == e and not math.isinf(e) and e > -1:
-            return int(e)  # (truncated toward zero: numeric(-0.5) is numeric(0), R 4.5.3)
-    raise RError("invalid 'length' argument", call)
+        if e is not None and -1 < e <= 4503599627370496:
+            return int(e)
+    from .rare import length_arg
+    return length_arg(sess, v, call)
 
 
 ZERO = {"logical": False, "integer": 0, "double": 0.0, "complex": complex(0.0, 0.0), "character": ""}
@@ -514,42 +510,10 @@ ZERO = {"logical": False, "integer": 0, "double": 0.0, "complex": complex(0.0, 0
 def _constructor(rtype):
     def make(sess, call, args):
         v = _arg(args, "length", None)
-        n = 0 if v is None else _length_arg(v, call)
+        n = 0 if v is None else _length_arg(sess, v, call)
         with mem.reserve(n, rtype):
             return RVector(rtype, [ZERO[rtype]] * n)
     return make
-
-
-def complex_(sess, call, args):
-    out_len = _arg(args, "length.out", None)
-    n0 = 0 if out_len is None else _length_arg(out_len, call)
-    polar = _arg(args, "modulus", None) is not None or _arg(args, "argument", None) is not None
-    pairs = (("modulus", 1.0), ("argument", 0.0)) if polar else (("real", 0.0), ("imaginary", 0.0))
-    given = [_arg(args, formal, None) for formal, _ in pairs]
-    for v in given:
-        if v is not None and (not isinstance(v, RVector) or v.type in ("character", "complex")):
-            raise NotSupported("complex() with character or complex parts")
-    n = max([n0] + [len(v.data) for v in given if v is not None])
-    # (the result and both parts as doubles: the whole peak, before either part is converted: §8.5)
-    with mem.reserve(n, "complex", (n, "double"), (n, "double")):
-        parts = [[default] if v is None or not v.data else _doubles(v) for v, (_, default) in zip(given, pairs)]
-        out = []
-        for k in range(n):
-            a, b = parts[0][k % len(parts[0])], parts[1][k % len(parts[1])]
-            if (a is None and b is None) or (polar and (a is None or b is None)):
-                out.append(None)
-            elif a is None or b is None:
-                # (one part missing is kept: R 4.5.3, Im(complex(real = NA, imaginary = 1)) is 1)
-                out.append(cplx_of(a, b))
-            elif polar:
-                out.append(complex(a * math.cos(b), a * math.sin(b)))
-            else:
-                out.append(complex(a, b))
-        return RVector("complex", out)
-
-
-def _doubles(v):
-    return [None if e is None else float(e) for e in v.data]
 
 
 # ---------------------------------------------------------------- coercions
@@ -724,8 +688,7 @@ def _coercion(to):
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
             from .dates import text_of
-            method = Lang(sym("as.character.POSIXt"), [(None, Lang(sym("as.POSIXlt"), [(None, sym("x"))])),
-                                                       (None, sym("..."))])
+            method = PLAIN
             _date_digits_once(args[1:], method)
             if any(name == "format" for name, _ in args[1:]):
                 # (a format argument, whatever its value and even NULL, is ignored with a warning; a partial name

@@ -53,7 +53,7 @@ import fractions
 import math
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, method_call
 from .values import NULL, RList, RVector, cplx_of, cplx_parts
 
 INT_MAX = 2147483647
@@ -694,14 +694,6 @@ def max_(sess, call, args):
 
 # ---------------------------------------------------------------- mean
 
-def _method_call(call):
-    """mean.default's call, with the arguments as mean's call was written (R 4.5.3: f <- function(...) mean(...);
-    f("a") warns in mean.default(...))"""
-    from .values import Lang, ShownCall, sym
-    shown = call.shown if isinstance(call, ShownCall) and call.shown is not None else call
-    return Lang(sym("mean.default"), shown.args)
-
-
 def mean(sess, call, args):
     x = None
     trim, na_rm = 0.0, False
@@ -728,7 +720,7 @@ def mean(sess, call, args):
     # trim = NA) is NA with the warning)
     if not isinstance(x, RVector) or x.type == "character" or (is_factor(x) and x.type == "integer"):
         if x is NULL or isinstance(x, RVector):
-            sess.warn("argument is not numeric or logical: returning NA", _method_call(call))
+            sess.warn("argument is not numeric or logical: returning NA", method_call(call, "mean.default"))
             return RVector("double", [None])
         raise NotSupported("mean() of this kind of value")
     if not isinstance(trim, float):

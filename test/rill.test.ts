@@ -124,24 +124,11 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
   // (R's lines, as a black box: the frames from the innermost out while they take up at most 50 bytes, then
   // "outermost ... tail")
   for (const [source, calls] of [
-    ['with(list(x = ""), read.csv(text = x))', "with ... with.default -> eval -> eval -> read.csv -> read.table"],
-    ['with(list(), outer(1:2, 1, "rank"))', "with ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
-    ['with(list(), as.Date(1, origin = "bad"))', "with ... as.Date.numeric -> as.Date -> as.Date.character -> charToDate"],
-    ['with(list(), aggregate(data.frame(x=1), list(g=1), FUN = "nosuch"))',
-      "with ... aggregate -> aggregate.data.frame -> match.fun -> get"],
     ["with(list(x=1:3), seq(1, 2, by = -1))", "with -> with.default -> eval -> eval -> seq -> seq.default"],
     // (a builtin called through another name is that name's frame, which counts towards the 50 bytes)
-    ['r <- read.csv; with(list(), r(text=""))', "with -> with.default -> eval -> eval -> r -> read.table"],
-    ['r <- read.csv; f <- function() r(text=""); f()', "f -> r -> read.table"],
     ["s <- seq; s(1, 2, by = -1)", "s -> seq.default"],
-    ["p <- prop.table; p(table(1:4), 2)", "p -> sweep -> aperm -> array -> marginSums -> apply"],
-    ['o <- outer; o(1:2, 1, "rank")', "o -> FUN -> stopifnot"],
-    ['w <- with; w(list(), outer(1:2, 1, "rank"))', "w ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
     ["w <- with; w(list(x=1:3), seq(1, 2, by = -1))", "w -> with.default -> eval -> eval -> seq -> seq.default"],
-    ["w <- with; w(list())", "w -> with.default -> eval -> eval"],
     // (" ... " in a function's own name is no shortening)
-    ["`a ... b` <- function() prop.table(table(1:4), 2); `a ... b`()",
-      "a ... b ... prop.table -> sweep -> aperm -> array -> marginSums -> apply"],
     ['a <- function(i) if(i) a(i-1) else stop("x"); `x ... y` <- function() a(8); z <- function() `x ... y`(); z()',
       "z ... x ... y -> a -> a -> a -> a -> a -> a -> a -> a -> a"],
     // (the frames of lapply, sapply, Map and do.call, and FUN for the function lapply applies, count too: #15925,
@@ -155,6 +142,12 @@ test("a long Calls: line is shortened as R shortens it, inside with() too (#3531
     const result = rill(source, ROOT);
     assert.equal(result.status, 1, source);
     assert.match(result.stderr, new RegExp(`\nCalls: ${calls.replace(/[.()]/g, "\\$&")}\n`), source);
+  }
+  // (an error whose call is not the program's prints its message alone, without a Calls: line)
+  for (const source of ['with(list(x = ""), read.csv(text = x))', 'f <- function() read.csv(text = ""); f()']) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stderr, "Error: no lines available in input\n", source);
   }
   const lines = py(`
 import json
@@ -632,15 +625,15 @@ test("x[i] <- value keeps x's class, levels, units and dim, as R's [<- methods d
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(1, 3)] <- c(\"z\", \"b\"); f",
      "[1] <NA> b    b   \nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, c(1, 3), value = c(\"z\", \"b\")) :\n  invalid factor level, NA generated\n", 0],
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[1:2] <- c(\"z\", \"b\", \"a\")",
-     "", "Warning messages:\n1: In `[<-.factor`(`*tmp*`, 1:2, value = c(\"z\", \"b\", \"a\")) :\n  invalid factor level, NA generated\n2: In x[...] <- m :\n  number of items to replace is not a multiple of replacement length\n", 0],
+     "", "Warning messages:\n1: In `[<-.factor`(`*tmp*`, 1:2, value = c(\"z\", \"b\", \"a\")) :\n  invalid factor level, NA generated\n2: number of items to replace is not a multiple of replacement length \n", 0],
     ["d <- as.Date(c(1, 2)) - as.Date(0); d[1] <- 5; d; d[2] <- difftime(as.Date(14), as.Date(0), units = \"weeks\"); d; w <- difftime(as.Date(10), as.Date(0), units = \"weeks\"); w[2] <- 3; w",
      "Time differences in days\n[1] 5 2\nTime differences in days\n[1]  5 14\nTime differences in weeks\n[1] 1.428571 3.000000\n", "", 0],
     ["d <- as.Date(0) + table(c(\"u\", \"v\")); d[\"v\"] <- as.Date(9); d; d[3] <- as.Date(1); d",
      "           u            v \n\"1970-01-02\" \"1970-01-10\" \n           u            v              \n\"1970-01-02\" \"1970-01-10\" \"1970-01-02\" \n", "", 0],
     ["x <- as.Date(1:3); x[c(NA, 1)] <- c(1, 2)",
-     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
     ["f <- factor(c(\"a\", \"b\", \"a\")); f[c(NA, 1)] <- c(\"a\", \"b\")",
-     "", "Error in x[...] <- m : NAs are not allowed in subscripted assignments\nCalls: [<- -> [<-.factor\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
   ];
   for (const [src, stdout, stderr, status] of cases) {
     assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
@@ -667,15 +660,15 @@ test("x[i] <- value: one-way arrays by name, empty values and method diagnostics
     ["f <- factor(c(\"a\", \"b\")); f[rep(FALSE, 3)] <- character(0); typeof(f); f; f[] <- \"q\"",
      "[1] \"integer\"\n[1] a    b    <NA>\nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, , value = \"q\") :\n  invalid factor level, NA generated\n", 0],
     ["f <- factor(c(\"a\", \"b\")); f[1] <- character(0)",
-     "", "Error in x[...] <- m : replacement has length zero\nCalls: [<- -> [<-.factor\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["d <- as.Date(1:3) - as.Date(0); d[1] <- numeric(0)",
-     "", "Error in NextMethod(\"[<-\") : replacement has length zero\nCalls: [<- -> [<-.difftime -> NextMethod\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["f <- factor(c(\"a\", \"b\")); f[[1]] <- c(\"a\", \"z\")",
-     "", "Error in x[[...]] <- m : more elements supplied than there are to replace\nCalls: [[<- -> [[<-.factor\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
+     "", "Error: more elements supplied than there are to replace\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
     ["f <- factor(c(\"a\", \"b\")); f[[1]] <- character(0)",
-     "", "Error in x[[...]] <- m : replacement has length zero\nCalls: [[<- -> [[<-.factor\n", 1],
+     "", "Error: replacement has length zero\n", 1],
     ["a <- function() b(); b <- function() g(); g <- function() h(); h <- function() j(); j <- function() { d <- as.Date(1:3); d[c(NA, 1)] <- 1:2 }; a()",
-     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+     "", "Error: NAs are not allowed in subscripted assignments\n", 1],
   ];
   for (const [src, stdout, stderr, status] of cases) {
     assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
@@ -1299,6 +1292,15 @@ print(json.dumps(out))
   }
 });
 
+// (R's header would be the called function's own definition: refused, never shown as Rill's "<vector>"; no R output is
+// recorded for it, since that is a line of R's source)
+test("an error in a call do.call() makes of values is refused", () => {
+  const src = `import json, sys; sys.path.insert(0, "lib"); import _rill; print(json.dumps(_rill.run_cases([["a", "do.call(data.frame, list(1:2, 1:3))"]])))`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(JSON.parse(r.stdout)[0].stderr, /^Error: Sagebrush's R doesn't support an error in a call made with values yet\n/);
+});
+
 // gl(): its codes and its levels' text stay within its reservation, for a long result, for many levels and with
 // given labels (on the host's CPython, whose tracemalloc counts every allocation)
 test("§8.5: gl() stays within its reservation (measured)", () => {
@@ -1311,6 +1313,8 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('lab <- seq(0.5, by = 1, length.out = 100000L)')[0])
 s.evaluate(parse('lab2 <- seq(1000000.5, by = 1, length.out = 80000L)')[0])
+# (gl.py, imported at the first call, compiled outside the measure)
+s.evaluate(parse('gl(1, 1)')[0])
 reserved = [0]
 before = [None]
 real_enter = mem.Reservation.__enter__
@@ -1806,6 +1810,124 @@ print(json.dumps(res))
   assert.ok(peak2 > 3000000, `the measure saw the output (${peak2})`);
   assert.ok(peak2 <= reserved2, `allocated ${peak2} bytes, reserved ${reserved2}`);
   assert.equal(open2, 0, "nothing left open");
+});
+
+// (the text functions, textfns.py) gsub, strrep and strsplit can make far more than they are given: the result is
+// measured first, reserved, then built; refused with nothing built when it doesn't fit. Measured on the host's CPython.
+test("§8.5: gsub, strrep, strsplit and gregexpr admit their whole peak, or are refused first (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.append("lib")
+import _rill
+from _rill import mem
+from _rill.eval import Session
+out = []
+s = Session(out.append, out.append)
+_rill._run(s, 's <- strrep("a,", 200000); b <- strrep("b", 100000); v <- rep(c("a,b", "x"), 10000); n <- 0', out.append)
+_rill._run(s, 'w <- strrep("😀", 500000); l <- rep(paste0(strrep("a", 300), "c"), 20000); d <- rep("123456", 20000)', out.append)
+_rill._run(s, 'n <- sub("a", "b", "a"); n <- strtoi("1")', out.append)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+def measure(code):
+    del out[:]
+    reserved[0] = 0
+    tracemalloc.start()
+    st = _rill._run(s, code, out.append)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    return [st, peak, reserved[0], mem.open_bytes(), "".join(out)[:60]]
+res = {"ran": {}, "refused": {}}
+for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- gsub("a", "\\\\\\\\0\\\\\\\\1b", s)', 'y <- strrep("ab", 1e6)',
+             'y <- strsplit(s, ",")', 'y <- strsplit(s, "")', 'y <- strsplit(v, ",")', 'y <- gregexpr("a", s)',
+             'y <- gregexpr("a", v)', 'y <- chartr("a-z", "A-Z", v)', 'y <- chartr("a", "😀", s)',
+             'y <- grep("a", rep(v, 5))', 'y <- grep("a", rep(v, 5), invert = TRUE)', 'y <- regmatches(v, regexpr("a", v))', 'y <- regmatches(s, gregexpr("a", s), invert = TRUE)',
+             'y <- gsub(s, "😀", s, fixed = TRUE)', 'y <- sub("a", "😀", s)', 'y <- grepl(s, w)', 'y <- regexpr(s, w)', 'y <- gregexpr(s, w)', 'y <- strsplit(w, s)',
+             'y <- gsub("😀", s, "😀")', 'y <- strtoi(d)', 'y <- strtoi("10", rep(10, 1e5))', 'y <- regexpr("c", l)', 'y <- gregexpr("c", l)',
+             'y <- grep("a", l)', 'y <- regmatches(l, regexpr("c", l))']:
+    res["ran"][code] = measure(code)
+    _rill._run(s, "y <- 0", out.append)
+mem._allowance = lambda: (max(0, (64 << 20) - mem.open_bytes()), None)
+for code in ['gsub("a", b, s)', 'gsub("", b, s)', 'strrep("ab", 1e9)', 'strrep(rep(b, 10), 1000)', 'strsplit(rep(s, 100), "")',
+             'gregexpr("", rep(s, 100))']:
+    res["refused"][code] = measure(code)
+print(json.dumps(res))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [st, peak, reserved, open, said]] of Object.entries<any>(res.ran)) {
+    assert.equal(st, 0, `${code}: ran (${said})`);
+    assert.ok(peak > 100000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  for (const [code, [st, peak, , open, said]] of Object.entries<any>(res.refused)) {
+    assert.equal(st, 1, `${code}: refused`);
+    assert.match(said, /^Error: cannot allocate/, `${code}: ${said}`);
+    assert.ok(peak < 1000000, `${code}: refused having held ${peak} bytes`);
+    assert.equal(open, 0, `${code}: the refusal gives back its reservation`);
+  }
+});
+
+// (textfns.py) A pattern Rill doesn't search for as plain text is refused, never handed to an engine: before any
+// argument runs where the call shows the pattern, and when it is reached otherwise. Loaded at its first call.
+test("regular expressions are refused, before any argument runs when the pattern is a constant", () => {
+  const src = `
+import json, sys
+sys.path.append("lib")
+import _rill
+_rill.run_cases([["start", "paste(1)"]])
+loaded = "_rill.textfns" in sys.modules
+x = '{cat("ran"); "a"}'
+now = ['grepl("a.c", %s)' % x, 'sub("a|b", %s, "a")' % x, 'gsub("^a", "", %s)' % x, 'grep("[a]", %s)' % x,
+       'regexpr("a+", %s)' % x, 'gregexpr("(a)", %s)' % x, 'strsplit(%s, "a?")' % x, 'strsplit(%s, ".", fixed = FALSE)' % x,
+       'gsub("\\\\\\\\", "", %s, perl = TRUE)' % x, 'grepl("a", %s, ignore.case = TRUE)' % x,
+       'grepl("a", %s, fixed = TRUE, useBytes = TRUE)' % x]
+later = ['p <- "a.c"; grepl(p, %s)' % x, 'i <- TRUE; grepl("a", %s, ignore.case = i)' % x, 'strsplit(%s, c("b", "."))' % x + '; strsplit(c("a", "b"), c("b", "."))']
+print(json.dumps([loaded, _rill.run_cases([["now", c] for c in now] + [["later", c] for c in later])]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [loaded, rows] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(loaded, false, "textfns isn't loaded by a session that doesn't use it");
+  assert.equal(rows.length, 14);
+  for (const { id, stdout, stderr, status } of rows) {
+    assert.match(stderr, /^Error: Sagebrush's R doesn't support (regular expressions in \w+\(\) \(only plain text, or fixed = TRUE\)|\w+\((ignore\.case|useBytes) = TRUE\)) yet\n$/);
+    assert.equal(status, 1);
+    if (id === "now") assert.equal(stdout, "", stderr);
+    else assert.match(stdout, /^ran/, stderr);
+  }
+});
+
+// (textfns.py) Match data changed after regexpr() or gregexpr() made it is refused, never read as something else and
+// never a Python error; regmatches() takes a logical invert only.
+test("regmatches() refuses match data that isn't as regexpr() and gregexpr() give it", () => {
+  const src = `
+import json, sys
+sys.path.append("lib")
+import _rill
+first = 'x <- "abcabc"; m <- regexpr("b", x); g <- gregexpr("b", x); '
+rows = ['regmatches(x, m * NaN)', 'regmatches(x, m * Inf)', 'regmatches(x, m + 0.5)', 'regmatches(x, m + 2147483645)',
+        'regmatches(x, m - 2L, invert = TRUE)', 'regmatches(x, list(g[[1]] * c(1, -1)))',
+        'regmatches(x, list(g[[1]] * c(-0.5, 1)), invert = TRUE)', 'regmatches(x, list(g[[1]] * NaN))',
+        'regmatches(x, list(6L - g[[1]]), invert = TRUE)', 'regmatches(x, list(6L - g[[1]]), invert = NA)',
+        'regmatches(x, g, invert = 1L)', 'regmatches(x, m, invert = 0)']
+print(json.dumps(_rill.run_cases([[r, first + r] for r in rows] + [["fine", first + 'regmatches(x, m + 1L)']])))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const rows = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(rows.length, 13);
+  assert.equal(rows.pop().stdout, '[1] "c"\n');
+  for (const { id, stdout, stderr, status } of rows) {
+    assert.match(stderr, /^Error: Sagebrush's R doesn't support regmatches\(/, id);
+    assert.deepEqual([stdout, status], ["", 1], id);
+  }
 });
 
 test("§9: file reads use the session HOME and the working directory, and leave no write route", () => {
@@ -2426,6 +2548,9 @@ s.evaluate(parse('x <- c("%s", "%s", rep("a", 4094L))' % ("a" * 2000000, "b" * 2
 s.evaluate(parse('o <- c("%s", "%s")' % ("b" * 2000000, "a" * 2000000))[0])
 # (review: one long string among NAs, checked but never compared)
 s.evaluate(parse('one <- c("%s", NA, NA)' % ("a" * 3000000))[0])
+# (vecops.py, imported at the first call, compiled outside the measure)
+for code in ("rank('a')", "sort('a')", "order('a')"):
+    s.evaluate(parse(code)[0])
 mem._allowance = lambda: (max(0, 2000000 - mem._open[0]), None)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -2673,18 +2798,18 @@ cases = {
   # (an NA element prints as NA: its two characters are in the output)
   "cat(nq)": 2 * 136 + (2 + 2) + 2 + 10 * (2 + 2 + 1) + 128,
   "print(x)": 50 * 136 + 24 * 50 + 2 * (50 * (24 + 1) + 50 * len("[50] ")),
-  # (grader's M5) doubles at their own cost: the result and both operands coerced
+  # (the test review's M5) doubles at their own cost: the result and both operands coerced
   "z + z": 50 * 64 * 3,
   "x + 0.5": 50 * 64 + 50 * 64 + 64,
   "-z": 50 * 64 * 2,
   "z < 1": 50 * 8 + 50 * 64 + 64,
-  # A1.2's classes (daybreak3): a constructor; a coercion; [ (positions, result: max(length(x), length(i)) each);
+  # A1.2's classes (the hardening review): a constructor; a coercion; [ (positions, result: max(length(x), length(i)) each);
   # c() with names (result, the largest coerced operand, names); a complex constructor (result and both parts);
   # an elementwise test; a named [ (positions, result, names)
   "numeric(50)": 50 * 64,
   "as.character(x)": 50 * 136,
   "x[j]": 50 * 32 * 2,
-  # (astra's #999 SEC 1) c()'s names: n strings, one argument's list of them, and 4 bytes for each character of a
+  # (the correctness review's #999 SEC 1) c()'s names: n strings, one argument's list of them, and 4 bytes for each character of a
   # name built from a tag (tag1 ... tag50: 50 tags and 91 digits; T.a1 ... T.a50: 50 tags, 50 dots and w's
   # names, 141 characters)
   "c(a = x)": 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 + 91),
@@ -2970,7 +3095,7 @@ cases = {
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
 cases["c(%s = w)" % TAG] = 50 * 64 * 2 + 50 * 136 * 2 + 4 * (50 * 1002 + 141)
-# (grader's #999 TESTS row 4) the digits' decades: a1 ... a10 has 9 + 2 = 11 digits; a1 ... a100 has 9 + 180 + 3 = 192
+# (the test review's #999 TESTS row 4) the digits' decades: a1 ... a10 has 9 + 2 = 11 digits; a1 ... a100 has 9 + 180 + 3 = 192
 cases["c(a = t10)"] = 10 * 32 * 2 + 10 * 136 * 2 + 4 * (10 + 11)
 cases["c(a = t100)"] = 100 * 32 * 2 + 100 * 136 * 2 + 4 * (100 + 192)
 # (formulas) class: its strings; inherits(which = TRUE): a position per class asked for; all.vars: a string, and two

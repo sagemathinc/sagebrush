@@ -57,7 +57,7 @@
   {
    "id": "mat3-10",
    "status": 1,
-   "stderr": "Error in determinant.matrix(x, logarithm = TRUE, ...) : \n  'x' must be a square matrix\nCalls: det -> determinant -> determinant.matrix\nExecution halted\n",
+   "stderr": "Error: 'x' must be a square matrix\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -297,19 +297,19 @@
   {
    "id": "mat3-50",
    "status": 0,
-   "stderr": "Warning message:\nIn FUN(X, Y, ...) : NAs produced by integer overflow\n",
+   "stderr": "Warning message:\nNAs produced by integer overflow \n",
    "stdout": "[1] \"double\"\n           [,1]       [,2]\n[1,] 2500000000 2500050000\n[2,] 2500050000 2500100001\n     [,1]\n[1,]   NA\n"
   },
   {
    "id": "mat3-51",
    "status": 1,
-   "stderr": "Error in tcrossprod(as.vector(X), as.vector(Y)) : \n  requires numeric/complex matrix/vector arguments\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: requires numeric/complex matrix/vector arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "mat3-52",
    "status": 1,
-   "stderr": "Error in FUN(X, Y, ...) : non-numeric argument to binary operator\nCalls: outer\nExecution halted\n",
+   "stderr": "Error: non-numeric argument to binary operator\nExecution halted\n",
    "stdout": ""
   },
   {
@@ -363,19 +363,19 @@
   {
    "id": "det-logarithm-twice",
    "status": 1,
-   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stderr": "Error: formal argument \"logarithm\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "det-logarithm-twice-before-x",
    "status": 1,
-   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stderr": "Error: formal argument \"logarithm\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {
    "id": "det-logarithm-twice-x-undefined",
    "status": 1,
-   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stderr": "Error: formal argument \"logarithm\" matched by multiple actual arguments\nExecution halted\n",
    "stdout": ""
   },
   {

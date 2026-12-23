@@ -14,20 +14,18 @@ An error or warning that R raises inside these functions is shown by its message
 
 import re
 
-from . import fmt, mem
+from . import mem
 from .dfops import carried, renewed
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, argument_expr
 from .factors import is_factor, levels_of, make
 from .frames import (AUTO_ROWS, _auto_rows, _flag, _is_date_column, _is_time_column, data_frame, is_df,
                      make_df, make_unique, nrow_of, unique_bytes)
 from .mat import dimnames, dims
-from .values import NULL, Lang, RList, RVector, sym
+from .values import NULL, Lang, RList, RVector, Sym, sym
 
 _TYPES = {"logical": 0, "integer": 1, "double": 2, "character": 3}
 # (the strings as.Date() reads without a format, yyyy-mm-dd and yyyy/mm/dd, ?as.Date; anything else is refused)
 _ISO = re.compile(r"\d{4}([-/])\d{2}\1\d{2}\Z")
-# (deparse() breaks a line at 60 characters and a value takes at least one, with ", " after it, ?deparse)
-_LINE_VALUES = fmt.DEPARSE_CUTOFF
 # (the options of rbind.data.frame, ?rbind)
 _OPTIONS = ("deparse.level", "make.row.names", "stringsAsFactors", "factor.exclude")
 
@@ -39,23 +37,10 @@ def error(message):
 
 
 def argument_name(expr):
-    """The name data.frame() gives a column whose argument has no tag: the first line of the argument's text, a
-    vector passed as a value (do.call) as dput() writes it, c(1.5, 2) or 1:3 (R 4.5.3)."""
-    from .eval import _Literal
-    if isinstance(expr, _Literal):
-        expr = expr.value
-    if isinstance(expr, RVector) and expr.type in _TYPES and (not expr.attrs or set(expr.attrs) == {"names"}):
-        from .sumfactor import _vector_expr
-        names = expr.attrs["names"] if expr.attrs else None
-        # (one line shows at most a value for each of its characters)
-        shown = _vector_expr(expr.type, expr.data, [_LINE_VALUES], names)
-        if isinstance(shown, Lang) and shown.fn.name == "c":
-            shown = fmt.VectorCall(shown.fn, shown.args)
-        expr = shown
-    text = fmt.deparse_call_line(expr)
-    if "<vector>" in text or "<object>" in text:
-        raise NotSupported("data.frame() of an unnamed value of this kind")
-    return text
+    """The name data.frame() gives a column whose argument, written as expr, has no tag (R 4.5.3)."""
+    from .apply import written_name
+    expr = argument_expr(expr)
+    return expr.name if isinstance(expr, Sym) else written_name(expr)
 
 
 def has_frame(args):
@@ -96,7 +81,15 @@ def as_frame(sess, v, name, expr):
         for tag, e in zip(tags, v.data):
             if not isinstance(e, RVector) and not (e is not NULL and isinstance(e, RList)):
                 raise NotSupported("data.frame() of a list with an element of this kind")
-            names.append(tag or argument_name(e))
+            if type(e) is RList and not is_df(e) or isinstance(e, RVector) and e.attrs and "dim" in e.attrs and \
+                    "class" not in e.attrs:
+                e = as_frame(sess, e, tag, e)
+            if is_df(e):
+                # (several columns go under the element's name and their own, one under its own, R 4.5.3)
+                own = e.attrs["names"].data
+                names += ["%s.%s" % (tag, nm) for nm in own] if tag and len(own) > 1 else own
+            else:
+                names.append(tag or argument_name(e))
             # (under a stand-in name, as a list's element may be named row.names or check.names)
             items.append(("x", e))
         out = data_frame(sess, Lang(sym("data.frame"), items), items + [("check.names", RVector("logical", [False]))],
