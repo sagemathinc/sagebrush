@@ -5133,6 +5133,8 @@ class ComplexNumberMP:
             equal = o._mp_log_equal(self)
             if equal is not None:
                 return equal
+            if o.variables():
+                return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
