@@ -344,6 +344,9 @@ def _plain_ends(*ends):
 
 
 def _seq_by(from_, to, by, call, sess=None):
+    if sess is not None and is_factor(by):
+        from .vecchecks import factor_by
+        factor_by(sess, from_, to, by, call)
     _plain_ends(from_, to)
     mc = method_call(call, "seq.default")
     a = 1.0 if from_ is None else _scalar(from_, "from", mc)

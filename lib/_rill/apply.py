@@ -25,6 +25,19 @@ FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vap
           "mapply": ("mapply",), "do.call": ("do.call",), "apply": ("apply",)}
 
 
+def _bare(v):
+    """v, an array of one dimension (tapply()'s) as the vector or list its dimnames name; any other value as it is."""
+    if not getattr(v, "attrs", None):
+        return v
+    if "dim" in v.attrs and len(v.attrs["dim"]) == 1:
+        from .group import without_dim
+        return without_dim(v)
+    if has_class(v, "summaryDefault") and set(v.attrs) == {"names", "class"}:
+        # (summary()'s numbers under their names: sapply(split(x, g), summary))
+        return RVector(v.type, v.data, {"names": v.attrs["names"]})
+    return v
+
+
 def _data(value, caller):
     if value is NULL:
         return RList([])
@@ -32,6 +45,8 @@ def _data(value, caller):
         from .dates import elements, is_time
         if is_time(value):
             return elements(value)
+    if caller != "Filter":
+        value = _bare(value)
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
         raise NotSupported("%s on this kind of input" % caller)
     return value
@@ -232,10 +247,13 @@ def _target(sess, value, call, expr=MISSING, callback=None):
                 target = yield target
             if isinstance(target, (RClosure, RBuiltin)):
                 return target
-            if owner is None:
+            if owner is None or target is None:
                 break
             frame = owner.parent
         target = sess.attached_function(name)
+        while isinstance(target, _Promise):
+            yield target
+            target = sess.attached_function(name)
         if target is not None:
             return target
         if name != "ifelse" and name not in sess.builtins:
@@ -272,6 +290,9 @@ def _simplify(result, scalar_names=True):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
+    if any(v.attrs and ("dim" in v.attrs or "class" in v.attrs) for v in result.data):
+        result = RList([_bare(v) for v in result.data], result.attrs)
+        first = result.data[0]
     if not all(plain(unmatched(v)) for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
@@ -378,6 +399,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
         out = []
         for i in range(n):
             v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL, FUN_ARGS)
+            v = _bare(v)
             if not isinstance(v, RVector):
                 raise NotSupported("vapply with a non-atomic callback result")
             if len(v) != width:
@@ -431,10 +453,14 @@ def _na_tag_target(sess, target, frame, what):
             if isinstance(bound, (RClosure, RBuiltin)):
                 resolved = bound
                 break
-            if owner is None:
+            if owner is None or bound is None:
                 break
             frame = owner.parent
-        target = resolved or sess.attached_function(name) or RBuiltin(name)
+        attached = None if resolved else sess.attached_function(name)
+        while isinstance(attached, _Promise):
+            yield attached
+            attached = sess.attached_function(name)
+        target = resolved or attached or RBuiltin(name)
     if isinstance(target, RBuiltin) and target.name not in _NA_TAG_BUILTINS:
         raise NotSupported("%s with an argument named NA to %s()" % (what, target.name))
     return True
@@ -647,6 +673,8 @@ def _do_call(sess, call, vals):
         raise NotSupported("do.call() in a formula's non-global environment")
     what = vals["what"]
     arguments = vals["args"]
+    if isinstance(arguments, RList):
+        arguments = _bare(arguments)
     if not isinstance(arguments, RList):
         raise RError("second argument must be a list", call)
     if isinstance(what, RVector) and what.type == "character" and len(what) == 1:
@@ -754,7 +782,7 @@ def _reduce(sess, call, vals, callback):
 def Reduce(sess, call, args):
     # (an error forcing an argument is under Reduce's call, R 4.5.3: Reduce(sum, stop("x")) is "Error in
     # Reduce(sum, stop("x")) : x")
-    callback = Callback(None, frame_call=call)
+    callback = Callback(None, frame_call=call, depth=1)
     callback.steps = _reduce(sess, call, dict(args), callback)
     return callback
 
@@ -814,7 +842,8 @@ def _flags(sess, results, call):
 
 
 def Filter(sess, call, args):
-    callback = Callback(None)
+    # (Filter, unlist and lapply, R 4.5.3)
+    callback = Callback(None, depth=3)
     callback.steps = _filter(sess, call, dict(args), callback)
     return callback
 
@@ -887,9 +916,10 @@ def apply(sess, call, args):
 
 def ifelse(sess, call):
     from .base import coerce_elt
+    from .callfns import supplied
     sig = Closure("test", "yes", "no")
     args = sess._expand_dots(call.args)
-    plan = match(Lang(call.fn, args), sig, "ifelse")
+    args, plan = supplied(args, match(Lang(call.fn, args), sig, "ifelse"))
     vals = {formal: value for (_, value), formal in zip(args, plan)}
     if vals.get("test", MISSING) is MISSING:
         raise RError('argument "test" is missing, with no default', call)

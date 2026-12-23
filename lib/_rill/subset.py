@@ -24,7 +24,7 @@ elements shared with x, is reserved before it is built.
 """
 
 from . import mem
-from .eval import PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise
+from .eval import NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise
 from .values import MISSING, Lang, RVector, sym
 
 _DF_FORMALS = ("subset", "select", "drop")
@@ -73,11 +73,14 @@ def _match(rest, formals):
             raise NotSupported("subset() with two partial names for one argument")
         partial[hits[0]] = e
     got.update(partial)
+    # (a named empty argument leaves its formal open to position, as args.match has it)
+    empty = {f for f, e in got.items() if e is MISSING}
     for e in unnamed:
-        free = [f for f in formals if f not in got]
+        free = [f for f in formals if f not in got or f in empty]
         if not free:
             raise NotSupported("subset() with further arguments")
         got[free[0]] = e
+        empty.discard(free[0])
     return {f: e for f, e in got.items() if e is not MISSING}
 
 
@@ -109,7 +112,9 @@ def _evaluate(sess, expr, scope):
         sess.scopes.append((scope, len(sess.stacks)))
     try:
         return sess.evaluate(expr)
-    except (RError, _LoopJump):
+    except (RError, _LoopJump) as err:
+        if isinstance(err, RError) and err.args[0] == NESTED_TOO_DEEPLY:
+            raise NotSupported("subset() nested this deeply")
         raise NotSupported("an error inside subset()'s arguments")
     except RecursionError:
         # (each subset() evaluates its condition by a nested evaluation: hundreds of subset() calls nested in

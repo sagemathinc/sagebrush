@@ -53,7 +53,7 @@ def _suppress(sess, args):
 
 def suppress_warnings(sess, call, args):
     # (a direct stop() is under a call of R's own code: no call shown)
-    return Callback(_suppress(sess, dict(args)), preserve_visibility=True, frame_call=PLAIN, frame_names=())
+    return Callback(_suppress(sess, dict(args)), preserve_visibility=True, frame_call=PLAIN, frame_names=(), depth=2)
 
 
 def warnings(sess, call, args):

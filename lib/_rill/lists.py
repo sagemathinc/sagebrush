@@ -11,7 +11,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, unmatched
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, unmatched, user_marked
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -42,6 +42,11 @@ def _only_names(v, what, simple_list=False):
             return
         if simple_list and cls is not None and list(cls.data) == ["warnings"]:
             return
+        if simple_list:
+            # (a list with attributes or a class of the user's own, plan80 family 4: its $ and [[ are a plain list's
+            # too, R 4.5.3; a method of the user's for its class is refused before this, eval._user_attrs_checked)
+            if user_marked(v):
+                return
         raise NotSupported("%s of a list with attributes other than names" % what)
 
 
@@ -203,6 +208,9 @@ def dollar_list(x, call):
     """x$name for a list: the element of that name, else the one name it uniquely begins, else NULL (R's $ on a
     list matches partially, silently).  A model's list (classes with no $ method of their own: lm, summary.lm,
     qr) is read as a list."""
+    if x.attrs and "dim" in x.attrs:
+        from .group import without_dim
+        x = without_dim(x)
     cls = x.attrs.get("class") if x.attrs else None
     if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr", "eigen"}):
         _only_names(x, "$", simple_list=True)
