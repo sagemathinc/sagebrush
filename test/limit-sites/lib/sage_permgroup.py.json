@@ -4,6 +4,32 @@
   "owner": "permutation groups",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
  },
+ "lib/sage_permgroup.py :: PermutationGroup.cayley_graph :: elts = [self._elt(g) for g in self._q(\"elements\", limit=int(self.order()))] #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "Enumerate the exact group order for the graph vertex set."
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.character_table :: raise NotImplementedError(\"character_table for this permutation group\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.conjugacy_classes_representatives :: raise NotImplementedError(\"conjugacy_classes_representatives for this permutation group\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.cycle_index :: counts = self.cycle_type_counts(limit=order, samples=0) #0": {
+  "class": "none",
+  "owner": "Sage groups",
+  "reason": "Pass the exact group order to the engine to exclude sampling."
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.cycle_index :: raise NotImplementedError(\"cycle_index requires exact cycle counts\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.group_id :: raise NotImplementedError(\"group_id for this permutation group\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups"
+ },
  "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: if n > _ISO_MAX: #0": {
   "class": "coverage",
   "owner": "permutation groups",
@@ -131,10 +157,5 @@
   "explained": true,
   "owner": "permutation groups",
   "reason": "Projective points, transversals and enumeration each check a quarter of the session heap before allocation."
- },
- "lib/sage_permgroup.py :: SymmetricGroup.__new__ :: raise NotImplementedError(\"only the domain 1..n is supported\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "Permutation groups only support the domain 1 through n."
  }
 }
