@@ -1694,6 +1694,36 @@
    "class": "r-inexact",
    "reason": "R is within 2 ulps of the larger end, Rill within 1; exact -0.744000000000000105, -0.654700000000000026, -0.650000000000000022, -0.645300000000000018, -0.55599999999999994, -0.55599999999999994, -0.645300000000000018, -0.650000000000000022, -0.654700000000000026, -0.744000000000000105 (200 bits)",
    "sha256": "12d57915da30e72f626c391e923a12b51017c9f403df32a4a21c07f865fe0baf"
+  },
+  "rill-tests/tails/test_1.R#t17": {
+   "class": "r-inexact",
+   "reason": "the density is (1 + x/5)^-6 at x = 1e-30, its log -1.2e-30 (mpmath); R gives -1e-30",
+   "sha256": "c17ac1a0d03eafb075008d1a457ab6dac42b57a7c4beb5126b58411d1fce3da1"
+  },
+  "rill-tests/tails/test_1.R#t18": {
+   "class": "r-inexact",
+   "reason": "P(Z <= -38.48) = 3.0423151e-324 (mpmath), 0.616 of the smallest double, which is therefore the nearest one; R gives 0",
+   "sha256": "424fbc75ebec97600effddaf662d30f99dd4b49fe69e587f5a5787ca583cb418"
+  },
+  "rill-tests/tails/test_1.R#t19": {
+   "class": "r-inexact",
+   "reason": "the density is (1 + x/5)^-6 at x = 1e-20, its log -1.2e-20 (mpmath); R gives -1e-20",
+   "sha256": "f9e8f927e2ac6bc12378f24670aea7cf59bfb23e0a2dfbb47bc3da8403f1e39e"
+  },
+  "rill-tests/tails/test_1.R#t22": {
+   "class": "r-inexact",
+   "reason": "exact: 0.0026273580250990726248 (mpmath), Rill's is the nearest double; R is 4 units in the last place off",
+   "sha256": "4c32cc0d0f85593401e426e92a9233fbeeb453b06fc863983616cbdfd9388d29"
+  },
+  "rill-tests/tails/test_1.R#t23": {
+   "class": "r-inexact",
+   "reason": "exact: -7.8751955743075689603e+62 (mpmath), Rill's is the nearest double; R is 2 units in the last place off",
+   "sha256": "9476356c820540080ec50a57657fc3f70e6e3911fb556d9f8389b224a4c4ed2e"
+  },
+  "rill-tests/tails/test_1.R#t24": {
+   "class": "r-inexact",
+   "reason": "exact: 1.7748443057223354e-30 (mpmath, 900 bits); R gives 0",
+   "sha256": "bf42304519c8b8d5206a2038d3bf7a99518fed4507bdca341095272b738aa357"
   }
  },
  "format": 1
