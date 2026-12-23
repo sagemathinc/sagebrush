@@ -113,11 +113,25 @@ class Random:
         if not 0 <= k <= n:
             raise ValueError("Sample larger than population or is negative")
         result = [None] * k
-        pool = list(population)
+        # (CPython's two ways, whose draws differ: from a copy that shrinks when the population is small next to k, else
+        # positions, a repeat drawn again)
+        setsize = 21
+        if k > 5:
+            from math import ceil, log
+            setsize += 4 ** ceil(log(k * 3, 4))
+        if n <= setsize:
+            for i in range(k):
+                j = self._randbelow(n - i)
+                result[i] = population[j]
+                population[j] = population[n - i - 1]
+            return result
+        selected = set()
         for i in range(k):
-            j = self._randbelow(n - i)
-            result[i] = pool[j]
-            pool[j] = pool[n - i - 1]
+            j = self._randbelow(n)
+            while j in selected:
+                j = self._randbelow(n)
+            selected.add(j)
+            result[i] = population[j]
         return result
 
     def choices(self, population, weights=None, *, cum_weights=None, k=1):
