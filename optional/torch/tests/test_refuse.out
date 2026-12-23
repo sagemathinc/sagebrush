@@ -19,3 +19,24 @@ False None tensor([1., 2.]) tensor([1., 2.]) False
 NotImplementedError out= a view or a NumPy array's tensor that the result doesn't fit (resizing its storage) is not in Sagebrush's torch (CPU tensors without autograd only)
 RuntimeError Trying to resize storage that is not resizable
 tensor([0., 0., 0.]) [0. 0.]
+tensor([1.+0.j, 2.+1.j]) tensor([2.+1.j, 4.+2.j]) tensor([3.5000+1.j]) tensor([2.+1.j, 2.+1.j]) tensor([0.+0.j, 2.+1.j]) torch.complex64
+tensor([4.5000]) tensor([0., 1., 2.]) tensor([0., 1.])
+ifloordiv tensor([[1, 2],
+        [1, 1]])
+ixor tensor([[0, 3],
+        [0, 7]])
+iadd tensor([[2, 3],
+        [6, 7]])
+iadd tensor([[ 3,  5],
+        [ 9, 11]]) tensor([[ 1,  3,  5],
+        [ 4,  9, 11]])
+isub tensor([[1, 1],
+        [1, 1]]) tensor([[1, 1, 1],
+        [4, 1, 1]])
+ixor tensor([[3, 1],
+        [1, 3]]) tensor([[1, 3, 1],
+        [4, 1, 3]])
+tensor([9.2234e+18])
+tensor([  0,   1, 200], dtype=torch.uint8) tensor([  0,   1, 200], dtype=torch.uint8)
+RuntimeError Clamp min value 300 is outside the representable range of Byte
+RuntimeError Clamp max value -1 is outside the representable range of Byte

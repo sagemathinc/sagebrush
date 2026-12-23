@@ -155,7 +155,14 @@
   #wssidebar .sec-b { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
   #wssidebar #side-agents.open { flex: 0 1 auto; max-height: 45%; }
   #wssidebar #side-agents .sec-b { overflow: auto; }
-  #wssidebar #side-files.open { flex: 1 1 auto; }
+  /* Give Files the remaining height. Using its content as the basis let a toast shrink Agents and move the file rows. */
+  #wssidebar #side-files.open { flex: 1 1 0; }
+  /* In a short window let the chat list shrink first. Files is already named in the switch. Leave room for
+     search, a group and row, the toast and Trash, keeping the Agents heading and gap (32 + 8 px). */
+  @media (max-height: 640px) {
+    #wssidebar #side-files.open { flex-basis: auto; min-height: min(216px, calc(100% - 40px)); }
+    #wssidebar #side-files .sec-h { display: none; }
+  }
   #wssidebar #ws-files-body { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card, #fff); }
   #wssidebar #ws-files-body > * { flex: 1; min-height: 0; }
   #wssidebar .ws-new { border: 1px solid var(--line); background: var(--card, #fff); border-radius: 8px; padding: 7px 10px; text-align: left; cursor: pointer; font: inherit; }
@@ -893,6 +900,7 @@ import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSe
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
 import { createJournal, fmtEstimate } from "./replay-page.js";
+import { exact } from "./shell/exact.ts";
 import { toIpynb, toScript, scriptFile, fromFile, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
 // (the MyST reader: given to convertCopy, which the board page shares without it)
 import { fromMyst } from "./notebook/myst.js";
@@ -4833,7 +4841,7 @@ $("#boardbtn").onclick = () => toBoard("/board/?recent=" + encodeURIComponent(nb
         keep = await termKeep(w);
         if (term) return term.toggle();
       } while (was !== clearing);
-      term = shellTerm = openTerminal({ ws: w, S, open: openPath, here, tab: TAB });
+      term = shellTerm = openTerminal({ ws: w, S, exact, open: openPath, here, tab: TAB });
       $("#sbpanels").append(term.root);
       keep.attach(term);
       term.onEnd = () => {
