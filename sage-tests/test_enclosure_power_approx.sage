@@ -27,5 +27,6 @@ for n, a in bases:
         if m == 'pi':
             for k, f in (('^2', lambda v: v^2), ('1/', lambda v: 1/v), ('exp', lambda v: exp(v))):
                 show('(%s)^%s %s' % (m, n, k), lambda: f(c^a).n())
+import pickle
 for v in (RIF(1, 2)^pi, pi^RIF(0, 1), 1 + RBF(2, 1/4)^pi):
-    w = loads(dumps(v)); print(w.n(), w.n() == v.n() or str(w.n()) == str(v.n()))
+    w = pickle.loads(pickle.dumps(v)); print(w.n(), w.n() == v.n() or str(w.n()) == str(v.n()))
