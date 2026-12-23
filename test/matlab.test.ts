@@ -1481,6 +1481,19 @@ test("ellipke, ellipj and legendre keep their documented domains", () => {
   ]);
 });
 
+test("MATLAB stem keeps its series color, markers and legend without a pyplot baseline", async () => {
+  const { notebookSession } = require("../src/notebook-session");
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await s.ready;
+  await s.handle({ id: 1, code: "close all; stem([1 2], [-1 2]); legend('samples')", matlab: true });
+  const svg = msgs.find((m) => m.id === 1 && m.display).display["image/svg+xml"];
+  assert.doesNotMatch(svg, /stroke="#d62728"/);
+  assert.match(svg, /<path d="M[\d. ]+L[\d. ]+M[\d. ]+L[\d. ]+" fill="none" stroke="#0072bd" stroke-width="1\.2"/);
+  assert.equal((svg.match(/<circle [^>]*r="4" fill="#0072bd"/g) ?? []).length, 2);
+  assert.match(svg, /<g class="sb-legend">.*>samples<\/text>/);
+});
+
 test("a legend in 3-D axes is drawn: surfaces' swatches (colormapped at the middle of CLim), lines, markers, stems", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
@@ -2641,6 +2654,19 @@ test("trapz with a scalar spacing X is X*trapz(Y), as MathWorks documents, where
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
     "4.9406564584124657e-24 1", "0 1", "single 1.40129842e-07 1", "single 0 1"]);
+});
+
+test("trapz returns Inf and NaN without NumPy reduction warnings", () => {
+  const { spawnSync } = require("node:child_process");
+  const cli = require("node:path").join(__dirname, "..", "src", "cli.js");
+  const r = spawnSync(process.execPath, [cli, "--matlab", "-c", [
+    "disp(trapz([1e308 0 1e308]))", // test_sweep50.matlab.out
+    "disp(trapz([0 1 2 3], [8e307 8e307 8e307 8e307]))",
+    "disp(trapz([Inf 0 -Inf]))",
+  ].join("\n")], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "");
+  assert.deepEqual(r.stdout.trim().split(/\s+/), ["Inf", "Inf", "NaN"]);
 });
 
 test("trapz in single admits its steps' work before making them: refused in words past the budget, made below it", () => {

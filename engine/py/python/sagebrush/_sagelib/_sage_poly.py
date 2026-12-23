@@ -84,10 +84,41 @@ def _qq_coeff(a):
     return _sa().Rational._from_coprime_ints(a, 1) if isinstance(a, int) and not isinstance(a, bool) else a
 
 
-def _poly_repr(coeffs, name):
-    # Sage's Polynomial._repr for atomic coefficients (_sage_modular has the general one)
-    from _sage_modular import _poly_repr as r
-    return r(coeffs, name)
+def _poly_repr(coeffs, name, atomic=True):
+    """A polynomial with coefficients coeffs (constant first), as Sage prints
+    it (Polynomial._repr): highest degree first, unit coefficients dropped,
+    non-atomic coefficients with several terms in parentheses."""
+    s = " "
+    m = len(coeffs)
+    for n in range(m - 1, -1, -1):
+        c = coeffs[n]
+        if c == 0 or (isinstance(c, str) and c == "0"):
+            continue
+        if s != " ":
+            s += " + "
+        x = y = c if isinstance(c, str) else repr(c)
+        if y.startswith("-"):
+            y = y[1:]
+        if not atomic and n > 0 and ("+" in y or "-" in y):
+            x = "(%s)" % x
+        if n > 1:
+            v = "*%s^%s" % (name, n)
+        elif n == 1:
+            v = "*%s" % name
+        else:
+            v = ""
+        s += x + v
+    s = s.replace(" + -", " - ")
+    s = _re.sub(r" 1\*", " ", s)
+    s = _re.sub(r" -1\*", " -", s)
+    if s == " ":
+        return "0"
+    s = s[1:]
+    if s.startswith("1*"):
+        s = s[2:]
+    elif s.startswith("-1*"):
+        s = "-" + s[3:]
+    return s
 
 
 # Greek letters with a LaTeX command (Sage leaves Alpha, omicron, varpi, ...
@@ -194,7 +225,7 @@ class _Ring:
         K = _algebraic_extension(self, names)
         if K is not None:
             return K
-        return PolynomialRing(self, names)
+        return _bracket_ring(self, names)
 
     def _latex_(self):
         return "\\Bold{Q}" if self._field else "\\Bold{Z}"
@@ -738,7 +769,7 @@ class PolynomialRing_(_ParentMethods):
             t
         """
         if i != 0:
-            raise IndexError("generator not defined")
+            raise IndexError("generator n not defined")
         return Polynomial(self, [0, 1])
 
     def gens(self):
@@ -795,6 +826,11 @@ class PolynomialRing_(_ParentMethods):
             if self._base is ZZ and any(_F(a).denominator != 1 for a in x._c):
                 raise TypeError("no conversion of this rational to integer")
             return Polynomial(self, x._c)
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(x, ff.Polynomial_ff):
+            # Explicit coefficient conversion uses the same lifts and
+            # work budget as change_ring, including for quotient ideals.
+            return self(x.change_ring(self._base))
         if type(x).__name__ == "MPolynomial" and hasattr(x, "_ring") and hasattr(x._ring, "_names"):
             # ZZ['x'](x) for x in ZZ['x', 'y']: in the variable of this
             # ring's name, else a constant, as Sage converts
@@ -989,17 +1025,27 @@ def _dict_coeffs(B, terms, indexed=False, padic=False):
 def _check_ring_names(names):
     """Sage's refusals of a ring's variable names: none, one with a character
     other than a letter, a digit or _ (a{b, x.y, 'x '), or one that does not
-    start with a letter (1x, _x), in that order; a name of digits alone is
-    no name at all.  Keywords and letters beyond ASCII are names."""
+    start with a letter (1x, _x), in that order. Keywords and letters
+    beyond ASCII are names."""
+    seen = set()
     for n in names:
+        if n in seen:
+            raise ValueError("variable name %r appears more than once" % n)
+        seen.add(n)
         if n == "":
             raise ValueError("variable name must be nonempty")
-        if n.replace("_", "").isdigit():
-            raise TypeError("you must specify the names of the variables")
         if not n.replace("_", "").isalnum():
             raise ValueError("variable name %r is not alphanumeric" % (n,))
         if not n[0].isalpha():
             raise ValueError("variable name %r does not start with a letter" % (n,))
+
+
+def _bracket_ring(base, names):
+    # Brackets strip whitespace even around a single name. Pass it as
+    # a name, since a positional string of digits would specify a count.
+    if isinstance(names, str) and "," not in names:
+        names = (names,)
+    return PolynomialRing(base, names)
 
 
 def ring_names(names, n=None):
@@ -1017,9 +1063,7 @@ def ring_names(names, n=None):
     if n is not None:
         import _sage_mpoly
     if isinstance(names, (list, tuple)):
-        out = [str(t) for t in names]
-        if n is not None:
-            out = _sage_mpoly._normalize_names(n, out)
+        out = [str(t).strip() for t in names]
     elif isinstance(names, str) and "," in names:
         out = [t.strip() for t in names.split(",")]
     elif n is not None:
@@ -1078,35 +1122,77 @@ def PolynomialRing(base, *args, **kwds):
         Univariate Polynomial Ring in x over Rational Field
         sage: PolynomialRing(ZZ, 't')
         Univariate Polynomial Ring in t over Integer Ring
+        sage: PolynomialRing(QQ, Zmod(3)(2), 't') is PolynomialRing(QQ, '0x2', 't')
+        True
+        sage: PolynomialRing(QQ, name='a', names='a')
+        Traceback (most recent call last):
+        ...
+        TypeError: keyword argument 'name' cannot be combined with 'names'
+        sage: QQ[' t '] is QQ['t']
+        True
+        sage: PolynomialRing(QQ, names=[])
+        Multivariate Polynomial Ring in no variables over Rational Field
+        sage: QQ['u,v,u']
+        Traceback (most recent call last):
+        ...
+        ValueError: variable name 'u' appears more than once
         sage: S.<y> = ZZ[]; S
         Univariate Polynomial Ring in y over Integer Ring
         sage: PolynomialRing(QQ, 3, 'x'), PolynomialRing(QQ, 'a,b')
         (Multivariate Polynomial Ring in x0, x1, x2 over Rational Field, Multivariate Polynomial Ring in a, b over Rational Field)
     """
     internal = kwds.pop("_internal", False)
+    if "name" in kwds and "names" in kwds:
+        raise TypeError("keyword argument 'name' cannot be combined with 'names'")
     n = None
-    names = kwds.get("names", kwds.get("name"))
+    names = [kwds["name"]] if "name" in kwds else None
     for a in args:
-        if isinstance(a, int) and not isinstance(a, bool):
-            n = int(a)
-        elif type(a).__name__ == "Rational":
-            # (PolynomialRing(QQ, 4/2, 'x') was a ring in a variable named 2)
-            n = a.__index__()
-        elif a is not None and names is None:
+        if a is None:
+            raise TypeError("invalid arguments %r for PolynomialRing" % (args,))
+        # Positional arguments convertible to ZZ specify the arity.
+        # This includes integral reals, residues and base-prefixed strings.
+        ff = _sys.modules.get("_sage_ff")
+        if ff is not None and isinstance(a, ff.FiniteFieldElement):
+            count = ff._ffsub().prime_value(a)
+        else:
+            try:
+                count = int(ZZ(a))
+            except (TypeError, ValueError):
+                count = None
+        if count is not None:
+            if n is not None:
+                raise TypeError("number of variables specified twice: %s and %r" % (n, a))
+            if count < 0:
+                raise ValueError("number of variables must be nonnegative")
+            n = count
+        else:
+            if names is not None:
+                raise TypeError("variable names specified twice: %r and %r" % (names, a))
             names = a
-    order = kwds.get("order")
     if names is None:
-        names = "x"
+        if "names" not in kwds:
+            raise TypeError("you must specify the names of the variables")
+        names = kwds["names"] if kwds["names"] is not None else "None"
+    elif "names" in kwds:
+        given = kwds["names"]
+        normalized = tuple(ring_names(names, n))
+        if normalized != given:
+            raise TypeError("variable names specified twice inconsistently: %r and %r" % (normalized, given))
+    order = kwds.get("order")
     multi = n is not None or (isinstance(names, (list, tuple)) and len(names) != 1) or (isinstance(names, str) and "," in names)
+    for key in kwds:
+        if key not in ("names", "name", "order", "implementation", "sparse"):
+            kind = "_multi_variate" if multi else "_single_variate"
+            raise TypeError("%s() got an unexpected keyword argument %r" % (kind, key))
     if multi:
         import _sage_mpoly
         if not internal:
-            ring_names(names, n)
+            names = ring_names(names, n)
         return _sage_mpoly.MPolynomialRing(base, n, names, order or "degrevlex")
-    if isinstance(names, (tuple, list)):
-        names = names[0]
     if not internal:
         ring_names(names)
+    if isinstance(names, (tuple, list)):
+        names = names[0]
     names = str(names).strip()
     _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
     # A rational Hecke polynomial, for example, needs none of the
@@ -1117,6 +1203,10 @@ def PolynomialRing(base, *args, **kwds):
             _RINGS[key] = PolynomialRing_(base, names)
         return _RINGS[key]
     import _sage_ff
+    # The generic coefficient arithmetic also used by characteristic
+    # polynomials of matrices over these exact fields.
+    if getattr(base, "_use_generic_polynomials", False):
+        return _sage_ff.PolynomialRing_ff(base, names)
     if _sage_ff._is_ff_base(base):
         # (an internal ring, _t, is built without the user-name check)
         return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
@@ -1157,6 +1247,28 @@ def poly_hash(terms):
     if list(t) == [()]:
         return hash(t[()])
     return hash(frozenset((m, hash(c)) for m, c in t.items()))
+
+
+def _polynomial_slice_stop(f, s):
+    """The number of coefficients in the requested prefix."""
+    if s.step is not None:
+        raise IndexError("polynomial slicing with a step is not defined")
+    if s.start is not None:
+        raise IndexError("polynomial slicing with a start is not defined")
+    stop = s.stop
+    if stop is None or stop > len(f._c):
+        stop = len(f._c)
+    elif not isinstance(stop, int):
+        if not hasattr(type(stop), "__index__"):
+            from _sage_series import _sage_type_name
+            raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(stop))
+        stop = stop.__index__()
+    return max(0, stop)
+
+
+def _polynomial_slice(f, s):
+    """A prefix in the same parent, with the stop interpreted as a degree."""
+    return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
 
 
 class Polynomial:
@@ -1315,6 +1427,8 @@ class Polynomial:
         return self._out(self._c[0] if self._c else 0)
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            return _polynomial_slice(self, i)
         return self._out(self._c[i] if 0 <= i < len(self._c) else 0)
 
     def __len__(self):
@@ -2033,8 +2147,17 @@ class Polynomial:
             sage: R.<x> = QQ[]
             sage: (x^2 - 1).lcm(x^2 + 2*x + 1)
             x^3 + x^2 - x - 1
+
+        Over QQ it is monic, as Sage's (#3133)::
+
+            sage: (x^2/2 - 1).lcm(x/3 + 1), (2*x^2 + 4).lcm(3*x - 3)
+            (x^3 + 3*x^2 - 2*x - 6, x^3 - x^2 + 2*x - 2)
         """
-        return (self * other).quo_rem(self.gcd(other))[0]
+        m = (self * other).quo_rem(self.gcd(other))[0]
+        # (over a field Sage's lcm is monic; over ZZ it is left as it was)
+        if m._c and m._ring._base is not ZZ:
+            m = m.monic()
+        return m
 
     def xgcd(self, other):
         """(g, s, t) with g = s*self + t*other: g the monic gcd, and s, t the
@@ -2176,17 +2299,27 @@ class Polynomial:
         return _sa().PolynomialRing(self._ring._base, str(var))(self._c)
 
     def resultant(self, other):
-        """The resultant, by the Euclidean algorithm over QQ.
+        """The resultant, by modular reduction after clearing denominators.
 
         EXAMPLES::
 
             sage: R.<x> = ZZ[]
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
+            sage: f, g = 2*x^5 + 3*x + 1, 3*x^3 - 5
+            sage: f.resultant(g), g.resultant(f), f.discriminant()
+            (-24028, 24028, 547664)
+            sage: h, k = f/7, g/11
+            sage: h.resultant(k), k.resultant(h), h.discriminant()
+            (-24028/55240493, 24028/55240493, 547664/5764801)
+            sage: S.<t> = QQ[]
+            sage: a, b = S([2/3, -5/7, 3/10, 1/6]), S([5/14, -7/12, 3/8])
+            sage: a.resultant(b), b.resultant(a), a.discriminant(), b.discriminant()
+            (12193/13335840, 12193/13335840, -93473/171500, -197/1008)
 
-        The result is admitted before it is computed: five times its size
-        bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory
-        share of one polynomial computation::
+        The memory check before the computation uses Hadamard's bound
+        ||a||^deg b ||b||^deg a on the integral resultant and allows
+        for reconstruction and denominator powers::
 
             sage: try:  # sagebrush only
             ....:     R(2^100000 + 1).resultant(x^100000 + 1)
@@ -2220,11 +2353,16 @@ class Polynomial:
         # the Euclidean algorithm over QQ grew its remainders' coefficients)
         da, A = a._integral()
         db, B = b._integral()
-        _admit_resultant(A, B)
-        r = _F(poly.resultant(A, B)) / (_F(da) ** b.degree() * _F(db) ** a.degree())
-        if over_qq:
-            return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
-        return _norm(r)
+        _admit_resultant(A, B, da, db)
+        r = poly.resultant(A, B)
+        if not over_qq:
+            return _sa().Integer(r)
+        # Fraction division would run math.gcd's remainder loop in the
+        # host on two integers of up to millions of bits. Sage's integer
+        # gcd routes large operands to the engine's guarded half-gcd.
+        d = da ** (len(B) - 1) * db ** (len(A) - 1) if r else 1
+        g = _sa().gcd(r, d)
+        return _sa().Rational._from_coprime_ints(r // g, d // g)
 
     def discriminant(self):
         """The discriminant.
@@ -2301,6 +2439,15 @@ class Polynomial:
         if self._ring._base is QQ:
             return len(f) == 1 and f[0][1] == 1
         return len(f) == 1 and f[0][1] == 1 and f.unit() in (1, -1)
+
+    def root_field(self, names):
+        """Adjoin a root of this irreducible polynomial to the rationals."""
+        if not self or not self.is_irreducible():
+            raise ValueError("polynomial must be irreducible")
+        if self.degree() <= 1:
+            return QQ
+        from _sage_nf import NumberField, _generator_name
+        return NumberField(self, name=_generator_name(names))
 
     def galois_group(self, pari_group=False, algorithm=None, proof=None):
         """The Galois group of this irreducible polynomial over QQ (degree at
@@ -2713,19 +2860,28 @@ def _admit_terms(n, what):
         raise _memguard.memory_guard(what, n * 8, _MAX_DENSE_COEFFS * 8, "one polynomial", fixed=True)
 
 
-def _admit_resultant(A, B):
+def _admit_resultant(A, B, da=1, db=1):
     """Refuse a resultant that cannot fit the memory share of one polynomial
     computation (_capacity.poly_share), before the engine builds it: at the
     end of the call the result (its bound's size, b bytes), its hex string
-    (2b) and the serialized reply (2b) coexist, 5b in all; the Chinese
-    remaindering before them holds less.  A constant operand's power holds
-    more before them (_resultant_pow_peak): the larger of the two."""
+    (2b) and the serialized reply (2b) coexist, 5b in all. Allow
+    separately for powering, the wasm CRT tree and normalization."""
     import _capacity
     import _memguard
-    need = 5 * _resultant_bound_bits(A, B) // 8
+    size = (_resultant_bound_bits(A, B) + 7) // 8
+    need = 5 * size
     if len(A) == 1 or len(B) == 1:
         c, e = (A[0], len(B) - 1) if len(A) == 1 else (B[0], len(A) - 1)
         need = max(need, _resultant_pow_peak(c, e))
+    elif _sys.implementation.name == "pyjs":
+        # Linear live space: a pair of words per 30 result bits,
+        # digit powers and geometrically shrinking subtree products.
+        # Allow the bigint gcd's 160x workspace for large products,
+        # reductions and transform scratch, plus both residue vectors.
+        need = 160 * size + 8 * (len(A) + len(B)) + 4096
+    if da != 1 or db != 1:
+        bits = (da - 1).bit_length() * (len(B) - 1) + (db - 1).bit_length() * (len(A) - 1)
+        need = max(need, 5 * ((bits + 8) // 8))
     limit = _capacity.poly_share()
     if limit is None:
         limit = _ENGINE_POLY_DEFAULT_BYTES

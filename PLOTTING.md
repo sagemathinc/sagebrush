@@ -60,8 +60,17 @@ g.show(gridlines=True, figsize=(7, 3)); g.save('cubic.svg')
   the extension).  The PNG is `figsize` inches at `dpi` pixels per inch,
   640 x 480 by default, on white (`transparent=True` for none).  Sage crops
   its PNG to the drawing, so Sage's are a little smaller (629 x 469 for
-  the default).  `.eps`, `.pdf`, `.pgf`, `.ps` and `.sobj`, which Sage also
-  writes, are not implemented; other extensions are Sage's error.
+  the default).
+- `g.save('name.pdf')` and `save(g, 'name.pdf')` write one vector page with
+  searchable text. For a `graphics_array`, all panels share the page.
+  The page uses the full `figsize` in inches, as in Sage with
+  `fig_tight=False`. For example, `figsize=(4, 3)` gives 288 by 216 points
+  at any `dpi`. Use SVG for embedded images or characters outside the PDF
+  writer's Latin-1, Greek and common math symbols.
+- `.eps`, `.pgf`, `.ps` and `.sobj` raise `NotImplementedError`.
+  So does a name without an extension (`g.save('report')`), which Sage
+  writes to `report.sobj`: a file named `report` is left as it is.
+  Unknown extensions raise Sage's `ValueError`.
 - Expressions come from Sagebrush's own symbolic engine (Rust,
   `engine/sym`): `var('y z')`, `x`, `pi`, `e`, `sin`, `exp`, `sqrt` and the
   rest build expressions that print like Sage (`sin(x^2)/x`), simplify,
@@ -172,6 +181,10 @@ Supported:
   `histtype='step'`), `fill_between`, `errorbar`, `step`, `stem`, `pie`,
   `imshow` (any colormap, `vmin`/`vmax`), `axhline`/`axvline` (`xmin`/`xmax`,
   a label in the legend), `text` and `annotate`.
+- If `array=` or `set_array()` supplies masked or non-finite values,
+  `LineCollection.get_array()` raises `NotImplementedError` because Sagebrush
+  lacks `numpy.ma`. Drawing, `get_colors()`, colorbars and `set_clim()` still
+  work, and `set_array()` with finite, unmasked data restores live reads.
 - Colormaps by name: `matplotlib.colormaps` (all of matplotlib 3.11.1's
   names), `plt.get_cmap`, `plt.colormaps()`, `cm.viridis`, and `cmap=` in
   `imshow`, `scatter`, `contourf` and `ScalarMappable`. A name matplotlib

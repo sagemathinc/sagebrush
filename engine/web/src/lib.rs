@@ -337,7 +337,7 @@ pub extern "C" fn sb_set_retired_bytes(bytes: f64, faulted: u32) -> i32 {
 }
 
 /// One slot of the host map: a live reservation (or none) and the slot's
-/// generation, which every handle to it carries (astra2 CORR-C2B-HANDLE-1:
+/// generation, which every handle to it carries (the correctness review CORR-C2B-HANDLE-1:
 /// a stale handle never reaches the slot's next reservation).
 struct HostSlot {
     gen: u32,
@@ -352,8 +352,8 @@ thread_local! {
     /// ledger's lock.
     static HOST: std::cell::RefCell<Vec<HostSlot>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The map's capacity in bytes, a registered resident of the instance
-    /// (daybreak2 LIMIT-C2BI-1: a zero-byte handle still costs its slot;
-    /// astra2 CORR-C2B-MAP-OWNER-1: not any operation's chain).
+    /// (the hardening review LIMIT-C2BI-1: a zero-byte handle still costs its slot;
+    /// the correctness review CORR-C2B-MAP-OWNER-1: not any operation's chain).
     static HOST_MAP: std::cell::RefCell<Option<sagebrush_ledger::Resident>> = const { std::cell::RefCell::new(None) };
     /// The reusable released slots in HOST (a reservation takes one before
     /// growing the map).
@@ -378,7 +378,7 @@ pub fn host_map_bytes() -> u64 {
 /// Room for one more slot in a full host map.  The doubled capacity is
 /// admitted on the current chain (under its rules) and at once becomes a
 /// registered resident: the map outlives the operation that grew it, so its
-/// charge has the instance's lifetime, not the chain's (astra2
+/// charge has the instance's lifetime, not the chain's (the correctness review
 /// CORR-C2B-MAP-OWNER-1).  The old capacity's resident stays until the
 /// reallocation has moved the slots (it holds both), then is dropped with
 /// the old buffer.  Allocation is outside the ledger's lock.
@@ -956,12 +956,13 @@ fn series_op(req: &str) -> Option<&'static series_ops::SeriesOp> {
 /// The row of [`nmod_ops::OPS`] named exactly by the request's last
 /// top-level "fn" (as serde keeps it), if any.
 fn capped_op(req: &str) -> Option<&'static nmod_ops::Op> {
-    static NAMES: [&str; 5] = [
+    static NAMES: [&str; 6] = [
         nmod_ops::OPS[0].name,
         nmod_ops::OPS[1].name,
         nmod_ops::OPS[2].name,
         nmod_ops::OPS[3].name,
         nmod_ops::OPS[4].name,
+        nmod_ops::OPS[5].name,
     ];
     last_fn(req, &NAMES).map(|i| &nmod_ops::OPS[i])
 }
@@ -2329,7 +2330,8 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             if a.rows != a.cols {
                 return Err("mat_charpoly of a non-square matrix".into());
             }
-            Ok(zvec(&sagebrush_arith::zmat::charpoly(&a), v))
+            let c = sagebrush_arith::zmat::charpoly_reserved(&a, |bytes| op_reserve("mat_charpoly", bytes))?;
+            Ok(zvec(&c, v))
         }
         "nmod_charpoly" => {
             // m: rows "a,b;c,d" of entries in [0, p), p a prime below 2^63
@@ -2604,7 +2606,7 @@ mod tests {
 
     /// newspace/newforms: an internal error from the factor callback is the
     /// reply's error, flagged internal; a resource refusal keeps
-    /// checked_factor's message (CORR-RANK3-INTERNAL-1, astra2)
+    /// checked_factor's message (CORR-RANK3-INTERNAL-1, the correctness review)
     #[test]
     fn newspace_keeps_an_internal_factor_error() {
         use sagebrush_bigint::BigInt;

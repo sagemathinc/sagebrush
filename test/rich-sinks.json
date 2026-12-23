@@ -115,63 +115,79 @@
   "web/notebook/gradescope/render.ts :: cellSources :: if (outputs) for (const k of c.out.children as HTMLCollectionOf<HTMLElement>) { #0": {
    "owner": "phase-4",
    "role": "print"
+  },
+  "web/fallback/octave-checks.mjs :: request :: const before = b.out.textContent.trim(); #0": {
+   "owner": "phase-2",
+   "role": "selftest"
+  },
+  "web/fallback/octave-checks.mjs :: request :: const after = b.out.textContent.trim(); #0": {
+   "owner": "phase-2",
+   "role": "selftest"
+  },
+  "web/fallback/octave-checks.mjs :: outputs :: const outputs = () => nb.cells().map(c => c.out.textContent.trim()); #0": {
+   "owner": "phase-2",
+   "role": "selftest"
   }
  },
  "sinks": {
-  "web/agents/page.ts :: keepFocus :: h.el.innerHTML = `<div class=\"file-path\">${esc(a.path)} <span class=\"saved\"></span> </div><div class=\"file-body\"></div>`; #0": {
+  "web/agents/om/settings.ts :: span :: const gear = span(\"om-l-gear\", \"\"); gear.innerHTML = GEAR; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: keepFocus :: h.el.innerHTML = `<div class=\"file-path\">${esc(a.path)} <span class=\"saved\"></span></div><div class=\"file-body\"></div>`; #0": {
+  "web/agents/page/pane-hosts.ts :: keepFocus :: h.el.innerHTML = `<div class=\"file-path\">${esc(a.path)} <span class=\"saved\"></span> </div><div class=\"file-body\"></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: keepFocus :: h.el.innerHTML = diffHtml(d.before, d.after); #0": {
+  "web/agents/page/pane-hosts.ts :: keepFocus :: h.el.innerHTML = `<div class=\"file-path\">${esc(a.path)} <span class=\"saved\"></span></div><div class=\"file-body\"></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: keepFocus :: if (a.kind === \"markdown\") h.el.innerHTML = `<div class=\"doc board-text\">${md(a.body)}</div>`; #0": {
+  "web/agents/page/pane-hosts.ts :: keepFocus :: h.el.innerHTML = diffHtml(d.before, d.after); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/pane-hosts.ts :: keepFocus :: if (a.kind === \"markdown\") h.el.innerHTML = `<div class=\"doc board-text\">${md(a.body)}</div>`; #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
   },
-  "web/agents/page.ts :: keepFocus :: } else h.el.innerHTML = `<pre class=\"code\">${esc(a.body)}</pre>`; #0": {
+  "web/agents/page/pane-hosts.ts :: keepFocus :: } else h.el.innerHTML = `<pre class=\"code\">${esc(a.body)}</pre>`; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: paneShell :: if (!pane.querySelector(\":scope > .pane-head\")) pane.innerHTML = `<div class=\"pane-head\"></div><div class=\"pane-bar\" hidden></div><div class=\"pane-body\"></div>`; #0": {
+  "web/agents/page/pane.ts :: paneShell :: if (!pane.querySelector(\":scope > .pane-head\")) pane.innerHTML = `<div class=\"pane-head\"></div><div class=\"pane-bar\" hidden></div><div class=\"pane-body\"></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: renderArtifacts :: head.innerHTML = #0": {
+  "web/agents/page/pane.ts :: renderArtifacts :: head.innerHTML = #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: renderBar :: bar.innerHTML = \"\"; #0": {
+  "web/agents/page/pane.ts :: renderBar :: bar.innerHTML = \"\"; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: renderBar :: bar.innerHTML = `<span>${esc(b.text)}</span>` + (b.actions ?? []).map((x, i) => `<button data-act=\"${i}\">${esc(x.label)}</button>`).join(\"\"); #0": {
+  "web/agents/page/pane.ts :: renderBar :: bar.innerHTML = `<span>${esc(b.text)}</span>` + (b.actions ?? []).map((x, i) => `<button data-act=\"${i}\">${esc(x.label)}</button>`).join(\"\"); #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: renderHeader :: $(\"#who-info\").innerHTML = live() #0": {
+  "web/agents/page/header.ts :: renderHeader :: $(\"#who-info\").innerHTML = live() #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: renderHeader :: who.innerHTML = `<span class=\"conn demo\"></span>Claude <small>scripted demo</small>`; #0": {
+  "web/agents/page/header.ts :: renderHeader :: who.innerHTML = `<span class=\"conn demo\"></span>Claude <small>scripted demo</small>`; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: renderHeader :: who.innerHTML = `<span class=\"conn on\"></span>${esc(agentName())} <small>on your computer</small>`; #0": {
+  "web/agents/page/header.ts :: renderHeader :: who.innerHTML = `<span class=\"conn on\"></span>${esc(agentName())} <small>on your computer</small>`; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: renderHeader :: who.innerHTML = `<span class=\"conn\"></span>Claude <small>not connected</small>`; #0": {
+  "web/agents/page/header.ts :: renderHeader :: who.innerHTML = `<span class=\"conn\"></span>Claude <small>not connected</small>`; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page.ts :: renderSidebar :: list.innerHTML = \"\"; #0": {
+  "web/agents/page/sidebar.ts :: renderSidebar :: list.innerHTML = \"\"; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -289,7 +305,7 @@
    "kind": "renderer",
    "owner": "renderer"
   },
-  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)), __SB_OUTPUT_MATH__: JSON.stringify(mathDefine) } }); #0": {
+  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_TEST_HOOKS__: String(TEST_HOOKS), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)), __SB_OUTPUT_MATH__: JSON.stringify(mathDefine) } }); #0": {
    "kind": "renderer",
    "owner": "renderer"
   },
@@ -889,6 +905,23 @@
   "web/space/src/main.ts :: receive :: if (!again) { opening = null; ui.space.innerHTML = `<option selected>${esc(name)}</option>`; } #0": {
    "kind": "host",
    "owner": "host"
+  },
+  "web/fallback/octave-checks.mjs :: result :: const doc = new DOMParser().parseFromString(html, \"text/html\"); #0": {
+   "kind": "none",
+   "owner": "host"
+  },
+  "web/agents/page/location-file.ts :: mount :: h.el.innerHTML = `<div class=\"file-path\">${esc(path)}</div><div class=\"file-body\"><p class=\"muted\" style=\"padding:12px\">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/location-file.ts :: mount :: h.el.innerHTML = `<div class=\"file-path\"><span class=\"lf-where\"></span>${esc(path)} <span class=\"saved\"></span></div><div class=\"file-body\"></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/page/location-file.ts :: drawView :: if (a.kind === \"markdown\") { view.className = \"doc board-text\"; view.innerHTML = md(t); typeset(view); } #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
   }
  }
 }

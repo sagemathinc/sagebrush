@@ -178,7 +178,7 @@ class PolynomialRing_nf_:
             t
         """
         if i != 0:
-            raise IndexError("generator not defined")
+            raise IndexError("generator n not defined")
         return Polynomial_nf(self, [0, 1])
 
     def gens(self):
@@ -328,6 +328,8 @@ class Polynomial_nf:
         y^2 + (a + 1)*y - a
         sage: f(a), f.degree(), f.parent()
         (10, 2, Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5)
+        sage: (y^3 + a*y + 1)[:2]
+        a*y + 1
     """
 
     __slots__ = ("_ring", "_c")
@@ -456,7 +458,8 @@ class Polynomial_nf:
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            return [self[j] for j in range(*i.indices(len(self._c)))]
+            from _sage_poly import _polynomial_slice
+            return _polynomial_slice(self, i)
         i = int(i)
         return self._c[i] if 0 <= i < len(self._c) else self._ring._base(0)
 
@@ -543,7 +546,7 @@ class Polynomial_nf:
 
     # ---- printing
     def __repr__(self):
-        from _sage_modular import _poly_repr
+        from _sage_poly import _poly_repr
         return _poly_repr([repr(c) if c else 0 for c in self._c], self._ring._name, atomic=False)
 
     __str__ = __repr__
@@ -791,7 +794,7 @@ class Polynomial_nf:
             if b is None:
                 return NotImplemented
         elif b._ring is not self._ring and b._ring != self._ring:
-            if len(self._c) > 1 or len(b._c) > 1:
+            if self.variable_name() != b.variable_name() or len(self._c) > 1 or len(b._c) > 1:
                 return False
             if not (self._ring._base == b._ring._base):
                 return NotImplemented
@@ -1300,7 +1303,7 @@ class NFFactorization(list):
                     s = "(" + s + ")"
             parts.append(s if e == 1 else "%s^%d" % (s, e))
         out = " * ".join(parts)
-        if self._unit != 1:
+        if self._unit != 1 or not parts:
             out = "(%r) * " % (self._unit,) + out if parts else repr(self._unit)
         return out
 

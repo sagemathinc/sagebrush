@@ -2,6 +2,7 @@
   "test_interp1d_history.py",
   "test_interpolate.py",
   "test_ivp.py",
+  "test_ivp_implicit.py",
   "test_odeint.py",
   "test_odeint_lsoda.py",
   "test_optimize.py",
@@ -16,11 +17,13 @@
   "test_special.py",
   "test_special_edges.py",
   "test_special_logistic.py",
+  "test_special_more.py",
   "test_stats.py",
   "test_stats_audit_b1408.py",
   "test_stats_audit_variance.py",
   "test_stats_boundaries.py",
   "test_stats_degenerate.py",
   "test_stats_funcs.py",
+  "test_stats_hypothesis.py",
   "test_stats_shapes.py"
 ]

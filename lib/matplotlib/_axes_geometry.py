@@ -523,6 +523,9 @@ class FigureCanvas:
             for art in getattr(ax, "_art3d", ()):
                 if hasattr(art, "_project"):
                     art._project()
+            # (and the collections' zorder, far to near, as matplotlib's computed_zorder sets it when drawing)
+            if hasattr(ax, "_draw_order"):
+                ax._draw_order()
         # (each line's processed data made again, as matplotlib's draw does)
         recache = getattr(self.figure, "_recache_lines", None)
         if recache is not None:

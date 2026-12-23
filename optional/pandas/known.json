@@ -302,9 +302,9 @@
       "reason": "pandas.Series.rolling is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
-      "case": "name.Series.cumsum",
-      "message": "pandas.Series.cumsum is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas.Series.cumsum is outside M1's frozen support table (plan r7 C4); it raises before any work"
+      "case": "name.Series.cummax",
+      "message": "pandas.Series.cummax is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas.Series.cummax is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
       "case": "name.Series.mode",
@@ -892,51 +892,6 @@
       "reason": "pandas fetches a URL itself; Sagebrush's read_csv does no network I/O, and the file must be in the project first"
     },
     {
-      "case": "csv.dtype-uint8",
-      "message": "pandas.read_csv(dtype=uint8) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas parses into the smaller integers (with its overflow and lossy-cast errors); Sagebrush's CSV builder fills only str, object, float64, int64 and bool, so it refuses before reading rather than build a column of the wrong dtype"
-    },
-    {
-      "case": "csv.dtype-dict-int32",
-      "message": "pandas.read_csv(dtype=int32) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas parses into the smaller integers (with its overflow and lossy-cast errors); Sagebrush's CSV builder fills only str, object, float64, int64 and bool, so it refuses before reading rather than build a column of the wrong dtype"
-    },
-    {
-      "case": "csv.dtype-dict-int8",
-      "message": "pandas.read_csv(dtype=int8) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas parses into the smaller integers (with its overflow and lossy-cast errors); Sagebrush's CSV builder fills only str, object, float64, int64 and bool, so it refuses before reading rather than build a column of the wrong dtype"
-    },
-    {
-      "case": "csv.dtype-dict-uint16",
-      "message": "pandas.read_csv(dtype=uint16) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas parses into the smaller integers (with its overflow and lossy-cast errors); Sagebrush's CSV builder fills only str, object, float64, int64 and bool, so it refuses before reading rather than build a column of the wrong dtype"
-    },
-    {
-      "case": "csv.dtype-int16",
-      "message": "pandas.read_csv(dtype=int16) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas parses into the smaller integers (with its overflow and lossy-cast errors); Sagebrush's CSV builder fills only str, object, float64, int64 and bool, so it refuses before reading rather than build a column of the wrong dtype"
-    },
-    {
-      "case": "csv.dtype-dict-int16",
-      "message": "pandas.read_csv(dtype=int16) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas parses into the smaller integers (with its overflow and lossy-cast errors); Sagebrush's CSV builder fills only str, object, float64, int64 and bool, so it refuses before reading rather than build a column of the wrong dtype"
-    },
-    {
-      "case": "csv.dtype-uint32",
-      "message": "pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas parses into the smaller integers (with its overflow and lossy-cast errors); Sagebrush's CSV builder fills only str, object, float64, int64 and bool, so it refuses before reading rather than build a column of the wrong dtype"
-    },
-    {
-      "case": "csv.dtype-dict-uint32",
-      "message": "pandas.read_csv(dtype=uint32) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas parses into the smaller integers (with its overflow and lossy-cast errors); Sagebrush's CSV builder fills only str, object, float64, int64 and bool, so it refuses before reading rather than build a column of the wrong dtype"
-    },
-    {
-      "case": "csv.dtype-float32",
-      "message": "pandas.read_csv(dtype=float32) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas parses into float32; Sagebrush's CSV builder fills only str, object, float64, int64 and bool, so it refuses before reading rather than build a column of the wrong dtype (astype('float32') after reading gives one)"
-    },
-    {
       "case": "dt.series-values",
       "message": "pandas.Series.values of a datetime64[us] column (Sagebrush's numpy has no datetime64 yet) is not in Sagebrush's pandas 0.x subset",
       "reason": "Sagebrush's numpy has no datetime64 yet, which pandas returns here; the datetime column is kept as int64 microseconds internally and refuses rather than hand out those ints or another type (PR A; a numpy datetime64 can replace the internals later)"
@@ -1433,12 +1388,12 @@
     },
     {
       "case": "reach.frame-any-axis1",
-      "message": "pandas.DataFrame.any(axis=, **kwargs) is not in Sagebrush's pandas 0.x subset",
-      "reason": "any/all along rows (axis=1) or over the whole frame (axis=None) are outside the subset; they raise before any work"
+      "message": "pandas.DataFrame.any(axis=1) is not in Sagebrush's pandas 0.x subset",
+      "reason": "any/all along rows (axis=1) are outside the subset; they raise before any work"
     },
     {
       "case": "reach.series-all-bool-only",
-      "message": "pandas.Series.all(axis=, bool_only=, **kwargs) is not in Sagebrush's pandas 0.x subset",
+      "message": "pandas.Series.all(axis=, bool_only=) is not in Sagebrush's pandas 0.x subset",
       "reason": "bool_only= is a frame's column selection; on a Series it is outside the subset; it raises before any work"
     },
     {
@@ -2070,6 +2025,41 @@
       "case": "c3.frame-str-missing-na-value",
       "message": "pandas.DataFrame.to_numpy(na_value=) of a frame mixing str and other columns or of str columns with missing values is not in Sagebrush's pandas 0.x subset",
       "reason": "DataFrame.to_numpy(na_value=) of a frame whose values export as an object array (str columns with others, or with missing values): pandas fills the missing values after building the object array, with numpy's assignment rules (None kept, a sequence refused, numbers as given); Sagebrush's export fills them before, which would change values silently, so it refuses where master refused these frames' export"
+    },
+    {
+      "case": "csv.dtype-narrow-index-col",
+      "message": "pandas.read_csv(dtype=int8 for an index column) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas makes an index column cast to float32 or a smaller integer its own way (an int64 RangeIndex for consecutive integers, numeric missing-value markers applied after the cast, positions among usecols); Sagebrush refuses it before building the frame rather than give an index of another dtype or values"
+    },
+    {
+      "case": "csv.dtype-narrow-dict-index",
+      "message": "pandas.read_csv(dtype=float32 for an index column) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas makes an index column cast to float32 or a smaller integer its own way (an int64 RangeIndex for consecutive integers, numeric missing-value markers applied after the cast, positions among usecols); Sagebrush refuses it before building the frame rather than give an index of another dtype or values"
+    },
+    {
+      "case": "csv.dtype-narrow-position-usecols-index",
+      "message": "pandas.read_csv(dtype={position: float32 or a smaller integer} with usecols= and index_col=) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas makes an index column cast to float32 or a smaller integer its own way (an int64 RangeIndex for consecutive integers, numeric missing-value markers applied after the cast, positions among usecols); Sagebrush refuses it before building the frame rather than give an index of another dtype or values"
+    },
+    {
+      "case": "merge.column-refusal",
+      "message": "pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.merge remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
+    },
+    {
+      "case": "to_csv.empty-column-refusal",
+      "message": "pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_csv remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
+    },
+    {
+      "case": "to_csv.duplicate-column-refusal",
+      "message": "pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_csv remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
+    },
+    {
+      "case": "to_csv.assigned-column-refusal",
+      "message": "pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_csv remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
     }
   ],
   "value_divergences": [

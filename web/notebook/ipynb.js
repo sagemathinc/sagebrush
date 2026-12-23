@@ -4,7 +4,7 @@
 
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
-import { joinText, cellId, modeOf, cellOf, FALLBACK_BASE } from "./nbformat.js";
+import { joinText, cellId, modeOf, cellOf, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
 const lines = (t) => t.split(/(?<=\n)/);
@@ -15,9 +15,10 @@ const KERNELSPEC = {
   magma: { name: "magma", display_name: "Magma", language: "magma" },
   matlab: { name: "matlab", display_name: "MATLAB", language: "matlab" },
   r: { name: "ir", display_name: "R", language: "R" },
-  // (the fallback runtimes, fallback-kernel.js: standard Python and R, as other tools know them)
+  // (the fallback runtimes, fallback-kernel.js: standard Python, R and Octave, as other tools know them)
   cpython: { name: "python3", display_name: "Python 3", language: "python" },
   gnur: { name: "ir", display_name: "R", language: "R" },
+  octave: { name: "octave", display_name: "Octave", language: "octave" },
 };
 /** The .ipynb text of a document.  What Sagebrush does not use (notebook and
  * cell metadata: widgets, tags, ...; raw cells) is written back as it was
@@ -31,7 +32,10 @@ export function toIpynb(doc) {
  * splits lazily, as it writes, so that a large output never splits in one piece of work. */
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   const md = doc.metadata ?? {};
-  const same = md.kernelspec && modeOf(md) === doc.mode;
+  // (a notebook that names its kernel or its language, not changed here: left as it was. One that names no kernel gets
+  // none, as in Jupyter: a kernelspec of Sagebrush's could name another language than it does)
+  const same = (md.kernelspec || typeof md.language_info?.name === "string") && modeOf(md) === doc.mode;
+  const spec = KERNELSPEC[doc.mode] ?? KERNELSPEC.python;
   // (a fallback runtime's notebook: the standard kernelspec, which Jupyter opens, and Sagebrush's own note of the
   //  runtime chosen, which Sagebrush reopens it in: nbformat.js modeOf)
   const { mode: _was, ...sbRest } = md.sagebrush ?? {};
@@ -41,13 +45,14 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     ...rest,
     // (nothing of Sagebrush's left: no note at all, never the old one)
     ...(Object.keys(sb).length ? { sagebrush: sb } : {}),
-    kernelspec: same ? md.kernelspec : KERNELSPEC[doc.mode] ?? KERNELSPEC.python,
-    language_info: same && md.language_info ? md.language_info : { name: (KERNELSPEC[doc.mode] ?? KERNELSPEC.python).language },
+    ...(same && !md.kernelspec ? {} : { kernelspec: same ? md.kernelspec : spec }),
+    language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
     const base = { id: c.id, metadata: c.metadata ?? {}, source: toLines(c.code) };
-    if (c.type === "markdown") return { cell_type: "markdown", ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
-    if (c.type === "raw") return { cell_type: "raw", ...base };
+    if (c.type === "markdown" || c.type === "raw") {
+      return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
+    }
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
     if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported
@@ -63,9 +68,10 @@ export function fromFile(name, text, mode = "python") {
   if (/\.ipynb$/i.test(name)) {
     const j = JSON.parse(text);
     if (!j || typeof j !== "object" || !(Array.isArray(j.cells) || Array.isArray(j.worksheets))) throw new Error(`${name} is not a Jupyter notebook`);
+    checkVersion(j.nbformat);
     // nbformat 3: the cells of every worksheet, in order (not only the first)
     // (and its outputs as nbformat 4's: the document is exported as 4)
-    const v3 = Array.isArray(j.worksheets) || (typeof j.nbformat === "number" && j.nbformat < 4);
+    const v = versionOf(j), v3 = v < 4 ? v : 0;
     const cells = (j.cells ?? (j.worksheets ?? []).flatMap((w) => w?.cells ?? [])).map((c) => cellOf(c, v3));
     const extra = j.metadata && Object.keys(j.metadata).length ? { metadata: j.metadata } : {};
     return { name: base, mode: modeOf(j.metadata), cells, ...extra, ...(j.nbformat === 4 && j.nbformat_minor > 5 ? { nbformat_minor: j.nbformat_minor } : {}) };
@@ -123,7 +129,7 @@ export function fromFile(name, text, mode = "python") {
  * mode: .sage Sage, .m MATLAB or Magma, .R R, .py Python). */
 export function scriptFile(mode) {
   if (mode === "sage") return { ext: ".sage", type: "text/x-python" };
-  if (mode === "magma" || mode === "matlab") return { ext: ".m", type: "text/plain" };
+  if (mode === "magma" || mode === "matlab" || mode === "octave") return { ext: ".m", type: "text/plain" };
   if (mode === "r" || mode === "gnur") return { ext: ".R", type: "text/plain" };
   return { ext: ".py", type: "text/x-python" };
 }
@@ -131,13 +137,14 @@ export function scriptFile(mode) {
 /** The cells as a script: "# %%" cells, Markdown and raw cells as comments (jupytext's percent
  * format; in MATLAB, "%%" sections and "%" comments, as jupytext writes MATLAB). */
 export function toScript(doc) {
-  const cm = doc.mode === "magma" ? "//" : doc.mode === "matlab" ? "%" : "#";
-  const mark = doc.mode === "matlab" ? "%%" : cm + " %%";
+  const matlab = doc.mode === "matlab" || doc.mode === "octave";
+  const cm = doc.mode === "magma" ? "//" : matlab ? "%" : "#";
+  const mark = matlab ? "%%" : cm + " %%";
   // (a Markdown or raw line "%%" or "%% x" (or " %%", ...) gets one more space: "# %%" would read back as a marker,
   // "#  %%" does not, and fromFile takes the space off again; jupytext 1.18.1, which reads "#  %%" as a marker, loses
   // such a line either way; "%%time", "%%[x]" or "\%%" is written as it is, and fromFile reads it, after the cell's
   // other lines, as text)
-  const esc = (l) => (doc.mode !== "matlab" && /^ *%%(?=\s|$)/.test(l) ? " " + l : l);
+  const esc = (l) => (!matlab && /^ *%%(?=\s|$)/.test(l) ? " " + l : l);
   const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + esc(l) : cm)).join("\n");
   // (a "#!" line fromFile read, or a notebook's jupytext "executable", first, as jupytext writes it; only if one line)
   const x = cm === "#" ? doc.metadata?.jupytext?.executable : undefined;

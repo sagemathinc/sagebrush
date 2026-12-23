@@ -419,7 +419,7 @@ def _dtclass(dt):
 def _contig(a):
     """a C-contiguous array with a's values (a copy: Sagebrush's numpy's
     ascontiguousarray can return a view whose reshape(-1) is a copy)"""
-    return np.array(a)
+    return np.array(a, order="C")
 
 
 def _canon(a):
@@ -476,6 +476,12 @@ def _arr(v):
     if isinstance(v, ValueObj):
         raise _value_refusal(v)
     raise _err("Expected a numeric value, not %s." % class_(v))
+
+
+def _vo_op(name, a, b):
+    """an operator with a datetime, duration or calendarDuration operand: lib/_matlab_datetime.py's binop"""
+    import _matlab_datetime
+    return _matlab_datetime.binop(name, a, b)
 
 
 def _value_refusal(v):
@@ -619,14 +625,20 @@ def _int_round(r, cls):
         _, slo, shi = _INTS[_dtclass(r.dtype)]
         # (an integer source holding -2^63 holds it exactly: intmin, or saturation to it)
         return _int64_exact(np.clip(r, max(lo, slo), min(hi, shi)).astype(dt), cls, True)
+    if r.dtype.itemsize != 8:
+        # (a single as a double, exactly: in single, 2^31 - 1 and the other limits are rounded)
+        r = r.astype(np.float64)
     r = np.where(np.isnan(r), 0.0, r)
-    # (a double of magnitude 2^52 or more is already an integer: adding 0.5 there would round
-    # it up, uint64(2^53 - 1) becoming 2^53)
-    r = np.where(np.abs(r) >= 2.0 ** 52, r, np.where(r >= 0, np.floor(r + 0.5), -np.floor(-r + 0.5)))
     # (-2^63 from a double is exact only when it saturates a value strictly below it: a
     # double equal to -2^63 may be a rounded -2^63 + k, intmin('int64') + 1 among them)
     low = r < -(2.0 ** 63)
-    return _int64_exact(np.clip(r, float(lo), float(hi)).astype(dt), cls, low)
+    r = np.clip(r, float(lo), float(hi))
+    # (half away from zero, without adding 0.5: that sum rounds, up to 1 for the double below 0.5 and up to the next
+    # integer from 2^52; the fraction and its double are exact)
+    t = np.trunc(r)
+    r = t + np.trunc(2.0 * (r - t))
+    # (checked before the cast, which 2^63 for int64 and 2^64 for uint64 do not fit)
+    return _int64_exact(r, cls, low).astype(dt)
 
 
 def _int64_exact(a, cls, exact_low=False):
@@ -697,8 +709,11 @@ def _arith_class(a, b, name):
             # (an integer combines only with its own class or with double: int8(3) + single(1.5)
             # is an error in MATLAB, though Octave computes it)
             raise _err("Integers can only be combined with integers of the same class, or scalar doubles.", "MATLAB:mixedClasses")
-        # (an integer with a double array is computed elementwise, as Octave does; MATLAB's page on
-        # integer arithmetic names only a scalar double, so a MATLAB-confirmed check may revisit it)
+        if not (ia and ib):
+            f, fc = (b, cb) if ia else (a, ca)
+            if fc == "double" and not _isscalar(f):
+                # (an integer combines with a scalar double only, as MATLAB's page on integer arithmetic says)
+                raise _err("Integers can only be combined with integers of the same class, or scalar doubles.", "MATLAB:mixedClasses")
         return ca if ia else cb
     if ca == "single" or cb == "single":
         return "single"
@@ -724,8 +739,57 @@ def _elementwise(a, b, f, name):
         # converts the single to double, computes in double and makes the result single, so the
         # product's parts are rounded once, by _finish)
         f = _mul_single
-    r = _broadcast(f, _farr(a, name), _farr(b, name))
+    A, B = _farr(a, name), _farr(b, name)
+    r = _broadcast(f, A, B)
+    if cls in ("int64", "uint64") and f in _EXACT64:
+        r = _exact64(f, A, B, r)
     return _finish(r, cls)
+
+
+def _exact64(f, A, B, r):
+    """r, the double result of a 64-bit integer class's +, -, .* or ./, with the elements a second rounding could
+    change recomputed: MATLAB rounds such a result once, to the integer class, where a double of 2^51 or more, or one
+    at a tie, has already been rounded to it (int64(2^52 + 1) - 0.5 is a tie, int64(6755399441055745)./3 is just
+    below one). An exact fraction for each, half away from zero; the others keep r"""
+    if r.dtype.kind == "c" or (r.size == 1 and abs(r.item()) < 2.0 ** 51 and abs(r.item()) % 1.0 != 0.5):
+        return r
+    A, B = np.broadcast_arrays(A, B)
+    with np.errstate(invalid="ignore"):
+        m = np.isfinite(A) & np.isfinite(B) & np.isfinite(r) & (np.abs(r) < 2.0 ** 54)
+        whole = (A == np.floor(A)) & (B == np.floor(B))
+        # (below 2^51 only a double at a tie, which the exact value may be just beside: int64(5)*0.3 is below 1.5)
+        tie = np.abs(r - np.trunc(r)) == 0.5
+        if f is _div:
+            # (a quotient of whole numbers below 2^51 that is not a tie is further from one than its rounding)
+            m &= np.where(np.abs(r) >= 2.0 ** 51, True, tie & ~(whole & (np.abs(A) < 2.0 ** 51)))
+        else:
+            # (two whole numbers: their double sum or product below 2^53 is exact)
+            m &= ~whole & ((np.abs(r) >= 2.0 ** 51) | tie)
+    if not np.any(m):
+        return r
+    idx = np.flatnonzero(m)
+    _admit_bytes(idx.size * 512, "exact 64-bit integer arithmetic on %d elements" % idx.size)
+    r = np.array(r)
+    r.flat[idx] = [_round_frac(_EXACT64[f](_Fraction(a), _Fraction(b)))
+                   for a, b in zip(A.reshape(-1)[idx].tolist(), B.reshape(-1)[idx].tolist())]
+    return r
+
+
+def _Fraction(*args):
+    from fractions import Fraction
+    return Fraction(*args)
+
+
+def _round_frac(q, mode="round"):
+    """the exact fraction q as a whole number, a double: 'round' half away from zero, 'fix', 'floor' or 'ceil'"""
+    if mode == "floor":
+        n = _math.floor(q)
+    elif mode == "ceil":
+        n = _math.ceil(q)
+    else:
+        n = _math.floor(abs(q) + (_Fraction(1, 2) if mode == "round" else 0))
+        n = n if q >= 0 else -n
+    return float(n)
 
 
 def _add(A, B):
@@ -748,6 +812,13 @@ def _mul(A, B, single=False):
         # (two complex values: four products and two sums, as compiled complex arithmetic does)
         return _cmul_arr(A, B, single)
     return A * B
+
+
+def _whole_only(cls, name):
+    """MATLAB has no matrix product or division of two nonscalar operands in an integer class"""
+    if cls in _INTS:
+        raise _err("%s (%s) is not fully supported for integer classes. At least one argument must be scalar."
+                   % (name.upper(), _OPSYM[name]), "MATLAB:%s:integerNotSupported" % name)
 
 
 def _mul_single(A, B):
@@ -878,6 +949,8 @@ def _scalar_div(a, b):
 def plus(a, b):
     if type(a) is float and type(b) is float:
         return a + b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('plus', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("plus", a, b)
     if type(a) is Str or type(b) is Str or type(a) is StrArr or type(b) is StrArr:
@@ -888,6 +961,8 @@ def plus(a, b):
 def minus(a, b):
     if type(a) is float and type(b) is float:
         return a - b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('minus', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("minus", a, b)
     return _elementwise(a, b, _sub, "minus")
@@ -896,6 +971,8 @@ def minus(a, b):
 def times(a, b):
     if type(a) is float and type(b) is float:
         return a * b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('times', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("times", a, b)
     return _elementwise(a, b, _mul, "times")
@@ -904,6 +981,8 @@ def times(a, b):
 def rdivide(a, b):
     if type(a) is float and type(b) is float:
         return _scalar_div(a, b)
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('rdivide', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("rdivide", a, b)
     return _elementwise(a, b, _div, "rdivide")
@@ -961,6 +1040,8 @@ def _matprod_finite(*vals):
 def mtimes(a, b):
     if type(a) is float and type(b) is float:
         return a * b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('mtimes', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         if not (_isscalar(a) or _isscalar(b)):
             _matprod_finite(a, b)
@@ -968,6 +1049,7 @@ def mtimes(a, b):
     if _isscalar(a) or _isscalar(b):
         return _elementwise(a, b, _mul, "mtimes")
     cls = _arith_class(a, b, "mtimes")
+    _whole_only(cls, "mtimes")
     A = _farr(a, "mtimes")
     B = _farr(b, "mtimes")
     if A.ndim > 2 or B.ndim > 2:
@@ -1024,7 +1106,9 @@ def _rcond_estimate(A):
     as LAPACK's dgecon uses it), from the LU factors: ||A^-1||_1 is the
     1-norm of U^-1 L^-1, the row permutation aside; 0 if A is singular"""
     n = A.shape[0]
-    anorm = float(np.max(np.sum(np.abs(A), axis=0)))
+    # Overflow here selects the scaled norm below and needs no warning.
+    with np.errstate(over="ignore"):
+        anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
     ex = 0
@@ -1032,7 +1116,8 @@ def _rcond_estimate(A):
         # (a column sum past realmax from finite entries: ||A||_1 as anorm * 2^ex, the entries scaled by a
         # power of two, exactly, so the sum doesn't overflow)
         ex = _math.frexp(float(np.max(np.abs(A))))[1]
-        anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
+        with np.errstate(over="ignore"):
+            anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
     e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, divide=True, stop=True)
     if e is not None:
         # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
@@ -1341,12 +1426,15 @@ def mldivide(a, b):
     if _isscalar(a):
         return _elementwise(b, a, _div, "mldivide")
     cls = _arith_class(a, b, "mldivide")
+    _whole_only(cls, "mldivide")
     return _finish(_farr(_unmat(_solve(_mat(a), _mat(b)))), cls)
 
 
 def mrdivide(a, b):
     if type(a) is float and type(b) is float:
         return _scalar_div(a, b)
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('mrdivide', a, b)
     if not _isscalar(b):
         _solve_finite("A linear solve (/)", a, b, rows=_dims(a)[0], cols=_dims(b)[0])
     if type(a) is Sparse or type(b) is Sparse:
@@ -1354,6 +1442,7 @@ def mrdivide(a, b):
     if _isscalar(b):
         return _elementwise(a, b, _div, "mrdivide")
     cls = _arith_class(a, b, "mrdivide")
+    _whole_only(cls, "mrdivide")
     A = _mat(a)
     B = _mat(b)
     if A.shape[1] != B.shape[1]:
@@ -1433,6 +1522,8 @@ def mpower(a, b):
 
 def uminus(a):
     t = type(a)
+    if isinstance(a, ValueObj):
+        return _vo_op("uminus", a, None)
     if t is Sparse:
         return _sp.unop("uminus", a)
     if t is float:
@@ -1484,6 +1575,8 @@ def _cmp(a, b, f, name):
 def eq(a, b):
     if type(a) is float and type(b) is float:
         return a == b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('eq', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("eq", a, b)
     return _cmp(a, b, lambda x, y: x == y, "eq")
@@ -1492,6 +1585,8 @@ def eq(a, b):
 def ne(a, b):
     if type(a) is float and type(b) is float:
         return a != b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('ne', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("ne", a, b)
     return _cmp(a, b, lambda x, y: x != y, "ne")
@@ -1500,6 +1595,8 @@ def ne(a, b):
 def lt(a, b):
     if type(a) is float and type(b) is float:
         return a < b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('lt', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("lt", a, b)
     return _cmp(a, b, lambda x, y: x < y, "lt")
@@ -1508,6 +1605,8 @@ def lt(a, b):
 def le(a, b):
     if type(a) is float and type(b) is float:
         return a <= b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('le', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("le", a, b)
     return _cmp(a, b, lambda x, y: x <= y, "le")
@@ -1516,6 +1615,8 @@ def le(a, b):
 def gt(a, b):
     if type(a) is float and type(b) is float:
         return a > b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('gt', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("gt", a, b)
     return _cmp(a, b, lambda x, y: x > y, "gt")
@@ -1524,6 +1625,8 @@ def gt(a, b):
 def ge(a, b):
     if type(a) is float and type(b) is float:
         return a >= b
+    if isinstance(a, ValueObj) or isinstance(b, ValueObj):
+        return _vo_op('ge', a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("ge", a, b)
     return _cmp(a, b, lambda x, y: x >= y, "ge")
@@ -1641,6 +1744,13 @@ def cond(v):
 
 def transpose(a):
     t = type(a)
+    if isinstance(a, ValueObj):
+        # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
+        d = a.shape
+        if len(d) > 2:
+            raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
+        pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
+        return a._like(a.a[pos], (d[1], d[0]))
     if t is float or t is bool or t is complex or t is Obj:
         return a
     if t is np.ndarray:
@@ -1664,6 +1774,13 @@ def transpose(a):
 
 def ctranspose(a):
     t = type(a)
+    if isinstance(a, ValueObj):
+        # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
+        d = a.shape
+        if len(d) > 2:
+            raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
+        pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
+        return a._like(a.a[pos], (d[1], d[0]))
     if t is float or t is bool or t is Obj:
         return a
     if t is complex:
@@ -1784,6 +1901,9 @@ def colon(a, b, c=None):
         start, step, stop = a, 1.0, b
     else:
         start, step, stop = a, b, c
+    if isinstance(start, ValueObj) or isinstance(step, ValueObj) or isinstance(stop, ValueObj):
+        # (t1:hours(1):t2, d1:d2: a value class's range, lib/_matlab_datetime.py)
+        return _vo_op("colon", (start, step, stop), None)
     cls = "double"
     for v in (start, step, stop):
         k = class_(v)
@@ -3830,7 +3950,7 @@ def _set_numeric(cur, pos, v):
         else:
             va = _contig(va.real)
     flat_v = va.reshape(-1)
-    out = np.array(out)  # (a fresh contiguous array: its reshape(-1) is a view)
+    out = np.array(out, order="C")  # (a fresh contiguous array: its reshape(-1) is a view)
     k = out.dtype.kind
     if k in "iu":
         if flat_v.dtype.kind not in "iu":
@@ -5185,10 +5305,23 @@ def pi_(*args):
     return _filled(d, _math.pi, cls)
 
 
+def _eps_of(x):
+    """eps of each element, in x's precision: the distance from abs(x) to the next larger number"""
+    single = class_(x) == "single"
+    a = np.abs(_arr(x) if single else _farr(x, "eps"))
+    digits, low = (24, -149) if single else (53, -1074)
+    r = [_math.ldexp(1.0, max(_math.frexp(v)[1] - digits, low) if v else low) if _math.isfinite(v) else _math.nan
+         for v in a.reshape(-1).tolist()]
+    r = np.array(r, dtype=np.float32 if single else np.float64).reshape(a.shape)
+    return _canon(r) if single else _box(r)
+
+
 @_bs("eps")
 def eps_(*args):
     if len(args) == 1 and not _istext(args[0]):
-        x = abs(_scalar(args[0]))
+        if type(args[0]) is not float:
+            return _eps_of(args[0])
+        x = abs(args[0])
         if x != x or x == _math.inf:
             return _math.nan
         if x < 2.2250738585072014e-308:
@@ -5759,6 +5892,10 @@ def _convert(x, cls):
         if a.dtype.kind == "f" and np.any(np.isnan(a)):
             raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
         return _box(a != 0)
+    if a.dtype.kind == "c":
+        # (complex stays complex, a zero imaginary part too, as int8(complex(1, 1e-48)) is 1 + 0i on its page: not
+        # represented, so refused rather than made real)
+        raise _err("Complex %s values are not supported in Sagebrush." % cls)
     return _canon(_int_round(a.astype(np.float64) if a.dtype.kind == "b" else a, cls))
 
 
@@ -5804,9 +5941,44 @@ def _pad_rows(rows):
     return _rows_char([r.ljust(w) for r in rows])
 
 
+def _value_texts(x, rest):
+    """a value object's elements as text for string, char and cellstr: in its format, or the format given; a locale
+    is English only ('en_…' or 'system'), and [] stands for the format"""
+    if len(rest) > 2:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    def row_text(v):
+        # (a character vector or a string scalar: a character matrix or a string array is not one)
+        return type(v) is Str or (type(v) is Char and _dims(v)[0] <= 1)
+
+    fmt = None
+    if rest and not (_isnumlike(rest[0]) and not _istext(rest[0]) and _numel(rest[0]) == 0):
+        if not row_text(rest[0]):
+            raise _err("The format must be a character vector or a string scalar.")
+        fmt = _text(rest[0])
+    if len(rest) == 2:
+        import re as _re
+        loc = _text(rest[1]) if row_text(rest[1]) else None
+        if loc is None or (loc != "system" and not _re.fullmatch(r"[a-z]{2}[_-][A-Z]{2}", loc)):
+            raise _err("The locale must be 'system' or a locale code such as 'en_US'.")
+        if loc != "system" and not loc.startswith("en"):
+            raise _err("Locale '%s' is not supported in Sagebrush: only English locales ('en_US', 'system')." % loc)
+    return x.texts(fmt)
+
+
 @_bs("string")
-def string_(x):
+def string_(x, *rest):
     t = type(x)
+    if isinstance(x, ValueObj) and hasattr(x, "texts"):
+        # (NaT and NaN become <missing>, as string's page says)
+        texts = _value_texts(x, rest)
+        if x.missing().any():
+            # (MATLAB makes them <missing> strings, which Sagebrush's string functions don't carry yet: refused
+            # rather than shown as the text 'NaT')
+            raise _err("string of a %s array with NaT or NaN values (<missing> strings) is not supported in Sagebrush "
+                       "yet; char and cellstr show them as text." % x.mclass)
+        return _strarr(texts, x.shape)
+    if rest:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if t is Str or t is StrArr:
         return x
     if t is Char:
@@ -5832,7 +6004,11 @@ def strlength_(x):
 
 
 @_bs("cellstr")
-def cellstr_(x):
+def cellstr_(x, *rest):
+    if isinstance(x, ValueObj) and hasattr(x, "texts"):
+        return Cell([Char(s) for s in _value_texts(x, rest)], x.shape)
+    if rest:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is Cell:
         return cp(x)
     if type(x) is Char:
@@ -6088,19 +6264,25 @@ _unary("erfc", lambda A: _vec_math(_math.erfc, A))
 
 
 def _round_half_away(A):
-    return np.where(A >= 0, np.floor(A + 0.5), -np.floor(-A + 0.5))
+    # (without adding 0.5, a sum that rounds: up to 1 for the double below 0.5, and to the next even integer from
+    # 2^52; a fraction and its double are exact)
+    t = np.trunc(A)
+    with np.errstate(invalid="ignore"):
+        # (the sum of two zeros is 0: a negative zero keeps its sign)
+        return np.where(np.isfinite(A), np.copysign(t + np.trunc(2.0 * (A - t)), A), A)
 
 
-def _round_c(A):
-    if A.dtype.kind == "c":
-        return _round_c(_contig(A.real)) + 1j * _round_c(_contig(A.imag))
-    # (x + 0.5 rounds up for the largest double below 0.5)
-    return np.where(np.abs(A) < 0.5, 0.0 * A, _round_half_away(A))
+def _by_parts(f):
+    """f on a real array, on each part of a complex one (re + 1j*im would make floor(1 + Inf i) NaN + Inf i)"""
+    return lambda A: _cplx(f(_contig(A.real)), f(_contig(A.imag))) if A.dtype.kind == "c" else f(A)
 
 
-_unary("floor", lambda A: np.floor(A) if A.dtype.kind != "c" else np.floor(A.real) + 1j * np.floor(A.imag), keep_int=True)
-_unary("ceil", lambda A: np.ceil(A) if A.dtype.kind != "c" else np.ceil(A.real) + 1j * np.ceil(A.imag), keep_int=True)
-_unary("fix", lambda A: np.trunc(A) if A.dtype.kind != "c" else np.trunc(A.real) + 1j * np.trunc(A.imag), keep_int=True)
+_round_c = _by_parts(_round_half_away)
+
+
+_unary("floor", _by_parts(np.floor), keep_int=True)
+_unary("ceil", _by_parts(np.ceil), keep_int=True)
+_unary("fix", _by_parts(np.trunc), keep_int=True)
 _unary("sign", lambda A: np.sign(A) if A.dtype.kind != "c" else np.where(A == 0, 0, A / np.abs(np.where(A == 0, 1, A))), keep_int=True)
 
 
@@ -6108,11 +6290,10 @@ _unary("sign", lambda A: np.sign(A) if A.dtype.kind != "c" else np.where(A == 0,
 def round_(nargout, x, n=None, kind=None):
     if n is None:
         if type(x) is float:
-            if abs(x) < 0.5:
-                return 0.0 * x
-            if x != x or x in (_math.inf, -_math.inf):
-                return x  # (NaN and Inf round to themselves)
-            return float(_math.floor(x + 0.5)) if x >= 0 else -float(_math.floor(-x + 0.5))
+            if not abs(x) < 2.0 ** 52:
+                return x  # (NaN and Inf round to themselves, and a larger double is whole)
+            t = _math.trunc(x)
+            return _math.copysign(float(abs(t + _math.trunc(2.0 * (x - t)))), x)
         cls = class_(x)
         if cls in _INTS:
             return cp(x)
@@ -6139,20 +6320,31 @@ def round_(nargout, x, n=None, kind=None):
     if A.dtype.kind == "c":
         # (each part rounded on its own, as the real path rounds it, its own decade for
         # 'significant', as round's page says complex parts are rounded independently)
-        r = _cplx(_round_digits(_contig(A.real), d, sig), _round_digits(_contig(A.imag), d, sig))
+        r = _cplx(_round_digits(_contig(A.real), d, sig, cls == "single"), _round_digits(_contig(A.imag), d, sig, cls == "single"))
     else:
-        r = _round_digits(A, d, sig)
+        r = _round_digits(A, d, sig, cls == "single")
     # (the input's class, as round's page says: single stays single)
     return _finish(r, cls)
 
 
-def _round_shortest(x, k, significant):
+def _single_repr(x):
+    """the shortest decimal text that reads back as the single x (at most 9 digits)"""
+    for p in range(1, 9):
+        t = "%.*e" % (p - 1, x)
+        if float(np.float32(float(t))) == x:
+            return t
+    return "%.8e" % x
+
+
+def _round_shortest(x, k, significant, single=False):
     """round(x, k) (round(x, k, 'significant')) of one finite nonzero double x, the slow path of
     _round_digits: x's shortest decimal representation (repr, the shortest that reads back as x)
     rounded at 10^-k, half away from zero, in exact integer arithmetic, then read back as the
     nearest double (float of the decimal string: Inf beyond the largest double)"""
     from decimal import Decimal
-    sign, digits, e = Decimal(repr(x)).as_tuple()
+    sign, digits, e = Decimal(_single_repr(x) if single else repr(x)).as_tuple()
+    while single and len(digits) > 1 and digits[-1] == 0:
+        digits, e = digits[:-1], e + 1
     if significant:
         # (the decade of the decimal MATLAB displays: 10^(k-1) <= |x| < 10^k)
         k = k - (len(digits) + e)
@@ -6166,17 +6358,22 @@ def _round_shortest(x, k, significant):
     if abs(k) <= 22:
         # (round's page: a tie is x*10^k "within roundoff error" of a half-integer; its
         # 1.015:5.015 has 2.0149999999999997, whose x*100 is one unit in the last place below
-        # 201.5, rounded to 2.02; 2.05 - eps(2.05), two units below 20.5, rounds to 2)
+        # 201.5, rounded to 2.02; 2.05 - eps(2.05), two units below 20.5, rounds to 2.  From 2^42 one unit of x*10^k
+        # is 1/2048 and more, no roundoff of a tie: round(3/13, 16) has 2307692307692307.8 there, #16714.  A single's
+        # x*10^k is a single, whose units are 1/1024 from 2^13)
         a = abs(x) * 10.0 ** k if k >= 0 else abs(x) / 10.0 ** -k
+        a = float(np.float32(a)) if single else a
         h = _math.floor(a) + 0.5
-        if a < 2.0 ** 52 and abs(a - h) <= _math.ulp(h):
+        # (the number just below the tie. x itself, k = 0, has no roundoff)
+        below = float(np.nextafter(np.float32(h), np.float32(0))) if single else _math.nextafter(h, 0.0)
+        if k != 0 and a < (2.0 ** 13 if single else 2.0 ** 42) and a >= below:
             m = max(m, int(h + 0.5))
     if m == 0:
         return 0.0 * x
     return float(("-" if sign else "") + "%de%d" % (m, -k))
 
 
-def _round_digits(A, d, significant):
+def _round_digits(A, d, significant, single=False):
     """round(A, d) or round(A, d, 'significant') of a real double array: x rounded to a multiple of
     10^-k (k = d, or d - e with e x's decade, 10^(e-1) <= |x| < 10^e), half away from zero.
 
@@ -6197,8 +6394,13 @@ def _round_digits(A, d, significant):
       tie: s's one rounding moves it less than that, so floor(|s| + 0.5) is the decimal rule's
       multiple, and dividing it by (multiplying it by) the exact power is correctly rounded;
     - the rest (ties, large or tiny scales, and, for 'significant', |x| within 1e-12 of a power
-      of ten, where log10's decade may be off): one at a time, _round_shortest."""
+      of ten, where log10's decade may be off): one at a time, _round_shortest.
+
+    A single x is read as its own shortest decimal, 2.05 and not the double 2.0499999523162842 (#16716), always one at
+    a time but where |s| is further from a tie than x's own rounding moves it."""
     A = np.asarray(A, dtype=np.float64)
+    if single:
+        return _round_single(A, d, significant)
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         if not significant:
             # (one k for all: the scaling and the kept-digits test without log10)
@@ -6238,6 +6440,24 @@ def _round_digits(A, d, significant):
 
 # (10^0, ..., 10^22: the powers of ten that are doubles, exactly)
 _P10 = np.array([float(10 ** i) for i in range(23)])
+
+
+def _round_single(A, d, significant):
+    """_round_digits for the values of singles"""
+    r = A.copy()
+    slow = np.isfinite(A) & (A != 0)
+    if not significant and abs(d) <= 22:
+        P = 10.0 ** abs(d)
+        with np.errstate(all="ignore"):
+            S = np.abs(A * P if d >= 0 else A / P)
+            t = np.floor(S + 0.5)
+            # (every digit kept needs the slow path too: the multiple of 10^-d may be another single there)
+            fast = slow & (S < 2.0 ** 20) & (np.abs(S - t) < 0.5 - 1e-6 - 2.0 ** -23 * S)
+            r = np.where(fast, np.copysign(t / P if d >= 0 else t * P, A), r)
+        slow = slow & ~fast
+    for j in np.flatnonzero(slow):
+        r.flat[j] = _round_shortest(float(A.flat[j]), d, significant, True)
+    return r
 
 
 def _round_scaled(X, k):
@@ -6371,7 +6591,38 @@ def _binary_fn(name, f):
     _B[name] = Builtin(g, name)
 
 
-def _mod(A, B):
+def _whole_quot(A, B, single):
+    """where A./B is an integer up to rounding error (one eps of its size) and B is not whole: the remainder is 0
+    there. mod's and rem's pages: they compensate for floating-point round-off to produce exact integer results when
+    possible, so mod(0.3, 0.1) is 0, though the double 0.3 is a little less than 3 times the double 0.1. A quotient
+    that is exact has no rounding error (2^50 + 0.25 over 0.5), and one that underflows to 0 is not an integer"""
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
+        q = np.abs(A / B)
+        if single:
+            q = q.astype(np.float32).astype(np.float64)
+        n = np.floor(q + 0.5)
+        m = (B != np.floor(B)) & np.isfinite(q) & (n > 0) & (np.abs(q - n) <= q * (2.0 ** -23 if single else 2.0 ** -52))
+        at = m & (q != n)
+        if np.any(at):
+            a, b, k = (np.abs(v[at]) for v in np.broadcast_arrays(A, B, q))
+            m = np.array(m)
+            m[at] = ~_product_is(k, b, a)
+        return m
+
+
+def _product_is(q, b, a):
+    """whether q*b is a exactly, elementwise, for doubles 0.5 <= q < 2^53, b > 0 (Dekker's product)"""
+    u = np.where(b < 2.0 ** -900, 2.0 ** 600, np.where(b > 2.0 ** 900, 2.0 ** -600, 1.0))
+    a, b = a * u, b * u
+    p = q * b
+    s, t = 134217729.0 * q, 134217729.0 * b
+    qh, bh = s - (s - q), t - (t - b)
+    ql, bl = q - qh, b - bh
+    e = ((qh * bh - p) + qh * bl + ql * bh) + ql * bl
+    return (e == 0) & (p == a)
+
+
+def _mod(A, B, single=False):
     """mod as MATLAB's (observed MATLAB R2026b, 2026-11-21): mod(a, 0) is a; an infinite divisor gives a when a and
     it have the same sign, else the divisor; an infinite a gives NaN; a zero result takes the divisor's sign"""
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -6382,14 +6633,33 @@ def _mod(A, B):
         r = np.where(inf, np.where((A == 0) | ((A < 0) == (B < 0)), A, B), r)
         r = np.where(np.isinf(B) & ~np.isfinite(A), np.nan, r)
         r = np.where(B == 0, A, r)
+        r = np.where(_whole_quot(A, B, single), 0.0, r)
         r = np.where(r == 0, np.copysign(0.0, B), r)
     return r
 
 
-def _rem(A, B):
+def _rem(A, B, single=False):
     with np.errstate(divide="ignore", invalid="ignore"):
         r = _fmod(A, np.where(B == 0, 1.0, B))
+        # (a zero remainder has the dividend's sign, as fmod's)
+        r = np.where((r == 0) | _whole_quot(A, B, single), np.copysign(0.0, A), r)
         return np.where(B == 0, _math.nan, r)
+
+
+def _whole_quot1(a, b):
+    """_whole_quot of two doubles, a finite, b neither 0 nor NaN"""
+    if not _math.isfinite(b) or b == _math.floor(b):
+        return False
+    q = abs(a / b)
+    if q == _math.inf or q < 0.5:
+        return False
+    d = abs(q - _math.floor(q + 0.5))
+    return d == 0 or d <= q * 2.0 ** -52 and _Fraction(q) * abs(_Fraction(b)) != abs(_Fraction(a))
+
+
+def _modrem(f, a, b):
+    """the elementwise remainder f, a single's quotient rounded in single"""
+    return (lambda A, B: f(A, B, True)) if "single" in (class_(a), class_(b)) else f
 
 
 @_bi("mod")
@@ -6408,13 +6678,15 @@ def mod_(nargout, a, b):
                 return _math.copysign(0.0, b)
             return a if (a < 0) == (b < 0) else b
         r = _math.fmod(a, b)
+        if r != 0 and _whole_quot1(a, b):
+            r = 0.0
         if r != 0 and (r < 0) != (b < 0):
             r += b
         # (a zero result takes the divisor's sign, as MATLAB's: mod(-2, 2) is 0, mod(2, -2) is -0)
         return _math.copysign(0.0, b) if r == 0 else r
     if not isreal_(a) or not isreal_(b):
         raise _err("mod: complex arguments are not supported; the arguments must be real.")
-    return _elementwise(a, b, _mod, "mod")
+    return _elementwise(a, b, _modrem(_mod, a, b), "mod")
 
 
 @_bi("rem")
@@ -6426,10 +6698,11 @@ def rem_(nargout, a, b):
             return _math.nan
         # (a finite a over an infinite divisor is a itself, C's fmod and MATLAB's: rem(0, Inf) is 0, observed
         # MATLAB R2026b, 2026-11-21)
-        return _math.fmod(a, b)
+        r = _math.fmod(a, b)
+        return _math.copysign(0.0, a) if r != 0 and _whole_quot1(a, b) else r
     if not isreal_(a) or not isreal_(b):
         raise _err("rem: complex arguments are not supported; the arguments must be real.")
-    return _elementwise(a, b, _rem, "rem")
+    return _elementwise(a, b, _modrem(_rem, a, b), "rem")
 
 
 # (MathWorks' atan2 page, IEEE compliance: atan2(0, -0) and atan2(-0, -0) are 0, where IEEE
@@ -6445,6 +6718,7 @@ _binary_fn("plus", _add)
 _binary_fn("minus", _sub)
 _binary_fn("times", _mul)
 _binary_fn("rdivide", _div)
+_EXACT64 = {_add: lambda x, y: x + y, _sub: lambda x, y: x - y, _mul: lambda x, y: x * y, _div: lambda x, y: x / y}
 _B["ldivide"] = Builtin(lambda n, a, b: ldivide(a, b), "ldivide")
 _B["mtimes"] = Builtin(lambda n, a, b: mtimes(a, b), "mtimes")
 _B["mrdivide"] = Builtin(lambda n, a, b: mrdivide(a, b), "mrdivide")
@@ -6469,12 +6743,30 @@ _B["colon"] = Builtin(lambda n, *a: colon(*a), "colon")
 
 @_bs("idivide")
 def idivide_(a, b, opt=None):
-    o = _text(opt) if opt is not None else "fix"
+    o = _text(opt) if opt is not None and _istext(opt) else "fix" if opt is None else None
+    if o not in ("fix", "floor", "ceil", "round"):
+        raise _err("idivide: the rounding option must be 'fix', 'floor', 'ceil' or 'round'.")
     cls = _arith_class(a, b, "idivide")
+    if cls not in _INTS:
+        raise _err("At least one argument must belong to an integer class.", "MATLAB:idivide:InvalidDataTypes")
+    if cls in ("int64", "uint64") and class_(a) != class_(b):
+        raise _err("idivide: a double can't be combined with %s; convert it to %s." % (cls, cls), "MATLAB:idivide:InvalidDataTypes")
+    A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), _farr(a), _farr(b))
     with np.errstate(divide="ignore", invalid="ignore"):
-        q = _farr(a) / _farr(b)
-    f = {"fix": np.trunc, "floor": np.floor, "ceil": np.ceil, "round": _round_half_away}[o]
-    return _finish(f(q), cls)
+        q = A / B
+        # (classes other than the 64-bit ones compute in double, as MATLAB's page on integer arithmetic says. In those,
+        # two whole numbers below 2^52: a quotient that is not a whole or a half stays off it in double, being at
+        # least 1/(2 B) away. Others from the exact fraction, as the double quotient may land on it)
+        safe = cls not in ("int64", "uint64") or \
+            (A == np.floor(A)) & (B == np.floor(B)) & (np.abs(A) < 2.0 ** 52) | ~np.isfinite(q) | ~np.isfinite(B)
+    r = {"fix": np.trunc, "floor": np.floor, "ceil": np.ceil, "round": _round_half_away}[o](q)
+    if not np.all(safe):
+        idx = np.flatnonzero(~safe)
+        _admit_bytes(idx.size * 512, "idivide of %d elements" % idx.size)
+        r = np.array(r)
+        r.flat[idx] = [_round_frac(_Fraction(x) / _Fraction(y), o)
+                       for x, y in zip(A.reshape(-1)[idx].tolist(), B.reshape(-1)[idx].tolist())]
+    return _finish(r, cls)
 
 
 def _pairwise(a, b, f, name):
@@ -6748,6 +7040,9 @@ def _dim_arg(args, d, name=None):
     reduction's name, an option it does not take is refused"""
     dim = None
     flags = []
+    if len(args) > 1 and (sum(1 for a in args if not _istext(a)) > 1 or
+                          any(not _istext(a) for a in args[1:]) and any(_istext(a) and _text(a).lower() == "all" for a in args)):
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     for a in args:
         if _istext(a):
             s = _text(a).lower()
@@ -6778,10 +7073,13 @@ def _dim_arg(args, d, name=None):
 
 
 def _collapse(A, dims):
-    """A (stored) with MATLAB dimensions dims merged into its last axis: (B, result shape)"""
-    nd = max(A.ndim, max(dims))
-    A = A.reshape((1,) * (nd - A.ndim) + A.shape)
-    axes = [nd - k for k in dims]
+    """A (stored) with MATLAB dimensions dims merged into its last axis, in MATLAB's element order (the lowest
+    dimension fastest): (B, result shape)"""
+    nd = A.ndim
+    # (a dimension past A's has length 1: nothing to merge)
+    axes = [nd - k for k in sorted(dims, reverse=True) if k <= nd]
+    if not axes:
+        return np.array(A).reshape(A.shape + (1,)), A.shape
     others = [ax for ax in range(nd) if ax not in axes]
     B = np.transpose(A, others + axes)
     # (the merged length given, not -1: an empty kept axis leaves -1 undetermined)
@@ -6841,9 +7139,20 @@ def _nan_flags(args):
 def sum_(x, *args):
     if type(x) is float and not args:
         return x
+    if class_(x) in ("int64", "uint64") and any(_istext(a) and _text(a).lower() == "native" for a in args) and \
+            np.sum(np.abs(_farr(x))) >= 2.0 ** 53:
+        # (the running double sum would round: each sum exact, rounded once)
+        return _reduce(x, args, _fsum_axis, "sum")
     if _nan_flags(args):
         return _reduce(x, args, lambda A, ax: np.sum(np.where(np.isnan(A), 0, A), axis=ax), "sum")
     return _reduce(x, args, lambda A, ax: np.sum(A, axis=ax), "sum")
+
+
+def _fsum_axis(A, ax):
+    """the sums along axis ax, each the exact sum rounded once"""
+    B = np.moveaxis(A, ax, -1)
+    return np.array([_math.fsum(row.tolist()) for row in B.reshape((_prod(B.shape[:-1]), B.shape[-1]))],
+                    dtype=np.float64).reshape(B.shape[:-1])
 
 
 def _single_work(A):
@@ -7251,6 +7560,42 @@ def all_(x, *args):
     return _reduce(_logical_val(x), args, lambda A, ax: np.all(A != 0, axis=ax), "all", 1.0, out_cls="logical")
 
 
+def _mod_angle(z):
+    """the modulus and phase angle that order the complex z: 0 has the angle 0 whatever its zeros' signs; a modulus past
+    the largest double is an exact fraction, still less than Inf"""
+    if z == 0:
+        return 0.0, 0.0
+    try:
+        r = abs(z)
+    except OverflowError:
+        r = 4 * _Fraction(abs(z / 4))
+    a = _math.atan2(z.imag, z.real)
+    return r, _math.pi if a == -_math.pi else a
+
+
+def _cumext_complex(A, ax, big, include):
+    """cummax or cummin of complex values along axis ax: by magnitude, then by phase angle, as max and min compare
+    them; a value with a NaN part is missing"""
+    B = np.moveaxis(A, ax, -1)
+    flat = B.reshape((_prod(B.shape[:-1]), B.shape[-1]))
+    out = np.empty(flat.shape, dtype=np.complex128)
+    for i, row in enumerate(flat.tolist()):
+        best = key = None
+        for k, z in enumerate(row):
+            z = complex(z)
+            if z != z:
+                if include:
+                    out[i, k:] = z
+                    break
+                out[i, k] = z if best is None else best
+                continue
+            zk = _mod_angle(z)
+            if best is None or (zk > key if big else zk < key):
+                best, key = z, zk
+            out[i, k] = best
+    return np.moveaxis(out.reshape(B.shape), -1, ax)
+
+
 def _cum(x, args, f, name):
     d = _dims(x)
     dim, flags = _dim_arg(args, d, name)
@@ -7263,7 +7608,10 @@ def _cum(x, args, f, name):
     if cls == "single":
         # (running sums and products of single accumulate in single, as sum and prod do)
         A = _single_work(A)
-    if name in ("cummax", "cummin"):
+    if name in ("cummax", "cummin") and A.dtype.kind == "c":
+        include = "includenan" in flags
+        f = lambda A, ax: _cumext_complex(A, ax, name == "cummax", include)
+    elif name in ("cummax", "cummin"):
         # (cummax and cummin skip NaN unless 'includenan' is given, as MATLAB's do: a NaN carries the running
         # maximum or minimum on, and a leading NaN stays until the first number, cummax([NaN 1 2]) is [NaN 1 2];
         # observed MATLAB R2026b, cummax([1 3 NaN 2]) is [1 3 3 3]. numpy's fmax and fmin are that accumulation)
@@ -7570,29 +7918,39 @@ def cummin_(nargout, x, *args):
 def diff_(x, n=1.0, dim=None):
     if _istext(n) or _istext(dim):
         raise _err("diff: the order and dimension must be numbers.")
-    n = _int_arg(n)
+    # (an empty n is the default, as diff's page says)
+    n = 1 if _numel(n) == 0 else _int_arg(n)
+    dm = _int_arg(dim) if dim is not None else _default_dim(_dims(x))
+    if n < 0 or dm < 1:
+        raise _err("diff: the order and the dimension must be positive integers.")
+    if n == 0:
+        # (the 0th difference: x itself, a copy)
+        return cp(x)
     cls = class_(x)
     cls = cls if cls in _INTS or cls == "single" else "double"
     r = x
+    A = _arr(x)
+    if dm > A.ndim or A.shape[A.ndim - dm] <= n:
+        # (one dimension at every order: too few elements along it give an empty array, diff([0 0; 0 1], 2) is 0-by-2.
+        # A dimension past the array's has length 1)
+        shp = [1] * (dm - A.ndim) + list(A.shape) if dm <= 32 else None
+        if shp is None:
+            raise _err("diff: Sagebrush does not support a dimension past 32.")
+        shp[len(shp) - dm] = 0
+        return _finish(np.zeros(tuple(shp)), cls)
     for _ in range(n):
-        d = _dims(r)
-        dm = _int_arg(dim) if dim is not None else _default_dim(d)
         A = _farr(r)
-        ax = A.ndim - dm
-        if ax < 0 or A.shape[ax] <= 1:
-            shp = list(A.shape)
-            if ax >= 0:
-                shp[ax] = 0
-            return _finish(np.zeros(tuple(shp)) if ax >= 0 else np.zeros((0, 0)), cls)
         # (each order's differences in the input's class, an integer class saturating as its
         # arithmetic does: diff(uint8([1 0])) is 0)
-        r = _finish(_contig(np.diff(A, axis=ax)), cls)
+        r = _finish(_contig(np.diff(A, axis=A.ndim - dm)), cls)
     return r
 
 
 def _minmax(nargout, args, which):
     """max/min: (x), (x, [], dim or vecdim or 'all'), (a, b); flags 'linear',
     'omitnan' (the default) and 'includenan'; [m, i] outputs"""
+    if not args:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     big = which == "max"
     flags = [_text(a).lower() for a in args[1:] if _istext(a)]
     for fl in flags:
@@ -7621,7 +7979,14 @@ def _minmax(nargout, args, which):
             return (a if a >= b else b) if big else (a if a <= b else b)
         if _farr(a).dtype.kind == "c" or _farr(b).dtype.kind == "c":
             raise _err("%s of two arrays with complex values is not supported in Sagebrush." % which)
-        cls = "logical" if class_(a) == "logical" and class_(b) == "logical" else _arith_class(a, b, which)
+        ca, cb = class_(a), class_(b)
+        if ca == cb == "logical":
+            cls = "logical"
+        elif ca in _INTS and cb == "double" or cb in _INTS and ca == "double":
+            # (max's and min's pages take an integer array with a double one, where arithmetic needs a scalar double)
+            cls = ca if ca in _INTS else cb
+        else:
+            cls = _arith_class(a, b, which)
         # (a tie gives the first argument, a zero's sign included: max([-0 0], [0 -0]) is [-0 0] and min the same,
         # observed MATLAB R2026b, 2026-11-21, where numpy's fmax and fmin may return either zero)
         if big:
@@ -7660,7 +8025,9 @@ def _minmax(nargout, args, which):
         ax = A2.ndim - 1
     else:
         if dim > A.ndim:
-            A = A.reshape((1,) * (dim - A.ndim) + A.shape)
+            # (any dimension past the array's has length 1)
+            dim = A.ndim + 1
+            A = A.reshape((1,) + A.shape)
         ax = A.ndim - dim
         A2 = A
         shape = list(A.shape)
@@ -7677,7 +8044,8 @@ def _minmax(nargout, args, which):
         e = np.zeros(tuple(shp))
         return _finish(e, oc) if nargout <= 1 else [_finish(e, oc), e.copy()]
     key = np.abs(A2) if A2.dtype.kind == "c" else A2
-    nan = np.isnan(key)
+    # (a complex value with a NaN part is missing, an infinite other part or not)
+    nan = np.isnan(A2.real) | np.isnan(A2.imag) if A2.dtype.kind == "c" else np.isnan(key)
     filled = np.where(nan, -np.inf if big else np.inf, key)
     idx = np.argmax(filled, axis=ax) if big else np.argmin(filled, axis=ax)
     if A2.dtype.kind == "c":
@@ -7693,7 +8061,10 @@ def _minmax(nargout, args, which):
         anynan = np.any(nan, axis=ax)
         firstnan = np.argmax(nan, axis=ax)
         idx = np.where(anynan, firstnan, idx)
-    idx = np.where(np.all(nan, axis=ax), 0, idx)
+    elif np.any(nan):
+        # (a NaN filled with an infinity ties with a real one: the first number then, and the first NaN of all NaNs)
+        hit = _take_along(nan, np.expand_dims(idx, ax), ax).reshape(idx.shape)
+        idx = np.where(hit, np.argmax(~nan, axis=ax), idx)
     vals = _take_along(A2, np.expand_dims(idx, ax), ax)
     vals = _canon(_contig(vals.reshape(shape)))
     # (logical stays logical, as in MATLAB; char gives double)
@@ -7726,12 +8097,21 @@ def bounds_(nargout, x):
     return [min_(1, x), max_(1, x)]
 
 
+def _utf16_key(s):
+    """a sort key of the text s in the order of its UTF-16 code units, MATLAB's order of text: the characters' own
+    order, but one past U+FFFF, a surrogate pair there, before U+E000. None for a missing string"""
+    if s is None or s.isascii() or max(s) <= "\uffff":
+        return s
+    return "".join("\udfff" + c if c > "\uffff" else c for c in s)
+
+
 @_bi("sort")
 def sort_(nargout, x, *args):
     desc = False
     dim = None
     method = "auto"
     placement = "auto"
+    given = args
     args = list(args)
     while args:
         a = args.pop(0)
@@ -7749,6 +8129,10 @@ def sort_(nargout, x, *args):
                 raise _err("sort: the option '%s' is not supported in Sagebrush." % _text(a))
         else:
             dim = _int_arg(a)
+            if dim < 1:
+                raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
+    if type(x) is Cell and any(_istext(a) and _text(a).lower() in ("ascend", "descend") for a in given):
+        raise _err("Only one input argument is supported for cell arrays: sort sorts them in ascending order.")
     # (NaN go last ascending and first descending, unless 'MissingPlacement' says 'first' or 'last')
     if placement not in ("auto", "first", "last"):
         raise _err("sort: 'MissingPlacement' must be 'auto', 'first' or 'last'.")
@@ -7756,11 +8140,14 @@ def sort_(nargout, x, *args):
     if type(x) is Cell or type(x) is StrArr or type(x) is Str:
         if type(x) is Str:
             return x if nargout <= 1 else [x, 1.0]
-        strs = [_text(e) if type(x) is Cell else e for e in x.a]
+        # (by UTF-16 code units, as sort's page says; a missing string placed as NaN is)
+        strs = [_utf16_key(_text(e) if type(x) is Cell else e) for e in x.a]
         d = tuple(x.shape)
         # (along a dimension, the first non-singleton by default: each column of a string matrix on
         # its own, as sort's page shows; the elements are in column-major order)
         sdim = dim if dim is not None else _default_dim(d)
+        if sdim > len(d):
+            return cp(x) if nargout <= 1 else [cp(x), _box(np.ones(_stored(x.shape)))]
         if len(d) != 2 or sdim not in (1, 2):
             raise _err("sort: Sagebrush sorts cell and string arrays of at most 2 dimensions, along dimension 1 or 2.")
         nr, nc = d
@@ -7768,7 +8155,9 @@ def sort_(nargout, x, *args):
         new = [None] * len(strs)
         pos = [0.0] * len(strs)
         for line in lines:
-            order = sorted(range(len(line)), key=lambda k: strs[line[k]], reverse=desc)
+            order = sorted((k for k in range(len(line)) if strs[line[k]] is not None), key=lambda k: strs[line[k]], reverse=desc)
+            lost = [k for k in range(len(line)) if strs[line[k]] is None]
+            order = order + lost if nan_last else lost + order
             for slot, k in zip(line, order):
                 new[slot] = cp(x.a[line[k]])
                 pos[slot] = float(k + 1)
@@ -7800,7 +8189,8 @@ def sort_(nargout, x, *args):
         ph = np.where(np.isnan(ph), 0.0, np.where(ph == -np.pi, np.pi, ph))
         pre = np.argsort(-ph if desc else ph, axis=ax, kind="stable")
         A = _take_along(A, pre, axis=ax)
-        key = np.abs(A)
+        # (a NaN part makes it missing, an infinite other part or not)
+        key = np.where(np.isnan(A.real) | np.isnan(A.imag), np.nan, np.abs(A))
     elif method == "abs":
         # (real numbers by magnitude too, then by angle: 0 for the nonnegative, pi for the negative, so 3 comes
         # before -3 ascending; observed MATLAB R2026b, 2026-11-21: sort([-3 2 -5 3], 'ComparisonMethod', 'abs') is
@@ -7834,13 +8224,63 @@ def sort_(nargout, x, *args):
     return [sv, _box(_contig((order + 1).astype(np.float64)))]
 
 
+class _text_rows:
+    """the rows of a 2-D string array, or of a cell column of character vectors, as lists of _utf16_key's keys"""
+
+    def __init__(self, name, x):
+        d = tuple(_dims(x))
+        if len(d) != 2 or type(x) is Cell and (d[1] != 1 or not all(type(e) is Char for e in x.a)):
+            raise _err("%s: expected a matrix, a 2-D string array or a cell column of character vectors." % name)
+        vals = [_text(e) for e in x.a] if type(x) is Cell else list(x.a) if type(x) is StrArr else [x.s]
+        vals = [_utf16_key(v) for v in vals]
+        self.shape = d
+        self.rows = [[vals[i + j * d[0]] for j in range(d[1])] for i in range(d[0])]
+
+
 @_bi("sortrows")
-def sortrows_(nargout, x, col=None):
-    M = _mat_kept(x)
-    cols = [int(c) for c in _arr(col).reshape(-1)] if col is not None else list(range(1, M.shape[1] + 1))
+def sortrows_(nargout, x, col=None, direction=None):
+    text = type(x) in (Cell, StrArr, Str)
+    M = _text_rows("sortrows", x) if text else _mat_kept(x)
+    if _istext(col) or type(col) in (StrArr, Cell):
+        if direction is not None:
+            raise _err("sortrows: name-value options are not supported in Sagebrush yet.")
+        direction, col = col, None
+    if col is None:
+        cols = list(range(1, M.shape[1] + 1))
+    else:
+        v = _arr(col).reshape(-1)
+        if (not isvector_(col) or v.dtype.kind == "c"
+                or not all(0 < abs(float(c)) <= M.shape[1] and c == int(c) for c in v)):
+            raise _err("sortrows: expected a vector of nonzero integer column indices within the matrix.")
+        cols = [int(c) for c in v]
+    if direction is not None:
+        # (an explicit direction overrides the signs of the column indices)
+        if type(direction) is Cell:
+            dirs = [_text(d) for d in direction.a]
+        else:
+            dirs = _strings_of(direction)
+        if any(d is None or d.lower() not in ("ascend", "descend") for d in dirs):
+            raise _err("sortrows: direction must be 'ascend' or 'descend'.")
+        if _istext(direction):
+            dirs *= len(cols)
+        if len(dirs) != len(cols):
+            raise _err("sortrows: expected 'ascend' or 'descend' for each sort column.")
+        cols = [-abs(c) if d.lower() == "descend" else abs(c) for c, d in zip(cols, dirs)]
     # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
     # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
     # then phase angle; ties in their original order)
+    if text:
+        idx = list(range(M.shape[0]))
+        for c in reversed(cols):
+            j = abs(c) - 1
+            lost = [i for i in idx if M.rows[i][j] is None]
+            idx = sorted((i for i in idx if M.rows[i][j] is not None), key=lambda i: M.rows[i][j], reverse=c < 0)
+            idx = lost + idx if c < 0 else idx + lost
+        nr = M.shape[0]
+        vals = x.a if type(x) is not Str else [x.s]
+        new = [cp(vals[i + j * nr]) for j in range(M.shape[1]) for i in idx]
+        out = Cell(new, M.shape) if type(x) is Cell else _strarr(new, M.shape)
+        return out if nargout <= 1 else [out, (np.array(idx, dtype=np.float64) + 1).reshape((1, -1))]
     idx = np.arange(M.shape[0], dtype=np.intp)
     keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
     for c in reversed(cols if M.shape[0] else ()):
@@ -7864,7 +8304,7 @@ def find_(nargout, x, n=None, direction=None):
         if d not in ("first", "last"):
             raise _err('Invalid search direction. Use "first" or "last".', "MATLAB:find:InvalidDirection")
         if d == "last":
-            nz = nz[nz.size - k:] if k else nz[:0]
+            nz = nz[max(nz.size - k, 0):]
         else:
             nz = nz[:k]
     d = _dims(x)
@@ -8653,16 +9093,37 @@ def _left_vectors(A, B, w, balance=True):
 @_bi("svd")
 def svd_(nargout, x, *args):
     M = _mat(x)
+    opts = list(args)
+    econ = False
+    if opts and _istext(opts[0]) and _text(opts[0]).lower() == "econ":
+        econ = True
+        opts.pop(0)
+    elif opts and _isnumlike(opts[0]) and not _istext(opts[0]) and _numel(opts[0]) == 1 and _scalar(opts[0]) == 0:
+        # (svd(A, 0) is economy-size only for more rows than columns)
+        econ = M.shape[0] > M.shape[1]
+        opts.pop(0)
+    form = "vector" if nargout <= 1 else "matrix"
+    if opts and _istext(opts[0]) and _text(opts[0]).lower() in ("vector", "matrix"):
+        form = _text(opts.pop(0)).lower()
+    if opts:
+        raise _err('svd: the options are "econ" or 0, then "vector" or "matrix".')
     # (real MATLAB: a NaN or Inf anywhere makes the singular values, U and V all NaN, S 0 off its diagonal: a
     # zero matrix's shapes, filled with NaN)
     nan = 0.0
     if not np.all(np.isfinite(M)):
         M, nan = np.zeros(M.shape, dtype=M.real.dtype), np.nan
     if nargout <= 1:
-        return _unmat(np.linalg.svd(M, compute_uv=False).reshape((-1, 1)) + nan)
-    econ = bool(args)
+        s = np.linalg.svd(M, compute_uv=False) + nan
+        if form == "vector":
+            return _unmat(s.reshape((-1, 1)))
+        S = np.zeros((s.size, s.size) if econ else M.shape)
+        for k in range(s.size):
+            S[k, k] = s[k]
+        return _unmat(S)
     U, s, Vh = np.linalg.svd(M, full_matrices=not econ)
     U, s, Vh = U + nan, s + nan, Vh + nan
+    if form == "vector":
+        return [_unmat(U), _unmat(s.reshape((-1, 1))), _unmat(np.conj(Vh.T))]
     S = np.zeros((U.shape[1], Vh.shape[0]))
     for k in range(s.size):
         S[k, k] = s[k]
@@ -9317,146 +9778,6 @@ def interp1_(x, y, xi, method=None, extrap=None):
     return _box(out.reshape(X.shape))
 
 
-def _uniq_keys(vals, stable):
-    first = {}
-    for k, v in enumerate(vals):
-        if v not in first:
-            first[v] = k
-    keys = list(first) if stable else sorted(first)
-    return keys, first
-
-
-@_bi("unique")
-def unique_(nargout, x, *opts):
-    flags = [_text(o) for o in opts if _istext(o)]
-    stable = "stable" in flags
-    last = "last" in flags
-    if type(x) is Cell:
-        strs = [_text(e) for e in x.a]
-        keys, first = _uniq_keys(strs, stable)
-        if last:
-            for k, s in enumerate(strs):
-                first[s] = k
-        r = Cell([Char(s) for s in keys], (1, len(keys)) if x.shape[0] == 1 else (len(keys), 1))
-        if nargout <= 1:
-            return r
-        pos = {s: k for k, s in enumerate(keys)}
-        return [r, _box(np.array([float(first[s] + 1) for s in keys]).reshape((1, -1))), _box(np.array([float(pos[s] + 1) for s in strs]).reshape((1, -1)))][:nargout]
-    if "rows" in flags:
-        M = _mat(x)
-        rows = [tuple(float(v) for v in r) for r in M]
-        keys, first = _uniq_keys(rows, stable)
-        r = _unmat(np.array(keys, dtype=np.float64).reshape((len(keys), M.shape[1])))
-        if nargout <= 1:
-            return r
-        pos = {s: k for k, s in enumerate(keys)}
-        return [r, _box(np.array([float(first[s] + 1) for s in keys]).reshape((1, -1))), _box(np.array([float(pos[t] + 1) for t in rows]).reshape((1, -1)))][:nargout]
-    A = _arr(x)
-    flat = A.reshape(-1)
-    cls = class_(x)
-    vals = [complex(v) if A.dtype.kind == "c" else float(v) for v in flat]
-    good = [v for v in vals if v == v]
-    keys, first = _uniq_keys(good, stable)
-    if last:
-        for k, v in enumerate(vals):
-            if v == v:
-                first[v] = k
-    nans = [k for k, v in enumerate(vals) if v != v]
-    idx = [first[v] for v in keys] + nans
-    d = _dims(x)
-    row = len(d) == 2 and d[0] == 1
-    arr = np.array([flat[k] for k in idx], dtype=A.dtype) if idx else np.zeros(0, dtype=A.dtype)
-    shaped = arr.reshape((arr.size, 1)) if row else arr.reshape((1, arr.size))
-    if d == (0, 0):
-        shaped = np.zeros((0, 0), dtype=A.dtype)
-    r = Char(shaped) if cls == "char" else _box(shaped)
-    if nargout <= 1:
-        return r
-    pos = {v: k for k, v in enumerate(keys)}
-    ic = []
-    nk = 0
-    for v in vals:
-        if v != v:
-            nk += 1
-            ic.append(float(len(keys) + nk))
-        else:
-            ic.append(float(pos[v] + 1))
-    return [r, _box(np.array([float(k + 1) for k in idx]).reshape((1, -1))), _box(np.array(ic).reshape((1, -1)))][:nargout]
-
-
-def _setop(a, b, op, nargout, opts):
-    stable = any(_istext(o) and _text(o) == "stable" for o in opts)
-    if type(a) is Cell or type(b) is Cell:
-        A = [_text(e) for e in (a.a if type(a) is Cell else [a])]
-        B = [_text(e) for e in (b.a if type(b) is Cell else [b])]
-        sb = set(B)
-        vals = A + B if op == "union" else [s for s in A if (s in sb) == (op == "intersect")]
-        keys, first = _uniq_keys(vals, stable)
-        r = Cell([Char(s) for s in keys], (1, len(keys)))
-        if nargout <= 1:
-            return r
-        out = [r, _box(np.array([float(A.index(s) + 1) for s in keys if s in A]).reshape((1, -1)))]
-        if op == "intersect":
-            out.append(_box(np.array([float(B.index(s) + 1) for s in keys]).reshape((1, -1))))
-        return out
-    la = [float(v) for v in _farr(a).reshape(-1)]
-    lb = [float(v) for v in _farr(b).reshape(-1)]
-    sb = set(lb)
-    vals = la + lb if op == "union" else [v for v in la if (v in sb) == (op == "intersect")]
-    keys, first = _uniq_keys(vals, stable)
-    col = _iscolvec(a) and (op != "union" or _iscolvec(b))
-    arr = np.array(keys, dtype=np.float64)
-    r = _box(arr.reshape((1, arr.size)) if col else arr.reshape((arr.size, 1)))
-    if nargout <= 1:
-        return r
-    out = [r, _box(np.array([float(la.index(v) + 1) for v in keys if v in la]).reshape((1, -1)))]
-    if op == "intersect":
-        out.append(_box(np.array([float(lb.index(v) + 1) for v in keys]).reshape((1, -1))))
-    return out
-
-
-def _iscolvec(v):
-    d = _dims(v)
-    return len(d) == 2 and d[1] == 1 and d[0] != 1
-
-
-@_bi("union")
-def union_(nargout, a, b, *opts):
-    return _setop(a, b, "union", nargout, opts)
-
-
-@_bi("intersect")
-def intersect_(nargout, a, b, *opts):
-    return _setop(a, b, "intersect", nargout, opts)
-
-
-@_bi("setdiff")
-def setdiff_(nargout, a, b, *opts):
-    return _setop(a, b, "setdiff", nargout, opts)
-
-
-@_bi("ismember")
-def ismember_(nargout, a, s, *opts):
-    if type(s) is Cell or type(a) is Cell:
-        S = [_text(e) for e in (s.a if type(s) is Cell else [s])]
-        if type(a) is Cell:
-            tf = [(_text(e) in S) for e in a.a]
-            loc = [float(S.index(_text(e)) + 1) if _text(e) in S else 0.0 for e in a.a]
-            r = _box(np.array(tf, dtype=bool).reshape(_stored(a.shape)))
-            return r if nargout <= 1 else [r, _box(np.array(loc).reshape(_stored(a.shape)))]
-        t = _text(a)
-        return (t in S) if nargout <= 1 else [t in S, float(S.index(t) + 1) if t in S else 0.0]
-    A = _farr(a)
-    pos = {}
-    for k, v in enumerate(_farr(s).reshape(-1)):
-        pos.setdefault(float(v), k + 1)
-    tf = np.array([float(v) in pos for v in A.reshape(-1)], dtype=bool).reshape(A.shape)
-    r = _box(tf)
-    if nargout <= 1:
-        return r
-    return [r, _box(np.array([float(pos.get(float(v), 0)) for v in A.reshape(-1)]).reshape(A.shape))]
-
-
 @_bs("histc")
 def histc_(x, edges):
     X = _farr(x).reshape(-1)
@@ -9861,6 +10182,8 @@ def fprintf_(nargout, *args):
     if not args:
         return NOVAL
     s = _sprintf(_text(args[0]), args[1:])
+    # (the number of bytes written: in the file's encoding for a file, UTF-8 for the screen)
+    nbytes = len(s.encode("utf-8"))
     if fid == 1:
         _write(_strip_links(s))
     elif fid == 2:
@@ -9869,9 +10192,8 @@ def fprintf_(nargout, *args):
         h = _files.get(fid)
         if h is None:
             raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
-        h.fh.write(s)
-    # (the number of bytes written)
-    return float(len(s.encode("utf-8"))) if nargout >= 1 else NOVAL
+        nbytes = h.fh.write(s)
+    return float(nbytes) if nargout >= 1 else NOVAL
 
 
 def _num2str_scalar(x, prec=None):
@@ -11077,6 +11399,8 @@ def isfield_(s, name):
         return False
     if type(name) is Cell:
         return _box(np.array([type(e) in (Char, Str) and _text(e) in s.fields for e in name.a], dtype=bool).reshape(_stored(name.shape)))
+    if type(name) is StrArr:
+        return _box(np.array([e in s.fields for e in name.a], dtype=bool).reshape(_stored(name.shape)))
     if not _istext(name):
         return False
     return _text(name) in s.fields
@@ -11221,17 +11545,23 @@ def _apply_each(nargout, f, arrays, uniform, handler, elems, shape, nonscalar=""
     n = _prod(shape)
     nout = max(1, nargout)
     results = [[] for _ in range(nout)]
+
+    def outputs(r):
+        if nout == 1:
+            return [r]
+        if type(r) is not list or len(r) < nout:
+            raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+        return r
+
     for k in range(n):
         argv = elems(k)
         try:
-            r = f.call(nout, argv)
+            r = outputs(f.call(nout, argv))
         except MatlabError as e:
             if handler is None:
                 raise
             st = _struct1({"message": Char(e.message), "identifier": Char(e.identifier), "index": float(k + 1)})
-            r = handler.call(nout, [st] + argv)
-        if nout == 1:
-            r = [r]
+            r = outputs(handler.call(nout, [st] + argv))
         for j in range(nout):
             results[j].append(r[j])
     outs = []
@@ -11272,6 +11602,8 @@ def _str_cells(v):
 @_bi("cellfun")
 def cellfun_(nargout, f, *args):
     arrays, uniform, handler = _uniform_opts(args)
+    if not arrays:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     # (a string array: each element as though it were a character vector, as cellfun's page says)
     arrays = [_str_cells(a) if type(a) in (Str, StrArr) else a for a in arrays]
     if _istext(f):
@@ -11327,6 +11659,8 @@ def _element(a, k):
 @_bi("arrayfun")
 def arrayfun_(nargout, f, *args):
     arrays, uniform, handler = _uniform_opts(args)
+    if not arrays:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
     fh = _fn_arg(f)
     shape = _dims(arrays[0])
     for a in arrays[1:]:
@@ -11946,6 +12280,10 @@ def verlessthan_(*a):
 
 @_bs("computer")
 def computer_(*a):
+    if a:
+        if len(a) > 1 or not _istext(a[0]) or _text(a[0]).lower() != "arch":
+            raise _err("computer: the only input is 'arch'.")
+        return Char("glnxa64")
     return Char("GLNXA64")
 
 
@@ -11984,19 +12322,61 @@ def nthroot_(x, n):
     return _finish(r, _float_class(x, n))
 
 
-def _bitop(f):
-    def g(nargout, a, b, *rest):
-        cls = _arith_class(a, b, "bitand")
-        A = _farr(a).astype(np.int64)
-        B = _farr(b).astype(np.int64)
-        return _finish(f(A, B).astype(np.float64), cls)
-    return g
+def _bit_whole(fname, x, cls):
+    """x's values as doubles, all integers in the range of the integer class cls"""
+    nb, signed = _BIT_TYPES[cls]
+    A = _farr(x)
+    if A.dtype.kind == "c":
+        raise _err("%s: the inputs must be real." % fname)
+    lo, hi = (-2.0 ** (nb - 1), 2.0 ** (nb - 1)) if signed else (0.0, 2.0 ** nb)
+    if not np.all((A >= lo) & (A < hi) & (A == np.floor(A))):
+        raise _err("%s: double inputs must hold integer values in the range of '%s'." % (fname, cls))
+    return A
 
 
-_B["bitand"] = Builtin(_bitop(lambda a, b: a & b), "bitand")
-_B["bitor"] = Builtin(_bitop(lambda a, b: a | b), "bitor")
-_B["bitxor"] = Builtin(_bitop(lambda a, b: a ^ b), "bitxor")
-_B["bitshift"] = Builtin(_bitop(lambda a, b: np.where(b >= 0, a << np.maximum(b, 0), a >> np.maximum(-b, 0))), "bitshift")
+def _bit_each(fname, f, A, B):
+    """f on the elements of A and B as Python integers, exact at every size"""
+    A, B = _broadcast(lambda x, y: np.broadcast_arrays(x, y), A, B)
+    _admit_bytes(A.size * _BIT_ELEMENT, "%s of %d elements" % (fname, A.size))
+    return np.array([float(f(int(x), int(y))) for x, y in zip(A.reshape(-1).tolist(), B.reshape(-1).tolist())],
+                    dtype=np.float64).reshape(A.shape)
+
+
+def _bit_class(fname, xs, assumed):
+    """(the integer class the bits are read in, whether the result is double) of the inputs xs"""
+    ints = [x for x in xs if class_(x) in _INTS]
+    if ints:
+        return _bit_type(fname, ints[0], assumed)
+    for x in xs:
+        if class_(x) not in ("double", "logical"):
+            raise _err("%s: the inputs must be integer, double or logical arrays, not %s." % (fname, class_(x)))
+    return _bit_type(fname, 0.0, assumed)
+
+
+def _bitop(name, f):
+    def g(nargout, a, b, assumedtype=None):
+        if type(a) is float and type(b) is float and assumedtype is None and \
+                0 <= a < 2.0 ** 53 and 0 <= b < 2.0 ** 53 and a.is_integer() and b.is_integer():
+            return float(f(int(a), int(b)))
+        if class_(a) == "logical" and class_(b) == "logical":
+            return _finish(_broadcast(f, _farr(a).astype(np.int64), _farr(b).astype(np.int64)), "logical")
+        _arith_class(a, b, name)
+        ca, cb = class_(a), class_(b)
+        if ca != cb and not (ca == "double" and _isscalar(a) or cb == "double" and _isscalar(b)):
+            raise _err("%s: the inputs must have the same class, or one must be a scalar double." % name)
+        cls, dbl = _bit_class(name, (a, b), assumedtype)
+        A, B = _bit_whole(name, a, cls), _bit_whole(name, b, cls)
+        if np.all(np.abs(A) < 2.0 ** 53) and np.all(np.abs(B) < 2.0 ** 53):
+            r = _broadcast(f, A.astype(np.int64), B.astype(np.int64)).astype(np.float64)
+        else:
+            r = _bit_each(name, f, A, B)
+        return _finish(r, "double" if dbl else cls)
+    _B[name] = Builtin(g, name)
+
+
+_bitop("bitand", lambda a, b: a & b)
+_bitop("bitor", lambda a, b: a | b)
+_bitop("bitxor", lambda a, b: a ^ b)
 
 # ---- the workspace
 
@@ -12106,6 +12486,8 @@ def _ws_call(name, ns, args, nargout, decl=None, pv=None):
                     return 2.0
             except Exception:
                 pass
+        if kind == "class" and (n in _VALUE_CLASSES or (host is not None and host.is_class(n))):
+            return 8.0
         return 0.0
     if name in ("who", "whos"):
         words = [_text(a) for a in args]
@@ -12256,7 +12638,8 @@ def magic_(n):
 # ------------------------------------------------------------------ arguments blocks (function argument validation)
 
 # Vocabulary used by the generated function prologue:
-#   pos: one-based positional index, or a canonical name-value option name.
+#   pos: one-based positional index, a canonical name-value option name, or
+#        (name,) for an output.
 #   cls: declared MATLAB class, not the Python storage type. Numeric classes
 #        include complex-valued arrays; realness is a separate validator.
 #   dims: requested MATLAB dimensions (storage axes are reversed); None in a
@@ -12310,6 +12693,9 @@ def nv_get(pairs, name):
 
 
 def _arg_prefix(pos):
+    if type(pos) is tuple:
+        # (an entry of an arguments (Output) block: the output's name)
+        return "Invalid output '%s'. " % pos
     if type(pos) is str:
         return "Invalid name-value argument '%s'. " % pos
     return "Invalid argument at position %d. " % pos
@@ -12544,7 +12930,7 @@ def mustBeInRange_(nargout, v, lo, hi, *opt):
 
 @_bi("mustBeMember")
 def mustBeMember_(nargout, v, s):
-    membership = ismember_(1, v, s)
+    membership = _B["ismember"].f(1, v, s)
     if not cond(membership if _numel(membership) else True):
         items = [_text(element) for element in s.a] if type(s) is Cell else ([str(element) for element in s.a] if type(s) is StrArr else [_num2str_g(float(element)) for element in _farr(s).reshape(-1)])
         quote_items = type(s) is Cell or type(s) is StrArr
@@ -12636,10 +13022,31 @@ def mustBeFolder_(nargout, v):
 import cmath as _cmath
 
 _CMATH = {"sqrt": _cmath.sqrt, "exp": _cmath.exp, "log": _cmath.log, "log10": _cmath.log10,
-          "log2": lambda z: _cmath.log(z) / _math.log(2), "log1p": lambda z: _cmath.log(1 + z), "expm1": lambda z: _cmath.exp(z) - 1,
+          "log2": lambda z: _cmath.log(z) / _math.log(2), "log1p": lambda z: _cmath.log(1 + z), "expm1": lambda z: _expm1c(z),
           "sin": _cmath.sin, "cos": _cmath.cos, "tan": _cmath.tan, "asin": _cmath.asin, "acos": _cmath.acos, "atan": _cmath.atan,
           "sinh": _cmath.sinh, "cosh": _cmath.cosh, "tanh": _cmath.tanh, "asinh": _cmath.asinh, "acosh": _cmath.acosh,
           "atanh": _cmath.atanh, "sec": lambda z: 1 / _cmath.cos(z), "csc": lambda z: 1 / _cmath.sin(z), "cot": lambda z: 1 / _cmath.tan(z)}
+
+
+def _expm1c(z):
+    """exp(z) - 1 of a complex z, a small z's digits kept: exp(x) cos(y) - 1 = expm1(x) cos(y) - 2 sin(y/2)^2"""
+    x, y = z.real, z.imag
+    if abs(x) < 1 and abs(y) < 1:
+        return complex(_math.expm1(x) * _math.cos(y) - 2 * _math.sin(y / 2) ** 2, _math.exp(x) * _math.sin(y))
+    return _cmath.exp(z) - 1
+
+
+def _log1pc(z):
+    """log(1 + z) of a complex z, a small z's digits kept: |1 + z|^2 - 1 = x (2 + x) + y^2, exactly, in log1p"""
+    x, y = z.real, z.imag
+    if z == -1:
+        return complex(-_math.inf, 0.0)
+    if y == 0 and x > -1:
+        return complex(_math.log1p(x), 0.0)
+    if abs(x) < 0.5 and abs(y) < 0.5:
+        x, y = _Fraction(x), _Fraction(y)
+        return complex(_math.log1p(float(x * (2 + x) + y * y)) / 2, _math.atan2(z.imag, 1 + z.real))
+    return _cmath.log(1 + z)
 
 
 def _cmath_log(f):
@@ -12651,9 +13058,7 @@ def _cmath_log(f):
 
 for _n in ("log", "log10", "log2"):
     _CMATH[_n] = _cmath_log(_CMATH[_n])
-# (a real entry > -1 of a complex array by the real log1p, which keeps a small x's digits)
-_CMATH["log1p"] = lambda z: complex(-_math.inf, 0.0) if z == -1 else \
-    complex(_math.log1p(z.real), 0.0) if z.imag == 0 and z.real > -1 else _cmath.log(1 + z)
+_CMATH["log1p"] = _log1pc
 # (the poles, where cmath raises: atanh(±1) = ±Inf, atan(±1i) = ±Inf i, as MATLAB gives)
 _CMATH["atanh"] = lambda z: complex(_math.copysign(_math.inf, z.real), 0.0) if z.imag == 0 and abs(z.real) == 1 else _cmath.atanh(z)
 _CMATH["atan"] = lambda z: complex(0.0, _math.copysign(_math.inf, z.imag)) if z.real == 0 and abs(z.imag) == 1 else _cmath.atan(z)
@@ -12828,52 +13233,6 @@ def meshgrid_n(nargout, x, y=None, z=None):
     return [kept(x, _box(np.array(X))), kept(y, _box(np.array(Y))), kept(z, _box(np.array(Z)))][:max(1, nargout)]
 
 
-def _setop2(nargout, a, b, op, opts):
-    r = _setop(a, b, op, 1, opts)
-    if nargout <= 1:
-        return r
-    if type(a) is Cell or type(b) is Cell:
-        A = [_text(e) for e in (a.a if type(a) is Cell else [a])]
-        B = [_text(e) for e in (b.a if type(b) is Cell else [b])]
-        C = [_text(e) for e in r.a]
-    else:
-        A = [float(v) for v in _farr(a).reshape(-1)]
-        B = [float(v) for v in _farr(b).reshape(-1)]
-        C = [float(v) for v in _farr(r).reshape(-1)] if _numel(r) else []
-    stable = any(_istext(o) and _text(o) == "stable" for o in opts)
-
-    def last(seq, v):
-        return len(seq) - seq[::-1].index(v)
-
-    def first(seq, v):
-        return seq.index(v) + 1
-
-    pick = first if stable else last
-    col = lambda vals: _box(np.array(vals, dtype=np.float64).reshape((1, len(vals)))) if vals else np.zeros((1, 0))
-    if op == "union":
-        ia = [pick(A, v) for v in C if v in A]
-        ib = [pick(B, v) for v in C if v not in A]
-        return [r, col(ia), col(ib)][:nargout]
-    if op == "intersect":
-        return [r, col([pick(A, v) for v in C]), col([pick(B, v) for v in C])][:nargout]
-    return [r, col([pick(A, v) for v in C])][:nargout]
-
-
-@_bi("union")
-def union_n(nargout, a, b, *opts):
-    return _setop2(nargout, a, b, "union", opts)
-
-
-@_bi("intersect")
-def intersect_n(nargout, a, b, *opts):
-    return _setop2(nargout, a, b, "intersect", opts)
-
-
-@_bi("setdiff")
-def setdiff_n(nargout, a, b, *opts):
-    return _setop2(nargout, a, b, "setdiff", opts)
-
-
 @_bi("bounds")
 def bounds_n(nargout, x, *args):
     out = [min_(1, x, np.zeros((0, 0)), *args), max_(1, x, np.zeros((0, 0)), *args)] if args else [min_(1, x), max_(1, x)]
@@ -12991,12 +13350,14 @@ def trapz_n(*args):
             # (the halved sum of the pair sums, trapz(Y), times X: a scalar X gives X*trapz(Y) on
             # MathWorks' trapz page, finite where X times a pair sum would overflow, and nonzero
             # where X / 2 would underflow)
-            q = np.sum(A[1:] + A[:-1], axis=0) / 2
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(A[1:] + A[:-1], axis=0) / 2
             if x is not None:
                 q = _scalar(x) * q
         else:
             dx = np.diff(_farr(x).reshape(-1)).reshape((-1, 1))
-            q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
+            with np.errstate(over="ignore", invalid="ignore"):
+                q = np.sum(dx * (A[1:] + A[:-1]) / 2, axis=0)
     else:
         q = np.zeros(A.shape[1])
     q = q.reshape((1, -1)) if dim == 1 else q.reshape((-1, 1))
@@ -13354,6 +13715,9 @@ def _class_static(cls, name):
 
 
 _CLASSES = ("double", "single", "logical", "char", "cell") + tuple(_INTS)
+# (exist(name, 'class'): the built-in classes a value can have here, graphics objects' aside)
+_VALUE_CLASSES = _CLASSES + ("struct", "string", "function_handle", "MException", "containers.Map", "datetime", "duration",
+                             "calendarDuration")
 
 
 # ------------------------------------------------------------------ set functions (as their documentation says)
@@ -13363,61 +13727,120 @@ _CLASSES = ("double", "single", "logical", "char", "cell") + tuple(_INTS)
 # keeps the order of appearance, else C is sorted.
 
 
-def _set_items(v, rows):
-    """(kind, items) of a set function's input: items are hashable keys"""
+def _set_items(op, v, rows):
+    """(kind, items) of a set function's input: its elements in order, or its rows as tuples of them"""
     t = type(v)
     if t is Cell:
+        if rows:
+            raise _err("%s: the 'rows' option does not support cell arrays." % op)
         return "cell", [_text(e) for e in v.a]
     if t is StrArr or t is Str:
-        return "string", list(v.a) if t is StrArr else [v.s]
+        vals = list(v.a) if t is StrArr else [v.s]
+        if not rows:
+            return "string", vals
+        d = _dims(v)
+        if len(d) != 2:
+            raise _err("%s: with 'rows', the inputs must be matrices." % op)
+        return "string", [tuple(vals[i + j * d[0]] for j in range(d[1])) for i in range(d[0])]
+    if not _isnumlike(v):
+        raise _err("%s: an input of class %s is not supported in Sagebrush." % (op, class_(v)))
     if rows:
-        M = _mat(v)
-        return "rows", [tuple(float(x) for x in r) for r in M]
-    A = _arr(v).reshape(-1)
-    if A.dtype.kind == "c":
-        return "num", [complex(x) for x in A]
-    return "num", [float(x) for x in A]
+        if len(_dims(v)) != 2:
+            raise _err("%s: with 'rows', the inputs must be matrices." % op)
+        return "num", [tuple(r) for r in _mat(v).tolist()]
+    A = _farr(v).reshape(-1)
+    return "num", A.tolist()
 
 
-def _is_nan_key(k):
-    return k != k if type(k) is float else (type(k) is tuple and any(x != x for x in k))
+def _set_key1(x):
+    """an element's key: equal for equal elements, in the order sort gives them, a missing one (NaN, a complex number
+    with a NaN part, a missing string) after all the others"""
+    t = type(x)
+    if t is str:
+        return (0, _utf16_key(x))
+    if x is None or x != x:
+        return (1,)
+    if t is complex:
+        return (0,) + _mod_angle(x) + (x.real, x.imag)
+    return (0, x)
 
 
-def _sort_keys(keys):
-    if keys and type(keys[0]) is complex:
-        # (sort's order of complex numbers (_ckeys): magnitude, then phase angle in (-pi, pi], so a
-        # negative real with a -0 imaginary part, atan2's -pi, is at pi: unique(complex([-1 0], [-0 1]))
-        # is [1i -1], as sort orders them)
-        def phase(z):
-            a = _math.atan2(z.imag, z.real)
-            return _math.pi if a == -_math.pi else a
-        return sorted(keys, key=lambda z: (abs(z), phase(z)))
-    return sorted(keys)
+def _set_plain(items):
+    """whether each item is a number other than NaN, or an ASCII text: equal and in order as its key is"""
+    if not items:
+        return True
+    if type(items[0]) is float:
+        return not any(x != x for x in items)
+    return type(items[0]) is str and all(x is not None and x.isascii() for x in items)
 
 
-def _set_result(keys, kind, like, row, ncols=None):
-    """the set function's C from its keys, in the input's class"""
-    n = len(keys)
-    if kind == "cell":
-        return Cell([Char(k) for k in keys], (1, n) if row else (n, 1))
-    if kind == "string":
-        return _strarr(keys, (1, n) if row else (n, 1)) if n else StrArr([], (1, 0) if row else (0, 1))
-    if kind == "rows":
-        M = np.array(keys, dtype=np.float64).reshape((n, ncols))
-        out = _unmat(M)
-        return _finish(_farr(out), class_(like)) if class_(like) not in ("double", "char", "logical") else (Char(_arr(out)) if class_(like) == "char" else out)
-    a = _arr(like)
-    arr = np.array(keys, dtype=a.dtype if a.dtype.kind != "b" else np.float64) if n else np.zeros(0, dtype=a.dtype)
-    shaped = arr.reshape((n, 1)) if row else arr.reshape((1, n))
-    if type(like) is Char:
-        return Char(shaped.astype(np.float64))
-    if a.dtype.kind == "b":
-        return _box(shaped.astype(bool))
-    return _box(shaped) if a.dtype.kind in "fc" else _canon(shaped)
+def _set_keys(items, base=None, plain=False):
+    """(the items' keys, whether each has a missing element); with base, an item with a missing element gets its own
+    key, base + its position: missing values are distinct. plain: every item, the other input's too, is its own key"""
+    if plain:
+        return items, [False] * len(items)
+    if items and type(items[0]) is not tuple and type(items[0]) is not str and items[0] is not None:
+        keys = [(0, x) if type(x) is not complex and x == x else _set_key1(x) for x in items]
+        lost = [k == (1,) for k in keys]
+    else:
+        keys = [tuple(_set_key1(e) for e in x) if type(x) is tuple else _set_key1(x) for x in items]
+        lost = [(1,) in k if type(x) is tuple else k == (1,) for x, k in zip(items, keys)]
+    if base is not None and True in lost:
+        keys = [k + ((2, base + i),) if m else k for i, (k, m) in enumerate(zip(keys, lost))]
+    return keys, lost
 
 
-def _colvec(vals):
-    return _box(np.array([float(v) for v in vals]).reshape((1, len(vals)))) if vals else np.zeros((1, 0))
+def _set_complex(A, B):
+    """the items of two inputs, all made complex when either input is: a real number's key is not its complex equal's"""
+    if any(type(e) is complex for v in (A, B) for x in v[:1] for e in (x if type(x) is tuple else (x,))):
+        cx = lambda x: tuple(complex(e) for e in x) if type(x) is tuple else complex(x)
+        return [cx(x) for x in A], [cx(x) for x in B]
+    return A, B
+
+
+def _set_class(op, a, b):
+    """the class of a set function's result, as the pages say: with a double, the other numeric class or char, but
+    double for logical; a string array with other text. Other pairs don't combine"""
+    ca, cb = class_(a), class_(b)
+    if ca == cb:
+        return ca
+    if op == "setdiff" and "double" in (ca, cb) and (cb if ca == "double" else ca) in ("logical", "char", "single") + tuple(_INTS):
+        # (C has A's class, as setdiff's page says: A's values as they are)
+        return ca
+    if "string" in (ca, cb) and {ca, cb} <= {"string", "cell", "char"}:
+        return "string"
+    if {ca, cb} == {"cell", "char"}:
+        return "cell"
+    if "double" in (ca, cb):
+        o = cb if ca == "double" else ca
+        if o == "logical":
+            return "double"
+        if o == "char" or o == "single" or o in _INTS:
+            return o
+    raise _err("%s: inputs of class %s and %s don't combine: they must have the same class, or one be double." % (op, ca, cb))
+
+
+def _set_result(items, cls, row, ncols=None, cplx=False):
+    """the set function's C of class cls from its elements, or its rows of ncols elements"""
+    n = len(items)
+    if cls in ("cell", "string"):
+        if ncols is not None:
+            flat, d = [r[j] for j in range(ncols) for r in items], (n, ncols)
+        else:
+            flat, d = items, (1, n) if row else (n, 1)
+        return Cell([Char(k) for k in flat], d) if cls == "cell" else _strarr(flat, d) if flat else StrArr([], d)
+    if cls in ("int64", "uint64"):
+        # (the elements as they are, saturated ones too: no arithmetic rounded them)
+        lo, hi = _INTS[cls][1:]
+        flat = [min(max(int(v), lo), hi) for r in items for v in (r if ncols is not None else (r,))]
+        M = np.array(flat, dtype=np.int64 if cls == "int64" else np.uint64)
+        return _canon(_contig(M.reshape((n, ncols)).T) if ncols is not None else M.reshape((n, 1) if row else (1, n)))
+    dt = np.complex128 if cplx else np.float64
+    if ncols is not None:
+        out = _farr(_unmat(np.array(items, dtype=dt).reshape((n, ncols))))
+    else:
+        out = np.array(items, dtype=dt).reshape((n, 1) if row else (1, n))
+    return Char(out) if cls == "char" else _finish(out, cls)
 
 
 def _setfn(nargout, op, a, b, opts):
@@ -13448,122 +13871,94 @@ def _setfn(nargout, op, a, b, opts):
         raise _err("unique: TreatMissingAsDistinct cannot be used with 'legacy'.")
     rows = "rows" in flags
     stable = "stable" in flags
-    ka, A = _set_items(a, rows)
-    kb, B = _set_items(b, rows) if b is not None else (ka, [])
-    kind = ka if ka in ("cell", "string") else (kb if kb in ("cell", "string") else ka)
-    def char_rows(v):
-        # (a char array with a cell array: each of its rows, trailing blanks removed)
-        return [r.rstrip(" ") for r in v.rows()] if type(v) is Char and v.a.size else [_text(v)]
-    if kind in ("cell", "string") and (ka != kind or kb != kind) and b is not None:
-        A = char_rows(a) if ka not in ("cell", "string") else A
-        B = char_rows(b) if kb not in ("cell", "string") else B
-    sb = set(B)
-    sa = set(A)
-    first_a = {}
-    for i, k in enumerate(A):
-        first_a.setdefault(k, i)
-    last_a = {k: i for i, k in enumerate(A)}
-    first_b = {}
-    for i, k in enumerate(B):
-        first_b.setdefault(k, i)
-    last_b = {k: i for i, k in enumerate(B)}
-    # (the first occurrence, as since R2013a; 'legacy': the last)
     legacy = "legacy" in flags
-    pick_a = last_a if legacy else first_a
+    cls = class_(a) if b is None else _set_class(op, a, b)
+    if op == "union" and class_(a) != class_(b) and (cls == "single" or cls in _INTS):
+        # (both sets in C's class first: a double that C rounds is the element it rounds to)
+        a, b = (v if class_(v) == cls else _finish(_farr(v), cls) for v in (a, b))
+
+    def items(v):
+        if cls in ("cell", "string") and type(v) is Char:
+            # (a char array with a cell or string array: each of its rows, trailing blanks removed)
+            if rows and cls == "cell":
+                raise _err("%s: the 'rows' option does not support cell arrays." % op)
+            r = [x.rstrip(" ") for x in v.rows()] if v.a.size else [_text(v)]
+            return [(x,) for x in r] if rows else r
+        return _set_items(op, v, rows)[1]
+    A = items(a)
+    B = items(b) if b is not None else []
+    if rows and b is not None and _dims(a)[1] != _dims(b)[1] and (0, 0) not in (_dims(a), _dims(b)):
+        raise _err("%s: with 'rows', the inputs must have the same number of columns." % op)
+    if op == "setdiff" and not (_isnumlike(a) and _farr(a).dtype.kind == "c"):
+        # (a real A stays real, in the order sort gives real numbers: only B's real elements can be in it)
+        if _isnumlike(b) and _farr(b).dtype.kind == "c":
+            B = [tuple(complex(e).real for e in x) if rows else complex(x).real for x in B
+                 if all(complex(e).imag == 0 for e in (x if rows else (x,)))]
+    else:
+        A, B = _set_complex(A, B)
+    plain = _set_plain(A) and _set_plain(B)
+    KA, ma = _set_keys(A, 0 if distinct else None, plain)
+    KB, mb = _set_keys(B, len(A), plain)
+    # (the first occurrence, as since R2013a; 'legacy' and unique's 'last': the last)
+    first_a, last_a, first_b, last_b = {}, {}, {}, {}
+    for K, first, last in ((KA, first_a, last_a), (KB, first_b, last_b)):
+        for i, k in enumerate(K):
+            first.setdefault(k, i)
+            last[k] = i
+    pick_a = last_a if legacy or "last" in flags else first_a
     pick_b = last_b if legacy else first_b
-    nans_a = [i for i, k in enumerate(A) if _is_nan_key(k)]
-    nans_b = [i for i, k in enumerate(B) if _is_nan_key(k)]
     if op == "union":
-        keys = [k for k in dict.fromkeys(A + B) if not _is_nan_key(k)]
-        if stable:
-            order = keys
-        else:
-            order = _sort_keys(keys)
+        keys = list(dict.fromkeys(KA + KB))
+    elif op == "intersect":
+        keys = [k for k in first_a if k in first_b]
+    elif op == "setdiff":
+        keys = [k for k in first_a if k not in first_b]
+    else:
+        keys = list(first_a)
+    if not stable:
+        keys.sort()
+    # (the element at the index given: two equal ones may differ, as 0 and -0 do)
+    vals = [B[pick_b[k]] if k not in first_a or legacy and op == "union" and k in first_b else A[pick_a[k]] for k in keys]
+    if op == "union":
         if legacy:
             # (R2012b's union: a value in both comes from B, each at its last occurrence)
-            ia = [pick_a[k] for k in order if k not in sb]
-            ib = [pick_b[k] for k in order if k in sb]
+            outs = [[pick_a[k] for k in keys if k not in first_b], [pick_b[k] for k in keys if k in first_b]]
         else:
-            ia = [pick_a[k] for k in order if k in sa]
-            ib = [pick_b[k] for k in order if k not in sa]
-        # NaNs: every one, A's then B's
-        order = order + [A[i] for i in nans_a] + [B[i] for i in nans_b]
-        ia += nans_a
-        ib += nans_b
-        if not stable:
-            # (indices follow C's order)
-            pass
+            outs = [[pick_a[k] for k in keys if k in first_a], [pick_b[k] for k in keys if k not in first_a]]
         row = _set_isrow(a) and _set_isrow(b)
-        outs = [order, ia, ib]
     elif op == "intersect":
-        keys = [k for k in dict.fromkeys(A) if k in sb and not _is_nan_key(k)]
-        order = keys if stable else _sort_keys(keys)
-        outs = [order, [pick_a[k] for k in order], [pick_b[k] for k in order]]
+        outs = [[pick_a[k] for k in keys], [pick_b[k] for k in keys]]
         row = _set_isrow(a) and _set_isrow(b)
     elif op == "setdiff":
-        keys = [k for k in dict.fromkeys(A) if k not in sb and not _is_nan_key(k)]
-        order = keys if stable else _sort_keys(keys)
-        order = order + [A[i] for i in nans_a]
-        outs = [order, [pick_a[k] for k in order if not _is_nan_key(k)] + nans_a]
+        outs = [[pick_a[k] for k in keys]]
         row = _set_isrow(a)
-    else:  # unique
-        last = "last" in flags
-        if kind in ("num", "rows") and not (A and type(A[0]) is complex):
-            # (each element or row a key in which NaN sorts after every number, as sort and
-            # sortrows place it; with TreatMissingAsDistinct false the NaNs are equal, so rows
-            # match on their other entries, else each NaN is its own key, in place when stable)
-            def ukey(i, k):
-                base = tuple((1, 0.0) if x != x else (0, x) for x in (k if type(k) is tuple else (k,)))
-                return base + ((i,),) if distinct and _is_nan_key(k) else base
-            cks = [ukey(i, k) for i, k in enumerate(A)]
-            first_c, last_c = {}, {}
-            for i, c in enumerate(cks):
-                first_c.setdefault(c, i)
-                last_c[c] = i
-            order_c = list(dict.fromkeys(cks))
-            if not stable:
-                order_c.sort()
-            pick = last_c if (last or legacy) else first_c
-            ia = [pick[c] for c in order_c]
-            pos = {c: j for j, c in enumerate(order_c)}
-            ic = [pos[c] for c in cks]
-            order = [A[i] for i in ia]
-        else:
-            keys = [k for k in dict.fromkeys(A) if not _is_nan_key(k)]
-            order = keys if stable else _sort_keys(keys)
-            pick = last_a if (last or legacy) else first_a
-            if nans_a and not distinct:
-                nans_a = [nans_a[-1] if (last or legacy) else nans_a[0]]
-            ia = [pick[k] for k in order] + nans_a
-            pos = {k: j for j, k in enumerate(order)}
-            ic = []
-            nk = 0
-            for k in A:
-                if _is_nan_key(k):
-                    ic.append(len(order) + (nk if distinct else 0))
-                    nk += 1
-                else:
-                    ic.append(pos[k])
-            order = order + [A[i] for i in nans_a]
-        outs = [order, ia, ic]
+    else:
+        pos = {k: j for j, k in enumerate(keys)}
+        outs = [[pick_a[k] for k in keys], [pos[k] for k in KA]]
         d = _dims(a)
         row = len(d) == 2 and d[0] == 1 and not rows
-        if d == (0, 0) and kind == "num":
+        if d == (0, 0) and cls not in ("cell", "string") and not rows:
             empty = _empty_like(a) if type(a) is not np.ndarray else np.zeros((0, 0), dtype=_arr(a).dtype)
             return empty if nargout <= 1 else [empty, np.zeros((0, 1)), np.zeros((0, 1))][:nargout]
+    if nargout > len(outs) + 1:
+        raise _err("Too many output arguments.", "MATLAB:maxlhs")
     if rows:
         row = False
-    ncols = _dims(a)[1] if rows else None
-    like = a if kind == ka else b
-    C = _set_result(outs[0], kind, like, row, ncols)
+    cplx = any(type(e) is complex for v in vals for e in (v if type(v) is tuple else (v,)))
+    ncols = _dims(a if b is None or _numel(a) else b)[1] if rows else None
+    C = _set_result(vals, cls, row, ncols, cplx)
     if nargout <= 1:
         return C
     if legacy:
         # (R2012b's index vectors follow the inputs: rows for row vectors, else columns; stored
         # transposed, as every 2-D array here: a MATLAB row is an (n, 1) array)
         shp = (lambda n: (n, 1)) if row else (lambda n: (1, n))
-        return [C] + [_box(np.array([float(i + 1) for i in v]).reshape(shp(len(v)))) if v else np.zeros(shp(0)) for v in outs[1:nargout]]
-    return [C] + [_colvec([i + 1 for i in v]) for v in outs[1:nargout]]
+        return [C] + [_box(np.array([float(i + 1) for i in v]).reshape(shp(len(v)))) if v else np.zeros(shp(0)) for v in outs[:nargout - 1]]
+    return [C] + [_colvec([i + 1 for i in v]) for v in outs[:nargout - 1]]
+
+
+def _colvec(vals):
+    return _box(np.array([float(v) for v in vals]).reshape((1, len(vals)))) if vals else np.zeros((1, 0))
 
 
 def _set_isrow(v):
@@ -13593,47 +13988,37 @@ def unique_s(nargout, a, *opts):
 
 @_bi("ismember")
 def ismember_s(nargout, a, s, *opts):
-    rows = any(_istext(o) and _text(o).lower() == "rows" for o in opts)
-    if type(a) in (Cell, StrArr, Str) or type(s) in (Cell, StrArr, Str) or (type(a) is Char and type(s) is not Char and type(s) is not np.ndarray):
-        S = [_text(e) if type(e) is not str else e for e in (s.a if type(s) in (Cell, StrArr) else [s])]
-        pos = {}
-        for i, k in enumerate(S):
-            pos.setdefault(k, i + 1)
-        if type(a) in (Cell, StrArr):
-            keys = [_text(e) if type(e) is not str else e for e in a.a]
-            tf = _box(np.array([k in pos for k in keys], dtype=bool).reshape(_stored(a.shape)))
-            loc = _box(np.array([float(pos.get(k, 0)) for k in keys]).reshape(_stored(a.shape)))
-        else:
-            k = _text(a)
-            tf, loc = k in pos, float(pos.get(k, 0))
-        return tf if nargout <= 1 else [tf, loc]
+    flags = [_text(o).lower() if _istext(o) else None for o in opts]
+    if any(f not in ("rows", "legacy") for f in flags):
+        raise _err("ismember: the options are 'rows' and 'legacy'.")
+    rows = "rows" in flags
+    _set_class("ismember", a, s)
+    if type(a) in (Cell, StrArr, Str) or type(s) in (Cell, StrArr, Str):
+        # (a char array with other text is one text)
+        text = lambda v: [(_text(v),) if rows else _text(v)] if type(v) is Char else _set_items("ismember", v, rows)[1]
+        A, S = text(a), text(s)
+        shape = (1, 1) if type(a) is Char or type(a) is Str else a.shape
+        if rows and "cell" in (class_(a), class_(s)):
+            raise _err("ismember: the 'rows' option does not support cell arrays.")
+    else:
+        A, S = _set_items("ismember", a, rows)[1], _set_items("ismember", s, rows)[1]
+        shape = _dims(a)
     if rows:
-        A = [tuple(float(x) for x in r) for r in _mat(a)]
-        B = [tuple(float(x) for x in r) for r in _mat(s)]
-        pos = {}
-        for i, k in enumerate(B):
-            pos.setdefault(k, i + 1)
-        tf = _box(np.array([k in pos for k in A], dtype=bool).reshape((1, len(A))))
-        loc = _box(np.array([float(pos.get(k, 0)) for k in A]).reshape((1, len(A))))
-        return tf if nargout <= 1 else [tf, loc]
-    A = _farr(a)
-    # (Locb: the lowest index, or with "legacy" the highest, as R2012b gave; NaN is a member of nothing)
-    legacy = any(_istext(o) and _text(o).lower() == "legacy" for o in opts)
+        shape = (len(A), 1)
+        if _dims(a)[1] != _dims(s)[1] and (0, 0) not in (_dims(a), _dims(s)):
+            raise _err("ismember: with 'rows', the inputs must have the same number of columns.")
+    A, S = _set_complex(A, S)
+    plain = _set_plain(A) and _set_plain(S)
+    KA, ma = _set_keys(A, None, plain)
+    KS, ms = _set_keys(S, None, plain)
+    # (Locb: the lowest index, or with "legacy" the highest, as R2012b gave; a missing value is a member of nothing)
     pos = {}
-    for i, v in enumerate(_farr(s).reshape(-1)):
-        k = complex(v) if np.iscomplexobj(v) else float(v)
-        if k != k:
-            continue
-        if legacy:
+    for i, k in enumerate(KS):
+        if not ms[i] and ("legacy" in flags or k not in pos):
             pos[k] = i + 1
-        else:
-            pos.setdefault(k, i + 1)
-    keys = [complex(v) if A.dtype.kind == "c" else float(v) for v in A.reshape(-1)]
-    # (NaN equals nothing, so it is never a member: ismember([5 NaN], [5 NaN]) is [1 0])
-    tf = _box(np.array([k == k and k in pos for k in keys], dtype=bool).reshape(A.shape))
-    if nargout <= 1:
-        return tf
-    return [tf, _box(np.array([float(pos.get(k, 0)) if k == k else 0.0 for k in keys]).reshape(A.shape))]
+    loc = [0 if m else pos.get(k, 0) for k, m in zip(KA, ma)]
+    tf = _box(np.array([p > 0 for p in loc], dtype=bool).reshape(_stored(shape)))
+    return tf if nargout <= 1 else [tf, _box(np.array(loc, dtype=np.float64).reshape(_stored(shape)))]
 
 
 # ------------------------------------------------------------------ accumarray, bitshift, interp1, cond, ... (from the documentation's examples)
@@ -13701,27 +14086,23 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
 
 
 @_bi("bitshift")
-def bitshift_n(nargout, a, k, assumedtype=None):
-    cls = _text(assumedtype) if assumedtype is not None else class_(a)
-    if cls not in _INTS:
-        cls = "uint64" if cls == "double" else cls
-    bits = int(cls.lstrip("uint")) if cls in _INTS else 53
-    A, K = np.broadcast_arrays(_farr(a), _farr(k))
-    signed = not cls.startswith("u")
-    out = []
-    for x, s in zip(A.reshape(-1), K.reshape(-1)):
-        x = int(x)
-        s = int(s)
-        r = x << s if s >= 0 else x >> -s
-        # (the bits shifted out are lost: masked to the type's width)
-        r &= (1 << bits) - 1
-        if signed and r >= 1 << (bits - 1):
-            r -= 1 << bits
-        out.append(float(r))
-    r = np.array(out).reshape(A.shape)
-    if class_(a) in _INTS:
-        return _finish(r, class_(a))
-    return _box(r)
+def bitshift_(nargout, a, k, assumedtype=None):
+    """bitshift(A, k, assumedtype): A's bits moved k places left, or -k right; the bits past either end are dropped,
+    and a signed class keeps its sign bit moving right, as MATLAB's bitshift page says"""
+    if type(a) is float and type(k) is float and assumedtype is None and \
+            0 <= a < 2.0 ** 53 and -64 <= k <= 64 and a.is_integer() and k.is_integer():
+        return float(int(a) >> int(-k) if k < 0 else int(a) << int(k) & 2 ** 64 - 1)
+    cls, dbl = _bit_class("bitshift", (a,), assumedtype)
+    nb, signed = _BIT_TYPES[cls]
+    K = _farr(k)
+    if K.dtype.kind == "c" or not np.all(np.isfinite(K) & (K == np.floor(K))):
+        raise _err("bitshift: the shift must hold integer values.")
+
+    def move(x, n):
+        # (a shift past the width drops every bit, or leaves the sign: no longer one is built)
+        x = (x << min(n, nb) if n >= 0 else x >> min(-n, nb)) & ((1 << nb) - 1)
+        return x - (1 << nb) if signed and x >> (nb - 1) else x
+    return _finish(_bit_each("bitshift", move, _bit_whole("bitshift", a, cls), np.clip(K, -64.0, 64.0)), "double" if dbl else cls)
 
 
 # ------------------------------------------------------------------ bitget, bitset, bitcmp
@@ -14140,6 +14521,9 @@ def cond_n(x, p=None):
 
 @_bs("char")
 def char_n(*args):
+    if args and isinstance(args[0], ValueObj) and hasattr(args[0], "texts"):
+        # (char(t) and char(t, fmt): one row per element, in column order)
+        return _pad_rows(_value_texts(args[0], args[1:]))
     if len(args) == 1:
         return char_(*args)
     rows = []
@@ -14190,10 +14574,6 @@ _eps_old = _B["eps"].f
 def _eps_n(nargout, *args):
     if args and _istext(args[0]) and _text(args[0]) == "single":
         return _canon(np.array([[1.1920928955078125e-07]], dtype=np.float32))
-    if args and class_(args[0]) == "single":
-        x = abs(float(_arr(args[0]).reshape(-1)[0]))
-        e = _math.frexp(x)[1] if x else -125
-        return _canon(np.array([[_math.ldexp(1.0, e - 24)]], dtype=np.float32))
     return _eps_old(nargout, *args)
 
 
@@ -14641,37 +15021,86 @@ def fileread_(f, *opts):
 
 
 class _MFile:
-    __slots__ = ("fh", "name", "mode", "big")
+    __slots__ = ("fh", "name", "mode", "big", "l64")
 
 
 class _ByteFile:
     """an open file as MATLAB has it: bytes (fread, fwrite), with the text functions' reads and writes (fgetl, fgets,
-    fprintf) in UTF-8 over them; MATLAB opens every file in binary, its 't' changing only line endings on Windows"""
-    __slots__ = ("raw",)
+    fprintf) in the encoding fopen was given (UTF-8 by default) over them; MATLAB opens every file in binary, its 't'
+    changing only line endings on Windows"""
+    __slots__ = ("raw", "eof", "enc")
 
-    def __init__(self, raw):
+    def __init__(self, raw, enc="utf-8"):
         self.raw = raw
+        self.eof = False
+        self.enc = enc
 
     def write(self, s):
-        return self.raw.write(s.encode("utf-8"))
+        return self.raw.write(s.encode(self.enc, "replace"))
 
-    def readline(self):
-        return self.raw.readline().decode("utf-8", "replace")
+    def readchar(self):
+        # (fgets and fread count characters, leaving the next byte for either kind of read: in UTF-8 a lead byte takes
+        # only the continuation bytes after it, so a stray byte never swallows the next line; other encodings here are
+        # one byte per character)
+        b = self.raw.read(1)
+        if not b:
+            self.eof = True
+            return ""
+        if self.enc != "utf-8":
+            return b.decode(self.enc, "replace")
+        lead = b[0]
+        more = 0 if lead < 0x80 else 1 if lead >> 5 == 6 else 2 if lead >> 4 == 14 else 3 if lead >> 3 == 30 else 0
+        for _ in range(more):
+            c = self.raw.read(1)
+            if not c:
+                self.eof = True
+                break
+            if c[0] >> 6 != 2:
+                self.raw.seek(-1, 1)
+                break
+            b += c
+        return b.decode("utf-8", "replace")
 
-    def read(self, n=-1):
-        return self.raw.read(n).decode("utf-8", "replace")
-
-    def tell(self):
-        return self.raw.tell()
+    def readline(self, n=None):
+        if n is None:
+            line = self.raw.readline()
+            if not line.endswith(b"\n"):
+                self.eof = True
+            return line.decode(self.enc, "replace")
+        chars = []
+        while len(chars) < n:
+            c = self.readchar()
+            if not c:
+                break
+            chars.append(c)
+            if c == "\n":
+                break
+        return "".join(chars)
 
     def seek(self, pos, whence=0):
-        return self.raw.seek(pos, whence)
+        p = self.raw.seek(pos, whence)
+        self.eof = False
+        return p
 
     def close(self):
         self.raw.close()
 
 
 _next_fid = [3]
+
+
+def _file_encoding(e):
+    """fopen's encoding argument as a Python codec: UTF-8, US-ASCII and ISO-8859-1 (latin-1); any other encoding is
+    refused rather than read as something else"""
+    import codecs
+    name = _text(e) if _istext(e) else ""
+    try:
+        c = codecs.lookup(name).name
+    except LookupError:
+        c = ""
+    if c in ("utf-8", "ascii", "latin-1", "iso8859-1"):
+        return c
+    raise _err("fopen: the encoding '%s' is not supported in Sagebrush yet." % name)
 
 
 @_bi("fopen")
@@ -14694,8 +15123,9 @@ def fopen_(nargout, f, mode=None, *rest):
     fmt = _text(rest[0]).lower() if rest and _istext(rest[0]) else "n"
     if fmt not in ("n", "native", "l", "ieee-le", "b", "ieee-be", "a", "s", "ieee-le.l64", "ieee-be.l64"):
         raise _err("Invalid machine format.", "MATLAB:fopen:InvalidMachineFormat")
+    enc = _file_encoding(rest[1]) if len(rest) >= 2 else "utf-8"
     try:
-        fh = _ByteFile(open(t, pm[0] + "b" + pm[1:]))
+        fh = _ByteFile(open(t, pm[0] + "b" + pm[1:]), enc)
     except OSError as e:
         # (the system's message, without Python's "[Errno 2]" and file name)
         if nargout >= 2:
@@ -14707,7 +15137,8 @@ def fopen_(nargout, f, mode=None, *rest):
     mf.fh = fh
     mf.name = t
     mf.mode = m
-    mf.big = fmt in ("b", "ieee-be", "ieee-be.l64")
+    mf.big = fmt in ("b", "ieee-be", "s", "ieee-be.l64")
+    mf.l64 = fmt in ("a", "s", "ieee-le.l64", "ieee-be.l64")
     _files[fid] = mf
     return float(fid) if nargout <= 1 else [float(fid), Char("")]
 
@@ -14764,20 +15195,21 @@ def fgetl_(fid):
 
 
 @_bs("fgets")
-def fgets_(fid, *n):
-    line = _fh(fid).readline()
+def fgets_(fid, n=None):
+    fh = _fh(fid)
+    if n is not None:
+        n = _int_arg(n, "character count")
+        if n < 0:
+            raise _err("fgets: the character count must be nonnegative.")
+        if n == 0:
+            return Char("")
+    line = fh.readline(n)
     return Char(line) if line else -1.0
 
 
 @_bs("feof")
 def feof_(fid):
-    fh = _fh(fid)
-    pos = fh.tell()
-    c = fh.read(1)
-    if not c:
-        return True
-    fh.seek(pos)
-    return False
+    return _fh(fid).eof
 
 
 @_bs("frewind")
@@ -15207,7 +15639,9 @@ _lazy_family("_matlab_ode", ("deval", "ode23", "ode45", "odeget", "odeset"))
 # (datetime, duration and calendarDuration, design/matlab-datetime.md: lazy too, in matlab-more)
 _lazy_family("_matlab_datetime", ("datetime", "NaT", "duration", "milliseconds", "seconds", "minutes", "hours", "days",
                                   "years", "calendarDuration", "calyears", "calquarters", "calmonths", "calweeks",
-                                  "caldays", "isdatetime", "isduration", "iscalendarduration", "isnat"))
+                                  "caldays", "isdatetime", "isduration", "iscalendarduration", "isnat",
+                                  "year", "quarter", "month", "week", "day", "hour", "minute", "second", "ymd", "hms",
+                                  "timeofday", "isweekend", "isbetween", "dateshift"))
 # (lib/_matlab_funfun.py, the function functions, optimization options and solvers: lazy, its own chunk
 # matlab-funfun (web/lib-chunks.mts), imported by the first call of one of its built-ins)
 _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "integral2", "integral3", "lsqnonneg", "optimget",

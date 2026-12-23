@@ -1,4 +1,49 @@
 {
+ "lib/_sage_matrix_more.py :: polynomial_divisors :: budget -= cost * (1 + degree) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix_more.py :: polynomial_divisors :: def polynomial_divisors(M, R, n, budget=None): #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix_more.py :: polynomial_divisors :: if budget < 0: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix_more.py :: polynomial_divisors :: if budget is not None: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix_more.py :: polynomial_divisors :: raise NotImplementedError(\"polynomial Smith reduction exceeds the matrix work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage kernel"
+ },
  "lib/_sage_matrix_more.py :: refuse_generalized :: raise NotImplementedError(\"generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s\" % (m.base_ring(),)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

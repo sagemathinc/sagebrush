@@ -727,6 +727,13 @@ def keep_positions(index, labels, errors):
     stringy = lambda lab: isinstance(lab, str) or lab is None or (isinstance(lab, float) and lab != lab)
     has_str = by_isin and any(isinstance(lab, str) for lab in labs)
     mixed = has_str and not all(stringy(lab) for lab in labs)
+    # (a list without strings holding pd.NaT or a time converts as pandas' datetime array of it: pd.NaT, None and a
+    # float NaN all its NaT. Lists with strings keep the lookups below)
+    from ._pd_datetime import Timestamp
+    as_times = (isinstance(index, DatetimeIndex) and not any(isinstance(lab, str) for lab in labs)
+                and any(lab is NaT or isinstance(lab, Timestamp) for lab in labs)
+                and all(lab is NaT or lab is None or isinstance(lab, Timestamp) or (isinstance(lab, float) and lab != lab)
+                        for lab in labs))
     gone = set()
     missing = []
     for lab in labs:
@@ -742,6 +749,15 @@ def keep_positions(index, labels, errors):
             continue
         if has_str and not mixed and not isinstance(lab, str):
             if not index.isna().any():
+                missing.append(lab)
+            continue
+        if as_times and not isinstance(lab, Timestamp):
+            # (pd.NaT, or a None or float NaN beside a NaT or a time, drops every NaT label, as pandas' drop finds it;
+            # a None or NaN alone, or beside strings, is looked up below as before)
+            nat = [int(i) for i in np.flatnonzero(index.isna())]
+            if nat:
+                gone.update(nat)
+            else:
                 missing.append(lab)
             continue
         try:

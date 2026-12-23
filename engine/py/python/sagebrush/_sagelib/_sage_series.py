@@ -27,7 +27,9 @@ def _series_ring_from_list(base, names):
     flat = []
     for t in names:
         flat += [u.strip() for u in str(t).split(",")] if "," in str(t) else [str(t)]
-    names = _sage_poly.ring_names(flat) if flat else ["x"]
+    if not flat:
+        raise TypeError("power series rings must have at least one variable")
+    names = _sage_poly.ring_names(flat)
     if len(names) > 1:
         raise NotImplementedError("multivariate power series rings are not available in sagebrush yet")
     return PowerSeriesRing(base, names[0])
@@ -941,6 +943,10 @@ class Series:
         """
         return self._R
 
+    def base_ring(self):
+        """The coefficient ring of the series."""
+        return self._R.base_ring()
+
     def prec(self):
         """The absolute precision (+Infinity for an exact series).
 
@@ -1052,7 +1058,11 @@ class Series:
             sage: [(list(f), 0 in f) for f in (R([1, 0, 0]), (1 + t^3).add_bigoh(3))]  # sagebrush only
             [([1 + O(3^5)], False), ([1 + O(3^5)], False)]
         """
-        start = self._v if (self._R._laurent or self._v < 0) and self._c else 0
+        if not self._c:
+            # (no coefficient known, at any precision, even 0: list()'s own [0] over Qp and Zp,
+            # [] otherwise; indexing would read past the precision)
+            return iter(self.list())
+        start = self._v if (self._R._laurent or self._v < 0) else 0
         return (self[start + k] for k in range(len(self.list())))
 
     def list(self):

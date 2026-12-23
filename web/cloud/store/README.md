@@ -1,0 +1,58 @@
+# sb-store
+
+An S3 subset in front of object storage, for rustic-format repositories: hosts' volumes through `sb-cloud`, and CoCalc's VM homes. It's the write gateway: clients sign requests with SigV4 using credentials the store mints, and the store enforces each repository's write rules (`policy.ts`) before anything reaches the bucket.
+
+It is separate from `/api/cloud/v1` (`web/cloud/sync/`), which serves the browser's Cloud drive. Both are DEV only for now.
+
+| File | What |
+|---|---|
+| `handler.ts` | the routes: volumes, minting, usage, and the S3 endpoint (`/s3/<bucket>/<key>`, path-style) |
+| `auth.ts` | tokens, owner keys, SigV4 verification (Web Crypto only) |
+| `policy.ts` | what each mode may write and delete, by key |
+| `ledger.ts` | each volume's ledger: admission (stored plus outstanding bytes), epochs, and exact accounting by reservation, commit and reconcile |
+| `ledger-do.ts` | the ledger as a Durable Object (`VolumeLedger`), with an alarm that reconciles |
+| `ledger-disk.ts` | the ledger under Bun: one SQLite database in the data directory |
+| `usage.ts` | per-day request and byte counts, and rate limits |
+| `backend*.ts` | the object store: R2 (`backend-r2.ts`) or a directory (`backend-disk.ts`) |
+| `worker.ts`, `worker-config.ts` | the Cloudflare Worker entry (R2, the ledger's Durable Objects), and its configuration check |
+| `serve.ts` | the Bun entry (a directory on disk): self-hosting and development |
+
+## Volumes, budgets and guards
+
+- **The ledger** (`ledger.ts`) admits every write against what the volume stores plus what's on its way, and keeps the count exact.
+- **Four quantities are kept apart:**
+  - P, the physical bytes stored;
+  - Q, the logical size the volume is authorized for;
+  - B, the funded physical ceiling;
+  - L, the current snapshot's logical size as the admin measured it.
+
+  The admin sets Q, B and L (`POST /v1/budget`). With Q and no B, the ceiling is four saves of Q plus an allowance.
+- **Prune** deletes no repository object younger than 48 hours, by the store's clock. A prune token lives at most an hour.
+- **While a delete is on its way**, no write on its key is admitted (503 `SlowDown`: retry), so a delete can only take the object it looked at. A delete whose answer is lost holds its key for ten minutes at most.
+- **A `bases/<client>.json` record** belongs to the host that first wrote it. A token without a host can't write one, new or old.
+- **A record created before the ledger existed** (counted by the inventory) has no host, so the first token with a host to write it claims it. Where several writers share a volume, whichever writes such a record first owns it from then on.
+- **A write that doesn't grow the volume is always admitted, and so is prune's own writing** (its lease, new index files) within a shared 64 MiB allowance above the larger of the ceiling and starting usage. Outstanding and committed writes share this space. Prune may also create 1000 objects above the object limit. Its lease is always admitted, so prune can always start deleting. One that has used up its allowance (interrupted runs) writes no new index until old ones are deleted, or the admin raises the ceiling. `forgotten.json` counts as prune's own writing.
+- **Disk upgrades** keep the existing names on case-sensitive filesystems. On a case-insensitive filesystem the first startup escapes uppercase letters in existing object paths. Back up the directory before upgrading. A conflicting destination or a segment too long after escaping stops startup without replacing that object.
+- **A new epoch** (`POST /v1/epoch`) refuses every older token's reads, writes and deletes.
+- **Objects stored before the ledger existed** are counted by an inventory: `POST /v1/inventory` (admin), one page of 1000 keys per call, once per volume when the ledger is new (and for `lock/vols/` with `legacy: true`). Run again, it counts nothing twice.
+
+## Tests
+
+| Test | CI | What |
+|---|---|---|
+| `test/test-store-unit.mjs` | web-sync.13 (Bun) | the handler on the disk backend with a fake clock, through an independent SigV4 signer (`test/store-sign.mjs`) |
+| `test/test-store-legacy.mjs` | web-sync.13 (Bun) | the legacy `lock/vols/` prefix, and cleanup |
+| `test/test-store-ledger.mjs` | web-sync.13 (Bun + Miniflare) | the ledger as a Durable Object through the Worker: concurrent admission, a restart, epochs, reconcile, racing deletes and CAS writers |
+| `test/test-store-ledger-core.mjs` | web-sync.13 (Bun) | the ledger's core, the races on one key, exact lengths and the upload deadline, budgets, records bound to their writer, and the SQLite form |
+| `test/test-store-worker.mjs` | web-sync.13 (Bun + Miniflare) | the Worker entry in workerd with R2 simulated |
+| `test/test-store-sbcloud-e2e.mjs` | by hand for now (`SBCLOUD_BIN=…`) | the real `sb-cloud` binary against the store (disk, or Miniflare with `SB_STORE_MINIFLARE=<miniflare dir>`) |
+
+## Deploying to DEV
+
+Not done by this directory's PRs. A deploy needs an explicit GO in a turn with the Cloudflare connector, on the DEV account only (its label is recorded privately). There is no PROD deployment, and only synthetic data.
+
+1. Create the R2 bucket, and put its name in `wrangler.jsonc`'s binding (left as a placeholder here).
+2. Set the secrets by name: `STORE_KEY` (base64url of 32 random bytes); `ADMIN_KEY` only if a hub mints.
+3. Deploy with `wrangler deploy -c web/cloud/store/wrangler.jsonc`, then add the route (its own hostname, not the site's).
+4. Check: `GET /v1/health` answers `{ok: true}`; then the sb-cloud end-to-end test against the deployed URL, with synthetic data.
+5. For a bucket that already holds volumes, run the inventory for each volume before writes go through the store.
