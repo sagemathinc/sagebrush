@@ -596,6 +596,9 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement") and x._is_rational():
+            # (a rational element converts from any field; it coerces from one with an embedding)
+            x = _F(x._rational_())
         a = _convert(x)
         if self._real:
             if not a._is_real():
@@ -1024,8 +1027,6 @@ class AlgebraicNumber:
     def _coerce(self, o):
         if isinstance(o, AlgebraicNumber):
             return o
-        if getattr(o, "_is_nf_element", False) and not self.parent().has_coerce_map_from(o.parent()):
-            return None
         try:
             c = _convert(o)
         except (TypeError, ValueError, NotImplementedError):
@@ -2027,7 +2028,7 @@ def _convert(x):
     if isinstance(x, float):
         raise TypeError("Illegal initializer for algebraic number")
     import _sage_nf
-    if getattr(x, "_is_nf_element", False):
+    if isinstance(x, _sage_nf.NumberFieldElement):
         return _from_nf_element(x)
     s = getattr(x, "_s", None)
     if s is not None:
@@ -2074,20 +2075,28 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
-    """A rational element, or one of a cyclotomic field, whose zeta_n is e^(2*pi*i/n)."""
-    try:
-        return AlgebraicNumber(None, [x._rational_()], None)
-    except TypeError:
-        from _sage_nf import _cyc_data
-        d = _cyc_data(x)
-        if d is None:
-            K = x.parent()
-            if getattr(K, "_emb", None) and K._n == 2 and not K._f[1]:
-                # (x^2 - D, embedded by the principal square root of D)
-                return x._c[1] * AlgebraicNumber(None, [-_F(K._f[0])], None).sqrt() + x._c[0]
-            raise TypeError("Illegal initializer for algebraic number") from None
-        z = _root_of_unity(d[0])
-        return sum((z ** j * c for j, c in enumerate(d[1]) if c), AlgebraicNumber(None, [_F(0)], None))
+    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
+    TypeError without one.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); AA(a + 1), QQbar(CyclotomicField(4).gen()), a*AA(3)
+        (2.414213562373095?, I, 4.242640687119285?)
+    """
+    import _sage_nf
+    K = x.parent()
+    if not _sage_nf._nf_embedded(K):
+        raise TypeError("Illegal initializer for algebraic number")
+    if x._is_rational():
+        return AlgebraicNumber(None, [x._c[0]], None)
+    n = _sage_nf._cyclo_order(K)
+    if n is None or K._n == 2:
+        return _from_expr(_sa().SR(x))
+    z = _root_of_unity(n)
+    r = AlgebraicNumber(None, [0], None)
+    for c in reversed(x._c):
+        r = r * z + AlgebraicNumber(None, [c], None)
+    return r
 
 
 # ------------------------------------------------------------------ linear algebra over Q[z]/(g)

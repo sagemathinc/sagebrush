@@ -281,22 +281,6 @@ def _to_s(v):
             if c != 0:
                 r = r + _expr(c) * t ** i
         return r._s
-    if getattr(v, "_is_nf_element", False):
-        if not v.parent()._embedded():
-            return None  # (SR(v) converts a rational one, but there is no coercion)
-        # (a rational element, or Sage's embedding of a cyclotomic field: zeta_n is e^(2*pi*I/n))
-        try:
-            return _to_s(v._rational_())
-        except TypeError:
-            from _sage_nf import _cyc_data
-            d = _cyc_data(v)
-            if d is None:
-                from sage_all import sqrt
-                from _sage_nf_more import _quadratic
-                q = _quadratic(v.parent())  # (QuadraticField(D): its generator is sqrt(D) or -sqrt(D))
-                return _to_s(v._c[0] + v._c[1] * q[0] * sqrt(q[1])) if q else None
-            z = [exp(2 * I * pi * j / d[0]) * c for j, c in enumerate(d[1]) if c]
-            return _to_s(sum(z[1:], z[0]))
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:
         return _to_s(sr())
@@ -308,11 +292,6 @@ def _to_s(v):
         except (TypeError, ValueError):
             return None
     return None
-
-
-def _sage_all_infinity():
-    from sage_all import infinity
-    return infinity
 
 
 def _expr(v):
@@ -1126,6 +1105,11 @@ class Expression:
                 if equal is not None:
                     return equal == (op == "==")
             raise
+        except TypeError:
+            # An element of a number field without an embedding is not in SR.
+            if op in ("==", "!=") and hasattr(other, "_K"):
+                return op == "!="
+            raise
         if o is None:
             # A non-Gaussian QQbar element has no SR serialization.
             if op in ("==", "!=") and _algebraic(other) and "F3:log" in self._s:
@@ -1135,8 +1119,6 @@ class Expression:
             return NotImplemented
         relation = _one("rel", op, o, self._s) if left else _one("rel", op, self._s, o)
         if op in ("==", "!="):
-            if (self._s.startswith("z") or self is _sage_all_infinity()) and getattr(other, "_is_nf_element", False):
-                return bool(relation)  # (two numbers: I == QuadraticField(2)(3) is False, as in Sage)
             # Keep the actual keys, including any cached hash from before
             # a change in the available number-field budget.
             relation._sides = self, other
@@ -3393,8 +3375,6 @@ class _SymbolicRing:
             sage: SR(AA(2).sqrt()*AA['a,b'].gen())
             1.414213562373095?*a
         """
-        if getattr(v, "_is_nf_element", False) and v.is_rational():
-            v = v._rational_()
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -6172,8 +6152,6 @@ def floor(*args, **kwds):
     """
     # (*args, **kwds: the signature the Core API recorded for the registered function; the
     # arguments bind as Sage's Function_floor.__call__(x, **kwds): _floor_ceil_bind)
-    if len(args) == 1 and getattr(args[0], "_is_nf_element", False):
-        return args[0].floor()
     return _integer_if_constant(_floor_sym(*args, **kwds), "floor")
 
 
@@ -6190,8 +6168,6 @@ def ceil(*args, **kwds):
     """
     # (*args, **kwds: the signature the Core API recorded for the registered function; the
     # arguments bind as Sage's Function_ceil.__call__(x, **kwds): _floor_ceil_bind)
-    if len(args) == 1 and getattr(args[0], "_is_nf_element", False):
-        return args[0].ceil()
     return _integer_if_constant(_ceil_sym(*args, **kwds), "ceil")
 
 
@@ -6222,25 +6198,7 @@ polylog = _register_special(["polylog"], (2,))
 lambert_w = _register_special(["lambert_w"], (1, 2))
 elliptic_kc = _register_special(["elliptic_kc"])
 elliptic_ec = _register_special(["elliptic_ec"])
-_sgn_sym = _register(["sgn", "sign"], _sgn)
-
-
-def sgn(*args, **kwds):
-    """The sign: 1, 0 or -1 for a number, else the symbolic sgn(x).
-
-    EXAMPLES::
-
-        sage: sgn(-3/2), sgn(QuadraticField(2).gen() - 2), sgn(x)
-        (-1, -1, sgn(x))
-    """
-    if len(args) == 1 and not kwds and getattr(args[0], "_is_nf_element", False):
-        from _sage_nf_more import _is_real
-        if _is_real(args[0]):
-            return args[0].sign()
-    return _sgn_sym(*args, **kwds)
-
-
-sign = sgn
+sgn = sign = _register(["sgn", "sign"], _sgn)
 heaviside = _register(["heaviside"], lambda t: 1.0 if t > 0 else 0.0)
 
 

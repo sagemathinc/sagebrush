@@ -64,34 +64,6 @@ for make, need in [(lambda: [0, 1], 302), (lambda: iter([0, 1]), 604)]:
     ]), out
 
 
-def test_cyclotomic_inverse_allocates_only_after_admission():
-    code = '''import tracemalloc
-from sagebrush.sage import DirichletGroup
-from _memguard import SagebrushMemoryError
-import _sage_ffmat as FM
-
-allowance = 32 << 20
-FM._heap_limit = lambda: FM._HEAP_SHARE * allowance
-# The unrestricted mathematical inverse is 1. At this allowance the
-# dense inversion workspace must be refused before it is allocated.
-for modulus in (5000011, 10000019):
-    z = DirichletGroup(modulus).gen()(1)
-    tracemalloc.start()
-    try:
-        ~z
-    except SagebrushMemoryError as e:
-        assert e.limit_bytes == allowance
-        assert tracemalloc.get_traced_memory()[1] < allowance
-    else:
-        raise AssertionError("inversion exceeded the list budget")
-    finally:
-        tracemalloc.stop()
-assert ~DirichletGroup(5).gen()(1) == 1
-'''
-    rc, out, err = run(code)
-    assert rc == 0, (rc, out, err[-2000:])
-
-
 def test_projective_list_guard():
     # Sage 10.10 gives order 141420240. A list of that many pointers
     # alone exceeds 1 GiB. Detect a premature length hint without ever

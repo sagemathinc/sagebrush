@@ -3,7 +3,7 @@
 from functools import lru_cache
 from math import factorial, gcd, lcm
 
-from _sage_nf import _cyc_data, _cyclotomic_coordinates, _is_cyc, _prime_divisors
+from _sage_nf import _cyclotomic_coordinates, _prime_divisors
 
 
 def admit(what, size):
@@ -267,7 +267,8 @@ class ClassFunction:
             raise GAPError("boolean character value")
         # Arithmetic can lower the conductor of an entire row. Keep a
         # single field for its values, even for entries in subfields.
-        n = lcm(*(len(_cyclotomic_coordinates(v)) if _cyc_data(v) else 1 for v in values))
+        n = lcm(*(len(_cyclotomic_coordinates(v)) if hasattr(getattr(v, "_K", None), "_cyclotomic_order")
+                  else 1 for v in values))
         self._K = next((v._K for v in values if getattr(getattr(v, "_K", None), "_cyclotomic_order", None) == n), None)
         if self._K is None:
             admit("Class function", len(values)*128*n)
@@ -277,8 +278,7 @@ class ClassFunction:
     @staticmethod
     def _convert(values, K):
         def convert(x):
-            # (a value of a Dirichlet character has no _K)
-            if _is_cyc(x) or hasattr(x, "_K") and x._K is not K:
+            if hasattr(x, "_K") and x._K is not K:
                 c = _cyclotomic_coordinates(x)
                 return K(c[0]) if len(c) == 1 else K(_embed(c, K._cyclotomic_order))
             return K(x)

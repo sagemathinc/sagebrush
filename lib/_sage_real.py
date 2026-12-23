@@ -1542,6 +1542,9 @@ def _to_real(R, x, base=10):
             # (Sage's AA(0) rounded up is -0, so 1/it is -infinity: audit B1876; QQ(0) stays +0)
             return -_to_real(R, 0)
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
+    if type(x).__name__ in ("NumberFieldElement", "_RelativeElement"):
+        # (a rational element of a number field is that rational: its float gave 1/3 to 53 bits)
+        return _to_real(R, _F(x._rational_()))
     try:
         return _to_real(R, _F(x))
     except (TypeError, ValueError):
@@ -2321,8 +2324,6 @@ class RealNumberMP:
         number; infinities by their sign (a finite number, however large,
         is below +infinity: no float conversion)."""
         o = _rr_big_mp(o) or o
-        if getattr(o, "_is_nf_element", False):
-            return None  # (the number field element compares, by its field's embedding if it has one)
         if isinstance(o, RealNumberMP):
             if o._special or self._special:
                 return _cmp_special(self._special, o._special)
@@ -4571,8 +4572,6 @@ class ComplexField_(_ParentMethods):
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
             return ComplexNumberMP(self, R(v), R(0))
-        if getattr(x, "_is_nf_element", False):
-            x = _sa().QQbar(x)  # (by the number field's embedding)
         if _is_algebraic(x):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)
@@ -5049,6 +5048,8 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement"):
+            return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
@@ -6367,8 +6368,6 @@ class RealIntervalElement:
         return self._lo <= q <= self._hi
 
     def _o(self, o):
-        if getattr(o, "_is_nf_element", False) and not o.parent()._embedded():
-            raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (self.parent(), o.parent()))
         if isinstance(o, RealIntervalElement):
             return o
         return self._F_(o)

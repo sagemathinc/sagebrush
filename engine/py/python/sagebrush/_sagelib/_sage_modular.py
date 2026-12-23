@@ -1,15 +1,13 @@
 """Sage's modular forms and elliptic curves over Sagebrush's engines.
 
-ModularSymbols, CuspForms, ModularForms, Gamma0 and EllipticCurve
-(DirichletGroup is in _sage_dirichlet), with Sage's names and printed forms, computed by the Rust
+ModularSymbols, CuspForms, ModularForms, Gamma0 and
+EllipticCurve, with Sage's names and printed forms, computed by the Rust
 engines (sagebrush.modsym, .mf, .ap; WebAssembly in the browser).  Hecke
 polynomials are exact and proven (the engine checks a coefficient bound).
 """
 
-import operator as _operator
 import re as _re
 import sys as _sys
-from fractions import Fraction as _Fr
 from _sagebrush_lib import mf as _mf, ap as _ap
 from _sagebrush_lib._engine import call as _call
 from _sage_poly import _poly_repr
@@ -61,9 +59,28 @@ def _check_list(n, count, what):
 
 def _cyclotomic(m):
     """The coefficients of the m-th cyclotomic polynomial (constant first)."""
-    _check_list(m, m + 1, "The coefficients of a cyclotomic polynomial")
-    from _sage_nf_more import _cyc_poly
-    return _cyc_poly(m)
+    def mul(a, b):
+        r = [0] * (len(a) + len(b) - 1)
+        for i, x in enumerate(a):
+            if x:
+                for j, y in enumerate(b):
+                    r[i + j] += x * y
+        return r
+
+    def div(a, b):  # exact division by a monic b
+        a = list(a)
+        q = [0] * (len(a) - len(b) + 1)
+        for i in range(len(q) - 1, -1, -1):
+            q[i] = a[i + len(b) - 1]
+            for j, y in enumerate(b):
+                a[i + j] -= q[i] * y
+        return q
+
+    f = [-1] + [0] * (m - 1) + [1]
+    for d in range(1, m):
+        if m % d == 0:
+            f = div(f, _cyclotomic(d))
+    return f
 
 
 def _qfrac(t):
@@ -83,17 +100,6 @@ def _exact_int(x, what):
     if q.denominator != 1:
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
-
-def _is_nf(x):
-    """Whether x is a number field element (there are none until _sage_nf is loaded)."""
-    m = _sys.modules.get("_sage_nf")
-    return m is not None and isinstance(x, m.NumberFieldElement)
-
-
-def _is_expression(x):
-    m = _sys.modules.get("_sage_expr")
-    return m is not None and isinstance(x, m.Expression)
-
 
 class _Cyc:
     """An element of Q(zeta_m) in the power basis 1, zeta_m, ...,
@@ -119,17 +125,13 @@ class _Cyc:
             return _Cyc(m, [(-1) ** (j % m) if m == 2 else 1])
         f = _cyclotomic(m)
         d = len(f) - 1
-        j %= m
-        # (zeta^(m/2) = -1: at most half the powers to reduce)
-        j, t = (j - m // 2, -1) if m % 2 == 0 and j >= m // 2 else (j, 1)
-        c = [0] * max(d, j + 1)
-        c[j] = t
-        terms = [(k, u) for k, u in enumerate(f) if u] if j >= d else ()
+        c = [0] * max(d, (j % m) + 1)
+        c[j % m] = 1
         for i in range(len(c) - 1, d - 1, -1):
             t = c[i]
             if t:
-                for k, u in terms:
-                    c[i - d + k] -= t * u
+                for k in range(d + 1):
+                    c[i - d + k] -= t * f[k]
         return _Cyc(m, c[:d])
 
     def to_field(self, n):
@@ -150,105 +152,8 @@ class _Cyc:
 
     def __repr__(self):
         if self.m <= 2:
-            return str(self.c[0] if self.c else 0)
-        return _poly_repr([str(c) for c in self.c], "zeta%d" % self.m)
-
-    def __bool__(self):
-        return any(self.c)
-
-    _is_nf_element = True
-
-    def __getattr__(self, name):
-        # (the public methods of the number field element it stands for)
-        if name[:1] != "_":
-            from _sage_nf import NumberFieldElement
-            if hasattr(NumberFieldElement, name):
-                return getattr(self._element(), name)
-            # (an integer's or a rational's: chi(2).gcd(6), chi(2).factor())
-            # (Sage has no numerator, real or imag there)
-            if self.c and not any(self.c[1:]) and name not in ("numerator", "real", "imag"):
-                q = _qfrac(self.c[0])
-                q = int(q) if q.denominator == 1 else self._rational_()
-                if hasattr(q, name):
-                    return getattr(q, name)
-        raise AttributeError("%r object has no attribute %r" % (type(self).__name__, name))
-
-    def __dir__(self):
-        return sorted(set(object.__dir__(self)) | {n for n in dir(self._element()) if n[:1] != "_"})
-
-    def _element(self):
-        return self.parent()(self.c)
-
-    def _rational_(self):
-        if any(self.c[1:]):
-            raise TypeError("Unable to coerce %s to a rational" % (self,))
-        return _qfrac(self.c[0] if self.c else 0)
-
-    def _integer_(self):
-        q = self._rational_()
-        if q.denominator != 1:
-            raise TypeError("Unable to coerce %s to an integer" % (self,))
-        from sage_all import Integer
-        return Integer(int(q))
-
-    def _numpy_rational(self):
-        """The Rational a rational value is in a numpy array, else None (src/runtime/numpy.ts, sageArray)."""
-        from sage_all import Rational
-        return None if any(self.c[1:]) else Rational(self._rational_())
-
-    def as_integer_ratio(self):
-        """(numerator, denominator) of a rational value (as for a number field element)."""
-        return self._rational_().as_integer_ratio()
-
-    def _latex_(self):
-        return self._element()._latex_()
-
-    def __pos__(self):
-        return self
-
-    def __int__(self):
-        if any(self.c[1:]):
-            raise TypeError("cannot convert nonconstant polynomial")
-        return int(self.c[0] if self.c else 0)
-
-    def __float__(self):
-        if any(self.c[1:]):
-            raise TypeError("unable to coerce to a real number")
-        return float(self.c[0] if self.c else 0)
-
-    def parent(self):
-        """The cyclotomic field of this value.
-
-        The inverse of a root of unity can be computed without building its
-        field.
-
-        EXAMPLES::
-
-            sage: z = DirichletGroup(1009).gen()(11)  # sagebrush only
-            sage: z.parent = lambda: 1/0; w = ~z; z * w  # sagebrush only
-            1
-            sage: chi = DirichletGroup(7).gen(); ~(chi(3) + 1), 1 / (chi(3) + 1) == ~(chi(3) + 1)
-            (-1/3*zeta6 + 2/3, True)
-        """
-        from _sage_nf import CyclotomicField
-        return CyclotomicField(self.m)
-
-    def __invert__(self):
-        if not self:
-            raise ZeroDivisionError("number field element division by zero")
-        if self.m > 2:
-            _check_list(self.m, max(self.m, 2 * len(self.c) - 1),
-                        "The coefficients of a cyclotomic inverse")
-            exact = _Cyc(self.m, [_qfrac(c) for c in self.c])
-            r = [0] * self.m
-            for i, c in enumerate(exact.c):
-                if c:
-                    r[(-i) % self.m] += c
-            y = _Cyc._reduce(self.m, r)
-            if exact * y == 1:
-                return y
-        from sage_all import QQ
-        return _Cyc(self.m, [QQ(c) for c in (~self.parent()(self.c))._c])
+            return repr(self.c[0] if self.c else 0)
+        return _poly_repr(self.c, "zeta%d" % self.m)
 
     # arithmetic in Q(zeta_m) (elements of different cyclotomic fields meet
     # in Q(zeta_lcm))
@@ -271,44 +176,28 @@ class _Cyc:
             return self, _Cyc(self.m, [other] + [0] * (len(self.c) - 1))
         if other.m == self.m:
             return self, other
-        from _sage_nf_more import _cyc_convert, _cyc_meet
-        n = _cyc_meet(self.m, other.m)
-        return tuple(x.to_field(n) if n % x.m == 0 else _Cyc(n, _cyc_convert(x.m, [_qfrac(c) for c in x.c], n))
-                     for x in (self, other))
+        n = _lcm(max(self.m, 1), max(other.m, 1))
+        return self.to_field(n), other.to_field(n)
 
     def __add__(self, other):
-        if not isinstance(other, _CYC_SCALARS):
-            return self._foreign(other, _operator.add)
-        if len(self.c) == 1 and (isinstance(other, int) or isinstance(other, _Cyc) and other.m == self.m and len(other.c) == 1):
-            return _Cyc(self.m, [self.c[0] + (other.c[0] if isinstance(other, _Cyc) else other)])
         a, b = self._common(other)
         n = max(len(a.c), len(b.c))
         return _Cyc(a.m, [(a.c[i] if i < len(a.c) else 0) + (b.c[i] if i < len(b.c) else 0) for i in range(n)])
 
-    def __radd__(self, other):
-        return self + other if isinstance(other, _CYC_SCALARS) else other + self._element()
-
-    def _foreign(self, other, op):
-        # (number field elements coerce this one; any other operand meets the
-        # number field element it stands for)
-        return NotImplemented if _is_nf(other) else op(self._element(), other)
+    __radd__ = __add__
 
     def __neg__(self):
         return _Cyc(self.m, [-x for x in self.c])
 
     def __sub__(self, other):
-        return self + (-other) if isinstance(other, _CYC_SCALARS) else self._foreign(other, _operator.sub)
+        return self + (-other)
 
     def __rsub__(self, other):
-        return (-self) + other if isinstance(other, _CYC_SCALARS) else other - self._element()
+        return (-self) + other
 
     def __mul__(self, other):
-        if not isinstance(other, _CYC_SCALARS):
-            return self._foreign(other, _operator.mul)
         if not isinstance(other, _Cyc):
-            return _Cyc(self.m, [self.c[0] * other] if len(self.c) == 1 else [x * other for x in self.c])
-        if self.m <= 2 and other.m <= 2 and self.c and other.c:
-            return _Cyc(self.m if self.m >= other.m else other.m, [self.c[0] * other.c[0]])
+            return _Cyc(self.m, [x * other for x in self.c])
         a, b = self._common(other)
         r = [0] * (len(a.c) + len(b.c) - 1)
         for i, x in enumerate(a.c):
@@ -317,25 +206,17 @@ class _Cyc:
                     r[i + j] += x * y
         return _Cyc._reduce(a.m, r)
 
-    def __rmul__(self, other):
-        return self * other if isinstance(other, _CYC_SCALARS) else other * self._element()
+    __rmul__ = __mul__
 
-    def __truediv__(self, other):
-        if not isinstance(other, _CYC_SCALARS) and not _is_nf(other):
-            return self._foreign(other, _operator.truediv)
-        if not isinstance(other, _Cyc) and not _is_nf(other):
-            other = _Cyc(self.m, [other])
-        return self * ~other
-
-    def __rtruediv__(self, other):
-        return other * ~self if isinstance(other, _CYC_SCALARS) else other / self._element()
-
-    def __pow__(self, n, m=None):
-        # (a modulus says nothing in a field, as in Sage)
-        if not isinstance(n, int):
-            return self._element() ** n
+    def __pow__(self, n):
         if n < 0:
-            return (~self) ** -n
+            # values of characters are roots of unity: x^-1 = x^(k-1), x^k = 1
+            x, k = self, 1
+            while not (x == 1):
+                x, k = x * self, k + 1
+                if k > 2 * max(self.m, 2):
+                    raise NotImplementedError("inverse of a cyclotomic number that is not a root of unity")
+            return self ** ((k - 1) * -n)
         r, b = _Cyc(self.m, [1] + [0] * max(0, len(self.c) - 1)), self
         while n:
             if n & 1:
@@ -343,47 +224,29 @@ class _Cyc:
             b, n = b * b, n >> 1
         return r
 
+    def parent(self):
+        """Q(zeta_m) (QQ for m <= 2).
+
+        EXAMPLES::
+
+            sage: DirichletGroup(5).gen()(2).parent()
+            Cyclotomic Field of order 4 and degree 2
+        """
+        return _space_base_ring(self.m)
+
     def __eq__(self, other):
         if isinstance(other, _Cyc):
-            if other.m == self.m and len(other.c) == len(self.c):
-                return self.c == other.c
             a, b = self._common(other)
             n = max(len(a.c), len(b.c))
             return all((a.c[i] if i < len(a.c) else 0) == (b.c[i] if i < len(b.c) else 0) for i in range(n))
-        if isinstance(other, (int, _Fr)):
-            return not any(self.c[1:]) and (self.c[0] if self.c else 0) == other
-        if _is_nf(other) or type(other).__name__ == "AlgebraicNumber":
-            return NotImplemented  # (compared in QQbar)
-        if _is_expression(other):
-            return self._element() == other  # (an equation)
-        return not any(self.c[1:]) and bool((self.c[0] if self.c else 0) == other)
-
-    def __ne__(self, other):
-        if _is_expression(other):
-            return self._element() != other
-        r = self.__eq__(other)
-        return r if r is NotImplemented else not r
+        return bool(self.c) and self.c[0] == other and all(x == 0 for x in self.c[1:]) or (not self.c and other == 0)
 
     def __hash__(self):
-        # The same for equal elements of all cyclotomic fields.
-        if not any(self.c[1:]):
-            return hash(self.c[0]) if self.c else 0
-        from _sage_nf_more import _cyc_hash
-        return _cyc_hash(self.m, [_qfrac(c) for c in self.c])
-
-
-_CYC_SCALARS = (_Cyc, int, _Fr)
-
-
-def _by_element(name):
-    def f(self, *args):
-        return getattr(self._element(), name)(*args)
-    f.__name__ = name
-    return f
-
-
-for _name in ("abs", "floor", "ceil", "round", "complex", "floordiv", "rfloordiv", "rpow", "rlshift", "rrshift", "divmod", "rdivmod", "mod", "rmod", "lt", "le", "gt", "ge"):
-    setattr(_Cyc, "__%s__" % _name, _by_element("__%s__" % _name))
+        c = list(self.c)
+        while c and c[-1] == 0:
+            c.pop()
+        # (zero, all its coefficients popped, hashes as 0 does: it raised IndexError)
+        return hash(c[0] if c else 0) if len(c) <= 1 else hash((self.m, tuple(c)))
 
 
 def _ring_key(R):
@@ -412,8 +275,6 @@ def _field_order(chi):
 
 
 def _character_ring(chi):
-    """The coefficient field of a character's spaces: the field of the group's values itself (its
-    generator's name kept) when that is the field _field_order picks or no cyclotomic field."""
     m = _field_order(chi)
     if m > 2 and (chi.parent()._custom_field() or m == chi.parent()._field()):
         return chi.parent().base_ring()
@@ -973,8 +834,6 @@ class ModularSymbols:
         sage: ModularSymbols(DirichletGroup(13).gen()^2, 2)
         Modular Symbols space of dimension 4 and level 13, weight 2, character [zeta6], sign 0, over Cyclotomic Field of order 6 and degree 2
     """
-
-    _gamma1 = None  # (a space pickled before Gamma1 has none)
 
     def __init__(self, group=1, weight=2, sign=0, base_ring=None, *, sagemath_basis=False):
         from sage_all import ZZ
@@ -2343,8 +2202,6 @@ class ModularForms(_QSpace):
         sage: ModularForms(11, 2)
         Modular Forms space of dimension 2 for Congruence Subgroup Gamma0(11) of weight 2 over Rational Field
     """
-
-    _gamma1 = None  # (a space pickled before Gamma1 has none)
 
     def __init__(self, group=1, weight=2, base_ring=None):
         from sage_all import ZZ

@@ -49,11 +49,6 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
- "lib/_sage_real.py :: RealIntervalElement._o :: raise TypeError(\"unsupported operand parent(s): '%s' and '%s'\" % (self.parent(), o.parent())) #0": {
-  "class": "none",
-  "owner": "Sage compatibility",
-  "reason": "Sage's coercion error: a number field without an embedding has no map into the real intervals."
- },
  "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
   "class": "none",
   "owner": "real/complex arithmetic",

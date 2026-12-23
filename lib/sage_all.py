@@ -869,6 +869,9 @@ class Rational(_Fraction):
                 # uint64 held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53;
                 # audit B1404)
                 return _Fraction.__new__(cls, int(x.numerator), int(x.denominator))
+            if hasattr(x, "_rational_"):
+                # (a rational element of a number field: vector([sqrt2, 3])[1])
+                return _Fraction.__new__(cls, x._rational_())
         return _Fraction.__new__(cls, x)
 
     def __repr__(self):
@@ -1993,8 +1996,6 @@ def _int_value(x=0, base=0):
         return x if type(x) is int else int.__int__(x)
     if _real_kind(x) is not None:
         return _integral_real(x)
-    if getattr(x, "_is_nf_element", False):
-        return int(x._integer_())
     if isinstance(x, _Fraction):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
@@ -2008,6 +2009,9 @@ def _int_value(x=0, base=0):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
         raise TypeError("unable to coerce %s to an integer" % cls)
+    if hasattr(x, "_is_rational"):
+        # (an element of a number field: K(1/2) is refused, where int() truncates it)
+        return int(x._integer_())
     if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
         try:
             return int(x)
@@ -3189,10 +3193,6 @@ def factor(n, proof=None, **kwds):
                 if isinstance(p, int) and not is_prime(p, proof=True):
                     raise RuntimeError("factor: %d was reported prime but is composite" % p)
         return F
-    if getattr(n, "_is_nf_element", False):
-        if n.parent().degree() > 1:
-            raise NotImplementedError("the factorization of an element of %r is not available in sagebrush" % n.parent())
-        n = _nf_value(n)
     if isinstance(n, _Fraction) and n.denominator != 1:
         num, den = factor(n.numerator, proof=proof), factor(n.denominator, proof=proof)
         pairs = sorted(list(num) + [(p, -e) for p, e in den])
@@ -3231,10 +3231,12 @@ def divisors(n):
         sage: divisors(28)
         [1, 2, 4, 7, 14, 28]
     """
-    n = _nf_value(n)
     if type(n) is _Fraction:
         # (Sage takes a Python Fraction as a rational, which has no divisors method)
         raise AttributeError("'sage.rings.rational.Rational' object has no attribute 'divisors'")
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        # (int(n) truncates: divisors(K(-3/2)) was [1])
+        n = _QQ(n._rational_())
     if isinstance(n, _Fraction):
         if not n:
             raise ArithmeticError("factorization of 0 is not defined")
@@ -3447,10 +3449,6 @@ def valuation(n, p):
         (4, -3, 2)
     """
     p = _valuation_base(p)
-    if getattr(n, "_is_nf_element", False):
-        if n.parent().degree() > 1:
-            raise TypeError("P must be an ideal")  # (5 is not a prime of Q(zeta_5))
-        n = _nf_value(n)
     if isinstance(n, _Fraction) and n.denominator != 1:
         return valuation(n.numerator, p) - valuation(n.denominator, p)
     n, v = int(n), 0
@@ -3487,6 +3485,22 @@ def _poly_like(a):
     return isinstance(a, _Polynomial) or type(a).__name__ in ("MPolynomial", "Polynomial_ff", "Polynomial_nf")
 
 
+def _nf_gcd(args, listed, op):
+    """gcd or lcm of args when one of them is an element of a number field, else None.  A list folds
+    from the integer 0 or 1, as Sage's: gcd([K(4)]) is 1, lcm([a, 2]) is 2 where lcm([2, a]) is 1,
+    and lcm([2/3, K(3)]) is lcm(2, K(3)) = 6."""
+    m = _sys0.modules.get("_sage_nf")
+    i = next((i for i, a in enumerate(args) if isinstance(a, m._RationalValue)), None) if m is not None else None
+    if i is None:
+        return None
+    if listed or len(args) > 2:  # (Sage takes two arguments or a list)
+        r, f = int(op == "lcm"), gcd if op == "gcd" else lcm
+        for a in args:
+            r = f(r, a)
+        return r
+    return getattr(args[i], op)(args[1 - i])
+
+
 def gcd(*args):
     """The greatest common divisor.
 
@@ -3494,6 +3508,8 @@ def gcd(*args):
 
         sage: gcd(12, 18), gcd([12, 18, 27]), gcd(2/3, 4/9)
         (6, 3, 2/9)
+        sage: K.<a> = QuadraticField(2); gcd([K(4)]), gcd(K(4), 2/3), lcm([a, 2]), lcm(vector([a, 2, 3]))
+        (1, 1, 2, 6)
 
     Two large integers go to the engine (its half-gcd; from 2^15 bits under
     CPython, 2^11 in the browser)::
@@ -3501,22 +3517,30 @@ def gcd(*args):
         sage: gcd(3^50000 * 2^10, 6^41300) == 2^10 * 3^41300
         True
     """
-    if len(args) == 1:
+    listed = len(args) == 1
+    if listed:
         args = tuple(args[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
             r = r.gcd(a) if hasattr(r, "gcd") and not isinstance(r, int) else a.gcd(r)
         return r
-    if any(getattr(a, "_is_nf_element", False) for a in args):
-        # (in a field: 1 unless all are 0)
-        return Integer(int(any(bool(a) for a in args)))
+    nf = _nf_gcd(args, listed, "gcd")
+    if nf is not None:
+        return nf
     if any(isinstance(a, _Fraction) for a in args):
         r = _Fraction(0)
         for a in args:
             a = _Fraction(a)
             r = _Fraction(_math.gcd(r.numerator, a.numerator), _math.lcm(r.denominator, a.denominator))
         return _q(r)
+    k = next((a for a in args if hasattr(a, "_is_rational")), None)
+    if k is not None:
+        # (elements of a number field: 1 there, or 0)
+        i = next(i for i, a in enumerate(args) if a is k)
+        for a in args[:i] + args[i + 1:]:
+            k = k.gcd(a)
+        return k
     if len(args) == 2 and _exact_int(args[0]) and _exact_int(args[1]) and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
         # (the arguments' own values, as math.gcd reads them: no __int__ or
         # __abs__ of a subclass)
@@ -3532,23 +3556,28 @@ def lcm(*args):
         sage: lcm(4, 6), lcm([2, 3, 4, 5]), lcm(2/3, 4/9)
         (12, 60, 4/3)
     """
-    if len(args) == 1:
+    listed = len(args) == 1
+    if listed:
         args = tuple(args[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r
-    if any(getattr(a, "_is_nf_element", False) for a in args):
-        # (integers of ZZ as integers; else in a field: 1 unless one is 0)
-        if not all(a in ZZ for a in args):
-            return Integer(int(all(bool(a) for a in args)))
-        args = [ZZ(a) for a in args]
+    nf = _nf_gcd(args, listed, "lcm")
+    if nf is not None:
+        return nf
     if any(isinstance(a, _Fraction) for a in args):
         r = QQ(args[0])
         for a in args[1:]:
             r = QQ(r).lcm(a)
         return r
+    k = next((a for a in args if hasattr(a, "_is_rational")), None)
+    if k is not None:
+        i = next(i for i, a in enumerate(args) if a is k)
+        for a in args[:i] + args[i + 1:]:
+            k = k.lcm(a)
+        return k
     return _math.lcm(*args)
 
 
@@ -3660,14 +3689,10 @@ def xgcd(a, b=None):
             g, u, w = xgcd(g, x)
             cs = [c * u for c in cs] + [w]
         return tuple([g] + cs)
+    if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
+        return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
         return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
-    if getattr(a, "_is_nf_element", False) or getattr(b, "_is_nf_element", False):
-        if a in ZZ and b in ZZ:
-            a, b = ZZ(a), ZZ(b)
-        else:
-            # (in a field: g is 1, by the first that is not 0)
-            return (Integer(1), 1 / a, Integer(0)) if a else (Integer(1), Integer(0), 1 / b) if b else (Integer(0), Integer(0), Integer(0))
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
@@ -4003,7 +4028,6 @@ def inverse_mod(a, m):
         sage: inverse_mod(3^700, 2^1200 + 1) % 10^9
         443480982
     """
-    a, m = _nf_rational(a), _nf_rational(m)
     if isinstance(a, int) and isinstance(m, int):
         if abs(m) == 1:
             return 0
@@ -4030,10 +4054,7 @@ def power_mod(a, k, m):
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
     """
-    a, m = _nf_rational(a), _nf_rational(m)
-    if getattr(a, "_is_nf_element", False):
-        raise TypeError("no powers modulo %s in %r" % (m, a.parent()))
-    return pow(a, _nf_rational(k), m)
+    return pow(a, k, m)
 
 
 def _kronecker_int(x):
@@ -4061,7 +4082,7 @@ def kronecker_symbol(a, n):
         (1, 0)
     """
     n = int(Integer(n))
-    if getattr(a, "_is_nf_element", False):
+    if hasattr(a, "_rational_"):  # (an element of a number field)
         a = a._rational_()
     if isinstance(a, _Fraction):
         return _kronecker_symbol_int(int(a.numerator), n) * _kronecker_symbol_int(int(a.denominator), n)
@@ -4496,27 +4517,6 @@ class QuadraticForm(metaclass=_LazyQuadraticFormType):
         return _impl(*args, **kwds)
 
 
-def _nf_value(x):
-    """x, but a number field element as the number of ZZ or QQ it is, else as SR's."""
-    if not getattr(x, "_is_nf_element", False):
-        return x
-    try:
-        return _q(x._rational_())
-    except TypeError:
-        return SR(x)
-
-
-def _nf_rational(x):
-    """x, but a number field element that is a number of ZZ or QQ as that number."""
-    if getattr(x, "_is_nf_element", False):
-        try:
-            q = _q(x._rational_())
-            return Integer(int(q)) if q.denominator == 1 else q
-        except TypeError:
-            pass
-    return x
-
-
 def binomial(n, k):
     """The binomial coefficient n choose k (n need not be an integer).
 
@@ -4526,22 +4526,14 @@ def binomial(n, k):
         (120, 6, -1/8)
     """
     from _sage_ff import IntegerMod, FiniteFieldElement
-    k0, k = k, _nf_value(k)
-    if getattr(n, "_is_nf_element", False):
-        if isinstance(k, (int, _Fraction)) and k.denominator == 1:
-            # (in the field, as Sage; an element that is not embedded too)
-            from _sage_nf_more import _binomial
-            return _binomial(getattr(n, "_element", lambda: n)(), int(k))
-        if n == k0:
-            return Integer(1)
-        n = _nf_value(n)
-    if k is not k0 and isinstance(n, (int, _Fraction)) and not isinstance(k, (int, _Fraction)):
-        r = _nf_rational(k0**2)
-        if isinstance(r, (int, _Fraction)) and r < 0 and _q(-r).is_square():
-            raise TypeError("either m or x-m must be an integer")  # (k = b*i, Sage's error)
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
-    if _symbolic(n) or _symbolic(k) or k is not k0 and not isinstance(k, (int, _Fraction)):
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        n = _q(n._rational_())
+    if type(k).__name__ == "NumberFieldElement" and k._is_rational():
+        # (int(k) truncates: binomial(5, K(-3/2)) was 0)
+        k = _q(k._rational_())
+    if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
     if isinstance(n, int) and type(n) not in (int, _Integer):
         # (a Python int subclass, bool: an int with a Python k, an int, float
@@ -4948,7 +4940,8 @@ def factorial(n):
         (2432902008176640000, 9900)
     """
     from _sage_expr import Expression, gamma
-    n = _nf_value(n)
+    if type(n).__name__ == "NumberFieldElement" and n._is_rational():
+        n = _q(n._rational_())
     if isinstance(n, Expression):
         try:
             value = n.pyobject()
@@ -4987,9 +4980,6 @@ def _part(z, name):
         # subclass's own real/imag
         f = _float_of(z)
         return f if name == "real" else 0.0
-    if getattr(z, "_is_nf_element", False):
-        from _sage_nf_more import _part as part
-        return part(getattr(z, "_element", lambda: z)(), name)
     p = getattr(z, name)
     return p() if callable(p) else p
 
@@ -5398,7 +5388,6 @@ def _cf_admit(n, what):
 def _cf_int(n, what="an integer"):
     """n as an int, refusing a non-integer instead of truncating it
     (astra's CORR-1D1-1: a quotient 3/2 or an index 2.9 was truncated)."""
-    n = _nf_rational(n)
     if isinstance(n, bool):
         raise TypeError("unable to convert %r to %s" % (n, what))
     if isinstance(n, int):

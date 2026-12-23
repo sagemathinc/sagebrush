@@ -1653,7 +1653,6 @@ def _gamma1_hecke(M, p):
         order = part._m()
         coeffs = [_Cyc(order, row).to_field(m) for row in part._hecke(p)]
         product = _poly_mul(product, coeffs)
-    product = [c if isinstance(c, _Cyc) else _Cyc(m, [c]) for c in product]
     if any(any(c.c[1:]) for c in product):
         raise ArithmeticError("Gamma1 Hecke polynomial did not descend to QQ")
     return [[int(c.c[0])] for c in product]

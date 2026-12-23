@@ -84,8 +84,7 @@ def _exact_base(B):
 def refuse_inexact(a, b, op, rev=False):
     """For a OP b (b OP a when rev; op "call" for a(b)), a a polynomial over or an
     element of Zmod(n), a finite field or a number field: if b is an inexact number,
-    raise as Sage, give False for ==, or compute through a number field's embedding;
-    None if b is not one."""
+    raise as Sage, or give False for ==; None if b is not one."""
     k = _inexact(b)
     if k is None:
         return None

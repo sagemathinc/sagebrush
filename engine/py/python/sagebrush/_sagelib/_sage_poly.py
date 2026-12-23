@@ -21,7 +21,7 @@ def _norm(c):
     """A coefficient as an int when integral, else a Sage Rational."""
     if isinstance(c, int):
         return int(c)
-    f = _F(c)
+    f = _F(c._rational_() if type(c).__name__ in ("NumberFieldElement", "_RelativeElement") else c)
     if f.denominator == 1:
         return _sa().Integer(f.numerator)
     return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
@@ -260,9 +260,10 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement"):
+            # (a rational element of a number field is in QQ, an integer in ZZ, as Sage)
+            return x._is_rational() and (self._field or x.is_integer())
         try:
-            if getattr(x, "_is_nf_element", False):
-                x = x._rational_()
             return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
         except Exception:
             return False
@@ -825,8 +826,6 @@ class PolynomialRing_(_ParentMethods):
         """
         if isinstance(x, dict):
             return Polynomial(self, _dict_coeffs(self._base, x))
-        if isinstance(x, (list, tuple)):
-            x = [self._base(a) if getattr(a, "_is_nf_element", False) else a for a in x]
         if isinstance(x, Polynomial):
             # (Sage converts between univariate rings by coefficients, so
             # QQ['y'](f) for f in ZZ['x'] maps x to y; into ZZ only integral
@@ -2298,7 +2297,7 @@ class Polynomial:
         import operator
         try:
             # (an integer only, as Sage's: shift(3/2), shift(2.0) and shift('2') are refused)
-            n = operator.index(n._integer_() if getattr(n, "_is_nf_element", False) else n)
+            n = operator.index(n)
         except TypeError:
             raise TypeError("the shift must be an integer, not %r" % (n,)) from None
         if n >= 0:

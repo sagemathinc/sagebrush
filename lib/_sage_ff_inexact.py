@@ -95,35 +95,6 @@ def _ring_repr(a):
     return r
 
 
-def _embedded_op(a, b, k, B, op, rev):
-    """a OP b for an element a of a cyclotomic or embedded quadratic field B: in the complex
-    field of b's precision, as Sage computes (a real quadratic field keeps b's own field; a
-    Python float counts as an element of RDF).  None for Q(zeta_1), Q(zeta_2) and a real b,
-    which Sage refuses."""
-    import operator
-    from sage_all import CDF, ComplexField, QQbar
-    n = getattr(B, "_cyclotomic_order", None)
-    if n is None and (B._n != 2 or B._f[1]):
-        return None
-    P = b.parent() if k == "sage" else CDF
-    if type(P).__name__ not in ("ComplexField_", "ComplexDoubleField_") or type(b) is float:
-        if n is None and B._f[0] < 0:
-            P = float if k == "py" else P
-        elif n is not None and n <= 2:
-            return None
-        else:
-            P = CDF if k == "py" or type(P).__name__ == "RealDoubleField_" else ComplexField(P.precision())
-    elif k == "py":
-        P = complex
-    try:
-        q = a._rational_()
-    except TypeError:
-        q = QQbar(a)
-    x, y = P(q), P(b)
-    f = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "==": operator.eq}[op]
-    return f(y, x) if rev else f(x, y)
-
-
 def refuse(a, b, k, B, is_poly, op, rev=False):
     """_sage_ff.refuse_inexact's refusal: a OP b (b OP a when rev; op "call" for a(b)),
     a a polynomial over or an element of B (Zmod(n), a finite field or a number field)
@@ -144,11 +115,7 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
         sage: GF(7)(3) == RR(3)
         False
     """
-    n = getattr(B, "_cyclotomic_order", None)
-    if embedded(B) and (is_poly or n is None or n > 2 or type(b) is complex or "Complex" in type(b).__name__) and not (is_poly and op == "/" and k == "py"):
-        r = None if is_poly else _embedded_op(a, b, k, B, op, rev)
-        if r is not None:
-            return r
+    if embedded(B) and not (is_poly and op == "/" and k == "py"):
         # (Sage computes: QQ(sqrt(2))[t] + RR(2) is t + 3.00000000000000; it refuses
         # only a polynomial's division with a Python float or complex)
         x, y = (repr(b.parent()) if k == "sage" else "<class '%s'>" % type(b).__name__), repr(B if op == "call" else a.parent())

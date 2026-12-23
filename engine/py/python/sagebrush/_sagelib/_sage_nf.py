@@ -33,11 +33,6 @@ def _sa():
     return sage_all
 
 
-def _more():
-    import _sage_nf_more
-    return _sage_nf_more
-
-
 def _nf():
     from _sagebrush_lib import nf
     return nf
@@ -315,22 +310,24 @@ class NumberField_absolute(_ParentMethods):
         """
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
+                y = _more()._cyclo_convert(x, self) if _cyclo_order(self) and _cyclo_order(x._K) else None
+                if y is not None:
+                    return y
                 # (a conversion, not a coercion, as Sage: an element of another
                 # field converts when it is rational, through Q's inclusion in
                 # every field; otherwise no natural embedding is chosen.  The
                 # coercions between unrelated fields stay refused)
                 if all(c == 0 for c in x._c[1:]):
                     return self(x._c[0])
-                if _cyc_order(self) and _cyc_data(x):
-                    return _more()._from_cyclotomic(self, x)
+                if _cyclo_order(self) and _cyclo_order(x._K) and _cyclo_order(x._K) % _cyclo_order(self) == 0:
+                    # (an element of Q(zeta_9) that is not in Q(zeta_3), as Sage; zeta_3 in Q(zeta_2) is a TypeError)
+                    raise ValueError("Element %s has no image in the codomain" % (x,))
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
         if isinstance(x, (list, tuple)):
             c = self._from_user([_real_to_q(a) for a in x])
             c += [_F(0)] * (self._n - len(c))
             return self._element_class(self, _reduce(c, self._f))
-        if _is_cyc(x) and _cyc_order(self):
-            return _more()._from_cyclotomic(self, x)
         from _sage_poly import Polynomial
         if isinstance(x, Polynomial):
             return self(x.list())
@@ -343,13 +340,19 @@ class NumberField_absolute(_ParentMethods):
             c = x[0]
             # (from another field, through QQ: Sage's message names the rational)
             return c if c._K is self else self(c._rational_())
+        if _is_expression(x) and _nf_embedded(self):
+            y = _more()._from_expression(x, self)
+            if y is not None:
+                return y
+        elif _is_expression(x):
+            x = _sa().QQ(x)  # (a rational constant, N(SR(3)), as Sage)
         return self._element_class(self, [_real_to_q(x)] + [_F(0)] * (self._n - 1))
 
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
-        (and their Python types), and a cyclotomic subfield of a cyclotomic
-        field; not another number field, whose elements convert (K(x), when
-        rational) but don't coerce, as in Sage.
+        (and their Python types); for a cyclotomic field, the cyclotomic
+        fields inside it; not another number field, whose elements convert
+        (K(x), when rational) but don't coerce, as in Sage.
 
         EXAMPLES::
 
@@ -357,15 +360,15 @@ class NumberField_absolute(_ParentMethods):
             sage: K.<a> = NumberField(x^2 - 2); L.<b> = NumberField(x^3 - 3)
             sage: K.has_coerce_map_from(QQ), K.has_coerce_map_from(L)
             (True, False)
-            sage: CyclotomicField(12).has_coerce_map_from(CyclotomicField(4))
+            sage: CyclotomicField(12).has_coerce_map_from(CyclotomicField(3))
             True
         """
         sa = _sa()
-        if _cyc_order(self) and _cyc_order(S):
-            return _more()._cyc_contains(self._cyclotomic_order, S._cyclotomic_order)
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
-        if isinstance(S, NumberField_absolute) or S in (bool, float, complex, _F):
+        if isinstance(S, NumberField_absolute):
+            return _cyclo_maps(S, self)
+        if S in (bool, float, complex, _F):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
         # into a number field, embedded or not)
@@ -384,8 +387,8 @@ class NumberField_absolute(_ParentMethods):
         if isinstance(x, NumberFieldElement):
             if x._K is self:
                 return x
-            if _cyc_order(self) and _cyc_order(x._K) and self.has_coerce_map_from(x._K):
-                return self(x)
+            if _cyclo_maps(x._K, self):
+                return _more()._cyclo_embed(_cyclo_order(x._K), x._c, self)
             raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
         sa = _sa()
         par = None
@@ -401,11 +404,6 @@ class NumberField_absolute(_ParentMethods):
         if isinstance(x, (_F, bool, float, complex)):
             raise TypeError("no canonical coercion from %s to %s" % (type(x), self))
         raise NotImplementedError("coerce: a number field coerces its own elements, integers and rationals")
-
-    def _embedded(self):
-        """Whether the field comes with an embedding in the complex numbers (QuadraticField,
-        CyclotomicField), so that Sage computes with its elements and RR, QQbar, SR, ..."""
-        return getattr(self, "_emb", None) is not None or _cyc_order(self) is not None
 
     # ---- the user's coordinates (on 1, alpha, alpha^2, ...) and the model's (on 1, y, y^2, ..., y = d alpha)
     def _from_user(self, c):
@@ -436,10 +434,7 @@ class NumberField_absolute(_ParentMethods):
         return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
-        if isinstance(x, NumberFieldElement) and x._K is self:
-            return True
-        d = _cyc_data(x) if _cyc_order(self) else None
-        return d is not None and _more()._cyc_convert(*d, self._cyclotomic_order) is not None
+        return isinstance(x, NumberFieldElement) and (x._K is self or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None)
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -452,7 +447,7 @@ class NumberField_absolute(_ParentMethods):
         """
         v = _latex_name(self)
         n = getattr(self, "_cyclotomic_order", None)
-        if v.startswith("\\sqrt") or (n is not None and self._name == "zeta%d" % n):
+        if v.startswith("\\sqrt") or (n is not None and self._name in ("zeta", "zeta%d" % n)):
             # QuadraticField, and a cyclotomic field under its default name
             return "\\Bold{Q}(%s)" % v
         terms = []
@@ -1100,12 +1095,10 @@ class NumberField_absolute(_ParentMethods):
         """
         if len(gens) == 1 and isinstance(gens[0], (list, tuple)):
             gens = tuple(gens[0])
-        f = _sys.modules["sage_all"]._nf_rational if "sage_all" in _sys.modules else (lambda g: g)
-        gens = [f(g) for g in gens]
-        if gens and not any(isinstance(g, NumberFieldElement) for g in gens):
-            gens = [_F(g) for g in gens]
-            if all(n.denominator == 1 for n in gens):
-                return NumberFieldIdeal(self, int(gens[0]) if len(gens) == 1 else abs(_ft.reduce(_gcd_int, [int(n) for n in gens])))
+        if len(gens) == 1 and not isinstance(gens[0], NumberFieldElement):
+            n = _F(gens[0])
+            if n.denominator == 1:
+                return NumberFieldIdeal(self, int(n))
         raise NotImplementedError("only ideals generated by an integer are supported so far (and the prime ideals from primes_above)")
 
     fractional_ideal = ideal
@@ -1238,6 +1231,8 @@ def _latex_name(K):
         # QuadraticField(D), embedded at the positive (or upper) root; a
         # field embedded at -sqrt(D) (QQ[-sqrt(2)], QQ[-I]) keeps its name
         return "\\sqrt{%d}" % (-f[0])
+    if K._name == "zeta" and _cyclo_order(K):
+        return "\\zeta_{%d}" % _cyclo_order(K)  # (as under the default name: Sage)
     from _sage_poly import _latex_variable_name
     return _latex_variable_name(K._name)
 
@@ -1288,7 +1283,100 @@ def _inexact_number(b):
     return _sage_ff._inexact(b) is not None
 
 
-class NumberFieldElement:
+def _is_rational_polynomial(f):
+    from _sage_poly import Polynomial
+    return isinstance(f, Polynomial)
+
+
+def _is_expression(x):
+    m = _sys.modules.get("_sage_expr")
+    return m is not None and isinstance(x, m.Expression)
+
+
+def _is_algebraic(x):
+    m = _sys.modules.get("_sage_qqbar")
+    return m is not None and isinstance(x, m.AlgebraicNumber)
+
+
+def _nf_embedded(K):
+    """Whether K comes with an embedding in the complex numbers, as Sage's QuadraticField(D), QQ[sqrt(2)] and
+    CyclotomicField(n) (Magma mode's fields, subclasses, do not)."""
+    return type(K) is NumberField_absolute and (K._emb is not None or _cyclo_order(K) is not None)
+
+
+def _more():
+    """lib/_sage_nf_more.py, loaded on first use: what a first element and its +, -, * and / do not need, an
+    element as the number it is (float, order, rounding, gcd, ...), mixed operands and the maps between
+    cyclotomic fields.  The first use copies its methods onto the element classes.
+
+    EXAMPLES::
+
+        sage: import _sage_nf  # sagebrush only
+        sage: _sage_nf._more().__name__, _sage_nf._MORE_ELEMENT <= set(dir(CyclotomicField(5).gen()))  # sagebrush only
+        ('_sage_nf_more', True)
+    """
+    import _sage_nf_more as m
+    if "gcd" not in _RationalValue.__dict__:
+        for cls, more in ((NumberFieldElement, m.ElementMethods), (_RationalValue, m.RationalValueMethods)):
+            for k, f in vars(more).items():
+                if k in _MORE_ELEMENT or k in _LATE:
+                    setattr(cls, k, f)
+    return m
+
+
+_MORE = frozenset((
+    "_in_field", "_number", "_order", "_polynomial_op", "_sign", "abs", "ceil", "conjugate", "divides", "factor", "floor",
+    "gcd", "is_integer", "is_one", "is_prime", "is_square", "is_unit", "lcm", "n", "numerical_approx", "round", "sign", "xgcd"))
+_MORE_ELEMENT = _MORE | {"_symbolic_", "denominator", "numerator", "sqrt"}  # (an absolute field's elements only)
+_LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__", "__floordiv__", "__rfloordiv__", "__lt__",
+                   "__le__", "__gt__", "__ge__"))
+
+
+def _late(name):
+    def f(self, *args):
+        _more()
+        return _RationalValue.__dict__[name](self, *args)
+    f.__name__ = name
+    return f
+
+
+class _RationalValue:
+    """What a rational element of a number field does as that number: vector([sqrt2, 3])[1] is 3 in the
+    field, and its float, int, round, abs, order and numerical value are 3's, as in Sage."""
+    __slots__ = ()
+    _more_names = _MORE
+    _is_ffmatrix = False  # (asked by every ==: found here, not through __getattr__)
+
+    def _is_rational(self):
+        try:
+            self._rational_()
+            return True
+        except TypeError:
+            return False
+
+    def __getattr__(self, name):
+        if name in self._more_names:
+            _more()
+            return getattr(self, name)
+        raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
+
+    def __dir__(self):
+        return sorted(set(object.__dir__(self)) | self._more_names)
+
+    __float__ = _late("__float__")
+    __complex__ = _late("__complex__")
+    __int__ = _late("__int__")
+    __round__ = _late("__round__")
+    __abs__ = _late("__abs__")
+    __floordiv__ = _late("__floordiv__")
+    __rfloordiv__ = _late("__rfloordiv__")
+    __lt__ = _late("__lt__")
+    __le__ = _late("__le__")
+    __gt__ = _late("__gt__")
+    __ge__ = _late("__ge__")
+
+
+class NumberFieldElement(_RationalValue):
     """An element of a number field.
 
     EXAMPLES::
@@ -1301,7 +1389,7 @@ class NumberFieldElement:
         (1/2, 3, x^3 - 3*x^2 - 1/2)
     """
     __slots__ = ("_K", "_c")
-    _is_nf_element = True  # (also of _sage_modular._Cyc: the converters ask _rational_)
+    _more_names = _MORE_ELEMENT
 
     def __init__(self, K, c):
         self._K = K
@@ -1325,6 +1413,9 @@ class NumberFieldElement:
             raise TypeError("Unable to coerce %s to a rational" % (self,))
         return self._c[0]
 
+    def _is_rational(self):
+        return not any(self._c[1:])
+
     def _integer_(self):
         """The element as an integer, for ZZ(self) (refused unless it is one).
 
@@ -1338,11 +1429,6 @@ class NumberFieldElement:
         if any(c != 0 for c in self._c[1:]) or _F(self._c[0]).denominator != 1:
             raise TypeError("Unable to coerce %s to an integer" % (self,))
         return _sa().Integer(int(self._c[0]))
-
-    def as_integer_ratio(self):
-        """(numerator, denominator) of a rational element, as Python's numbers have
-        it: Fraction, and all that converts through it, reads the element here."""
-        return self._rational_().as_integer_ratio()
 
     def list(self):
         """The coordinates on the power basis 1, a, a^2, ...
@@ -1395,10 +1481,21 @@ class NumberFieldElement:
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
-        d = _cyc_data(self)
-        if d:
-            return _more()._cyc_hash(*d)
+        if hasattr(self._K, "_cyclotomic_order"):
+            return hash(_cyclotomic_coordinates(self))
         return hash(tuple(self._c))
+
+    def multiplicative_order(self):
+        """Order as a root of unity, or +Infinity."""
+        from _sage_modular import _lcm, _factor
+        n = getattr(self._K, "_cyclotomic_order", None)
+        w = _lcm(n, 2) if n else self._K.number_of_roots_of_unity()
+        if self ** w != 1:
+            return _sa().Infinity
+        for p, _ in _factor(w):
+            while w % p == 0 and self ** (w // p) == 1:
+                w //= p
+        return _sa().Integer(w)
 
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False):
@@ -1412,24 +1509,24 @@ class NumberFieldElement:
         if isinstance(other, NumberFieldElement):
             if other._K is self._K or other._K == self._K:
                 return other._c == self._c
-            # in different fields only rational numbers compare, as the
-            # rationals they are (K(1) == 1 == L(1); hashes agree)
+            # Cyclotomic generators have compatible standard embeddings.
+            if hasattr(self._K, "_cyclotomic_order") and hasattr(other._K, "_cyclotomic_order"):
+                return _cyclotomic_coordinates(self) == _cyclotomic_coordinates(other)
+            # Otherwise only rationals compare across different fields.
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
                 return self._c[0] == other._c[0]
-            return _cyc_data(self) is not None and _more()._cyc_equal(self, other)
-        if _is_cyc(other) and _cyc_data(self):
-            return _more()._cyc_equal(self, other)
+            return False
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:
                 return False
             other = other[0]
-        if type(other).__name__ == "AlgebraicNumber" and _cyc_order(self._K):
-            return NotImplemented  # (compared in QQbar)
-        if _inexact_number(other):
-            return _refuse_inexact(self, other, "==")
-        if type(other).__name__ == "Expression" and self._K._embedded():
-            return _more()._equation(self, other)
+        if type(other).__name__ == "FractionFieldElement":
+            return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
+        if _is_expression(other) and not _nf_embedded(self._K):
+            return False  # (no common parent, as Sage: also N(3) == SR(3))
+        if _inexact_number(other) or _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):
+            return _more()._embedded_value_eq(self, other)
         try:
             o = self._coerce(other)
         except TypeError:
@@ -1437,80 +1534,80 @@ class NumberFieldElement:
         return o._c == self._c
 
     def __ne__(self, other):
-        if type(other).__name__ == "Expression" and self._K._embedded():
-            return _more()._equation(self, other, True)
+        if _is_expression(other) and _nf_embedded(self._K):
+            # (a relation of SR, as ==: K(-1) != y was the bool True)
+            return _more()._sa().SR(self) != other
         return not self == other
 
     def _coerce(self, other):
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
+                if _cyclo_maps(other._K, self._K):
+                    return _more()._cyclo_embed(_cyclo_order(other._K), other._c, self._K)
                 raise TypeError("no coercion between different number fields")
             return other
-        from _sage_poly import Polynomial
-        if isinstance(other, (Polynomial, list, tuple, str)) or _is_nf_polynomial(other):
-            # (conversions, not coercions: K(f) is f's value at the generator,
-            # K([1, 2]) reads coordinates.  Arithmetic with f is in K[x])
+        if isinstance(other, (list, tuple, str)):
+            # (a list or string is converted, K([1, 2]) and K("2"), never coerced: a*vector(QQ, [1, 2]) was
+            # a*(1 + 2*a) = a + 4, and a + "1" was a + 1, audit B1356)
+            raise TypeError("cannot coerce a %s into %r" % (type(other).__name__, self._K))
+        if _is_nf_polynomial(other):
+            # (K(f) converts a constant f, but arithmetic with f is in f's ring)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
+        if type(self._K) is NumberField_absolute and _is_rational_polynomial(other):
+            # (K(f) is f at the generator, but arithmetic with f is in K[x]: x + a was 2*a)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
+        if _is_expression(other) or _nf_embedded(self._K) and _is_algebraic(other):
+            # (the two meet in SR, AA or QQbar, or nowhere)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)
         except Exception:
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
 
-    def _foreign(self, a, b, op):
-        """a op b when one operand is self and the other is no rational number and of another field
-        (_sage_nf_more._outside), else None: compute here."""
-        x = b if a is self else a
-        if isinstance(x, (int, _F)) or getattr(x, "_K", None) is self._K:
-            return None
-        return _more()._outside(self, a, b, op)
-
     def __add__(self, other):
-        r = self._foreign(self, other, "+")
-        if r is None:
-            try:
-                o = self._coerce(other)
-            except TypeError:
-                return NotImplemented
-            return type(self)(self._K, [a + b for a, b in zip(self._c, o._c)])
-        return r
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "+")
+        try:
+            o = self._coerce(other)
+        except TypeError:
+            return _more()._mixed(self, other, "+")
+        return type(self)(self._K, [a + b for a, b in zip(self._c, o._c)])
 
     def __radd__(self, other):
-        r = self._foreign(other, self, "+")
-        return self.__add__(other) if r is None else r
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "+", True)
+        return self.__add__(other)
 
     def __neg__(self):
         return type(self)(self._K, [-a for a in self._c])
 
-    def __pos__(self):
-        return self
-
     def __sub__(self, other):
-        r = self._foreign(self, other, "-")
-        if r is None:
-            try:
-                o = self._coerce(other)
-            except TypeError:
-                return NotImplemented
-            return type(self)(self._K, [a - b for a, b in zip(self._c, o._c)])
-        return r
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "-")
+        try:
+            o = self._coerce(other)
+        except TypeError:
+            return _more()._mixed(self, other, "-")
+        return type(self)(self._K, [a - b for a, b in zip(self._c, o._c)])
 
     def __rsub__(self, other):
-        r = self._foreign(other, self, "-")
-        return (-self) + other if r is None else r
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "-", True)
+        return (-self) + other
 
     def __mul__(self, other):
-        r = self._foreign(self, other, "*")
-        if r is None:
-            try:
-                o = self._coerce(other)
-            except TypeError:
-                return NotImplemented
-            return type(self)(self._K, _reduce(_polmul(self._c, o._c), self._K._f))
-        return r
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "*")
+        try:
+            o = self._coerce(other)
+        except TypeError:
+            return _more()._mixed(self, other, "*")
+        return type(self)(self._K, _reduce(_polmul(self._c, o._c), self._K._f))
 
     def __rmul__(self, other):
-        r = self._foreign(other, self, "*")
-        return self.__mul__(other) if r is None else r
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "*", True)
+        return self.__mul__(other)
 
     def __invert__(self):
         # extended Euclid in Q[x]: s self + t f = 1
@@ -1539,26 +1636,26 @@ class NumberFieldElement:
     inverse = __invert__
 
     def __truediv__(self, other):
-        r = self._foreign(self, other, "/")
-        if r is None:
-            try:
-                o = self._coerce(other)
-            except TypeError:
-                return NotImplemented
-            return self * ~o
-        return r
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "/")
+        try:
+            o = self._coerce(other)
+        except TypeError:
+            return _more()._mixed(self, other, "/")
+        if other and isinstance(other, NumberFieldElement):
+            return self * ~other  # (likewise: other's field may be the smaller)
+        return self * ~o
 
     def __rtruediv__(self, other):
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "/", True)
         # (by coercion, as the other operations: another field's element is
         # refused, though K(x) converts a rational one)
-        r = self._foreign(other, self, "/")
-        if r is None:
-            try:
-                o = self._coerce(other)
-            except TypeError:
-                return NotImplemented
-            return o * ~self
-        return r
+        try:
+            o = self._coerce(other)
+        except TypeError:
+            return _more()._mixed(self, other, "/", True)
+        return o * ~self
 
     def __xor__(self, other):
         # plain Python (sagebrush.sage under CPython): ^ is xor, with the
@@ -1566,8 +1663,10 @@ class NumberFieldElement:
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def __pow__(self, e):
-        if not isinstance(e, int):
-            return _more()._pow(self, e)
+        if isinstance(e, _F) and e.denominator != 1 or _is_expression(e):
+            r = _more()._power(self, e)
+            if r is not None:
+                return r
         e = _exact_int(e, "an exponent")
         if e < 0:
             return (~self) ** (-e)
@@ -1579,119 +1678,6 @@ class NumberFieldElement:
             b = b * b
             e >>= 1
         return r
-
-    def _real(self, what):
-        """The rational value, for a function of real numbers; otherwise Sage's refusal."""
-        return _more()._real(self, what)
-
-    def floor(self):
-        """The floor of a real element (ceil, round, sign and abs likewise).
-
-        EXAMPLES::
-
-            sage: v = CyclotomicField(5)(-3/2); v.floor(), v.ceil(), v.round(), v.sign(), v.abs()
-            (-2, -1, -2, -1, 1.50000000000000)
-        """
-        return _more()._floor(self)
-
-    def ceil(self):
-        """The ceiling of a real element."""
-        return -_more()._floor(-self)
-
-    def round(self):
-        """The nearest integer to a real element, the even one for a half."""
-        return _more()._round(self)
-
-    __floor__, __ceil__ = floor, ceil
-
-    def sign(self):
-        """The sign of a real element."""
-        return _more()._sign(self)
-
-    def abs(self):
-        """The absolute value: in RR, but exact in an embedded real quadratic field."""
-        return _more()._abs(self)
-
-    def numerical_approx(self, prec=None, digits=None, algorithm=None):
-        """The value in RR or CC, by the embedding of a cyclotomic field.
-
-        EXAMPLES::
-
-            sage: K.<z> = CyclotomicField(8); K(3/2).n(), (z + 1).n(digits=5)
-            (1.50000000000000, 1.7071 + 0.70711*I)
-        """
-        return _more()._numerical_approx(self, prec, digits)
-
-    n = N = numerical_approx
-
-    def complex_embedding(self, prec=53, i=0):
-        """The first complex embedding's value, for a rational or cyclotomic element."""
-        return _more()._complex_embedding(self, prec, i)
-
-    def conjugate(self):
-        """The complex conjugate, in a cyclotomic or embedded quadratic field.
-
-        EXAMPLES::
-
-            sage: K.<z> = CyclotomicField(8); (z + 1).conjugate(), K(2).conjugate()
-            (-z^3 + 1, 2)
-            sage: L.<i> = QuadraticField(-1); (1 + 2*i).conjugate()
-            -2*i + 1
-        """
-        return _more()._conjugate(self)
-
-    def is_one(self):
-        """Whether the element is 1."""
-        return self._c[0] == 1 and not any(self._c[1:])
-
-    def is_rational(self):
-        """Whether the element is a rational number."""
-        return not any(self._c[1:])
-
-    def is_integer(self):
-        """Whether the element is an integer of ZZ."""
-        return self.is_rational() and self._c[0].denominator == 1
-
-    def is_unit(self):
-        """Whether the element is invertible in the field."""
-        return bool(self)
-
-    def is_square(self):
-        """Whether the element is a square in the field.
-
-        EXAMPLES::
-
-            sage: K.<z> = CyclotomicField(5); z.is_square(), K(-1).is_square(), K(5).is_square()
-            (True, False, True)
-        """
-        return _more()._is_square(self)
-
-    def denominator(self):
-        """The common denominator of the coordinates on the power basis."""
-        return _more()._denominator(self)
-
-    def additive_order(self):
-        """1 for 0, else +Infinity."""
-        return _sa().Integer(1) if not self else _sa().infinity
-
-    def multiplicative_order(self):
-        """The order in the multiplicative group (+Infinity unless a root of unity).
-
-        EXAMPLES::
-
-            sage: K.<z> = CyclotomicField(5)
-            sage: (-z).multiplicative_order(), K(-1).multiplicative_order(), (z + 1).multiplicative_order()
-            (10, 2, +Infinity)
-        """
-        return _more()._multiplicative_order(self)
-
-    def vector(self):
-        """The coordinates on the power basis, as a vector over QQ."""
-        return _sa().vector(_sa().QQ, self.list())
-
-    def polynomial(self, var="x"):
-        """The polynomial over QQ that gives the element at the generator."""
-        return _sa().QQ[var](self.list())
 
     def __bool__(self):
         return any(self._c)
@@ -1830,13 +1816,6 @@ class NumberFieldElement:
         return all(_F(a).denominator == 1 for a in self.charpoly().list())
 
 
-def _late(name):
-    return lambda self, *args: getattr(_more(), name)(self, *args)
-
-
-# (operators defined in _sage_nf_more, which is loaded on first use)
-for _n in "int float complex round abs rpow rlshift rrshift lt le gt ge floordiv rfloordiv mod rmod divmod rdivmod".split():
-    setattr(NumberFieldElement, "__%s__" % _n, _late("_%s_" % _n))
 NumberField_absolute._element_class = NumberFieldElement
 
 
@@ -2514,7 +2493,21 @@ def _interval_repr_sqrt(n):
     return d[:nint] + "." + d[nint:] + "?"
 
 
-def CyclotomicField(n, name="zeta", names=None):
+def _cyclo_order(K):
+    """n for Sage's CyclotomicField(n), else None (Magma mode's cyclotomic fields, a subclass, have
+    their own rules)."""
+    return getattr(K, "_cyclotomic_order", None) if type(K) is NumberField_absolute else None
+
+
+def _cyclo_maps(S, K):
+    """Whether Sage's cyclotomic field S maps into the cyclotomic field K: Q(zeta_m) into Q(zeta_n) when
+    zeta_m is in it, m | n for even orders (Q(zeta_n) is Q(zeta_2n) for an odd n), so Q(zeta_3) into
+    Q(zeta_6) and back (audit B1356)."""
+    m, n = _cyclo_order(S), _cyclo_order(K)
+    return bool(m and n) and (n if n % 2 == 0 else 2 * n) % (m if m % 2 == 0 else 2 * m) == 0
+
+
+def CyclotomicField(n, name=None, names=None):
     """The cyclotomic field Q(zeta_n).
 
     EXAMPLES::
@@ -2523,16 +2516,33 @@ def CyclotomicField(n, name="zeta", names=None):
         Cyclotomic Field of order 5 and degree 4
         sage: z^5, K.degree(), K.discriminant()
         (1, 4, 125)
+
+    Q(zeta_m) maps into Q(zeta_n) when zeta_m lies in it, as in Sage, and
+    elements of different cyclotomic fields compare through that map. Known
+    difference from Sage, under the correctness-over-bug-compatibility rule
+    (#9716): equal elements of different cyclotomic fields hash alike here,
+    so a set holds one of them. Sage's zeta9^3 == zeta3 is True but their
+    hashes differ, so a Sage set holds both:
+
+        sage: A.<z3> = CyclotomicField(3); B.<z6> = CyclotomicField(6); D.<z9> = CyclotomicField(9)
+        sage: B.coerce(z3), z6^2 == z3, z9^3 == z3
+        (z6 - 1, True, True)
+        sage: len({z9^3, z3})  # sagebrush only
+        1
+        sage: A(z9^3), CyclotomicField(5, 'zeta').gen()
+        (z3, zeta)
     """
     # (Sage's conversion: a TypeError for an order that is not an integer, as 7/2 or 3.5; and its
     # refusal of a negative one; Sage's order 0, its universal cyclotomic field, is not this field)
     n = int(_sa().ZZ(n))
     if n < 0:
         raise ValueError("n (=%s) must be a positive integer" % n)
+    if n == 0:
+        raise NotImplementedError("CyclotomicField(0), Sage's universal cyclotomic field, is not available in sagebrush yet")
     if names is not None:
         name = names[0] if isinstance(names, (list, tuple)) else names
-    K = NumberField_absolute(_cyclotomic(int(n)), str(name) + ("%d" % n if name == "zeta" else ""),
-                             irreducible=True)  # (Phi_n: Washington, theorem 2.5)
+    # (Phi_n is irreducible: not factored)
+    K = NumberField_absolute(_cyclotomic(n), "zeta%d" % n if name is None else str(name), irreducible=True)
     K._cyclotomic_order = int(n)
     return _unique(K)
 
@@ -2551,26 +2561,16 @@ def _prime_divisors(m):
 
 
 def _cyclotomic_coordinates(x):
-    """_cyclotomic_form of an element of a cyclotomic field."""
-    d = _cyc_data(x)
-    if d is None:  # (a rational element of any number field)
-        d = x._K._cyclotomic_order if any(x._c[1:]) else 1, x._c
-    return _cyclotomic_form(*d)
-
-
-def _cyclotomic_form(n, c):
-    """Coefficients in a root-of-unity basis at the smallest conductor
-    (the length of the tuple) of the element with coordinates c on the
-    powers of zeta_n. Equal elements of any two cyclotomic fields have
-    equal forms: == and hash use this one.
+    """Coefficients in a root-of-unity basis at the smallest conductor.
 
     In each prime-power factor omit one exponent from each p-term
     relation. Use the centered omitted interval at odd primes and
     the upper half at 2. CRT keeps the reductions independent.
     """
-    if not any(c[1:]):
-        return (c[0],)
-    c = list(c) + [0]*(n-len(c))
+    if not any(x._c[1:]):
+        return (x._c[0],)
+    n = x._K._cyclotomic_order
+    c = x._c + [0]*(n-len(x._c))
     primes = _prime_divisors(n)
     for p in primes:
         q = p
@@ -2623,48 +2623,51 @@ def _cyclotomic_disc(n):
     return -d if (phi // 2) % 2 else d
 
 
+def _prime_divisors(n):
+    """The primes dividing n > 0, increasing, by trial division (n is a cyclotomic field's order)."""
+    ps, p = [], 2
+    while p * p <= n:
+        if n % p == 0:
+            ps.append(p)
+            while n % p == 0:
+                n //= p
+        p += 1
+    return ps + [n] if n > 1 else ps
+
+
+_CYCLOTOMIC = {}  # (the last few cyclotomic polynomials: mixed arithmetic reduces by them)
+
+
 def _cyclotomic(n):
-    """Phi_n, integer coefficients constant first: for n > 1 the product over d | n of
-    (1 - x^d)^mu(n/d), as a power series up to x^phi(n)."""
-    if n <= 1:
+    """Phi_n, integer coefficients constant first: the product of (1 - x^(n/m))^mu(m) over the squarefree
+    m | n, as power series to its degree (Phi_1 is x - 1), a pass over the coefficients each."""
+    if n == 1:
         return [-1, 1]
-    phi, k, p, quotients = n, n, 2, [(1, 1)]  # (squarefree q, mu(q))
-    while k > 1:
-        if k % p == 0:
-            phi -= phi // p
-            quotients += [(q * p, -mu) for q, mu in quotients]
-            while k % p == 0:
-                k //= p
-        p = p + 1 if p * p <= k else max(k, p + 1)
-    f = [1] + [0] * phi
-    for q, mu in quotients:
-        d = n // q
+    f = _CYCLOTOMIC.get(n)
+    if f is not None:
+        return f
+    from _sage_poly import _admit_terms
+    _admit_terms(n + 1, "Forming a cyclotomic polynomial")
+    ps = _prime_divisors(n)
+    d = n
+    for p in ps:
+        d = d // p * (p - 1)
+    f = [1] + [0] * d
+    ms = [(1, 1)]
+    for p in ps:
+        ms += [(m * p, -mu) for m, mu in ms]
+    for m, mu in ms:
+        e = n // m
         if mu > 0:
-            for i in range(phi, d - 1, -1):
-                f[i] -= f[i - d]
+            for i in range(d, e - 1, -1):
+                f[i] -= f[i - e]
         else:
-            for i in range(d, phi + 1):
-                f[i] += f[i - d]
+            for i in range(e, d + 1):
+                f[i] += f[i - e]
+    if len(_CYCLOTOMIC) >= 16:
+        _CYCLOTOMIC.clear()
+    _CYCLOTOMIC[n] = f
     return f
-
-
-def _cyc_order(K):
-    """n for Sage mode's CyclotomicField(n), else None (Magma mode has its own coercions)."""
-    return getattr(K, "_cyclotomic_order", None) or None if type(K) is NumberField_absolute else None
-
-
-def _is_cyc(x):
-    """Whether x is a value of a Dirichlet character over the default field (_sage_modular._Cyc)."""
-    m = _sys.modules.get("_sage_modular")
-    return m is not None and isinstance(x, m._Cyc)
-
-
-def _cyc_data(x):
-    """(n, the coordinates on the powers of zeta_n) of an element of a cyclotomic field, else None."""
-    if type(x) is NumberFieldElement:
-        n = _cyc_order(x._K)
-        return (n, x._c) if n else None
-    return (x.m, [_F(c) for c in x.c]) if _is_cyc(x) else None
 
 
 def _hnf_rows(rows):

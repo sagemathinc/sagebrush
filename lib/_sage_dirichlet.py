@@ -1,22 +1,19 @@
 """Sage's Dirichlet characters: DirichletGroup, its characters and their Gauss
 sums, and the Kronecker characters; loaded the first time one is used.  Their
-values are _sage_modular._Cyc, elements of cyclotomic fields.
+values are elements of the group's base ring.
 """
 
 from fractions import Fraction as _Fr
 import sys as _sys
-from _sage_modular import _Cyc, _check_list, _factor, _gcd, _is_nf, _lcm, _phi, _qfrac, _unit_gens
+from _sage_modular import _check_list, _factor, _gcd, _lcm, _phi, _qfrac, _unit_gens
 
 
-def _cyclotomic_value(x):
-    """The power-basis value for a cyclotomic element, or a rational."""
-    if isinstance(x, _Cyc):
-        return x
-    if _is_nf(x):
-        m = getattr(x.parent(), "_cyclotomic_order", None)
-        if m is not None:
-            return _Cyc(m, x._c)
-    return _Cyc(1, [_qfrac(x)])
+def _cyclotomic_sum(m, terms):
+    """The sum of c zeta_m^k over the terms (k, c), an element of CyclotomicField(m)."""
+    from sage_all import CyclotomicField
+    from _sage_nf_more import _cyclo_fold
+    K = CyclotomicField(m)
+    return K._element_class(K, [_Fr(c) for c in _cyclo_fold([(k % m, c) for k, c in terms], m)])
 
 
 def _orbit_exponents(m, lam, p=None):
@@ -382,7 +379,9 @@ class DirichletCharacter:
             return [repr(self._G._value(e)) for e in self._e]
         lam = self._G._lam
         phase = self._G._root_phase()
-        return [repr(_Cyc.zeta_power(m, (phase * e % lam) * m // lam)) for e in self._e]
+        if m <= 2:
+            return [repr((-1) ** ((phase * e % lam) * 2 // lam)) for e in self._e]
+        return [repr(_cyclotomic_sum(m, [((phase * e % lam) * m // lam, 1)])) for e in self._e]
 
     def primitive_character(self):
         """The character of conductor modulus which induces this character."""
@@ -436,7 +435,7 @@ class DirichletCharacter:
             exp = self._value_exponent(r)
             if exp is not None:
                 coeffs[(exp * phase * (m // lam) + additive_step * r) % m] += 1
-        return _Cyc._reduce(m, coeffs)
+        return _cyclotomic_sum(m, ((k, c) for k, c in enumerate(coeffs) if c))
 
     def gauss_sum_numerical(self, prec=53, a=1):
         """The Gauss sum in the complex field of precision prec."""
@@ -627,7 +626,8 @@ class DirichletGroup:
         if self._base is not None:
             return self._base
         self._admit()
-        return _Cyc(self._lam, [1]).parent()
+        from sage_all import CyclotomicField
+        return CyclotomicField(self._lam)
 
     def _admit(self):
         """Charge the memory for the cyclotomic field of the values before it is made."""
@@ -646,14 +646,11 @@ class DirichletGroup:
     def _value(self, exp):
         if self._base is not None:
             return self._zeta ** exp
-        if exp % self._lam == 0:
-            return _Cyc(self._lam, [1])
-        if 2 * exp % self._lam:
-            self._admit()
-        return _Cyc.zeta_power(self._lam, exp)
+        self._admit()
+        return _cyclotomic_sum(self._lam, [(exp, 1)])
 
     def _zero(self):
-        return self._base(0) if self._base is not None else _Cyc(self._lam, [0])
+        return self.base_ring()(0)
 
     def _root_phase(self):
         if not self._explicit_root or self._lam <= 2:
@@ -746,19 +743,13 @@ class DirichletGroup:
         if len(x) != len(self._gens):
             raise ValueError("wrong number of values (= %r) on generators (want %d)" % (x, len(self._gens)))
 
-        if self._finite:
-            values = [self._base(v) for v in x]
-            value = self._value
-        elif self._custom_field():
-            values, value = [self._base(v) for v in x], self._value
-        else:
-            values = [_cyclotomic_value(v) for v in x]
-            value = lambda j: _cyclotomic_value(self._value(j))
+        if self._finite or self._custom_field():
+            x = [self._base(v) for v in x]
         exponents = []
         orders = [o for _, o in self._gens]
-        for v, o in zip(values, orders):
+        for v, o in zip(x, orders):
             step = self._lam // _gcd(self._lam, o)
-            exp = next((j for j in range(0, self._lam, step) if value(j) == v), None)
+            exp = next((j for j in range(0, self._lam, step) if self._value(j) == v), None)
             if exp is None:
                 raise ValueError("values (= %r) must have multiplicative orders dividing %r, respectively" %
                                  (tuple(x), tuple(orders)))
