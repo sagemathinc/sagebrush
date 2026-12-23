@@ -211,6 +211,22 @@
   "Stabilizer": "> #Stabilizer(Sym(6), 2);\n120",
   "Stabilizer(GrpPerm, RngIntElt)": "> #Stabilizer(Alt(5), 5);\n12",
   "StringToInteger": "> StringToInteger(\"4096\") + 1;\n4097",
+  "Adjoint": "> B2 := Matrix(Rationals(),2,2,[1,2,3,4]);\n> Adjoint(B2);\n[ 4 -2]\n[-3  1]",
+  "BlockMatrix": "> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);\n> BlockMatrix(1, 2, [A, B]);\n[1 2 1 0]\n[3 4 0 1]",
+  "DiagonalMatrix": "> DiagonalMatrix(Rationals(), [1,2,3]);\n[1 0 0]\n[0 2 0]\n[0 0 3]",
+  "DirectSum": "> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);\n> DirectSum(A, B);\n[1 2 0 0]\n[3 4 0 0]\n[0 0 1 0]\n[0 0 0 1]",
+  "HorizontalJoin": "> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);\n> HorizontalJoin(A, B);\n[1 2 1 0]\n[3 4 0 1]",
+  "IdentityMatrix": "> IdentityMatrix(Rationals(), 2);\n[1 0]\n[0 1]",
+  "InsertBlock": "> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);\n> InsertBlock(ZeroMatrix(Integers(),3,3), A, 2, 2);\n[0 0 0]\n[0 1 2]\n[0 3 4]",
+  "IsConsistent": "> B2 := Matrix(Rationals(),2,2,[1,2,3,4]);\n> b, X := IsConsistent(B2, Matrix(Rationals(),1,2,[1,1])); X;\n[-1/2  1/2]",
+  "IsSymmetric": "> A3 := Matrix(Rationals(),3,3,[2,1,0, 1,3,1, 0,1,4]);\n> IsSymmetric(A3);\ntrue",
+  "MatrixAlgebra": "> MatrixAlgebra(GF(5), 2);\nFull Matrix Algebra of degree 2 over GF(5)",
+  "MatrixRing": "> MatrixRing(Rationals(), 2);\nFull Matrix Algebra of degree 2 over Rational Field",
+  "Minors": "> Minors(Matrix(Integers(),2,3,[1,2,3,4,5,6]), 2);\n[ -3, -6, -3 ]",
+  "NullspaceMatrix": "> NullspaceMatrix(Matrix(Rationals(),2,3,[1,2,3,2,4,6]));\n[ 2 -1]",
+  "ScalarMatrix": "> ScalarMatrix(2, 7);\n[7 0]\n[0 7]",
+  "VerticalJoin": "> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);\n> VerticalJoin(A, B);\n[1 2]\n[3 4]\n[1 0]\n[0 1]",
+  "ZeroMatrix": "> ZeroMatrix(Integers(), 2, 3);\n[0 0 0]\n[0 0 0]",
   "Submatrix": "> C := Matrix(Integers(), 3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9]);\n> Submatrix(C, 2, 2, 2, 2);\n[5 6]\n[8 9]",
   "Submatrix(Mtrx, RngIntElt, RngIntElt, RngIntElt, RngIntElt)": "> Submatrix(Matrix(Integers(), 2, 3, [1, 2, 3, 4, 5, 6]), 1, 2, 2, 2);\n[2 3]\n[5 6]",
   "Subsets": "> #Subsets({1, 2, 3, 4}, 2);\n6",
@@ -259,6 +275,7 @@
   "Coercion": "> f := Coercion(Integers(), Rationals());\n> f;\nMapping from: Integer Ring to Rational Field\n> f(3);\n3",
   "Coercion(Str, Str)": "> Coercion(Integers(), GF(7))(10);\n3",
   "Stabiliser": "> #Stabiliser(Sym(6), 2);\n120",
-  "Stabiliser(GrpPerm, RngIntElt)": "> #Stabiliser(Alt(5), 5);\n12"
+  "Stabiliser(GrpPerm, RngIntElt)": "> #Stabiliser(Alt(5), 5);\n12",
+  "Multiplicity": "> Multiplicity({* 1, 1, 2 *}, 1);\n2"
  }
 }
