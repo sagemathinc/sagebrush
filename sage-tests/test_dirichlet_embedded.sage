@@ -70,3 +70,14 @@ Kp, Km, K8, C8 = E(t^2 + 1, 'j', CC(0, 1)), E(t^2 + 1, 'j', CC(0, -1)), E(t^4 + 
 Gs = [DirichletGroup(5, R, z, o) for R, z, o in ((Kp, Kp.0, 4), (Kp, -Kp.0, 4), (Km, Km.0, 4), (K8, K8.0^2, 4), (K8, K8.0, 8), (C8, C8.0^2, 4), (C8, C8.0^3, 8))] + [DirichletGroup(5, R) for R in (Kp, Km, C8, CyclotomicField(4))]
 for G in Gs:
     print([([[int(c == d) for d in H] for c in G].count([0]*4), show(lambda: [int(G.gen() == d) for d in H]), show(lambda: (G.gen()*H.gen())(2)), show(lambda: G(H.gen())(2)), H.gen() in G) for H in Gs])
+# fields embedded in QQbar or AA: they have coercions with each other, not with fields embedded in CC or RR
+def Q(D, name, R): return QuadraticField(D, name, embedding=R(D).sqrt())
+F = [E(t^2 - 2, 'b', QQbar(2).sqrt()), E(t^2 - 2, 'b', -QQbar(2).sqrt()), Q(2, 's', QQbar), Q(2, 's', AA), E(t^2 - 2, 'q', 1.4), QuadraticField(2, 's'), Q(-1, 'i', QQbar), E(t^2 + 1, 'j', QQbar(-1).sqrt()), E(t^2 + 1, 'j', -QQbar(-1).sqrt()),
+     Q(-3, 'w', QQbar), E(t^2 + t + 1, 'k', QQbar.zeta(3)), E(t^2 + 1, 'j', CC(0, 1)), QQ, CyclotomicField(4), CyclotomicField(3), CyclotomicField(24)]
+for N in (5, 7, 12):
+    C = [quadratic(N, R) for R in F] + [DirichletGroup(N, R)[0] for R in F]
+    print(N, all(hash(a) == hash(b) for a in C for b in C if a == b), all((a != b) == (not a == b) for a in C for b in C))
+    for a in C[:len(F)]:
+        print("".join(str(int(a == b)) for b in C[:len(F)]), "".join(str(int(a in b.parent())) for b in C[:len(F)]), "".join(product(a, b) for b in C[:len(F)]))
+    for a in C[len(F):]:
+        print("".join(str(int(a == b)) for b in C[len(F):]))

@@ -627,7 +627,12 @@ class DirichletGroup:
         complex numbers (one in QQbar gives no coercions with cyclotomic fields, as in Sage)."""
         from _sage_nf import _nf_embedded
         K = self._base
-        return self._custom_field() and _nf_embedded(K) and (K._embedding_key or " ")[0] != "AlgebraicNumber"
+        return self._custom_field() and _nf_embedded(K)
+
+    def _meets(self, other):
+        """Whether the two fields have embeddings that give coercions: one in QQbar only with one in QQbar or AA."""
+        k = [(G._base._embedding_key or " ")[0] if G._custom_field() else "" for G in (self, other)]
+        return "AlgebraicNumber" not in k or all(t in ("AlgebraicNumber", "AlgebraicReal") for t in k)
 
     def _cyclotomic(self):
         """The n of the cyclotomic field of the values, None in another field."""
@@ -635,7 +640,7 @@ class DirichletGroup:
 
     def _contains_field(self, other):
         """Whether the field of the other group's values lies in this one's, both in the complex numbers."""
-        if any(G._custom_field() and not G._embedded() for G in (self, other)):
+        if any(G._custom_field() and not G._embedded() for G in (self, other)) or not self._meets(other):
             return False
         m, n = self._cyclotomic(), other._cyclotomic()
         if m and n:
@@ -811,7 +816,7 @@ class DirichletGroup:
             step = pow(D, -1, avoid) if avoid > 1 else 0
             lifts = [g + D * ((1 - g) * step % avoid) for g, _ in self._gens]
             into = self._has_coercion_from(x._G)
-            if any(G._embedded() for G in (self, x._G)) and all(G._embedded() or G._cyclotomic() for G in (self, x._G)):
+            if self._meets(x._G) and any(G._embedded() for G in (self, x._G)) and all(G._embedded() or G._cyclotomic() for G in (self, x._G)):
                 return DirichletCharacter(self, [self._exponent(x._embedded_phase(x._value_exponent(a))) for a in lifts])
             from sage_all import QQ, ZZ
             if x._G._finite or self._finite or self._custom_field() or x._G._base is QQ or x._G._base is ZZ:

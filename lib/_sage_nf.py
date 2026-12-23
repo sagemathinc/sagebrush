@@ -2664,19 +2664,6 @@ def CyclotomicField(n, name=None, names=None):
     return _unique(K)
 
 
-def _prime_divisors(m):
-    ps, k, p = [], m, 2
-    while p * p <= k:
-        if k % p == 0:
-            ps.append(p)
-            while k % p == 0:
-                k //= p
-        p += 1
-    if k > 1:
-        ps.append(k)
-    return ps
-
-
 def _cyclotomic_coordinates(x):
     """Coefficients in a root-of-unity basis at the smallest conductor.
 
