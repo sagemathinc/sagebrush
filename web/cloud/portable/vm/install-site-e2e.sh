@@ -1,8 +1,8 @@
 #!/bin/bash
 # install-site.sh on a new Ubuntu 24.04 or Debian 12 machine: what it refuses (and that nothing was changed), a first
 # install cut short and gone on with, the same again, an upgrade by the newer download's own script, upgrades that fail
-# (the site goes on as it was), a site set up by hand, and a certificate of one's own.  Run as a sudoer, on a throwaway
-# VM only:
+# (the site goes on as it was), a site set up by hand, a certificate of one's own, and removing the site, by the commands
+# in the RUNBOOK.md beside this folder.  Run as a sudoer, on a throwaway VM only:
 #   ./install-site-e2e.sh OLD.tar.zst NEW.tar.zst     two downloads (each with its .sha256 beside it), OLD's number lower
 # Names in /etc/hosts and Caddy's own CA stand in for public DNS and Let's Encrypt, which this doesn't test.
 # A manual test, as e2e.sh is.  Prints ok/FAIL lines, and exits 1 if any failed.
@@ -100,7 +100,7 @@ case $1 in
 esac
 U
 b=$(changed "$NEW" "$W/dead" "mv bin/sagebrush-server bin/real; install -m 755 $W/stub bin/sagebrush-server")
-grep -q "own check" "$W/out"; r=$?; ! run --download "$b" && [ $r != 0 ] && grep -q "runs $(name "$OLD") again" "$W/out" && grep -q "own check finds a problem" "$W/out" && grep -q "FAIL.*9999-newer" "$W/out" && answers sage.test / 200; ok $? "…one that changed the database first: the release before runs, and the person is told to restore the backup (not said before)"
+grep -q "own check" "$W/out"; r=$?; ! run --download "$b" && [ $r != 0 ] && grep -q "runs $(name "$OLD") again" "$W/out" && grep -q "own check finds a problem.*restore your backup: RUNBOOK.md, section 12" "$W/out" && grep -q "FAIL.*9999-newer" "$W/out" && answers sage.test / 200; ok $? "…one that changed the database first: the release before runs, and the person is told to restore the backup (not said before)"
 sudo rm -r "$S/releases/$(name "$NEW")" "$W/dead"; sudo -u sagebrush python3 -c 'import sqlite3; c = sqlite3.connect("/var/lib/sagebrush/site/data/share.sqlite"); c.execute("DELETE FROM portable_migrations WHERE name LIKE \"%9999%\""); c.commit()'
 # (the site answers and the files don't, so Caddy's new files are put back too; the Caddyfile is a link)
 cat > "$W/stub" <<'U'
@@ -157,4 +157,17 @@ answers sage.test /relay/v1/host 426 && run --download "$NEW" --no-relay && answ
 echo "a host" > "$W/h/sagebrush-host-linux-x64"; echo "its installer" > "$W/h/install.sh"
 hosted() { [ "$(curl -sk --resolve sage.test:443:127.0.0.1 https://sage.test/agent-host/install.sh)" = "its installer" ]; }
 run --download "$NEW" --agent-host "$W/h" && hosted && run --download "$NEW" && hosted && answers sage.test / 200; ok $? "--agent-host: the site serves the host release, on the next run too"
+
+# removing the site, by RUNBOOK.md's own commands: the K-th block of code under the heading that starts with H
+block() { awk -v h="$1" -v k="$2" '/^```/ { if (inb) { inb = 0; if (c == k) exit } else if (on) { inb = 1; c++ }; next } inb { if (c == k) print; next } /^##+ / { on = index($0, h) == 1 }' "$BOOK"; }
+BOOK=$(realpath "$(dirname "$0")/../RUNBOOK.md"); sites() { [ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test/)" = "another site" ]; }
+gone() { [ ! -e $UNIT ] && [ ! -e $S ] && ! compgen -G '/etc/caddy/sagebrush.*' > /dev/null && ! sudo grep -q sagebrush /etc/caddy/Caddyfile && ! curl -sk -o /dev/null --max-time 5 http://127.0.0.1:8787/ && ! answers sage.test / 200 && sites; }
+sudo mv /etc/caddy/Caddyfile /etc/caddy/Caddyfile.e2e; sudo ln -s Caddyfile.e2e /etc/caddy/Caddyfile; B=$(sudo sha256sum $D/config.json)
+block "### The program" 1 > "$W/remove"; [ -s "$W/remove" ] && bash -e "$W/remove" > "$W/out" 2>&1 && gone && [ -L /etc/caddy/Caddyfile ] && [ "$B" = "$(sudo sha256sum $D/config.json)" ]; ok $? "the program removed: the site is off, the data and Caddy's other site stay, a Caddyfile that's a link still one"
+sudo mv -T /etc/caddy/Caddyfile.e2e /etc/caddy/Caddyfile
+! run --download "$NEW" && grep -q "section 15" "$W/out" && [ ! -e $S ]; ok $? "…the script alone: refused, says where the way back is"
+block "## 2. Unpack" 1 | sed "s/sagebrush-server-nN-linux-x64/$(name "$NEW")/g" > "$W/unpack"; block "## 5. Run it as a service" 1 | sudo tee $UNIT > /dev/null; block "## 5. Run it as a service" 2 | sed 's/ status / --no-pager status /' > "$W/start"
+(cd "$(dirname "$NEW")" && bash -e "$W/unpack" && bash -e "$W/start") > "$W/out" 2>&1 && run --download "$NEW" --local-ca && answers sage.test / 200 && [ "$B" = "$(sudo sha256sum $D/config.json)" ]; ok $? "…sections 2 and 5, then the script: the site is back, with its data"
+block "### The program" 1 | bash -e > "$W/out" 2>&1; block "### The data" 1 > "$W/data"; [ -s "$W/data" ] && bash -e "$W/data" > "$W/out" 2>&1 && gone && untouched; ok $? "the program and the data removed: nothing of it is left"
+run --download "$NEW" "${A[@]}" --local-ca && grep -qi "one-time password" "$W/out" && answers sage.test / 200 && sites; ok $? "…and a new site installs on the same machine"
 echo "install-site-e2e: $((n-bad)) of $n passed"; [ "$bad" = 0 ]
