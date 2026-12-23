@@ -213,3 +213,26 @@ True
 [7, 7, 7, 7] [[1], [1], [2]]
 Sample larger than population or is negative
 Sample larger than population or is negative
+21 [19, 8, 11, 16] [19, 8, 11, 16, 0, 14, 12, 3, 10, 17, 2, 1, 5, 7, 6, 9, 13, 18, 15, 4]
+22 [190, 80, 110, 200] [19, 8, 11, 16, 0, 14, 7, 10, 17, 2, 1, 5, 15, 3, 6, 4, 13, 9, 21, 18]
+60 [390, 160, 470, 220] [39, 16, 47, 22, 50, 44, 53, 57, 41, 33, 1, 29, 15, 51, 3, 10, 7, 23, 30, 52]
+3 [2, 1, 0] 4
+22 [19, 8, 11] 3
+4294967296 [2675342405, 3185950873, 4051686260] 3
+1000000000000000 [287606570384453, 403674277200025, 777375316037175] 3
+297023384107108
+deque [19, 8, 23]
+UserList [19, 8, 23]
+bytes [97, 97, 97]
+bytearray [0, 0, 0]
+memoryview [19, 8, 23]
+set Population must be a sequence.  For dicts or sets, use sorted(d).
+frozenset Population must be a sequence.  For dicts or sets, use sorted(d).
+dict Population must be a sequence.  For dicts or sets, use sorted(d).
+dict_keys Population must be a sequence.  For dicts or sets, use sorted(d).
+range_iterator Population must be a sequence.  For dicts or sets, use sorted(d).
+generator Population must be a sequence.  For dicts or sets, use sorted(d).
+map Population must be a sequence.  For dicts or sets, use sorted(d).
+int Population must be a sequence.  For dicts or sets, use sorted(d).
+NoneType Population must be a sequence.  For dicts or sets, use sorted(d).
+[1] 1 b 4 b'\x01\x00\x00'

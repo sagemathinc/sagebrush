@@ -35,7 +35,8 @@ def _seed_value(a, version):
         if isinstance(a, str):
             a = a.encode()
         a = int.from_bytes(a + sha512(a).digest())
-    elif not isinstance(a, (type(None), int, float, str, bytes, bytearray)):
+    elif not isinstance(a, (type(None), int, float, str, bytes, bytearray)) or getattr(type(a), "_pyjs_numpy_scalar", False):
+        # (NumPy's own scalars are no int or float in CPython, float64 but for)
         raise TypeError("The only supported seed types are:\nNone, int, float, str, bytes, and bytearray.")
     return a
 
@@ -59,13 +60,13 @@ class Random:
 
     def randbytes(self, n):
         """Generate n random bytes."""
-        return self._r.getrandbits(n * 8).to_bytes(n, "little")
+        return self.getrandbits(n * 8).to_bytes(n, "little")
 
     def _randbelow(self, n):
         k = n.bit_length()
-        r = self._r.getrandbits(k)
+        r = self.getrandbits(k)  # (a subclass's own, as CPython's)
         while r >= n:
-            r = self._r.getrandbits(k)
+            r = self.getrandbits(k)
         return r
 
     def randrange(self, start, stop=None, step=1):
@@ -108,22 +109,26 @@ class Random:
             x[i], x[j] = x[j], x[i]
 
     def sample(self, population, k):
-        population = list(population)
+        if not isinstance(population, (list, tuple, range, str, bytes, bytearray, memoryview)):
+            from _collections_abc import Sequence
+            if not isinstance(population, Sequence):
+                raise TypeError("Population must be a sequence.  For dicts or sets, use sorted(d).")
         n = len(population)
         if not 0 <= k <= n:
             raise ValueError("Sample larger than population or is negative")
         result = [None] * k
         # (CPython's two ways, whose draws differ: from a copy that shrinks when the population is small next to k, else
-        # positions, a repeat drawn again)
+        # positions, a repeat drawn again, each read from the population itself, which may be too large to list)
         setsize = 21
         if k > 5:
             from math import ceil, log
             setsize += 4 ** ceil(log(k * 3, 4))
         if n <= setsize:
+            pool = list(population)
             for i in range(k):
                 j = self._randbelow(n - i)
-                result[i] = population[j]
-                population[j] = population[n - i - 1]
+                result[i] = pool[j]
+                pool[j] = pool[n - i - 1]
             return result
         selected = set()
         for i in range(k):
