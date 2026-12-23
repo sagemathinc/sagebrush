@@ -412,3 +412,38 @@ print(json.dumps(out))
 `);
   assert.deepEqual(got, [["figure margins too large", 0], ["", 1], ["plot.new has not been called yet", 0], ["figure margins too large", 0], ["", 1], ["", 1]]);
 });
+
+test("R graphics: ticks, segments, greys and wide windows at the limits of what R draws", () => {
+  // (each number a little inside and outside, read from R 4.5.3: axis()'s ticks and type "b"'s segments from
+  // pdf(compress = FALSE), the greys from gray.colors(n), the wide window's ticks from axTicks(2))
+  const got = run(SHOW + `
+from _rill import graphics as g
+ticks = []
+for w in ("0, 10", "-5, 1", "100, 110"):
+    lo, hi = (float(v) for v in w.split(","))
+    row = []
+    for k in ("1.192e-7", "1.193e-7"):
+        for at in ("%r - %s * %r" % (lo, k, hi - lo), "%r + %s * %r" % (hi, k, hi - lo)):
+            seen = []
+            add = g._add
+            g._add = lambda sess, page, item: (seen.append(item), add(sess, page, item))
+            figures("plot(1:2); par(usr = c(%s, 0, 1)); axis(1, at = c(%r, %s))" % (w, lo + (hi - lo) / 2, at))
+            g._add = add
+            row.append(len([i for i in seen if i[0] == "axis"][-1][2]))
+    ticks.append(row)
+usr = (0.0, 5.76, 0.0, 5.16)
+style = {"col": "black", "lwd": 1.0, "lty": 1, "pch": None, "cex": 1.0}
+gaps = [[len([p for p in g._xy_prims(_graphics, [(x, 1.0), (x + 0.2 * k, 1.0)], "b", dict(style, cex=0), usr) if type(p).__name__ == "Line"])
+         for k in (1 - 1e-9, 1 - 1e-12, 1 + 1e-12)] for x in (0.0, 0.5, 1.0, 3.0)]
+wide = figures("plot(c(0, 1.6e308, 8e307))")[0][0]
+import re
+print(json.dumps([ticks, gaps, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide]))
+`);
+  assert.deepEqual(got[0], [[2, 2, 1, 1], [2, 2, 1, 1], [2, 2, 1, 1]], "a given tick is drawn up to 2^-23 of the window outside it");
+  assert.deepEqual(got[1], [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]], "type b has no segment short of 0.2 inch");
+  assert.deepEqual(got[2], [["#4d4d4d"], ["#4d4d4d", "#aeaeae", "#e6e6e6"],
+    ["#4d4d4d", "#5a5a5a", "#666666", "#707070", "#7a7a7a", "#828282", "#8a8a8a", "#919191", "#989898", "#9f9f9f", "#a5a5a5", "#ababab",
+      "#b1b1b1", "#b6b6b6", "#bcbcbc", "#c1c1c1", "#c6c6c6", "#cbcbcb", "#d0d0d0", "#d4d4d4", "#d9d9d9", "#dddddd", "#e1e1e1", "#e6e6e6"]]);
+  assert.deepEqual(got[3], ["0.0e+00", "5.0e+307", "1.0e+308", "1.5e+308"]);
+  assert.equal(got[4], false);
+});

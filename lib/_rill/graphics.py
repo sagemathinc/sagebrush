@@ -717,8 +717,10 @@ def _window(lo_hi, values, which):
     d = (hi - lo) * 0.04
     lo, hi = lo - d, hi + d
     span = hi - lo
-    if not span < 1e307:
-        # (a span this wide overflows the drawing's scale: refused, never drawn wrong)
+    if not math.isfinite(span):
+        # (the renderer places x at (x - lo) / span of the page: a span that is a finite double keeps every place finite;
+        # one past the largest double has no such fraction. R 4.5.3's window for 0 .. 1.6e308: graphics/test_10
+        # wide-range)
         raise NotSupported("plot() of a %s range this wide" % which)
     if span < 2e-12 * max(1.0, abs(lo), abs(hi)):
         # (the renderer widens a span below 1e-12 of max(1, |lo|): refused, never drawn wider than R's)
@@ -1021,18 +1023,27 @@ def _drawn_ticks(lo, hi):
     try:
         return _ticks(lo, hi)
     except NotSupported:
-        eps = (hi - lo) * 1e-10
-        return [t for t in _graphics.nice_ticks(lo, hi)[0] if lo - eps <= t <= hi + eps]
+        ticks, step = _graphics.nice_ticks(lo, hi)
+        eps = _TICK_ALLOWANCE * step
+        return [t for t in ticks if lo - eps <= t <= hi + eps]
+
+
+# (a default tick outside the window by up to 1e-10 of the ticks' distance is still one of the axis's: R 4.5.3's axis(1)
+# has it at 0.99e-10 and not at 1.01e-10, below and above, for ticks 1 and 2 apart: graphics/test_10
+# axis-tick-just-outside)
+_TICK_ALLOWANCE = 1e-10
 
 
 def _ticks(lo, hi):
     """The axis ticks inside [lo, hi], as R's graphics engine chooses them."""
-    # (pretty()'s values for the window with par("lab")'s 5 intervals, those inside it: R 4.5.3's axTicks, e.g.
-    # 1, 1.5, ..., 4 for plot(1:4); its biases toward larger units, 0.8 and 1.7, fitted to the oracle's axTicks over 42
-    # windows, every one the same)
+    # (pretty()'s values for the window with par("lab")'s 5 intervals (?par), those inside it, e.g. 1, 1.5, ..., 4 for
+    # plot(1:4). ?pretty, Details: axes are computed with high.u.bias = 0.8 and u5.bias = 1.7. R 4.5.3's axis(1) either
+    # side of the widths where the unit changes, which 0.79, 0.81, 1.69 and 1.71 each miss: graphics/test_10
+    # axis-ticks-unit)
     from .pretty import pretty_values
-    eps = (hi - lo) * 1e-10
-    return [0.0 if t == 0 else t for t in pretty_values(lo, hi, 5, high_u_bias=0.8, u5_bias=1.7) if lo - eps <= t <= hi + eps]
+    ticks = pretty_values(lo, hi, 5, high_u_bias=0.8, u5_bias=1.7)
+    eps = _TICK_ALLOWANCE * (ticks[1] - ticks[0]) if len(ticks) > 1 else 0.0
+    return [0.0 if t == 0 else t for t in ticks if lo - eps <= t <= hi + eps]
 
 
 def _tick_labels(ticks):
@@ -1288,13 +1299,17 @@ def _xy_prims(G, pairs, t, style, usr):
     if t == "b" and lty:
         # (type "b", R 4.5.3 read from its PDF output: each segment stops 0.1 inch short of both points, whatever
         # the symbols' size; one shorter than 0.2 inch isn't drawn, and one of exactly 0.2 inch is a stroke of no
-        # length (a dot, with round ends); inches on R's default plot region, a hair of slack for rounding)
+        # length (a dot, with round ends); inches on R's default plot region. The ends' and the window's
+        # numbers are each rounded by up to 2^-53 of their size: a length short of 0.2 by no more than that counts as
+        # 0.2. R's output has no segment at 0.2 * (1 - 1e-12) inch and has one at 0.2 * (1 + 1e-12))
         sx, sy = usr[1] - usr[0], usr[3] - usr[2]
         for (x0, y0), (x1, y1) in zip(pairs, pairs[1:]):
             if None in (x0, y0, x1, y1):
                 continue
             length = math.hypot((x1 - x0) / sx * _PLOT_IN[0], (y1 - y0) / sy * _PLOT_IN[1])
-            if length < 2 * _GAP_IN * (1 - 1e-9):
+            rounded = 2.0 ** -53 * ((abs(x0) + abs(x1) + abs(usr[0]) + abs(usr[1])) / sx * _PLOT_IN[0]
+                                    + (abs(y0) + abs(y1) + abs(usr[2]) + abs(usr[3])) / sy * _PLOT_IN[1])
+            if length < 2 * _GAP_IN - rounded:
                 continue
             f = _GAP_IN / length
             out.append(G.Line([x0 + f * (x1 - x0), x1 - f * (x1 - x0)], [y0 + f * (y1 - y0), y1 - f * (y1 - y0)],
@@ -1736,9 +1751,12 @@ def _same(a, b):
 
 def _sync_margins(sess):
     """Each pair of margins (mar and mai, oma and omi) agreeing again after mex or cex changed: the one last set
-    kept, the other converted through the device's units, as R's are (72 to the inch, a line mex * cex * 14.4 of
-    them): past a double's range Inf, and Inf over Inf NaN (R 4.5.3: par(mai = rep(1e308, 4)); par(mex = 1e308) gives
-    a NaN mar; par(mai = rep(1, 4)); par(mex = 1e308) a 0 mar)."""
+    kept, the other converted by mex (?par: a line of margin is mex times the default character's height, par("csi")).
+    The conversion goes through the device's units: R 4.5.3's mai is finite for a mar of 1.24e307 and Inf for one of
+    1.25e307, where 14.4 times it passes the largest double, and its mar finite for a mai of 2.4e306 and Inf for one of
+    2.6e306, where 72 times it does (graphics/test_10 margins-overflow). Past the range Inf, and Inf over Inf NaN
+    (graphics/test_2 margins-extreme-units). The order of the products is R's for the default margins at mex 1; at other
+    values the last bit can differ from R's."""
     p = sess.graphics_par
     cex, mex = p["cex"].data[0], p["mex"].data[0]
     line = mex * cex * _LINE_UNITS
@@ -1751,7 +1769,9 @@ def _sync_margins(sess):
             p[lines] = _dv(*[_ratio(e * _UNITS_PER_IN, line) for e in p[inches].data])
 
 
-# (the device's units: 72 to the inch, and a line of text at cex 1 and mex 1 14.4 of them, par("csi") 0.2 inches)
+# (the device's units: 72 to the inch, and a line of text at cex 1 and mex 1 14.4 of them. par("cra") is the default
+# character's size in units and par("cin") in inches (?par): R 4.5.3 has 10.8 by 14.4 and 0.15 by 0.2, graphics/test_10
+# margins-units)
 _UNITS_PER_IN, _LINE_UNITS = 72.0, 14.4
 
 
@@ -2141,7 +2161,10 @@ def axis(sess, call, args):
     # (drawn: the ticks inside the window, with their labels (formatted with the others, R 4.5.3: at = c(0.5, 2, 3)
     # labels 2.0 and 3.0); the line from the lowest position to the highest, clipped to the window)
     wlo, whi = min(lo, hi), max(lo, hi)
-    fuzz = (whi - wlo) * 1e-10 if math.isfinite(whi - wlo) else 0.0
+    # (?axis: ticks inside the plot region, up to a tolerance for rounding error. R 4.5.3's PDF output has a given tick
+    # that is outside by 1.192e-7 of the window's width and none at 1.193e-7, on either side, for windows 0 .. 10,
+    # -5 .. 1 and 100 .. 110: 2^-23, 1.19209e-7. test/rill-graphics)
+    fuzz = (whi - wlo) * 2.0 ** -23 if math.isfinite(whi - wlo) else 0.0
     extent = None
     if ticks and min(ticks) <= whi + fuzz and max(ticks) >= wlo - fuzz:
         extent = (max(min(ticks), wlo), min(max(ticks), whi))
@@ -2225,8 +2248,9 @@ def arrows(sess, call, args):
     col = _plain_col(args, "arrows", fmt.deparse(call), ["arrows"])
     lwd = _lwd(args, "arrows")
     if code:
-        # (an arrow of no length has no direction: R skips it, with its warning, R 4.5.3; measured in inches on
-        # the plot region)
+        # (?arrows, Details: no heads, with a warning, on an arrow shorter than 1/1000 inch, whose direction rounding
+        # can hide. R 4.5.3 warns at 0.000999 inch and not at 0.001001: graphics/test_10 arrows-shortest. Measured in
+        # inches on the plot region)
         sx, sy = page.usr[1] - page.usr[0], page.usr[3] - page.usr[2]
         kept = [q for q in quads if math.hypot((q[2] - q[0]) / sx * _PLOT_IN[0], (q[3] - q[1]) / sy * _PLOT_IN[1]) > 1e-3]
         if len(kept) < len(quads):
@@ -2614,7 +2638,10 @@ def _yes(args, name, fn, default):
 
 
 def _greys(n):
-    """gray.colors(n) (?gray.colors: levels 0.3 to 0.9, evenly spaced after a gamma of 2.2), a matrix's bars."""
+    """gray.colors(n), a matrix's bars (?barplot). ?gray.colors gives the levels: seq(0.3^2.2, 0.9^2.2, length = n)
+    ^(1/2.2). A level's byte is 255 times it, rounded to the nearest: R 4.5.3's gray.colors(n) for n = 1 .. 120, every
+    colour; adding .49 or taking 254 misses n = 1, .51 n = 24 and
+    256 n = 3 (test/rill-graphics)."""
     lo, hi = 0.3 ** 2.2, 0.9 ** 2.2
     levels = [(lo + (hi - lo) * (i / (n - 1) if n > 1 else 0.0)) ** (1 / 2.2) for i in range(n)]
     return ["#%02x%02x%02x" % ((int(255 * v + 0.5),) * 3) for v in levels]
@@ -2673,8 +2700,10 @@ def hist(sess, call, args):
     k = len(breaks) - 1
     # (the whole peak reserved first: breaks, counts, density and mids, as pretty() reserves its own)
     with mem.reserve(k + 1, "double", (k, "integer"), (k, "double"), (k, "double")):
-        # (R 4.5.3: for one or two cells the fuzz scales with the data range, for three or four with
-        # the smallest cell width, otherwise with the median width. An open end can make the median infinite.)
+        # (?hist: values at the cells' edges are counted with a tolerance of 1e-7 (fuzz's default) times the median cell
+        # width, for more than four cells. R 4.5.3 for fewer: times the data's range for one or two cells, the
+        # narrowest cell for three or four. Values 0.99e-7 and 1.01e-7 times it past an edge, for 1 to 6 cells:
+        # graphics/test_10 hist-edge-1 .. hist-edge-6, hist-edge-ends. An open end can make the median infinite.)
         diffs = sorted(breaks[i + 1] - breaks[i] for i in range(k))
         med = diffs[k // 2] if k % 2 else (diffs[k // 2 - 1] + diffs[k // 2]) / 2
         scale = diffs[0] if k <= 4 else med
@@ -2703,7 +2732,9 @@ def hist(sess, call, args):
     bn = break_vector.attrs.get("names") if break_vector.attrs else None
     mid_attrs = {"names": RVector("character", list(bn.data[1:]))} if bn is not None else None
     spread = max(widths) - min(widths)
-    # (two open ends: Inf - Inf, so NA, R 4.5.3)
+    # (equal widths up to 1e-7 of them: R 4.5.3 says TRUE for cells of 1 and 1 + 0.999e-7 and FALSE for 1 and
+    # 1 + 1.001e-7, graphics/test_10 hist-equidist; widths that close have one size, so which of them, or their mean,
+    # is multiplied makes no difference. Two open ends: Inf - Inf, so NA, R 4.5.3)
     equidist = None if spread != spread else spread < 1e-7 * (sum(widths) / k)
     result = _named_list([("breaks", break_vector), ("counts", RVector("integer", counts)), ("density", _dbl(density)),
                           ("mids", _dbl(mids, mid_attrs)), ("xname", RVector("character", [xname])),
