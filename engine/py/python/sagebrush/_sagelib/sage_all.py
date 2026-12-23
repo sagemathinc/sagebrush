@@ -33,7 +33,7 @@ __all__ = [
     # finite fields and Z/nZ
     "QQbar", "AA", "RealField", "ComplexField", "RealIntervalField", "RIF", "RDF", "CDF", "ComplexDoubleElement", "PowerSeriesRing", "LaurentSeriesRing", "O", "Zp", "Qp", "ZpCR", "QpCR", "Graph", "DiGraph", "graphs", "digraphs", "true", "false",
     "Sandpile", "SandpileConfig", "SandpileDivisor", "sandpiles", "firing_graph", "parallel_firing_graph", "numerical_approx", "CartanType", "RootSystem", "DynkinDiagram", "WeylGroup", "WeylCharacterRing", "WeightRing", "branching_rule", "branching_rule_from_plethysm", "BranchingRule", "crystals", "Tableau", "Word", "CartanMatrix", "Polyhedron", "polytopes", "EuclideanSpace", "FiniteRankFreeModule", "rank", "dim", "MixedIntegerLinearProgram", "codes", "channels", "LinearCode", "lfsr_sequence", "lfsr_autocorrelation", "lfsr_connection_polynomial", "IndexedSequence", "AlphabeticStrings", "SubstitutionCryptosystem", "TranspositionCryptosystem", "random_vector", "ideal", "Ideal", "TermOrder", "GF", "FiniteField", "IntegerModRing", "Integers", "Zmod", "Mod", "mod", "primitive_root",
-    "conway_polynomial", "Hom", "VectorSpace", "random_matrix", "jacobian",
+    "conway_polynomial", "Hom", "VectorSpace", "FreeModule", "CombinatorialFreeModule", "random_matrix", "jacobian",
     "RationalField", "IntegerRing", "randint", "random", "bernoulli", "zeta", "symbolic_sum", "sum", "assume", "forget", "assumptions", "assuming", "hue", "norm", "timeit", "set_random_seed", "initial_seed",
     "matrix", "Matrix", "MatrixSpace", "identity_matrix", "zero_matrix", "diagonal_matrix", "CC", "ComplexNumber", "vector",
     "block_matrix", "block_diagonal_matrix", "column_matrix", "kernel", "transpose",
@@ -432,23 +432,6 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
 __all__.append("sage_eval")
 from _sage_expr import LatexExpr
 __all__.append("LatexExpr")
-
-
-def VectorSpace(base, n):
-    """The vector space base^n (over a finite field, so far).
-
-    EXAMPLES::
-
-        sage: VectorSpace(GF(2), 8)
-        Vector space of dimension 8 over Finite Field of size 2
-    """
-    import _sage_ffmat
-    if _sage_ffmat._is_ff(base):
-        return _sage_ffmat.VectorSpace(base, n)
-    if base is QQ:
-        import _sage_matrix
-        return _sage_matrix.VectorSpace_QQ(n)
-    raise NotImplementedError("VectorSpace over %r is not available in sagebrush yet" % (base,))
 
 
 def random_matrix(base, nrows, ncols=None, **kwds):
@@ -4645,6 +4628,7 @@ def random_vector(ring, degree=None, *args, **kwds):
     if repr(ring) == "Integer Ring":
         import random as _r
         return vector(ZZ, [_r.randint(-2, 2) for _ in range(int(degree))])
+    from _sage_free_module import VectorSpace
     return VectorSpace(ring, int(degree)).random_element()
 
 
