@@ -1979,6 +1979,7 @@ out = []
 s = Session(out.append, out.append)
 _rill._run(s, 's <- strrep("a,", 200000); b <- strrep("b", 100000); v <- rep(c("a,b", "x"), 10000); n <- 0', out.append)
 _rill._run(s, 'w <- strrep("😀", 500000); l <- rep(paste0(strrep("a", 300), "c"), 20000); d <- rep("123456", 20000); k <- paste0("k", 1:20000); ab <- strrep("ab", 100000); ba <- strrep("a ", 100000); wb <- strrep("😀b", 30000); A <- paste0(strrep("a", 1000000), "z")', out.append)
+_rill._run(s, 'al <- strrep(paste0(strrep("a", 300), "b"), 20000); en <- rep("a", 30000); er <- regexpr("[a]", en); eg <- gregexpr("[a]", en); n <- "ab"; regmatches(n, regexpr("[a]", n)) <- "z"', out.append)
 _rill._run(s, 'n <- sub("a", "b", "a"); n <- strtoi("1")', out.append)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -2004,7 +2005,7 @@ for code in ['y <- gsub("a", "0123456789", s)', 'y <- gsub("", "--", s)', 'y <- 
              'y <- gsub("[a]", "0123456789", s)', 'y <- gsub("([a])", "<\\\\\\\\1>", s)', 'y <- gsub("x*", "-", s)', 'y <- strsplit(s, "[,]")',
              'y <- strsplit(v, "[,]")', 'y <- strsplit(s, "x*")', 'y <- grepl("[b]", rep(v, 5))', 'y <- regexpr("[b]", rep(v, 5))', 'y <- regexpr("(a)(,)", v, perl = TRUE)',
              'y <- gregexpr("[a]", s)', 'y <- gregexpr("([a])", v, perl = TRUE)', 'y <- regexec("([a]),", v)', 'y <- regexpr("(ab)*", ab, perl = TRUE)', 'y <- v; regmatches(y, regexpr("[b]", v)) <- "zz"', 'y <- A; regmatches(y, regexpr("z", y, fixed = TRUE)) <- "😀"',
-             'y <- v; regmatches(y, gregexpr("[ab]", v)) <- "zz"', 'y <- grep("[a]", rep(v, 5), value = TRUE)',
+             'y <- v; regmatches(y, gregexpr("[ab]", v)) <- "zz"', 'y <- w; regmatches(y, regexpr("^.", w)) <- "z"', 'y <- gregexpr("a+", al)', 'y <- grep("[a]", rep(v, 5), value = TRUE)',
              'y <- gsub(s, "😀", s, fixed = TRUE)', 'y <- sub("a", "😀", s)', 'y <- grepl(s, w, fixed = TRUE)', 'y <- regexpr(s, w, fixed = TRUE)', 'y <- gregexpr(s, w, fixed = TRUE)', 'y <- strsplit(w, s, fixed = TRUE)',
              'y <- gsub("😀", s, "😀")', 'y <- strtoi(d)', 'y <- strtoi("10", rep(10, 1e5))', 'y <- regexpr("c", l)', 'y <- gregexpr("c", l)',
              'y <- grep("a", l)', 'y <- regmatches(l, regexpr("c", l))',
@@ -2023,7 +2024,7 @@ for code in ['gsub("a", b, s)', 'gsub("", b, s)', 'strrep("ab", 1e9)', 'strrep(r
              'gregexpr("", rep(s, 100))', 'gsub("[a]", b, s)', 'strsplit(rep(s, 2), "x*")']:
     res["refused"][code] = measure(code)
 mem._allowance = lambda: (max(0, 2000000 - mem.open_bytes()), None)
-for code in ['strsplit(uz, z, fixed = TRUE)', 'grepl("[a]", uz)', 'grepl("^$", uz)']:
+for code in ['strsplit(uz, z, fixed = TRUE)', 'grepl("[a]", uz)', 'grepl("^$", uz)', 'regmatches(en, er) <- "z"', 'regmatches(en, eg) <- "z"']:
     res["refused"][code] = measure(code)
 print(json.dumps(res))
 `;

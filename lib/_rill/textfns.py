@@ -33,6 +33,8 @@ MATCH_BYTES = 768
 # what an integer of its own can take beyond mem's allowance for one: 40 bytes with its place in a list, which holds
 # up to an eighth more places than it needs when it grows
 INT_EXTRA = 10
+# what regmatches<- takes beside its strings, in frames: 9 kB measured
+SPLICE_BYTES = 16384
 
 
 # ---------------------------------------------------------------- arguments
@@ -649,7 +651,8 @@ def _all_matches(rx, x, perl, ascii_only):
             most = max(most, k)
         g = rx.groups
         with mem.reserve(len(x), "list", (2 * total * (1 + g), "integer"),
-                         extra_bytes=MATCH_BYTES * len(x) * (4 if g else 1) + (MATCH_BYTES * most + 16 * total * g if g else 0)):
+                         extra_bytes=MATCH_BYTES * len(x) * (4 if g else 1) + 2 * INT_EXTRA * total
+                         + (MATCH_BYTES * most + 16 * total * g if g else 0)):
             out = []
             for s in x:
                 if s is None:
@@ -766,18 +769,44 @@ def _pieces(s, at, lengths, invert):
         yield None if s is None else _cut(s, after, len(s))
 
 
+def target_order(sess, args, x, value):
+    """The places in args, regmatches(x, ...)'s in an assignment's target, in the order R 4.5.3 evaluates them (m, then
+    invert, however they are written); value: what `regmatches<-` stores, None for regmatches itself.  R matches the
+    arguments first, and reads nothing more where the x of `regmatches<-` is empty."""
+    from .args import match
+    from .eval import _Literal
+    from .methcall import values_call
+    from .values import sym
+    name = "regmatches" if value is None else "regmatches<-"
+    shown = [(None, sym("*tmp*"))] + args[1:] + ([("value", _Literal(value))] if value is not None else [])
+    plan = match(values_call(name, shown), sess.formals[name], name)
+    if plan[0] != "x" or any(k not in (None, "m", "invert") for k, _ in args[1:]):
+        raise NotSupported("regmatches() <- with these argument names")
+    if value is not None and _empty(x):
+        return []
+    return sorted(range(1, len(args)), key=lambda j: ("m", "invert").index(plan[j]))
+
+
+def _empty(x):
+    return x is NULL or isinstance(x, (RVector, RList)) and not len(x.data)
+
+
 def _placed(fn):
     """A builtin whose arguments can come as written, by name or by place: regmatches where an element of it is
     replaced (regmatches(x, m)[[1]] <- value), and regmatches<-, x first and value last."""
     def wrap(f):
         def run(sess, call, args):
             a, rest = {k: v for k, v in args if k is not None}, [v for k, v in args if k is None]
+            if len(a) + len(rest) < len(args):
+                raise NotSupported("%s with an argument given twice" % fn)  # (an error in R)
             if not set(a) <= {"x", "m", "invert", "value"}:
                 raise NotSupported("%s with these argument names" % fn)
             free = [k for k in ("x", "m", "invert") if k not in a]
             if len(rest) > len(free):
                 raise NotSupported("%s with these arguments" % fn)
             a.update(zip(free, rest))
+            if fn == "regmatches<-" and _empty(a["x"]):
+                return a["x"]
             if "m" not in a:
                 raise NotSupported("%s without match data" % fn)
             return f(sess, call, list(a.items()))
@@ -869,26 +898,32 @@ def regmatches_assign(sess, call, a):
     if listed:
         return _assign_each(v, m, len(texts), lambda j: texts[j:j + 1])
     at, lengths = _match_data(m)
-    with mem.reserve(0, "character", (n, "integer")):
-        if any(i is not None and i < -1 for i in at):
+    k, found, size, longest = len(texts), 0, 0, 0
+    for s, p in zip(x, at):
+        size += len(s) if s is not None else 0
+        if p is None or p == -1:
+            continue
+        if p < -1:
             # (R 4.5.3 leaves out only -1, and takes any other place as one)
             raise NotSupported("regmatches(x, m) <- with a match before the text's start")
-        keep = [i for i in range(n) if at[i] is not None and at[i] > -1]
-        if not keep:
-            return v
         if not texts:
             raise NotSupported("regmatches(x, m) <- with no value")
-        if any(x[i] is None for i in keep):
+        if s is None:
             raise NotSupported("regmatches(x, m) <- with a match in NA")
-        k = len(texts)
-        size = sum(len(s) for s in x if s is not None) + sum(len(texts[j % k]) for j in range(len(keep)))
-        size += max(len(x[i]) for i in keep)  # (the pieces of one text beside the new one)
-        with mem.reserve(n, "character", extra_bytes=CHAR_BYTES * size):
-            out = list(x)
-            for j, i in enumerate(keep):
-                b, e = _cut(x[i], at[i], at[i] + lengths[i] - 1)
-                out[i] = "".join((x[i][:b], texts[j % k], x[i][e:]))
-            return chr_(out, _kept(v))
+        size += len(texts[found % k])
+        longest = max(longest, len(s))
+        found += 1
+    if not found:
+        return v
+    # (longest: the pieces of one text beside the new one)
+    with mem.reserve(n, "character", extra_bytes=CHAR_BYTES * (size + longest) + SPLICE_BYTES):
+        out, j = list(x), 0
+        for i, (s, p) in enumerate(zip(x, at)):
+            if p is not None and p != -1:
+                b, e = _cut(s, p, p + lengths[i] - 1)
+                out[i] = "".join((s[:b], texts[j % k], s[e:]))
+                j += 1
+        return chr_(out, _kept(v))
 
 
 def _assign_each(v, m, k, texts):
@@ -896,30 +931,30 @@ def _assign_each(v, m, k, texts):
     string of v, recycled within the string."""
     x, n = v.data, len(v.data)
     added = count = 0
-    matches = [_match_data(e) for e in m.data]
-    found = [not _unmatched(*e) for e in matches].__getitem__
-    for i in range(n):
-        if found(i):
+    for i, e in enumerate(m.data):
+        at, lengths = _match_data(e)
+        if not _unmatched(at, lengths):
             with_ = texts(i % k)
             if not with_:
                 raise NotSupported("regmatches(x, m) <- with no replacement for a match")
             if x[i] is None:
                 raise NotSupported("regmatches(x, m) <- with a match in NA")
-            c = len(matches[i][0])
+            c = len(at)
             count = max(count, c)
             added += sum(2 if with_[j % len(with_)] is None else len(with_[j % len(with_)]) for j in range(c))
     size = sum(len(s) for s in x if s is not None)
-    with mem.reserve(n, "character", (2 * count + 1, "character"), extra_bytes=2 * CHAR_BYTES * (size + added)):
+    with mem.reserve(n, "character", (2 * count + 1, "character"), extra_bytes=2 * CHAR_BYTES * (size + added) + SPLICE_BYTES):
         out = []
         for i, s in enumerate(x):
-            if not found(i):
+            at, lengths = _match_data(m.data[i])
+            if _unmatched(at, lengths):
                 # (R 4.5.3 pastes an NA's one piece: "NA", a string)
-                out.append("NA" if s is None or matches[i][0][0] is None else s)
+                out.append("NA" if s is None or at[0] is None else s)
                 continue
             with_, pieces, j = texts(i % k), [], 0
-            for c in _pieces(s, *matches[i], True):
+            for c in _pieces(s, at, lengths, True):
                 pieces.append(s[c[0]:c[1]])
-                if j < len(matches[i][0]):
+                if j < len(at):
                     t = with_[j % len(with_)]
                     pieces.append("NA" if t is None else t)
                 j += 1
@@ -1030,7 +1065,9 @@ def _framed(name, f):
         given = {k for k, _ in args}
         try:
             # (arguments without names come from an assignment's target, which checks its own)
-            for formal in () if None in given else sess.formals[name].required:
+            # (and `regmatches<-` returns an empty x without them)
+            skip = None in given or name == "regmatches<-" and _empty(dict(args).get("x", MISSING))
+            for formal in () if skip else sess.formals[name].required:
                 if formal not in given:
                     err = RError('argument "%s" is missing, with no default' % formal, call)
                     if formal == TEXT_FORMAL[name]:

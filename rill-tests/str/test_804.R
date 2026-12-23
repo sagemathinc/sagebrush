@@ -48,3 +48,30 @@ x <- c("ab", "b", "cb")
 regmatches(x, regexec("(a)?(b)", x))
 #-- match-data-empty-headings
 regexpr("(a)", character(0), perl = TRUE); regexpr("(a)(b)?", NULL, perl = TRUE); g <- function(v, nm) matrix(v, 0, length(nm), dimnames = list(NULL, nm)); for (nm in list("", c("a", ""), c("", "a"), c("", NA))) { print(g(integer(0), nm)); print(g(double(0), nm)); print(g(character(0), nm)); print(g(logical(0), nm)) }
+#-- regexec-argument-order
+L <- function(n, v) { cat(n, ""); v }
+p <- "a"; as.vector(regexec(p, "a", perl = {p <- "b"; FALSE})[[1]])
+r <- regexec(useBytes = L("useBytes", FALSE), fixed = L("fixed", FALSE), ignore.case = L("ignore.case", FALSE), perl = L("perl", FALSE), text = L("text", "ab"), pattern = L("pattern", "a")); cat("\n")
+#-- regmatches-assign-argument-order
+L <- function(n, v) { cat(n, ""); v }
+x <- "abc"; m <- regexpr("a", x); regmatches(x, invert = {m <- regexpr("b", x); FALSE}, m = m) <- "X"; x
+x <- "abc"; m <- regexpr("a", x); `regmatches<-`(value = {x <- "def"; "x"}, x = x, m = m)
+x <- "abc"; regmatches(x, invert = L("invert", FALSE), L("m", gregexpr("[ab]", x))) <- L("value", "Z"); x
+x <- "abc"; regmatches(x, invert = L("invert", FALSE), m = L("m", regexpr("a", x)))[L("i", 1)] <- L("value", "Z"); x
+f <- function(y, ...) { regmatches(y, ...) <- L("value", "Z"); y }; f("abc", invert = L("invert", FALSE), m = L("m", regexpr("b", "abc")))
+#-- regmatches-assign-empty-x
+L <- function(n, v) { cat(n, ""); v }
+x <- character(0); regmatches(x, L("m", stop("not read"))) <- L("value", "Z"); x
+`regmatches<-`(L("x", c(a = "b")[0]), L("m", 3), value = L("value", "Z"))
+`regmatches<-`(L("x", NULL)); y <- factor(x); regmatches(y, L("m", 1)) <- L("value", 5); y
+#-- regmatches-assign-twice
+x <- "abc"; regmatches(x, m = regexpr("a", x), m = regexpr("b", x)) <- "X"; x
+#-- match-lengths-over-256
+s <- strrep(paste0(strrep("a", 300), "b"), 2000); t <- gregexpr("a+", s); length(t[[1]]); t[[1]][2000]; attr(t[[1]], "match.length")[2000]
+x <- strrep("\U1F600", 5000); regmatches(x, regexpr("^.", x)) <- "z"; c(nchar(x), substr(x, 1, 2))
+#-- regmatches-assign-unused-argument
+x <- "abc"; regmatches(x, regexpr("a", x), FALSE, 3) <- "X"
+#-- regmatches-assign-twice-in-function
+f <- function(y) { regmatches(y, m = regexpr("a", y), m = 2) <- c("X", "Y"); y }; f("abc")
+#-- regmatches-element-assign-twice
+x <- "abc"; regmatches(x, m = regexpr("a", x), m = 2)[1] <- "X"

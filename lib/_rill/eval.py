@@ -52,8 +52,9 @@ FORMAL_ORDER = {"warning", "stop", "outer", "%o%", "array", "matrix", "runif", "
 # for grep: textfns.py)
 TEXT_ORDER = {"grep": ("pattern", "x", "ignore.case", "value", "perl", "fixed", "useBytes", "invert"),
               "strsplit": ("x", "split", "fixed", "perl", "useBytes"), "chartr": ("x", "old", "new"),
-              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert")}
-for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr", "regexec"):
+              "strrep": ("x", "times"), "strtoi": ("x", "base"), "regmatches": ("x", "m", "invert"),
+              "regmatches<-": ("x", "m", "invert", "value"), "regexec": ("text", "perl", "pattern", "ignore.case", "fixed", "useBytes")}
+for _name in ("grepl", "sub", "gsub", "regexpr", "gregexpr"):
     TEXT_ORDER[_name] = ("x", "text", "pattern", "replacement", "ignore.case", "perl", "fixed", "useBytes")
 # (the file functions' orders, R 4.5.3, None for `...`; what a value changes in them is conns.next_arguments's)
 FILE_ORDER = {"writeLines": ("text", "con", "sep"), "readLines": ("con", "n", "ok", "warn", "encoding"),
@@ -1516,7 +1517,7 @@ class Session:
                 # d[stop("e")] <- numeric(0) and d[2] <- list() leave d)
                 st["new"], st["cur"] = st["objs"][k], None
                 continue
-            st["pending"] = list(range(1, len(st["levels"][k].args)))
+            st["pending"] = _pending(self, st)
             st["args"] = []
 
     def _setters(self, levels):
@@ -2210,8 +2211,19 @@ def _as_method(e, err):
     err.frames = frames
 
 
+def _pending(sess, st):
+    """The arguments of a replacement's current step (Session._replace, replace.py) in the order they are evaluated."""
+    what, k = st["cur"]
+    lv = st["levels"][k]
+    if lv.fn.name == "regmatches":
+        from .textfns import target_order
+        return target_order(sess, lv.args, st["objs"][k], st["new"] if what == "set" else None)
+    return list(range(1, len(lv.args)))
+
+
 class _FileOrder(list):
-    """The order of a file function's arguments, looked at again after each (conns.next_arguments)."""
+    """The order of a file function's arguments, or `regmatches<-`'s, looked at again after each
+    (conns.next_arguments)."""
     __slots__ = ()
 
 
@@ -2253,6 +2265,8 @@ def _argument_order(name, sig, plan, count):
                     # (those after a missing one never run: strsplit(fixed = {cat("f"); TRUE}, "a") prints nothing)
                     at = TEXT_ORDER[name].index(formal)
                     order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]
+            if name == "regmatches<-":
+                order = _FileOrder(order)
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)

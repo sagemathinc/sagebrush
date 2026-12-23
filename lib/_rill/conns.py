@@ -200,7 +200,7 @@ def preflight(call, plan, sess):
 
 
 def next_arguments(sess, name, plan, order, done):
-    """order, a file function's (eval.FILE_ORDER), once the arguments in done are evaluated: cut short where R 4.5.3
+    """order, a file function's (eval.FILE_ORDER) or `regmatches<-`'s, once the arguments in done are evaluated: cut short where R 4.5.3
     raises its error before it evaluates the others, which the function then does; and cat's append comes before what
     it writes to a file it opens itself, and last otherwise."""
     i = len(done)
@@ -211,6 +211,9 @@ def next_arguments(sess, name, plan, order, done):
         if formal == "file" and text and v.data != [""]:
             rest = sorted(order[i:], key=lambda j: plan[j] != "append")
             return type(order)(order[:i] + rest)
+    elif name == "regmatches<-":
+        # (R 4.5.3 returns an empty x before it reads the match data)
+        stop = formal == "x" and (v is NULL or isinstance(v, (RVector, RList)) and not len(v.data))
     elif name == "writeLines":
         stop = formal == "text" and not text
     elif name == "readLines":
