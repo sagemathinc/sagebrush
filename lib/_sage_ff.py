@@ -35,6 +35,12 @@ def _sa():
     return sage_all
 
 
+def _frac_more():
+    # (loaded on first use, not at Sage's start)
+    import _sage_frac_more
+    return _sage_frac_more
+
+
 def _Integer(n):
     return _sa().Integer(n)
 
@@ -5667,59 +5673,16 @@ class Polynomial_ff:
             if B.is_field():
                 raise ArithmeticError("element is non-invertible")
             # (2*x + 1 is a unit of Z/4[x])
-            return self._inverse_mod_composite(m)
+            return _frac_more()._inverse_mod_composite(self, m)
         try:
             g, s, t = f.xgcd(m)
         except ZeroDivisionError:
             if not isinstance(B, IntegerModRing_):
                 raise
-            return self._inverse_mod_composite(m)
+            return _frac_more()._inverse_mod_composite(self, m)
         if len(g._c) != 1:
             raise ArithmeticError("element is non-invertible")
         return s if len(s._c) < len(m._c) else s % m
-
-    def _constant_modulus(self, m):
-        """The moduli that Sage takes through the ring of coefficients: None is 0; a list or tuple, and a
-        polynomial in another variable over ZZ, QQ or the prime field, are elements of an extension field,
-        by their value at its generator; a constant polynomial is its constant, an exact series the
-        polynomial it is. None for any other modulus.
-
-        EXAMPLES::
-
-            sage: t = GF(49, 'a')['t'].gen(); t.inverse_mod([1, 1]), t.inverse_mod(ZZ['x'].gen() + 1)
-            (0, 0)
-            sage: (t + 1).inverse_mod(ZZ[['t']].gen()), GF(7)['t'].gen().inverse_mod(QQ['x'](1/3))
-            (1, 0)
-        """
-        import _sage_poly
-        R, B = self._ring, self._ring._base
-        ext = isinstance(B, FiniteField_ext)
-        if m is None:
-            return R(0)
-        if type(m).__name__ == "Series":
-            if m._prec is not None or m._v < 0 or m._R._name != R._name and m._v + len(m._c) > 1:
-                return None
-            return R([B(c) for c in [0] * m._v + list(m._c)]) if m._c else R(0)
-        if isinstance(m, (list, tuple)):
-            if len(m) > 1 and not ext:
-                return None
-            cs = m
-        elif isinstance(m, Polynomial_ff) or _sage_poly._is_polynomial(m):
-            P = m.parent()
-            S, cs = P.base_ring(), m.list()
-            p = 0 if S is _sage_poly.ZZ or S is _sage_poly.QQ else int(S.characteristic())
-            if P.variable_name() == R._name or p and p != int(B.characteristic()) or len(cs) > 1 and (
-                    not ext or isinstance(S, FiniteField_ext)):
-                return None
-        else:
-            return None
-        v = B(0)
-        try:
-            for c in reversed(cs):
-                v = v * B.gen() + B(c) if ext else B(c)
-        except (TypeError, ValueError):
-            return None
-        return R(v)
 
     def _modulus(self, m):
         """m converted into this ring, for inverse_mod. Sage converts here,
@@ -5729,7 +5692,7 @@ class Polynomial_ff:
         if isinstance(m, Polynomial_ff) and m._ring is R:
             return m
         import _sage_poly
-        c = self._constant_modulus(m)
+        c = _frac_more()._constant_modulus(self, m)
         if c is not None:
             return c
         try:
@@ -5754,58 +5717,6 @@ class Polynomial_ff:
             # (a ZeroDivisionError goes on: a denominator that the characteristic divides)
             pass
         raise TypeError("Could not find a mapping of the passed element to this ring.")
-
-    def _inverse_mod_composite(self, m):
-        """The inverse modulo m over Z/n where Euclid's algorithm meets a
-        leading coefficient that is no unit: one modulo each prime p of n,
-        lifted to p's power, and combined.
-
-        If f*s = 1 + t*m + p*u, then f*s*(2 - f*s) = 1 - (f*s - 1)^2, whose
-        distance from 1 lies in the ideal of m and p^2.
-
-        EXAMPLES::
-
-            sage: x = Zmod(8)['x'].gen(); f = 2*x + 1; m = 2*x^2 + x
-            sage: f*f._inverse_mod_composite(m) - 1 in [m*c for c in (0, 2, 4, 6, 4*x, 4*x + 4)]
-            True
-            sage: (x + 1)._inverse_mod_composite(Zmod(8)['x'](2))
-            Traceback (most recent call last):
-            ...
-            ArithmeticError: element is non-invertible
-        """
-        R = self._ring
-        n = R._base._n
-        if n.bit_length() > 128:
-            raise NotImplementedError("inverse_mod with a leading coefficient that is no unit, modulo a number past 2^128")
-        import sage_all as sa
-        out, N = [], 1
-        for p, k in sa.factor(sa.ZZ(n)):
-            p, k = int(p), int(k)
-            F = sa.PolynomialRing(sa.GF(p), R._name)
-            f, h = (F([int(c) for c in v._c]) for v in (self, m))
-            if h:
-                g, s, t = f.xgcd(h)
-            else:
-                g, s = f, F(1 / f._c[0]) if len(f._c) == 1 else f
-            if len(g._c) != 1:
-                raise ArithmeticError("element is non-invertible")
-            P = sa.PolynomialRing(sa.Zmod(p ** k), R._name)
-            f, s = P([int(c) for c in self._c]), P([int(c) for c in s._c])
-            e = 1
-            while e < k:
-                s, e = s * (2 - f * s), 2 * e
-            q = p ** k
-            new = [int(c) for c in s._c]
-            size = max(len(new), len(out))
-            new, out = new + [0] * (size - len(new)), out + [0] * (size - len(out))
-            u = pow(N, -1, q) if q > 1 else 0
-            out = [a + N * ((b - a) * u % q) for a, b in zip(out, new)]
-            N *= q
-        s = R(out)
-        try:
-            return s % m if len(s._c) >= len(m._c) else s
-        except ZeroDivisionError:
-            return s
 
     def divides(self, b):
         """Whether self divides b.

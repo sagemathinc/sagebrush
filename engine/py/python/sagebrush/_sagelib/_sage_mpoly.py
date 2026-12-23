@@ -49,6 +49,12 @@ def _sa():
     return sage_all
 
 
+def _frac_more():
+    # (loaded on first use, not at Sage's start)
+    import _sage_frac_more
+    return _sage_frac_more
+
+
 # ------------------------------------------------------------------ term orders
 
 _ORDER_NAMES = {
@@ -1232,35 +1238,6 @@ def _common_base(B, P):
     raise NotImplementedError("where %s and %s meet is not known in sagebrush yet" % (B, P))
 
 
-def _merge_names(a, b):
-    """The variables of two rings in the one order that both lists fix, or
-    None if there is not exactly one: (x, y) and (y, z) give (x, y, z);
-    (x, y) and (x, z) leave y and z in no order."""
-    at, bt = set(a), set(b)
-    if len(at) != len(a) or len(bt) != len(b):
-        return None
-    out, i, j = [], 0, 0
-    while i < len(a) and j < len(b):
-        if a[i] == b[j]:
-            out.append(a[i])
-            at.discard(a[i])
-            bt.discard(a[i])
-            i, j = i + 1, j + 1
-        elif (a[i] in bt) == (b[j] in at):
-            return None
-        elif a[i] in bt:
-            out.append(b[j])
-            bt.discard(b[j])
-            j += 1
-        else:
-            out.append(a[i])
-            at.discard(a[i])
-            i += 1
-    if not (at & set(b)) and not (bt & set(a)):
-        return tuple(out) + tuple(a[i:]) + tuple(b[j:])
-    return None
-
-
 def _common_ring(R, S):
     """The polynomial ring where the ring R and the polynomial ring S (in one
     variable or several) meet, as Sage's coercion finds it, or None:
@@ -1298,7 +1275,7 @@ def _common_ring(R, S):
     elif a == b:
         T = R.change_ring(C)
     else:
-        m = _merge_names(a, b)
+        m = _frac_more()._merge_names(a, b)
         T = None if m is None else MPolynomialRing(C, None, m)
     while len(meets) >= _MEETS_CACHE:
         del meets[next(iter(meets))]
@@ -1346,56 +1323,8 @@ def _ordered(f, op, g):
     if isinstance(f, MFraction):
         f, g = f._num * g._den, g._num * f._den
     if isinstance(f, MPolynomial):
-        f, g = _compare(f, g), 0
+        f, g = _frac_more()._compare(f, g), 0
     return f < g if op == "<" else f <= g if op == "<=" else f > g if op == ">" else f >= g
-
-
-def _compare(f, g):
-    """-1, 0 or 1: Sage's order of two polynomials of one ring.  The first
-    term that differs decides: by the sign of its coefficient if only one of
-    them has it, by the coefficients if both do.
-
-    Sage's order of the coefficients over GF(q) and number fields looks at the
-    leading one in the generator only (it has a < a + 1 and a + 1 < a); here
-    the next ones decide.  Residues have signs, so 0 < 3*x < 4*x < 0 over
-    GF(7), as in Sage."""
-    R = f._ring
-    dom, key = R._dom, R._key
-    kind = "mod" if dom.p is not None else "QQ" if not dom.generic else _ring_kind(dom.base)
-    if kind not in ("mod", "QQ", "ff", "nf"):
-        a, b = f._cmp_key(), g._cmp_key()
-        return (a > b) - (a < b)
-    a, b = f._terms(), g._terms()
-    n = 0 if kind in ("QQ", "nf") else int(R.characteristic())
-    if kind == "mod" and not (dom.p is not None and dom.signed or dom.half is not None) or kind == "ff" and n.bit_length() > 29:
-        n = 0  # (all residues count as positive)
-    if kind in ("ff", "nf"):
-        def order(c):
-            v = list(c._c)
-            while v and not v[-1]:
-                v.pop()
-            return len(v), v[::-1]
-    else:
-        order = int if kind == "mod" else lambda c: c
-
-    def sign(c):
-        if kind in ("ff", "nf"):
-            v = c._c
-            if any(v[1:]):
-                return 1
-            c = v[0]
-        elif kind == "mod":
-            c = int(c)
-        return -1 if c < 0 or n and 2 * c > n else 1
-
-    for (d, c), (e, h) in zip(a, b):
-        if d != e:
-            return sign(c) if key(d) > key(e) else -sign(h)
-        if c != h:
-            return 1 if order(c) > order(h) else -1
-    if len(a) == len(b):
-        return 0
-    return sign(a[len(b)][1]) if len(a) > len(b) else -sign(b[len(a)][1])
 
 
 def _operands(f, o, strict=False):
@@ -1530,22 +1459,6 @@ def _symbolic(f, o):
         return None if f._ring.characteristic() else (SR(f), o)
     except (TypeError, NotImplementedError):
         return None
-
-
-def _scaled(f, o):
-    """(f, o) over the finite field of the number o, for a polynomial f over QQ and the operator * (or a
-    division by o): Sage scales f there, though the two rings have no common one ((x/2)*GF(7)(3) is
-    -2*x, x/2 + GF(7)(3) a TypeError); None if that does not apply."""
-    if f._ring._base is not _sa().QQ:
-        return None
-    from _sage_ff import FiniteFieldElement, IntegerMod
-    if not isinstance(o, (FiniteFieldElement, IntegerMod)) or not o.parent().is_field():
-        return None
-    K = o.parent()
-    if type(K).__name__ == "IntegerModRing_" and not K._is_gf:
-        return None
-    T = f._ring.change_ring(K)
-    return _map_vars(f, T), T(o)
 
 
 def _integer_exponent(n):
@@ -2216,7 +2129,7 @@ class MPolynomial:
         if op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
         elif op == "*" or op == "/" and not reflected:
-            t = _scaled(self, o)
+            t = _frac_more()._scaled(self, o)
         if t is None:
             t = _operands(self, o, op == "==")
         if t is False and op != "==":
@@ -2554,7 +2467,7 @@ class MPolynomial:
             vals = list(new.values())
             if any(_number_parent(v) is _sa().SR for v in vals):
                 return _sa().SR(0)
-            _check_values(R._base, vals)
+            _frac_more()._check_values(R._base, vals)
             if all(isinstance(v, MPolynomial) and v._ring is R for v in vals):
                 return self
             return _evaluate_at(self, vals + [_sa().Integer(0)] * (R._n - len(vals)))
@@ -2570,12 +2483,12 @@ class MPolynomial:
             if S is not None and S is not R and any(e[i] for e in self._d):
                 # (1/2*u^2 has no meaning over GF(7); 2*x is 2*x there, for 2 in GF(7), as in _scaled)
                 if R._base is _sa().QQ and S.base_ring().characteristic():
-                    _check_values(R._base, [v], "*")
+                    _frac_more()._check_values(R._base, [v], "*")
                 if S.base_ring() is _sa().QQ and R.characteristic():
                     vals[i] = _by_name(R.change_ring(_sa().QQ), v) if not isinstance(v, MPolynomial) else v
-                    vals[i] = _scaled(vals[i], R._base.one())[0] if _scaled(vals[i], R._base.one()) else vals[i]
+                    vals[i] = (_frac_more()._scaled(vals[i], R._base.one()) or vals[i:])[0]
             if type(v) is not int and not isinstance(v, MPolynomial) and _univariate_ring(v) is None and any(e[i] for e in self._d):
-                _check_values(R._base, [v], "*")
+                _frac_more()._check_values(R._base, [v], "*")
                 if R._base.characteristic():
                     T = _common_parent(R._base, [v])
                     vals[i] = v if T is None else T(v)
@@ -3291,33 +3204,6 @@ def _coefficient_ring(v):
     return S.base_ring()
 
 
-def _check_values(B, vals, op=None):
-    """Raise Sage's TypeError if the ring B of the coefficients and the
-    values of an evaluation have no common ring (a QQ[x,y] polynomial at
-    elements of GF(7), whose coefficients the arithmetic would reduce)."""
-    C = B
-    for v in vals:
-        if type(v) is int:
-            continue
-        P = _coefficient_ring(v)
-        if P is None or P is C or C is _sa().QQ and (_is_fraction(v) or type(v) is _F):
-            # (1/2 is 4 in Frac(GF(7)[x]), as in arithmetic)
-            continue
-        last = C
-        try:
-            C = _common_base(C, P)
-        except NotImplementedError:
-            if not _ring_kind(C) == _ring_kind(P) == "nf":
-                return
-            C = None
-        if C is not None and B.characteristic() and (C is _sa().SR or C.characteristic() == 1 and B.is_field()):
-            C = None
-        if C is None:
-            if op is None:
-                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (last, _parent_text(v)))
-            raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, B, _parent_text(v)))
-
-
 def _to_parent(T, v):
     """The value v in the common parent T (_common_parent)."""
     if type(v) is int or _sa().parent(v) is T:
@@ -3387,7 +3273,7 @@ def _value_over(B, x):
     P = getattr(x, "parent", None)
     if type(x) is int or callable(P) and P() is B:
         return x, None
-    _check_values(B, [x])
+    _frac_more()._check_values(B, [x])
     T = _common_parent(B, [x])
     if T is not None:
         try:
@@ -3403,7 +3289,7 @@ def _evaluate_at(f, vals):
     if all(type(v) is int for v in vals):
         out = _evaluate(f, vals)
         return B(out) if B is _sa().QQ else out
-    _check_values(B, vals)
+    _frac_more()._check_values(B, vals)
     T = _common_parent(B, vals)
     if T is not None and (B.characteristic() or _ring_kind(B) == "nf"):
         # (x + 3 of ZZ[x] in a polynomial over GF(7), 3 in Z/14 in one over
