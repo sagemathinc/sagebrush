@@ -6,7 +6,8 @@ time one is needed.
 from fractions import Fraction as _F
 import functools as _ft
 import math as _math
-from _sage_nf import (CyclotomicField, NumberFieldElement, _cyc_data, _cyc_order, _cyclotomic, _is_poly,
+import operator as _op
+from _sage_nf import (CyclotomicField, NumberFieldElement, _cyc_data, _cyc_order, _cyclotomic, _refuse_inexact,
                       _exact_int, _inexact_number, _q, _reduce, _sa)
 
 
@@ -92,6 +93,19 @@ def _cyc_hash(n, c):
     return hash(c[0]) if m == 1 else hash((m, tuple(c)))
 
 
+def _outside(self, a, b, op):
+    """a op b, one of them self, an element of a number field, and the other not of that field, in
+    Sage's common ring of the two; None when the other is to be coerced into the field."""
+    r = _refuse_inexact(self, b, op) if a is self else _refuse_inexact(self, a, op, True)
+    if r is not None:
+        return r
+    d = _cyc_data(a)
+    e = d and _cyc_data(b)
+    p = _cyc_pair(a, b, d, e, op == "/") if e else _ring_pair(a, b)
+    if p:
+        return _OPS["*" if e and op == "/" else op](*p)
+
+
 def _cyc_pair(a, b, d, e, invert):
     """a and b (or 1/b) in the field where they meet (_cyc_meet), d and e their _cyc_data. The field keeps an operand's generator name when it is that operand's."""
     Ka, Kb = getattr(a, "_K", None), getattr(b, "_K", None)
@@ -105,11 +119,27 @@ def _cyc_pair(a, b, d, e, invert):
     return tuple(NumberFieldElement(K, _cyc_convert(*t, n)) for t in (d, e))
 
 
+_OPS = {"+": _op.add, "-": _op.sub, "*": _op.mul, "/": _op.truediv}
+_RING_ELEMENTS = {"_sage_poly": "Polynomial", "_sage_mpoly": "MPolynomial", "_sage_series": "Series", "_sage_frac": "FractionFieldElement"}
+
+
 def _ring_pair(a, b):
     """a and b, one an element of a number field K and the other a polynomial, series or fraction
-    over ZZ or QQ, in Sage's common ring over K; else None."""
+    over ZZ or QQ, in Sage's common ring over K; else None.
+
+    EXAMPLES::
+
+        sage: R.<x> = QQ[]
+        sage: K.<a> = QuadraticField(2)
+        sage: x + a, a - x, (x - a) * (x + a), x^2 - a*x + 1
+        (x + a, -x + a, x^2 - 2, x^2 - a*x + 1)
+        sage: (R(3) + a).parent() is K['x'], x / a, a / x
+        (True, 1/2*a*x, a/x)
+    """
     v, f = (a, b) if isinstance(a, NumberFieldElement) else (b, a)
     m = type(f).__module__
+    if type(f).__name__ != _RING_ELEMENTS.get(m):
+        return None
     sa, K = _sa(), v._K
     B = f.parent().base_ring()
     if B is not sa.ZZ and B is not sa.QQ:
@@ -153,10 +183,73 @@ def _quadratic(K):
     return (-1 if str(emb).lstrip().startswith("-") else 1, -K._f[0]) if emb and K._n == 2 and not K._f[1] else None
 
 
+# The operators of NumberFieldElement that _sage_nf takes from here (_late), by name.
+def _complex_(self):
+    return complex(self.n())
+
+
+def _round_(self, n=0):
+    return self.round()
+
+
+def _abs_(self):
+    if self._K._n == 2 and self._K._f[1] ** 2 < 4 * self._K._f[0]:
+        return _sa().sqrt(self.norm())  # (exact, in an imaginary quadratic field)
+    return self.abs()
+
+
+def _rlshift_(self, b):
+    return b << int(self._integer_())
+
+
+def _rrshift_(self, b):
+    return b >> int(self._integer_())
+
+
+def _lt_(self, other):
+    return _order(self, other, _op.lt)
+
+
+def _le_(self, other):
+    return _order(self, other, _op.le)
+
+
+def _gt_(self, other):
+    return _order(self, other, _op.gt)
+
+
+def _ge_(self, other):
+    return _order(self, other, _op.ge)
+
+
+def _floordiv_(self, other):
+    return _euclid(self, other, 0)
+
+
+def _rfloordiv_(self, other):
+    return _euclid(other, self, 0)
+
+
+def _mod_(self, other):
+    return _euclid(self, other, 1)
+
+
+def _rmod_(self, other):
+    return _euclid(other, self, 1)
+
+
+def _divmod_(self, other):
+    return _euclid(self, other)
+
+
+def _rdivmod_(self, other):
+    return _euclid(other, self)
+
+
 def _euclid(a, b, part=None):
     """a // b, a % b or divmod(a, b) where one operand is in a number field: division with remainder
     of polynomials when the other is one, else exact, as Sage; no % of field elements, as Sage's."""
-    if _is_poly(a) or _is_poly(b):
+    if any(type(x).__name__ in ("Polynomial", "Polynomial_nf") for x in (a, b)):
         S = (a * 0 + b * 0).parent()
         r = S(a).quo_rem(S(b))
     elif part and isinstance(a, _F) and not isinstance(a, int):
@@ -320,19 +413,19 @@ def _numerical_approx(self, prec, digits):
     return _sa().numerical_approx(v, prec=prec, digits=digits)
 
 
-def _rpow(self, b, m):
+def _rpow_(self, b, m=None):
     if m is not None:
         return pow(b, int(self._integer_()), m)
     return NotImplemented if any(self._c[1:]) else b ** _sa().Rational(self._c[0])
 
 
-def _int(self):
+def _int_(self):
     if any(self._c[1:]):
         raise TypeError("cannot convert nonconstant polynomial")
     return int(self._c[0])
 
 
-def _float(self):
+def _float_(self):
     if any(self._c[1:]):
         e = _quadratic(self._K)
         if e and e[1] > 0:

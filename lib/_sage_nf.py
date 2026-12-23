@@ -18,7 +18,6 @@ _QUADRATIC_FORMS_CHECK_LIMIT = 10**5
 
 from fractions import Fraction as _F
 import functools as _ft
-import operator as _op
 from _erh import unproven as _unproven
 import sys as _sys
 
@@ -1340,16 +1339,6 @@ class NumberFieldElement:
             raise TypeError("Unable to coerce %s to an integer" % (self,))
         return _sa().Integer(int(self._c[0]))
 
-    def __int__(self):
-        # (a rational truncates, as in Sage)
-        return _more()._int(self)
-
-    def __float__(self):
-        return _more()._float(self)
-
-    def __complex__(self):
-        return complex(self.n())
-
     def as_integer_ratio(self):
         """(numerator, denominator) of a rational element, as Python's numbers have
         it: Fraction, and all that converts through it, reads the element here."""
@@ -1462,54 +1451,32 @@ class NumberFieldElement:
             # (conversions, not coercions: K(f) is f's value at the generator,
             # K([1, 2]) reads coordinates.  Arithmetic with f is in K[x])
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
-        if isinstance(other, (list, tuple)):
-            # (K([1, 2]) converts coordinates, but a vector times an element is a vector)
-            raise TypeError("cannot coerce %s into %r" % (type(other), self._K))
         try:
             return self._K(other)
         except Exception:
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
 
-    def _polynomial_over_K(self, other):
-        """other, a polynomial over ZZ or QQ, in K[x] (its variable kept), the
-        common parent of the two; None for any other operand.
-
-        EXAMPLES::
-
-            sage: R.<x> = QQ[]
-            sage: K.<a> = QuadraticField(2)
-            sage: x + a, a - x, (x - a) * (x + a), x^2 - a*x + 1
-            (x + a, -x + a, x^2 - 2, x^2 - a*x + 1)
-            sage: (R(3) + a).parent() is K['x'], x / a, a / x
-            (True, 1/2*a*x, a/x)
-        """
-        from _sage_poly import Polynomial
-        if not isinstance(other, Polynomial):
+    def _foreign(self, a, b, op):
+        """a op b when one operand is self and the other is no rational number and of another field
+        (_sage_nf_more._outside), else None: compute here."""
+        x = b if a is self else a
+        if isinstance(x, (int, _F)) or getattr(x, "_K", None) is self._K:
             return None
-        return self._K[other.variable_name()](other.list())
+        return _more()._outside(self, a, b, op)
 
     def __add__(self, other):
-        r = _refuse_inexact(self, other, "+")
-        if r is not None:
-            return r
-        p = _cyc_pair(self, other)
-        if p:
-            return p[0] + p[1]
-        try:
-            o = self._coerce(other)
-        except TypeError:
-            f = self._polynomial_over_K(other)
-            return NotImplemented if f is None else f + self
-        return type(self)(self._K, [a + b for a, b in zip(self._c, o._c)])
+        r = self._foreign(self, other, "+")
+        if r is None:
+            try:
+                o = self._coerce(other)
+            except TypeError:
+                return NotImplemented
+            return type(self)(self._K, [a + b for a, b in zip(self._c, o._c)])
+        return r
 
     def __radd__(self, other):
-        r = _refuse_inexact(self, other, "+", True)
-        if r is not None:
-            return r
-        p = _cyc_pair(other, self)
-        if p:
-            return p[0] + p[1]
-        return self.__add__(other)
+        r = self._foreign(other, self, "+")
+        return self.__add__(other) if r is None else r
 
     def __neg__(self):
         return type(self)(self._K, [-a for a in self._c])
@@ -1518,50 +1485,32 @@ class NumberFieldElement:
         return self
 
     def __sub__(self, other):
-        r = _refuse_inexact(self, other, "-")
-        if r is not None:
-            return r
-        p = _cyc_pair(self, other)
-        if p:
-            return p[0] - p[1]
-        try:
-            o = self._coerce(other)
-        except TypeError:
-            f = self._polynomial_over_K(other)
-            return NotImplemented if f is None else -(f - self)
-        return type(self)(self._K, [a - b for a, b in zip(self._c, o._c)])
+        r = self._foreign(self, other, "-")
+        if r is None:
+            try:
+                o = self._coerce(other)
+            except TypeError:
+                return NotImplemented
+            return type(self)(self._K, [a - b for a, b in zip(self._c, o._c)])
+        return r
 
     def __rsub__(self, other):
-        r = _refuse_inexact(self, other, "-", True)
-        if r is not None:
-            return r
-        p = _cyc_pair(other, self)
-        if p:
-            return p[0] - p[1]
-        return (-self) + other
+        r = self._foreign(other, self, "-")
+        return (-self) + other if r is None else r
 
     def __mul__(self, other):
-        r = _refuse_inexact(self, other, "*")
-        if r is not None:
-            return r
-        p = _cyc_pair(self, other)
-        if p:
-            return p[0] * p[1]
-        try:
-            o = self._coerce(other)
-        except TypeError:
-            f = self._polynomial_over_K(other)
-            return NotImplemented if f is None else f * self
-        return type(self)(self._K, _reduce(_polmul(self._c, o._c), self._K._f))
+        r = self._foreign(self, other, "*")
+        if r is None:
+            try:
+                o = self._coerce(other)
+            except TypeError:
+                return NotImplemented
+            return type(self)(self._K, _reduce(_polmul(self._c, o._c), self._K._f))
+        return r
 
     def __rmul__(self, other):
-        r = _refuse_inexact(self, other, "*", True)
-        if r is not None:
-            return r
-        p = _cyc_pair(other, self)
-        if p:
-            return p[0] * p[1]
-        return self.__mul__(other)
+        r = self._foreign(other, self, "*")
+        return self.__mul__(other) if r is None else r
 
     def __invert__(self):
         # extended Euclid in Q[x]: s self + t f = 1
@@ -1590,58 +1539,26 @@ class NumberFieldElement:
     inverse = __invert__
 
     def __truediv__(self, other):
-        r = _refuse_inexact(self, other, "/")
-        if r is not None:
-            return r
-        p = _cyc_pair(self, other, invert=True)
-        if p:
-            return p[0] * p[1]
-        p = _ring_pair(self, other)
-        if p:
-            return p[0] / p[1]
-        try:
-            o = self._coerce(other)
-        except TypeError:
-            f = self._polynomial_over_K(other)
-            return NotImplemented if f is None else f.parent()(self) / f
-        return self * ~o
+        r = self._foreign(self, other, "/")
+        if r is None:
+            try:
+                o = self._coerce(other)
+            except TypeError:
+                return NotImplemented
+            return self * ~o
+        return r
 
     def __rtruediv__(self, other):
-        r = _refuse_inexact(self, other, "/", True)
-        if r is not None:
-            return r
-        p = _cyc_pair(other, self, invert=True)
-        if p:
-            return p[0] * p[1]
-        p = _ring_pair(other, self)
-        if p:
-            return p[0] / p[1]
         # (by coercion, as the other operations: another field's element is
         # refused, though K(x) converts a rational one)
-        try:
-            o = self._coerce(other)
-        except TypeError:
-            f = self._polynomial_over_K(other)
-            return NotImplemented if f is None else f / self
-        return o * ~self
-
-    def __floordiv__(self, other):  # (exact in a field)
-        return _more()._euclid(self, other, 0) if _is_poly(other) else self / other
-
-    def __rfloordiv__(self, other):
-        return _more()._euclid(other, self, 0)
-
-    def __mod__(self, other):
-        return _more()._euclid(self, other, 1)
-
-    def __rmod__(self, other):
-        return _more()._euclid(other, self, 1)
-
-    def __divmod__(self, other):
-        return _more()._euclid(self, other)
-
-    def __rdivmod__(self, other):
-        return _more()._euclid(other, self)
+        r = self._foreign(other, self, "/")
+        if r is None:
+            try:
+                o = self._coerce(other)
+            except TypeError:
+                return NotImplemented
+            return o * ~self
+        return r
 
     def __xor__(self, other):
         # plain Python (sagebrush.sage under CPython): ^ is xor, with the
@@ -1662,31 +1579,6 @@ class NumberFieldElement:
             b = b * b
             e >>= 1
         return r
-
-    def __rpow__(self, b, m=None):
-        return _more()._rpow(self, b, m)
-
-    def __rlshift__(self, b):
-        return b << int(self._integer_())
-
-    def __rrshift__(self, b):
-        return b >> int(self._integer_())
-
-    def _order(self, other, op):
-        # rational and real quadratic elements compare as the numbers they are
-        return _more()._order(self, other, op)
-
-    def __lt__(self, other):
-        return self._order(other, _op.lt)
-
-    def __le__(self, other):
-        return self._order(other, _op.le)
-
-    def __gt__(self, other):
-        return self._order(other, _op.gt)
-
-    def __ge__(self, other):
-        return self._order(other, _op.ge)
 
     def _real(self, what):
         """The rational value, for a function of real numbers; otherwise Sage's refusal."""
@@ -1712,9 +1604,6 @@ class NumberFieldElement:
 
     __floor__, __ceil__ = floor, ceil
 
-    def __round__(self, n=0):
-        return self.round()
-
     def sign(self):
         """The sign of a real element."""
         return _more()._sign(self)
@@ -1722,11 +1611,6 @@ class NumberFieldElement:
     def abs(self):
         """The absolute value: in RR, but exact in an embedded real quadratic field."""
         return _more()._abs(self)
-
-    def __abs__(self):
-        if self._K._n == 2 and self._K._f[1] ** 2 < 4 * self._K._f[0]:
-            return _sa().sqrt(self.norm())  # (exact, in an imaginary quadratic field)
-        return self.abs()
 
     def numerical_approx(self, prec=None, digits=None, algorithm=None):
         """The value in RR or CC, by the embedding of a cyclotomic field.
@@ -1946,6 +1830,13 @@ class NumberFieldElement:
         return all(_F(a).denominator == 1 for a in self.charpoly().list())
 
 
+def _late(name):
+    return lambda self, *args: getattr(_more(), name)(self, *args)
+
+
+# (operators defined in _sage_nf_more, which is loaded on first use)
+for _n in "int float complex round abs rpow rlshift rrshift lt le gt ge floordiv rfloordiv mod rmod divmod rdivmod".split():
+    setattr(NumberFieldElement, "__%s__" % _n, _late("_%s_" % _n))
 NumberField_absolute._element_class = NumberFieldElement
 
 
@@ -2701,10 +2592,6 @@ def _cyc_order(K):
     return getattr(K, "_cyclotomic_order", None) or None if type(K) is NumberField_absolute else None
 
 
-def _is_poly(x):
-    return type(x).__name__ in ("Polynomial", "Polynomial_nf")
-
-
 def _is_cyc(x):
     """Whether x is a value of a Dirichlet character over the default field (_sage_modular._Cyc)."""
     m = _sys.modules.get("_sage_modular")
@@ -2717,29 +2604,6 @@ def _cyc_data(x):
         n = _cyc_order(x._K)
         return (n, x._c) if n else None
     return (x.m, [_F(c) for c in x.c]) if _is_cyc(x) else None
-
-
-def _cyc_pair(a, b, invert=False):
-    """a and b (or 1/b) in the cyclotomic field where they meet, or _ring_pair; None for all else."""
-    K = getattr(a, "_K", None)
-    if K is not None and K is getattr(b, "_K", None):
-        return None
-    d = _cyc_data(a)
-    e = d and _cyc_data(b)
-    if e:
-        return _more()._cyc_pair(a, b, d, e, invert)
-    return None if invert else _ring_pair(a, b)
-
-
-_RING_ELEMENTS = {"_sage_poly": "Polynomial", "_sage_mpoly": "MPolynomial", "_sage_series": "Series", "_sage_frac": "FractionFieldElement"}
-
-
-def _ring_pair(a, b):
-    """a and b in Sage's common ring, one an element of a number field and the other of a ring in
-    _RING_ELEMENTS; else None."""
-    f = b if isinstance(a, NumberFieldElement) else a
-    t = type(f)
-    return _more()._ring_pair(a, b) if t.__name__ == _RING_ELEMENTS.get(t.__module__) else None
 
 
 def _hnf_rows(rows):

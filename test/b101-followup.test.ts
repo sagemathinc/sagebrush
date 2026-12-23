@@ -152,6 +152,13 @@ print(kronecker_character(10^20 + 39)(5), DirichletGroup(100003).gen()^50001 == 
 print(vector([chi(2), 1]).norm(1), vector(chi.values()).norm(), 3^chi(2), sorted([3, chi(2)]), hash(DirichletGroup(5).gen()) == hash(DirichletGroup(5, CyclotomicField(8)).gen()))
 print(type(DirichletGroup).__name__ != '', 'Fraction' in globals())
 `, "Cyclotomic Field of order 2 and degree 1 [ 0  1 -1] 0 -1\n1 True True\n2 sqrt(2) 1/3 [-1, 3] True\nTrue False"],
+  // (Sage 10.10's entries and rings)
+  ["number field elements times matrices and vectors", `
+a = QuadraticField(2, 'a').gen(); y = var('y'); c = DirichletGroup(3).gen()(2)
+v = vector([y, 1]); M = matrix([[y, 1], [1, y]])
+print((v*a).list(), (a*v).list(), (M*a).list(), (M + a).list())
+print((c*matrix([[1, 2]])).base_ring(), c*matrix([[1, 2]]), matrix([[1, 2]])/c, (vector([1, 2])*c).base_ring())
+`, "[sqrt(2)*y, sqrt(2)] [sqrt(2)*y, sqrt(2)] [sqrt(2)*y, sqrt(2), sqrt(2), sqrt(2)*y] [y + sqrt(2), 1, 1, y + sqrt(2)]\nCyclotomic Field of order 2 and degree 1 [-1 -2] [-1 -2] Cyclotomic Field of order 2 and degree 1"],
   ["a real quadratic field is ordered by its embedding", `
 a = QuadraticField(2).gen()
 print(a < 2, a > 3/2, sorted([a, 1, 2, -a]), floor(a*10^30), sign(a - 2))

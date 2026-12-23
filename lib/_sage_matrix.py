@@ -207,6 +207,11 @@ class Vector(list):
     def __neg__(self):
         return _over_qq(Vector(-a for a in self), self)
 
+    def _scalar(self, other):
+        # (a number field element is symbolic where the vector is, as Sage)
+        sr = getattr(other, "_is_nf_element", False) and self.base_ring() is _sa().SR
+        return _sa().SR(other) if sr else other
+
     def _inexact_lift(self, other):
         """self over other's field when other is an inexact number or in a number field and self is
         over ZZ or QQ.
@@ -225,6 +230,7 @@ class Vector(list):
         return _sa().vector(F, list(self))
 
     def __mul__(self, other):
+        other = self._scalar(other)
         L = self._inexact_lift(other)
         if L is not None:
             return L * other
@@ -253,6 +259,7 @@ class Vector(list):
         return _over_qq(Vector(_norm(a * other) for a in self), self, other)
 
     def __rmul__(self, other):
+        other = self._scalar(other)
         L = self._inexact_lift(other)
         if L is not None:
             return other * L
@@ -262,6 +269,7 @@ class Vector(list):
         if isinstance(other, Matrix) or isinstance(other, _ffmat().FFMatrix):
             # (by a matrix: X with X*other = self, as Sage)
             return _ffmat()._matrix_divide(self, other)
+        other = self._scalar(other)
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
@@ -1877,7 +1885,10 @@ class Matrix:
         """other, a Python float or complex made symbolic when self is over SR
         (as Sage keeps it in SR: 1.5r*M is 1.5*x, not the exact 3/2)."""
         if getattr(other, "_is_nf_element", False):
-            return _norm(other)
+            # (over ZZ or QQ the result is over the field: _inexact_lift)
+            if self._base is _sa().SR:
+                return _sa().SR(other)
+            return other if self._base in (_sa().ZZ, _sa().QQ) else _norm(other)
         return _sa().SR(other) if (type(other) is float or type(other) is complex) and self._base is _sa().SR else other
 
     def __truediv__(self, other):
