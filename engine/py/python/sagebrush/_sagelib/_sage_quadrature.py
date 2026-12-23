@@ -1,5 +1,9 @@
 """Double precision quadrature (Piessens et al., QUADPACK, 1983).
 
+The algorithms are QUADPACK's (public domain). The order of evaluation
+and of the sums, and the defaults, were fitted to the results Sage 10.10
+prints.
+
 The symmetric rules below are computed from moments on [-1, 1]. Start
 with the monic Legendre polynomial P of degree n. Solve for monic Q of
 degree n+1 with integral(P Q x^j) = 0 for 0 <= j <= n. Interlace their

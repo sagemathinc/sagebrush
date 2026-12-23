@@ -6,19 +6,60 @@
 set -e
 cd "$(dirname "$0")/.."
 DEST=engine/py/python/sagebrush
-SAGE="sage_all.py _sage_names.py _sage_table.py _sage_cached.py _limits.py _memguard.py _graph_spring.py sage_permgroup.py _sage_group_algebra.py sage_plot.py sage_plot3d.py sage_plot_fields.py _viewer3d.py _sage_expr.py _sage_quadrature.py _sage_expr_more.py _sage_logforms.py _sage_lang.py _sage_integer.py _sage_nt_more.py _sage_matrix.py _sage_matrix_more.py _sage_matrix_sr.py _sage_modular.py _sage_modsym.py _erh.py _sage_nf.py _sage_nf_relative.py _sage_ec.py _sage_ec_qq.py _sage_ec_local.py _sage_ec_cubic.py _sage_ec_ff.py _sage_ec_plot.py _sage_ec_rr.py _sage_ec_torsion.py _sage_ff.py _sage_ff_inexact.py _sage_ffsub.py _sage_ffmat.py _sage_ffmat_more.py _sage_ffmat_bin.py _sage_mpmat.py _sage_qqbar.py _sage_mpoly.py _sage_mpoly_coerce.py _sage_mpoly_more.py _sage_frac.py _sage_frac_more.py _sage_real.py _sage_rdf.py _sage_series.py _sage_nfpoly.py _padic.py _sage_padic.py _sage_padic_ext.py _sage_padic_lseries.py _sage_graph.py _sage_sandpile.py _sage_lie.py _sage_crystals.py _sage_lazy.py _sage_combinat.py _sage_polyhedra.py _sage_coding.py _sage_manifolds.py _sage_milp.py _sage_hmf.py _sage_shim.py _sage_poly.py _sage_rpoly.py _sage_numfun.py _graphics.py _png.py _pdf.py _interact.py _sage_interact.py _pyjs_help.py _pyjs_doctest.py _pyjs_docsearch.py _special.py _display_budget.py _capacity.py _parents.py _sage_ideal.py _sage_tower.py"
-pairs=""
-for f in $SAGE; do pairs="$pairs lib/$f:$DEST/_sagelib/$f"; done
-pairs="$pairs lib/_sage_module_paths.py:$DEST/_sagelib/_sage_module_paths.py"
-for f in _farey.py nf.py poly.py linalg.py preparse.py records.py progress.py _estimates.py; do pairs="$pairs lib/sagebrush/$f:$DEST/$f"; done
+[ -f lib/sage_all.py ] || { echo "no lib/sage_all.py: the sources are missing, so nothing is synced" >&2; exit 1; }
+# Sage mode's files: every lib/sage*.py and lib/_sage*.py (a new one needs no line here), and the shared
+# files named below, one per line and sorted, so two branches that each add one rarely conflict
+SHARED="
+_capacity.py
+_display_budget.py
+_erh.py
+_graph_spring.py
+_graphics.py
+_interact.py
+_limits.py
+_memguard.py
+_padic.py
+_parents.py
+_pdf.py
+_png.py
+_pyjs_docsearch.py
+_pyjs_doctest.py
+_pyjs_help.py
+_special.py
+_viewer3d.py
+"
+pairs=()
+for src in lib/sage*.py lib/_sage*.py; do
+  case $src in lib/_sage_lazy_fixture.py) continue ;; esac  # (a test's module: not in the package)
+  pairs+=("$src:$DEST/_sagelib/${src#lib/}")
+done
+for f in $SHARED; do pairs+=("lib/$f:$DEST/_sagelib/$f"); done
+for f in _farey.py nf.py poly.py linalg.py preparse.py records.py progress.py _estimates.py; do pairs+=("lib/sagebrush/$f:$DEST/$f"); done
 # (and Sage mode's packages, packages/<name>/py/*.py, which lib/ no longer
 # has: scripts/packages.mjs; the CPython package keeps them as before)
-for f in packages/cremona-small/py/*.py; do pairs="$pairs $f:$DEST/_sagelib/${f##*/}"; done
+for f in packages/cremona-small/py/*.py; do pairs+=("$f:$DEST/_sagelib/${f##*/}"); done
 # (and the workspace verbs' schema, for sagebrush-mcp's workspace tools:
 # web/workspace/schema.json, written by web/workspace/verbs.ts)
-[ -f web/workspace/schema.json ] && pairs="$pairs web/workspace/schema.json:$DEST/workspace_schema.json"
+[ -f web/workspace/schema.json ] && pairs+=("web/workspace/schema.json:$DEST/workspace_schema.json")
+for pair in "${pairs[@]}"; do
+  case $pair in *:*:*) echo "a file name with a colon can't be synced: $pair" >&2; exit 1 ;; esac
+done
 bad=0
-for pair in $pairs; do
+# (a copy whose source is gone, deleted or renamed: reported by --check, else removed, but only when it is exactly the
+# file git has at HEAD, so nothing is lost.  _sbraster.py is the package's own file, not a copy)
+for dst in "$DEST"/_sagelib/*.py; do
+  [ -e "$dst" ] || [ -L "$dst" ] || continue
+  [ "${dst##*/}" = _sbraster.py ] && continue
+  for pair in "${pairs[@]}"; do [ "${pair#*:}" = "$dst" ] && continue 2; done
+  if [ "$1" = "--check" ]; then
+    echo "no source: $dst (run scripts/sync-python-package.sh)"; bad=1
+  elif git cat-file -e "HEAD:./$dst" 2>/dev/null && git show "HEAD:./$dst" | cmp -s - "$dst"; then
+    echo "removed, its source is gone: $dst"; rm "$dst"
+  else
+    echo "left alone, no source and not as committed: $dst"
+  fi
+done
+for pair in "${pairs[@]}"; do
   src=${pair%%:*}; dst=${pair#*:}
   if [ "$1" = "--check" ]; then
     cmp -s "$src" "$dst" || { echo "out of date: $dst (run scripts/sync-python-package.sh)"; bad=1; }
