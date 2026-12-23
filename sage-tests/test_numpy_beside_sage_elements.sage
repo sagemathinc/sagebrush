@@ -7,7 +7,7 @@ import numpy as np, operator as o
 def T(n, f):
     try:
         v = f()
-        print(n, '=>', type(v).__name__ if isinstance(v, (np.ndarray, np.generic, bool)) else '', *((v.dtype, v.shape) if isinstance(v, np.ndarray) else ()), str(v).replace("\n", " ")[:90])
+        print(n, '=>', type(v).__name__ if isinstance(v, (np.ndarray, np.generic, bool)) else '', *((v.dtype, v.shape) if isinstance(v, np.ndarray) else ()), str(v).replace("\n", " ")[:90].rstrip())
     except Exception as e: print(n, '=>', type(e).__name__)
 A = {"ints": np.array([int(2), int(3)]), "0-d": np.array(int(2)), "floats": np.array([1.5r, 2.5r]), "complex": np.array([1jr, 2r]), "matrix": np.array([[int(1), int(2)], [int(3), int(4)]])}
 w = GF(4, 'w').gen()
