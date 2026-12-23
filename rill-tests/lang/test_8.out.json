@@ -43,6 +43,18 @@
    "stdout": "[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"notSubsettableError\" \"error\"               \"condition\"          \n[1] \"object of type 'closure' is not subsettable\"\n"
   },
   {
+   "id": "lang-function-subset",
+   "status": 1,
+   "stderr": "Error in f[print(\"i\")] : object of type 'closure' is not subsettable\nExecution halted\n",
+   "stdout": "[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'builtin' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'special' is not subsettable\"\n[1] \"object of type 'builtin' is not subsettable\"\n[1] \"object of type 'closure' is not subsettable\"\n[1] \"object of type 'special' is not subsettable\"\n[1] \"i\"\n"
+  },
+  {
+   "id": "lang-function-subset-uncaught",
+   "status": 1,
+   "stderr": "Error in df$height : object of type 'closure' is not subsettable\nExecution halted\n",
+   "stdout": ""
+  },
+  {
    "id": "lang-stop-texts",
    "status": 0,
    "stderr": "",

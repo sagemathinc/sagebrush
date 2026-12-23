@@ -4,7 +4,7 @@ empty arguments (args.py), and the text of an "unused argument" error."""
 from .args import Closure, match
 from .eval import (EMPTY_DOT, PRIMITIVES_WITH_CLOSURE_MATCHING, _T_F_DISTRIBUTIONS, Callback, EnvFrame, NotSupported,
                    RError, ValuesCall, _AliasCall, _condition, _dot_index, _Exits, _Literal, _Promise)
-from .values import MISSING, NULL, HiddenCall, Lang, RList, RVector, ShownCall, Sym, lgl, sym
+from .values import MISSING, NULL, HiddenCall, Lang, RClosure, RList, RVector, ShownCall, Sym, lgl, sym
 
 # (the builtins a named empty first argument may be replaced in, setNames(object = , 1:2, "a"): none dispatches on it or
 # counts its arguments, R 4.5.3: rill-tests/closures/test_6.R)
@@ -306,9 +306,11 @@ def unbound(sess, var):
     return err
 
 
-# (typeof(), R 4.5.3, of the builtins that aren't what Session._r_closure() says)
-_TYPES = dict.fromkeys("log rep round signif Exec Tailcall quote".split(), "special") | {"interactive": "builtin"} | \
-    dict.fromkeys("bzfile fifo gzcon gzfile pipe stop unz url xzfile zstdfile".split(), "closure")
+# (typeof(), R 4.5.3, of the builtins that aren't what Session._r_closure() says: all 488 compared)
+_TYPES = dict.fromkeys("log rep round signif Exec Tailcall quote substitute expression call [ [[ $ [<- [[<- $<-".split(), "special") | \
+    {"interactive": "builtin"} | dict.fromkeys(
+        "bzfile fifo gzcon gzfile pipe stop unz url xzfile zstdfile alist colnames<- rownames<- row.names<- sink setwd dir.create "
+        "file.rename help ? example demo help.start help.search".split(), "closure")
 
 
 def locked(sess, err, call, var, getter):
@@ -320,8 +322,16 @@ def locked(sess, err, call, var, getter):
         return RError("names() applied to a non-vector", call)
     if getter not in ("[", "[[", "$") or not (var[0].isalpha() or var[0] == "."):
         return NotSupported("%s<- of a function" % getter)
-    kind = _TYPES.get(var) or ("closure" if sess._r_closure(var) else "builtin")
-    return RError("object of type '%s' is not subsettable" % kind, call)
+    return RError("object of type '%s' is not subsettable" % _type(sess, var), call)
+
+
+def _type(sess, name):
+    return _TYPES.get(name) or ("closure" if sess._r_closure(name) else "builtin")
+
+
+def not_subsettable(sess, f, call):
+    """The error of f[i], f[[i]] or f$a for a function f (R 4.5.3, rill-tests/lang/test_8.R)."""
+    return RError("object of type '%s' is not subsettable" % (f.type if isinstance(f, RClosure) else _type(sess, f.name)), call)
 
 
 def closure_special(sess, name, call, konts):

@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -106,6 +106,9 @@ def names_(sess, call, args):
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     from .frames import index_df, is_df
+    if isinstance(args[0][1], (RClosure, RBuiltin)):
+        from .callfns import not_subsettable
+        raise not_subsettable(sess, args[0][1], call)
     if isinstance(args[0][1], REnv):
         raise RError("object of type 'environment' is not subsettable", call)
     if is_df(args[0][1]):
@@ -475,6 +478,9 @@ def dollar(sess, call, args):
         return NULL
     if isinstance(x, RVector):
         raise RError("$ operator is invalid for atomic vectors", call)
+    if isinstance(x, (RClosure, RBuiltin)):
+        from .callfns import not_subsettable
+        raise not_subsettable(sess, x, call)
     if isinstance(x, REnv):
         f = call.args[1][1]
         name = getattr(f, "name", None) or (f.data[0] if isinstance(f, RVector) and f.type == "character" and len(f.data) == 1 else None)

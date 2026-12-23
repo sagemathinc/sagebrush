@@ -20,6 +20,12 @@ v <- formals(function(a = 1, b = 2) 1); v[["a"]] <- 3; is.pairlist(v); v$b <- 4;
 f <- function() 1; k <- function(x) tryCatch(x, error = function(e) class(e))
 k(f[1]); k(f[[1]]); k(f$a); k(quote(x)[1]); k(quote(x)[[1]]); k(new.env()[1])
 tryCatch(f[1], notSubsettableError = function(e) conditionMessage(e))
+#-- lang-function-subset
+k <- function(x) tryCatch(x, error = function(e) conditionMessage(e))
+f <- function() 1; k(f[1]); k(f[["a"]]); k(f$a); k(f[1, 2]); k(sum[1]); k(mean$a); k(rep[1]); k(c[[1]]); k(data$a); k(`[`[1])
+f[print("i")]
+#-- lang-function-subset-uncaught
+df$height
 #-- lang-stop-texts
 k <- function(x) tryCatch(x, error = function(e) class(e))
 k(stop("subscript out of bounds")); k(stop("object of type 'closure' is not subsettable")); k(stop("there is no package called x"))
