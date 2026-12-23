@@ -960,8 +960,10 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
+    if isinstance(copy, str):
+        raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
     if not copy:
-        return _np.asarray(a, dtype, copy, order)
+        return _np.asarray(a, dtype, None if copy is None else False, order)
     if isinstance(a, ndarray) and a.ndim > 1:
         o = "K" if order is None else _array_order(order)
         # A chooses a contiguous layout for a plain copy. A cast keeps
@@ -1373,12 +1375,14 @@ def arange(start, stop=None, step=None, dtype=None, *, like=None):
     return _np.arange(start, stop, step, dtype)
 
 
-def _linspace_wide(start, stop):
-    # (a Python int endpoint past both int64 and uint64 is an object array to NumPy, which its float64 subtract
-    # refuses, stop being that ufunc's input 0)
+def _linspace_wide(start, stop, dt):
+    # With only Python numbers a wide int is an object array that subtract
+    # refuses. A NumPy scalar or array supplies a dtype for its weak partner.
+    if isinstance(start, (ndarray, generic)) or isinstance(stop, (ndarray, generic)):
+        return
     for i, x in enumerate((stop, start)):
         if isinstance(x, int) and not -2 ** 63 <= x < 2 ** 64:
-            raise _UFuncTypeError("Cannot cast ufunc 'subtract' input %d from dtype('O') to dtype('float64') with casting rule 'same_kind'" % i)
+            raise _UFuncTypeError("Cannot cast ufunc 'subtract' input %d from dtype('O') to dtype('%s') with casting rule 'same_kind'" % (i, dt))
 
 
 def _linspace_step(start, stop, div, step):
@@ -1405,84 +1409,120 @@ def _linspace_kind(x):
     return None
 
 
+def _inexact_linspace(start, stop, num, endpoint, dt):
+    """Spacing and np.r_ in the endpoints' own inexact dtype.
+    NumPy 2.5.1, numpy/_core/function_base.py (BSD-3-Clause)."""
+    s, e = asarray(start, dtype=dt), asarray(stop, dtype=dt)
+    delta = e - s
+    y = arange(num, dtype=dt).reshape((num,) + (1,) * delta.ndim)
+    div = num - 1 if endpoint else num
+    if div > 0:
+        step = delta / div
+        if step.ndim == 0:
+            step = step[()]
+        # Divide before multiplying if a step underflows.
+        y = (y / div) * delta if any(step == 0) else y * step
+    else:
+        step = nan
+        y = y * delta
+    y = y + s
+    if endpoint and num > 1:
+        y[-1] = e
+    return y, step, div
+
+
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
-    # (num's __index__ called once, as NumPy's: the index passed on; a num that has none, a float, to the runtime's
-    # refusal)
+    # Validate num before converting either endpoint.
     try:
         n = _operator.index(num)
     except TypeError:
-        n = num
-    # (the endpoints' range checked before the samples are made, after a valid num, as NumPy's subtract follows its
-    # num check)
-    if isinstance(n, (int, integer)) and int(n) >= 0:
-        _linspace_wide(start, stop)
-        # (NumPy moves the axis before it casts to dtype, so an out-of-bounds axis is its AxisError whatever the dtype,
-        # but after num's checks and the endpoints' subtract; a Python number's ndim 0 without making it an array, so
-        # an endpoint past 2**53 is no refusal of the runtime's here)
-        if axis != 0:
-            nd = lambda x: 0 if isinstance(x, (int, float, complex)) else ndim(x)
-            _normalize_axis_tuple(axis, 1 + _builtins.max(nd(start), nd(stop)), "destination")
-    a, step, div = _np.linspace(start, stop, n, endpoint, dtype, True)
-    _linspace_wide(start, stop)
-    # (as NumPy's: its samples are a view of the buffer it computes in, result_type(start, stop, float(num)), when
-    # there is a step (num - 1 with the endpoint, else num, above 0) or the axis is moved; a dtype other than that one
-    # is a cast, and the result its own)
-    # (num taken through its index, as NumPy's: an __index__ object, or an unsigned 0 without wrapping round; endpoints
-    # other than numbers, a Fraction or a Decimal, are computed in object, so any dtype given is a cast)
+        # The runtime spells a refused NumPy scalar's type with its module.
+        if isinstance(num, generic):
+            return _np.linspace(start, stop, num, endpoint, dtype)
+        raise
+    if n < 0:
+        raise ValueError("Number of samples, %d, must be non-negative." % n)
+    # Convert array-like endpoints once, before reading their rank or
+    # inferring the computation dtype. Python numbers stay weak scalars.
+    if isinstance(start, (list, tuple, range)) or (_linspace_kind(start) is None and hasattr(start, "__array__")):
+        start = asarray(start)
+    if isinstance(stop, (list, tuple, range)) or (_linspace_kind(stop) is None and hasattr(stop, "__array__")):
+        stop = asarray(stop)
     s, t = _linspace_kind(start), _linspace_kind(stop)
-    computed = result_type(s, t, float(n)) if s is not None and t is not None else _dtype_of(object)
-    # (div, the runtime's num - 1 or num, so endpoint is read no more than NumPy reads it)
-    view = (div > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == computed)
+    computed = result_type(s, t, 0.0) if s is not None and t is not None else _dtype_of(object)
+    # Invalid dtype specifications fail now. For a valid dtype that we
+    # cannot cast to, defer the refusal until after subtract and moveaxis.
+    unsupported = None
+    if dtype is not None:
+        try:
+            dtype = _dtype_of(dtype)
+        except NotImplementedError as exc:
+            unsupported = exc
+    _linspace_wide(start, stop, computed)
+    # Array subtraction (including its broadcasting errors) precedes the
+    # axis move. The scalar runtime casts directly, so check its axis first.
+    arrays = _builtins.any(isinstance(x, ndarray) and x.ndim for x in (start, stop))
+    array_math = computed.kind in "fc" and (computed != float64 or arrays)
+    if array_math:
+        a, step, div = _inexact_linspace(start, stop, n, endpoint, computed)
+    else:
+        if axis != 0:
+            _normalize_axis_tuple(axis, 1, "destination")
+        if unsupported is not None:
+            raise unsupported
+        a, step, div = _np.linspace(start, stop, n, endpoint, dtype, True)
+    # Both paths return the divisor so deciding ownership never reads endpoint again.
+    view = (div > 0 or axis != 0) and (dtype is None or dtype == computed)
     # (an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move that leaves the
     # layout as it was, the samples' own axis by another name, keeps an array that is not a view its own)
     if axis != 0:
         moved = moveaxis(a, 0, axis)
         if view or moved.shape != a.shape or moved.strides != a.strides:
             a = moved
-    elif view:
+    elif view and a.ndim == 1:
+        # Array endpoints multiply out of place and already own the result.
         a = a.view()
-    # (retstep read once, after the samples, as NumPy reads it)
+    if unsupported is not None:
+        raise unsupported
+    if array_math and dtype is not None and computed != dtype:
+        if dtype.kind in "iu":
+            if computed.kind == "c":
+                raise TypeError("ufunc 'floor' not supported for the input types, and the inputs could not be safely "
+                                "coerced to any supported types according to the casting rule ''safe''")
+            a = floor(a)
+        a = a.astype(dtype)
     if retstep:
-        # (for div <= 0 NumPy's Python nan)
-        return a, (nan if div <= 0 else _linspace_step(start, stop, div, step))
+        if not array_math:
+            step = nan if div <= 0 else _linspace_step(start, stop, div, step)
+        return a, step
     return a
 
 
 def logspace(start, stop, num=50, endpoint=True, base=10.0, dtype=None, axis=0):
-    # (as NumPy's: power(base, y) in its own result type, cast only for a given dtype (a falsy one such as '' is no
-    # default: refused as NumPy refuses it))
-    y = linspace(start, stop, num, endpoint)
+    # NumPy 2.5.1, numpy/_core/function_base.py (BSD-3-Clause).
+    # An array base participates in broadcasting and has a singleton
+    # dimension at the sample axis, even if its length equals num.
+    if not isinstance(base, (_builtins.float, _builtins.int)) and ndim(base):
+        base = asarray(base)
+        start, stop = asarray(start), asarray(stop)
+        rank = len(broadcast_shapes(start.shape, stop.shape, base.shape))
+        base = expand_dims(array(base, copy=False, ndmin=rank), axis)
+        y = linspace(start, stop, num, endpoint)
+        y = y.reshape((y.shape[0],) + (1,) * (rank + 1 - y.ndim) + y.shape[1:])
+        if axis != 0:
+            y = moveaxis(y, 0, axis)
+    else:
+        y = linspace(start, stop, num, endpoint, axis=axis)
     b = asarray(base)
-    if _arange_object(base) or (b.dtype == object and b.ndim == 0):
-        # (an object base, such as None: NumPy's object power loop, base ** each sample as a Python float, an empty
-        # object array over no samples)
-        r = empty(y.shape, object)
+    if b.ndim == 0 and (b.dtype == object or _arange_object(base)):
+        # Object power uses Python scalars, including complex exponents.
+        out = empty(y.shape, object)
         base = base if _arange_object(base) else b.item()
-        for i, v in enumerate(y.tolist()):
-            r[i] = base ** v
+        for i, v in enumerate(y.ravel().tolist()):
+            out.flat[i] = base ** v
     else:
-        r = power(base, y)
-    return r if dtype is None else r.astype(dtype)
-
-
-def _linspace_in(start, stop, num, endpoint, dt):
-    # (NumPy's linspace arithmetic in the inexact dtype dt, for arrays start and stop of it: step = delta / div,
-    # arange(num) * step + start, or / div * delta when the step underflows, * delta when div <= 0; the end point set)
-    div = (num - 1) if endpoint else num
-    delta = subtract(stop, start, dtype=dt)
-    y = arange(0, num, dtype=dt).reshape((-1,) + (1,) * delta.ndim)
-    if div > 0:
-        step = delta / div
-        if (step == 0).any():
-            y = y / div * delta
-        else:
-            y = y * step
-    else:
-        y = y * delta
-    y = y + start
-    if endpoint and num > 1:
-        y[-1, ...] = stop
-    return y
+        out = _np._logspace_power(base, y) if y.dtype.kind == "c" else power(base, y)
+    return out if dtype is None else out.astype(dtype, copy=False)
 
 
 def _over_status(label):
@@ -1505,10 +1545,16 @@ def _over_status(label):
         warnings.warn(msg, RuntimeWarning, stacklevel=3)
 
 
+def _spacing_overflow(x, result):
+    # isinf works on the real components, including either part of a complex value.
+    inf = (isinf(result.real) | isinf(result.imag)) if result.dtype.kind == "c" else isinf(result)
+    return (inf & isfinite(x)).any()
+
+
 def _cast_inexact(x, dt):
     # (x cast to the inexact dtype dt, a finite value that overflows to inf signalled as NumPy's cast signals it)
     r = x.astype(dt)
-    if x.dtype.kind in "iufc" and (isinf(r) & isfinite(x)).any():
+    if x.dtype.kind in "iufc" and _spacing_overflow(x, r):
         _over_status("cast")
     return r
 
@@ -1526,29 +1572,50 @@ def geomspace(start, stop, num=50, endpoint=True, dtype=None, axis=0):
     # (a complex type for real endpoints of one sign: the samples are real, computed in the real type of the same
     # precision and cast, so np.geomspace(1, 100, 3, dtype=complex) is [1+0j, 10+0j, 100+0j])
     if dt.kind == "c" and start.dtype.kind != "c" and stop.dtype.kind != "c" and (sign(start) == sign(stop)).all():
-        return geomspace(start, stop, num, endpoint, float32 if dt == complex64 else float64, axis).astype(dtype)
+        real = geomspace(start, stop, num, endpoint, float32 if dt == complex64 else float64)
+        result = real.astype(dt)
+        if axis != 0:
+            result = moveaxis(result, 0, axis)
+        return result if dtype == dt else _cast_inexact(result, dtype)
     start = _cast_inexact(start, dt)
     stop = _cast_inexact(stop, dt)
-    # (a complex sign z / |z|, as NumPy 2's)
-    out_sign = start / absolute(start) if dt.kind == "c" else sign(start)
-    start = start / out_sign
-    stop = stop / out_sign
+    if dt.kind == "c":
+        # The two real divisions of complex sign preserve signed zero.
+        phase, magnitude = empty_like(start), absolute(start)
+        phase.real[...] = start.real / magnitude
+        phase.imag[...] = start.imag / magnitude
+    else:
+        phase = sign(start)
+    start, stop = start / phase, stop / phase
+    if dt.kind == "c":
+        def log_endpoint(z):
+            # Near 1, compute log of a real magnitude with the single
+            # precision product (x - 1) * (x + 1) in log1p.
+            if dt == _dtype_of(complex64) and z.ndim == 0 and z.imag == 0 and 1 < z.real < 2:
+                x = z.real
+                return complex64(log1p((x - 1) * (x + 1)) * 0.5) * _math.log10(_math.e)
+            return log(z) * _math.log10(_math.e)
+        lo, hi = log_endpoint(start), log_endpoint(stop)
+    else:
+        lo, hi = log10(start), log10(stop)
     num = _operator.index(num)
     if num < 0:
         raise ValueError(f"Number of samples, {num}, must be non-negative.")
-    y = _linspace_in(log10(start), log10(stop), num, endpoint, dt)
-    result = power(10.0, y).astype(dt)
-    if (isinf(result) & isfinite(y)).any():
+    y = _inexact_linspace(lo, hi, num, endpoint, dt)[0]
+    result = (_np._logspace_power(10.0, y) if dt.kind == "c" else power(10.0, y)).astype(dt)
+    if _spacing_overflow(y, result):
         _over_status("power")
     if num > 0:
         result[0] = start
         if num > 1 and endpoint:
             result[-1] = stop
-    result = result * out_sign
+    result = _np._geomspace_rotate(result, phase) if dt.kind == "c" else result * phase
     if axis != 0:
         result = moveaxis(result, 0, axis)
     # (the final cast to a narrower inexact dtype signals its overflow, as np.geomspace(1, 1e40, 3, dtype=np.float32)
     # does: dt is float64 there)
+    if dtype == dt:
+        return result
     return _cast_inexact(result, dtype) if dtype.kind in "fc" else result.astype(dtype)
 
 
@@ -3477,6 +3544,11 @@ def around(a, decimals=0, out=None):
 
 
 def _round_float(a, decimals):
+    if a.dtype.kind == "c":
+        result = empty_like(a)
+        result.real[...] = _round_float(a.real, decimals)
+        result.imag[...] = _round_float(a.imag, decimals)
+        return result
     if decimals == 0:
         return rint(a)
     f = _round_scale(abs(decimals))
@@ -3564,10 +3636,15 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
         raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
     # (strings refused: NumPy has no clip loop for them, even with no bounds)
     r = _np.numeric(a)
-    if a_min is not None:
-        r = maximum(r, a_min)
-    if a_max is not None:
-        r = minimum(r, a_max)
+    # Two-sided float clip keeps the input on equality (including its zero sign).
+    # Real maximum/minimum take the second operand on ties, also for one-sided clip.
+    if a_min is not None and a_max is not None and r.dtype.kind == "f":
+        r = minimum(a_max, maximum(a_min, r))
+    else:
+        if a_min is not None:
+            r = maximum(r, a_min)
+        if a_max is not None:
+            r = minimum(r, a_max)
     # (NumPy's clip with one bound is maximum or minimum, and its warning and refusal name that ufunc)
     name = "clip" if a_min is not None and a_max is not None else "maximum" if a_min is not None else "minimum"
     # (out= takes the result's dtype only under the casting rule, as NumPy's clip ufunc's output; min and max don't warn)
@@ -5532,37 +5609,20 @@ concat = concatenate
 
 
 def _r_linspace(start, stop, num):
-    """np.r_'s num points from start to stop inclusive, computed as NumPy 2.5.1's linspace computes them, in the
-    endpoints' own float dtype (result_type(start, stop, float)): delta = stop - start, the points
-    arange(num) * (delta / (num - 1)) + start, the last one stop (float32 endpoints: float32 arithmetic throughout,
-    so the points and an overflow, [nan, inf, stop], are NumPy's).  Ported from NumPy 2.5.1
-    (numpy/_core/function_base.py, linspace), BSD 3-Clause."""
     if stop is None:
-        raise TypeError(f"unsupported operand type(s) for -: 'NoneType' and '{type(start).__name__}'")
+        # Subtraction with None operates on Python objects. An empty
+        # endpoint has no element to subtract and keeps the sample axis.
+        a = asarray(start)
+        if not a.size:
+            return empty((num,) + a.shape, dtype=object)
+        raise TypeError(f"unsupported operand type(s) for -: 'NoneType' and '{type(a.item(0)).__name__}'")
     if isinstance(start, (list, tuple, range)):
         start = asarray(start)
     if isinstance(stop, (list, tuple, range)):
         stop = asarray(stop)
     dt = result_type(start, stop, float(num))
-    s = asarray(start, dtype=dt)
-    e = asarray(stop, dtype=dt)
     with errstate(over="ignore", invalid="ignore"):
-        delta = e - s
-        y = arange(0, num, dtype=dt).reshape((num,) + (1,) * ndim(delta))
-        div = num - 1
-        if div > 0:
-            step = delta / div
-            if any(step == 0):
-                y = y / div
-                y = y * delta
-            else:
-                y = y * step
-        else:
-            y = y * delta
-        y = y + s
-    if num > 1:
-        y[-1] = e
-    return y
+        return _inexact_linspace(start, stop, num, True, dt)[0]
 
 
 def _index_join(arrays, axis):
@@ -6615,8 +6675,8 @@ def argwhere(a):
 
 
 def _stable(kind, stable):
-    # (a stable sort asked for: only an object array's default sort differs from it, NumPy's introsort)
-    return bool(stable) or kind in ("stable", "mergesort")
+    # NumPy selects the sort by the first letter, case-insensitively, for both str and bytes.
+    return bool(stable) or (isinstance(kind, (str, bytes)) and kind[:1].lower() in ("s", "m", b"s", b"m"))
 
 
 def sort(a, axis=-1, kind=None, order=None, *, stable=None):
@@ -6758,7 +6818,7 @@ def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
     rows = a.reshape(n, m)
     order = arange(n)
     for j in range(rows.shape[1] - 1, -1, -1):
-        order = order[argsort(rows[order, j])]
+        order = order[argsort(rows[order, j], kind="stable")]
     s = rows[order]
     flags = concatenate([ones(_builtins.min(n, 1), bool_), (s[1:] != s[:-1]).any(axis=1)]) if n else zeros(0, bool_)
     # (through the flat rows, as NumPy's: an empty result has reshape's strides, np.unique(np.empty((0, 3)), axis=0)'s
@@ -6792,9 +6852,12 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
             and (equal_nan or asarray(ar).dtype.kind != "f"):
         return _np.unique1d(ar)
     a = asarray(ar).ravel()
-    # (as NumPy's: a stable sort when the first indices are asked for, its default sort otherwise)
-    order = argsort(a, kind="stable" if return_index else None)
-    s = a[order]
+    # Counts alone and equal_nan=False need only sorted values. On floats the
+    # value sort and argsort can leave different signs on the first zero.
+    s = _np.unique_float_sort(a) if a.dtype.kind == "f" and not (return_index or return_inverse) else None
+    if s is None:
+        order = argsort(a, kind="stable" if return_index else None)
+        s = a[order]
     if s.size == 0:
         flags = zeros(0, bool_)
     else:
@@ -9222,7 +9285,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
     numbers and booleans, either byte order, C or Fortran order; and arrays
     of strings ('<Un'), read only."""
     if isinstance(file, (bytes, bytearray)):
-        data = bytes(file)
+        data = bytes(memoryview(file))
     elif hasattr(file, "read"):
         data = file.read()
     else:
