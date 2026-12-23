@@ -1542,7 +1542,7 @@ def _to_real(R, x, base=10):
             # (Sage's AA(0) rounded up is -0, so 1/it is -infinity: audit B1876; QQ(0) stays +0)
             return -_to_real(R, 0)
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
-    if hasattr(x, "_rational_"):
+    if type(x).__name__ in ("NumberFieldElement", "_RelativeElement"):
         # (a rational element of a number field is that rational: its float gave 1/3 to 53 bits)
         return _to_real(R, _F(x._rational_()))
     try:

@@ -187,3 +187,8 @@ for nm, F in (("K", K1), ("C5", Cy), ("L", L1)):
     q("in 100 bits " + nm, lambda: (R1(F(1/3)), C1(F(1/3)), C1(1, F(1/3)), R1(F(10^20 + 1)), vector(R1, [F(1/3), 1]), matrix(R1, [[F(1/3), 1]]), R1["t"]([F(1/3), 1]), RealField(30)(F(1/3))))
     q("equal " + nm, lambda: [(P(1/3) == F(1/3), F(1/3) == P(1/3), P(1/3) != F(1/3), P(1/7) == F(1/3), F(3) == P(3), P(3) == F(3)) for P in (R1, C1, RR, CC, RDF, CDF)])
 q("arithmetic", lambda: (vector(R1, [1, 2])/K1(3), K1(1/3)*vector(C1, [1, 2]), matrix(R1, [[1, 2]])*K1(1/3), R1(1/7) - K1(1/3), K1(1/3)/R1(7), R1(2)^K1(1/3), K1(1/3) < R1(1/3 + 2^-90)))
+# (only a number field's elements are read as rationals: a p-adic number has no map to the reals)
+q("p-adic", lambda: RealField(100)(Qp(5)(1/3)))
+q("p-adic, complex", lambda: ComplexField(100)(Qp(5)(1/3)))
+q("p-adic, a part", lambda: ComplexField(100)(1, Qp(5)(1/3)))
+q("p-adic, equal", lambda: (RealField(100)(3) == Zmod(7)(3), RealField(100)(3) == K1(3)))
