@@ -204,6 +204,11 @@ try {
   check(r.code === 0 && r.stdout === "name? got ann\n'rest\\n'\nEOF EOF when reading a line\n", `stdin: input() reads a line, not echoed; sys.stdin the rest; then EOF (${JSON.stringify(r.stdout)})`);
   r = await cmd(py({ kind: "stdin" }, [""]), { stdin: "print(6*7)\n" });
   check(r.code === 0 && r.stdout === "42\n", "a program on stdin runs");
+  await ev(`put("/w/latin.py", "# coding: latin-1\\nprint(ascii('\\u00e9'))\\n")`);
+  r = await cmd(py({ kind: "file", path: "/w/latin.py", shown: "/w/latin.py", typed: "latin.py" }, ["latin.py"], "/w"));
+  check(r.code === 0 && r.stdout === "'\\xc3\\xa9'\n", `FILE is read in the codec its coding declaration names (${JSON.stringify(r.stdout)})`);
+  r = await cmd(py({ kind: "stdin" }, [""]), { stdin: "# coding: nope\nprint(1)\n" });
+  check(r.code === 1 && r.stdout === "" && /SyntaxError: unknown encoding: nope/.test(r.stderr), `a program declaring an unknown encoding: a SyntaxError (${JSON.stringify(r.stderr)})`);
 
   // ---- Stop while the program waits on the page
   r = await cmd(py({ kind: "code", code: "open('/w/in.txt').read()" }, ["-c"]), { hold: ["open"], stopAfterMs: 500 });

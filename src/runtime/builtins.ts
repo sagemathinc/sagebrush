@@ -11,7 +11,9 @@ import { takeCtrlC } from "./interrupt";
 import { repr, reprValue, asciiValue, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 import { documentBuiltin } from "./builtin-docs";
-import { cpCount } from "./strpos";
+import { cpCount, refuseMerge } from "./strpos";
+import { ssizeArg } from "./argconv";
+import { decodeBytes, encodeStr, joinBytes } from "./unicodecs";
 
 const isInt = Number.isInteger;
 
@@ -24,23 +26,45 @@ export function setStreamClock(now: () => number): void {
   streamNow = now;
 }
 
+// A stream's own encoding, when PYTHONIOENCODING gives it one (src/runtime/stdio-encoding.ts)
+export interface StreamCodec {
+  encoding: string;
+  errors: string;
+  encode(s: string): Uint8Array;
+  decode(b: Uint8Array, final: boolean): string;
+}
+
 export class StdStream {
-  buf: string[] = [];
+  // (null: UTF-8, as every host's streams are)
+  codec: StreamCodec | null = null;
+  buf: (string | Uint8Array)[] = [];
   size = 0;
   // (when it was last flushed: a write more than 100 ms later goes out at once, as the Jupyter kernel's output does,
   // so a long run shows what it prints as it goes)
   last = 0;
   constructor(public fd: number, public name: string) {}
   write(s: string) {
-    this.buf.push(s);
-    this.size += s.length;
+    const data = this.codec === null ? s : this.codec.encode(s);
+    this.buf.push(data);
+    this.size += data.length;
     if (this.size > 1 << 16 || this.fd === 2 || streamNow() - this.last > 100) this.flush();
+  }
+  // A value shown at the prompt: what the stream's encoding doesn't have is escaped, as CPython's sys.displayhook does
+  // (print() raises)
+  show(s: string) {
+    try {
+      this.write(s);
+    } catch (e) {
+      if (this.codec === null || !isinstance(e, T.UnicodeEncodeError)) throw e;
+      const b = encodeStr(s, this.codec.encoding, "backslashreplace");
+      this.write(decodeBytes(b.a.subarray(0, b.n), this.codec.encoding));
+    }
   }
   flush() {
     this.last = streamNow();
     if (this.fd === 2) stdout.flush();
     if (this.buf.length) {
-      const data = this.buf.join("");
+      const data = this.codec === null ? this.buf.join("") : joinBytes(this.buf as Uint8Array[]);
       this.buf = [];
       this.size = 0;
       writeAll(this.fd, data);
@@ -66,9 +90,10 @@ Ty.method(streamType, "write", (s: StdStream, x: any) => {
 Ty.method(streamType, "flush", (s: StdStream) => (s.flush(), null));
 Ty.getset(streamType, "name", (s) => s.name);
 Ty.method(streamType, "isatty", () => false);
-Ty.method(streamType, "__repr__", (s: StdStream) => `<_io.TextIOWrapper name='${s.name}' mode='${s.fd === 0 ? "r" : "w"}' encoding='utf-8'>`);
+Ty.method(streamType, "__repr__", (s: StdStream) => `<_io.TextIOWrapper name='${s.name}' mode='${s.fd === 0 ? "r" : "w"}' encoding='${s.codec?.encoding ?? "utf-8"}'>`);
 Ty.method(streamType, "fileno", (s: StdStream) => s.fd);
-Ty.getset(streamType, "encoding", () => "utf-8");
+Ty.getset(streamType, "encoding", (s: StdStream) => s.codec?.encoding ?? "utf-8");
+Ty.getset(streamType, "errors", (s: StdStream) => s.codec?.errors ?? (s.fd === 2 ? "backslashreplace" : "strict"));
 Ty.getset(streamType, "closed", () => false);
 // All of data to fd, however much each write takes: a descriptor may be a
 // non-blocking pipe (a parent's, or Node's own), whose write takes only what
@@ -80,14 +105,14 @@ Ty.getset(streamType, "closed", () => false);
 // write of the string, as before.  A writeSync that returns no count, such as
 // that shim in a page that has Node's process (an embedding), wrote it all.
 let writePause: Int32Array | undefined;
-export function writeAll(fd: number, s: string): void {
+export function writeAll(fd: number, s: string | Uint8Array): void {
   const g = globalThis as any;
   if (!(typeof g.process === "object" && g.process.versions?.node) || typeof SharedArrayBuffer !== "function" || (writeSync as any).webShim) {
-    writeSync(fd, s);
+    writeSync(fd, s as any);
     return;
   }
   const pause = (writePause ??= new Int32Array(new SharedArrayBuffer(4)));
-  const data = Buffer.from(s, "utf8");
+  const data = typeof s === "string" ? Buffer.from(s, "utf8") : s;
   for (let off = 0, wait = 1; off < data.length; ) {
     let n: unknown = 0;
     try {
@@ -107,12 +132,37 @@ export function writeAll(fd: number, s: string): void {
 }
 // stdin: read synchronously from fd 0.
 let stdinBuf = "", stdinEof = false;
+// (with an encoding of its own: bytes per character of the last chunk decoded, as CPython's TextIOWrapper keeps to
+// size the next chunk of a sized read, its b2cratio)
+let stdinRatio = 0;
+// (decoded text after what is buffered: a lone high surrogate then a lone low one would be one character, refused as
+// within one read)
+function stdinAppend(t: string): void {
+  const last = stdinBuf.length ? stdinBuf.charCodeAt(stdinBuf.length - 1) : 0, first = t.length ? t.charCodeAt(0) : 0;
+  if (last >= 0xd800 && last < 0xdc00 && first >= 0xdc00 && first < 0xe000) refuseMerge();
+  stdinBuf += t;
+}
 // (UTF-8 decoded as a stream: a character whose bytes two reads split is one character, not two U+FFFD; a leading
 // byte order mark kept, U+FEFF, as CPython's stdin keeps it)
 const stdinDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
-function stdinFill(): boolean {
-  if (stdinEof) return false;
-  const b = Buffer.alloc(65536);
+// (bytes that can't be decoded take the unfinished line before them too, as CPython's)
+function stdinDecode(codec: StreamCodec, b: Uint8Array, final: boolean): string {
+  try {
+    return codec.decode(b, final);
+  } catch (e) {
+    stdinBuf = "";
+    throw e;
+  }
+}
+function stdinFill(chunk = 8192): boolean {
+  if (stdinEof) {
+    // (bytes that end mid-character raise again at each read, as CPython's)
+    if (stdin.codec !== null) stdinAppend(stdinDecode(stdin.codec, new Uint8Array(0), true));
+    return false;
+  }
+  // (with an encoding of its own, a chunk at a time, 8192 bytes or what a sized read asks, as CPython's TextIOWrapper
+  // decodes them: an error's position is in the bytes decoded with it, and what a read returned before it stays)
+  const b = Buffer.alloc(stdin.codec === null ? 65536 : chunk);
   let n = 0;
   try {
     n = readSync(0, b, 0, b.length, null);
@@ -120,26 +170,82 @@ function stdinFill(): boolean {
     if (e.code === "EAGAIN") return true;
     n = 0;
   }
-  if (n === 0) {
-    stdinEof = true;
+  if (n === 0) stdinEof = true;
+  if (stdin.codec !== null) {
+    const t = stdinDecode(stdin.codec, new Uint8Array(b.buffer, b.byteOffset, n), n === 0), chars = cpCount(t);
+    stdinRatio = chars > 0 ? n / chars : 0;
+    stdinAppend(t);
+  } else if (n === 0) {
     stdinBuf += stdinDecoder.decode();
   } else stdinBuf += stdinDecoder.decode(new Uint8Array(b.buffer, b.byteOffset, n), { stream: true });
   return n > 0;
 }
+// (read() of a stdin with an encoding of its own: all that is left decoded at once, as CPython's read(); with a size,
+// a chunk at a time until there is that much, each chunk 8192 bytes or the bytes the characters still wanted take at
+// the last chunk's ratio, whichever is more, as CPython's)
+function stdinTake(codec: StreamCodec, size: number): string {
+  if (size >= 0) {
+    // (size counts characters: an astral one is two of the string's units; each chunk's counted once)
+    let have = cpCount(stdinBuf);
+    while (have < size) {
+      const before = stdinBuf.length;
+      const more = stdinFill(Math.max(8192, Math.floor(Math.max(stdinRatio, 1) * (size - have))));
+      have += cpCount(stdinBuf.slice(before));
+      if (!more) break;
+    }
+    let k = 0;
+    for (let i = 0; i < size && k < stdinBuf.length; i++) k += stdinBuf.codePointAt(k)! > 0xffff ? 2 : 1;
+    const r = stdinBuf.slice(0, k);
+    stdinBuf = stdinBuf.slice(k);
+    return r;
+  }
+  const all: Uint8Array[] = [], b = new Uint8Array(65536);
+  for (;;) {
+    let n = 0;
+    try {
+      n = readSync(0, b, 0, b.length, null);
+    } catch (e: any) {
+      if (e.code === "EAGAIN") continue;
+    }
+    if (n === 0) break;
+    all.push(b.slice(0, n));
+  }
+  stdinEof = true;
+  stdinAppend(codec.decode(joinBytes(all), true));
+  const r = stdinBuf;
+  stdinBuf = "";
+  return r;
+}
 export function stdinReadline(): string {
-  let i;
-  while ((i = stdinBuf.indexOf("\n")) < 0 && stdinFill());
-  i = stdinBuf.indexOf("\n");
+  // (each chunk searched once)
+  let i, from = 0;
+  while ((i = stdinBuf.indexOf("\n", from)) < 0) {
+    from = stdinBuf.length;
+    if (!stdinFill()) break;
+  }
+  i = stdinBuf.indexOf("\n", from);
   const line = i < 0 ? stdinBuf : stdinBuf.slice(0, i + 1);
   stdinBuf = stdinBuf.slice(line.length);
   return line;
 }
 export const stdin = new StdStream(0, "<stdin>");
 Ty.method(streamType, "readline", (s: StdStream, _n: any = -1) => (s.fd === 0 ? stdinReadline() : raise(T.OSError, "not readable")));
+// (the size as CPython's _Py_convert_optional_to_ssize_t takes it: None, or an int by __index__; else a TypeError, before
+// anything is read)
+function readSize(n: any): number {
+  if (n === null) return -1;
+  const int = typeof n === "number" ? isInt(n) : typeof n === "bigint" || typeof n === "boolean" || O.lookupSpecial(n, "__index__") !== undefined;
+  if (!int) {
+    raise(T.TypeError, `argument should be integer or None, not '${typeName(n)}'`);
+  }
+  return Number(ssizeArg(n));
+}
 Ty.method(streamType, "read", (s: StdStream, n: any = -1) => {
   if (s.fd !== 0) raise(T.OSError, "not readable");
+  const size = readSize(n);
+  if (stdin.codec !== null) return stdinTake(stdin.codec, size);
   while (stdinFill());
-  const k = n === null || Number(n) < 0 ? stdinBuf.length : Number(n);
+  const k = size < 0 ? stdinBuf.length : size;
   const r = stdinBuf.slice(0, k);
   stdinBuf = stdinBuf.slice(k);
   return r;
@@ -155,6 +261,20 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
   if (end === null) end = "\n";
   if (typeof sep !== "string") raise(T.TypeError, `sep must be None or a string, not ${typeName(sep)}`);
   if (typeof end !== "string") raise(T.TypeError, `end must be None or a string, not ${typeName(end)}`);
+  if (stdout.codec !== null) {
+    // (streams with an encoding of their own: each piece written separately, as CPython does, so what comes before a
+    // character the encoding doesn't have is written)
+    const to = file ?? (sysRef.m === null ? stdout : sysRef.m.stdout);
+    if (to instanceof StdStream) {
+      args.forEach((a, i) => {
+        if (i) to.write(sep);
+        to.write(typeof a === "string" ? a : str(a));
+      });
+      to.write(end);
+      if (O.truth(flush)) to.flush();
+      return null;
+    }
+  }
   let s = "";
   for (let i = 0; i < args.length; i++) {
     if (i) s += sep;
