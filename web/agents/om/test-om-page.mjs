@@ -230,13 +230,15 @@ try {
   ok("OM-switch-name", l3.length === l1.length + 1 && /^Switched to medium · [^(]*, which was given/.test(l3.at(-1)), "a model of another name: its name alone", l3);
 
   // ---- Stop while the open models' code is still being fetched (it never comes): the turn ends at once
+  // (asked for again, not taken from the browser's cache: a cached one isn't held back)
+  await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*open-models.js*" }] });
   await open("&ui=next", null);
   await say("before the code");
   const waited = await ev(`!document.querySelector('#stop').hidden`);
   await ev(`(document.querySelector('#stop').click(), true)`);
   ok("OM-stop-loading", waited && await until(`document.querySelector('#stop').hidden && /Interrupted/.test(document.getElementById('log').innerText)`, 2000).catch(() => false), "Stop before the open models' code has come: the turn ends at once", (await logText()).slice(-300));
-  await send("Fetch.disable");
+  await send("Fetch.disable"); await send("Network.setCacheDisabled", { cacheDisabled: false }); await send("Network.disable");
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
   const before3 = seen.length;
