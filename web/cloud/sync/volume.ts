@@ -5,8 +5,11 @@
 // at generation base + 1.  A stale base, or a commit that lost the race, is answered 409 with HEAD as it is.
 //
 // DEV only, behind CLOUD_VOLUMES (web/cloud/sync/cloud-route.ts).  Not here yet (A1's, later): the feed WebSocket and its
-// replay, locator objects and their compaction, the prune lease, purge, and billing beyond recording declared_bytes.
+// replay, locator objects and their compaction, the prune lease, the calls to sweep and
+// purge, and billing beyond recording declared_bytes.
 import { DurableObject } from "cloudflare:workers";
+import { deleteBatch, deleteVolume } from "./r2-delete.mjs";
+import { R2_AUTH, r2Config } from "./r2-auth.mjs";
 import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
 
 /** The account object's one method a commit calls (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
@@ -25,6 +28,16 @@ export const VOLUME = {
   indexMax: 1000,
   /** a key file's bytes at most (restic's are about 450) */
   keyMax: 16 * 1024,
+  /** the orphan sweep: a volume never committed to is swept only once it is this old... */
+  sweepAgeMs: 24 * 3600_000,
+  /** ...and no push to it started in this long (staging's lifecycle, §6) */
+  sweepPushMs: 48 * 3600_000,
+  /**
+   * a purge's wait beyond an upload URL's whole life.  R2 checks a URL when its PUT begins, so one begun at the last
+   * second lands as late as its sender is slow: this covers the largest object (64 MiB) at 150 kbit/s.  (Slower still,
+   * and staging's 2-day lifecycle rule removes it.)  The Worker's own PUT ends well within it (CLOUD.putMs)
+   */
+  settleMs: 3600_000,
   /** key ids listed at most */
   keysListMax: 100,
   /** a commit's packs at most: the packs this push adds (each checked staged or stored; the base's are not relisted) */
@@ -41,6 +54,7 @@ export interface R2Obj {
   key: string;
   etag: string;
   size: number;
+  uploaded: Date;
   checksums?: { sha256?: ArrayBuffer };
 }
 export interface R2Body extends R2Obj {
@@ -55,10 +69,15 @@ export interface CloudBucket {
   put(key: string, value: ReadableStream | ArrayBuffer | ArrayBufferView | string, o?: { sha256?: string; onlyIf?: Headers | { etagMatches?: string } }): Promise<R2Obj | null>;
   delete(keys: string | string[]): Promise<void>;
   list(o: { prefix: string; cursor?: string; limit?: number }): Promise<{ objects: R2Obj[]; truncated: boolean; cursor?: string }>;
+  delete(keys: string | string[]): Promise<void>;
 }
 export interface VolumeEnv extends SyncEnv {
   CLOUD_BUCKET?: CloudBucket;
   CLOUD_VOLUMES?: string;
+  SYNC_VOLUME?: Namespace<SyncVolume>;
+  R2_ACCOUNT_ID?: string;
+  R2_PARENT_ACCESS_KEY_ID?: string;
+  R2_PARENT_SECRET_ACCESS_KEY?: string;
 }
 
 type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string };
@@ -66,6 +85,10 @@ type CommitArgs = { owner: string; device: string; push_id: string; base_generat
 export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: unknown; sealed_meta: string };
 export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410 | 503; code: string; message: string; head?: { snapshot: string | null; generation: number } } };
 export type VolResult<T> = { ok: T } | VolErr;
+/** a delete's progress: every object listed gone, or call again (stuck: a batch left an object; status: R2's answer to it) */
+export type Deleted = { state: "deleted" } | { state: "deleting"; stuck: boolean; status?: number };
+/** a sweep's answer: the volume kept, and why (forget: the caller's registry row names a volume that isn't its own) */
+export type Swept = Deleted | { state: "kept"; why: "owner" | "creating" | "young" | "push" | "staged" | "committed" | "unreadable"; forget?: true };
 
 const err = (status: VolErr["error"]["status"], code: string, message: string, head?: VolErr["error"]["head"]): VolErr => ({ error: { status, code, message, ...(head ? { head } : {}) } });
 const b32 = "abcdefghijklmnopqrstuvwxyz234567";
@@ -89,6 +112,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS pushes (push_id TEXT PRIMARY KEY, device TEXT NOT NULL, base_generation INTEGER NOT NULL, started INTEGER NOT NULL, expires INTEGER NOT NULL)");
+    // (a sweep that was still deciding when this object last stopped decided nothing: the volume works again)
+    this.sql.exec("DELETE FROM meta WHERE k = 'deleting' AND v = 'deciding'");
   }
   private get(k: string): string | null {
     const r = this.sql.exec("SELECT v FROM meta WHERE k = ?", k).toArray()[0] as { v: string } | undefined;
@@ -107,7 +132,20 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     const o = this.get("owner"), vid = this.get("vid");
     if (!o || !vid) return err(404, "missing", "no such volume");
     if (o !== owner) return err(403, "forbidden", "not this account's volume");
+    const d = this.get("deleting");
+    // (its own code: "gone" is a lease or a staged object, and a device recreates a missing volume, never its files)
+    if (d && d !== "deciding") return err(410, "deleted", "this volume was deleted");
     return { ok: vid };
+  }
+  /** own(), for a call that writes: refused as well while a sweep decides. */
+  private ownToWrite(owner: string): VolResult<string> {
+    const o = this.own(owner);
+    return "ok" in o && this.get("deleting") ? err(410, "gone", "this volume is being checked: try again") : o;
+  }
+  // (tests only, off outside test mode: the clock deletes go by, moved ahead)
+  private ahead = 0;
+  async testAhead(a: { ms: number }): Promise<void> {
+    if (testMode(this.env)) this.ahead = a.ms;
   }
   // (tests only, off outside test mode: a named gate a commit waits at, just before its swap, so a test can move HEAD
   // under it and see the swap refuse)
@@ -146,7 +184,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   /** A new volume: its config (written here: config isn't content-addressed, so no device writes it, §3) and HEAD at generation 0. */
   async create(a: { owner: string; vid: string; device: string; sealed_meta: string; config: string; key_commitment: string; key?: string }): Promise<VolResult<{ vid: string; generation: number; key?: string }>> {
     if (!VID.test(a.vid)) return err(400, "invalid", "a volume id");
-    if (this.get("owner")) return err(409, "conflict", "this volume exists");
+    if (this.get("owner") || this.get("deleting")) return err(409, "conflict", "this volume exists");
     if (typeof a.sealed_meta !== "string" || a.sealed_meta.length > VOLUME.metaMax) return err(400, "invalid", "sealed_meta");
     if (typeof a.key_commitment !== "string" || a.key_commitment.length > 256) return err(400, "invalid", "key_commitment");
     const config = b64bytes(a.config);
@@ -271,7 +309,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
 
   /** A push in progress (§3): its staging prefix is writable while its lease lives, at most leaseCapMs in all. */
   async push(a: { owner: string; device: string; base_generation: number }): Promise<VolResult<{ push_id: string; lease_ms: number }>> {
-    const o = this.own(a.owner);
+    const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     if (!Number.isSafeInteger(a.base_generation) || a.base_generation < 0) return err(400, "invalid", "base_generation");
     const now = Date.now(), id = randomId();
@@ -280,7 +318,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     return { ok: { push_id: id, lease_ms: VOLUME.leaseMs } };
   }
   async renew(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ lease_ms: number }>> {
-    const o = this.own(a.owner);
+    const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     const p = this.livePush(a.push_id, a.device);
     if (!p) return err(410, "gone", "this push's lease has ended");
@@ -291,7 +329,7 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   }
   /** Whether `push_id` is a live lease of this device's on this account's volume (the proxy's PUT asks it first). */
   async lease(a: { owner: string; device: string; push_id: string }): Promise<VolResult<{ vid: string; until_ms: number }>> {
-    const o = this.own(a.owner);
+    const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     const p = this.livePush(a.push_id, a.device);
     if (!p) return err(410, "gone", "this push's lease has ended");
@@ -320,13 +358,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
   async commit(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
     // (one commit at a time per volume: the object's R2 awaits don't hold its input gate, so two would otherwise
     // interleave, each copying packs of up to 64 MiB; one at a time also bounds the R2 calls in flight)
-    const run = this.commitTail.then(() => this.commitNow(a));
+    return this.inTurn(() => this.commitNow(a));
+  }
+  /** Commits and deletes, one at a time: a delete never runs beside a commit. */
+  private inTurn<T>(f: () => Promise<T>): Promise<T> {
+    const run = this.commitTail.then(f);
     this.commitTail = run.then(() => {}, () => {});
     return run;
   }
   private commitTail: Promise<void> = Promise.resolve();
   private async commitNow(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
-    const o = this.own(a.owner);
+    const o = this.ownToWrite(a.owner);
     if ("error" in o) return o;
     const vid = o.ok;
     if (typeof a.snapshot !== "string" || !HEX64.test(a.snapshot)) return err(400, "invalid", "snapshot");
@@ -407,6 +449,130 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       if (ns) await ns.get(ns.idFromName("acct:" + a.owner)).volumeHead({ vid, generation: next.generation, snapshot: a.snapshot, device: a.device });
     } catch {}
     return { ok: { generation: next.generation } };
+  }
+
+  /**
+   * The orphan sweep (§6): delete volume `vid` if nothing was ever committed to it.  Called for a row of account
+   * `owner`'s registry, made at `created_ms`.  The row is only a hint: it can make this keep a volume, never delete one.
+   * Kept unless the volume is that account's (or has no owner: a create that never finished), is a day old, has had no
+   * push for two days, has nothing in staging, has HEAD as its create wrote it, and holds nothing a create doesn't write
+   * (so what a failed first commit had copied keeps it: only a purge deletes that).  While it decides, no push, renewal
+   * or commit starts.
+   */
+  async sweep(a: { vid: string; owner: string; created_ms: number }): Promise<VolResult<Swept>> {
+    if (!Number.isSafeInteger(a.created_ms)) return err(400, "invalid", "created_ms");
+    const bad = this.notThis(a);
+    return bad ?? this.inTurn(() => this.sweepNow(a));
+  }
+  private async sweepNow(a: { vid: string; owner: string; created_ms: number }): Promise<VolResult<Swept>> {
+    const kept = (why: Extract<Swept, { state: "kept" }>["why"], forget?: true): VolResult<Swept> => ({ ok: { state: "kept", why, ...(forget ? { forget } : {}) } });
+    const owner = this.get("owner");
+    if (owner && owner !== a.owner) return kept("owner", true);
+    if (this.creating) return kept("creating");
+    if (this.get("deleting")) return this.deleteNow(a.vid);
+    const c = r2Config(this.env);
+    if ("missing" in c) return err(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+    this.set("deleting", "deciding");
+    try {
+      const now = Date.now() + this.ahead;
+      // (the row's age too: its create may not have reached this object yet)
+      if (now - Math.max(a.created_ms, owner ? Number(this.get("created")) : 0) < VOLUME.sweepAgeMs) return kept("young");
+      const last = this.sql.exec("SELECT MAX(started) AS t FROM pushes").toArray()[0] as { t: number | null };
+      if (last.t !== null && now - Number(last.t) < VOLUME.sweepPushMs) return kept("push");
+      const never = await this.neverCommitted(a.vid).catch(() => "unreadable" as const);
+      if (never !== true) return kept(never);
+      if (await this.staged(a.vid)) return kept("staged");
+      const made = await this.asCreated(a.vid);
+      if (!made) return kept("unreadable");
+      if (made.some((o) => now - o.uploaded.getTime() < VOLUME.sweepAgeMs)) return kept("young");
+      await this.gate("sweep");
+      this.set("deleting", String(now));
+    } finally {
+      this.sql.exec("DELETE FROM meta WHERE k = 'deleting' AND v = 'deciding'");
+    }
+    return this.deleteNow(a.vid);
+  }
+
+  /** Whether HEAD says nothing was ever committed: only generation 0 with nothing in it does, or no HEAD where no create
+   *  finished.  Throws if R2 didn't answer (a HEAD that isn't JSON, or contradicts itself, is "unreadable"). */
+  private async neverCommitted(vid: string): Promise<true | "committed" | "unreadable"> {
+    const h = await this.readHead(vid).catch((e) => { if (e instanceof SyntaxError) return undefined; throw e; });
+    // (a finished volume always has a HEAD: without one it is broken, not empty, and isn't touched)
+    if (h === null) return this.get("owner") ? "unreadable" : true;
+    const x: Partial<Head> | null | undefined = h?.head;
+    if (typeof x?.generation !== "number") return "unreadable";
+    if (x.generation !== 0) return "committed";
+    // (what create() writes in every field a commit changes, but device and time)
+    return x.v === 1 && x.snapshot === null && Array.isArray(x.index) && x.index.length === 0 && x.declared_bytes === 0 && x.locator === null ? true : "unreadable";
+  }
+  /**
+   * The volume's objects, if a create, finished or cut short, explains every one: config, key files (each named by a
+   * SHA-256), HEAD.  Null if anything else is there.
+   */
+  private async asCreated(vid: string): Promise<R2Obj[] | null> {
+    const l = await this.bucket().list({ prefix: `v/${vid}/`, limit: 1000 });
+    const its = (k: string) => k === keys.head(vid) || k === keys.config(vid) || (k.startsWith(keys.keys(vid)) && HEX64.test(k.slice(keys.keys(vid).length)));
+    return l.truncated || !l.objects.every((o) => its(o.key)) ? null : l.objects;
+  }
+  /** Whether anything is in the volume's staging (a page may be empty and not the last). */
+  private async staged(vid: string): Promise<boolean> {
+    const l = await this.bucket().list({ prefix: `up/${vid}/`, limit: 1 });
+    return l.objects.length > 0 || l.truncated;
+  }
+
+  /**
+   * Delete the volume with everything in it, whatever its generation: for an account's purge, or a person's own
+   * confirmed delete, which the caller has checked.  Refused for another account's volume.  Call until it answers
+   * "deleted"; once it has begun deleting, every other call on the volume answers 410.  Its objects go at once, but it
+   * is "deleted" only when nothing more should land in staging (settleMs says how slow a PUT that allows for).  Of a
+   * create that never finished it deletes what that wrote, and refuses if anything else is there, staging included; an
+   * id with nothing at all is "deleted", and can't be created afterwards.
+   */
+  async purge(a: { vid: string; owner: string }): Promise<VolResult<Deleted>> {
+    const bad = this.notThis(a);
+    return bad ?? this.inTurn(async () => {
+      const owner = this.get("owner");
+      if (owner && owner !== a.owner) return err(403, "forbidden", "not this account's volume");
+      let ours = true;
+      if (!owner && !this.get("deleting"))
+        try {
+          ours = (await this.neverCommitted(a.vid)) === true && !!(await this.asCreated(a.vid)) && !(await this.staged(a.vid));
+        } catch {
+          return err(503, "unavailable", "the volume could not be read: call again");
+        }
+      // (its create is writing now, or finished during those checks, and must not outlive the purge: the next call finds
+      // it finished, or cut short)
+      if (this.creating || this.get("owner") !== owner) return { ok: { state: "deleting", stuck: false } };
+      if (!ours) return err(409, "conflict", "objects here belong to no recorded account: nothing was deleted");
+      const c = r2Config(this.env);
+      if ("missing" in c) return err(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+      // (no upload URL is issued from here on, but one issued a moment ago can still fill staging for the rest of its
+      // life, even after its push committed: the purge isn't done before then)
+      if (!this.get("deleting")) this.set("deleting", String(Date.now() + this.ahead + R2_AUTH.putS * 1000 + VOLUME.settleMs));
+      return this.deleteNow(a.vid);
+    });
+  }
+
+  /** `vid` is this object's volume, and `owner` names an account: the caller is this Worker, but a delete checks. */
+  private notThis(a: { vid: string; owner: string }): VolErr | null {
+    const ns = this.env.SYNC_VOLUME;
+    if (!ns || typeof a.vid !== "string" || !VID.test(a.vid) || typeof a.owner !== "string" || !a.owner) return err(400, "invalid", "a volume and its account");
+    return String(ns.idFromName("vol:" + a.vid)) === String(this.ctx.id) ? null : err(400, "invalid", "not this volume");
+  }
+
+  /** The delete itself, decided already ("deleting" holds the time before which it isn't called done, see settleMs). */
+  private async deleteNow(vid: string): Promise<VolResult<Deleted>> {
+    const c = r2Config(this.env);
+    if ("missing" in c) return err(503, "unavailable", `direct storage access isn't configured (${c.missing})`);
+    const quiet = Date.now() + this.ahead >= Number(this.get("deleting"));
+    const b = this.bucket();
+    try {
+      const r = await deleteVolume(vid, (o) => b.list(o), (ks) => deleteBatch(c.ok, vid, ks));
+      if (!r.done) return { ok: { state: "deleting", stuck: r.stuck, ...(r.stuck ? { status: r.status } : {}) } };
+    } catch {
+      return err(503, "unavailable", "the delete was cut short: call again");
+    }
+    return { ok: quiet ? { state: "deleted" } : { state: "deleting", stuck: false } };
   }
 }
 
