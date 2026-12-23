@@ -15,8 +15,8 @@
 15 ValueError
 16 ValueError
 17 ValueError
-18 TypeError
-19 TypeError
+18 ValueError
+19 ValueError
 20 [True, True]
 21 True
 22 True
