@@ -16,7 +16,8 @@ from .eval import NotSupported, RError
 
 TOP = 0x10FFFF
 # Rill's own limits, not R's: a pattern past one is refused. The times are measured (CPython 3.14, one core of the
-# development host): within them, building a pattern took at most 0.42 s over 4,500 made to be slow.
+# development host): within them, preparing a pattern took at most 0.43 s, over 74,839 large or made to be slow, and
+# 0.03 s where a call has 25 of them, the most strsplit() takes.
 BUDGET = 2 * 10 ** 8    # steps of the backtracking engine, at worst, for one call: 6 s at its 32 million a second
 CALL = 10               # a call of the engine, in such steps: 0.3 microseconds
 MAX_TURNS = 300000      # turns of a repeat over more than one character, which the engine keeps on its stack
@@ -1013,10 +1014,10 @@ class _Guarded:
     R 4.5.3's default dialect sometimes passes over the first place a match can start, for one that starts inside that
     match and ends later: rill-tests/str/test_802.R#regex-skips-first (sub()) and the -skips- cases after it.  That it
     does so only for patterns that can match one text in two ways (two_ways), and never for one whose matches all have
-    the same length, is observed, not proved: in 15,000 random patterns over all short texts, and in no match of 6,000
-    more of those two kinds on 427 texts each.  All 879 matches it passed over were for one inside; for one right
-    after the match it did so in none of 512,000 texts that had one (#regex-two-ways-next).  So each start inside is
-    tried.  (rx gives the longest match from a start: always_longest.)"""
+    the same length, is observed, not proved: on 427 texts each, in none of 3,600 random patterns with one way to match
+    and none of 2,400 with matches of one length.  In 1,200 of the kind this class is for, it passed over 147 matches,
+    every time for one inside, never for one that starts at the match's end (a text with one: #regex-two-ways-next).
+    So each start inside is tried.  (rx gives the longest match from a start: always_longest.)"""
 
     def __init__(self, rx, what, each, left):
         self.rx, self.what, self.each, self.left = rx, what, each, left
