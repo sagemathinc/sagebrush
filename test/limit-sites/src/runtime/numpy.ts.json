@@ -219,6 +219,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_SAFE_INTEGER selects exact BigInt indexing for a long axis, without refusing any length"
  },
+ "src/runtime/numpy.ts :: conv :: return (src = v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v, false, undefined, wholeMask(a.ndim, key) ? OBJ_MAXDIMS : ndim)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions a value is read to, the target's or NumPy's 64"
+ },
  "src/runtime/numpy.ts :: cplxMinmax :: const ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))]; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -244,7 +249,17 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: OBJ_MAXDIMS, NumPy's NPY_MAXDIMS (64) for object data, bounds the trailing dimensions an empty array among object data keeps; NumPy's semantics, not a Sagebrush limit"
  },
- "src/runtime/numpy.ts :: cutArray :: if (shape.length >= OBJ_MAXDIMS) { #0": {
+ "src/runtime/numpy.ts :: cutArray :: if (own !== null && shape.length === 0) limit = OBJ_MAXDIMS; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions the walk may find, NumPy's 64 unless a target has fewer"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (shape.length === 0) limit = OBJ_MAXDIMS; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions the walk may find, NumPy's 64 unless a target has fewer"
+ },
+ "src/runtime/numpy.ts :: cutArray :: if (shape.length >= limit) { #0": {
   "class": "none",
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
@@ -294,15 +309,20 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact (here: null where a rounded stride's exact value is lost, so the doubles are kept as before)"
  },
+ "src/runtime/numpy.ts :: flatFloat32 :: : !(v instanceof Obj.FloatBox && Obj.typeOf(v) === T.float && Math.abs(v.v) <= F32_MAX)) return null; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a number out of float32's range is left to the general path, which answers as NumPy"
+ },
+ "src/runtime/numpy.ts :: flatFloat32 :: if (typeof v === \"number\" ? Number.isInteger(v) || !(Math.abs(v) <= F32_MAX) #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a number out of float32's range is left to the general path, which answers as NumPy"
+ },
  "src/runtime/numpy.ts :: flatFromPy :: if ((t !== T.list && t !== T.tuple) || n === 0 || n > ARRAY_LIMITS.elements || 8 * n > ARRAY_LIMITS.bytes) return null; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: past the array limits, np.array's fast path for a flat list of floats or ints steps aside (null), and the general path refuses as before"
- },
- "src/runtime/numpy.ts :: flatFromPy :: if (dt === D.float32 && !(typeof v === \"number\" ? Math.abs(v) <= F32_MAX : v instanceof Obj.FloatBox && Math.abs(v.v) <= F32_MAX)) return null; #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "refuses nothing: the largest float32, past which np.array's fast path for a flat list steps aside (null) and the general path converts"
  },
  "src/runtime/numpy.ts :: fromExact :: if (st.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return st; #0": {
   "class": "none",
@@ -444,6 +464,11 @@
   "owner": "python",
   "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
  },
+ "src/runtime/numpy.ts :: objFromPy :: function objFromPy(x: any, discovered = false, seen?: { obj: boolean }, limit = OBJ_MAXDIMS): ObjArray { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions the walk may find, NumPy's 64 unless a target has fewer"
+ },
  "src/runtime/numpy.ts :: objRefuse :: return raise(T.NotImplementedError, \"this operation on object arrays is not supported by sagebrush's numpy yet (object arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, take, isin, concatenate and printing)\"); #0": {
   "class": "coverage",
   "owner": "python",
@@ -459,15 +484,20 @@
   "owner": "NumPy shim",
   "reason": "argmax is the reduction name."
  },
- "src/runtime/numpy.ts :: ownArray :: if (!Obj.isinstance(e, T.NotImplementedError) && !(way === ways[2] && Obj.isinstance(e, T.AttributeError))) throw e; #0": {
+ "src/runtime/numpy.ts :: ownArray :: if (!Obj.isinstance(e, T.NotImplementedError) && !(ways.indexOf(way) >= 2 && Obj.isinstance(e, T.AttributeError))) throw e; #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: an object whose own __array__ isn't supported here is asked another way, or stays the element it is"
+  "reason": "matched text that refuses nothing of a cap: an object whose own __array__ isn't supported here is asked another way, and then raises its own refusal"
  },
- "src/runtime/numpy.ts :: ownArray :: if (!Obj.isinstance(e, T.NotImplementedError)) throw e; #0": {
+ "src/runtime/numpy.ts :: ownArray :: if (!Obj.isinstance(e, T.NotImplementedError) && !Obj.isinstance(e, T.AttributeError)) throw e; #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: a NumPy integer no double holds is a scalar, not an object with an array of its own"
+  "reason": "matched text that refuses nothing of a cap: a NumPy integer no double holds is a scalar, and an __array__ raising AttributeError is none, as NumPy's"
+ },
+ "src/runtime/numpy.ts :: ownArray :: if (Obj.getattr(v, \"ndim\") !== 1) return raise(T.NotImplementedError, \"\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: only a one-dimensional column is read by iterating; another object raises its own refusal"
  },
  "src/runtime/numpy.ts :: pastDouble :: if (typeof v === \"bigint\" && !Number.isFinite(Number(v))) raise(T.OverflowError, \"int too large to convert to float\"); #0": {
   "class": "none",
