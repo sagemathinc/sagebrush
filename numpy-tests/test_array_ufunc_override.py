@@ -204,6 +204,44 @@ t("review-reflected-none", lambda: arr().__radd__(NoUfuncs()))
 t("review-decline-names-out", lambda: np.add(1, 2, out=Declines()))
 
 
+# Priority alone defers to a reflected operator, but never outranks a ufunc override.
+class Priority:
+    __array_priority__ = 15.0
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array([4, 5, 6], dtype=dtype)
+
+    def __radd__(self, other):
+        return "reflected"
+
+    def __gt__(self, other):
+        return "greater"
+
+
+class Both(Priority, A):
+    pass
+
+
+for x in (Priority(), Both()):
+    t("priority-add", lambda: arr() + x)
+    t("priority-reflected", lambda: arr().__rsub__(x))
+    t("priority-inplace", lambda: arr().__iadd__(x))
+    t("priority-less", lambda: arr() < x)
+    t("priority-matmul", lambda: arr().__matmul__(x))
+
+
+class BadPriority(Priority):
+    @property
+    def __array_priority__(self):
+        raise ValueError("priority unavailable")
+
+
+p = Priority()
+p.__array_priority__ = 0
+t("priority-instance", lambda: arr() + p)
+t("priority-unreadable", lambda: arr() + BadPriority())
+
+
 # (matmul is a ufunc: np.matmul and @ ask an overriding operand or out=, as the other ufuncs and operators do)
 t("matmul-call", lambda: np.matmul(A(), arr()))
 t("matmul-right", lambda: np.matmul(arr(), A()))

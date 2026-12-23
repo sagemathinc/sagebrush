@@ -3330,8 +3330,8 @@ function complexAxes(shape: number[], strides: number[][], order?: string) {
   return axes.reverse();
 }
 
-// Write a new complex result in iterator order. Permute the loop metadata,
-// so the kernel can keep writing consecutive pairs without a second buffer.
+// Write a new result in iterator order. Permute the loop metadata,
+// so the kernel can keep writing consecutive elements without a second buffer.
 function complexLayout(out: NDArray, strides: number[][], call: ComplexLoop) {
   const shape = out.shape;
   if (out.ndim < 2 || !out.size || call.target) return [shape, ...strides];
@@ -4308,7 +4308,11 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       if (!wide || (allSafe(res) && allSafe(a) && allSafe(b))) return res;
     } else if (shape.length >= 1 && n > 0) {
       const res = out ?? empty(shape, rt);
-      stridedKernel(kop)(a.data, a.offset, bstrides(a, shape), b.data, b.offset, bstrides(b, shape), res.data, shape);
+      // Keep float32's iterator layout: reducing a transposed result along
+      // its slow axis sums in a different order from a contiguous row.
+      const sa = bstrides(a, shape), sb = bstrides(b, shape);
+      const [dims, left, right] = rt === D.float32 && !out ? complexLayout(res, [sa, sb], call) : [shape, sa, sb];
+      stridedKernel(kop)(a.data, a.offset, left, b.data, b.offset, right, res.data, dims);
       if (!wide || (allSafe(res) && allSafe(a) && allSafe(b))) return res;
     }
   }
