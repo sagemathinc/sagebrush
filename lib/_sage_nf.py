@@ -2406,6 +2406,8 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         # (another polynomial's embedding is not kept: its elements' conversion to QQbar is refused)
         K._emb = _quadratic_embedding(int(-K._f[0]), kwds["embedding"])
         K._emb_given = True
+        if K._d != 1:  # (a is a fraction of the monic model's root: 2*x^2 - 1 has a = 0.7071067811865475?)
+            K._emb = repr(_sa().QQbar(K.gen()))
     return _unique(K)
 
 
