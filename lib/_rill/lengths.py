@@ -14,7 +14,7 @@ Memory (design §8.5): the result's n integers are reserved before it is built.
 from . import mem
 from .access import length_
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, RExpr, RList, RVector
 
 _ATOMIC = ("logical", "integer", "double", "complex", "character")
 
@@ -56,7 +56,7 @@ def lengths_(sess, call, args):
         # (R dispatches lengths() on x's class, and its default method uses length() of x: a factor with its own
         # length() method has lengths() of that length, length.factor <- function(x) 1L; lengths(factor(1:3)) is 1)
         raise NotSupported("lengths() of an object with its own lengths() or length() method")
-    if isinstance(x, RList):
+    if isinstance(x, (RList, RExpr)):
         if any(_method(sess, "length", e) for e in x.data):
             raise NotSupported("lengths() of a list with an element that has its own length() method")
         with mem.reserve(len(x.data), "integer"):

@@ -20,7 +20,7 @@ from .factors import droplevels, is_factor, labels_of, levels_of, make
 from .frames import class_last, is_df, make_df, nrow_of
 from .lists import RANK, names_of
 from .mkfactor import factor
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, int_, lgl, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RExpr, RList, RVector, Sym, chr_, has_class, int_, lgl, sym
 
 # a list object's own bytes and its growth beyond its slots, for a list per group
 GROUP_BYTES = 96
@@ -365,6 +365,8 @@ def _split(run, args):
         f = yield from _force(vals["f"], run.call)
     inner = (method, "lapply", "split", "split.default") if frame else (method,)
     at = PLAIN if frame else head
+    if isinstance(x, RExpr):
+        raise NotSupported("split() of an expression vector")
     if not isinstance(x, (RVector, RList)):
         raise run.error("first argument must be a vector", at, *inner)
     n, take = _taker(x, "split()")

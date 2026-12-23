@@ -832,6 +832,12 @@ def _filter(sess, call, vals, callback):
                 return picked(x, at)
             selected = [values.data[i] if i < n else NULL if isinstance(values, RList) else None for i in at]
             attrs = _names(chr_([names.data[i] if i < n else None for i in at]) if names is not None else None)
+            if isinstance(x, (Lang, RExpr)):
+                # (x[these], an expression or a call, and NULL for no part of a call, R 4.5.3: rill-tests/lang/ filter-*)
+                if at and at[-1] >= n and names is not None or isinstance(x, Lang) and x.attrs:
+                    raise NotSupported("Filter() with this function and this call or expression")
+                from .language import like
+                return like(x, RList(selected, attrs))
             return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
 
 

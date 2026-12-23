@@ -454,6 +454,8 @@ class RError(Exception):
         self.lacking = False
         # (it names no call, stop(call. = FALSE)'s, rather than one the evaluator finds)
         self.no_call = False
+        # (its condition's classes, where its message alone doesn't tell them: stop()'s is a simpleError whatever it says)
+        self.kind = None
         # (conditions.py: the call is the one a builtin was called by; the condition; the handler that takes it; its
         # handlers have been looked for; its text has been written)
         self.own = False
@@ -1114,7 +1116,7 @@ class Session:
                 break
             frame = owner.parent
             if candidate is MISSING:
-                raise _missing_error(name)
+                raise _missing_error(name, True)
         # (an attached package's function comes before base's, and before base's special forms: packages.py)
         target = self.attached_function(name)
         if isinstance(target, _Promise):
@@ -2124,8 +2126,12 @@ def _function_call(call):
     return Lang(call.fn, call.args + [(None, NULL)])
 
 
-def _missing_error(name):
-    return RError('argument "%s" is missing, with no default' % name)
+def _missing_error(name, got=False):
+    """The error of a missing argument; got: looked up as a function or by get() (R 4.5.3, lang-get-missing)."""
+    err = RError('argument "%s" is missing, with no default' % name)
+    if got:
+        err.kind = ("getMissingError", "missingArgError", "error", "condition")
+    return err
 
 
 def _dot_index(name):

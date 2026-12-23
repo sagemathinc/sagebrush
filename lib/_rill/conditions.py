@@ -166,10 +166,14 @@ def _error_kind(sess, err):
     message = err.message
     if hasattr(err, "top_level"):
         return Classes(("error", "condition")), ()
+    if err.kind is not None:
+        return err.kind, ()
     if message == NESTED_TOO_DEEPLY:
         return Classes(("expressionStackOverflowError", "stackOverflowError", "error", "condition")), ()
     if message == "subscript out of bounds":
         return ("subscriptOutOfBoundsError", "error", "condition"), ("object", "subscript", "index")
+    if message.startswith("object of type '") and message.endswith("' is not subsettable"):
+        return ("notSubsettableError", "error", "condition"), ("object",)
     if message.startswith("there is no package called "):
         return ("packageNotFoundError", "error", "condition"), ("package", "lib.loc")
     if message.startswith('argument "') and message.endswith('" is missing, with no default'):
@@ -293,7 +297,7 @@ def signal_error(sess, err):
     name = getattr(getattr(err.call, "fn", None), "name", None)
     depth, names, shown = err.depth, (), ANONYMOUS
     if depth is None:
-        if len(classes) > len(ERROR) or classes[0] == "subscriptOutOfBoundsError" or isinstance(classes, Classes):
+        if len(classes) > len(ERROR) or classes[0] in ("subscriptOutOfBoundsError", "notSubsettableError") or isinstance(classes, Classes):
             # (an error of a class of its own: no frame but the handler's)
             depth, names = 0, []
         else:
@@ -865,7 +869,7 @@ def _stop_error(sess, call, text, show_call):
         err.no_call = not show_call
     else:
         err = RError(text, where)
-    err.depth = 2
+    err.depth, err.kind = 2, ERROR
     err.frames = own_frame(call)
     return err
 

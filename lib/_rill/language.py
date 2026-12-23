@@ -100,7 +100,7 @@ def _call(parts, attrs):
     return Lang(fn, parts[1:], attrs) if tag is None else TaggedCall(fn, parts[1:], attrs, tag)
 
 
-def _back(x, lst):
+def like(x, lst):
     """lst as x's kind."""
     return call_of(lst, x.attrs) if isinstance(x, Lang) else type(x)(lst.data, lst.attrs)
 
@@ -389,8 +389,11 @@ def as_name(sess, call, args):
     x = args[0][1]
     if isinstance(x, Sym):
         return x
-    if isinstance(x, (RVector, RExpr, Lang)):
-        text = as_character(x) if not isinstance(x, RVector) else [None if e is None else element_text(x.type, e) for e in x.data[:1]]
+    if isinstance(x, (RExpr, Lang)):
+        # (R 4.5.3, rill-tests/lang/ lang-as-name-of-call)
+        raise RError("'%s' object cannot be coerced to type 'symbol'" % ("list" if isinstance(x, RExpr) else "language"), call)
+    if isinstance(x, RVector):
+        text = [None if e is None else element_text(x.type, e) for e in x.data[:1]]
         if not text:
             raise RError("invalid data of mode '%s' (too short)" % mode_of(x), call)
         if text[0] == "":
@@ -753,7 +756,7 @@ def _index(sess, f, call, args):
     if isinstance(x, RExpr) and got.attrs and None in got.attrs["names"].data:
         raise NotSupported("`[` of an expression vector past its end")
     # (part of a pairlist is a list, R 4.5.3)
-    return got if isinstance(x, RPairlist) else _back(x, RList([e for e in got.data], got.attrs))
+    return got if isinstance(x, RPairlist) else like(x, RList([e for e in got.data], got.attrs))
 
 
 def _double_bracket(sess, f, call, args):
@@ -821,7 +824,7 @@ def _setter(sess, f, call, args):
         raise NotSupported("[[<- of a language object with these arguments")
     if value is NULL and isinstance(x, Lang) and _placed(items(x), i, call)[0] >= len(items(x).data):
         raise NotSupported("removing a part a call doesn't have")
-    return _back(x, _put(x, i, value, call))
+    return like(x, _put(x, i, value, call))
 
 
 def _dollar_setter(sess, f, call, args):
@@ -830,7 +833,7 @@ def _dollar_setter(sess, f, call, args):
         return None
     lst = _put(x, args[1][1], args[-1][1], call)
     # (a new name makes an expression vector a list, R 4.5.3)
-    return lst if isinstance(x, RExpr) and len(lst.data) > len(x.data) else _back(x, lst)
+    return lst if isinstance(x, RExpr) and len(lst.data) > len(x.data) else like(x, lst)
 
 
 def _index_setter(sess, f, call, args):
@@ -855,7 +858,9 @@ def _index_setter(sess, f, call, args):
                 if names is not None:
                     names.append("")
             data[k] = new[j % len(new)]
-        return _back(x, RList(data, {"names": chr_(names)} if names is not None else None))
+        lst = RList(data, {"names": chr_(names)} if names is not None else None)
+        # (a pairlist becomes a list, R 4.5.3)
+        return lst if isinstance(x, RPairlist) else like(x, lst)
 
 
 def _names_setter(sess, f, call, args):
@@ -864,11 +869,11 @@ def _names_setter(sess, f, call, args):
         return None
     lst = items(x)
     if value is NULL:
-        return _back(x, RList(lst.data))
+        return like(x, RList(lst.data))
     if not (isinstance(value, RVector) and value.type == "character" and len(value.data) == len(lst.data)
             and None not in value.data):
         raise NotSupported("names<- of a language object with this value")
-    return _back(x, RList(lst.data, {"names": chr_(list(value.data))}))
+    return like(x, RList(lst.data, {"names": chr_(list(value.data))}))
 
 
 def _as_character(sess, f, call, args):
@@ -1056,6 +1061,8 @@ def adapt(sess, f, name, call, args):
         from .frames import is_df
         if is_df(args[0][1]):
             refuse_pairlist(name, True)
+    if name in ("det", "solve") or name == "order" and any(isinstance(a, RExpr) for _, a in args):
+        raise NotSupported("%s() of a call or an expression" % name)
     run = ADAPTED.get(name)
     v = run(sess, f, call, args) if run is not None and args else None
     if v is None and pairlist:

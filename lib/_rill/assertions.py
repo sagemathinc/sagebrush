@@ -60,6 +60,7 @@ def _steps(sess, call, args, name):
         if _fails(v):
             # (the caller's error: no call at top level, the caller's own inside a function (errors.call_context))
             err = RError(_message(sess, expr if isinstance(arg, LazyArg) else None, tag, v), None)
+            err.kind = ("simpleError", "error", "condition")
             if sess.frame is None:
                 err.no_call = not sess.scopes
             elif not sess.frame.left:

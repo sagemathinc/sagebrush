@@ -492,7 +492,9 @@ def find(sess, frame, name, inherits, mode, what, probe=False):
                 if mode == "any":
                     if probe:
                         return v
-                    raise _missing_error(name)
+                    if what == "mget":
+                        raise NotSupported("mget() of a missing argument")
+                    raise _missing_error(name, True)
                 # (a missing argument has no mode: a typed lookup goes on to the parents, R 4.5.3)
             elif _matches(sess, v, mode):
                 return v
