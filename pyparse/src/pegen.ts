@@ -91,7 +91,7 @@ export abstract class BaseParser {
   /** sys.get_int_max_str_digits() (0: no limit), which CPython's parser applies to a decimal int literal. */
   int_max_str_digits: number;
 
-  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number } = {}) {
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number; bareEnd?: boolean } = {}) {
     this.tok = new TokState(source, opts);
     this.warn = opts.warn ?? null;
     this.interactive = !!opts.interactive;
@@ -313,6 +313,7 @@ export abstract class BaseParser {
     this.ownLineEnds = mode !== "exec" || this.interactive;
     let res: any = null;
     let err: PegenError | null = null;
+    let generic = false;
     try {
       res = this.start(mode);
     } catch (e) {
@@ -334,15 +335,18 @@ export abstract class BaseParser {
         err = e;
       }
       if (err === null) {
+        // (a source that ended inside a token or a bracket has its answer; the plain "invalid syntax" has not)
+        generic = !(last_token.type === T.ERRORTOKEN && this.tok.done === E_EOF);
         err = this.generic_syntax_error(last_token);
         // (an unexpected indent or unindent stands, whatever the rest of the source holds, as in CPython)
         if (last_token.type === T.INDENT || last_token.type === T.DEDENT) throw err;
       }
     }
     // _Pypegen_set_syntax_error: tokenizer errors later in the source can
-    // take priority over errors raised by the parser.
+    // take priority over errors raised by the parser: over a rule's own error only while the tokenizer has not met
+    // the end, over the generic one always (it may have met the end looking past the last token).
     const tokOk = this.tok.done === E_DONE || this.tok.done === E_OK;
-    if (tokOk) err = this.tokenize_full_source_to_check_for_errors(err);
+    if (tokOk || generic) err = this.tokenize_full_source_to_check_for_errors(err);
     throw err;
   }
 
@@ -397,14 +401,15 @@ export abstract class BaseParser {
     const lines = (this.lines ??= this.tok.source.split("\n"));
     const l = lines[lineno - 1];
     if (l === undefined) return "";
-    return l + (this.ownLineEnds && lineno === lines.length - 1 && this.tok.addedNewline ? "" : "\n");
+    // (the last line of a source left without a final newline, or whose newline the tokenizer added)
+    const bare = lineno === lines.length || (lineno === lines.length - 1 && this.tok.addedNewline);
+    return l + (this.ownLineEnds && bare ? "" : "\n");
   }
 
-  /** The text of line `lineno` (1-based) of the source, with its newline. */
+  /** The text of line `lineno` (1-based) of the source, without its newline, as CPython's
+   *  get_error_line_from_tokenizer_buffers gives it. */
   sourceLine(lineno: number): string {
-    const lines = this.tok.source.split("\n");
-    const l = lines[lineno - 1];
-    return l === undefined ? "" : l + (lineno < lines.length ? "\n" : "");
+    return this.tok.source.split("\n")[lineno - 1] ?? "";
   }
 }
 

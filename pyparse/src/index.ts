@@ -15,5 +15,5 @@ export function parse(
   mode: "exec" | "eval" | "single" = "exec",
   opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number } = {},
 ): any {
-  return new GeneratedParser(source, opts).run(mode);
+  return new GeneratedParser(source, { ...opts, bareEnd: mode === "eval" }).run(mode);
 }
