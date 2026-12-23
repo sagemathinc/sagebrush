@@ -20,8 +20,9 @@ import math
 from .eval import PLAIN, NotSupported, RError
 from .values import MISSING, NULL, RList, RVector
 from . import mem
-from ._distmath import _BITS as _FP  # fraction bits of the fixed point, and of the logs returned here
+from ._distmath import _BITS
 
+_FP = _BITS  # fraction bits of the fixed point, and of the logs returned here
 INF = float("inf")
 NAN = float("nan")
 # (decimal expansions, each checked with mpmath to round to the right double)
@@ -433,9 +434,9 @@ def _qnorm_log(p, lower):
         z = _qnorm_tail(ltail)
         if z >= 2.8284271247461903 and ltail >= -729.0:
             # (_qnorm_tail is AS 241 alone to -ltail = 27^2.  From z = sqrt(8) on, one step of ltail = log(_scaled_tail(z)) - z^2 / 2,
-            # solved for the z of the square, divides AS 241's error by z^2 >= 8.  Against mpmath, 1,500 points a range: at most
-            # 2 units in the last place with the step, 6.2 without; the centre and the tail below sqrt(8) at most 3.8, also beside
-            # the switches.  A Newton step on the fixed-point tail gives 0.5, at 20 to 200 microseconds instead of 3)
+            # solved for the z of the square, divides AS 241's error by z^2 >= 8.  Against mpmath the
+            # largest errors seen, no proven bounds, were 2.3 units in the last place with the step (6.2 without it, at 1,500 points),
+            # and at 80,000 random points a range 4.8 in the centre and 4.3 in the tail below sqrt(8).  A Newton step on the fixed-point tail gives 0.5, at 20 to 200 microseconds instead of 3)
             z = math.sqrt(2.0) * math.sqrt(math.log(_scaled_tail(z)) - ltail)
     return -z if (q < 0) == lower else z
 
@@ -996,12 +997,11 @@ def _at01(p, lower, log_p):
 
 
 def _target(p, lower, log_p, binom):
-    """What the distribution function must reach at the quantile of p: (the log of the smaller of the two tails'
-    probabilities there, with _FP fraction bits, and whether that is the upper tail).  binom: for qbinom, not qpois."""
+    """What the distribution function must reach at the quantile of p: (the log of the smaller of the two tails' probabilities
+    there, whether that is the upper tail, the log of the other one, the limit itself), the logs with _FP fraction bits.  The
+    limit is (n, d, counts): with P the tail p is given for, or its log when log_p, R's double for P is p or more, after the
+    allowance, when P > n / d, and at n / d itself when counts.  _reached compares with it.  binom: for qbinom, not qpois."""
     from ._distmath import _div, _exp, _log_complement, _log_ratio
-    # (an exact midpoint is decided by the rounding, not by the logs' last bits.  The complement of a tail within 2^-53 of 1
-    # keeps _FP - 53 = 107 bits: 2^-70 is above that noise, and 2^-17 of a double's spacing)
-    tie = 1 << (_FP - 70)
     if log_p:
         # (one step short of the largest double: the next line needs its neighbour)
         p = max(p * (1 + Q_FUZZ_LOG if lower else 1 - Q_FUZZ_LOG), -1.7976931348623155e308)
@@ -1010,10 +1010,15 @@ def _target(p, lower, log_p, binom):
     elif 1 - p > Q_FUZZ_TOP:
         p *= 1 + Q_FUZZ
     # R compares doubles: a value at least p after rounding is one past the midpoint of p and the double below it, and the
-    # midpoint itself goes to the even one of the two, by p's multiple of its own spacing (a subnormal's too: test_7.R,
-    # d7-subnormal-p).  That is a derivation, rounding to nearest even.  R follows it at all 5,521 midpoints tried (one trial,
-    # T the other tail from 1/4 to 1/2) where its own pbinom gives T exactly; where that is some last bits off, all with T
-    # below 3/8, it differs at 233 of 479 (d7-tie-midpoint).
+    # midpoint itself goes to the even one of the two, by p's multiple of its own spacing.  That is a derivation, rounding to
+    # nearest even.  R follows it at all 5,521 midpoints tried (one trial, T the other tail from 1/4 to 1/2) where its own
+    # pbinom gives T exactly, and at all 15,026 of 24,000 (sizes 1 to 6, both tails, p < 3/4) where its own pbinom of that tail
+    # is the even neighbour (d7-tie-midpoint, d13-tie-*).  At the other 8,974 its tail is an ulp or so off: R's answer is this
+    # one's at 2,289 and the one that never counts a midpoint at 4,503 (d13-tie-inexact), but no property of the arguments
+    # marks them; over all 24,000 it is 17,315 against 11,956.
+    # Next to 2^-1074 it is the same rule (d7-subnormal-p).  R's own binomial tails are farther off there
+    # (pbinom(1, 2, sqrt(1.3) * 2^-537, FALSE) is 2 * 2^-1074), and a tail of exactly 2^-1075 goes either way: sizes 5 and 215
+    # up, 25 and 43 down.  So no one rule gives them all, and the exact tail rounded once stands: d13-subnormal-*.
     n, d = p.as_integer_ratio()
     n1, d1 = math.nextafter(p, -INF).as_integer_ratio()
     n, d = n * d1 + n1 * d, 2 * d * d1
@@ -1041,18 +1046,118 @@ def _target(p, lower, log_p, binom):
         # (test_6.R, d6-near-one-*; test_7.R, d7-near-one-*, d7-tie-*, d7-two-roundings-* and d7-qpois-upper-inexact)
         n, d = int(p * 2.0 ** 53) * 4 - (3 if even else 1), 1 << 55
         counts = not even
-    if counts == lower:
-        tie = -tie
+    limit = n, d, counts
     if not log_p:
-        upper = (2 * n <= d) != lower
-        return _log_ratio(min(n, d - n), d) + (-tie if upper else tie), upper
+        return _log_ratio(min(n, d - n), d), (2 * n <= d) != lower, _log_ratio(max(n, d - n), d), limit
     lp = _div(n, d)
-    if lp < -_ln2(_FP):
-        return lp, not lower
-    if p > -2.0 ** -60:
-        # (log(1 - exp(t)) = log(-t) + t / 2 + O(t^2))
-        return _log_ratio(-n, d) + lp // 2, lower
-    return _log_complement(lp), lower
+    # (log(1 - exp(t)) = log(-t) + t / 2 + O(t^2))
+    # (and 0 to _FP bits from t = -128 on)
+    rest = _log_ratio(-n, d) + lp // 2 if p > -2.0 ** -60 else _log_complement(lp) if p > -128 else 0
+    return (lp, not lower, rest, limit) if lp < -_ln2(_FP) else (rest, lower, lp, limit)
+
+
+# A tail's log is compared with the limit's as it is, unless the two are closer than _CLOSE (2^-60; the tails' logs were within
+# 2^-70 of longer sums at 5,000 random points, standard deviations to 4e4).  Then the tail is summed again with more bits, so a
+# tail beside a limit is told from one that is exactly on it:
+# - A binomial tail is a multiple of 2^-(n e), p = a / 2^e, and a limit one of 2^-1075 or of a larger power of 2.  So two that
+#   differ do so by 2^-max(n e, 1075) at least, and their logs too: with a few bits more than that, "too close" is a tie.
+# - No other pair is ever equal (Lindemann and Weierstrass: exp of a rational number but 0 is no rational number, nor are two such
+#   dependent): a Poisson tail isn't rational, and the log of a tail is rational only for P(X = 0) = exp(-lam), where it is a
+#   double and no limit is one.  A Poisson tail lam^k / k! (1 - ...) can come within about lam of a limit, with lam down to 2^-538
+#   (k = 2, a tail of 2^-1075): 1,100 bits leave plenty.
+_CLOSE = 1 << (_FP - 60)
+_MORE_BITS = 256
+_MOST_BITS = 1 << 14
+# (n! is taken as it is up to here, and by Stirling's series beyond, to 2^-_MORE_BITS)
+_FACTORIAL_MOST = 4096
+# (19 standard deviations' terms at 256 bits, about a second; a longer sum isn't done, and the first comparison stands)
+_MORE_TERMS = 1 << 20
+
+
+def _ln_factorial(n, bits):
+    """log(n!) with this many fraction bits, of which _MORE_BITS count for a large n."""
+    from ._distmath import _stirling
+    if n <= _FACTORIAL_MOST:
+        return _ln_ratio(math.factorial(n), 1, bits)
+
+    # DLMF 5.11.1; its constant log(2 pi) / 2 from n = _FACTORIAL_MOST, by the same series
+    def rest(m):
+        total = 0
+        for c in _stirling(_MORE_BITS)[1]:
+            total = (c << bits - _MORE_BITS) + total // (m * m)
+        return (2 * m + 1) * _ln_ratio(m, 1, bits) // 2 - (m << bits) + total // m
+    m = _FACTORIAL_MOST
+    return rest(n) + _ln_factorial(m, bits) - rest(m)
+
+
+def _more_exact(k, params, upper, bits):
+    """The log of P(X > k), or of P(X <= k), whichever is past the mean, with this many fraction bits (the last 16 uncertain):
+    its nearest mass times the sum of the ratios to it.  None where the sum is too long."""
+    size = max(v.bit_length() for v in (k, *params[:1]))
+    work = bits + size + 16
+    if len(params) == 3:
+        n, a, b = params
+        if not upper:
+            k, a, b = n - k - 1, b, a
+        x = k + 1
+        if n <= _FACTORIAL_MOST:
+            mass = _ln_ratio(math.comb(n, x), 1, work)
+        else:
+            mass = _ln_factorial(n, work) - _ln_factorial(x, work) - _ln_factorial(n - x, work)
+        mass += x * _ln_ratio(a, a + b, work) + (n - x) * _ln_ratio(b, a + b, work)
+        ratios = (((n - j) * a, (j + 1) * b) for j in range(x, n + 1))
+    else:
+        a, b = params
+        x = k + 1 if upper else k
+        mass = x * _ln_ratio(a, b, work) - (a << work) // b - _ln_factorial(x, work)
+        ratios = ((a, (j + 1) * b) for j in itertools.count(x)) if upper else ((j * b, a) for j in range(x, -1, -1))
+    term = total = 1 << work
+    for up, down in itertools.islice(ratios, _MORE_TERMS):
+        term = term * up // down
+        total += term
+        # (the ratios fall, so the last bits of the terms, and those left out, are below 2^(size + 1) units)
+        if term == 0:
+            return (mass + _ln_ratio(total, 1 << work, work)) >> (work - bits)
+    return None
+
+
+def _more_complement(n, d, bits):
+    """log(1 - exp(n / d)), n / d < 0, with this many fraction bits."""
+    work = bits + 64
+    k, r = divmod((n << work) // d, _ln2(work))
+    term = total = 1 << work
+    j = 1
+    while term:
+        term = (term * r >> work) // j
+        total += term
+        j += 1
+    return _ln_ratio((1 << work) - (total >> -k), 1 << work, work) >> (work - bits)
+
+
+def _reached(k, value, upper, target, params, lower, log_p):
+    """Whether k's distribution function reaches the target.  value: the log of P(X > k) (upper) or of P(X <= k), with _FP
+    fraction bits.  params: the binomial's (n, a, b), n trials of probability a / (a + b), or the Poisson's (a, b), mean a / b."""
+    goal, goal_upper, rest, (n, d, counts) = target
+    gap = value - (goal if upper == goal_upper else rest)
+    if abs(gap) < _CLOSE:
+        need = 1080 if len(params) == 2 else max(1080, params[0] * (params[1] + params[2]).bit_length())
+        for bits in (_MORE_BITS, min(need + 64, _MOST_BITS)):
+            if bits > _MORE_BITS and max(k, params[0] if len(params) == 3 else 0) > _FACTORIAL_MOST:
+                break
+            past = (len(params) == 3 and (k + 1) * (params[1] + params[2]) > params[0] * params[1]
+                    or len(params) == 2 and (k + 1) * params[1] > params[0])
+            fine = _more_exact(k, params, past, bits)
+            if fine is None:
+                return gap < 0 if upper else gap > 0
+            if past != lower:
+                level = (n << bits) // d if log_p else _ln_ratio(n, d, bits)
+            else:
+                level = _more_complement(n, d, bits) if log_p else _ln_ratio(d - n, d, bits)
+            if abs(fine - level) >= 1 << 32:
+                return fine < level if past else fine > level
+        # (a tie: P's double is p or more when it counts, which is enough for P(X <= k) and too much for P(X > k))
+        return counts == lower
+    return gap < 0 if upper else gap > 0
 
 
 # The search of qbinom and qpois.  It asks one question of a k, whether the distribution function there reaches the target, and the
@@ -1223,22 +1328,15 @@ def _quantile(p, lower, log_p, params, tail, top):
     tail.  Each tail moves one of them, so after _MODEL_STEPS tails bisection (DLMF 3.8(iii)) ends in at most 62 more, as
     hi - lo < 2^62: never more than 70 in all.
 
-    To 2^53 a tail also gives its neighbour's on the side where it grows, P(X > k - 1) = P(X > k) + P(X = k) and
-    P(X <= k + 1) = P(X <= k) + P(X = k + 1), as exactly as the tail and the mass: so one tail can settle it."""
-    from ._distmath import _exp, _log_complement
-    goal, goal_upper = _target(p, lower, log_p, len(params) == 3)
-    below_half = -_ln2(_FP) - (1 << (_FP - 60))
-    # (log(3/4): a sum of masses isn't taken past it.  With an error of 2^-70 in a tail t, its complement's is t / (1 - t) times
-    # that, 3 at 3/4, but without limit nearer to 1: for 3 trials and 1 - p = 2^-53, P(X > 0) is 1 - 2^-159)
-    near_one = _ln_ratio(3, 4, _FP)
+    An integer k that passes makes hi the index of k, and one that fails makes lo the index before that of k + 1, as the quantile is
+    k + 1 or more: right for every integer, also past 2^53, where 2^53 + 1 rounds to 2^53 (test_2.R, quant-11 and quant-12).
 
-    def passes(value, upper):
-        if upper != goal_upper:
-            # (the target is at most 1/2, up to 2^-70 for its ties: the complement of a tail clearly below 1/2 is more)
-            if value < below_half:
-                return not goal_upper
-            value = _log_complement(value)
-        return value <= goal if goal_upper else value >= goal
+    To 2^53 a tail also gives its neighbour's on the side where it grows, P(X > k - 1) = P(X > k) + P(X = k) and
+    P(X <= k + 1) = P(X <= k) + P(X = k + 1), as exactly as the tail and the mass: so one tail can settle it.  (Next to 1 too:
+    _reached compares a tail with the limit's own log for it, and takes the tail again where the two are close.)"""
+    from ._distmath import _exp
+    target = _target(p, lower, log_p, len(params) == 3)
+    goal, goal_upper = target[:2]
 
     lo, hi = -1, _LAST if top is None else _index_of(top)
     z_goal = _z_of(goal, goal_upper)
@@ -1252,7 +1350,7 @@ def _quantile(p, lower, log_p, params, tail, top):
         k = _double_at(i)[1]
         value, upper = tail(k)
         taken += 1
-        ok = passes(value, upper)
+        ok = _reached(k, value, upper, target, params, lower, log_p)
         if ok:
             hi = i
         else:
@@ -1262,16 +1360,13 @@ def _quantile(p, lower, log_p, params, tail, top):
                 break
             x = k if upper else k + 1
             r, e = _exp((_binom_log if len(params) == 3 else _pois_log)(x, *params) - value)
-            wider = value + _ln_ratio((1 << _FP) + (r << e if e >= 0 else r >> -e), 1 << _FP, _FP)
-            if wider > near_one:
-                break
-            value = wider
+            value += _ln_ratio((1 << _FP) + (r << e if e >= 0 else r >> -e), 1 << _FP, _FP)
             k += -1 if upper else 1
-            ok = passes(value, upper)
+            ok = _reached(k, value, upper, target, params, lower, log_p)
             if ok:
-                hi = k
+                hi = min(hi, _index_of(k))
             else:
-                lo = k
+                lo = max(lo, _index_of(k + 1) - 1)
         if hi - lo <= 1:
             break
         # The next point: the tail at k has the quantile z, and the model's error there, z - W, is taken to stay the same
