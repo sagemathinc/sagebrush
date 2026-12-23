@@ -28,7 +28,7 @@ from ..eval import (EMPTY_DOT, MISSING, UNFORCED, EnvFrame, NotSupported, RError
                     _Literal, _LoopJump, _Promise, _ReturnJump)
 from ..fmt import DEPARSE_CUTOFF, deparse, deparse_lines, deparse_symbol, syntactic, width
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
-from ..withdata import EVAL_CALL, own_scopes
+from ..withdata import own_scopes
 from .rlang import OUTSIDE, RlangError
 
 
@@ -122,12 +122,14 @@ def written_in(sess, env):
 
 # (the verbs' own options: evaluated as a function's arguments are, once, never among the data's columns)
 _COUNTING = ("sort", "name", "wt", ".drop")
+_SLICING = ("n", "prop", "with_ties", "na_rm")
 OPTIONS = {"count": _COUNTING, "tally": _COUNTING, "group_by": (".add", ".drop"), "summarise": (".groups", ".by"),
-           "tibble": (".rows", ".name_repair")}
+           "tibble": (".rows", ".name_repair"), "distinct": (".keep_all",), "rename_with": (".fn",),
+           "slice_head": _SLICING, "slice_tail": _SLICING, "slice_min": _SLICING, "slice_max": _SLICING}
 
 
 # (the verbs whose arguments are selections)
-SELECTING = ("select", "drop_na")
+SELECTING = ("select", "drop_na", "rename", "rename_with", "relocate", "pull")
 
 
 def quosures(sess, args, verb):
@@ -646,7 +648,7 @@ class Columns(dict):
     @staticmethod
     def named(stacks):
         """The call R names for a warning a builtin raised in the argument whose evaluation these stacks are: the
-        innermost function's running or whose argument is being evaluated, EVAL_CALL (which no message shows) when it
+        innermost function's running or whose argument is being evaluated, _NO_CALL when it
         is the argument's own or R names a function of its own or of dplyr's there, None inside a function."""
         from ..withdata import PRIMITIVES
         for konts in reversed(stacks):
@@ -661,8 +663,8 @@ class Columns(dict):
                     # (a copy, which the renaming of a method's own warnings doesn't reach)
                     return Lang(Sym(name), c.args)
                 if name not in _UNNAMED and name not in PRIMITIVES:
-                    return EVAL_CALL
-        return EVAL_CALL
+                    return _NO_CALL
+        return _NO_CALL
 
 
 def in_argument(sess, arg, error=True):
@@ -690,12 +692,16 @@ def _filled(sess, text, less=0):
     return "\n".join(lines)
 
 
+# (a mark for a warning's call that R shows none for: _hold() takes it off)
+_NO_CALL = Lang(Sym("eval"), [])
+
+
 def _hold(sess, seen, verb, name, expr, group):
     """The warnings raised since `seen` by the argument just evaluated, taken for one_warning().  One raised by no
     function of the argument's own has no call: R names dplyr's internals there."""
     outside = sess._context_call()
     warned = WARNED[-1] if WARNED and verb is not None else None
-    raised = [(None if c is EVAL_CALL or c is outside else c, m) for c, m in sess.warnings[seen:]]
+    raised = [(None if c is _NO_CALL or c is outside else c, m) for c, m in sess.warnings[seen:]]
     if warned is None:
         sess.warnings[seen:] = raised
         return

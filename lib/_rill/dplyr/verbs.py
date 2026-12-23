@@ -1,6 +1,6 @@
 """dplyr's smaller verbs (dplyr 1.2.1): distinct(), transmute(), rename(), rename_with(), relocate(), pull(), slice()
 and its helpers, and group_keys(), group_size(), group_indices(), n_groups() and group_split(), as black
-boxes on R 4.5.3 give them (rill-tests/dplyr/test_10.R)."""
+boxes on R 4.5.3 give them (rill-tests/dplyr/test_13.R)."""
 
 import math
 
@@ -11,9 +11,9 @@ from ..values import Lang, RList, RVector, Sym
 from . import groups
 from .across import call_function, function_of
 from .frame import classed, columns, like, take, tibble_of
-from .mask import Forwarded, Mask, evaluate
+from .mask import Mask, Quosure, evaluate
 from .rlang import RlangError
-from .tidyselect import Names, SelectError, select_columns
+from .tidyselect import Names, SelectError, _present, positions, select_columns
 
 
 def _kept(data, cols, n, rows=None):
@@ -21,6 +21,18 @@ def _kept(data, cols, n, rows=None):
     out = like(data, cols, n, rows)
     keys = groups.group_vars_of(data)
     return groups.regroup(out, keys) if keys else out
+
+
+def _bare(e):
+    """The code of e, a verb's argument, without the environment it may carry."""
+    while isinstance(e, Quosure):
+        e = e.expr
+    return e
+
+
+def _spread(e):
+    """c(x, y) as a selection's arguments."""
+    return list(e.args) if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "c" else [(None, e)]
 
 
 def _flag(sess, e, what):
@@ -44,7 +56,7 @@ def _options(dots, names, fn):
 
 
 def _choose(sess, dots, data, call, fn):
-    names = Names([k for k, _ in columns(data)], [c for _, c in columns(data)], sess.frame)
+    names = Names([k for k, _ in columns(data)], [c for _, c in columns(data)])
     try:
         return names, select_columns(sess, dots, names)
     except SelectError as err:
@@ -72,6 +84,7 @@ def distinct_(sess, call, args):
     keep_all = _flag(sess, given[".keep_all"], "distinct(.keep_all =)") if ".keep_all" in given else False
     keys = groups.group_vars_of(data)
     have = [k for k, _ in columns(data)]
+    dots = [(name, _bare(e) if name is None and isinstance(_bare(e), Sym) else e) for name, e in dots]
     lost = [e.name for name, e in dots if name is None and isinstance(e, Sym) and e.name not in have]
     if lost:
         raise RlangError("Must use existing variables." + "".join("\n✖ `%s` not found in `.data`." % k for k in lost),
@@ -122,6 +135,7 @@ def transmute_(sess, call, args):
     made = []
     if keys:
         # (a grouping variable named by itself keeps its place among the results)
+        dots = [(name, _bare(e) if name is None and getattr(_bare(e), "name", None) in keys else e) for name, e in dots]
         plain = [name is None and isinstance(e, Sym) and e.name in keys for name, e in dots]
         out = groups.grouped_mutate(sess, call, data, [d for d, p in zip(dots, plain) if not p], "transmute", made)
         rest = iter(made)
@@ -143,20 +157,19 @@ def transmute_(sess, call, args):
 
 def rename_(sess, call, args):
     from .attach import _data_and_dots
-    data, dots = yield from _data_and_dots(sess, call, args, "select")
+    data, dots = yield from _data_and_dots(sess, call, args, "rename")
     if any(name is None for name, _ in dots):
-        if all(name is None and isinstance(e, Sym) for name, e in dots):
+        if all(name is None and isinstance(_bare(e), Sym) for name, e in dots):
             raise RlangError("All renaming inputs must be named.", call, "rename")
         raise NotSupported("rename() of these arguments")
     names = [k for k, _ in columns(data)]
     if len({name for name, _ in dots}) != len(dots):
         raise NotSupported("rename() giving two columns one name")
     new = list(names)
-    view = Names(names, [c for _, c in columns(data)], sess.frame)
-    from .tidyselect import positions
+    view = Names(names, [c for _, c in columns(data)])
     for name, e in dots:
         try:
-            at = positions(sess, e, view)
+            at = _present(positions(sess, e, view), len(names))
         except SelectError as err:
             if err.message.startswith("Can't select columns that don't exist."):
                 err.message = err.message.replace("Can't select", "Can't rename", 1)
@@ -181,7 +194,7 @@ def _renamed(data, old, new, call, fn):
 
 def rename_with_(sess, call, args):
     from .attach import _data_and_dots
-    data, dots = yield from _data_and_dots(sess, call, args, "select")
+    data, dots = yield from _data_and_dots(sess, call, args, "rename_with")
     given, rest = {}, []
     for name, e in dots:
         if name in (".fn", ".cols"):
@@ -198,12 +211,14 @@ def rename_with_(sess, call, args):
     at = list(range(len(names)))
     if ".cols" in given:
         e = given[".cols"]
-        dots = list(e.args) if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "c" else [(None, e)]
-        _, chosen = _choose(sess, dots, data, call, "rename_with")
+        _, chosen = _choose(sess, _spread(e), data, call, "rename_with")
         if any(k != names[i] for k, i in chosen):
             raise RlangError("Can't rename variables in this context.", call, "rename_with")
         at = [i for _, i in chosen]
-    f = function_of(sess, given[".fn"], sess.frame)
+    fn = given[".fn"]
+    if isinstance(fn, Quosure):
+        raise NotSupported("rename_with() of a forwarded function")
+    f = function_of(sess, fn, sess.frame)
     v = call_function(sess, f, [RVector("character", [names[i] for i in at])], known=False)
     if not isinstance(v, RVector) or v.type != "character":
         kind = {"integer": "an integer", "double": "a double", "logical": "a logical"}.get(getattr(v, "type", None))
@@ -220,7 +235,7 @@ def rename_with_(sess, call, args):
 
 def relocate_(sess, call, args):
     from .attach import _data_and_dots
-    data, dots = yield from _data_and_dots(sess, call, args, "select")
+    data, dots = yield from _data_and_dots(sess, call, args, "relocate")
     given, dots = _options(dots, (".before", ".after"), "relocate")
     if len(given) == 2:
         raise RlangError("Can't supply both `.before` and `.after`.", call, "relocate")
@@ -231,8 +246,7 @@ def relocate_(sess, call, args):
         raise NotSupported("relocate() of a column twice")
     where = 0
     for side, e in given.items():
-        dots = list(e.args) if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "c" else [(None, e)]
-        at = [i for _, i in _choose(sess, dots, data, call, "relocate")[1]]
+        at = [i for _, i in _choose(sess, _spread(e), data, call, "relocate")[1]]
         if not at:
             raise NotSupported("relocate(%s =) of no column" % side)
         # (the columns that stay on the left of the place)
@@ -252,16 +266,16 @@ def _one_column(sess, e, data, call):
     """The position of the column e names for pull(): a column's name, a string or a position (negative: from the
     end), or a variable that holds one."""
     names = [k for k, _ in columns(data)]
-    if isinstance(e, Forwarded):
-        raise NotSupported("pull() of a forwarded argument")
-    if isinstance(e, Sym):
-        if e.name in names:
-            return names.index(e.name)
+    code = _bare(e)
+    if isinstance(code, Sym):
+        if code.name in names:
+            return names.index(code.name)
         try:
             v = sess.evaluate(e)
         except RError:
             raise NotSupported("pull() of a name that is neither a column nor a variable")
-    elif isinstance(e, RVector) or isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "-" and len(e.args) == 1:
+    elif isinstance(code, RVector) or isinstance(code, Lang) and isinstance(code.fn, Sym) and code.fn.name == "-" and \
+            len(code.args) == 1:
         v = sess.evaluate(e)
     else:
         raise NotSupported("pull() of this expression")
@@ -282,7 +296,7 @@ def _one_column(sess, e, data, call):
 
 def pull_(sess, call, args):
     from .attach import _data_and_dots
-    data, dots = yield from _data_and_dots(sess, call, args, "select")
+    data, dots = yield from _data_and_dots(sess, call, args, "pull")
     given = {k: e for k, e in dots if k in ("var", "name")}
     rest = [e for k, e in dots if k is None]
     free = [k for k in ("var", "name") if k not in given]
@@ -380,7 +394,7 @@ def _count_of(sess, given, fn):
 def _slice_end(fn, tail):
     def run(sess, call, args):
         from .attach import _data_and_dots
-        data, dots = yield from _data_and_dots(sess, call, args, "slice")
+        data, dots = yield from _data_and_dots(sess, call, args, fn)
         given, dots = _options(dots, ("n", "prop"), fn)
         if dots:
             raise NotSupported("%s() with these arguments" % fn)
@@ -393,7 +407,7 @@ def _slice_end(fn, tail):
 def _slice_extreme(fn, largest):
     def run(sess, call, args):
         from .attach import _data_and_dots
-        data, dots = yield from _data_and_dots(sess, call, args, "slice")
+        data, dots = yield from _data_and_dots(sess, call, args, fn)
         given, dots = _options(dots, ("order_by", "n", "prop", "with_ties", "na_rm"), fn)
         if "order_by" not in given and dots and dots[0][0] is None:
             given["order_by"] = dots.pop(0)[1]
