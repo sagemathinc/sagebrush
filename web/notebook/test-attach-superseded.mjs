@@ -20,7 +20,7 @@ let server, chrome, ws, checks = 0;
 const fails = [];
 const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 400))); };
 // (the page: stores whose read is released by the test, attached to one notebook in an overtaking order)
-const PAGE = `import { createNotebook, MemoryStore } from "./all.js";
+const PAGE = `import { createNotebook, MemoryStore, IdbStore, openDb } from "./all.js";
 const store = (name, code) => { let release; const s = { name, gate: new Promise((r) => (release = r)), letRead: () => release(),
   async load() { await s.gate; return { name, mode: "python", cells: [{ id: name, code }] }; }, async save() {} }; return s; };
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -108,7 +108,7 @@ window.run = async () => {
     const write = (d) => { const { baseRev: _b, ...doc } = structuredClone(d); rec.doc = doc; rec.rev++; for (const f of [...subs]) f(structuredClone({ ...doc, rev: rec.rev })); };
     const store = () => ({ id: "back", appliesSaves: true, subscribe(f) { subs.add(f); return () => subs.delete(f); },
       async load() { const d = structuredClone({ ...rec.doc, rev: rec.rev }); if (reading) await reading(); return d; },
-      async save(d) { await lock; if (d.baseRev !== rec.rev) return { conflict: structuredClone({ ...rec.doc, rev: rec.rev }) }; write(d); return { saved: "saved", rev: rec.rev }; } });
+      async save(d, o) { await lock; if (d.baseRev !== rec.rev) return { conflict: structuredClone({ ...rec.doc, rev: rec.rev }) }; o?.committed?.(rec.rev + 1); write(d); return { saved: "saved", rev: rec.rev }; } });
     const was = nb.onDetachedConflict(async (doc) => { kept.push(doc.cells.map((c) => c.code)); });
     await nb.attach(store());
     for (let i = 0; i < n; i++) { nb.setInput(nb.cells()[0], i + 2 + " pages"); nb.flush(); }
@@ -165,10 +165,81 @@ window.run = async () => {
   nb.destroy(); root.remove();
   return { r1, r2, r3, r4, r5, r6 };
 };
+// (7) the same in the browser's own storage (IdbStore), each save of this page held until let go; \`other\` is another
+//  writer of the notebook. Every case starts with the cells 0 and x, saves 1 and 2 in the first, and leaves.
+const refs = [];
+let db, cases = 0;
+async function reopened(steps, { edits = ["1", "2"], fail = null } = {}) {
+  const root = document.body.appendChild(document.createElement("div")), nb = createNotebook(root, { kernel: null });
+  const id = "again" + ++cases, copies = [], gates = []; let open = false, sends = 0;
+  class Held extends IdbStore {
+    async save(d, o) {
+      refs.push(new WeakRef(d.cells));
+      if (!open) await new Promise((ok) => gates.push(ok));
+      const e = fail?.(d, ++sends);
+      if (e) { if (typeof e === "string") return e; throw e; }
+      return super.save(d, o);
+    }
+  }
+  nb.onDetachedConflict(async (doc) => { copies.push(doc.cells.map((c) => c.code).join()); });
+  const other = new IdbStore(db, id);
+  await other.save({ id, name: "again", mode: "python", cells: ["0", "x"].map((code, i) => ({ id: "cd"[i], code, outputs: [], n: null })) });
+  const t = {
+    nb, copies, shown: () => nb.cells().map((c) => c.ta.value), stored: async () => (await other.loadRecord()).cells.map((c) => c.code), record: () => other.loadRecord(),
+    one() { gates.shift()?.(); },
+    type(i, text) { nb.setInput(nb.cells()[i], text); }, flush: () => nb.flush(),
+    leave: () => nb.attach(new MemoryStore({ mode: "python", cells: [] })), open: () => nb.attach(new Held(db, id)),
+    async release() { open = true; for (const g of gates.splice(0)) g(); await nb.saved().catch(() => {}); await nb.saved(); await settle(); },
+    async write(f) { const { rev, ...d } = await other.loadRecord(); await other.save({ ...f(d), baseRev: rev }); await settle(); },
+  };
+  await t.open();
+  for (const e of edits) { t.type(0, e); t.flush(); }
+  await t.leave();
+  const extra = await steps(t);
+  await nb.saved().catch(() => {});
+  const out = { shown: t.shown(), stored: await t.stored(), copies, ...extra };
+  nb.destroy(); root.remove();
+  return out;
+}
+const second = (code) => (d) => ({ ...d, cells: [d.cells[0], { ...d.cells[1], code }] });
+const first = (code) => (d) => ({ ...d, cells: [{ ...d.cells[0], code }, d.cells[1]] });
+window.again = async () => {
+  db = await openDb();
+  const r = {};
+  r.beside = await reopened(async (t) => { await t.open(); t.type(0, "3"); await t.write(second("y")); await t.release(); });
+  r.untyped = await reopened(async (t) => { await t.open(); await t.write(second("y")); await t.release(); });
+  r.renamed = await reopened(async (t) => { await t.open(); t.type(0, "3"); await t.write((d) => ({ ...d, name: "renamed" })); await t.release(); return { name: (await t.record()).name }; });
+  r.later = await reopened(async (t) => {
+    await t.open(); await t.release(); await t.write((d) => ({ ...first("1")(d), reproducible: false }));
+    const then = t.shown(); t.type(1, "y"); t.flush(); await t.nb.saved();
+    return { then, reproducible: (await t.record()).reproducible };
+  });
+  r.same = await reopened(async (t) => { await t.write(first("1")); await t.open(); await t.release(); });
+  r.twice = await reopened(async (t) => { await t.open(); t.type(0, "3"); t.flush(); await t.leave(); await t.open(); const opened = t.shown(); await t.release(); return { opened }; }, { edits: ["1"] });
+  r.leftAgain = await reopened(async (t) => { await t.open(); t.type(0, "3"); t.flush(); await t.leave(); await t.release(); await t.open(); }, { edits: ["1"] });
+  const busyOnce = () => { let n = 0; return (d) => d.cells[0].code === "2" && !n++ ? Object.assign(new Error("busy"), { busy: true }) : null; };
+  r.busy = await reopened(async (t) => { await t.open(); await t.release(); }, { fail: busyOnce() });
+  r.busyTyped = await reopened(async (t) => { await t.open(); t.type(0, "3"); await t.release(); }, { fail: busyOnce() });
+  r.busyFirst = await reopened(async (t) => { await t.open(); t.type(0, "3"); t.flush(); await t.leave(); await t.open(); await t.release(); }, { edits: ["2"], fail: busyOnce() });
+  let n = 0;
+  r.older = await reopened(async (t) => { t.one(); await settle(); await t.release(); await t.open(); }, { fail: () => !n++ && "not saved: full" });
+  let refuse = true;
+  r.refused = await reopened(async (t) => { await t.open(); const said = await t.release().then(() => "saved", (e) => e.message); refuse = false; return { said }; }, { fail: () => refuse && "not saved: full" });
+  refs.length = 0;
+  let held;
+  await reopened(async (t) => {
+    await t.open(); await t.release(); held = refs.slice();
+    for (const x of ["7", "8"]) { t.type(0, x); t.flush(); await t.nb.saved(); }
+    window.t = t; await window.collect();
+    r.kept = [held.length, held.filter((x) => x.deref()).length];
+    window.t = null;
+  }, { edits: ["1", "2", "3", "4", "5", "6"] });
+  return r;
+};
 window.ready = true;
 `;
 try {
-  writeFileSync(join(site, "entry.js"), `export { createNotebook } from ${J(join(here, "notebook.js"))}; export { MemoryStore } from ${J(join(here, "stores.js"))};`);
+  writeFileSync(join(site, "entry.js"), `export { createNotebook } from ${J(join(here, "notebook.js"))}; export { MemoryStore, IdbStore, openDb } from ${J(join(here, "stores.js"))};`);
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
   if (!b.success) throw new Error(String(b.logs));
   writeFileSync(join(site, "page.js"), PAGE);
@@ -196,6 +267,11 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const r = await ev("window.run()", 30000);
+  // (window.collect: a garbage collection, asked of the browser)
+  await ev("window.collect = () => new Promise((ok) => { window.collected = ok; document.title = 'collect'; }); 1");
+  let again = null, stop = false;
+  const collecting = (async () => { while (!stop) { if ((await ev("document.title")) === "collect") { await ev("document.title = ''; 1"); for (let i = 0; i < 3; i++) await send("HeapProfiler.collectGarbage"); await ev("window.collected(); 1"); } await sleep(50); } })();
+  try { again = await ev("window.again()", 30000); } finally { stop = true; await collecting.catch(() => {}); }
   check(J(r?.r1?.before) === J([""]) && J(r?.r1?.after) === J([""]) && r?.r1?.store === "untitled", "a read overtaken by another notebook's attach (File → New): the new notebook stays shown with its store", r?.r1);
   check(r?.r1?.late === "navWon", "…and the overtaken attach rejects as superseded (navWon)", r?.r1?.late);
   check(r?.r2?.late === "navWon" && r?.r2?.store === null && !r?.r2?.after.includes("slow cell"), "a read overtaken by a detach: nothing shown, no store", r?.r2);
@@ -215,6 +291,26 @@ try {
   check(J(r?.r6?.typed?.read) === J({ opened: ["3 pages", "beside"], landed: ["3 pages", "beside"], end: ["3 pages", "beside"], stored: ["3 pages", "beside"], kept: [] }), "...and nothing typed: the same text shown and stored", r?.r6?.typed?.read);
   check(J(r?.r6?.typed?.during) === J(typed("3 pages")), "...and when they land while the record is read", r?.r6?.typed?.during);
   check(J(r?.r6?.typed?.elsewhere) === J({ opened: ["1 page", "theirs"], landed: ["typed", "theirs"], end: ["typed", "theirs"], stored: ["typed", "theirs"], kept: [["2 pages", "beside"]] }), "...written by another tab meanwhile: that is shown, and the save's text kept beside it", r?.r6?.typed?.elsewhere);
+  const is = (name, want, what) => { const { copies: _c, ...got } = again?.[name] ?? {}; check(J(got) === J(want), what, again?.[name]); };
+  const none = (name, what) => check(J(again?.[name]?.copies) === "[]", what, again?.[name]?.copies);
+  is("beside", { shown: ["3", "y"], stored: ["3", "y"] }, "opened again and typed into, another writer changes another cell before the saves land: both changes, no second cell");
+  is("untyped", { shown: ["2", "y"], stored: ["2", "y"] }, "...nothing typed: the text left and that change, shown and stored");
+  is("renamed", { shown: ["3", "x"], stored: ["3", "x"], name: "renamed" }, "...another writer renames it: the name taken, no second cell");
+  is("later", { shown: ["1", "y"], stored: ["1", "y"], then: ["1", "x"], reproducible: false }, "the saves landed, another writer puts an earlier text back and changes a setting: shown at once, and not written over");
+  is("same", { shown: ["1", "x"], stored: ["1", "x"] }, "another writer's text that is the same as a waiting save's is not taken for it: what is stored is shown");
+  is("twice", { shown: ["3", "x"], stored: ["3", "x"], opened: ["3", "x"] }, "left and opened again twice before the first save lands: the last text, shown and stored");
+  none("twice", "...and no copy of it, as nobody else wrote");
+  is("leftAgain", { shown: ["3", "x"], stored: ["3", "x"] }, "...left until both saves land: the last text is stored");
+  none("leftAgain", "...with no copy");
+  is("busy", { shown: ["2", "x"], stored: ["2", "x"] }, "the last of the saves is busy once: sent again and stored");
+  none("busy", "...with no copy");
+  is("busyTyped", { shown: ["3", "x"], stored: ["3", "x"] }, "...typed into meanwhile: what was typed is stored");
+  none("busyTyped", "...with no copy");
+  is("busyFirst", { shown: ["3", "x"], stored: ["3", "x"] }, "a busy save of a notebook left is not sent over a later one's");
+  none("busyFirst", "...with no copy");
+  is("older", { shown: ["2", "x"], stored: ["2", "x"] }, "a save refused while a later one is on its way is not sent again over it");
+  is("refused", { shown: ["2", "x"], stored: ["2", "x"], said: "full" }, "the saves refused: said of the notebook shown, and its text stored once they pass");
+  check(J(again?.kept) === J([6, 0]), "the documents of saves that landed are let go", again?.kept);
   check(J(r?.r6?.hold) === J({ during: true, another: false, first: "navWon", second: "attached", reads: 2, after: false, code: "7 pages" }), "opened again during its save: read-only meanwhile, editable once shown, as is another opened instead at once; an opening overtaken never reads", r?.r6?.hold);
   check(J(r?.r6?.itself) === J({ selfHeld: true, selfEarly: false, selfShown: "second", end: "second!", after: false }), "the notebook shown opened again during its own save: held read-only, then shown with all that was saved meanwhile", r?.r6?.itself);
   check(J(r?.r6?.saveAs) === J({ overShown: "newer", end: "newer!", failed: "disk full", then: "newer!" }), "Save As over a file with saves under way: the replacement lands after them and is what opens", r?.r6?.saveAs);
