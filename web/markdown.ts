@@ -87,6 +87,9 @@ function mathExtension() {
 const MAX_QUOTES = 64;
 const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
+/** Text for the page, its character references left as they are. */
+const escText = (s: string) => s.replace(/&(?!(?:#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
   md.use(mathExtension());
@@ -133,6 +136,10 @@ export function render(src: string, opts: Options = {}): string {
         if (src === null) return esc(t.text);
         if (opts.remote === "click" && /^https?:/i.test(src)) return remotePicture(src, t.text);
         return `<img src="${esc(src)}" alt="${esc(t.text)}"${t.title ? ` title="${esc(t.title)}"` : ""}>`;
+      },
+      // (all text the same way, its character references as they are)
+      text(t: Tokens.Text | Tokens.Escape) {
+        return "tokens" in t && t.tokens ? this.parser.parseInline(t.tokens) : escText(t.text);
       },
       code(t: Tokens.Code) {
         const lang = (t.lang ?? "").trim().split(/\s/)[0];
