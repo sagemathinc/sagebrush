@@ -528,6 +528,7 @@
       "cart2sph"
     ],
     "tags": [
+      "elementary math",
       "trigonometry"
     ]
   },
@@ -550,6 +551,7 @@
       "cart2pol"
     ],
     "tags": [
+      "elementary math",
       "coordinates"
     ]
   },
@@ -572,6 +574,7 @@
       "pol2cart"
     ],
     "tags": [
+      "elementary math",
       "coordinates"
     ]
   }

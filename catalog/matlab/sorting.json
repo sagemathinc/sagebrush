@@ -238,6 +238,7 @@
       "accumarray"
     ],
     "tags": [
+      "statistics",
       "grouping"
     ]
   },
@@ -263,6 +264,7 @@
       "arrayfun"
     ],
     "tags": [
+      "statistics",
       "grouping"
     ]
   }
