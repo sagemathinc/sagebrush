@@ -393,6 +393,10 @@
    "class": "NOT-SOURCE",
    "why": "this browser's pairing key for its hosts, kept in a database of its own (one record): no source store"
   },
+  "workspace/hostlink/device-key.ts|1|const db = r.result, t = db.transaction(STORE, \"readwrite\"), s = t.objectStore(STORE), g = s.get(ID);": {
+   "class": "NOT-SOURCE",
+   "why": "the pairing key this tab made just before a sign-out, taken back out of that database: no source store"
+  },
   "workspace/hostlink/device-key.ts|1|try { await req(db.transaction(STORE, \"readwrite\").objectStore(STORE).delete(ID)); } finally { db.close(); }": {
    "class": "NOT-SOURCE",
    "why": "the pairing key's one record removed from that database: no source store"

@@ -1,10 +1,16 @@
 // The page entry for test-hostlink-page.mjs: the Agents page's hosts module (its pairing link handling and dialogs),
 // after the agent link's reader (../pair-link.ts, first, as the Agents page imports it), and this browser's device key,
-// with a few probes the test calls.
+// with a few probes the test calls. The account menu (../account.ts), whose Sign out forgets this browser's hosts
+// (sign-out.ts), in the bar where the page has it.
 import { pairLink } from "../pair-link";
-import "../../agents/page/hosts";
+import { hostLinkAuth } from "../../agents/page/hosts";
 import { hooks } from "../../agents/page/hooks";
-import { deviceKey } from "./device-key";
+import { mountAccount } from "../account";
+import { deviceKey, resetDeviceKey } from "./device-key";
+import type { HostClient } from "./host-client";
+import { hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
+import { readPairing } from "./pair-url";
+import { FORGET_MARK, forgetHosts, linkEpoch } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -26,5 +32,73 @@ const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
     try { await deviceKey(store); return { message: "", kept: store.k !== undefined }; } catch (e) { return { message: (e as Error).message, kept: store.k !== undefined }; } finally { (crypto.subtle as any).generateKey = real; }
   },
 };
+// (this tab's open host links, and how each ended)
+const links: { client: HostClient; ended: { code: number; reason: string } | null }[] = [];
+(window as any).h = {
+  records: () => hostRecords(),
+  plant: (r: HostRecord) => keepHost(r),
+  epoch: () => linkEpoch(),
+  forget: () => forgetHosts(),
+  resetKey: () => resetDeviceKey(),
+  async open(r?: HostRecord) {
+    const o = await openHost(r ?? hostRecords()[0], { relays: [] });
+    if ("failed" in o) return { failed: o.failed };
+    const l = { client: o.client, ended: null as { code: number; reason: string } | null };
+    void o.client.closed.then((c) => { l.ended = c; });
+    links.push(l);
+    return { open: links.length };
+  },
+  ended: () => links.map((l) => l.ended),
+  publicKey: () => deviceKey().then((d) => [...d.publicRaw].join(",")),
+  hasDeviceDb: () => indexedDB.databases().then((d) => d.some((x) => x.name === DB)),
+};
+// (operations held part way: a relay's sign-in that waits for free(), and sockets counted, never opened)
+let free = () => {};
+const held = () => new Promise<undefined>((r) => { free = () => r(undefined); });
+let sockets = 0;
+class Counted { constructor() { sockets++; throw new Error("counted, not opened"); } }
+const results: Record<string, unknown> = {};
+const later = (name: string, p: Promise<unknown>) => { results[name] = null; void p.then((r) => { results[name] = r; }, (e) => { results[name] = { threw: String(e) }; }); };
+(window as any).o = {
+  result: (name: string) => results[name],
+  free: () => free(),
+  holdRelay: () => { hostLinkAuth.token = held; },
+  /** pair from a link, its relay's sign-in held if asked */
+  pair: (name: string, link: string, hold: boolean) => { const r = readPairing(link); if (!("pairing" in r)) throw new Error("not a link"); later(name, pairFromLink(r.pairing, { relays: [], ...(hold ? { token: held } : {}) })); },
+  /** connect to a remembered host over loopback, with a sign-out in the same moment (while its key is looked up) */
+  async openThenForget(r: HostRecord) {
+    sockets = 0;
+    const p = openHost(r, { relays: [], WebSocketImpl: Counted as unknown as typeof WebSocket }).catch((e) => ({ threw: String(e) }));
+    await forgetHosts();
+    return { result: await p, sockets };
+  },
+  /** a first pairing (no device key here yet) with a sign-out: at once, `ms` later, or as the key is being made */
+  async pairThenForget(link: string, when: number | "making") {
+    await forgetHosts();
+    const r = readPairing(link); if (!("pairing" in r)) throw new Error("not a link");
+    const real = crypto.subtle.generateKey.bind(crypto.subtle);
+    let gone: Promise<void> | undefined;
+    if (when === "making") (crypto.subtle as any).generateKey = async (...a: any[]) => { const k = await (real as any)(...a); gone = forgetHosts(); return k; };
+    try {
+      const p = pairFromLink(r.pairing, { relays: [], WebSocketImpl: Counted as unknown as typeof WebSocket }).catch((e) => ({ threw: String(e) }));
+      if (when !== "making") { if (when) await new Promise((f) => setTimeout(f, when)); gone = forgetHosts(); }
+      const result = await p; await gone;
+      // (a database deleted while it was in use is gone once that use ends)
+      await new Promise((f) => setTimeout(f, 20));
+      return { result, records: hostRecords().length, db: (await indexedDB.databases()).some((x) => x.name === DB) };
+    } finally { (crypto.subtle as any).generateKey = real; }
+  },
+  /** from now on, a database's deletion here gets no answer; and what this browser keeps as the server's asked to sign out */
+  stall: () => {
+    indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
+    const real = window.fetch;
+    // (a turn later: how each link ended is a promise's answer)
+    window.fetch = (async (u: RequestInfo, i?: RequestInit) => { await new Promise((r) => setTimeout(r)); if (String(u) === "/auth/logout") sessionStorage.setItem("asked", JSON.stringify({ records: hostRecords().length, ended: links.map((l) => l.ended?.reason) })); return real(u, i); }) as typeof fetch;
+  },
+  /** the word of another tab's sign-out, alone, heard by this tab only */
+  hear: () => { window.dispatchEvent(new StorageEvent("storage", { key: FORGET_MARK, newValue: "1" })); },
+};
+const slot = document.getElementById("acct");
+if (slot) mountAccount(slot);
 (window as any).hooksRun = () => { for (const f of hooks.headerRender) f(undefined as any); };
 (window as any).ready = true;

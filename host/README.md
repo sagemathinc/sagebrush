@@ -124,6 +124,10 @@ local (on a shared computer every agent and every user is local).
   device makes a new key to come back).
 - A device unused for 90 days is let go (it pairs again); each device's last use is in `device.list`. A connection
   that sends nothing for 30 minutes is closed.
+- **Sign out** in the site's account menu forgets the browser's paired hosts (`web/workspace/hostlink/sign-out.ts`):
+  its host records, its device key, its open host connections and any pairing under way, in every tab. The host lists
+  the old key until it's removed there or let go, but nothing can use it. Only that menu's Sign out forgets hosts: a
+  browser that wasn't signed out there stays paired, so on a shared computer choose it when you're done.
 
 ### The relay: what it sees
 

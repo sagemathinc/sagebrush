@@ -13,6 +13,7 @@
 // The Noise modules are loaded when a connection first opens (a chunk of their own), never at a page's start.
 import { relayUrl } from "../../../host/src/relay/address.ts";
 import type { DeviceKey } from "./device-key";
+import { linkEpoch, trackLink } from "./sign-out";
 import { onThisDevice } from "./loopback";
 
 export type Way = { relay: string } | { port: number };
@@ -57,6 +58,8 @@ export function socketUrl(a: HostAddress): string {
 /** Open the channel to `a`: resolves once it's up, or with {failed} when the socket closes (or the handshake fails)
  *  first. */
 export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ client: HostClient } | { failed: Failed }> {
+  // (a sign-out while this was getting ready (sign-out.ts): no socket is opened)
+  const epoch = linkEpoch();
   const [{ makeNoise }, { nobleCrypto }, { initiate }] = await Promise.all([
     import("../fleet/channel/noise-core.mjs"), import("../fleet/channel/crypto-noble.mjs"), import("../../../host/src/link/channel.mjs"),
   ]);
@@ -76,6 +79,7 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
       return { failed: { code: 4401, reason: `the relay's sign-in failed: ${String((e as Error)?.message ?? e).slice(0, 200)}` } };
     }
   }
+  if (linkEpoch() !== epoch) return { failed: { code: 1000, reason: "signed out" } };
   if (o.signal?.aborted) return { failed: { code: 4499, reason: "stopped", unopened: true } };
   const WS = o.WebSocketImpl ?? WebSocket;
   const ws = new WS(socketUrl(a));
@@ -89,9 +93,11 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
   const up = new Promise<Up>((r) => { resolveUp = r; });
   let resolveClosed!: (c: { code: number; reason: string }) => void;
   const closed = new Promise<{ code: number; reason: string }>((r) => { resolveClosed = r; });
+  let untrack = () => {};
   const end = (code: number, reason: string) => {
     if (ended) return;
     ended = { code, reason };
+    untrack();
     for (const f of waiting.values()) f({ closed: ended });
     waiting.clear();
     resolveUp({ failed: opened ? ended : { ...ended, unopened: true, ...(silent ? { silent } : {}) } });
@@ -99,6 +105,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     try { o.onClose?.(ended); } catch {}
   };
   const kill = (code: number, reason: string) => { try { ws.close(code, reason); } catch {} end(code, reason); };
+  // (open or opening, it's closed by a sign-out, in this tab or another)
+  untrack = trackLink(() => kill(1000, "signed out"));
   // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
   const late = () => { if (!ch) kill(4408, "the host didn't answer in time"); };
   // (to this device, `limit` starts once the socket is open: until then the browser may be asking the person)
