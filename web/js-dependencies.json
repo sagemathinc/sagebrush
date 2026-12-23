@@ -11,6 +11,33 @@
    ]
   },
   {
+   "name": "@earendil-works/pi-agent-core",
+   "version": "1.10.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@earendil-works+pi-agent-core@1.10.0_@smithy+signature-v4@5.7.6_google-auth-library@10.9.1_ws@8.23.4/node_modules/@earendil-works/pi-agent-core",
+   "in": [
+    "the Agents page's open models (agents/open-models.js)"
+   ]
+  },
+  {
+   "name": "@earendil-works/pi-ai",
+   "version": "1.10.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@earendil-works+pi-ai@1.10.0_@smithy+signature-v4@5.7.6_google-auth-library@10.9.1_ws@8.23.4/node_modules/@earendil-works/pi-ai",
+   "in": [
+    "the Agents page's open models (agents/open-models.js)"
+   ]
+  },
+  {
+   "name": "@earendil-works/pi-schema",
+   "version": "1.10.0",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/@earendil-works+pi-schema@1.10.0/node_modules/@earendil-works/pi-schema",
+   "in": [
+    "the Agents page's open models (agents/open-models.js)"
+   ]
+  },
+  {
    "name": "@isomorphic-git/idb-keyval",
    "version": "3.3.2",
    "license": "Apache-2.0",
@@ -184,6 +211,15 @@
    ]
   },
   {
+   "name": "openai",
+   "version": "7.59.0",
+   "license": "Apache-2.0",
+   "path": "node_modules/.pnpm/openai@7.59.0_@aws-sdk+credential-provider-node@3.972.82_@smithy+signature-v4@5.7.6_google-auth-library@10.9.1_ws@8.23.4/node_modules/openai",
+   "in": [
+    "the Agents page's open models (agents/open-models.js)"
+   ]
+  },
+  {
    "name": "pako",
    "version": "1.0.11",
    "license": "(MIT AND Zlib)",
@@ -191,6 +227,15 @@
    "in": [
     "MAT v5 compression",
     "Push to GitHub's worker"
+   ]
+  },
+  {
+   "name": "partial-json",
+   "version": "0.1.7",
+   "license": "MIT",
+   "path": "node_modules/.pnpm/partial-json@0.1.7/node_modules/partial-json",
+   "in": [
+    "the Agents page's open models (agents/open-models.js)"
    ]
   },
   {

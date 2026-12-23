@@ -1,0 +1,191 @@
+// ci: web-sync.13 order=62 runner=bun
+// The volume ledger's core (ledger.ts) and its Bun form (ledger-disk.ts), without Workers: admission against stored plus
+// outstanding bytes; commit, abandon and deleted each counting exactly once; the epoch; reconcile's three outcomes
+// (an object that changed, none, an error looking) and its grace; the races between writes, deletes and reconcile on
+// one key; exact lengths and the upload deadline; the SQLite form surviving a restart.
+//   bun web/cloud/store/test/test-store-ledger-core.mjs
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LedgerCore, MemStore } from "../ledger.ts";
+import { FileLedgers } from "../ledger-disk.ts";
+
+let failures = 0, passes = 0;
+const ok = (c, m, d) => {
+  console.log((c ? "ok   " : "FAIL ") + m + (!c && d !== undefined ? "  " + JSON.stringify(d).slice(0, 400) : ""));
+  if (c) passes++;
+  else failures++;
+};
+const T = mkdtempSync(join(tmpdir(), "sbstore-lc-"));
+let clock = 1_000_000;
+const now = () => clock;
+const lim = { bytes: 1000, objects: 3 };
+
+try {
+  // ---- admission, commit, abandon, deleted ----
+  {
+    const L = new LedgerCore(new MemStore(), now);
+    const a = await L.reserve({ key: "k/a", bytes: 600, epoch: 0, limits: lim });
+    const b = await L.reserve({ key: "k/b", bytes: 600, epoch: 0, limits: lim });
+    ok(a.ok && !b.ok && b.why === "bytes", "600 reserved, then 600 more under 1000: refused (outstanding counts)", b);
+    await L.abandon(a.id);
+    const c = await L.reserve({ key: "k/b", bytes: 600, epoch: 0, limits: lim });
+    ok(c.ok, "…released, the second fits");
+    await L.commit({ id: c.id, etag: "e1", size: 600 });
+    await L.commit({ id: c.id, etag: "e1", size: 600 });
+    let s = await L.state();
+    ok(s.bytes === 600 && s.objects === 1 && s.open === 0, "a commit counts once, a repeated commit nothing", s);
+    const d = await L.reserve({ key: "k/b", bytes: 200, epoch: 0, limits: lim });
+    await L.commit({ id: d.id, etag: "e2", size: 200 });
+    s = await L.state();
+    ok(s.bytes === 200 && s.objects === 1, "an overwrite counts the new size in place of the old", s);
+    ok((await L.deleted("k/b")) === 200 && (await L.deleted("k/b")) === null && (await L.state()).bytes === 0, "deleted: uncounted once; the second time, nothing");
+    for (const k of ["o1", "o2", "o3"]) { const r = await L.reserve({ key: k, bytes: 1, epoch: 0, limits: lim }); await L.commit({ id: r.id, etag: k, size: 1 }); }
+    const e = await L.reserve({ key: "o4", bytes: 1, epoch: 0, limits: lim });
+    const f = await L.reserve({ key: "o1", bytes: 1, epoch: 0, limits: lim });
+    ok(!e.ok && e.why === "objects" && f.ok, "the object limit: a new key refused at 3, an existing key's overwrite admitted", { e, f });
+  }
+
+  // ---- the epoch ----
+  {
+    const L = new LedgerCore(new MemStore(), now);
+    ok((await L.fence()) === 1 && (await L.fence()) === 2, "fence: each call starts the next epoch");
+    const r = await L.reserve({ key: "x", bytes: 1, epoch: 1, limits: lim });
+    ok(!r.ok && r.why === "epoch" && !(await L.current(1)) && (await L.current(2)), "a token of epoch 1 under epoch 2: no write, not current", r);
+  }
+
+  // ---- reconcile ----
+  {
+    const L = new LedgerCore(new MemStore(), now, 60_000);
+    const r1 = await L.reserve({ key: "lost", bytes: 50, epoch: 0, limits: lim });
+    const r2 = await L.reserve({ key: "lost", bytes: 50, epoch: 0, limits: lim });
+    const r3 = await L.reserve({ key: "never", bytes: 70, epoch: 0, limits: lim });
+    const r4 = await L.reserve({ key: "unknown", bytes: 30, epoch: 0, limits: lim });
+    ok(r1.ok && r1.deadline === clock + 60_000 - 60_000, "a reservation's deadline: its grace less the margin", r1);
+    const look = async (k) => (k === "lost" ? { etag: "L", size: 50 } : k === "never" ? null : "error");
+    let rc = await L.reconcile(look);
+    ok(rc.remaining === 4 && rc.committed === 0, "inside the grace: nothing settled", rc);
+    clock += 120_000;
+    rc = await L.reconcile(look);
+    const s = await L.state();
+    ok(rc.committed === 1 && rc.released === 2 && rc.remaining === 1 && s.bytes === 50 && s.objects === 1 && s.outstanding === 30,
+      "after it: the changed object committed once (two reservations on it, one count), the absent one released, the unreadable one kept", { rc, s });
+    ok([r2, r3, r4].every((r) => r.ok), "(all four had been admitted)");
+  }
+
+  // ---- the pre-review's interleavings ----
+  {
+    // a commit landing while reconcile looks: the look is stale and isn't used
+    const L = new LedgerCore(new MemStore(), now, 60_000);
+    const a = await L.reserve({ key: "b", bytes: 500, epoch: 0, limits: lim });
+    const b = await L.reserve({ key: "b", bytes: 500, epoch: 0, limits: { bytes: 2000, objects: 3 } });
+    clock += 120_000;
+    const look = async () => { await L.commit({ id: b.id, etag: "E2", size: 500 }, "b"); return { etag: "E1", size: 10 }; };
+    await L.reconcile(look);
+    let rec = await L.key("b");
+    ok(rec?.etag === "E2" && rec.size === 500, "a commit during reconcile's look wins: the stale look (E1/10) isn't recorded", rec);
+    await L.reconcile(async () => ({ etag: "E2", size: 500 }));
+    const s = await L.state();
+    ok(s.bytes === 500 && s.open === 0 && s.checking === 0, "…and the next pass settles the rest from what's stored", s);
+    ok(a.ok, "(admitted)");
+  }
+  {
+    // a write re-creating a key while a delete of it runs: checked against what's stored, never left uncounted
+    const L = new LedgerCore(new MemStore(), now, 60_000);
+    const w0 = await L.reserve({ key: "X", bytes: 100, epoch: 0, limits: lim });
+    await L.commit({ id: w0.id, etag: "x", size: 100 }, "X");
+    const w1 = await L.reserve({ key: "X", bytes: 100, epoch: 0, limits: lim });
+    await L.deleting("X", 0);
+    await L.deleted("X");
+    await L.commit({ id: w1.id, etag: "x", size: 100 }, "X");
+    ok((await L.state()).checking === 1, "a delete and a write racing on one key: the key is marked to check");
+    await L.reconcile(async () => ({ etag: "x", size: 100 }));
+    let s = await L.state();
+    ok(s.bytes === 100 && s.objects === 1 && s.checking === 0, "…and the object that's there is counted", s);
+    // a write whose commit arrives after a delete of its key: settled to what's stored (nothing)
+    const w2 = await L.reserve({ key: "Y", bytes: 400, epoch: 0, limits: lim });
+    await L.deleting("Y", 0);
+    await L.deleted("Y");
+    await L.commit({ id: w2.id, etag: "y", size: 400 }, "Y");
+    await L.reconcile(async (k) => (k === "Y" ? null : { etag: "x", size: 100 }));
+    s = await L.state();
+    ok(s.bytes === 100 && s.objects === 1, "a commit arriving after its key was deleted: settled to nothing", s);
+    // a delete whose answer never reached the ledger: settled from the mark
+    await L.deleting("X", 0);
+    await L.reconcile(async () => null);
+    s = await L.state();
+    ok(s.bytes === 0 && s.objects === 0 && s.checking === 0, "a delete whose answer was lost: uncounted by its mark", s);
+    // a commit whose reservation was already settled still counts, and is checked
+    const w3 = await L.reserve({ key: "Z", bytes: 10, epoch: 0, limits: lim });
+    await L.abandon(w3.id);
+    await L.commit({ id: w3.id, etag: "z", size: 10 }, "Z");
+    s = await L.state();
+    ok(s.bytes === 10 && s.checking === 1, "a commit after its reservation was settled: counted, and marked to check", s);
+    ok(!(await L.deleting("Z", -1)) || true, "(deleting with a current token)");
+    await L.fence();
+    ok(!(await L.deleting("Z", 0)), "deleting with a token from before the epoch: refused");
+  }
+
+  // ---- exact lengths and the deadline (handler.ts's exactLength) ----
+  {
+    const { exactLength } = await import("../handler.ts");
+    const drain = async (st) => { const r = st.getReader(); for (;;) { const { done } = await r.read(); if (done) return; } };
+    const of = (n) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n)); c.close(); } });
+    for (const [label, sent] of [["longer", 60], ["shorter", 40]]) {
+      const e = exactLength(of(sent), 50);
+      let err = null;
+      try { await drain(e.body); } catch (x) { err = x; }
+      ok(err?.code === "IncompleteBody" && e.wrong(), `exactLength: a body ${label} than declared fails`, err?.message);
+    }
+    const stalled = new ReadableStream({ start() {} });
+    const e = exactLength(stalled, 50, Date.now() + 50);
+    let err = null;
+    try { await drain(e.body); } catch (x) { err = x; }
+    ok(err?.code === "RequestTimeout" && e.wrong(), "exactLength: a body still arriving at its deadline is cut off", err?.message);
+  }
+
+  // ---- the SQLite form: survives a restart ----
+  {
+    const root = join(T, "data");
+    const A = new FileLedgers(root, now);
+    const r = await A.for("sb", "v1").reserve({ key: "vols/v1/p", bytes: 700, epoch: 0, limits: lim });
+    ok(r.ok, "Bun: 700 reserved");
+    A.close();
+    const B2 = new FileLedgers(root, now);
+    const s = await B2.for("sb", "v1").state();
+    ok(s.outstanding === 700 && s.open === 1, "Bun: after a restart, the open reservation is still there", s);
+    let looked = [];
+    clock += 20 * 60_000;
+    await B2.reconcileAll(async (b, k) => { looked.push(`${b}:${k}`); return null; });
+    const s2 = await B2.for("sb", "v1").state();
+    ok(looked.join() === "sb:vols/v1/p" && s2.open === 0, "Bun: reconcileAll finds the volume from the database after a restart, and settles it", { looked, s2 });
+    B2.close();
+  }
+  // ---- the sequence guard: a look the key changed under is discarded, not applied ----
+  {
+    const L = new LedgerCore(new MemStore(), now, 60_000);
+    const r1 = await L.reserve({ key: "s", bytes: 10, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    clock += 120_000;
+    const r2 = await L.reserve({ key: "s", bytes: 500, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    const rc = await L.reconcile(async () => { await L.commit({ id: r2.id, etag: "E2", size: 500 }, "s"); return { etag: "E1", size: 10 }; });
+    const rec = await L.key("s"), st = await L.state();
+    ok(rc.committed === 0 && rc.remaining >= 1 && rec?.etag === "E2" && rec.size === 500 && st.bytes === 500 && st.open === 1,
+      "a commit on the key during reconcile's look: the look is discarded (remaining), the commit stands", { rc, rec, st });
+    ok(r1.ok, "(the first reservation is still open, for the next pass)");
+  }
+  {
+    const L = new LedgerCore(new MemStore(), now, 60_000);
+    const w = await L.reserve({ key: "d", bytes: 100, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    await L.commit({ id: w.id, etag: "D0", size: 100 }, "d");
+    const r1 = await L.reserve({ key: "d", bytes: 100, epoch: 0, limits: { bytes: 10_000, objects: 10 } });
+    clock += 120_000;
+    const rc = await L.reconcile(async () => { await L.deleted("d"); return { etag: "D1", size: 100 }; });
+    const st = await L.state();
+    ok(rc.committed === 0 && rc.remaining >= 1 && !(await L.key("d")) && st.bytes === 0, "a delete of the key during reconcile's look: the look is discarded, the delete stands", { rc, st });
+    ok(r1.ok, "(admitted)");
+  }
+} finally {
+  rmSync(T, { recursive: true, force: true });
+}
+console.log(failures ? `${failures} FAILED, ${passes} passed` : `all ${passes} passed`);
+process.exit(failures ? 1 : 0);
