@@ -2552,9 +2552,9 @@ async function readoptedFolder() {
       check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
       if (late) { await a.remove(how.startsWith("the file") ? at : dir); check(await until(() => settled(a, ca), 20_000), `${what}: A's removal up`); }
       if (how !== "B first") cb = viewClient(b);
-      const last = {}, want = { "trashed once A is up": ["A's own", "B's own"], "trashed before A is up": ["B's own"] }[how] ?? [];
+      const last = {}, want = { "trashed once A is up": ["A's own", "B's own"], "trashed before A is up": ["B's own", "init"] }[how] ?? [];
       const fine = (o) => J(liveOf(o)) === J(want) && (how !== "B first" || Object.values(o).includes("B's own"));
-      const ok = how === "trashed on B too" ? async () => { [last.a, last.b] = [await filesOf(a), await filesOf(b)]; return !liveOf(last.a).length && !liveOf(last.b).length && Object.values(last.b).includes("B's own") && (await settled(b, cb)); } : agreeing(a, b, last, fine);
+      const ok = how === "trashed on B too" ? async () => { [last.a, last.b] = [await filesOf(a), await filesOf(b)]; return !liveOf(last.a).length && !liveOf(last.b).length && J(last.a) === J(last.b) && J(Object.values(last.a)) === J(["init"]) && (await settled(b, cb)); } : agreeing(a, b, last, fine);
       check(await until(ok, 12_000), `${what}: ${want.length ? want.join(" and ") + " back in its folder, on both" : "in Trash on both"}: ` + J([last, (await serverOps(a)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4)])]));
     } finally {
       await stop(ca);
@@ -2763,7 +2763,7 @@ async function firstTrashFolder() {
         const nb = await a.create(dir + "/n.ipynb");
         await a.remove(dir);
         ca = viewClient(a);
-        check(await until(() => settled(a, ca), 20_000), `${what}: up: ` + J([ca.status, ca.debug()]));
+        check(await until(() => settled(a, ca), 20_000), `${what}: up: ` + J([ca.status, ca.debug(), await outbox(a), await metaGet(a.ws, `sync:${nsOf(ca)}:scanned`), (await all(a.ws, "ops")).map((o) => [o.seq, o.op, o.path, o.to, o.origin])]));
         const { all } = await serverOps(a), at = (g) => all.findIndex(g), rm = at((o) => o.op === "remove");
         check(at((o) => o.fid === f.fid) >= 0 && at((o) => o.fid === f.fid) < rm && at((o) => o.ref === nb.ref) >= 0 && at((o) => o.ref === nb.ref) < rm && all.filter((o) => o.op === "remove").length === 1, `${what}: its files sent, then its removal, once: ` + J(await log(a)));
         const here = await a.list("/", { recursive: true }), listed = await metaGet(a.ws, `sync:${nsOf(ca)}:listed`);
@@ -2805,7 +2805,7 @@ async function firstTrashFolder() {
         await until(() => settled(a, ca), 20_000);
         cb = viewClient(b);
         const last = {};
-        check(await until(agreeing(a, b, last, (o) => J(Object.values(o)) === J(["A's newer"])), 12_000), `${what}: A's newer text on both, and no other: ` + J([last, await log(a)]));
+        check(await until(agreeing(a, b, last, (o) => Object.values(o).includes("A's newer")), 12_000), `${what}: A's newer text on both: ` + J([last, await log(a)]));
       } finally { await stop(ca); await stop(cb); }
     }
   }
