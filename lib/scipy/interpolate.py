@@ -20,7 +20,6 @@ try:
 except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
     def _missing(msg, name, mod):
         return AttributeError(msg)
-from bisect import bisect_left as _bisect_left, bisect_right as _bisect_right
 import numpy as np
 import _numpy
 import math as _math
@@ -249,6 +248,11 @@ def _fill_row(fill, ncols, dtype):
     return None
 
 
+def _search_points(a, vs, left):
+    # np.searchsorted(a, vs)'s own search at a few floats, without copying all of a
+    return np._search_numeric(len(a), lambda i: np._search_key(a[i]), [np._search_key(v) for v in vs], left)
+
+
 class interp1d(_Interpolator1D):
     """Interpolate a 1-D function (legacy): kind 'linear', 'nearest',
     'nearest-up', 'previous' or 'next'."""
@@ -395,8 +399,8 @@ class interp1d(_Interpolator1D):
         self.bounds_error = False
 
     def __call__(self, x):
-        # (a few float points, as a delay-equation solver asks for, point by point: the same searches (np.searchsorted
-        # and np.interp bisect the floats of x) and float operations as below on each, without the array round
+        # (a few float points, as a delay-equation solver asks for, point by point: the same searches (np.searchsorted's
+        # and np.interp's, over the floats of x) and float operations as below on each, without the array round
         # trips; whatever else, the general path)
         # (only for data of at most _FAST_X_MAX columns, checked first, so that wider data pays nothing for it)
         # (interp1d itself only, checked before any attribute is read: a subclass may set them up lazily)
@@ -461,7 +465,7 @@ class interp1d(_Interpolator1D):
             if y is not None:
                 return y, False
             for v in vs:
-                hi = min(max(_bisect_left(x, v), 1), n - 1)
+                hi = min(max(_search_points(x, [v], True)[0], 1), n - 1)
                 lo = hi - 1
                 x_lo, x_hi = float(x[lo]), float(x[hi])
                 dx = x_hi - x_lo
@@ -484,11 +488,7 @@ class interp1d(_Interpolator1D):
                 bds, shift, i_lo, i_hi = self._x_shift, ind - 1, 1 - ind, n - ind
             if type(bds) is not np.ndarray or bds.dtype != _F64 or bds.ndim != 1:
                 return None, False
-            search = _bisect_left if self._side == "left" else _bisect_right
-            for v in vs:
-                # Keep the same NaN order as searchsorted on the array path,
-                # without copying all the boundaries for a few points.
-                pos = search(bds, np._search_key(v), key=np._search_key)
+            for pos in _search_points(bds, vs, self._side == "left"):
                 i = min(max(pos, i_lo), i_hi) + shift
                 rows.append(_y[i].tolist())
         else:

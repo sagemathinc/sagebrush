@@ -53,6 +53,9 @@ class Other:
 class NoUfuncs:
     __array_ufunc__ = None
 
+    def __gt__(self, other):
+        return "NoUfuncs.__gt__", kind(other)
+
     def __radd__(self, other):
         return "NoUfuncs.__radd__"
 
@@ -100,6 +103,15 @@ t("operator-mul", lambda: arr() * A())
 t("operator-less", lambda: arr() < A())
 t("operator-eq", lambda: arr() == A())
 t("operator-iadd", lambda: (lambda a: a.__iadd__(A()))(arr()))
+# (flatiter operators pass the whole C-order array, direct ufunc calls pass the iterator)
+flat = np.array([[1, 2], [3, 4]]).T.flat
+next(flat)
+t("flat-operator", lambda: flat < A())
+t("flat-reflected", lambda: flat < NoUfuncs())
+t("flat-ufunc-left", lambda: np.less(flat, A()))
+t("flat-ufunc-right", lambda: np.equal(A(), flat))
+t("flat-ufunc-add", lambda: np.add(flat, A()))
+t("flat-cursor", lambda: flat.index)
 # (plain operands are not affected)
 t("plain-add", lambda: np.add(arr(), 1))
 t("plain-out", lambda: (lambda o: (np.add(arr(), arr(), out=o), o)[1])(np.zeros(3, dtype=int)))
@@ -190,6 +202,44 @@ t("review-staticmethod-hook", lambda: np.add(Static(), 1))
 t("review-novalue-result", lambda: np.add(GivesNoValue(), 1) is np._NoValue)
 t("review-reflected-none", lambda: arr().__radd__(NoUfuncs()))
 t("review-decline-names-out", lambda: np.add(1, 2, out=Declines()))
+
+
+# Priority alone defers to a reflected operator, but never outranks a ufunc override.
+class Priority:
+    __array_priority__ = 15.0
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array([4, 5, 6], dtype=dtype)
+
+    def __radd__(self, other):
+        return "reflected"
+
+    def __gt__(self, other):
+        return "greater"
+
+
+class Both(Priority, A):
+    pass
+
+
+for x in (Priority(), Both()):
+    t("priority-add", lambda: arr() + x)
+    t("priority-reflected", lambda: arr().__rsub__(x))
+    t("priority-inplace", lambda: arr().__iadd__(x))
+    t("priority-less", lambda: arr() < x)
+    t("priority-matmul", lambda: arr().__matmul__(x))
+
+
+class BadPriority(Priority):
+    @property
+    def __array_priority__(self):
+        raise ValueError("priority unavailable")
+
+
+p = Priority()
+p.__array_priority__ = 0
+t("priority-instance", lambda: arr() + p)
+t("priority-unreadable", lambda: arr() + BadPriority())
 
 
 # (matmul is a ufunc: np.matmul and @ ask an overriding operand or out=, as the other ufuncs and operators do)

@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, StrArray, ObjArray, admitArray, admitWork, empty, take1d, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitArray, admitWide, admitWork, copy as cast, empty, loop2, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -267,6 +267,33 @@ function randomInterval(g: Gen, max: number): number {
   return Number(v);
 }
 
+// One buffer per fill, including across broadcast elements and rejected candidates.
+// Only next32's spare half of a PCG64 output survives the call.
+function narrowBounded(g: Gen, bits: number, lemire: boolean) {
+  const full = (1 << bits) - 1;
+  let word = 0, left = 0;
+  return (rng: number): number => {
+    if (rng === 0) return 0;
+    const excl = rng + 1, mask = lemire ? full : mask32(rng);
+    for (;;) {
+      if (!left) {
+        word = g.next32();
+        left = 32;
+      }
+      const v = word & mask;
+      word >>>= bits;
+      left -= bits;
+      if (!lemire) {
+        if (v <= rng) return v;
+      } else {
+        // Even a full-width product fits in 32 bits.
+        const m = v * excl;
+        if ((m & full) >= (full - rng) % excl) return m >>> bits;
+      }
+    }
+  };
+}
+
 // Legacy bounded integers: masked rejection, inclusive range [0, rng]
 function maskedBounded(g: Gen, rng: number): number {
   if (rng === 0) return 0;
@@ -277,10 +304,14 @@ function maskedBounded(g: Gen, rng: number): number {
     while ((v = (g.next32() & m) >>> 0) > rng);
     return v;
   }
-  const mb = mask64(BigInt(rng));
+  return Number(masked64(g, BigInt(rng)));
+}
+
+function masked64(g: Gen, rng: bigint): bigint {
+  const mb = mask64(rng);
   let v: bigint;
-  while ((v = g.next64() & mb) > BigInt(rng));
-  return Number(v);
+  while ((v = g.next64() & mb) > rng);
+  return v;
 }
 
 // Generator's bounded integers: Lemire's method, inclusive range [0, rng]
@@ -300,17 +331,21 @@ function lemireBounded(g: Gen, rng: number): number {
     }
     return Number(m >> 32n);
   }
-  const excl = BigInt(rng) + 1n;
+  return Number(lemire64(g, BigInt(rng)));
+}
+
+function lemire64(g: Gen, rng: bigint): bigint {
+  const excl = rng + 1n;
   let m = g.next64() * excl;
   let leftover = m & M64;
   if (leftover < excl) {
-    const threshold = (M64 - BigInt(rng)) % excl;
+    const threshold = (M64 - rng) % excl;
     while (leftover < threshold) {
       m = g.next64() * excl;
       leftover = m & M64;
     }
   }
-  return Number(m >> 64n);
+  return m >> 64n;
 }
 
 const LOGGAM_A = [8.333333333333333e-2, -2.777777777777778e-3, 7.936507936507937e-4, -5.952380952380952e-4, 8.417508417508418e-4, -1.917526917526918e-3, 6.41025641025641e-3, -2.955065359477124e-2, 1.796443723688307e-1, -1.3924322169059];
@@ -680,15 +715,77 @@ newBuiltinModule("_nprandom", (m) => {
     if (shape(size) === null) return binomial(g, N, pp, leg);
     return fill(size, "int64", () => binomial(g, N, pp, leg) as number);
   });
-  // integers in [low, high] (inclusive) by the legacy masked method or Lemire's
-  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: any) => {
-    const lo = Number(low), rng = Number(high) - lo;
-    if (rng < 0) raise(T.ValueError, "low >= high");
-    const f = lemire ? () => lo + lemireBounded(g, rng) : () => lo + maskedBounded(g, rng);
-    return rng <= 0xffffffff ? fill(size, "int64", f, g, lemire ? 4 : 3, lo, rng) : fill(size, "int64", f);
+  fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: boolean, name: string, endpoint: boolean, only = false) => {
+    if (size === null && name === "int64" && typeof low === "number" && typeof high === "number") {
+      // (one draw in a range of 32 bits, at once)
+      const rng = high - (endpoint ? 0 : 1) - low;
+      if (rng >= 0 && rng <= 0xffffffff) return low + (lemire ? lemireBounded(g, rng) : maskedBounded(g, rng));
+    }
+    const dt = toDtype(name), bits = dt.kind === "b" ? 1 : dt.itemsize * 8;
+    const span = 1n << BigInt(bits), lower = dt.kind === "i" ? -(span >> 1n) : 0n;
+    const adjust = endpoint ? 0n : 1n;
+    const draw = bits < 32 ? narrowBounded(g, bits, lemire)
+      : (rng: number) => lemire ? lemireBounded(g, rng) : maskedBounded(g, rng);
+    // A 64-bit dtype still draws 32-bit words when the interval fits. Keep wide offsets
+    // and ranges exact until the final store, even when the high bound is exclusive.
+    const exact = (lo: bigint, rng: bigint) => lo + (rng <= 0xffffffffn ? BigInt(draw(Number(rng)))
+      : lemire ? lemire64(g, rng) : masked64(g, rng));
+    const upper = lower + span - 1n + adjust;
+    let allZero = true, invalid = false;
+    const check = (lo: number | bigint, hi: number | bigint) => {
+      if (lo < lower) raise(T.ValueError, `low is out of bounds for ${name}`);
+      if (hi > upper) raise(T.ValueError, `high is out of bounds for ${name}`);
+      if (lo) allZero = false;
+      if (endpoint ? lo > hi : lo >= hi) invalid = true;
+    };
+    const checkOrder = () => {
+      if (invalid) raise(T.ValueError, allZero ? (endpoint ? "high < 0" : "high <= 0") : (endpoint ? "low > high" : "low >= high"));
+    };
+    if (!(low instanceof NDArray || high instanceof NDArray)) {
+      const lo = BigInt(low), hi = BigInt(high), rng = hi - adjust - lo;
+      check(lo, hi);
+      checkOrder();
+      if (size === null) return O.normBig(exact(lo, rng));
+      if (Number.isSafeInteger(Number(lo)) && Number.isSafeInteger(Number(hi)) && rng <= 0xffffffffn) {
+        const start = Number(lo), r = Number(rng);
+        // (32 bits: the int64 fill's numbers, made by its kernel)
+        if (bits === 32) return cast(fill(size, "int64", () => start + draw(r), g, lemire ? 4 : 3, start, r), dt);
+        return fill(size, name, () => start + draw(r), g, bits < 32 ? -1 : lemire ? 4 : 3, start, r);
+      }
+      return fill(size, name, () => admitWide(exact(lo, rng), dt));
+    }
+
+    // Validate the entire broadcast before consuming any of the stream. NumPy checks
+    // array bounds before truncation for the smaller dtypes, after it for 64 bits.
+    const out = empty(shape(size)!, dt);
+    const strides = (a: any) => a instanceof NDArray ? a.strides : out.shape.map(() => 0);
+    const at = (a: any, i: number) => {
+      if (!(a instanceof NDArray)) return a;
+      const v = a.data[i];
+      if (!Number.isFinite(v)) raise(T.ValueError, "cannot convert non-finite bound to integer");
+      return bits === 64 ? Math.trunc(v) : v;
+    };
+    const each = (f: (lo: number | bigint, hi: number | bigint, k: number) => void) =>
+      loop2(out.shape, strides(low), low.offset ?? 0, strides(high), high.offset ?? 0, (i, j, k) => {
+        if ((k & 1023) === 0) O.pollInterrupt();
+        f(at(low, i), at(high, j), k);
+      });
+    each(check);
+    checkOrder();
+    // (only: the bounds of a shape broader than the draws', checked and nothing drawn)
+    if (only) return null;
+    each((lo, hi, k) => {
+      if (bits === 64) out.data[k] = admitWide(exact(BigInt(lo), BigInt(hi) - adjust - BigInt(lo)), dt);
+      else {
+        const start = Math.trunc(Number(lo)), rng = Math.trunc(Number(hi)) - Number(adjust) - start;
+        // A positive fractional interval can truncate to an empty one, wrapping the range.
+        out.data[k] = rng < 0 ? (bits === 1 ? draw(1) : start + draw(2 ** bits - 1)) : start + draw(rng);
+      }
+    });
+    return out;
   });
   // choice(a, size) with replacement and no p, for a 1-D array a (real numeric or string) of n > 0 elements: the
-  // indices drawn exactly as bounded(g, 0, n - 1, size, lemire) draws them (the same kernel or loop, the same stream),
+  // indices drawn exactly as bounded draws them in [0, n) (the same kernel or loop, the same stream),
   // into a scratch buffer reused from call to call rather than an int64 array, then a[indices]; null (nothing drawn)
   // for any other operand. The size is checked and the draws and the output admitted (its dimensions, elements and
   // bytes, as bounded's int64 array is) before any number is drawn or any buffer made, so a refused call leaves the

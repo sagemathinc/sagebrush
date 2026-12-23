@@ -9,6 +9,7 @@
 import type { Images } from "../../board/images";
 import type { BoardDoc } from "../../board/doc";
 import { jsonLen, utf8Len } from "./bytes";
+import { MARK, stringifyExact } from "../../../src/exact-json";
 
 const enc = new TextEncoder();
 /** At most this many UTF-16 units go into one slice (so at most 768 KiB of UTF-8, under the pump's 1 MiB), and a
@@ -233,11 +234,12 @@ async function value(v: any, ind: string, out: Out): Promise<void> {
     out.add("\n" + ind + "]");
     return;
   }
-  if (typeof v === "string") return out.str(v);
-  if (v === null || typeof v !== "object") { out.add(JSON.stringify(v)); return; }
+  // (a number JSON doesn't keep, marked: its text, as toIpynb writes it)
+  if (typeof v === "string" && !v.startsWith(MARK)) return out.str(v);
+  if (v === null || typeof v !== "object") { out.add(stringifyExact(v)); return; }
   // (a small value: JSON.stringify itself, its lines indented to here; newlines in its text come only from the
   // layout, as JSON escapes those in strings)
-  if (small(v, SMALL)) { out.add(JSON.stringify(v, null, 1).replaceAll("\n", "\n" + ind)); return; }
+  if (small(v, SMALL)) { out.add(stringifyExact(v, 1).replaceAll("\n", "\n" + ind)); return; }
   const i2 = ind + " ";
   if (Array.isArray(v)) {
     if (!v.length) { out.add("[]"); return; }
@@ -279,7 +281,8 @@ async function notebookOut(out: Out, doc: any, ipynbObject: (doc: any, toLines: 
   {
     const cells: unknown[] = Array.isArray(doc?.cells) ? doc.cells : [];
     const top = ipynbObject({ ...doc, cells: [] }, toLines);
-    top.cells = new LazyArray(cells.length, (i) => ipynbObject({ ...doc, cells: [cells[i]] }, toLines).cells[0]);
+    // (a cell is the same whatever the notebook's metadata, which would be gone through again for each)
+    top.cells = new LazyArray(cells.length, (i) => ipynbObject({ mode: doc.mode, cells: [cells[i]] }, toLines).cells[0]);
     const v = resolve(top, "");
     if (skipped(v)) throw new Error("a notebook with no JSON value");
     await value(v, "", out);

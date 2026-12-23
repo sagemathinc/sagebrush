@@ -41,10 +41,17 @@ try {
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
+  let fetchAnswer = null, fetchAsked = 0;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    // (the account's endpoint, answered by the test while a case sets fetchAnswer: {responseCode, body}; null: 404)
+    else if (m.method === "Fetch.requestPaused") {
+      fetchAsked++;
+      const a = fetchAnswer ?? { responseCode: 404, body: "" };
+      cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: a.responseCode, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(a.body).toString("base64") } }));
+    }
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
@@ -110,6 +117,184 @@ try {
     await drag("sep-side", x);
     const m = await w();
     ok(id, near(m.side, want), `the chat list dragged to ${x} px is ${want} px wide`, m);
+  }
+
+  // ---- the sidebar's two headings keep their height and spacing whichever sections are open (William, Dec 20: with
+  //  Agents folded and a long Files list open, the headings were drawn into each other; "the distance should be the same
+  //  with files opened or closed"): at a desktop and a phone width, a long list in Files
+  for (const width of [1600, 390]) {
+    await fresh(width, { query: "&ui=next" });
+    if (width < 700) await ev(`(document.body.classList.add('nav-open'), true)`);
+    await ev(`(() => { const d = document.createElement('div'); d.id = 'tall-files'; d.style.height = '4000px'; d.style.flex = 'none'; document.getElementById('side-files-body').append(d); return true; })()`);
+    const set = (id, open) => ev(`(() => { const s = document.getElementById('${id}'); if (s.classList.contains('open') !== ${open}) s.querySelector('.sec-h').click(); return s.classList.contains('open'); })()`);
+    const geo = () => ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('#side-agents .sec-hrow'), f = r('#side-files .sec-hrow'), i = [...document.querySelectorAll('#side-agents .sec-hrow button, #side-files .sec-hrow button')].map((b) => b.getBoundingClientRect()); const hit = i.some((p, k) => i.some((q, j) => j > k && p.width && q.width && p.left < q.right - 0.5 && q.left < p.right - 0.5 && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5)); return { aH: a.height, fH: f.height, gap: f.top - a.bottom, overlap: hit }; })()`);
+    const seen = {};
+    for (const [ao, fo] of [[true, true], [true, false], [false, true], [false, false]]) {
+      await set("side-agents", ao);
+      await set("side-files", fo);
+      await sleep(150);
+      seen[`${ao ? "A" : "a"}${fo ? "F" : "f"}`] = await geo();
+    }
+    const all = Object.values(seen);
+    ok(`S-heads-${width}-height`, all.every((g) => g.aH >= 20 && near(g.aH, all[0].aH) && near(g.fH, all[0].fH)), `at ${width} px the two headings keep their height whichever sections are open`, seen);
+    ok(`S-heads-${width}-overlap`, all.every((g) => !g.overlap && g.gap >= 0), `at ${width} px the headings never overlap`, seen);
+    ok(`S-heads-${width}-same-gap`, near(seen.af.gap, seen.aF.gap), `at ${width} px with Agents folded, the gap between Agents and Files is the same with Files open or folded`, { open: seen.aF.gap, folded: seen.af.gap });
+  }
+
+  // ---- the chat's scrollbar beside an open pane is the chat's, not the divider's (William, Dec 20: "if you click to drag
+  //  the scrollbar you also switch to the move the divider mode"): the separator lies over the pane's side of the
+  //  border, so a press on the chat's right edge reaches the chat's scroller, and a drag there scrolls it
+  {
+    // (a chat shown, not Home, which the next UI opens on (N1, page/home.ts): ?chat, the current chat)
+    await fresh(1600, { query: "&ui=next&chat" });
+    // (the pane shown as the page shows it, its body class: the scripted agent's artifact path isn't what's tested here)
+    await ev(`(document.body.classList.add('has-artifact'), true)`);
+    await sleep(200);
+    const sc = `(() => { let e = document.getElementById('log'); while (e && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; })()`;
+    await ev(`(() => { const d = document.createElement('div'); d.id = 'tall-filler'; d.style.height = '4000px'; document.getElementById('log').append(d); return true; })()`);
+    await sleep(200);
+    const g = await ev(`(() => { const e = ${sc}; if (!e) return null; const r = e.getBoundingClientRect(), s = document.getElementById('sep-pane').getBoundingClientRect(); return { right: r.right, y: r.y + 120, bar: e.offsetWidth - e.clientWidth - parseFloat(getComputedStyle(e).borderLeftWidth) - parseFloat(getComputedStyle(e).borderRightWidth), sepLeft: s.left, sepRight: s.right, top: e.scrollTop }; })()`);
+    ok("S-sep-scroll-geometry", g && g.sepLeft >= g.right - 2.5 && g.sepRight - g.sepLeft >= 14, "the pane's separator starts at the chat's right edge (2 px over it) and is still 16 px to grab", g);
+    if (g) {
+      const hit = await ev(`(() => { const t = document.elementFromPoint(${g.right - 5}, ${g.y}); return { sep: !!t?.closest('.sep'), inChat: !!t && !!(${sc})?.contains(t) || t === ${sc} }; })()`);
+      ok("S-sep-scroll-hit", !hit.sep && hit.inChat, "a press 5 px inside the chat's right edge reaches the chat, not the separator", hit);
+      const before = await w();
+      const x = g.right - Math.max(3, Math.min(6, g.bar / 2));
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y: g.y, button: "left", buttons: 1, clickCount: 1 });
+      for (const dy of [60, 120, 200]) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: g.y + dy, button: "left", buttons: 1 }); await sleep(40); }
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: g.y + 200, button: "left", buttons: 0, clickCount: 1 });
+      await sleep(200);
+      const after = await w(), top = await ev(`(${sc})?.scrollTop ?? 0`), dragging = await ev(`document.body.classList.contains('sb-dragging')`);
+      ok("S-sep-scroll-drag", near(after.pane, before.pane) && !dragging && (g.bar > 0 ? top > g.top : true), `a drag on the chat's scrollbar ${g.bar > 0 ? "scrolls the chat" : "(overlay scrollbars here: nothing to drag)"} and leaves the pane's width`, { before: before.pane, after: after.pane, top, was: g.top, bar: g.bar });
+      // (and the separator still resizes, grabbed anywhere on it)
+      const s0 = await w();
+      const [sx, sy] = await sepX("sep-pane");
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: sx, y: sy, button: "left", buttons: 1, clickCount: 1 });
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: sx - 80, y: sy, button: "left", buttons: 1 });
+      await sleep(100);
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: sx - 80, y: sy, button: "left", buttons: 0, clickCount: 1 });
+      await sleep(200);
+      const s1 = await w();
+      ok("S-sep-still-drags", s1.pane > s0.pane + 60, "the separator, grabbed at its middle, still widens the pane", { before: s0.pane, after: s1.pane });
+    }
+  }
+
+  // ---- the account at the sidebar's foot (William, Dec 19): hidden where the site has no accounts (this test server
+  //  answers 404); "Sign in" when signed out; the initial, its menu opening upward inside the window, when signed in
+  {
+    const account = async (answer, query = "&ui=next") => {
+      await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
+      fetchAnswer = answer;
+      fetchAsked = 0;
+      await fresh(1600, { query });
+      await sleep(300);
+      const r = await ev(`(() => { const s = document.getElementById('acctslot'), n = document.querySelector('nav.side').getBoundingClientRect(), r = s.getBoundingClientRect(); return { hidden: s.hidden, text: s.textContent.trim(), inNav: r.left >= n.left - 0.5 && r.right <= n.right + 0.5, atFoot: n.bottom - r.bottom < 24 }; })()`);
+      fetchAnswer = null;
+      await send("Fetch.disable");
+      return r;
+    };
+    const none = await account(null);
+    ok("S-acct-none", none.hidden, "the account is hidden where the site answers nothing usable (no accounts)", none);
+    const out = await account({ responseCode: 401, body: "" });
+    ok("S-acct-out", !out.hidden && /Sign in/.test(out.text) && out.inNav && out.atFoot, "signed out: Sign in, at the sidebar's foot", out);
+    // (the page left signed in: its menu, opened, is above the button and inside the window)
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
+    fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1" }) };
+    await fresh(1600, { query: "&ui=next" });
+    await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
+    fetchAnswer = null;
+    await send("Fetch.disable");
+    const m = await ev(`(() => { const b = document.querySelector('#acctslot .sbacct-btn'); b.click(); const menu = document.querySelector('#acctslot .sbacct-menu'), mr = menu.getBoundingClientRect(), br = b.getBoundingClientRect(); return { initial: b.textContent, open: !menu.hidden, above: mr.bottom <= br.top + 0.5, inside: mr.top >= 0 && mr.left >= 0 && mr.right <= innerWidth && mr.bottom <= innerHeight }; })()`);
+    ok("S-acct-in-menu", m.initial === "A" && m.open && m.above && m.inside, "signed in: the initial, and its menu opens upward, inside the window", m);
+    await ev(`document.querySelector('#acctslot .sbacct-btn').click()`);
+    await ev(`(() => {
+      const stamp = document.getElementById('sbversion');
+      stamp.hidden = false;
+      stamp.textContent = 'Sagebrush v1.2.3';
+      const split = document.getElementById('side-split');
+      for (let i = 0; i < 40; i++) split.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    })()`);
+    await size(1600, 800);
+    const files = await ev(`(() => {
+      const section = document.getElementById('side-files');
+      const h = section.querySelector('.sec-h').getBoundingClientRect();
+      const r = section.getBoundingClientRect();
+      return { height: r.height, heading: h.height, gap: document.getElementById('sbversion').getBoundingClientRect().top - h.bottom,
+        x: h.left + 15, y: h.top + h.height / 2 };
+    })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: files.x, y: files.y, button: "left", clickCount: 1 });
+    ok("S-files-foot", files.height >= files.heading && files.gap >= 0 && await ev(`!document.querySelector('#side-files.open')`), "after shortening the window at maximum split, Files stays clear of the footer and folds on click", files);
+
+    // Sign out and Sign in while the text editor's debounce is pending. Read the file anew after leaving.
+    for (const action of ["out", "in"]) {
+      if (action === "in") await account({ responseCode: 401, body: "" });
+      const name = `sign-${action}.txt`;
+      const row = `document.querySelector('#side-files .frow[data-path="/${name}"]')`;
+      await ev(`(() => {
+        if (!document.querySelector('#side-files.open')) document.querySelector('#side-files .sec-h').click();
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['old'], '${name}', { type: 'text/plain' }));
+        document.querySelector('#side-files .ftree').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true }));
+      })()`);
+      await until(row + " !== null");
+      await ev(row + ".click()");
+      await until(`!!document.querySelector('#artifacts .mode-toggle:not([hidden])')`);
+      await send("Fetch.enable", { patterns: [{ urlPattern: "*/auth/*" }] });
+      fetchAnswer = { responseCode: 200, body: "{}" };
+      fetchAsked = 0;
+      const saving = await ev(`(() => {
+        document.querySelector('#artifacts .mode-toggle').click();
+        const field = document.querySelector('#artifacts .code-edit');
+        field.value = 'edited';
+        field.dispatchEvent(new Event('input'));
+        window.leaving = true;
+        const pending = document.getElementById('artifacts').innerText.includes('Saving…');
+        if ('${action}' === 'in') document.querySelector('#acctslot a').click();
+        else {
+          document.querySelector('#acctslot .sbacct-btn').click();
+          [...document.querySelectorAll('#acctslot [role=menuitem]')].find(b => b.textContent === 'Sign out').click();
+        }
+        return pending;
+      })()`);
+      await until(`!window.leaving && document.readyState === 'complete'`);
+      await send("Fetch.disable");
+      fetchAnswer = null;
+      await fresh(1600, { query: "&ui=next" });
+      await until(row + " !== null");
+      await ev(row + ".click()");
+      await until(`!!document.querySelector('#artifacts .code-view')`);
+      const text = await ev(`document.querySelector('#artifacts .code-view').textContent`);
+      ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
+    }
+  }
+
+  // ---- the next UI is behind a flag (page/ui-flag.ts): off by default, the classic page exactly as it was; ?ui=next turns
+  //  it on and is remembered in this browser; ?ui=classic turns it off again
+  {
+    // (classic, by default: the separators as before (24 px, centred on the border), the heading not in a box of its own,
+    //  no account at the foot even when the site says signed out)
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
+    fetchAnswer = { responseCode: 401, body: "" };
+    fetchAsked = 0;
+    await fresh(1600);
+    await sleep(300);
+    const c = await ev(`(() => { const s = document.getElementById('sep-side').getBoundingClientRect(), n = document.querySelector('nav.side').getBoundingClientRect(); return { next: document.body.classList.contains('ui-next'), sepW: s.width, sepMid: s.left + s.width / 2 - n.right, row: getComputedStyle(document.querySelector('#side-agents .sec-hrow')).display, acct: document.getElementById('acctslot').hidden && !document.getElementById('acctslot').childElementCount }; })()`);
+    fetchAnswer = null;
+    await send("Fetch.disable");
+    ok("U-classic-default", !c.next && near(c.sepW, 24) && Math.abs(c.sepMid) < 1.5 && c.row === "contents" && c.acct, "by default the classic page: the separators as before, the headings unboxed, no account at the foot (its slot hidden and empty, though signed out)", c);
+    // (?ui=next: on, and remembered without it)
+    await fresh(1600, { query: "&ui=next" });
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
+    await sleep(800);
+    await until(`document.readyState === 'complete'`);
+    const kept = await ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`);
+    ok("U-next-remembered", kept.next && kept.stored === "next", "?ui=next turns the next UI on, and it stays on without it", kept);
+    // (?ui=classic: off again, and forgotten)
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=classic` });
+    await sleep(800);
+    await until(`document.readyState === 'complete'`);
+    const off = await ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`);
+    ok("U-classic-again", !off.next && off.stored === null, "?ui=classic turns it off again, and forgets it", off);
   }
 
   // ---- the chat keeps 420 px; the pane keeps 320 (1600 px, a code artifact open)
