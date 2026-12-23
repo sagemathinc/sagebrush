@@ -1,17 +1,17 @@
 # W0 transport and routing proposal
 
-The [paired measurements](../bench/w0-overhead/results/2026-12-22/table.md)
+The [paired measurements](../bench/w0-overhead/results/2026-12-23/table.md)
 separate the public call c, engine entry a, and transport b. The audit
 compared against external systems. Here the denominator is always the work
 actually dispatched by the public operation on the same runtime. A missing
 dispatch leaves that denominator undefined.
 
-On pyjs, an n=64 binary inverse costs 35.46 ms. The engine takes 0.35 ms,
+On pyjs, an n=64 binary inverse costs 35.98 ms. The engine takes 0.35 ms,
 and the binding itself adds only 0.036 ms. Including the frame builders and
-decoders brings transport to 32.32 ms. The [profiles](../bench/w0-overhead/README.md#profiles-outside-timing)
+decoders brings transport to 32.87 ms. The [profiles](../bench/w0-overhead/README.md#profiles-outside-timing)
 locate most of that work in _ech_pack. At n=160 an 89-bit product takes
-28.31 **seconds** without a dispatch. It needs a new arithmetic route.
-By contrast a 1024-square real GEMM spends about 90% of its time in nd.
+28.21 **seconds** without a dispatch. It needs a new arithmetic route.
+By contrast a 1024-square real GEMM spends about 93% of its time in nd.
 These three cases require different changes.
 
 ## SBW2 typed frames
@@ -136,20 +136,20 @@ cold export or mandatory callback can erase the predicted gain.
 
 | Priority | Route and affected rows | Expected ratio | Example saving |
 |---:|---|---|---:|
-| 1 | Wide-prime product, mul89 at 24/64/160. Budget ten times the measured same-size mul61 public time for multi-limb arithmetic. | .632 / .086 / .024 | 27.64 s at 160 |
-| 2 | Fuse powers and dependence tests for minpoly(8). Avoid 18 binary calls. | F .206 | 53.8 ms |
-| 3 | Quadratic-field coefficient pairs and matrix kernels, minK(4), charK(6), rankK(6). Extend the domain descriptor to other extensions only with their defining polynomial. | P .25 | 45.4 ms |
-| 4 | Resident reduced rational vectors for mulQ at 64/1024/4096. Avoid rebuilding Fraction objects until accessed. | T .54 / .49 / .64 | 39.5 ms |
-| 5 | Keep nmod matrices packed through mul61(160) and kernel(64). Build GF(2) augmentation inside the engine for inv2(64). | T .58 / .35 / .27 | 28.1 / 9.7 / 25.9 ms |
-| 6 | Batched multi(64), single modular composition using Brent–Kung where applicable for compose(24), bit-packed mul2(1024) and quo(256) word buffers. | P .25 / F .22 / T .73 / T .62 | 18.9 ms |
-| 7 | Reuse admitted numeric storage for gemm(1024). Skip extra GEMV copies only when layouts allow. | T .93 / 1.00 | 14.1 ms |
-| 8 | Move resultant(5) and ideal workflows into one transaction each. Keep intermediate bases resident for sat, quotient, elim and intersect. | F .24 / .40 / .33 / .42 / .41 | 13.8 ms |
-| 9 | Produce triangular factors and permutations directly for lu(320). Share dense layout conversion for MATLAB A*B, chol and solve at 96. | H .60 / .64 / .63 / .64 | 13.0 ms |
-| 10 | Native direct convolution for conv(256) and assignment for assign(32). Preserve summation and tie order. | P .25 | 12.6 ms |
-| 11 | Share solver primitives with MATLAB where stopping and callback rules agree. Batch BFGS bookkeeping for minimize(4), RK45 stages for ivp(4) and quadrature for quad(8). | H .50 | 7.7 ms |
-| 12 | fmpz rows for LLL(72) and rankZZ(96). Keep proof work intact. | T .89 / .51 | 5.1 ms |
-| 13 | Reduce series allocation for Delta(32) and E4(32), cache immutable dimension data, simplify group construction and local-data wrapping. | H .62 / .53, cusp(24) .62, galois(3) .95, Tate .50 | 3.3 ms |
-| 14 | Batch axis dispatch for fft2(32) and reuse validated plans for fft(1024). Optimize multiDot(128) parenthesization separately. | H .52 / .58, multiDot .43 if both products cost one eighth as much and overhead stays fixed | 0.87 ms |
+| 1 | Wide-prime product, mul89 at 24/64/160. Budget ten times the measured same-size mul61 public time for multi-limb arithmetic. | .591 / .076 / .023 | 27.55 s at 160 |
+| 2 | Fuse powers and dependence tests for minpoly(8). Avoid 18 binary calls. | F .205 | 53.3 ms |
+| 3 | Resident reduced rational vectors for mulQ at 64/1024/4096. Avoid rebuilding Fraction objects until accessed. | T .62 / .52 / .63 | 40.6 ms |
+| 4 | Quadratic-field coefficient pairs and matrix kernels, minK(4), charK(6), rankK(6). Extend the domain descriptor to other extensions only with their defining polynomial. | P .25 | 31.1 ms |
+| 5 | Keep nmod matrices packed through mul61(160) and kernel(64). Build GF(2) augmentation inside the engine for inv2(64). | T .58 / .32 / .27 | 27.8 / 10.2 / 26.3 ms |
+| 6 | Batched multi(64), single modular composition using Brent–Kung where applicable for compose(24), bit-packed mul2(1024) and quo(256) word buffers. | P .25 / F .22 / T .73 / T .65 | 18.2 ms |
+| 7 | Produce triangular factors and permutations directly for lu(320). Share dense layout conversion for MATLAB A*B, chol and solve at 96. | H .55 / .63 / .65 / .63 | 13.8 ms |
+| 8 | Native direct convolution for conv(256) and assignment for assign(32). Preserve summation and tie order. | P .25 | 12.8 ms |
+| 9 | Move resultant(5) and ideal workflows into one transaction each. Keep intermediate bases resident for sat, quotient, elim and intersect. | F .25 / .40 / .32 / .41 / .29 | 12.5 ms |
+| 10 | Reuse admitted numeric storage for gemm(1024). Skip extra GEMV copies only when layouts allow. | T .95 / 1.00 | 10.3 ms |
+| 11 | Share solver primitives with MATLAB where stopping and callback rules agree. Batch BFGS bookkeeping for minimize(4), RK45 stages for ivp(4) and quadrature for quad(8). | H .50 | 7.2 ms |
+| 12 | fmpz rows for LLL(72) and rankZZ(96). Keep proof work intact. | T .93 / .58 | 3.8 ms |
+| 13 | Reduce series allocation for Delta(32) and E4(32), cache immutable dimension data, simplify group construction and local-data wrapping. | H .77 / .54, cusp(24) .63, galois(3) .67, Tate .50 | 2.1 ms |
+| 14 | Batch axis dispatch for fft2(32) and reuse validated plans for fft(1024). Optimize multiDot(128) parenthesization separately. | H .54 / .55, multiDot .55 if both products cost one eighth as much and overhead stays fixed | 0.47 ms |
 
 For multiDot the alternative association changes 2·128²·16 multiply-adds
 to 2·128·16². Check floating-point compatibility before changing order.

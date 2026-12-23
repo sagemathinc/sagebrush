@@ -60,6 +60,11 @@ def ints(M):
     return [[int(x) for x in row] for row in M.rows()]
 
 
+def over(M, ring, rows, cols):
+    """The matrix's ring and shape, before its entries become integers."""
+    return M.base_ring() == ring and (M.nrows(), M.ncols()) == (rows, cols)
+
+
 def sage_case(op, n):
     if JS:
         import sage_all as s
@@ -79,24 +84,45 @@ def sage_case(op, n):
         targets = [matvec(a, matvec(b, v, p), p) for v in vectors]
 
         def freivalds(C):
+            if not over(C, F, n, n):
+                return False
             c = ints(C)
-            return len(c) == n and all(len(r) == n for r in c) and [matvec(c, v, p) for v in vectors] == targets
+            return [matvec(c, v, p) for v in vectors] == targets
         return lambda: A * B, freivalds
     return algebra(s, op, n, rng)
 
 
 def codec(fn):
+    """Time fn, unless an outer codec's clock is already running."""
     def measure(*args, **kwargs):
-        global wire
+        global wire, coding
+        if coding:
+            return fn(*args, **kwargs)
+        coding = True
         t = clock()
-        result = fn(*args, **kwargs)
-        wire += (clock() - t)*1e6
-        return result
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            wire += (clock() - t)*1e6
+            coding = False
+    return measure
+
+
+def stream_codec(fn):
+    """codec for a generator: time each step, not its consumer in between."""
+    def measure(*args, **kwargs):
+        step = codec(fn(*args, **kwargs).__next__)
+        while True:
+            try:
+                item = step()
+            except StopIteration:
+                return
+            yield item
     return measure
 
 
 def install_codecs():
-    # Disjoint outer frames. Each includes its binding and kernel time.
+    # Outermost frames only. Each includes its binding and kernel time.
     if JS:
         import sage_all
     else:
@@ -110,9 +136,20 @@ def install_codecs():
                           (mat, ["_ech_bin_call", "_ech_rows", "_ech_words", "_mul_bin_call"])):
         for name in names:
             setattr(module, name, codec(getattr(module, name)))
+    # Kernels read their reply run by run through this decoder. Within
+    # _ech_rows the outer clock already covers it.
+    mat._ech_row_runs = stream_codec(mat._ech_row_runs)
 
 
-wire = 0
+wire, coding = 0, False
+
+
+def fresh(op):
+    """Clear the caches that would answer a repeated expansion."""
+    if op in ("Delta", "E4"):
+        import _sage_modular as mf
+        mf._QBASIS.clear()
+        mf._NEWROWS.clear()
 
 
 def bench(op, n, make, reps):
@@ -120,10 +157,7 @@ def bench(op, n, make, reps):
     run, check = make(op, n)
     samples = []
     for i in range(reps + 1):
-        if op in ("Delta", "E4"):
-            import _sage_modular as mf
-            mf._QBASIS.clear()
-            mf._NEWROWS.clear()
+        fresh(op)
         read()
         wire = 0
         t = clock()
@@ -197,7 +231,7 @@ def algebra(s, op, n, rng):
     if op == "LLL":
         A = s.matrix(s.ZZ, [[rng.randrange(-15, 16) if j < i else int(i == j)
                             for j in range(n)] for i in range(n)])
-        return A.LLL, lambda B: B.nrows() == n and B.ncols() == n and reduced(B)
+        return A.LLL, lambda B: over(B, s.ZZ, n, n) and reduced(B)
     if op in ("kernel", "inv2", "minpoly"):
         p = 2 if op == "inv2" else 65537
         rows = [[rng.randrange(p) if i < j else int(i == j) for j in range(n)] for i in range(n)]
@@ -207,17 +241,18 @@ def algebra(s, op, n, rng):
         if op == "minpoly":
             for i in range(n-1):
                 rows[i][i+1] = 1  # one Jordan block, minimal degree n
-        A = s.matrix(s.GF(p), rows)
+        F = s.GF(p)
+        A = s.matrix(F, rows)
         if op == "kernel":
             def annihilate(K):
-                if K.dimension() != 1:
+                if K.dimension() != 1 or K.base_ring() != F or K.degree() != n+1:
                     return False
                 v = [int(t) for t in K.basis()[0]]
                 return len(v) == n+1 and v[-1] != 0 and matvec(rows, v, p) == [0]*n
             return A.right_kernel, annihilate
         if op == "minpoly":
             def kills(f):
-                if f.degree() != n or int(f[n]) != 1:
+                if f.base_ring() != F or f.degree() != n or int(f[n]) != 1:
                     return False
                 v = [0]*(n-1) + [1]
                 w = [0]*n
@@ -228,9 +263,8 @@ def algebra(s, op, n, rng):
             return A.minpoly, kills
 
         def identity(B):
-            cols = list(zip(*ints(B)))
-            return len(cols) == n and all(matvec(rows, v, 2) == [int(i == j) for i in range(n)]
-                                          for j, v in enumerate(cols))
+            return over(B, F, n, n) and all(matvec(rows, v, 2) == [int(i == j) for i in range(n)]
+                                            for j, v in enumerate(zip(*ints(B))))
         return A.inverse, identity
     if op == "galois":
         f = s.PolynomialRing(s.QQ, "x").gen()**n - 2
@@ -264,7 +298,8 @@ def algebra(s, op, n, rng):
         A = s.matrix(K, [[a+i if i == j else int(i < j) for j in range(n)] for i in range(n)])
         if op == "rankK":
             return A.rank, lambda r: r == n
-        return (A.minpoly if op == "minK" else A.charpoly), lambda f: f.degree() == n and f[n] == 1 and all(f(a+i) == 0 for i in range(n))
+        return (A.minpoly if op == "minK" else A.charpoly), lambda f: (
+            f.base_ring() == K and f.degree() == n and f[n] == 1 and all(f(a+i) == 0 for i in range(n)))
     if op in ("mulQ", "mul2", "quo", "compose", "multi"):
         p = 2 if op == "mul2" else 65537
         R = s.PolynomialRing(s.QQ if op == "mulQ" else s.GF(p), "x")
@@ -282,7 +317,8 @@ def algebra(s, op, n, rng):
             pts = [rng.randrange(p) for _ in range(n)]
             args = [R.base_ring()(x) for x in pts]
             expected = [horner(a, x, p) for x in pts]
-            return lambda: [f(x) for x in args], lambda v: list(map(int, v)) == expected
+            return (lambda: [f(x) for x in args],
+                    lambda v: all(y.parent() == R.base_ring() for y in v) and list(map(int, v)) == expected)
         if op == "compose":
             # Reduce mod x^n - 1 by cyclic convolution, independent of division.
             mod = R.gen()**n - 1
@@ -294,10 +330,12 @@ def algebra(s, op, n, rng):
                     for j, y in enumerate(b):
                         w[(i+j) % n] += x*y
                 out = [x % p for x in w]
-            return lambda: f.modular_composition(g, mod), lambda h: h.degree() < n and [int(h[i]) for i in range(n)] == out
+            return lambda: f.modular_composition(g, mod), lambda h: h.parent() == R and h.degree() < n and [int(h[i]) for i in range(n)] == out
         if op == "quo":
             def division(pair):
                 q, r = pair
+                if q.parent() != R or r.parent() != R:
+                    return False
                 w = [0]*(n+1)
                 for i, x in enumerate(q.list()):
                     for j, y in enumerate(b):
@@ -331,14 +369,14 @@ def algebra(s, op, n, rng):
 
             def binary(h):
                 c = list(map(int, h.list()))
-                return (sum(x << i for i, x in enumerate(c)) == expected and
+                return (h.parent() == R and sum(x << i for i, x in enumerate(c)) == expected and
                         all(evaluate(c, t) == times(evaluate(a, t), evaluate(b, t)) for t in points))
             return lambda: f*g, binary
         points = [rng.randrange(2, p) for _ in range(3)]
 
         def rational(h):
             c = [x*15 for x in h.list()]
-            return (len(c) == 2*n+1 and all(x == int(x) for x in c) and
+            return (h.parent() == R and len(c) == 2*n+1 and all(x == int(x) for x in c) and
                     all(horner(list(map(int, c)), t, p) == horner(a, t, p)*horner(b, t, p) % p for t in points))
         return lambda: f*g, rational
     R = s.PolynomialRing(s.QQ, "x,y")
@@ -347,18 +385,18 @@ def algebra(s, op, n, rng):
     if op == "resultant":
         f, g = x**n-y, x-y
         want = (-1)**n * (y**n-y)
-        return lambda: f.resultant(g, x), lambda h: h == want
+        return lambda: f.resultant(g, x), lambda h: h.parent() == R and h == want
     if op == "elim":
         I = R.ideal(x-y**2, y-2)
-        return lambda: I.elimination_ideal([y]), lambda J: list(J.gens()) == [x-4]
+        return lambda: I.elimination_ideal([y]), lambda J: J.ring() == R and list(J.gens()) == [x-4]
     if op == "sat":
         I = R.ideal(x**2*y)
-        return lambda: I.saturation(X), lambda pair: pair[1] == 2 and list(pair[0].gens()) == [y]
+        return lambda: I.saturation(X), lambda pair: pair[1] == 2 and pair[0].ring() == R and list(pair[0].gens()) == [y]
     if op == "quotient":
         I = R.ideal(x**2, x*y)
-        return lambda: I.quotient(X), lambda J: len(J.gens()) == 2 and x in J.gens() and y in J.gens()
+        return lambda: I.quotient(X), lambda J: J.ring() == R and len(J.gens()) == 2 and x in J.gens() and y in J.gens()
     if op == "intersect":
-        return lambda: X.intersection(Y), lambda J: list(J.gens()) == [x*y]
+        return lambda: X.intersection(Y), lambda J: J.ring() == R and list(J.gens()) == [x*y]
     raise ValueError(op)
 
 
@@ -367,12 +405,15 @@ def numeric(op, n):
     rng = random.Random(108+n)
 
     def close(a, b):
-        return bool(np.allclose(a, b, rtol=1e-9, atol=1e-9))
+        # allclose broadcasts, so (1, n) would pass for (n,).
+        b = np.asarray(b, dtype=complex if np.iscomplexobj(b) else float)
+        return (isinstance(a, np.ndarray) and a.shape == b.shape and a.dtype == b.dtype
+                and bool(np.allclose(a, b, rtol=1e-9, atol=1e-9)))
 
     if op == "multiDot":
         # Deliberately expensive left association, with both products routed.
         matrices = [np.ones((n, 16)), np.ones((16, n)), np.ones((n, 16))]
-        return lambda: np.linalg.multi_dot(matrices), lambda C: C.shape == (n, 16) and close(C, 16*n)
+        return lambda: np.linalg.multi_dot(matrices), lambda C: close(C, np.full((n, 16), 16*n))
     if op in ("gemm", "gemv", "A*B", "chol", "lu", "solve"):
         v = np.arange(n, dtype=float)
         A = ((v[:, None]+v) % 3 - 1) + np.eye(n)*(2*n)
@@ -389,24 +430,34 @@ def numeric(op, n):
             # MATLAB stores matrices transposed, including every output.
             run = w0_matlab.prepare(op, A.T.copy(), B.T.copy(), b.T.copy())
         if op == "chol":
-            return run, lambda R: close(R @ R.T, A) and close(R, np.tril(R)) and bool(np.all(np.diag(R) > 0))
+            return run, lambda R: R.shape == (n, n) and close(R @ R.T, A) and close(R, np.tril(R)) and bool(np.all(np.diag(R) > 0))
         if op == "lu":
             def factors(value):
                 L, U, P = (v.T for v in value)
-                return (close(P @ A, L @ U) and close(L, np.tril(L)) and close(U, np.triu(U))
-                        and close(np.diag(L), 1) and close(P.T @ P, np.eye(n)))
+                return (L.shape == U.shape == P.shape == (n, n) and close(P @ A, L @ U) and close(L, np.tril(L)) and close(U, np.triu(U))
+                        and close(np.diag(L), np.ones(n)) and close(P.T @ P, np.eye(n)))
             return run, factors
         if op == "solve":
-            return run, lambda X: close(A @ X.T, b)
+            return run, lambda X: X.shape == (1, n) and close(A @ X.T, b)
         vs = [np.array([float(rng.randrange(-1024, 1025)) for _ in range(n)]) for _ in range(2)]
         targets = [A @ (B @ v) for v in vs]
         return run, lambda C: C.shape == (n, n) and all(close((C if op == "gemm" else C.T) @ v, t) for v, t in zip(vs, targets))
     if op in ("fft", "fft2"):
-        a = np.arange(n if op == "fft" else n*n, dtype=float)
+        # Differentiating the geometric sum gives every coefficient of the
+        # ramp 0, 1, ..., n-1, with exp(-2 pi i j k/n) as the forward kernel:
+        # n(n-1)/2 at k = 0, else n/(w^k - 1) = -n/2 + (n/2) cot(pi k/n) i.
+        ramp = [complex(n*(n-1)/2)] + [complex(-n/2, n/2/math.tan(math.pi*k/n)) for k in range(1, n)]
         if op == "fft":
-            return lambda: np.fft.fft(a), lambda z: close(np.fft.ifft(z), a) and close(z[0], np.sum(a))
-        a = a.reshape(n, n)
-        return lambda: np.fft.fft2(a), lambda z: close(np.fft.ifft2(z), a) and close(z[0, 0], np.sum(a))
+            a = np.arange(n, dtype=float)
+            return lambda: np.fft.fft(a), lambda z: close(z, ramp)
+        # Entry n r + c: only the first column and the first row survive.
+        a = np.arange(n*n, dtype=float).reshape(n, n)
+        want = np.zeros((n, n), dtype=complex)
+        for k in range(n):
+            want[k, 0] = n*n*ramp[k]
+            want[0, k] = n*ramp[k]
+        want[0, 0] = n*n*(n*n-1)/2
+        return lambda: np.fft.fft2(a), lambda z: close(z, want)
     if op == "conv":
         a, b = np.arange(n, dtype=float), np.ones(n)
         want = [sum(range(max(0, i-n+1), min(n, i+1))) for i in range(2*n-1)]
@@ -416,13 +467,19 @@ def numeric(op, n):
         x = np.zeros(n)
         def objective(v):
             return np.sum((v-2)**2)
-        return lambda: optimize.minimize(objective, x), lambda r: r.success and r.fun < 1e-9 and np.max(abs(r.x-2)) < 1e-5
+        return lambda: optimize.minimize(objective, x), lambda r: (
+            r.success and r.fun < 1e-9 and r.x.shape == (n,) and np.max(abs(r.x-2)) < 1e-5)
     if op == "ivp":
         y0 = np.arange(1, n+1, dtype=float)
         def decay(t, v):
             return -v
-        return (lambda: integrate.solve_ivp(decay, (0., 1.), y0, rtol=1e-7, atol=1e-9),
-                lambda r: r.success and r.t[-1] == 1 and np.max(abs(r.y[:, -1]-y0/math.e)) < 1e-6)
+        points = 9  # SciPy 1.18.1, at both sizes
+
+        def trajectory(r):
+            return (r.success and r.t.shape == (points,) and r.y.shape == (n, points)
+                    and r.t[0] == 0 and r.t[-1] == 1 and bool(np.all(r.t[1:] > r.t[:-1]))
+                    and np.max(abs(r.y - y0[:, None]*np.exp(-r.t))) < 1e-6)
+        return lambda: integrate.solve_ivp(decay, (0., 1.), y0, rtol=1e-7, atol=1e-9), trajectory
     if op == "quad":
         def power(t):
             return t**n

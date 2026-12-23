@@ -1,6 +1,6 @@
 # W0 public overhead map
 
-[Measured table](results/2026-12-22/table.md) · [Machine-readable results](results/2026-12-22/results.json) · [Transport proposal](../../design/w0-transport.md)
+[Measured table](results/2026-12-23/table.md) · [Machine-readable results](results/2026-12-23/results.json) · [Transport proposal](../../design/w0-transport.md)
 
 87 inputs, 166 runtime/input pairs. The native distribution provides the
 Sage namespace. Its NumPy and SciPy are the installed upstream packages, so
@@ -28,14 +28,16 @@ taskset -c 0 python collect.py
 ```
 
 Choose one available CPU. This keeps the nd worker pool off, so the timed
-nd_gemm_part does the entire product. The recorded run pinned the CLI Sage
-worker and the other workers to separate single CPUs. Each mode/runtime
-gets a fresh process. The recorded run added the CLI number theory,
-forms, quadratic minpoly and multi_dot inputs in two further processes.
+nd_gemm_part does the entire product. Each mode/runtime gets a fresh
+process. The recorded run ran these processes one at a time, alone on
+its machine.
 Logs can be rechecked with `python collect.py --summarize`
 in the same environment. For a source archive, supply `--base SHA`.
-The script rejects missing/duplicate rows, failed checks, changing dispatch
-counts and missing expected probes. Generated MATLAB glue and logs are ignored.
+The script rejects missing/duplicate rows and failed checks. Every sample
+must make exactly the engine calls that `dispatches.json` lists for its
+runtime, operation and size, with {} for Python alone. So a lost dispatch
+is an error, never a Python row, and an intended routing change edits that
+file. Generated MATLAB glue and logs are ignored.
 
 To select a single operation or size, run these examples from the same directory.
 
@@ -69,9 +71,12 @@ when the call map is empty. Summary times and ratios then use null.
   parsing the submitted buffer and writing the reply inside the engine.
   This measures entry-point latency including the engine’s own wire handling.
 * **b** is elapsed time in the packing, binding and unpacking wrappers
-  minus a, subtracted per observation. The disjoint outer scopes are listed
-  in `install_codecs`. For example, nmod includes _mul_bin_call or
-  _ech_bin_call and its separate row/word decoder. Rank includes the
+  minus a, subtracted per observation. The scopes are listed in
+  `install_codecs`, and only the outermost running one counts. For example,
+  nmod includes _mul_bin_call or _ech_bin_call and its separate row/word
+  decoder. A kernel reads its reply run by run through _ech_row_runs. Each
+  step of that generator is timed, and the caller's copy of the free
+  columns between steps stays in the residual. Rank includes the
   linalg input check. qmul includes token conversion. The separate
   **bridge** triple measures just the inner binding less a, including
   admission, copies and signal checks. For numeric rows b and bridge
@@ -96,7 +101,8 @@ columns. It includes size-dependent work at that input. For Python-only
 paths F uses the whole smallest call. Independently taken medians need not
 add exactly. Small kernels are sensitive to JIT, allocation and timer noise.
 
-A composite has several subcalls. a and b sum those boundaries per run.
+A composite makes more than one engine call, for example the three echelon
+forms of a kernel or the two passes of fft2. A direct row makes one. a and b sum those boundaries per run.
 For example, minimize(4) reaches three GEMVs, with BFGS itself in Python.
 A composite c/a measures work outside those calls and cannot predict the
 speedup of a replacement algorithm. Python rows have no dispatched kernel
@@ -131,9 +137,13 @@ No synthetic kernel is substituted.
   Multipoint is n public evaluations at seeded points, checked by integer
   Horner. Resultants eliminate x from xⁿ−y and x−y. Ideal checks use known
   generators and the saturation index, without a second Gröbner computation.
-* Real products use Freivalds or explicit sums, FFTs check the inverse and
-  DC, convolution checks moving sums. SciPy uses a quadratic optimum,
-  exponential decay, a power integral and a unique zero-cost assignment.
+* Matrix, polynomial, ideal and array checks compare the ring or dtype and
+  the shape or degree before the values.
+* Real products use Freivalds or explicit sums. FFTs compare every
+  coefficient with the closed form for a ramp, −n/2 + (n/2)cot(πk/n)i at
+  k ≠ 0, which fixes the direction. Convolution checks moving sums. SciPy
+  uses a quadratic optimum, exponential decay at every stored time point, a
+  power integral and a unique zero-cost assignment.
   Multi_dot uses an n×16 by 16×n by n×16 chain of ones, giving 16n per entry.
   MATLAB checks A·X=b, RᵀR=A with positive diagonal, and PA=LU with triangular
   factors and an orthogonal permutation. n is side, length, degree, state
@@ -141,8 +151,9 @@ No synthetic kernel is substituted.
 
 After collection, run `python mutants.py sage` and `python mutants.py numeric`
 with the environment above. Run the same two commands and `mutants.py matlab`
-with the preloaded CLI in place of Python. Each smallest case must accept the
-real output and reject a changed entry, basis, generator or scalar.
+with the preloaded CLI in place of Python. Each case must accept the real
+output and reject every control: changed entries, wrong rings and dtypes,
+missing or extra dimensions, a reversed FFT and truncated trajectories.
 
 ## Profiles outside timing
 
@@ -155,7 +166,8 @@ python frames.py logs/profiles
 
 The native summary uses cProfile self time. Node counts inclusive samples
 with a Python frame below hot(), once per stack, excluding setup and checks.
-Counts overlap. The table shows selected observations from this run.
+Counts overlap. The table shows selected observations from an earlier run
+of the same code on the same CPU model.
 
 | Operation and repeats | Node frames (samples) | Native frames (self seconds) |
 |---|---|---|

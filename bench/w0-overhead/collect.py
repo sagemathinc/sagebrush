@@ -62,6 +62,8 @@ def summarize(values):
 
 
 def parse(log, expected):
+    """The log's samples. expected maps each (operation, size) to the exact
+    engine dispatches of one call, {} where it runs in Python alone."""
     samples = {}
     for line in log.read_text().splitlines():
         if line.startswith("FAIL"):
@@ -73,25 +75,28 @@ def parse(log, expected):
             if key in samples or len(runs) != 5:
                 raise ValueError(key)
             for a, b, c, calls, raw in runs:
-                if (calls != runs[0][3] or bool(calls) != (a > 0) or c <= a or a+b > c+0.01 or
+                if calls != expected[key]:
+                    raise ValueError((key, "dispatches", calls, "expected", expected[key]))
+                if (bool(calls) != (a > 0) or c <= a or a+b > c+0.01 or
                         not all(math.isfinite(t) and t >= 0 for t in (a, b, c, raw))):
-                    raise ValueError((key, "invalid sample or changing route"))
+                    raise ValueError((key, "invalid sample"))
             samples[key] = runs
-    if set(samples) != expected:
-        raise ValueError((log.name, set(samples) ^ expected))
+    if set(samples) != set(expected):
+        raise ValueError((log.name, set(samples) ^ set(expected)))
     return samples
 
 
 def records(mode, group, runtime, log):
-    samples = parse(log, {(op, n) for op, sizes, _, _ in group for n in sizes})
+    # An unlisted input must fail here: a lost dispatch would otherwise read
+    # as an operation that never had one. The upstream packages have none.
+    external = runtime == "cpython" and mode == "numeric"
+    table = {} if external else json.loads(Path("dispatches.json").read_text())[runtime][mode]
+    samples = parse(log, {(op, n): {} if external else table[op][str(n)]
+                          for op, sizes, _, _ in group for n in sizes})
     for op, sizes, site, cause in group:
         for n in sizes:
             runs = samples[op, n]
             calls = runs[0][3]
-            external = runtime == "cpython" and mode == "numeric"
-            if not calls and not external and op not in ("mul89", "rankK", "charK", "minK", "Tate", "multi", "conv",
-                                                         "minimize", "ivp", "quad", "assign", "compose"):
-                raise ValueError((op, n, "missing probe"))
             if "nd_gemm_part" in calls:
                 site, cause = "numpy.ts:6605", "matmul layout and nd copies"
             a, b, c, _, raw = zip(*runs)
@@ -104,7 +109,7 @@ def records(mode, group, runtime, log):
                 route = "upstream"
             elif not calls:
                 route = "Python"
-            elif op in ("multiDot", "galois", "Tate", "Delta", "E4", "minimize", "compose", "resultant", "minpoly", "sat", "elim", "quotient", "intersect"):
+            elif sum(calls.values()) > 1:
                 route = "composite"
             else:
                 route = "direct"
