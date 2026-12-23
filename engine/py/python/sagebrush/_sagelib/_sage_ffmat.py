@@ -2689,9 +2689,6 @@ class FFMatrix:
     def __hash__(self):
         # (a zero matrix hashes as 0 and c times the identity as c, which
         # they equal, as in Sage; one pass, no copy: _matrix_hash)
-        if not self.is_immutable() and not _characteristic(self._base):
-            # (as Sage's; not yet over a finite ring)
-            raise TypeError("mutable matrices are unhashable")
         return _matrix_hash(self._rows, self._ncols)
 
     def __copy__(self):
