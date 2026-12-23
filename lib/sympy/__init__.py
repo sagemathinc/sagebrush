@@ -649,9 +649,13 @@ class Float(float):
             return _float_order(self, other, lambda a, b: a >= b)
         return float.__ge__(self, other)
 
+    def __trunc__(self):
+        return Integer(float.__trunc__(self))
+
     def __round__(self, n=None):
         if n is None:
-            return int(round(float(self)))
+            # (an Integer, as SymPy's)
+            return Integer(round(float(self)))
         from fractions import Fraction
         return _round_rational(Fraction(float(self)), n)
 
@@ -1215,6 +1219,46 @@ for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", 
 del _n
 
 
+def _array_scalar(x):
+    """The number in a 0-d NumPy array, which NumPy computes with as a scalar;
+    any other x itself."""
+    if hasattr(x, "dtype") and getattr(x, "shape", None) == ():
+        v = _number(x)
+        return x if v is None else v
+    return x
+
+
+def _mod_power(b, x, m):
+    """pow(b, x, m) as SymPy's: of three integers the modular power, with the
+    inverse modulo m for a negative x; where there is none (pow(2, -1, 4)) and
+    for other exact numbers it is b**x % m.  SymPy's Mod of Floats, which
+    rounds its quotient, is refused."""
+    from fractions import Fraction
+    given = [_array_scalar(v) for v in (b, x, m)]
+    if any(isinstance(v, bool) or isinstance(v, str) or _engine(v) is None for v in given):
+        raise TypeError("unsupported operand type(s) for pow(): %s" % ", ".join(repr(type(v).__name__) for v in (b, x, m)))
+    exact = [int(v) if isinstance(v, int) else None for v in given]
+    if None not in exact and exact[2] != 0 and (exact[1] >= 0 or exact[0] != 0):
+        i, j, k = exact
+        if j >= 0:
+            return Integer(pow(i, j, k))
+        if abs(k) != 1:
+            try:
+                return Integer(pow(pow(i, -j, k), -1, k))
+            except ValueError:
+                pass
+    if not any(isinstance(v, (float, _EvalFloat)) for v in given):
+        b, x, m = [_sympify(v) for v in given]
+        q = _exact_value(m)
+        if q == 0:
+            raise ZeroDivisionError("pow() with a modulus of 0")
+        r = _exact_value(b ** x) if _exact_value(b) != 0 or _exact_value(x) is not None and _exact_value(x) >= 0 else None
+        if isinstance(r, (int, Fraction)) and isinstance(q, (int, Fraction)):
+            r = Fraction(r) % Fraction(q)
+            return Integer(r.numerator) if r.denominator == 1 else Rational(r.numerator, r.denominator)
+    raise _not_covered("pow(%s, %s, %s), SymPy's Mod," % tuple(given))
+
+
 class Integer(int):
     """An integer, as SymPy's Integer: an exact quotient of two is a rational."""
 
@@ -1254,16 +1298,24 @@ class Integer(int):
     def __abs__(self):
         return Integer(abs(int(self)))
 
+    def __trunc__(self):
+        return self
+
     def __round__(self, n=None):
         # (an Integer rounds to an Integer, as SymPy's: round(Integer(17), -1) is 20)
         return Integer(round(int(self), _ndigits(n) or 0))
 
     def __truediv__(self, other):
+        if other is not (other := _array_scalar(other)) and other == 0:
+            if self == 0:
+                return Float(float("nan"))
+            raise _not_covered("division by zero (SymPy's zoo)")
         if isinstance(other, int):
             return _wrap(_E.SR(int(self)) / int(other))
         return NotImplemented if isinstance(other, Expr) else _sympify(int(self) / other)
 
     def __rtruediv__(self, other):
+        other = _array_scalar(other)
         if isinstance(other, int):
             return _wrap(_E.SR(int(other)) / int(self))
         return _sympify(other / int(self))
@@ -1328,6 +1380,30 @@ for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", 
            "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__"):
     setattr(Integer, _n, _int_op(_n))
 del _n
+
+
+def _no_reflected(b, x):
+    # (pow(3, Integer(2), 5) is a TypeError in SymPy: only the base's own power takes a modulus)
+    return TypeError("unsupported operand type(s) for pow(): %r and %r with a modulus" % (type(b).__name__, type(x).__name__))
+
+
+def _with_modulus(power):
+    def __pow__(self, other, mod=None):
+        return power(self, other) if mod is None else _mod_power(self, other, mod)
+    return __pow__
+
+
+def _no_modulus(power):
+    def __rpow__(self, other, mod=None):
+        if mod is not None:
+            raise _no_reflected(other, self)
+        return power(self, other)
+    return __rpow__
+
+
+for _c in (Integer, Float, _Float53):
+    _c.__pow__, _c.__rpow__ = _with_modulus(_c.__pow__), _no_modulus(_c.__rpow__)
+del _c
 
 
 def _number(x):
@@ -1455,6 +1531,8 @@ def _wrap(e, kinds=None):
             return Integer(v)
         name = type(v).__name__
         if name.startswith("Complex") and v.imag() == 0:
+            if v.real() == 0:
+                return Integer(0)  # (cancelled to zero: 0, as every other zero here, #5726)
             # (a complex value with no imaginary part, 2*I - 2*I + 0.5: no complex number, kept as the engine's
             # value, as before, which prints 0.500000000000000 and keeps its own range and rounding checks)
             return Expr(e)
@@ -2051,7 +2129,9 @@ class Expr(object):
     def __rtruediv__(self, o):
         return self._bin(o, lambda a, b: b / a, "__rtruediv__")
 
-    def __pow__(self, o):
+    def __pow__(self, o, mod=None):
+        if mod is not None:
+            return _mod_power(self, o, mod)
         if isinstance(o, int) and "P{" not in self._e._s and "abs1" not in self._e._s:
             return _wrap(self._e ** int(o), self._kinds)
         x = None if isinstance(o, _Float53) else _number(o)
@@ -2095,9 +2175,9 @@ class Expr(object):
         kinds = _kinds_of(self, o)
         return _wrap(_power(self._e, n, kinds or {}), kinds)
 
-    def __rpow__(self, o):
-        if isinstance(o, _Float53):
-            return NotImplemented  # (its own operation: SymPy's 53-bit arithmetic)
+    def __rpow__(self, o, mod=None):
+        if mod is not None or isinstance(o, _Float53):
+            return NotImplemented  # (a Float's own operation: SymPy's 53-bit arithmetic)
         b = _engine(o)
         return NotImplemented if b is None else _wrap(_power(b, self._e, self._kinds), self._kinds)
 
@@ -2129,6 +2209,8 @@ class Expr(object):
     def _order(self, other, op):
         # (a comparison of two numbers is a bool, as SymPy's: exact for rationals, and a float exactly as its
         # binary value; with a symbol SymPy makes a Relational, which this subset doesn't have)
+        if isinstance(other, bool):
+            raise TypeError("a number and a bool are not ordered")
         a, b = _exact_value(self), _exact_value(other)
         if a is None and not self._e.variables() and isinstance(other, (float, _EvalFloat)):
             from mpmath import libmp as mp
@@ -2147,8 +2229,17 @@ class Expr(object):
         if a is NotImplemented or b is NotImplemented:
             return NotImplemented
         if a is None or b is None:
-            raise NotImplementedError("a comparison with a symbol (SymPy's Relational) is not part of Sagebrush's "
-                                      "sympy, which covers %s" % _COVERED)
+            d = None if self._e.variables() else self - other
+            if d is None or isinstance(d, Expr) and d._e.variables():
+                raise NotImplementedError("a comparison with a symbol (SymPy's Relational) is not part of Sagebrush's "
+                                          "sympy, which covers %s" % _COVERED)
+            # (two exact constants, pi > 3 or sqrt(2) < pi/2: the sign of their difference)
+            a, b, what = _exact_value(d), 0, (self, other)
+            for x in (self, other):
+                if isinstance(x, Expr) and _exact_value(x) is None:
+                    x._bits(64, what)  # (TypeError for a constant that is not real, as SymPy)
+            if a is None:
+                a = d._settled_bits(what)[0]
         return op(a, b)
 
     def __lt__(self, other):
@@ -2171,23 +2262,135 @@ class Expr(object):
         f = _frac(self._e) if self._e.is_numeric() else None
         if f is not None:
             return _round_rational(f, n)
-        # (a constant such as sqrt(2)/2: rounded from its value at 400 bits, which must agree with the value at
-        # 200 bits to 30 digits, as SymPy evaluates it to the digits it needs: (sqrt(2) - 141421356/10**8)*10**8
-        # cancels nine digits, which a float value would get wrong; refused where they don't agree)
         from fractions import Fraction
         try:
-            lo, hi = (Fraction(str(self._e.n(prec=p))) for p in (200, 400))
+            s, m, e = self._settled_bits("round of")
         except (TypeError, ValueError, ArithmeticError):
             raise TypeError("Cannot round symbolic expression")
-        if hi == 0 or abs(lo - hi) * 10 ** 30 > abs(hi):
-            raise NotImplementedError("round of %s, whose value 400 bits don't settle, is not part of Sagebrush's "
-                                      "sympy, which covers %s" % (self, _COVERED))
-        return _round_rational(hi, _ndigits(n), approx=self)
+        p = _ndigits(n) or 0
+        if m.bit_length() + e < -4096 - 4 * abs(p):
+            # (far below the digit asked for: any number that small rounds as it does, without its million digits)
+            m, e = 1, -4096 - 4 * abs(p)
+        v = Fraction(s * m * 2 ** e) if e >= 0 else Fraction(s * m, 2 ** -e)
+        return _round_rational(v, _ndigits(n), approx=self)
+
+    def _said(self, what):
+        # (what was asked, for an error: "int of" this expression, or a comparison's two sides; built only then, as the
+        # text of a long number takes seconds)
+        return "%s %s" % (what, self) if isinstance(what, str) else "a comparison of %s and %s" % what
+
+    def _refused(self, what, why):
+        return NotImplementedError("%s, %s, is not part of Sagebrush's sympy, which covers %s" % (self._said(what), why, _COVERED))
+
+    def _bits(self, prec, what):
+        # (a constant's value as (sign, mantissa, exponent), sign*mantissa*2**exponent)
+        try:
+            v = self._e.n(prec=prec)
+        except MemoryError:
+            raise self._refused(what, "whose value is too large or too small") from None
+        if not hasattr(v, "sign_mantissa_exponent"):
+            raise TypeError("%s, which is not a real number" % self._said(what))
+        if v.is_NaN() or v.is_infinity():
+            raise self._refused(what, "which has no finite value")
+        s, m, e = v.sign_mantissa_exponent()
+        return int(s), int(m), int(e)
+
+    def _settled_bits(self, what, past=0):
+        # (a constant such as sqrt(2)/2: its value at p + 200 bits, which must agree with the value at p bits to 100
+        # bits and to 2**-past, as SymPy evaluates it to the digits it needs: (sqrt(2) - 141421356/10**8)*10**8
+        # cancels nine digits, which a float value would get wrong; refused where they don't agree)
+        s, m, e = self._bits(200, what)
+        p = max(200, m.bit_length() + e + past + 64) if past else 200
+        for p in (p, 2 * p, 4 * p):
+            (s, m, e), (t, n, f) = self._bits(p, what), self._bits(p + 200, what)
+            top = n.bit_length() + f
+            if m and n and s == t and abs(m.bit_length() + e - top) <= 1:
+                k = min(e, f)
+                d = abs((m << e - k) - (n << f - k))
+                if not d or d.bit_length() + k <= min(top - 100, -past if past else top):
+                    return t, n, f
+        raise self._refused(what, "whose value %d bits don\'t settle" % (p + 200))
+
+    def _whole(self, what, scale=1):
+        # (a constant times scale as a Fraction, near enough for its floor and its nearest integer)
+        from fractions import Fraction
+        f = _frac(self._e)
+        if f is None and _kind(self._e) == "num" and _finite(float(self)):
+            f = Fraction(float(self))  # (a float number)
+        if f is not None:
+            return f * scale
+        s, m, e = self._settled_bits(what, 160 + scale.bit_length())
+        if m.bit_length() + e + scale.bit_length() < -64:
+            # (between 0 and 2**-64 in size, and not 0: any such number of that sign has the same floor and rounding)
+            return Fraction(s, 2 ** 64)
+        f = (Fraction(s * m * 2 ** e) if e >= 0 else Fraction(s * m, 2 ** -e)) * scale
+        if abs(2 * f - round(2 * f)) * 2 ** 150 < 1:
+            raise self._refused(what, "which is too near a whole or a half")
+        return f
 
     def __float__(self):
-        if not self._e.is_numeric():
+        if self._e.variables():
             raise TypeError("Cannot convert expression to float")
-        return float(self._e)
+        if self._e.is_numeric():
+            return float(self._e)
+        s, m, e = self._settled_bits("float of")
+        # (a constant, as float(pi): its value to a float's 53 bits, as SymPy's; past a float's range inf or 0)
+        top = m.bit_length() + e
+        if top > 1024 or top < -1080:
+            return s * (float("inf") if top > 0 else 0.0)
+        try:
+            return s * (m / 2 ** -e if e < 0 else float(m * 2 ** e))
+        except OverflowError:
+            return s * float("inf")
+
+    def __complex__(self):
+        return complex(float(self))
+
+    def __int__(self):
+        if self._e.variables():
+            raise TypeError("Cannot convert symbols to int")
+        return int(self._whole("int of"))
+
+    def __trunc__(self):
+        return Integer(int(self))
+
+    def _integer(self, v):
+        # (SymPy's floor and ceiling of a number are an Integer, of a constant such as pi a Python int)
+        return Integer(v) if _kind(self._e) == "num" else v
+
+    def __floor__(self):
+        if self._e.variables():
+            raise _not_covered("floor of a symbolic expression")
+        return self._integer(self._whole("floor of").__floor__())
+
+    def __ceil__(self):
+        if self._e.variables():
+            raise _not_covered("ceiling of a symbolic expression")
+        return self._integer(self._whole("ceiling of").__ceil__())
+
+    def __abs__(self):
+        if self._e.variables():
+            sign = _root_sign(self._e, self._kinds)
+            if sign:
+                return self if sign > 0 else -self  # (abs(sqrt(t)) of a positive t)
+            raise _not_covered("abs of a symbolic expression (SymPy's Abs)")
+        try:
+            return self if self >= 0 else -self
+        except TypeError:
+            raise self._refused("abs of", "which is not a real number") from None
+
+    def __format__(self, spec):
+        # (f"{pi:.3f}", as SymPy: the exact value rounded to the digits asked for)
+        import re
+        m = None if self._e.variables() else re.fullmatch(r"\+?\d*\.(\d+)f", spec)
+        if m is None:
+            return object.__format__(self, spec)
+        from decimal import Context, Decimal
+        d = int(m[1])
+        n = round(self._whole("format of", 10 ** d))
+        if len(str(abs(n))) > 15 and re.search("[{;]f|^f|^z", self._e._s):
+            raise self._refused("format of", "a Float's digits past its 15")
+        return format(Decimal(n).scaleb(-d, Context(prec=len(str(abs(n))) + 1)), spec)
 
     def subs(self, *args):
         """The expression with symbols replaced: subs(old, new), subs([(old,

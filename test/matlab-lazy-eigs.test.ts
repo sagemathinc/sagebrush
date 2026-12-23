@@ -70,5 +70,5 @@ test("matlab-eigs: a family loaded after sparse matrices are active is wrapped a
     "print(sorted(n for n in names if not getattr(m._B[n].f, '_expanding', False) and n not in sp._NATIVE and n not in sp._PASS), len(names))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] 41");
+  assert.equal(r.stdout.trim(), "[] 45");
 });

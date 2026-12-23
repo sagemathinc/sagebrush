@@ -1,13 +1,28 @@
 // The Agents page (web/agents/page.ts): its small DOM helpers.
+import { uiNext } from "./ui-flag";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 export const setText = (el: HTMLElement, t: string) => { if (el.textContent !== t) el.textContent = t; };
 
+/** The least room beside the side panel a message is put in (the panel lies over a phone's page, with less than this). */
+const TOAST_ROOM = 260;
 let toastTimer = 0;
-export function toast(text: string, ms = 1500) {
+/** A line for a moment at the foot of the page; with `action`, a button of its own (Undo); `near`: beside the side
+ *  panel's foot, out of the document's way, with its ✕ (the prototype's toast). */
+export function toast(text: string, ms = 1500, action?: { label: string; run: () => unknown }, near = false) {
   const t = $("#toast");
+  // (the next UI, whose Files tree says its messages here: read out by a screen reader, as they were in a box of their own)
+  if (uiNext()) t.setAttribute("role", "status");
   t.textContent = text;
+  // (near: at the foot of the side panel, out of the document's way, closed with its ✕ or by itself (a transfer's end:
+  //  William, Dec 19, the progress toast sat "right in the middle of the document I'm looking at"))
+  t.classList.toggle("near", near);
+  const beside = Math.max(0, Math.round(($("nav.side") as HTMLElement | null)?.getBoundingClientRect().right ?? 0)) + 12, left = innerWidth - beside - 12 < TOAST_ROOM ? 12 : beside;
+  t.style.left = near ? `${left}px` : "";
+  t.style.maxWidth = near ? `${Math.min(420, innerWidth - left - 12)}px` : "";
+  if (near) { const x = Object.assign(document.createElement("button"), { type: "button", className: "toast-x", textContent: "✕", title: "Close" }); x.setAttribute("aria-label", "Close"); x.onclick = () => { t.hidden = true; }; t.append(x); }
+  if (action) { const b = Object.assign(document.createElement("button"), { type: "button", className: "toast-act", textContent: action.label }); b.onclick = () => { t.hidden = true; void action.run(); }; t.append(b); }
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (t.hidden = true), ms);

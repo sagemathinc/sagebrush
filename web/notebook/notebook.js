@@ -100,11 +100,38 @@ export const GRAPH = "application/vnd.sagebrush.graph+json";
 // (a remote kernel's 3D scene, as text, past which it isn't parsed on this page: its picture is shown in the isolated
 //  frame instead; the viewer's own limits, web/viewer3d.js LIMITS, then bound what a parsed scene may draw)
 const REMOTE_SCENE_MAX = 64_000_000;
+// the most characters of a cell's HTML outputs that outputText gives (a page of a large table would fill an agent's context)
+const HTML_TEXT_MAX = 10_000;
+// (characters as Python counts them: an emoji is one)
+const chars = (t) => { let n = 0; for (const _ of t) n++; return n; };
+// t, of n characters, in at most about max: its start and its end, in whole lines where they are short, and what was left out.
+function shortText(t, n, max) {
+  if (n <= max) return t;
+  const half = max >> 1;
+  let a = [...t.slice(0, 2 * half)].slice(0, half).join(""), b = [...t.slice(-2 * half)].slice(-half).join("");
+  const i = a.lastIndexOf("\n"), j = b.indexOf("\n");
+  if (i > a.length / 2) a = a.slice(0, i);
+  if (j >= 0 && j < b.length / 2) b = b.slice(j + 1);
+  return `${a}\n[... ${n - chars(a) - chars(b)} of ${n} characters left out: print the part you need ...]\n${b}`;
+}
+// (a text form that only names the object: IPython's "<IPython.core.display.HTML object>", "<__main__.f.<locals>.T at 0x7f..>")
+const NAMES_OBJECT = /^<(?:[\p{L}\p{M}\p{N}\p{Pc}.]|<locals>|<lambda>)+(?: object| at 0x[\da-f]+| object at 0x[\da-f]+)>$/iu;
+// An HTML output's text as shown, a table's rows as lines: of a copy laid out off screen, so it is the same while the
+// output is hidden (TimeTravel open, a board's item out of view).
+function shownText(el) {
+  const at = document.createElement("div");
+  at.setAttribute("aria-hidden", "true");
+  at.style.cssText = "position:fixed;left:-20000px;top:0;width:1000px";
+  at.append(el.cloneNode(true));
+  document.body.append(at);
+  try { return at.innerText; } finally { at.remove(); }
+}
 const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 
 // ------------------------------------------------------------ highlighting
 // (web/notebook/highlight.js, which the board's editor uses too)
 import { esc, highlight, highlightMarkdown } from "./highlight.js";
+import { HEADINGS, headingOf } from "./heading-links.js";
 import { highlightMatlab } from "./highlight-matlab.js";
 import { highlightMagma } from "./highlight-magma.js";
 import { highlightR } from "./highlight-r.js";
@@ -333,6 +360,17 @@ export function createNotebook(root, opts = {}) {
   root.classList.add("sbnb");
   root.replaceChildren();
   const cellsEl = root.appendChild(h("div", "cells"));
+  // (a link to a heading: shown here, the page's own address left alone; the heading's cell, if it is being edited)
+  cellsEl.addEventListener("click", (e) => {
+    const to = headingOf(e, cells(), (cell) => renderMarkdown(cell.ta.value, { headingIds: true, myst: mystFor(cell, true) }));
+    if (!to) return;
+    e.preventDefault();
+    select(to.cell);
+    const at = (to.cell.el.classList.contains("rendered") && to.cell.md.querySelectorAll(HEADINGS)[to.n]) || to.cell.el;
+    // (one in a closed <details>: opened, as the browser does for an id)
+    for (let d = at.closest("details"); d && cellsEl.contains(d); d = d.parentElement.closest("details")) d.open = true;
+    at.scrollIntoView({ block: "center" });
+  });
   const addend = root.appendChild(h("div", "addend"));
   addend.append(h("button", "", { textContent: "+ Code", title: "Add a code cell at the end", onclick: () => addCell("", null, true) }),
     h("button", "", { textContent: "+ Text", title: "Add a Markdown (text) cell at the end", onclick: () => addCell("", null, true, "markdown") }));
@@ -368,7 +406,16 @@ export function createNotebook(root, opts = {}) {
     }
     if (close) reopen = true; else if (open) reopen = false;
     lockedBefore = held;
+    dropGestures();
     guard();
+  }
+
+  // (an edit begun before the notebook was locked, a cell menu open or a cell being dragged, can't be finished after:
+  //  #14811, #14812)
+  function dropGestures() {
+    if (!locked()) return;
+    closeMenu(menu.contains(document.activeElement));
+    endDrag();
   }
 
   const cells = () => [...cellsEl.children].map((el) => el.cell).filter(Boolean);
@@ -1472,6 +1519,8 @@ export function createNotebook(root, opts = {}) {
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
+      cell.errorRun = null;
+      clearProblem(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
     };
     // A board replay may spend seconds loading a new fallback runtime.
@@ -1907,6 +1956,30 @@ export function createNotebook(root, opts = {}) {
     const span = appendText(cell.out, "", true).appendChild(textNode(format() + "\n", true));
     span.sbRelabel = () => { span.textContent = format() + "\n"; };
   }
+  // A cell's error as the last analysis found it (cell.problem, its list of errors), said over the cell's output and not
+  // in it, so never part of the document.
+  const clearProblem = (cell) => { cell.problem = null; cell.el.querySelector(".problem")?.remove(); };
+  // (an error of the text the cell had when it was last analyzed: nothing to say of another it has now, until undone)
+  const problemOf = (cell) => {
+    const code = kernel?.reactive?.submitted(cell.id);
+    return cell.problem && cell.type === "code" && (code === undefined || code === cell.ta.value) ? cell.problem.map(errorText).join("\n") : null;
+  };
+  function sayProblem(cell) {
+    const said = problemOf(cell), was = cell.el.querySelector(".problem"), out = cell.out.firstChild;
+    // (its own run said it: the output is this error, with its fixes; the same output, not another drawn since)
+    const own = out && cell.errorRun?.out === out && cell.errorRun.errors === JSON.stringify(cell.problem);
+    if (said === null || own) { was?.remove(); return; }
+    // (a saved output that is this error: said once, only its fixes over it)
+    const same = [...cell.out.querySelectorAll(":scope > pre")].map((p) => p.textContent).join("").trim() === said;
+    if (!same) cell.el.classList.toggle("stale", !!out);
+    if (was?.sbSaid === said && was.sbSame === same) return;
+    was?.remove();
+    const at = h("div", "problem");
+    Object.assign(at, { sbSaid: said, sbSame: same });
+    if (!same) at.appendChild(h("div")).textContent = said;
+    sayRename(cell, cell.problem, at);
+    if (at.firstChild) cell.out.before(at);
+  }
   function showStatus(cell, st) {
     const cls = cell.el.classList;
     // (a Run waiting behind another action: what the action before its own says (the one in flight: done; a reset after
@@ -1916,6 +1989,7 @@ export function createNotebook(root, opts = {}) {
       if (st.state === "stale" || st.state === "running" || st.state === "done") return;
       cell.waitingRun = false;
     }
+    clearProblem(cell);
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
@@ -1947,6 +2021,17 @@ export function createNotebook(root, opts = {}) {
       if (cell.classicPrompt === "[*]") setPrompt(cell, st.why === "raised" ? cell.nBefore ?? "[ ]" : "[ ]");
       return;
     }
+    if (st.state === "error" && cell.type !== "code") return; // (made Markdown while it was analyzed)
+    // (an error of a cell nobody ran just now: found by opening the notebook, or made or reported again by another cell's
+    // run. Only running a cell replaces its output (#2891): it stays, dimmed as stale, with the error said over it; as
+    // it is if it already is this error)
+    if (st.state === "error" && !st.submitted) {
+      cls.remove("cancelled");
+      cls.add("error");
+      cell.problem = st.errors;
+      markEdited(cell);
+      return;
+    }
     forgetInteracts(cell.out);
     cell.out.textContent = "";
     cell.time.textContent = "";
@@ -1958,6 +2043,8 @@ export function createNotebook(root, opts = {}) {
       const what = { exception: "raised an error", error: "has an error", interrupted: "was interrupted" }[st.why];
       diagnostic(cell, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
     } else if (st.state === "error") {
+      // (its output is now this error)
+      const ownError = () => { cell.problem = st.errors; cell.errorRun = { errors: JSON.stringify(st.errors), out: cell.out.firstChild }; sayProblem(cell); };
       cls.remove("cancelled");
       cls.add("error");
       // a syntax error in a cell just run: the interpreter shows it (where, and in
@@ -1965,25 +2052,29 @@ export function createNotebook(root, opts = {}) {
       // (Not on a remote kernel: it runs only what a person's Run approved, through the gate, so the
       // analyzer's own message is shown, below, and nothing is sent.)
       if (st.submitted && st.errors.every((e) => e.kind === "syntax") && !kernel?.remote) {
-        execCell(cell, cell.ta.value).then(() => cls.add("error"));
+        execCell(cell, cell.ta.value).then(() => { cls.add("error"); ownError(); });
         markEdited(cell);
         return;
       }
       for (const e of st.errors) diagnostic(cell, () => errorText(e));
-      // the fix of a name several cells define: the later definitions get new names, in page order
-      const names = [...new Set(st.errors.filter((e) => e.kind === "multiple-definition").map((e) => e.name))];
-      if (names.length && opts.analyzer?.rename && !locked()) {
-        const bar = cell.out.appendChild(h("div", "fixes"));
-        for (const n of names) {
-          const b = bar.appendChild(h("button", "", { textContent: `Rename the later definitions of ${n} (${n}_2, …)`, title: `Keep the meaning of the cells in page order: each cell below the first that defines ${n} defines ${n}_2, ${n}_3, …, and the cells below it read that one` }));
-          b.onclick = async () => {
-            b.disabled = true;
-            const r = await fixRedefinitions(n);
-            if (!r) { b.disabled = false; b.textContent = `Cannot rename ${n} automatically here: rename it by hand`; }
-          };
-        }
-      }
+      sayRename(cell, st.errors, cell.out);
+      ownError();
       markEdited(cell);
+    }
+  }
+  function sayRename(cell, errors, into) {
+    // the fix of a name several cells define: the later definitions get new names, in page order
+    const names = [...new Set(errors.filter((e) => e.kind === "multiple-definition").map((e) => e.name))];
+    if (names.length && opts.analyzer?.rename && !locked()) {
+      const bar = into.appendChild(h("div", "fixes"));
+      for (const n of names) {
+        const b = bar.appendChild(h("button", "", { textContent: `Rename the later definitions of ${n} (${n}_2, …)`, title: `Keep the meaning of the cells in page order: each cell below the first that defines ${n} defines ${n}_2, ${n}_3, …, and the cells below it read that one` }));
+        b.onclick = async () => {
+          b.disabled = true;
+          const r = await fixRedefinitions(n);
+          if (!r) { b.disabled = false; b.textContent = `Cannot rename ${n} automatically here: rename it by hand`; }
+        };
+      }
     }
   }
   // Give `name` one defining cell, keeping the meaning of the cells in page
@@ -2066,6 +2157,7 @@ export function createNotebook(root, opts = {}) {
     const sub = reactive() && r ? r.submitted(cell.id) : undefined;
     // (or never ran, with code)
     cell.el.classList.toggle("edited", reactive() && cell.type === "code" && (sub !== undefined ? sub !== cell.ta.value : cell.ta.value.trim() !== ""));
+    if (cell.problem) sayProblem(cell);
   }
   // The page changed outside the scheduler (cells moved, deleted elsewhere, a document loaded).
   function reactiveSync() {
@@ -2608,7 +2700,7 @@ export function createNotebook(root, opts = {}) {
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", cell.ta.value);
     e.dataTransfer.setDragImage(cell.el, 30, 16);
-    requestAnimationFrame(() => cell.el.classList.add("dragging"));
+    requestAnimationFrame(() => { if (dragCell === cell) cell.el.classList.add("dragging"); }); // (the drag may be over by then)
   });
   cellsEl.addEventListener("dragover", (e) => {
     if (!dragCell) return;
@@ -2839,7 +2931,7 @@ export function createNotebook(root, opts = {}) {
     setPrompt(cell, cell.type !== "code" ? "" : "[ ]");
     cell.runb.title = cell.type === "markdown" ? "Show the text (Shift+Enter)" : cell.type === "raw" ? "Raw text: not run" : "Run (Shift+Enter)";
     cell.typeSel.value = cell.type;
-    if (cell.type !== "code") { forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; }
+    if (cell.type !== "code") { clearProblem(cell); forgetInteracts(cell.out); cell.out.textContent = ""; cell.time.textContent = ""; }
     // (a Markdown cell being written is blocks; one about to be shown rendered,
     // as a notebook's are when it opens, is not made blocks first)
     if (cell.type === "markdown") queueMicrotask(() => ensureBlocks(cell));
@@ -2990,6 +3082,7 @@ export function createNotebook(root, opts = {}) {
     });
     // A reader can precede its definition, so finish numbering before formatting any references.
     for (const span of cellsEl.querySelectorAll(".out > pre > .e")) span.sbRelabel?.();
+    for (const c of cells()) if (c.problem) sayProblem(c);
   }
   // Move to the next cell, making one at the end.
   function advance(cell) {
@@ -3018,6 +3111,7 @@ export function createNotebook(root, opts = {}) {
   function openMenu(cell) {
     if (menuCell === cell) return closeMenu(true);
     closeMenu(false);
+    if (locked()) return; // (every item is an edit)
     menuCell = cell;
     const r = cell.menuBtn.getBoundingClientRect();
     menu.hidden = false;
@@ -3146,7 +3240,30 @@ export function createNotebook(root, opts = {}) {
   }
   const cellType = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
   // A move changes execution_count alone. Don't replace or mark a local result stale on that account.
-  const outputKey = (outs = [], numbered = reactive()) => JSON.stringify(numbered ? outs.map((o) =>
+  // (the order of an object's keys has no meaning in JSON: an output another program wrote is the same output, #15134)
+  // (no recursion, as a file's metadata may nest thousands deep; `todo`: texts to write, and values, each in an array)
+  const sortedJSON = (value) => {
+    const todo = [[value]], flat = (x) => !x || typeof x !== "object";
+    let out = "";
+    while (todo.length) {
+      const x = todo.pop();
+      if (typeof x === "string") { out += x; continue; }
+      const v = x[0];
+      if (flat(v)) { out += JSON.stringify(v) ?? "null"; continue; }
+      if (Array.isArray(v)) {
+        if (v.every(flat)) { out += JSON.stringify(v); continue; }
+        todo.push("]");
+        for (let i = v.length - 1; i >= 0; i--) todo.push([v[i]], i ? "," : "[");
+      } else {
+        const keys = Object.keys(v).filter((k) => v[k] !== undefined).sort();
+        todo.push("}");
+        for (let i = keys.length - 1; i >= 0; i--) todo.push([v[keys[i]]], (i ? "," : "") + JSON.stringify(keys[i]) + ":");
+        out += "{";
+      }
+    }
+    return out;
+  };
+  const outputKey = (outs = [], numbered = reactive()) => sortedJSON(numbered ? outs.map((o) =>
     o.output_type === "execute_result" ? { ...o, execution_count: null } : o) : outs);
   const cellKey = (c) => ({ code: c.code ?? "", attachments: c.attachments ?? null, outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(c.metadata ?? null), ms: c.ms ?? null });
   // (`doc`: the versioned part of that document, exactly: the base a version of what is typed here is merged from
@@ -3993,7 +4110,7 @@ export function createNotebook(root, opts = {}) {
     // again, in place, so nothing else in the cell (its pictures, their gates and budgets) is drawn again)
     if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) rehighlightFences(c.md);
     // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
-    if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
+    if (wasReactive && !reactive()) { for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
     // (the reactive notebook: its cells are analyzed again in the new language, and stale)
     if (mode !== before && reactive() && kernel.reactive) {
@@ -4113,7 +4230,7 @@ export function createNotebook(root, opts = {}) {
       return new XMLSerializer().serializeToString(doc);
     };
     const whole = (c) => outputKey(saveOutputs(c.out).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)));
-    const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c)]]));
+    const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, HTML_TEXT_MAX, false), outputText(c.out, Infinity, false)]]));
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
     await ready;
@@ -4121,27 +4238,39 @@ export function createNotebook(root, opts = {}) {
     const same = [], changed = [];
     for (const c of cells()) {
       if (c.type !== "code") continue;
-      const after = outputText(c.out), [beforeText, beforeWhole] = before.get(c.id) ?? ["", ""];
+      const after = outputText(c.out), [beforeText, beforeWhole, beforeShort, beforeFull] = before.get(c.id) ?? ["", "", "", ""];
       if (whole(c) === beforeWhole) same.push(c.id);
-      else changed.push({ id: c.id, before: beforeText, after, ...(after === beforeText ? { pictures: true } : {}) });
+      else changed.push({ id: c.id, before: beforeText, after, ...(outputText(c.out, HTML_TEXT_MAX, false) !== beforeShort ? {} : outputText(c.out, Infinity, false) === beforeFull ? { pictures: true } : { left_out: true }) }); // (left_out: they differ in the part shortText left out)
     }
     return { same, changed, report };
   }
-  // A cell's output as text: pictures by their descriptions, controls by their values.
-  function outputText(box) {
-    const parts = [];
+  // A cell's output as text: pictures by their descriptions, controls by their values, HTML in at most htmlMax characters
+  // for all of the cell's HTML outputs, its controls' too; without the controls' ids (a run's own) if !ids.
+  function outputText(box, htmlMax = HTML_TEXT_MAX, ids = true, room = { left: htmlMax, skipped: 0 }) {
+    const parts = [], outer = arguments.length < 4;
     for (const el of box.children) {
       if (el.tagName === "PRE") parts.push(el.textContent);
       else if (el.tagName === "FIGURE") parts.push(`[picture: ${el.querySelector("svg")?.getAttribute("aria-label") ?? el.querySelector("img")?.alt ?? ""}]\n`);
       else if (el.classList.contains("latex-out") || el.classList.contains("md-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbBundle?.["text/latex"] ?? "") + "\n");
+      // (HTML, a table say: its text form, else its text as shown, each row a line; a text form that only names the
+      // object, as IPython's HTML has ("<IPython.core.display.HTML object>"), says nothing of what is shown)
+      else if (el.classList.contains("html-out")) {
+        const plain = el.sbBundle?.["text/plain"];
+        const t = (typeof plain === "string" && plain.trim() && !NAMES_OBJECT.test(plain.trim()) ? plain : shownText(el)).replace(/\n$/, ""), n = chars(t);
+        // (too little room left for a useful part of it: only counted)
+        if (n > room.left && room.left < 200) { room.skipped++; continue; }
+        parts.push(shortText(t, n, room.left) + "\n");
+        room.left -= Math.min(n, room.left);
+      }
       // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
       // (a host's output: its text form; a math one with none, its TeX, as a page-drawn one's text was before #3601)
       else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? hostTex(el) ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
-        parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout")));
+        parts.push(`[interact ${it?.name ?? ""} id=${ids ? el.dataset.key : ""} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout"), htmlMax, ids, room));
       }
     }
+    if (outer && room.skipped) parts.push(`[... ${room.skipped} more HTML output${room.skipped > 1 ? "s" : ""} left out ...]\n`);
     return parts.join("");
   }
   // Pictures in an output as PNG (what multimodal agents take), drawn from the SVG.
@@ -4220,7 +4349,7 @@ export function createNotebook(root, opts = {}) {
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
     setKernel(k, { stale = true } = {}) { if (k === kernel) return; bindKernel(k); relabel(); if (stale) for (const c of cells()) markStale(c); },
     /** The reactive notebook (design/reactive-notebook.md): on or off, and its budget (ms; Infinity: autorun, 0: lazy). */
-    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { c.el.classList.remove("cancelled", "error"); markEdited(c); } },
+    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } },
     /** the scheduler (null until the document is loaded, or when off); reactiveOn: whether the notebook is reactive */
     get reactive() { return reactive() ? kernel.reactive ?? null : null; },
     get reactiveOn() { return reactive(); },
@@ -4459,11 +4588,14 @@ export function createNotebook(root, opts = {}) {
       const changed = !!opts.runOnly !== !!on;
       opts.runOnly = !!on; root.classList.toggle("runonly", !!on);
       for (const c of cells()) c.ta.readOnly = changed ? locked() : (c.ta.readOnly || locked());
+      dropGestures();
       guard();
     },
     get runOnly() { return !!opts.runOnly; },
     // outputs, for other places (a console's picture panel) and agents
     output: { text: appendText, display: appendDisplay, interact: renderInteract, forget: forgetInteracts, sink: areaSink },
+    /** Why a cell can't run (its syntax error, a cycle, a name defined twice), or null. */
+    problemOf,
     outputText, pictures, interacts, setInteract, saveOutputs, loadOutputs,
     destroy() {
       api.detach();

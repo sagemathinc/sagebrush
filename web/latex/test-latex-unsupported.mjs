@@ -9,7 +9,8 @@ import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import { packageCommands, IMPLIED as IMPLIED_TABLE } from "./engine/implied.mjs";
 import { setImplied, registerPackageCommands, URL_CLASSES, URL_PACKAGES } from "./engine/demo-machine.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
 import { classify } from "./engine/classify.mjs";
 import * as NAMES from "./tex-names.ts";
@@ -241,6 +242,19 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   check(eq(ended(bg).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{document}"]), "an unended itemize under a \\begingroup: said", bg);
   const sp = said("\\begin{itemize}\\item a\\end{itemize }");
   check(eq(ended(sp).map((p) => p[2].split(":")[0]), ["\\begin{itemize} on line 3 ended by \\end{itemize }"]), "names compared as written, spaces kept", sp);
+  // (a table's cell is a group of its own over the environment's: the \end is compared with the environment, by the name as
+  //  written; so is one after a formula left open, a brace too many, or an environment whose end code closes the table)
+  for (const [what, body, want] of [
+    ["a table ended by another name", "\\begin{tabular}{l}a & b\\\\ c\n\\end{tabluar}", ["\\begin{tabular} on line 3 ended by \\end{tabluar}"]],
+    ["a table ended with a space in the name, its cell with an \\aftergroup", "\\begin{tabular}{l}\\aftergroup\\relax a\n\\end{tabular }", ["\\begin{tabular} on line 3 ended by \\end{tabular }"]],
+    ["the same, matched", "\\begin{tabular}{l}\\aftergroup\\relax a\n\\end{tabular}", []],
+    ["a table never ended", "\\begin{tabular}{l}a", ["\\begin{tabular} on line 3 ended by \\end{document}"]],
+    ["a matched table with rows and a formula", "\\begin{tabular}{ll}$x$ & \\bfseries b\\\\ {c} & d\\end{tabular}", []],
+    ["a table in a user's environment", "\\newenvironment{t}{\\begin{tabular}{l}}{\\end{tabular}}\\begin{t}a\\\\b\\end{t}\\begin{itemize}\\item c\\end{itemize}", []],
+    ["a brace too many, then a match", "\\begin{itemize}\\item a}\\end{itemize}", []],
+    ["a brace too many, then a mismatch", "\\begin{itemize}\\item a}\\end{enumerate}", ["\\begin{itemize} on line 3 ended by \\end{enumerate}"]],
+    ["\\left without \\right in an alignment", "\\begin{align*}\\left(x &= y\\end{align*}\\begin{itemize}\\item a\\end{itemize}", []],
+  ]) { const got = ended(said(body)).map((p) => p[2].split(":")[0]); check(eq(got, want), what, got); }
   // (an edit above the \begin: the line said moves with it, the reused events' marker too)
   {
     const body = "\\section{One}\nabc\n\\section{Two}\n\\begin{itemize}\n\\item B\n\\end{itemise}";
@@ -355,6 +369,23 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   ]) {
     const h = run(cls, pre + "\\usepackage" + opt + "{m}", { "m.sty": D + sty, "n.sty": "\\DeclareOption{a}{\\add{n}}\\ProcessOptions\\relax" });
     check(h === "R: " + want + "." || (!want && h === "R: ."), "options " + cls + pre + opt + " " + sty + ": " + want, h);
+  }
+  // (\AtEndOfPackage: run when the package's file ends, before what follows \usepackage; pdflatex's outputs)
+  for (const [use, m, n, want] of [
+    ["\\usepackage[a]{m}", "\\DeclareOption{a}{\\AtEndOfPackage{\\add{L}}}" + P + "\\add{e}", "", "eL"],
+    ["\\usepackage{m}\\add{o}", "\\AtEndOfPackage{\\add{1}}\\AtEndOfPackage{\\add{2}}\\add{e}", "", "e12o"],
+    ["\\usepackage{m}\\add{o}", "\\AtEndOfPackage{\\add{1}\\AtEndOfPackage{\\add{3}}\\add{2}}\\add{m}", "", "m12o"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\add{L}}\\add{e}\n\\endinput\n\\add{x}", "", "eL"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\def\\q#1{\\add{(#1)}}\\q{b}}\\add{m}", "", "m(b)"],
+    ["\\usepackage[u]{m}", "\\DeclareOption*{\\AtEndOfPackage{\\add{[\\CurrentOption]}}}" + P + "\\add{e}", "", "e[]"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\def\\x@y{at}\\add{\\x@y}}", "", "at"],
+    ["\\usepackage{m}\\add{o}", "\\AtEndOfPackage{\\RequirePackage{n}\\add{z}}\\add{m}", "\\add{n}\\AtEndOfPackage{\\add{N}}", "mnNzo"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\add{M}}\\RequirePackage{n}\\add{m}", "\\AtEndOfPackage{\\add{N}}\\add{n}", "nNmM"],
+    ["\\usepackage{m,n}", "\\AtEndOfPackage{\\add{M}}\\add{m}", "\\AtEndOfPackage{\\add{N}}\\add{n}", "mMnN"],
+    ["\\usepackage{m}\\AtEndOfPackage{\\add{D}}\\add{o}", "\\add{m}", "", "mo"],
+  ]) {
+    const h = run("", D + use, { "m.sty": m, "n.sty": n });
+    check(h === "R: " + want + ".", "at the package's end " + use + " " + m + ": " + want, h);
   }
 }
 // (Codex round 1 on #18131: @ restored by an assignment, not as literal characters; \let to KaTeX's command and back
