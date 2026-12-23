@@ -1266,13 +1266,22 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
   // engine-cpython stay, exactly as an ordinary pull request selects them)
   // (and web-runner, web-export and web-lookalike, each the only job of its `ci:` suites, #6039)
-  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython"];
+  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython", "engine_smoke"];
   const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "node_tests_shards", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   for (const k of affected) assert.equal(on[k], off[k], k);
   assert.notEqual(on.examples_ids, "[]");
   assert.notEqual(on.web_groups, "[]");
+  // (a Rust change keeps the engine's Rust jobs under light, test-only ones included; nothing else does)
+  assert.equal(on.engine_smoke, "true");
+  for (const f of ["engine/ap/tests/stop.rs", "engine/ap/src/lib.rs", "engine/ap/Cargo.toml", "Cargo.lock", "engine/Cargo.lock"]) {
+    const o = classify([f], "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.engine_smoke, o.engine_full], ["true", classify([f]).engine_smoke, "false"], f);
+    assert.equal(o.engine_smoke, "true", f);
+  }
+  for (const f of ["engine/py/test_remote_fd.py", "engine/py/python/sagebrush/x.py", "design/x.md", "src/compile.ts"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).engine_smoke, "false", f);
   // (#5267's case: an engine/py/ test alone keeps engine-cpython; #5449's: a src/ change alone keeps its examples)
   assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "true");
   // (engine-clippy has its own flag: engine-cpython's selection off light, never under light)
@@ -1340,8 +1349,19 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   assert.deepEqual([on.pr_fast, off.pr_fast], ["true", "false"]);
   // (on: the gates only: census, checks' and the size gate's inputs, the modules' build, node-tests' first shard)
   const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_fast", "node_tests", "node_tests_shards", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "app_build"]);
-  for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
-  assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census], ["true", off.wasm_build, "true", "true"]);
+  // (and engine_smoke: files has a Rust source)
+  for (const [k, v] of Object.entries(on)) if (!kept.has(k) && k !== "engine_smoke") assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.engine_smoke], ["true", off.wasm_build, "true", "true", "true"]);
+  // (a Rust change keeps the engine's Rust jobs under fast, and under light and fast together, as an ordinary pull request
+  // into master runs; test-only changes included; nothing else does)
+  for (const env of [FAST, { ...FAST, CI_PR_LIGHT: "true" }]) {
+    for (const f of ["engine/ap/tests/stop.rs", "engine/ap/src/lib.rs", "engine/ap/Cargo.toml", "engine/Cargo.lock"]) {
+      const o = classify([f], "", env);
+      assert.deepEqual([o.pr_fast, o.engine_smoke, o.engine_full], ["true", "true", "false"], f);
+    }
+    for (const f of ["engine/py/test_remote_fd.py", "engine/py/python/sagebrush/x.py", "design/x.md", "src/compile.ts"])
+      assert.deepEqual([classify([f], "", env).pr_fast, classify([f], "", env).engine_smoke], ["true", "false"], f);
+  }
   // (shard 1, plus the shards test/node-test-paths.json maps these paths to: src/ and web/ sources select the scoped census
   //  parity check's shard, #18511; the exact shards per mapped path are pinned in node-test-shards.test.ts)
   const onShards = JSON.parse(on.node_tests_shards);
@@ -1485,11 +1505,11 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   const m = plan(["lib/_matlab_numeric.py", "lib/numpy/core.py"]);
   assert.equal(m.mapped, true);
   assert.deepEqual(m.rules, ["matlab", "numpy"]);
-  assert.deepEqual(m.would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
+  assert.deepEqual(m.would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
   // (each rule alone, exactly, so a rule that loses a job fails here (Codex on #10082))
-  assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
-  assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
-  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "records", "size-base", "size-gate", "web-artifacts", "web-browser"]);
+  assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
+  assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
+  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "records", "size-base", "size-gate", "size-totals", "web-artifacts", "web-browser"]);
   // (a changed WebKit suite keeps webkit (Codex on #10082))
   assert.ok(plan(["web/latex/test-latex-webkit-wrap.mjs"]).would_run.includes("webkit"));
   assert.ok(!plan(["web/latex/x.ts"]).would_run.includes("webkit"));
@@ -1497,7 +1517,7 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
   assert.deepEqual(l.rules, ["latex"]);
   assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
-  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "engine-cpython", "language-node", "node-tests", "records", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "engine-cpython", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
   const u = plan(["lib/_matlab.py", "README.md"]);
   assert.equal(u.mapped, false);
   assert.equal(u.would_run, "all");

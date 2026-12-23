@@ -20,7 +20,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   | { type: "text_delta"; message: string; revision: number; text: string }
   | { type: "message_truncated"; message: string; revision: number }
   | { type: "thinking_delta"; text: string }
-  | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string }
+  | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string; input?: string }
   | { type: "tool_output"; call: string; text: string }
   | {
       type: "tool_call_finished";
@@ -31,15 +31,28 @@ export type TurnEvent = { seq: number; turn_id: string } & (
       body?: string;
       body_cut?: true;
       diff?: { path: string; before: string; after: string };
+      saved?: string[];
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string }
-  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number } }
+  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number } }
+  // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
+  //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
+  //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
+  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number }
+  // (how the turn's model is doing right now, for the Working line: waiting for its first token (or, a model that
+  //  answers all at once, generating), streaming at a speed, or running a tool; ms: since that phase began)
+  | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
   | { type: "turn_info"; model?: string; effort?: string }
+  // (the agent's own words about the turn it is running (its turn_meta tool): a subject line for the Turns view and a
+  //  priority, high (it needs the person), normal or low (for the record); the last call wins, "" clears the subject)
+  | { type: "turn_meta"; subject?: string; priority?: string }
   | { type: "turn_error"; code: string; message: string }
   | { type: "turn_finished"; outcome: TurnOutcome; code?: string }
 );
+export type PrepState = "download" | "load" | "shaders" | "ready" | "failed";
+export const PREP_STATES: readonly PrepState[] = ["download", "load", "shaders", "ready", "failed"];
 // An event without the stream's own fields, which the page (or the session) assigns.
 export type Draft = TurnEvent extends infer E ? (E extends unknown ? Omit<E, "seq" | "turn_id"> : never) : never;
 
@@ -75,11 +88,15 @@ export interface ToolCall {
   tool: string;
   name?: string;
   summary?: string;
+  /** what it was given to run (a Python call's code), shown above its output; capped at TOOL_INPUT_MAX */
+  input?: string;
   status: string; // "running" until finished
   output: string;
   body_cut?: boolean;
   duration_ms?: number;
   diff?: { path: string; before: string; after: string };
+  /** the addresses of the files the call kept (an open model's Python run), as the page knows them */
+  saved?: string[];
 }
 
 export interface Attention {
@@ -97,6 +114,11 @@ export interface Attention {
   buttons?: "deny" | "two" | "three";
   allow?: string;
   turn_label?: string;
+  // (a question that isn't a permission, e.g. an open model's "seems stuck" pause: its Deny button's words, and what the
+  //  card says once answered either way)
+  deny?: string;
+  allowed?: string;
+  denied?: string;
 }
 
 export interface Artifact {
@@ -108,18 +130,22 @@ export interface Artifact {
   turn_id: string;
   // a workspace file: the pane shows (and edits) the file itself
   path?: string;
+  // a file of another Files location (locations.ts: "cloud:<vid>", "machine:<id>"): `path` is within it
+  location?: string;
 }
 
 // A turn's parts in arrival order: what the page lays out top to bottom.
 export type Part =
-  | { kind: "thinking"; text: string }
+  | { kind: "thinking"; text: string; at?: number }
   | { kind: "message"; id: string; revision: number; text: string; truncated: boolean }
   | { kind: "tool"; call: string }
   | { kind: "attention"; id: string }
   | { kind: "artifact"; id: string }
   // (the person's message steered into this turn, where it went in: the turn shows it there (William, Dec 15: "The
   //  steer message needs to be shown inline in the right spot in the conversation"); the UserEntry of that id)
-  | { kind: "steer"; id: string };
+  | { kind: "steer"; id: string }
+  // (the model getting ready on this browser's GPU: one per turn, updated in place)
+  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number };
 
 export interface Turn {
   kind: "turn";
@@ -130,17 +156,30 @@ export interface Turn {
   attention: Record<string, Attention>;
   outcome?: TurnOutcome;
   error?: { code: string; message: string };
-  usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number };
+  usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number };
+  /** the time this turn spent getting its model ready (model_prep's ready events): not counted as the turn's own time */
+  prep_ms?: number;
+  /** the Working line's live figures (turn_speed), while it runs */
+  live?: { phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number };
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
   info?: { model?: string; effort?: string };
+  // (what the agent said of this turn with turn_meta (the Turns view's subject and priority); only ever on a turn, the
+  //  agent's own, never on a person's message; absent until it says so)
+  meta?: TurnMeta;
   started: number;
   finished?: number;
   // set for a turn of an agent on the person's computer (else the scripted demo's)
   agent?: string;
+  /** the person's message it answers (its id), as the page sent it (session.ts); absent in a chat kept from before, and
+   *  in a turn the agent began on its own */
+  answers?: string;
   // the connection to its agent was lost while it ran (a reload, a navigation, a dropped pairing); the agent's log
   // says how it went once the page is paired again (chat.resume), and its turn_finished clears this
   away?: true;
+  /** the person tried this failed or interrupted turn again (the next UI's Retry): a new turn below answers the same
+   *  message */
+  retried?: true;
 }
 
 export interface Thread {
@@ -158,6 +197,32 @@ export interface Thread {
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
    *  back */
   closed?: string[];
+  /** the Turns view's state for this chat (reader-model.ts): its view, what's read, starred; merged across tabs by its
+   *  own rules (thread-merge.ts) */
+  reader?: import("./reader-model").ReaderState;
+}
+
+/** A line put in a chat's log ("Context cleared"): above the messages still `waiting` in the queue, which are answered
+ *  after it; never above a turn. */
+export function putMarker(entries: (UserEntry | Turn)[], marker: NonNullable<UserEntry["marker"]>, text: string, waiting: readonly UserEntry[] = []) {
+  const ids = new Set(waiting.map((e) => e.id));
+  let at = entries.length;
+  for (let i = at - 1; i >= 0; i--) { const e = entries[i]; if (e.kind === "turn" || !(ids.has(e.id) || e.mode === "note")) break; if (ids.has(e.id)) at = i; }
+  entries.splice(at, 0, { kind: "user", id: crypto.randomUUID(), text, mode: "note", time: Date.now(), marker });
+}
+
+/** What came since the last "Context cleared" line, in order (everything, without one). A message queued before the line
+ *  and answered after it (Stop and clear) stands above the line, its turn below: it came since too, and is put with the
+ *  (last) turn that answered it. */
+export function sinceClear(entries: (UserEntry | Turn)[]): (UserEntry | Turn)[] {
+  const cut = entries.findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
+  if (cut < 0) return entries;
+  const before = entries.slice(0, cut), since = entries.slice(cut + 1), last = new Map<string, Turn>();
+  for (const e of since) if (e.kind === "turn" && e.answers) last.set(e.answers, e);
+  return since.flatMap((e) => {
+    const u = e.kind === "turn" && e.answers && last.get(e.answers) === e ? before.find((x) => x.kind === "user" && x.id === e.answers) : undefined;
+    return u ? [u, e] : [e];
+  });
 }
 
 export function newThread(id: string, title: string): Thread {
@@ -209,6 +274,16 @@ const oneOf = <T extends string>(v: unknown, xs: readonly T[]): v is T => typeof
 export const langOf = (v: unknown): string | undefined => (typeof v === "string" && /^[A-Za-z0-9+#._-]{1,32}$/.test(v) ? v : undefined);
 /** A count or a duration as a number the view can show: finite and not negative; anything else, none. */
 export const count = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
+
+/** The most of a tool's input (its code) a thread keeps. */
+export const TOOL_INPUT_MAX = 16_000;
+/** A Python call's row line: its first line of code that says something (not blank, not only a comment), else its
+ *  first comment, else none. A model's code may start with a blank line ("\nimport re"), and the row then read "Ran
+ *  Python" with an empty chip. */
+export function codeLine(code: unknown): string {
+  const lines = String(code ?? "").split(/\r\n|\n|\r/).map((l) => l.trim()).filter(Boolean);
+  return (lines.find((l) => !l.startsWith("#")) ?? lines[0] ?? "").slice(0, 120);
+}
 /** A record's own entry for `k`, never one inherited (an id like "__proto__" or "toString"). */
 export const own = <T,>(rec: Record<string, T> | undefined, k: string): T | undefined => (rec && Object.hasOwn(rec, k) ? rec[k] : undefined);
 
@@ -220,15 +295,17 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
   claude_login_expired: "Your Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.",
   claude_not_signed_in: "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.",
 });
-/** A turn's error as the page says it: a sign-in reason in the page's words alone, any other as "Error: " and its text. */
-export const errorLine = (code: string, message: string): string => own(SIGN_IN_WORDS, code) ?? `Error: ${message}`;
+/** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next` (the next UI), a key's
+ *  credit used up or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
+ *  what to do); any other as "Error: " and its text. */
+export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_provider") ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {
   const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : undefined);
   const buttons = oneOf(e.buttons, ["deny", "two", "three"] as const) ? e.buttons : undefined;
   if (!buttons) return {};
-  return { buttons, body: str(e.body, 400), reason: str(e.reason, 2048), allow: str(e.allow, 80), turn_label: str(e.turn_label, 400) };
+  return { buttons, body: str(e.body, 400), reason: str(e.reason, 2048), allow: str(e.allow, 80), turn_label: str(e.turn_label, 400), deny: str(e.deny, 80), allowed: str(e.allowed, 80), denied: str(e.denied, 80) };
 }
 
 // Applies one event. A duplicate (seq <= applied_seq) is dropped; a gap
@@ -237,6 +314,12 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
   if (e.seq <= thread.applied_seq) return true;
   if (e.seq !== thread.applied_seq + 1) return false;
   thread.applied_seq = e.seq;
+  // (a turn's subject and priority label a turn the thread has, running: never one it makes, never a finished one)
+  if (e.type === "turn_meta") {
+    const t = thread.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === e.turn_id);
+    if (t && !t.outcome) { const m = withTurnMeta(t.meta, e); if (m) t.meta = m; else delete t.meta; }
+    return true;
+  }
   const turn = turnOf(thread, e.turn_id, time);
   const last = turn.parts[turn.parts.length - 1];
   switch (e.type) {
@@ -271,11 +354,13 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     case "thinking_delta":
       if (last?.kind === "thinking") last.text += e.text;
       // (a thinking block whose text isn't shown streams deltas with none: no part until some text comes, #1789)
-      else if (e.text.trim()) turn.parts.push({ kind: "thinking", text: e.text });
+      // (`at`: the event that began it, its stable key in the view, whatever parts come and go around it)
+      else if (e.text.trim()) turn.parts.push({ kind: "thinking", text: e.text, at: e.seq });
       break;
     case "tool_call_started":
-      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary), status: "running", output: "" });
-      turn.parts.push({ kind: "tool", call: e.call });
+      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary), ...(typeof e.input === "string" && e.input ? { input: e.input.slice(0, TOOL_INPUT_MAX) } : {}), status: "running", output: "" });
+      // (a call started again under the same id (an agent's retry) keeps its one row)
+      if (!turn.parts.some((x) => x.kind === "tool" && x.call === e.call)) turn.parts.push({ kind: "tool", call: e.call });
       break;
     case "tool_output": {
       const tool = own(turn.tools, e.call);
@@ -291,6 +376,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       tool.body_cut = e.body_cut;
       tool.duration_ms = count(e.duration_ms);
       tool.diff = e.diff;
+      if (Array.isArray(e.saved)) tool.saved = e.saved.filter((x) => typeof x === "string").slice(0, 200);
       break;
     }
     case "attention":
@@ -319,9 +405,31 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       if (count(e.usage?.output_tokens) !== undefined) {
         // (the cache counts only when the agent reports them (C12: the breakdown behind the token count))
         const cr = count(e.usage.cache_read_tokens), cw = count(e.usage.cache_write_tokens);
-        turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}) };
+        // (what the turn cost, where its agent says (an open model on OpenRouter: its reported cost, in dollars)), and how
+        //  fast it read and wrote (a model on this browser's GPU most of all)
+        const usd = typeof e.usage.cost_usd === "number" && Number.isFinite(e.usage.cost_usd) && e.usage.cost_usd >= 0 && e.usage.cost_usd < 1e4 ? e.usage.cost_usd : undefined;
+        const pt = count(e.usage.prefill_tps), dt = count(e.usage.decode_tps);
+        turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}), ...(usd !== undefined ? { cost_usd: usd } : {}), ...(pt && pt < 1e6 ? { prefill_tps: pt } : {}), ...(dt && dt < 1e6 ? { decode_tps: dt } : {}) };
       }
       break;
+    case "model_prep": {
+      if (!oneOf(e.state, PREP_STATES) || typeof e.text !== "string") break;
+      const frac = typeof e.frac === "number" && e.frac >= 0 && e.frac <= 1 ? e.frac : undefined;
+      const done = count(e.done), total = count(e.total), ms = count(e.ms);
+      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}) };
+      // (one card per turn, replaced in place; a second preparation (a reload after the GPU dropped the model) too)
+      const i = turn.parts.findIndex((p) => p.kind === "prep");
+      if (i >= 0) turn.parts[i] = value;
+      else turn.parts.push(value);
+      if (e.state === "ready" && ms !== undefined) turn.prep_ms = (turn.prep_ms ?? 0) + ms;
+      break;
+    }
+    case "turn_speed": {
+      if (turn.outcome || !oneOf(e.phase, ["waiting", "generating", "streaming", "tool"] as const)) break;
+      const ms = count(e.ms), tokens = count(e.tokens), tps = count(e.tps);
+      turn.live = { phase: e.phase, ...(ms !== undefined ? { ms } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(tps !== undefined && tps < 1e6 ? { tps } : {}) };
+      break;
+    }
     case "turn_info": {
       if (turn.outcome) break; // (a finished turn's info is what it ran with: nothing said after its end)
       // (only well-formed fields, as the agent bounds them: a model id as given, never mapped to a name)
@@ -338,10 +446,32 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       turn.state = turn.outcome;
       turn.finished = time;
       delete turn.away;
+      delete turn.live;
       for (const tool of Object.values(turn.tools)) if (tool.status === "running") tool.status = "unknown";
       break;
   }
   return true;
+}
+
+/** What an agent may say of its turn (CoCalc's `cocalc agent turn`, @cocalc/chat turn-meta.ts): a subject, one line of
+ *  plain text, at most TURN_SUBJECT_MAX characters; a priority: high (it needs the person), normal, low (for the record). */
+export type TurnPriority = "high" | "normal" | "low";
+export type TurnMeta = { subject?: string; priority?: TurnPriority };
+export const TURN_PRIORITIES: readonly TurnPriority[] = ["high", "normal", "low"];
+export const TURN_SUBJECT_MAX = 120;
+/** One line, at most TURN_SUBJECT_MAX characters (by code points: never half an emoji); "" when there's nothing. */
+export function turnSubject(v: string): string {
+  const line = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+  const ch = Array.from(line);
+  return ch.length > TURN_SUBJECT_MAX ? `${ch.slice(0, TURN_SUBJECT_MAX - 1).join("").trimEnd()}…` : line;
+}
+/** A turn's meta with one turn_meta event's fields: a subject given replaces it ("" clears it), a known priority replaces
+ *  it, anything else is ignored. Undefined when nothing is left. */
+export function withTurnMeta(was: TurnMeta | undefined, e: { subject?: unknown; priority?: unknown }): TurnMeta | undefined {
+  const m: TurnMeta = { ...(was?.subject ? { subject: turnSubject(String(was.subject)) } : {}), ...(was?.priority && TURN_PRIORITIES.includes(was.priority) ? { priority: was.priority } : {}) };
+  if (typeof e.subject === "string") { const s = turnSubject(e.subject); if (s) m.subject = s; else delete m.subject; }
+  if (typeof e.priority === "string" && (TURN_PRIORITIES as readonly string[]).includes(e.priority)) m.priority = e.priority as TurnPriority;
+  return m.subject || m.priority ? m : undefined;
 }
 
 // The thread's turn that is running here: never one that is away (its agent isn't connected, so nothing on the page

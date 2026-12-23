@@ -5,11 +5,11 @@
 // one (scripts/core-wasm.mjs --release).  Which source a commit has is core's rule at that commit:
 // - when the commit's scripts/wasm-modules.mjs is this checkout's own (the same blob), core's own sourceOf computes it,
 //   exactly: this checkout's code (the code already deciding), in a child process without the job's secrets
-//   (git.coreSource, core-source.mjs).  Since #13115 core's rule is "wasm-source v2", which only core's code can say
-//   (#16029: v1 alone had made every master commit since pending here, and DEV stuck).
+//   (git.coreSource, core-source.mjs).  Since #13115 core's rule is "wasm-source v2" or later, which only core's code can
+//   say (#16029: v1 alone had made every master commit since pending here, and DEV stuck).
 // - else, a "wasm-source v1" rule is read as DATA at that commit (its SOURCE_PATHS literal and tag), never run: every
 //   commit before #13115.
-// - else the commit is pending, with the reason: another v2 rule is one this checkout can't compute, so a change of
+// - else the commit is pending, with the reason: another rule past v1 is one this checkout can't compute, so a change of
 //   core's rule stops the bump rather than passing it.
 // So is a commit with no wasm/pins.json, as core's own pinsState has it (it reads the file): every commit since the
 // pins has one.

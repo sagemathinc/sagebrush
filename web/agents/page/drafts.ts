@@ -1,8 +1,9 @@
 // The Agents page (web/agents/page.ts): the composer's drafts.
 import type { Thread } from "../../workspace/agent-chat/events";
 import { hooks } from "./hooks";
-import { current, state } from "./session";
+import { chatStore, current, state } from "./session";
 import { STORE, dictation, draftOf, editor, setDraftOf } from "./state";
+import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
 // shown again (after another chat, Files or a reload), gone once sent. One localStorage record; each chat's draft is
@@ -37,15 +38,29 @@ export function flushDrafts() {
   // (the chats as stored (another tab's newer ones too), and this tab's)
   let stored: Set<string> | null = null;
   let record: { threads: Thread[] } | null = null;
-  try {
+  // (the next UI: the store keeps every chat this tab has (a first visit's too, once anything happens in it), so a
+  //  draft's chat is one it knows; the old key isn't written)
+  if (chatStore) {
+    stored = new Set([...chatStore.storedIds(), ...state.threads.map((t) => t.id)]);
+    // (a chat with a draft that isn't stored yet (a first visit's chat, until something happens in it): written, so the
+    //  draft comes back to its chat after a reload)
+    const known = chatStore.storedIds();
+    if (state.threads.some((t) => draftsPending.has(t.id) && draftsPending.get(t.id)!.trim() && !known.has(t.id))) chatStore.save(state);
+  } else try {
     const v = JSON.parse(localStorage.getItem(STORE) ?? "null");
     if (v && Array.isArray(v.threads)) record = v;
     stored = new Set(record ? record.threads.map((t) => t?.id) : []);
+    // (the classic page: the next UI's chats are kept in its own store, not in the old key; its index lists them, so
+    //  their drafts stay for when the next UI is on again)
+    try {
+      const ix = JSON.parse(localStorage.getItem(INDEX_KEY) ?? "null");
+      if (ix && Array.isArray(ix.threads)) for (const t of ix.threads) if (t && typeof t.id === "string") stored.add(t.id);
+    } catch {}
   } catch {}
   // (a chat with a draft is stored too: a first visit's chat isn't until something happens in it, and its draft would
   //  come back to no chat. Added to the record as stored, not this tab's chats written over it, which would undo
   //  another tab's newer)
-  const missing = stored ? state.threads.filter((t) => draftsPending.has(t.id) && !stored!.has(t.id)) : [];
+  const missing = stored && !chatStore ? state.threads.filter((t) => draftsPending.has(t.id) && !stored!.has(t.id)) : [];
   if (missing.length) {
     try {
       // (and the chat shown here as the one shown: the person is in this tab; the record's own would undo a switch
