@@ -1574,9 +1574,12 @@ class GenericGraph:
         """
         self._check_ends(u, v)
         if u == v:
-            return _sa().Integer(0)
+            return 0
         d = self._search(u, by_weight, None, weight_function, check_weight, target=v)[0].get(v, _sa().infinity)
-        return _sa().Integer(d) if type(d) is int else float("nan") if isinstance(d, float) and d != d else d
+        if isinstance(d, float) and d != d:
+            return float("nan")
+        # (a Python int, as Sage's, in CPython too, where an Integer is not one)
+        return int(d) if isinstance(d, (int, type(_sa().Integer(0)))) else d
 
     def shortest_path(self, u, v, by_weight=False, algorithm=None, weight_function=None, check_weight=True):
         """A shortest path from u to v, as a list of vertices, [] if there is
