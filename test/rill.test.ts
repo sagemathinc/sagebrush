@@ -6978,7 +6978,7 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
 print(json.dumps(out))
 `);
   assert.deepEqual(got, ["ran", "ran", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
-    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "ran"]);
+    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
 });
 
 // (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
