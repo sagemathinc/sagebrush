@@ -774,9 +774,7 @@ def _split(sess, call, x, split, options, share):
             rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", *options, wide=wide, share=share)
             if len(rxs) > 25 and rxs[p] is not None:
                 raise NotSupported("strsplit() with over 25 different patterns")
-    # (a matcher that keeps its states keeps them to the end)
-    stacks = [(rx.keeps, rx.stack) for rx in rxs.values() if rx is not None]
-    stack = max([v for keeps, v in stacks if not keeps], default=0) + sum(v for keeps, v in stacks if keeps)
+    stack = max((rx.stack for rx in rxs.values() if rx is not None), default=0)
     with mem.reserve(0, "character", extra_bytes=stack):
         for i, s in enumerate(x.data):
             p = split[i % k]

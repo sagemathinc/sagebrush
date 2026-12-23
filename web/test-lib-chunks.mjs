@@ -168,7 +168,7 @@ const rl = libChunks({ "core.py": "", "shared.py": "", "sage_all.py": "", "_sage
   "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/gl.py": "", "_rill/vecops.py": "",
   "_rill/rare.py": "", "_rill/listops.py": "", "_rill/framecol.py": "", "_rill/listassign.py": "", "_rill/callfns.py": "", "_rill/sysframes.py": "", "_rill/seqs.py": "", "_rill/group.py": "",
   "_rill/attrs.py": "", "_rill/marks.py": "", "_rill/methcall.py": "", "_rill/printing.py": "", "_rill/replace.py": "", "_rill/s3.py": "",
-  "_rill/textfns.py": "", "_rill/regex.py": "", "_rill/rxfollow.py": "" }, {
+  "_rill/textfns.py": "", "_rill/regex.py": "" }, {
   py: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py") }),
   sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_shared": mod("_sage_shared.py") }),
   rill: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py"), "py|_sage_shared": mod("_sage_shared.py"), "py|_rill": mod("_rill/__init__.py"), "py|_rill.eval": mod("_rill/eval.py") }),
@@ -181,7 +181,7 @@ ok(fr["_rill/dplyr/verbs.py"] === "rill-dplyr" && fr["_rill/tibble.py"] === "ril
 ok(fr["_rill/data/mtcars.py"] === "rill-data", "_rill/data/**: rill-data");
 ok(fr["_rill/graphics.py"] === "rill-graphics", "_rill/graphics.py: rill-graphics");
 ok(fr["_rill/vecops.py"] === "rill-vectors" && fr["_rill/gl.py"] === "rill-vectors", "_rill/vecops.py and _rill/gl.py: rill-vectors");
-ok(["textfns", "regex", "rxfollow"].every((f) => fr[`_rill/${f}.py`] === "rill-text"), "_rill/textfns.py, regex.py and rxfollow.py: rill-text");
+ok(["textfns", "regex"].every((f) => fr[`_rill/${f}.py`] === "rill-text"), "_rill/textfns.py and regex.py: rill-text");
 ok(fr["_rill/seqs.py"] === "rill-seqs" && fr["_rill/rare.py"] === "rill-seqs", "_rill/seqs.py and _rill/rare.py: rill-seqs");
 ok(fr["_rill/group.py"] === "rill-group", "_rill/group.py: rill-group");
 ok(["attrs", "marks", "methcall", "printing", "replace", "s3"].every((m) => fr[`_rill/${m}.py`] === "rill-s3"), "attributes and S3 classes: rill-s3");
