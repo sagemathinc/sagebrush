@@ -33,10 +33,9 @@ What R gives, observed:
 Memory (design §8.5): each reserves its peak before it computes: a sorted copy of x as doubles and the result.
 """
 
+import bisect
 import fractions
 import math
-import operator
-import sys
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError, method_call, plain_error
@@ -472,10 +471,12 @@ def _median_other(sess, x, na_rm):
 # double nearest to the exact value, an error of at most half a unit in the last place (DLMF 3.1(i): 2^-53 relatively);
 # only sd is the root of the variance so rounded (column_sd).
 
-# (seconds a call may take by the estimate in _exact_work; the machines measured differ by a factor of up to five)
-EXACT_SECONDS = 3.0
-# (Kendall's compares each pair of observations, 0.16 microseconds each: about two seconds for this many)
-MAX_KENDALL = 5000
+# The time limit.  Its purpose is that a call which would run for minutes is refused before it starts; one under a minute
+# is not, and Stop ends it (every long loop here is a Python loop).  The seconds are _exact_seconds' and
+# _kendall_seconds' estimates, from rates measured on Dec 23, 2026.
+EXACT_SECONDS = 60.0
+# (the least normal double, 2^-1022)
+MIN_NORMAL = 2.2250738585072014e-308
 # (bytes for each number that the callers reserve beside its copy as a double, whose 64 hold its float and list slot
 # with room to spare: together they hold its exact integer too, of up to 120 bits; _exact_work reserves for wider ones)
 INTEGER_BYTES = 24
@@ -492,15 +493,25 @@ def _exponents(xs):
     return lo - 53, math.frexp(hi)[1] - lo + 53
 
 
-def _exact_work(what, n, columns, products, bits):
-    """A reservation for the columns' integers; a call estimated at more than EXACT_SECONDS is refused, not started.
-    `products` counts the pairs of columns.  (Measured in CPython, the slowest of three machines: 0.7 microseconds an
-    element to convert; 0.12 + 1.9e-6 bits^2 a product, so 0.13 at 53 bits and 8.9 at 2150, the most there are; and
-    2.2 + 6e-6 bits^2 for each pair of columns, its root and quotient, which count when the columns are short.)"""
+def _exact_seconds(n, columns, products, bits):
+    """The estimated seconds for `products` pairs among `columns` columns of n numbers whose integers have `bits` bits:
+    0.5 microseconds and 0.8 for each 1000 bits to convert a number, 0.2 and 0.24 for each million bits^2 for a product,
+    8 and 8 for each million bits^2 for a pair's quotient and root.  Measured on the engine under Node with integers of
+    71, 465 and 2150 bits (the most there are): 0.42, 0.87 and 2.2 a number; 0.19, 0.38 and 1.23 a product; 4 to 12, 4 to
+    8 and 18 to 41 a pair of columns of 2 numbers.  CPython 3.14 took a third to all of that."""
     square = bits * bits
-    if (n * (0.7e-6 * columns + (0.12e-6 + 1.9e-12 * square) * products) + (2.2e-6 + 6e-12 * square) * products
-            > EXACT_SECONDS):
+    return (n * ((0.5e-6 + 0.8e-9 * bits) * columns + (0.2e-6 + 0.24e-12 * square) * products)
+            + (8e-6 + 8e-12 * square) * products)
+
+
+def _in_time(what, seconds):
+    if seconds > EXACT_SECONDS:
         raise NotSupported("%s of this many numbers" % what)
+
+
+def _exact_work(what, n, columns, products, bits):
+    """A reservation for the columns' integers; a call estimated at more than EXACT_SECONDS is refused, not started."""
+    _in_time(what, _exact_seconds(n, columns, products, bits))
     # (an int takes 4 bytes for each 30 bits: those past INTEGER_BYTES' 120 bits)
     wide = n * columns * 4 * max(0, (bits + 29) // 30 - 4)
     return mem.reserve(1 if wide else 0, "double", extra_bytes=wide)
@@ -519,7 +530,42 @@ def _exact_column(xs, unit):
 
 def _centred(p, q):
     """N_xy, in units of 2^(p's + q's)."""
-    return len(p[0]) * sum(map(operator.mul, p[0], q[0])) - p[1] * q[1]
+    total = 0
+    for a, b in zip(p[0], q[0]):
+        total += a * b
+    return len(p[0]) * total - p[1] * q[1]
+
+
+# (from this many columns on, _all_centred's one pass a column is quicker than _centred's one a pair: 0.05 microseconds a
+# product for 1000 x 300 on the engine beside 0.19, but 0.43 for 20000 x 16)
+PACKED_COLUMNS = 50
+# (wider integers, of numbers of very different sizes, are multiplied pair by pair)
+PACKED_BITS = 120
+
+
+def _all_centred(cs, bits):
+    """N_xy of every two of the exact columns cs, a list for each column of those with itself and the later ones.
+
+    N_xy doesn't change when a constant is taken from a column, so each column counts from its least number.  With the
+    later columns' numbers y_i, z_i, ... of row i as the digits of one integer R_i to a base above any sum of products,
+    sum x_i R_i has the digits sum x y, sum x z, ...: one multiplication a row for all of them."""
+    n = len(cs[0][0])
+    least = [min(c[0]) for c in cs]
+    sums = [c[1] - n * m for c, m in zip(cs, least)]
+    size = (2 * (bits + 1) + n.bit_length() + 7) // 8
+    with mem.reserve(0, "double", extra_bytes=2 * n * (64 + len(cs) * size * 16 // 15)):
+        rows = [int.from_bytes(b"".join([(v - m).to_bytes(size, "little") for v, m in zip(row, least)]), "little")
+                for row in zip(*[c[0] for c in cs])]
+        out = []
+        for i, c in enumerate(cs):
+            total, m = 0, least[i]
+            for a, b in zip(c[0], rows):
+                total += (a - m) * b
+            digits = total.to_bytes(size * (len(cs) - i), "little")
+            out.append([n * int.from_bytes(digits[k * size:(k + 1) * size], "little") - sums[i] * sums[i + k]
+                        for k in range(len(cs) - i)])
+            rows = [b >> 8 * size for b in rows]
+    return out
 
 
 def _nearest(num, den, e):
@@ -587,7 +633,7 @@ def column_sd(xs):
     to the exact root (cor-tiny-and-huge there)."""
     def root(num, den, e):
         v = _nearest(num, den, e)
-        return math.sqrt(v) if sys.float_info.min <= v < math.inf else _nearest_root(num, den, e)
+        return math.sqrt(v) if MIN_NORMAL <= v < math.inf else _nearest_root(num, den, e)
     return _one_column(xs, root)
 
 
@@ -616,7 +662,13 @@ def _correlations(columns, cor):
     out = [math.nan] * (p * p)
     with held:
         cs = [s and _exact_column(c, s[0]) for c, s in zip(columns, shapes)]
-        own = [c and _centred(c, c) for c in cs]
+        finite = [i for i, c in enumerate(cs) if c]
+        bits = max([shapes[i][1] for i in finite], default=0)
+        packed = None
+        if len(finite) >= PACKED_COLUMNS and bits <= PACKED_BITS:
+            packed = dict(zip(finite, _all_centred([cs[i] for i in finite], bits)))
+            place = {i: k for k, i in enumerate(finite)}
+        own = [c and (packed[i][0] if packed else _centred(c, c)) for i, c in enumerate(cs)]
         for i in range(p):
             for j in range(i, p):
                 if cor and i == j:
@@ -626,7 +678,7 @@ def _correlations(columns, cor):
                 elif cs[i] is None or cs[j] is None:
                     continue
                 else:
-                    nxy = own[i] if i == j else _centred(cs[i], cs[j])
+                    nxy = own[i] if i == j else packed[i][place[j] - place[i]] if packed else _centred(cs[i], cs[j])
                     r = _correlation(nxy, own[i], own[j]) if cor else _nearest(nxy, n * (n - 1), cs[i][2] + cs[j][2])
                 out[i + j * p] = out[j + i * p] = r
     return out
@@ -638,19 +690,45 @@ def column_correlation(xs, ys):
     return _correlations([xs, ys], True)[2]
 
 
+def _kendall_seconds(n, pairs=1):
+    """The estimated seconds for `pairs` pairs of columns of n numbers: 4 microseconds a number for the sort and the two
+    searches, and 7e-11 n for its place in the list (400,000 numbers: 10.6 s in CPython 3.14, 8.7 on the engine)."""
+    return pairs * n * (4e-6 + 7e-11 * n)
+
+
 def _kendall_counts(xs, ys):
-    """Sums over the ordered pairs i, j of sign(x_i - x_j) sign(y_i - y_j), and of either's squares."""
-    n, sxy, sxx, syy = len(xs), 0, 0, 0
-    if n > MAX_KENDALL:
-        raise NotSupported('method = "kendall" of more than %d observations' % MAX_KENDALL)
-    for i in range(n):
-        for j in range(i + 1, n):
-            dx = (xs[i] > xs[j]) - (xs[i] < xs[j])
-            dy = (ys[i] > ys[j]) - (ys[i] < ys[j])
-            sxy += 2 * dx * dy
-            sxx += 2 * dx * dx
-            syy += 2 * dy * dy
-    return sxy, sxx, syy
+    """Sums over the ordered pairs i, j of sign(x_i - x_j) sign(y_i - y_j), and of either's squares.
+
+    Each pair with x_i > x_j is counted at i: +1 for a lesser y_j, -1 for a greater one.  So the numbers are taken in the
+    order of x, and the y of all those with a lesser x are held in a sorted list, where two searches count both kinds."""
+    n = len(xs)
+    _in_time('method = "kendall"', _kendall_seconds(n))
+    with mem.reserve(0, "double", (n, "double")):
+        order = sorted(range(n), key=xs.__getitem__)
+        lesser, count, i = [], 0, 0
+        while i < n:
+            j = i
+            while j < n and xs[order[j]] == xs[order[i]]:
+                y = ys[order[j]]
+                count += bisect.bisect_left(lesser, y) + bisect.bisect_right(lesser, y) - len(lesser)
+                j += 1
+            for k in range(i, j):
+                bisect.insort_right(lesser, ys[order[k]])
+            i = j
+        return 2 * count, _unequal([xs[k] for k in order]), _unequal(lesser)
+
+
+def _unequal(ordered):
+    """The ordered pairs i, j of a sorted list whose numbers differ."""
+    n = len(ordered)
+    out, i = n * n, 0
+    while i < n:
+        j = i
+        while j < n and ordered[j] == ordered[i]:
+            j += 1
+        out -= (j - i) * (j - i)
+        i = j
+    return out
 
 
 def kendall_covariance(xs, ys):

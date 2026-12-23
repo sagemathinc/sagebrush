@@ -7417,6 +7417,47 @@ print(json.dumps(out))
     "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "ran"]);
 });
 
+// the time limit of cor(), cov(), var() and sd() is an estimate made before the work, so both sides of it are tested on
+// the estimate; ordinary data that takes under a minute is not refused, and a refusal comes at once
+test("cor(), cov() and sd() are refused above an estimated minute, not below", () => {
+  const got = py(`
+import json
+import _rill.stats as S
+from _rill.eval import NotSupported
+def fits(what, *a):
+    try:
+        S._in_time("x", what(*a))
+        return True
+    except NotSupported:
+        return False
+e, k = S._exact_seconds, S._kendall_seconds
+pairs = lambda p: p * (p + 1) // 2
+out = {"sd 4e6": fits(e, 4000000, 1, 1, 80), "10000 x 100": fits(e, 10000, 100, pairs(100), 80), "1000 x 300": fits(e, 1000, 300, pairs(300), 80),
+       "2 x 3000": fits(e, 2, 3000, pairs(3000), 80), "2 x 5000": fits(e, 2, 5000, pairs(5000), 80),
+       "10000 x 1000": fits(e, 10000, 1000, pairs(1000), 80), "widest 1e6": fits(e, 1000000, 2, 3, 2150), "widest 2e7": fits(e, 20000000, 2, 3, 2150),
+       "kendall 5001": fits(k, 5001), "kendall 5e5": fits(k, 500000), "kendall 1e6": fits(k, 1000000)}
+x = [float(i % 7) for i in range(1000)]
+S.EXACT_SECONDS = S._exact_seconds(1000, 2, 3, S._exponents(x)[1])
+at = S.column_correlation(x, x)
+S.EXACT_SECONDS *= 0.999
+try:
+    S.column_correlation(x, x); past = "ran"
+except NotSupported:
+    past = "refused"
+S.EXACT_SECONDS = S._kendall_seconds(1000)
+kat = S.kendall_correlation(x, x)
+S.EXACT_SECONDS *= 0.999
+try:
+    S.kendall_correlation(x, x); kpast = "ran"
+except NotSupported:
+    kpast = "refused"
+print(json.dumps([out, at, past, kat, kpast]))
+`);
+  assert.deepEqual(got, [{ "sd 4e6": true, "10000 x 100": true, "1000 x 300": true, "2 x 3000": true, "2 x 5000": false,
+    "10000 x 1000": false, "widest 1e6": true, "widest 2e7": false, "kendall 5001": true, "kendall 5e5": true, "kendall 1e6": false },
+    1, "refused", 1, "refused"]);
+});
+
 // (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
 // 70,000-column input, all NA or all complete, allocates nothing per row or per column, and 70,000 complete columns'
 // matrix is refused before it is made; measured with tracemalloc around cor's and cov's check alone)
