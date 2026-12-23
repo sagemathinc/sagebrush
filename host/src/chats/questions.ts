@@ -1,0 +1,131 @@
+// The questions a conversation's agent asked the person (its ask_person tool), and which of them are still open. Asking
+// never waits: the agent goes on, and an answer comes to it as a message.
+//   - The log is the only record: "chat.ask" {id, text, title?, options?, multiple?, turn_id?}, a "chat.message" with
+//     `answers` (the question it answers), and "chat.dismiss" {question, by?} (by "agent": it took it back). What's open is worked out from it when the
+//     conversation is opened, so it can't disagree with the log after a restart.
+//   - A question stays open until its answer is taken, the person dismisses it, or the agent takes it back; no other
+//     message closes it.
+//   - An answer that never reached the agent (its message was dropped, or not taken) leaves its question open again.
+//   - Ids are q1, q2, … in the order asked, never used twice in a conversation.
+// (A question from a host before ids were kept has none in the log: it's given its number, and, as it was then, the
+//  person's next message closes it.)
+
+export type QuestionOption = { label: string; description?: string };
+export type Asked = { text: string; title?: string; options?: QuestionOption[]; multiple?: boolean };
+export type Question = Asked & { id: string; at: number; turn?: string };
+
+/** the longest question an agent may ask, and what goes with it */
+export const MAX_ASK = 4000, MAX_ASK_TITLE = 100, MAX_OPTIONS = 8, MAX_LABEL = 200, MAX_OPTION_TEXT = 600;
+/** questions in one call, asked by one turn, and open in a conversation */
+export const MAX_ASK_CALL = 3, MAX_ASK_TURN = 10, MAX_OPEN = 25;
+export const QUESTION_ID_RE = /^q[1-9][0-9]{0,8}$/;
+
+const text = (v: unknown, what: string, max: number): string => {
+  if (typeof v !== "string" || !v.trim()) throw new Error(`${what} is a text`);
+  const s = v.trim();
+  if (s.length > max) throw new Error(`${what} is at most ${max} characters (this one has ${s.length})`);
+  return s;
+};
+/** What an agent asks, checked: throws with what to change. Nothing is cut: a question cut short could mean another. */
+export function askedOf(v: unknown): Asked {
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("each question is an object: {question, title?, options?, multiple?}");
+  const o = v as Record<string, unknown>;
+  for (const k of Object.keys(o)) if (!["question", "title", "options", "multiple"].includes(k)) throw new Error(`a question has no ${k.slice(0, 40)}: it has question, title, options and multiple`);
+  const out: Asked = { text: text(o.question, "question", MAX_ASK) };
+  if (o.title !== undefined && o.title !== "") out.title = text(o.title, "title", MAX_ASK_TITLE);
+  if (o.multiple !== undefined && typeof o.multiple !== "boolean") throw new Error("multiple is true or false");
+  if (o.options !== undefined) {
+    if (!Array.isArray(o.options) || o.options.length > MAX_OPTIONS) throw new Error(`options is a list of at most ${MAX_OPTIONS}`);
+    const options = o.options.map((x): QuestionOption => {
+      if (typeof x === "string") return { label: text(x, "an option", MAX_LABEL) };
+      if (!x || typeof x !== "object" || Array.isArray(x)) throw new Error("each option is a text, or {label, description?}");
+      const d = (x as any).description;
+      return { label: text((x as any).label, "an option's label", MAX_LABEL), ...(d !== undefined && d !== "" ? { description: text(d, "an option's description", MAX_OPTION_TEXT) } : {}) };
+    });
+    if (new Set(options.map((x) => x.label)).size !== options.length) throw new Error("two options have the same label");
+    if (options.length) { out.options = options; if (o.multiple) out.multiple = true; }
+  }
+  return out;
+}
+
+/** A question in a line, for quoting it: its title, or its text's start. */
+export function inShort(q: Pick<Question, "text" | "title">, max = 160): string {
+  const s = (q.title ?? q.text).replace(/[\s\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim();
+  const c = [...s];
+  return (c.length > max ? c.slice(0, max - 1).join("") + "…" : s).replace(/"/g, "'");
+}
+/** What the agent is given for the person's answer. */
+export const answerText = (q: Question, answer: string) => `[The person's answer to your question ${q.id}, "${inShort(q)}"]\n${answer}`;
+/** What it's told, with the next message it gets, of the questions closed without an answer. */
+export const dismissedNote = (qs: readonly Question[]) => (qs.length ? `\n\n[The person closed ${qs.length === 1 ? "your question" : "your questions"} ${qs.map((q) => `${q.id}, "${inShort(q, 80)}"`).join("; ")}, without an answer: use your own judgement there.]` : "");
+
+type Ev = { t: number; method: string; params: Record<string, unknown> };
+/** What became of a message: whether the agent had it (or may have). */
+type Reached = (message: string) => boolean;
+
+export class Questions {
+  private n = 0;
+  private openQs: Question[] = [];
+  /** answers taken but not yet with the agent (queued): their questions, by the message's id */
+  private sent = new Map<string, Question>();
+  /** closed without an answer, and the agent not told yet */
+  private untold: Question[] = [];
+
+  /** From the log's events, in order; `reached`: what became of its messages. */
+  static from(events: Iterable<Ev>, reached: Reached): Questions {
+    const s = new Questions();
+    const old = new Set<string>();
+    for (const e of events) {
+      const p = e.params;
+      if (e.method === "chat.ask" && typeof p.text === "string") {
+        const q: Question = { ...(p as unknown as Asked), id: "", text: p.text, at: e.t };
+        s.n++;
+        q.id = typeof p.id === "string" ? p.id : `q${s.n}`;
+        if (typeof p.id !== "string") { for (const x of s.openQs.filter((y) => old.has(y.id))) s.close(x.id); old.add(q.id); }
+        s.openQs.push(pick(q, typeof p.turn_id === "string" ? p.turn_id : undefined));
+      } else if (e.method === "chat.dismiss" && typeof p.question === "string") {
+        const q = s.close(p.question);
+        if (q && p.by !== "agent") s.untold.push(q);
+      } else if (e.method === "chat.message" && typeof p.id === "string" && reached(p.id)) {
+        s.untold = [];
+        if (typeof p.answers === "string") s.close(p.answers);
+        else if (p.author === "person") for (const id of old) s.close(id);
+      }
+    }
+    return s;
+  }
+
+  /** The open ones, in the order asked. */
+  open(): Question[] { return [...this.openQs]; }
+  find(id: string): Question | undefined { return this.openQs.find((q) => q.id === id); }
+  /** Whether there was ever one by that id. */
+  wasAsked(id: string) { return QUESTION_ID_RE.test(id) && Number(id.slice(1)) <= this.n; }
+  /** The id the next one gets. */
+  nextId() { return `q${this.n + 1}`; }
+  add(q: Question) { this.n++; this.openQs.push(q); }
+  private close(id: string): Question | undefined {
+    const i = this.openQs.findIndex((q) => q.id === id);
+    return i < 0 ? undefined : this.openQs.splice(i, 1)[0];
+  }
+  /** Its answer is logged, as `message`: no longer open, unless that message turns out not to be taken. */
+  answered(id: string, message: string) { const q = this.close(id); if (q) this.sent.set(message, q); }
+  /** The agent has the message (or may have). */
+  reached(message: string) { this.sent.delete(message); }
+  /** The message won't reach the agent: its question is open again, where it was. True if there was one. */
+  lost(message: string): boolean {
+    const q = this.sent.get(message);
+    if (!q) return false;
+    this.sent.delete(message);
+    this.openQs.push(q);
+    this.openQs.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+    return true;
+  }
+  dismissed(id: string, by: "person" | "agent") { const q = this.close(id); if (q && by === "person") this.untold.push(q); }
+  /** Those closed without an answer that the agent hasn't been told of. */
+  toTell(): readonly Question[] { return this.untold; }
+  told(qs: readonly Question[]) { this.untold = this.untold.filter((q) => !qs.includes(q)); }
+}
+
+const pick = (q: Question, turn?: string): Question => ({
+  id: q.id, text: q.text, ...(q.title ? { title: q.title } : {}), ...(q.options ? { options: q.options } : {}), ...(q.multiple ? { multiple: true } : {}), at: q.at, ...(turn ? { turn } : {}),
+});

@@ -48,7 +48,7 @@ type Session = { v: number; model: string; messages: AgentMessage[] };
 /** A session's model: the entry's provider, base and model id (any other is a switch). */
 const sessionModel = (m: Pick<ModelEntry, "provider" | "base" | "model">) => `${m.provider}|${m.base}|${m.model}`;
 const textOfMsg = (m: any): string => (typeof m?.content === "string" ? m.content : Array.isArray(m?.content) ? m.content.filter((c: any) => c?.type === "text").map((c: any) => c.text).join("") : "").trim();
-const ROW: Record<string, string> = { ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", run: "Ran", ask_person: "Asked you" };
+const ROW: Record<string, string> = { ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", run: "Ran", ask_person: "Asked you", withdraw_question: "Took back a question" };
 
 const HANDOVER_HEAD = "[Earlier in this conversation (another model), for context only: answer only the new message below.\n";
 const HANDOVER_SPLIT = "\n\nThe person's new message:\n";
@@ -256,7 +256,7 @@ export class OpenModelDriver {
             const id = `oc${randomBytes(4).toString("hex")}`;
             calls.set(s, { id, at: Date.now() });
             const a = s.args ?? {};
-            emit({ type: "tool_call_started", call: id, tool: s.tool, name: ROW[s.tool] ?? s.tool, summary: this.scrub(String(a.path ?? a.command ?? a.question ?? "")).split("\n")[0].slice(0, 200), input: this.scrub(JSON.stringify(a)).slice(0, 16384) });
+            emit({ type: "tool_call_started", call: id, tool: s.tool, name: ROW[s.tool] ?? s.tool, summary: this.scrub(String(a.path ?? a.command ?? a.question ?? (a.questions as any)?.[0]?.question ?? "")).split("\n")[0].slice(0, 200), input: this.scrub(JSON.stringify(a)).slice(0, 16384) });
           },
           onStep: (s) => {
             const c = calls.get(s);

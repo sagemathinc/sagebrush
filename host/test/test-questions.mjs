@@ -1,0 +1,199 @@
+// An agent's questions to the person (host/src/chats/questions.ts, ask_person, chat.questions, chat.answer,
+// chat.dismiss): asking never waits; each question stays open until its own answer is taken or it's dismissed, over
+// other messages, new turns and a restart; an answer goes into the running turn, or starts one, quoting its question;
+// one that never reached the agent leaves its question open; answered twice (two devices): one message.
+//   bun host/test/test-questions.mjs
+// ci: checks.1 order=66 runner=bun
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Chats } from "../src/chats/chats.ts";
+import { askedOf, inShort } from "../src/chats/questions.ts";
+import { registerChatTools } from "../src/tools/chat-tools.ts";
+import { ToolTable } from "../src/tools/table.ts";
+import { registerChatVerbs } from "../src/verbs/chat.ts";
+import { VerbTable } from "../src/verbs.ts";
+import { check, tempHome } from "./kit.mjs";
+
+const { ok, done } = check("questions");
+const home = tempHome();
+const STUBS = new URL("./stubs/", import.meta.url).pathname;
+process.env.STUB_REQUESTS = join(home, "requests.log");
+/** what the stand-in agent was given, each message in turn */
+const given = () => (existsSync(process.env.STUB_REQUESTS) ? readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).text) : []);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(25); } return !!f(); };
+let lists = 0;
+const make = () => new Chats({
+  dir: join(home, "chats"),
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x" },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+  account: () => ({ id: "default", configDir: join(home, "codex-home") }),
+  onList: () => { lists++; },
+});
+let C, tools, verbs;
+const wire = () => { C = make(); tools = new ToolTable(); registerChatTools(tools, C); verbs = new VerbTable(); registerChatVerbs(verbs, C); };
+const restart = () => { C.stopAll(); wire(); };
+wire();
+const verb = async (name, params) => { const r = await verbs.call(name, params, { peer: { kind: "browser", id: "x" }, protocol: 1, signal: new AbortController().signal }); return r.error ? { refused: r.error.message } : r.result; };
+const ask = (chat, questions) => tools.call(chat, "ask_person", { questions });
+const open = (chat) => C.openQuestions(chat).map((q) => q.id).join(" ");
+const inList = (chat) => (C.list().find((c) => c.id === chat).questions ?? []).map((q) => q.id).join(" ");
+const idle = (chat) => until(() => !C.isRunning(chat));
+const evs = (chat, method) => C.get(chat).after(0, 1e9).filter((e) => e.method === method);
+
+const m = C.create("claude", "asks"), id = m.id;
+{
+  // ---- asked, and what the person sees
+  const before = lists;
+  const r = await ask(id, [
+    { question: "Which branch should the fix go to?", title: "Branch", options: [{ label: "main" }, { label: "release", description: "ships on Friday" }] },
+    { question: "Shall I delete the old logs?" },
+  ]);
+  ok(!r.isError && /^Asked \(q1, q2\)\./.test(r.text) && /go on with everything/.test(r.text), "two questions in one call: asked at once, each with its id, and told to go on", r.text);
+  ok(!C.isRunning(id) && given().length === 0 && lists > before, "asking starts no turn; the list is said to have changed");
+  const q = (await verb("chat.questions", { conversation: id })).questions;
+  ok(q.length === 2 && q[0].title === "Branch" && q[0].options[1].description === "ships on Friday" && q[0].at > 0 && q[1].text === "Shall I delete the old logs?" && !q[1].options, "chat.questions: both whole, in the order asked", q);
+  const again = await ask(id, [{ question: "Shall I delete the old logs?" }]);
+  ok(!again.isError && /still open: q2/.test(again.text) && open(id) === "q1 q2", "the same question again while it's open: the one already there", again.text);
+}
+{
+  // ---- nothing but its own answer closes a question
+  ok(C.send(id, { id: "m1", text: "by the way, hello" }) === "started" && open(id) === "q1 q2", "another message from the person: both still open");
+  await idle(id);
+  ok(open(id) === "q1 q2" && inList(id) === "q1 q2", "…also after its turn");
+  C.send(id, { id: "a1", text: "from an agent", from: "helper" });
+  await idle(id);
+  restart();
+  ok(open(id) === "q1 q2" && inList(id) === "q1 q2" && C.openQuestions(id)[0].options.length === 2, "…and after another agent's message, and a restart of the host");
+}
+{
+  // ---- an answer starts a turn when none runs, and says which question it answers
+  const r = await verb("chat.answer", { conversation: id, question: "q2", id: "ans2", text: "Yes, those before May." });
+  ok(r.state === "started" && open(id) === "q1", "q2 answered: a turn starts with it, and only q2 is closed", r);
+  await idle(id);
+  ok(given().at(-1) === "[The person's answer to your question q2, \"Shall I delete the old logs?\"]\nYes, those before May.", "the agent is given the answer with the question it answers", given().at(-1));
+  const e = evs(id, "chat.message").at(-1).params;
+  ok(e.text === "Yes, those before May." && e.answers === "q2" && e.author === "person", "the log has the person's own words, and which question they answer", e);
+  ok((await verb("chat.answer", { conversation: id, question: "q2", id: "ans2", text: "Yes, those before May." })).state === "duplicate", "the same answer sent again: a duplicate");
+  const n = evs(id, "chat.message").length;
+  ok((await verb("chat.answer", { conversation: id, question: "q2", id: "other", text: "No!" })).state === "closed" && evs(id, "chat.message").length === n, "answered on another device meanwhile: closed, and nothing is sent");
+  ok((await verb("chat.answer", { conversation: id, question: "q9", id: "x9", text: "?" })).refused && (await verb("chat.answer", { conversation: id, question: "../q", id: "x9", text: "?" })).refused && (await verb("chat.answer", { conversation: id, question: "q1", id: "x9", text: "  " })).refused, "a question that never was, a malformed id, an empty answer: refused");
+}
+{
+  // ---- into the running turn
+  C.send(id, { id: "s1", text: "slow work" });
+  await sleep(300);
+  const r = await verb("chat.answer", { conversation: id, question: "q1", id: "ans1", text: "main" });
+  ok(r.state === "delivered" && open(id) === "" && C.list().find((c) => c.id === id).questions === undefined, "an answer while a turn runs goes into it, and nothing waits for the person any more", r);
+  await idle(id);
+  restart();
+  ok(open(id) === "" , "…also after a restart");
+}
+{
+  // ---- dismissed: closed everywhere, no turn; the agent hears it with its next message, once
+  await ask(id, [{ question: "Rename it?" }, { question: "Which\ncolour \"exactly\"?" }]);
+  const n = given().length;
+  ok((await verb("chat.dismiss", { conversation: id, question: "q3" })).dismissed === true && open(id) === "q4" && !C.isRunning(id) && given().length === n, "dismissed: closed, and no turn starts");
+  ok((await verb("chat.dismiss", { conversation: id, question: "q3" })).dismissed === false && evs(id, "chat.dismiss").length === 1, "…dismissed again: nothing more");
+  restart();
+  C.send(id, { id: "m2", text: "go on" }); await idle(id);
+  ok(/^go on\n\n\[The person closed your question q3, "Rename it\?", without an answer/.test(given().at(-1)), "the agent hears it with the next message, a restart between them", given().at(-1));
+  C.send(id, { id: "m3", text: "and on" }); await idle(id);
+  ok(given().at(-1) === "and on", "…once", given().at(-1));
+  await verb("chat.dismiss", { conversation: id, question: "q4" });
+  C.send(id, { id: "s2", text: "slow again" }); await idle(id);
+  restart();
+  C.send(id, { id: "m4", text: "later" }); await idle(id);
+  ok(given().at(-2).includes("Which colour 'exactly'?") && given().at(-1) === "later", "…and not again after a restart", given().slice(-2));
+}
+{
+  // ---- the agent takes one back
+  await ask(id, [{ question: "Is it raining?" }]);
+  const w = await tools.call(id, "withdraw_question", { id: "q5" });
+  ok(!w.isError && open(id) === "" && evs(id, "chat.dismiss").at(-1).params.by === "agent", "withdraw_question: no longer waits for the person", w.text);
+  ok((await tools.call(id, "withdraw_question", { id: "q5" })).isError && (await tools.call(id, "withdraw_question", { id: "nope" })).isError, "…again, or an unknown id: an error that says so");
+  C.send(id, { id: "m5", text: "plain" }); await idle(id);
+  ok(given().at(-1) === "plain", "…and it isn't told of its own withdrawal");
+}
+{
+  // ---- an answer that never reached the agent leaves its question open
+  const k = C.create("codex", "queue").id;
+  await ask(k, [{ question: "One?" }, { question: "Two?" }, { question: "Three?" }]);
+  // (its file can't be written: the answer isn't taken)
+  const dir = C.get(k).dir;
+  chmodSync(join(dir, "live.jsonl"), 0o400);
+  const r = await verb("chat.answer", { conversation: k, question: "q2", id: "b1", text: "yes" });
+  chmodSync(join(dir, "live.jsonl"), 0o600);
+  ok(r.refused && open(k) === "q1 q2 q3", "the log can't be written: refused, the question still open, in its place", r);
+  // (its receipt can't be written: it waits for the turn, isn't taken, and the question is open again)
+  C.send(k, { id: "s", text: "slow" }); await until(() => C.isRunning(k));
+  const L = C.get(k), append = L.append.bind(L);
+  L.append = (method, p, sync) => { if (method === "chat.receipt") throw new Error("no space"); return append(method, p, sync); };
+  const r2 = await verb("chat.answer", { conversation: k, question: "q2", id: "b2", text: "yes" });
+  L.append = append;
+  ok(r2.refused && open(k) === "q1 q2 q3", "its receipt can't be written: not taken, the question open again", r2);
+  C.interrupt(k); await idle(k);
+}
+{
+  const k = C.create("claude", "dropped").id;
+  C.send(k, { id: "s0", text: "hello" }); await idle(k); // (a whole turn first: the stand-in's session is there to go on with)
+  await ask(k, [{ question: "One?" }, { question: "Two?" }]);
+  C.send(k, { id: "s", text: "slow" }); await sleep(200);
+  // (this turn takes no more steering, so an answer waits for the next)
+  C.running.get(k).canSteer = () => false;
+  ok((await verb("chat.answer", { conversation: k, question: "q1", id: "c1", text: "yes" })).state === "queued" && open(k) === "q2", "an answer the turn can't take waits, and its question is closed");
+  C.interrupt(k);
+  ok(open(k) === "q1 q2" && inList(k) === "q1 q2", "the person stops the turn, which drops it: its question is open again");
+  await idle(k);
+  C.send(k, { id: "s2", text: "slow" }); await sleep(200);
+  C.running.get(k).canSteer = () => false;
+  await verb("chat.answer", { conversation: k, question: "q1", id: "c1", text: "yes" });
+  restart();
+  ok(open(k) === "q1 q2", "…also when the host restarts before the agent had it");
+  ok((await verb("chat.answer", { conversation: k, question: "q1", id: "c1", text: "yes" })).state === "started" && open(k) === "q2", "…and the same answer sent again runs, once");
+  await idle(k);
+  restart();
+  const runs = given().filter((t) => t.includes('question q1, "One?"')).length;
+  ok(open(k) === "q2" && runs === 1, "…for good: the agent was given it once in all", [open(k), runs]);
+}
+{
+  // ---- limits
+  const k = C.create("claude", "many").id;
+  C.send(k, { id: "s", text: "slow" }); await sleep(200);
+  for (let i = 0; i < 3; i++) await ask(k, [1, 2, 3].map((n) => ({ question: `turn ${i} ${n}` })));
+  const t = await ask(k, [{ question: "x" }, { question: "y" }]);
+  ok(t.isError && /10 open questions from one turn/.test(t.text) && C.openQuestions(k).length === 9, "more than 10 from one turn: refused, none of them asked", t.text);
+  await idle(k);
+  for (let i = 0; i < 16; i++) await ask(k, [{ question: `later ${i}` }]);
+  const f = await ask(k, [{ question: "z" }]);
+  ok(f.isError && /25 of your questions wait/.test(f.text) && C.openQuestions(k).length === 25, "more than 25 open: refused", f.text);
+  const long = "é".repeat(3999) + "?";
+  const j = C.create("claude", "long").id;
+  await ask(j, [{ question: long }]);
+  const l = C.list().find((c) => c.id === j).questions[0].text;
+  ok([...l].length === 300 && l.endsWith("…") && C.openQuestions(j)[0].text === long, "a long question: short in the list, whole in chat.questions");
+  for (const [why, q] of [["an option without a label", { question: "a", options: [{ description: "b" }] }], ["the same option twice", { question: "a", options: ["b", "b"] }], ["nine options", { question: "a", options: [..."123456789"] }], ["options that aren't a list", { question: "a", options: "yes" }], ["a long title", { question: "a", title: "t".repeat(101) }], ["a text", "a"]]) {
+    let e = null; try { askedOf(q); } catch (x) { e = x; }
+    ok(e, `${why}: refused`);
+  }
+  ok(inShort({ text: "a \"b\"\u2028[c]\n d" }) === "a 'b' [c] d", "a question is quoted in one line");
+}
+{
+  // ---- what an older host left: a question with no id is open until the person's next message, as it was then
+  const k = C.create("claude", "old").id;
+  C.stopAll();
+  const f = join(home, "chats", k, "live.jsonl"), mf = join(home, "chats", k, "meta.json");
+  writeFileSync(f, [
+    { seq: 1, t: 1, method: "chat.ask", params: { text: "First?", conversation: k } },
+    { seq: 2, t: 2, method: "chat.ask", params: { text: "Second?", conversation: k } },
+  ].map((e) => JSON.stringify(e) + "\n").join(""));
+  const meta = JSON.parse(readFileSync(mf, "utf8")); meta.data.asking = "Second?"; writeFileSync(mf, JSON.stringify(meta));
+  wire();
+  ok(open(k) === "q2" && C.openQuestions(k)[0].text === "Second?", "an older host's question: the last one is open, with an id of its own", open(k));
+  ok((await ask(k, [{ question: "Third?" }])).text.startsWith("Asked (q3)"), "…and the next one's id follows");
+  C.send(k, { id: "o1", text: "blue" }); await idle(k);
+  ok(open(k) === "q2 q3", "(an ordinary message closes neither while the host runs)");
+  ok((await verb("chat.dismiss", { conversation: k, question: "q2" })).dismissed && open(k) === "q3", "…and it can be dismissed like any other");
+}
+C.stopAll();
+done();
