@@ -4,7 +4,7 @@ is reserved before it is built (§8.5).
 
 A table is an integer vector of counts with three attributes: "dim", one extent per factor; "dimnames", a list
 of each factor's levels as strings (NA as an NA string), named by the factors' names unless dnn = NULL; and
-"class", "table".  Its levels are factor()'s: a factor's own levels, else the vector's distinct values in R's
+"class", "table" (as.table() makes one of numbers or of an array).  Its levels are factor()'s: a factor's own levels, else the vector's distinct values in R's
 order (numbers by value, strings by R's collation) as strings, values that print alike counted together.
 
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
@@ -14,7 +14,7 @@ import math
 
 from . import factors, fmt, frames, mem
 from .base import _digits_integer, _is_table_class
-from .eval import PLAIN, NotSupported, RError, argument_expr
+from .eval import PLAIN, NotSupported, RError, argument_expr, method_call
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class
 
 USE_NA = ("no", "ifany", "always")
@@ -23,6 +23,63 @@ USE_NA = ("no", "ifany", "always")
 # per cell of 20,000, the CLI's engine holds 738,576 bytes in all (its heap after full collections; test/rill.test.ts
 # pins it within the reservation) and CPython's tracemalloc 2,724,736; 192 covers both)
 GROUP_BYTES = 192
+
+
+# (R's generics among base.TABLE_BUILTINS, each with its group: a program's own length.table or Ops.table is refused)
+GENERICS = {**dict.fromkeys(("dimnames", "dim", "length", "levels", "names", "as.character", "as.complex", "as.double",
+                             "as.integer", "as.logical", "as.numeric", "duplicated", "unique", "mean", "pretty", "seq",
+                             "unlist", "is.numeric", "rev", "is.na", "$")),
+            **dict.fromkeys(("+", "-", "*", "/", "^", "%%", "%/%"), "Ops"),
+            **dict.fromkeys(("all", "any", "max", "min", "prod", "sum"), "Summary"),
+            **dict.fromkeys(("abs", "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc",
+                             "round", "signif"), "Math")}
+
+
+def check_builtin(sess, f, e, v):
+    """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
+    (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
+    class)."""
+    from .base import TABLE_BUILTINS
+    name = e.fn.name if isinstance(e.fn, Sym) else None
+    generic = "dimnames" if f is sess.builtins.get("dimnames") else name
+    if generic in GENERICS:
+        from .dispatch import refuse_own_method
+        for g in (generic, GENERICS[generic]):
+            if g is not None:
+                refuse_own_method(sess, g, v.attrs["class"].data)
+    # (by the function itself: dimnames(t) <- v calls `dimnames<-`, and names(dimnames(t)) <- v dimnames() too,
+    # under the call `<-`)
+    if f is sess.builtins.get("dimnames") or f is sess.builtins.get("dimnames<-"):
+        return
+    # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
+    # cells reversed, R 4.5.3)
+    if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f and \
+            len(v.attrs["dim"].data) == 2:
+        return
+    # (R keeps the class of a table of strings in these, and which() the names of one of TRUE and FALSE; Rill's
+    # don't: rill-tests/table/test_5.R tab5-kept-class-refused,
+    # tab5-kept-names-refused)
+    kept = v.type == "character" and name in ("tolower", "toupper", "trimws", "substr", "substring") or \
+        v.type == "logical" and name == "which"
+    if kept or name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
+        raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
+
+
+def outer_operands(vs):
+    """outer()'s operands, a table of one factor as its counts under its levels, and the names of the result's
+    dimnames, or None: a table's own on its extent, "" on another's."""
+    out, titles = [], [""] * len(vs)
+    named = False
+    for k, v in enumerate(vs):
+        if v is not NULL and is_table(v):
+            if len(v.attrs["dim"].data) != 1 or not v.data:
+                raise NotSupported("outer() of a table without one factor's counts")
+            _, levels, names = _parts(v)
+            v = RVector(v.type, v.data, {"names": RVector("character", levels[0])})
+            if names is not None:
+                named, titles[k] = True, names[0]
+        out.append(v)
+    return out, RVector("character", titles) if named else None
 
 
 def _arg(args, formal, default=MISSING):
@@ -281,14 +338,79 @@ def prop_table(sess, call, args):
         return RVector("double", out, dict(x.attrs) if x.attrs else None)
 
 
-ENTRIES = {"table": table, "prop.table": prop_table}
+# ---------------------------------------------------------------- as.table, is.table
+
+def _labels(n):
+    """The names as.table() gives an extent of n without any: A to Z, then A1 to Z1, A2 and so on (R 4.5.3,
+    rill-tests/table/test_4.R astable-names-past-26: X26, Y26, Z26, A27 at 700 to 703)."""
+    return RVector("character", [chr(65 + i % 26) + (str(i // 26) if i > 25 else "") for i in range(n)]) if n else NULL
+
+
+def _classes(x):
+    """The classes R looks for as.table()'s method under: x's class attribute, or what x is, a matrix's shape first
+    (rill-tests/table/test_6.R tab6-method-refused); then default."""
+    attrs = getattr(x, "attrs", None) or {}
+    if "class" in attrs:
+        return attrs["class"].data + ["default"]
+    shape = [] if "dim" not in attrs else ["matrix", "array"] if len(attrs["dim"].data) == 2 else ["array"]
+    kind = x.type if isinstance(x, RVector) else {RList: "list", RClosure: "function", RBuiltin: "function"}.get(type(x), "NULL")
+    return shape + [kind] + (["numeric"] if kind in ("integer", "double") else []) + ["default"]
+
+
+def as_table(sess, call, args):
+    """as.table(x, ...) (R 4.5.3, rill-tests/table/): a table is itself; a numeric vector is a table of one extent
+    under its names; an array keeps its dim and dimnames, an extent without names getting _labels'.  Anything else is
+    "cannot coerce to a table".  `...` is never evaluated.  Attributes other than these, other classes and complex
+    arrays are refused."""
+    x = _arg(args, "x")
+    from .dispatch import refuse_own_method
+    refuse_own_method(sess, "as.table", _classes(x))
+    if x is MISSING:
+        err = RError('argument "x" is missing, with no default', method_call(call, "as.table.default"))
+        err.frames = ("as.table", "as.table.default", "is.table")
+        raise err
+    attrs = getattr(x, "attrs", None) or {}
+    if has_table_class(x):
+        return x
+    if "dim" in attrs:
+        if not isinstance(x, RVector) or set(attrs) - {"dim", "dimnames"} or \
+                x.type not in ("logical", "integer", "double", "character"):
+            raise NotSupported("as.table() of this kind of array")
+        extents = attrs["dim"].data
+        given = attrs.get("dimnames")
+    else:
+        number = isinstance(x, RVector) and x.type in ("integer", "double")
+        if not number or factors.is_factor(x) or has_class(x, "Date") or has_class(x, "difftime"):
+            raise RError("cannot coerce to a table", call)
+        if set(attrs) - {"names"}:
+            raise NotSupported("as.table() of a vector with attributes other than names")
+        extents = [len(x.data)]
+        given = RList([attrs["names"]]) if "names" in attrs and x.data else None
+    parts = given.data if given is not None else [NULL] * len(extents)
+    with mem.reserve(sum(d for d, p in zip(extents, parts) if p is NULL), "character"):
+        dimnames = RList([_labels(d) if p is NULL else p for d, p in zip(extents, parts)],
+                         given.attrs if given is not None else None)
+    return RVector(x.type, x.data, {"dim": RVector("integer", list(extents)), "dimnames": dimnames,
+                                    "class": RVector("character", ["table"])})
+
+
+def is_table_(sess, call, args):
+    """is.table(x): whether x has the class "table"."""
+    return RVector("logical", [has_table_class(_arg(args, "x"))])
+
+
+ENTRIES = {"table": table, "prop.table": prop_table, "as.table": as_table, "is.table": is_table_}
 
 
 # ---------------------------------------------------------------- printing
 
-def is_table(v):
-    c = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+def has_table_class(v):
+    c = v.attrs.get("class") if getattr(v, "attrs", None) else None
     return c is not None and "table" in c.data
+
+
+def is_table(v):
+    return isinstance(v, RVector) and has_table_class(v)
 
 
 def _parts(v):
@@ -311,126 +433,169 @@ def _parts(v):
     return list(d.data), levels, names.data if names is not None else None
 
 
-def _cells(v, opts):
-    """The counts formatted together, as print() formats a vector, then an NA or NaN cell blanked to the common
-    width ("NA" and "NaN" count toward it); when every cell is NA or NaN, they are empty (R 4.5.3)."""
+def _cells(v, opts, na):
+    """(the counts formatted together, as print() formats a vector, an NA or NaN one as the text na; their common
+    width, which "NA" and "NaN" count toward, R 4.5.3).  Strings are unquoted, with no common width."""
+    if v.type == "character":
+        return [na if e is None else fmt.escape_string(e, None) for e in v.data], 0
     cells = fmt.format_elements(RVector(v.type, v.data), False, opts)
-    missing = [e is None or (v.type == "double" and e != e) for e in v.data]
-    if all(missing):
-        return [""] * len(cells)
     w = max(fmt.width(s) for s in cells)
-    return [" " * w if m else s for m, s in zip(missing, cells)]
+    return [na if e is None or e != e else s for e, s in zip(v.data, cells)], w
 
 
-def print_table(sess, v, opts, max_print=None, gap=1, left=False):
-    """print() of a table of one or two factors (R 4.5.3, rill-tests/table/): "< table of extent 0 >" for one
-    with no cells; one factor as a named vector of its counts under the factor's name (an empty line for ""); two
-    as a matrix of the counts formatted together, the row factor's name over its levels, which are indented by
-    two, and the column factor's name over the column heads.  An NA or NaN count prints blank.  left: the heads and
-    counts of a two-way table are justified left (print(right = FALSE))."""
+def _na_text(v, na):
+    """print(na.print =) as printed: "" by default; only a string is taken, unless the table has no NA to print."""
+    if na is None or not any(e is None or e != e for e in v.data):
+        return ""
+    if not (isinstance(na, RVector) and na.type == "character" and len(na.data) == 1 and na.data[0] is not None):
+        raise NotSupported("print(na.print =) other than a string")
+    return fmt.escape_string(na.data[0], None)
+
+
+def _blocks(widths, rw, gap, width):
+    """The columns of each block, (start, end): a single column always prints, even when its gap alone exceeds the
+    width; otherwise whole columns wrap into consecutive blocks narrower than the line, repeating the row labels."""
+    start = 0
+    while True:
+        end, used = start, rw
+        while end < len(widths):
+            need = widths[end] + gap
+            if end > start and used + need >= width:
+                break
+            used += need
+            end += 1
+        yield start, end
+        if end == len(widths):
+            return
+        start = end
+
+
+def _shown(s):
+    return "<NA>" if s is None else fmt.escape_string(s, "")
+
+
+def print_table(sess, v, opts, max_print=None, gap=1, right=None, na=None):
+    """print() of a table (R 4.5.3, rill-tests/table/): "< table of extent 0 >" for one with no cells; one factor as
+    a named vector of its counts under the factor's name (an empty line for ""); two as a matrix of the counts
+    formatted together, the row factor's name over its levels, which are indented by two, and the column factor's
+    name over the column heads (without factor names, the levels alone); three or more slice by slice, each under
+    ", , third factor = level", the counts of all the slices formatted together.  An NA or NaN count prints blank, or
+    as na (na.print), which widens the columns that have one (rill-tests/table/test_5.R tab5-na-print).
+    Strings are justified left, each column to its own width.  The heads and counts are justified right, or left
+    with print(right = FALSE) and for TRUE and FALSE unless right = TRUE."""
+    text = v.type == "character"
+    left = right is False or text or v.type == "logical" and right is None
     extents, levels, names = _parts(v)
-    if v.type not in ("logical", "integer", "double"):
+    if not text and v.type not in ("logical", "integer", "double"):
         raise NotSupported("printing a table of %s values" % v.type)
     write = sess.write_out
     if 0 in extents:
         write("< table of extent %s >\n" % " x ".join(str(x) for x in extents))
         return
-    if len(extents) > 2:
-        raise NotSupported("printing a table of more than two factors")
-    if len(extents) == 2 and names is None:
-        raise NotSupported("printing a two-way table without factor names")
+    if (len(extents) > 2 or text) and max_print is not None and len(v.data) > max_print:
+        raise NotSupported("printing this table beyond max.print")
+    if any(c < " " or "\x7f" <= c <= "\x9f" for x in (names or (), *levels[2:]) for s in x for c in s or ""):
+        # (R writes a heading's line breaks and tabs as they are)
+        raise NotSupported("printing a table whose headings have control characters")
     from .base import _print_need
-    view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) == 2
+    view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) > 1
                    else {"names": RVector("character", levels[0])})
+    slices = 1
+    na = _na_text(v, na)
     if len(extents) == 2:
         from .mat import print_need
         strings, extra = print_need(view, row_padding=False)
+    elif len(extents) > 2:
+        from .arrays import print_need
+        strings, extra = print_need(view)
+        for d in extents[2:]:
+            slices *= d
+        if names is not None:
+            extra += 2 * slices * sum(len(s) + 3 for s in names[2:])
     else:
         strings, extra = _print_need(view)
     # Reserve escaped factor names while computing the layout. Repeated heading/padding output is admitted
     # separately below, using the actual number of blocks, before any output is written.
-    head = sum(10 * len(s) + 1 for s in names) if names is not None else 0
+    head = sum(10 * len(s) + 1 for s in names[:2]) if names is not None else 0
     # (the gap's padding is written only for the cells and labels max lets through: count those, not every cell)
-    if len(extents) == 2:
-        nr, nc = extents
+    if len(extents) > 1:
+        nr, nc = extents[:2]
         if max_print is not None and max_print < nr * nc:
             nc = min(nc, max_print)
             nr = max(1, max_print // extents[1])
-        shown = nr * nc + nr + nc
+        shown = slices * (nr * nc + nr + nc)
     else:
         shown = 2 * (len(v.data) if max_print is None or len(v.data) <= max_print + 1 else max_print)
     with mem.reserve(0, "character", (strings + 2, "character"),
-                     extra_bytes=extra + 2 * head + 2 * max(0, gap - 1) * shown):
-        cells = _cells(v, opts)
+                     extra_bytes=extra + 2 * head + 2 * max(0, gap - 1) * shown + 2 * len(na) * len(v.data)):
+        cells, cw = _cells(v, opts, na)
         if len(extents) == 1:
             if names is not None:
-                write(fmt.escape_string(names[0], "") + "\n")
+                write(names[0] + "\n")
             limit = len(cells) if max_print is None or len(cells) <= max_print + 1 else max_print
             if limit:
                 fmt._print_named(cells[:limit], levels[0][:limit], write, opts, gap=gap,
-                                 value_width=max(fmt.width(s) for s in cells))
+                                 value_width=max(0 if all(e is None or e != e for e in v.data) else cw,
+                                                 max(fmt.width(s) for s in cells)))
             else:
                 write("\n")
             if limit < len(cells):
                 write(" [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n" % (len(cells) - limit))
             return
-        nr, nc = extents
+        nr, nc = extents[:2]
         shown_nr, shown_nc = nr, nc
         if max_print is not None and max_print < nr * nc:
             shown_nc = min(nc, max_print)
             shown_nr = max(1, max_print // nc)
-        cw = max(fmt.width(s) for s in cells)
-        rlab = ["<NA>" if s is None else fmt.escape_string(s, "") for s in levels[0]]
-        heads = ["<NA>" if s is None else fmt.escape_string(s, "") for s in levels[1]]
-        rows_name, cols_name = (fmt.escape_string(s, "") for s in names)
-        lw = max(fmt.width(s) for s in rlab)
-        rw = max(fmt.width(rows_name), lw + 2)
-        # (a column whose every count is NA or NaN is as wide as its head, its cells blank; the others take the
-        # common width, which "NA" and "NaN" count toward, R 4.5.3)
-        empty = [all(e is None or (v.type == "double" and e != e) for e in v.data[j * nr:(j + 1) * nr])
-                 for j in range(nc)]
-        widths = [fmt.width(h) if empty[j] else max(cw, fmt.width(h)) for j, h in enumerate(heads)]
+        rlab, heads = [_shown(s) for s in levels[0]], [_shown(s) for s in levels[1]]
+        lw = rw = max(fmt.width(s) for s in rlab)
+        if names is not None:
+            # (as wide as the row factor's name escaped, though it prints as it is, padded by its bytes: R 4.5.3,
+            # table("a\\b" = 1, c = 1), table("\u00e9" = 1, c = 1))
+            rw = max(fmt.width(fmt.escape_string(names[0], "")), lw + 2)
+            rows_name = names[0] + " " * max(0, rw - len(names[0].encode()))
         # (justified left, a count keeps the padding of the table's common width: " 0" under "10", R 4.5.3)
-        cells = ["" if empty[k // nr] else c.rjust(cw) if left else c for k, c in enumerate(cells)]
-        # A single column always prints, even when its gap alone exceeds width.
-        # Otherwise wrap whole columns into consecutive blocks, repeating labels.
-        start, blocks = 0, 0
-        while True:
-            end, used = start, rw
-            while end < shown_nc:
-                need = widths[end] + gap
-                if end > start and used + need >= opts.width:
-                    break
-                used += need
-                end += 1
-            blocks += 1
-            if end == shown_nc:
-                break
-            start = end
+        if left and not text:
+            cells = [c if e is None or e != e else c.rjust(cw) for c, e in zip(cells, v.data)]
+        size = nr * nc
         rows = nr if shown_nc == 0 else shown_nr
+
+        def widths(at):
+            # (a column of NA and NaN alone is as wide as its head or their text; the others take the common width
+            # too, R 4.5.3; a column of strings takes its own)
+            out = []
+            for j in range(shown_nc):
+                col = range(at + j * nr, at + (j + 1) * nr)
+                w = max(fmt.width(cells[i]) for i in col)
+                if not text and not all(v.data[i] is None or v.data[i] != v.data[i] for i in col):
+                    w = max(w, cw)
+                out.append(max(w, fmt.width(heads[j])))
+            return out
         # rw is the actual padding width, not the escaped-length upper bound of the row factor's name.
         # The base reservation already holds cell/level layout; this covers every repeated factor heading
         # and row prefix, with output buffered twice. No per-block list is allocated by the sizing pass.
+        blocks = sum(1 for k in range(slices) for _ in _blocks(widths(k * size), rw, gap, opts.width))
         with mem.reserve(0, "character", extra_bytes=2 * blocks * ((rows + 2) * rw + head)):
-            start = 0
-            while True:
-                end, used = start, rw
-                while end < shown_nc:
-                    need = widths[end] + gap
-                    if end > start and used + need >= opts.width:
-                        break
-                    used += need
-                    end += 1
-                write(" " * rw + cols_name + "\n")
-                write(fmt._pad(rows_name, rw, True)
-                      + "".join(" " * gap + fmt._pad(heads[j], widths[j], left) for j in range(start, end)) + "\n")
-                for i in range(rows):
-                    write(fmt._pad(fmt._pad(rlab[i], lw, True), rw, False)
-                          + "".join(" " * gap + fmt._pad(cells[j * nr + i], widths[j], left)
-                                    for j in range(start, end)) + "\n")
-                if end == shown_nc:
-                    break
-                start = end
+            for k in range(slices):
+                if len(extents) > 2:
+                    heading, rest = [], k
+                    for q in range(2, len(extents)):
+                        rest, i = divmod(rest, extents[q])
+                        label = "NA" if levels[q][i] is None else levels[q][i]
+                        heading.append(label if names is None else names[q] + " = " + label)
+                    write(", , " + ", ".join(heading) + "\n\n")
+                w = widths(k * size)
+                for start, end in _blocks(w, rw, gap, opts.width):
+                    if names is not None:
+                        write(" " * rw + names[1] + "\n")
+                    write((" " * rw if names is None else rows_name)
+                          + "".join(" " * gap + fmt._pad(heads[j], w[j], left) for j in range(start, end)) + "\n")
+                    for i in range(rows):
+                        write(fmt._pad(fmt._pad(rlab[i], lw, True), rw, False)
+                              + "".join(" " * gap + fmt._pad(cells[k * size + j * nr + i], w[j], left)
+                                        for j in range(start, end)) + "\n")
+                if len(extents) > 2:
+                    write("\n")
             omitted = []
             for count, label in ((nr - shown_nr, "row"), (nc - shown_nc, "column")):
                 if count:

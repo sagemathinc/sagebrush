@@ -14,12 +14,12 @@ What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a
   coercion warning), "the dims contain negative values", "dims [product p] do not match the length of object
   [n]"; x's names and dimnames are dropped.
 - print(): one extent prints as the vector it is, under its dimnames' names; three or more print slice by slice,
-  each ", , k" (the later extents' names, or their indices, the first fastest) and a blank line, then the slice as
-  a matrix, then a blank line.
-- Built-in functions that haven't been checked on such an array refuse it (base.ARRAY_BUILTINS, eval._apply),
+  each ", , k" (the later extents' names, or their indices, the first fastest; "name = k" where the dimnames have
+  names) and a blank line, then the slice as a matrix, then a blank line.
+- Built-in functions that haven't been checked on such an array refuse it (base.ARRAY_BUILTINS, check_builtin),
   never a result that drops what R keeps.
 
-Refused: a list or factor data, named dimnames (their headers), an extent of 0 past the second (R prints a summary
+Refused: a list or factor data, an extent of 0 past the second (R prints a summary
 line), and printing past the second dimension of more than 100000 values.
 
 array()'s length is the product of its extents as a double, an NA counting as -2^31 (_length_of); its dim strings
@@ -30,9 +30,23 @@ import itertools
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, RList, RVector, Sym
 
 MAX_PRINT = 100000
+
+
+def check_builtin(sess, f, e, v):
+    """An array of one dimension or of three and more reaches only the builtins whose results on one have been
+    checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim.
+    True for one dimension with dimnames, which group.one_extent_call() decides."""
+    from .base import ARRAY_BUILTINS
+    name = e.fn.name if isinstance(e.fn, Sym) else None
+    # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
+    if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
+        if len(v.attrs["dim"].data) == 1 and "dimnames" in v.attrs:
+            return True
+        raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
+    return False
 
 
 def _extent_values(v, what):
@@ -84,8 +98,9 @@ def _dimnames(dn, dims, call):
         return None
     if not isinstance(dn, RList):
         raise RError("'dimnames' must be a list", call)
-    if dn.attrs and "names" in dn.attrs:
-        raise NotSupported("array(dimnames =) with names")
+    titles = dn.attrs.get("names") if dn.attrs else None
+    if titles is not None and None in titles.data:
+        raise NotSupported("array(dimnames =) with an NA name")
     if len(dn.data) > len(dims):
         raise NotSupported("array(dimnames =) longer than dim")
     entries = []
@@ -107,7 +122,8 @@ def _dimnames(dn, dims, call):
     # list(NULL, NULL); only an empty list() gives none)
     if not entries or not dn.data:
         return None
-    return RList(entries)
+    return RList(entries, None if titles is None else
+                 {"names": RVector("character", list(titles.data) + [""] * (len(dims) - len(dn.data)))})
 
 
 _XLEN_MAX = 2.0 ** 52  # (R's longest vector)
@@ -212,13 +228,18 @@ def print_array(v, write, opts, quote=True):
     from .mat import print_matrix
     dims = v.attrs["dim"].data
     dn = v.attrs.get("dimnames")
-    if dn is not None and dn.attrs and "names" in dn.attrs:
-        if len(dims) != 1 or dn.attrs["names"].data[0] is None:
+    titles = dn.attrs.get("names") if dn is not None and dn.attrs else None
+    if titles is not None:
+        from .mat import has_control
+        if any(s is None or has_control(s) for s in titles.data) or len(dims) != 1 and any(d == 0 for d in dims):
+            # (R writes a title's line breaks and tabs as they are)
             return None
-        if v.data and dn.data[0] is not NULL:
-            # (one extent's dimnames' own name, on a line above: tapply(x, list(k = g), sum), R 4.5.3)
-            write(dn.attrs["names"].data[0] + "\n")
+        if len(dims) > 2 and dn.data[0] is NULL and dn.data[1] is NULL:
+            return None
     if len(dims) == 1:
+        if titles is not None and v.data and dn.data[0] is not NULL:
+            # (one extent's dimnames' own name, on a line above: tapply(x, list(k = g), sum), R 4.5.3)
+            write(titles.data[0] + "\n")
         attrs = None
         if dn is not None and dn.data[0] is not NULL:
             attrs = {"names": dn.data[0]}
@@ -235,12 +256,15 @@ def print_array(v, write, opts, quote=True):
     def label(k, i):
         # (each heading's parts made as its slice prints: nothing proportional to the slices is built first)
         if slice_names[k] is NULL:
-            return str(i + 1)
-        e = slice_names[k].data[i]
-        return "NA" if e is None else e
+            s = str(i + 1)
+        else:
+            e = slice_names[k].data[i]
+            s = "NA" if e is None else e
+        return s if titles is None or slice_names[k] is NULL else titles.data[k + 2] + " = " + s
     rows_cols = None
     if dn is not None and (dn.data[0] is not NULL or dn.data[1] is not NULL):
-        rows_cols = RList([dn.data[0], dn.data[1]])
+        rows_cols = RList([dn.data[0], dn.data[1]],
+                          None if titles is None else {"names": RVector("character", titles.data[:2])})
     index = [0] * len(later)
     for s in range(len(v.data) // size if size else _count(later)):
         lab = ", ".join(label(k, index[k]) for k in range(len(later)))
@@ -361,6 +385,7 @@ def print_need(v):
     from .base import ESCAPE_BOUND, _print_need
     dims = v.attrs["dim"].data
     dn = v.attrs.get("dimnames")
+    titles = dn.attrs.get("names") if dn is not None and dn.attrs else None
     if len(dims) == 1:
         names = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
         return _print_need(RVector(v.type, v.data, {"names": names} if names is not None else None))
@@ -368,7 +393,8 @@ def print_need(v):
     size = nr * nc
     rows_cols = None
     if dn is not None and (dn.data[0] is not NULL or dn.data[1] is not NULL):
-        rows_cols = RList([dn.data[0], dn.data[1]])
+        rows_cols = RList([dn.data[0], dn.data[1]],
+                          None if titles is None else {"names": RVector("character", titles.data[:2])})
     if any(d == 0 for d in dims[2:]):
         # (no slice: its heading; _print_no_slices reserves its labels and lines, with the width it wraps at)
         return 0, 2 * (len(dims) * 22 + 24)
@@ -382,7 +408,7 @@ def print_need(v):
                 b = 4 if e is None else ESCAPE_BOUND * len(e)
                 if b > widest:
                     widest = b
-        heading += 2 + widest
+        heading += 2 + widest + (3 + len(titles.data[k + 2] or "") if titles is not None else 0)
     # (the whole printout is held, every slice's lines and heading: the sum over the slices, read in place)
     strings = extra = 0
     for s in range(_count(dims[2:])):
