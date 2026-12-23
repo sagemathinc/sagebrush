@@ -1359,6 +1359,10 @@ def _products(u, v, outer=False):
     P = (sa.vector(u.base_ring(), [0]) + sa.vector(v.base_ring(), [0])).base_ring()
     a, b = [P(x) for x in u], [P(x) for x in v]
     if outer:
+        from _sage_matrix import _poly_base
+        if a and b and _poly_base(P):
+            # (over polynomials a matrix is made from its rows)
+            return sa.matrix([[x * y for y in b] for x in a])
         return sa.matrix(P, len(a), len(b), [x * y for x in a for y in b])
     return sa.vector(P, [x * y for x, y in zip(a, b)])
 
