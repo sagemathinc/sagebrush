@@ -513,12 +513,13 @@ class Session:
     eval_used = False       # (whether an eval() has run: _in_eval)
 
     def __init__(self, write_out, write_err):
-        from . import base
+        from . import args, base
         self.globals = {}
         self.builtins = base.BUILTINS
         self.values = base.VALUES
         self.preflight = base.PREFLIGHT
         self.formals = base.FORMALS
+        self.closure_formals = args.Closure
         # (packages.py: the packages library() attached, newest first; the loaded ones' exports; their S3 methods)
         self.attached = []
         self.namespaces = {}
@@ -738,8 +739,8 @@ class Session:
                 try:
                     if mode == "eval":
                         e = expr
-                        if isinstance(e, (RVector, RList, RClosure, RBuiltin, REnv)) or e is NULL:
-                            val, self.visible, mode = e, True, "return"
+                        if isinstance(e, Lang):
+                            mode, expr, val = self._enter(e, konts, False)
                         elif isinstance(e, Sym):
                             val = self._lookup(e.name)
                             if val is MISSING:
@@ -748,6 +749,8 @@ class Session:
                                 expr = val
                             else:
                                 self.visible, mode = True, "return"
+                        elif isinstance(e, (RVector, RList, RClosure, RBuiltin, REnv)) or e is NULL:
+                            val, self.visible, mode = e, True, "return"
                         elif isinstance(e, _Promise):
                             if e.value is not UNFORCED:
                                 val, self.visible, mode = e.value, True, "return"
@@ -788,8 +791,6 @@ class Session:
                                 # (as the statements of { }, whatever { is bound to)
                                 konts.append(("brace", Lang(sym("{"), [(None, x) for x in expr.data]), 1))
                                 expr = expr.data[0]
-                        elif isinstance(e, Lang):
-                            mode, expr, val = self._enter(e, konts, False)
                         elif isinstance(e, _Entry):
                             mode, expr, val = e.enter(self, konts)
                         elif e is MISSING:
@@ -828,6 +829,11 @@ class Session:
                         continue
                     elif kind == "closure":
                         _, frame, caller = k
+                        if not frame.exits:
+                            # (as _next_exit ends)
+                            self.frame, mode = caller, "return"
+                            self.depth -= 1
+                            continue
                         exits, frame.exits = _Exits(frame.exits), []
                         mode, expr, val = self._next_exit(frame, caller, val, self.visible, exits, None, konts)
                         continue
@@ -1256,10 +1262,13 @@ class Session:
         return dots[index - 1][1]
 
     def _expand_dots(self, args, builtin=False):
-        from .mem import reserve
-        occurrences = sum(isinstance(arg, Sym) and arg.name == "..." for _, arg in args)
+        occurrences = 0
+        for _, arg in args:
+            if isinstance(arg, Sym) and arg.name == "...":
+                occurrences += 1
         if not occurrences:
             return args
+        from .mem import reserve
         dots = self._dots(self.frame)
         if dots is None:
             raise RError("'...' used in an incorrect context")
@@ -1759,6 +1768,7 @@ class Session:
         if name in ("with", "within", "transform", "subset") and self.frame is not None:
             raise NotSupported("%s() called inside a user closure" % name)
         written = e
+        f = self.function(name, e)
         args = self._expand_dots(e.args, builtin=name not in SUBSCRIPTS)
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN";
@@ -1771,7 +1781,6 @@ class Session:
                 e = _AliasCall(name, args, name, written)
             else:
                 e = ShownCall(e.fn, args, e.shown if isinstance(e, ShownCall) and e.shown is not None else written)
-        f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
                 raise NotSupported("$ with these arguments")
@@ -1924,9 +1933,8 @@ class Session:
 
     def _r_closure(self, fn):
         """Whether builtin fn is a closure in R (its arguments run in its own context), not a primitive."""
-        from .args import Closure
         return (fn in CLOSURES_WITHOUT_CLOSURE_MATCHING or
-                isinstance(self.formals.get(fn), Closure) and fn not in PRIMITIVES_WITH_CLOSURE_MATCHING)
+                isinstance(self.formals.get(fn), self.closure_formals) and fn not in PRIMITIVES_WITH_CLOSURE_MATCHING)
 
     def _jump_kind(self, frame):
         _, e, _, _, i, _, order = frame
@@ -2008,7 +2016,12 @@ class Session:
             v = apply_method(self, name, e, args)
             if v is not None:
                 return v
+        # (plain: whether every argument is a vector without attributes, which none of the checks below is about)
+        plain = True
         for _, v in args:
+            if type(v) is RVector and not v.attrs:
+                continue
+            plain = False
             if getattr(v, "attrs", None) and user_marked(v):
                 from .s3 import checked
                 args = checked(self, f, name, args, e)
@@ -2023,7 +2036,7 @@ class Session:
                 if v is not None:
                     return v
                 break
-        if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
+        if not plain and len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
             if name in _ARRAY_OPS:
                 if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
                         any(_is_plain_array(v) and v.type == "complex" for _, v in args):
@@ -2034,7 +2047,7 @@ class Session:
                 # (max() and min() of a Date and an array give the day numbers, not a Date; refused.  A Date given
                 # as na.rm is its control, not a value: max(d == d, na.rm = as.Date(1)) is 1)
                 raise NotSupported("%s() of a Date and an array" % name)
-        for _, v in args:
+        for _, v in () if plain else args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
                 if name != "print":
@@ -2092,7 +2105,7 @@ class Session:
             self.applying = applying
             if body:
                 self._bodies.pop()
-            method = _method_of(e)
+            method = _method_of(e) if len(self.warnings) > before else None
             if method is not None:
                 # (a method's warnings name the method: "In mean.default("a") :")
                 self.warnings[before:] = [(method_call(e, method) if c is e else c, m) for c, m in self.warnings[before:]]
@@ -2150,7 +2163,7 @@ def _dot_index(name):
 def _condition(v, call):
     if v is NULL or isinstance(v, (RVector, RList)) and len(v) == 0:
         raise RError("argument is of length zero", call)
-    if (isinstance(v, (RVector, RList)) and len(v) > 1) or (isinstance(v, Lang) and v.args):
+    if (isinstance(v, (RVector, RList, RExpr)) and len(v) > 1) or (isinstance(v, Lang) and v.args):
         raise RError("the condition has length > 1", call)
     if isinstance(v, RVector):
         value = v.data[0]

@@ -98,6 +98,9 @@ def index_list(x, i, call):
 def double_bracket(sess, call, args):
     """x[[i]] (and x[[i, exact = FALSE]]): one element, by a single position or name, of a list or an atomic
     vector; R 4.5.3's errors and NULLs (rill-tests/list/)."""
+    if sum(name != "exact" for name, _ in args) < 2 and not (args and "class" in (getattr(args[0][1], "attrs", None) or ())):
+        # (`[[` called by its name with no subscript, not even an empty one, R 4.5.3)
+        raise RError("no index specified", call)
     if isinstance(args[0][1], (RClosure, RBuiltin)):
         if len(args) > 1 and sum(name != "exact" for name, _ in args) != 2:
             raise NotSupported("[[ of a function with these arguments")
@@ -119,7 +122,7 @@ def double_bracket(sess, call, args):
         if is_df(rest[0]):
             from .dfops import frame_element
             return frame_element(rest[0], rest[1], double_bracket_df(rest[0], rest[2], call))
-    if rest[1:] in ([], [MISSING]) and "class" not in (getattr(rest[0], "attrs", None) or ()) and not isinstance(rest[0], REnv):
+    if rest[1:] == [MISSING] and "class" not in (getattr(rest[0], "attrs", None) or ()) and not isinstance(rest[0], REnv):
         raise RError("missing subscript", call)
     if len(rest) != 2 or rest[1] is MISSING:
         raise NotSupported("[[ with %s" % ("no subscript" if len(rest) < 2 else "several dimensions"))

@@ -101,6 +101,96 @@
    "status": 1,
    "stderr": "Error in f[[]] : object of type 'closure' is not subsettable\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-eval",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-eval-loop",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-eval-outside",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-eval-made",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f -> eval -> eval -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-exit",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-default",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-delayed",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-argument",
+   "status": 1,
+   "stderr": "Error in g(sum(1)) : argument \"sum\" is missing, with no default\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-missing-function-made",
+   "status": 1,
+   "stderr": "Error in g() : argument \"sum\" is missing, with no default\nCalls: f -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-no-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"no index specified\"\n[1] \"missing subscript\"\n[1] \"object of type 'builtin' is not subsettable\"\n"
+  },
+  {
+   "id": "lang-empty-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n[1] 4\n[1] 1\n[[1]]\n`[`\n\n[[2]]\nx\n\n[[3]]\n\n\n[1] FALSE\nx[]\nx[]\nx[[]] <- 1\n"
+  },
+  {
+   "id": "lang-empty-argument-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "lang-empty-argument-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 0 0 0\n  a b\n1 1 3\n2 2 4\n  a b\n1 0 0\n2 0 0\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] a b\nLevels: a b\n"
+  },
+  {
+   "id": "lang-if-expression-long",
+   "status": 1,
+   "stderr": "Error in if (expression(a, b, 3)) 1 : the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "lang-dots-of-no-function",
+   "status": 1,
+   "stderr": "Error in f(1, ...) : could not find function \"f\"\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/lang/test_8.R",

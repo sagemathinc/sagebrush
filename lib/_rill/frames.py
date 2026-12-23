@@ -733,7 +733,7 @@ def index_df(df, args, call):
             raise NotSupported("[ on a data frame with a named argument other than drop")
         else:
             pos.append(v)
-    if not pos and drop is None:
+    if pos in ([], [MISSING]) and drop is None:
         # (d[] is d itself, R 4.5.3, #3107)
         return df
     if len(pos) not in (1, 2):

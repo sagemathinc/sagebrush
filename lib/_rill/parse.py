@@ -476,7 +476,8 @@ class Parser:
                 raise Incomplete()
             if t.is_op(close):
                 self.take()
-                if out and not filled:
+                if not filled and (out or close != ")"):
+                    # (x[] and x[[]] too have an empty argument: length(quote(x[])) is 3, R 4.5.3)
                     out.append((None, MISSING))
                 return out
             if t.is_op(","):

@@ -56,3 +56,52 @@ f()
 #-- lang-function-no-subscript
 f <- function() 1
 f[[]]
+#-- lang-missing-function-eval
+f <- function(sum) { for (i in 1) 1; eval(quote(sum(1))) }
+f()
+#-- lang-missing-function-eval-loop
+f <- function(sum) { eval(quote(for (i in 1) sum(1))) }
+f()
+#-- lang-missing-function-eval-outside
+f <- function(sum) { for (i in 1) 1; environment() }
+e <- f()
+eval(quote(sum(1)), e)
+#-- lang-missing-function-eval-made
+f <- function(sum) { for (i in 1) 1; eval(quote({ g <- function() sum(1); g() })) }
+f()
+#-- lang-missing-function-exit
+f <- function(sum) { on.exit(sum(1)); for (i in 1) 1 }
+f()
+#-- lang-missing-function-default
+f <- function(sum, y = sum(1)) { for (i in 1) 1; y }
+f()
+#-- lang-missing-function-delayed
+f <- function(sum) { for (i in 1) 1; delayedAssign("z", sum(1)); z }
+f()
+#-- lang-missing-function-argument
+f <- function(sum) { for (i in 1) 1; g <- function(x) x; g(sum(1)) }
+f()
+#-- lang-missing-function-made
+f <- function(sum) { for (i in 1) 1; g <- function() sum(1); g() }
+f()
+#-- lang-no-index
+k <- function(expr) tryCatch(expr, error = function(e) conditionMessage(e))
+k(`[[`(sum)); k(`[[`(function() 1)); k(`[[`(list(1))); k(`[[`(1:3)); k(`[[`()); k(`[[`(NULL)); k(`[[`(quote(a)))
+k(`[[`(1:3, exact = TRUE)); k(do.call("[[", list(sum))); k(list(1)[[]]); k(sum[[]])
+#-- lang-empty-argument
+length(quote(x[])); length(quote(x[[]])); length(quote(x[1, ])); length(quote(f()))
+as.list(quote(x[]))
+identical(quote(x[]), quote(`[`(x)))
+quote(x[]); quote(`[`(x)); quote(x[[]] <- 1)
+#-- lang-empty-argument-method
+`[` <- function(x, ...) nargs()
+x <- 1
+x[]; x[, ]; x[1, ]
+#-- lang-empty-argument-values
+x <- 1:3; x[]; x[] <- 0L; x
+d <- data.frame(a = 1:2, b = 3:4); d[]; d[] <- 0; d
+m <- matrix(1:4, 2); m[]; x <- factor(c("a", "b")); x[]
+#-- lang-if-expression-long
+if (expression(a, b, 3)) 1
+#-- lang-dots-of-no-function
+f(1, ...)

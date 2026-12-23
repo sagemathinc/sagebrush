@@ -39,27 +39,58 @@ def _needs_context(loop):
 
 def names_caller(sess, name):
     """Whether the error of calling a missing argument of this name is under the call of the function running, not under
-    the call itself: for a primitive's name but a replacement's, where the running function, or one it was made in, has
-    a loop's word anywhere in its body (R 4.5.3: all 488 names Rill has compared, rill-tests/syntax-shadow/test_1.R
-    missing-*, rill-tests/lang/test_8.R lang-missing-function-loop)."""
+    the call itself: for a primitive's name but a replacement's, in the running function's own text, where that
+    function, or one whose text it is made in, has a loop's word anywhere in its body (R 4.5.3: all 488 names Rill has
+    compared, rill-tests/syntax-shadow/test_1.R missing-*, rill-tests/lang/test_8.R lang-missing-function-*)."""
     from .callfns import _type
-    if name not in sess.builtins or name.endswith("<-") or _type(sess, name) == "closure":
+    if name not in sess.builtins or name.endswith("<-") or _type(sess, name) == "closure" or not _own_text(sess):
         return False
-    frame = sess.frame
+    frame, inner = sess.frame, None
     while frame is not None:
         closure = getattr(frame, "closure", None)
-        stack = [closure.definition.args[1][1]] if closure is not None else []
-        while stack:
-            e = stack.pop()
-            if isinstance(e, (LazyArg, _Promise)):
-                e = e.expr
-            if isinstance(e, Lang):
-                if isinstance(e.fn, Sym) and e.fn.name in ("for", "while", "repeat"):
-                    return True
-                stack.append(e.fn)
-                stack.extend(a for _, a in e.args)
+        if closure is not None:
+            looped, within = _loops(closure.definition.args[1][1], inner)
+            if inner is not None and not within:
+                return False
+            if looped:
+                return True
+            inner = closure.definition
         frame = getattr(frame, "parent", None)
     return False
+
+
+def _own_text(sess):
+    """Whether what is evaluated is the text of the function running, an argument it gives another included: not an
+    eval()'s expression, an exit expression, a default argument's or a delayedAssign()'s (lang-missing-function-eval,
+    -exit, -default, -delayed)."""
+    frame = sess.frame
+    for k in _outward(sess, len(sess.stacks[-1])):
+        if k[0] in ("closure", "closure_exit") and k[1] is frame:
+            return k[0] == "closure"
+        if k[0] == "eval_exit" or k[0] == "environment" and k[5] is not None:
+            return False
+        if k[0] == "promise" and k[1].env is frame and frame is not None and \
+                any(v is k[1] for v in frame.bindings.values()):
+            return False
+    return False
+
+
+def _loops(body, inner):
+    """Whether body has a loop's word anywhere, and whether the function definition inner is in it unquoted."""
+    looped = within = False
+    stack = [(body, True)]
+    while stack:
+        e, code = stack.pop()
+        if isinstance(e, (LazyArg, _Promise)):
+            e = e.expr
+        if isinstance(e, Lang):
+            name = e.fn.name if isinstance(e.fn, Sym) else None
+            looped = looped or name in ("for", "while", "repeat")
+            within = within or e is inner and code
+            code = code and name not in ("quote", "evalq", "expression", "bquote", "substitute")
+            stack.append((e.fn, code))
+            stack.extend((a, code) for _, a in e.args)
+    return looped, within
 
 
 # (the small host frames a deeply nested evaluate() needs left, to begin: CPython has 1,000; the compiled engine runs on
