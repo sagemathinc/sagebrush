@@ -151,6 +151,8 @@ const STARTS: Record<string, string[]> = {
   rill: ["--rill", "-c", "1"],
   // (Sprig's start, last: design/sprig-mvp.md §6.1)
   sprig: ["--sprig", "-c", "1"],
+  // (no mode's start: finite fields, which modes import at their first use, are kept compiled ahead too)
+  ff: ["-c", "import _sage_ff"],
 };
 // (the library modules recorded without their docstrings, by path prefix: front ends whose functions' __doc__
 // nothing reads, each opting in apart; shared modules keep theirs, as the docs index reads them; src/compile.ts)

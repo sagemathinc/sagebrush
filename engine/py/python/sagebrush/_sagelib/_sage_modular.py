@@ -9,6 +9,7 @@ polynomials are exact and proven (the engine checks a coefficient bound).
 import re as _re
 from _sagebrush_lib import mf as _mf, ap as _ap
 from _sagebrush_lib._engine import call as _call
+from _sage_poly import _poly_repr
 
 
 def _gcd(a, b):
@@ -44,43 +45,6 @@ def _phi(n):
 
 
 # ------------------------------------------------------------------ printing
-
-def _poly_repr(coeffs, name, atomic=True):
-    """A polynomial with coefficients coeffs (constant first), as Sage prints
-    it (Polynomial._repr): highest degree first, unit coefficients dropped,
-    non-atomic coefficients with several terms in parentheses."""
-    s = " "
-    m = len(coeffs)
-    for n in range(m - 1, -1, -1):
-        c = coeffs[n]
-        if c == 0 or (isinstance(c, str) and c == "0"):
-            continue
-        if s != " ":
-            s += " + "
-        x = y = c if isinstance(c, str) else repr(c)
-        if y.startswith("-"):
-            y = y[1:]
-        if not atomic and n > 0 and ("+" in y or "-" in y):
-            x = "(%s)" % x
-        if n > 1:
-            v = "*%s^%s" % (name, n)
-        elif n == 1:
-            v = "*%s" % name
-        else:
-            v = ""
-        s += x + v
-    s = s.replace(" + -", " - ")
-    s = _re.sub(r" 1\*", " ", s)
-    s = _re.sub(r" -1\*", " -", s)
-    if s == " ":
-        return "0"
-    s = s[1:]
-    if s.startswith("1*"):
-        s = s[2:]
-    elif s.startswith("-1*"):
-        s = "-" + s[3:]
-    return s
-
 
 def _cyclotomic(m):
     """The coefficients of the m-th cyclotomic polynomial (constant first)."""
@@ -4719,7 +4683,7 @@ class EllipticCurve_rational_field:
         if _is_RR(R):
             # (the curves over RR: a module of their own, loaded on first use)
             import _sage_ec_rr
-            return _sage_ec_rr.EllipticCurve_real_field(self._a)
+            return _sage_ec_rr.elliptic_curve(self._a)
         import _sage_ec_ff
         if type(R).__name__ == "FiniteField_ext":
             return EllipticCurve(R, self.a_invariants())
