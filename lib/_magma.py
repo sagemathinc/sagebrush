@@ -2425,6 +2425,8 @@ def _remember(s):
     for y in (s.items if isinstance(s, MSet) else s):
         if y is _UNDEF:
             continue
+        if isinstance(s, MSeq) and s.sample is None:
+            s.sample = y  # (a sequence made from a hole on: S := []; S[3] := [1])
         if isinstance(y, (_NFElt, MReal, _sp.Polynomial, _MFFPoly, _smat.Matrix, _MResElt) + _FFLIN) or _is_ff(y):
             s._wit = y
         return
@@ -5444,6 +5446,11 @@ def _eq(a, b, pos=None, op="eq"):
         U = _common_algebra(a, b)
         if U is not None:
             return _matalg().equal(ka, a, b, U)
+        u, v = _fixed_universe(a), _fixed_universe(b)
+        if (u is not v or u is None) and len(a) and len(b) if not isinstance(a, MRange) and not isinstance(b, MRange) else u is not v:
+            r = _more().equal(ka, a, b, op, pos)
+            if r is not None:
+                return r
     if ka == "seq":
         if isinstance(a, MRange) and isinstance(b, MRange):
             return a == b  # (never walked, and of any length)

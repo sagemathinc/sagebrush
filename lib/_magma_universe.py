@@ -20,15 +20,12 @@ class NoUniverse(Exception):
 
 
 # The parents whose elements all go into the one named first (the characteristic, the modulus and the number field's
-# identity compared too: _wider)
-_TAKES = {"Q": ("Z",), "R": ("Z", "Q"), "ZX": ("Z",), "QX": ("Z", "Q", "ZX"), "NF": ("Z", "Q"), "FF": ("Z",),
-          "Res": ("Z",), "Fun": ("Z", "Q", "ZX", "QX")}
+# identity compared too, and the function fields': _wider); any other two of these kinds have no universe
+_TAKES = {"Q": ("Z",), "R": ("Z", "Q"), "ZX": ("Z",), "QX": ("Z", "Q", "ZX"), "NF": ("Z", "Q"), "FF": ("Z",), "Res": ("Z",)}
 # kinds that meet no other: strings, booleans, categories, collections and structures (of one category)
 _ALONE = ("Str", "Bool", "Cat", "tup", "seq", "set", "struct")
-# pairs Magma has no universe for (the others are not modelled: such a collection is left as it was)
-_APART = {("Q", "ZX"), ("Q", "FF"), ("R", "FF"), ("R", "NF"), ("ZX", "FF"), ("QX", "FF"), ("NF", "FF"),
-          ("Q", "Res"), ("R", "Res"), ("R", "Fun"), ("FF", "Fun"), ("FF", "FF"), ("NF", "NF"), ("Fun", "Fun"),
-          ("Res", "Res")}
+# pairs that meet in a ring Sagebrush doesn't make, polynomials over a real field: such a collection is left as it was
+_REAL_POLY = {("R", "ZX"), ("R", "QX"), ("ZX", "R"), ("QX", "R")}
 
 
 def token(x):
@@ -68,11 +65,21 @@ def _wider(t, u):
     if a == b == "R":
         return 1 if t[1] <= u[1] else -1  # (reals meet at the lower precision)
     for p, q, r in ((t, u, 1), (u, t, -1)):
-        if q[0] in _TAKES.get(p[0], ()) and not (p[0] == "Fun" and (p[1]._char and q[0] != "Z" or p[1]._ground is _ZZ and q[0] != "Z")):
+        if q[0] in _TAKES.get(p[0], ()) or p[0] == "Fun" and _fun_takes(p[1], q):
             return r
-        if p[0] == q[0] == "Fun" and p[1]._ground is _QQ and q[1]._ground is _ZZ:
-            return r
-    return 0 if (a, b) in _APART or (b, a) in _APART else None
+    return None if (a, b) in _REAL_POLY else 0
+
+
+def _fun_takes(F, q):
+    """Whether the elements of the parent q go into the rational function field F: numbers, polynomials over its ground
+    ring, the ground field's elements, a function field over the integers."""
+    if q[0] == "Fun":
+        if F._char and q[1]._ground is _ZZ:
+            raise MagmaError("elements of function fields over the integers and over a finite field in one collection are not supported yet")
+        return F._ground is _QQ and q[1]._ground is _ZZ
+    if F._char:
+        return q[0] == "Z" or q[0] == "FF" and q[1] is F._ground.K
+    return q[0] in ("Z", "Q") or q[0] == ("QX" if F._ground is _QQ else "ZX")
 
 
 def fun_into(F, x):
@@ -335,6 +342,8 @@ def psig(x):
         return (t, u) if len(x) and x.universe is None and (u is _ZZ or u is _QQ) else None
     if isinstance(x, (_sp.Polynomial, _NFElt)) or _is_ff(x):
         return (t, id(x.parent()))
+    if t is _MResElt:
+        return (t, x.R.m)
     return (t, id(x.F)) if t is _MFunRatElt else t
 
 
@@ -458,6 +467,42 @@ def _in_universe_of(t, w, declared):
 def over(t, w, a, b):
     """The result t of a set operation on a and b, whose elements were put into the universe of w."""
     return _in_universe_of(t, w, [u for u in (a.universe, b.universe) if not isinstance(u, _COLLECTIONS)])
+
+
+_APART = {"seq": "Incompatible sequences", "set": "Arguments 1 and 2 have incompatible universal sets",
+          "mset": "Arguments 1 and 2 have incompatible universes"}
+
+
+def equal(kind, a, b, op, pos):
+    """a eq b, two sequences, sets or multisets, in the universe theirs meet in: {6} eq {GF(5)!1}, {F!1} eq {1}; Magma's
+    error when there is none.  None when they are of one universe already, or one's is not modelled."""
+    ws = [witness(s) for s in (a, b)]
+    if any(w is None or token(w) is None for w in ws) or _is_ff(ws[0]) and _is_ff(ws[1]) or one_parent(ws):
+        return None
+    try:
+        unify(ws)
+        if size(a) != size(b):
+            return False  # (the lengths first, as Magma has it: {1, 6} eq {GF(5)!1} is false)
+        xs, ys = (s.items if isinstance(s, MSet) else list(s) for s in (a, b))
+        old = xs + ys + ws
+        new = unify(old)
+    except NoUniverse:
+        raise MagmaError(_APART[kind], "'%s'" % op, True, pos)
+    if new is old and not one_parent(old):
+        return None
+    xs, ys = new[:len(xs)], new[len(xs):len(xs) + len(ys)]
+    if kind == "seq":
+        return all(_m._cmpeq(x, y) for x, y in zip(xs, ys))
+    return _counts(a, xs) == _counts(b, ys)
+
+
+def _counts(s, items):
+    """The keys of the set or multiset s's items, converted to those given, with how often each is there."""
+    out = {}
+    for x, y in zip(s.items, items):
+        k = _m._key(y)
+        out[k] = out.get(k, 0) + s.keys[s._item_key(x)][1] if s.kind == "multi" else 1
+    return out
 
 
 def meet(x, y):
@@ -668,7 +713,7 @@ def universe_of(x, s):
     """The universe of the collection s, x one of its elements, where x's parent says it; else None."""
     if one_parent([x]) and one_parent(s):
         # (the elements are of one universe since the collection was made: _unified)
-        if isinstance(x, (MReal, _MResElt, _MFunRatElt, _NFElt)) or isinstance(x, _sp.Polynomial) and isinstance(x.parent(), _MPolyRingZQ):
+        if isinstance(x, (MReal, _MResElt, _MFunRatElt, _NFElt)) or _is_ff(x) or isinstance(x, _sp.Polynomial) and isinstance(x.parent(), _MPolyRingZQ):
             return Parent(x)
         if isinstance(x, MTuple) and all(ring_element(y) for y in x):
             return _MPairUniverse(tuple(Parent(y) for y in x))
