@@ -4,7 +4,7 @@
 // them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askingOwner, deleteDb, forgetHosts, ownerSeen } from "./hostlink/sign-out";
+import { askingOwner, deleteDb, forgetHosts, ownerKnown, ownerSeen, ownerSought } from "./hostlink/sign-out";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -24,6 +24,17 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
   } catch {
     return { state: "none" };
   }
+}
+
+// (this browser's paired hosts are the last signed-in account's: another one's are forgotten (hostlink/sign-out.ts).
+//  Signed out, or no answer: they stay, for the same person usually comes back)
+const hostsAreOf = (account: Promise<AccountState>) => askingOwner(account.then((a) => (a.state === "in" ? ownerSeen(a.id) : undefined)));
+
+/** Settled once it's known whose this browser's hosts are. The account control has asked where the page has one; where
+ *  it doesn't (the Agents page's classic UI), the site is asked here, the first time. */
+export function knowOwner(): Promise<unknown> {
+  if (!ownerSought()) hostsAreOf(readAccount(AbortSignal.timeout(10_000)));
+  return ownerKnown();
 }
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } | null): AccountState => {
@@ -266,9 +277,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     if (!gone) draw(a);
     return a;
   });
-  // (this browser's paired hosts are the last signed-in account's: another one's are forgotten (hostlink/sign-out.ts).
-  //  Signed out, or no answer: they stay, for the same person usually comes back)
-  askingOwner(ready.then((a) => (a.state === "in" ? ownerSeen(a.id) : undefined)));
+  hostsAreOf(ready);
   return {
     ready,
     destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },

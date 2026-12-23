@@ -106,7 +106,8 @@ export const deleteDb = (name: string): Promise<void> => within(new Promise<void
 export async function forgetHosts(why: "signed out" | "other" = "signed out"): Promise<void> {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
-  // (another account: whose they were stays until the key is gone too (ownerSeen), so a page closed meanwhile starts over)
+  // (another account: whose they were stays until the key's deletion has ended, or is queued behind another tab's use of it (ownerSeen),
+  //  so a page closed before that starts over)
   if (why === "signed out") try { localStorage.removeItem(OWNER_KEY); } catch {}
   dropLinks(false, why);
   // (on this tab's own channel, which doesn't hear its own message: this tab has dropped its links already)
@@ -128,12 +129,14 @@ export async function ownerSeen(id: string): Promise<void> {
   } catch {}
 }
 
-/** The account control asks who is signed in: `done` settles once this browser's hosts are that account's (ownerSeen),
+/** The page asks who is signed in (../account.ts): `done` settles once this browser's hosts are that account's (ownerSeen),
  *  or the site gave no answer. Until then nothing shows them or pairs (ownerKnown). */
 export function askingOwner(done: Promise<unknown>): void {
   links.asking = true;
   links.owner = done.catch(() => {}).then(() => { links.asking = false; });
 }
-/** Settled once it's known whose hosts these are; at once where no page asks (no accounts here). */
+/** Settled once it's known whose hosts these are; at once where nobody has asked (knowOwner in ../account.ts asks then). */
 export const ownerKnown = (): Promise<unknown> => links.owner ?? Promise.resolve();
+/** Whether the answer is still on its way; whether it was asked for at all. */
 export const ownerAsked = (): boolean => !!links.asking;
+export const ownerSought = (): boolean => !!links.owner;

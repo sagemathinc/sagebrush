@@ -7,10 +7,11 @@
 //   this module runs, before anything else can read or report the URL.
 // - Pairing is never automatic: the person confirms, told plainly that a pairing link comes only from the host's own
 //   terminal or panel, never from a message.
+import { knowOwner } from "../../workspace/account";
 import { askNote } from "../../workspace/hostlink/loopback";
 import { forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
-import { HOSTS_FORGOTTEN, linkEpoch, ownerAsked, ownerKnown } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, linkEpoch, ownerAsked } from "../../workspace/hostlink/sign-out";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 
@@ -53,7 +54,8 @@ function hostsList(d: HTMLDialogElement) {
   const box = d.querySelector(".sb-hosts-list") as HTMLElement | null;
   if (!box) return;
   // (whose they are comes first: the last person here may have been somebody else)
-  if (ownerAsked()) { box.textContent = "Looking…"; void ownerKnown().then(() => { if (d.isConnected) hostsList(d); }); return; }
+  const known = knowOwner();
+  if (ownerAsked()) { box.textContent = "Looking…"; void known.then(() => { if (d.isConnected) hostsList(d); }); return; }
   const list = hostRecords();
   box.innerHTML = list.length
     ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span>🖥</span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(h.relay ? `through ${h.relay}` : `on this computer, port ${h.port}`)}</small></span><button type="button" class="sb-forget">Forget</button></div>`).join("")
@@ -122,7 +124,7 @@ function askToPair(link: Pairing) {
   yes.onclick = async () => {
     yes.disabled = true; yes.textContent = "Pairing…"; msg.textContent = "";
     let r: Awaited<ReturnType<typeof pairFromLink>>;
-    await ownerKnown();
+    await knowOwner();
     if (dropped || stop.signal.aborted) return;
     // (as in Forget: stopped, or signed out, while the site is asked for its relays, and nothing is begun after)
     const at = linkEpoch(), relays = await relaysFor(link.relay);
