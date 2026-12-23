@@ -2960,13 +2960,15 @@ async function overtakenTrash() {
       // (what is in it too: a file there may stay without its bytes here)
       check(await until(async () => (await tell(), await b.stat(there)) && J(await trash(b)) === J(await trash(a)), 20_000), `${what}: in Trash on B: ` + J([await trash(a), await trash(b)].map((x) => x.slice(0, 6))));
       await stop(cb);
-      const back = async () => { await a.restore(there); if (how === "a file" || how === "a folder") await a.write("/d/f.txt", "f2"); };
+      // (its own large removal may still be on its way back in: later, then)
+      const later = async (f) => { for (let i = 0; ; i++) try { return await f(); } catch (e) { if (i > 100 || !String(e).includes("large move")) throw e; await sleep(100); } };
+      const back = async () => { await later(() => a.restore(there)); if (how === "a file" || how === "a folder") await a.write("/d/f.txt", "f2"); };
       if (how !== "read before") await back();
       if (how === "put back in Trash") await a.remove(top);
       check(await until(() => settled(a, ca), 20_000), `${what}: brought back on A`);
       const want = how === "put back in Trash" || how === "read before" ? [] : await names(a), ids = (await a.list("/d", { recursive: true }).catch(() => [])).map((e) => e.ident).sort();
       // (B's own empties Trash as it was, then connects; "put back in Trash": the deletion finds it in Trash)
-      await b.emptyTrash();
+      await later(() => b.emptyTrash());
       cb = viewClient(b);
       check(await until(() => settled(b, cb), 20_000) && (await serverOps(b)).mine.some((o) => o.op === "forget"), `${what}: B's deletion up`);
       const last = {};
@@ -3042,7 +3044,7 @@ async function overtakenThree() {
     await a.create("/d/f.txt", { content: "s0" });
     const all = [b, c].map((w) => have(w, (o) => o["/d/f.txt"] === "s0"));
     if (!(await Promise.all(all)).every(Boolean)) throw new Error("three devices: the file isn't on all");
-    return { a, b, c, up, down, have, end: async () => { for (const x of on.values()) await stop(x); } };
+    return { a, b, c, on, up, down, have, end: async () => { for (const x of on.values()) await stop(x); } };
   };
   // (all three as `want` says of the files' texts, and the same)
   const agree = async (d, name, want) => {
@@ -3123,6 +3125,87 @@ async function overtakenThree() {
         return last.every((o) => J(o) === J(last[0]) && J(Object.values(o)) === J(["s2"]));
       }, 15_000);
       check(ok, `${what("edited after")}: its text once, on all: ` + J([last, (await serverOps(d.a)).all.slice(-10).map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4)])]));
+    } finally { await d.end(); }
+  }
+  for (const how of ["the log an op at a time", "a large folder"]) {
+    // (C, away as B emptied its Trash, writes the file and connects before A: its text comes back as a copy, and A, which has
+    // the text it was made from, doesn't bring that one back too, however the log comes)
+    const d = await start(), chunk = W.D11.chunk;
+    if (how === "a large folder") W.D11.chunk = 1;
+    try {
+      await d.a.create("/d/g.txt", { content: "g0" });
+      await d.have(d.c, (o) => o["/d/g.txt"] === "g0");
+      await emptied(d, () => {}, false);
+      await d.c.write("/d/f.txt", "s2");
+      await d.up(d.c);
+      class ByOne extends WebSocket {
+        set onmessage(f) {
+          super.onmessage = (e) => {
+            const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+            f(m.t === "index" && m.ops?.length > 1 ? { data: JSON.stringify({ ...m, ops: m.ops.slice(0, 1), more: true }) } : e);
+          };
+        }
+      }
+      const ca = viewClient(d.a, how === "a large folder" ? {} : { WebSocket: ByOne });
+      d.on.set(d.a, ca);
+      check(await until(() => settled(d.a, ca), 20_000), `${what("written after")}, ${how}: A up`);
+      const last = [];
+      const ok = await until(async () => {
+        for (const w of [d.a, d.b, d.c]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq });
+        await sleep(150);
+        for (const [i, w] of [d.a, d.b, d.c].entries()) last[i] = await filesOf(w);
+        return last.every((o) => J(o) === J(last[0]) && J(Object.values(o).sort()) === J(["g0", "s2"]));
+      }, 15_000);
+      check(ok, `${what("written after")}, ${how}: its text once, the older one nowhere: ` + J([last, (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4)])]));
+    } finally { W.D11.chunk = chunk; await d.end(); }
+  }
+  {
+    // (C makes the folder again without the file only A has the bytes of, then deletes it for good.  A's stays in Trash with
+    // it; brought back, it is on all, in one folder)
+    const d = await start();
+    try {
+      await emptied(d, () => d.a.create("/d/new.txt", { content: "only A's" }), true);
+      await d.up(d.c);
+      await until(async () => (await serverOps(d.c)).mine.some((o) => o.op === "adopt"), 10_000);
+      await d.c.remove("/d");
+      await d.c.emptyTrash();
+      await until(async () => (await serverOps(d.c)).mine.some((o) => o.op === "forget"), 10_000);
+      await d.up(d.a);
+      await d.down(d.a);
+      await d.up(d.a);
+      await d.a.restore("/Trash/d");
+      const last = [];
+      const ok = await until(async () => {
+        for (const w of [d.a, d.b, d.c]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq });
+        await sleep(150);
+        for (const [i, w] of [d.a, d.b, d.c].entries()) last[i] = await treeOf(w);
+        return last.every((o) => J(o) === J({ "/d": "/", "/d/new.txt": "only A's" }));
+      }, 15_000);
+      check(ok, `${what("deleted again, but for one file")}: brought back in one folder, on all: ` + J([last, (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
+    } finally { await d.end(); }
+  }
+  {
+    // (a notebook: B's deletion and C's making it again come in one read, and A has cells nobody else does)
+    const d = await start();
+    try {
+      await d.a.create("/n.ipynb");
+      for (const w of [d.b, d.c]) await until(async () => { await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq }); await sleep(100); return w.stat("/n.ipynb"); }, 15_000);
+      for (const w of [d.a, d.b, d.c]) await d.down(w);
+      await account();
+      await d.a.write("/n.ipynb", { ...(await d.a.read("/n.ipynb")).content, cells: [{ id: "c1", cell_type: "code", source: "only here", metadata: {}, outputs: [], execution_count: null }] });
+      await d.up(d.a);
+      await d.down(d.a);
+      await d.up(d.b);
+      await d.b.remove("/n.ipynb");
+      await d.b.emptyTrash();
+      await until(async () => (await serverOps(d.b)).mine.some((o) => o.op === "forget"), 10_000);
+      await d.down(d.b);
+      await d.up(d.c);
+      const again = await until(async () => (await serverOps(d.c)).all.some((o, i, l) => (o.op === "adopt" || o.op === "create") && o.path === "/n.ipynb" && l.slice(0, i).some((x) => x.op === "forget")), 10_000);
+      await d.up(d.a);
+      await sleep(500);
+      const text = J(await d.a.read("/n.ipynb").then((r) => r.content?.cells ?? r.content, (e) => String(e)));
+      check(again && text.includes("only here"), `${what("a notebook")}: its cells are still on A: ` + J([again, text.slice(0, 200), (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path])]));
     } finally { await d.end(); }
   }
 }

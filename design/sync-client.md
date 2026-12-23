@@ -118,6 +118,8 @@ Its test vectors are JSON, so the server's adoption of it (the auth agent, later
   - Such deletions (another device's `forget`s) are a page of their own as the log is applied, so each is judged by where the thing was, and by the text it had, at that moment. In place, though the op says `/Trash/…`: the device that emptied its Trash hadn't read the restore.
   - A device that has it in place, with the bytes it had, keeps it and makes it again: `mkdir` or `adopt` under its own identity, its folder before it. Two devices doing so make it once.
   - Once another device has made it again as it is here, nothing is left to do, so a later deletion by a device that had read all this stands.
+  - Nothing is made again before the log is read to its end. A write that comes in it later, made from the text here, came back as a copy of its own, so the older text goes, whichever page of the log each is in.
+  - A folder another device made again and then deleted is made again only with something in it that no device had: under its own identity, so it is there once.
   - A device whose bytes are older than the text deleted doesn't make it again. The file stays deleted until a device that has the text connects.
   - What was in Trash as it was deleted goes, and so does what the person here has put in Trash since.
 

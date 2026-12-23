@@ -321,14 +321,22 @@ export class Outbox {
       // (not while a large deletion's view is under way: its folders are noted after what is in them)
       const replaying = agains.length > 0 && (this.behind() || (await req(meta.get(markerKey(this.ns)))) !== undefined);
       let folderFirst = false;
-      const makeAgain = async (id: string): Promise<boolean> => {
-        const p = await pendingOf(tx, id), { again: due, ...st } = stateOf(p, this.ns);
-        if (!due) return true;
+      const goneThere = async (id: string) => {
+        const gen = genPrefix(this.ns, ((await req(meta.get(genKey(this.ns)))) as number | undefined) ?? 0);
+        if (!((await req(tx.objectStore("syncIndex").get([gen, id]))) as { gone?: true } | undefined)?.gone) return false;
+        // (nor on its way already)
+        return !((await req(out.index("byIdent").getAll([this.ns, id]))) as OutboxRecord[]).some((r) => r.op.op === "mkdir");
+      };
+      const makeAgain = async (id: string, holds = false): Promise<boolean> => {
+        const p = await pendingOf(tx, id), { again: noted, ...st } = stateOf(p, this.ns);
+        // (`holds`: a folder with something to be made again in it.  If it was deleted for good too, as one another device
+        // made again and then deleted, it is made with that, under its own identity: else it would be there twice)
+        if (!noted && !(holds && (await goneThere(id)))) return true;
         const ev = await entriesOf(tx), e = await ev.byIdent(id);
         if (!e || p.latest?.after === null || (e.kind === "file" && !e.sha256)) { putPending(tx, p, this.ns, st, at); return true; }
         if (within(e.path, TRASH)) return false;
         const up = e.path.slice(0, e.path.lastIndexOf("/")), folder = up ? await ev.get(up) : undefined;
-        if (folder?.ident && !(await makeAgain(folder.ident))) return false;
+        if (folder?.ident && !(await makeAgain(folder.ident, true))) return false;
         // (a folder made, moved or brought back here since: its own op first, below)
         if (folder?.ident && ((await pendingOf(tx, folder.ident)).latest?.seq ?? -1) > scanned) { folderFirst = true; return false; }
         const file = e.kind === "file", ident = file || e.kind === "folder" ? { fid: e.fid! } : { ref: id };

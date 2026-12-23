@@ -465,11 +465,11 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
       const there = await Promise.all([...other].map(async (id) => (wrote.has(id) || (await store.byId(id)) ? id : undefined)));
       return [...wrote, ...there.filter((id): id is string => id !== undefined)];
     };
-    // (this device's last op on each identity: one deleted for good by an earlier page, that a later one of this device's
-    // may bring back, is left as it is until that page, for its records are decided already, and nothing else would hold
-    // its contents here: a notebook's may be nowhere else)
+    // (this device's last op on each identity, and the last by which any device makes it: one deleted for good by an earlier
+    // page, that a later op may bring back, is left as it is until that page, for its records are decided already, and
+    // nothing else would hold its contents here: a notebook's may be nowhere else)
     const later = new Map<string, number>(), waits = new Set<string>();
-    for (const o of ops) if (o.device === w.device && typeof (o.fid ?? o.ref) === "string") later.set((o.fid ?? o.ref)!, o.seq);
+    for (const o of ops) if ((o.device === w.device || o.op === "adopt" || o.op === "create" || o.op === "mkdir") && typeof (o.fid ?? o.ref) === "string") later.set((o.fid ?? o.ref)!, o.seq);
     let r: Applied;
     try {
       r = await applyOps(w, ns, ops, {
@@ -499,15 +499,12 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
           const skip = new Set(large?.replay ?? []);
           await adoptedOver(tx, ns, idbStore(tx, prefix), w.device, taken ?? [], outcomes ?? []);
           await madeAgain(tx, ns, idbStore(tx, prefix), changed);
-          if (taken?.length && emptied(taken[0], w.device)) {
-            const top = taken[taken.length - 1].seq, wrote = new Map<string, Set<string>>();
-            for (const o of ops) if (o.seq > top && o.op === "write" && o.fid) wrote.set(o.fid, new Set([...(wrote.get(o.fid) ?? []), ...[o.sha256, o.base].filter((x) => x !== undefined)]));
-            await overtaken(tx, ns, idbStore(tx, prefix), w.device, taken, changed, wrote);
-          }
+          if (taken?.length && emptied(taken[0], w.device)) await overtaken(tx, ns, idbStore(tx, prefix), w.device, taken, changed);
+          const written = await writtenSince(tx, ns, taken ?? [], outcomes ?? []);
           const store = idbStore(tx, prefix), upTo = taken?.length ? taken[taken.length - 1].seq : 0, now: string[] = [];
           for (const id of changed) if ((later.get(id) ?? 0) > upTo && (await store.gone(id)) !== undefined) { waits.add(id); skip.add(id); }
           for (const id of waits) if (!skip.has(id) && later.get(id)! <= upTo) { waits.delete(id); now.push(id); }
-          const ids = [...new Set([...changed, ...now, ...(await own(taken, store))])];
+          const ids = [...new Set([...changed, ...now, ...written, ...(await own(taken, store))])];
           last = await applyView({ w, tx, ns, store, cap, ownPlaced }, ids.filter((id) => !skip.has(id)));
         },
         afterLarge: hooks.afterLarge,
@@ -564,9 +561,8 @@ export function emptiedEnd(ops: SyncOp[], at: number, device: string): number {
  * that it was brought back.  The index says so: a deleted identity keeps the path it last had.  What is in place here too,
  * with the bytes it had, stays and is made again (Outbox.scanPage), noted before the view of the page, which would drop it.
  * Each device that has it does so: made twice under one identity is made once.  What was in Trash as it was deleted, or has
- * been put there here, goes.  (An entry deleted where it is, by a page's own `forget`, goes too.)  `wrote`: the
- * texts written later in the log, and those they were made from, by identity: such a file comes back as that write's copy. */
-async function overtaken(tx: IDBTransaction, ns: string, store: Store, device: string, taken: SyncOp[], changed: string[], wrote: ReadonlyMap<string, ReadonlySet<string>>) {
+ * been put there here, goes.  (An entry deleted where it is, by a page's own `forget`, goes too.) */
+async function overtaken(tx: IDBTransaction, ns: string, store: Store, device: string, taken: SyncOp[], changed: string[]) {
   const tops: string[] = [];
   for (const o of taken) {
     const id = o.fid ?? o.ref;
@@ -580,22 +576,42 @@ async function overtaken(tx: IDBTransaction, ns: string, store: Store, device: s
     const was = await store.gone(id);
     if (was !== undefined && tops.some((t) => within(was, t))) ids.push(id);
   }
-  await keepOvertaken(tx, ns, ids, wrote);
+  await keepOvertaken(tx, ns, ids);
 }
 /** The ops with a text of their own: a move, a removal or a restore names its file's hash too, and brings nothing back. */
 const WRITES: ReadonlySet<string> = new Set(["create", "write", "adopt"]);
 /** …`ids`, deleted for good though in place, noted (also by a large deletion's pages, sync-replay.ts). */
-export async function keepOvertaken(tx: IDBTransaction, ns: string, ids: string[], wrote?: ReadonlyMap<string, ReadonlySet<string>>) {
+export async function keepOvertaken(tx: IDBTransaction, ns: string, ids: string[]) {
   const byIdent = tx.objectStore("entries").index("byIdent"), out = tx.objectStore("outbox").index("byIdent"), keep: string[] = [];
   for (const id of ids) {
     const e = (await req(byIdent.get(id))) as Entry | undefined;
     // (one whose bytes aren't here can't be sent: a device that has them makes it again)
     if (!e || within(e.path, TRASH) || (e.kind === "file" && (e.remote || !e.migrated || !e.sha256))) continue;
-    // (one with a write still to be decided, or decided later in the log, comes back as that write's copy)
-    if (e.kind === "file" && (wrote?.get(id)?.has(e.sha256!) || ((await req(out.getAll([ns, id]))) as { op: { op: string } }[]).some((r) => WRITES.has(r.op.op)))) continue;
+    // (one with a write still to be decided comes back as that write's copy)
+    if (e.kind === "file" && (((await req(out.getAll([ns, id]))) as { op: { op: string } }[]).some((r) => WRITES.has(r.op.op)))) continue;
     keep.push(id);
   }
   await noteAgain(tx, ns, keep);
+}
+/** (#22856) What was to be made again, but was written after it was deleted, from the text this device has: that write came
+ * back as a copy of its own, so the older text goes.  Told by the write, in whichever page it comes: nothing is made again
+ * before the log is read to its end.  Returns those, whose view is the deletion now. */
+async function writtenSince(tx: IDBTransaction, ns: string, taken: SyncOp[], outcomes: Outcome[]): Promise<string[]> {
+  const meta = tx.objectStore(META), k = againKey(ns), out: string[] = [];
+  let list: string[] | undefined;
+  for (const [i, o] of taken.entries()) {
+    if (o.op !== "write" || !o.fid || outcomes[i]?.skipped !== undefined) continue;
+    list ??= ((await req(meta.get(k))) as string[] | undefined) ?? [];
+    if (!list.includes(o.fid)) continue;
+    const e = (await req(tx.objectStore("entries").index("byIdent").get(o.fid))) as Entry | undefined;
+    if (!e?.sha256 || (e.sha256 !== o.sha256 && e.sha256 !== o.base)) continue;
+    const p = await pendingOf(tx, o.fid), { again: _a, ...st } = stateOf(p, ns);
+    putPending(tx, p, ns, st, undefined);
+    list = list.filter((id) => id !== o.fid);
+    out.push(o.fid);
+  }
+  if (out.length) meta.put(list!, k);
+  return out;
 }
 /** (#22856) What was to be made again and is on the server as it is here, made by another device: nothing left to do.  (So a
  * later deletion, by a device that had read it, stands.) */
