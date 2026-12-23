@@ -88,7 +88,7 @@ export class CloudClient {
     if (r.ok) return r.json();
     let e: { error?: { code?: string; message?: string }; head?: Head } = {};
     try {
-      e = await r.json();
+      e = (await r.json()) ?? {};     // (`null` is JSON too: #13440)
     } catch {
       // (not the route's JSON: a proxy's page; the status alone)
     }
