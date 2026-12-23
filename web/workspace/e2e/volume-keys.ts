@@ -79,8 +79,9 @@ export class VolumeKeys {
    * that key may be written with. `fresh_auth_required` (the error's code): sign in again first.
    */
   async store(vid: string, mk: Uint8Array): Promise<Uint8Array> {
-    // (copied before anything is awaited: a caller that clears its key meanwhile would have a key of zeros stored, for good)
-    const own = mk.slice();
+    // (copied before anything is awaited: a caller that clears its key meanwhile would have a key of zeros stored, for good. Not
+    // slice(): a Node Buffer's shares its memory)
+    const own = new Uint8Array(mk);
     try {
       return await this.#onChain(async (epoch, chainGeneration) => {
         const keys = await this.#keys.epochKeys(epoch);

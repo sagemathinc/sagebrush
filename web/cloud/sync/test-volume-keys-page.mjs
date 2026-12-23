@@ -113,7 +113,7 @@ try {
   // ---- this browser's device, machines to remove later (each removal starts an epoch), and the account's volumes
   const volumes = await mf.getDurableObjectNamespace("SYNC_VOLUME", "on"), owner = createHash("sha256").update("sagebrush-account\n" + A).digest("hex");
   const vol = (c) => c.repeat(26);
-  for (const v of "abcdefg") {
+  for (const v of "abcdefgh") {
     const r = await volumes.get(volumes.idFromName("vol:" + vol(v))).create({ vid: vol(v), owner, device: "one", sealed_meta: "m", config: Buffer.from("config").toString("base64url"), key_commitment: "kc" });
     if (r.ok?.generation !== 0) ok(false, `(a volume ${v})`, r);
   }
@@ -180,6 +180,12 @@ try {
   // ---- a caller that clears its key while it is being stored
   r = await run(`const v = await vk(), mine = K2.slice(), doing = v.store(vol("f"), mine); mine.fill(0); return { mk: hex(await doing), o: await opened("f") }`);
   ok(r.ok?.mk === K2 && r.ok.o.mk === K2, "a key cleared by its caller while it is stored: the volume's key is the one that was given", r);
+
+  // (an array whose slice() shares its memory, as a Node Buffer's does)
+  r = await run(`class Shares extends Uint8Array { slice(...a) { return this.subarray(...a); } }
+    const v = await vk(), kept = Shares.from(K2), one = hex(await v.store(vol("g"), kept)), left = hex(kept);
+    const cleared = Shares.from(K2), doing = v.store(vol("h"), cleared); cleared.fill(0); return { one, left, two: hex(await doing) }`);
+  ok(r.ok?.one === K2 && r.ok.left === K2 && r.ok.two === K2, "one whose slice() shares its memory: the same, and the caller's own is left as it was", r);
 
   // ---- not answers, refusals, and keys this device can't read
   const answers = { "a 500": { status: 500, json: { vid: vol("d"), keys: [] } }, "no list": { status: 200, json: { vid: vol("d") } }, "another volume's": { status: 200, json: { vid: vol("a"), keys: [] } }, "a row that isn't one": { status: 200, json: { vid: vol("d"), keys: [{ key_gen: 1 }] } }, "a null row": { status: 200, json: { vid: vol("d"), keys: [null] } } };
