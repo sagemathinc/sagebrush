@@ -518,6 +518,7 @@ state.x77 sunspot.m2014 sunspot.month sunspot.year sunspots swiss treering trees
 class Session:
     """One Rill session: its global variables, options and pending warnings."""
     eval_used = False       # (whether an eval() has run: _in_eval)
+    digits_set = False      # (whether digits or scipen has been other than 7 and 0 anywhere: language.as_name)
 
     def __init__(self, write_out, write_err):
         from . import args, base

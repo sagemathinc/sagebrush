@@ -385,6 +385,21 @@ def _named(name, call):
     return sym(name)
 
 
+def _name_text(sess, kind, e):
+    """A number as as.name() names it: with 7 significant digits, where as.character() has 15 (R 4.5.3,
+    rill-tests/lang/test_9.R as-name-*).  Once digits or scipen has been set it is as whatever printed or formatted
+    last left them (options(digits = 3); as.name(1/3) is 0.3333333, and 0.333 after a print()), which Rill doesn't
+    keep: refused where that shows."""
+    if kind in ("double", "complex") and sess.digits_set and not (
+            kind == "double" and e == e and abs(e) < 1e5 and e == int(e) and sess.options["scipen"] == 0):
+        raise NotSupported("as.name() of this number once options(digits =) or options(scipen =), or format()'s digits =, is set")
+    if kind == "double":
+        return fmt.format_real([e], 7, 0)[0].strip()
+    if kind == "complex":
+        return fmt.format_complex([e], fmt.Options(7, 0))[0]
+    return element_text(kind, e)
+
+
 def as_name(sess, call, args):
     x = args[0][1]
     if isinstance(x, Sym):
@@ -393,7 +408,7 @@ def as_name(sess, call, args):
         # (R 4.5.3, rill-tests/lang/ lang-as-name-of-call)
         raise RError("'%s' object cannot be coerced to type 'symbol'" % ("list" if isinstance(x, RExpr) else "language"), call)
     if isinstance(x, RVector):
-        text = [None if e is None else element_text(x.type, e) for e in x.data[:1]]
+        text = [None if e is None else _name_text(sess, x.type, e) for e in x.data[:1]]
         if not text:
             raise RError("invalid data of mode '%s' (too short)" % x.type, call)
         if text[0] == "":
