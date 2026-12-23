@@ -14,8 +14,10 @@ const { mergeSeq } = await import("./thread-merge.ts");
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 700)); };
 
-const user = (id, text, extra = {}) => ({ kind: "user", id, text, mode: "sent", time: 1, ...extra });
-const turn = (turn_id, texts, extra = {}) => ({ kind: "turn", turn_id, state: extra.outcome ?? "running", parts: texts.map((t, i) => ({ kind: "message", id: `${turn_id}-m${i}`, revision: 0, text: t, truncated: false })), tools: {}, attention: {}, started: 1, ...extra });
+// (each made a little after the one before it, as a person and an agent do)
+let at = 1;
+const user = (id, text, extra = {}) => ({ kind: "user", id, text, mode: "sent", time: at++, ...extra });
+const turn = (turn_id, texts, extra = {}) => ({ kind: "turn", turn_id, state: extra.outcome ?? "running", parts: texts.map((t, i) => ({ kind: "message", id: `${turn_id}-m${i}`, revision: 0, text: t, truncated: false })), tools: {}, attention: {}, started: at++, ...extra });
 const thread = (id, entries, extra = {}) => ({ id, title: "Chat", entries, artifacts: [], applied_seq: 0, ...extra });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const shape = (t) => t.entries.map((e) => (e.kind === "user" ? "u:" + e.text : "t:" + e.turn_id + "(" + e.parts.length + (e.outcome ? "," + e.outcome : "") + ")"));
@@ -31,8 +33,9 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   check(JSON.stringify(shape(m2)) === JSON.stringify(shape(m1)), "…the same either way round", shape(m2));
   check(m1.agent_seq === 9 && m2.agent_seq === 9 && m1.agent_instance === "I", "…the agent's log cursor the further one", [m1.agent_seq, m2.agent_seq]);
   // (each copy has messages the other lacks: all of them, each after what it followed)
-  const a = thread("x", [user("u1", "one"), user("a2", "from A"), turn("t1", ["x"])]);
-  const b = thread("x", [user("u1", "one"), turn("t1", ["x", "y"]), user("b3", "from B")]);
+  const u1 = user("u1", "one"), a2 = user("a2", "from A"), started = at++;
+  const a = thread("x", [u1, a2, turn("t1", ["x"], { started })]);
+  const b = thread("x", [u1, turn("t1", ["x", "y"], { started }), user("b3", "from B")]);
   const m = mergeThread(undefined, a, b);
   check(JSON.stringify(shape(m)) === JSON.stringify(["u:one", "u:from A", "t:t1(2)", "u:from B"]), "each copy's own messages kept, each where it was", shape(m));
   check(m.entries.filter((e) => e.kind === "turn").length === 1, "…a turn both have, once");
@@ -66,16 +69,16 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
 {
   const run = (n, extra = {}) => ({ agent: true, agent_instance: "I", agent_since: 5, agent_seq: n, ...extra });
   const running = (texts, extra) => turn("t1", texts, extra);
-  // (a turn running in this tab: this tab's copy, but for one further on in the agent's log)
-  const long = thread("x", [user("u1", "one"), running(["a", "b", "c"])], run(4)), short = thread("x", [user("u1", "one"), running(["a"])], run(7));
+  // (a turn still running: by the agent's own numbers)
+  const long = thread("x", [user("u1", "one"), running(["a", "b", "c"], { seq: 4 })], run(4)), short = thread("x", [user("u1", "one"), running(["a"], { seq: 7 })], run(7));
   const count = (t) => t.entries.find((e) => e.kind === "turn").parts.length;
   check(count(mergeThread(undefined, long, short)) === 1 && count(mergeThread(undefined, short, long)) === 1, "a turn still running: the copy further on in the agent's log, not the longer", [count(mergeThread(undefined, long, short)), count(mergeThread(undefined, short, long))]);
-  const here = { follows: true, turns: new Set(["t1"]) }, lost = thread("x", [user("u1", "one"), running(["a"], { outcome: "interrupted", left: true })], run(3));
-  const m = mergeThread(undefined, long, lost, here).entries[1], n = mergeThread(undefined, long, lost).entries[1];
-  check(!m.outcome && m.parts.length === 3, "a turn that runs here isn't ended by a tab that found it left", m);
-  check(n.outcome === "interrupted" && n.left && n.parts.length === 3, "…elsewhere it is, with the text of the copy that has more", n);
-  const stopped = thread("x", [user("u1", "one"), running(["a", "b", "c"], { outcome: "interrupted" })], run(4));
-  check(!mergeThread(clone(long), clone(long), stopped, here).entries[1].outcome && mergeThread(clone(long), clone(long), stopped).entries[1].outcome === "interrupted", "…nor by one that ended it, no further on in the log than this tab");
+  const lost = (v) => thread("x", [user("u1", "one"), running(["a"], { outcome: "interrupted", left: true, seq: 3, v })], run(3)), on = thread("x", [user("u1", "one"), running(["a", "b", "c"], { seq: 4, v: 2 })], run(4));
+  const m = mergeThread(undefined, on, lost(1)).entries[1], n = mergeThread(undefined, on, lost(3)).entries[1];
+  check(!m.outcome && m.parts.length === 3, "a turn said to run since a tab found it left does", m);
+  check(n.outcome === "interrupted" && n.left && n.parts.length === 3, "…one found left since is, with the text of the copy that has more", n);
+  const ended = mergeThread(undefined, lost(9), thread("x", [user("u1", "one"), running(["a", "b"], { outcome: "completed", seq: 5 })], run(5))).entries[1];
+  check(ended.outcome === "completed" && !ended.left && ended.parts.length === 2, "…and the agent's own end is its end, whatever a tab found", ended);
   // (what is lacking of the log)
   const gap = { after: 2, turns: [{ id: "t1", last: 6 }] };
   const holed = thread("x", [user("u1", "one"), running(["a", "z"])], run(6, { agent_gap: gap })), full = thread("x", [user("u1", "one"), running(["a", "b", "c", "z"])], run(6));
@@ -85,13 +88,13 @@ const texts = (t) => t.entries.filter((e) => e.kind === "user").map((e) => e.tex
   // (two runs of the agent: the one begun later, whichever side; the one this tab is connected to)
   const old = thread("x", [user("u1", "one")], run(9)), later = thread("x", [user("u1", "one")], run(2, { agent_instance: "J", agent_since: 8 }));
   check([mergeThread(undefined, old, later), mergeThread(undefined, later, old)].every((t) => t.agent_instance === "J" && t.agent_seq === 2 && t.agent_since === 8), "of two runs of the agent, the later, with its own place in its log");
-  check(mergeThread(undefined, old, later, { follows: true }).agent_instance === "I", "…but the one this tab is connected to");
+  check([mergeThread(undefined, old, later), mergeThread(undefined, later, old)].every((t) => t.agent_runs?.I.agent_seq === 9), "…and the earlier one's place in its own, for a tab connected to that");
   // (the queue: a message waits only while neither copy has sent it or left it to the person)
   const q = (id, extra) => user(id, id, { mode: "queued", ...extra });
   const base = thread("x", [q("a"), q("b"), q("c")], { queue: ["a", "b", "c"] });
   const sent = mergeThread(base, clone(base), thread("x", [user("a", "a"), q("b", { unsent: true }), q("c"), q("d")], { queue: ["c", "d"] }));
   check(sent.queue?.join() === "c,d" && sent.entries[0].mode === "sent" && sent.entries[1].unsent, "a message sent, or marked not sent, in one copy waits in neither; the rest wait, once", sent);
-  const again = mergeThread(thread("x", [q("a", { unsent: true })]), thread("x", [q("a")], { queue: ["a"] }), thread("x", [q("a", { unsent: true })]));
+  const again = mergeThread(thread("x", [q("a", { unsent: true })]), thread("x", [q("a", { v: 1 })], { queue: ["a"] }), thread("x", [q("a", { unsent: true })]));
   check(!again.entries[0].unsent && again.queue?.join() === "a", "one the person sent again since the base waits", again);
   // (tried again in one copy: in both)
   check(mergeThread(undefined, thread("x", [turn("t1", ["a"], { outcome: "error", retried: true })]), thread("x", [turn("t1", ["a"], { outcome: "error" })])).entries[0].retried === true, "a turn tried again in one copy is so in the merge");
@@ -483,7 +486,9 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   const B = await tab(env);
   check(B.store.liveElsewhere().has("T1") && !A.store.liveElsewhere().has("T1"), "a turn another tab runs is live elsewhere (not to the tab running it)");
   A.store.setLive([]);
-  check(!B.store.liveElsewhere().has("T1"), "…and not once it ends");
+  check(B.store.liveElsewhere().has("T1"), "…said till its end is written, as another tab's copy still has it running");
+  A.store.save(A.state); await A.store.flush();
+  check(!B.store.liveElsewhere().has("T1"), "…and no longer");
   env.local.setItem(LIVE_PREFIX + "old", JSON.stringify({ at: Date.now() - 10 * 60_000, turns: ["T9"] }));
   check(!B.store.liveElsewhere().has("T9") && env.local.getItem(LIVE_PREFIX + "old") === null, "a tab that stopped saying it (gone): its turns aren't live, its word removed");
 }

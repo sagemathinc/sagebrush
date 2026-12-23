@@ -63,11 +63,18 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   {
     // (a message only the person may send again: said, with Send where the page can)
     const e = { kind: "user", id: "u", mode: "queued", unsent: true, text: "go" };
-    let sent = 0;
-    const node = userNode(e, hooks.md, () => sent++), find = (n, tag) => (n.tagName === tag ? n : n.children.map((c) => find(c, tag)).find(Boolean));
-    find(node, "button")?.onclick();
-    check(/Not sent/.test(node.innerHTML) && !/Queued/.test(node.innerHTML) && sent === 1 && !find(userNode(e, hooks.md), "button") && !find(userNode({ ...e, unsent: undefined }, hooks.md, () => {}), "button"), "an unsent message says so, with Send where the page can send it", node.innerHTML);
-    const why = (w) => userNode({ ...e, unsent_why: w }, hooks.md, () => {}).innerHTML;
+    let sent = 0, removed = 0;
+    const all = (n, tag) => [...(n.tagName === tag ? [n] : []), ...n.children.flatMap((c) => all(c, tag))];
+    const node = userNode(e, hooks.md, { send: () => sent++, remove: () => removed++ }), find = (n, tag) => (n.tagName === tag ? n : n.children.map((c) => find(c, tag)).find(Boolean));
+    const buttons = all(node, "button");
+    for (const b of buttons) b.onclick();
+    check(/Not sent/.test(node.innerHTML) && !/Queued/.test(node.innerHTML) && buttons.map((b) => b.textContent).join() === "Send,Remove" && sent === 1 && removed === 1 && !find(userNode(e, hooks.md), "button"), "an unsent message says so, with Send and Remove where the page can", node.innerHTML);
+    // (one that waits for an agent not connected here: for whom, and whom Send would give it to)
+    const waits = userNode({ ...e, unsent: undefined }, hooks.md, { waitsFor: "Claude", to: "<b>Other", send() {}, remove() {} });
+    check(/Queued for Claude/.test(waits.innerHTML) && all(waits, "button").map((b) => b.textContent).join() === "Send to <b>Other,Remove" && !/<b>/.test(userNode({ ...e, unsent: undefined }, hooks.md, { waitsFor: "<b>x" }).innerHTML), "a message waiting for another agent says for which, and whom Send would give it to", waits.innerHTML);
+    check(/Queued: sent when/.test(userNode({ ...e, unsent: undefined }, hooks.md).innerHTML), "one waiting for this agent's turn to end, as before");
+    const why = (w) => userNode({ ...e, unsent_why: w }, hooks.md).innerHTML;
+    check(/started again/.test(why("run")), "one written for the agent's earlier run says so", why("run"));
     check(/can't say whether/.test(node.innerHTML) && /limit/.test(why("over")) && /waiting/.test(why("full")) && /disconnected/.test(why("disconnected")) && !["over", "full", "disconnected"].some((w) => /can't say whether/.test(why(w))) && /can't say whether/.test(why("<b>")), "and why, where it couldn't go", why("over"));
   }
   check(tag({ receipt: "rejected" }) === "Not delivered: the agent dropped it when the turn ended", "rejected: fixed words", tag({ receipt: "rejected" }));

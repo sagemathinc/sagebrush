@@ -117,9 +117,7 @@ export const state = session.state;
 if (chatStore) {
   chatStore.handlers({
     hidden: () => document.hidden,
-    // (what runs here stays this tab's in a merge; and the session hears of each: a message another tab sent, a chat it
-    //  deleted, a turn of the agent's it saw)
-    here: (t) => ({ follows: session.follows(t), turns: new Set(session.turnsHere(t)) }),
+    // (the session hears of each: a message another tab sent, a chat it deleted, a turn of the agent's it saw)
     changed: (ids, removed) => { session.merged(ids, removed); chatsChanged(ids, removed); },
     failed: () => {
       if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }

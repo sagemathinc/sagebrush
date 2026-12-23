@@ -2,7 +2,7 @@
 import { render as markdown } from "../../markdown";
 import { colorBlock } from "../code-color";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
-import { userNode as viewUserNode, turnNode as viewTurnNode } from "../../workspace/agent-chat/view";
+import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
 import { renderComposerState } from "../../workspace/agent-chat/composer";
 import { entryUrl } from "../../workspace/entry-url";
 import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
@@ -120,7 +120,7 @@ export function renderThread() {
     seen.add(eid);
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
     // (the next UI: the Working line's live figures redraw the turn too)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
@@ -147,8 +147,14 @@ export function scrollToEnd(force: boolean) {
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
 }
 
+/** What the person can do with a message of the chat shown that the page won't send by itself. */
+function unsentOf(e: UserEntry): Unsent {
+  if (e.mode !== "queued") return {};
+  const t = current(), w = session.waitsFor(t, e), may = e.unsent || w?.free;
+  return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
+}
 function userNode(e: UserEntry): HTMLElement {
-  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md, () => session.sendUnsent(current(), e.id)), () => userMarkdown(e));
+  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md, unsentOf(e)), () => userMarkdown(e));
 }
 
 function turnNode(thread: Thread, turn: Turn): HTMLElement {

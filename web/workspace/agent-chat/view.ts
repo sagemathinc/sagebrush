@@ -41,9 +41,17 @@ const UNSENT = {
   full: "Not sent: too much was waiting to go to the agent",
   over: "Not sent: it's over this connection's limit",
   disconnected: "Not sent: the agent was disconnected",
+  run: "Not sent: the agent has started again since",
 };
-/** `send`: what sends a message the page wouldn't send by itself (`unsent`), where the page can. */
-export function userNode(e: UserEntry, md: (src: string) => string, send?: () => void): HTMLElement {
+/** What the person can do with a message the page won't send by itself: one marked not sent, or one written for an agent
+ *  that isn't connected here (`waitsFor`, its name). `to`: the agent it would go to instead. */
+export interface Unsent {
+  waitsFor?: string;
+  to?: string;
+  send?: () => void;
+  remove?: () => void;
+}
+export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent = {}): HTMLElement {
   const div = document.createElement("div");
   if (e.marker) {
     div.className = "marker";
@@ -54,16 +62,20 @@ export function userNode(e: UserEntry, md: (src: string) => string, send?: () =>
   div.className = `user ${cls(e.mode, ["sent", "queued", "note", "steer"])}`;
   div.innerHTML =
     `<div class="bubble board-text">${md(e.text)}</div>` +
-    (e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
+    (e.unsent ? `<div class="tag">${UNSENT[cls(e.unsent_why ?? "", ["full", "over", "disconnected", "run"]) as "full"] ?? UNSENT.unknown}</div>` : e.mode === "queued" ? `<div class="tag">${un.waitsFor === undefined ? "Queued: sent when the current turn ends" : `Queued for ${esc(un.waitsFor)}: sent once ${esc(un.waitsFor)} is connected and says it doesn't have it`}</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "");
-  if (e.unsent && send) {
-    const row = document.createElement("div"), b = document.createElement("button");
+  if (e.mode === "queued" && (un.send || un.remove)) {
+    const row = document.createElement("div");
     row.className = "att-actions";
-    b.type = "button";
-    b.textContent = "Send";
-    b.onclick = send;
-    row.append(b);
+    for (const [words, f] of [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+      if (!f) continue;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = words;
+      b.onclick = f;
+      row.append(b);
+    }
     div.append(row);
   }
   return div;

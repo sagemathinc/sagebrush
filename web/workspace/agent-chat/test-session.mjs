@@ -1081,16 +1081,16 @@ const clock = () => {
     check(h.notSent.join() === "over" && messages(sent) === "fits" && s.isRunning(t), "a queued message over the limit is said, and the queue goes on", { notSent: h.notSent, sent });
   }
   {
-    // (an agent without a log: the turn ended with the reload, so what waited for it goes)
+    // (an agent without a log: the turn ended with the reload)
     const { h: h0, host: hs } = host();
     const s0 = new ChatSession(hs);
     h0.pairing = pairing();
     s0.submit("go", "sent");
     s0.onAgent("turn.event", { conversation: s0.current().id, turn_id: "T1", event: { type: "turn_started" } });
     s0.submit("after it", "queued");
-    const p = pairing(), { s } = reload(h0, p);
+    const p = pairing(), { s, t } = reload(h0, p);
     s.resume();
-    check(messages(p.sent) === "after it", "an agent without a log: once connected, the queue goes on after the interrupted turn", p.sent);
+    check(messages(p.sent) === "" && t.entries.find((e) => e.text === "after it").unsent === true && !t.queue, "an agent without a log: nothing says whether what waited before the page went, so it is left to the person", p.sent);
   }
   {
     // (kept by a page from before the queue was: such a message was lost then, perhaps long ago, and doesn't go now)
@@ -1174,7 +1174,7 @@ const clock = () => {
     try {
       const { h, host: hs } = host();
       h.kept = { threads: Array.from({ length: 100 }, (_, i) => ({ id: "c" + i, title: "", entries: [], artifacts: [], applied_seq: 0, agent: true, agent_instance: RUN, agent_seq: 1 })), current: "c70" };
-      h.kept.threads[90].entries = [{ kind: "user", id: "u90", text: "waiting", mode: "queued", time: 1 }];
+      h.kept.threads[90].entries = [{ kind: "user", id: "u90", text: "waiting", mode: "queued", time: 1, to: { agent: "Claude", run: RUN } }];
       h.kept.threads[90].queue = ["u90"];
       const s = new ChatSession(hs), line = [], asked = [];
       let refused = 0, most = 0, others = 0;
@@ -1303,14 +1303,17 @@ const clock = () => {
     check(messages(sent) === "" && t.entries.at(-1).unsent === true, "another run answers: the restored message is left to the person", sent);
   }
   {
-    // (queued on this page, never closed: only this page could have sent it)
+    // (queued on this page, never closed: written for the run before, which no log speaks of any more)
     const { h, s, t } = setup({ queued: ["after it"] });
     s.endLive(true);
     const sent = [];
     h.pairing = resumable("bbbbbbbbbbbbbbbb", sent);
     s.resume();
     s.onAgent(...replay(t, 0, [], { reset: true, instance: "bbbbbbbbbbbbbbbb" }));
-    check(messages(sent) === "after it", "a message queued on this page goes on after the agent started again", sent);
+    const e = t.entries.at(-1);
+    check(messages(sent) === "" && e.unsent === true && e.unsent_why === "run", "a message queued on this page for the agent's earlier run is left to the person", { sent, e });
+    s.sendUnsent(t, e.id);
+    check(messages(sent) === "after it" && !e.to && e.mode === "sent", "…whose Send gives it to the run there is now", { sent, e });
   }
   {
     // (the agent starts again behind the same connection, as a runner's can: its earlier run's messages are dropped)
@@ -1351,7 +1354,7 @@ const clock = () => {
     s.onAgent(...replay(t, 5, [end(t, 5)]));
     check(n === 2 && s.isAway(t) && messages(sent) === "", "an answer of the agent's earlier run is ignored; the wait for the new run's goes on", { n, sent });
     s.onAgent(...replay(t, 0, [], { reset: true, instance: OTHER }));
-    check(turnOf(t, "T1").outcome === "interrupted" && messages(sent) === "Q", "the new run's answer ends the turn and moves the queue", sent);
+    check(turnOf(t, "T1").outcome === "interrupted" && messages(sent) === "" && t.entries.at(-1).unsent_why === "run", "the new run's answer ends the turn, and what waited for the earlier run is left to the person", sent);
   }
   {
     // (the agent started again before its answer, and says nothing more)
@@ -1362,7 +1365,7 @@ const clock = () => {
       c.by(65_000);
       const n = asks(sent);
       s.onAgent(...replay(t, 0, [], { reset: true, instance: OTHER }));
-      check(n >= 2 && !s.isAway(t) && messages(sent) === "Q", "the agent started again and nothing came from it: its new run is asked all the same, and the turn and the queue are resolved", { n, sent });
+      check(n >= 2 && !s.isAway(t) && messages(sent) === "" && t.entries.at(-1).unsent_why === "run" && !t.queue, "the agent started again and nothing came from it: its new run is asked all the same, and the turn and the queue are resolved", { n, sent });
     } finally { c.real(); }
   }
   {
@@ -1639,7 +1642,7 @@ const clock = () => {
       restart(h.pairing);
       s.follow();
       c.by(HELD_MS);
-      check(turnOf(t, "T1").outcome === "interrupted" && messages(sent) === "Q", "the agent started again and its new run never answers: the old turn ends and the queue goes on", { t, sent });
+      check(turnOf(t, "T1").outcome === "interrupted" && messages(sent) === "" && t.entries.at(-1).unsent_why === "run", "the agent started again and its new run never answers: the old turn ends, and what waited for the earlier run is left to the person", { t, sent });
     } finally { c.real(); }
   }
   {
@@ -1876,7 +1879,7 @@ const clock = () => {
   // sent till it is in, and what it says was taken isn't sent again
   for (const had of [true, false]) {
     const x = inPageHost(), sent = [];
-    x.h.kept = { threads: [{ id: "c", title: "C", entries: [{ kind: "user", id: "Q", text: "Q", mode: "queued", time: 1 }], artifacts: [], applied_seq: 0, agent: true, agent_seq: 4, agent_instance: "aaaaaaaaaaaaaaaa", queue: ["Q"] }], current: "c" };
+    x.h.kept = { threads: [{ id: "c", title: "C", entries: [{ kind: "user", id: "Q", text: "Q", mode: "queued", time: 1, to: { agent: "Claude", run: "aaaaaaaaaaaaaaaa" } }], artifacts: [], applied_seq: 0, agent: true, agent_seq: 4, agent_instance: "aaaaaaaaaaaaaaaa", queue: ["Q"] }], current: "c" };
     const s = new ChatSession(x.host), t = s.current();
     s.endInterrupted();
     x.inPage = true;
@@ -1909,11 +1912,12 @@ const clock = () => {
     x.h.pairing = resumable("aaaaaaaaaaaaaaaa", sent);
     s.resume();
     x.inPage = false;
+    s.agentChanged(t);
     x.h.demos[0].finish();
     await tick();
     check(texts(sent).join() === "job", "queued behind the page's own turn, then the log awaited: it waits", sent);
     s.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: "x" });
-    check(texts(sent).join() === "job,P2" && s.isRunning(t), "the log can't be had: it goes all the same", sent);
+    check(texts(sent).join() === "job,P2" && s.isRunning(t), "the log can't be had: it goes all the same, as it was never this agent's", sent);
   }
 
   // the connection lost while the page runs its own turn beside the paired agent's: that one is away, not for ever running
@@ -2060,10 +2064,11 @@ const clock = () => {
     x.h.mayDemo = () => x.inPage;
     x.h.kept = null;
     t.entries.push({ kind: "user", id: "u", text: "kept back", mode: "queued", unsent: true, time: 1 });
-    s.sendUnsent(t, "u");
-    check(t.queue?.length === 1, "not connected: it waits");
+    check(s.sendUnsent(t, "u") === false && t.entries[0].unsent === true && !t.queue, "not connected, no agent known: no one to send it to, so it stays not sent");
     x.h.pairing = resumable();
     s.resume();
+    check(!texts(x.h.pairing.sent).length, "connected: not by itself", x.h.pairing.sent);
+    s.sendUnsent(t, "u");
     check(texts(x.h.pairing.sent).join() === "kept back" && !t.queue, "connected: it goes", x.h.pairing.sent);
   }
 
@@ -2077,7 +2082,7 @@ const clock = () => {
     x.h.pairing = resumable("aaaaaaaaaaaaaaaa", sent);
     s.resume();
     s.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: "x" });
-    check(texts(sent).join() === "then", "the log can't be had: a message queued before it goes", sent);
+    check(!texts(sent).length && t.entries.at(-1).unsent === true && !t.queue, "the log can't be had: a message queued before it is left to the person", sent);
   }
 
   // a turn a part of the log left open, and the agent then says it runs none: it has ended
@@ -2469,7 +2474,7 @@ for (const how of ["remove", "taken from the list"]) {
       hs.load = () => store.loaded ?? JSON.parse(JSON.stringify(first));
       hs.store = (x) => store.save(x);
       const s = new ChatSession(hs);
-      store.handlers({ here: (t) => ({ follows: s.follows(t), turns: new Set(s.turnsHere(t)) }), changed: (ids, gone) => s.merged(ids, gone) });
+      store.handlers({ changed: (ids, gone) => s.merged(ids, gone) });
       store.attach(s.state);
       return { h, s, store, t: () => s.state.threads.find((x) => x.id === "c") };
     };

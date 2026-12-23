@@ -3,23 +3,24 @@
 // copy of his host chat, wrote it over the copy of the tab he typed in, and his messages were gone). Nothing here
 // touches storage or the DOM.
 //
-// The merge never drops a message or a turn: the entries are the union of both copies (the person's messages by id,
-// the agent's turns by turn id, each in the order the copies have them), and of a turn both have, the one further on
-// (finished, or with more of the agent's events), keeping a steer the other copy drew inside it. The chat's other fields
-// (its title, its pin, its open tabs) are merged three ways against `base`, the copy this tab last read or wrote: the
-// side that changed a field since then wins it; one neither changed stays. Deleting a whole chat is the store's (a
-// tombstone), never a merge's.
+// Two tabs merge the same two copies at about the same time, each with its own as `mine`, and each writes what it got: so
+// the merge gives both the same answer, or they would write over each other for ever. It is a join: of each thing the two
+// copies have, the further on by a fixed order, whoever asks, in whatever order copies are merged, and merging what is in
+// already changes nothing. What a tab is connected to, or runs, is that tab's own (session.ts), never a reason here.
 //
-// A chat of an agent that keeps a log has a place in it (agent_seq, and agent_gap: what of the log before that is still
-// missing). Of one run, the merge has what either copy has, so its gap is what neither has, and says of each turn what
-// the copy kept of it holds: the log is then asked for just that, and nothing of it is put in twice. What a tab's
-// session has under way as it merges (Here) stays its own.
+// - Entries: the union of both (the person's messages by id, turns by turn id), in the order of their places (`placed`).
+// - A message: sent wins over waiting; of two that haven't gone, the one changed last (`v`).
+// - A turn: its words from the copy further on in its agent's log (`seq`), its end from whichever has it, its tool calls,
+//   cards and steers from both. Whether it is away or was left running, as last said (`v`).
+// - The agents' logs: the place in each run's log the further one, with what neither copy has of it (agent_gap).
+// - The chat's other fields (its title, its pin, its open tabs), which only a person changes, are merged three ways
+//   against `base`, the copy this tab last read or wrote: the side that changed a field since then wins it; changed in both,
+//   or without a base, the same one of the two for both tabs.
 //
-// `theirs` (the stored copy) is the merge's spine: its order, its objects where the two copies are as far on, its key
-// order. So a merge that brings nothing new from `mine` gives `theirs` exactly (the same JSON), and two tabs whose
-// copies differ only in what can't be ranked (each its own clock's times) stop writing after one round, never taking
-// turns overwriting each other.
-import type { Artifact, Gap, Part, Thread, Turn, UserEntry } from "./events";
+// Nothing is dropped but a message the person removed before it went (`removed`). Deleting a whole chat is the store's (a
+// tombstone), never a merge's. A merge that brings nothing new from `mine` gives `theirs` exactly (the same JSON).
+import type { Artifact, Gap, Part, RunPlace, Thread, ToolCall, Turn, UserEntry } from "./events";
+import { chatAgent } from "./events";
 import { mergeReader } from "./reader-model";
 
 type Entry = UserEntry | Turn;
@@ -62,190 +63,267 @@ export function mergeSeq<T>(first: T[], second: T[], key: (x: T) => string, pick
   return res;
 }
 
-const RECEIPT: Record<string, number> = { steering: 1, queued: 2, delivered: 3, rejected: 3 };
-/** How far on a copy of the person's message is: its receipt (final ones last), sent after queued, settled. */
-const userRank = (u: UserEntry) => (RECEIPT[u.receipt ?? ""] ?? 0) * 4 + (u.mode === "queued" ? 0 : 2) + (u.settled ? 1 : 0);
-
-/** What a tab's session has under way in a chat, as its copy is merged with another's. */
-export interface Here {
-  /** it is connected to the run of the agent this copy follows: of two runs, that one is kept */
-  follows?: boolean;
-  /** the turns running in it (ids): this copy of each is kept, but for one the agent's log is further on with there */
-  turns?: ReadonlySet<string>;
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** As JSON, whatever order an object's keys are in: what two copies are compared by where nothing else ranks them. */
+const canon = (x: unknown): string => JSON.stringify(x, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as object).sort(([a], [b]) => (a < b ? -1 : 1))) : v)) ?? "";
+/** The first difference of two ranks: above 0, a is further on. */
+const cmp = (a: (number | string)[], b: (number | string)[]) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i] ? 1 : -1; return 0; };
+/** The further of two by rank; as far on, by their JSON. `theirs` if they say the same. */
+function further<T extends object>(m: T, t: T, rank: (x: T) => (number | string)[]): T {
+  if (same(m, t)) return t;
+  // (an entry's place is merged by itself)
+  const by = (x: T) => canon({ ...x, pos: undefined });
+  return (cmp(rank(m), rank(t)) || cmp([by(m)], [by(t)])) > 0 ? m : t;
 }
-/** The last number of the agent's log a copy has without a gap before it, and the last it has at all. */
-const whole = (t: Thread) => t.agent_gap?.after ?? t.agent_seq ?? 0;
-const top = (t: Thread) => Math.max(t.agent_seq ?? 0, whole(t));
-const sameRun = (a: Thread, b: Thread) => a.agent_instance !== undefined && a.agent_instance === b.agent_instance;
-/** The last number a copy has of one turn. */
-const turnAt = (t: Thread, id: string) => Math.max(whole(t), t.agent_gap?.turns.find((g) => g.id === id)?.last ?? 0);
+const minOf = (a: number | undefined, b: number | undefined) => (a === undefined ? b : b === undefined ? a : Math.min(a, b));
 
-const partKey = (p: Part, i: number) => {
-  const x = p as { kind: string; id?: string; call?: string };
-  return x.kind + ":" + (x.id ?? x.call ?? "#" + i);
-};
+// ---- the order of the entries
+
+const timeOf = (e: Entry) => (e.kind === "turn" ? e.started : e.time);
+/** The place of each entry of a copy, rising: the one kept with it, else its time, put between its neighbours' where it
+ *  doesn't fit. Two copies have an entry at the same place, as they were made by one clock; at two, the earlier counts. */
+function places(entries: Entry[]): number[] {
+  const out: (number | undefined)[] = [];
+  let top = -Infinity, last = "";
+  // (one that isn't after those before it was moved since: its neighbours say. Two at one place are in their keys' order)
+  for (const e of entries) {
+    const p = typeof e.pos === "number" && (e.pos > top || (e.pos === top && entryKey(e) > last)) ? e.pos : undefined;
+    if (p !== undefined) { top = p; last = entryKey(e); }
+    out.push(p);
+  }
+  for (let i = 0; i < out.length; ) {
+    if (out[i] !== undefined) { i++; continue; }
+    let j = i;
+    while (j < out.length && out[j] === undefined) j++;
+    const hi = j < out.length ? (out[j] as number) : Infinity;
+    let lo = i ? (out[i - 1] as number) : -Infinity;
+    for (let k = i; k < j; k++) {
+      const at = timeOf(entries[k]) || 0;
+      const p = at > lo && at < hi ? at : lo === -Infinity ? (hi === Infinity ? 0 : hi - (j - k)) : hi === Infinity ? lo + 0.001 : lo + (hi - lo) / (j - k + 1);
+      out[k] = lo = p;
+    }
+    i = j;
+  }
+  return out as number[];
+}
+
+// ---- the person's messages
+
+const RECEIPT: Record<string, number> = { steering: 1, queued: 2, delivered: 3, rejected: 3 };
+/** How far on a copy of the person's message is: gone, its receipt (final ones last), settled; else what was last said of
+ *  one that waits, and as last said, marked not sent before waiting (its Send button is the person's). */
+const userRank = (u: UserEntry) => [u.mode === "queued" ? 0 : 1, RECEIPT[u.receipt ?? ""] ?? 0, u.settled ? 1 : 0, u.v ?? 0, u.unsent ? 1 : 0];
+const furtherUser = (m: UserEntry, t: UserEntry) => further(m, t, userRank);
+
+// ---- turns
+
+const isSteer = (p: Part) => p.kind === "steer";
 /** Whether a turn has ended as its agent, or its log, says: not only by a page that found it left running (`left`). */
 const ended = (t: Turn) => !!t.outcome && !t.left;
-/** How far on a copy of a turn is: finished (as its agent said, before "interrupted", which may be a page's own word for
- *  a turn it lost; one a page only found left running says nothing), then its messages' revisions (a revision starts a message over, often
- *  shorter: "OK" after "long answer" is further on), then the number of its parts, then how much it holds (what the page itself noted of it aside). */
-function turnRank(t: Turn): number[] {
+/** What a turn holds, apart from what is merged by its own rule below. */
+const content = (t: Turn) => ({ parts: t.parts.filter((p) => !isSteer(p)), info: t.info, meta: t.meta, prep_ms: t.prep_ms, error: t.error, usage: t.usage });
+/** How far on a copy of a turn's words is: by its agent's numbers, where both have one; its messages' revisions (a
+ *  revision starts a message over, often shorter: "OK" after "long answer" is further on), then the number of its parts,
+ *  then how much it holds. */
+function wordsRank(t: Turn, numbered: boolean): (number | string)[] {
   const rev = new Map<string, number>();
   for (const p of t.parts) if (p.kind === "message") rev.set(p.id, Math.max(rev.get(p.id) ?? 0, p.revision || 0));
   let revs = 0;
   for (const r of rev.values()) revs += r;
-  return [ended(t) ? (t.outcome === "interrupted" ? 1 : 2) : 0, revs, t.parts.length, JSON.stringify({ ...t, state: undefined, outcome: undefined, away: undefined, left: undefined, started: undefined, finished: undefined }).length];
+  const c = canon(content(t));
+  return [numbered ? t.seq! : 0, revs, t.parts.filter((p) => !isSteer(p)).length, c.length, c];
 }
-/** Whether mine is further on by rank (as far on: theirs). */
-function rankedMine(m: Turn, t: Turn): boolean {
-  const a = turnRank(m), b = turnRank(t);
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
-  return false;
+/** How a turn ended: "interrupted" may be a page's own word for a turn it lost, so any other comes before it. */
+const endRank = (t: Turn) => [ended(t) ? (t.outcome === "interrupted" ? 1 : 2) : 0, -(t.finished ?? 0), canon([t.state, t.outcome, t.error, t.usage])];
+/** Whether it is away, or was left running, as last said. */
+const stateRank = (t: Turn) => [t.v ?? 0, t.left ? 2 : t.away ? 1 : 0, -(t.finished ?? 0), canon([t.state, t.outcome])];
+const TOOL: Record<string, number> = { running: 0, unknown: 1 };
+const toolRank = (x: ToolCall) => [TOOL[x.status] ?? 2, x.output?.length ?? 0];
+
+/** What two copies' tool calls or cards have, each once. */
+function both<T extends object>(m: Record<string, T>, t: Record<string, T>, rank: (x: T) => (number | string)[]): Record<string, T> {
+  const out: Record<string, T> = { ...t };
+  for (const [k, x] of Object.entries(m)) out[k] = Object.hasOwn(t, k) ? further(x, t[k], rank) : x;
+  return out;
 }
-/** Which copy of a turn is kept (true: mine): of one running in this tab, this tab's, unless the other is further on in
- *  the agent's log; of one running in both, the one further on in that log; where one side alone changed it since the
- *  base, that side's; else by rank. */
-function keepsMine(m: Turn, t: Turn, mine: Thread, theirs: Thread, b: Turn | undefined, here: Here): boolean {
-  const own = !!here.turns?.has(m.turn_id), logged = !m.here && !t.here && sameRun(mine, theirs);
-  const at = logged ? turnAt(mine, m.turn_id) - turnAt(theirs, m.turn_id) : 0;
-  if (own) return at >= 0;
-  if (at && !ended(m) && !ended(t) && !same(m, t)) return at > 0;
-  if (b && !same(m, t)) { if (same(t, b)) return true; if (same(m, b)) return false; }
-  return rankedMine(m, t);
+/** A turn's parts with the steers of both copies, each after as many of the turn's own parts as where it went in first. */
+function withSteers(parts: Part[], m: Turn, t: Turn): Part[] {
+  const at = new Map<string, number>();
+  for (const x of [t, m]) { let n = 0; for (const p of x.parts) if (p.kind === "steer") at.set(p.id, Math.min(at.get(p.id) ?? Infinity, n)); else n++; }
+  if (!at.size) return parts;
+  const own = parts.filter((p) => !isSteer(p)), steers = [...at].sort(([a, i], [b, j]) => i - j || (a < b ? -1 : 1));
+  const out: Part[] = [];
+  for (let n = 0; n <= own.length; n++) {
+    while (steers.length && (steers[0][1] <= n || n === own.length)) out.push({ kind: "steer", id: steers.shift()![0] });
+    if (n < own.length) out.push(own[n]);
+  }
+  return out;
 }
-function furtherTurn(m: Turn, t: Turn, mine = rankedMine(m, t), runs = false): Turn {
-  if (m === t) return m;
-  const win = mine ? m : t, lose = mine ? t : m;
-  // (a tool call or a card only the other copy has: kept, never dropped with that copy (a copy recovered from only
-  //  what changed may lack the calls that didn't))
-  const extra = (k: "tools" | "attention") => {
-    const w = (win[k] ?? {}) as Record<string, unknown>, l = (lose[k] ?? {}) as Record<string, unknown>;
-    // (nor is a card settled in one copy open again)
-    const shut = (x: unknown) => k === "attention" && (x as { state?: unknown } | undefined)?.state !== "open";
-    const more = Object.entries(l).filter(([id, x]) => !Object.hasOwn(w, id) || (k === "attention" && shut(x) && !shut(w[id])));
-    return more.length ? Object.fromEntries([...Object.entries(w), ...more]) : null;
-  };
-  const tools = extra("tools"), attention = extra("attention");
-  // (left running, by a page's word, in the copy that isn't as far on: so it is, but where it runs, `runs`)
-  const over = lose.left && lose.outcome && !win.outcome && !(mine && runs) ? { state: lose.state, outcome: lose.outcome, left: lose.left, ...(lose.finished !== undefined ? { finished: lose.finished } : {}) } : {};
-  // (tried again, or the message it answers known, in one copy: so it is)
-  const more = { ...over, ...(lose.retried && !win.retried ? { retried: true as const } : {}), ...(lose.answers !== undefined && win.answers === undefined ? { answers: lose.answers } : {}) };
-  const out = tools || attention || Object.keys(more).length ? { ...win, ...more, ...(tools ? { tools: tools as Turn["tools"] } : {}), ...(attention ? { attention: attention as Turn["attention"] } : {}) } : win;
-  // (a steer drawn inside the turn in one copy only: kept there, where it went in)
-  if (!lose.parts.some((p) => p.kind === "steer" && !win.parts.some((q) => q.kind === "steer" && q.id === p.id))) return out;
-  const keyed = (ps: Part[]) => ps.map((p, i) => [p, partKey(p, i)] as const);
-  const parts = mergeSeq(keyed(win.parts), keyed(lose.parts), (x) => x[1], (w) => w, (x) => x[0].kind === "steer", true).map((x) => x[0]);
-  return { ...out, parts };
-}
-const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
-/** The person's message: sent in one copy, it is sent. One that hasn't gone, waiting in one copy and marked not sent in
- *  the other: as the side that changed it since the base has it, else not sent (its Send button is the person's). */
-function furtherUser(m: UserEntry, t: UserEntry, b: UserEntry | undefined): UserEntry {
-  if (m.mode !== "queued" || t.mode !== "queued" || !m.unsent === !t.unsent) return userRank(m) > userRank(t) ? m : t;
-  return b && same(t, b) ? m : b && same(m, b) ? t : m.unsent ? m : t;
+function furtherTurn(m: Turn, t: Turn): Turn {
+  if (same(m, t)) return t;
+  const numbered = m.seq !== undefined && t.seq !== undefined;
+  const words = cmp(wordsRank(m, numbered), wordsRank(t, numbered)) > 0 ? m : t;
+  const over = ended(m) || ended(t), end = over ? (cmp(endRank(m), endRank(t)) > 0 ? m : t) : cmp(stateRank(m), stateRank(t)) > 0 ? m : t;
+  const out: Record<string, unknown> = { ...words };
+  const put = (k: keyof Turn, v: unknown) => { if (v === undefined || v === false) delete out[k]; else out[k] = v; };
+  for (const k of ["state", "outcome", "finished", "error", "usage"] as const) put(k, end[k] ?? (over && (k === "error" || k === "usage") ? words[k] : undefined));
+  put("away", over ? undefined : end.away);
+  put("left", over ? undefined : end.left);
+  if (over || end.outcome) delete out.live;
+  put("v", Math.max(m.v ?? 0, t.v ?? 0) || undefined);
+  put("seq", m.seq === undefined ? t.seq : t.seq === undefined ? m.seq : Math.max(m.seq, t.seq));
+  put("started", minOf(m.started, t.started));
+  // (tried again, whose it is, or the message it answers, known in one copy: so it is)
+  put("retried", m.retried || t.retried);
+  put("here", m.here || t.here);
+  for (const k of ["answers", "agent"] as const) put(k, m[k] === undefined ? t[k] : t[k] === undefined ? m[k] : m[k]! < t[k]! ? m[k] : t[k]);
+  out.parts = withSteers(words.parts, m, t);
+  out.tools = both(m.tools ?? {}, t.tools ?? {}, toolRank);
+  // (a card settled in one copy is never open again)
+  out.attention = both(m.attention ?? {}, t.attention ?? {}, (x) => [x.state === "open" ? 0 : 1]);
+  // (the same as one of them, but for the order of its keys: that one)
+  const c = canon(out);
+  return c === canon(t) ? t : c === canon(m) ? m : (out as unknown as Turn);
 }
 
-/** The entries of both copies: every message and turn once, in theirs' order with mine's own put in, each copy of one
- *  the further on (as far on: theirs). `keep`: which copy of a turn (true: mine), else by rank; `base`: the entries both
- *  began from; `here`: what this tab has under way. */
-export function mergeEntries(mine: Entry[], theirs: Entry[], keep?: (m: Turn, t: Turn) => boolean, base?: Entry[], here?: Here): Entry[] {
-  const users = new Map((base ?? []).flatMap((e) => (e.kind === "user" ? [[e.id, e] as const] : [])));
-  return mergeSeq(theirs, mine, entryKey, (t, m) =>
-    m.kind === "turn" && t.kind === "turn" ? furtherTurn(m, t, keep?.(m, t), here?.turns?.has(m.turn_id)) : m.kind === "user" && t.kind === "user" ? furtherUser(m, t, users.get(m.id)) : t);
-}
+const merge1 = (m: Entry, t: Entry): Entry => (m.kind === "turn" && t.kind === "turn" ? furtherTurn(m, t) : m.kind === "user" && t.kind === "user" ? furtherUser(m, t) : t);
 
-/** What the merged copy of a chat still lacks of the agent's log, both of one run: undefined, nothing. `out`: the merge;
- *  `kept`: whether mine's copy of a turn both have was kept (absent: the two are one object, theirs). */
-function mergeGap(mine: Thread, theirs: Thread, out: { entries: Entry[]; artifacts: Artifact[] }, kept: Map<string, boolean>): Gap | undefined {
-  const after = Math.max(whole(mine), whole(theirs)), last = Math.max(top(mine), top(theirs));
+/** The entries of both copies: every message and turn once, each at its place. */
+export function mergeEntries(mine: Entry[], theirs: Entry[]): Entry[] {
+  // (the same ones in the same order at the same places, nearly always: no place is said)
+  if (mine.length === theirs.length && mine.every((e, i) => { const t = theirs[i]; return e === t || (entryKey(e) === entryKey(t) && e.pos === t.pos && timeOf(e) === timeOf(t)); })) return theirs.map((t, i) => (mine[i] === t ? t : merge1(mine[i], t)));
+  const at = new Map<string, number>(), pm = places(mine), pt = places(theirs), M = new Map(mine.map((e) => [entryKey(e), e]));
+  theirs.forEach((e, i) => at.set(entryKey(e), pt[i]));
+  mine.forEach((e, i) => at.set(entryKey(e), Math.min(at.get(entryKey(e)) ?? Infinity, pm[i])));
+  const out = theirs.map((t) => { const k = entryKey(t), m = M.get(k); M.delete(k); return m && m !== t ? merge1(m, t) : t; });
+  out.push(...M.values());
+  return out.map((e) => [e, entryKey(e)] as const).sort(([, a], [, b]) => at.get(a)! - at.get(b)! || (a < b ? -1 : a > b ? 1 : 0)).map(([e, k]) => placed(e, at.get(k)));
+}
+const placed = <T extends Entry>(e: T, pos: number | undefined): T => (pos === undefined || e.pos === pos ? e : { ...e, pos });
+
+// ---- the agents' logs
+
+/** Each run of an agent the copy has followed, with its place in that run's log: the one it follows last, and those before
+ *  it. */
+export function runsOf(t: Thread): Map<string, RunPlace> {
+  const out = new Map<string, RunPlace>(Object.entries(t.agent_runs ?? {}));
+  if (t.agent_instance !== undefined) {
+    const name = t.agent_name ?? (t.agent_runs ? undefined : chatAgent(t));
+    out.set(t.agent_instance, { ...(t.agent_seq !== undefined ? { agent_seq: t.agent_seq } : {}), ...(t.agent_since !== undefined ? { agent_since: t.agent_since } : {}), ...(name !== undefined ? { agent_name: name } : {}), ...(t.agent_gap ? { agent_gap: t.agent_gap } : {}) });
+  }
+  return out;
+}
+/** The last number of the agent's log a copy has without a gap before it, and the last it has at all. */
+const whole = (t: RunPlace) => t.agent_gap?.after ?? t.agent_seq ?? 0;
+const top = (t: RunPlace) => Math.max(t.agent_seq ?? 0, whole(t));
+
+/** What the merge of two copies still lacks of a run's log: undefined, nothing. Of a turn, an artifact or a card both
+ *  have, the merge has the copy with the higher number, so that number is what it has. */
+function mergeGap(m: RunPlace, t: RunPlace): Gap | undefined {
+  const after = Math.max(whole(m), whole(t)), last = Math.max(top(m), top(t));
   if (after >= last) return undefined;
   const turns = new Map<string, Gap["turns"][number]>(), items = new Map<string, number>();
-  for (const [side, isMine] of [[theirs, false], [mine, true]] as const) {
-    for (const g of side.agent_gap?.turns ?? []) {
-      // (as the copy kept has it: the log gives what that lacks)
-      const other = (isMine ? theirs : mine).entries.some((e) => e.kind === "turn" && e.turn_id === g.id);
-      if (g.last > after && (!other || (kept.get(g.id) ?? false) === isMine)) turns.set(g.id, g);
-    }
-    for (const i of side.agent_gap?.items ?? []) {
-      // (an artifact, a card or a receipt: only while the merge has it as this copy does; the log's changes of it go in
-      //  again otherwise, in their order)
-      const [id, turn, receipt] = JSON.parse(i.key) as [string, string?, string?];
-      const of = (x: { entries: Entry[]; artifacts: Artifact[] }) => (receipt ? x.entries.find((e) => e.kind === "user" && e.id === id) as UserEntry | undefined : undefined)?.receipt
-        ?? (turn ? (x.entries.find((e) => e.kind === "turn" && e.turn_id === turn) as Turn | undefined)?.attention?.[id]?.state : receipt ? undefined : x.artifacts.find((a) => a.id === id)?.body);
-      if (i.last > after && of(side) !== undefined && of(side) === of(out)) items.set(i.key, Math.max(items.get(i.key) ?? 0, i.last));
-    }
+  for (const x of [t, m]) {
+    for (const g of x.agent_gap?.turns ?? []) if (g.last > after) { const h = turns.get(g.id); if (!h || cmp([g.last, -(g.from ?? 0)], [h.last, -(h.from ?? 0)]) > 0) turns.set(g.id, g); }
+    for (const i of x.agent_gap?.items ?? []) if (i.last > after) items.set(i.key, Math.max(items.get(i.key) ?? 0, i.last));
   }
-  return { after, turns: [...turns.values()], ...(items.size ? { items: [...items].map(([key, n]) => ({ key, last: n })) } : {}) };
+  const by = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return { after, turns: [...turns.values()].sort((a, b) => by(a.id, b.id)), ...(items.size ? { items: [...items].sort(([a], [b]) => by(a, b)).map(([key, n]) => ({ key, last: n })) } : {}), top: last };
+}
+function mergeRun(m: RunPlace, t: RunPlace): RunPlace {
+  if (same(m, t)) return t;
+  const out: RunPlace = {}, seq = Math.max(top(m), top(t)), since = minOf(m.agent_since, t.agent_since), gap = mergeGap(m, t);
+  const name = m.agent_name === undefined ? t.agent_name : t.agent_name === undefined || m.agent_name < t.agent_name ? m.agent_name : t.agent_name;
+  if (m.agent_seq !== undefined || t.agent_seq !== undefined) out.agent_seq = seq;
+  if (since !== undefined) out.agent_since = since;
+  if (name !== undefined) out.agent_name = name;
+  if (gap) out.agent_gap = gap;
+  return canon(out) === canon(t) ? t : out;
+}
+/** How many runs before the last a chat keeps its place in the log of. */
+const RUNS = 8;
+/** The runs put in a chat's fields: the one followed last in its own, those before it in agent_runs. */
+export function putRuns(out: Record<string, unknown>, runs: Map<string, RunPlace>) {
+  for (const k of ["agent_instance", "agent_seq", "agent_since", "agent_name", "agent_gap", "agent_runs"]) delete out[k];
+  const [first, ...rest] = [...runs].sort(([a, x], [b, y]) => cmp([y.agent_since ?? 0, b], [x.agent_since ?? 0, a]));
+  if (!first) return;
+  out.agent_instance = first[0];
+  Object.assign(out, first[1]);
+  if (rest.length) out.agent_runs = Object.fromEntries(rest.slice(0, RUNS).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
+// ---- the fields a person changes
+
+/** Which of two values both tabs take where nothing says: the same one, whoever asks. */
+const either = <T>(m: T, t: T): T => (same(m, t) ? t : t === undefined ? m : m === undefined ? t : canon(m) > canon(t) ? m : t);
+
 /** A list merged three ways by key: an item one side took out since `base` is out; one either side put in is in; of an
- *  item both have, mine if it changed since `base`, else theirs; one that both changed, or that came in both since, as
- *  `both` says (true: mine), if it does. Without a base, the union. Theirs' order. */
-export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key: (x: T) => string, both?: (x: T, y: T) => boolean | undefined): T[] {
+ *  item both have, the one changed since `base`; changed in both, or in both since, as `both` says (above 0: mine), if it
+ *  does, else the same one for both tabs. Without a base, the union. In the order of the side that changed it. `old`: what
+ *  can't be told is theirs'. */
+export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key: (x: T) => string, bothOf?: (x: T, y: T) => number, old = false): T[] {
+  if (same(mine, theirs)) return theirs;
   const b = base ? new Map(base.map((x) => [key(x), x])) : null;
   const m = new Set(mine.map(key)), t = new Set(theirs.map(key));
-  const pick = (y: T, x: T) => { const bx = b?.get(key(x)); if (both && !same(x, y) && !(bx !== undefined && (same(x, bx) || same(y, bx)))) { const k = both(x, y); if (k !== undefined) return k ? x : y; } return bx !== undefined && !same(x, bx) ? x : y; };
-  const kept = theirs.filter((y) => !(b?.has(key(y)) && !m.has(key(y))));
-  return mergeSeq(kept, mine, key, pick, (x) => !(b?.has(key(x)) && !t.has(key(x))));
+  const pick = (y: T, x: T) => {
+    if (same(x, y)) return y;
+    const bx = b?.get(key(x));
+    if (bx !== undefined && same(x, bx)) return y;
+    if (bx !== undefined && same(y, bx)) return x;
+    const k = bothOf?.(x, y) ?? 0;
+    return k ? (k > 0 ? x : y) : old ? (bx !== undefined ? x : y) : either(x, y);
+  };
+  const kept = theirs.filter((y) => !(b?.has(key(y)) && !m.has(key(y)))), added = mine.filter((x) => !(b?.has(key(x)) && !t.has(key(x))));
+  const order = (xs: T[]) => { const ks = new Set(xs.map(key)); return !!base && !same(xs.map(key).filter((k) => b!.has(k)), base.map(key).filter((k) => ks.has(k))); };
+  const moved = [order(mine), order(theirs)], km = JSON.stringify(added.map(key)), kt = JSON.stringify(kept.map(key));
+  const flip = !old && (moved[0] !== moved[1] ? moved[0] : cmp([added.length, km], [kept.length, kt]) > 0);
+  return flip ? mergeSeq(added, kept, key, (x, y) => pick(y, x)) : mergeSeq(kept, added, key, pick);
 }
 
 // (merged by their own rules below; every other field of a chat three ways, as a whole)
-const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_gap", "agent", "queue", "reader"]);
+const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent_since", "agent_name", "agent_gap", "agent_runs", "agent", "queue", "removed", "reader"]);
 
 /** One chat from two copies of it: `mine` (this tab's), `theirs` (the store's, or another tab's), and `base`, the copy
- *  this tab last read or wrote (undefined: none); `here`, what this tab's session has under way there. A new object; the
- *  inputs are unchanged, but the result shares their parts. */
-export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thread, here: Here = {}): Thread {
+ *  this tab last read or wrote (undefined: none). A new object; the inputs are unchanged, but the result shares their
+ *  parts. `old`: `mine` is a copy from elsewhere (a page before this one, a tab gone): of a field nothing ranks, theirs. */
+export function mergeThread(base: Thread | undefined, mine: Thread, theirs: Thread, old = false): Thread {
   const out: Record<string, unknown> = { id: mine.id };
   const M = mine as unknown as Record<string, unknown>, T = theirs as unknown as Record<string, unknown>, B = base as unknown as Record<string, unknown> | undefined;
   const keys = [...new Set([...Object.keys(T), ...Object.keys(M), ...(B ? Object.keys(B) : [])])];
   for (const k of keys) {
     if (OWN.has(k)) continue;
-    // (changed here since the base: mine; else theirs (without a base, theirs if it has it))
-    const v = B ? (!same(M[k], B[k]) ? M[k] : T[k]) : T[k] !== undefined ? T[k] : M[k];
+    const m = !B || !same(M[k], B[k]), t = !B || !same(T[k], B[k]);
+    const v = m && t ? (old ? (B ? M[k] : T[k] !== undefined ? T[k] : M[k]) : either(M[k], T[k])) : m ? M[k] : T[k];
     if (v !== undefined) out[k] = v;
   }
-  const kept = new Map<string, boolean>(), turnsWere = new Map((base?.entries ?? []).flatMap((e) => (e.kind === "turn" ? [[e.turn_id, e] as const] : [])));
-  const entries = mergeEntries(mine.entries, theirs.entries, (m, t) => {
-    const k = keepsMine(m, t, mine, theirs, turnsWere.get(m.turn_id), here);
-    kept.set(m.turn_id, k);
-    return k;
-  }, base?.entries, here);
+  // (a message the person removed before it went is gone from both, unless one copy says it went)
+  const removed = new Set([...(theirs.removed ?? []), ...(mine.removed ?? [])]);
+  let entries = mergeEntries(mine.entries, theirs.entries);
+  if (removed.size) entries = entries.filter((e) => !(e.kind === "user" && e.mode === "queued" && removed.has(e.id)));
+  if (removed.size) out.removed = removed.size === theirs.removed?.length ? theirs.removed : [...removed].sort();
   out.entries = entries;
-  // (the agent's log cursor: of one run, the further; of two runs, the one this tab's agent is in now, else the one begun
-  //  later, else the one this side moved to since the base, else theirs)
-  const since = (mine.agent_since ?? 0) - (theirs.agent_since ?? 0);
-  const run = mine.agent_instance === theirs.agent_instance ? (since < 0 ? mine : theirs)
-    : !theirs.agent_instance ? mine : !mine.agent_instance ? theirs : here.follows || since > 0 ? mine : since < 0 ? theirs
-    : base && mine.agent_instance !== base.agent_instance ? mine : theirs;
-  out.artifacts = mergeList3<Artifact>(base?.artifacts, mine.artifacts ?? [], theirs.artifacts ?? [], (a) => a.id, (x, y) => {
-    // (the paired agent's: as the copy further on in its log has it, or the one in its later run)
-    if (!entries.some((e) => e.kind === "turn" && !e.here && (e.turn_id === x.turn_id || e.turn_id === y.turn_id))) return undefined;
-    if (!sameRun(mine, theirs)) return run === mine;
-    const at = (t: Thread) => Math.max(whole(t), t.agent_gap?.items?.find((i) => i.key === JSON.stringify([x.id]))?.last ?? 0);
-    return at(mine) === at(theirs) ? undefined : at(mine) > at(theirs);
-  });
-  if (mine.closed || theirs.closed) out.closed = mergeList3<string>(base?.closed, mine.closed ?? [], theirs.closed ?? [], (x) => x);
+  const runs = runsOf(theirs);
+  for (const [k, r] of runsOf(mine)) { const o = runs.get(k); runs.set(k, o ? mergeRun(r, o) : r); }
+  putRuns(out, runs);
+  // (an artifact changed in both: the one of the later turn, then of the later event of it)
+  const turnAt = new Map(entries.map((e, i) => [e.kind === "turn" ? e.turn_id : "", i]));
+  out.artifacts = mergeList3<Artifact>(base?.artifacts, mine.artifacts ?? [], theirs.artifacts ?? [], (a) => a.id, (x, y) => cmp([turnAt.get(x.turn_id) ?? -1, x.seq ?? 0], [turnAt.get(y.turn_id) ?? -1, y.seq ?? 0]), old);
+  if (mine.closed || theirs.closed) out.closed = mergeList3<string>(base?.closed, mine.closed ?? [], theirs.closed ?? [], (x) => x, undefined, old);
   out.applied_seq = Math.max(mine.applied_seq || 0, theirs.applied_seq || 0);
-  if (run.agent_instance !== undefined) out.agent_instance = run.agent_instance;
-  if (run.agent_since !== undefined) out.agent_since = run.agent_since;
-  const seq = mine.agent_instance === theirs.agent_instance ? Math.max(mine.agent_seq ?? 0, theirs.agent_seq ?? 0) : run.agent_seq;
-  const gap = mine.agent_instance !== theirs.agent_instance ? run.agent_gap : mergeGap(mine, theirs, { entries, artifacts: out.artifacts as Artifact[] }, kept);
-  if (gap) out.agent_gap = gap;
-  // (the messages waiting: those either copy has waiting that the merge has neither sent nor marked not sent)
-  const waits = new Set(entries.flatMap((e) => (e.kind === "user" && e.mode === "queued" && !e.unsent ? [e.id] : [])));
-  const queue = mergeSeq(theirs.queue ?? [], mine.queue ?? [], (x) => x).filter((x) => waits.has(x));
-  if (queue.length) out.queue = queue;
-  if (seq !== undefined && (seq > 0 || mine.agent_seq !== undefined || theirs.agent_seq !== undefined)) out.agent_seq = seq;
+  // (the messages waiting: those either copy has waiting that the merge has neither sent nor marked not sent; one sent
+  //  while a turn ran (`ahead`) before the rest, the last first)
+  const waits = new Map(entries.flatMap((e, i) => (e.kind === "user" && e.mode === "queued" && !e.unsent ? [[e.id, [-(e.ahead ?? 0), i]] as const] : [])));
+  const queue = [...new Set([...(theirs.queue ?? []), ...(mine.queue ?? [])])].filter((x) => waits.has(x));
+  if (queue.length) out.queue = same(queue, theirs.queue) && same(mine.queue, theirs.queue) ? theirs.queue : queue.sort((a, b) => cmp(waits.get(a)!, waits.get(b)!));
   // (a real agent was in it: never unsaid)
   if ((M.agent as boolean | undefined) || (T.agent as boolean | undefined)) out.agent = true;
   // (the Turns view's state (reader-model.ts): the newest watermark; opened, unread marks and stars by item, three ways,
   //  so a read mark made in either copy is never lost)
   const reader = mergeReader(base?.reader, mine.reader, theirs.reader);
-  if (reader) out.reader = reader;
+  if (reader) out.reader = old ? reader : either(mergeReader(base?.reader, theirs.reader, mine.reader), reader);
   // (in theirs' key order, then mine's: the same JSON as theirs when nothing came from mine)
   const ordered: Record<string, unknown> = {};
   for (const k of keys) if (out[k] !== undefined) ordered[k] = out[k];
-  for (const k of Object.keys(out)) if (!(k in ordered)) ordered[k] = out[k];
+  for (const k of Object.keys(out)) if (!(k in ordered) && out[k] !== undefined) ordered[k] = out[k];
   return ordered as unknown as Thread;
 }

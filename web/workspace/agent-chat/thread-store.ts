@@ -25,7 +25,7 @@
 // A small index (the chats' ids, titles and pins, in order, and the chat shown last) is kept in localStorage, for the
 // order at load and for the notebook page's list of chats. Where IndexedDB won't open, the same records go into
 // localStorage, one key per chat (and the next page that opens IndexedDB moves them there).
-import { entryKey, mergeSeq, mergeThread, type Here } from "./thread-merge";
+import { entryKey, mergeSeq, mergeThread } from "./thread-merge";
 import type { Thread, Turn, UserEntry } from "./events";
 import type { Saved } from "./session";
 
@@ -58,8 +58,6 @@ export interface StoreEnv {
   now?: () => number;
   /** whether the page is hidden: its writes and merges wait a little longer then */
   hidden?: () => boolean;
-  /** What this tab's session has under way in a chat, as a copy of it is merged in (its running turns stay its own). */
-  here?(t: Thread): Here;
   /** Chats another tab changed, merged into this tab's memory: `ids` changed or added, `removed` deleted there. */
   changed?(ids: string[], removed: string[]): void;
   /** A write failed (storage full or unavailable): memory keeps it all, written at the next save. */
@@ -359,7 +357,7 @@ export class ChatStore {
   }
   private now() { return (this.env.now ?? Date.now)(); }
   /** The page's own callbacks (the store opens before the page has them). */
-  handlers(h: Pick<StoreEnv, "hidden" | "here" | "changed" | "failed">) { Object.assign(this.env, h); }
+  handlers(h: Pick<StoreEnv, "hidden" | "changed" | "failed">) { Object.assign(this.env, h); }
   get kind() { return this.env.backend.kind; }
 
   /** The store at once, from records read already, if nothing else must be read first (no journal, whose tab's mark
@@ -428,7 +426,7 @@ export class ChatStore {
       // (the old key's copy never takes an artifact away, nor back to an earlier turn's content: a stale classic tab's
       //  save lacks the ones made since, and has older copies of the ones updated since)
       const mine = seen && had ? { ...t, artifacts: legacyArtifacts(t, had) } : t;
-      try { threads.set(t.id, had ? mergeThread(base, mine, had) : t); } catch { return; }
+      try { threads.set(t.id, had ? mergeThread(base, mine, had, true) : t); } catch { return; }
       if (!this.born.has(t.id)) this.born.set(t.id, Math.max(born, d === undefined ? 0 : d + 1));
     };
     type Legacy = { threads?: unknown[]; current?: unknown };
@@ -569,14 +567,11 @@ export class ChatStore {
 
   private async write() {
     this.writing++;
-    try { await this.writeNow(); } finally { this.writing--; }
+    // (what runs as this write is taken: what ended by then is in it)
+    const live = this.liveNow;
+    try { await this.writeNow(); } finally { this.writing--; if (live === this.liveNow && this.liveSaid.length > live.length) this.sayLive(live); }
   }
   private writing = 0;
-
-  private hereOf(id: string): Here {
-    const t = this.state?.threads.find((x) => x.id === id);
-    return (t && this.env.here?.(t)) ?? {};
-  }
 
   private async writeNow() {
     const s = this.state;
@@ -602,7 +597,7 @@ export class ChatStore {
         // (another tab wrote it since this one last read or wrote it: the two merged)
         if (c && c.deleted === undefined && c.rev !== b?.rev) {
           const theirs = parse(c.json);
-          if (valid(theirs)) json = JSON.stringify(mergeThread(b ? (JSON.parse(b.json) as Thread) : undefined, JSON.parse(j) as Thread, theirs, this.hereOf(id)));
+          if (valid(theirs)) json = JSON.stringify(mergeThread(b ? (JSON.parse(b.json) as Thread) : undefined, JSON.parse(j) as Thread, theirs));
           // (nothing here the stored copy lacks: nothing written, this tab's copy is the stored one)
           if (json === c.json) { res.set(id, { rec: c }); continue; }
         }
@@ -669,7 +664,11 @@ export class ChatStore {
       this.base.set(id, { rev: rec.rev, json: rec.json! });
       // (the merge brought something from another tab: into memory too; not for a chat deleted here while it was
       //  written, whose tombstone is written next)
-      if (rec.json !== snap && s.threads.some((t) => t.id === id) && this.absorb(id, snap, JSON.parse(rec.json!) as Thread)) changed.push(id);
+      if (rec.json !== snap && s.threads.some((t) => t.id === id) && this.absorb(id, snap, JSON.parse(rec.json!) as Thread)) {
+        changed.push(id);
+        // (changed here since the write was taken: written next)
+        if (JSON.stringify(s.threads.find((t) => t.id === id)) !== rec.json) this.later(this.env.hidden?.() ? 2000 : 300);
+      }
     }
     this.present = present;
     if (out.size) this.env.channel?.post({ chats: [...out.keys()], from: this.tab });
@@ -691,7 +690,7 @@ export class ChatStore {
       if (!this.born.has(id)) this.born.set(id, born ?? this.now());
       return true;
     }
-    const merged = older ? mergeThread(undefined, theirs, t) : mergeThread(base ? (JSON.parse(base) as Thread) : undefined, t, theirs, this.hereOf(id));
+    const merged = older ? mergeThread(undefined, theirs, t, true) : mergeThread(base ? (JSON.parse(base) as Thread) : undefined, t, theirs);
     // (in place: the page holds this object; every key again, in the merge's order, so its JSON is the merge's. Its
     //  messages and turns too: the session holds them (a queued message it marks sent, a running turn), so each keeps
     //  its object, given the merged copy's content)
@@ -832,7 +831,9 @@ export class ChatStore {
   /** The page goes away: what's waiting is put in this tab's journal at once, and written; the next page that loads
    *  merges the journal in, if the write didn't finish. */
   pagehide() {
+    this.left = true;
     this.setLive([]);
+    this.left = false;
     if (!this.state || (!this.timer && !this.writing && !this.failures)) return;
     this.journal();
     void this.flush();
@@ -844,9 +845,20 @@ export class ChatStore {
     return !this.journal();
   }
 
-  /** This tab's turns running now (its agents' turns, in it; and their chats' ids): said to the other tabs (localStorage), so one that opens
-   *  meanwhile doesn't end them as interrupted (see liveElsewhere). Said again at each change while any runs. */
+  /** This tab's turns running now (its agents' turns, in it; and their chats' ids): said to the other tabs (localStorage),
+   *  so one that opens meanwhile doesn't end them as interrupted (see liveElsewhere). Said again at each change while any
+   *  runs. One that ended is said until the copy that says how it did is written: till then another tab, whose copy still
+   *  has it running, would take it for one left by a tab that is gone. */
   setLive(turns: string[]) {
+    const ends = this.liveSaid.filter((x) => !turns.includes(x));
+    this.liveNow = turns;
+    this.sayLive(ends.length && !this.left ? [...turns, ...ends] : turns);
+  }
+  private liveSaid: string[] = [];
+  private liveNow: string[] = [];
+  private left = false;
+  private sayLive(turns: string[]) {
+    this.liveSaid = turns;
     const local = this.env.local;
     if (!local) return;
     const k = LIVE_PREFIX + this.tab;
