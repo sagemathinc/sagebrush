@@ -387,12 +387,12 @@ function definition(stmt: string): string {
   return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})`;
 }
 
-// A name (which may start with a letter number, as in Python: \u2163A) or a closing bracket, then .0 (or .0r and .0L, as
-// Sage)
-const GEN = /((?<![\p{L}\p{N}_])[\p{L}\p{Nl}_][\p{L}\p{N}_]*|[)\]])\.([0-9]+)(?:[rRL](?![\p{L}\p{N}_]))?/gu;
+// A name, any Python identifier (\u2163A, a\u00b7in, one with a combining mark), or a closing bracket, then .0 (or .0r,
+// .0L and .0l, as Sage)
+const GEN = /((?<!\p{ID_Continue})[\p{ID_Start}_]\p{ID_Continue}*|[)\]])\.([0-9]+)(?:[rRlL](?!\p{ID_Continue}))?/gu;
 // A keyword is no name: return.5 and x if y else.5 have the number .5, as in Python (Sage 10.10 writes return.gen(5), a
 // SyntaxError)
-const WORD_NUM = /(?<![\p{L}\p{N}_])(and|as|assert|await|del|elif|else|for|from|if|import|in|is|lambda|not|or|raise|return|while|with|yield)(?=\.[0-9])/gu;
+const WORD_NUM = /(?<!\p{ID_Continue})(and|as|assert|await|del|elif|else|for|from|if|import|in|is|lambda|not|or|raise|return|while|with|yield)(?=\.[0-9])/gu;
 
 function expression(code: string): string {
   let L = parseEllipsis(code);

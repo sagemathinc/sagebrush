@@ -11,6 +11,9 @@ as a name and writes `else.gen(5)` and `return.gen(5)`, a syntax error when the 
 Sagebrush reads the number: `print(0 if 1 == 2 else.5)` prints `0.500000000000000`. Pinned by `KEYWORDS` in
 `test/sagepre-statements.test.ts`.
 
+A name may also end in a combining mark: with `R̂ = QQ['x']`, `R̂.0` is the generator `x`. Sage 10.10 writes
+`R̂RealNumber('.0')`, a call of an unknown name. Pinned by `GENERATORS` in the same file.
+
 ## A literal after a comment inside an f-string field is preparsed
 
 In an f-string's replacement field, Sage's preparser stops preparsing at a `#` comment and leaves the rest of the

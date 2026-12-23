@@ -114,3 +114,6 @@ print(f'{A.gen(0) in A} {A.gen(1)(_sage_const_5 , _sage_const_7 )}', 'A.0 in A')
 s1 = GF(_sage_const_7 )['w1']; (w1,) = s1._first_ngens(1); print(s1.gen(0) in s1, s1.gen(0)(_sage_const_3 )**_sage_const_2 )
 ⅣA = QQ['x']; print(ⅣA.gen(0), ⅣA.gen(0) in ⅣA, A.gen(0)in A, [B.gen(0)for B in [A]], A.gen(0)  in A)
 print(f'{A.gen(0) in A=} {A.gen(1)=}')
+# names that end like a keyword (a middle dot and a combining mark continue a name), and the suffix l
+a·in = QQ['x']; R̂in = QQ['y']
+print(a·in.gen(0), R̂in.gen(0), R̂in.gen(0) in R̂in, a·in.gen(0)  in a·in, [a·in.gen(0)for i in [_sage_const_1 ]])

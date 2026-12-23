@@ -309,6 +309,11 @@ const GENERATORS: [string, string][] = [
   ["M .0 in M", "M RealNumber('.0') in M"],
   // (names that start with a letter number, words with no space before them, and raw suffixes)
   ["\u2163A.0 in \u2163A", "\u2163A.gen(0) in \u2163A"],
+  // (identifiers that end like a keyword: a middle dot and combining marks continue a name)
+  ["print(a\u00b7in.0)", "print(a\u00b7in.gen(0))"],
+  ["print(R\u0302in.0)", "print(R\u0302in.gen(0))"],
+  ["R\u0302.0 in R\u0302", "R\u0302.gen(0) in R\u0302"],
+  ["M.0l in M", "M.gen(0) in M"],
   ["M.0in M", "M.gen(0)in M"],
   ["[M.0for M in L]", "[M.gen(0)for M in L]"],
   ["M.0if x else M.12", "M.gen(0)if x else M.gen(12)"],
