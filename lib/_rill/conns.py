@@ -200,9 +200,9 @@ def preflight(call, plan, sess):
 
 
 def next_arguments(sess, name, plan, order, done):
-    """order, the one of a file function (eval.FILE_ORDER), regmatches or `regmatches<-`, once the arguments in done
-    are evaluated: cut short where R 4.5.3 raises its error before it evaluates the others, which the function then
-    does; and cat's append comes before what it writes to a file it opens itself, and last otherwise."""
+    """order, a file function's (eval.FILE_ORDER), once the arguments in done are evaluated: cut short where R 4.5.3
+    raises its error before it evaluates the others, which the function then does; and cat's append comes before what
+    it writes to a file it opens itself, and last otherwise."""
     i = len(done)
     formal, v = plan[order[i - 1]], done[-1][1]
     text = isinstance(v, RVector) and v.type == "character"
@@ -211,16 +211,6 @@ def next_arguments(sess, name, plan, order, done):
         if formal == "file" and text and v.data != [""]:
             rest = sorted(order[i:], key=lambda j: plan[j] != "append")
             return type(order)(order[:i] + rest)
-    elif name in ("regmatches", "regmatches<-"):
-        from .textfns import _empty, other_lengths
-        if formal == "x":
-            # (R 4.5.3 returns an empty x before it reads the match data)
-            stop = name == "regmatches<-" and _empty(v)
-        elif [plan[j] for j in order[:2]] == ["x", "m"]:
-            # (x and m of different lengths: `regmatches<-` evaluates invert before that error where m isn't a list, but
-            # not value)
-            stop = (name == "regmatches" or formal == "invert" or isinstance(done[1][1], RList) or
-                    i == len(order) - 1) and other_lengths(done[0][1], done[1][1])
     elif name == "writeLines":
         stop = formal == "text" and not text
     elif name == "readLines":

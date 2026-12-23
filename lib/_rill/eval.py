@@ -802,7 +802,10 @@ class Session:
                                 mode, expr, val = "eval", method, None
                                 continue
                         if type(order) is _FileOrder:
-                            from .conns import next_arguments
+                            if e.fn.name in ("regmatches", "regmatches<-"):
+                                from .textfns import next_arguments
+                            else:
+                                from .conns import next_arguments
                             order = next_arguments(self, e.fn.name, plan, order, done)
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
@@ -2245,7 +2248,7 @@ def _pending(sess, st):
 
 class _FileOrder(list):
     """The order of the arguments of a file function, regmatches or `regmatches<-`, looked at again after each
-    (conns.next_arguments)."""
+    (next_arguments in conns.py and textfns.py)."""
     __slots__ = ()
 
 

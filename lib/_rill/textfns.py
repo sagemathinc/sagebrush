@@ -816,6 +816,21 @@ def target_order(sess, args, written, x, value, called):
     return sorted(range(1, len(args)), key=lambda j: ("m", "invert").index(plan[j]))
 
 
+def next_arguments(sess, name, plan, order, done):
+    """order, regmatches()'s or `regmatches<-`'s, once the arguments in done are evaluated: cut short where R 4.5.3
+    returns or raises its error before it evaluates the others."""
+    if plan[order[len(done) - 1]] == "x":
+        # (R 4.5.3 returns an empty x before it reads the match data)
+        stop = name == "regmatches<-" and _empty(done[0][1])
+    else:
+        # (x and m of different lengths: `regmatches<-` evaluates invert before that error where m isn't a list, but not
+        # value)
+        given = [plan[j] for j in order]
+        stop = given[:2] == ["x", "m"] and other_lengths(done[0][1], done[1][1]) and (
+            name == "regmatches" or isinstance(done[1][1], RList) or given[len(done):] == ["value"])
+    return order[:len(done)] if stop else order
+
+
 def _empty(x):
     return x is NULL or isinstance(x, (RVector, RList)) and not len(x.data)
 
@@ -926,7 +941,7 @@ def regmatches_assign(sess, call, a):
         differ = RError("\u2018x\u2019 and \u2018m\u2019 must have the same length", None)
         differ.callless = True  # (R 4.5.3 shows it without a call)
         if isinstance(m, RList):
-            raise differ  # (before it evaluates invert: conns.next_arguments)
+            raise differ  # (before it evaluates invert: next_arguments)
     invert = a.get("invert", MISSING)
     if isinstance(invert, RVector) and invert.type != "logical":
         raise NotSupported("regmatches(invert =) other than TRUE, FALSE or NA")
