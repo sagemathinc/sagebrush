@@ -14,6 +14,7 @@
   "test_optimize_lbfgsb.py",
   "test_optimize_lbfgsb_memory.py",
   "test_optimize_memory.py",
+  "test_optimize_newton.py",
   "test_qr_sweep.py",
   "test_quad.py",
   "test_roots_linalg.py",
@@ -31,6 +32,7 @@
   "test_stats_funcs.py",
   "test_stats_hypothesis.py",
   "test_stats_rv_subclass.py",
+  "test_stats_samples.py",
   "test_stats_shapes.py",
   "test_stats_sweep_edges.py",
   "test_stats_sweep_fixes.py"
