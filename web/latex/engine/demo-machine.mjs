@@ -134,15 +134,14 @@ const owns = (spec, kind, name) => kind === "pkg" ? (spec.packages || []).includ
 // (the document's own packages: read while LOCAL_STY is on; the names read, for the pipeline, which renders the document
 //  again without them when one of them takes the expansion past a bound, pipeline.mjs)
 let LOCAL_STY = true, STY_READ = [];
-// (the names url and hyperref define, \url and \href)
-const URL_NAMES = ["url", "href"];
+// (the names url defines, and those hyperref adds)
+const URL_ONLY = ["url", "path", "Url", "urldef", "DeclareUrlCommand"], URL_HREF = [...URL_ONLY, "href"], BOTH = [...URL_HREF, "nolinkurl"];
 // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each, and which of
 //  hyperref and url each loads itself (its \listfiles, as implied.mjs has it): classes that load hyperref themselves
 //  (beamer, acmart, mnras, AASTeX) give both, revtex4-1 and -2 give both with url alone; revtex4 gives url's \url (its \href reads % as a comment); achemso loads url (llncs's own \url reads
 //  % as a comment, so it isn't this one); among packages, hyperref and doi give both, and url, xurl, biblatex and uri
 //  give \url. A later \usepackage of one it loads is nothing, as in LaTeX, with or without implied.mjs's table)
-const BOTH = ["url", "href"], URL_ONLY = ["url"];
-export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, BOTH, ["url"]], [/^revtex4$/, URL_ONLY, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
+export const URL_CLASSES = [[/^(beamer|acmart|mnras|aastex\d*)$/, BOTH, ["hyperref", "url"]], [/^revtex4-[12]$/, URL_HREF, ["url"]], [/^revtex4$/, URL_ONLY, ["url"]], [/^achemso$/, URL_ONLY, ["url"]]];
 export const URL_PACKAGES = [[/^hyperref$/, BOTH, ["url"]], [/^doi$/, BOTH, ["hyperref", "url"]], [/^(xurl|biblatex|uri)$/, URL_ONLY, ["url"]], [/^url$/, URL_ONLY, []]];
 export function setLocalSty(on) { LOCAL_STY = !!on; STY_READ = []; }
 export function localStyRead() { return STY_READ.slice(); }
@@ -714,13 +713,13 @@ export class Machine extends CoreMachine {
       if (k && !st.opened && !read.has(k)) {
         st.opened = true;
         if (this.stack.filter((f) => f.kind === "file").length > INPUT_NEST) this.mark({ k: "err", code: "input", name: k.split("/").pop(), text: "nested more than " + INPUT_NEST + " deep" });
-        else { read.add(k); st.urlBefore = URL_NAMES.map((nm) => this.getS("m:" + nm)); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
+        else { read.add(k); st.urlBefore = BOTH.map((nm) => this.getS("m:" + nm)); this.pushList([this.csTok("sb@nextpkg")]); this.openFile(k); return; }
       }
       // (its file read: its \AtEndOfPackage code, once; what that code adds with \AtEndOfPackage isn't run, as in LaTeX)
       if (st.atEnd) { const l = st.atEnd; st.atEnd = null; this.pushList(l.concat([this.csTok("sb@nextpkg")])); return; }
       // (its file read (or none): its registered commands now)
       // (a \url or \href its file defined: the package's, for a later package to replace)
-      if (st.urlBefore) URL_NAMES.forEach((nm, i) => { if (this.getS("m:" + nm) !== st.urlBefore[i]) (this.styUrl ??= new Set()).add(nm); });
+      if (st.urlBefore) BOTH.forEach((nm, i) => { if (this.getS("m:" + nm) !== st.urlBefore[i]) (this.styUrl ??= new Set()).add(nm); });
       fr.steps.shift(); this.ownPkg(st);
     }
     this.pkgFrames.pop();
@@ -945,6 +944,8 @@ export class Machine extends CoreMachine {
       if (env !== "document") this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
+      // (TikZ's own \path in its pictures, not url's)
+      if (/^(tikzpicture|circuitikz)$/.test(env)) this.setS("m:path", undefined);
       // (a minipage numbers its own notes from 1, by mpfootnote, set globally: the one around it goes on from the last)
       if (env === "minipage") { this.setS("sb:mpfn", "mpfootnote"); this.regSet(this.counterReg("mpfootnote"), 0, true); }
       // (its name as written, and where it began, for an \end that doesn't match it: the main file's line, read now, as a
@@ -1657,28 +1658,43 @@ export class Machine extends CoreMachine {
     // {hyperref} (both), or a class that loads them (URL_CLASSES). There a .bbl's \providecommand\url and \href (apsrev's, whose
     // \endgroup closes the bibliography's group) leaves them, as LaTeX leaves the package's, and \ifdefined and \let
     // see them; elsewhere a document's own \url is its own, and the renderer draws \url and \href as before
-    const URL_CPS = [37, 35, 38, 126, 95, 94, 36];
+    const URL_CPS = [37, 35, 38, 126, 95, 94, 36], braced = (a) => [mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)];
+    // (the address at b, read; null when there is none. raw: \path's and its like, "\" an ordinary character too and spaces
+    //  dropped, as url sets it, in an argument (read already) as well)
+    const readUrl = (m, nm, raw) => {
+      const b = m.skipSpacesRaw(), bar = b !== null && (raw || nm === "url") ? m.urlBetween(b, raw) : null;
+      if (bar) return bar;
+      if (b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) m.back(b); return null; }
+      const cps = raw ? [...URL_CPS, 92] : URL_CPS, saved = cps.map((cp) => m.cat(cp)); for (const cp of cps) m.setS("cat:" + cp, CAT.OTHER, true);
+      let arg; try { m.back(b); arg = m.readArgRaw(); } finally { cps.forEach((cp, k) => m.setS("cat:" + cp, saved[k], true)); }
+      return raw ? [...m.toks2str(arg).replace(/\s/g, "")].map((c) => mkChar(CAT.OTHER, c.codePointAt(0))) : arg;
+    };
     const urlPrim = (nm) => function (t) {
       if (nm === "href") this.readOptRaw();
-      const b = this.skipSpacesRaw();
-      const bar = nm === "url" && b !== null ? this.urlBetween(b) : null;
-      if (bar) { this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...bar, mkChar(CAT.EGROUP, 125)]); return; }
-      if (b === null || b !== mkChar(CAT.BGROUP, 123)) { if (b !== null) this.back(b); this.emit(t); return; }
-      const saved = URL_CPS.map((cp) => this.cat(cp)); for (const cp of URL_CPS) this.setS("cat:" + cp, CAT.OTHER, true);
-      let arg; try { this.back(b); arg = this.readArgRaw(); } finally { URL_CPS.forEach((cp, k) => this.setS("cat:" + cp, saved[k], true)); }
-      this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
+      const a = readUrl(this, nm); this.emit(t);
+      // (\nolinkurl's \_ and \% without the "\", as the renderer has \url's)
+      if (a) this.pushList(braced(nm === "nolinkurl" ? a.map((x) => isCs(x) && /^[#%&_~$]$/.test(this.intern.name(x)) ? mkChar(CAT.OTHER, this.intern.name(x).charCodeAt(0)) : x) : a));
+    };
+    // (\path{src/a_b.c}, and \Url, which ends the group its command began: the text as written, drawn as \nolinkurl's)
+    const pathPrim = (end) => function (t) {
+      const a = readUrl(this, "", true); this.emit(a ? this.csTok("nolinkurl") : t);
+      this.pushList([...(a ? braced(a) : []), ...end.map((n) => this.csTok(n))]);
     };
     // (url's \url|address|, between two of one character, as \verb's, its spaces dropped: the address, as written, where the
-    //  second is on the same line; else null, and nothing is read. Not "[", \renewrobustcmd\url[1]'s, nor an address with
+    //  second is on the same line; else null, and nothing is read. Not "[", \renewrobustcmd\url[1]'s, nor "(", \tikz\path (0,0)'s, nor an address with
     //  braces. hyperref's \url takes no such address)
-    P.urlBetween = function (b) {
+    P.urlBetween = function (b, raw) {
       const f = this.stack[this.stack.length - 1];
-      if (catOf(b) !== CAT.OTHER || codeOf(b) === 91 || !f?.line || ["hyperref", "bookmark"].some((p) => this.getS("ld:pkg:" + p) || this.getS("ldu:pkg:" + p))) return null;
-      const end = f.line.indexOf(String.fromCodePoint(codeOf(b)), f.li), out = f.line.slice(f.li, end); if (end < 0 || /[{}]/.test(out)) return null;
+      if (catOf(b) !== CAT.OTHER || codeOf(b) === 91 || codeOf(b) === 40 || !f?.line || !raw && ["hyperref", "bookmark"].some((p) => this.getS("ld:pkg:" + p) || this.getS("ldu:pkg:" + p))) return null;
+      const end = f.line.indexOf(String.fromCodePoint(codeOf(b)), f.li), out = f.line.slice(f.li, end); if (end < 0 || !raw && /[{}]/.test(out)) return null;
       this.charge(out.length); this.countSrc(f, end); f.li = end + 1; f.st = 1;
       return [...out.replace(/\s/g, "")].map((c) => mkChar(CAT.OTHER, c.codePointAt(0)));
     };
-    const URL_FNS = { url: urlPrim("url"), href: urlPrim("href") };
+    const defUrl = (m, cs, body) => { m.setS("m:" + m.intern.name(cs), meaning("macro", { pre: [], delims: [], body, long: false, prot: false }), m.prefix & 1); m.finishAssignment(); };
+    const URL_FNS = { url: urlPrim("url"), href: urlPrim("href"), nolinkurl: urlPrim("nolinkurl"), path: pathPrim([]), Url: pathPrim(["endgroup"]),
+      // (\urldef{\x}\url{address}: \x, that command with the address as written; \DeclareUrlCommand\x{style}: a \path of its own)
+      urldef() { const [cs] = this.readArgRaw(), u = this.skipSpacesRaw(), a = readUrl(this, "", true); if (cs && isCs(cs) && u !== null && a) defUrl(this, cs, [u, ...braced(a)]); },
+      DeclareUrlCommand() { const [cs] = this.readArgRaw(), style = this.readArgRaw(); if (cs && isCs(cs)) defUrl(this, cs, [this.csTok("begingroup"), ...style, this.csTok("Url")]); } };
     // (who defines them, as pdflatex reports \ifdefined\href and \ifdefined\url just after loading each: classes that load
     //  hyperref themselves (beamer, acmart, revtex, mnras, AASTeX) give both; achemso loads url (llncs's own \\url reads
     //  % as a comment, so it isn't this one); among packages,
