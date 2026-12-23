@@ -185,7 +185,10 @@ try {
     await P.send("Emulation.clearDeviceMetricsOverride");
     await P.ev(`click("Copy the code")`);
     ok((await P.ev(`T.copied`)) === code, "Copy copies the code, whole");
-    const n = await chain(), t = await terminal(` ${code}\n`, NAME), here = await t.digits(), page = await digits();
+    const n = await chain(), t = await terminal(` ${code}\n`, NAME);
+    await P.until(`dlg()?.innerText.includes("Checking the other computer")`, 15000).catch(() => {});
+    ok(!(await P.ev(`dlg().innerText`)).replace(/\s/g, "").includes(code.slice(7, 40)), "used, and the terminal's digits not there yet: the code is off the dialog");
+    const here = await t.digits(), page = await digits();
     ok(t.joined.status === 200 && page.code.replace(" ", "") === here && /^\d{6}$/.test(here), "the terminal joins, and both show the same six digits", { here, page });
     const inert = () => P.ev(`({ els: document.querySelectorAll("img").length, pwned: window.pwned === 1 })`);
     ok(page.text.includes(`“${NAME}”`) && page.text.includes("chose that name itself") && J(await inert()) === J({ els: 0, pwned: false }), "the device's name, as text, and that it chose it itself", page.text);
@@ -211,7 +214,7 @@ try {
     await digits();
     await end();
     // (idle comes just before the section is drawn again, with what it says)
-    await P.until(`idle() && !text().includes("Added") && ${words ? `text().includes(${J(words)})` : "true"}`, 20000);
+    await P.until(`idle() && !text().includes("Added") && ${words ? `text().includes(${J(words)})` : `!document.querySelector("#box .error")`}`, 20000);
     const v = await look();
     ok((words ? v.text.includes(words) : !(await P.ev(`document.querySelectorAll("#box .error").length`))) && (await chain()) === n && (await ask(t.joined.token, "GET", "device/join/message/2")).status === 410, `${what}: nothing added, and the terminal is told the code has ended`, v);
   };
