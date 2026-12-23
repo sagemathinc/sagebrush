@@ -59,6 +59,42 @@ for i in range(0, len(lines), 5):
 for p in ([1, 0, -1], [1, 0, 1], [1, -6, 11, -6], [1, -10, 35, -50, 24], [1, 0, 0, 0, 1], [2, -3, 1], [1, 2, 3, 4, 5],
           [1, 0, 0, 0, 0, 0, 0, -1]):
     print("roots", p, *text(np.roots(p)))
+# one eigenvalue at a time, to its own size: rounding to the largest hides the order of the small ones
+for p, i, nd in (([1.0, -1e14] + [0.0] * 7 + [1e12], 1, 6), ([1.0, -1e20] + [0.0] * 5 + [1e40], 1, 3), ([1.0, 1e9, 1.0, -1e-3], 1, 12)):
+    print("roots", p[:2], i, np.roots(p)[i].round(nd), len(np.roots(p)))
+
+
+def each(name, a):
+    a = np.array(a, dtype=float)
+    u, w = np.linalg.eigvals(a), np.linalg.eig(a)[0]
+    # (a part of rounding residue beside the other prints as 0)
+    parts = [(x if abs(x) > 1e-9 * abs(z) else 0.0 for x in (z.real, z.imag)) for z in u.astype(complex)]
+    print(name, " ".join("%.6g%+.6gj" % tuple(z) for z in parts), u.tobytes() == w.tobytes())
+
+
+# the QR algorithm for small matrices gives up here, and LAPACK's other one goes on
+each("retry", [[0, 0, 1e100, 0], [0, 0, 0, 1], [1e160, -1e100, 0, 0], [1, 0, 1e50, 0]])
+each("retry", [[0, -3, -4, -1], [3, 0, -1, 4], [4, 1, 0, -3], [1, -4, 3, 0]])
+r = [0, 1, 1, -1, 1, 0]
+each("circulant", [r[-i:] + r[:-i] for i in range(6)])
+# (signed zeros decide the order of the last two, and the signs of the zeros)
+each("signed zeros", np.array([[0, 0, -1, 0], [0, 0, 0, -1], [-1, 0, 0, 0], [0, -1, 0, 0]]) * 1.0)
+each("signed zeros", np.eye(4)[[2, 3, 0, 1]] * np.array([[1.0], [-1.0], [-1.0], [1.0]]))
+# circulant, permutation, companion and sparse matrices of small integers, up to 5 x 5 (a singular one's zero is a
+# rounding residue, and its place differs from BLAS to BLAS)
+rs = np.random.RandomState(9)
+for n in (3, 4, 5):
+    for k in range(16):
+        c = rs.randint(-1, 2, n).tolist()
+        if np.abs(np.fft.fft(c)).min() > 1e-9:
+            each("c", [c[-i:] + c[:-i] for i in range(n)])
+        each("p", np.eye(n)[rs.permutation(n)] * rs.choice([1.0, -1.0], n))
+        q = np.diag(np.ones(n - 1), -1)
+        q[0] = [float("%de%d" % (rs.randint(-2, 3), e)) for e in rs.randint(0, 13, n)]
+        each("q", q)
+        q = np.where(rs.random_sample((n, n)) < 0.4, rs.randint(-3, 4, (n, n)), 0)
+        if abs(np.linalg.det(q)) > 0.5:
+            each("s", q)
 print(np.signbit(np.roots([1, 0, 1]).real).tolist())
 f = np.linalg.eigvals(np.array([[[1, 2], [3, 4]], [[4, 1], [2, 3]]], dtype=np.float32))
 print(f.dtype, f.shape, *text(f.ravel()))

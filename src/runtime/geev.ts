@@ -2,17 +2,15 @@
 // them: Hessenberg reduction (dgehd2, dorghr), the QR algorithm (dhseqr: dlahqr, and past 75 rows the small-bulge
 // multishift dlaqr0 with aggressive early deflation, dlaqr1-5, dtrexc, dlaexc, dlasy2, dlanv2) and the eigenvectors of
 // the Schur form (dtrevc3, dlaln2, dladiv). Ported from the reference LAPACK Fortran (modified BSD, see NOTICE.md).
-// This is the code of kernels/src/geev.rs, whose comments say what each function does, operation for operation: it
+// This is the code of kernels/geev, whose comments say what each function does, operation for operation: it
 // runs where WebAssembly doesn't and for the smallest matrices, and the results are the same bits.
 //
 // Matrices are by columns and indices start at 1, as in LAPACK: a(i, j) is a[ao + i + j * ld], ao = its offset - 1 - ld.
 
-import { nrm2 } from "./numpy_linalg";
-
 type F = Float64Array;
 
 const SAFMIN = 2 ** -1022, ULP = 2 ** -52;
-const NMIN = 75, NTINY = 15, NIBBLE = 14, BACK = 64;
+const NMIN = 75, NTINY = 15, NIBBLE = 14, BACK = 64, NL = 49;
 
 const { abs, sqrt } = Math;
 const mx = (a: number, b: number) => (a > b ? a : b);
@@ -44,11 +42,81 @@ function lartg(f: number, g: number): [number, number] {
   return [abs(fs) / d, gs / sign(d, f)];
 }
 
-function norm(x: F, o: number, n: number): number {
-  let s = 0;
-  for (let i = o; i < o + n; i++) s += x[i] * x[i];
-  return s > 1e-280 && s < 1e300 ? sqrt(s) : nrm2(x, o, n, 1);
+// Positive numbers m 2^e of 64 bits, the x87 registers' format; p 2^e rounded to it, to nearest even
+type Ext = [bigint, number] | null;
+function ext(p: bigint, e: number): Ext {
+  const s = p.toString(2).length - 64;
+  if (s <= 0) return [p << BigInt(-s), e + s];
+  const m = roundShift(p, s);
+  return m >> 64n ? [m >> 1n, e + s + 1] : [m, e + s];
 }
+// p / 2^s, to nearest even
+function roundShift(p: bigint, s: number): bigint {
+  const b = BigInt(s), m = p >> b, rest = p - (m << b), mid = 1n << (b - 1n);
+  return rest > mid || (rest === mid && m & 1n) ? m + 1n : m;
+}
+function extAdd(a: Ext, b: Ext): Ext {
+  if (!a) return b;
+  if (!b) return a;
+  if (a[1] < b[1]) [a, b] = [b, a];
+  // (past 130 places the smaller is below the rounding, and a bit stands for it)
+  const d = a[1] - b[1];
+  return d > 130 ? ext((a[0] << 130n) + 1n, a[1] - 130) : ext((a[0] << BigInt(d)) + b[0], b[1]);
+}
+const bits = new DataView(new ArrayBuffer(8));
+function extSquare(x: number): Ext {
+  bits.setFloat64(0, x);
+  const b = bits.getBigUint64(0), t = Number((b >> 52n) & 2047n), f = b & 0xfffffffffffffn, m = t ? f | (1n << 52n) : f;
+  return m ? ext(m * m, 2 * (Math.max(t, 1) - 1075)) : null;
+}
+// The square root, rounded to 64 bits and that to a double
+function extSqrt([m, e]: [bigint, number]): number {
+  const s = 63 + (Math.abs(e - 63) % 2), n = m << BigInt(s);
+  let q = BigInt(Math.floor(sqrt(Number(n)))), last = -1n;
+  while (q !== last && q !== last + 1n) {
+    last = q;
+    q = (q + n / q) >> 1n;
+  }
+  while (q * q > n) q--;
+  while ((q + 1n) * (q + 1n) <= n) q++;
+  const r = ext(n - q * q > q ? q + 1n : q, (e - s) / 2)!;
+  const sh = Math.max(11, -1074 - r[1]);
+  if (sh > 64) return 0;
+  const k = r[1] + sh, h = Math.trunc(k / 2);
+  return Number(roundShift(r[0], sh)) * 2 ** h * 2 ** (k - h);
+}
+
+// (Dekker: the rounding error of p = v v, exactly)
+function squareError(v: number, p: number): number {
+  const t = 134217729 * v, h = t - (t - v), l = v - h;
+  return h * h - p + 2 * h * l + l * l;
+}
+
+// dnrm2 of x[o + i st], i < n, to the bit as NumPy's OpenBLAS computes it on x86-64, in the 80-bit registers: the
+// squares and their sums rounded to 64 bits, summed in fours. A last bit here can decide which eigenvalue deflates
+// first. The double-double sum is the answer where it shows how the extended result rounds, as in the Rust.
+export function nrm2x87(x: F, o: number, n: number, st: number): number {
+  let hi = 0, lo = 0;
+  for (let i = 0, p = o; i < n; i++, p += st) {
+    const v = x[p], q = v * v, s = hi + q, b = s - hi;
+    lo += hi - (s - b) + (q - b) + squareError(v, q);
+    hi = s;
+  }
+  const s = hi + lo;
+  if (s > 1e-240 && s < 1e280) {
+    const r = sqrt(s), p = r * r;
+    const d = (s - p - squareError(r, p) + (lo - (s - hi))) / (2 * r), b = r * (n * 0.125 + 5) * 2 ** -64;
+    if (r + (d - b) === r + (d + b)) return r + d;
+  }
+  const w: Ext[] = [null, null, null, null], whole = n - (n % 8);
+  for (let i = 0; i < n; i++) {
+    const k = i < whole ? i % 4 : 0;
+    w[k] = extAdd(w[k], extSquare(x[o + i * st]));
+  }
+  const a = extAdd(extAdd(extAdd(w[0], w[2]), w[1]), w[3]);
+  return a ? extSqrt(a) : 0;
+}
+const norm = (x: F, o: number, n: number) => nrm2x87(x, o, n, 1);
 
 // The reflector of (alpha, x[o..o+n-1]): returns beta, sets TAU
 let TAU = 0;
@@ -83,9 +151,23 @@ function axpyNeg(y: F, yo: number, x: F, xo: number, f: number, n: number): void
   for (let i = 0; i < n; i++) y[yo + i] -= f * x[xo + i];
 }
 
+// (dlarf1f leaves v's last zeros out, and the last columns or rows that are zero in the others: they keep the signs of
+// their zeros, which can decide which of two eigenvalues comes first)
+function last(m: number, v: F, o: number): number {
+  while (m > 1 && v[o + m - 1] === 0) m--;
+  return m;
+}
+function zeros(x: F, o: number, n: number, step: number): boolean {
+  let i = 0;
+  while (i < n && x[o + i * step] === 0) i++;
+  return i === n;
+}
+
 // (v's first element is 1, not read; its term is added last)
 function larfLeft(m: number, nc: number, v: F, vo: number, tau: number, a: F, o: number, lda: number): void {
   if (tau === 0) return;
+  m = last(m, v, vo);
+  while (nc > 0 && zeros(a, o + (nc - 1) * lda, m, 1)) nc--;
   for (let j = 0; j < nc; j++, o += lda) {
     let s = 0;
     for (let i = 1; i < m; i++) s += v[vo + i] * a[o + i];
@@ -96,6 +178,8 @@ function larfLeft(m: number, nc: number, v: F, vo: number, tau: number, a: F, o:
 }
 function larfRight(m: number, nc: number, v: F, vo: number, tau: number, a: F, o: number, lda: number, w: F): void {
   if (tau === 0) return;
+  nc = last(nc, v, vo);
+  while (m > 0 && zeros(a, o + m - 1, nc, lda)) m--;
   w.fill(0, 0, m);
   for (let j = 1; j < nc; j++) {
     const c = o + j * lda, x = v[vo + j];
@@ -1287,7 +1371,7 @@ function trevc(n: number, t: F, z: F): void {
   }
 }
 
-// kernels/src/geev.rs's dgeev: the eigenvalues d + i e, and with `vectors` the eigenvectors (z's columns, before their
+// kernels/geev's dgeev: the eigenvalues d + i e, and with `vectors` the eigenvectors (z's columns, before their
 // normalization), of the balanced matrix h (n x n by columns, destroyed), whose rows and columns outside lo..hi (from
 // 1) are already triangular; null if the QR algorithm did not converge
 export function geev(h: F, n: number, lo: number, hi: number, vectors: boolean): { d: F; e: F; z: F | null } | null {
@@ -1308,7 +1392,13 @@ export function geev(h: F, n: number, lo: number, hi: number, vectors: boolean):
   if (lo !== hi) {
     let info = 1, kbot = hi;
     if (n <= NMIN) kbot = info = lahqr(vectors, n, lo, hi, h, n, d, e, 0, lo, hi, z, n);
-    if (info !== 0 && n > NTINY) info = laqr0(vectors, n, lo, kbot, h, n, d, e, 0, lo, hi, z, n, true);
+    if (info !== 0 && n >= NL) info = laqr0(vectors, n, lo, kbot, h, n, d, e, 0, lo, hi, z, n, true);
+    else if (info !== 0) {
+      const l = new Float64Array(NL * NL);
+      for (let j = 0; j < n; j++) l.set(h.subarray(j * n, j * n + n), j * NL);
+      info = laqr0(vectors, NL, lo, kbot, l, NL, d, e, 0, lo, hi, z, n, true);
+      for (let j = 0; j < n; j++) h.set(l.subarray(j * NL, j * NL + n), j * n);
+    }
     if (info !== 0) return null;
   }
   if (z) trevc(n, h, z);

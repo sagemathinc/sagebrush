@@ -66,6 +66,12 @@ for n in [2, 5, 30, 76, 90, 160]:
         rec(w.real, w.imag, v.real, v.imag)
         assert w.tobytes() == np.linalg.eigvals(a).tobytes()
         assert np.abs(a @ v - v * w).max() < 1e-12
+# (the retry where the QR algorithm for small matrices fails, a norm on the edge between two doubles, trailing zeros)
+for a in [[[0, 0, 1e100, 0], [0, 0, 0, 1], [1e160, -1e100, 0, 0], [1, 0, 1e50, 0]],
+          [[1, 2, 3, 4], [5, 1, 0, 2], [609960, 0, 1, 3], [489687, 0, 7, 1]],
+          [[0, 0, -1, 0], [0, 0, 0, -1], [-1, 0, 0, 0], [0, -1, 0, 0]], [[1e300, 0, 1], [1, 1e-300, 0], [0, 1, 2]]]:
+    w, v = np.linalg.eig(np.array(a, float) * 1.0)
+    rec(w.real, w.imag, v.real, v.imag)
 x = np.linspace(0, 1, 1000)
 rec(np.polyfit(x, np.sin(x), 9), np.roots(np.arange(1.0, 15.0)))
 for n in [64, 96, 250, 343, 1331, 2310, 4096, 1009]:

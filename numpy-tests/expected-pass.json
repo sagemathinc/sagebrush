@@ -37,6 +37,7 @@
   "test_dragon4.py",
   "test_dtype_names.py",
   "test_eig_complex.py",
+  "test_eig_order.py",
   "test_einsum_repeated.py",
   "test_einsum_views.py",
   "test_empty_hunt_b5481.py",

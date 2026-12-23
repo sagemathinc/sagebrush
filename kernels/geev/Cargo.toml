@@ -1,0 +1,9 @@
+[package]
+name = "sagebrush-kernels-geev"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "LAPACK's dgeev (modified BSD), ported for sagebrush's numpy.linalg.eig kernels"
+
+[lib]
+path = "src/lib.rs"

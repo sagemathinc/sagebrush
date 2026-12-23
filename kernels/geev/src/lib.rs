@@ -9,9 +9,13 @@
 //!
 //! Matrices are by columns and indices start at 1, as in LAPACK.
 
-use crate::eigen::{nrm2, rot};
-use crate::{abs, axpy, axpy_neg, dgemm, ld, sqrt, st};
+#![no_std]
 use core::arch::wasm32::*;
+
+extern "C" {
+    /// The matrix product of kernels/src/lib.rs, which this crate is linked into
+    fn dgemm(a: *const f64, b: *const f64, c: *mut f64, m: usize, n: usize, k: usize, bp: *mut f64);
+}
 
 type P = *mut f64;
 type I = isize;
@@ -22,10 +26,72 @@ const ULP: f64 = f64::EPSILON;
 const NMIN: I = 75;
 const NTINY: I = 15;
 const NIBBLE: I = 14;
+/// the order a smaller matrix is padded to for dlaqr0 where dlahqr failed
+const NL: I = 49;
 /// rows (or columns) of a block update multiplied at a time
 const CHUNK: I = 256;
 /// eigenvectors transformed back at a time
 const BACK: I = 64;
+
+// (ld, st, abs, sqrt, axpy, axpy_neg and rot: as in kernels/src)
+#[inline(always)]
+unsafe fn ld(p: *const f64) -> v128 {
+    v128_load(p as *const v128)
+}
+#[inline(always)]
+unsafe fn st(p: *mut f64, v: v128) {
+    v128_store(p as *mut v128, v)
+}
+#[inline(always)]
+fn abs(x: f64) -> f64 {
+    f64::from_bits(x.to_bits() & !(1u64 << 63))
+}
+#[inline(always)]
+fn sqrt(x: f64) -> f64 {
+    f64x2_extract_lane::<0>(f64x2_sqrt(f64x2_splat(x)))
+}
+/// y[0..len] += t * x[0..len]
+#[inline(always)]
+unsafe fn axpy(y: *mut f64, x: *const f64, t: f64, len: usize) {
+    let tv = f64x2_splat(t);
+    let mut i = 0;
+    while i + 2 <= len {
+        st(y.add(i), f64x2_add(ld(y.add(i)), f64x2_mul(tv, ld(x.add(i)))));
+        i += 2;
+    }
+    if i < len {
+        *y.add(i) += t * *x.add(i);
+    }
+}
+/// y[0..len] -= f * x[0..len]
+#[inline(always)]
+unsafe fn axpy_neg(y: *mut f64, x: *const f64, f: f64, len: usize) {
+    let fv = f64x2_splat(f);
+    let mut t = 0;
+    while t + 2 <= len {
+        st(y.add(t), f64x2_sub(ld(y.add(t)), f64x2_mul(fv, ld(x.add(t)))));
+        t += 2;
+    }
+    if t < len {
+        *y.add(t) -= f * *x.add(t);
+    }
+}
+/// x' = cs x + sn y, y' = -sn x + cs y
+unsafe fn rot(x: *mut f64, y: *mut f64, len: usize, cs: f64, sn: f64) {
+    let (c, s, ms) = (f64x2_splat(cs), f64x2_splat(sn), f64x2_splat(-sn));
+    let mut i = 0;
+    while i + 2 <= len {
+        let (xv, yv) = (ld(x.add(i)), ld(y.add(i)));
+        st(x.add(i), f64x2_add(f64x2_mul(c, xv), f64x2_mul(s, yv)));
+        st(y.add(i), f64x2_add(f64x2_mul(ms, xv), f64x2_mul(c, yv)));
+        i += 2;
+    }
+    if i < len {
+        let (xv, yv) = (*x.add(i), *y.add(i));
+        *x.add(i) = cs * xv + sn * yv;
+        *y.add(i) = -sn * xv + cs * yv;
+    }
+}
 
 /// a(i, j) of a matrix with leading dimension ld
 macro_rules! at {
@@ -110,19 +176,142 @@ fn lartg(f: f64, g: f64) -> (f64, f64) {
     (abs(fs) / d, gs / sign(d, f))
 }
 
-/// The norm of x(1..n), its squares summed as they are where they stay in range
-#[inline(never)]
-unsafe fn norm(x: P, n: I) -> f64 {
-    let mut s = 0.0;
-    for i in 0..n {
-        let a = *x.offset(i);
-        s += a * a;
+/// A positive number m 2^e of 64 bits, m's top one set: the x87 registers' format
+#[derive(Clone, Copy)]
+struct Ext {
+    m: u64,
+    e: i32,
+}
+
+/// p 2^e rounded to 64 bits, to nearest even (p != 0; its lowest bit may stand for all below it)
+fn ext(p: u128, e: i32) -> Ext {
+    let s = p.leading_zeros();
+    let p = p << s;
+    let (m, low, e) = ((p >> 64) as u64, p as u64, e - s as i32 + 64);
+    if low > 1 << 63 || (low == 1 << 63 && m & 1 == 1) {
+        if m == u64::MAX {
+            return Ext { m: 1 << 63, e: e + 1 };
+        }
+        return Ext { m: m + 1, e };
     }
-    if s > 1e-280 && s < 1e300 {
-        sqrt(s)
+    Ext { m, e }
+}
+
+fn ext_add(a: Option<Ext>, b: Option<Ext>) -> Option<Ext> {
+    let (a, b) = match (a, b) {
+        (Some(a), Some(b)) => (a, b),
+        (None, b) => return b,
+        (a, None) => return a,
+    };
+    let (a, b) = if a.e >= b.e { (a, b) } else { (b, a) };
+    let (d, q) = ((a.e - b.e) as u32, (b.m as u128) << 62);
+    let small = if d > 126 { 1 } else { (q >> d) | ((q >> d) << d != q) as u128 };
+    Some(ext(((a.m as u128) << 62) + small, a.e - 62))
+}
+
+fn ext_square(x: f64) -> Option<Ext> {
+    let b = x.to_bits();
+    let (m, t) = (b & ((1 << 52) - 1), (b >> 52 & 2047) as i32);
+    let m = if t > 0 { m | 1 << 52 } else { m };
+    if m == 0 {
+        return None;
+    }
+    Some(ext(m as u128 * m as u128, 2 * (imax(t as I, 1) as i32 - 1075)))
+}
+
+/// 2^k, k from -1022 to 1023
+#[inline(always)]
+fn two(k: i32) -> f64 {
+    f64::from_bits(((k + 1023) as u64) << 52)
+}
+
+/// The square root, rounded to 64 bits and that to a double
+fn ext_sqrt(a: Ext) -> f64 {
+    let s = 63 + ((a.e - 63) & 1);
+    let (n, e) = ((a.m as u128) << s, (a.e - s) / 2);
+    let mut q = (sqrt((n >> 64) as u64 as f64) * two(32)) as u64;
+    if q < 1 << 63 {
+        q = 1 << 63;
+    }
+    // (q is right to about 2^-52; one step of Newton's method, then by ones)
+    let sq = q as u128 * q as u128;
+    let (r, less) = if n >= sq { (n - sq, false) } else { (sq - n, true) };
+    let c = ((r >> 32) as u64 as f64 * two(31) / q as f64) as u64;
+    q = if less { q - c } else { q.saturating_add(c) };
+    while q as u128 * q as u128 > n {
+        q -= 1;
+    }
+    while q != u64::MAX && (q as u128 + 1) * (q as u128 + 1) <= n {
+        q += 1;
+    }
+    let up = n - q as u128 * q as u128 > q as u128;
+    let r = if up && q == u64::MAX {
+        Ext { m: 1 << 63, e: e + 1 }
     } else {
-        nrm2(x, n as usize)
+        Ext { m: q + up as u64, e }
+    };
+    let sh = imax(11, (-1074 - r.e) as I) as u32;
+    if sh > 64 {
+        return 0.0;
     }
+    let (m, sh2) = (r.m as u128, r.e + sh as i32);
+    let k = m >> sh;
+    let rest = m - (k << sh);
+    let k = k + (rest > 1 << (sh - 1) || (rest == 1 << (sh - 1) && k & 1 == 1)) as u128;
+    k as u64 as f64 * two(sh2 / 2) * two(sh2 - sh2 / 2)
+}
+
+/// The norm as the x87 instructions of OpenBLAS's x86-64 dnrm2 compute it: the squares and their sums rounded to 64
+/// bits, summed in fours, the rest to the first
+#[cold]
+#[inline(never)]
+unsafe fn norm_x87(x: P, n: I) -> f64 {
+    let mut s: [Option<Ext>; 4] = [None; 4];
+    let whole = n - n % 8;
+    for i in 0..n {
+        let k = if i < whole { (i % 4) as usize } else { 0 };
+        s[k] = ext_add(s[k], ext_square(*x.offset(i)));
+    }
+    match ext_add(ext_add(ext_add(s[0], s[2]), s[1]), s[3]) {
+        Some(a) => ext_sqrt(a),
+        None => 0.0,
+    }
+}
+
+/// p = v v's rounding error, exactly (Dekker)
+#[inline(always)]
+fn square_error(v: f64, p: f64) -> f64 {
+    let t = 134217729.0 * v;
+    let h = t - (t - v);
+    let l = v - h;
+    h * h - p + 2.0 * h * l + l * l
+}
+
+/// dnrm2 of x(1..n), to the bit as NumPy's OpenBLAS computes it on x86-64, in the 80-bit registers (norm_x87):
+/// a last bit here can decide which eigenvalue deflates first.  The squares are summed in double-double, and where
+/// that shows how the extended result rounds, within its error bound of n/8 + 5 units of 2^-64, it is the answer.
+#[inline(never)]
+unsafe fn dnrm2_x87(x: P, n: I) -> f64 {
+    let (mut hi, mut lo) = (0.0, 0.0);
+    for i in 0..n {
+        let v = *x.offset(i);
+        let q = v * v;
+        let s = hi + q;
+        let b = s - hi;
+        lo += (hi - (s - b)) + (q - b) + square_error(v, q);
+        hi = s;
+    }
+    let s = hi + lo;
+    if s > 1e-240 && s < 1e280 {
+        let r = sqrt(s);
+        let p = r * r;
+        let d = (s - p - square_error(r, p) + (lo - (s - hi))) / (2.0 * r);
+        let b = r * (n as f64 * 0.125 + 5.0) * two(-64);
+        if r + (d - b) == r + (d + b) {
+            return r + d;
+        }
+    }
+    norm_x87(x, n)
 }
 
 /// dlarfg: the reflector I - tau (1, x)(1, x)' taking (alpha, x) to
@@ -133,7 +322,7 @@ unsafe fn larfg(n: I, alpha: f64, x: P) -> (f64, f64) {
         return (alpha, 0.0);
     }
     let mut alpha = alpha;
-    let mut xnorm = norm(x, n - 1);
+    let mut xnorm = dnrm2_x87(x, n - 1);
     if xnorm == 0.0 {
         return (alpha, 0.0);
     }
@@ -153,7 +342,7 @@ unsafe fn larfg(n: I, alpha: f64, x: P) -> (f64, f64) {
                 break;
             }
         }
-        xnorm = norm(x, n - 1);
+        xnorm = dnrm2_x87(x, n - 1);
         beta = -sign(lapy2(alpha, xnorm), alpha);
     }
     let tau = (beta - alpha) / beta;
@@ -167,6 +356,23 @@ unsafe fn larfg(n: I, alpha: f64, x: P) -> (f64, f64) {
     (beta, tau)
 }
 
+/// dlarf1f leaves v's last zeros out, and A's last columns (rows) that are zero in the others: they keep the signs of
+/// their zeros, which can decide which of two eigenvalues comes first.  v's length without its last zeros, from 1
+unsafe fn last(m: I, v: P) -> I {
+    let mut m = m;
+    while m > 1 && *v.offset(m - 1) == 0.0 {
+        m -= 1;
+    }
+    m
+}
+unsafe fn zeros(x: P, n: I, step: I) -> bool {
+    let mut i = 0;
+    while i < n && *x.offset(i * step) == 0.0 {
+        i += 1;
+    }
+    i == n
+}
+
 /// dlarf1f: A (m x nc) = (I - tau v v') A, v of m elements, the first (not
 /// read) 1.  Each v'A(:, j) is summed in order from the second term, the first
 /// added last, as LAPACK 3.12.1 does it (so the eigenvalues of
@@ -175,6 +381,11 @@ unsafe fn larfg(n: I, alpha: f64, x: P) -> (f64, f64) {
 unsafe fn larf_left(m: I, nc: I, v: P, tau: f64, a: P, lda: I) {
     if tau == 0.0 {
         return;
+    }
+    let m = last(m, v);
+    let mut nc = nc;
+    while nc > 0 && zeros(a.offset((nc - 1) * lda), m, 1) {
+        nc -= 1;
     }
     let mut j = 0;
     while j < nc {
@@ -214,6 +425,11 @@ unsafe fn larf_left(m: I, nc: I, v: P, tau: f64, a: P, lda: I) {
 unsafe fn larf_right(m: I, nc: I, v: P, tau: f64, a: P, lda: I, w: P) {
     if tau == 0.0 {
         return;
+    }
+    let nc = last(nc, v);
+    let mut m = m;
+    while m > 0 && zeros(a.offset(m - 1), nc, lda) {
+        m -= 1;
     }
     for i in 0..m {
         *w.offset(i) = 0.0;
@@ -2217,11 +2433,11 @@ unsafe fn trevc(n: I, t: P, z: P, work: P) {
 }
 
 /// The scratch dgeev takes for a matrix of order n, in doubles
-#[no_mangle]
-pub extern "C" fn dgeev_work(n: usize) -> usize {
+pub fn dgeev_work(n: usize) -> usize {
     let n = n as I;
     let back = 2 * BACK * n + 4 * n;
-    (2 * n + imax(need(n, true), back)) as usize
+    let qr = if n < NL { NL * NL + need(NL, true) } else { need(n, true) };
+    (2 * n + imax(qr, back)) as usize
 }
 
 /// The eigenvalues d + i e, and with vectors != 0 the eigenvectors (z's
@@ -2230,8 +2446,7 @@ pub extern "C" fn dgeev_work(n: usize) -> usize {
 /// by columns, destroyed), whose rows and columns outside lo..hi (from 1) are
 /// already triangular.  work: dgeev_work(n).  0, or 1 if the QR algorithm did
 /// not converge.
-#[no_mangle]
-pub unsafe extern "C" fn dgeev(h: *mut f64, n: usize, lo: usize, hi: usize, z: *mut f64, vectors: i32, d: *mut f64, e: *mut f64, work: *mut f64) -> i32 {
+pub unsafe fn dgeev(h: *mut f64, n: usize, lo: usize, hi: usize, z: *mut f64, vectors: i32, d: *mut f64, e: *mut f64, work: *mut f64) -> i32 {
     let (n, ilo, ihi, want) = (n as I, lo as I, hi as I, vectors != 0);
     let (tau, w) = (work, work.offset(n));
     macro_rules! h {
@@ -2272,9 +2487,23 @@ pub unsafe extern "C" fn dgeev(h: *mut f64, n: usize, lo: usize, hi: usize, z: *
             info = lahqr(want, want, n, ilo, ihi, h, n, d, e, ilo, ihi, z, n);
             kbot = info;
         }
-        // (where dlahqr fails, dlaqr0 on what is left, as dhseqr)
-        if info != 0 && n > NTINY {
+        // (where dlahqr fails, dlaqr0 on what is left, as dhseqr: a small matrix in the corner of one of NL rows, for
+        // the room below the diagonal dlaqr0 needs)
+        if info != 0 && n >= NL {
             info = laqr0(want, want, n, ilo, kbot, h, n, d, e, ilo, ihi, z, n, true, work);
+        } else if info != 0 {
+            let l = work;
+            for j in 1..=NL {
+                for i in 1..=NL {
+                    at!(l, NL, i, j) = if i <= n && j <= n { h!(i, j) } else { 0.0 };
+                }
+            }
+            info = laqr0(want, want, NL, ilo, kbot, l, NL, d, e, ilo, ihi, z, n, true, work.offset(NL * NL));
+            for j in 1..=n {
+                for i in 1..=n {
+                    h!(i, j) = at!(l, NL, i, j);
+                }
+            }
         }
         if info != 0 {
             return 1;

@@ -9,7 +9,7 @@ use crate::{abs, axpy, axpy_neg, dot4, hypot, jsmax, ld, sqrt, st};
 use core::arch::wasm32::*;
 
 /// Euclidean norm of x[0..n], scaled to avoid overflow (nrm2 in the TS).
-pub(crate) unsafe fn nrm2(x: *const f64, n: usize) -> f64 {
+unsafe fn nrm2(x: *const f64, n: usize) -> f64 {
     let mut big = 0.0;
     for i in 0..n {
         let a = abs(*x.add(i));
@@ -50,7 +50,7 @@ fn pow2(n: i32) -> f64 {
 }
 
 /// x' = cs x + sn y, y' = -sn x + cs y
-pub(crate) unsafe fn rot(x: *mut f64, y: *mut f64, len: usize, cs: f64, sn: f64) {
+unsafe fn rot(x: *mut f64, y: *mut f64, len: usize, cs: f64, sn: f64) {
     let (c, s, ms) = (f64x2_splat(cs), f64x2_splat(sn), f64x2_splat(-sn));
     let mut i = 0;
     while i + 2 <= len {

@@ -10,7 +10,7 @@ import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./numpy";
 import { glibcLog, glibcExp } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
-import { geev } from "./geev";
+import { geev, nrm2x87 } from "./geev";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
 import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
@@ -175,7 +175,7 @@ function ilogb(x: number): number {
 }
 
 // Euclidean norm of x[off + i*stride], i < n, scaled to avoid overflow (as dnrm2).
-export function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
+function nrm2(x: Float64Array, off: number, n: number, stride: number): number {
   let big = 0;
   for (let i = 0, p = off; i < n; i++, p += stride) {
     const a = Math.abs(x[p]);
@@ -1486,7 +1486,7 @@ function balance(a: Float64Array, n: number): { lo: number; hi: number; scale: F
       pollInterrupt();
       // (the norms over the active block; ca and ra, the largest entries of the whole column and row, which the
       // scaling applies to)
-      let c = nrm2(a, o + k + i * n, l - k + 1, 1), r = nrm2(a, o + i + k * n, l - k + 1, n), ca = 0, ra = 0;
+      let c = nrm2x87(a, o + k + i * n, l - k + 1, 1), r = nrm2x87(a, o + i + k * n, l - k + 1, n), ca = 0, ra = 0;
       for (let j = 1; j <= l; j++) ca = Math.max(ca, Math.abs(a[o + j + i * n]));
       for (let j = k; j <= n; j++) ra = Math.max(ra, Math.abs(a[o + i + j * n]));
       if (c === 0 || r === 0) continue;
@@ -1526,19 +1526,32 @@ function balance(a: Float64Array, n: number): { lo: number; hi: number; scale: F
 // 1 (a pair's two columns are the real and the imaginary part of the vector of the eigenvalue above the axis, its
 // largest component made real).
 function genEig(A: Float64Array, n: number, nobalance: boolean, vectors: boolean): { d: Float64Array; e: Float64Array; z: Float64Array | null } {
-  const h = new Float64Array(n * n);
-  let anrm = 0;
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    const x = A[i * n + j];
-    h[j * n + i] = x;
-    anrm = Math.max(anrm, Math.abs(x));
+  let anrm = 0, least = Infinity;
+  for (const v of A) {
+    const x = Math.abs(v);
+    anrm = Math.max(anrm, x);
+    if (x !== 0 && x < least) least = x;
   }
   const smlnum = 2 ** -459, bignum = 2 ** 459;
   const cscale = anrm > 0 && anrm < smlnum ? smlnum : anrm > bignum ? bignum : 0;
+  // (dgeev scales a matrix of very large entries down, and small ones beside them are lost: eigvals(diag([1e300,
+  // 1e-300])) is [1e300, 0] in NumPy. Where that would happen the matrix as it is comes first, and is the answer where
+  // it gives finite numbers)
+  if (anrm > bignum && (bignum / anrm) * least < LS_SAFMIN) {
+    const r = genEigScaled(A, n, nobalance, vectors, anrm, 0);
+    if (r && [r.d, r.e, ...(r.z ? [r.z] : [])].every((l) => l.every(Number.isFinite))) return r;
+  }
+  return genEigScaled(A, n, nobalance, vectors, anrm, cscale) ?? linalgError("Eigenvalues did not converge");
+}
+
+// (genEig on A scaled from a largest entry of anrm to one of cscale, 0 for as it is; null if it did not converge)
+function genEigScaled(A: Float64Array, n: number, nobalance: boolean, vectors: boolean, anrm: number, cscale: number): { d: Float64Array; e: Float64Array; z: Float64Array | null } | null {
+  const h = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) h[j * n + i] = A[i * n + j];
   if (cscale) lascl(h, anrm, cscale);
   const { lo, hi, scale } = nobalance ? { lo: 1, hi: n, scale: null } : balance(h, n);
   const g = wasmGenEig(h, n, lo, hi, vectors) ?? geev(h, n, lo, hi, vectors);
-  if (!g || g === "noconv") return linalgError("Eigenvalues did not converge");
+  if (!g || g === "noconv") return null;
   const { d, e, z } = g;
   if (z) {
     const times = (j: number, s: number) => {
@@ -1567,10 +1580,10 @@ function genEig(A: Float64Array, n: number, nobalance: boolean, vectors: boolean
     for (let j = 0; j < n; j++) {
       const x = j * n, y = x + n;
       if (e[j] === 0) {
-        times(j, 1 / nrm2(z, x, n, 1));
+        times(j, 1 / nrm2x87(z, x, n, 1));
         continue;
       }
-      const s = 1 / lapy2(nrm2(z, x, n, 1), nrm2(z, y, n, 1));
+      const s = 1 / lapy2(nrm2x87(z, x, n, 1), nrm2x87(z, y, n, 1));
       times(j, s);
       times(++j, s);
       let k = 0, most = 0;
