@@ -9,6 +9,7 @@ Each builtin is called as f(session, call, args) with args a list of
 (name or None, value).
 """
 
+import itertools
 import math
 
 from . import collate, factors, fmt, frames, lists, mem
@@ -978,6 +979,11 @@ def print_(sess, call, args):
         args = frame_print_args(call, args)
     # (a Date prints by print.Date: digits and a TRUE or FALSE quote, nothing else yet)
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
+    if date and len(args) == len(call.args):
+        # (print.Date's second formal is max: print(d, 2) shows two dates, R 4.5.3)
+        if sum(tag is None for tag, _ in call.args) > 2:
+            raise NotSupported("print.Date() with additional arguments")
+        args = [("max" if name == "digits" and tag is None else name, a) for (name, a), (tag, _) in zip(args, call.args)]
     factor = any(name == "x" and factors.is_factor(a) for name, a in args)
     for name, a in _print_control_order(args):
         if name == "x":
@@ -986,6 +992,10 @@ def print_(sess, call, args):
             if not (isinstance(a, RVector) and a.type == "logical" and len(a.data) == 1 and a.data[0] is not None):
                 raise NotSupported("print.Date(quote =) other than TRUE or FALSE")
             quote = a.data[0]
+        elif date and name == "max" and (a is NULL or isinstance(a, RVector) and a.type in ("logical", "integer", "double")
+                                         and len(a.data) == 1 and a.data[0] is not None and 0 <= a.data[0] < 2 ** 31
+                                         and a.data[0] == int(a.data[0])):
+            max_print = None if a is NULL else int(a.data[0])
         elif date and name != "digits":
             raise NotSupported("print.Date() with additional arguments")
         elif name == "digits" and a is not NULL:
@@ -1110,7 +1120,8 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
             # (a matrix or a list without a class, as options(max.print =) shortens it, or an array max doesn't: R 4.5.3)
             isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames", "names"}
             and (len(v.data) <= max_print or len(v.attrs["dim"].data) == 2)
-            or isinstance(v, RList) and (not v.attrs or set(v.attrs) == {"names"})):
+            or isinstance(v, RList) and (not v.attrs or set(v.attrs) == {"names"})
+            or has_class(v, "Date") or has_class(v, "difftime")):
         raise NotSupported("print(max =) of this kind of value")
     if isinstance(v, Lang) and v.attrs is not None:
         from .formula import print_formula
@@ -1145,9 +1156,12 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=N
     if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
         # (R 4.5.3 prints the first max.print and a line counting the rest: Dates and matrices beyond max.print, a
         # vector of differences or Julian days beyond one more, as numbers are)
-        if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
-            raise NotSupported("printing dates or time differences longer than max.print")
         from . import dates
+        if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
+            if has_class(v, "summaryDefault") or not has_class(v, "Date") and ("dim" in v.attrs or not has_class(v, "difftime")):
+                raise NotSupported("printing time differences longer than max.print")
+            dates.print_prefix(sess, v, opts, limit, quote is not False)
+            return
         if has_class(v, "summaryDefault") and "units" in v.attrs:
             dates.print_summary(sess, v, digits)
             return
@@ -1288,7 +1302,10 @@ def _print_prefix(sess, v, opts, limit, right=False):
                 fmt.print_value(prefix, sess.write_out, opts, right=right)
     else:
         sess.write_out(" [1]\n" if names is None else "\n")
-    sess.write_out(" [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n" % (len(v.data) - limit))
+    sess.write_out(OMITTED % (len(v.data) - limit))
+
+
+OMITTED = " [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n"
 
 
 # (classes Rill makes whose vectors R prints with print.default, showing the class as an attribute; "AsIs", whose
@@ -1385,10 +1402,8 @@ def _print_list(sess, v, opts, limit, right=False):
     while stack:
         x, prefix = stack.pop()
         lists._only_names(x, "printing")
-        if len(x.data) > limit:
-            raise NotSupported("printing a list longer than max.print")
         names = lists.names_of(x)
-        for i, e in enumerate(x.data):
+        for i, e in enumerate(itertools.islice(x.data, _shown_elements(x, limit))):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
             if isinstance(e, RList):
@@ -1408,6 +1423,12 @@ def _print_list(sess, v, opts, limit, right=False):
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
         _write_list(sess, v, opts, limit, right)
+
+
+def _shown_elements(x, limit):
+    """How many elements print() shows of a list: max.print, where it has more than one element more (R 4.5.3)."""
+    n = len(x.data)
+    return limit if n > limit + 1 else n
 
 
 def _printable_list_leaf(v):
@@ -1451,7 +1472,10 @@ def _write_list(sess, v, opts, limit, right=False):
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
-        if i >= len(x.data):
+        shown = _shown_elements(x, limit)
+        if i >= shown:
+            if shown < len(x.data):
+                write(("" if shown else "\n") + OMITTED % (len(x.data) - shown))
             if frames:
                 write("\n")
             continue
@@ -1466,7 +1490,7 @@ def _write_list(sess, v, opts, limit, right=False):
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
         elif isinstance(e, RVector) and e.attrs and "class" in e.attrs:
-            print_value(sess, e, opts.digits)
+            print_value(sess, e, opts.digits, max_print=limit)
         elif isinstance(e, RVector) and not (e.attrs and "dim" in e.attrs) and len(e.data) > limit + 1:
             # (each element cut at max.print on its own, R 4.5.3)
             _print_prefix(sess, e, opts, limit, right)

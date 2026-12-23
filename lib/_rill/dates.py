@@ -556,6 +556,25 @@ def calendar_name(sess, call, args):
     return _formatted(x, (code,))
 
 
+def print_prefix(sess, x, opts, limit, quote):
+    """print() of more dates or time differences than max.print: the first of them, then how many are left out."""
+    from .base import OMITTED, _print_prefix
+    names = one_extent_names(x)
+    if not _is_date(x):
+        sess.write_out("Time differences in " + x.attrs["units"].data[0] + "\n")
+        _print_prefix(sess, _unclassed(x), opts, limit)
+        return
+    if limit:
+        with mem.reserve(limit, x.type, (0 if names is None else limit, "character")):
+            attrs = {"class": x.attrs["class"]}
+            if names is not None:
+                attrs["names"] = RVector("character", names.data[:limit])
+            print_value(RVector(x.type, x.data[:limit], attrs), sess.write_out, opts, quote)
+    else:
+        sess.write_out("character(0)\n" if names is None else "named character(0)\n")
+    sess.write_out(OMITTED % (len(x.data) - limit))
+
+
 def print_value(x, write, opts, quote=True):
     from .base import _print_reservation
     if _is_date(x):
