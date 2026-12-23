@@ -79,6 +79,13 @@ try {
   await idb(P, `(s) => s.put({ not: "a commitment" }, ${J(c.account + "/" + c.vid)})`);
   ok(String(await P.ev(`openIt()`)).startsWith("refused: This browser's record"), "a damaged record: refused, not taken for a volume never seen");
   ok(String(await keep(P, c.account, c.vid, c.commitment)).startsWith("refused"), "nor replaced");
+  // (a record there that holds nothing: get() answers as if there were none)
+  const there = () => P.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-volume-seen-v1"); r.onsuccess = () => { const q = r.result.transaction("commitments").objectStore("commitments").openCursor(IDBKeyRange.only(${J(c.account + "/" + c.vid)})); q.onsuccess = () => { r.result.close(); ok(q.result ? typeof q.result.value : "none"); }; }; })`);
+  await idb(P, `(s) => s.put(undefined, ${J(c.account + "/" + c.vid)})`);
+  ok(await there() === "undefined", "(a record of undefined)");
+  ok(String(await P.ev(`said(() => firstSeen(${J(c.account)}).get(${J(c.vid)}))`)).startsWith("refused: This browser's record"), "is not read as never seen");
+  ok(String(await P.ev(`openIt()`)).startsWith("refused: This browser's record"), "nothing opens");
+  ok(String(await keep(P, c.account, c.vid, c.commitment)).startsWith("refused: This browser's record") && await there() === "undefined", "nor is it replaced");
   await idb(P, `(s) => s.delete(${J(c.account + "/" + c.vid)})`);
   ok(await P.ev(`(async () => { const real = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (s, m, o) { if (m === "readwrite") throw new Error("the disk is full"); return real.call(this, s, m, o); }; try { return await openIt(); } finally { IDBDatabase.prototype.transaction = real; } })()`) === "refused: the disk is full", "a record that can't be written: the key isn't handed out");
   ok(await P.ev(`openIt()`) === "opened", "and opens once it can");
