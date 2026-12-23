@@ -30,6 +30,10 @@ def generate():
     save("octave_a", {"a": np.arange(1., 13.).reshape((1, 3, 4), order="F")}, "02:13:40")
     save("octave_struct", {"my_struct": {"field1": 1., "field2": 2.}}, "02:00:26")
     save("octave_cells", {"my_cells": cells}, "02:14:35")
+    empty = np.zeros((0, 3), dtype=[("a", "i4")])
+    nested = np.empty(1, object)
+    nested[0] = empty
+    save("records", {"empty": empty, "many": np.zeros((2, 1), empty.dtype), "nested": nested})
     save("testdouble", {"testdouble": np.arange(9.) * np.pi / 4})
     coefficients = np.array([np.sqrt(2.), np.e, np.pi])
     save("teststruct", {"teststruct": {"stringfield": "Rats live on no evil star.",

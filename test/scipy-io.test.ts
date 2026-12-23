@@ -75,3 +75,123 @@ print("ok")
   assert.equal(got, "0f00000030000000789ce36360600800623620e680d220c00ae53302310b9866647004d29c40acc0800e3ed843190e108ac30100529102a8\n");
   assert.ok(require.cache[entry]);
 });
+
+test("MAT records that require structured dtypes cannot silently change class on resave", () => {
+  const out = execFileSync(process.execPath, [cli, "-c", `
+import numpy as np
+import scipy.io as sio
+
+def record(fn):
+    try:
+        fn()
+    except NotImplementedError as e:
+        assert "structured dtypes" in str(e), str(e)
+    else:
+        raise AssertionError("expected a structured dtype refusal")
+
+for key, shape, kind in sio.whosmat("records.mat"):
+    record(lambda: sio.loadmat("records.mat", variable_names=key))
+    record(lambda: sio.loadmat("records.mat", variable_names=key, struct_as_record=True))
+    assert sio.loadmat("records.mat", variable_names=key, struct_as_record=False)[key].shape == shape
+record(lambda: np.array([(1,)], [("a", "i4")]))
+record(lambda: np.dtype([("a", "i4")], align=True))
+record(lambda: np.zeros(1, {"names": ["a"], "formats": ["i4"]}))
+record(lambda: np.zeros(1, "i4,f8"))
+# (more formats than names is a valid record in NumPy: the extra formats are ignored)
+record(lambda: np.dtype({"names": ["a"], "formats": ["f8", "i4"]}))
+# (np.rec and np.recarray are names Sagebrush lacks: the facade's AttributeError, so feature probes still work)
+assert not hasattr(np, "rec") and getattr(np, "recarray", None) is None
+print("ok")
+`], { cwd: fixtures, encoding: "utf8" });
+  assert.equal(out, "ok\n");
+});
+
+test("MAT v5 cells and structs whose dimensions the file's data cannot hold are refused before allocating", () => {
+  const out = execFileSync(process.execPath, [cli, "-c", `
+import io, struct, time
+import numpy as np
+import scipy.io as sio
+
+def saved(obj):
+    f = io.BytesIO()
+    sio.savemat(f, {"x": obj})
+    return bytearray(f.getvalue())
+
+def huge(b):
+    # the first variable's dimensions: header (128), miMATRIX tag (8), array flags (16), dimensions tag (8)
+    struct.pack_into("<ii", b, 128 + 8 + 16 + 8, 2**31 - 1, 2**31 - 1)
+    return io.BytesIO(bytes(b))
+
+# Two records with two fields take exactly four empty miMATRIX tags.
+# With one missing, truncation must precede even the record dtype refusal.
+def records(n):
+    b = saved({"a": 1., "b": 2.})[:192]  # through the field-name table
+    struct.pack_into("<ii", b, 160, 1, 2)
+    b += struct.pack("<II", 14, 0) * n
+    struct.pack_into("<I", b, 132, len(b) - 136)
+    return io.BytesIO(bytes(b))
+
+print(sio.loadmat(records(4), struct_as_record=False)["x"].shape)
+try:
+    sio.loadmat(records(3))
+except sio.MatReadError as e:
+    print(str(e))
+
+for name, obj in (("cell", np.array([[1.0]], dtype=object)), ("struct", {"a": 1.0})):
+    for record in (True, False):
+        t = time.time()
+        try:
+            sio.loadmat(huge(saved(obj)), struct_as_record=record)
+            print(name, record, "loaded")
+        except sio.MatReadError as e:
+            print(name, record, "MatReadError", str(e), time.time() - t < 1)
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "(1, 2)",
+    "Mat file appears to be truncated",
+    "cell True MatReadError Mat file appears to be truncated True",
+    "cell False MatReadError Mat file appears to be truncated True",
+    "struct True MatReadError Mat file appears to be truncated True",
+    "struct False MatReadError Mat file appears to be truncated True",
+    "",
+  ].join("\n"));
+});
+
+test("a MAT v5 struct array with no fields and header dimensions larger than the file can describe is refused at once", () => {
+  const out = execFileSync(process.execPath, [cli, "-c", `
+import io, struct, time
+import scipy.io as sio
+
+def element(tag, data):
+    return struct.pack("<II", tag, len(data)) + data + b"\\0" * (-len(data) % 8)
+
+def fieldless(rows, cols):
+    # miMATRIX: array flags (mxSTRUCT), dimensions, name "x", field name length 32, an empty field-name list
+    body = element(6, struct.pack("<II", 2, 0)) + element(5, struct.pack("<ii", rows, cols)) + element(1, b"x")
+    body += struct.pack("<HHi", 5, 4, 32) + struct.pack("<II", 1, 0)
+    head = b"MATLAB 5.0 MAT-file".ljust(116, b" ") + b"\\0" * 8 + struct.pack("<H", 0x0100) + b"IM"
+    return io.BytesIO(head + element(14, body))
+
+# The file is 200 bytes, including its header. Test both sides of 8 * len(file).
+for rows, cols in ((1, 5), (1, 1600), (1, 1601), (60000, 60000), (2**31 - 1, 2**31 - 1)):
+    for record in (True, False):
+        t = time.time()
+        try:
+            print(rows, cols, record, sio.loadmat(fieldless(rows, cols), struct_as_record=record)["x"].shape)
+        except sio.MatReadError as e:
+            print(rows, cols, record, "MatReadError", time.time() - t < 1)
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "1 5 True (1, 5)",
+    "1 5 False (1, 5)",
+    "1 1600 True (1, 1600)",
+    "1 1600 False (1, 1600)",
+    "1 1601 True MatReadError True",
+    "1 1601 False MatReadError True",
+    "60000 60000 True MatReadError True",
+    "60000 60000 False MatReadError True",
+    "2147483647 2147483647 True MatReadError True",
+    "2147483647 2147483647 False MatReadError True",
+    "",
+  ].join("\n"));
+});

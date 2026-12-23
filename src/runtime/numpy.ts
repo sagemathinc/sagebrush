@@ -122,6 +122,69 @@ const RANGE: Record<string, [number, number]> = Obj.table({
 // Python type objects that name dtypes (float -> float64, np.float64 -> float64, ...).
 const typeDtypes = new Map<any, DType>();
 
+// A list of fields or comma-separated formats still has to be a dtype
+// before we can report that its record layout isn't available.
+function checkRecord(spec: any) {
+  const shape = (dims: any) => {
+    for (const n of Array.isArray(dims) ? dims : [dims]) {
+      if (!isIntLike(n) && !typeDtypes.get(Obj.typeOf(n))?.isInt) raise(T.ValueError, "invalid shape in fixed-type tuple.");
+      if (intNum(n) < 0) raise(T.ValueError, "invalid shape in fixed-type tuple: dimension smaller then zero.");
+    }
+  };
+  const format = (v: any) => {
+    if (Array.isArray(v) && (v as any).$t && v.length === 2) {
+      shape(v[1]);
+      v = v[0];
+    }
+    // Valid fields include codes we cannot store on their own.
+    if (typeof v === "string" && (/^[<>=|]?(?:[SVU]\d*|[cbhHiIlLqQpPnN]|O[48]?)$/.test(v) || v === "bytes" || v === "void")) return;
+    anySpec(v);
+  };
+  if (typeof spec === "string") {
+    // A repeat count or a shape can precede each code. Commas inside
+    // the shape do not separate fields.
+    const field = /\s*([<>=|]?)(?:\d+|\([\d, ]+\))?([a-zA-Z?][a-zA-Z0-9]*(?:\[\w+\])?)\s*(?:,|$)/y;
+    for (let i = 1; field.lastIndex < spec.length; i++) {
+      if (spec[field.lastIndex] === ",") raise(T.SyntaxError, "invalid syntax (<unknown>, line 1)");
+      const m = field.exec(spec);
+      if (!m) return raise(T.ValueError, `format number ${i} of "${spec}" is not recognized`);
+      format(m[1] + m[2]);
+    }
+    return;
+  }
+  const names = new Set<string>();
+  if (spec instanceof Obj.PyDict) {
+    const keys = spec.$m.get("names"), formats = spec.$m.get("formats");
+    if (Array.isArray(keys) && Array.isArray(formats)) {
+      if (formats.length < keys.length) raise(T.ValueError, "'names', 'formats', 'offsets', and 'titles' dict entries must have the same length");
+      for (let i = 0; i < keys.length; i++) {
+        if (!strLike(keys[i])) raise(T.ValueError, "field names must be strings");
+        if (names.has(keys[i])) raise(T.ValueError, "name already used as a name or title");
+        names.add(keys[i]);
+        format(formats[i]);
+      }
+    }
+    return;
+  }
+  for (const field of spec) {
+    if (!Array.isArray(field) || !(field as any).$t || field.length < 2)
+      raise(T.TypeError, `Field elements must be 2- or 3-tuples, got '${F.repr(field)}'`);
+    if (field.length > 3)
+      raise(T.TypeError, `Field elements must be tuples with at most 3 elements, got '${F.repr(field)}'`);
+    let name = field[0];
+    if (Array.isArray(name) && (name as any).$t) {
+      if (name.length !== 2) raise(T.TypeError, `If a tuple, the first element of a field tuple must have two elements, not ${name.length}`);
+      name = name[1];
+      if (!strLike(name)) raise(T.TypeError, "Field name must be a str");
+    } else if (!strLike(name)) raise(T.TypeError, "First element of field tuple is neither a tuple nor str");
+    name = Obj.unbox(name) || "f" + names.size;
+    if (names.has(name)) raise(T.ValueError, `field '${name}' occurs more than once`);
+    names.add(name);
+    format(field[1]);
+    if (field.length === 3) shape(field[2]);
+  }
+}
+
 export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false): DType {
   if (x === null || x === undefined) {
     if (dflt) return dflt;
@@ -129,6 +192,12 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
   }
   if (x instanceof DType) return x;
   if (x instanceof NDArray) return x.dt;
+  if ((Array.isArray(x) && Obj.typeOf(x) === T.list) ||
+      (x instanceof Obj.PyDict && x.$m.has("names") && x.$m.has("formats")) ||
+      (typeof x === "string" && x.includes(","))) {
+    checkRecord(x);
+    raise(T.NotImplementedError, "NumPy structured dtypes are not supported yet");
+  }
   if (typeof x === "string") {
     // (one byte-order character, and only before a type code ('<i4', '>f8', '|b1', '=?'): never before a name
     // ('<int32') or another order character ('><i4'), which NumPy doesn't understand)
@@ -1040,7 +1109,12 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     const items = seqItems(x);
     setDim(shape, depth, items.length);
     for (const it of items) discover(it, depth + 1, shape, kinds, shapeOnly);
-    if (items.length === 0 && shape.length === depth + 1) return;
+    // Empty sequences end here too. A sibling array with more dimensions
+    // must not supply a trailing shape for the empty sequence.
+    if (!items.length) {
+      if (shape.length > depth + 1) inhomogeneous(depth + 1, shape);
+      shape.leaf = depth + 1;
+    }
     return;
   }
   // (a Sage rational: a scalar at this depth, as a float there is (ragged data refused with NumPy's ValueError), of
@@ -8207,6 +8281,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
       if (d >= MAX_DIMS) nestedTooDeep();
       const items = seqItems(v);
       setDim(shape, d, items.length);
+      if (!items.length) leafAt(d + 1);
       for (const it of items) walk(it, d + 1);
       return;
     }
@@ -8741,7 +8816,7 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
   };
   // (what each of level's items is: 0 an item of the data; 1 a part of an array the walk went into, a view;
   // 2 an element of an array, its value, which the walk never goes into. One left with dimensions of its own
-  // where the walk stops, NumPy assigns whole into its place, broadcasting, which isn't here yet)
+  // where the walk stops, NumPy assigns whole into its place, broadcasting)
   let inArr = new Uint8Array(1);
   inArr[0] = anyArray(x) ? 1 : 0;
   const some = (f: (v: any, k: number) => boolean): boolean => {
@@ -8752,9 +8827,20 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     return false;
   };
   const nested = (v: any, k: number) => inArr[k] !== 2 && (anyArray(v) ? v.ndim > 0 : isSeq(v) && !strLike(v));
+  // When discovery stops partway through an array, assignment must
+  // broadcast the original array into the common prefix, even if empty.
+  // Revisit only the sequence levels already admitted by the walk.
+  const checkArrays = (v: any, depth: number) => {
+    poll();
+    if (depth === shape.length) return; // a whole object in one slot
+    if (anyArray(v)) {
+      if (depth + v.ndim > shape.length) objectBroadcast(v.shape, shape.slice(depth));
+    } else if (Array.isArray(v)) {
+      for (const item of v) checkArrays(item, depth + 1);
+    }
+  };
   const cutArray = () => {
-    if (some((v, k) => inArr[k] === 1 && anyArray(v) && v.ndim > 0))
-      raise(T.NotImplementedError, "this operation on object arrays is not supported by sagebrush's numpy yet (an array inside the data whose dimensions don't all fit the result's: NumPy assigns it whole, broadcasting)");
+    if (some((v, k) => inArr[k] === 1 && anyArray(v) && v.ndim > 0)) checkArrays(x, 0);
   };
   // (at most NumPy's NPY_MAXDIMS = 64 dimensions: with an object dtype given, what lies deeper stays an
   // element, so a list that contains itself ends; Stop is polled once a level)
@@ -8832,12 +8918,17 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
         }
       else at = rangeInto(v, next, at, poll);
     }
-    // (no items left, every one of this level an array the walk went into, all of one shape: their further
-    // dimensions kept, as NumPy's np.asarray([t[:0]]) of a (0, 2) object table is (1, 0, 2))
+    // An empty axis leaves no items to walk. Keep all subsequent axes
+    // shared by the arrays before broadcasting into that common prefix.
     if (n === 0) {
-      const f = level[0];
-      if (anyArray(f) && f.ndim > 1 && !some((v, k) => inArr[k] === 2 || !anyArray(v) || v.ndim !== f.ndim || v.shape.some((d: number, i: number) => d !== f.shape[i])))
-        for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) shape.push(f.shape[i]);
+      const f = level[0], start = shape.length - 1;
+      if (anyArray(f)) {
+        for (let i = 1; i < f.ndim && shape.length < OBJ_MAXDIMS; i++) {
+          if (some((v) => !anyArray(v) || v.shape[i] !== f.shape[i])) break;
+          shape.push(f.shape[i]);
+        }
+      }
+      if (some((v) => anyArray(v) && start + v.ndim > shape.length)) checkArrays(x, 0);
       break;
     }
     level = next;
@@ -8846,11 +8937,12 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
   const out = objEmpty(shape);
   if (out.size > 0) {
     // (an element of an array the walk went into: its value; any other item itself, a 0-d array among the
-    // data's items too, which NumPy keeps as an array)
+    // data's items too, which NumPy keeps as an array). An array cut
+    // above can broadcast to its own shorter prefix only for all ones.
     for (let k = 0; k < level.length; k++) {
       poll();
       const v = level[k];
-      out.data[k] = inArr[k] === 1 && anyArray(v) && v.ndim === 0 ? elemObj(v, v.offset) : v;
+      out.data[k] = inArr[k] === 1 && anyArray(v) ? elemObj(v, v.offset) : v;
     }
   } else if (shape.length === 0) out.data[0] = x;
   return out;
@@ -8988,9 +9080,10 @@ function objSetitem(a: ObjArray, key: any, value: any) {
   // (the value converted with the target's object dtype, as NumPy's: ragged or deep sequences stay elements)
   const conv = (): ObjArray => src ?? (src = value instanceof ObjArray ? value : value instanceof NDArray || value instanceof StrArray ? toObj(value) : objFromPy(value));
   const r = resolveIndex(NO(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
-  // (one element set to a value: the value itself, a list or an array too, as NumPy's)
-  if ("view" in r && r.view.ndim === 0) {
-    a.data[r.view.offset] = value instanceof ObjArray && value.ndim === 0 ? value.data[value.offset] : value;
+  // A single slot keeps the object itself. Ellipsis selects a 0-d view:
+  // an ndarray still broadcasts into it, but a Python sequence stays whole.
+  if ("view" in r && r.view.ndim === 0 && (!hasEllipsis(key) || !anyArray(value))) {
+    a.data[r.view.offset] = value;
     return;
   }
   if (skip) return;
@@ -9195,16 +9288,16 @@ function objConcat(arrs: any[], axis: number): ObjArray {
 // (an object array of a shape, every element v)
 // (src made ready to broadcast into shape, as NumPy's copyto and setitem: its leading length-1 axes beyond
 // the target's dropped, and NumPy's error when the rest doesn't broadcast)
+function objectBroadcast(src: number[], shape: number[]): number {
+  let skip = 0;
+  while (src.length - skip > shape.length && src[skip] === 1) skip++;
+  const ss = skip ? src.slice(skip) : src, off = shape.length - ss.length;
+  if (off < 0 || ss.some((n, i) => n !== 1 && n !== shape[off + i])) raise(T.ValueError, `could not broadcast input array from shape ${shapeStr(ss)} into shape ${shapeStr(shape)}`);
+  return skip;
+}
 function objInto(src: ObjArray, shape: number[]): ObjArray {
-  let ss = src.shape, st = src.strides;
-  while (ss.length > shape.length && ss[0] === 1) {
-    ss = ss.slice(1);
-    st = st.slice(1);
-  }
-  const off = shape.length - ss.length;
-  const tup = (s: number[]) => `(${s.join(", ")}${s.length === 1 ? "," : ""})`;
-  if (off < 0 || ss.some((n, i) => n !== 1 && n !== shape[off + i])) raise(T.ValueError, `could not broadcast input array from shape ${tup(src.shape)} into shape ${tup(shape)}`);
-  return ss === src.shape ? src : objView(new NDArray(src.dt as unknown as DType, src.data as any, ss, st, src.offset, (src.base ?? src) as unknown as NDArray));
+  const skip = objectBroadcast(src.shape, shape);
+  return !skip ? src : objView(new NDArray(src.dt as unknown as DType, src.data as any, src.shape.slice(skip), src.strides.slice(skip), src.offset, (src.base ?? src) as unknown as NDArray));
 }
 // (np.full with an object dtype: a sequence or array fill is converted as np.asarray converts it, then
 // broadcast into the shape, NumPy's copyto; any other fill is every element)
@@ -9329,6 +9422,19 @@ newBuiltinModule("_numpy", (m) => {
 
   // dtype
   const DT = Ty.builtinTypeFor("dtype", DType, "numpy", (x: any) => dtypeScope(() => anySpec(x)));
+  // Even a scalar dtype validates align before interpreting the spec.
+  DT.$kw = (pos, names, values) => {
+    const [spec, align] = Obj.bindArgs("dtype", Obj.sig(["dtype", "align"]), pos, names, values);
+    if (spec === undefined) raise(T.TypeError, "dtype() missing required argument 'dtype' (pos 1)");
+    if (align !== undefined && typeof align !== "boolean" && typeDtypes.get(Obj.typeOf(align)) !== D.bool) {
+      const category = Obj.getattr(Obj.hooks.importModule("numpy.exceptions"), "VisibleDeprecationWarning");
+      const msg = "dtype(): align should be passed as Python or NumPy boolean but got `align=" + F.repr(align) +
+        "`. Did you mean to pass a tuple to create a subarray type? (Deprecated NumPy 2.4)";
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, category, 1]);
+      O.truth(align);
+    }
+    return DT(spec);
+  };
   Ty.bindClass(StrDType, DT);
   Ty.bindClass(ObjDType, DT);
   const DM = (name: string, f: any) => Ty.method(DT, name, f);

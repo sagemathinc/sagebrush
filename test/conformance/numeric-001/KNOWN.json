@@ -1251,12 +1251,14 @@
     }
   },
   "NP251-result-type-004": {
-    "reason": "Structured dtype promotion is silently replaced by float64 (B40 F8).",
+    "reason": "Structured dtypes are refused by name until Sagebrush has them; NumPy raises DTypePromotionError for this promotion (B40 F8).",
     "observed": {
-      "id": "NP251-result-type-004",
-      "value": {
-        "dtype": "float64"
+      "error": {
+        "class": "NotImplementedError",
+        "message": "NumPy structured dtypes are not supported yet",
+        "phase": "expression"
       },
+      "id": "NP251-result-type-004",
       "warnings": []
     }
   },
