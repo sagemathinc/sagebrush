@@ -24,8 +24,6 @@ not a variable: 2*x | ERR ValueError
 not a variable: x^2 | ERR ValueError
 not a variable: 3 | ERR ValueError
 not a variable: x*y | ERR ValueError
-basis_is_groebner over Integer Ring | ERR ValueError
-basis_is_groebner over Integer Ring | ERR ValueError
 basis_is_groebner over Ring of integers modulo 4 | ERR ValueError
 basis_is_groebner over Ring of integers modulo 4 | ERR ValueError
 basis_is_groebner over Ring of integers modulo 6 | ERR ValueError

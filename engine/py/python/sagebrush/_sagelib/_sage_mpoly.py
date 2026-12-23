@@ -6029,10 +6029,17 @@ class MPolynomialIdeal:
         # without proof is not returned when proof is on, the systematic
         # review's G2; a proven one serves both)
         from _sage_lang import proof
-        if not self._ring._order.is_global() and self._ring._base is not _sa().ZZ:
+        if not self._ring._order.is_global():
             if self._gb is None or (proof.polynomial() and not self._gb_proven):
-                F = [g for g in self._gens if g._d]
-                self._gb = PolynomialSequence(self._ring, _local_basis(F, self._ring, self._local_standard) if F else [])
+                import _sage_mpoly_more
+                F, R = [g for g in self._gens if g._d], self._ring
+                try:
+                    # (over the base ring itself: over ZZ the basis over QQ makes 2 a unit)
+                    G = _local_basis(F, R, self._local_standard) if F else []
+                except NotImplementedError:
+                    # (by S-polynomials: the tails may keep multiples of leading monomials)
+                    G = _sage_mpoly_more.int_basis(F, R) if R._base is _sa().ZZ else _sage_mpoly_more.standard_basis(F, R)
+                self._gb = PolynomialSequence(R, G)
                 self._gb_proven = bool(proof.polynomial())
             return self._gb
         if self._gb is None or (proof.polynomial() and not self._gb_proven):
@@ -6189,9 +6196,15 @@ class MPolynomialIdeal:
             f = self._ring(f)
         except (TypeError, ValueError):
             return False
-        if self._ring._base is not _sa().ZZ and not self._ring._order.is_global():
-            self._over_field("membership")
-            return self._local_contains(f)
+        R = self._ring
+        if R._base is not _sa().ZZ and not R._order.is_global():
+            if R._base.is_field():
+                return self._local_contains(f)
+            import _sage_mpoly_more
+            G, D = list(self._groebner()), None
+            if R._order._name in _sage_mpoly_more._DEGREE_FIRST:
+                D = _sage_mpoly_more._high_degree([g._leading()[0] for g in G], R)
+            return not _sage_mpoly_more.normal_form(f, G, D)._d
         return not self._residue(f)._d
 
     def __eq__(self, o):
@@ -6284,7 +6297,10 @@ class MPolynomialIdeal:
                     g = MPolynomial(S, {e: S._dom._mul(u, b) for e, b in g._d.items()})
                     if _local_normal_form(f, [g], k)._d:
                         return False
-        raise refuse
+        try:
+            return all(g in o for g in A) and all(g in self for g in B)
+        except (NotImplementedError, ZeroDivisionError):
+            raise refuse from None
 
     def __le__(self, o):
         if hasattr(o, "_up"):

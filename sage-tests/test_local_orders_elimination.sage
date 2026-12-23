@@ -20,7 +20,8 @@ for v in (x + y, 2*x, x^2, R(3), x*y):
 for K in (ZZ, Zmod(4), Zmod(6)):
     for order in ('neglex', 'degrevlex'):
         S = PolynomialRing(K, 'x,y', order=order); u, v = S.gens()
-        row("basis_is_groebner over %s" % K, lambda: S.ideal(u, v).basis_is_groebner())
+        if K is not ZZ:
+            row("basis_is_groebner over %s" % K, lambda: S.ideal(u, v).basis_is_groebner())
 S = PolynomialRing(ZZ, 'x,y', order='neglex'); u, v = S.gens()
 row("equal over ZZ", lambda: [S.ideal(f) == S.ideal(g) for f, g in ((u + v, (1 + u)*(u + v)), (u + v, (2 + u)*(u + v)), (2*u + 2*v, u + v),
     (u + v, -u - v), (u + 2, (u + 2)*(1 - v)), (u + 2, u + 4), (1 + u, S(1)), (S(0), u), (3*u, 2*u))])

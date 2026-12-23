@@ -55,6 +55,11 @@
   "class": "none",
   "owner": "multivariate polynomials"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._equal_over_ring :: except (NotImplementedError, ZeroDivisionError): #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "translates or falls back: the call is answered or refused by name right after"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._equal_over_ring :: except NotImplementedError: #0": {
   "class": "coverage",
   "owner": "ideals/varieties"
@@ -62,6 +67,11 @@
  "lib/_sage_mpoly.py :: MPolynomialIdeal._equal_over_ring :: refuse = NotImplementedError(\"ideal equality over %s in a local term order is not available in sagebrush yet for these ideals\" % (base,)) #0": {
   "class": "coverage",
   "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._groebner :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "translates or falls back: the call is answered or refused by name right after"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (its points could not be compared) is not available in sagebrush yet\" % (ring,)) from None #0": {
   "class": "coverage",

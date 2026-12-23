@@ -8,5 +8,10 @@
   "class": "coverage",
   "owner": "ideals/varieties",
   "reason": "reduction over ZZ in a local term order (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_mpoly_more.py :: standard_basis :: raise NotImplementedError(\"standard bases over %s are not available in sagebrush yet\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "local term orders over a coefficient ring that is no field (an unsupported feature, not a cap)"
  }
 }
