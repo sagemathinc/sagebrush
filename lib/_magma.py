@@ -1740,7 +1740,7 @@ def _usig(x, depth=1):
             return ("seq", ("o",))
         return ("seq", None if y is None else _usig(y, depth + 1))
     e, gs, seen = None, [], set()
-    for y in x:
+    for y in x if len(x) else (y,):  # (emptied, [[1/2]] after Remove: the row kept for its universe)
         if id(y) in seen:
             continue  # (a row shared many times read once)
         seen.add(id(y))
@@ -1826,11 +1826,15 @@ def _usig_into(x, g, made, strict=False):
         if made[0] > _COLLECT_MAX:
             raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX)
         memo = {}
+        if not len(x):
+            y = _stands_for(x)
+            z = None if y is None else _usig_into(y, g[1], made, strict)
+            return x if z is y else MSeq([], None, z)
         out = [_usig_into_once(y, g[1], made, memo, strict) for y in x]
         if all(a is b for a, b in zip(x, out)):
             return x
         # (not the old first element's witness, kept for later writes: the new one stands for it)
-        t = MSeq(out, None, getattr(x, "sample", None))
+        t = MSeq(out, None, next((y for y in out if y is not _UNDEF), None))
         t._inf = getattr(x, "_inf", None)
         return t
     return x
@@ -1842,6 +1846,49 @@ def _usig_into_once(x, g, made, memo, strict=False):
     if k not in memo:
         memo[k] = (x, _usig_into(x, g, made, strict))
     return memo[k][1]
+
+
+def _stands_for(x):
+    """The element that stands for the universe of the sequence x: its first defined one, or the one kept when it was
+    emptied; None when x has none."""
+    y = _UNDEF
+    if len(x):
+        y = x[0] if x[0] is not _UNDEF else _first_defined(x)
+    if y is _UNDEF or y is None:
+        y = x.sample
+    return getattr(x, "_wit", None) if y is _UNDEF or y is None else y
+
+
+def _decided(x):
+    """Whether the value x, an element of a sequence, has a universe all the way down: not for [] or [[], []].  The
+    rows of a sequence have one universe (_share_universe), so its first row tells."""
+    while isinstance(x, MSeq):
+        if x.universe is not None or getattr(x, "_inf", None) not in (None, _NOINF):
+            return True
+        x = _stands_for(x)
+        if x is None:
+            return False
+    return True
+
+
+def _share_universe(items):
+    """The rows of a sequence of sequences, those of no universe yet given the others' as Magma's have it: S[1] in
+    [[], [1/2]] is an empty sequence over the rationals.  The items as they are when none or all have one."""
+    return _more().filled(items) if any(isinstance(x, MSeq) and not _decided(x) for x in items) else items
+
+
+def _row_written(s, k, was):
+    """s[k] was written, was: whether the rows of s had a universe before (their first one, or s[k] itself, when
+    written into): if they get it now, the others get it too."""
+    if was or s.universe is not None or not isinstance(s[k], (MSeq, MRange)) or not _decided(s[k]):
+        return
+    s[:] = _share_universe(list(s))
+    s.sample = s._wit = s[k]
+
+
+def _rows_decided(s, x):
+    """_row_written's was, before the row x is put in s."""
+    return not isinstance(x, (MSeq, MRange)) or not isinstance(s, MSeq) or s.universe is not None or _decided(_first_defined(s))
 
 
 def _nested_universe(items, kind):
@@ -1964,6 +2011,7 @@ def _seq(items, universe=None, pos=None):
         elif _is_ff(c) and any(_int(x) for x in items) and all(_int(x) or _is_ff(x) for x in items):
             universe = _ffwrap(c.parent())  # _ff_universe already found the common field
             items = _into_universe(items, universe, "seq")
+        items = _share_universe(items)
     t = MSeq(_as_inferred(items, inf), universe)
     if universe is None:
         t._inf = inf  # (Magma fixes it as the sequence is made)
@@ -2036,7 +2084,7 @@ def _set(items, universe=None, derived=False, pos=None):
     if inf is _NOINF:
         items, universe = _perm_items(items, "set", made, pos)
         if universe is None:
-            items = _unified(_ff_universe(items, "{ ... }"), "set")
+            items = _share_universe(_unified(_ff_universe(items, "{ ... }"), "set"))
     m = MSet(_set_universe(_as_inferred(items, inf)), "set", universe)
     if universe is None:
         m._inf = inf
@@ -2055,7 +2103,7 @@ def _iset(items, universe=None, derived=False, pos=None):
     if inf is _NOINF:
         items, universe = _perm_items(items, "indexed", made, pos)
         if universe is None:
-            items = _unified(_ff_universe(items, "{ ... }"), "indexed")
+            items = _share_universe(_unified(_ff_universe(items, "{ ... }"), "indexed"))
     m = MSet(_set_universe(_as_inferred(items, inf)), "indexed", universe)
     if universe is None:
         m._inf = inf
@@ -2074,7 +2122,7 @@ def _mset(items, universe=None, derived=False, pos=None):
     if inf is _NOINF:
         items, universe = _perm_items(items, "multi", made, pos)
         if universe is None:
-            items = _unified(_ff_universe(items, "{ ... }"), "multi")
+            items = _share_universe(_unified(_ff_universe(items, "{ ... }"), "multi"))
     given = items
     items = _as_inferred(items, inf)
     if isinstance(inf, (_smat.MatrixSpace_, _MFFMatSpace)):
@@ -2590,6 +2638,9 @@ def _keep_wit(t, s):
     universe (CORR-765-2: S[1..1] after S[1] := <4,"r"> in a sequence of
     <rational, string> tuples still takes <1/3,"s">)."""
     wit = getattr(s, "_wit", None)
+    if wit is None and not len(t) and isinstance(s, MSeq):
+        y = _stands_for(s)
+        wit = y if isinstance(y, (MSeq, MRange)) else None  # (none of the rows selected: their universe kept)
     if wit is not None:
         t._wit = wit
     return t
@@ -2896,6 +2947,8 @@ def _admit_element(obj, val, pos):
     # (its first defined element says what its elements are: Magma fixed
     # them all in one universe)
     c = _first_defined(obj)
+    if c is None and u is None:
+        c = _stands_for(obj)  # (none now: the one kept for the universe of an emptied sequence, or of an empty row)
     if c is None and u is not None:
         raise MagmaError("an element of a sequence over %s is not supported yet" % _str(u))
     return val if c is None else _like(c, val, refuse)
@@ -3305,8 +3358,10 @@ def _assign_path(obj, path, val):
             if val is not _DELETE and isinstance(obj.universe, _MVectorSpace):
                 _vspace_admit(obj.universe, max(len(obj), i), ":=")  # (its length after the write)
             new = val if val is _DELETE else _own(_admit_element(obj, val, pos))
+            was = _rows_decided(obj, new)
         else:
             child = obj[i - 1] if i <= len(obj) else _UNDEF
+            was = not isinstance(child, MSeq) or _decided(child)
             if child is _UNDEF and path[1][0] != "attr":
                 # (an index into an element that isn't there: Magma's words)
                 empty = not len(obj) and obj.universe is None
@@ -3321,6 +3376,7 @@ def _assign_path(obj, path, val):
             obj.append(_UNDEF)
         obj[i - 1] = new
         _settle(obj)
+        _row_written(obj, i - 1, was)
         return obj
     if isinstance(obj, MTuple):
         l = list(obj)
@@ -6629,6 +6685,9 @@ def _cat(a, b, pos=None, replacing=False):
         u = getattr(a, "universe", None) or getattr(b, "universe", None)
         items = list(a) + list(b) if u is not None else _zq_items(list(a) + list(b), "'cat'")
         sample = getattr(a, "sample", None) or getattr(b, "sample", None)
+        rows = [y for y in (_stands_for(s) for s in (a, b) if isinstance(s, MSeq)) if isinstance(y, (MSeq, MRange))] if u is None else ()
+        if rows:
+            items, sample = _more().cat_rows(items, rows, pos)
         t = MSeq(items, u, sample)
         if u is None and all(r is None or r is _ZZ or r is _QQ for r in (P, R)):
             t._inf = _QQ if P is _QQ or R is _QQ else P or R
@@ -13246,8 +13305,10 @@ def Append(s, x):
         return MTuple(tuple(s) + (_own(x),))
     x = _lift("Append", s, x, "Cannot coerce element into the universe")
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
+    was = _rows_decided(s, x)
     s.append(x)
     _settle(s)
+    _row_written(s, -1, was)
     return _fact_settle(s)
 
 
@@ -13384,6 +13445,9 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                 raise MagmaError(cannot, "'%s'" % name)
             if ke == "seq" and kx != "seq" and not len(e):
                 raise MagmaError("Sequence mutation failed", "'%s'" % name)
+            if kx == ke == "seq" and isinstance(s, MSeq) and not _decided(e) and _decided(x):
+                # (a sequence not made by a literal, Setseq({[], [1]}): another row may have the universe)
+                e = next((y for y in s if y is not _UNDEF and _decided(y)), e)
             if ok and ke in ("set", "mset", "tup") or kx == ke == "seq":
                 # a collection goes in made like the elements, all the way
                 # down: into their kind of set, their universes (CORR-400-2)
@@ -13430,8 +13494,10 @@ def Include(s, x):
         return t
     s = _own(_as_seq(s))
     if not any(_cmpeq(x, y) for y in s):
+        was = _rows_decided(s, x)
         s.append(x)
         _settle(s)
+        _row_written(s, -1, was)
     return s
 
 
@@ -13489,8 +13555,10 @@ def Insert(s, i, x):
         if len(s) + pad + 1 > _COLLECT_MAX:
             raise _collect_refusal()
         s.extend([_UNDEF] * pad)
+    was = _rows_decided(s, x)
     s.insert(i - 1, x)
     _settle(s)
+    _row_written(s, i - 1, was)
     return _fact_settle(s)
 
 
@@ -13698,9 +13766,11 @@ def Universe(s):
     if not items:
         if isinstance(s, MRange):
             return _ZZ
-        if isinstance(s, MSeq):
+        if w is not None and _is_ff(w[1]):
+            return _ffwrap(w[1].parent())
+        if isinstance(s, MSeq) and not (w is not None and isinstance(w[1], (MSeq, MRange))):
             raise MagmaError("Illegal null sequence", "'Universe'")
-        raise MagmaError("Universe of an empty set is not supported yet", "'Universe'")
+        raise MagmaError("Universe of an empty %s is not supported yet" % ("sequence" if isinstance(s, MSeq) else "set"), "'Universe'")
     if all(isinstance(x, int) and not isinstance(x, bool) for x in items):
         return _ZZ
     if all(isinstance(x, (int, _Fraction)) and not isinstance(x, bool) for x in items):

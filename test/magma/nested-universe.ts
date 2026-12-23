@@ -1,0 +1,119 @@
+// Magma rows: the one universe of the rows of a sequence of sequences, down to the empty ones (each value is
+// Magma 2.18-5's).
+import { spawnSync } from "node:child_process";
+import { test, assert, WALL, CLI } from "./_shared";
+
+const rows = (list: [string, string][]) => {
+  const src = list.map(([stmt]) => `${stmt}\n"--";`).join("\n") + '\n"end";\n';
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stderr);
+  const parts = r.stdout.split(/\n?^--\n/m);
+  assert.equal(parts.length, list.length + 1, r.stdout);
+  assert.equal(parts[list.length].trim(), "end");
+  // (an error: its words, without the place shown before them)
+  const said = (p: string) => p.replace(/^In file [^]*?\n\s*\^\n/gm, "").replace(/^>> .*\n\s*\^\n/gm, "").replace(/\s+/g, " ").trim();
+  list.forEach(([stmt, out], i) => assert.equal(said(parts[i]), out, stmt));
+};
+
+test("an empty row takes the others' universe: a write into or beside it is checked (#18933)", () => {
+  rows([
+    ["S := [[],[1]]; Append(~S,[1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["#S; Universe(S[1]);", "2 Integer Ring"],
+    ["S := [[],[1/2]]; S[1] := [3]; Universe(S[1]); S[1][1] := 1/3; S;", "Rational Field [ [ 1/3 ], [ 1/2 ] ]"],
+    ["A := [[1/2]]; Remove(~A,1); Append(~A,[1]); Universe(A[1]);", "Rational Field"],
+    ["S := [[],[1]]; S[1] := [1/2];", "Runtime error in :=: Sequence mutation failed"],
+    ["S[1][1] := 1/2;", "Runtime error in :=: Sequence mutation failed"],
+    ["S[2] := [1/2];", "Runtime error in :=: Sequence mutation failed"],
+    ["S;", "[ [], [ 1 ] ]"],
+    ["S := [[],[1]]; S[1][1] := 2/1; Type(S[1][1]); S;", "RngIntElt [ [ 2 ], [ 1 ] ]"],
+    ["S := [[],[1.5]]; Append(~S,[1]); Type(S[3][1]);", "FldReElt"],
+    ["S := [[],[GF(5)!1]]; Append(~S,[7]); S; Universe(S[1]);", "[ [], [ 1 ], [ 2 ] ] Finite field of size 5"],
+    ["S := [[],[\"a\"]]; Append(~S,[1]); S;", "[ [], [ a ], [ ] ]"],
+    ["S := [[],[<1/2,3>]]; S[1][1] := <1,2>; Type(S[1][1][1]);", "FldRatElt"],
+    ["S := [[],[true]]; S[1][1] := 1;", "Runtime error in :=: Sequence mutation failed"],
+    ["S := [[],[1..3]]; Universe(S[1]);", "Integer Ring"],
+    ["S := [[Integers()|],[1/2]]; Universe(S[1]);", "Rational Field"],
+    ["S := [[],[1/2]]; [] in S; [1] in S; Append(~S,[]); Universe(S[3]);", "true false Rational Field"],
+  ]);
+});
+
+test("rows still without a universe get it together, at the first element written (#18879)", () => {
+  rows([
+    ["S := [[],[1]]; Append(~S,[1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["Insert(~S,1,[1/2]);", "Runtime error in 'Insert': Cannot coerce element into the universe"],
+    ["Include(~S,[1/2]);", "Runtime error in 'Include': Cannot lift element into sequence"],
+    ["#S;", "2"],
+    ["S := []; Append(~S,[]); Append(~S,[1/2]); Append(~S,[1]); Type(S[3][1]); Universe(S[1]);", "FldRatElt Rational Field"],
+    ["S := [[] : i in [1..3]]; S[2][1] := 1/2; S[1][1] := 1; Type(S[1][1]); S; Universe(S[3]);", "FldRatElt [ [ 1 ], [ 1/2 ], [] ] Rational Field"],
+    ["S := [[] : i in [1..3]]; Append(~S[2],1); Append(~S[1],1/2);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["S; Universe(S[1]);", "[ [], [ 1 ], [] ] Integer Ring"],
+    ["S := []; for i in [1..3] do S[i] := []; end for; Append(~S[2],1/2); Append(~S[3],1); Universe(S[3]); Universe(S[1]);", "Rational Field Rational Field"],
+    ["S := [[] : i in [1..2]]; T := S; Append(~T[1],1/2); Append(~S[1],1); Universe(S[1]); Universe(T[2]);", "Integer Ring Rational Field"],
+    ["S := [[]]; Insert(~S,1,[1/2]); Universe(S[2]);", "Rational Field"],
+  ]);
+});
+
+test("empty rows deeper down (#18880)", () => {
+  rows([
+    ["S := [[],[[1/2]]]; S[1] := [[3]]; Universe(S[1][1]); S[1][1][1] := 1/3; S;", "Rational Field [ [ [ 1/3 ] ], [ [ 1/2 ] ] ]"],
+    ["S := [[],[[1/2]]]; S[1] := [[]]; Universe(S[1][1]);", "Rational Field"],
+    ["S := [[],[[1/2]]]; Append(~S[1],[1]); Universe(S[1][1]);", "Rational Field"],
+    ["S := [[],[[1/2]]]; S[1][1] := [1]; Universe(S[1][1]);", "Rational Field"],
+    ["S := [[],[[1]]]; S[1] := [[1/2]];", "Runtime error in :=: Sequence mutation failed"],
+    ["Append(~S[1],[1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["S;", "[ [], [ [ 1 ] ] ]"],
+    ["S := [[[]],[[1]]]; Append(~S,[[1/2]]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["S := [[],[[],[1/2]]]; Append(~S[1],[1]); Universe(S[1][1]);", "Rational Field"],
+  ]);
+});
+
+test("a sequence of sequences emptied keeps its universe (#18881)", () => {
+  rows([
+    ["A := [[1/2]]; Remove(~A,1); S := [A,[[1]]]; Universe(S[2][1]);", "Rational Field"],
+    ["S := [[[1]],A]; Universe(S[1][1]);", "Rational Field"],
+    ["A := [[1]]; Remove(~A,1); S := [A,[[1/2]]]; Universe(S[2][1]); Append(~S[1],[1]); Universe(S[1][1]);", "Rational Field Rational Field"],
+    ["Append(~A,[1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["A := [[1/2]]; A := A[[Integers()|]]; S := [A,[[1]]]; Universe(S[2][1]);", "Rational Field"],
+  ]);
+});
+
+test("selected rows of integers beside rational ones (#18882)", () => {
+  rows([
+    ["A := [1,2]; Universe([A[[1]],[1/2]][1]);", "Rational Field"],
+    ["S := [A[[1]],[1/2]]; S[1][1] := 1/3; S; A;", "[ [ 1/3 ], [ 1/2 ] ] [ 1, 2 ]"],
+  ]);
+});
+
+test("cat gives the rows of both sides one universe, all the way down (#18946)", () => {
+  rows([
+    ["A := [[1]] cat [[1/2]]; B := [[A],[[[2]]]]; Universe(B[1][1][1]);", "Rational Field"],
+    ["Universe(A[1]); Universe(([[[1]]] cat [[[1/2]]])[1][1]);", "Rational Field Rational Field"],
+    ["S := [[]] cat [[1/2]]; Universe(S[1]);", "Rational Field"],
+    ["S := [[1/2]] cat [[]]; Universe(S[2]);", "Rational Field"],
+    ["S := [[]] cat [[]]; Append(~S,[1]); Universe(S[1]);", "Integer Ring"],
+    ["A := [[1/2]]; Remove(~A,1); S := A cat [[1]]; Universe(S[1]);", "Rational Field"],
+    ["B := A cat A; Append(~B,[1]); Universe(B[1]);", "Rational Field"],
+    ["S := [[1]] cat [[\"a\"]];", "Runtime error in 'cat': Incompatible sequences"],
+  ]);
+});
+
+test("cat puts the integers of a rational sequence in the rationals (#19023)", () => {
+  rows([
+    ["Q := [1/2] cat [2]; Remove(~Q,1); Parent(Q[1]) eq Universe(Q); Type(Q[1]); IsUnit(Q[1]);", "true FldRatElt true"],
+    ["Q := [2] cat [1/2]; Type(Q[1]); IsUnit(Q[1]);", "FldRatElt true"],
+  ]);
+});
+
+test("rows made by Setseq, in a set, or emptied of reals or a finite field's elements share it too (#18933)", () => {
+  rows([
+    ["S := Setseq({[],[1]}); Append(~S,[1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["#S;", "2"],
+    ["S := Sort(Setseq({[],[1],[2,3]})); Append(~S,[1/2]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["S := {[],[1/2]}; for s in S do Universe(s); end for;", "Rational Field Rational Field"],
+    ["A := [1.5]; Remove(~A,1); S := [A,[1]]; Type(S[2][1]);", "FldReElt"],
+    ["A := [1]; Remove(~A,1); S := [A,[1.5]]; Universe(S[1]);", "Real field of precision 30"],
+    ["A := [GF(5)!1]; Remove(~A,1); S := [A,[7]]; S; Universe(S[1]);", "[ [], [ 2 ] ] Finite field of size 5"],
+    ["x := []; S := [x,x,[1/2]]; Append(~S[1],1); S; x; Universe(S[2]);", "[ [ 1 ], [], [ 1/2 ] ] [] Rational Field"],
+    ["S := [[],[1]]; T := S; Append(~T[1],5); S; T; S[1] eq []; S[1] cat [1/2];", "[ [], [ 1 ] ] [ [ 5 ], [ 1 ] ] true [ 1/2 ]"],
+  ]);
+});
