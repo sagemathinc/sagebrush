@@ -9,7 +9,7 @@ is a bug.
 `x if y else.5` and `return.5` are valid Python: the number `.5` after a keyword. Sage 10.10's preparser reads the keyword
 as a name and writes `else.gen(5)` and `return.gen(5)`, a syntax error when the line runs. A keyword has no generators, so
 Sagebrush reads the number: `print(0 if 1 == 2 else.5)` prints `0.500000000000000`. Pinned by `KEYWORDS` in
-`test/sagepre-statements.test.ts` and the last line of `sage-tests/test_preparser_lines.sage`.
+`test/sagepre-statements.test.ts`.
 
 ## A literal after a comment inside an f-string field is preparsed
 
