@@ -95,7 +95,8 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   const of = new Map<string, ReaderItem>(); // a turn's item, by turn id
   const steerTurn = new Map<string, string>(); // a steer drawn inside a turn: its turn id
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") steerTurn.set(p.id, e.turn_id);
-  // (the messages a turn says it answers: no other turn takes them. One that isn't in this chat: as if it said none)
+  // (the messages a turn says it answers: no other turn takes them. A turn that says none (""), or one that isn't in
+  //  this chat, is by itself; only one kept from before turns said it goes with the oldest message waiting)
   const users = new Set<string>(), answered = new Set<string>();
   for (const e of thread.entries) if (e.kind === "user") users.add(e.id);
   for (const e of thread.entries) if (e.kind === "turn" && e.answers && users.has(e.answers)) answered.add(e.answers);
@@ -115,7 +116,7 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
   };
   for (const e of thread.entries) {
     if (e.kind === "turn") {
-      const it = (e.answers && users.has(e.answers) ? byMessage.get(e.answers) : takeWaiting()) ?? add(e);
+      const it = (e.answers === undefined ? takeWaiting() : byMessage.get(e.answers)) ?? add(e);
       if (it.entries[0] !== e) it.entries.push(e);
       it.turns.push(e);
       of.set(e.turn_id, it);
