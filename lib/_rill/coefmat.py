@@ -149,7 +149,7 @@ def _p_strings(values, digits, eps, na, scipen, decimal, nsmall=0, width=0, kind
     return strings
 
 
-def _penalty(v, scipen):
+def _penalty(sess, v, scipen):
     """The penalty in force for format.pval(scientific = v); help(format): "either a logical ..., or an integer penalty (see
     options("scipen"))"."""
     if v is MISSING:
@@ -164,7 +164,9 @@ def _penalty(v, scipen):
         # penalty below -28 does the same, as no scientific text has more than 29 characters; the number is our own choice
         return -310 if x else 310
     if x >= 2.0 ** 31 or x <= -2.0 ** 31:
-        return scipen  # not an integer of 32 bits, so as NA: "cm-sci-large-two", "cm-sci-large-negative"
+        # not an integer of 32 bits, so as NA, with a warning: "cm-sci-large-two", "cm-sci-large-negative"
+        sess.warn("NAs introduced by coercion to integer range")
+        return scipen
     if x > 2147483000:
         # (from 2147483642 on R's answers turn over: 1e-07; the limit is our own choice)
         raise NotSupported("format.pval(scientific =) between 2147483000 and 2^31")
@@ -194,7 +196,7 @@ def format_pval(sess, call, args):
     digits = _number(_arg(args, "digits"), "format.pval(digits =)", max(1, sess.options["digits"] - 2))
     eps = _number(_arg(args, "eps"), "format.pval(eps =)", DOUBLE_EPS)
     na = _text(_arg(args, "na.form"), "format.pval(na.form =)", "NA")
-    scipen = _penalty(_arg(args, "scientific"), sess.options["scipen"])
+    scipen = _penalty(sess, _arg(args, "scientific"), sess.options["scipen"])
     decimal = _text(_arg(args, "decimal.mark"), "format.pval(decimal.mark =)", sess.options["OutDec"])
     if not decimal or len(decimal) != 1:
         raise NotSupported("format.pval(decimal.mark =) other than one character")
