@@ -8,6 +8,8 @@ import type { Workspace } from "../../workspace/api";
 import { WS_DB } from "../../workspace/db";
 import type { LegEnd } from "../../workspace/agent-relay";
 import { agentsTabLive, agentsTabRemembered, releaseAgentsTab } from "../../workspace/mode-switch";
+import { chooseDelegate, delegateWanted } from "../delegate";
+import { grantField } from "../delegate-ui";
 import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
 import { $, setText } from "./dom";
 import { renderHeader } from "./header";
@@ -228,6 +230,7 @@ export function mountPairing(ws: Workspace) {
   delegateTasks.keepIn(kept, `sb-delegate-tasks-v1:${ws.identity.workspace}`);
   agentUi = mountAgentPairing(ws, {
     program: "sagebrush-agent",
+    grantExtra: (p) => grantField(p, (agent) => delegateWanted(kept, agent), (agent, on) => chooseDelegate(kept, agent, on)),
     // (the Connect dialog says so while another tab of this browser has the agent, #1550)
     otherTab: () => (otherTabLive ? OTHER_TAB : null),
     runVerbs: runVerbsFor(agentRuns(ws)),

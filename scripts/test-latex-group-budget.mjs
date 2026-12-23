@@ -74,6 +74,8 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (agent 71,735 / 24,521 B: Nov 28 2026, #1962 merged with master: CI's 71,671 / 24,457 on 1e35108e, + 64)
 // (agent 71,996 / 24,544 B: Dec 16 2026, #16907 the Agents page's composer and steering in agent-chat: CI's 71,932 / 24,527
 //  on train auto-1216-0909, + 64; was 71,819 / 24,544)
+// (agent 72,384 / 24,753 B: Dec 20 2026, #9987 Delegate's missing-reason, remembered choice, whole-character titles and
+//  pinned Allow: 72,320 / 24,689 measured on a fresh build of the head merged with master f3dc0f71, + 64; was 71,996 / 24,544)
 // (tools 18,359 / 7,685 B: Dec 10 2026, latex_check's message for an undefined control sequence in math (#5907): 18,295 /
 //  7,621 measured + 64; was 18,228 / 7,640)
 // (bib 13,959 / 5,662 B: Dec 13 2026, an @string's boundary spaces kept across # (#5733): 13,895 / 5,598 measured + 64;
@@ -87,7 +89,7 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
 //  that each add a chunk don't conflict)
 const lazyPinned = {
-  AGENT: [71996, 24544],
+  AGENT: [72384, 24753],
   ALGORITHMS: [9046, 3612],
   BEAMER: [14777, 6199],
   BIB: [14158, 5765],
