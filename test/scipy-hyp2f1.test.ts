@@ -201,6 +201,24 @@ test("hyp2f1: a power with a huge exponent is 0 or infinite", () => {
   ] as [[number, number, number, number], number][]) assert.equal(Math.abs(hyp2f1(...t) as number), ref, t.join(", "));
 });
 
+// x > 1 where c - a or c - b is -n and c - a - b an integer past 2^53, which may need two words: the integer powers of
+// 1 - x are not infinite. Values from mpmath, 6000 bits;
+// at a pole of 1/Gamma(c) the sign rule for smaller b.
+test("hyp2f1: x > 1 with an integer c - a - b that is no double", () => {
+  for (const [t, ref] of [
+    [[4, 1e16, 3, 2], -6666666666666665.7], [[1e16, 4, 3, 2], -6666666666666665.7], [[5, 1e16, 3, 2], 3.3333333333333323e31],
+    [[1.5728814227785376e17, 12, 3, 2], -1.5114997716755649e150], [[25, 1.4709179453043885e17, 16, 2], -3.4782429996257064e145],
+    [[4, 1e16, 3, 2.00000000000005], -7.689556634389604e-203], [[4, 1e16, 3, 1.99999999999995], -6.274638579777736e232],
+    [[4, 1e16, 3, 3], 0], [[4, 1e17, 3, 1.5], -Infinity], [[3.5, 1e16, 2.5, 1.000000000000002], -Infinity],
+    [[4, 1e15, -3, 2], -Infinity], [[4, 1e16, -3, 2], -Infinity], [[4, 1e16, -2, 2], Infinity],
+  ] as [[number, number, number, number], number][]) {
+    const y = hyp2f1(...t) as number;
+    assert.ok(Number.isFinite(ref) && ref ? Math.abs(y / ref - 1) < 1e-14 : y === ref, `${t.join(", ")}: ${String(y)} for ${ref}`);
+  }
+  // 1e16 - 3 terms, and also no double: refused, not infinite
+  for (const t of [[1e16, 2, 3, 2], [2, 1e16, 3, 2]] as [number, number, number, number][]) assert.equal(typeof hyp2f1(...t), "symbol", t.join(", "));
+});
+
 // a polynomial with b = -a at an infinite x: the sign of its last term (SciPy has nan, or the same infinity)
 test("hyp2f1: b = -a at infinity", () => {
   for (const [a, c, up, down] of [[3, -1.5, -1, 1], [3, 0.5, -1, 1], [4, 2.5, 1, 1], [4, -0.5, -1, -1], [5, -2.5, 1, -1]]) {

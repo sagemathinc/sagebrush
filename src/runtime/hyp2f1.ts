@@ -1005,7 +1005,11 @@ function linear(b: number, c: number, x: number): number {
 function outside(a: number, b: number, c: number, x: number, poly: boolean, pole: boolean): number | typeof REFUSED {
   let s = add(c, 0, -a, 0);
   s = add(s, L[0], -b, 0);
-  const sl = L[0], whole = Number.isInteger(s) && sl === 0, odd = s % 2 !== 0;
+  const sl = L[0];
+  // an integer s may need more than one word: its parity comes from a, b and c
+  let t = add(c % 2, 0, -(a % 2), 0);
+  t = add(t, L[0], -(b % 2), 0);
+  const whole = Number.isInteger(t) && L[0] === 0, odd = t % 2 !== 0;
   if (pole) return x > 1 && whole && s <= -1 && !poly && odd ? -Infinity : Infinity;
   if (x === 1) {
     if (s > 0) return gauss(a, b, c, s, sl);
@@ -1014,10 +1018,11 @@ function outside(a: number, b: number, c: number, x: number, poly: boolean, pole
   }
   if (!(whole && s <= -1)) return Infinity;
   const ca = add(c, 0, -a, 0), cal = L[0], cb = add(c, 0, -b, 0), cbl = L[0];
-  if (!(ends(ca, cal) || ends(cb, cbl))) return odd ? -Infinity : Infinity;
+  const finite = (v: number, vl: number) => v <= 0 && Number.isInteger(v) && Number.isInteger(vl); // (also in two words)
+  if (!(finite(ca, cal) || finite(cb, cbl))) return odd ? -Infinity : Infinity;
   if (!integersAt(ca, cal, cb, cbl, c, x)) return refuse();
   const e = Ve, o = add(x, 0, -1, 0);
-  powerTimes(o, L[0], s, 0, odd ? -V : V, odd ? -Vl : Vl);
+  powerTimes(o, L[0], s, sl, odd ? -V : V, odd ? -Vl : Vl);
   Ve += e;
   hyp2f1Tiers[3]++;
   return scaled();
