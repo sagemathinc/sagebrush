@@ -222,6 +222,47 @@ installGeometry(geometryCode);
     ["5\\columnsep", "article", "twocolumn", "\\usepackage[left=5\\columnsep,right=2cm]{geometry}", 614.295, 794.96999, 507.3895, null, -22.26999, null],
     ["spaces before a length", "article", "", "\\usepackage[margin={   2cm}]{geometry}", 614.295, 794.96999, 500.484, null, -15.36449, null],
     ["0.8\\paperwidth in a class not known here", "IEEEtran", "", "\\usepackage[textwidth=0.8\\paperwidth]{geometry}", 614.295, 794.96999, 491.43787, null, -10.84143, null],
+    // (which registers an option sees: the margins and the body, those before these options; the paper, the head, the foot,
+    //  the notes and \columnsep, what the ones before it set, the paper not yet turned)
+    ["a paper's width of \\paperwidth: the a4 before it", "article", "", "\\usepackage[a4paper,paperwidth=.8\\paperwidth]{geometry}", 478.00812, 845.04684, 334.60422, 591.5302, -0.56804, 29.13666],
+    ["papersize's height sees its width", "article", "", "\\usepackage[papersize={10cm,2\\paperwidth}]{geometry}", 284.52756, 569.05511, 199.16841, 398.33684, -29.59042, -3.9827],
+    ["landscape, then papersize of the paper's own: turned once", "article", "", "\\usepackage[landscape]{geometry}\\geometry{papersize={\\paperwidth,\\paperheight}}", 794.96999, 614.295, 556.47656, 430.00462, 46.97672, 1.44614],
+    ["a4 landscape, then paperwidth=\\paperwidth: turned once", "article", "", "\\usepackage[a4paper,landscape]{geometry}\\geometry{paperwidth=\\paperwidth}", 845.04684, 597.50787, 591.5302, 418.25368, 54.48833, -0.56833],
+    ["landscape, then paperheight=\\paperwidth", "article", "", "\\usepackage[landscape]{geometry}\\geometry{paperheight=\\paperwidth}", 614.295, 614.295, 430.00462, 430.00462, 19.8752, 1.44614],
+    ["a landscape class, then a4 with a height of its own", "article", "landscape", "\\usepackage[a4paper]{geometry}\\geometry{paperheight=.5\\paperwidth}", 298.75394, 597.50787, 209.12683, 418.25368, -27.45644, -0.56833],
+    ["a landscape class's \\paperwidth in headsep", "article", "landscape", "\\usepackage[headsep=.1\\paperwidth,includehead]{geometry}", 794.96999, 614.295, 556.47656, 338.50278, 46.97672, 92.94799],
+    ["marginparsep of the marginparwidth before it", "article", "twocolumn", "\\usepackage[margin=2cm,includemp,marginparwidth=2cm,marginparsep=.25\\marginparwidth]{geometry}", 614.295, 794.96999, 358.22026, 681.15898, 55.76738, -15.36449],
+    ["footskip of the headsep before it", "article", "", "\\usepackage[headsep=1cm,footskip=2\\headsep,includefoot]{geometry}", 614.295, 794.96999, 430.00462, 499.57108, 19.8752, 23.12738],
+    ["headsep after footskip of it: the class's", "article", "", "\\usepackage[footskip=2\\headsep,headsep=1cm,includefoot]{geometry}", 614.295, 794.96999, 430.00462, 506.47656, 19.8752, 23.12738],
+    ["headsep of the a4 before it", "article", "", "\\usepackage[a4paper,headsep=.1\\paperwidth,includehead]{geometry}", 597.50787, 845.04684, 418.25368, 519.77577, 17.3571, 100.89109],
+    ["columnsep, then a later \\columnsep", "article", "twocolumn", "\\usepackage[columnsep=20pt]{geometry}\\geometry{textwidth=20\\columnsep}", 614.295, 794.96999, 400.0, 556.47656, 34.8775, 23.12738],
+    ["columnsep beside a margin of it: the class's", "article", "", "\\usepackage[columnsep=20pt,left=2\\columnsep]{geometry}", 614.295, 794.96999, 502.14981, 556.47656, -52.26999, 23.12738],
+    ["noheadfoot, then \\footskip and \\headheight: 0", "article", "", "\\usepackage[noheadfoot]{geometry}\\geometry{bottom=2\\footskip,top=2\\headheight}", 614.295, 794.96999, 430.00462, 794.96999, 19.8752, -72.26999],
+    ["nomarginpar, then \\marginparwidth: 0", "article", "", "\\usepackage[nomarginpar]{geometry}\\geometry{left=2\\marginparwidth,right=2cm}", 614.295, 794.96999, 557.3895, 556.47656, -72.26999, 23.12738],
+    ["nohead, then headsep: the head's height 0", "article", "", "\\usepackage[nohead,headsep=1cm,includehead]{geometry}", 614.295, 794.96999, 430.00462, 528.02382, 19.8752, 51.58012],
+    ["headsep, then nohead: 0", "article", "", "\\usepackage[headsep=1cm,nohead,includehead]{geometry}", 614.295, 794.96999, 430.00462, 556.47656, 19.8752, 23.12738],
+    ["nohead=false", "article", "", "\\usepackage[nohead=false,includehead]{geometry}", 614.295, 794.96999, 430.00462, 519.47656, 19.8752, 60.12738],
+    ["amsart's \\columnwidth: 0 in the preamble", "amsart", "twocolumn", "\\usepackage[left=.1\\columnwidth,right=2cm]{geometry}", 614.295, 794.96999, 557.3895, 556.47656, -72.26999, 23.12738],
+    ["amsart's \\linewidth: 0 in the preamble", "amsart", "twocolumn", "\\usepackage[left=.1\\linewidth,right=2cm]{geometry}", 614.295, 794.96999, 557.3895, 556.47656, -72.26999, 23.12738],
+    ["amsart's \\hsize: 0 in the preamble", "amsart", "twocolumn", "\\usepackage[left=.1\\hsize,right=2cm]{geometry}", 614.295, 794.96999, 557.3895, 556.47656, -72.26999, 23.12738],
+    ["5\\evensidemargin", "article", "", "\\usepackage[textwidth=5\\evensidemargin]{geometry}", 614.295, 794.96999, 310.0, 556.47656, 79.8775, 23.12738],
+    ["book's \\evensidemargin", "book", "a4paper", "\\usepackage[left=\\evensidemargin]{geometry}", 597.50787, 845.04684, 446.80621, 591.5302, 6.73001, 29.13666],
+    ["a two-sided \\geometry's \\evensidemargin", "article", "", "\\usepackage[twoside,includemp,twocolumn,margin=2cm]{geometry}\\geometry{left=\\evensidemargin}", 614.295, 794.96999, 344.75398, 681.15898, 64.36552, -15.36449],
+    ["20\\parindent", "article", "", "\\usepackage[textwidth=20\\parindent]{geometry}", 614.295, 794.96999, 300.0, 556.47656, 84.8775, 23.12738],
+    ["20\\parindent in two columns at 11pt", "article", "twocolumn,11pt", "\\usepackage[textwidth=20\\parindent]{geometry}", 614.295, 794.96999, 219.00055, 556.47656, 125.37723, 23.12738],
+    ["20\\parindent at 12pt", "article", "12pt", "\\usepackage[textwidth=20\\parindent]{geometry}", 614.295, 794.96999, 352.49634, 556.47656, 58.62933, 23.12738],
+    ["20\\parindent in amsart", "amsart", "", "\\usepackage[textwidth=20\\parindent]{geometry}", 614.295, 794.96999, 240.0, 556.47656, 77.448, 23.12738],
+    ["20\\parindent in amsbook", "amsbook", "", "\\usepackage[textwidth=20\\parindent]{geometry}", 614.295, 794.96999, 360.0, 556.47656, 29.448, 23.12738],
+    ["\\topskip", "article", "", "\\usepackage[top=3\\topskip,bottom=4\\topskip]{geometry}", 614.295, 794.96999, 430.00462, 724.96999, 19.8752, -42.26999],
+    ["\\topskip in amsart at 12pt", "amsart", "12pt", "\\usepackage[top=3\\topskip,bottom=4\\topskip]{geometry}", 614.295, 794.96999, 430.00462, 724.96999, 1.44614, -42.26999],
+    ["a decimal comma", "article", "", "\\usepackage[textwidth={0,8\\paperwidth},left={1,5cm}]{geometry}", 614.295, 794.96999, 491.43787, 556.47656, -29.59087, 23.12738],
+    ["signs", "article", "", "\\usepackage[textwidth=--.8\\paperwidth,left=- -1cm]{geometry}", 614.295, 794.96999, 491.43787, 556.47656, -43.81725, 23.12738],
+    ["pass drops its margins", "article", "", "\\usepackage[pass,margin=2cm]{geometry}\\geometry{pass=false,textwidth=300pt}", 614.295, 794.96999, 300.0, 556.47656, 84.8775, 23.12738],
+    ["pass keeps the rest", "article", "", "\\usepackage[pass,a4paper,headsep=1cm]{geometry}\\geometry{pass=false,includehead}", 597.50787, 845.04684, 418.25368, 551.07745, 17.3571, 69.5894],
+    ["pass keeps the margins before it", "article", "", "\\usepackage[margin=1cm]{geometry}\\geometry{pass}\\geometry{pass=false,right=2cm}", 614.295, 794.96999, 528.93675, 738.0645, -43.81725, -43.81725],
+    ["a scale is the body's size from there on", "article", "", "\\usepackage[scale=.5]{geometry}\\geometry{scale=.8,a4paper}", 597.50787, 845.04684, 307.14749, 397.48499, 72.9102, 106.75473],
+    ["headsep=2\\headsep: again at the next \\geometry", "article", "", "\\usepackage[headsep=2\\headsep,includehead]{geometry}\\geometry{left=1cm}", 614.295, 794.96999, 493.69707, 444.47656, -43.81725, 135.12738],
+    ["reset ends that", "article", "", "\\usepackage[headsep=2\\headsep,includehead]{geometry}\\geometry{reset,includehead,left=1cm}", 614.295, 794.96999, 493.69707, 519.47656, -43.81725, 60.12738],
     // (paper=a4: TeX's "Package keyval Error: a4 undefined", and the paper as it was)
     ["paper=a4 after a5paper: still a5", "article", "", "\\usepackage[a5paper,paper=a4,margin=2cm]{geometry}", 421.10078, 597.50787, 307.28978, 483.69687, -15.36449, -15.36449],
     ["a4paper=false still names the paper", "article", "", "\\usepackage[a4paper=false,margin=2cm]{geometry}", 597.50787, 845.04684, 483.69687, 731.23584, -15.36449, -15.36449],
@@ -231,6 +272,7 @@ installGeometry(geometryCode);
     check(`${what} (TeX: \\textwidth ${tw}pt, \\oddsidemargin ${osm}pt)`, tex(p, { pw, ph, tw, left: IN + osm, top: top == null ? null : IN + top, th }), p);
   }
   check("a class not known here: a factor of its \\textwidth isn't article's", near(page("\\usepackage[textwidth=1.2\\textwidth]{geometry}", "IEEEtran").textwidth, page("\\usepackage{geometry}", "IEEEtran").textwidth), null);
+  check("letter ignores twocolumn (TeX: \\textwidth 345pt), acmart too", ["letter", "acmart"].every((c) => near(page("", c, "twocolumn").textwidth, page("", c).textwidth)), null);
   check("KOMA's two columns aren't article's", near(page("", "scrartcl", "10pt,twocolumn,a4paper").textwidth, 345), null);
   { const t = Date.now(), p = page("\\usepackage[left={" + " ".repeat(20000) + "1cm},right=" + "9".repeat(20000) + "x]{geometry}"); check("a length after 20,000 spaces, and 20,000 digits: read once, not again and again", near(p.margins[0], 10) && Date.now() - t < 3000, [p, Date.now() - t]); }
   check("a factor past TeX's largest length is none", near(page("\\usepackage[textwidth=" + "9".repeat(400) + "\\paperwidth]{geometry}").textwidth, 430.00462, 0.01), null);

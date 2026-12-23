@@ -23,8 +23,8 @@ export function pageOf(cls, clsOpt, geom, geometry = null) {
     // (the AMS classes know a4paper and letterpaper only: another leaves their page Letter)
     else if ((m = /^(a4|a5|b5|letter|legal|executive)paper$/.exec(o)) && (!ams || /^(a4|letter)$/.test(m[1]))) paper = m[1];
     else if (o === "landscape") land = true;
-    // (over onecolumn, whichever comes first; not KOMA's classes or llncs, whose two columns are their own)
-    else if (o === "twocolumn") two = !/^(scr|llncs)/.test(cls);
+    // (over onecolumn, whichever comes first; not KOMA's classes or llncs, whose two columns are their own, nor letter and acmart, which have none)
+    else if (o === "twocolumn") two = !/^(scr|llncs|letter|acmart)/.test(cls);
     else if (o === "twoside") side2 = true; else if (o === "oneside") side2 = false;
   }
   const base = ams ? 360 : ({ 10: 345, 11: 360, 12: 390 }[pt] ?? 345);
@@ -50,7 +50,7 @@ export function pageOf(cls, clsOpt, geom, geometry = null) {
     top = IN + Math.trunc((ph - 2 * IN - th - hf[0] - hf[1] - hf[2]) / 2) + hf[0] + hf[1];
   }
   // (geometry's options: its chunk's (engine/geometry.mjs), installed by render.mjs; until it is, the class's page)
-  const g = geom && geometry ? geometry({ geom, co, pt, hf, land, side2, known: ams || /^(article|report|book)$/.test(cls), pw, ph, tw, left, th, top, mp: () => mpw(cpw, cw(cpw), cs2) }) : null;
+  const g = geom && geometry ? geometry({ geom, co, pt, hf, land, side2, par: cls === "amsart" ? 12 : 18, known: ams || /^(article|report|book)$/.test(cls), pw, ph, tw, left, th, top, mp: () => mpw(cpw, cw(cpw), cs2) }) : null;
   if (g) ({ pw, ph, tw, left, th, top } = g);
   const mm = (x) => Math.round((x / MM) * 100) / 100;
   return { paper: [mm(pw), mm(ph)], margins: [mm(left), mm(pw - left - tw), mm(top), mm(ph - top - th)], textwidth: Math.round(tw * 1000) / 1000, ptsize: pt, base: two ? cw(cpw) : base };
