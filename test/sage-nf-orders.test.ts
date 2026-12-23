@@ -230,11 +230,11 @@ print(P==J, hash(P)==hash(J), K.ideal(J) is J, K is NumberField(x^2+5,'a'))
 2
 ['_sage_nf_classgroup', '_sage_nf_ideal']
 2
-['_sage_nf_classgroup', '_sage_nf_ideal', '_sage_nf_relative']
+['_sage_nf_classgroup', '_sage_nf_ideal', '_sage_nf_more', '_sage_nf_relative']
 -1
-['_sage_nf_classgroup', '_sage_nf_embed', '_sage_nf_ideal', '_sage_nf_relative']
+['_sage_nf_classgroup', '_sage_nf_embed', '_sage_nf_ideal', '_sage_nf_more', '_sage_nf_relative']
 2
-['_sage_nf_classgroup', '_sage_nf_embed', '_sage_nf_ideal', '_sage_nf_relative', '_sage_nfgalois']
+['_sage_nf_classgroup', '_sage_nf_embed', '_sage_nf_ideal', '_sage_nf_more', '_sage_nf_relative', '_sage_nfgalois']
 _sage_nf
 True True True True
 True True True True
