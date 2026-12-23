@@ -4441,7 +4441,7 @@ def _where_mask(a, where, axis):
                     return truth(a) if a.ndim or top else _builtins.bool(v)
                 # (a polynomial has a length here, but is one value)
                 if isinstance(v, dict) or kind.__name__ == "mappingproxy" or (
-                        hasattr(kind, "degree") and hasattr(kind, "parent")) or not _builtins.all(
+                        kind.__name__ == "Polynomial" and kind.__module__ == "_sage_poly") or not _builtins.all(
                         _builtins.any(n in c.__dict__ for c in kind.__mro__) for n in ("__len__", "__getitem__")):
                     return _builtins.bool(v)
             if id(v) in active:
